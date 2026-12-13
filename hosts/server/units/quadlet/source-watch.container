@@ -2,7 +2,7 @@
 # appended to the JSONL feed the agent reads.
 #
 # It is a Quadlet of the runtime image, not a host unit (SDLC #1241). The program
-# is the runtime image's -- images/agent-runtime/Containerfile ships it at
+# is the runtime image's -- apps/images/agent-runtime/Containerfile ships it at
 # /usr/libexec/source-watch, which is also the interpreter it was written for:
 # the watcher uses the `except A, B:` form and the bootc image's python3 does not
 # parse it. A program an image owns runs as one process in a container of that

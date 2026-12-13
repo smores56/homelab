@@ -2,16 +2,16 @@
 # the Containerfile and the pin directory; everything else is the same contract
 # every image pipeline must satisfy.
 #
-# It lives here rather than beside the other shared host artifacts in `lib/`,
+# It lives here rather than beside the other shared host artifacts in `infra/lib/`,
 # where the design would put it: GitHub resolves `uses:` only for a reusable
-# workflow inside this repository's `.github/workflows/`, so a copy under `lib/`
+# workflow inside this repository's `.github/workflows/`, so a copy under `infra/lib/`
 # could not be called at all.
 #
 # Nothing a caller supplies is ever interpolated into a `run:` block (design
 # #1011). Each input arrives as the environment variable that step's `env:` names
 # and is used quoted, so a value is data to the shell rather than text spliced
 # into the script before bash parses it. The one value that becomes a registry
-# path -- the name -- is validated by `scripts/check/publish-inputs.sh` in a job
+# path -- the name -- is validated by `infra/scripts/check/publish-inputs.sh` in a job
 # of its own, which the publishing job `needs:`: no runner that installs cosign,
 # holds the signing key or logs in to the registry exists until the input is
 # proven safe, so a name carrying a command substitution fails with nothing of
@@ -66,7 +66,7 @@ jobs:
           DOCKERFILE: ${{ inputs.dockerfile }}
           CONTEXT: ${{ inputs.context }}
           PIN_PREFIX: ${{ inputs.pin_prefix }}
-        run: scripts/check/publish-inputs.sh
+        run: infra/scripts/check/publish-inputs.sh
 
   publish:
     name: build, sign, verify
@@ -92,9 +92,9 @@ jobs:
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
         run: |
           set -euo pipefail
-          test -s lib/containers/cosign.pub
+          test -s infra/lib/containers/cosign.pub
           cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
-          diff -u lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
+          diff -u infra/lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
       - name: build and push
         id: build
         env:
@@ -156,14 +156,14 @@ jobs:
           # skopeo predates the `keyPaths` key that the ublue entry uses
           # ("invalid policy ... Unknown key \"keyPaths\""), and no entry here
           # pulls anything but an application image.
-          sudo install -D -m 0644 lib/containers/cosign.pub /etc/pki/containers/homelab.pub
+          sudo install -D -m 0644 infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub
           sudo install -D -m 0644 \
-            lib/containers/registries.d/ghcr.io-homelab.yaml \
+            infra/lib/containers/registries.d/ghcr.io-homelab.yaml \
             /etc/containers/registries.d/ghcr.io-homelab.yaml
-          # The policy is rendered from the two files in lib/containers, which
+          # The policy is rendered from the two files in infra/lib/containers, which
           # are the ones the image renders, so this step pulls against what a
           # host would read rather than against a copy of it.
-          lib/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
+          infra/lib/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
           jq '{"default": [{"type": "reject"}],
                "transports": {"docker": {"ghcr.io/smores56/homelab":
                  .transports.docker["ghcr.io/smores56/homelab"]}}}' \
@@ -209,7 +209,7 @@ jobs:
             echo
             echo "\`ghcr.io/smores56/homelab/$NAME@$DIGEST\`"
             echo
-            echo "The row a Quadlet needs is in \`scripts/quadlet-images.sh\`:"
+            echo "The row a Quadlet needs is in \`infra/scripts/quadlet-images.sh\`:"
             echo
             echo '```'
             echo "  '$NAME|built:$PIN_PREFIX'"

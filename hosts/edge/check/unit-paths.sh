@@ -23,7 +23,7 @@
 #
 #   image-dir  the directory is in hosts/edge/rootfs/ itself
 #   tmpfiles   a fragment under etc/tmpfiles.d or usr/lib/tmpfiles.d creates it
-#   bootstrap  scripts/edge-bootstrap.sh creates it with install -d / mkdir -p
+#   bootstrap  infra/scripts/edge-bootstrap.sh creates it with install -d / mkdir -p
 #   operator   a person makes it before the box is useful, and the row's reason
 #              names the step in hosts/edge/runbook.md
 #   system     the OS owns it, so nothing has to create it
@@ -45,7 +45,7 @@
 # ReadOnlyPaths is ReadWritePaths' mirror: a path a unit only reads still has
 # to exist, or the hardening silently buys nothing. Environment is not here: its
 # value is as often a setting as a path, and the producer of a secret the page
-# reads is scripts/check/plane-graph.sh's claim rather than this table's.
+# reads is infra/scripts/check/plane-graph.sh's claim rather than this table's.
 path_keys='ReadWritePaths|ReadOnlyPaths|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
 
 # fail <path> <why>: one problem, counted against the row that owns it.
@@ -183,7 +183,7 @@ claim_denied() {
       case $'\n'$created_dirs$'\n' in
         *$'\n'"$path"$'\n'*) return 0 ;;
       esac
-      printf 'scripts/edge-bootstrap.sh installs no directory there'
+      printf 'infra/scripts/edge-bootstrap.sh installs no directory there'
       ;;
     operator)
       if [[ $reason =~ runbook\.md#([a-z0-9-]+) ]]; then
@@ -205,7 +205,7 @@ unit_paths_check() {
   local rootfs=$repo/hosts/edge/rootfs
   local units=$rootfs/usr/lib/systemd/system
   local tsv=$repo/hosts/edge/unit-paths.tsv
-  local bootstrap=$repo/scripts/edge-bootstrap.sh
+  local bootstrap=$repo/infra/scripts/edge-bootstrap.sh
   local steps=$repo/hosts/edge/runbook.md
   local required
   for required in "$units" "$tsv" "$bootstrap" "$steps"; do

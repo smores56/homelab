@@ -111,10 +111,10 @@ else
   bad "the native Waterfox desktop entry launches from /usr/bin"
 fi
 
-if grep -q 'ONEPASSWORD_VERSION' "$repo/scripts/build-image.sh" &&
-  grep -q 'ONEPASSWORD_SHA256_AMD64' "$repo/scripts/build-image.sh" &&
-  grep -q 'WATERFOX_VERSION' "$repo/scripts/build-image.sh" &&
-  grep -q 'WATERFOX_SHA256_AMD64' "$repo/scripts/build-image.sh"; then
+if grep -q 'ONEPASSWORD_VERSION' "$repo/infra/scripts/build-image.sh" &&
+  grep -q 'ONEPASSWORD_SHA256_AMD64' "$repo/infra/scripts/build-image.sh" &&
+  grep -q 'WATERFOX_VERSION' "$repo/infra/scripts/build-image.sh" &&
+  grep -q 'WATERFOX_SHA256_AMD64' "$repo/infra/scripts/build-image.sh"; then
   ok "the one build program passes the 1Password and Waterfox pins"
 else
   bad "the one build program passes the 1Password and Waterfox pins"

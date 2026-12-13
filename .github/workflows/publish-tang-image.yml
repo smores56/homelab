@@ -11,7 +11,7 @@ on:
   push:
     branches: [main]
     # Every path this image is built from, and nothing else. The set is derived,
-    # not written. scripts/check/publish-scope.sh reads the COPY sources of
+    # not written. infra/scripts/check/publish-scope.sh reads the COPY sources of
     # hosts/tang/Containerfile -- the rootfs, the plane templates the renderer
     # installs, the greenboot assertion, the policy tables and anchors -- and adds
     # the pins, the programs that build it and the definitions that build and

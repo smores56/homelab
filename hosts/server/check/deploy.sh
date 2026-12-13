@@ -71,11 +71,11 @@ rm -rf "$stage_fixture"
 
 # The publish split (SDLC #1234, T8): a change that can only reach the runtime
 # plane rebuilds the extension, and a change that can change what boots rebuilds
-# the image. scripts/check/publish-scope.sh is the one place that decides which a
+# the image. infra/scripts/check/publish-scope.sh is the one place that decides which a
 # path is -- it derives both sets from this tree's Containerfile and payload
 # manifest -- so this section asks it rather than re-deriving the globs here, and
 # the whole tree is held to both workflows' filters in one pass.
-if out=$(scripts/check/publish-scope.sh --host server --check 2>&1); then
+if out=$(infra/scripts/check/publish-scope.sh --host server --check 2>&1); then
   ok "the publish filters are the tree's boot contract and runtime plane"
 else
   bad "the publish filters are the tree's boot contract and runtime plane"
@@ -89,14 +89,14 @@ fi
 # because the image is the only delivery for it.
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
-  printf '%s\n' scripts/deploy-*.sh \
+  printf '%s\n' infra/scripts/deploy-*.sh \
     hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
-    lib/systemd/units/image-update.service.in lib/systemd/units/image-update.timer.in \
-    lib/systemd/units/sysext-update.service.in lib/systemd/units/sysext-update.timer.in \
-    lib/systemd/units/sysext-boot.service.in \
-    lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
-    lib/systemd/units/boot-rw.service.in \
-    lib/systemd/units/deploy-page@.service.in lib/hosts.d/server.env \
+    infra/lib/systemd/units/image-update.service.in infra/lib/systemd/units/image-update.timer.in \
+    infra/lib/systemd/units/sysext-update.service.in infra/lib/systemd/units/sysext-update.timer.in \
+    infra/lib/systemd/units/sysext-boot.service.in \
+    infra/lib/systemd/units/boot-counter-arm.service.in infra/lib/systemd/units/boot-counter.service.in \
+    infra/lib/systemd/units/boot-rw.service.in \
+    infra/lib/systemd/units/deploy-page@.service.in infra/lib/hosts.d/server.env \
     secrets/boot.json
 )
 present=()
@@ -111,7 +111,7 @@ while IFS=$'\t' read -r scope file; do
     boot | both) ;;
     *) unpublished+="$file " ;;
   esac
-done < <(scripts/check/publish-scope.sh --host server "${present[@]}" 2>/dev/null || true)
+done < <(infra/scripts/check/publish-scope.sh --host server "${present[@]}" 2>/dev/null || true)
 if [[ -n $unpublished ]]; then
   bad "every file the deploy plane ships is boot contract: $unpublished"
 else
@@ -120,7 +120,7 @@ fi
 
 # Every timer this tree ships must be started, or it silently never fires. The
 # boot plane's timer is rendered at build time and is not in this glob:
-# scripts/check/plane-graph.sh holds it against the enable list instead.
+# infra/scripts/check/plane-graph.sh holds it against the enable list instead.
 #
 # A timer the payload ships (SDLC #1239) is not in the image, so the image cannot
 # enable it: the tmpfiles symlink below is what starts it once the extension has
@@ -252,7 +252,7 @@ check "the agent path unit is enabled globally" \
   grep -q 'systemctl --global enable ssh-agent-sock.path' hosts/server/Containerfile
 
 # shellcheck source=quadlet-images.sh disable=SC1091
-source scripts/quadlet-images.sh
+source infra/scripts/quadlet-images.sh
 # A table entry is used either as a Quadlet's Image= or as an argument of a
 # hand-written unit that runs podman itself (the collectors), and both name the
 # row's floating reference, never a digest (SDLC #1282). The run that picks a
@@ -381,16 +381,16 @@ probe "the hledger mapping is seeded once and never overwritten" \
 # script is the runtime image's and the unit that runs it rides the extension
 # (SDLC #1241), so this image installs neither.
 check "the runtime image installs the seed script" \
-  has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' images/agent-runtime/Containerfile
+  has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' apps/images/agent-runtime/Containerfile
 check "the seed quadlet runs the installed script" \
   has 'Entrypoint=/usr/libexec/agent-config-seed' hosts/server/units/quadlet/agent-config.container
 
 # The collectors and the hosted proxy live in the agent-runtime image
-# (images/agent-runtime/Containerfile, publish-images.yml),
+# (apps/images/agent-runtime/Containerfile, publish-images.yml),
 # not here: this image must carry no copy of them, which is what keeps an agent-code
 # change off the OS rebuild path. The units import them from the image and mount
 # nothing from the host, so there is no second copy to drift.
-for path in 'apps/_shared' 'lib/python/data_plane' '/usr/lib/data-plane'; do
+for path in 'apps/_shared' 'infra/lib/python/data_plane' '/usr/lib/data-plane'; do
   check "the host image ships no $path" lacks "$path" hosts/server/Containerfile
 done
 for unit in hosts/server/units/systemd/agent-collect@.service \
@@ -398,11 +398,11 @@ for unit in hosts/server/units/systemd/agent-collect@.service \
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
 done
 check "the runtime image installs the facade libraries" \
-  has 'lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
-  images/agent-runtime/Containerfile
+  has 'infra/lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
+  apps/images/agent-runtime/Containerfile
 # The suite sits beside the code it tests (#1081), so one COPY of a tree that
 # contains it is enough to ship it. The image must copy no test tree at all.
-if grep -qE '^COPY.*/tests' images/agent-runtime/Containerfile; then
+if grep -qE '^COPY.*/tests' apps/images/agent-runtime/Containerfile; then
   bad "the runtime image ships no test suite"
 else
   ok "the runtime image ships no test suite"
@@ -431,7 +431,7 @@ check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts
 check "the cache quota finishes before a user manager can start" \
   grep -q '^Before=.*systemd-logind.service' hosts/server/units/systemd/cache-quota.service
 
-# The COPY-coverage half of the publish split is scripts/check/publish-scope.sh's
+# The COPY-coverage half of the publish split is infra/scripts/check/publish-scope.sh's
 # above: it derives the image's set from these same COPY lines, subtracts the
 # payload rows the build prunes back out, and fails in both directions -- a tree
 # the Containerfile copies and the filter does not name (the data plane was absent
@@ -455,7 +455,7 @@ copy_sources_exist() { # <containerfile>
   done < <(awk '/^COPY /{f=1} f{print} f && !/\\$/{f=0}' "$1" |
     grep -v -- '--from=' |
     tr " \t\\" "\n" |
-    grep -E '^(scripts|hosts|lib|secrets|images)/' |
+    grep -E '^(infra|scripts|hosts|lib|secrets|images)/' |
     sort -u)
   return "$bad"
 }
@@ -463,8 +463,8 @@ check "every COPY source in the server Containerfile exists" copy_sources_exist 
 check "every COPY source in the edge Containerfile exists" copy_sources_exist hosts/edge/Containerfile
 
 # Repository-wide CI rules that new files must not evade.
-probe "workflow actions are SHA-pinned" scripts/check/action-pins.sh
-probe "PR workflows hold no secrets" scripts/check/pr-secret-boundary.sh
+probe "workflow actions are SHA-pinned" infra/scripts/check/action-pins.sh
+probe "PR workflows hold no secrets" infra/scripts/check/pr-secret-boundary.sh
 # The boot verdict is its own list (SDLC #1378, T3). greenboot-units.txt names
 # only the image-owned units: a data fault must not spend the boot counter,
 # because a rollback boots into the same LUKS or pool failure until the counter

@@ -18,13 +18,13 @@
 #      are probed once and reported as advisory: their status is the upstream's,
 #      and a sleeping server is not this config's fault.
 #
-# scripts/sysext-update.sh runs this only on a night its merge replaced the
-# image, and the host's facts name it (SYSEXT_APPLY_HOOK, lib/hosts.d/edge.env)
+# infra/scripts/sysext-update.sh runs this only on a night its merge replaced the
+# image, and the host's facts name it (SYSEXT_APPLY_HOOK, infra/lib/hosts.d/edge.env)
 # so the shared updater carries no edge knowledge. The boot path runs no apply:
 # it merges before caddy.service starts, and a probe there would answer before
 # the network is up.
 #
-# The knobs exist for tests/deploy/edge-caddy-apply.bats; the unit supplies none.
+# The knobs exist for hosts/edge/tests/edge-caddy-apply.bats; the unit supplies none.
 set -euo pipefail
 
 say() { printf 'caddy-apply: %s\n' "$*"; }

@@ -74,7 +74,21 @@ fi
 # every_suite: the tree's suites by path. The caller runs what it is given, and a
 # sentinel would need its own expansion at each call site.
 every_suite() {
-  find "$root/tests" -name '*.bats' -type f | sed "s#^$root/##" | sort
+  # Suites live beside the package they own. `user/` is another gate.
+  git -C "$root" ls-files --cached --others --exclude-standard |
+    awk '/\.bats$/ && $0 !~ /^user\//' | sort
+}
+
+# suite_path <tag>: the .bats file the row for <tag> names. The tag is a
+# logical name, not a path: a moved suite changes one token in its row.
+suite_path() {
+  awk -F'\t' -v tag="$1" '
+    $1 == tag {
+      n = split($2, pattern, " ")
+      for (i = 1; i <= n; i++)
+        if (pattern[i] ~ /\.bats$/) { print pattern[i]; exit }
+    }
+  ' "$root/tests/tags.tsv"
 }
 
 work=$(mktemp) || exit 1
@@ -156,7 +170,7 @@ done <"$work"
 if $all; then
   # Every suite, by path: the caller runs what it is given, and a sentinel
   # would need its own expansion at each call site.
-  find "$root/tests" -name '*.bats' -type f | sed "s#^$root/##" | sort
+  every_suite
   exit 0
 fi
 # A domain row (user/) is a claim, not a suite: its paths are owned by another
@@ -167,5 +181,6 @@ is_domain() {
 }
 for tag in $tags; do
   is_domain "$tag" && continue
-  printf 'tests/%s.bats\n' "$tag"
+  path=$(suite_path "$tag")
+  [ -n "$path" ] && printf '%s\n' "$path"
 done

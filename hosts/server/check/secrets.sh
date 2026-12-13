@@ -11,7 +11,7 @@ check "the account hash is a manifest value" \
   grep -qE '^smores-password-hash\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
   hosts/server/rootfs/usr/share/homelab/secrets.manifest
 check "the renderer reads the hash from ciphertext" \
-  has 'secrets/boot.json' scripts/render-ignition.sh
+  has 'secrets/boot.json' infra/scripts/render-ignition.sh
 if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
   scripts hosts/server image docs ignition >/dev/null 2>&1; then
   bad "the operator hash file is required nowhere"
@@ -140,7 +140,7 @@ check "the counter arm clears the GRUB default" \
 # but never listed is a path the image does not have. A program is installed by one
 # of the three image deliveries -- the rootfs copy, an explicit `/usr/libexec/<name>`
 # destination, or the `.sh` loop -- or by the payload table, which is a fourth and
-# a different one: lib/sysext/prune-image.sh takes those programs out of the image
+# a different one: infra/lib/sysext/prune-image.sh takes those programs out of the image
 # (SDLC #1239), so the extension's row is not a second copy of an image file but
 # the only delivery. The branches are tried in that order, so a program the image
 # still installs is judged as an image program and the payload cannot excuse it.
@@ -172,12 +172,12 @@ else
 fi
 rm -rf "$program_fixture"
 # shellcheck disable=SC2013  # the derived names are paths and contain no blanks
-for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts/*.sh hosts/server/scripts/*.sh); do
+for program in $(libexec_programs hosts/server/units hosts/server/rootfs infra/scripts/*.sh hosts/server/scripts/*.sh); do
   if [[ -f hosts/server/rootfs/usr/libexec/$program ]]; then
     check "the image ships /usr/libexec/$program" test -x "hosts/server/rootfs/usr/libexec/$program"
   elif grep -qF "/usr/libexec/$program" hosts/server/Containerfile; then
     ok "the image installs /usr/libexec/$program"
-  elif grep -qF "/usr/libexec/$program" images/agent-runtime/Containerfile; then
+  elif grep -qF "/usr/libexec/$program" apps/images/agent-runtime/Containerfile; then
     # The agent programs ship in their own image (publish-images).
     ok "the runtime image installs /usr/libexec/$program"
   elif grep -qF "hosts/server/scripts/$program.sh" hosts/server/Containerfile; then
@@ -185,7 +185,7 @@ for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts
   elif payload_ships "$sysext_manifest" "/usr/libexec/$program"; then
     ok "the extension ships /usr/libexec/$program ($sysext_manifest)"
   else
-    check "the image installs /usr/libexec/$program" has "scripts/$program.sh" hosts/server/Containerfile
+    check "the image installs /usr/libexec/$program" has "infra/scripts/$program.sh" hosts/server/Containerfile
   fi
 done
 # `COPY` preserves the mode, so a program committed non-executable is a unit that
@@ -193,15 +193,15 @@ done
 # same holds for every shell helper: the install loop strips the `.sh` and the
 # unit runs the result, which is how a helper once shipped 100644 and failed its
 # unit with 203/EXEC on the first boot after a deploy.
-for program in scripts/*.sh scripts/check/*.sh hosts/server/scripts/*.sh hosts/server/scripts/*/*.sh; do
+for program in infra/scripts/*.sh infra/scripts/check/*.sh hosts/server/scripts/*.sh hosts/server/scripts/*/*.sh; do
   check "$program is committed executable" \
     test "$(git ls-files -s "$program" | cut -d' ' -f1)" = 100755
 done
 check "the loop installs every staged helper 0755" \
   has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' hosts/server/Containerfile
 # The deploy's own program: every shell helper goes through the `.sh` loop.
-check "the image installs scripts/deploy-page.sh" \
-  has 'scripts/deploy-page.sh' hosts/server/Containerfile
+check "the image installs infra/scripts/deploy-page.sh" \
+  has 'infra/scripts/deploy-page.sh' hosts/server/Containerfile
 
 # The units the image starts at boot: the counter arm unit and the daily update
 # timer.

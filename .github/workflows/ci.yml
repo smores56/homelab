@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
     # The default three events, spelled out: the pre-merge plan's own tests read
-    # this list (tests/tofu/check.bats), and a label event would let a Write
+    # this list (infra/tofu/tests/check.bats), and a label event would let a Write
     # collaborator re-run a refused plan by labelling their own PR.
     types: [opened, synchronize, reopened]
   push:
@@ -41,7 +41,7 @@ concurrency:
 # be a step, and the plan needs its own `cloudflare-plan` environment, which the
 # required check must never hold. It runs on every pull request and its own
 # first step decides whether there is anything to plan, so a diff that does not
-# touch tofu/ costs one guard and no credential. `check` needs it and fails when
+# touch infra/tofu/ costs one guard and no credential. `check` needs it and fails when
 # it reports anything but success or a skip, so the plan's verdict still reaches
 # the one required check.
 #
@@ -98,7 +98,7 @@ jobs:
 
       - name: install the sysext tools
         # systemd-repart for the recipe, setfiles/matchpathcon/getfattr for the
-        # payload labeler (lib/sysext/label.sh).
+        # payload labeler (infra/lib/sysext/label.sh).
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr systemd
@@ -171,7 +171,7 @@ jobs:
           }
           # pytest runs iff the diff touches what pytest reads: pyproject.toml
           # (the only file that sets testpaths and pythonpath), a path under
-          # either testpath (lib/python/, apps/), any python file (a colocated
+          # either testpath (infra/lib/python/, apps/), any python file (a colocated
           # test or the module beside it), or a pytest config or conftest file it
           # would load. Conservative on purpose: a path pytest would collect must
           # never skip the run, so every *.py counts, wherever it sits.
@@ -183,7 +183,7 @@ jobs:
             machine_diff=false
           fi
           if [[ $machine_diff == true ]]; then
-            flag pytest '^(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py|lib/python/|apps/)|\.py$'
+            flag pytest '^(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py|infra/lib/python/|apps/)|\.py$'
             # ty reads the same tree pytest does, plus the lock and interpreter
             # pin that decide which Python it resolves against.
             flag ty '^(pyproject\.toml|uv\.lock|\.python-version)|\.py$'
@@ -191,14 +191,14 @@ jobs:
             printf 'pytest=false\nty=false\n' >>"$GITHUB_OUTPUT"
           fi
           # Both comparisons the deleted drift job ran.
-          flag drift '^(\.sops\.yaml|lib/|hosts/|scripts/check/(sops-drift|lib-drift)\.sh|scripts/sops-policy\.py)'
+          flag drift '^(\.sops\.yaml|infra/lib/|hosts/|infra/scripts/check/(sops-drift|lib-drift)\.sh|infra/scripts/sops-policy\.py)'
           # The code that decides this check: only the owner may edit it. Read
           # from the diff, not the selection, so a dispatch (no diff) does not
           # demand an owner. A same-repo pull request runs the head's workflow
           # file, so a diff that edits it is judged by the code it ships; a fork
           # PR gets the base file instead, but the file that merges is still the
           # head's, so the refusal does not depend on where the branch came from.
-          if ! scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
+          if ! infra/scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
             printf '::error::the diff edits the code that decides this check, and %s is not %s\n' \
               "$ACTOR" "$OWNER"
             printf '::error::the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
@@ -211,7 +211,7 @@ jobs:
           # alone must still install butane. `gate` runs synthetic plans that
           # select `server-image`, so its own tests need butane even when the
           # diff selected nothing else.
-          if grep -qxE -- 'tests/(image/(ignition-boundary|server-image|tang-image)|gate)\.bats' "$suites"; then
+          if grep -qxE -- '(hosts/(server|tang)/tests/(ignition-boundary|server-image|tang-image)|tests/gate)\.bats' "$suites"; then
             ignition=true
           else
             ignition=false
@@ -230,7 +230,7 @@ jobs:
         if: steps.select.outputs.ignition == 'true'
         run: |
           set -euo pipefail
-          . lib/pins.env
+          . infra/lib/pins.env
           mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSLo "$RUNNER_TEMP/bin/butane" \
             "https://github.com/coreos/butane/releases/download/v${BUTANE_VERSION}/butane-x86_64-unknown-linux-gnu"
@@ -309,7 +309,7 @@ jobs:
         if: steps.select.outputs.ty == 'true'
         run: uv run --frozen ty check
 
-      # scripts/sops-policy.py is canonical here: the checker renders
+      # infra/scripts/sops-policy.py is canonical here: the checker renders
       # .sops.yaml from it and runs the keyless policy check, so this needs no
       # network and no identity. The lib comparison also runs inside the image
       # suites; here it is a rule, so a host tree that grows a second copy fails
@@ -317,12 +317,12 @@ jobs:
       - name: drift (sops policy, shared lib)
         if: steps.select.outputs.drift == 'true'
         run: |
-          scripts/check/sops-drift.sh
-          scripts/check/plane-graph.sh
-          scripts/check/lib-drift.sh
+          infra/scripts/check/sops-drift.sh
+          infra/scripts/check/plane-graph.sh
+          infra/scripts/check/lib-drift.sh
 
       # The plan's verdict reaches the one required check here. A skip is the
-      # plan saying there was nothing to plan (no tofu/ change) or no fork
+      # plan saying there was nothing to plan (no infra/tofu/ change) or no fork
       # secret; a failure or a cancellation is the plan refusing or breaking.
       - name: the pre-merge plan reported a pass
         env:

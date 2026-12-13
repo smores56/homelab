@@ -83,9 +83,9 @@ else
   bad "no nym-vpn group gives passwordless control of a root daemon"
 fi
 
-if grep -q 'NYM_SHA256_AMD64' "$repo/scripts/refresh-pins.sh" &&
-  grep -q 'curl_opts=' "$repo/scripts/refresh-pins.sh" &&
-  grep -q 'laptop)' "$repo/scripts/refresh-pins.sh"; then
+if grep -q 'NYM_SHA256_AMD64' "$repo/infra/scripts/refresh-pins.sh" &&
+  grep -q 'curl_opts=' "$repo/infra/scripts/refresh-pins.sh" &&
+  grep -q 'laptop)' "$repo/infra/scripts/refresh-pins.sh"; then
   ok "the one refresh program watches the NymVPN pin, laptop branch and bounded fetches"
 else
   bad "the one refresh program watches the NymVPN pin, laptop branch and bounded fetches"

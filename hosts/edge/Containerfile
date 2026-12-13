@@ -1,9 +1,9 @@
 # Derived uCore bootc image for the public edge (design #939, task T4). Built by
-# scripts/build-image.sh edge and published by
+# infra/scripts/build-image.sh edge and published by
 # .github/workflows/publish-edge-image.yml.
 #
 # The base doctrine is hosts/server/Containerfile's, unchanged: the base is the
-# uCore `stable` stream tag from lib/pins.env, not a digest-pinned build.
+# uCore `stable` stream tag from infra/lib/pins.env, not a digest-pinned build.
 # Upstream publishes new streams constantly and ghcr garbage-collects superseded
 # digests within hours, so a pinned digest rots into "manifest unknown" build
 # failures. The build resolves the tag and passes the digest as BASE_DIGEST,
@@ -26,7 +26,7 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
-# The digest the tag resolved to at build time, passed by scripts/build-image.sh
+# The digest the tag resolved to at build time, passed by infra/scripts/build-image.sh
 # and the publish workflow. The image asserts nothing about its value; it is
 # recorded so a built image still names the exact base it was built on.
 ARG BASE_DIGEST
@@ -91,41 +91,41 @@ RUN set -eux; \
 # extension is where they ship.
 COPY hosts/edge/rootfs/ /
 # The boot plane is rendered, not copied: one authored body per role lives in
-# lib/systemd/units/ with {{token}} where a host differs, and this host's values
-# in lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
+# infra/lib/systemd/units/ with {{token}} where a host differs, and this host's values
+# in infra/lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
 # rest of the unit text carries through byte for byte.
-COPY lib/systemd/render-units.py lib/systemd/units/ /run/build/units/
-COPY lib/hosts.d/edge.env /run/build/host.env
+COPY infra/lib/systemd/render-units.py infra/lib/systemd/units/ /run/build/units/
+COPY infra/lib/hosts.d/edge.env /run/build/host.env
 RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 
 # greenboot's required check is one program shared with the server
-# (lib/greenboot/required.d) with this host's assertions beside it
-# (lib/greenboot/assertions.d/edge). greenboot runs every executable in
+# (infra/lib/greenboot/required.d) with this host's assertions beside it
+# (infra/lib/greenboot/assertions.d/edge). greenboot runs every executable in
 # required.d, so only the check is executable there: the assertion file lives
 # outside the directory it would otherwise be run from. The edge installs no
 # timeout drop-in, which is why its budget stays inside systemd's 90 s default.
-COPY lib/greenboot/required.d/10-health.sh \
+COPY infra/lib/greenboot/required.d/10-health.sh \
      /etc/greenboot/check/required.d/10-health.sh
-COPY lib/greenboot/assertions.d/edge/10-health.sh \
+COPY infra/lib/greenboot/assertions.d/edge/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
 # The deploy state library is the lock and the tenant record; the daily update
 # program sources it and nothing else. The server's build installs it from
-# scripts/ through the server's libexec loop; here it arrives under the name that
+# infra/scripts/ through the server's libexec loop; here it arrives under the name that
 # loop would give it.
-COPY scripts/lib/ /usr/libexec/lib/
-COPY lib/shell/ /usr/libexec/lib/shell/
-COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
+COPY infra/scripts/lib/ /usr/libexec/lib/
+COPY infra/lib/shell/ /usr/libexec/lib/shell/
+COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
 # The daily update program and its pre-switch hooks. The deploy-update role is the only
 # edge deploy path: it switches the published edge reference and greenboot judges
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
-COPY scripts/deploy-page.sh /usr/libexec/deploy-page
-COPY scripts/sysext-update.sh /usr/libexec/sysext-update
+COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page
+COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update
 # The update window records whether its restart was a soft reboot, so the reboot
 # report can name it: a soft reboot keeps the kernel, so nothing in the journal
 # separates the two afterwards.
-COPY scripts/update-restart.sh /usr/libexec/update-restart
+COPY infra/scripts/update-restart.sh /usr/libexec/update-restart
 # The signed copy of this host's payload, so a first boot with no network still
 # has its Caddy runtime: the reader, the file server and the config all ride the
 # extension now (SDLC #1244), and greenboot judges the boot that starts them. CI
@@ -147,7 +147,7 @@ RUN set -eux; \
 # this key in the kernel keyring at runtime; the content is PEM, which is what the
 # loader parses. The public half of the pair publish-sysext.yml signs with;
 # rotating it is a bootc change, not a sysext one.
-COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
+COPY infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
 
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by
@@ -161,7 +161,7 @@ RUN set -eux; \
     ln -sf /usr/bin/fusermount3 /usr/bin/fusermount; \
     rm -f /tmp/restic.bz2
 
-COPY lib/python/recovery /usr/lib/recovery/python/recovery
+COPY infra/lib/python/recovery /usr/lib/recovery/python/recovery
 
 RUN set -eux; \
     chmod 0755 /usr/libexec/firewall-zones /usr/libexec/firewall-bind; \
@@ -229,8 +229,8 @@ COPY hosts/edge/rootfs/ /run/build/rootfs/
 # missing page.
 COPY hosts/edge/personal-site/ /run/build/site/
 COPY hosts/edge/sysext/payload.tsv /run/build/payload.tsv
-COPY lib/shell/ /run/build/lib/shell/
-COPY lib/sysext/stage.sh lib/sysext/prune-image.sh /run/build/lib/sysext/
+COPY infra/lib/shell/ /run/build/lib/shell/
+COPY infra/lib/sysext/stage.sh infra/lib/sysext/prune-image.sh /run/build/lib/sysext/
 RUN set -eux; \
     awk -F'\t' 'BEGIN { OFS = "\t" } \
       { sub("^hosts/edge/rootfs/", "/run/build/rootfs/"); \
@@ -276,7 +276,7 @@ RUN set -eux; \
 # points at: the image has to stop shipping what the payload ships. This one step
 # reads the payload manifest the layer above already staged and takes those rows
 # back out. It names no file itself -- the table is the only list -- which is what
-# keeps lib/sysext/check-boundary.sh's rule intact.
+# keeps infra/lib/sysext/check-boundary.sh's rule intact.
 RUN set -eux; \
     /run/build/lib/sysext/prune-image.sh --manifest /run/build/payload.tsv --root /; \
     rm -rf /run/build

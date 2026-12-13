@@ -1,0 +1,18 @@
+# Every check this repository answers, one row per check, tab-separated.
+#
+#   <name> <period> <grace> <delivery> <pinger...>
+#
+# `name` is the key in the `notifications` document and the check's own name in
+# the account, so the declaration, the pinger and the dashboard say one word for
+# one thing. `delivery` is a comma list of integrations; email is on every row
+# because an alert whose only transport is the phone has no second way to arrive.
+# A pinger is the file that answers the check and must name it in its own text.
+# A host fact (`infra/lib/hosts.d/*.env` setting PLANE_PING_KEY) is also a valid entry:
+# it is what binds a shared unit to this host's check, whose text then says only
+# {{PLANE_PING_KEY}}. infra/scripts/check/notify.sh proves both, and proves the document
+# is declared in every file that stages it.
+smortress-deploy	5m	15m	pushover:high,email	infra/lib/hosts.d/server.env
+smortress-restic	1h	45m	pushover:high,email	hosts/server/scripts/restic-verify.sh
+smoresnet-fleet	1d	6h	pushover:high,email	.github/workflows/verify-fleet.yml
+smoresnet-boot	1d	6h	pushover:emergency,email	infra/lib/hosts.d/edge.env
+smortress-data	15m	45m	pushover:high,email	hosts/server/scripts/data-health.sh

@@ -15,14 +15,14 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 | File | Owns |
 | --- | --- |
-| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
+| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `infra/lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
 | `Containerfile` | the derived image: one explicit package set, RPM Fusion's Steam and Discord, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the FIDO2 mapping they read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
 | `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the extension package set (the Umbriel pair, Ghostty, Krita, VLC, Transmission and the GTK3 dark base), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
-| `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
-| `scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
+| `infra/scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `infra/lib/` |
+| `infra/scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, the reboot that applies a staged update, and the compositor extension's inspection and rollback |
-| `check.sh` + `check/` | the one driver and its per-subject sections: static checks over the files above; `tests/image/laptop-image.bats` runs the driver in CI whenever the laptop tree changes |
+| `check.sh` + `check/` | the one driver and its per-subject sections: static checks over the files above; `hosts/laptop/tests/laptop-image.bats` runs the driver in CI whenever the laptop tree changes |
 | `switch.md` | the pre-bootc migration runbook: keep a way back, verify the digest against the shipped policy, switch, first-boot checklist, and the pull-failure escape hatch |
 
 ## Rules
@@ -72,9 +72,9 @@ image. The compositor's extension is the one artifact with a cadence of its own
 A NymVPN release is the one thing worth moving by hand:
 
 ```sh
-scripts/refresh-pins.sh laptop          # the base tag's current digest, informationally
-scripts/refresh-pins.sh laptop --check  # is there a newer NymVPN release?
-scripts/refresh-pins.sh laptop --write  # move that pin
+infra/scripts/refresh-pins.sh laptop          # the base tag's current digest, informationally
+infra/scripts/refresh-pins.sh laptop --check  # is there a newer NymVPN release?
+infra/scripts/refresh-pins.sh laptop --write  # move that pin
 ```
 
 then commit the `pins.env` change. The scheduled watcher opens an issue
@@ -85,7 +85,7 @@ when `--check` sees a newer release; it has nothing to say about the base.
 The laptop never reboots itself. The image follows
 `ghcr.io/smores56/homelab/laptop:latest` and stages whatever that tag names:
 the rendered `image-update.service` runs `bootc upgrade`, and on this host it
-takes no argument (`lib/hosts.d/laptop.env` sets `PLANE_UPGRADE_ARGS` empty), so
+takes no argument (`infra/lib/hosts.d/laptop.env` sets `PLANE_UPGRADE_ARGS` empty), so
 the run stages a deployment and returns. `image-update.timer` is the one
 trigger: `OnCalendar=daily` and `Persistent=true`, because a laptop that is shut
 or asleep at its window is the normal case rather than an outage.
@@ -216,7 +216,7 @@ Six exceptions, all absent from Fedora:
 - NymVPN publishes no RPM (`.deb`, AUR, AppImage, Flatpak and a shell installer
   only), so the Containerfile vendors the pinned release tarball: the daemon and
   the CLI, checked against the per-architecture sha256 in `pins.env`.
-  `scripts/refresh-pins.sh` is what moves that pin.
+  `infra/scripts/refresh-pins.sh` is what moves that pin.
 - 1Password publishes an RPM but no Fedora package, and its Flatpak cannot use
   system authentication, the browser link or the SSH agent. The image installs
   the native, hash-pinned stable-channel RPM; `rootfs/` replaces the generated

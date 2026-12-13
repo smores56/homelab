@@ -21,8 +21,8 @@ gh workflow run publish-edge-image.yml
 gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 read -r EDGE_REF                     # paste the `pin: ` line: .../edge:latest
 export EDGE_REF
-scripts/render-ignition.sh --no-account --check          # prints: butane accepted
-scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
+infra/scripts/render-ignition.sh --no-account --check          # prints: butane accepted
+infra/scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
 jq -r '.passwd.users[] | has("passwordHash")' hosts/edge/ignition/edge.json   # expect: false
 jq -r '.storage.files[].path' hosts/edge/ignition/edge.json         # exactly four public paths
 grep -c 'homelab/edge:latest' hosts/edge/ignition/edge.json   # expect: 2, both autorebase units
@@ -62,7 +62,7 @@ recovery codes the box never rejoins.
 
 ## Bootstrap the fresh edge
 
-`scripts/edge-bootstrap.sh` runs on the box as root, refuses a bad value before it
+`infra/scripts/edge-bootstrap.sh` runs on the box as root, refuses a bad value before it
 writes anything, and is idempotent. Have the values at hand before it: the
 preauthorized `tag:vps` auth key, the `SMORTRESS_FQDN` and the ACME address, plus
 Caddy's data directory from the recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
@@ -75,7 +75,7 @@ Ignition document and nothing else, and firewalld publishes 22 until
 ```sh
 # The script needs no sibling file: the libraries it sources are the image's own,
 # at the paths the image's programs use.
-scp scripts/edge-bootstrap.sh root@192.236.188.99:/root/          # the box's address
+scp infra/scripts/edge-bootstrap.sh root@192.236.188.99:/root/          # the box's address
 scp <kit>/ssh_host_ed25519_key <kit>/ssh_host_ed25519_key.pub \
   root@192.236.188.99:/root/kit/
 ssh root@192.236.188.99
@@ -114,11 +114,11 @@ carrying whitespace, and `caddy validate` on the values about to be installed.
 A re-run converges the derived files and leaves every secret already written alone;
 a value for a file that holds a different one is refused, and `--force` is what
 rotates it. Then prove the box from a checkout — and if this box's public IPv4 is
-not the one committed in `tofu/terraform.tfvars`, update `edge_ipv4` and apply
+not the one committed in `infra/tofu/terraform.tfvars`, update `edge_ipv4` and apply
 **before** the probe, or the probe measures the old box:
 
 ```sh
-scripts/verify-fleet.sh
+infra/scripts/verify-fleet.sh
 ```
 
 **Issuance needs the public name**: ACME resolves a name before it can validate it,
@@ -294,8 +294,8 @@ trusts the repository, so the switch verifies the signature it pulls.
 **An update that fails pages.** The unit carries
 `OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
 page names the failed unit and carries the tail of its status. The page unit is
-rendered into the image from `lib/systemd/units/deploy-page@.service.in`, the same body
-the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
+rendered into the image from `infra/lib/systemd/units/deploy-page@.service.in`, the same body
+the server runs, with this host's values from `infra/lib/hosts.d/edge.env`. Its
 dead-man URL is the operator's, staged on the box once and read from
 `/etc/homelab/notifications.yaml`:
 
@@ -481,7 +481,7 @@ The window records which happened in `/var/lib/homelab/update/restarts.tsv`
 (`soft`, `full` or `none`, one window behind; `systemctl show -p
 SoftRebootsCount` and `/proc/sys/kernel/random/boot_id` are the evidence), and
 the weekly report reads the same file when it is given it
-(`scripts/reboot-report.sh --host edge --restarts <dump>`); CI cannot reach the
+(`infra/scripts/reboot-report.sh --host edge --restarts <dump>`); CI cannot reach the
 box, so an issue with no dump says `unknown`.
 
 To force a full reboot once bootc has staged `/run/nextroot`:
@@ -543,7 +543,7 @@ for name in photos opds recovery; do
 done
 ```
 
-Expected: the public names' A records at the edge's IPv4 (`tofu/terraform.tfvars`,
+Expected: the public names' A records at the edge's IPv4 (`infra/tofu/terraform.tfvars`,
 `edge_ipv4`), and `photos` 200, `opds` 401, `recovery` 401. Confirm the current
 `smoresnet-boot` healthchecks check and keep its ping URL at hand; the old line
 may point at a different check, and the URL is never committed.
@@ -757,7 +757,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://sammohr.dev/
 curl -sS -o /dev/null -w '%{http_code}\n' https://resume.sammohr.dev/
 curl -sS -o /dev/null -w '%{http_code}\n' https://keyboards.sammohr.dev/
 curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
-scripts/verify-fleet.sh
+infra/scripts/verify-fleet.sh
 ```
 
 Expected: `photos` 200, `opds` 401, `recovery` 401, `bootstrap` 302, and the
@@ -868,7 +868,7 @@ Applied from the smortress checkout; what a wrong apply takes down is on this bo
 - **Never `init` against an empty or partial state**: the first plan then proposes
   creating every object that already exists. A leftover `/var/lib/cloudflare-tofu`
   plans a whole-zone create the API rejects object by object, and a stale
-  `tofu/terraform.tfstate` in a checkout is an orphan a later `init` offers to copy
+  `infra/tofu/terraform.tfstate` in a checkout is an orphan a later `init` offers to copy
   back.
 - The zone allows exactly one `http_ratelimit` rule, and a second fails the apply.
 - **Do not pin the ACME account in `CAA`**: a rebuild registers a new account, so an
@@ -909,13 +909,13 @@ keeps the previous certificate and configuration in service.
 
 `bootstrap.sammohr.dev` is the stable URL a fresh personal machine reads:
 `curl -fsSL https://bootstrap.sammohr.dev | sh`. Like the other public names it
-is a grey-cloud A record at this box (`tofu/cluster.tf`, `edge_hosts`), and Caddy
+is a grey-cloud A record at this box (`infra/tofu/cluster.tf`, `edge_hosts`), and Caddy
 answers it with a 302 to
 `https://raw.githubusercontent.com/smores56/homelab/main/user/scripts/bootstrap.sh`.
 The script lives in this repository's `user/` domain, so this name redirects
 rather than carrying a copy that would drift; the redirect target is the one
 place a machine file names the human-interactive domain, and
-`scripts/check/conventions.sh` carries the exception (`docs/conventions.md`,
+`infra/scripts/check/conventions.sh` carries the exception (`docs/conventions.md`,
 "The boundary").
 
 **A push to `main` that touches `user/scripts/bootstrap.sh` is privileged code
@@ -946,7 +946,7 @@ under `set -o pipefail` (or `curl -fsSO` first) when the exit status matters.
 
 ## Mail for the apex and subdomains
 
-`sammohr.dev` takes its mail from Fastmail, and `tofu/mail.tf` is the whole
+`sammohr.dev` takes its mail from Fastmail, and `infra/tofu/mail.tf` is the whole
 delivery path: the apex and `*.sammohr.dev` MX pairs, SPF, DKIM selectors, TLS
 reports, DMARC and the SRV autoconfig set. The wildcard pair is what makes
 Fastmail's subdomain addressing turn `anything@sam.sammohr.dev` into
@@ -1015,7 +1015,7 @@ plan is green. Apply, then read the zone back.
    dkim=pass dmarc=pass`. Delivery alone proves nothing — `p=none` lets a
    DKIM-less message through.
 
-DMARC is `p=none` for the first week. The `rua` in `tofu/mail.tf` is what makes
+DMARC is `p=none` for the first week. The `rua` in `infra/tofu/mail.tf` is what makes
 that checkable: once the aggregate reports and the `_smtp._tls` reports show no
 legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
 adkim=s` and merge — the plan is an in-place update.

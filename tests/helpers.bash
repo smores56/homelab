@@ -9,14 +9,14 @@ case $helpers_dir in /*) ;; *) helpers_dir=$BATS_TEST_DIRNAME ;; esac
 repo_root=$(CDPATH='' cd -- "$helpers_dir/.." && pwd -P)
 
 # The shared packages are imported by name, the way every consumer names them:
-# a suite puts lib/python on the path, exactly as an image's program resolves the
+# a suite puts infra/lib/python on the path, exactly as an image's program resolves the
 # installed package.
-PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
+PYTHONPATH="$repo_root/infra/lib/python${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONPATH
 
 # bats searches only $BATS_LIB_PATH, which defaults to /usr/lib/bats: no root
 # here, and the same path on every host. Assigned, never appended: an inherited
-# entry could shadow the pinned library. scripts/install-ci-tools.sh fills it.
+# entry could shadow the pinned library. infra/scripts/install-ci-tools.sh fills it.
 BATS_LIB_PATH=${BATS_LIB_DEST:-${XDG_DATA_HOME:-$HOME/.local/share}/bats}
 export BATS_LIB_PATH
 bats_load_library bats-support
@@ -75,29 +75,21 @@ expect_failure() {
 
 # register <description> <command...>: a @test a suite generates in a loop —
 # bats only understands a literal `@test`. The tag is read from the file's own
-# `# bats file_tags=` line, which does not cover a test registered this way, so
-# a suite's area is written once. bats resolves the description with `eval`, so
-# it must stay a literal or a value from the tree, never plan or tenant data.
-# The tag is derived from the path, not read from the file: every test of every
-# file sources this file and re-runs its registration loops, so a subprocess here
-# costs one fork per registered test (97 per app-quadlets test, which hung the
-# gate). tests/tags.bats holds this table to the `# bats file_tags=` lines.
+# `# bats file_tags=` line: suites live beside the package they own, so a path
+# no longer says which gate runs them. Reading the file is a builtin loop, not a
+# subprocess: every test of every file re-runs its registration loops.
 register() {
-	# A nested suite's area is its first directory at any depth: matching
-	# `*/tests/*/*.bats` in a `case` would stop at two levels and drop a deeper
-	# suite into the `lint` default, where its tests run in the wrong job.
-	local rel=${BATS_TEST_FILENAME##*tests/}
-	if [[ $rel == */* ]]; then
-		tag=${rel%%/*}
-	else
-		case $rel in
-		lint.bats | tags.bats | ci-gate.bats | gate.bats) tag=lint ;;
-		docs.bats) tag=docs ;;
-		actionlint.bats) tag=actionlint ;;
-		tofu-fmt.bats) tag=tofu ;;
-		*) tag=lint ;;
+	local line
+	tag=lint
+	while IFS= read -r line; do
+		case $line in
+		'# bats file_tags='*)
+			tag=${line#*file_tags=}
+			tag=${tag%% *}
+			break
+			;;
 		esac
-	fi
+	done <"$BATS_TEST_FILENAME"
 	bats_test_function --tags "$tag" --description "$1" -- "${@:2}"
 }
 
@@ -111,11 +103,11 @@ bats_skip() { skip "$2"; }
 register_skip() { register "$1" bats_skip "$1" "$2"; }
 
 # render_plane <host> <outdir>: the boot-plane units are rendered into the image
-# from lib/systemd/units/ and that host's facts, so a suite that asserts on one
+# from infra/lib/systemd/units/ and that host's facts, so a suite that asserts on one
 # renders it the same way instead of grepping a copy the tree no longer holds.
 render_plane() {
-	python3 lib/systemd/render-units.py --facts "lib/hosts.d/$1.env" \
-		--templates lib/systemd/units --out "$2"
+	python3 infra/lib/systemd/render-units.py --facts "infra/lib/hosts.d/$1.env" \
+		--templates infra/lib/systemd/units --out "$2"
 }
 
 # stub_podman <path>: every container these units run is `podman run` of a pinned

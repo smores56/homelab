@@ -4,7 +4,7 @@
 * @smores56
 
 # Kanbei-critical paths. CODEOWNERS cannot express severity, so these entries
-# are duplicated in docs/kanbei-critical.md and scripts/check/codeowners.sh
+# are duplicated in docs/kanbei-critical.md and infra/scripts/check/codeowners.sh
 # fails CI if the two lists drift in either direction (`*` is excluded: it is
 # the default). A diff here can publish a name in sammohr.dev, or run code with
 # the deploy token.
@@ -18,8 +18,8 @@
 .github/ @smores56
 
 # The shared lib: what every host installs and runs as root. Design #1011 keeps
-# lib/ owner-gated.
-lib/ @smores56
+# infra/lib/ owner-gated.
+infra/lib/ @smores56
 
 # Host images: a diff here ships in the OS on the box, or in the PAM stack
 # that gates escalation on it. Design #1011 keeps hosts/ owner-gated.

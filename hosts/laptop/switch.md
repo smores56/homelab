@@ -93,7 +93,7 @@ first boot onward, and the image's own policy enforces every upgrade after it.
 # Stage the shipped policy against the committed key and pull in a scratch dir.
 tmp=$(mktemp -d)
 mkdir -p "$tmp/registries.d"
-# The policy is two halves, exactly as lib/containers/render-policy.sh renders
+# The policy is two halves, exactly as infra/lib/containers/render-policy.sh renders
 # them: policy.json is the base every host shares, policy.d/laptop.json is
 # this host's registry map.
 curl -fsSLo "$tmp/cosign.pub" \

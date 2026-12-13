@@ -179,7 +179,7 @@ range, and includes the linked files in a folder zip. The image build re-proves
 the listing, the `206`, the `207`, the folder zip and the zero-write property
 against the packaged copyparty in `hosts/edge/Containerfile`'s smoke step, over a
 scratch volume whose only entry is a symlink outside it; `hosts/edge/check.sh`
-holds the step's flags and `tests/image/edge-image.bats` holds the checker to
+holds the step's flags and `hosts/edge/tests/edge-image.bats` holds the checker to
 mutations, so a version that stopped following the symlinks fails the build
 rather than serving empty folders.
 
@@ -308,7 +308,7 @@ sudo ls /run/recovery/view/raw | head
 
 `401` unauthenticated is "the gate works", not a failure: the edge's greenboot
 check reports the name as an advisory probe (it never fails the boot), and
-`scripts/verify-fleet.sh` asserts it with the Basic challenge from outside. A
+`infra/scripts/verify-fleet.sh` asserts it with the Basic challenge from outside. A
 `502` here is the reader or the file server, not the network; a `200` before
 anyone logged in is the gate missing.
 
@@ -321,13 +321,13 @@ restic password from `secrets/boot.json` and the read-only R2 key pair from
 `hosts/edge/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
 password and never writes the password or the plaintext anywhere.
 
-Run it from the repository root with `lib/python` on the path, the pins in
-`lib/python/recovery/requirements.lock` installed (`cryptography` and `zxcvbn`;
+Run it from the repository root with `infra/lib/python` on the path, the pins in
+`infra/lib/python/recovery/requirements.lock` installed (`cryptography` and `zxcvbn`;
 the edge image uses the distro packages instead) and `sops` on `PATH`, because the two secret
 files are read through it:
 
 ```sh
-PYTHONPATH=lib/python python3 -m recovery.blob   # prompts twice, writes the blob
+PYTHONPATH=infra/lib/python python3 -m recovery.blob   # prompts twice, writes the blob
 git add hosts/edge/rootfs/usr/share/homelab/recovery.secret
 git commit -m 'chore(edge): rotate the recovery blob'
 # publish the edge, then let the 03:30 window switch, or start it now
@@ -373,7 +373,7 @@ is why a single shared password is accountable here.
   measured 391 MiB after browsing the photos tree. A reader that will not start
   at all answers `502`, which the edge's greenboot check reports as an advisory
   line rather than rolling the deployment back; the failure is caught by
-  `scripts/verify-fleet.sh` and the drill below, not by the boot verdict.
+  `infra/scripts/verify-fleet.sh` and the drill below, not by the boot verdict.
 
 ## The drill: smortress powered off
 
@@ -412,13 +412,13 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | Path | What it is |
 | --- | --- |
 | `hosts/edge/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
-| `lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
+| `infra/lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
 | `hosts/edge/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
 | `hosts/edge/rootfs/usr/lib/systemd/system/recovery.service` | the reader unit |
 | `hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service` | the file server unit |
 | `hosts/edge/rootfs/usr/share/homelab/Caddyfile` | the name's route: gate, `/lock`, file server |
 | `hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
-| `scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
+| `infra/scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
 
 The R2 credential is read-only and cannot delete offsite data. That denial is
 the control that makes an internet-facing reader with one shared login

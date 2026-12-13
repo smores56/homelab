@@ -1,8 +1,8 @@
 # What this host's runtime extension ships (SDLC #1234, #1244).
 #
 # One row per file: <source from the repository root> <path in the payload>,
-# tab-separated. lib/sysext/stage.sh copies the rows into a /usr tree,
-# lib/sysext/check-boundary.sh refuses a row the image also installs or that
+# tab-separated. infra/lib/sysext/stage.sh copies the rows into a /usr tree,
+# infra/lib/sysext/check-boundary.sh refuses a row the image also installs or that
 # greenboot requires, and .github/workflows/publish-sysext.yml publishes the
 # result.
 #
@@ -37,7 +37,7 @@
 # unit systemd skips, which is not a failed boot. The program the updater runs
 # after a merge rides here too: it validates and loads the file it just installed
 # (hosts/edge/rootfs/usr/libexec/caddy-apply, named by
-# lib/hosts.d/edge.env).
+# infra/lib/hosts.d/edge.env).
 hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service	/usr/lib/systemd/system/copyparty.service
 hosts/edge/rootfs/usr/lib/systemd/system/recovery.service	/usr/lib/systemd/system/recovery.service
 hosts/edge/rootfs/usr/share/homelab/Caddyfile	/usr/share/homelab/Caddyfile

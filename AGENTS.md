@@ -6,21 +6,21 @@
   from a branch in this repository; a pull request receives no secret beyond the
   default `GITHUB_TOKEN` and the read-only plan credentials, and the write
   `cloudflare` environment remains on `main`. A pull request that changes
-  `.github/` or `scripts/` plans only when the actor is the owner; that review
+  `.github/` or `infra/scripts/` plans only when the actor is the owner; that review
   is the gate.
 - No secrets in git, in manifests, or in workflow files. Secrets are SOPS+age
   ciphertext under `secrets/` and are decrypted at boot or by the operator; CI
   references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails
-  otherwise (`scripts/check/action-pins.sh`).
+  otherwise (`infra/scripts/check/action-pins.sh`).
 - A workflow triggered by `pull_request` must not reference `secrets.*` other
   than `secrets.GITHUB_TOKEN`. `tofu-plan-pr.yml` is the single, checked
   exception: read-only plan credentials only, with the guard markers
-  `scripts/check/pr-secret-boundary.sh` requires. Never use
+  `infra/scripts/check/pr-secret-boundary.sh` requires. Never use
   `pull_request_target` (blocked by default in public repos from 2026-12-02).
-- `*.tf`, `.github/`, `lib/` and `hosts/` are Kanbei-critical
+- `*.tf`, `.github/`, `infra/lib/` and `hosts/` are Kanbei-critical
   (`docs/kanbei-critical.md`). Keep `CODEOWNERS`, that document, and
-  `scripts/check/codeowners.sh` in sync.
+  `infra/scripts/check/codeowners.sh` in sync.
 - Anything an operator must do by hand goes in the runbook beside the code it
   operates (`hosts/server/runbook.md`, `hosts/laptop/runbook.md`,
   `hosts/edge/runbook.md`) with the exact commands; no TODO/TBD placeholders.
@@ -49,7 +49,7 @@
   reloads PID 1, verifies what it brought and pages on a failure
   (`hosts/server/sysext/payload.tsv`). `/etc` is never overlaid, so runtime
   config lives under `/usr/share` and an image-shipped symlink is how `/etc`
-  points at it. `scripts/check/publish-scope.sh` decides which side a path is,
+  points at it. `infra/scripts/check/publish-scope.sh` decides which side a path is,
   and the two publish triggers follow it. A hold names its reason beside the pin
   it keeps; everything else floats on `:latest` behind the pre-update snapshot.
 - Data lives on ZFS recovery datasets under `/var/srv` and `/var/lib`, each with
@@ -62,7 +62,7 @@
   `state.json` says to a reader and how a folder name is encoded on disk are
   written once in [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
-  Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
+  Cloudflare OpenTofu (`infra/tofu/`) owns the zone, and the VPS runs this
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
 - `apps/` holds the source and unit tests of the image packages. Deploys are
   pull-only and timer-triggered: `image-update.timer` runs `bootc upgrade` for
@@ -86,13 +86,13 @@ from — `affected`, `full`, or `fallback` when a changed path no row claims and
 the table's safety net ran everything.
 
 `pytest -q` from the root runs the unit suites that live beside their packages
-(`lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
+(`infra/lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
 `pyproject.toml`; CI's one `check` job runs them when the diff touches a path
-pytest reads — `pyproject.toml`, anything under a `testpaths` root (`lib/python/`,
+pytest reads — `pyproject.toml`, anything under a `testpaths` root (`infra/lib/python/`,
 `apps/`), or a pytest config file — and the local gate runs the same
 `tests/pytest-dirs.sh` selection through a cached uv environment. `uv.lock`
 pins the tools and the test dependencies; its dev group mirrors
-`lib/python/recovery/requirements.lock`, which the operator blob still reads.
+`infra/lib/python/recovery/requirements.lock`, which the operator blob still reads.
 A skip is not a pass: every suite that skips
 needs a row in `tests/skips.tsv` (`suite<TAB>max<TAB>reason`), and
 `tests/skips.sh` fails a run that skips without one or over its budget.
@@ -117,7 +117,7 @@ through `tests/tags.sh`: one `check` job selects the suites a diff needs and
 runs exactly those files, so there is no per-area job list to keep in sync.
 
 The suites need the tools CI installs: on a fresh host run
-`scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
+`infra/scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
 `uv`; the Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock`, so run
 them as `uv run --frozen <tool>`. It also fills `$XDG_DATA_HOME/bats` with the
 assertion libraries the `.bats` suites load.
@@ -125,10 +125,11 @@ assertion libraries the `.bats` suites load.
 The formatters and checker are the tree's own: `uv run --frozen ruff format`
 and `uv run --frozen ruff check` for Python (`pyproject.toml`),
 `uv run --frozen ty check` for types, `shfmt` for shell with the style
-`.editorconfig` gives it, and `tofu fmt -check -recursive tofu`.
-`tests/lint.bats` runs them; `mise run ty` runs the type check alone, and CI's
+`.editorconfig` gives it, and `tofu fmt -check -recursive infra/tofu`.
+`infra/tests/lint.bats` runs them; `mise run ty` runs the type check alone, and CI's
 `check` job runs both whenever a path they cover changes.
 
 Behavioural suites are `.bats` files run by bats; a new one needs a row in
-`tests/tags.tsv` (the tag is its path under `tests/`), which `tests/tags.bats`
-holds to the tree.
+`tests/tags.tsv` (a logical tag, with the suite path as its `.bats` token),
+which `tests/tags.bats` holds to the tree. Suites live beside the package they
+own, not in `tests/`: that directory is the harness.

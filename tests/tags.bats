@@ -63,18 +63,14 @@ shrink_check() { # <old.tsv> <current.tsv> <ack-file> <outdir> [prior-ack-file]
     ' "$out/prior.tsv" "$out/drops.tsv" "$out/ack.tsv" >"$out/stale.tsv"
 }
 
-suites() {  # every suite path under tests/, one per line
-    find tests -name '*.bats' -type f | sort
+suites() {  # every machine suite path, one per line
+    git -C "$repo_root" ls-files --cached --others --exclude-standard |
+        awk '/\.bats$/ && $0 !~ /^user\//' | sort
 }
 
 @test "every suite has a row in tags.tsv" {
-    missing=''
-    while IFS= read -r suite; do
-        name=${suite#tests/}
-        name=${name%.bats}
-        awk -F'\t' -v name="$name" '$1 == name { found = 1 } END { exit(found ? 0 : 1) }' \
-            "$tags_file" || missing="$missing $name"
-    done < <(suites)
+    missing=$(awk -F'\t' '$1 ~ /\.bats$/ && $2 == "-" { printf " %s", $1 }' \
+        "$BATS_FILE_TMPDIR/claims.tsv")
     assert_equal "$missing" ""
 }
 
@@ -101,35 +97,32 @@ suites() {  # every suite path under tests/, one per line
 }
 
 @test "every suite's own row claims it" {
-    # Read the row, not the selection: an unclaimed path selects every suite, so
-    # a row that forgets its own file would still look right through tags.sh.
-    bad=''
-    while IFS= read -r suite; do
-        name=${suite#tests/}
-        name=${name%.bats}
-        row=$(awk -F'\t' -v name="$name" '$1 == name { print; exit }' "$tags_file")
-        pattern=$(cut -f2 <<<"$row")
-        # shellcheck disable=SC2086  # a row lists its patterns space-separated
-        for p in $pattern; do
-            [[ $p == "$suite" ]] && continue 2
-        done
-        bad="$bad $suite"
-    done < <(suites)
+    # The first pattern of a row is the suite itself. A tag is a logical name,
+    # so a moved suite changes that token, not the suite's identity.
+    bad=$(awk -F'\t' '
+        FNR == NR {
+            n = split($2, pattern, " ")
+            for (i = 1; i <= n; i++)
+                if (pattern[i] ~ /\.bats$/) own[pattern[i]] = 1
+            next
+        }
+        !($0 in own) { printf " %s", $0 }
+    ' "$tags_file" <(suites))
     assert_equal "$bad" ""
 }
 
 @test "every tags.tsv row names a suite that exists" {
     bad=''
-    while IFS=$tab read -r tag patterns || [ -n "$tag" ]; do
-        case $tag in
-            ''|'#'*|all|none) continue ;;
-            # The independent user domain has a gate of its own, not a machine
-            # suite; the row exists so its paths are claimed rather than falling
-            # open to every machine suite.
-            user) continue ;;
-        esac
-        [ -f "tests/$tag.bats" ] || bad="$bad $tag"
-    done <"$tags_file"
+    while IFS= read -r suite; do
+        [ -f "$suite" ] || bad="$bad $suite"
+    done < <(awk -F'\t' '
+        $1 == "" || $1 ~ /^#/ || $1 == "all" || $1 == "none" || $1 == "user" { next }
+        {
+            n = split($2, pattern, " ")
+            for (i = 1; i <= n; i++) if (pattern[i] ~ /\.bats$/) { print pattern[i]; next }
+            print "missing-row:" $1
+        }
+    ' "$tags_file")
     assert_equal "$bad" ""
 }
 
@@ -248,7 +241,7 @@ claim_map() {  # claim_map <table>: "<tracked path>\t<rows claiming it>", as tag
 
 @test "none holds exactly the files nothing reads" {
     # A token here is a promise that no suite can break. `*.md docs/*` sat in it
-    # while tests/docs.bats checked every link and anchor in those files.
+    # while docs/tests/docs.bats checked every link and anchor in those files.
     none=$(awk -F'\t' '$1 == "none" { print $2 }' "$tags_file" |
         tr ' ' '\n' | sed '/^$/d' | LC_ALL=C sort | paste -sd' ')
     assert_equal "$none" "$meta_files"
@@ -304,18 +297,18 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
     # the edge and a change to the lib stops running the suite that reads it.
     edges=$(mktemp)
     while IFS= read -r suite; do
-        tag=${suite#tests/}
-        tag=${tag%.bats}
+        tag=$(awk -F'\t' -v suite="$suite" '
+            { n = split($2, pattern, " ") }
+            n && pattern[1] == suite { print $1; exit }
+        ' "$tags_file")
+        [ -n "$tag" ] || continue
         dir=${suite%/*}
         while IFS= read -r token; do
             normalize "$dir/$token"
             lib=$NORM
             [ -f "$repo_root/$lib" ] ||
                 { normalize "$dir/${token%.bash}.bash"; lib=$NORM; }
-            [ -f "$repo_root/$lib" ] ||
-                { normalize "tests/${token%.bash}.bash"; lib=$NORM; }
             [ -f "$repo_root/$lib" ] || continue
-            case $lib in tests/*) ;; *) continue ;; esac
             printf '%s\t%s\n' "$lib" "$tag" >>"$edges"
         done < <(loads "$suite")
     done < <(suites)
@@ -424,23 +417,23 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
     # The table is shared: six suites read it, so the row for one of them must
     # not have to enumerate the others. Membership, not an exact list.
     run sh "$tags_sh" hosts/server/scripts/storage-layout.sh
-    assert_output --partial "tests/core/storage-layout.bats"
-    assert_output --regexp "tests/core/restic-plane-[a-z0-9]+\.bats"
+    assert_output --partial "hosts/server/tests/storage-layout.bats"
+    assert_output --regexp "hosts/server/tests/restic-plane-[a-z0-9]+\\.bats"
 }
 
 @test "a path several rows claim selects all of them" {
     repo=$BATS_TEST_TMPDIR/repo
     mkdir -p "$repo/tests"
     cp "$tags_sh" "$repo/tests/tags.sh"
-    printf 'aaa\tREADME.md\ncore/storage-layout\tREADME.md\n' >"$repo/tests/tags.tsv"
+    printf 'aaa\ttests/aaa.bats README.md\ncore/storage-layout\thosts/server/tests/storage-layout.bats README.md\n' >"$repo/tests/tags.tsv"
     run sh "$repo/tests/tags.sh" README.md
     assert_output "tests/aaa.bats
-tests/core/storage-layout.bats"
+hosts/server/tests/storage-layout.bats"
 }
 
 @test "a path no row claims selects every suite" {
     run sh "$tags_sh" brand/new/thing
-    assert_equal "$(printf '%s\n' "$output" | wc -l)" "$(find tests -name '*.bats' | wc -l)"
+    assert_equal "$(printf '%s\n' "$output" | wc -l)" "$(suites | wc -l)"
 }
 
 @test "the user domain selects no machine suite" {
@@ -452,20 +445,20 @@ tests/core/storage-layout.bats"
 
 @test "a harness change selects every suite" {
     run sh "$tags_sh" tests/helpers.bash
-    assert_equal "$(printf '%s\n' "$output" | wc -l)" "$(find tests -name '*.bats' | wc -l)"
+    assert_equal "$(printf '%s\n' "$output" | wc -l)" "$(suites | wc -l)"
 }
 
 @test "a documentation change selects the docs suite" {
-    # tests/docs.bats checks every markdown link and anchor, which is all a
+    # docs/tests/docs.bats checks every markdown link and anchor, which is all a
     # docs-only commit can break; `none` used to swallow it and run nothing.
     run sh "$tags_sh" docs/backup-runs.md
-    assert_output "tests/docs.bats"
+    assert_output "docs/tests/docs.bats"
 }
 
-@test "a lib/-only change selects every suite that compares the lib" {
-    # lib/ is the one copy of what each host shares, so a change under it has to
+@test "a infra/lib/-only change selects every suite that compares the lib" {
+    # infra/lib/ is the one copy of what each host shares, so a change under it has to
     # run the drift comparison and each image suite that holds its host's copy to
-    # it. A row that lost lib/ would leave the comparison green and unrun.
+    # it. A row that lost infra/lib/ would leave the comparison green and unrun.
     repo=$BATS_TEST_TMPDIR/lib
     mkdir -p "$repo/tests"
     cp "$tags_sh" "$repo/tests/tags.sh"
@@ -473,17 +466,17 @@ tests/core/storage-layout.bats"
     git -C "$repo" init -q
     git -C "$repo" add tests
     git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
-    mkdir -p "$repo/lib/containers/policy.d" "$repo/lib/greenboot/required.d"
-    : >"$repo/lib/containers/policy.d/10-registries.conf"
-    : >"$repo/lib/greenboot/required.d/10-health.sh"
+    mkdir -p "$repo/infra/lib/containers/policy.d" "$repo/infra/lib/greenboot/required.d"
+    : >"$repo/infra/lib/containers/policy.d/10-registries.conf"
+    : >"$repo/infra/lib/greenboot/required.d/10-health.sh"
     run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD"
     assert_success
-    assert_output --partial "tests/image/lib-drift.bats"
-    assert_output --partial "tests/image/server-image.bats"
-    assert_output --partial "tests/image/laptop-image.bats"
+    assert_output --partial "infra/lib/tests/lib-drift.bats"
+    assert_output --partial "hosts/server/tests/server-image.bats"
+    assert_output --partial "hosts/laptop/tests/laptop-image.bats"
     # The greenboot required check is data per host: both health suites hold it.
-    assert_output --partial "tests/deploy/smortress-health.bats"
-    assert_output --partial "tests/deploy/edge-health.bats"
+    assert_output --partial "hosts/server/tests/smortress-health.bats"
+    assert_output --partial "hosts/edge/tests/edge-health.bats"
 }
 
 @test "--changed reads the diff against the base" {
@@ -497,13 +490,13 @@ tests/core/storage-layout.bats"
     mkdir -p "$repo/hosts/server/scripts"
     cp "$repo_root/hosts/server/scripts/storage-layout.sh" "$repo/hosts/server/scripts/"
     run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD"
-    assert_output --partial "tests/core/storage-layout.bats"
+    assert_output --partial "hosts/server/tests/storage-layout.bats"
 }
 
 @test "--full prints every suite in the tree and reads no stdin" {
     # A path on stdin is the shape that would win if --full fell through to the
     # stdin branch: it would print one selection, not the tree.
-    run bash -c "printf 'tests/lint.bats\n' | sh '$tags_sh' --full"
+    run bash -c "printf 'infra/tests/lint.bats\n' | sh '$tags_sh' --full"
     assert_success
     assert_equal "$output" "$(suites)"
 }
@@ -525,11 +518,11 @@ tests/core/storage-layout.bats"
     repo=$BATS_TEST_TMPDIR/guarded-caller
     diff_repo "$repo"
     changed=$BATS_TEST_TMPDIR/caller-only
-    printf 'hosts/server/scripts/storage-layout.sh\nlib/pins.env\n' >"$changed"
+    printf 'hosts/server/scripts/storage-layout.sh\ninfra/lib/pins.env\n' >"$changed"
     run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD --guarded '$changed' 2>&1"
     assert_failure 1
     assert_output --partial "tags: the caller's diff and the selector's diff disagree"
-    assert_output --partial "caller-only lib/pins.env"
+    assert_output --partial "caller-only infra/lib/pins.env"
 }
 
 @test "--guarded refuses a diff list missing a path the selector sees" {
@@ -545,8 +538,8 @@ tests/core/storage-layout.bats"
 
 @test "--guarded without --changed, or naming no file, is a usage error" {
     changed=$BATS_TEST_TMPDIR/changed
-    printf 'tests/lint.bats\n' >"$changed"
-    run sh "$tags_sh" --guarded "$changed" tests/lint.bats
+    printf 'infra/tests/lint.bats\n' >"$changed"
+    run sh "$tags_sh" --guarded "$changed" infra/tests/lint.bats
     assert_failure 2
     run sh "$tags_sh" --changed --guarded "$BATS_TEST_TMPDIR/nosuch"
     assert_failure 2
@@ -580,23 +573,25 @@ diff_repo() {
 # is a bypass. The job decides inside itself what to run instead, and the suites
 # below still say which of them a change selects.
 
-suite_tags() {  # the area each suite declares, at any depth under tests/
-    grep -rhE '^# bats file_tags=' --include='*.bats' tests | sed -E 's/.*file_tags=//'
+suite_tags() {  # the area each suite declares
+    while IFS= read -r suite; do
+        sed -nE 's/^# bats file_tags=//p' "$suite" | head -n1
+    done < <(suites)
 }
 
 @test "the owner guard runs on the code that decides what CI runs" {
-    # The guard lives in a script so tests/ci-guard.bats can hold its answer;
+    # The guard lives in a script so infra/scripts/tests/ci-guard.bats can hold its answer;
     # this holds the job to invoking it at all, and to passing the diff it read.
-    grep -qF -- 'scripts/check/ci-owner-guard.sh' .github/workflows/ci.yml
-    grep -qF -- 'scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"' .github/workflows/ci.yml
+    grep -qF -- 'infra/scripts/check/ci-owner-guard.sh' .github/workflows/ci.yml
+    grep -qF -- 'infra/scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"' .github/workflows/ci.yml
 }
 
 @test "the one check job runs the selector, not a list of its own" {
     # The membership above is only real if CI asks the same question: a job that
     # enumerated suites itself would leave a row's claim unread.
     grep -qF -- 'tests/tags.sh --changed' .github/workflows/ci.yml
-    run sh "$tags_sh" tofu/dns.tf
-    assert_output --partial 'tests/tofu/check.bats'
+    run sh "$tags_sh" infra/tofu/dns.tf
+    assert_output --partial 'infra/tofu/tests/check.bats'
 }
 
 @test "no workflow a pull request triggers filters the paths it runs on" {
@@ -624,44 +619,6 @@ suite_tags() {  # the area each suite declares, at any depth under tests/
         [[ $count == 1 ]] || bad="$bad $suite($count)"
     done < <(suites)
     assert_equal "$bad" ""
-}
-
-area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
-    local rel=${1#tests/}
-    if [[ $rel == */* ]]; then
-        # A nested suite's area is its first directory at any depth, so a suite
-        # three directories down still lands in the area of its top directory.
-        printf '%s\n' "${rel%%/*}"
-        return
-    fi
-    case $rel in
-        ci-guard.bats | lint.bats | tags.bats | gate.bats | skips.bats) printf 'lint\n' ;;
-        docs.bats) printf 'docs\n' ;;
-        actionlint.bats) printf 'actionlint\n' ;;
-        tofu-fmt.bats) printf 'tofu\n' ;;
-        *) printf 'unmapped\n' ;;
-    esac
-}
-
-@test "register derives the area each suite declares" {
-    # register() maps a path to a tag without a subprocess; this holds that
-    # table to the `# bats file_tags=` line it replaced.
-    bad=''
-    while IFS= read -r suite; do
-        declared=$(grep -hE '^# bats file_tags=' "$suite" | head -n1 | sed -E 's/.*file_tags=//')
-        expected=$(area_of_path "$suite")
-        [[ $declared == "$expected" ]] || bad="$bad $suite($declared, not $expected)"
-    done < <(suites)
-    assert_equal "$bad" ""
-}
-
-@test "a suite at any depth maps to its first directory's area" {
-    # area_of_path derives a suite's area from its path, so a suite three
-    # directories deep must still derive to the tag its `# bats file_tags=`
-    # declares. Without this the depth the scan reads is the only thing keeping
-    # a deeper suite's tag out of the checks below.
-    assert_equal "$(area_of_path tests/core/sub/deeper/deep.bats)" "core"
-    assert_equal "$(area_of_path tests/lint.bats)" "lint"
 }
 
 @test "the area scan reads every suite the tree has" {

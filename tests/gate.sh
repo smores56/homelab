@@ -84,7 +84,7 @@ all_suites() { # every suite in the worktree, the set AGENTS.md names
   # A staged deletion still sits in the index, and bats aborts the whole run
   # on one missing file, so the index alone is not the answer.
   git ls-files --cached --others --exclude-standard |
-    awk '/^tests\/.*\.bats$/ { print }' |
+    awk '/\.bats$/ && $0 !~ /^user\// { print }' |
     while IFS= read -r file; do
       [ -f "$root/$file" ] && printf '%s\n' "$file"
     done
@@ -118,7 +118,7 @@ unclaimed() {
 }
 
 build_plan() {
-  all_count=$(find "$root/tests" -name '*.bats' -type f | wc -l)
+  all_count=$(all_suites | wc -l)
   plan_pytest=''
   if $full || [ "${GATE_FULL:-0}" = 1 ]; then
     plan_suites=$(all_suites)
@@ -386,7 +386,7 @@ ensure_pytest() { # print the python that runs pytest, preparing the venv once
   # the local gate would call green.
   want=$(
     {
-      sha256sum "$root/lib/python/recovery/requirements.lock" || exit 1
+      sha256sum "$root/infra/lib/python/recovery/requirements.lock" || exit 1
       printf 'python-3.14\n'
     } | sha256sum | cut -d' ' -f1
   ) || return 1
@@ -427,7 +427,7 @@ ensure_pytest() { # print the python that runs pytest, preparing the venv once
       fi
     fi
     if ! uv pip install --python "$venv/bin/python" pytest \
-      -r "$root/lib/python/recovery/requirements.lock" >/dev/null; then
+      -r "$root/infra/lib/python/recovery/requirements.lock" >/dev/null; then
       exec 6>&-
       return 1
     fi

@@ -4,7 +4,7 @@
 # `paths:` list and its `!` exclusions; the list had to be edited beside every
 # payload row, and a missed edit rebuilt and rebooted the OS for a runtime
 # change. This workflow is the one place a push becomes `image` and/or `sysext`:
-# it runs scripts/classify-push.sh over the push range and returns the two
+# it runs infra/scripts/classify-push.sh over the push range and returns the two
 # booleans the callers use as job conditions.
 #
 # Only a push is a diff. A manual dispatch names the artifact it wants, and a
@@ -60,7 +60,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: scope
-        # The decision is scripts/classify-push.sh, which tests/image/
+        # The decision is infra/scripts/classify-push.sh, which infra/scripts/tests/
         # classify-push.bats drives: a push is the range, and a dispatch or a
         # schedule takes the caller's own artifact.
         env:
@@ -68,4 +68,4 @@ jobs:
           ARTIFACT: ${{ inputs.artifact }}
           BEFORE: ${{ inputs.before }}
           SHA: ${{ inputs.sha }}
-        run: ./scripts/classify-push.sh
+        run: ./infra/scripts/classify-push.sh

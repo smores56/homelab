@@ -60,11 +60,11 @@ else
   bad "the build refuses a base digest and a latest tag"
 fi
 
-# One program builds every host (scripts/build-image.sh with the host named), so
+# One program builds every host (infra/scripts/build-image.sh with the host named), so
 # the local build and the publish workflow both read this one: it resolves the
 # tag and passes the digest along, and a caller that already resolved it hands it
 # over in BASE_DIGEST.
-build_script=$repo/scripts/build-image.sh
+build_script=$repo/infra/scripts/build-image.sh
 if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base_image\"" "$build_script" &&
   grep -qF -- '--build-arg "BASE_DIGEST=' "$build_script"; then
   ok "the build program resolves the base digest and passes it"
@@ -75,7 +75,7 @@ fi
 if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base\"" "$bootc_workflow" &&
   grep -qF 'echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"' "$bootc_workflow" &&
   grep -qF 'laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;' "$bootc_workflow" &&
-  grep -qF 'run: scripts/build-image.sh "$IMAGE"' "$bootc_workflow" &&
+  grep -qF 'run: infra/scripts/build-image.sh "$IMAGE"' "$bootc_workflow" &&
   grep -qF 'uses: ./.github/workflows/publish-bootc.yml' "$publish_workflow" &&
   grep -qF 'image: laptop' "$publish_workflow"; then
   ok "the laptop's caller triggers the shared definition, which builds through it"
@@ -85,7 +85,7 @@ else
 fi
 
 # The build context is the repository root (SDLC #1024): the Containerfile's
-# COPY sources are lib/containers and lib/sudoers, which are outside this tree, so
+# COPY sources are infra/lib/containers and infra/lib/sudoers, which are outside this tree, so
 # a host-tree context builds nothing. podman reports the missing src as a file it
 # cannot find long before any image is wrong, and the one build program is the
 # only place the context is chosen.
@@ -95,14 +95,14 @@ if grep -qF 'context=$repo' "$build_script" &&
   ok "the build program builds from the repository root"
 else
   bad "the build program builds from the repository root" \
-    "the build context is not \$repo, and the Containerfile copies lib/, which is not under hosts/laptop"
+    "the build context is not \$repo, and the Containerfile copies infra/lib/, which is not under hosts/laptop"
 fi
 
 ignore=$repo/.containerignore
-if [[ -f $ignore ]] && grep -qx 'tofu/.terraform' "$ignore"; then
-  ok "the repository-root build context ignores tofu/.terraform"
+if [[ -f $ignore ]] && grep -qx 'infra/tofu/.terraform' "$ignore"; then
+  ok "the repository-root build context ignores infra/tofu/.terraform"
 else
-  bad "the repository-root build context ignores tofu/.terraform" \
+  bad "the repository-root build context ignores infra/tofu/.terraform" \
     "$ignore is missing or does not exclude the tofu provider cache"
 fi
 

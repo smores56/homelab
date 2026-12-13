@@ -1,8 +1,8 @@
 # What this host's runtime extension ships (SDLC #1234, T3b).
 #
 # One row per file: <source from the repository root> <path in the payload>,
-# tab-separated. lib/sysext/stage.sh copies the rows into a /usr tree,
-# lib/sysext/check-boundary.sh refuses a row the image also installs or that
+# tab-separated. infra/lib/sysext/stage.sh copies the rows into a /usr tree,
+# infra/lib/sysext/check-boundary.sh refuses a row the image also installs or that
 # greenboot requires.
 #
 # The boundary is the design's line: a unit stays in the image when a healthy
@@ -13,7 +13,7 @@
 # are not in deploy-units.txt -- a backup-plane fault must page, not roll the
 # boot digest back -- so nothing greenboot requires before it marks a boot
 # good lives here. The image takes these rows back out with
-# lib/sysext/prune-image.sh, and every unit with an [Install] section below is
+# infra/lib/sysext/prune-image.sh, and every unit with an [Install] section below is
 # started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)
 # pointing at the /usr path in this table: the image cannot enable a unit it no
 # longer ships, and a dangling symlink is how the link gets there before the
@@ -32,7 +32,7 @@
 #
 # The agent plane follows (SDLC #1241): a Quadlet and the program it runs are one
 # delivery each, and the program is not here at all -- it is the runtime image's
-# (images/agent-runtime/Containerfile), so a change to it rebuilds that image and
+# (apps/images/agent-runtime/Containerfile), so a change to it rebuilds that image and
 # not this one. A Quadlet row is the file the generator reads; its generated unit
 # is what `sysext-units.txt` names, and the generator writes the wants symlink from
 # the file's own [Install] section, so no tmpfiles line is involved.
@@ -195,5 +195,5 @@ hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer	/usr/lib/systemd/
 # reason a unit does: the sweep is a runtime-plane action, so a name added to
 # the list lands on the next merge and not on the next image boot. The updater
 # stops, disables and unlinks each name and pages if one refuses; a name here is
-# never a live unit, and lib/sysext/check-boundary.sh refuses one that is.
+# never a live unit, and infra/lib/sysext/check-boundary.sh refuses one that is.
 hosts/server/sysext/retire.list	/usr/share/homelab/sysext-retire.txt

@@ -135,7 +135,7 @@ jobs:
           docker cp "$cid:/etc/selinux/targeted/contexts/files/file_contexts" \
             "$policy/file_contexts"
           test -s "$policy/file_contexts"
-          sudo lib/sysext/baseline.sh --host "$IMAGE" \
+          sudo infra/lib/sysext/baseline.sh --host "$IMAGE" \
             --release-image "$RELEASE" \
             --out "$work/baseline/$IMAGE.sysext.raw" \
             --key "$keys/key.pem" --cert "$keys/cert.pem" \
@@ -168,9 +168,9 @@ jobs:
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
         run: |
           set -euo pipefail
-          test -s lib/containers/cosign.pub
+          test -s infra/lib/containers/cosign.pub
           cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
-          diff -u lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
+          diff -u infra/lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
       - name: permit the base pull for the builder
         # The runtime policy is the one that matters and is baked into the image.
         # The builder has no uCore public key and the base is a uCore stream tag,
@@ -189,12 +189,12 @@ jobs:
           IMAGE: ${{ inputs.image }}
         run: |
           set -euo pipefail
-          . lib/pins.env
+          . infra/lib/pins.env
           case "$IMAGE" in
             server) base=$UCORE_IMAGE ;;
             edge) base=$EDGE_IMAGE ;;
             # The laptop's base is the Fedora release it runs, and its pins file
-            # is its own; it is sourced after lib/pins.env so it wins there.
+            # is its own; it is sourced after infra/lib/pins.env so it wins there.
             laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;
             tang) . hosts/tang/pins.env; base=$BASE_IMAGE ;;
           esac
@@ -216,7 +216,7 @@ jobs:
         id: build
         env:
           IMAGE: ${{ inputs.image }}
-        run: scripts/build-image.sh "$IMAGE"
+        run: infra/scripts/build-image.sh "$IMAGE"
       - name: lint the built image
         # The image's own unit check, run inside the image so the base's bootc
         # judges it. `systemd-analyze verify` has no whole-root mode (it exits
@@ -239,10 +239,10 @@ jobs:
         run: |
           set -euo pipefail
           case "$IMAGE" in
-            server) . lib/hosts.d/server.env ;;
-            edge) . lib/hosts.d/edge.env ;;
-            laptop) . lib/hosts.d/laptop.env ;;
-            tang) . lib/hosts.d/tang.env ;;
+            server) . infra/lib/hosts.d/server.env ;;
+            edge) . infra/lib/hosts.d/edge.env ;;
+            laptop) . infra/lib/hosts.d/laptop.env ;;
+            tang) . infra/lib/hosts.d/tang.env ;;
           esac
           # Two tags. `latest` is each host's handle for an update: the server's
           # operator runs `bootc switch` and `bootc upgrade` against it, the edge

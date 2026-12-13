@@ -1,12 +1,12 @@
 # The classifier's routing, frozen over the pushes this file names (SDLC #1333,
 # T5). One row per (commit, path) a push changed, with the scope
-# scripts/check/publish-scope.sh gives that path for each host: boot, runtime,
+# infra/scripts/check/publish-scope.sh gives that path for each host: boot, runtime,
 # both or neither.
 #
 # A deliberate change to the split moves these verdicts, and the move is part of
 # the change: refresh the file with
 #
-#   scripts/check/reboot-replay.sh --write
+#   infra/scripts/check/reboot-replay.sh --write
 #
 # Nothing else writes it, so a reclassification nobody meant fails
 # tests/image/reboot-replay.bats.
@@ -37,10 +37,10 @@ c6f22dfe49ae77d8e0c1dcd7875c067446b20883	neither	neither	neither	neither	tests/d
 ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	docs/recovery-kit.md
 ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	docs/recovery.md
 ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	hosts/edge/runbook.md
-ae519d552df9d567a76e27e419c1cf82aa91b247	neither	boot	neither	neither	lib/python/recovery/core.py
-ae519d552df9d567a76e27e419c1cf82aa91b247	neither	boot	neither	neither	lib/python/recovery/snapshots.py
-ae519d552df9d567a76e27e419c1cf82aa91b247	neither	boot	neither	neither	lib/python/recovery/tests/test_core.py
-ae519d552df9d567a76e27e419c1cf82aa91b247	neither	boot	neither	neither	lib/python/recovery/tests/test_snapshots.py
+ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	lib/python/recovery/core.py
+ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	lib/python/recovery/snapshots.py
+ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	lib/python/recovery/tests/test_core.py
+ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	lib/python/recovery/tests/test_snapshots.py
 ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	tests/core/recovery-paths.bats
 ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	tests/tags.tsv
 6e03d97901e83848507958ef1beed29cb269895f	neither	neither	neither	neither	docs/README.md
@@ -162,7 +162,7 @@ ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	runtime	neither	neither	neither	hosts/s
 ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	neither	neither	neither	neither	mise.lock
 ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	neither	neither	neither	neither	mise.toml
 ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	neither	neither	neither	neither	scripts/deploy-apps.sh
-ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	boot	boot	boot	neither	scripts/lib/notify.sh
+ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	neither	neither	neither	neither	scripts/lib/notify.sh
 59db16ef22bcdb067dada5dea6df0f1fb031209a	neither	neither	neither	neither	tests/tags.tsv
 22a90123e5f13707c671b8bbd0aeb71feb4905ae	neither	neither	neither	neither	.github/workflows/ci.yml
 22a90123e5f13707c671b8bbd0aeb71feb4905ae	neither	neither	neither	neither	mise.lock
@@ -181,7 +181,7 @@ ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	boot	boot	boot	neither	scripts/lib/noti
 47997a3eb1935c2943c5aaa903592112e06fc067	runtime	neither	neither	neither	hosts/server/scripts/restic-backup.sh
 47997a3eb1935c2943c5aaa903592112e06fc067	runtime	neither	neither	neither	hosts/server/scripts/run-lifecycle.sh
 47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	scripts/deploy-apps.sh
-47997a3eb1935c2943c5aaa903592112e06fc067	boot	boot	boot	neither	scripts/lib/notify.sh
+47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	scripts/lib/notify.sh
 47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	tests/core/app-quadlets-lib.bash
 47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	tests/core/restic-plane-lib.bash
 47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	tests/core/tailscale-serve-lib.bash
@@ -272,9 +272,9 @@ edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	lib/pyt
 edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	lib/python/data_plane/tests/test_feed_address.py
 edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	lib/python/data_plane/tests/test_feed_reclaim.py
 edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	lib/python/data_plane/tests/test_imap_wire.py
-edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	boot	neither	neither	lib/python/recovery/server.py
-edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	boot	neither	neither	lib/python/recovery/tests/test_blob.py
-edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	boot	neither	neither	lib/python/recovery/tests/test_server.py
+edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	lib/python/recovery/server.py
+edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	lib/python/recovery/tests/test_blob.py
+edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	lib/python/recovery/tests/test_server.py
 edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	mise.toml
 edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	pyproject.toml
 edc74faa2534d9ecb5c0827dc5367c7c78f8dc46	neither	neither	neither	neither	scripts/apps_schema/verify.py
@@ -311,7 +311,7 @@ c532af5bc69aab89a37f8999a531b55d7a34429c	boot	neither	neither	neither	hosts/serv
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	hosts/server/check/image.sh
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	hosts/server/runbook.md
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	lib/sysext/README.md
-c532af5bc69aab89a37f8999a531b55d7a34429c	boot	boot	neither	neither	lib/systemd/units/platform-update.service.in
+c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	lib/systemd/units/platform-update.service.in
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	tests/deploy/edge-triggers.bats
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	tests/deploy/update-restart.bats
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	tests/docs.bats
@@ -336,8 +336,8 @@ c63dcb097956992d6f10a374010cff080d971946	boot	neither	neither	neither	hosts/serv
 c63dcb097956992d6f10a374010cff080d971946	boot	neither	neither	neither	hosts/server/units/systemd/data-health.service
 c63dcb097956992d6f10a374010cff080d971946	boot	neither	neither	neither	hosts/server/units/systemd/data-health.timer
 c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	hosts/tang/runbook.md
-c63dcb097956992d6f10a374010cff080d971946	boot	neither	neither	neither	lib/greenboot/assertions.d/server/10-health.sh
-c63dcb097956992d6f10a374010cff080d971946	boot	neither	neither	neither	lib/greenboot/check/wanted.d/10-data.sh
+c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	lib/greenboot/assertions.d/server/10-health.sh
+c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	lib/greenboot/check/wanted.d/10-data.sh
 c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	lib/notify/checks.tsv
 c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	tests/core/app-quadlets-agents.bats
 c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	tests/deploy/smortress-health.bats
@@ -408,10 +408,10 @@ c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	tests/t
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	tests/pytest-dirs.sh
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	tests/tags.tsv
 03224396ca84ceebb1e1a2122dc05f4f034e00fe	neither	neither	neither	neither	hosts/server/runbook.md
-03224396ca84ceebb1e1a2122dc05f4f034e00fe	boot	boot	boot	neither	scripts/sysext-update.sh
+03224396ca84ceebb1e1a2122dc05f4f034e00fe	neither	neither	neither	neither	scripts/sysext-update.sh
 03224396ca84ceebb1e1a2122dc05f4f034e00fe	neither	neither	neither	neither	tests/deploy/sysext-update.bats
 def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	hosts/server/runbook.md
-def752658b2507745dd4ebe9dcbb231477876ec4	boot	boot	boot	neither	scripts/sysext-update.sh
+def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	scripts/sysext-update.sh
 def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	tests/deploy/sysext-update.bats
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	docs/conventions.md
 6add27faffb5ae9c9c927ab95ac79243bed625e2	boot	neither	neither	neither	hosts/server/Containerfile
@@ -425,8 +425,8 @@ def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	tests/d
 6add27faffb5ae9c9c927ab95ac79243bed625e2	runtime	neither	neither	neither	hosts/server/scripts/tailscale-serve.sh
 6add27faffb5ae9c9c927ab95ac79243bed625e2	both	neither	neither	neither	hosts/server/sysext/payload.tsv
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	lib/sysext/README.md
-6add27faffb5ae9c9c927ab95ac79243bed625e2	runtime	both	runtime	neither	lib/sysext/stage.sh
-6add27faffb5ae9c9c927ab95ac79243bed625e2	boot	boot	boot	neither	scripts/sysext-update.sh
+6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	lib/sysext/stage.sh
+6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	scripts/sysext-update.sh
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	tests/deploy/sysext-update.bats
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	tests/image/sysext-build.bats
 a4b2584f5a03f15093b71566604d346eae01db9a	runtime	runtime	runtime	neither	.github/workflows/publish-sysext.yml
@@ -452,9 +452,9 @@ a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/pyt
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/python/data_plane/collectors/stream/imap_wire.py
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/python/data_plane/tests/test_imap_stream.py
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/sysext/README.md
-a4b2584f5a03f15093b71566604d346eae01db9a	runtime	runtime	runtime	neither	lib/sysext/zellij-payload.sh
+a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/sysext/zellij-payload.sh
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	scripts/boot-inputs.sh
-a4b2584f5a03f15093b71566604d346eae01db9a	boot	boot	boot	boot	scripts/build-image.sh
+a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	scripts/build-image.sh
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	scripts/edge-bootstrap.sh
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	tests/core/access-guards.bats
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	tests/deploy/edge-bootstrap.bats
@@ -486,14 +486,14 @@ ef0ccead17b4dc0e7ce218f680417030d230edf1	neither	neither	neither	neither	tofu/ma
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	hosts/server/check.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	hosts/server/check/deploy.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	lib/README.md
-44943bc52ffc7d7208e174868726d2c27a0dc2e9	boot	boot	boot	neither	lib/shell/tsv.bash
-44943bc52ffc7d7208e174868726d2c27a0dc2e9	runtime	both	runtime	neither	lib/sysext/check-boundary.sh
-44943bc52ffc7d7208e174868726d2c27a0dc2e9	both	both	runtime	neither	lib/sysext/prune-image.sh
-44943bc52ffc7d7208e174868726d2c27a0dc2e9	runtime	both	runtime	neither	lib/sysext/stage.sh
+44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	lib/shell/tsv.bash
+44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	lib/sysext/check-boundary.sh
+44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	lib/sysext/prune-image.sh
+44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	lib/sysext/stage.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	scripts/check/notify.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	scripts/check/publish-scope.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	scripts/notify-sync.sh
-44943bc52ffc7d7208e174868726d2c27a0dc2e9	boot	boot	boot	neither	scripts/sysext-update.sh
+44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	scripts/sysext-update.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	tests/core/tsv.bats
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	tests/image/classify-push.bats
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	tests/lint.bats
@@ -547,11 +547,11 @@ f55c1e6055d8be8270bccd833c64162a38dcaffc	neither	neither	neither	neither	tests/d
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	hosts/server/check/image.sh
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	hosts/server/runbook.md
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	hosts/server/units/quadlet/agent-waterfox.network
-96e1b03c78eb6b670777be297735d95b927ea0c6	neither	both	neither	neither	lib/hosts.d/edge.env
-96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	both	neither	lib/hosts.d/laptop.env
-96e1b03c78eb6b670777be297735d95b927ea0c6	both	neither	neither	neither	lib/hosts.d/server.env
-96e1b03c78eb6b670777be297735d95b927ea0c6	runtime	both	runtime	neither	lib/sysext/baseline.sh
-96e1b03c78eb6b670777be297735d95b927ea0c6	runtime	both	runtime	neither	lib/sysext/build.sh
+96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	lib/hosts.d/edge.env
+96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	lib/hosts.d/laptop.env
+96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	lib/hosts.d/server.env
+96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	lib/sysext/baseline.sh
+96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	lib/sysext/build.sh
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	scripts/agent-tenant-pr-probe.sh
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	scripts/check/codeowners.sh
 96e1b03c78eb6b670777be297735d95b927ea0c6	boot	neither	neither	neither	secrets/agents.json
@@ -568,7 +568,7 @@ bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	neither	neither	neither	docs/co
 bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	neither	neither	neither	hosts/edge/check.sh
 bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	runtime	neither	neither	hosts/edge/rootfs/usr/share/homelab/Caddyfile
 bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	neither	neither	neither	hosts/edge/runbook.md
-bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	boot	neither	neither	lib/greenboot/assertions.d/edge/10-health.sh
+bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	neither	neither	neither	lib/greenboot/assertions.d/edge/10-health.sh
 bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	neither	neither	neither	scripts/check/conventions.sh
 bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	neither	neither	neither	tests/deploy/edge-health.bats
 bd52a69097d8af9dc18f0c85fd1909faf6d3ae5b	neither	neither	neither	neither	tests/image/edge-image.bats

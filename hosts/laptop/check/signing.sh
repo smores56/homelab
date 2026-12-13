@@ -3,17 +3,17 @@
 #
 # signing: the shared key, the policy it renders and the registry that carries it.
 
-# The key, the policy and the sudoers gate are the ones lib/ holds for every
+# The key, the policy and the sudoers gate are the ones infra/lib/ holds for every
 # host: this tree carries no copy, so what is asserted is the file the image
 # copies and, for the policy, the document the renderer produces from the shared
 # contract and this host's registry table (SDLC #1024).
-if grep -q 'BEGIN PUBLIC KEY' "$repo/lib/containers/cosign.pub" 2>/dev/null; then
+if grep -q 'BEGIN PUBLIC KEY' "$repo/infra/lib/containers/cosign.pub" 2>/dev/null; then
   ok "cosign.pub is a PEM public key"
 else
-  bad "cosign.pub is a PEM public key" "$repo/lib/containers/cosign.pub is missing or not PEM"
+  bad "cosign.pub is a PEM public key" "$repo/infra/lib/containers/cosign.pub is missing or not PEM"
 fi
 policy=$(mktemp)
-"$repo/lib/containers/render-policy.sh" laptop >"$policy" 2>/dev/null
+"$repo/infra/lib/containers/render-policy.sh" laptop >"$policy" 2>/dev/null
 
 if [[ -s $policy ]]; then
   if jq -e '.default[0].type == "reject"' "$policy" >/dev/null 2>&1; then
@@ -46,12 +46,12 @@ if [[ -s $policy ]]; then
     bad "policy.json keeps the old repository for rollback"
   fi
 else
-  bad "lib/containers renders this host's policy.json" \
-    "$repo/lib/containers/render-policy.sh laptop produced nothing"
+  bad "infra/lib/containers renders this host's policy.json" \
+    "$repo/infra/lib/containers/render-policy.sh laptop produced nothing"
 fi
 rm -f "$policy"
 
-registries=$repo/lib/containers/registries.d/ghcr.io-homelab.yaml
+registries=$repo/infra/lib/containers/registries.d/ghcr.io-homelab.yaml
 if grep -q 'use-sigstore-attachments: true' "$registries" 2>/dev/null; then
   ok "registries.d enables sigstore attachments for the image repository"
 else
@@ -63,7 +63,7 @@ fi
 # scopes this file enables. A repo that drifts out of the namespace loses the
 # .sig lookaside and every pull is rejected at the signature lookup while the
 # rest of this check stays green.
-laptop_repo=$(sed -n 's/^IMAGE_REPO=//p' "$repo/lib/hosts.d/laptop.env")
+laptop_repo=$(sed -n 's/^IMAGE_REPO=//p' "$repo/infra/lib/hosts.d/laptop.env")
 if awk -v repo="$laptop_repo" '
   /^  [^ ].*:$/ {
     scope = $1

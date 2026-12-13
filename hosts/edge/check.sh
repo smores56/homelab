@@ -6,7 +6,7 @@
 # The image is the edge's whole configuration, so the shape an on-box verify
 # proved at runtime is asserted here against the tree the
 # image ships: hosts/edge/rootfs, the Containerfile that copies it, the pins it
-# builds from, and the workflow that publishes it. tests/image/edge-image.bats
+# builds from, and the workflow that publishes it. hosts/edge/tests/edge-image.bats
 # drives this file and reverts each invariant one at a time, so a check that
 # cannot fail for the reason it exists is a failing test rather than a silent one.
 #
@@ -87,8 +87,8 @@ tailscale_zone=$zones/tailscale.xml
 zones_helper=$root/usr/libexec/firewall-zones
 sshd_dropin=$root/etc/ssh/sshd_config.d/05-edge-hardening.conf
 containerfile=$repo/hosts/edge/Containerfile
-pins=$repo/lib/pins.env
-build_script=$repo/scripts/build-image.sh
+pins=$repo/infra/lib/pins.env
+build_script=$repo/infra/scripts/build-image.sh
 # The definition the caller invokes, not the caller: the digest resolution and the
 # `.sig` assertion live there since both hosts share them, and the caller holds
 # only this host's trigger.
@@ -314,7 +314,7 @@ units_enabled() {
   local unit
   [[ -f $root/usr/lib/systemd/system/firewall-public.service ]] || return 1
   # The zone installer, the join and the bind unit are rendered
-  # (lib/systemd/units/ firewall-zones.service.in, tailscale-up.service.in,
+  # (infra/lib/systemd/units/ firewall-zones.service.in, tailscale-up.service.in,
   # firewall-tailscale.service.in), so they arrive with the plane rather than
   # with this tree.
   for unit in firewall-zones tailscale-up firewall-tailscale; do
@@ -399,7 +399,7 @@ base_is_a_stream_tag() {
 workflow_filters() { sed -n '/^ *paths:/,/^ *[a-z-]*:$/p' "$1" | sed -n 's/^ *- "\(.*\)"$/\1/p'; }
 
 # The checker is only as good as the CI that runs it. The suite that carries this
-# file is tests/image/edge-image.bats, selected through tests/tags.tsv: a
+# file is hosts/edge/tests/edge-image.bats, selected through tests/tags.tsv: a
 # pull_request workflow runs tests/tags.sh over the diff and executes exactly the
 # suites it names. So the row has to select that suite for the edge tree, and the
 # workflow that runs the selector must not filter the paths it runs on -- a filter
@@ -413,7 +413,7 @@ pull_request_runs_this_checker() {
     # Command substitution, not a pipe into `grep -q`: pipefail (set above) makes
     # a producer that dies of SIGPIPE after grep's early exit fail the check.
     selected=$(sh "$repo/tests/tags.sh" hosts/edge/Containerfile)
-    grep -qxF tests/image/edge-image.bats <<<"$selected" || return 1
+    grep -qxF hosts/edge/tests/edge-image.bats <<<"$selected" || return 1
   fi
   for workflow in "$repo"/.github/workflows/*.yml; do
     [[ -e $workflow ]] || continue
@@ -422,7 +422,7 @@ pull_request_runs_this_checker() {
     filters=$(workflow_filters "$workflow")
     [[ -n $filters ]] || return 0
     covered=1
-    for path in hosts/edge/Containerfile hosts/edge/rootfs/usr/share/homelab/Caddyfile lib/pins.env; do
+    for path in hosts/edge/Containerfile hosts/edge/rootfs/usr/share/homelab/Caddyfile infra/lib/pins.env; do
       hit=0
       while IFS= read -r filter; do
         # shellcheck disable=SC2254 # the filter is a glob by design
@@ -461,9 +461,9 @@ plane_render=
 if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
   [[ ! -f $plane_units/image-update.service ]]; then
   plane_render=$(mktemp -d)
-  if python3 "$repo/lib/systemd/render-units.py" \
-    --facts "$repo/lib/hosts.d/edge.env" \
-    --templates "$repo/lib/systemd/units" --out "$plane_render"; then
+  if python3 "$repo/infra/lib/systemd/render-units.py" \
+    --facts "$repo/infra/lib/hosts.d/edge.env" \
+    --templates "$repo/infra/lib/systemd/units" --out "$plane_render"; then
     plane_units=$plane_render
   else
     bad "the boot plane renders"
@@ -489,7 +489,7 @@ image_update_ships() {
     # the unit only fails in the publish job: the tree check names the same
     # pieces the build greps for.
     grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto'" "$containerfile" || return 1
-    grep -qF 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
+    grep -qF 'COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
     grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi
   grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$update_timer" || return 1
@@ -591,14 +591,14 @@ copyparty_smoke_at_build() {
 # that serve it, and the program the updater runs after a merge. The image keeps
 # the boot contract -- firewalld, the tailnet join, the boot counter, sshd and the
 # reader's own program and blob -- and stops shipping these rows with
-# lib/sysext/prune-image.sh, so no file is in two planes at once.
+# infra/lib/sysext/prune-image.sh, so no file is in two planes at once.
 payload=$repo/hosts/edge/sysext/payload.tsv
 # The two rows that read the table go through the one reader, which lives in the
 # checkout; inside the image there is nothing to source and check_build skips
 # them.
 if $doctrine; then
   # shellcheck source=/dev/null
-  source "$repo/lib/shell/payload.bash"
+  source "$repo/infra/lib/shell/payload.bash"
 fi
 
 payload_ships_the_caddy_runtime() {
@@ -874,10 +874,10 @@ check_build 'every path the units name is created before boot' unit_paths_check
 # #1389): every caller passes the image its payload came from, and systemd's
 # silent log_debug mismatch has nothing left to disagree with.
 sysext_release_derived() {
-  grep -qF -- '--release-image' lib/sysext/build.sh || return 1
+  grep -qF -- '--release-image' infra/lib/sysext/build.sh || return 1
   # shellcheck disable=SC2016 # the literal $host is build.sh's own parameter
-  grep -qF 'extension-release.$host' lib/sysext/build.sh || return 1
-  ! grep -rqF 'SYSEXT_VERSION_ID' lib/hosts.d || return 1
+  grep -qF 'extension-release.$host' infra/lib/sysext/build.sh || return 1
+  ! grep -rqF 'SYSEXT_VERSION_ID' infra/lib/hosts.d || return 1
   grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml || return 1
   grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-bootc.yml
 }
@@ -888,7 +888,7 @@ signed_baseline_at_build() {
   grep -qF 'install -D -m 0644 /run/build/baseline/edge.sysext.raw /usr/share/sysext-baseline.raw' \
     "$containerfile" || return 1
   grep -qF "inputs.image == 'edge'" "$publish_workflow" || return 1
-  grep -qF 'lib/sysext/baseline.sh --host "$IMAGE"' "$publish_workflow"
+  grep -qF 'infra/lib/sysext/baseline.sh --host "$IMAGE"' "$publish_workflow"
 }
 
 check_build 'the extension ships the Caddy runtime' payload_ships_the_caddy_runtime
@@ -903,13 +903,13 @@ check 'the file server and the reader start from the wants symlinks' \
 
 # --- the publish trigger (SDLC #1234, T9) ------------------------------------
 
-# The trigger is derived, not trusted: scripts/check/publish-scope.sh reads this
+# The trigger is derived, not trusted: infra/scripts/check/publish-scope.sh reads this
 # host's Containerfile, the payload table that prunes rows back out and the
 # definitions that build and sign, and fails when the caller does not delegate
 # its trigger to classify-push.yml. The derivation reads git's
 # index, so a fixture copy of the tree -- what the mutation suite builds -- is not
 # a checkout it can speak for, and reports a skip instead of a verdict.
-publish_scope_check() { "$repo/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }
+publish_scope_check() { "$repo/infra/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }
 publish_checkout=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
 if [[ $publish_checkout == "$repo" ]]; then
   check_build 'the caller delegates the trigger and the boot set still derives' publish_scope_check

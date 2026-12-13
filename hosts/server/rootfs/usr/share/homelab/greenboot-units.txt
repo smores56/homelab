@@ -7,7 +7,7 @@
 #
 # A data unit is not here. A LUKS or pool fault is not the deployment's: a
 # rollback restarts the host into the same data fault until the counter runs
-# out. Those units are asserted by lib/greenboot/check/wanted.d/10-data.sh,
+# out. Those units are asserted by infra/lib/greenboot/check/wanted.d/10-data.sh,
 # whose failure is logged rather than fatal, and by the smortress-data timer
 # probe, which pages.
 #

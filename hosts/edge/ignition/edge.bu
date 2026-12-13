@@ -1,7 +1,7 @@
 # Public install config for the edge VPS (design #939, task T9).
 #
 # Unlike hosts/server/ignition/smortress.bu this document is committed to the repository
-# (hosts/edge/ignition/edge.json, rendered by `scripts/render-ignition.sh --no-account`):
+# (hosts/edge/ignition/edge.json, rendered by `infra/scripts/render-ignition.sh --no-account`):
 # the box takes no console password and no LUKS key, so everything here is public
 # by construction. The operator reads it over raw.githubusercontent.com and pins
 # its sha512 with --ignition-hash, so a hand edit is a hash coreos-installer
@@ -44,7 +44,7 @@ passwd:
       # reachable on the public interface only until the tailnet join unit closes
       # it.
       ssh_authorized_keys_local:
-        - lib/ssh/authorized-keys.d/smores
+        - infra/lib/ssh/authorized-keys.d/smores
 
 storage:
   # The autorebase units touch a marker in this directory, so Ignition creates it
@@ -66,17 +66,17 @@ storage:
       mode: 0644
       overwrite: true
       contents:
-        local: lib/containers/cosign.pub
+        local: infra/lib/containers/cosign.pub
     - path: /etc/containers/policy.json
       mode: 0644
       overwrite: true
       contents:
-        local: lib/containers/policy.json
+        local: infra/lib/containers/policy.json
     - path: /etc/containers/registries.d/ghcr.io-homelab.yaml
       mode: 0644
       overwrite: true
       contents:
-        local: lib/containers/registries.d/ghcr.io-homelab.yaml
+        local: infra/lib/containers/registries.d/ghcr.io-homelab.yaml
 
 systemd:
   units:

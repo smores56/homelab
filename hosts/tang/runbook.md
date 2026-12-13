@@ -278,7 +278,7 @@ prints, which drops the `thp` pin, so a regen silently downgrades the binding.
 # on the operator machine, in the repository
 cd "$homelab"
 git switch main && git pull --ff-only
-scripts/build-image.sh tang          # local proof; needs podman and binfmt for arm64
+infra/scripts/build-image.sh tang          # local proof; needs podman and binfmt for arm64
 ```
 
 CI publishes on any change under `hosts/tang/`, or by hand:
@@ -406,9 +406,9 @@ uses, and copy it, the public key and the registries.d entry to the Pi:
 (
   set -euo pipefail
   tmp=$(mktemp -d)
-  lib/containers/render-policy.sh tang >"$tmp/policy.json"
-  install -m 0644 lib/containers/cosign.pub "$tmp/homelab.pub"
-  install -m 0644 lib/containers/registries.d/ghcr.io-homelab.yaml "$tmp/ghcr.io-homelab.yaml"
+  infra/lib/containers/render-policy.sh tang >"$tmp/policy.json"
+  install -m 0644 infra/lib/containers/cosign.pub "$tmp/homelab.pub"
+  install -m 0644 infra/lib/containers/registries.d/ghcr.io-homelab.yaml "$tmp/ghcr.io-homelab.yaml"
   # jq is installed by the derived image, not by stock IoT, so the policy is
   # proved here, on the machine that has it, and the Pi only compares bytes.
   jq -e '.default[0].type == "reject"' "$tmp/policy.json" >/dev/null
@@ -649,7 +649,7 @@ inputs, and the repository holds the image.
 ## 8. The tailnet
 
 Management only; Tang never listens there. The key is minted for `tag:pi`
-(`tofu/tailscale.tf`), which admits `22` for the owner and nothing else.
+(`infra/tofu/tailscale.tf`), which admits `22` for the owner and nothing else.
 
 ```sh
 # on the Pi
