@@ -31,7 +31,7 @@ summary() {
 # files that never reach a host.
 machine_tracked() {
   git -C "${repo:?machine_tracked needs the caller to set repo}" \
-    ls-files -- . ':(exclude)user/**'
+    ls-files -- . ':(exclude)user/**' ':(exclude)tests/**' ':(exclude,glob)**/tests/**'
 }
 
 # tree_files: every file on disk in this tree, minus the two directories that are

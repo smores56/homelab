@@ -80,7 +80,7 @@ jobs:
           ln -s "$PWD/user/global" "$HOME/.config/mise"
           cd user
           mise install "aqua:bats-core/bats-core" "conda:parallel"
-          sh infra/scripts/install-bats-libs.sh
+          sh scripts/install-bats-libs.sh
       - name: run the user gate
         run: cd user && bats --jobs "$(nproc)" -r tests/
 

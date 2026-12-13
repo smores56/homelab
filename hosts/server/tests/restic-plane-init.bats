@@ -36,10 +36,10 @@ setup() { rp_setup; }
     init_fixture
     local scripts=$work/row-scripts
     install -d -m 0755 "$scripts"
-    cp hosts/server/scripts/restic-init.sh hosts/server/scripts/restic-plane-common.sh "$infra/scripts/"
+    cp hosts/server/scripts/restic-init.sh hosts/server/scripts/restic-plane-common.sh "$scripts/"
     sed -i "s#^[[:space:]]*\[ssd\]=.*#  [ssd]='var-lib-restic-ssd.mount|restic-ssd|ssd/custom|weekly|10%,20GiB|-'#" \
-        "$infra/scripts/restic-plane-common.sh"
-    drive STUB_CAT_EXIT=0 "$infra/scripts/restic-init.sh" ssd
+        "$scripts/restic-plane-common.sh"
+    drive STUB_CAT_EXIT=0 "$scripts/restic-init.sh" ssd
     assert_equal "$rc" 0
     assert_contains "$out" "ssd: $repos/ssd/custom is already initialised"
 }

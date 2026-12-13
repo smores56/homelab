@@ -437,7 +437,7 @@ PY
 @test "the committed edge document matches a fresh render" {
     command -v "$butane" >/dev/null 2>&1 || skip 'butane is not installed on this host'
     local committed ref out
-    committed=$BATS_TEST_DIRNAME/../../hosts/edge/ignition/edge.json
+    committed=$BATS_TEST_DIRNAME/../../../hosts/edge/ignition/edge.json
     [[ -f $committed ]] || fail 'hosts/edge/ignition/edge.json is not committed'
     ref=$(grep -o 'ghcr.io/smores56/homelab/edge:latest' "$committed" | head -1)
     [[ -n $ref ]] || fail 'the committed document does not name the published edge tag'
@@ -455,7 +455,7 @@ PY
 # fine, because ignition had copied this document onto the host.
 @test "every policy transport is a repository map, not an array" {
     local rendered=$BATS_TEST_TMPDIR/policy.json
-    "$BATS_TEST_DIRNAME/../../infra/lib/containers/render-policy.sh" server >"$rendered"
+    "$BATS_TEST_DIRNAME/../../../infra/lib/containers/render-policy.sh" server >"$rendered"
     run jq -e '[.transports[] | type] | all(. == "object")' "$rendered"
     assert_success
 }

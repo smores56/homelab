@@ -9,7 +9,7 @@
 load ../../../tests/helpers
 
 script=infra/scripts/notify-sync.sh
-repo_root=$BATS_TEST_DIRNAME/../..
+repo_root=$BATS_TEST_DIRNAME/../../..
 
 setup() {
 	work=$BATS_TEST_TMPDIR

@@ -8,7 +8,7 @@
 load ../../../../tests/helpers
 
 checker=infra/scripts/check/notify.sh
-repo_root=$BATS_TEST_DIRNAME/../..
+repo_root=$BATS_TEST_DIRNAME/../../../..
 
 setup() {
 	work=$BATS_TEST_TMPDIR/repo

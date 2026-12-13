@@ -336,7 +336,7 @@ fi
 # token is the role bucket where only the artefact that differs per host may.
 sources=()
 for path in "${judged[@]}"; do
-  case $path in tests/*) continue ;; esac
+  case $path in tests/* | */tests/*) continue ;; esac
   sources+=("$path")
 done
 mapfile -t literals_found < <(git grep -nE "($alts)|/($role_alts)([^a-z0-9]|\$)" -- "${sources[@]}" |

@@ -211,7 +211,7 @@ jobs:
           # alone must still install butane. `gate` runs synthetic plans that
           # select `server-image`, so its own tests need butane even when the
           # diff selected nothing else.
-          if grep -qxE -- 'tests/(image/(ignition-boundary|server-image|tang-image)|gate)\.bats' "$suites"; then
+          if grep -qxE -- '(hosts/(server|tang)/tests/(ignition-boundary|server-image|tang-image)|tests/gate)\.bats' "$suites"; then
             ignition=true
           else
             ignition=false

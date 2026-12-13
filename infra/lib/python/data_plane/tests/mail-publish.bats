@@ -262,7 +262,7 @@ PY
 
 @test "there is no publisher left beside the feed" {
     [[ ! -e infra/lib/python/data_plane/collectors/raw/publish_mail.py ]] &&
-        ! grep -rqF 'publish_mail' infra/lib/python/data_plane/ hosts/server/units/
+        ! grep -rqF --exclude-dir=tests 'publish_mail' infra/lib/python/data_plane/ hosts/server/units/
 }
 
 @test "the unit runs the image's own package with the collectors' hardening" {
