@@ -595,7 +595,7 @@ suite_tags() {  # the area each suite declares, at any depth under tests/
     # The membership above is only real if CI asks the same question: a job that
     # enumerated suites itself would leave a row's claim unread.
     grep -qF -- 'tests/tags.sh --changed' .github/workflows/ci.yml
-    run sh "$tags_sh" tofu/dns.tf
+    run sh "$tags_sh" infra/tofu/dns.tf
     assert_output --partial 'tests/tofu/check.bats'
 }
 

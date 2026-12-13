@@ -41,7 +41,7 @@ concurrency:
 # be a step, and the plan needs its own `cloudflare-plan` environment, which the
 # required check must never hold. It runs on every pull request and its own
 # first step decides whether there is anything to plan, so a diff that does not
-# touch tofu/ costs one guard and no credential. `check` needs it and fails when
+# touch infra/tofu/ costs one guard and no credential. `check` needs it and fails when
 # it reports anything but success or a skip, so the plan's verdict still reaches
 # the one required check.
 #
@@ -322,7 +322,7 @@ jobs:
           scripts/check/lib-drift.sh
 
       # The plan's verdict reaches the one required check here. A skip is the
-      # plan saying there was nothing to plan (no tofu/ change) or no fork
+      # plan saying there was nothing to plan (no infra/tofu/ change) or no fork
       # secret; a failure or a cancellation is the plan refusing or breaking.
       - name: the pre-merge plan reported a pass
         env:

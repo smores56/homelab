@@ -62,7 +62,7 @@
   `state.json` says to a reader and how a folder name is encoded on disk are
   written once in [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
-  Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
+  Cloudflare OpenTofu (`infra/tofu/`) owns the zone, and the VPS runs this
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
 - `apps/` holds the source and unit tests of the image packages. Deploys are
   pull-only and timer-triggered: `image-update.timer` runs `bootc upgrade` for
@@ -125,7 +125,7 @@ assertion libraries the `.bats` suites load.
 The formatters and checker are the tree's own: `uv run --frozen ruff format`
 and `uv run --frozen ruff check` for Python (`pyproject.toml`),
 `uv run --frozen ty check` for types, `shfmt` for shell with the style
-`.editorconfig` gives it, and `tofu fmt -check -recursive tofu`.
+`.editorconfig` gives it, and `tofu fmt -check -recursive infra/tofu`.
 `tests/lint.bats` runs them; `mise run ty` runs the type check alone, and CI's
 `check` job runs both whenever a path they cover changes.
 

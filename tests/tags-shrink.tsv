@@ -161,3 +161,7 @@ deploy/sysext-spike	tests/deploy/sysext-spike.bats	the T1 sysext spike is retire
 deploy/sysext-spike	tests/helpers.bash	the T1 sysext spike is retired; the plane is live (2026-12-11)
 deploy/sysext-spike	scripts/sysext-spike.sh	the T1 sysext spike is retired; the plane is live (2026-12-11)
 deploy/sysext-spike	hosts/server/runbook.md	the T1 sysext spike is retired; the plane is live (2026-12-11)
+tofu/check	tofu/*	the domain restructure moves the OpenTofu config under infra/tofu (2026-12-13)
+tofu-fmt	tofu/*	the domain restructure moves the OpenTofu config under infra/tofu (2026-12-13)
+core/tailscale-serve-reconcile	tofu/tailscale.tf	the domain restructure moves the OpenTofu config under infra/tofu (2026-12-13)
+core/syncthing-hostcheck	tofu/tailscale.tf	the domain restructure moves the OpenTofu config under infra/tofu (2026-12-13)

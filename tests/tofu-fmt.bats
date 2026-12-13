@@ -11,6 +11,6 @@ load helpers
 @test "the tofu sources are canonically formatted" {
     command -v tofu >/dev/null 2>&1 ||
         skip "tofu is not on PATH (mise installs it; CI runs this group)"
-    run tofu fmt -check -recursive tofu
+    run tofu fmt -check -recursive infra/tofu
     assert_success
 }

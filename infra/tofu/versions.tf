@@ -1,5 +1,5 @@
 # Cloudflare zone, Access, tunnel routes and DNS for sammohr.dev, plus the
-# tailnet policy that admits SSH to smortress (tofu/tailscale.tf, design #767).
+# tailnet policy that admits SSH to smortress (infra/tofu/tailscale.tf, design #767).
 #
 # Moved here from nix-config's `tofu/` (SDLC #581). The resource addresses are
 # the ones the operator's state already holds, so the move is a state-directory
@@ -28,7 +28,7 @@ terraform {
       source  = "cloudflare/cloudflare"
       version = "~> 5.0"
     }
-    # The tailnet policy (tofu/tailscale.tf). The 0.29 line is the framework
+    # The tailnet policy (infra/tofu/tailscale.tf). The 0.29 line is the framework
     # provider that validates the policy against the API at plan time, tests
     # included, so a widening rule fails before it is applied.
     tailscale = {
@@ -40,4 +40,4 @@ terraform {
 
 provider "cloudflare" {}
 
-# `tailscale` is configured in tofu/tailscale.tf, next to the resource it serves.
+# `tailscale` is configured in infra/tofu/tailscale.tf, next to the resource it serves.

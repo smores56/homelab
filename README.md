@@ -31,7 +31,7 @@ can read a secret.
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`) |
 | `images/` | Container image sources with no application source: the agent runtime and the assistant |
-| `tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`hosts/edge/runbook.md`), tailnet policy |
+| `infra/tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`hosts/edge/runbook.md`), tailnet policy |
 | `hosts/edge/` | The edge image: Caddyfile and the personal-site bytes it serves, firewalld zones, sshd drop-in and deploy units (`hosts/edge/runbook.md`) |
 | `hosts/laptop/` | The laptop image: Containerfile, rootfs, pins, its checker and runbook; merged in with `smorespro-image`'s history (`hosts/laptop/README.md`) |
 | `hosts/tang/` | The Raspberry Pi image: Fedora IoT arm64 with Tang for smortress's LUKS `sss` share, its checker and runbook (`hosts/tang/runbook.md`) |

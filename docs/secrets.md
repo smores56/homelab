@@ -138,4 +138,4 @@ bundles the committed manifest names.
 - The agent may restart its runtime; it may not re-pin it. Bumping `agent-runtime` or the server image is a pull request to this repository, and the required approving review makes that your merge.
 - The image signature policy on the laptop is the machine-local `/etc/containers/policy.json`: emptying it disables verification until the backup is restored, and it is the escape hatch of last resort.
 - `luks-root` keeps a passphrase key slot beside Clevis and FIDO2. That slot is the kit's way in; a lost token must cost a passphrase, not the volume.
-- Internal addresses, hostnames, account tags and recipients are configuration, not secrets: they live in `tofu/terraform.tfvars`, `docs/` or the manifests. Do not seal a value a manifest already publishes in the clear.
+- Internal addresses, hostnames, account tags and recipients are configuration, not secrets: they live in `infra/tofu/terraform.tfvars`, `docs/` or the manifests. Do not seal a value a manifest already publishes in the clear.

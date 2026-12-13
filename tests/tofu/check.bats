@@ -8,7 +8,7 @@
 #
 # Everything else the config proves is not restated here. The `plan` job calls
 # `.github/workflows/tofu-plan-pr.yml`, which runs `tofu init` and `tofu plan` on
-# a pull request that touches tofu/ whenever its own guard lets it run (a fork PR
+# a pull request that touches infra/tofu/ whenever its own guard lets it run (a fork PR
 # without the environment's credentials is a skip, not a pass), so the
 # configuration's own validity is that job's; the retired objects and the workflow
 # shapes those assertions used to pin were prose about history.
@@ -18,12 +18,12 @@
 #   bats tests/tofu/check.bats
 load ../helpers
 
-backend=tofu/backend.tf
+backend=infra/tofu/backend.tf
 providers=scripts/check/tofu-providers.py
 
 setup_file() {
     # Marker comment lines are file boundaries; a match is reported with its file.
-    for f in tofu/*.tf; do
+    for f in infra/tofu/*.tf; do
         printf '# %s\n' "$f"
         cat "$f"
     done >"$BATS_FILE_TMPDIR/all.tf"
@@ -35,14 +35,14 @@ setup_file() {
 # has <pattern>: the pattern must appear in the whole config.
 has() {
     grep -Eq -- "$1" "$BATS_FILE_TMPDIR/code.tf" && return 0
-    printf 'no match for /%s/ in tofu/*.tf\n' "$1" >&2
+    printf 'no match for /%s/ in infra/tofu/*.tf\n' "$1" >&2
     return 1
 }
 
 # hasnt <pattern>: the pattern must not appear in the whole config.
 hasnt() {
     grep -Eq -- "$1" "$BATS_FILE_TMPDIR/code.tf" || return 0
-    printf 'matched /%s/ in tofu/*.tf\n' "$1" >&2
+    printf 'matched /%s/ in infra/tofu/*.tf\n' "$1" >&2
     return 1
 }
 
@@ -143,7 +143,7 @@ done
 # the bit fails the check it is asked to make.
 
 @test "the committed config declares only locked providers and local modules" {
-    "$providers" tofu >"$BATS_TEST_TMPDIR/providers.log" 2>&1 && return 0
+    "$providers" infra/tofu >"$BATS_TEST_TMPDIR/providers.log" 2>&1 && return 0
     cat "$BATS_TEST_TMPDIR/providers.log" >&2
     return 1
 }
@@ -151,7 +151,7 @@ done
 # fixture <name>: an empty config directory carrying the committed lock file.
 fixture() {
     mkdir -p "$BATS_TEST_TMPDIR/$1"
-    cp tofu/.terraform.lock.hcl "$BATS_TEST_TMPDIR/$1/"
+    cp infra/tofu/.terraform.lock.hcl "$BATS_TEST_TMPDIR/$1/"
 }
 
 @test "the checker refuses a provider the lock file does not name" {
@@ -227,11 +227,11 @@ EOF
 # missing file fails them rather than passing on an absent list.
 locked_provider() {
     local provider=$1
-    [ -f tofu/.terraform.lock.hcl ] || {
+    [ -f infra/tofu/.terraform.lock.hcl ] || {
         printf 'the provider lock file is committed\n' >&2
         return 1
     }
-    grep -qF "provider \"$provider\"" tofu/.terraform.lock.hcl
+    grep -qF "provider \"$provider\"" infra/tofu/.terraform.lock.hcl
 }
 
 for provider in registry.opentofu.org/cloudflare/cloudflare registry.opentofu.org/tailscale/tailscale; do
@@ -288,20 +288,20 @@ done
     ! grep -qE '^(api_key|oauth_client_id|oauth_client_secret|identity_token)[[:space:]]*=[[:space:]]*"[^"]' "$BATS_FILE_TMPDIR/code.tf"
 }
 
-@test "no Tailscale OAuth client is authored under tofu/" {
+@test "no Tailscale OAuth client is authored under infra/tofu/" {
     local leaked='' f
     while IFS= read -r f; do
         if grep -qE '^(oauth_client_id|oauth_client_secret|api_key|identity_token)[[:space:]]*=[[:space:]]*"[^"]' "$f"; then
             leaked="$leaked $f"
         fi
-    done < <(git ls-files 'tofu/*')
+    done < <(git ls-files 'infra/tofu/*')
     [ -z "$leaked" ] && return 0
     printf '%s\n' "$leaked" >&2
     return 1
 }
 
 @test "tfvars carries no credential" {
-    ! grep -qiE 'token|secret|password' tofu/terraform.tfvars
+    ! grep -qiE 'token|secret|password' infra/tofu/terraform.tfvars
 }
 
 @test "the backend block carries no credential" {
@@ -443,7 +443,7 @@ mail_present() {
     local block
     block=$(mail_block "$1")
     if [ -z "$block" ]; then
-        printf 'no cloudflare_dns_record.mail_%s in tofu/*.tf\n' "$1" >&2
+        printf 'no cloudflare_dns_record.mail_%s in infra/tofu/*.tf\n' "$1" >&2
         return 1
     fi
     printf '%s\n' "$block"

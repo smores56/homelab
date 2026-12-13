@@ -5,7 +5,7 @@
 #   ./scripts/tofu-cloudflare.sh plan
 #   ./scripts/tofu-cloudflare.sh apply
 #
-# Every zone identifier comes from tofu/terraform.tfvars. Two credentials are
+# Every zone identifier comes from infra/tofu/terraform.tfvars. Two credentials are
 # environment-provided and this script is the only place that fetches them:
 # the provider token (CLOUDFLARE_API_TOKEN) and the R2 pair for the state
 # backend (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY).
@@ -61,4 +61,4 @@ fi
 # R2 has no region; the backend and the SDK still want one.
 export AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-auto}
 
-exec tofu -chdir="$root/tofu" "$@"
+exec tofu -chdir="$root/infra/tofu" "$@"

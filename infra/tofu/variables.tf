@@ -50,7 +50,7 @@ variable "tailscale_readonly" {
 
 variable "tailnet" {
   type        = string
-  description = "Tailnet name (the label before .ts.net) whose policy tofu/tailscale.tf owns. Empty until the owner supplies it at cutover, and the ACL resource is gated on it so nothing about the tailnet is planned while it is empty."
+  description = "Tailnet name (the label before .ts.net) whose policy infra/tofu/tailscale.tf owns. Empty until the owner supplies it at cutover, and the ACL resource is gated on it so nothing about the tailnet is planned while it is empty."
   default     = ""
 
   validation {

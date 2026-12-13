@@ -45,7 +45,7 @@ core/home-state	tests/core/home-state.bats tests/helpers.bash hosts/server/scrip
 core/restic-drill	tests/core/restic-drill.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/restic-restore-drill.sh hosts/server/scripts/storage-layout.sh
 core/github-capture	tests/core/github-capture.bats tests/helpers.bash hosts/server/scripts/github-capture.sh hosts/server/scripts/github-backup/* hosts/server/units/systemd/github-capture.*
 core/agent-drill	tests/core/agent-drill.bats tests/helpers.bash scripts/agent-runtime-drill.sh
-core/tailscale-serve-reconcile	tests/core/tailscale-serve-reconcile.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh tofu/tailscale.tf
+core/tailscale-serve-reconcile	tests/core/tailscale-serve-reconcile.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh infra/tofu/tailscale.tf
 core/tailscale-serve-core-routes	tests/core/tailscale-serve-core-routes.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh
 core/tailscale-serve-status	tests/core/tailscale-serve-status.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh
 core/tailscale-cli	tests/core/tailscale-cli.bats tests/helpers.bash hosts/server/scripts/tailscale-cli.sh hosts/server/scripts/tailscale-serve.sh hosts/server/units/systemd/tailscale-serve.service hosts/server/sysext/payload.tsv hosts/server/rootfs/etc/tmpfiles.d/homelab.conf scripts/quadlet-images.sh hosts/server/Containerfile
@@ -90,9 +90,9 @@ secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.
 secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secrets-operator.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
 lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig scripts/* tests/* .githooks/* lib/* hosts/* images/* pyproject.toml uv.lock .python-version apps/ruff.toml apps/_shared/*
 docs	tests/docs.bats scripts/check/doc-refs.py hosts/*/runbook.md *.md docs/*
-tofu-fmt	tests/tofu-fmt.bats tofu/*
+tofu-fmt	tests/tofu-fmt.bats infra/tofu/*
 actionlint	tests/actionlint.bats .github/*
-tofu/check	tests/tofu/check.bats tests/helpers.bash tofu/* scripts/check/tofu-providers.py
+tofu/check	tests/tofu/check.bats tests/helpers.bash infra/tofu/* scripts/check/tofu-providers.py
 tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv
 gate	tests/gate.bats tests/gate.sh tests/pytest-dirs.sh tests/skips.sh tests/skips.tsv mise.toml mise.lock
 skips	tests/skips.bats tests/skips.sh tests/skips.tsv
@@ -103,7 +103,7 @@ source-watch/source-watch	tests/source-watch/source-watch.bats tests/helpers.bas
 finance/publish	tests/finance/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/finance.py lib/python/data_plane/collectors/raw/cli.py hosts/server/units/systemd/agent-collect@finance.service.d/* pyproject.toml
 mail/publish	tests/mail/publish.bats tests/helpers.bash hosts/server/units/systemd/agent-mail-stream.service pyproject.toml
 stream/imap	tests/stream/imap.bats tests/helpers.bash lib/python/data_plane/collectors/stream/* hosts/server/units/systemd/agent-mail-stream.service pyproject.toml
-core/syncthing-hostcheck	tests/core/syncthing-hostcheck.bats tests/helpers.bash hosts/server/scripts/syncthing-hostcheck.sh hosts/server/units/quadlet/syncthing-hostcheck.container hosts/server/sysext/payload.tsv images/agent-runtime/Containerfile hosts/server/units/systemd/syncthing-gui-proxy.service hosts/server/units/systemd/selinux-caddy-proxy.service hosts/server/Containerfile hosts/server/scripts/tailscale-serve.sh tofu/tailscale.tf
+core/syncthing-hostcheck	tests/core/syncthing-hostcheck.bats tests/helpers.bash hosts/server/scripts/syncthing-hostcheck.sh hosts/server/units/quadlet/syncthing-hostcheck.container hosts/server/sysext/payload.tsv images/agent-runtime/Containerfile hosts/server/units/systemd/syncthing-gui-proxy.service hosts/server/units/systemd/selinux-caddy-proxy.service hosts/server/Containerfile hosts/server/scripts/tailscale-serve.sh infra/tofu/tailscale.tf
 python/raw-collectors	tests/python/raw-collectors.bats tests/helpers.bash lib/python/data_plane/collectors/* pyproject.toml lib/python/data_plane/*
 image/lib-drift	tests/image/lib-drift.bats tests/helpers.bash tests/tags.sh lib/containers/* lib/containers/policy.d/* lib/containers/registries.d/* lib/sudoers/* lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* lib/greenboot/assertions.d/edge/* scripts/check/lib-drift.sh scripts/check/lib.sh hosts/server/Containerfile hosts/server/rootfs/etc/* hosts/edge/Containerfile hosts/edge/rootfs/etc/* hosts/laptop/Containerfile hosts/laptop/rootfs/etc/* hosts/laptop/check.sh hosts/laptop/check/* hosts/tang/* scripts/build-image.sh scripts/render-ignition.sh hosts/server/check.sh hosts/server/check/* hosts/edge/check.sh hosts/edge/check/* .github/workflows/*image*.yml README.md lib/systemd/* lib/hosts.d/* scripts/check/plane-graph.sh
 image/publish-workflows	tests/image/publish-workflows.bats tests/helpers.bash scripts/check/publish-inputs.sh scripts/publish-plan.sh scripts/check/app-images.sh .github/workflows/publish-image.yml .github/workflows/publish-bootc.yml .github/workflows/publish-server-image.yml .github/workflows/publish-edge-image.yml .github/workflows/publish-images.yml images/* apps/*/image/* apps/_shared/* .github/workflows/publish-laptop-image.yml .github/workflows/publish-tang-image.yml

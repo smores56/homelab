@@ -99,10 +99,10 @@ else
 fi
 
 ignore=$repo/.containerignore
-if [[ -f $ignore ]] && grep -qx 'tofu/.terraform' "$ignore"; then
-  ok "the repository-root build context ignores tofu/.terraform"
+if [[ -f $ignore ]] && grep -qx 'infra/tofu/.terraform' "$ignore"; then
+  ok "the repository-root build context ignores infra/tofu/.terraform"
 else
-  bad "the repository-root build context ignores tofu/.terraform" \
+  bad "the repository-root build context ignores infra/tofu/.terraform" \
     "$ignore is missing or does not exclude the tofu provider cache"
 fi
 

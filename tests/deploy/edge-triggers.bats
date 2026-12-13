@@ -104,8 +104,8 @@ containerfile=hosts/edge/Containerfile
 }
 
 @test "no ACL grant gives a tagged node a port on either host" {
-	refute grep -qF ':8484' tofu/tailscale.tf
-	refute grep -qF 'tag:deploy' tofu/tailscale.tf
+	refute grep -qF ':8484' infra/tofu/tailscale.tf
+	refute grep -qF 'tag:deploy' infra/tofu/tailscale.tf
 }
 
 @test "no workflow still joins as the retired deploy tag" {

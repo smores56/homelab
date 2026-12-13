@@ -1068,7 +1068,7 @@ its exit status folds into the fleet verdict.
 
 One sitting, in this order — step 1 can block everything after it.
 
-1. **Apply the CAA records**: `tofu -chdir=tofu apply -no-color` from a clean
+1. **Apply the CAA records**: `tofu -chdir=infra/tofu apply -no-color` from a clean
    checkout of `main`.
 2. **Read the zone back**: `dig +short CAA sammohr.dev` must print **both**
    `0 issue "letsencrypt.org"` and `0 issuewild "letsencrypt.org"` **plus**
@@ -3875,7 +3875,7 @@ a file; there is no 1Password dependency. The assistant server is the separate
 `assistant` principal on smortress (uid 967), not the shared application uid
 1000.
 
-The Service is declared in `tofu/tailscale.tf`; apply the tailnet policy before
+The Service is declared in `infra/tofu/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 
@@ -4046,11 +4046,11 @@ gh workflow run tofu-apply.yml                  # re-run the merge's plan-and-ap
 ```
 
 **A replace or a destroy anywhere else means the state and the config disagree:
-stop and compare.** The two tunnel objects were never in `tofu/` state, so the
+stop and compare.** The two tunnel objects were never in `infra/tofu/` state, so the
 account is the only place to prove they are gone:
 
 ```sh
-account=$(awk -F'"' '/^account_id/ { print $2 }' tofu/terraform.tfvars)
+account=$(awk -F'"' '/^account_id/ { print $2 }' infra/tofu/terraform.tfvars)
 export CLOUDFLARE_API_TOKEN=$(sops -d --extract '["platform-zone-rw-api-token"]' secrets/cloudflare.json)
 curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
   "https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel?is_deleted=false" |

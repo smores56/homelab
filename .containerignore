@@ -10,5 +10,5 @@ docs
 tests
 **/__pycache__
 **/*.pyc
-tofu/.terraform
-tofu/.terraform.lock.hcl
+infra/tofu/.terraform
+infra/tofu/.terraform.lock.hcl

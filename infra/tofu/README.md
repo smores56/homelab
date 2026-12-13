@@ -19,7 +19,7 @@ policy whose tests fail. The resource is gated on `tailnet` in
 client, with the `policy_file` scope. Both providers take their credentials from
 the environment; nothing here holds one.
 
-1. Branch, change `tofu/`, open a PR. `tofu plan` is a job of the `check`
+1. Branch, change `infra/tofu/`, open a PR. `tofu plan` is a job of the `check`
    required check: it plans against the live state with read-only credentials and
    comments the plan on the PR. Read the plan, not only the diff — a renamed
    `for_each` key is a replacement.

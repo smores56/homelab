@@ -92,7 +92,7 @@ fi
 # the catalogue's: Serve terminates TLS and Tailscale issues and renews the
 # certificate for each service name. A Service that is a few minutes old prints
 # "approval from an admin is required" and answers nothing until the tailnet's
-# auto-approver (tofu/tailscale.tf) has taken it, so a pending advertisement is
+# auto-approver (infra/tofu/tailscale.tf) has taken it, so a pending advertisement is
 # not a failed one. Syncthing's GUI is advertised as a Service below, through the
 # loopback proxy that rewrites the Host Serve forwards unchanged (design #897,
 # T1/T2), and it has no host route: 10000 was retired with the bypass.
