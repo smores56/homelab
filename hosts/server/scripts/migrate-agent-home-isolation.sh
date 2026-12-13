@@ -15,7 +15,10 @@ dry_run=false
 case ${1:-} in
   --dry-run) dry_run=true ;;
   '') ;;
-  *) printf 'usage: %s [--dry-run]\n' "$0" >&2; exit 2 ;;
+  *)
+    printf 'usage: %s [--dry-run]\n' "$0" >&2
+    exit 2
+    ;;
 esac
 
 die() {
