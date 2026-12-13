@@ -3950,10 +3950,11 @@ tailscale serve status --json | jq '.Services["svc:agent"]'
 ```
 
 **The server is the agent's full tool environment, not a sandbox.** A paired
-session can read and write everything the `agent` account can, including the
-shared `~/Repos`, and it can run any program the agent can. The owner's 600
-secrets, the assistant data and the `/srv` data plane stay outside that
-account. The tailnet grant is owner-only and the password is the second gate, so
+session can read and write everything the `agent` account can, including its own
+checkouts and the shared `~/Documents`, and it can run any program the agent
+can. The owner's `~/Repos`, 600 secrets, the assistant data and the `/srv` data
+plane stay outside that account. The tailnet grant is owner-only and the
+password is the second gate, so
 treat the pairing as an SSH key: rotate the password, which signs every paired
 session out, when a device is lost. It is tailnet-only and the public edge does
 not proxy it.

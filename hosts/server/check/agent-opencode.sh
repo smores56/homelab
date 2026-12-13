@@ -114,6 +114,8 @@ check "the runbook proves the container unit" \
   has 'systemctl --user is-active agent-coding.service' "$opencode_runbook"
 check "the runbook warns that the server is the agent's full environment" \
   has "The server is the agent's full tool environment, not a sandbox." "$opencode_runbook"
+check "the runbook does not call the owner's repos shared" \
+  lacks 'shared `~/Repos`' "$opencode_runbook"
 check "the runbook records the old bridge retirement" \
   has 'The old `agent-opencode` container is still retired' "$opencode_runbook"
 check "the runbook runs the boundary proof" \
