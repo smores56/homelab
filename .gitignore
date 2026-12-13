@@ -26,7 +26,7 @@ __pycache__/
 /image/
 
 # A root-level unit is never repository content: the templates live under
-# lib/systemd/units/ and render-units.py writes the text into the image or a
+# infra/lib/systemd/units/ and render-units.py writes the text into the image or a
 # scratch dir, so a file here is a stray render. It also selects nothing in
 # tests/tags.tsv, and an unclaimed path makes the gate run every suite.
 /*.service

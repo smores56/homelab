@@ -17,7 +17,7 @@
 load ../helpers
 
 setup() {
-    export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root/infra/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
     # The directory the collector is handed: `feeds/mail`. It does not exist.
     root=$BATS_TEST_TMPDIR/feeds/mail

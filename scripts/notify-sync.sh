@@ -3,7 +3,7 @@
 #
 #   scripts/notify-sync.sh --assert [--strict] [--repo DIR]
 #
-# lib/notify/checks.tsv is what this repository believes its checks are. Nothing
+# infra/lib/notify/checks.tsv is what this repository believes its checks are. Nothing
 # in the tree can see the account, so a check deleted in the web UI, or one whose
 # period drifted when it was recreated, is invisible until it fails to page —
 # which is the worst moment to learn it. This reads the account through the
@@ -29,7 +29,7 @@ set -uo pipefail
 self=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/$(basename -- "${BASH_SOURCE[0]}")
 repo=$(cd -- "$(dirname -- "$self")/.." && pwd -P)
 # shellcheck source=/dev/null
-source "$repo/lib/shell/tsv.bash"
+source "$repo/infra/lib/shell/tsv.bash"
 api=${HEALTHCHECKS_URL:-https://healthchecks.io}
 curl_bin=${CURL_BIN:-curl}
 strict=0
@@ -54,7 +54,7 @@ while (($#)); do
   shift
 done
 
-declaration=$repo/lib/notify/checks.tsv
+declaration=$repo/infra/lib/notify/checks.tsv
 problems=0
 checks=0
 ok() {

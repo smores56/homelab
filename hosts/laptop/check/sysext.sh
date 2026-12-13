@@ -7,8 +7,8 @@
 # the shared templates, and the boot fetch that installs the extension before
 # greetd when the merged tree does not carry the compositor.
 
-if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' Containerfile &&
-  grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/image-update*.in /run/build/units/' Containerfile; then
+if grep -qxF 'COPY infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' Containerfile &&
+  grep -qxF 'COPY infra/lib/systemd/render-units.py infra/lib/systemd/units/sysext-*.in infra/lib/systemd/units/image-update*.in /run/build/units/' Containerfile; then
   ok "the image ships the merge's trust anchor and renders the sysext units"
 else
   bad "the image ships the merge's trust anchor and renders the sysext units"
@@ -28,7 +28,7 @@ fi
 # and the image update pair it stages. A full render would add the page and the
 # tailnet join, which are not this host's -- and the update it does render takes
 # no argument, so a stage never becomes a reboot.
-if ! grep -qF 'lib/systemd/units/ /run/build/units/' Containerfile &&
+if ! grep -qF 'infra/lib/systemd/units/ /run/build/units/' Containerfile &&
   grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/image-update.service" Containerfile &&
   grep -qF "grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)'" Containerfile; then
   ok "the laptop renders its own template set and its update only stages"
@@ -40,13 +40,13 @@ fi
 # whose merged tree lacks it fetches before greetd. The condition is the
 # capability from the host facts, the fetch is bounded, and the login is ordered
 # behind it -- a boot that cannot fetch falls through to start-session's shell.
-if grep -qxF 'SYSEXT_REQUIRED=/usr/bin/start-umbriel' "$repo/lib/hosts.d/laptop.env" &&
+if grep -qxF 'SYSEXT_REQUIRED=/usr/bin/start-umbriel' "$repo/infra/lib/hosts.d/laptop.env" &&
   grep -qxF 'ConditionPathExists=!{{SYSEXT_REQUIRED}}' \
-    "$repo/lib/systemd/units/sysext-first-boot.service.in" &&
+    "$repo/infra/lib/systemd/units/sysext-first-boot.service.in" &&
   grep -qxF 'Before=greetd.service' \
-    "$repo/lib/systemd/units/sysext-first-boot.service.in" &&
+    "$repo/infra/lib/systemd/units/sysext-first-boot.service.in" &&
   grep -qF 'timeout --kill-after=30 300 /usr/libexec/sysext-update' \
-    "$repo/lib/systemd/units/sysext-first-boot.service.in"; then
+    "$repo/infra/lib/systemd/units/sysext-first-boot.service.in"; then
   ok "the boot fetch is gated on the compositor and ordered before greetd"
 else
   bad "the boot fetch is gated on the compositor and ordered before greetd"

@@ -1,8 +1,8 @@
 # What this host's runtime extension ships (SDLC #1234).
 #
 # One row per file: <source from the repository root> <path in the payload>,
-# tab-separated. lib/sysext/stage.sh copies the rows into a /usr tree,
-# lib/sysext/check-boundary.sh refuses a row the image also installs or that
+# tab-separated. infra/lib/sysext/stage.sh copies the rows into a /usr tree,
+# infra/lib/sysext/check-boundary.sh refuses a row the image also installs or that
 # greenboot requires, and .github/workflows/publish-sysext.yml publishes the
 # result.
 #
@@ -12,7 +12,7 @@
 #
 # The compositor and its portal are the other kind of row (SDLC #1265): their
 # package names live in packages.txt, the publish resolves Terra's current signed
-# packages and extracts them with lib/sysext/rpm-payload.sh, and these rows are
+# packages and extracts them with infra/lib/sysext/rpm-payload.sh, and these rows are
 # layered over that tree afterwards -- so the config above wins over the RPM's
 # own copy.
 hosts/laptop/sysext/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when a Python module under lib/python or apps is imported by nothing.
+"""Fail when a Python module under infra/lib/python or apps is imported by nothing.
 
 The tree keeps what an entrypoint reaches. A module that no unit, image,
 program, or test imports is code nothing runs: it costs a reader, a reviewer
@@ -30,12 +30,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 # The two directories the packages are imported from: pyproject.toml's pythonpath
-# is [".", "lib/python"], and the images copy the same shape. A module's dotted
+# is [".", "infra/lib/python"], and the images copy the same shape. A module's dotted
 # name is therefore its path below one of these roots.
-ROOTS = (Path("lib/python"), Path("."))
+ROOTS = (Path("infra/lib/python"), Path("."))
 # A scan root this repository owns: everything else is a program, not a package
 # the rule is about.
-OWNED = ("lib/python/", "apps/")
+OWNED = ("infra/lib/python/", "apps/")
 
 
 def tracked() -> list[str]:
@@ -53,7 +53,7 @@ def module_of(rel: str) -> str | None:
     path = Path(rel)
     if path.suffix != ".py":
         return None
-    # Longest root first: lib/python's packages are imported from there, not as
+    # Longest root first: infra/lib/python's packages are imported from there, not as
     # `lib.python.<package>` from the repository root.
     root = next((candidate for candidate in ROOTS if path.is_relative_to(candidate)), None)
     if root is None:
@@ -83,7 +83,7 @@ class Modules:
         """Every module a dotted import can mean.
 
         The tree is imported three ways -- `apps.<package>` from the root,
-        `<package>` with lib/python on the path, and a bare sibling name the
+        `<package>` with infra/lib/python on the path, and a bare sibling name the
         test's own directory provides -- so an import is matched against the
         suffix of a module name rather than assumed to be absolute.
         """

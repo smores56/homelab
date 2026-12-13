@@ -9,7 +9,7 @@
 #   notify_url <key>              print the key's URL; non-zero if absent
 #   notify_ping <key> <success|fail|start> [--body FILE] [--require]
 #
-# Sourced, not executed: the callers already source lib/log.sh, and the install
+# Sourced, not executed: the callers already source infra/lib/log.sh, and the install
 # keeps every helper under /usr/libexec/lib.
 #
 # Files are read with sed, not a YAML parser: the document is one flat map of

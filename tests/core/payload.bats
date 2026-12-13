@@ -9,7 +9,7 @@
 
 load ../helpers
 
-payload_lib=$repo_root/lib/shell/payload.bash
+payload_lib=$repo_root/infra/lib/shell/payload.bash
 
 setup() {
     table=$BATS_TEST_TMPDIR/payload.tsv

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 dest=${1:-$HOME/.local/bin}
-# bats installs bin/, libexec/ and lib/ under a prefix, so dest must be its bin:
+# bats installs bin/, libexec/ and infra/lib/ under a prefix, so dest must be its bin:
 # checking after the install would run install.sh somewhere else first.
 dest=${dest%/}
 case $(basename -- "$dest") in
@@ -17,7 +17,7 @@ esac
 mkdir -p "$dest"
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 # shellcheck source=/dev/null
-. "$root/lib/pins.env"
+. "$root/infra/lib/pins.env"
 
 TOFU_VERSION=1.13.9
 TOFU_SHA256=bc44eb6b06446ba83bd4072114891987f590f66cca712737a7f1147c50c539ce
@@ -79,7 +79,7 @@ fetch "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/c
   cosign "$COSIGN_SHA256"
 install -m 0755 "$tmp/cosign" "$dest/cosign"
 
-# restic is the version the image bakes, from the same lib/pins.env row the
+# restic is the version the image bakes, from the same infra/lib/pins.env row the
 # Containerfile verifies: the backup plane's suite runs the real binary instead
 # of a stub, so the runner and the host must not drift apart. The release ships
 # the binary alone inside a bzip2 stream, so the pin is that stream's digest.
@@ -98,7 +98,7 @@ fetch "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${
   shfmt "$SHFMT_SHA256"
 install -m 0755 "$tmp/shfmt" "$dest/shfmt"
 
-# bats installs bin/ libexec/ and lib/ under a prefix, so dest must be its bin.
+# bats installs bin/ libexec/ and infra/lib/ under a prefix, so dest must be its bin.
 fetch "https://github.com/bats-core/bats-core/archive/refs/tags/v${BATS_VERSION}.tar.gz" \
   bats.tar.gz "$BATS_SHA256"
 tar -xzf "$tmp/bats.tar.gz" -C "$tmp"

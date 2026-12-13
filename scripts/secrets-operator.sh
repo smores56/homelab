@@ -14,7 +14,7 @@ set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
-source "$here/lib/log.sh"
+source "$here/infra/lib/log.sh"
 
 root=$(cd -- "$here/.." && pwd)
 index=${SMORTRESS_SECRETS_INDEX:-$root/secrets/index.json}

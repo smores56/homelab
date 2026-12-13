@@ -35,11 +35,11 @@ python_word='^[a-z0-9]+([_-][a-z0-9]+)*$'
 extensions='^(\.[a-z0-9]+)*$'
 
 # python_scope <path through this component>: Python's import syntax decides the
-# name below lib/python and below each application package, and an application's
+# name below infra/lib/python and below each application package, and an application's
 # image/ build context is not importable, so its own names are kebab.
 python_scope() {
   case $1 in
-    lib/python | lib/python/*) return 0 ;;
+    infra/lib/python | infra/lib/python/*) return 0 ;;
     # An application package under apps/ is importable Python; its image build
     # context is not, so names there stay kebab.
     apps | apps/*/image | apps/*/image/*) return 1 ;;
@@ -105,7 +105,7 @@ else
 fi
 
 # --- 2. layout --------------------------------------------------------------
-# The four roots that folded into lib/ and the host trees do not come back.
+# The four roots that folded into infra/lib/ and the host trees do not come back.
 old_roots=()
 for root in libs bootc units ignition; do
   found=$(git ls-files -- "$root/*" "$root")
@@ -185,7 +185,7 @@ fi
 # text, not an expansion of it, and `${XDG_CACHE_HOME:-$HOME/.cache}` is the
 # default the XDG base-directory spec itself defines for an overridable
 # variable. Everything else that expands a home path fails.
-machine_roots='hosts lib images apps'
+machine_roots='hosts infra images apps'
 boundary_bad=()
 for path in "${tracked[@]}"; do
   case $path in

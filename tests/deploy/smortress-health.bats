@@ -6,8 +6,8 @@
 # to hold are that the list is honoured, that the pool is part of "serving", and
 # that a slow boot is waited out rather than rolled back.
 #
-# The check is the shared program (lib/greenboot/required.d) and what it asserts
-# is this host's file (lib/greenboot/assertions.d/server), which is the file the
+# The check is the shared program (infra/lib/greenboot/required.d) and what it asserts
+# is this host's file (infra/lib/greenboot/assertions.d/server), which is the file the
 # image installs into /etc/greenboot/assertions.d (SDLC #1024). The suite points
 # the program at the host's directory, so what runs here is what greenboot runs
 # on smortress, not a copy of it.
@@ -15,8 +15,8 @@
 #   bats tests/deploy/smortress-health.bats
 load ../helpers
 
-check=lib/greenboot/required.d/10-health.sh
-assertions=lib/greenboot/assertions.d/server/10-health.sh
+check=infra/lib/greenboot/required.d/10-health.sh
+assertions=infra/lib/greenboot/assertions.d/server/10-health.sh
 drop_in=hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
 counter_unit=$BATS_TEST_TMPDIR/plane/boot-counter.service
 containerfile=hosts/server/Containerfile
@@ -30,7 +30,7 @@ setup() {
     printf '# a comment\n\nfirewalld.service\ntailscaled.service\n' >"$root/units.txt"
     export GREENBOOT_UNITS_FILE=$root/units.txt
     export GREENBOOT_SERVER_BUDGET=0
-    export GREENBOOT_ASSERTIONS_DIR=$repo_root/lib/greenboot/assertions.d/server
+    export GREENBOOT_ASSERTIONS_DIR=$repo_root/infra/lib/greenboot/assertions.d/server
     cat >"$bin/zpool" <<'STUB'
 #!/usr/bin/env bash
 # `zpool list` prints a degraded pool and still exits 0; only an unreadable pool
@@ -130,7 +130,7 @@ STUB
 
 required=hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
 deploy=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
-wanted=lib/greenboot/check/wanted.d/10-data.sh
+wanted=infra/lib/greenboot/check/wanted.d/10-data.sh
 probe=hosts/server/scripts/data-health.sh
 
 @test "the required list is the image-owned subset of the deploy wait list" {
@@ -164,7 +164,7 @@ probe=hosts/server/scripts/data-health.sh
         fail "the image does not install the wanted.d check"
     grep -qF 'data-health.timer' "$containerfile" ||
         fail "the image does not enable the data-health timer"
-    grep -qP '^smortress-data\t' lib/notify/checks.tsv ||
+    grep -qP '^smortress-data\t' infra/lib/notify/checks.tsv ||
         fail "no smortress-data row declares the page"
 }
 

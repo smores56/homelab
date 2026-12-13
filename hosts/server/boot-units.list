@@ -4,7 +4,7 @@
 # (this file) or the runtime extension (a row in hosts/server/sysext/payload.tsv).
 # Both is the overwrite the merge wins and a `/etc` symlink that outlives a
 # rollback; neither is a unit nobody ships and a start nobody performs.
-# lib/sysext/check-boundary.sh and scripts/check/publish-scope.sh refuse a tree
+# infra/lib/sysext/check-boundary.sh and scripts/check/publish-scope.sh refuse a tree
 # that breaks the rule, and hosts/server/check/deploy.sh holds the starts to it.
 #
 # A line here means the image ships the unit. The comment says why: a boot needs

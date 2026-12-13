@@ -6,7 +6,7 @@
 # usage: tests/pytest-dirs.sh --all
 #        ... | tests/pytest-dirs.sh
 #
-# A change under apps/<pkg>/ or lib/python/<pkg>/ selects that package's tests
+# A change under apps/<pkg>/ or infra/lib/python/<pkg>/ selects that package's tests
 # directories. pyproject.toml, a pytest config, or a Python file outside those
 # roots selects every directory: pytest may import it from anywhere, so the
 # narrowing is only safe when the owning package is known.
@@ -25,7 +25,7 @@ case ${1-} in
 esac
 
 all_dirs() {
-  find lib/python apps -type d -name tests \
+  find infra/lib/python apps -type d -name tests \
     -not -path '*/.venv/*' -not -path '*/__pycache__/*' 2>/dev/null | sort
 }
 
@@ -63,18 +63,18 @@ while IFS= read -r path; do
         break
       fi
       ;;
-    lib/python/*)
-      rest=${path#lib/python/}
+    infra/lib/python/*)
+      rest=${path#infra/lib/python/}
       pkg=${rest%%/*}
-      if [ -d "lib/python/$pkg" ] && [ "$pkg" != "$rest" ]; then
-        find "lib/python/$pkg" -type d -name tests -print >>"$out"
+      if [ -d "infra/lib/python/$pkg" ] && [ "$pkg" != "$rest" ]; then
+        find "infra/lib/python/$pkg" -type d -name tests -print >>"$out"
       else
         every=true
         break
       fi
       ;;
     tests/fixtures/imap/*)
-      printf '%s\n' "apps/agent_media/tests" "lib/python/data_plane/tests" >>"$out"
+      printf '%s\n' "apps/agent_media/tests" "infra/lib/python/data_plane/tests" >>"$out"
       ;;
     *.py)
       every=true

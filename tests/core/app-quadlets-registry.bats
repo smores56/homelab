@@ -83,7 +83,7 @@ setup() { aq_setup; }
 
 @test "the policy allows the exact Zot repository without a broad registry entry" {
   local policy
-  policy=$(./lib/containers/render-policy.sh server)
+  policy=$(./infra/lib/containers/render-policy.sh server)
   run jq -e '.transports.docker["ghcr.io/project-zot/zot"][0].type == "insecureAcceptAnything"' \
     <<<"$policy"
   assert_success
@@ -146,7 +146,7 @@ PY
 
 @test "the policy allows each exact upstream repository" {
   local policy repo
-  policy=$(./lib/containers/render-policy.sh server)
+  policy=$(./infra/lib/containers/render-policy.sh server)
   while IFS= read -r repo; do
     run jq -e --arg repo "$repo" \
       '.transports.docker[$repo][0].type == "insecureAcceptAnything"' <<<"$policy"
@@ -167,7 +167,7 @@ EOS
 
 @test "the policy keeps built images signed and names no mirror path" {
   local policy
-  policy=$(./lib/containers/render-policy.sh server)
+  policy=$(./infra/lib/containers/render-policy.sh server)
   run jq -e '.transports.docker["ghcr.io/smores56/homelab"][0].type == "sigstoreSigned"' \
     <<<"$policy"
   assert_success

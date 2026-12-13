@@ -16,11 +16,11 @@ render_host() {
 	local host=$1 out=$2 templates=$BATS_TEST_TMPDIR/units-$1
 	mkdir -p "$templates" "$out"
 	case $host in
-	server | edge) cp lib/systemd/units/*.in "$templates/" ;;
-	laptop) cp lib/systemd/units/sysext-*.in lib/systemd/units/image-update*.in "$templates/" ;;
-	tang) cp lib/systemd/units/image-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in "$templates/" ;;
+	server | edge) cp infra/lib/systemd/units/*.in "$templates/" ;;
+	laptop) cp infra/lib/systemd/units/sysext-*.in infra/lib/systemd/units/image-update*.in "$templates/" ;;
+	tang) cp infra/lib/systemd/units/image-update*.in infra/lib/systemd/units/tailscale-up.service.in infra/lib/systemd/units/firewall-tailscale.service.in "$templates/" ;;
 	esac
-	python3 lib/systemd/render-units.py --facts "lib/hosts.d/$host.env" \
+	python3 infra/lib/systemd/render-units.py --facts "infra/lib/hosts.d/$host.env" \
 		--templates "$templates" --out "$out"
 }
 
@@ -29,16 +29,16 @@ render_host() {
 fixture() {
 	tmp=$BATS_TEST_TMPDIR/tree
 	mkdir -p "$tmp/units"
-	cp lib/systemd/render-units.py "$tmp/"
-	cp lib/hosts.d/edge.env "$tmp/edge.env"
-	cp lib/systemd/units/*.in "$tmp/units/"
+	cp infra/lib/systemd/render-units.py "$tmp/"
+	cp infra/lib/hosts.d/edge.env "$tmp/edge.env"
+	cp infra/lib/systemd/units/*.in "$tmp/units/"
 	printf '%s\n' "$tmp"
 }
 
 @test "the renderer writes each unit under the template's own name" {
 	out=$BATS_TEST_TMPDIR/out
-	run python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
-		--templates lib/systemd/units --out "$out"
+	run python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/edge.env \
+		--templates infra/lib/systemd/units --out "$out"
 	assert_success
 	assert [ -f "$out/deploy-page@.service" ]
 	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$out/deploy-page@.service"
@@ -52,8 +52,8 @@ fixture() {
 	mkdir -p "$BATS_TEST_TMPDIR/existing"
 	printf '[Unit]\nDescription=the base image'"'"'s own\n' \
 		>"$BATS_TEST_TMPDIR/existing/deploy-page@.service"
-	run python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
-		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/existing"
+	run python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/edge.env \
+		--templates infra/lib/systemd/units --out "$BATS_TEST_TMPDIR/existing"
 	assert_failure 2
 	assert_output --partial 'deploy-page@.service'
 	assert_output --partial 'already exists'
@@ -63,8 +63,8 @@ fixture() {
 # between the two files is exactly the values the facts declare, and nothing else.
 @test "the plane differs only in the values a host supplies" {
 	for host in server edge; do
-		python3 lib/systemd/render-units.py --facts "lib/hosts.d/$host.env" \
-			--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/$host"
+		python3 infra/lib/systemd/render-units.py --facts "infra/lib/hosts.d/$host.env" \
+			--templates infra/lib/systemd/units --out "$BATS_TEST_TMPDIR/$host"
 	done
 	run diff "$BATS_TEST_TMPDIR/server/deploy-page@.service" \
 		"$BATS_TEST_TMPDIR/edge/deploy-page@.service"
@@ -160,10 +160,10 @@ fixture() {
 @test "a host renders the part of the plane its facts name" {
 	tmp=$BATS_TEST_TMPDIR/partial
 	mkdir -p "$tmp/units"
-	cp lib/systemd/units/*.in "$tmp/units/"
+	cp infra/lib/systemd/units/*.in "$tmp/units/"
 	sed 's/^PLANE=1$/PLANE=1\nPLANE_TEMPLATES=image-update*.in tailscale-up.service.in/' \
-		lib/hosts.d/edge.env >"$tmp/edge.env"
-	run python3 lib/systemd/render-units.py --facts "$tmp/edge.env" \
+		infra/lib/hosts.d/edge.env >"$tmp/edge.env"
+	run python3 infra/lib/systemd/render-units.py --facts "$tmp/edge.env" \
 		--templates "$tmp/units" --out "$tmp/out"
 	assert_success
 	assert_equal "$(ls "$tmp/out")" "image-update.service
@@ -186,9 +186,9 @@ tailscale-up.service"
 # property is keyed on the facts alone: no PLANE, no units -- whatever the rest of
 # the file says.
 @test "a host with no plane renders nothing" {
-	sed '/^PLANE=/d' lib/hosts.d/laptop.env >"$BATS_TEST_TMPDIR/no-plane.env"
-	run python3 lib/systemd/render-units.py --facts "$BATS_TEST_TMPDIR/no-plane.env" \
-		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/none"
+	sed '/^PLANE=/d' infra/lib/hosts.d/laptop.env >"$BATS_TEST_TMPDIR/no-plane.env"
+	run python3 infra/lib/systemd/render-units.py --facts "$BATS_TEST_TMPDIR/no-plane.env" \
+		--templates infra/lib/systemd/units --out "$BATS_TEST_TMPDIR/none"
 	assert_success
 	assert [ -z "$(ls -A "$BATS_TEST_TMPDIR/none" 2>/dev/null)" ]
 }
@@ -231,8 +231,8 @@ tailscale-up.service"
 
 # And a host that does page keeps the hook, on the check its facts name.
 @test "a host that pages keeps the page hook" {
-	python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
-		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/paged"
+	python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/edge.env \
+		--templates infra/lib/systemd/units --out "$BATS_TEST_TMPDIR/paged"
 	unit=$BATS_TEST_TMPDIR/paged/sysext-update.service
 	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$unit"
 	assert grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' "$unit"
@@ -297,8 +297,8 @@ tailscale-up.service"
 # unit passed (2026-12-03, `systemd-sysext status` still naming the boot merge).
 # These are the directives that create one; the units carry none of them.
 @test "the sysext units merge in the host's mount namespace" {
-	python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
-		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/units"
+	python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/edge.env \
+		--templates infra/lib/systemd/units --out "$BATS_TEST_TMPDIR/units"
 	for unit in sysext-update.service sysext-boot.service; do
 		run grep -E '^(PrivateTmp|PrivateDevices|PrivateMounts|PrivateUsers|Protect[A-Z][A-Za-z]*|ReadWritePaths|ReadOnlyPaths|InaccessiblePaths|BindPaths|BindReadOnlyPaths|TemporaryFileSystem|RootDirectory|RootImage|MountFlags)=' \
 			"$BATS_TEST_TMPDIR/units/$unit"

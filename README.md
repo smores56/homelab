@@ -19,15 +19,15 @@ can read a secret.
 
 | Path | Contents |
 | --- | --- |
-| `hosts/server/` | The server image: Containerfile and rootfs, built from the shared pins in `lib/pins.env` (`hosts/server/runbook.md`) |
-| `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the systemd unit templates, the per-host facts, the data-plane Python, the ssh authorized keys and the shared tool pins (`scripts/check/lib-drift.sh`) |
+| `hosts/server/` | The server image: Containerfile and rootfs, built from the shared pins in `infra/lib/pins.env` (`hosts/server/runbook.md`) |
+| `infra/lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the systemd unit templates, the per-host facts, the data-plane Python, the ssh authorized keys and the shared tool pins (`scripts/check/lib-drift.sh`) |
 | `hosts/server/units/systemd/` | systemd units baked into the image: the update timers, the boot counter, backup timers, mounts (Quadlets are below) |
 | `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Navidrome, Syncthing, the pattern container and their networks |
 | `hosts/server/ignition/` | First-boot Ignition for the server's bootc deployment |
 | `hosts/edge/ignition/` | The edge's Ignition source and its committed config |
 | `scripts/deploy-page.sh` | The `OnFailure` target: pages the dead-man check with the unit that failed |
-| `lib/python/data_plane/` | The portable data-plane library the collectors run: provider bytes into one feed per source (`lib/python/data_plane/README.md`) |
-| `lib/python/recovery/` | The recovery reader on the edge: the blob generator, the mount and the view, its HTTP surface (`docs/recovery.md`) |
+| `infra/lib/python/data_plane/` | The portable data-plane library the collectors run: provider bytes into one feed per source (`infra/lib/python/data_plane/README.md`) |
+| `infra/lib/python/recovery/` | The recovery reader on the edge: the blob generator, the mount and the view, its HTTP surface (`docs/recovery.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`) |
 | `images/` | Container image sources with no application source: the agent runtime and the assistant |
@@ -38,8 +38,8 @@ can read a secret.
 | `secrets/` | SOPS+age ciphertext, decrypted at boot or by the operator; CI references none |
 | `tests/core/` | Offline checks for the core gate: Quadlets, storage layout, the Restic plane, operator access and the Serve routes |
 | `tests/deploy/` | Offline checks for the deploy plane and the boot health check: the daily update, greenboot's check, the edge |
-| `tests/secrets/`, `tests/image/` | The ciphertext corpus, the images' checkers and `lib/` drift |
-| `tests/python/` | The raw collectors' command contract; the unit suites live beside the code (`lib/python/data_plane/tests/`, `apps/<package>/tests/`) |
+| `tests/secrets/`, `tests/image/` | The ciphertext corpus, the images' checkers and `infra/lib/` drift |
+| `tests/python/` | The raw collectors' command contract; the unit suites live beside the code (`infra/lib/python/data_plane/tests/`, `apps/<package>/tests/`) |
 | `tests/tofu/`, `tests/fleet/`, `tests/finance/`, `tests/mail/`, `tests/source-watch/`, `tests/stream/` | One suite per subject outside the core gate: the zone's config, the fleet probe and the collectors |
 | `tests/*.bats` | The repo-wide contracts: the gate, its selector, doc refs, lint, actionlint, `tofu fmt` and the CI gate |
 | `scripts/` | CI helpers, shellchecked |
@@ -71,7 +71,7 @@ is `workflow_dispatch` only and applies a reviewed plan (SDLC #622).
 
 ## Ownership
 
-Every path is owned by `@smores56`. `*.tf`, `.github/`, `lib/` and `hosts/` are
+Every path is owned by `@smores56`. `*.tf`, `.github/`, `infra/lib/` and `hosts/` are
 Kanbei-critical: a change there can publish a name in the zone, expose the
 Cloudflare token, ship in the OS on a host, or narrow the one required check
 (`check`, the job in `.github/workflows/ci.yml`) that lets all of it through.

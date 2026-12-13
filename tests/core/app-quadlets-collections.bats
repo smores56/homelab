@@ -152,7 +152,7 @@ readonly stream=hosts/server/units/systemd/agent-mail-stream.service
   # is what the agent reads (SDLC #1209): there is no replica and no view.
   assert_equal "$(grep -cE '^ExecStart=' "$stream")" 1
   grep -qF -- '--volume /var/lib/state/agent/feeds:/feeds:z' "$stream" &&
-    ! grep -rqF 'publish_mail' lib/python/data_plane/
+    ! grep -rqF 'publish_mail' infra/lib/python/data_plane/
 }
 
 @test "the mail stream dials the provider's IMAPS host" {

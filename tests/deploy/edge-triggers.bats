@@ -100,7 +100,7 @@ containerfile=hosts/edge/Containerfile
 
 @test "the image ships no receiver" {
 	refute test -e "$rootfs/usr/libexec/deploy-receiver.py"
-	refute grep -qF 'lib/deploy/deploy-receiver.py' "$containerfile"
+	refute grep -qF 'infra/lib/deploy/deploy-receiver.py' "$containerfile"
 }
 
 @test "no ACL grant gives a tagged node a port on either host" {

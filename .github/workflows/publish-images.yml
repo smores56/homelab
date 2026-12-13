@@ -45,11 +45,11 @@ on:
       # agent-runtime is the one image whose sources live outside its own tree:
       # the data-plane package's module trees (never its tests) and the programs
       # the host tree hands it (SDLC #1240, #1241).
-      - "lib/python/data_plane/__init__.py"
-      - "lib/python/data_plane/model.py"
-      - "lib/python/data_plane/errors.py"
-      - "lib/python/data_plane/collectors/**"
-      - "lib/python/data_plane/derived/**"
+      - "infra/lib/python/data_plane/__init__.py"
+      - "infra/lib/python/data_plane/model.py"
+      - "infra/lib/python/data_plane/errors.py"
+      - "infra/lib/python/data_plane/collectors/**"
+      - "infra/lib/python/data_plane/derived/**"
       - "apps/_shared/proxy_core.py"
       - "hosts/server/scripts/github-backup/git.sh"
       - "hosts/server/scripts/github-backup/askpass.sh"

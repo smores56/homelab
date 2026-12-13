@@ -17,10 +17,10 @@ setup() { aq_setup; }
 
 # 8. The trust boundary itself: no upstream application registry may creep into
 #    the policy just to make a pull succeed. The policy is one contract plus this
-#    host's registry table (lib/containers, SDLC #1024), and the table is where a
+#    host's registry table (infra/lib/containers, SDLC #1024), and the table is where a
 #    registry would be added: the contract carries no docker map at all.
 policy_does_not_trust_upstream() { # registry
-  ! grep -q "\"$1\"" lib/containers/policy.d/server.json
+  ! grep -q "\"$1\"" infra/lib/containers/policy.d/server.json
 }
 
 _registries=' '

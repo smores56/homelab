@@ -29,13 +29,13 @@ checker=hosts/edge/check.sh
 # the last two are not part of the fixture.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/hosts/edge" "$dir/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
+    mkdir -p "$dir/hosts/edge" "$dir/infra/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
     cp -a hosts/edge/. "$dir/hosts/edge/"
-    cp lib/pins.env "$dir/lib/"
+    cp infra/lib/pins.env "$dir/infra/lib/"
     # the plane is rendered from these at check time, so a mutation of either
     # has to reach the checker; the payload rows read the table through this
     # checkout's reader
-    cp -a lib/hosts.d lib/systemd lib/shell "$dir/lib/"
+    cp -a infra/lib/hosts.d infra/lib/systemd infra/lib/shell "$dir/infra/lib/"
     cp scripts/build-image.sh "$dir/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
     cp .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
@@ -163,17 +163,17 @@ sshd accepts a password|sshd refuses passwords|hosts/edge/rootfs/etc/ssh/sshd_co
 root logs in with a password|sshd refuses a root password login|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PermitRootLogin prohibit-password#PermitRootLogin yes#
 a firewall unit is no longer enabled|every unit the edge needs is enabled|hosts/edge/Containerfile|sed|\#^[[:space:]]*firewall-public\.service#d
 an auth key enters the image|no secret, key or operator file is in the image|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|append|tskey-auth-k123CNTRL-0123456789abcdef
-the base becomes :latest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
-the base becomes a pinned digest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
+the base becomes :latest|the base is a stream tag and the build records its digest|infra/lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
+the base becomes a pinned digest|the base is a stream tag and the build records its digest|infra/lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
 the image update timer is no longer enabled|the daily image update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*image-update\.timer#d
-the image update timer goes back to a quarter-hour poll|the daily image update ships|lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
-the edge stops applying its update|the daily image update ships|lib/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply --soft-reboot=auto"#PLANE_UPGRADE_ARGS=""#
-the window demands a soft reboot it may not be able to take|the daily image update ships|lib/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
-the expected restart is a failure again|the daily image update ships|lib/systemd/units/image-update.service.in|sed|\#^SuccessExitStatus=SIGTERM#d
+the image update timer goes back to a quarter-hour poll|the daily image update ships|infra/lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
+the edge stops applying its update|the daily image update ships|infra/lib/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply --soft-reboot=auto"#PLANE_UPGRADE_ARGS=""#
+the window demands a soft reboot it may not be able to take|the daily image update ships|infra/lib/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
+the expected restart is a failure again|the daily image update ships|infra/lib/systemd/units/image-update.service.in|sed|\#^SuccessExitStatus=SIGTERM#d
 the vendor update timer is not masked|the daily image update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^d /var/lib/caddy #d
-a unit names a path nothing creates|every path the units name is created before boot|lib/systemd/units/image-update.service.in|append|ReadWritePaths=/var/lib/nothere
+a unit names a path nothing creates|every path the units name is created before boot|infra/lib/systemd/units/image-update.service.in|append|ReadWritePaths=/var/lib/nothere
 the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
 the recovery view is mounted writable|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s#/run/recovery/view::r#/run/recovery/view::rw#
 copyparty reads the forwarded credentials|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s# --no-bauth##

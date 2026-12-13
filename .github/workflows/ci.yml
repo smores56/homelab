@@ -98,7 +98,7 @@ jobs:
 
       - name: install the sysext tools
         # systemd-repart for the recipe, setfiles/matchpathcon/getfattr for the
-        # payload labeler (lib/sysext/label.sh).
+        # payload labeler (infra/lib/sysext/label.sh).
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr systemd
@@ -171,7 +171,7 @@ jobs:
           }
           # pytest runs iff the diff touches what pytest reads: pyproject.toml
           # (the only file that sets testpaths and pythonpath), a path under
-          # either testpath (lib/python/, apps/), any python file (a colocated
+          # either testpath (infra/lib/python/, apps/), any python file (a colocated
           # test or the module beside it), or a pytest config or conftest file it
           # would load. Conservative on purpose: a path pytest would collect must
           # never skip the run, so every *.py counts, wherever it sits.
@@ -183,7 +183,7 @@ jobs:
             machine_diff=false
           fi
           if [[ $machine_diff == true ]]; then
-            flag pytest '^(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py|lib/python/|apps/)|\.py$'
+            flag pytest '^(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py|infra/lib/python/|apps/)|\.py$'
             # ty reads the same tree pytest does, plus the lock and interpreter
             # pin that decide which Python it resolves against.
             flag ty '^(pyproject\.toml|uv\.lock|\.python-version)|\.py$'
@@ -191,7 +191,7 @@ jobs:
             printf 'pytest=false\nty=false\n' >>"$GITHUB_OUTPUT"
           fi
           # Both comparisons the deleted drift job ran.
-          flag drift '^(\.sops\.yaml|lib/|hosts/|scripts/check/(sops-drift|lib-drift)\.sh|scripts/sops-policy\.py)'
+          flag drift '^(\.sops\.yaml|infra/lib/|hosts/|scripts/check/(sops-drift|lib-drift)\.sh|scripts/sops-policy\.py)'
           # The code that decides this check: only the owner may edit it. Read
           # from the diff, not the selection, so a dispatch (no diff) does not
           # demand an owner. A same-repo pull request runs the head's workflow
@@ -230,7 +230,7 @@ jobs:
         if: steps.select.outputs.ignition == 'true'
         run: |
           set -euo pipefail
-          . lib/pins.env
+          . infra/lib/pins.env
           mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSLo "$RUNNER_TEMP/bin/butane" \
             "https://github.com/coreos/butane/releases/download/v${BUTANE_VERSION}/butane-x86_64-unknown-linux-gnu"

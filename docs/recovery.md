@@ -321,13 +321,13 @@ restic password from `secrets/boot.json` and the read-only R2 key pair from
 `hosts/edge/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
 password and never writes the password or the plaintext anywhere.
 
-Run it from the repository root with `lib/python` on the path, the pins in
-`lib/python/recovery/requirements.lock` installed (`cryptography` and `zxcvbn`;
+Run it from the repository root with `infra/lib/python` on the path, the pins in
+`infra/lib/python/recovery/requirements.lock` installed (`cryptography` and `zxcvbn`;
 the edge image uses the distro packages instead) and `sops` on `PATH`, because the two secret
 files are read through it:
 
 ```sh
-PYTHONPATH=lib/python python3 -m recovery.blob   # prompts twice, writes the blob
+PYTHONPATH=infra/lib/python python3 -m recovery.blob   # prompts twice, writes the blob
 git add hosts/edge/rootfs/usr/share/homelab/recovery.secret
 git commit -m 'chore(edge): rotate the recovery blob'
 # publish the edge, then let the 03:30 window switch, or start it now
@@ -412,7 +412,7 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | Path | What it is |
 | --- | --- |
 | `hosts/edge/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
-| `lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
+| `infra/lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
 | `hosts/edge/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
 | `hosts/edge/rootfs/usr/lib/systemd/system/recovery.service` | the reader unit |
 | `hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service` | the file server unit |

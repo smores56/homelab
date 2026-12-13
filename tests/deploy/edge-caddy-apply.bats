@@ -291,9 +291,9 @@ EOF
 @test "the extension ships the program and the host names it" {
     run grep -qF "hosts/edge/rootfs/usr/libexec/caddy-apply" "$payload"
     assert_success
-    run grep -qxF 'SYSEXT_APPLY=1' lib/hosts.d/edge.env
+    run grep -qxF 'SYSEXT_APPLY=1' infra/lib/hosts.d/edge.env
     assert_success
-    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/caddy-apply' lib/hosts.d/edge.env
+    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/caddy-apply' infra/lib/hosts.d/edge.env
     assert_success
     # The proof is a program the merge installs, so it has to be executable in
     # the tree: a payload row keeps the source's mode.

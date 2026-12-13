@@ -1,4 +1,4 @@
-# The server extension's RPM payload (lib/sysext/terra-pair.sh --packages).
+# The server extension's RPM payload (infra/lib/sysext/terra-pair.sh --packages).
 #
 # One package today: the CJK face the browser container renders non-Latin text
 # with. Its image ships DejaVu and nothing for CJK, and a page's Chinese or

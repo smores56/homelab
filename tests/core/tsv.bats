@@ -9,7 +9,7 @@
 
 load ../helpers
 
-tsv_lib=$repo_root/lib/shell/tsv.bash
+tsv_lib=$repo_root/infra/lib/shell/tsv.bash
 
 setup() {
     table=$BATS_TEST_TMPDIR/table.tsv

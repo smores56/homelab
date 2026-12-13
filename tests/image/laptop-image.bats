@@ -62,8 +62,8 @@ contains() {
     assert_output --partial "boot"$'\t'"hosts/laptop/rootfs/**"
     assert_output --partial "boot"$'\t'"scripts/build-image.sh"
     assert_output --partial "boot"$'\t'".github/workflows/publish-bootc.yml"
-    assert_output --partial "boot"$'\t'"lib/containers/policy.d/laptop.json"
-    assert_output --partial "boot"$'\t'"lib/sudoers/10-human-gate"
+    assert_output --partial "boot"$'\t'"infra/lib/containers/policy.d/laptop.json"
+    assert_output --partial "boot"$'\t'"infra/lib/sudoers/10-human-gate"
     # Only main publishes and moves `latest`: a branch dispatch must not sign
     # with the production key.
     contains "if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'" "$workflow"
@@ -72,8 +72,8 @@ contains() {
     contains 'hosts/laptop/Containerfile' scripts/build-image.sh
     contains '. hosts/laptop/pins.env' "$bootc"
     # The build context is the repository root: the key, the policy and the
-    # sudoers gate live in lib/ (SDLC #1024).
-    contains 'lib/containers/cosign.pub' "$bootc"
+    # sudoers gate live in infra/lib/ (SDLC #1024).
+    contains 'infra/lib/containers/cosign.pub' "$bootc"
 
     # The updater the boot unit runs, and the library it sources.
     run scripts/check/publish-scope.sh --sets --host laptop
@@ -86,9 +86,9 @@ contains() {
 # It used to sit in hosts/laptop/pins.env, a file whose job is the versions that
 # move together, and it carried a second name for the same idea on the edge.
 @test "the laptop repository is a host fact, not a pin" {
-    contains 'IMAGE_REPO=ghcr.io/smores56/homelab/laptop' lib/hosts.d/laptop.env
+    contains 'IMAGE_REPO=ghcr.io/smores56/homelab/laptop' infra/lib/hosts.d/laptop.env
     refute grep -q '^IMAGE_REPO=' hosts/laptop/pins.env
-    contains '. lib/hosts.d/laptop.env' "$bootc"
+    contains '. infra/lib/hosts.d/laptop.env' "$bootc"
 }
 
 # The reminder's decision is rpm-ostree's own staged deployment, and its two

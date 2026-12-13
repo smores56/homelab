@@ -462,10 +462,10 @@ tests/core/storage-layout.bats"
     assert_output "tests/docs.bats"
 }
 
-@test "a lib/-only change selects every suite that compares the lib" {
-    # lib/ is the one copy of what each host shares, so a change under it has to
+@test "a infra/lib/-only change selects every suite that compares the lib" {
+    # infra/lib/ is the one copy of what each host shares, so a change under it has to
     # run the drift comparison and each image suite that holds its host's copy to
-    # it. A row that lost lib/ would leave the comparison green and unrun.
+    # it. A row that lost infra/lib/ would leave the comparison green and unrun.
     repo=$BATS_TEST_TMPDIR/lib
     mkdir -p "$repo/tests"
     cp "$tags_sh" "$repo/tests/tags.sh"
@@ -473,9 +473,9 @@ tests/core/storage-layout.bats"
     git -C "$repo" init -q
     git -C "$repo" add tests
     git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
-    mkdir -p "$repo/lib/containers/policy.d" "$repo/lib/greenboot/required.d"
-    : >"$repo/lib/containers/policy.d/10-registries.conf"
-    : >"$repo/lib/greenboot/required.d/10-health.sh"
+    mkdir -p "$repo/infra/lib/containers/policy.d" "$repo/infra/lib/greenboot/required.d"
+    : >"$repo/infra/lib/containers/policy.d/10-registries.conf"
+    : >"$repo/infra/lib/greenboot/required.d/10-health.sh"
     run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD"
     assert_success
     assert_output --partial "tests/image/lib-drift.bats"
@@ -525,11 +525,11 @@ tests/core/storage-layout.bats"
     repo=$BATS_TEST_TMPDIR/guarded-caller
     diff_repo "$repo"
     changed=$BATS_TEST_TMPDIR/caller-only
-    printf 'hosts/server/scripts/storage-layout.sh\nlib/pins.env\n' >"$changed"
+    printf 'hosts/server/scripts/storage-layout.sh\ninfra/lib/pins.env\n' >"$changed"
     run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD --guarded '$changed' 2>&1"
     assert_failure 1
     assert_output --partial "tags: the caller's diff and the selector's diff disagree"
-    assert_output --partial "caller-only lib/pins.env"
+    assert_output --partial "caller-only infra/lib/pins.env"
 }
 
 @test "--guarded refuses a diff list missing a path the selector sees" {

@@ -988,7 +988,7 @@ EOF
 # reason it exists: a reload after timers.target has been reached pulls no newly
 # enabled timer in, and this path must not wait behind a network it never uses.
 @test "the boot unit is ordered after the merge and before the targets it fills" {
-    unit=lib/systemd/units/sysext-boot.service.in
+    unit=infra/lib/systemd/units/sysext-boot.service.in
     # Default dependencies would order it After=basic.target, and basic.target is
     # only reached once timers.target has started: the Before= below would be an
     # ordering cycle.
@@ -1022,7 +1022,7 @@ EOF
 # never a payload row: a row would put the thing that starts the plane inside the
 # plane it starts.
 @test "the boot unit is image machinery and not a payload row" {
-    run scripts/check/publish-scope.sh lib/systemd/units/sysext-boot.service.in
+    run scripts/check/publish-scope.sh infra/lib/systemd/units/sysext-boot.service.in
     assert_equal "$output" "$(printf 'boot\tlib/systemd/units/sysext-boot.service.in')"
     refute grep -q 'sysext-boot' hosts/server/sysext/payload.tsv \
         hosts/edge/sysext/payload.tsv hosts/laptop/sysext/payload.tsv
@@ -1096,19 +1096,19 @@ EOF
 # payload carries a config a running service reads, and the other hosts name
 # none. The template carries it in the block the fact gates.
 @test "only the host whose payload carries a live config names an apply program" {
-    run grep -qxF 'SYSEXT_APPLY=1' lib/hosts.d/edge.env
+    run grep -qxF 'SYSEXT_APPLY=1' infra/lib/hosts.d/edge.env
     assert_success
-    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/caddy-apply' lib/hosts.d/edge.env
+    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/caddy-apply' infra/lib/hosts.d/edge.env
     assert_success
     for host in server laptop; do
-        run grep -qxF 'SYSEXT_APPLY=0' "lib/hosts.d/$host.env"
+        run grep -qxF 'SYSEXT_APPLY=0' "infra/lib/hosts.d/$host.env"
         assert_success
-        refute grep -q '^SYSEXT_APPLY_HOOK=' "lib/hosts.d/$host.env"
+        refute grep -q '^SYSEXT_APPLY_HOOK=' "infra/lib/hosts.d/$host.env"
     done
-    run grep -qF '{{#if SYSEXT_APPLY}}' lib/systemd/units/sysext-update.service.in
+    run grep -qF '{{#if SYSEXT_APPLY}}' infra/lib/systemd/units/sysext-update.service.in
     assert_success
     run grep -qF 'Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}' \
-        lib/systemd/units/sysext-update.service.in
+        infra/lib/systemd/units/sysext-update.service.in
     assert_success
 }
 
@@ -1238,7 +1238,7 @@ EOF
     assert_output --partial 'Quadlet'
 }
 
-# The stager names the unit a row generates (lib/sysext/stage.sh); the pass maps
+# The stager names the unit a row generates (infra/lib/sysext/stage.sh); the pass maps
 # a changed row back to that name. Staging a payload and handing its manifest to
 # the updater keeps the two rules from drifting apart.
 @test "the unit a changed row maps to is the one the stager named" {
@@ -1252,7 +1252,7 @@ EOF
         printf '%s\t/usr/share/containers/systemd/work.volume\n' "$authored/work.volume"
     } >"$BATS_TEST_TMPDIR/payload.tsv"
     local out=$BATS_TEST_TMPDIR/staged
-    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$out"
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$out"
     assert_success
     local new=$BATS_TEST_TMPDIR/new-digests
     cp -- "$out/usr/share/homelab/sysext-quadlet-digests.txt" "$new"

@@ -111,22 +111,22 @@ RUN set -eux; \
 
 # Runtime helpers, units and ciphertext. The rootfs holds no signature material
 # and no sudoers drop-in any more: the policy, the key, registries.d and the gate
-# are the repository's, in lib/, and are installed below with the image path this
+# are the repository's, in infra/lib/, and are installed below with the image path this
 # host gives them (SDLC #1024).
 COPY hosts/server/rootfs/ /
 # The one key sshd reads (design #767) comes from the shared root, not this
 # host's: the edge's first-boot Ignition reads the same file before either image
-# exists, so `lib/ssh` owns it and both consume it.
-COPY lib/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores
+# exists, so `infra/lib/ssh` owns it and both consume it.
+COPY infra/lib/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores
 # The build-stage artifact: the PAM module the sudo stack loads.
 COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/security/libpam_rssh.so
 COPY hosts/server/units/systemd/ /usr/lib/systemd/system/
 # The boot plane is rendered, not copied: one authored body per role lives in
-# lib/systemd/units/ with {{token}} where a host differs, and this host's values
-# in lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
+# infra/lib/systemd/units/ with {{token}} where a host differs, and this host's values
+# in infra/lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
 # rest of the unit text carries through byte for byte.
-COPY lib/systemd/render-units.py lib/systemd/units/ /run/build/units/
-COPY lib/hosts.d/server.env /run/build/host.env
+COPY infra/lib/systemd/render-units.py infra/lib/systemd/units/ /run/build/units/
+COPY infra/lib/hosts.d/server.env /run/build/host.env
 RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # The image's SELinux store is the single source of truth (SDLC #1374, T2).
@@ -153,7 +153,7 @@ RUN set -eux; \
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
 COPY scripts/lib/ /usr/libexec/lib/
-COPY lib/shell/ /usr/libexec/lib/shell/
+COPY infra/lib/shell/ /usr/libexec/lib/shell/
 COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh hosts/server/scripts/sops-decrypt.sh \
      hosts/server/scripts/secrets-seed.sh hosts/server/scripts/init-zpool.sh \
@@ -174,7 +174,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
 # a Quadlet fix is a payload release, not a `bootc switch` and a reboot.
 COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/homelab/secrets/
 COPY secrets/index.json /usr/share/homelab/secrets.index.json
-COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
+COPY infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub
 # The verity trust anchor for the runtime extension: systemd-sysext verifies the
 # DDI's signature against this directory at merge time, so a merge the key did
 # not sign fails instead of landing. The name ends in .crt because the userspace
@@ -182,16 +182,16 @@ COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
 # this key in the kernel keyring at runtime; the content is PEM, which is what the
 # loader parses. The public half of the pair publish-sysext.yml signs with;
 # rotating it is a bootc change, not a sysext one.
-COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
+COPY infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
 
 # The containers signature policy is one contract with one per-host table, and
-# this image is where the two meet: lib/containers/policy.json is the half no
+# this image is where the two meet: infra/lib/containers/policy.json is the half no
 # host may vary and policy.d/server.json is this host's registry trust. It is
 # rendered here so the image ships the document and never a second copy of it;
 # the same renderer is what the Ignition render and the publish job call.
-COPY lib/containers/policy.json lib/containers/render-policy.sh /tmp/containers/
-COPY lib/containers/policy.d/server.json /tmp/containers/policy.d/
-COPY lib/containers/registries.d/ghcr.io-homelab.yaml \
+COPY infra/lib/containers/policy.json infra/lib/containers/render-policy.sh /tmp/containers/
+COPY infra/lib/containers/policy.d/server.json /tmp/containers/policy.d/
+COPY infra/lib/containers/registries.d/ghcr.io-homelab.yaml \
      /etc/containers/registries.d/ghcr.io-homelab.yaml
 RUN set -eux; \
     mkdir -p /etc/containers; \
@@ -203,20 +203,20 @@ RUN set -eux; \
 # every host ships, 20-sops-env drops the identity sources at the sudo boundary,
 # and 11-agent-socket is the keep pam_rssh needs, which only this image's stack
 # has. Neither host carries a copy of the first two.
-COPY lib/sudoers/10-human-gate lib/sudoers/11-agent-socket lib/sudoers/20-sops-env \
+COPY infra/lib/sudoers/10-human-gate infra/lib/sudoers/11-agent-socket infra/lib/sudoers/20-sops-env \
      /etc/sudoers.d/
 
-# greenboot's required check is one program (lib/greenboot/required.d) with this
-# host's assertions beside it (lib/greenboot/assertions.d/server). greenboot runs
+# greenboot's required check is one program (infra/lib/greenboot/required.d) with this
+# host's assertions beside it (infra/lib/greenboot/assertions.d/server). greenboot runs
 # every executable in required.d, so only the check is executable there: the
 # assertion file lives outside the directory it would otherwise be run from.
-COPY lib/greenboot/required.d/10-health.sh \
+COPY infra/lib/greenboot/required.d/10-health.sh \
      /etc/greenboot/check/required.d/10-health.sh
-COPY lib/greenboot/assertions.d/server/10-health.sh \
+COPY infra/lib/greenboot/assertions.d/server/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 # The data units are asserted here, not in the required check: a wanted.d
 # failure is logged and does not spend the boot counter (SDLC #1378, T3).
-COPY lib/greenboot/check/wanted.d/10-data.sh \
+COPY infra/lib/greenboot/check/wanted.d/10-data.sh \
      /etc/greenboot/check/wanted.d/10-data.sh
 
 # The agent runtime's own programs -- the source facades, the collectors, the
@@ -263,10 +263,10 @@ RUN set -eux; \
 # image has to stop shipping what the payload ships. The whole-directory COPY
 # above cannot leave one unit out, so this one step reads the payload manifest
 # and takes those rows back out. It names no unit itself -- the table is the only
-# list -- which is what keeps lib/sysext/check-boundary.sh's rule intact: a row
+# list -- which is what keeps infra/lib/sysext/check-boundary.sh's rule intact: a row
 # whose name this file still mentions is still refused.
-COPY lib/shell/ /run/build/shell/
-COPY hosts/server/sysext/payload.tsv lib/sysext/prune-image.sh /run/build/sysext/
+COPY infra/lib/shell/ /run/build/shell/
+COPY hosts/server/sysext/payload.tsv infra/lib/sysext/prune-image.sh /run/build/sysext/
 RUN set -eux; \
     /run/build/sysext/prune-image.sh --manifest /run/build/sysext/payload.tsv --root /; \
     rm -rf /run/build/sysext
@@ -303,7 +303,7 @@ RUN set -eux; \
     tar -xzf /tmp/age.tar.gz -C /tmp; \
     install -m 0755 /tmp/age/age /tmp/age/age-keygen /usr/bin/; \
     # The binary stays in the image although the plane's programs and units ride
-    # the extension (SDLC #1239): lib/python/recovery/core.py mounts and lists
+    # the extension (SDLC #1239): infra/lib/python/recovery/core.py mounts and lists
     # repositories with a host restic, and the recovery path is the one thing that
     # must work on a host whose extension did not merge. The units themselves run
     # the pinned container image, never this binary.

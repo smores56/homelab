@@ -294,17 +294,17 @@ zero=0000000000000000000000000000000000000000
 }
 
 @test "plan selects pytest directories by package" {
-    run sh "$gate" plan lib/python/data_plane/model.py
+    run sh "$gate" plan infra/lib/python/data_plane/model.py
     assert_success
     assert_line "pytest: 1 directory"
-    assert_line "lib/python/data_plane/tests"
+    assert_line "infra/lib/python/data_plane/tests"
 
     run sh "$gate" plan apps/agent_media/mail.py
     assert_success
     assert_line "pytest: 1 directory"
     assert_line "apps/agent_media/tests"
 
-    total=$(find lib/python apps -type d -name tests | wc -l)
+    total=$(find infra/lib/python apps -type d -name tests | wc -l)
     run sh "$gate" plan pyproject.toml
     assert_success
     assert_line "pytest: $total directories"
@@ -339,9 +339,9 @@ zero=0000000000000000000000000000000000000000
 }
 
 @test "pytest-dirs selects package tests and falls back to all" {
-    run sh -c "printf '%s\n' lib/python/data_plane/model.py | sh tests/pytest-dirs.sh"
+    run sh -c "printf '%s\n' infra/lib/python/data_plane/model.py | sh tests/pytest-dirs.sh"
     assert_success
-    assert_output "lib/python/data_plane/tests"
+    assert_output "infra/lib/python/data_plane/tests"
 
     run sh -c "printf '%s\n' apps/agent_media/mail.py | sh tests/pytest-dirs.sh"
     assert_success
@@ -352,7 +352,7 @@ zero=0000000000000000000000000000000000000000
     assert_line "apps/_shared/tests"
     assert_line "apps/tinyfish_proxy/tests"
 
-    total=$(find lib/python apps -type d -name tests | wc -l)
+    total=$(find infra/lib/python apps -type d -name tests | wc -l)
     run sh -c "printf '%s\n' pyproject.toml | sh tests/pytest-dirs.sh"
     assert_success
     assert_equal "$(printf '%s\n' "$output" | sed '/^$/d' | wc -l)" "$total"

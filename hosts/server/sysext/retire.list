@@ -8,7 +8,7 @@
 # like a failed start, so it pages once.
 #
 # A name here must exist nowhere in the tree. A live unit is the image's
-# (boot-units.list) or the extension's (payload.tsv), and lib/sysext/check-boundary.sh
+# (boot-units.list) or the extension's (payload.tsv), and infra/lib/sysext/check-boundary.sh
 # refuses a retired name that either one still ships.
 #
 # One name per line, tab-separated: <unit name>\t<the date it left>

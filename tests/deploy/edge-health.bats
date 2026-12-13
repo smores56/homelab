@@ -7,22 +7,22 @@
 # that it does not fail on a merely slow boot -- a check that gives up early is a rollback
 # loop that punishes a healthy host.
 #
-# The check is the shared program (lib/greenboot/required.d) and what it asserts
-# is the edge's file (lib/greenboot/assertions.d/edge), which is the file the
+# The check is the shared program (infra/lib/greenboot/required.d) and what it asserts
+# is the edge's file (infra/lib/greenboot/assertions.d/edge), which is the file the
 # image installs into /etc/greenboot/assertions.d (SDLC #1024).
 #
 #   bats tests/deploy/edge-health.bats
 load ../helpers
 
-check=lib/greenboot/required.d/10-health.sh
-assertions=lib/greenboot/assertions.d/edge/10-health.sh
+check=infra/lib/greenboot/required.d/10-health.sh
+assertions=infra/lib/greenboot/assertions.d/edge/10-health.sh
 
 setup() {
     bin=$BATS_TEST_TMPDIR/bin
     rm -rf "$bin"
     mkdir -p "$bin"
     export GREENBOOT_EDGE_BUDGET=0
-    export GREENBOOT_ASSERTIONS_DIR=$repo_root/lib/greenboot/assertions.d/edge
+    export GREENBOOT_ASSERTIONS_DIR=$repo_root/infra/lib/greenboot/assertions.d/edge
     # curl: the status each required name must answer, the upstream's own
     # healthy statuses, or a test's override. $STUB_UPSTREAM_STATUS moves all
     # three proxied names together; the per-name variables move one at a time.

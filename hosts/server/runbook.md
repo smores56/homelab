@@ -30,7 +30,7 @@ lsblk -bno SIZE "$disk"
 lsblk -rno MOUNTPOINTS "$disk" | grep -c .
 grep -qxF 'ghcr.io/smores56/homelab/server:latest' hosts/server/ignition/operator/derived-image \
   && echo tracking-latest                           # P5: the tag the host follows
-cosign verify --key lib/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
+cosign verify --key infra/lib/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
   && echo signature-verified                        # ... and the tag's image is signed
 ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
 ip -4 route get 10.0.0.193                          # wired UP, route, 200
@@ -55,7 +55,7 @@ the public key is committed.
 install -d -m 0700 "$HOME/.config/smortress"
 export COSIGN_PASSWORD="$(openssl rand -base64 32)"
 cosign generate-key-pair --output-key-prefix "$HOME/.config/smortress/cosign"
-install -m 0644 "$HOME/.config/smortress/cosign.pub" lib/containers/cosign.pub
+install -m 0644 "$HOME/.config/smortress/cosign.pub" infra/lib/containers/cosign.pub
 gh api -X PUT "repos/smores56/homelab/environments/server-image" \
   --input - <<<'{}' >/dev/null
 gh secret set COSIGN_PRIVATE_KEY --env server-image <"$HOME/.config/smortress/cosign.key"
@@ -70,7 +70,7 @@ read -r ref     # the `pin: ` line from the run summary: .../server:latest
 printf '%s\n' "$ref" >hosts/server/ignition/operator/derived-image
 ```
 
-**Replacing `lib/containers/cosign.pub` without re-signing the running digest
+**Replacing `infra/lib/containers/cosign.pub` without re-signing the running digest
 first makes `bootc` reject the next switch.**
 
 ### 1.3 Stage the operator values
@@ -121,7 +121,7 @@ means a secret or a weaker binding entered the config — stop, do not install.*
 file carries the account password hash: keep it `0600` and remove it afterwards.
 
 Write the live media (Fedora CoreOS `live` at the `VERSION_ID` of
-`lib/pins.env`'s tag), verify the read-back hash, then install:
+`infra/lib/pins.env`'s tag), verify the read-back hash, then install:
 
 ```sh
 iso=$(ls "$HOME"/Downloads/fedora-coreos-*-live.x86_64.iso | tail -n1)
@@ -1469,7 +1469,7 @@ arm unit proving it ran, which is the half a red boot cannot show.
 
 ### 4.11 Notifications
 
-One plane, declared in `lib/notify/checks.tsv` and gated by
+One plane, declared in `infra/lib/notify/checks.tsv` and gated by
 `scripts/check/notify.sh`: every ping goes through `scripts/lib/notify.sh`, and a
 check's name is its key in the `notifications` document, its row in that file, and
 its name in the account. A pinger that dies fails the pull request instead of
@@ -2284,7 +2284,7 @@ Everything this host may change without a reboot rides one signed image under
 `/var/lib/extensions`: the workload units, the Quadlets, the programs they run and
 their configs. The line, the artifact list and the trust rule are
 `docs/conventions.md`; the recipe, the labels and the publish job are
-`lib/sysext/README.md`; §5.16 staged the key, and §4.6/§4.10 remain the boot
+`infra/lib/sysext/README.md`; §5.16 staged the key, and §4.6/§4.10 remain the boot
 verdict and its drill. What follows is the plane's own operator surface.
 
 ```sh
@@ -2391,7 +2391,7 @@ timer's own run does the same pass inside its window, which is why nothing waits
 for the next reboot: the run that merges is the run that starts.
 
 Prove a merged unit runs. `FragmentPath` is the fastest answer, because the image
-no longer ships these names — `lib/sysext/prune-image.sh` took them out — so a
+no longer ships these names — `infra/lib/sysext/prune-image.sh` took them out — so a
 merged path with an `active` state can only have come from the extension:
 
 ```sh
@@ -2542,13 +2542,13 @@ To add a row, five edits and the checkers that hold them:
 2. If the source is a unit, delete its line from `hosts/server/boot-units.list`,
    which is the image's half of the same decision. A unit under
    `hosts/server/units/systemd/` has exactly one owner: the image ships it (a line
-   in that list) or the extension does (a row here). `lib/sysext/check-boundary.sh`
+   in that list) or the extension does (a row here). `infra/lib/sysext/check-boundary.sh`
    and `scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
    neither, so a unit added to `units/systemd` and left unclassified, or a moved
    unit whose old line stays, fails the gate.
 3. Take the name out of `hosts/server/Containerfile`: the whole-directory copies
-   are pruned by `lib/sysext/prune-image.sh` from the same table, but a name the
-   Containerfile still mentions is refused by `lib/sysext/check-boundary.sh`, and
+   are pruned by `infra/lib/sysext/prune-image.sh` from the same table, but a name the
+   Containerfile still mentions is refused by `infra/lib/sysext/check-boundary.sh`, and
    so is a name in `deploy-units.txt` — a unit greenboot requires cannot ride a
    plane the updater replaces.
 4. If it is a unit with an `[Install]` section, add the tmpfiles `L` line under
@@ -2571,7 +2571,7 @@ image's enable list is additive, so nothing else removes it. Add the old name to
 line; the list ships inside the extension at
 `/usr/share/homelab/sysext-retire.txt`, so a new name lands on the next merge and
 not on the next image boot. The next updater run stops, disables and unlinks it
-and pages if one refuses, and `lib/sysext/check-boundary.sh` refuses a retired
+and pages if one refuses, and `infra/lib/sysext/check-boundary.sh` refuses a retired
 name the tree still ships. The live check is `systemctl is-enabled <name>`, which
 must answer `not-found` after that run.
 
@@ -3792,7 +3792,7 @@ a `home` restore has nothing to return.
 `ssh -A smortress` forwards the client's agent, which holds the touch-required
 `sk-ssh-ed25519` credential; `/etc/pam.d/sudo` asks the client for one tap, and the
 account password sits behind it. **`Defaults env_keep += "SSH_AUTH_SOCK"`
-(`lib/sudoers/11-agent-socket`) is what lets `pam_rssh` find the agent at all**:
+(`infra/lib/sudoers/11-agent-socket`) is what lets `pam_rssh` find the agent at all**:
 sudo drops the variable before the PAM stack runs, and without the keep every
 escalation silently falls back to the password.
 

@@ -9,14 +9,14 @@
 # nothing.
 #
 #   boot     what the image is built from: every source its Containerfile copies
-#            (a COPY glob such as `lib/systemd/units/sysext-*.in` expands to the
+#            (a COPY glob such as `infra/lib/systemd/units/sysext-*.in` expands to the
 #            files it names), minus the rows the payload manifest prunes back out
 #            (the image does not ship those), plus the pins, programs and
 #            definitions the build reads. The manifest is itself a build input:
 #            prune-image.sh reads it during the build, so a row added or removed
 #            changes which files the image ships.
 #   runtime  what the extension is built from: the manifest's own source rows,
-#            the sysext recipe in lib/sysext/, the host facts the recipe renders
+#            the sysext recipe in infra/lib/sysext/, the host facts the recipe renders
 #            the release file from, the manifest tree, and the publish
 #            definitions. A host with no extension -- tang ships no payload and
 #            has no sysext caller -- has no runtime set at all, and every path
@@ -144,7 +144,7 @@ cd "$repo" || die "cannot enter $repo"
 source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 # The shared reader travels with the checker, not with the tree it inspects.
 # shellcheck source=/dev/null
-source "$(dirname -- "${BASH_SOURCE[0]}")/../../lib/shell/payload.bash"
+source "$repo/infra/lib/shell/payload.bash"
 # The trigger's own definition is an input to its artifact, whichever file the
 # comparison happens to read: a fix to a workflow must republish what it builds,
 # or the last artifact built from the old definition stays current.
@@ -213,7 +213,7 @@ fi
 # the COPY has: a directory source becomes `dir/**`, a file source stays itself.
 #
 # expand_source <token>: the repository paths a COPY token names. A token may be
-# a glob (`lib/systemd/units/sysext-*.in`), and the filter is written as the
+# a glob (`infra/lib/systemd/units/sysext-*.in`), and the filter is written as the
 # files it expands to: a pattern the filter carries has to be one GitHub reads,
 # and expanding here keeps the comparison to concrete paths. A token with no
 # match is kept as written, so a broken COPY is named rather than dropped.
@@ -260,7 +260,7 @@ boot_patterns+=(
   # The build context's exclusions: what the builder can see is part of what the
   # image is, and an edit here can silently drop a tree the Containerfile copies.
   .containerignore
-  lib/pins.env
+  infra/lib/pins.env
   scripts/build-image.sh
   scripts/render-ignition.sh
   .github/workflows/publish-bootc.yml
@@ -271,17 +271,17 @@ boot_patterns+=(
 )
 # A host that keeps pins of its own -- the laptop's Fedora release and the Pi's
 # IoT tag, plus the build arguments only that host takes -- is built from that
-# file: publishing on lib/pins.env alone would ship the old base.
+# file: publishing on infra/lib/pins.env alone would ship the old base.
 if [[ -r hosts/$host/pins.env ]]; then
   boot_patterns+=("hosts/$host/pins.env")
 fi
 # A Containerfile that copies `build/baseline` ships the signed extension CI
-# builds for it, and that build is lib/sysext/baseline.sh reading this host's
+# builds for it, and that build is infra/lib/sysext/baseline.sh reading this host's
 # payload through the stage and label programs: they are inputs to this image
 # exactly as the files they compile are.
 if grep -qE '^COPY build/' "$containerfile"; then
-  boot_patterns+=(lib/sysext/baseline.sh lib/sysext/check-boundary.sh
-    lib/sysext/stage.sh lib/sysext/build.sh lib/sysext/label.sh)
+  boot_patterns+=(infra/lib/sysext/baseline.sh infra/lib/sysext/check-boundary.sh
+    infra/lib/sysext/stage.sh infra/lib/sysext/build.sh infra/lib/sysext/label.sh)
 fi
 # The exclusions come last, because a manifest row sits under a directory the
 # COPY reads whole and the build prunes it back out: the image does not ship it,
@@ -298,10 +298,10 @@ if $has_extension; then
   runtime_patterns+=(
     "hosts/$host/sysext/**"
     # The recipe's programs, not the page beside them: a document cannot change
-    # a byte the DDI carries, and matching `lib/sysext/**` republished every
-    # host's extension when #371 edited `lib/sysext/README.md`.
-    lib/sysext/*.sh
-    "lib/hosts.d/$host.env"
+    # a byte the DDI carries, and matching `infra/lib/sysext/**` republished every
+    # host's extension when #371 edited `infra/lib/sysext/README.md`.
+    infra/lib/sysext/*.sh
+    "infra/lib/hosts.d/$host.env"
     "$sysext_shared"
     "$sysext_caller"
   )

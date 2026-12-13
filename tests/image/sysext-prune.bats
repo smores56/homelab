@@ -11,8 +11,8 @@
 #   bats tests/image/sysext-prune.bats
 load ../helpers
 
-prune=lib/sysext/prune-image.sh
-boundary=lib/sysext/check-boundary.sh
+prune=infra/lib/sysext/prune-image.sh
+boundary=infra/lib/sysext/check-boundary.sh
 manifest=hosts/server/sysext/payload.tsv
 image=hosts/server/Containerfile
 required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt

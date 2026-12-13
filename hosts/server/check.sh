@@ -20,7 +20,7 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 # shellcheck source=/dev/null
 source "$repo/hosts/server/scripts/storage-layout.sh"
 # shellcheck source=/dev/null
-source "$repo/lib/shell/payload.bash"
+source "$repo/infra/lib/shell/payload.bash"
 declare -A mount_to_instance=()
 for _key in "${dataset_order[@]}"; do
   for _alias in $(mountpoint_aliases "$_key"); do
@@ -29,19 +29,19 @@ for _key in "${dataset_order[@]}"; do
 done
 unset _key
 cd "$repo"
-# shellcheck source=../../lib/pins.env disable=SC1091
-source lib/pins.env
+# shellcheck source=../../infra/lib/pins.env disable=SC1091
+source infra/lib/pins.env
 # The repository this host publishes to is the host's own fact, not a pin.
-# shellcheck source=../../lib/hosts.d/server.env disable=SC1091
-source lib/hosts.d/server.env
+# shellcheck source=../../infra/lib/hosts.d/server.env disable=SC1091
+source infra/lib/hosts.d/server.env
 
 # The boot plane is rendered into the image at build time: the repository
 # holds the templates and this host's values, not the unit text. Render the set
 # the build would install, once, for every section that reads a unit.
 plane_units=$(mktemp -d)
 trap 'rm -rf "$plane_units"' EXIT
-python3 lib/systemd/render-units.py --facts lib/hosts.d/server.env \
-  --templates lib/systemd/units --out "$plane_units"
+python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/server.env \
+  --templates infra/lib/systemd/units --out "$plane_units"
 
 fail=0
 ok() { printf 'ok   %s\n' "$1"; }
@@ -62,8 +62,8 @@ lacks() { ! grep -rqF -- "$1" "$2"; }
 lacks_line() { ! grep -qxF -- "$1" "$2"; }
 count() { grep -cF -- "$1" "$2" || true; }
 # The runtime extension's payload is the other half of the image's file list
-# (SDLC #1234, #1239): a unit or program there is shipped by lib/sysext/stage.sh
-# instead of this image, and lib/sysext/prune-image.sh takes the image's copy
+# (SDLC #1234, #1239): a unit or program there is shipped by infra/lib/sysext/stage.sh
+# instead of this image, and infra/lib/sysext/prune-image.sh takes the image's copy
 # back out. Every section that asks where a name comes from reads the same table,
 # and the destination may end in `/` to keep the source's basename, exactly as
 # the stager reads it.

@@ -18,7 +18,7 @@
 #      literal, carries no role token where only the role bucket may;
 #   5. no Quadlet `ContainerName=` carries an identity token;
 #   6. no unit name is installed by two host trees unless it is rendered from
-#      lib/systemd/units/*.in;
+#      infra/lib/systemd/units/*.in;
 #   7. no host tree installs a file whose name a template already renders;
 #   8. no unit this tree installs is named in scripts/check/names.shadow, where
 #      an upstream unit or a `dotfiles` user unit already owns the name, unless
@@ -181,7 +181,7 @@ unit_names() {
   while IFS= read -r path; do
     printf '%s\t%s\n' "${path##*/}" "$path"
   done < <(unit_files)
-  for path in lib/systemd/units/*.in; do
+  for path in infra/lib/systemd/units/*.in; do
     [[ -e $path ]] || continue
     base=${path##*/}
     printf '%s\t%s\n' "${base%.in}" "$path"
@@ -480,18 +480,18 @@ shared=()
 for base in "${!host_of_name[@]}"; do
   read -r -a trees <<<"${host_of_name[$base]}"
   ((${#trees[@]} > 1)) || continue
-  [[ -f lib/systemd/units/$base.in ]] && continue
+  [[ -f infra/lib/systemd/units/$base.in ]] && continue
   shared+=("$base: installed by ${trees[*]}")
 done
 if ((${#shared[@]})); then
-  fail 'one unit name is one body' "${#shared[@]} are not rendered from lib/systemd/units/"
+  fail 'one unit name is one body' "${#shared[@]} are not rendered from infra/lib/systemd/units/"
   printf '     %s\n' "${shared[@]}" >&2
 else
   ok 'no unit name is installed by two host trees outside the renderer'
 fi
 
 # --- 7. a host installs no copy of a rendered unit -----------------------------
-# `lib/systemd/units/<name>.in` renders to `<name>` in every image that runs the
+# `infra/lib/systemd/units/<name>.in` renders to `<name>` in every image that runs the
 # plane, so a committed file of that name under a host tree is a second body for
 # one name: whichever the build copies last wins, and the next host's rename lands
 # on one of the two. lib-drift.sh compares the two layouts it knows; the name is
@@ -499,8 +499,8 @@ fi
 copies=()
 while IFS= read -r path; do
   base=${path##*/}
-  [[ -f lib/systemd/units/$base.in ]] || continue
-  copies+=("$base: $path is rendered from lib/systemd/units/$base.in")
+  [[ -f infra/lib/systemd/units/$base.in ]] || continue
+  copies+=("$base: $path is rendered from infra/lib/systemd/units/$base.in")
 done < <(installed_files)
 if ((${#copies[@]})); then
   fail 'no host tree installs a copy of a rendered unit' "${#copies[@]} do"
@@ -540,7 +540,7 @@ while IFS= read -r path; do
   fi
   shadowed+=("$name"$'\t'"$path")
 done < <(unit_files)
-for template in lib/systemd/units/*.in; do
+for template in infra/lib/systemd/units/*.in; do
   name=${template##*/}
   [[ -v shadow_tree[${name%.in}] ]] || continue
   shadowed+=("${name%.in}"$'\t'"$template")

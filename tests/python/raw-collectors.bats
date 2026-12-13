@@ -19,7 +19,7 @@
 load ../helpers
 
 setup() {
-    export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root/infra/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
 }
 
@@ -63,6 +63,6 @@ raw() { # <arguments...>
 @test "the package carries no replica store" {
     local hits
     hits=$(grep -rlE --include='*.py' 'ReplicaState|commit_pass|state\.sqlite|\.gc-pending' \
-        "$repo_root/lib/python/data_plane/" || true)
+        "$repo_root/infra/lib/python/data_plane/" || true)
     assert_equal "$hits" ""
 }

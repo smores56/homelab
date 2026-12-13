@@ -10,7 +10,7 @@ FROM ghcr.io/smores56/homelab/agent-runtime:latest
 
 # The publish workflow calls `docker build` with no --build-arg, so these
 # defaults are the only pin the published image sees. They are a second copy of
-# lib/pins.env; tests/core/app-quadlets-images.bats holds the two equal.
+# infra/lib/pins.env; tests/core/app-quadlets-images.bats holds the two equal.
 ARG OPENCODE_VERSION=2.5.1
 ARG OPENCODE_SHA256=44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def
 

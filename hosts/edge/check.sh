@@ -87,7 +87,7 @@ tailscale_zone=$zones/tailscale.xml
 zones_helper=$root/usr/libexec/firewall-zones
 sshd_dropin=$root/etc/ssh/sshd_config.d/05-edge-hardening.conf
 containerfile=$repo/hosts/edge/Containerfile
-pins=$repo/lib/pins.env
+pins=$repo/infra/lib/pins.env
 build_script=$repo/scripts/build-image.sh
 # The definition the caller invokes, not the caller: the digest resolution and the
 # `.sig` assertion live there since both hosts share them, and the caller holds
@@ -314,7 +314,7 @@ units_enabled() {
   local unit
   [[ -f $root/usr/lib/systemd/system/firewall-public.service ]] || return 1
   # The zone installer, the join and the bind unit are rendered
-  # (lib/systemd/units/ firewall-zones.service.in, tailscale-up.service.in,
+  # (infra/lib/systemd/units/ firewall-zones.service.in, tailscale-up.service.in,
   # firewall-tailscale.service.in), so they arrive with the plane rather than
   # with this tree.
   for unit in firewall-zones tailscale-up firewall-tailscale; do
@@ -422,7 +422,7 @@ pull_request_runs_this_checker() {
     filters=$(workflow_filters "$workflow")
     [[ -n $filters ]] || return 0
     covered=1
-    for path in hosts/edge/Containerfile hosts/edge/rootfs/usr/share/homelab/Caddyfile lib/pins.env; do
+    for path in hosts/edge/Containerfile hosts/edge/rootfs/usr/share/homelab/Caddyfile infra/lib/pins.env; do
       hit=0
       while IFS= read -r filter; do
         # shellcheck disable=SC2254 # the filter is a glob by design
@@ -461,9 +461,9 @@ plane_render=
 if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
   [[ ! -f $plane_units/image-update.service ]]; then
   plane_render=$(mktemp -d)
-  if python3 "$repo/lib/systemd/render-units.py" \
-    --facts "$repo/lib/hosts.d/edge.env" \
-    --templates "$repo/lib/systemd/units" --out "$plane_render"; then
+  if python3 "$repo/infra/lib/systemd/render-units.py" \
+    --facts "$repo/infra/lib/hosts.d/edge.env" \
+    --templates "$repo/infra/lib/systemd/units" --out "$plane_render"; then
     plane_units=$plane_render
   else
     bad "the boot plane renders"
@@ -591,14 +591,14 @@ copyparty_smoke_at_build() {
 # that serve it, and the program the updater runs after a merge. The image keeps
 # the boot contract -- firewalld, the tailnet join, the boot counter, sshd and the
 # reader's own program and blob -- and stops shipping these rows with
-# lib/sysext/prune-image.sh, so no file is in two planes at once.
+# infra/lib/sysext/prune-image.sh, so no file is in two planes at once.
 payload=$repo/hosts/edge/sysext/payload.tsv
 # The two rows that read the table go through the one reader, which lives in the
 # checkout; inside the image there is nothing to source and check_build skips
 # them.
 if $doctrine; then
   # shellcheck source=/dev/null
-  source "$repo/lib/shell/payload.bash"
+  source "$repo/infra/lib/shell/payload.bash"
 fi
 
 payload_ships_the_caddy_runtime() {
@@ -874,10 +874,10 @@ check_build 'every path the units name is created before boot' unit_paths_check
 # #1389): every caller passes the image its payload came from, and systemd's
 # silent log_debug mismatch has nothing left to disagree with.
 sysext_release_derived() {
-  grep -qF -- '--release-image' lib/sysext/build.sh || return 1
+  grep -qF -- '--release-image' infra/lib/sysext/build.sh || return 1
   # shellcheck disable=SC2016 # the literal $host is build.sh's own parameter
-  grep -qF 'extension-release.$host' lib/sysext/build.sh || return 1
-  ! grep -rqF 'SYSEXT_VERSION_ID' lib/hosts.d || return 1
+  grep -qF 'extension-release.$host' infra/lib/sysext/build.sh || return 1
+  ! grep -rqF 'SYSEXT_VERSION_ID' infra/lib/hosts.d || return 1
   grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml || return 1
   grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-bootc.yml
 }
@@ -888,7 +888,7 @@ signed_baseline_at_build() {
   grep -qF 'install -D -m 0644 /run/build/baseline/edge.sysext.raw /usr/share/sysext-baseline.raw' \
     "$containerfile" || return 1
   grep -qF "inputs.image == 'edge'" "$publish_workflow" || return 1
-  grep -qF 'lib/sysext/baseline.sh --host "$IMAGE"' "$publish_workflow"
+  grep -qF 'infra/lib/sysext/baseline.sh --host "$IMAGE"' "$publish_workflow"
 }
 
 check_build 'the extension ships the Caddy runtime' payload_ships_the_caddy_runtime

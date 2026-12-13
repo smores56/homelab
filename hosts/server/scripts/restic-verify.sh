@@ -50,7 +50,7 @@ source "$common"
 # differ in the key they name, never in how they reach the network.
 repo=$(cd -- "$here/../../.." && pwd)
 notify_lib=${NOTIFY_LIB:-}
-[[ -n $notify_lib ]] || notify_lib=$here/lib/notify.sh
+[[ -n $notify_lib ]] || notify_lib=$here/infra/lib/notify.sh
 [[ -r $notify_lib ]] || notify_lib=$repo/scripts/lib/notify.sh
 [[ -r $notify_lib ]] || notify_lib=/usr/libexec/lib/notify.sh
 # shellcheck source=/dev/null

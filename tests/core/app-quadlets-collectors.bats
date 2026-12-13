@@ -384,8 +384,8 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   # the account's Sync records, so a watcher, a timer or a fragment for the
   # browser is a deleted collector back.
   for name in notes tasks photos music media mail waterfox; do
-    if [[ -e lib/python/data_plane/collectors/raw/$name.py ]]; then
-      printf 'lib/python/data_plane/collectors/raw/%s.py is back\n' "$name" >&2
+    if [[ -e infra/lib/python/data_plane/collectors/raw/$name.py ]]; then
+      printf 'infra/lib/python/data_plane/collectors/raw/%s.py is back\n' "$name" >&2
       return 1
     fi
     if compgen -G "hosts/server/units/systemd/agent-collect*$name*" >/dev/null; then
@@ -469,7 +469,7 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   # together: a unit asking for the other one fails every tick with a refusal and
   # no test would see it.
   grep -qF -- 'list history --decoded --format json --minimized-json' "$(drop_in sync)" &&
-    grep -qF 'envelope.get("data")' lib/python/data_plane/collectors/raw/browsing_sync.py
+    grep -qF 'envelope.get("data")' infra/lib/python/data_plane/collectors/raw/browsing_sync.py
 }
 
 @test "the image enables every collector unit that ships, and no deleted one" {

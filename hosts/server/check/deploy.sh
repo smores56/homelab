@@ -91,12 +91,12 @@ deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
     hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
-    lib/systemd/units/image-update.service.in lib/systemd/units/image-update.timer.in \
-    lib/systemd/units/sysext-update.service.in lib/systemd/units/sysext-update.timer.in \
-    lib/systemd/units/sysext-boot.service.in \
-    lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
-    lib/systemd/units/boot-rw.service.in \
-    lib/systemd/units/deploy-page@.service.in lib/hosts.d/server.env \
+    infra/lib/systemd/units/image-update.service.in infra/lib/systemd/units/image-update.timer.in \
+    infra/lib/systemd/units/sysext-update.service.in infra/lib/systemd/units/sysext-update.timer.in \
+    infra/lib/systemd/units/sysext-boot.service.in \
+    infra/lib/systemd/units/boot-counter-arm.service.in infra/lib/systemd/units/boot-counter.service.in \
+    infra/lib/systemd/units/boot-rw.service.in \
+    infra/lib/systemd/units/deploy-page@.service.in infra/lib/hosts.d/server.env \
     secrets/boot.json
 )
 present=()
@@ -390,7 +390,7 @@ check "the seed quadlet runs the installed script" \
 # not here: this image must carry no copy of them, which is what keeps an agent-code
 # change off the OS rebuild path. The units import them from the image and mount
 # nothing from the host, so there is no second copy to drift.
-for path in 'apps/_shared' 'lib/python/data_plane' '/usr/lib/data-plane'; do
+for path in 'apps/_shared' 'infra/lib/python/data_plane' '/usr/lib/data-plane'; do
   check "the host image ships no $path" lacks "$path" hosts/server/Containerfile
 done
 for unit in hosts/server/units/systemd/agent-collect@.service \
@@ -398,7 +398,7 @@ for unit in hosts/server/units/systemd/agent-collect@.service \
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
 done
 check "the runtime image installs the facade libraries" \
-  has 'lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
+  has 'infra/lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
   images/agent-runtime/Containerfile
 # The suite sits beside the code it tests (#1081), so one COPY of a tree that
 # contains it is enough to ship it. The image must copy no test tree at all.
@@ -455,7 +455,7 @@ copy_sources_exist() { # <containerfile>
   done < <(awk '/^COPY /{f=1} f{print} f && !/\\$/{f=0}' "$1" |
     grep -v -- '--from=' |
     tr " \t\\" "\n" |
-    grep -E '^(scripts|hosts|lib|secrets|images)/' |
+    grep -E '^(infra|scripts|hosts|lib|secrets|images)/' |
     sort -u)
   return "$bad"
 }

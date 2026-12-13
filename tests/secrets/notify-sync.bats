@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # bats file_tags=secrets
 # The daily assertion behind SDLC #1220: the account is read through the
-# Management API and compared with lib/notify/checks.tsv, so a check deleted in
+# Management API and compared with infra/lib/notify/checks.tsv, so a check deleted in
 # the dashboard, or one recreated with the wrong period, is a red run instead of
 # a page that never arrives.
 #
@@ -13,8 +13,8 @@ repo_root=$BATS_TEST_DIRNAME/../..
 
 setup() {
 	work=$BATS_TEST_TMPDIR
-	mkdir -p "$work/bin" "$work/repo/lib/notify"
-	cp "$repo_root/lib/notify/checks.tsv" "$work/repo/lib/notify/checks.tsv"
+	mkdir -p "$work/bin" "$work/repo/infra/lib/notify"
+	cp "$repo_root/infra/lib/notify/checks.tsv" "$work/repo/infra/lib/notify/checks.tsv"
 
 	# The stub is the account: it answers with whatever the fixture holds.
 	cat >"$work/bin/curl" <<EOF

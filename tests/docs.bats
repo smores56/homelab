@@ -153,7 +153,7 @@ load helpers
     kit=docs/recovery-kit.md
     assert grep -qF "The runtime extension's key" "$kit"
     assert grep -qF 'SYSEXT_VERITY_KEY' "$kit"
-    assert grep -qF 'lib/containers/sysext-verity.pem' "$kit"
+    assert grep -qF 'infra/lib/containers/sysext-verity.pem' "$kit"
 }
 
 # The soft reboot is the update path's new half, and an operator needs three
@@ -265,7 +265,7 @@ load helpers
     run python3 - <<'PY'
 import sys
 
-sys.path.insert(0, "lib/python")
+sys.path.insert(0, "infra/lib/python")
 from data_plane.collectors.stream.imap import folder_key, folder_of
 
 # Flat names keep their own directory; a name with a separator, a colon or a

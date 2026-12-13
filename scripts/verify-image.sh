@@ -13,8 +13,8 @@ if [[ ! $ref =~ @sha256:[0-9a-f]{64}$ ]]; then
   echo "verify-image: refusing a floating reference: $ref" >&2
   exit 1
 fi
-if [[ ! -s $repo/lib/containers/cosign.pub ]]; then
-  echo "verify-image: lib/containers/cosign.pub is missing" >&2
+if [[ ! -s $repo/infra/lib/containers/cosign.pub ]]; then
+  echo "verify-image: infra/lib/containers/cosign.pub is missing" >&2
   exit 1
 fi
 
@@ -25,7 +25,7 @@ for tool in cosign skopeo; do
   fi
 done
 
-cosign verify --key "$repo/lib/containers/cosign.pub" "$ref"
+cosign verify --key "$repo/infra/lib/containers/cosign.pub" "$ref"
 # cosign verify reads the OCI 1.1 bundle; bootc and containers/image read the
 # legacy `.sig` lookaside tag. Assert the tag the host actually needs, and that
 # the registry digest matches the pin.
@@ -40,7 +40,7 @@ skopeo inspect --raw "docker://${ref%@*}:${digest/:/-}.sig" >/dev/null 2>&1 || {
 }
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
-"$repo/lib/containers/render-policy.sh" server >"$policy"
+"$repo/infra/lib/containers/render-policy.sh" server >"$policy"
 jq -e '.default[0].type == "reject"' "$policy" >/dev/null
 # An array where containers/image expects a repository map is not a weaker rule,
 # it is an unreadable file: the ostree importer refuses the whole policy with

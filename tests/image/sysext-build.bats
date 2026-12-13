@@ -10,7 +10,7 @@
 #   bats tests/image/sysext-build.bats
 load ../helpers
 
-build=lib/sysext/build.sh
+build=infra/lib/sysext/build.sh
 
 @test "the recipe refuses an unknown host" {
     run "$build" --host nope --source . --out "$BATS_TEST_TMPDIR" \
@@ -169,7 +169,7 @@ PY
     local manifest=$BATS_TEST_TMPDIR/payload.tsv
     printf '%s\t/usr/share/umbriel/config.toml\n' \
         "$BATS_TEST_TMPDIR/authored/config.toml" >"$manifest"
-    run lib/sysext/stage.sh --manifest "$manifest" --out "$out"
+    run infra/lib/sysext/stage.sh --manifest "$manifest" --out "$out"
     assert_success
     assert_equal "$(cat "$out/usr/share/umbriel/config.toml")" 'the repository fallback'
 }
@@ -179,12 +179,12 @@ PY
 # input). SDLC #1265.
 @test "the payload inputs digest is stable and per host" {
     local first
-    first=$(lib/sysext/payload-inputs.sh --host laptop)
+    first=$(infra/lib/sysext/payload-inputs.sh --host laptop)
     [[ $first =~ ^[0-9a-f]{64}$ ]]
-    assert_equal "$(lib/sysext/payload-inputs.sh --host laptop)" "$first"
-    [ "$first" != "$(lib/sysext/payload-inputs.sh --host edge)" ] ||
+    assert_equal "$(infra/lib/sysext/payload-inputs.sh --host laptop)" "$first"
+    [ "$first" != "$(infra/lib/sysext/payload-inputs.sh --host edge)" ] ||
         fail "two hosts answered one digest"
-    run lib/sysext/payload-inputs.sh --host tang
+    run infra/lib/sysext/payload-inputs.sh --host tang
     assert_failure 2
 }
 # A changed Quadlet must restart exactly the units whose files changed, so the
@@ -200,7 +200,7 @@ PY
         printf '%s\t/usr/share/containers/systemd/work.network\n' "$network"
         printf '%s\t/usr/share/containers/systemd/work.container\n' "$container"
     } >"$BATS_TEST_TMPDIR/payload.tsv"
-    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_success
     local csum nsum
@@ -222,7 +222,7 @@ PY
         printf '%s\t/usr/share/containers/systemd/work.container\n' "$second"
     } >"$BATS_TEST_TMPDIR/payload.tsv"
 
-    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_failure 2
     assert_output --partial 'duplicate payload row'
@@ -235,7 +235,7 @@ PY
     printf 'hosts/server/units/quadlet/a.container\t/usr/share/containers/systemd/a.container\tb.container\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
-    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_failure 2
     assert_output --partial 'malformed manifest'
@@ -249,7 +249,7 @@ PY
     printf '[Container]\nImage=scratch\n' >"$file"
     printf '%s\t/usr/share/containers/systemd/work.conf\n' "$file" \
         >"$BATS_TEST_TMPDIR/payload.tsv"
-    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_success
     run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt"
@@ -269,7 +269,7 @@ PY
     local before
     before=$(stat -c %i "$digests")
 
-    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_success
     [[ $(stat -c %i "$digests") != "$before" ]] || fail "the digest was rewritten in place"
@@ -281,7 +281,7 @@ PY
 # baseline rather than a missing one.
 @test "an extension with no quadlet row writes an empty quadlet digest" {
     : >"$BATS_TEST_TMPDIR/payload.tsv"
-    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_success
     local digests=$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt
@@ -292,7 +292,7 @@ PY
 # The terminal is another repository's release, staged before the rows. The host
 # config is the pin and the asset; --check is what a pull request can run, and
 # the fetch verifies the release's own checksum before installing.
-zellij_payload=lib/sysext/zellij-payload.sh
+zellij_payload=infra/lib/sysext/zellij-payload.sh
 
 @test "each host's zellij release config is valid" {
     local host
@@ -349,7 +349,7 @@ zellij_payload=lib/sysext/zellij-payload.sh
         printf '%s\t/usr/lib/systemd/user/user.service\n' "$user"
         printf '%s\t/usr/lib/systemd/user/tmpl@.service\n' "$template"
     } >"$BATS_TEST_TMPDIR/payload.tsv"
-    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_success
     run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-user-units.txt"

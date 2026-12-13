@@ -11,8 +11,8 @@
 #   bats tests/image/sysext-boundary.bats
 load ../helpers
 
-stage=lib/sysext/stage.sh
-boundary=lib/sysext/check-boundary.sh
+stage=infra/lib/sysext/stage.sh
+boundary=infra/lib/sysext/check-boundary.sh
 manifest=hosts/server/sysext/payload.tsv
 image=hosts/server/Containerfile
 required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt

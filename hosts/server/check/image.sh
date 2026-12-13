@@ -76,7 +76,7 @@ check "the publish workflow resolves a base digest" \
 # release, and a write that touched a base pin is the rot the doctrine forbids.
 check "nothing rewrites a base pin" test -z \
   "$(grep -F 'sed -i' scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
-check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/homelab.pub' hosts/server/Containerfile
+check "Containerfile installs the public key" has 'infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub' hosts/server/Containerfile
 # Podman's own timer is neither masked nor enabled any more (SDLC #1282): the
 # pre-update snapshot is what makes an automatic image move safe, and it runs
 # `podman auto-update` itself, so it is the only schedule an app image moves on.
@@ -97,7 +97,7 @@ check "the extension pins a release tag" \
 check "the extension ships the static musl build" \
   has 'ZELLIJ_ASSET=zellij-x86_64-unknown-linux-musl' hosts/server/sysext/zellij.env
 check "the publish stages the release into the payload" \
-  has 'lib/sysext/zellij-payload.sh' .github/workflows/publish-sysext.yml
+  has 'infra/lib/sysext/zellij-payload.sh' .github/workflows/publish-sysext.yml
 check "the build no longer resolves zellij" lacks 'ZELLIJ_' scripts/build-image.sh
 check "the Containerfile takes no zellij argument" lacks 'ZELLIJ_BUILD_TAG' hosts/server/Containerfile
 check "the payload carries the terminal user units" \
@@ -161,7 +161,7 @@ check "Containerfile sets the default firewall zone to drop" has '--set-default-
 # fronted it must not come back: each assertion here fails on a re-introduction.
 check "no tunnel connector unit ships" test ! -e hosts/server/units/systemd/cloudflared.service
 check "the image enables no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
-check "no release pin installs a tunnel connector" lacks 'CLOUDFLARED' lib/pins.env
+check "no release pin installs a tunnel connector" lacks 'CLOUDFLARED' infra/lib/pins.env
 check "the build fetches no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
 check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' scripts/build-image.sh
 check "no tunnel ciphertext ships" test ! -e secrets/cloudflared-tunnel.yaml
@@ -260,9 +260,9 @@ check "the loopback block comes last and re-denies passwords" test \
 ak_path=$(sed -nE 's/^AuthorizedKeysFile[[:space:]]+([^[:space:]]+)$/\1/p' "$sshd_dropin")
 check "the drop-in names one authorised-keys file" test "$(printf '%s\n' "$ak_path" | grep -c .)" -eq 1
 # The key ships from the shared root, because the edge's first-boot Ignition
-# reads the same file before either image exists. lib/ssh mirrors the install
+# reads the same file before either image exists. infra/lib/ssh mirrors the install
 # directory in kebab, so the drop-in's file name is the only part carried over.
-keys_file=lib/ssh/authorized-keys.d/${ak_path##*/}
+keys_file=infra/lib/ssh/authorized-keys.d/${ak_path##*/}
 check "the image ships the file the drop-in points at" test -s "$keys_file"
 if grep -qvE '^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' "$keys_file"; then
   bad "the shipped key file carries only login key lines"
@@ -278,7 +278,7 @@ check "the shipped set is one key" test "$(grep -cE '^(ssh-ed25519|ecdsa-sha2-ni
 # The build refuses the same mistakes, so a bad edit never reaches a host
 # whose only other way in is the console.
 check "the image installs the key from the shared root" \
-  has 'COPY lib/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores' hosts/server/Containerfile
+  has 'COPY infra/lib/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores' hosts/server/Containerfile
 check "the build refuses an empty key file" has 'test -s /etc/ssh/authorized_keys.d/smores' hosts/server/Containerfile
 check "the build refuses a FIDO handle in the key file" \
   has "! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores" hosts/server/Containerfile
@@ -385,7 +385,7 @@ check "the password row jumps to authsucc too" \
 # The password fallback is the break-glass everywhere now, so there is no console
 # row to match against.
 check "no console break-glass row remains" lacks 'pam_succeed_if' "$pam_sudo"
-# The sudoers gate is two files in lib/sudoers: the shared one every host ships
+# The sudoers gate is two files in infra/lib/sudoers: the shared one every host ships
 # and the server's agent-socket keep. Neither host carries a copy, so what this
 # holds is that the image installs the lib files and that the module the factor
 # needs is still the only variable kept.
@@ -397,9 +397,9 @@ check "the build deletes the base's NOPASSWD grant" \
 check "the NOPASSWD guard still inspects the finished tree" \
   has "grep -rhvE '^[[:space:]]*#' /etc/sudoers /etc/sudoers.d" hosts/server/Containerfile
 check "the agent socket is kept for pam_rssh" \
-  has 'Defaults env_keep += "SSH_AUTH_SOCK"' lib/sudoers/11-agent-socket
+  has 'Defaults env_keep += "SSH_AUTH_SOCK"' infra/lib/sudoers/11-agent-socket
 check "no other variable is kept across the sudo boundary" \
-  test "$(cat lib/sudoers/10-human-gate lib/sudoers/11-agent-socket | grep -c '^Defaults env_keep')" = 1
+  test "$(cat infra/lib/sudoers/10-human-gate infra/lib/sudoers/11-agent-socket | grep -c '^Defaults env_keep')" = 1
 check "the PIN database is gone from the stack" lacks 'pam_userdb' "$pam_sudo"
 check "the account phase is still declared" grep -qE '^account[[:space:]]+include[[:space:]]+system-auth$' "$pam_sudo"
 check "the password phase is still declared" grep -qE '^password[[:space:]]+include[[:space:]]+system-auth$' "$pam_sudo"
@@ -414,7 +414,7 @@ expected_sudoers='Defaults timestamp_timeout=30
 Defaults timestamp_type=tty
 Defaults log_subcmds
 Defaults env_keep += "SSH_AUTH_SOCK"'
-actual_sudoers=$(grep -hE '^Defaults[[:space:]]' lib/sudoers/10-human-gate lib/sudoers/11-agent-socket)
+actual_sudoers=$(grep -hE '^Defaults[[:space:]]' infra/lib/sudoers/10-human-gate infra/lib/sudoers/11-agent-socket)
 if [[ $actual_sudoers == "$expected_sudoers" ]]; then
   ok "the sudoers gate is the reviewed four defaults in order"
 else
@@ -422,13 +422,13 @@ else
   printf '     got: %s\n' "$(printf '%s' "$actual_sudoers" | tr '\n' ';')" >&2
 fi
 check "the image installs the pair from lib" \
-  has 'COPY lib/sudoers/10-human-gate lib/sudoers/11-agent-socket lib/sudoers/20-sops-env' hosts/server/Containerfile
+  has 'COPY infra/lib/sudoers/10-human-gate infra/lib/sudoers/11-agent-socket infra/lib/sudoers/20-sops-env' hosts/server/Containerfile
 check "the sudoers drop-in is installed 0440" \
   has 'chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/11-agent-socket /etc/sudoers.d/20-sops-env' hosts/server/Containerfile
 check "the sudoers drop-in is parsed at build time" has 'visudo -cf /etc/sudoers.d/10-human-gate' hosts/server/Containerfile
 check "the agent-socket keep is parsed at build time" has 'visudo -cf /etc/sudoers.d/11-agent-socket' hosts/server/Containerfile
 check "the sops env drop-in is parsed at build time" has 'visudo -cf /etc/sudoers.d/20-sops-env' hosts/server/Containerfile
-check "the sops env drop-in drops every identity source" grep -q '^Defaults env_delete += ' lib/sudoers/20-sops-env
+check "the sops env drop-in drops every identity source" grep -q '^Defaults env_delete += ' infra/lib/sudoers/20-sops-env
 # Nothing proves the base ships no NOPASSWD grant unless the build asserts it, so
 # the Containerfile carries the grep and this check refuses a build that lost it.
 # A NOPASSWD line would bypass pam_authenticate: no touch, no password, no tally.
@@ -443,7 +443,7 @@ check "the sshd configuration is parsed at build time" has 'sshd -t -o HostKey='
 # and the commit it must land on are both pinned, the agent submodule is required
 # (the crate vendors its protocol there) and the cdylib lands where PAM looks.
 check "the image builds pam_rssh in a build stage" has 'AS sudo-build' hosts/server/Containerfile
-check "the build pins a pam_rssh tag" has 'PAM_RSSH_VERSION' lib/pins.env
+check "the build pins a pam_rssh tag" has 'PAM_RSSH_VERSION' infra/lib/pins.env
 if [[ ${PAM_RSSH_COMMIT:-} =~ ^[0-9a-f]{40}$ ]]; then ok "PAM_RSSH_COMMIT format"; else bad "PAM_RSSH_COMMIT format"; fi
 check "the build refuses a retagged release" has 'rev-parse HEAD^{commit}' hosts/server/Containerfile
 check "the build takes the agent submodule" has '--recurse-submodules' hosts/server/Containerfile
@@ -513,9 +513,9 @@ rm -rf "$float_fixture"
 # cannot silently disagree with. The laptop's own pin comparison became this
 # shared assertion when the fact left every host.
 sysext_release_derived() {
-  grep -qF -- '--release-image' lib/sysext/build.sh || return 1
-  grep -qF 'extension-release.$host' lib/sysext/build.sh || return 1
-  ! grep -rqF 'SYSEXT_VERSION_ID' lib/hosts.d || return 1
+  grep -qF -- '--release-image' infra/lib/sysext/build.sh || return 1
+  grep -qF 'extension-release.$host' infra/lib/sysext/build.sh || return 1
+  ! grep -rqF 'SYSEXT_VERSION_ID' infra/lib/hosts.d || return 1
   grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml
 }
 check "the extension release is derived from the payload's release image" \

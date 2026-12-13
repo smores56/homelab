@@ -31,7 +31,7 @@ while the two disagree.
 | `canary.yaml` | `secrets/boot.json` key `canary`, document | `root:root` `0400` | `hosts/server/units/quadlet/pattern.container` |
 | `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `hosts/server/scripts/restic-plane-common.sh` |
 | `r2-credentials.yaml` | `secrets/boot.json` key `r2`, document | `root:root` `0400` | `hosts/server/scripts/restic-plane-common.sh` |
-| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `lib/systemd/units/tailscale-up.service.in` |
+| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `infra/lib/systemd/units/tailscale-up.service.in` |
 | `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `scripts/render-ignition.sh` |
 | `notifications.yaml` | `secrets/boot.json` key `notifications`, document | `root:root` `0400` | `scripts/lib/notify.sh` |
 | `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
@@ -53,7 +53,7 @@ Every row the list below does not name rotates with `edit + stage`.
   it from `restic-backup-rw-*`, then stage.
 - `tailscale.yaml`: mint a single-use pre-authorized key in the Tailscale
   console, then edit + stage. The document keeps the key under `authkey:`
-  because `lib/systemd/units/tailscale-up.service.in` greps that
+  because `infra/lib/systemd/units/tailscale-up.service.in` greps that
   field.
 - `smores-password-hash.yaml`: sha512crypt, since `chpasswd -e` takes the bare
   hash; read at install by `scripts/render-ignition.sh` and at every boot by

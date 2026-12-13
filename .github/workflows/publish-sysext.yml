@@ -1,14 +1,14 @@
 # Builds, signs and publishes one host's runtime system extension (SDLC #1234).
 #
 # The DDI is the runtime contract: workload units, Quadlets, user units and their
-# configs under /usr, never /etc. `lib/sysext/build.sh` stages the host's /usr
+# configs under /usr, never /etc. `infra/lib/sysext/build.sh` stages the host's /usr
 # tree, adds `usr/lib/extension-release.d/extension-release.<host>` from the
 # host facts, and runs `systemd-repart --make-ddi=sysext`; the verity signature
 # is inside the image and is verified by `systemd-sysext` at merge time.
 #
-# The payload is `hosts/<host>/sysext/payload.tsv`, staged by lib/sysext/stage.sh:
+# The payload is `hosts/<host>/sysext/payload.tsv`, staged by infra/lib/sysext/stage.sh:
 # the workflow never names a tree, so it cannot publish something the host's
-# manifest does not declare, and lib/sysext/check-boundary.sh decides whether the
+# manifest does not declare, and infra/lib/sysext/check-boundary.sh decides whether the
 # manifest crosses the image's line in CI rather than here.
 #
 # This definition never sees a pull request: the verity key is a secret and the
@@ -83,7 +83,7 @@ jobs:
           args=(--manifest "hosts/$HOST/sysext/payload.tsv"
                 --image "hosts/$HOST/Containerfile")
           [[ -r $boundary ]] && args+=(--boundary "$boundary")
-          lib/sysext/check-boundary.sh "${args[@]}"
+          infra/lib/sysext/check-boundary.sh "${args[@]}"
       - name: resolve the current package set and compare it with the published one
         id: pair
         # A host with a package table carries a third-party nightly, whose NEVRA
@@ -122,7 +122,7 @@ jobs:
           # Fedora release bump compare equal and never ship -- the image prunes
           # the payload rows, so nothing else could carry them -- while the
           # inputs alone would rebuild a DDI Terra did not move.
-          printf ' inputs=%s\n' "$(lib/sysext/payload-inputs.sh --host "$HOST")" \
+          printf ' inputs=%s\n' "$(infra/lib/sysext/payload-inputs.sh --host "$HOST")" \
             >>"$work/$HOST.nevra"
           changed=true
           # No published line is the first publish; the same line is a night with
@@ -194,7 +194,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$work"
           # The same line the validate job compared and the next run will
           # compare: the pair and the inputs the DDI is made of.
-          printf ' inputs=%s\n' "$(lib/sysext/payload-inputs.sh --host "$HOST")" \
+          printf ' inputs=%s\n' "$(infra/lib/sysext/payload-inputs.sh --host "$HOST")" \
             >>"$work/$HOST.nevra"
 
       - name: stage the zellij release the extension carries
@@ -208,7 +208,7 @@ jobs:
           set -euo pipefail
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work/payload"
-          lib/sysext/zellij-payload.sh \
+          infra/lib/sysext/zellij-payload.sh \
             --config "hosts/$HOST/sysext/zellij.env" --payload "$work/payload"
 
       - name: prove the payload's libraries resolve inside the host image's rootfs
@@ -229,7 +229,7 @@ jobs:
         run: |
           set -euo pipefail
           # shellcheck disable=SC1090  # the path is the host input
-          . "lib/hosts.d/$HOST.env"
+          . "infra/lib/hosts.d/$HOST.env"
           rootfs=$RUNNER_TEMP/host-rootfs
           mkdir -p "$rootfs"
           skopeo copy --retry-times 2 "docker://$IMAGE_REPO:latest" "dir:$RUNNER_TEMP/host-image"
@@ -255,7 +255,7 @@ jobs:
 
       - name: take the target policy from the release the host runs
         # The payload carries the target's SELinux labels and those come from the
-        # target's policy (lib/sysext/label.sh): a build without it can only
+        # target's policy (infra/lib/sysext/label.sh): a build without it can only
         # produce an image that downgrades the host's /usr. The runner has no
         # Fedora policy, so it is read out of the same Fedora release the host
         # runs -- never from a copy committed here, which would drift.
@@ -301,9 +301,9 @@ jobs:
           policy=$RUNNER_TEMP/policy
           printf '%s\n' "$SYSEXT_VERITY_KEY" >"$work/key.pem"
           printf '%s\n' "$SYSEXT_VERITY_CERT" >"$work/cert.pem"
-          lib/sysext/stage.sh --host "$HOST" --out "$work/payload"
+          infra/lib/sysext/stage.sh --host "$HOST" --out "$work/payload"
           set +e
-          sudo lib/sysext/build.sh --host "$HOST" --source "$work/payload" \
+          sudo infra/lib/sysext/build.sh --host "$HOST" --source "$work/payload" \
             --out "$work" --key "$work/key.pem" --cert "$work/cert.pem" \
             --release-image "$RELEASE" \
             --file-contexts "$policy/file_contexts" \

@@ -123,16 +123,16 @@ boot	secrets/boot.json
 boot	scripts/sysext-update.sh
 boot	scripts/build-image.sh
 boot	.github/workflows/publish-bootc.yml
-boot	lib/pins.env
-runtime	lib/sysext/build.sh
+boot	infra/lib/pins.env
+runtime	infra/lib/sysext/build.sh
 both	hosts/server/sysext/payload.tsv
 runtime	hosts/server/units/systemd/restic-verify.timer
 runtime	hosts/server/scripts/tailscale-serve.sh
-both	lib/sysext/prune-image.sh
+both	infra/lib/sysext/prune-image.sh
 neither	hosts/server/check/deploy.sh
 neither	hosts/server/scripts/immich-media-split.sh
 neither	scripts/check/action-pins.sh
-neither	lib/python/data_plane/collectors/raw/browsing_sync.py
+neither	infra/lib/python/data_plane/collectors/raw/browsing_sync.py
 neither	apps/_shared/proxy_core.py
 neither	secrets/cloudflare.json
 neither	tests/image/publish-scope.bats
@@ -159,7 +159,7 @@ EOF
 	run "$checker" --sets
 	assert_success
 	assert_output --partial "boot"$'\t'"hosts/server/Containerfile"
-	assert_output --partial "runtime"$'\t'"lib/sysext/stage.sh"
+	assert_output --partial "runtime"$'\t'"infra/lib/sysext/stage.sh"
 	assert_output --partial "boot"$'\t'"!hosts/server/scripts/tailscale-serve.sh"
 }
 
@@ -235,7 +235,7 @@ EOF
 	# (a deletion), so it is `neither`, not an error.
 	cat >"$BATS_TEST_TMPDIR/paths" <<'PATHS'
 hosts/server/Containerfile
-lib/sysext/build.sh
+infra/lib/sysext/build.sh
 hosts/server/sysext/payload.tsv
 docs/README.md
 no/such/path
@@ -243,7 +243,7 @@ PATHS
 	run "$checker" --paths "$BATS_TEST_TMPDIR/paths"
 	assert_success
 	assert_line "boot"$'\t'"hosts/server/Containerfile"
-	assert_line "runtime"$'\t'"lib/sysext/build.sh"
+	assert_line "runtime"$'\t'"infra/lib/sysext/build.sh"
 	assert_line "both"$'\t'"hosts/server/sysext/payload.tsv"
 	assert_line "neither"$'\t'"docs/README.md"
 	assert_line "neither"$'\t'"no/such/path"
@@ -253,7 +253,7 @@ PATHS
 	assert_success
 	assert_output "boot"$'\t'"hosts/server/Containerfile"
 
-	run bash -c "printf '%s\n' hosts/server/Containerfile lib/sysext/build.sh hosts/server/sysext/payload.tsv docs/README.md no/such/path | '$checker' --paths - --json"
+	run bash -c "printf '%s\n' hosts/server/Containerfile infra/lib/sysext/build.sh hosts/server/sysext/payload.tsv docs/README.md no/such/path | '$checker' --paths - --json"
 	assert_success
 	python3 - "$output" <<'PY'
 import json, sys
@@ -262,7 +262,7 @@ assert doc["host"] == "server", doc
 assert doc["counts"] == {"boot": 1, "runtime": 1, "both": 1, "neither": 2}, doc
 scopes = {row["path"]: row["scope"] for row in doc["paths"]}
 assert scopes["hosts/server/Containerfile"] == "boot", scopes
-assert scopes["lib/sysext/build.sh"] == "runtime", scopes
+assert scopes["infra/lib/sysext/build.sh"] == "runtime", scopes
 assert scopes["hosts/server/sysext/payload.tsv"] == "both", scopes
 assert scopes["docs/README.md"] == "neither", scopes
 assert scopes["no/such/path"] == "neither", scopes
@@ -273,9 +273,9 @@ PY
 	# Only the recipe's programs are inputs to the DDI. The page beside them is
 	# a document, and a change there cannot move a byte a host merges: #371
 	# edited it and republished edge's extension with no payload change.
-	run "$checker" lib/sysext/README.md
+	run "$checker" infra/lib/sysext/README.md
 	assert_success
-	assert_output "neither"$'\t'"lib/sysext/README.md"
+	assert_output "neither"$'\t'"infra/lib/sysext/README.md"
 }
 
 @test "a caller with the classifier and no path list is a trigger" {

@@ -1,9 +1,9 @@
-# Nothing installs this tree: every consumer names `lib/python` on PYTHONPATH,
+# Nothing installs this tree: every consumer names `infra/lib/python` on PYTHONPATH,
 # so there is no packaging metadata here to read. This file configures the uv
 # environment (pytest, ruff, ty) and the tools it runs, and nothing else.
 #
 # `uv sync` builds `.venv` from the dev group below; `uv.lock` pins it. The
-# group mirrors the versions lib/python/recovery/requirements.lock pins for the
+# group mirrors the versions infra/lib/python/recovery/requirements.lock pins for the
 # operator blob, because uv takes the group while the runbook keeps the lock.
 [tool.uv]
 package = false
@@ -23,8 +23,8 @@ dev = [
 # The recovery suite imports cryptography and zxcvbn, pinned in the dev group
 # below; every other suite is stdlib-only.
 [tool.pytest.ini_options]
-testpaths = ["lib/python", "apps"]
-pythonpath = [".", "lib/python"]
+testpaths = ["infra/lib/python", "apps"]
+pythonpath = [".", "infra/lib/python"]
 
 [tool.ruff]
 line-length = 100

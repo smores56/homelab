@@ -453,7 +453,7 @@ fi
 # At boot the loadable set is one transaction instead of one start per unit: the
 # machine is being filled and systemd orders the jobs by their own dependencies.
 # generated_unit <quadlet file name>: the unit the generator writes for it. The
-# same rule names the rows in lib/sysext/stage.sh, which is the only place a
+# same rule names the rows in infra/lib/sysext/stage.sh, which is the only place a
 # manifest row becomes a unit; this pass maps a changed row back to that name.
 # A kind added there has to be added here.
 generated_unit() {

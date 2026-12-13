@@ -45,7 +45,7 @@ Snake case only where Python's import syntax requires it; kebab case for every
 other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
-  (`lib/python/<package>/`, `apps/<package>/tests/`).
+  (`infra/lib/python/<package>/`, `apps/<package>/tests/`).
 - Executable programs in any language: kebab (`scripts/check/doc-refs.py`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
@@ -64,7 +64,7 @@ here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`)
   a container, a dataset or a repository.
 - **Role** — `server`, `edge`, `laptop`, `tang`. Used only for the artefact that
   must differ per host: `hosts/<role>/`, the bootc image repository, the sysext
-  asset and its release, the extension-release name, `lib/hosts.d/<role>.env`,
+  asset and its release, the extension-release name, `infra/lib/hosts.d/<role>.env`,
   `hosts.d`, `policy.d/<role>.json`, the greenboot assertion directory and the
   per-host OpenTofu values.
 - **Type** — everything inside an image: units, programs, Quadlet filenames,
@@ -77,9 +77,9 @@ here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`)
 
 Two rules make a bare unit name safe:
 
-- A unit that ships on more than one host comes from `lib/systemd/units/*.in`,
-  rendered by `lib/systemd/render-units.py` under the template's own basename,
-  with the differences in `lib/hosts.d/<role>.env`. A host-only unit is an
+- A unit that ships on more than one host comes from `infra/lib/systemd/units/*.in`,
+  rendered by `infra/lib/systemd/render-units.py` under the template's own basename,
+  with the differences in `infra/lib/hosts.d/<role>.env`. A host-only unit is an
   authored file with no template: a template with one consumer is friction, and
   one body per name is what keeps two copies from drifting.
 - A unit name may not shadow an upstream unit or a `dotfiles` user unit. The
@@ -110,7 +110,7 @@ Two shapes are deliberately outside the rules:
 One shared-library root, one root per host, one root per application.
 
 ```
-lib/
+infra/lib/
   containers/   policy, registries.d, cosign.pub
   greenboot/    required checks
   hosts.d/      <host>.env: what only that host decides
@@ -134,7 +134,7 @@ docs/           flat topic pages
 ```
 
 - `libs/`, `bootc/`, a top-level `units/`, and a top-level `ignition/` do not
-  exist: each has folded into `lib/` or into its host root.
+  exist: each has folded into `infra/lib/` or into its host root.
 - The host trees are not one template. `server/` is the only host with a unit
   tree: `units/systemd/` ships beside its `Containerfile`, while `units/quadlet/`
   is the payload's (the image ships no Quadlet), with `scripts/` and `check/`. `edge/` bakes its units into
@@ -144,9 +144,9 @@ docs/           flat topic pages
   its `pins.env` holds the arm64 base and its one vendored tarball, and its
   `rootfs/` is the whole delivery because Fedora IoT ships the boot chain.
 - The boot plane is the one exception, and it is a parameterised body rather
-  than a shared tree: one authored unit per role in `lib/systemd/units/*.in`,
-  that host's values in `lib/hosts.d/<host>.env`, and
-  `lib/systemd/render-units.py` writing each template under its own basename
+  than a shared tree: one authored unit per role in `infra/lib/systemd/units/*.in`,
+  that host's values in `infra/lib/hosts.d/<host>.env`, and
+  `infra/lib/systemd/render-units.py` writing each template under its own basename
   into the image at build time. Nothing rendered is committed, and a host tree
   holding one is `scripts/check/lib-drift.sh` failing. The unit name is the
   behaviour, so the runbooks, the enablement and `journalctl -u` read the same
@@ -181,7 +181,7 @@ Two signed artifacts, one line: the boot contract and the runtime plane.
 The objective test is the boot verdict rather than a judgement call: a unit in
 `hosts/server/rootfs/usr/share/homelab/deploy-units.txt` has to stay active for
 greenboot to mark a boot good, so it stays in the image, and
-`lib/sysext/check-boundary.sh` refuses a payload row the image also installs or
+`infra/lib/sysext/check-boundary.sh` refuses a payload row the image also installs or
 that greenboot requires. A name in both planes is a shadowing bug -- the
 extension merges above `/usr`, so it would silently win while the image's `/etc`
 symlink outlives a rollback that removes what it points at.
@@ -231,14 +231,14 @@ Six artifacts keep the runtime plane honest, one owner each:
 
 - `hosts/<host>/sysext/payload.tsv` is the only list of what rides the extension:
   `<source> <destination>` per row, tab-separated, assembled by
-  `lib/sysext/stage.sh`. The image stops shipping a row with
-  `lib/sysext/prune-image.sh`, which reads the same table, so no Containerfile
+  `infra/lib/sysext/stage.sh`. The image stops shipping a row with
+  `infra/lib/sysext/prune-image.sh`, which reads the same table, so no Containerfile
   line names a pruned unit and the boundary check keeps its meaning.
 - `hosts/<host>/boot-units.list` is the other half of that decision (SDLC #1335):
   a unit under `hosts/<host>/units/systemd/` has exactly one owner, the image
   (a line here) or the extension (a payload row). A line carries the reason it
   is the image's — a boot needs it before the merge, or the task that moves it
-  has not run — and the line is deleted by the move. `lib/sysext/check-boundary.sh`
+  has not run — and the line is deleted by the move. `infra/lib/sysext/check-boundary.sh`
   and `scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
   neither, and `deploy-units.txt` may not name a payload unit.
 - `hosts/<host>/sysext/retire.list` is the names the tree dropped and the
@@ -262,7 +262,7 @@ Six artifacts keep the runtime plane honest, one owner each:
   A start that fails is counted, and every case exits nonzero into the
   `OnFailure=` page while `.prev` stays beside the live file. Rolling back is the
   operator's call, in the runbook.
-- `lib/containers/sysext-verity.pem` is the trust anchor: the image installs it
+- `infra/lib/containers/sysext-verity.pem` is the trust anchor: the image installs it
   as `/usr/lib/verity.d/homelab-sysext.crt` — systemd's userspace verifier
   enumerates only `*.crt`, and nothing puts this key in the kernel keyring at
   runtime, so the name is load-bearing — and every merge runs
@@ -272,7 +272,7 @@ Six artifacts keep the runtime plane honest, one owner each:
   key: bootc cannot verify verity and `systemd-sysext` cannot verify cosign, so
   one key per artifact class is the only single verification path.
 
-The recipe, the SELinux labelling and the publish job are `lib/sysext/README.md`'s;
+The recipe, the SELinux labelling and the publish job are `infra/lib/sysext/README.md`'s;
 this page states the line they serve.
 
 ## Datasets

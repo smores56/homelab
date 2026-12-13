@@ -12,7 +12,7 @@
 #   bats tests/image/sysext-rpm-payload.bats
 load ../helpers
 
-payload=lib/sysext/rpm-payload.sh
+payload=infra/lib/sysext/rpm-payload.sh
 
 setup() {
     stub=$BATS_TEST_TMPDIR/bin

@@ -37,8 +37,8 @@ checker=scripts/boot-inputs.sh
 	assert_success
 	assert_output --partial 'hosts/server/Containerfile'
 	assert_output --partial 'hosts/server/units/systemd/sops-decrypt.service'
-	assert_output --partial 'lib/pins.env'
-	refute_output --partial 'lib/python/'
+	assert_output --partial 'infra/lib/pins.env'
+	refute_output --partial 'infra/lib/python/'
 	# The set is the classifier's answer, not a matcher of this program's own:
 	# a path it calls neither is absent from the hash.
 	refute_output --partial 'scripts/check/publish-scope.sh'

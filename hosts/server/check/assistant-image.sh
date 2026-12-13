@@ -7,7 +7,7 @@
 
 assistant_image=images/assistant/Containerfile
 assistant_entrypoint=images/assistant/entrypoint.sh
-assistant_pins=lib/pins.env
+assistant_pins=infra/lib/pins.env
 
 check "the assistant image exists" test -f "$assistant_image"
 check "the assistant image starts from the agent-runtime toolchain" \

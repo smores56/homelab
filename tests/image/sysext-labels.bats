@@ -11,8 +11,8 @@
 #   bats tests/image/sysext-labels.bats
 load ../helpers
 
-label=lib/sysext/label.sh
-build=lib/sysext/build.sh
+label=infra/lib/sysext/label.sh
+build=infra/lib/sysext/build.sh
 
 # A stand-in for the target's file_contexts: the same shape as Fedora's, enough
 # to show the mapping comes from the specification and not from a table here.

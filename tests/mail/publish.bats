@@ -16,8 +16,8 @@ load ../helpers
 
 unit=hosts/server/units/systemd/agent-mail-stream.service
 
-# The suites import from lib/python/ the way the collector containers do.
-export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
+# The suites import from infra/lib/python/ the way the collector containers do.
+export PYTHONPATH="$repo_root/infra/lib/python${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONDONTWRITEBYTECODE=1
 
 setup_file() {
@@ -28,7 +28,7 @@ setup_file() {
 import sys
 from pathlib import Path
 
-sys.path.insert(0, "lib/python")
+sys.path.insert(0, "infra/lib/python")
 from data_plane.collectors.stream.imap import Mailbox, collect_mailbox
 
 MESSAGES = {
@@ -261,8 +261,8 @@ PY
 }
 
 @test "there is no publisher left beside the feed" {
-    [[ ! -e lib/python/data_plane/collectors/raw/publish_mail.py ]] &&
-        ! grep -rqF 'publish_mail' lib/python/data_plane/ hosts/server/units/
+    [[ ! -e infra/lib/python/data_plane/collectors/raw/publish_mail.py ]] &&
+        ! grep -rqF 'publish_mail' infra/lib/python/data_plane/ hosts/server/units/
 }
 
 @test "the unit runs the image's own package with the collectors' hardening" {

@@ -140,7 +140,7 @@ check "the counter arm clears the GRUB default" \
 # but never listed is a path the image does not have. A program is installed by one
 # of the three image deliveries -- the rootfs copy, an explicit `/usr/libexec/<name>`
 # destination, or the `.sh` loop -- or by the payload table, which is a fourth and
-# a different one: lib/sysext/prune-image.sh takes those programs out of the image
+# a different one: infra/lib/sysext/prune-image.sh takes those programs out of the image
 # (SDLC #1239), so the extension's row is not a second copy of an image file but
 # the only delivery. The branches are tried in that order, so a program the image
 # still installs is judged as an image program and the payload cannot excuse it.

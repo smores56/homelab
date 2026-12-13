@@ -9,7 +9,7 @@
 # what the references resolve to today, `--check` reads and reports and never
 # writes a file, and `--write` is the only mode that edits a pins file.
 #
-# No host pins its base. lib/pins.env tracks a uCore stream tag and
+# No host pins its base. infra/lib/pins.env tracks a uCore stream tag and
 # hosts/laptop/pins.env the fedora-bootc release tag; each build resolves that
 # tag and records the digest in the image's
 # org.opencontainers.image.base.digest label, so there is no base pin to refresh
@@ -64,7 +64,7 @@ host=${host:-server}
 # the base, and -- below -- which mover, if any, a refresh may rewrite.
 case $host in
   server | edge)
-    pins_file=$repo/lib/pins.env
+    pins_file=$repo/infra/lib/pins.env
     ;;
   laptop)
     pins_file=$repo/hosts/laptop/pins.env

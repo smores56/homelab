@@ -162,7 +162,7 @@ inputs_of() {
     # from its own pins file, its repository from the host facts, and its own
     # checker runs before the build.
     contains 'laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;' "$bootc"
-    contains 'laptop) . lib/hosts.d/laptop.env ;;' "$bootc"
+    contains 'laptop) . infra/lib/hosts.d/laptop.env ;;' "$bootc"
     contains "if: inputs.image == 'laptop'" "$bootc"
     contains './hosts/laptop/check.sh' "$bootc"
     assert_equal "$output" "$bootc"
@@ -181,7 +181,7 @@ inputs_of() {
     contains './hosts/tang/check.sh' "$bootc"
     # Its base comes from its own pins file and its repository from the host facts.
     contains 'tang) . hosts/tang/pins.env; base=$BASE_IMAGE ;;' "$bootc"
-    contains 'tang) . lib/hosts.d/tang.env ;;' "$bootc"
+    contains 'tang) . infra/lib/hosts.d/tang.env ;;' "$bootc"
 }
 
 @test "the reusable workflow whitelists the image name before anything uses it" {
@@ -405,7 +405,7 @@ inputs_of() {
     assert_success
     assert_output --partial "agent-runtime"$'\t'"images/agent-runtime/Containerfile"
     assert_output --partial "assistant"$'\t'"images/assistant/Containerfile"
-    run "$plan" --path lib/python/data_plane/collectors/raw/simplefin.py
+    run "$plan" --path infra/lib/python/data_plane/collectors/raw/simplefin.py
     assert_output --partial 'agent-runtime'
     assert_output --partial 'assistant'
 }

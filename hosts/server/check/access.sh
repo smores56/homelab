@@ -7,7 +7,7 @@
 # so two shapes are checked below: every line is an sk line, and no line carries
 # the `no-touch-required` option text. Neither check proves the credential is
 # touch-required, and nothing read from the file could: the public half does not
-# record a touch policy, and pam_rssh at the pinned commit (lib/pins.env,
+# record a touch policy, and pam_rssh at the pinned commit (infra/lib/pins.env,
 # e8dd046) rebuilds the signed message with sig.flags but never reads the
 # user-presence bit, so a credential minted with `-O no-touch-required` looks
 # identical here. The only proof of the property is the cover-the-sensor drill
@@ -115,13 +115,13 @@ else
   ok "no sha512crypt hash is tracked in the image or ignition tree"
 fi
 
-# The policy is two halves in lib/containers and the image renders them, so the
+# The policy is two halves in infra/lib/containers and the image renders them, so the
 # probes read what a host would: the document the renderer produces from the
 # contract and this host's registry table. A stale copy in the host tree has
 # nowhere to be, which is what scripts/check/lib-drift.sh holds.
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
-./lib/containers/render-policy.sh server >"$policy"
+./infra/lib/containers/render-policy.sh server >"$policy"
 probe "policy rejects by default" jq -e '.default[0].type == "reject"' "$policy"
 # An empty docker scope is the transport default and shadows the global reject
 # for every registry reference, so it must not exist.
@@ -134,12 +134,12 @@ probe "policy keeps the old repository for rollback" jq -e \
   '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
   "$policy"
 check "signature attachments enabled for our repo" has 'use-sigstore-attachments: true' \
-  lib/containers/registries.d/ghcr.io-homelab.yaml
+  infra/lib/containers/registries.d/ghcr.io-homelab.yaml
 
-if [[ -f lib/containers/cosign.pub ]]; then
-  check "operator public key is PEM" has 'BEGIN PUBLIC KEY' lib/containers/cosign.pub
+if [[ -f infra/lib/containers/cosign.pub ]]; then
+  check "operator public key is PEM" has 'BEGIN PUBLIC KEY' infra/lib/containers/cosign.pub
 else
-  printf 'warn %s\n' "lib/containers/cosign.pub is not provisioned yet (hosts/server/runbook.md, "Sign and publish the image")"
+  printf 'warn %s\n' "infra/lib/containers/cosign.pub is not provisioned yet (hosts/server/runbook.md, "Sign and publish the image")"
 fi
 if grep -rIl --exclude-dir=.git --exclude-dir=check \
   -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e 'AGE-SECRET-KEY-1[A-Z0-9]{10,}' \
@@ -235,7 +235,7 @@ done < <(dataset_mount_findings hosts/server/units/quadlet)
 # not protection -- a computed path stays invisible (features/write-path).
 while IFS= read -r finding; do
   bad "$finding"
-done < <(unit_write_findings hosts/server/units/quadlet hosts/server/units/systemd lib/systemd/units)
+done < <(unit_write_findings hosts/server/units/quadlet hosts/server/units/systemd infra/lib/systemd/units)
 while IFS= read -r finding; do
   bad "$finding"
 done < <(script_write_findings hosts/server/scripts)
@@ -338,7 +338,7 @@ check "decrypt unit is ordered after local-fs" has 'After=local-fs.target' hosts
 # second time: a rename that misses one leaves a scrub timer on a pool that no
 # longer exists and a boot check that passes a pool nobody probed.
 check "the image scrubs the table's pool" has "zfs-scrub-weekly@$pool.timer" hosts/server/Containerfile
-check "the data check reads the table's pool" has "zpool list -H -o health $pool" lib/greenboot/check/wanted.d/10-data.sh
+check "the data check reads the table's pool" has "zpool list -H -o health $pool" infra/lib/greenboot/check/wanted.d/10-data.sh
 check "zpool unit follows the data cryptsetup unit" has 'After=systemd-cryptsetup@data.service' hosts/server/units/systemd/zpool.service
 check "zpool unit requires the data formatting oneshot" has 'Requires=data-init.service' hosts/server/units/systemd/zpool.service
 check "the data formatting oneshot runs before the pool" has 'Before=zpool.service' hosts/server/units/systemd/data-init.service

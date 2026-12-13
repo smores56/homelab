@@ -8,14 +8,14 @@
 load ../helpers
 
 workflow=.github/workflows/publish-sysext.yml
-recipe=lib/sysext/build.sh
+recipe=infra/lib/sysext/build.sh
 
 @test "the workflow publishes a host's manifest, never a named tree" {
     grep -qF 'workflow_call:' "$workflow"
     grep -qF 'host:' "$workflow"
     grep -qF 'hosts/$HOST/sysext/payload.tsv' "$workflow"
-    grep -qF 'lib/sysext/stage.sh --host "$HOST"' "$workflow"
-    grep -qF 'lib/sysext/check-boundary.sh' "$workflow"
+    grep -qF 'infra/lib/sysext/stage.sh --host "$HOST"' "$workflow"
+    grep -qF 'infra/lib/sysext/check-boundary.sh' "$workflow"
     ! grep -qF 'inputs.source' "$workflow"
 }
 
@@ -24,7 +24,7 @@ recipe=lib/sysext/build.sh
     grep -qF 'SYSEXT_VERITY_KEY' "$workflow"
     grep -qF 'SYSEXT_VERITY_CERT' "$workflow"
     grep -qF 'contents: write' "$workflow"
-    grep -qF 'lib/sysext/build.sh' "$workflow"
+    grep -qF 'infra/lib/sysext/build.sh' "$workflow"
     grep -qF 'gh release upload' "$workflow"
     grep -qF 'erofs-utils' "$workflow"
 }
@@ -35,7 +35,7 @@ recipe=lib/sysext/build.sh
     grep -qF 'fedora-bootc:45' "$workflow"
     grep -qF '/etc/selinux/targeted/contexts/files/file_contexts' "$workflow"
     grep -qF -- '--file-contexts "$policy/file_contexts"' "$workflow"
-    grep -qF 'sudo lib/sysext/build.sh' "$workflow"
+    grep -qF 'sudo infra/lib/sysext/build.sh' "$workflow"
 }
 
 @test "the workflow never runs on a pull request" {
@@ -64,7 +64,7 @@ recipe=lib/sysext/build.sh
     run scripts/check/publish-scope.sh --sets --host server
     assert_success
     assert_output --partial "runtime"$'\t'"hosts/server/sysext/**"
-    assert_output --partial "runtime"$'\t'"lib/sysext/build.sh"
+    assert_output --partial "runtime"$'\t'"infra/lib/sysext/build.sh"
     assert_output --partial "runtime"$'\t'".github/workflows/publish-sysext.yml"
     run scripts/check/publish-scope.sh --check --host server
     assert_success
@@ -103,7 +103,7 @@ recipe=lib/sysext/build.sh
 @test "the recipe derives the release from the payload release image" {
     grep -qF -- '--release-image' "$recipe"
     grep -qF 'release_version=${release_name##*:}' "$recipe"
-    run grep -rqF 'SYSEXT_VERSION_ID' lib/hosts.d
+    run grep -rqF 'SYSEXT_VERSION_ID' infra/lib/hosts.d
     assert_failure
     grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml
     grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-bootc.yml
@@ -115,11 +115,11 @@ recipe=lib/sysext/build.sh
         # `.crt`, not `.pem`: systemd's userspace verifier enumerates only *.crt,
         # and no cert for a runtime extension is in the kernel keyring, so a
         # policy of `root=signed` can only hold if this name is the one it reads.
-        grep -qF 'lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' \
+        grep -qF 'infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' \
             "hosts/$host/Containerfile"
     done
     # A PEM, and the same one in both images: the trust anchor is one key.
-    grep -qF -- 'BEGIN CERTIFICATE' lib/containers/sysext-verity.pem
+    grep -qF -- 'BEGIN CERTIFICATE' infra/lib/containers/sysext-verity.pem
 }
 
 # A host whose extension carries a third-party nightly declares it by package
@@ -127,14 +127,14 @@ recipe=lib/sysext/build.sh
 # rots) and an unchanged night builds nothing (SDLC #1265).
 @test "the publish resolves the pair and builds nothing when it is unchanged" {
     grep -qF "hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host))" "$workflow"
-    grep -qF 'lib/sysext/terra-pair.sh' "$workflow"
+    grep -qF 'infra/lib/sysext/terra-pair.sh' "$workflow"
     grep -qF 'gh release download "sysext-$HOST-latest" --pattern "$HOST.nevra"' "$workflow"
     grep -qF 'cmp -s' "$workflow"
     grep -qF 'changed=false' "$workflow"
     # The compared line is the pair *and* the inputs the DDI is made of: a row, a
     # recipe fix or a host-fact edit that reaches only the extension has to move
     # it, or the image's pruned rows would never ship (SDLC #1265).
-    grep -qF 'lib/sysext/payload-inputs.sh --host "$HOST"' "$workflow"
+    grep -qF 'infra/lib/sysext/payload-inputs.sh --host "$HOST"' "$workflow"
     grep -qF "printf ' inputs=%s" "$workflow"
     # The build is the publish job's, and it does not start for a night the pair
     # did not move, nor for a dispatch that only resolves.
@@ -145,25 +145,25 @@ recipe=lib/sysext/build.sh
 }
 
 @test "the pair is extracted into the payload and the rows are layered over it" {
-    grep -qF 'rpm-payload.sh' lib/sysext/terra-pair.sh
-    grep -qF -- '--payload' lib/sysext/terra-pair.sh
-    grep -qF 'rpmkeys --checksig' lib/sysext/terra-pair.sh
-    grep -qF 'cmp -s -- "$path" "$out$dest"' lib/sysext/stage.sh
+    grep -qF 'rpm-payload.sh' infra/lib/sysext/terra-pair.sh
+    grep -qF -- '--payload' infra/lib/sysext/terra-pair.sh
+    grep -qF 'rpmkeys --checksig' infra/lib/sysext/terra-pair.sh
+    grep -qF 'cmp -s -- "$path" "$out$dest"' infra/lib/sysext/stage.sh
 }
 
 @test "noarch payloads resolve alongside the host architecture" {
     # dnf5's --arch is a filter, not a fallback: without noarch the terminfo
     # package is invisible and the whole publish stops.
-    grep -qF 'download --arch "$arch" --arch noarch' lib/sysext/terra-pair.sh
-    grep -qF '*.noarch' lib/sysext/terra-pair.sh
+    grep -qF 'download --arch "$arch" --arch noarch' infra/lib/sysext/terra-pair.sh
+    grep -qF '*.noarch' infra/lib/sysext/terra-pair.sh
     grep -qF 'download --arch="$(uname -m)" --arch=noarch' hosts/laptop/Containerfile
 }
 
 @test "Fedora-signed payloads import the release key before checksig" {
     # The table carries Fedora packages too. Terra's key alone leaves them
     # untrusted, and the publish stops on the first one.
-    grep -qF 'RPM-GPG-KEY-fedora-$releasever-$(uname -m)' lib/sysext/terra-pair.sh
-    grep -qF 'rpm --import "$fedora_key"' lib/sysext/terra-pair.sh
+    grep -qF 'RPM-GPG-KEY-fedora-$releasever-$(uname -m)' infra/lib/sysext/terra-pair.sh
+    grep -qF 'rpm --import "$fedora_key"' infra/lib/sysext/terra-pair.sh
 }
 
 @test "the publish proves the pair against the image the host runs" {
@@ -189,7 +189,7 @@ recipe=lib/sysext/build.sh
 # the same payload the rows are layered over, and the image installs none.
 @test "the publish stages the pinned zellij release into the payload" {
     grep -qF "hashFiles(format('hosts/{0}/sysext/zellij.env', inputs.host))" "$workflow"
-    grep -qF 'lib/sysext/zellij-payload.sh' "$workflow"
+    grep -qF 'infra/lib/sysext/zellij-payload.sh' "$workflow"
     grep -qF -- '--config "hosts/$HOST/sysext/zellij.env"' "$workflow"
     run test -s hosts/server/sysext/zellij.env
     assert_success
@@ -228,32 +228,32 @@ recipe=lib/sysext/build.sh
 # unit fix hashes equal to the release already published and the build never
 # starts (2026-12-11).
 @test "the input digest covers the files the manifest's rows name" {
-    local script=lib/sysext/payload-inputs.sh
+    local script=infra/lib/sysext/payload-inputs.sh
     run grep -qF 'while IFS=$'"'"'\t'"'"' read -r source _dest; do' "$script"
     assert_success
     run grep -qF 'payload_rows "hosts/$host/sysext/payload.tsv"' "$script"
     assert_success
-    run grep -qF 'source lib/shell/payload.bash' "$script"
+    run grep -qF 'source infra/lib/shell/payload.bash' "$script"
     assert_success
     # A host whose manifest names a file is a host whose digest changes with it:
     # the authored unit is a real row, so the script must read it.
     local repo
     repo=$(mktemp -d)
-    mkdir -p "$repo/lib/sysext" "$repo/lib/shell" "$repo/lib/hosts.d" \
+    mkdir -p "$repo/infra/lib/sysext" "$repo/infra/lib/shell" "$repo/infra/lib/hosts.d" \
         "$repo/hosts/server/sysext" "$repo/hosts/server/units/quadlet" \
         "$repo/.github/workflows"
-    cp lib/shell/*.bash "$repo/lib/shell/"
-    cp "$script" "$repo/lib/sysext/"
-    printf 'x\n' >"$repo/lib/hosts.d/server.env"
+    cp infra/lib/shell/*.bash "$repo/infra/lib/shell/"
+    cp "$script" "$repo/infra/lib/sysext/"
+    printf 'x\n' >"$repo/infra/lib/hosts.d/server.env"
     : >"$repo/.github/workflows/publish-sysext.yml"
     : >"$repo/.github/workflows/publish-server-sysext.yml"
     printf '# a\n' >"$repo/hosts/server/units/quadlet/browser.container"
     printf 'hosts/server/units/quadlet/browser.container\t/usr/share/containers/systemd/browser.container\n' \
         >"$repo/hosts/server/sysext/payload.tsv"
     local first
-    first=$(cd "$repo" && bash lib/sysext/payload-inputs.sh --host server)
+    first=$(cd "$repo" && bash infra/lib/sysext/payload-inputs.sh --host server)
     printf '# b\n' >"$repo/hosts/server/units/quadlet/browser.container"
-    run bash -c "cd '$repo' && bash lib/sysext/payload-inputs.sh --host server"
+    run bash -c "cd '$repo' && bash infra/lib/sysext/payload-inputs.sh --host server"
     assert_success
     [ "$output" != "$first" ]
     rm -rf "$repo"

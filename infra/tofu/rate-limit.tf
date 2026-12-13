@@ -10,7 +10,7 @@
 # only, each attempt carrying a scrypt derivation at N=2^17. The zone reaches
 # none of it — `recovery` is a grey A record at the edge VPS, outside every phase
 # of this ruleset — so the budget lives in the reader
-# (`lib/python/recovery/core.py`) rather than in a rule nothing would evaluate.
+# (`infra/lib/python/recovery/core.py`) rather than in a rule nothing would evaluate.
 #
 # What that slot costs: this ruleset used to hold a second rule — `music`,
 # `photos` and `opds` at 1000 requests per 10 s per IP, sized for an Immich
@@ -38,7 +38,7 @@ resource "cloudflare_ruleset" "dav_rate_limit" {
   # Empty by design: the one rule this slot held rate limited the reader's login
   # endpoint on `recovery`, and the reader moved off Cloudflare (T2, `recovery` is
   # a grey A record at the edge now). It bounds its own login attempts
-  # (`lib/python/recovery/core.py`), because a host with no Cloudflare in front of
+  # (`infra/lib/python/recovery/core.py`), because a host with no Cloudflare in front of
   # it gets nothing from this phase. The slot stays empty rather than going to
   # `music`/`ntfy`: giving them a budget is a change to their behaviour, not the
   # retirement of a dead control, and it belongs in its own reviewed change.

@@ -386,7 +386,7 @@ ensure_pytest() { # print the python that runs pytest, preparing the venv once
   # the local gate would call green.
   want=$(
     {
-      sha256sum "$root/lib/python/recovery/requirements.lock" || exit 1
+      sha256sum "$root/infra/lib/python/recovery/requirements.lock" || exit 1
       printf 'python-3.14\n'
     } | sha256sum | cut -d' ' -f1
   ) || return 1
@@ -427,7 +427,7 @@ ensure_pytest() { # print the python that runs pytest, preparing the venv once
       fi
     fi
     if ! uv pip install --python "$venv/bin/python" pytest \
-      -r "$root/lib/python/recovery/requirements.lock" >/dev/null; then
+      -r "$root/infra/lib/python/recovery/requirements.lock" >/dev/null; then
       exec 6>&-
       return 1
     fi

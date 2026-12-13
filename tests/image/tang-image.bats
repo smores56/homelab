@@ -25,8 +25,8 @@ fixture() {
     local dir=$1
     mkdir -p "$dir/hosts"
     cp -a hosts/tang "$dir/hosts/tang"
-    mkdir -p "$dir/lib" "$dir/scripts" "$dir/tests" "$dir/.github/workflows"
-    cp -a lib/containers lib/hosts.d lib/greenboot lib/systemd "$dir/lib/"
+    mkdir -p "$dir/infra/lib" "$dir/scripts" "$dir/tests" "$dir/.github/workflows"
+    cp -a infra/lib/containers infra/lib/hosts.d infra/lib/greenboot infra/lib/systemd "$dir/infra/lib/"
     cp -a tests/tags.sh tests/tags.tsv "$dir/tests/"
     cp -a .github/workflows/publish-tang-image.yml .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
     cp -a scripts/build-image.sh "$dir/scripts/"
@@ -51,15 +51,15 @@ the per-connection instance loses its acl|the socket and the per-connection inst
 the acl drops an address|the socket and the per-connection instance allow loopback and both smortress addresses|hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/20-allow.conf|s# 10.0.0.135/32##
 the lan zone opens tang to everyone|the LAN zone opens 7654 to the two smortress addresses and ssh to the LAN|hosts/tang/rootfs/etc/firewalld/zones/lan.xml|s#<source address="10.0.0.125/32"/>#<source address="10.0.0.0/24"/>#
 the tailnet zone publishes tang|the tailnet zone is ssh only and is the only interface anyone declares|hosts/tang/rootfs/etc/firewalld/zones/tailscale.xml|s#<service name="ssh"/>#<service name="ssh"/><port port="7654" protocol="tcp"/>#
-the join advertises a tag|the join renders smorespi, the operator's key and the enrollment marker|lib/hosts.d/tang.env|s#^TS_TAGS=$#TS_TAGS=tag:vps#
-the bind unit stops waiting for the join|the bind unit runs the helper for the tailscale zone after the join|lib/systemd/units/firewall-tailscale.service.in|s#tailscale-up.service$#tailscaled.service#
-the update unit applies what it staged|the update unit only stages a deployment|lib/hosts.d/tang.env|s#^PLANE_UPGRADE_ARGS=""#PLANE_UPGRADE_ARGS=" --apply"#
+the join advertises a tag|the join renders smorespi, the operator's key and the enrollment marker|infra/lib/hosts.d/tang.env|s#^TS_TAGS=$#TS_TAGS=tag:vps#
+the bind unit stops waiting for the join|the bind unit runs the helper for the tailscale zone after the join|infra/lib/systemd/units/firewall-tailscale.service.in|s#tailscale-up.service$#tailscaled.service#
+the update unit applies what it staged|the update unit only stages a deployment|infra/lib/hosts.d/tang.env|s#^PLANE_UPGRADE_ARGS=""#PLANE_UPGRADE_ARGS=" --apply"#
 the vendor updater stops being masked|the update unit only stages a deployment|hosts/tang/Containerfile|s#systemctl mask bootc-fetch-apply-updates.timer ##
 a token lands in the tree|no private key or token in the tree|hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf|a # tskey-abc
-the greenboot check stops reading the advert|greenboot's tang assertion defines assertions() and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#tang-show-keys 7654#true#
-the greenboot assertion stops defining assertions()|greenboot's tang assertion defines assertions() and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#^assertions() {#assertions_gone() {#
+the greenboot check stops reading the advert|greenboot's tang assertion defines assertions() and checks the advert once keys exist|infra/lib/greenboot/assertions.d/tang/10-health.sh|s#tang-show-keys 7654#true#
+the greenboot assertion stops defining assertions()|greenboot's tang assertion defines assertions() and checks the advert once keys exist|infra/lib/greenboot/assertions.d/tang/10-health.sh|s#^assertions() {#assertions_gone() {#
 the greenboot runner stops shipping|the Containerfile installs the greenboot runner at /etc/greenboot/check/required.d/10-health.sh|hosts/tang/Containerfile|s#/etc/greenboot/check/required.d/10-health.sh#/etc/greenboot/assertions.d/10-health.sh#
-the policy table names another key|the host rejects by default and trusts only the homelab repository under the tang key|lib/containers/policy.d/tang.json|s#/etc/pki/containers/homelab.pub#/etc/pki/containers/other.pub#
+the policy table names another key|the host rejects by default and trusts only the homelab repository under the tang key|infra/lib/containers/policy.d/tang.json|s#/etc/pki/containers/homelab.pub#/etc/pki/containers/other.pub#
 EOF
 }
 
@@ -123,7 +123,7 @@ STUB
     export STUB_LOG=$BATS_TEST_TMPDIR/probes
     : >"$STUB_LOG"
     export PATH=$bin:$PATH
-    export GREENBOOT_ASSERTIONS_DIR=$repo_root/lib/greenboot/assertions.d/tang
+    export GREENBOOT_ASSERTIONS_DIR=$repo_root/infra/lib/greenboot/assertions.d/tang
     export GREENBOOT_TANG_BUDGET=0
     export GREENBOOT_TANG_KEYS_DIR=$root/keys
     export GREENBOOT_TANG_EXPECTED=$root/expected-thumbprint
@@ -131,7 +131,7 @@ STUB
 
 @test "greenboot passes a fresh tang host with no key staged" {
     tang_greenboot_env
-    run lib/greenboot/required.d/10-health.sh
+    run infra/lib/greenboot/required.d/10-health.sh
     assert_success
     assert_contains "$output" "10-tang-health: no keys staged yet"
     assert_equal "$(wc -l <"$STUB_LOG")" 0
@@ -142,7 +142,7 @@ STUB
     thp=fixture-thumbprint
     touch "$GREENBOOT_TANG_KEYS_DIR/$thp.jwk"
     printf '%s\n' "$thp" >"$GREENBOOT_TANG_EXPECTED"
-    STUB_TANG_KEYS=$thp run lib/greenboot/required.d/10-health.sh
+    STUB_TANG_KEYS=$thp run infra/lib/greenboot/required.d/10-health.sh
     assert_success
     assert_contains "$output" "10-tang-health: advert answers"
 }
@@ -150,7 +150,7 @@ STUB
 @test "greenboot fails a keyed host with no staged thumbprint" {
     tang_greenboot_env
     touch "$GREENBOOT_TANG_KEYS_DIR/any.jwk"
-    STUB_TANG_KEYS=any run lib/greenboot/required.d/10-health.sh
+    STUB_TANG_KEYS=any run infra/lib/greenboot/required.d/10-health.sh
     assert_failure
     assert_contains "$output" "expected"
     assert_contains "$output" "expected-thumbprint is empty or missing"
@@ -160,7 +160,7 @@ STUB
     tang_greenboot_env
     touch "$GREENBOOT_TANG_KEYS_DIR/any.jwk"
     printf '%s\n' any >"$GREENBOOT_TANG_EXPECTED"
-    STUB_CURL_EXIT=22 run lib/greenboot/required.d/10-health.sh
+    STUB_CURL_EXIT=22 run infra/lib/greenboot/required.d/10-health.sh
     assert_failure
     assert_contains "$output" "10-tang-health: advert: did not answer on 7654"
 }
@@ -170,13 +170,13 @@ STUB
     thp=fixture-thumbprint
     touch "$GREENBOOT_TANG_KEYS_DIR/$thp.jwk"
     printf '%s\n' other-thumbprint >"$GREENBOOT_TANG_EXPECTED"
-    STUB_TANG_KEYS=$thp run lib/greenboot/required.d/10-health.sh
+    STUB_TANG_KEYS=$thp run infra/lib/greenboot/required.d/10-health.sh
     assert_failure
     assert_contains "$output" "does not carry the staged thumbprint other-thumbprint"
 }
 
 @test "the tang assertion is data the shared runner can call" {
-    assertions=lib/greenboot/assertions.d/tang/10-health.sh
+    assertions=infra/lib/greenboot/assertions.d/tang/10-health.sh
     grep -qE '^assertions\(\)' "$assertions" || fail "$assertions defines no assertions()"
     grep -qE '^check_name=' "$assertions" || fail "$assertions names no check"
     grep -qE '^budget=' "$assertions" || fail "$assertions sets no budget"

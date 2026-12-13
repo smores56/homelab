@@ -200,28 +200,28 @@ built_row_probe() {
     done
 }
 
-@test "the runtime image's github-backup ARG defaults are lib/pins.env" {
+@test "the runtime image's github-backup ARG defaults are infra/lib/pins.env" {
     # SDLC #1240: publish-image.yml calls `docker build` with no --build-arg, so
     # the ARG defaults in the Containerfile are the only pin the published image
-    # sees. That is a second copy of lib/pins.env; this is what keeps the two
+    # sees. That is a second copy of infra/lib/pins.env; this is what keeps the two
     # equal, and it fails on a missing ARG as well as a stale one.
     local var want got
     for var in VERSION URL SHA256; do
         got=$(sed -n "s/^ARG GITHUB_BACKUP_${var}=//p" "$runtime_containerfile")
         want=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "${!2}"' _ \
-            lib/pins.env "GITHUB_BACKUP_${var}")
+            infra/lib/pins.env "GITHUB_BACKUP_${var}")
         assert_equal "$got" "$want"
     done
 }
 
-@test "the assistant image's OpenCode ARG defaults are lib/pins.env" {
+@test "the assistant image's OpenCode ARG defaults are infra/lib/pins.env" {
     # The same no---build-arg rule as the runtime image: the Containerfile's
     # defaults are the only pin the published assistant sees.
     local var want got
     for var in VERSION SHA256; do
         got=$(sed -n "s/^ARG OPENCODE_${var}=//p" images/assistant/Containerfile)
         want=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "${!2}"' _ \
-            lib/pins.env "OPENCODE_${var}")
+            infra/lib/pins.env "OPENCODE_${var}")
         assert_equal "$got" "$want"
     done
 }

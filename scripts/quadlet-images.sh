@@ -65,7 +65,7 @@ app_images=(
   # republish instead of only a refusal. The package path inside the image is
   # now `/usr/lib/data-plane`, the facade name having outlived the facade. The
   # f243233 build adds todo.txt-cli 2.14.0 and the `/usr/local/bin/todo`
-  # wrapper (SDLC #1000). The d1ebfd1 build carries `lib/python/data_plane` at
+  # wrapper (SDLC #1000). The d1ebfd1 build carries `infra/lib/python/data_plane` at
   # `/usr/lib/data-plane/python`, the path the collector units name.
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.

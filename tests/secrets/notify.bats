@@ -19,12 +19,12 @@ setup() {
 # a check that needs the whole tree to run is a check people stop running.
 fixture() { # <dir>
 	local dir=$1
-	mkdir -p "$dir/lib/notify" "$dir/lib/hosts.d" "$dir/lib/shell" "$dir/scripts/lib" "$dir/scripts/check" \
+	mkdir -p "$dir/infra/lib/notify" "$dir/infra/lib/hosts.d" "$dir/infra/lib/shell" "$dir/scripts/lib" "$dir/scripts/check" \
 		"$dir/hosts/server/scripts" "$dir/hosts/server/rootfs/usr/share/homelab" \
 		"$dir/hosts/edge" "$dir/secrets" "$dir/docs" "$dir/.github/workflows"
-	cp "$repo_root/lib/notify/checks.tsv" "$dir/lib/notify/"
-	cp "$repo_root/lib/shell/tsv.bash" "$dir/lib/shell/"
-	cp "$repo_root/lib/hosts.d/"*.env "$dir/lib/hosts.d/"
+	cp "$repo_root/infra/lib/notify/checks.tsv" "$dir/infra/lib/notify/"
+	cp "$repo_root/infra/lib/shell/tsv.bash" "$dir/infra/lib/shell/"
+	cp "$repo_root/infra/lib/hosts.d/"*.env "$dir/infra/lib/hosts.d/"
 	cp "$repo_root/scripts/lib/notify.sh" "$dir/scripts/lib/"
 	cp "$repo_root/scripts/secrets-bundles.json" "$dir/scripts/"
 	cp "$repo_root/scripts/check/notify.sh" "$repo_root/scripts/check/lib.sh" "$dir/scripts/check/"
@@ -83,7 +83,7 @@ mutation_fails() { # <fragment> <mutation...>
 
 @test "a host told to page an undeclared check fails" {
 	mutation_fails 'every host pages a declared check' \
-		sed -i 's/^PLANE_PING_KEY=.*/PLANE_PING_KEY=ghost-check/' lib/hosts.d/edge.env
+		sed -i 's/^PLANE_PING_KEY=.*/PLANE_PING_KEY=ghost-check/' infra/lib/hosts.d/edge.env
 }
 
 @test "a declaration whose pinger never names it fails" {
@@ -105,22 +105,22 @@ mutation_fails() { # <fragment> <mutation...>
 
 @test "a check that lost its second transport fails" {
 	mutation_fails 'every check has a second transport' \
-		sed -i 's/pushover:high,email/pushover:high/' lib/notify/checks.tsv
+		sed -i 's/pushover:high,email/pushover:high/' infra/lib/notify/checks.tsv
 }
 
 @test "an unknown integration fails" {
 	mutation_fails 'the declaration parses' \
-		sed -i 's/pushover:high,email/pushover:loud,email/' lib/notify/checks.tsv
+		sed -i 's/pushover:high,email/pushover:loud,email/' infra/lib/notify/checks.tsv
 }
 
 @test "a period that is not a duration fails" {
 	mutation_fails 'the declaration parses' \
-		sh -c 'awk -F"\t" "BEGIN{OFS=\"\t\"} \$1==\"smortress-deploy\"{\$2=\"every-five-minutes\"} {print}" lib/notify/checks.tsv >t && mv t lib/notify/checks.tsv'
+		sh -c 'awk -F"\t" "BEGIN{OFS=\"\t\"} \$1==\"smortress-deploy\"{\$2=\"every-five-minutes\"} {print}" infra/lib/notify/checks.tsv >t && mv t infra/lib/notify/checks.tsv'
 }
 
 @test "one check declared twice fails" {
 	mutation_fails 'the declaration parses' \
-		sh -c 'grep "^smoresnet-fleet" lib/notify/checks.tsv >t && cat t >>lib/notify/checks.tsv'
+		sh -c 'grep "^smoresnet-fleet" infra/lib/notify/checks.tsv >t && cat t >>infra/lib/notify/checks.tsv'
 }
 
 @test "a retired identifier cannot come back" {
@@ -137,7 +137,7 @@ mutation_fails() { # <fragment> <mutation...>
 @test "the checker exits non-zero when the declaration is missing" {
 	rm -rf "$work"
 	fixture "$work"
-	rm "$work/lib/notify/checks.tsv"
+	rm "$work/infra/lib/notify/checks.tsv"
 	run run_checker "$work"
 	assert_failure
 	assert_output --partial "the declaration exists"

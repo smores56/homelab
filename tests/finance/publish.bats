@@ -16,7 +16,7 @@ CAPTURED=2025-11-19T00:00:00+00:00
 URL=https://bridge.example/simplefin/claim/x
 
 setup() {
-    export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root/infra/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
     accountset=$BATS_TEST_TMPDIR/accountset.json
     feed=$BATS_TEST_TMPDIR/feeds/finance

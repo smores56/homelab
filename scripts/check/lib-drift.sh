@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Hold lib/ and the host trees to each other: every shared artifact exists once,
-# every host installs it from lib/, and nothing still names the copy it replaced.
+# Hold infra/lib/ and the host trees to each other: every shared artifact exists once,
+# every host installs it from infra/lib/, and nothing still names the copy it replaced.
 #
 #   scripts/check/lib-drift.sh
 #
@@ -14,11 +14,11 @@
 # The comparison is these rules:
 #
 #   1. one copy. Each shared artifact is found exactly once in the tree, under
-#      lib/, plus the test fixture that is deliberately a different key.
+#      infra/lib/, plus the test fixture that is deliberately a different key.
 #   2. no host keeps a copy. Nothing under a host rootfs holds the policy, the
 #      registries.d entry, a sudoers drop-in or a greenboot check, so a host
 #      cannot quietly grow its own again.
-#   3. every host wires lib/. Each Containerfile names the lib files that host
+#   3. every host wires infra/lib/. Each Containerfile names the lib files that host
 #      needs, and the image paths it installs them at are the host's data.
 #   4. per-host differences are data. The policy composes from the shared
 #      contract plus the host's registry table, and the greenboot check carries no
@@ -31,7 +31,7 @@
 set -uo pipefail
 
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
-lib=$repo/lib
+lib=$repo/infra/lib
 
 # shellcheck source=scripts/check/lib.sh
 . "$repo/scripts/check/lib.sh"
@@ -62,35 +62,35 @@ one_copy() {
 
 # The fixture key is a second *file* with this name on purpose: it lets a render
 # be proved without the operator's key, and it is not the artifact.
-one_copy 'the cosign public key' lib/containers/cosign.pub 'cosign\.pub' \
+one_copy 'the cosign public key' infra/lib/containers/cosign.pub 'cosign\.pub' \
   tests/fixtures/cosign.pub
-one_copy 'the sops env drop-in' lib/sudoers/20-sops-env '20-sops-env'
-one_copy 'the human gate drop-in' lib/sudoers/10-human-gate '10-human-gate'
-one_copy 'the agent socket keep' lib/sudoers/11-agent-socket '11-agent-socket'
-one_copy 'the containers policy' lib/containers/policy.json 'containers/policy\.json'
-one_copy 'the registry trust table' lib/containers/policy.d/server.json 'policy\.d/server\.json'
-one_copy 'the laptop registry trust table' lib/containers/policy.d/laptop.json 'policy\.d/laptop\.json'
-one_copy 'the registries.d entry' lib/containers/registries.d/ghcr.io-homelab.yaml \
+one_copy 'the sops env drop-in' infra/lib/sudoers/20-sops-env '20-sops-env'
+one_copy 'the human gate drop-in' infra/lib/sudoers/10-human-gate '10-human-gate'
+one_copy 'the agent socket keep' infra/lib/sudoers/11-agent-socket '11-agent-socket'
+one_copy 'the containers policy' infra/lib/containers/policy.json 'containers/policy\.json'
+one_copy 'the registry trust table' infra/lib/containers/policy.d/server.json 'policy\.d/server\.json'
+one_copy 'the laptop registry trust table' infra/lib/containers/policy.d/laptop.json 'policy\.d/laptop\.json'
+one_copy 'the registries.d entry' infra/lib/containers/registries.d/ghcr.io-homelab.yaml \
   'registries\.d/ghcr\.io-homelab\.yaml'
-one_copy 'the greenboot required check' lib/greenboot/required.d/10-health.sh \
+one_copy 'the greenboot required check' infra/lib/greenboot/required.d/10-health.sh \
   'greenboot/required\.d/10-health\.sh'
 # A host that is not in the tree yet is not drift: the pipeline lands before the
 # host tree in its own pull request, and the host's identifiers are listed here
 # so a host that disappears still does.
 for host in server edge tang; do
   [[ -d $repo/hosts/$host ]] || continue
-  one_copy "the $host greenboot assertions" "lib/greenboot/assertions.d/$host/10-health.sh" \
+  one_copy "the $host greenboot assertions" "infra/lib/greenboot/assertions.d/$host/10-health.sh" \
     "greenboot/assertions\.d/$host/10-health\.sh"
 done
 
 # The boot plane: one authored body per role, rendered into each image at
-# build time. The roles are the templates, so a role added to lib/systemd/units/
+# build time. The roles are the templates, so a role added to infra/lib/systemd/units/
 # is covered here without an edit -- and a second copy of it anywhere is a second
 # answer to what a host runs.
 for template in "$lib"/systemd/units/*.in; do
   name=$(basename "$template")
   role=${name%.in}
-  one_copy "the $role template" "lib/systemd/units/$name" "units/${role//./\\.}\.in"
+  one_copy "the $role template" "infra/lib/systemd/units/$name" "units/${role//./\\.}\.in"
 done
 
 # --- 2. no host keeps a copy ---------------------------------------------------
@@ -108,14 +108,14 @@ for host_root in hosts/server/rootfs hosts/edge/rootfs hosts/laptop/rootfs hosts
     etc/greenboot/check \
     etc/greenboot/assertions.d; do
     if [[ -e $repo/$host_root/$contract ]]; then
-      fail "$host_root holds no copy of $contract" 'the copy is in lib/; a host tree states only what is that host'"'"'s'
+      fail "$host_root holds no copy of $contract" 'the copy is in infra/lib/; a host tree states only what is that host'"'"'s'
     else
       ok "$host_root holds no copy of $contract"
     fi
   done
 done
 
-# A rendered unit under a host tree is a second body for a role authored in lib/,
+# A rendered unit under a host tree is a second body for a role authored in infra/lib/,
 # which is what the two trees did before the plane was rendered. The two tree
 # paths are that host's layout; the roles come from the templates, so a new role
 # needs no edit here.
@@ -127,14 +127,14 @@ for layout in 'server:hosts/server/units/systemd' \
     role=$(basename "$template" .in)
     copy=$dir/$role
     if [[ -e $repo/$copy ]]; then
-      fail "no host keeps a copy of $role" "$copy is rendered; author it in lib/systemd/units/"
+      fail "no host keeps a copy of $role" "$copy is rendered; author it in infra/lib/systemd/units/"
     else
       ok "no host keeps a copy of $role"
     fi
   done
 done
 
-# --- 3. every host wires lib/ --------------------------------------------------
+# --- 3. every host wires infra/lib/ --------------------------------------------------
 
 # installs <containerfile> <path>...: the Containerfile names each path. This is
 # the half a host cannot silently stop doing: a dropped COPY fails these lines,
@@ -150,63 +150,63 @@ installs() {
     grep -qF -- "$path" "$repo/$containerfile" || missing="$missing $path"
   done
   if [[ -z $missing ]]; then
-    ok "$containerfile installs its lib/ files"
+    ok "$containerfile installs its infra/lib/ files"
   else
-    fail "$containerfile installs its lib/ files" "names no COPY of:$missing"
+    fail "$containerfile installs its infra/lib/ files" "names no COPY of:$missing"
   fi
 }
 
 installs hosts/server/Containerfile \
-  lib/systemd/render-units.py \
-  lib/systemd/units/ \
-  lib/hosts.d/server.env \
-  lib/containers/cosign.pub \
-  lib/containers/policy.json \
-  lib/containers/render-policy.sh \
-  lib/containers/policy.d/server.json \
-  lib/containers/registries.d/ghcr.io-homelab.yaml \
-  lib/sudoers/10-human-gate \
-  lib/sudoers/11-agent-socket \
-  lib/sudoers/20-sops-env \
-  lib/greenboot/required.d/10-health.sh \
-  lib/greenboot/assertions.d/server/10-health.sh
+  infra/lib/systemd/render-units.py \
+  infra/lib/systemd/units/ \
+  infra/lib/hosts.d/server.env \
+  infra/lib/containers/cosign.pub \
+  infra/lib/containers/policy.json \
+  infra/lib/containers/render-policy.sh \
+  infra/lib/containers/policy.d/server.json \
+  infra/lib/containers/registries.d/ghcr.io-homelab.yaml \
+  infra/lib/sudoers/10-human-gate \
+  infra/lib/sudoers/11-agent-socket \
+  infra/lib/sudoers/20-sops-env \
+  infra/lib/greenboot/required.d/10-health.sh \
+  infra/lib/greenboot/assertions.d/server/10-health.sh
 installs hosts/edge/Containerfile \
-  lib/systemd/render-units.py \
-  lib/systemd/units/ \
-  lib/hosts.d/edge.env \
-  lib/greenboot/required.d/10-health.sh \
-  lib/greenboot/assertions.d/edge/10-health.sh
+  infra/lib/systemd/render-units.py \
+  infra/lib/systemd/units/ \
+  infra/lib/hosts.d/edge.env \
+  infra/lib/greenboot/required.d/10-health.sh \
+  infra/lib/greenboot/assertions.d/edge/10-health.sh
 installs hosts/tang/Containerfile \
-  lib/systemd/render-units.py \
-  'lib/systemd/units/image-update*.in' \
-  'lib/systemd/units/tailscale-up.service.in' \
-  'lib/systemd/units/firewall-tailscale.service.in' \
-  lib/hosts.d/tang.env \
-  lib/greenboot/required.d/10-health.sh \
-  lib/greenboot/assertions.d/tang/10-health.sh \
-  lib/containers/cosign.pub \
-  lib/containers/policy.json \
-  lib/containers/render-policy.sh \
-  lib/containers/policy.d/tang.json \
-  lib/containers/registries.d/ghcr.io-homelab.yaml
+  infra/lib/systemd/render-units.py \
+  'infra/lib/systemd/units/image-update*.in' \
+  'infra/lib/systemd/units/tailscale-up.service.in' \
+  'infra/lib/systemd/units/firewall-tailscale.service.in' \
+  infra/lib/hosts.d/tang.env \
+  infra/lib/greenboot/required.d/10-health.sh \
+  infra/lib/greenboot/assertions.d/tang/10-health.sh \
+  infra/lib/containers/cosign.pub \
+  infra/lib/containers/policy.json \
+  infra/lib/containers/render-policy.sh \
+  infra/lib/containers/policy.d/tang.json \
+  infra/lib/containers/registries.d/ghcr.io-homelab.yaml
 installs hosts/laptop/Containerfile \
-  lib/systemd/render-units.py \
-  'lib/systemd/units/sysext-*.in' \
-  'lib/systemd/units/image-update*.in' \
-  lib/hosts.d/laptop.env \
-  lib/containers/cosign.pub \
-  lib/containers/policy.json \
-  lib/containers/render-policy.sh \
-  lib/containers/policy.d/laptop.json \
-  lib/containers/registries.d/ghcr.io-homelab.yaml \
-  lib/sudoers/10-human-gate \
-  lib/sudoers/20-sops-env
+  infra/lib/systemd/render-units.py \
+  'infra/lib/systemd/units/sysext-*.in' \
+  'infra/lib/systemd/units/image-update*.in' \
+  infra/lib/hosts.d/laptop.env \
+  infra/lib/containers/cosign.pub \
+  infra/lib/containers/policy.json \
+  infra/lib/containers/render-policy.sh \
+  infra/lib/containers/policy.d/laptop.json \
+  infra/lib/containers/registries.d/ghcr.io-homelab.yaml \
+  infra/lib/sudoers/10-human-gate \
+  infra/lib/sudoers/20-sops-env
 
 # The agent-socket keep is the server's factor: its sudo stack is pam_rssh. The
 # laptop's is pam_u2f over HID, so the keep there would hand a root command an
 # agent it has no use for.
 for containerfile in hosts/edge/Containerfile hosts/laptop/Containerfile; do
-  if grep -qF 'lib/sudoers/11-agent-socket' "$repo/$containerfile"; then
+  if grep -qF 'infra/lib/sudoers/11-agent-socket' "$repo/$containerfile"; then
     fail "$containerfile installs no agent-socket keep" \
       'the keep belongs to the image whose sudo stack is pam_rssh'
   else
@@ -232,10 +232,10 @@ for role in server laptop tang; do
   table=$lib/containers/policy.d/$role.json
   rendered=$("$lib/containers/render-policy.sh" "$role" 2>/dev/null) || rendered=''
   if [[ -z $rendered ]]; then
-    fail "lib/containers composes $role" "render-policy.sh $role produced nothing"
+    fail "infra/lib/containers composes $role" "render-policy.sh $role produced nothing"
     continue
   fi
-  ok "lib/containers composes $role"
+  ok "infra/lib/containers composes $role"
   if [[ $(jq -r '.default[0].type' <<<"$rendered") == reject ]]; then
     ok "$role rejects by default"
   else
@@ -270,7 +270,7 @@ if [[ -z $host_tokens ]]; then
   ok "the plane templates carry no host"
 else
   fail "the plane templates carry no host" \
-    "named by:${host_tokens}; a difference belongs in lib/hosts.d/<host>.env"
+    "named by:${host_tokens}; a difference belongs in infra/lib/hosts.d/<host>.env"
 fi
 # host|the COPY fragment that states the set|the globs that are the set. The
 # server copies the whole directory and renders the part its own PLANE_TEMPLATES
@@ -281,10 +281,10 @@ fi
 # glob here and a COPY line there are the same statement, and the render below is
 # what proves they still name the same units.
 plane_sets=(
-  'server|lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in image-update*.in sysext-*.in tailscale-up.service.in'
-  'edge|lib/systemd/units/ /run/build/units/|*.in'
-  'laptop|lib/systemd/units/sysext-*.in lib/systemd/units/image-update*.in /run/build/units/|sysext-*.in image-update*.in'
-  'tang|lib/systemd/units/image-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in /run/build/units/|image-update*.in tailscale-up.service.in firewall-tailscale.service.in'
+  'server|infra/lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in image-update*.in sysext-*.in tailscale-up.service.in'
+  'edge|infra/lib/systemd/units/ /run/build/units/|*.in'
+  'laptop|infra/lib/systemd/units/sysext-*.in infra/lib/systemd/units/image-update*.in /run/build/units/|sysext-*.in image-update*.in'
+  'tang|infra/lib/systemd/units/image-update*.in infra/lib/systemd/units/tailscale-up.service.in infra/lib/systemd/units/firewall-tailscale.service.in /run/build/units/|image-update*.in tailscale-up.service.in firewall-tailscale.service.in'
 )
 for entry in "${plane_sets[@]}"; do
   host=${entry%%|*}
@@ -294,7 +294,7 @@ for entry in "${plane_sets[@]}"; do
   facts=$lib/hosts.d/$host.env
   containerfile=hosts/$host/Containerfile
   if ! grep -qxF 'PLANE=1' "$facts"; then
-    fail "$host runs the plane" "lib/hosts.d/$host.env has no PLANE=1"
+    fail "$host runs the plane" "infra/lib/hosts.d/$host.env has no PLANE=1"
     continue
   fi
   if grep -qF -- "$copy" "$repo/$containerfile"; then
@@ -311,7 +311,7 @@ for entry in "${plane_sets[@]}"; do
     sed 's/\.in$//' | sort | tr '\n' ' ') || true
   if ! python3 "$lib/systemd/render-units.py" --facts "$facts" \
     --templates "$tmpl" --out "$out" 2>/dev/null; then
-    fail "lib/systemd renders $host" "the renderer refused lib/hosts.d/$host.env"
+    fail "infra/lib/systemd renders $host" "the renderer refused infra/lib/hosts.d/$host.env"
   else
     got=$(find "$out" -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ') || true
     # The name is the template's own basename: a render that prefixed the roles
@@ -345,7 +345,7 @@ else
 fi
 if grep -qE 'smortress|smorespro|smoresnet|sammohr' "$runner"; then
   fail 'the greenboot check carries no host' \
-    "a host name in ${runner#"$repo"/} belongs in lib/greenboot/assertions.d/<host>/"
+    "a host name in ${runner#"$repo"/} belongs in infra/lib/greenboot/assertions.d/<host>/"
 else
   ok 'the greenboot check carries no host'
 fi
@@ -402,7 +402,7 @@ fi
 # names one is a reader of a file that no longer exists, and the failure it would
 # cause -- a missing key, a policy nothing reads -- only shows up on a booted host.
 stale=(
-  # The old shared-library root: every artifact under it moved into lib/.
+  # The old shared-library root: every artifact under it moved into infra/lib/.
   'bootc/lib/'
   'rootfs/etc/containers/registries.d'
   '10-smortress-health.sh'

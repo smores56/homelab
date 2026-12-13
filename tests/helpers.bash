@@ -9,9 +9,9 @@ case $helpers_dir in /*) ;; *) helpers_dir=$BATS_TEST_DIRNAME ;; esac
 repo_root=$(CDPATH='' cd -- "$helpers_dir/.." && pwd -P)
 
 # The shared packages are imported by name, the way every consumer names them:
-# a suite puts lib/python on the path, exactly as an image's program resolves the
+# a suite puts infra/lib/python on the path, exactly as an image's program resolves the
 # installed package.
-PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
+PYTHONPATH="$repo_root/infra/lib/python${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONPATH
 
 # bats searches only $BATS_LIB_PATH, which defaults to /usr/lib/bats: no root
@@ -111,11 +111,11 @@ bats_skip() { skip "$2"; }
 register_skip() { register "$1" bats_skip "$1" "$2"; }
 
 # render_plane <host> <outdir>: the boot-plane units are rendered into the image
-# from lib/systemd/units/ and that host's facts, so a suite that asserts on one
+# from infra/lib/systemd/units/ and that host's facts, so a suite that asserts on one
 # renders it the same way instead of grepping a copy the tree no longer holds.
 render_plane() {
-	python3 lib/systemd/render-units.py --facts "lib/hosts.d/$1.env" \
-		--templates lib/systemd/units --out "$2"
+	python3 infra/lib/systemd/render-units.py --facts "infra/lib/hosts.d/$1.env" \
+		--templates infra/lib/systemd/units --out "$2"
 }
 
 # stub_podman <path>: every container these units run is `podman run` of a pinned

@@ -18,7 +18,7 @@
   exception: read-only plan credentials only, with the guard markers
   `scripts/check/pr-secret-boundary.sh` requires. Never use
   `pull_request_target` (blocked by default in public repos from 2026-12-02).
-- `*.tf`, `.github/`, `lib/` and `hosts/` are Kanbei-critical
+- `*.tf`, `.github/`, `infra/lib/` and `hosts/` are Kanbei-critical
   (`docs/kanbei-critical.md`). Keep `CODEOWNERS`, that document, and
   `scripts/check/codeowners.sh` in sync.
 - Anything an operator must do by hand goes in the runbook beside the code it
@@ -86,13 +86,13 @@ from — `affected`, `full`, or `fallback` when a changed path no row claims and
 the table's safety net ran everything.
 
 `pytest -q` from the root runs the unit suites that live beside their packages
-(`lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
+(`infra/lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
 `pyproject.toml`; CI's one `check` job runs them when the diff touches a path
-pytest reads — `pyproject.toml`, anything under a `testpaths` root (`lib/python/`,
+pytest reads — `pyproject.toml`, anything under a `testpaths` root (`infra/lib/python/`,
 `apps/`), or a pytest config file — and the local gate runs the same
 `tests/pytest-dirs.sh` selection through a cached uv environment. `uv.lock`
 pins the tools and the test dependencies; its dev group mirrors
-`lib/python/recovery/requirements.lock`, which the operator blob still reads.
+`infra/lib/python/recovery/requirements.lock`, which the operator blob still reads.
 A skip is not a pass: every suite that skips
 needs a row in `tests/skips.tsv` (`suite<TAB>max<TAB>reason`), and
 `tests/skips.sh` fails a run that skips without one or over its budget.

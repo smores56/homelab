@@ -23,7 +23,7 @@ set -euo pipefail
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd -- "$here/.." && pwd)
 # shellcheck source=/dev/null
-source "$here/lib/log.sh"
+source "$here/infra/lib/log.sh"
 
 src=${CLOUDFLARE_SECRETS_FILE:-$root/secrets/cloudflare.json}
 boot=${SMORTRESS_BOOT_BUNDLE:-$root/secrets/boot.json}
