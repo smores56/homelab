@@ -191,7 +191,7 @@ run_check() {
 # script, the bootc image keeps neither it nor the unit, and the Quadlet reaches a
 # boot as a payload row whose generated name keeps the proxy's Requires= intact.
 @test "the runtime image ships the check and the extension ships the quadlet" {
-    run grep -E '^COPY hosts/server/scripts/syncthing-hostcheck\.sh /usr/libexec/syncthing-hostcheck$' images/agent-runtime/Containerfile
+    run grep -E '^COPY hosts/server/scripts/syncthing-hostcheck\.sh /usr/libexec/syncthing-hostcheck$' apps/images/agent-runtime/Containerfile
     assert_success
     run grep -qF 'syncthing-hostcheck' hosts/server/Containerfile
     assert_failure

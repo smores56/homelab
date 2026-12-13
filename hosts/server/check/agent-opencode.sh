@@ -16,7 +16,7 @@ opencode_runbook=hosts/server/runbook.md
 agent_sysusers=hosts/server/rootfs/etc/sysusers.d/agent.conf
 agent_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 retired_service=hosts/server/rootfs/usr/lib/systemd/user/opencode.service
-retired_image=images/agent-opencode
+retired_image=apps/images/agent-opencode
 retired_quadlet=hosts/server/units/quadlet/agent-opencode.container
 retired_config=hosts/server/sysext/opencode/opencode.json
 does_not_ship() { ! payload_ships "$sysext_manifest" "$1"; }
@@ -107,7 +107,7 @@ check "the image ownership table does not declare agent-opencode" \
 check "the Quadlet image table does not carry agent-opencode" \
   lacks 'agent-opencode' infra/scripts/quadlet-images.sh
 check "the publish workflow does not watch agent-opencode" \
-  lacks 'images/agent-opencode' .github/workflows/publish-images.yml
+  lacks 'apps/images/agent-opencode' .github/workflows/publish-images.yml
 check "the config seed no longer creates the container volume" \
   lacks 'opencode/opt/opencode' hosts/server/scripts/agent-config-seed.sh
 check "the config Quadlet no longer orders the container" \

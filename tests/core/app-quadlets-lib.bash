@@ -46,11 +46,11 @@ readonly app_quadlets=(
 )
 
 readonly image_interpreters=(/bin/sh /bin/bash /usr/bin/python3 /usr/bin/env /usr/bin/sh)
-readonly runtime_containerfile=images/agent-runtime/Containerfile
+readonly runtime_containerfile=apps/images/agent-runtime/Containerfile
 # The derived images a Quadlet may exec a program from. A path in one is image
 # content for the delivery check; the other images are not searched.
 readonly baked_containerfiles=(
-	images/agent-runtime/Containerfile
+	apps/images/agent-runtime/Containerfile
 )
 
 # The file-scope sources below exist only to enumerate the items a register loop

@@ -125,7 +125,7 @@ hosts/
     check.sh  check/  runbook.md
 apps/
   <name>/       source, tests, and image/ when it builds a container
-images/         only images with no application source
+apps/images/         only images with no application source
 user/           human-interactive domain imported from dotfiles, own gate
 infra/scripts/        shared CI, deploy, and operator scripts
 infra/scripts/check/  the repo-wide checkers, one file per subject

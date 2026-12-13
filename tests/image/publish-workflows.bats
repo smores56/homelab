@@ -218,7 +218,7 @@ inputs_of() {
         run "$plan" --path "$dockerfile"
         assert_success
         assert_output --partial "$dockerfile"
-    done < <(git ls-files 'images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
+    done < <(git ls-files 'apps/images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
     run "$plan" --all
     assert_success
     # Two, and both counts come from the tree: a sixth image with no row would
@@ -284,17 +284,17 @@ inputs_of() {
 }
 
 @test "a path input outside the checkout is refused" {
-    for dockerfile in '/etc/passwd' '../secrets/boot.json' 'images/$(id)/Containerfile'; do
+    for dockerfile in '/etc/passwd' '../secrets/boot.json' 'apps/images/$(id)/Containerfile'; do
         run env NAME=agent-media DOCKERFILE="$dockerfile" CONTEXT=. \
             PIN_PREFIX=apps/agent_media/image/Containerfile bash "$checker"
         assert_failure
         refute_output --partial 'check-publish-inputs: agent-media from'
     done
     # And a row whose path does not resolve is a matrix typo, named as one.
-    run env NAME=agent-media DOCKERFILE=images/nosuch/Containerfile CONTEXT=. \
-        PIN_PREFIX=images/nosuch/Containerfile bash "$checker"
+    run env NAME=agent-media DOCKERFILE=apps/images/nosuch/Containerfile CONTEXT=. \
+        PIN_PREFIX=apps/images/nosuch/Containerfile bash "$checker"
     assert_failure
-    assert_output --partial "dockerfile 'images/nosuch/Containerfile' is not a file"
+    assert_output --partial "dockerfile 'apps/images/nosuch/Containerfile' is not a file"
 }
 
 @test "every publish path signs through the one action and one bundle format" {
@@ -403,18 +403,18 @@ inputs_of() {
     # too; that is the relation the next test proves.
     run "$plan" --path hosts/server/scripts/agent-config-seed.sh
     assert_success
-    assert_output --partial "agent-runtime"$'\t'"images/agent-runtime/Containerfile"
-    assert_output --partial "assistant"$'\t'"images/assistant/Containerfile"
+    assert_output --partial "agent-runtime"$'\t'"apps/images/agent-runtime/Containerfile"
+    assert_output --partial "assistant"$'\t'"apps/images/assistant/Containerfile"
     run "$plan" --path infra/lib/python/data_plane/collectors/raw/simplefin.py
     assert_output --partial 'agent-runtime'
     assert_output --partial 'assistant'
 }
 
 @test "the plan builds the assistant after its agent-runtime base" {
-    run "$plan" --path images/agent-runtime/Containerfile --only derived
+    run "$plan" --path apps/images/agent-runtime/Containerfile --only derived
     assert_success
     assert_output --partial 'assistant'
-    run "$plan" --path images/assistant/Containerfile --only base
+    run "$plan" --path apps/images/assistant/Containerfile --only base
     assert_success
     refute_output --partial 'assistant'
 }

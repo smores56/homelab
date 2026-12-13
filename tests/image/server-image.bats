@@ -30,7 +30,7 @@ load ../helpers
 static_checks=hosts/server/check.sh
 renderer=infra/scripts/render-ignition.sh
 server_containerfile=hosts/server/Containerfile
-runtime_containerfile=images/agent-runtime/Containerfile
+runtime_containerfile=apps/images/agent-runtime/Containerfile
 edge_containerfile=hosts/edge/Containerfile
 edge_workflow=.github/workflows/publish-edge-image.yml
 # The reusable definition the edge's caller invokes: the build, the push, the
@@ -510,16 +510,16 @@ contains() {
 # The agent runtime carries its own todo interface (SDLC #1000). The tarball is
 # pinned by checksum instead of Debian's todotxt-cli 2.11.0-2, which sources
 # ./VERSION-FILE from the CWD the agent can write (GHSA-pm3w-5f88-pwpq).
-agent_containerfile=images/agent-runtime/Containerfile
-agent_todo_cfg=images/agent-runtime/todo.cfg
-agent_todo=images/agent-runtime/todo
+agent_containerfile=apps/images/agent-runtime/Containerfile
+agent_todo_cfg=apps/images/agent-runtime/todo.cfg
+agent_todo=apps/images/agent-runtime/todo
 
 @test "the agent runtime installs the pinned todo.txt-cli release" {
 	contains 'ARG TODOTXT_VERSION=2.14.0' "$agent_containerfile"
 	contains 'ARG TODOTXT_SHA256=71a703ecbf79a163f1aa9b831e7ea0e6036cdbb06fdfc6b5c3502b627efb873d' "$agent_containerfile"
 	contains 'sha256sum -c -' "$agent_containerfile"
-	contains 'COPY images/agent-runtime/todo.cfg /etc/todo/config' "$agent_containerfile"
-	contains 'COPY images/agent-runtime/todo /usr/local/bin/todo' "$agent_containerfile"
+	contains 'COPY apps/images/agent-runtime/todo.cfg /etc/todo/config' "$agent_containerfile"
+	contains 'COPY apps/images/agent-runtime/todo /usr/local/bin/todo' "$agent_containerfile"
 }
 
 @test "the agent todo config writes the shared list" {

@@ -157,7 +157,7 @@ image_bad=()
 images=0
 for path in "${tracked[@]}"; do
   case $path in
-    images/*/Containerfile | apps/*/image/Containerfile) ;;
+    apps/images/*/Containerfile | apps/*/image/Containerfile) ;;
     *) continue ;;
   esac
   images=$((images + 1))
@@ -185,7 +185,7 @@ fi
 # text, not an expansion of it, and `${XDG_CACHE_HOME:-$HOME/.cache}` is the
 # default the XDG base-directory spec itself defines for an overridable
 # variable. Everything else that expands a home path fails.
-machine_roots='hosts infra/lib infra/tofu images apps'
+machine_roots='hosts infra/lib infra/tofu apps'
 boundary_bad=()
 for path in "${tracked[@]}"; do
   case $path in

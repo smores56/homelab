@@ -2,7 +2,7 @@
 # Every image this repository builds has one declared owner (SDLC #1088, design
 # #1058 §2).
 #
-# `images/` keeps only images whose source is nothing but the build context. An
+# `apps/images/` keeps only images whose source is nothing but the build context. An
 # image built from an application's source lives beside it, at
 # `apps/<package>/image/`, so the program and the way it is built are one review
 # and one directory.
@@ -29,8 +29,8 @@ images=infra/scripts/quadlet-images.sh
 declared=(
   'agent-egress|apps/agent_egress|apps/agent_egress/image/Containerfile'
   'agent-media|apps/agent_media|apps/agent_media/image/Containerfile'
-  'agent-runtime|standalone|images/agent-runtime/Containerfile'
-  'assistant|standalone|images/assistant/Containerfile'
+  'agent-runtime|standalone|apps/images/agent-runtime/Containerfile'
+  'assistant|standalone|apps/images/assistant/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy|apps/tinyfish_proxy/image/Containerfile'
 )
 
@@ -66,15 +66,15 @@ for row in "${declared[@]}"; do
 
   case $owner in
     standalone)
-      if [[ $context == images/*/Containerfile ]]; then
-        ok "'$name' is standalone, under images/"
+      if [[ $context == apps/images/*/Containerfile ]]; then
+        ok "'$name' is standalone, under apps/images/"
       else
-        fail "'$name' is standalone, under images/" "declared at $context"
+        fail "'$name' is standalone, under apps/images/" "declared at $context"
       fi
       # The pre-move layout this rule replaces: an image built from an app's
       # source that still claims to be nobody's.
       if [[ -d apps/${name//-/_} ]] && has_source "apps/${name//-/_}"; then
-        fail "'$name' is standalone, under images/" \
+        fail "'$name' is standalone, under apps/images/" \
           "apps/${name//-/_}/ holds the source it belongs beside"
       else
         ok "'$name' has no application package of its own"
@@ -104,7 +104,7 @@ while IFS= read -r context; do
   else
     fail "$context is declared" 'add its name, owner and Containerfile to the table'
   fi
-done < <(git ls-files 'images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
+done < <(git ls-files 'apps/images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
 
 # --- 3. the publish plan builds each declared image from that context --------
 

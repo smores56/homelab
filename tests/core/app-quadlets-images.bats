@@ -148,14 +148,14 @@ unset _row _name _upstream _built
 
 built_row_probe() {
   # shellcheck disable=SC2034  # the sourced helpers read this table
-  app_images=("probe|built:images/assistant/Containerfile")
+  app_images=("probe|built:apps/images/assistant/Containerfile")
 }
 
 @test "a built row names its Containerfile" {
   # shellcheck source=/dev/null
   source infra/scripts/quadlet-images.sh
   built_row_probe
-  assert_equal "$(app_image_built probe)" images/assistant/Containerfile
+  assert_equal "$(app_image_built probe)" apps/images/assistant/Containerfile
 }
 
 @test "a built row is referenced by our namespace at :latest" {
@@ -187,7 +187,7 @@ built_row_probe() {
     # shared group would not clear it. The capture reads restored mirrors whose
     # owner can differ, so the image says so once.
     grep -qF -- "git config --system --add safe.directory '*'" \
-        images/agent-runtime/Containerfile
+        apps/images/agent-runtime/Containerfile
 }
 
 @test "the runtime image's uv ARG defaults are install-ci-tools.sh" {
@@ -219,7 +219,7 @@ built_row_probe() {
     # defaults are the only pin the published assistant sees.
     local var want got
     for var in VERSION SHA256; do
-        got=$(sed -n "s/^ARG OPENCODE_${var}=//p" images/assistant/Containerfile)
+        got=$(sed -n "s/^ARG OPENCODE_${var}=//p" apps/images/assistant/Containerfile)
         want=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "${!2}"' _ \
             infra/lib/pins.env "OPENCODE_${var}")
         assert_equal "$got" "$want"

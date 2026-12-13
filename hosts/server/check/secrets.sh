@@ -177,7 +177,7 @@ for program in $(libexec_programs hosts/server/units hosts/server/rootfs infra/s
     check "the image ships /usr/libexec/$program" test -x "hosts/server/rootfs/usr/libexec/$program"
   elif grep -qF "/usr/libexec/$program" hosts/server/Containerfile; then
     ok "the image installs /usr/libexec/$program"
-  elif grep -qF "/usr/libexec/$program" images/agent-runtime/Containerfile; then
+  elif grep -qF "/usr/libexec/$program" apps/images/agent-runtime/Containerfile; then
     # The agent programs ship in their own image (publish-images).
     ok "the runtime image installs /usr/libexec/$program"
   elif grep -qF "hosts/server/scripts/$program.sh" hosts/server/Containerfile; then

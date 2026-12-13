@@ -41,7 +41,7 @@ on:
       - "apps/agent_egress/**"
       - "apps/agent_media/image/Containerfile"
       - "apps/agent_media/**"
-      - "images/agent-runtime/Containerfile"
+      - "apps/images/agent-runtime/Containerfile"
       # agent-runtime is the one image whose sources live outside its own tree:
       # the data-plane package's module trees (never its tests) and the programs
       # the host tree hands it (SDLC #1240, #1241).
@@ -56,10 +56,10 @@ on:
       - "hosts/server/scripts/source-watch.py"
       - "hosts/server/scripts/syncthing-hostcheck.sh"
       - "hosts/server/scripts/agent-config-seed.sh"
-      - "images/agent-runtime/todo.cfg"
-      - "images/agent-runtime/todo"
-      - "images/assistant/Containerfile"
-      - "images/assistant/entrypoint.sh"
+      - "apps/images/agent-runtime/todo.cfg"
+      - "apps/images/agent-runtime/todo"
+      - "apps/images/assistant/Containerfile"
+      - "apps/images/assistant/entrypoint.sh"
       - "apps/tinyfish_proxy/image/Containerfile"
       - "apps/tinyfish_proxy/proxy.py"
       # Every row builds with the repository root as its context, so the

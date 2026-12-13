@@ -381,12 +381,12 @@ probe "the hledger mapping is seeded once and never overwritten" \
 # script is the runtime image's and the unit that runs it rides the extension
 # (SDLC #1241), so this image installs neither.
 check "the runtime image installs the seed script" \
-  has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' images/agent-runtime/Containerfile
+  has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' apps/images/agent-runtime/Containerfile
 check "the seed quadlet runs the installed script" \
   has 'Entrypoint=/usr/libexec/agent-config-seed' hosts/server/units/quadlet/agent-config.container
 
 # The collectors and the hosted proxy live in the agent-runtime image
-# (images/agent-runtime/Containerfile, publish-images.yml),
+# (apps/images/agent-runtime/Containerfile, publish-images.yml),
 # not here: this image must carry no copy of them, which is what keeps an agent-code
 # change off the OS rebuild path. The units import them from the image and mount
 # nothing from the host, so there is no second copy to drift.
@@ -399,10 +399,10 @@ for unit in hosts/server/units/systemd/agent-collect@.service \
 done
 check "the runtime image installs the facade libraries" \
   has 'infra/lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
-  images/agent-runtime/Containerfile
+  apps/images/agent-runtime/Containerfile
 # The suite sits beside the code it tests (#1081), so one COPY of a tree that
 # contains it is enough to ship it. The image must copy no test tree at all.
-if grep -qE '^COPY.*/tests' images/agent-runtime/Containerfile; then
+if grep -qE '^COPY.*/tests' apps/images/agent-runtime/Containerfile; then
   bad "the runtime image ships no test suite"
 else
   ok "the runtime image ships no test suite"

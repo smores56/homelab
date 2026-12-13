@@ -12,3 +12,4 @@ tests
 **/*.pyc
 infra/tofu/.terraform
 infra/tofu/.terraform.lock.hcl
+user

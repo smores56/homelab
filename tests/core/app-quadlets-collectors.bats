@@ -460,7 +460,7 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   # fails on its first tick instead of at review.
   grep -qF -- '--entrypoint /usr/local/bin/ffsclient' "$(drop_in sync)" &&
     grep -qF 'install -m 0755 /tmp/ffsclient /usr/local/bin/ffsclient' \
-      images/agent-runtime/Containerfile
+      apps/images/agent-runtime/Containerfile
 }
 
 @test "the Sync pull asks for the payload the adapter decodes" {

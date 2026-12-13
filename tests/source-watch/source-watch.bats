@@ -143,7 +143,7 @@ PY
 @test "the runtime image ships the watcher and the extension ships the quadlet" {
   # The program is the runtime image's (SDLC #1241): it is written for the
   # interpreter that image carries, and the bootc image keeps no copy of it.
-  run grep -E '^COPY hosts/server/scripts/source-watch\.py /usr/libexec/source-watch$' images/agent-runtime/Containerfile
+  run grep -E '^COPY hosts/server/scripts/source-watch\.py /usr/libexec/source-watch$' apps/images/agent-runtime/Containerfile
   assert_success
   run grep -qF 'source-watch' hosts/server/Containerfile
   assert_failure

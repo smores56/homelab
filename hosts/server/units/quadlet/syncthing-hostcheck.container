@@ -7,7 +7,7 @@
 # that.
 #
 # It is a Quadlet of the runtime image (SDLC #1241): the script is
-# images/agent-runtime/Containerfile's at /usr/libexec/syncthing-hostcheck, whose
+# apps/images/agent-runtime/Containerfile's at /usr/libexec/syncthing-hostcheck, whose
 # bash, curl, awk and jq are the ones it runs on, and the bootc image ships neither
 # the program nor this file.
 #

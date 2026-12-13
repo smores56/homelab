@@ -144,8 +144,8 @@ shared_inputs=(
 rows=(
   'agent-egress|apps/agent_egress/image/Containerfile'
   'agent-media|apps/agent_media/image/Containerfile'
-  'agent-runtime|images/agent-runtime/Containerfile'
-  'assistant|images/assistant/Containerfile'
+  'agent-runtime|apps/images/agent-runtime/Containerfile'
+  'assistant|apps/images/assistant/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy/image/Containerfile'
 )
 
@@ -156,7 +156,7 @@ rows=(
 # build: the caller runs `--only base` first and `--only derived` after it, so
 # the tag this row resolves is the one that run published (see usage above).
 declare -A derives_from=()
-derives_from["images/assistant/Containerfile"]=images/agent-runtime/Containerfile
+derives_from["apps/images/assistant/Containerfile"]=apps/images/agent-runtime/Containerfile
 
 # copy_sources <dockerfile>: every repository path the Containerfile copies, at
 # the precision the COPY has -- a trailing slash or a directory is a tree, a file
