@@ -834,6 +834,72 @@ sudo podman secret rm agent-hosted-key agent-machine-github-token \
 The retired ciphertext in `secrets/agents.json` remains until the next operator
 edit there: delete the four keys in that same SOPS change. Nothing deploys them.
 
+### 2.5 The coding agent's token and the deploy gate
+
+The coding agent commits and pushes directly to `main` with a fine-grained PAT
+on the owner's account. The token carries `contents: write` on the repos it
+owns and nothing else: no administration, no workflows, no ruleset edit. A
+classic PAT is too broad; replace one if it is still in `~/.config/gh/token`.
+
+The gate is a quality and review control, not the `/srv` boundary. It lives
+outside the agent-writable repos (a separate private repo and its workflow, or
+a GitHub App), so the agent cannot edit the check that judges its push. It
+holds the path allowlist and runs as a required check the agent cannot bypass.
+
+The flow:
+
+1. The agent pushes to `main`. Required CI runs; the agent cannot merge past a
+   red check.
+2. A green `main` whose diff is inside the docs allowlist fast-forwards the
+   protected `deploy` ref.
+3. Any other green commit opens or updates a `deploy` PR. The owner reviews and
+   merges it; the gate then fast-forwards `deploy`.
+4. The owner's apply (`git-fetch-all`) and a future Materia source consume
+   `origin/deploy`, never `main`.
+
+Set the ruleset so `deploy` cannot be force-pushed or deleted and so the gate's
+required check cannot be skipped:
+
+```sh
+repo=smores56/dotfiles
+gh api -X POST "repos/$repo/rulesets" --input - <<'JSON'
+{
+  "name": "deploy",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/heads/deploy"], "exclude": []}},
+  "rules": [
+    {"type": "deletion"}, {"type": "non_fast_forward"},
+    {"type": "required_status_checks",
+     "parameters": {"strict_required_status_checks_policy": true,
+                    "required_status_checks": [{"context": "deploy-gate"}]}}
+  ]
+}
+JSON
+```
+
+The allowlist starts as documentation only. Anything that deploys code, changes
+a unit, a launcher, a secret reader or a checkout path is held for the owner's
+`deploy` PR. The current `git-fetch-all` follows `origin/deploy`; a checkout
+with no `deploy` ref is left alone rather than falling back to `main`.
+
+Bootstrap the ref before the first apply of this change, or the hourly job has
+nothing to follow:
+
+```sh
+git -C ~/Repos/github.com/smores56/dotfiles fetch origin
+git -C ~/Repos/github.com/smores56/dotfiles push origin origin/main:refs/heads/deploy
+```
+
+After that the gate owns `deploy`. The one apply that installs the new
+`git-fetch-all` is run by hand from `~/Repos`:
+
+```sh
+cd ~/Repos/github.com/smores56/dotfiles
+git pull --ff-only
+mise dot apply --prune
+```
+
 ## 3. Secrets and rotation
 
 A container that already mounts a rotated file keeps the old value until it
@@ -3760,30 +3826,64 @@ anyone holding the terminal token. It is a deliberate trade, not a side effect.
 ### 7.3 OpenCode for the phone app
 
 `https://agent.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
-OpenCode app. The server is a machine-owned user unit, `opencode.service`, that
-runs the agent's installed binary from the agent's home; SELinux allows the
-agent's login domain to execute a home binary where a system service would be
-denied. The binary is not image or extension content: it is installed with
-OpenCode's curl installer at `~/.opencode/bin/opencode` as the agent, and
-`opencode upgrade` is its upgrade path. The unit runs `serve --service`, which
-reads `~/.config/opencode/service.json` for the port, the password and the
-provider environment. `ConditionPathExists` makes a host that has not run the
-installer skip the unit instead of crash-looping. The extension ships the unit,
-the image's tmpfiles fragment writes its wants link, and linger starts the
-agent's manager at boot, so a merge lands it without a reboot.
-`opencode-update.timer` runs `opencode upgrade --method curl` weekly; a running
-server keeps the inode it started with, so the new version lands on the next
-restart. Serve terminates TLS for `svc:agent` and forwards to
-`127.0.0.1:49374`.
+OpenCode app. The server runs as the agent in a rootless Podman Quadlet
+(`agent-coding.container`) under the agent's user manager: a private
+`slirp4netns` network namespace with its own loopback and internet, publishing
+`127.0.0.1:49374` on the host. Only the agent's home and `~/Documents` are
+mounted; `/srv`, `~/Sync` and the owner's `~/Repos` are absent, so the coding
+server is not a reader of the personal data plane. The agent works in its own
+checkouts under its home. The old direct `opencode.service` is
+masked for the agent so it cannot start a second listener. The binary is the
+agent's own (`~/.opencode/bin/opencode`, installed with OpenCode's curl
+installer and upgraded by `opencode upgrade`); the Quadlet mounts the agent
+home and a Fedora-compatible runtime image, so the dynamically linked binary
+finds its libc. `serve --service` reads `~/.config/opencode/service.json` for
+the port, the password and the provider environment. Serve terminates TLS for
+`svc:agent` and forwards to `127.0.0.1:49374`.
+
+Rootless podman needs a subordinate UID/GID range for the agent; the dotfiles
+installer adds `524288-589823` when `/etc/subuid`/`/etc/subgid` have no `agent`
+entry. If the agent's rootless store was created under a different graph driver
+(the `overlay overwritten by vfs` warning), reset that empty store once:
+
+```sh
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent)   podman system reset --force
+```
+
+The host is local-first: the laptop's `opencode` and Rune clients default to
+`127.0.0.1:49374` and work with the tailnet down. `OPENCODE_REMOTE=1` (or an
+explicit `--server`) is the opt-in to `agent.<tailnet>.ts.net`.
+
+The assistant client reads its own 600 `~/.config/opencode/assistant-password`.
+With the agent on its own UID that file is out of the agent's reach, so it stays
+a file; there is no 1Password dependency. The assistant server is the separate
+`assistant` principal on smortress (uid 967), not the shared application uid
+1000.
 
 The Service is declared in `tofu/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 
-The image's sysusers/tmpfiles create the `agent` account and home; the owner's
-home modes, shared repository write, binary and service config come from the
-dotfiles repo's `install-agent-account.sh`, run as root. Review that script
-first: it lives in the agent-writable dotfiles checkout.
+The image's sysusers/tmpfiles create the `agent` and `assistant` accounts with
+their own groups and homes; the owner's home mode, the `~/Documents` ACL, the
+binary, the service config and the Quadlet come from the dotfiles repo's
+`install-agent-account.sh`, run as root. The owner's `~/Repos` is not shared.
+`/srv` is `smores`-owned again; `storage-layout.sh` declares the dataset owners
+and the assistant's read ACLs, and `migrate-agent-home-isolation.sh` does the
+one-time recursive chown before the assistant's next boot.
+Review the scripts first: they live in the agent-writable dotfiles checkout.
+The boundary is the Unix user split, not a data UID.
+
+The assistant's move to uid 967 is a one-time ownership migration. Stop the
+assistant and Syncthing, run the migration, then start them again:
+
+```sh
+sudo hosts/server/scripts/migrate-agent-home-isolation.sh --dry-run
+sudo hosts/server/scripts/migrate-agent-home-isolation.sh
+```
+
+The storage layout re-applies the same owners and ACLs at every boot.
+
 
 Install and configure it as the agent, not root: the binary, the service config
 and the session database all follow `HOME`, and `-H` is what makes that the
@@ -3852,69 +3952,57 @@ outside every dataset and every `home_state` row, so a reinstall loses the
 history even though a reboot does not. Export anything worth keeping before
 replacing the install.
 
-### 7.4 Why OpenCode is not in the agent sandbox
+### 7.4 Why the coding server is in a rootless netns
 
-The phone app's server used to be `agent-opencode`, a container on the general
-agent's bridge. It was retired because the sandbox's boundary was the problem: a
-session could reach only the container's mounts, its tool set and its provider
-proxies, not the owner's home, SSH agent, 1Password socket or the libraries the
-owner's shell actually uses. The host user service now runs as the `agent`
-account, and the container, its image, its config and its session volume are
-gone from the tree. The general agent and its bridge were retired with the
-repo-root change; the host OpenCode server is the only agent surface.
-The container is retired on the live host by the next extension merge; the
-manual cleanup below is for a host that still has it.
+The coding server is not a sandbox and the design does not present it as one.
+The owner wants read-write `~/Documents` and applies from `~/Repos`; the agent
+works in its own checkouts and the owner's `~/Repos` is outside its reach. A
+merged `deploy` commit still runs as `smores` through the apply, and that is the
+accepted residual: the gate and the owner's review are the authorization.
 
-Stop the unit before the merge removes the Quadlet, or the stop may answer
-"Unit agent-opencode.service could not be found" and there is nothing left to
-stop:
+The rootless Quadlet is the accident layer. It gives the server its own network
+namespace, so an accidental scan or a grabbed URL cannot reach the host's
+loopback; only the published `127.0.0.1:49374` is reachable from the host. It
+keeps the server's direct filesystem view to the two mounts it was given: the
+agent home and `~/Documents`. `/srv`, `~/Sync` and the owner's `~/Repos` are not
+in the container.
+
+The boundary that does hold is the user split. The agent cannot become `smores`
+because it cannot write anything `smores` executes; the owner's home is 700 with
+only `u:agent:--x` for the `~/Documents` path. `/srv` is `smores`-owned; the
+assistant reads it through an ACL, with read-write only on `todos` and `notes`.
+The coding agent has no `/srv` ACL. The assistant is its own `assistant` user,
+and it cannot read the owner's or agent's home. Syncthing stays on the shared
+application uid and gets its file-plane access from the same ACL.
+
+The old `agent-opencode` container is still retired; the new Quadlet is
+`agent-coding`, not that bridge. If a host still carries the old unit, stop it
+before the merge removes the Quadlet:
 
 ```sh
 sudo systemctl stop agent-opencode.service
 sudo systemctl disable agent-opencode.service 2>/dev/null || true
 ```
 
-The container's paired clients hold the container's server password. To keep
-them working across the switch, stop the host unit and set its password to the
-same value before the Serve route moves: as the agent, copy the owner's
-`remote-password` into the agent's `service set password`. Otherwise re-pair the
-phone after the switch.
-
-After the merge has removed the payload rows, reload the manager and remove the
-old image. The dataset holds the container's session history, so export it or
-leave it in place until it is no longer wanted:
+After the account installer has run, the only listener is the new container and
+the old direct unit is masked for the agent:
 
 ```sh
-sudo systemctl daemon-reload
-sudo podman rmi ghcr.io/smores56/homelab/agent-opencode:latest 2>/dev/null || true
-```
-
-The old container's session volume lived in the retired general dataset and is
-gone with it. Restart the Serve reconciler after the port moves, and prove the
-host service is the only listener:
-
-```sh
-sudo systemctl restart tailscale-serve.service
 ss -ltn | grep 49374
-ss -ltn | grep 49375 || echo "no container OpenCode listener"
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
+  systemctl --user is-active agent-coding.service
 tailscale serve status --json | jq '.Services["svc:agent"]'
 ```
 
-`svc:agent` must name `http://127.0.0.1:49374`. The route is the host user
-service; no container volume remains.
+`svc:agent` must name `http://127.0.0.1:49374`. The route is the rootless
+container's published port; no other volume is involved.
 
-The extension ships the machine unit, but the owner's manager may still be
-running a handoff unit from the cutover: a transient instance, or a temporary
-copy under `~/.config/systemd/user` that shadows the machine unit. Once the
-merge has landed, disable and remove that handoff, reload the manager and enable
-the machine unit for this account; the image's global wants link is the other
-enable and is harmless:
+The proof is the root-run script, which covers the user split, the shared
+folder, the assistant principal, the netns and mounts, local-first, and the
+deploy ref:
 
 ```sh
-systemctl --user disable --now opencode.service
-rm -f ~/.config/systemd/user/opencode.service
-systemctl --user daemon-reload
-systemctl --user enable --now opencode.service
+sudo scripts/check-agent-boundary.sh
 ```
 
 ## 8. Decommission evidence

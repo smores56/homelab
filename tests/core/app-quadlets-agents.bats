@@ -35,6 +35,17 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 
 # --- the assistant server ---------------------------------------------------
 
+@test "the assistant migration script is executable" {
+  test -x hosts/server/scripts/migrate-agent-home-isolation.sh
+}
+
+@test "the assistant runs as its own principal" {
+  grep -qxF 'User=967:967' "$agent_local"
+  grep -qF 'u assistant 967:967' hosts/server/rootfs/etc/sysusers.d/assistant.conf
+  grep -qF 'd /var/home/assistant 0750 assistant smores -' \
+    hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+}
+
 @test "the assistant is on the sealed network only" {
   assert_equal "$(grep -c '^Network=' "$agent_local")" 1
   grep -qxF 'Network=agent-local.network' "$agent_local"
@@ -261,7 +272,10 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
   grep -qF '"$home/.local/state/opencode"' "$seed_script"
   grep -qF '"$home/workspace"' "$seed_script"
   grep -qF '"$home/opencode/bin"' "$seed_script"
-  grep -qF 'install -d -o 1000 -g 1000 -m 0750 "$home/index" "$home/index/hledger"' "$seed_script"
+  grep -qF 'install -d -o 967 -g 967 -m 0750 "$config_dir"' "$seed_script"
+  grep -qF 'chown 967:967 "$service"' "$seed_script"
+  grep -qF 'chown -R 967:967 "$dir"' "$seed_script"
+  grep -qF 'install -d -o 1000 -g 1000 -m 0755 "$home/index" "$home/index/hledger"' "$seed_script"
   grep -qF 'install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/firefox-sync"' "$seed_script"
 }
 

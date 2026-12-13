@@ -24,12 +24,12 @@
 #
 # No User=, so the container is root for the chowns, and exactly the capabilities
 # that needs: CHOWN for the chown itself, DAC_OVERRIDE to create and replace files
-# inside dataset directories owned by 1000 at 0750, and FOWNER because
-# `install -o 1000 -m 0750` sets the owner before the mode and `chmod 0600` runs
-# after `chown 1000:1000` -- a chmod on a file owned by someone else is EPERM
+# inside dataset directories owned by 967 at 0750, and FOWNER because
+# `install -o 967 -m 0750` sets the owner before the mode and `chmod 0600` runs
+# after `chown 967:967` -- a chmod on a file owned by someone else is EPERM
 # without it. Nothing else: the seed reads the datasets and writes only what it
 # seeds. Running as 1000 instead would make every chown fail and leave
-# podman-created directories root-owned in a dataset owned by 1000.
+# podman-created directories root-owned in the assistant dataset owned by 967.
 #
 # SecurityLabelDisable is the Restic plane's decision: the dataset is labelled by
 # the container that owns it (`:z`), and a relabel from here would churn a tree

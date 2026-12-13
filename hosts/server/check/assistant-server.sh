@@ -20,14 +20,14 @@ check "the assistant publishes the Serve route's port" \
 check "the assistant is on the sealed network only" \
   test "$(grep -c '^Network=' "$assistant_quadlet")" -eq 1
 check "the assistant runs unprivileged with every capability dropped" \
-  grep -qxF 'User=1000:1000' "$assistant_quadlet"
+  grep -qxF 'User=967:967' "$assistant_quadlet"
 check "the assistant keeps no new privileges and drops every capability" \
   bash -c "grep -qxF 'NoNewPrivileges=true' '$assistant_quadlet' && grep -qxF 'DropCapability=ALL' '$assistant_quadlet'"
 check "the assistant config allows the mounted data plane" \
   grep -qF '"/srv/**"' "$assistant_config"
 check "the assistant mounts the book library read-only" \
   grep -qxF 'Volume=/srv/books:/srv/books:ro' "$assistant_quadlet"
-check "the assistant keeps the dataset writable at the shared uid" \
+check "the assistant keeps the dataset writable at the assistant uid" \
   grep -qxF 'Volume=/var/lib/state/agent/local:/opt/data:z' "$assistant_quadlet"
 check "the assistant's only writes are todos, notes and its own home" \
   test "$(sed -n 's/^Volume=//p' "$assistant_quadlet" |

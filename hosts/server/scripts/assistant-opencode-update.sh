@@ -95,14 +95,14 @@ if [[ -d $current ]]; then
   mv "$current" "$last_good"
 fi
 mv "$scratch/tree" "$current"
-chown -R 1000:1000 "$current"
+chown -R 967:967 "$current"
 if [[ -d $last_good ]]; then
-  chown -R 1000:1000 "$last_good"
+  chown -R 967:967 "$last_good"
 fi
 systemctl restart agent-local.service
 
 # The candidate is only proven by running it inside the sealed container as uid
-# 1000, never on the host as root. The unit restarts asynchronously, so poll
+# 967, never on the host as root. The unit restarts asynchronously, so poll
 # before judging it. A tree that cannot answer --version is rolled back to
 # last-good and the container restarted again.
 proven=''

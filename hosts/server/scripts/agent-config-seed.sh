@@ -77,19 +77,31 @@ password=$secrets_dir/agent-ui-assistant-password.yaml
 [[ -s $template_dir/AGENTS.md ]] || die "the image has no assistant instructions"
 [[ -s $password ]] || die "$password is missing; sops-decrypt did not produce it"
 
-install -d -o 1000 -g 1000 -m 0750 "$config_dir"
-install -d -o 1000 -g 1000 -m 0750 "$home/.local/state/opencode"
-install -d -o 1000 -g 1000 -m 0750 "$home/workspace"
+# The assistant's own principal, not the shared application uid 1000. The
+# .config parent is the assistant's too: a restored tree can carry 1000 there
+# and leave the server unable to reach its own config.
+install -d -o 967 -g 967 -m 0750 "$home/.config"
+install -d -o 967 -g 967 -m 0750 "$config_dir"
+install -d -o 967 -g 967 -m 0750 "$home/.local/state/opencode"
+install -d -o 967 -g 967 -m 0750 "$home/workspace"
 # The entrypoint picks current, then last-good, then its own bootstrap; the updater
 # writes both trees here.
-install -d -o 1000 -g 1000 -m 0750 "$home/opencode/bin"
+install -d -o 967 -g 967 -m 0750 "$home/opencode/bin"
+
+# A restored state dataset can carry the shared application uid. The assistant
+# owns these trees, so the contents follow the principal before the server
+# starts; the seed's install lines above only own the directories.
+for dir in "$home/.local" "$home/workspace" "$home/opencode"; do
+  [[ -e $dir ]] || continue
+  chown -R 967:967 "$dir"
+done
 
 install -m 0444 -o root -g root "$template_dir/opencode.json" "$config_dir/opencode.json"
 install -m 0444 -o root -g root "$template_dir/AGENTS.md" "$config_dir/AGENTS.md"
 render_service "$service" "$password"
 # The service file holds the server password, so only its owner reads it. The
 # assistant owns the dataset and therefore the file.
-chown 1000:1000 "$service"
+chown 967:967 "$service"
 chmod 0600 "$service"
 echo "agent-config-seed: $state assistant config seeded (OpenCode password refreshed)"
 
@@ -101,18 +113,20 @@ rm -f "$home/.env" "$home/webui.env"
 # The source watcher's feed (SDLC #995): the one file the assistant reads to
 # learn that a tree changed. Created here because the watcher unit runs with
 # ProtectSystem=strict and a directory Podman or systemd has to create would
-# land root-owned inside a dataset owned by uid 1000 at 0750.
+# land root-owned inside the assistant's dataset. The feed is collector-owned
+# (uid 1000) and world-readable inside the 0750 assistant root; the assistant
+# can read it and the coding agent cannot traverse the root.
 #
 # `sources/` is not created: nothing publishes a view into it any more -- the
 # mail stream (SDLC #1209) and the finance, browsing and calendar collectors write
 # their feeds under /var/lib/state/agent/feeds -- and the watcher no longer watches
 # it. A feed's own `state.json` is its change channel (design #1204,
 # docs/agent-data-plane.md).
-install -d -o 1000 -g 1000 -m 0750 "$home/watch"
+install -d -o 1000 -g 1000 -m 0755 "$home/watch"
 # The collectors' quarantine and the derived index: every raw collector is
 # personal.
-install -d -o 1000 -g 1000 -m 0750 "$home/quarantine"
-install -d -o 1000 -g 1000 -m 0750 "$home/index" "$home/index/hledger"
+install -d -o 1000 -g 1000 -m 0755 "$home/quarantine"
+install -d -o 1000 -g 1000 -m 0755 "$home/index" "$home/index/hledger"
 # The projection's account mapping belongs to the operator, so it is seeded
 # once and never rewritten: `cp -n` leaves an edited copy alone at every boot,
 # and `{}` means every account renders as `assets:unknown:<id>` until someone

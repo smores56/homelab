@@ -143,16 +143,23 @@ dataset_relative_for() { # key
 #: here today.
 declare -A dataset_quota=()
 
-#: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
-#: is 0750; a dataset an application owns is private to its account.
+#: Dataset root ownership and mode. The personal data plane belongs to the
+#: operator; the assistant's state dataset belongs to the assistant. Other core
+#: datasets stay on uid 1000.
 declare -A dataset_root_owner=(
-  # An account writes these trees, but no container writes them as itself, so
-  # the operator owns them outright. Without an entry they take the numeric
-  # default, which is uid 1000 -- `core` on this host, not the operator -- and
-  # init-zpool chowns every dataset root at each boot, so the operator's access
-  # has to be re-applied by hand every time.
+  # The operator owns /srv now that the agents are sealed on their own UIDs.
+  # The services that read it get ACLs below, not the tree itself. The root's
+  # own owner/mode are the lifecycle path table's.
+  ["raw/files"]=smores:smores
+  ["raw/photos"]=smores:smores
+  ["raw/books"]=smores:smores
+  ["raw/music"]=smores:smores
+  ["raw/email"]=smores:smores
+  ["raw/calendar"]=smores:smores
   ["raw/github"]=smores:smores
   ["raw/wallpapers"]=smores:smores
+  # The assistant is its own principal, not the shared application uid 1000.
+  ["state/agent-local"]=assistant:assistant
   # The operator is named rather than numbered: systemd-sysusers allocates the
   # id, so a number here would go stale. init-zpool resolves the name when it
   # chowns, and the pool unit is ordered After=systemd-sysusers.service for
@@ -195,8 +202,35 @@ dataset_acl_mode=passthrough
 #: applies these after its chmod, and the mask is part of the spec rather than
 #: something it inherits.
 declare -A dataset_root_acl=(
+  # The assistant reads the data plane; Syncthing and the application plane
+  # keep the uid-1000 write/read they already had. The agent has no entry.
+  ["raw/files"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
+  ["raw/books"]="u:assistant:rX,u:core:rX,u:smores:rX"
+  ["raw/photos"]="u:assistant:rX,u:core:rX,u:smores:rX"
+  ["raw/music"]="u:assistant:rX,u:core:rX,u:smores:rX"
+  ["raw/email"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
+  ["raw/calendar"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
 )
 declare -A dataset_root_acl_default=(
+  ["raw/files"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
+  ["raw/books"]="u:assistant:rX,u:core:rX,u:smores:rX"
+  ["raw/photos"]="u:assistant:rX,u:core:rX,u:smores:rX"
+  ["raw/music"]="u:assistant:rX,u:core:rX,u:smores:rX"
+  ["raw/email"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
+  ["raw/calendar"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
+)
+#: Per-path overrides applied after the dataset ACL: the assistant's two write
+#: targets, the owner's read of the assistant state, and the collector feed the
+#: assistant reads.
+declare -A path_acl=(
+  ["/var/srv/files/todos"]="u:assistant:rwX,u:core:rwX,u:smores:rwX"
+  ["/var/srv/files/notes"]="u:assistant:rwX,u:core:rwX,u:smores:rwX"
+  ["/var/lib/state/agent/feeds"]="u:assistant:rX"
+)
+declare -A path_acl_default=(
+  ["/var/srv/files/todos"]="u:assistant:rwX,u:core:rwX,u:smores:rwX"
+  ["/var/srv/files/notes"]="u:assistant:rwX,u:core:rwX,u:smores:rwX"
+  ["/var/lib/state/agent/feeds"]="u:assistant:rX"
 )
 
 #: A lifecycle root has no dataset table row: its owner and mode are the path
@@ -223,17 +257,27 @@ dataset_mode_for() { # dataset key
 dataset_acl_for() { printf '%s\n' "${dataset_root_acl[$1]:-}"; }
 dataset_acl_default_for() { printf '%s\n' "${dataset_root_acl_default[$1]:-}"; }
 
-#: The ACL a directory gets from the raw/<group> row that still names its tree.
-#: init-zpool and the T4 migration apply it after the chmod that re-derives the
-#: mask; the row stays the one declaration of the grant.
+#: A per-path override wins over the dataset grant; otherwise the path takes its
+#: dataset's row. init-zpool and the T4 migration apply these after the chmod
+#: that re-derives the mask, so the entry and its effect stay together.
 path_acl_for() { # path
-  local key
-  key=$(dataset_for_path "$1") || return 0
+  local path key
+  path=$(path_canonical "$1")
+  if [[ -n ${path_acl[$path]:-} ]]; then
+    printf '%s\n' "${path_acl[$path]}"
+    return 0
+  fi
+  key=$(dataset_for_path "$path") || return 0
   dataset_acl_for "$key"
 }
 path_acl_default_for() { # path
-  local key
-  key=$(dataset_for_path "$1") || return 0
+  local path key
+  path=$(path_canonical "$1")
+  if [[ -n ${path_acl_default[$path]:-} ]]; then
+    printf '%s\n' "${path_acl_default[$path]}"
+    return 0
+  fi
+  key=$(dataset_for_path "$path") || return 0
   dataset_acl_default_for "$key"
 }
 
@@ -1027,7 +1071,7 @@ path_mutability_for() { # path
 #: Root ownership and mode. The defaults are the core owner and the mode an
 #: unprivileged account cannot read.
 declare -A path_owner=(
-  ["/var/srv"]=root:root
+  ["/var/srv"]=smores:smores
   ["/var/srv/github"]=smores:smores
   ["/var/srv/wallpapers"]=smores:smores
   # The cache root is shared: uid 1000's services read their own trees under the
@@ -1038,7 +1082,7 @@ declare -A path_owner=(
   ["/var/lib/cache/immich"]=root:root
 )
 declare -A path_mode=(
-  ["/var/srv"]=0700
+  ["/var/srv"]=0751
   ["/var/lib/cache"]=0755
   ["/var/lib/cache/agent"]=0755
   ["/var/lib/cache/immich"]=0755

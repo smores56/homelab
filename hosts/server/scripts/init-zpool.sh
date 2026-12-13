@@ -150,6 +150,17 @@ for key in "${dataset_order[@]}"; do
   chown "$(dataset_owner_for "$key")" "$mountpoint"
 done
 
+# Per-path ACL overrides run after the dataset and raw-group loops: the
+# assistant's writable children take rwX even though the parent file plane is
+# read-only, and the owner keeps read on the assistant state.
+for path in "${!path_acl[@]}"; do
+  [[ -e $path ]] || continue
+  if acl=$(path_acl_for "$path") && [[ -n $acl ]]; then
+    setfacl -R -m "$acl" -- "$path"
+    setfacl -R -m "$(path_acl_default_for "$path")" -- "$path"
+  fi
+done
+
 # tmpfiles runs before the pool in the boot transaction, so a directory it
 # creates inside /var/lib/state would be hidden by the state dataset's mount.
 # Re-create the plain directories after the mount instead.

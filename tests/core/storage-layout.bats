@@ -25,10 +25,30 @@ load ../helpers
     assert_equal "${#dataset_order[@]}" "${#dataset_mount[@]}"
 }
 
-@test "core datasets belong to uid 1000" {
+@test "the operator owns the data plane and the assistant owns its state" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for raw/files)" 1000:1000
+    assert_equal "$(dataset_owner_for raw/files)" smores:smores
+    assert_equal "$(dataset_owner_for state/agent-local)" assistant:assistant
+    assert_equal "$(dataset_owner_for state/immich-postgres)" 1000:1000
+}
+
+@test "the data plane root is smores-owned and traversable" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_owner_for raw)" smores:smores
+    assert_equal "$(dataset_mode_for raw)" 0751
+}
+
+@test "the assistant reads the data plane and writes only its two targets" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_acl_for raw/files)" "u:assistant:rX,u:core:rwX,u:smores:rwX"
+    assert_equal "$(path_acl_for /var/srv/files/todos)" \
+        "u:assistant:rwX,u:core:rwX,u:smores:rwX"
+    assert_equal "$(path_acl_for /var/srv/files/notes)" \
+        "u:assistant:rwX,u:core:rwX,u:smores:rwX"
+    assert_equal "$(dataset_acl_for raw/books)" "u:assistant:rX,u:core:rX,u:smores:rX"
 }
 
 @test "core datasets are unreadable by the tenant" {
@@ -226,7 +246,9 @@ EOF
     source hosts/server/scripts/storage-layout.sh
     orphans=''
     for key in "${!dataset_root_owner[@]}" "${!dataset_root_mode[@]}"; do
-        [[ -n ${dataset_mount[$key]:-} ]] || orphans="$orphans $key"
+        [[ -n ${dataset_mount[$key]:-} ]] && continue
+        [[ " ${dataset_roots[*]} " == *" $key "* ]] && continue
+        orphans="$orphans $key"
     done
     [[ -z $orphans ]] || printf 'override on an unknown dataset:%s\n' "$orphans" >&2
     assert_equal "$orphans" ""
@@ -801,12 +823,12 @@ SH
 @test "the target ownership keeps the operator and tenant boundaries" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(path_owner_for /var/srv)" root:root
-    assert_equal "$(path_mode_for /var/srv)" 0700
+    assert_equal "$(path_owner_for /var/srv)" smores:smores
+    assert_equal "$(path_mode_for /var/srv)" 0751
     assert_equal "$(path_owner_for /srv/github)" smores:smores
     assert_equal "$(path_owner_for /var/srv/wallpapers)" smores:smores
-    assert_equal "$(path_owner_for /var/srv/photos)" 1000:1000
-    assert_equal "$(path_mode_for /var/srv/photos)" 0750
+    assert_equal "$(dataset_owner_for raw/photos)" smores:smores
+    assert_equal "$(dataset_mode_for raw/photos)" 0750
     run test -z "${path_owner[/var/lib/state/apps]:-}"
     assert_success
 }
