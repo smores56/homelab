@@ -27,26 +27,13 @@ concurrency:
 jobs:
   gate:
     uses: ./.github/workflows/ci.yml
-    # ci.yml declares `permissions: read-all`, and GitHub rejects a reusable
-    # workflow call at parse time when the called workflow asks for a scope the
-    # caller does not grant -- the whole run fails as `startup_failure` before a
-    # job starts. Grant every read scope plus the write the skipped pre-merge
-    # plan job is allowed; the called workflow narrows as it sees fit.
+    # The called workflow now declares `contents: read`, and its skipped
+    # pre-merge plan job keeps the pull-requests write it would need on a pull
+    # request. A called workflow may not ask for a scope the caller does not
+    # grant, or the run fails as `startup_failure` before a job starts.
     permissions:
-      actions: read
-      attestations: read
-      checks: read
       contents: read
-      deployments: read
-      discussions: read
-      issues: read
-      models: read
-      packages: read
-      pages: read
       pull-requests: write
-      repository-projects: read
-      security-events: read
-      statuses: read
 
   report:
     name: report a red night

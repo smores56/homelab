@@ -14,7 +14,12 @@ on:
   # which is what the nightly run is for.
   workflow_call:
 
-permissions: read-all
+# The required check only reads the tree; the plan job grants its own
+# pull-requests write. `read-all` cannot be used here: a reusable workflow's
+# scopes must all be grantable by its caller, and `read-all` includes
+# `id-token: read`, which GitHub will not grant.
+permissions:
+  contents: read
 
 # No BATS_TEST_TIMEOUT: with --jobs, bats 1.14 leaves the watchdog's `sleep`
 # child behind and the run stops making progress. The job's timeout-minutes is
