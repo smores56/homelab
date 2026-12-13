@@ -145,7 +145,10 @@ schemas, so the extension can own them; the image installs only their Fedora
 dependency closure. `adw-gtk3-dark` is the GTK3 dark base. Thunar is the file
 manager and stays in the image, with tumbler: both ship `/etc/xdg` defaults.
 Thunderbird and Evince stay there too: Thunderbird ships `/etc` defaults and
-Evince needs a compiled GSettings schema.
+Evince needs a compiled GSettings schema. A udev rule in the extension marks the
+image's loop partitions and dm-verity mappers `UDISKS_IGNORE`, so Thunar's
+Devices lists real drives and not the read-only volumes every update leaves
+behind.
 
 **Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
 12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The

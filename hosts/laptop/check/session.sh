@@ -144,6 +144,20 @@ else
   bad "the image deletes only the named RPMs, not their dependency subpackages"
 fi
 
+# The image and the extension are loop devices, and udisks presents their
+# partitions and dm-verity mappers as volumes; the rule marks them ignored so
+# the file manager's Devices stays for real drives.
+rule=sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
+if [ -f "$rule" ] &&
+  grep -qF 'KERNEL=="loop*"' "$rule" &&
+  grep -qF 'ENV{DM_UUID}=="CRYPT-VERITY-*"' "$rule" &&
+  grep -qF 'ENV{UDISKS_IGNORE}="1"' "$rule" &&
+  grep -qF '/usr/lib/udev/rules.d/90-hide-loop-volumes.rules' sysext/payload.tsv; then
+  ok "the image's loop volumes are hidden from the file manager"
+else
+  bad "the image's loop volumes are hidden from the file manager"
+fi
+
 # Thunar and tumbler ship /etc/xdg defaults, Thunderbird ships /etc defaults and
 # Evince needs a compiled GSettings schema, so all of them stay image packages
 # rather than extension payloads.

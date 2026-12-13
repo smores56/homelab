@@ -344,6 +344,15 @@ A nightly merge replaces `/usr` under the running session and does not touch it:
 the session keeps the compositor it started with. Log out and in to run the new
 one, or `sudo systemctl restart greetd` from a TTY.
 
+A merge that adds a udev rule changes nothing until udev reads it: the rule
+applies to a device at boot or on the next trigger. After this extension's
+loop-volume rule lands, reload udev or reboot:
+
+```sh
+sudo udevadm control --reload
+sudo udevadm trigger --subsystem-match=block
+```
+
 ### The boot fetched it, or the boot gave a shell
 
 `sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
