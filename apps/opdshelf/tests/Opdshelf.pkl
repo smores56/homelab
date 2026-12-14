@@ -21,7 +21,7 @@ facts {
   }
 
   ["a network option change changes only the network file"] {
-    local changed = (opdshelf.catalog) { networkMtu = 1400 }
+    local changed = (opdshelf.catalog) { networkMtu = opdshelf.catalog.networkMtu + 1 }
     changed.network() != opdshelf.catalog.network()
     changed.container() == opdshelf.catalog.container()
   }
