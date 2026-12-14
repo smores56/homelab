@@ -17,7 +17,7 @@ Wants=network-online.target
 [Container]
 Image=docker.io/koalilla/opds-server:latest
 AutoUpdate=registry
-ContainerName=immich-server
+ContainerName=opdshelf
 Network=opdshelf.network
 User=1000:1000
 Secret=opdshelf-admin-password,type=env,target=ADMIN_PASSWORD
