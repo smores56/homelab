@@ -20,7 +20,7 @@ AutoUpdate=registry
 ContainerName=opdshelf
 Network=opdshelf.network
 User=1000:1000
-Secret=opdshelf-rollback-missing,type=env,target=ADMIN_PASSWORD
+Secret=opdshelf-admin-password,type=env,target=ADMIN_PASSWORD
 Environment=PORT=8083
 Environment=BOOKS_DIR=/books
 Environment=DATA_DIR=/state
