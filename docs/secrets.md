@@ -38,6 +38,8 @@ while the two disagree.
 | `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-immich-api-key.yaml` | `secrets/apps.json` key `agent.immich_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-thundermail-app-password.yaml` | `secrets/apps.json` key `agent.thundermail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `beszel-agent-key.yaml` | `secrets/apps.json` key `beszel.agent_key`, value | `root:root` `0400` | `apps/materia/components/beszel/beszel-agent.container` |
+| `beszel-agent-token.yaml` | `secrets/apps.json` key `beszel.agent_token`, value | `root:root` `0400` | `apps/materia/components/beszel/beszel-agent.container` |
 | `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/github-capture.service` |
 | `agent-ui-assistant-password.yaml` | `secrets/agents.json` key `ui.assistant_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |

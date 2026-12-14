@@ -49,6 +49,72 @@ facts {
     !beszel.catalog.componentManifest().contains("backup")
   }
 
+  ["the agent is staged without a services row"] {
+    !beszel.catalog.componentManifest().contains("beszel-agent.service")
+    !beszel.catalog.agentContainer().contains("WantedBy=")
+  }
+
+  ["the agent runs the alpine image that carries smartctl and the ZFS tools"] {
+    beszel.catalog.agentContainer().contains(
+      "Image=\(beszel.catalog.agentImage):\(beszel.catalog.agentImageTag)"
+    )
+    beszel.catalog.agentImageTag == "alpine"
+  }
+
+  ["the agent is on the host network"] {
+    beszel.catalog.agentContainer().contains("Network=host")
+  }
+
+  ["the agent listens on the socket the hub dials"] {
+    beszel.catalog.agentContainer().contains(
+      "Environment=LISTEN=\(beszel.catalog.socketMount)/beszel.sock"
+    )
+    beszel.catalog.agentContainer().contains(
+      "Volume=\(beszel.catalog.socketPath):\(beszel.catalog.socketMount):z"
+    )
+  }
+
+  ["the agent's fingerprint is cache, not state"] {
+    beszel.catalog.agentContainer().contains(
+      "Volume=/var/lib/cache/beszel-agent:/var/lib/beszel-agent:z"
+    )
+    !beszel.catalog.resticprofile().contains(beszel.catalog.agentDataPath)
+  }
+
+  ["the agent reads the rootful Podman socket without relabelling it"] {
+    beszel.catalog.agentContainer().contains(
+      "Volume=/run/podman/podman.sock:/run/podman/podman.sock:ro"
+    )
+    beszel.catalog.agentContainer().contains("Environment=DOCKER_HOST=unix:///run/podman/podman.sock")
+    beszel.catalog.agentContainer().contains("SecurityLabelType=container_runtime_t")
+  }
+
+  ["the agent maps ZFS and only the NVMe drive"] {
+    beszel.catalog.agentContainer().contains("AddDevice=/dev/zfs")
+    beszel.catalog.agentContainer().contains("AddDevice=/dev/nvme0\n")
+    beszel.catalog.agentContainer().contains("AddDevice=/dev/nvme0n1\n")
+    !beszel.catalog.agentContainer().contains("/dev/sd")
+  }
+
+  ["the agent gets exactly the SMART capabilities"] {
+    beszel.catalog.agentContainer().contains("AddCapability=SYS_RAWIO")
+    beszel.catalog.agentContainer().contains("AddCapability=SYS_ADMIN")
+    beszel.catalog.agentContainer().contains("DropCapability=ALL")
+  }
+
+  ["the agent mounts its key and token as root-owned files"] {
+    beszel.catalog.agentContainer().contains(
+      "Secret=\(beszel.catalog.agentKeySecret),type=mount,target=/run/secrets/\(beszel.catalog.agentKeySecret),uid=0,gid=0,mode=0400"
+    )
+    beszel.catalog.agentContainer().contains(
+      "Secret=\(beszel.catalog.agentTokenSecret),type=mount,target=/run/secrets/\(beszel.catalog.agentTokenSecret),uid=0,gid=0,mode=0400"
+    )
+    beszel.catalog.agentContainer().contains("Environment=KEY_FILE=/run/secrets/\(beszel.catalog.agentKeySecret)")
+    beszel.catalog.agentContainer().contains("Environment=TOKEN_FILE=/run/secrets/\(beszel.catalog.agentTokenSecret)")
+    !beszel.catalog.agentContainer().contains("Environment=KEY=")
+    !beszel.catalog.agentContainer().contains("Environment=TOKEN=")
+  }
+
   ["every backup target has a profile, a service and a timer"] {
     beszel.catalog.backupTargets.toList().every((target) ->
       beszel.catalog.resticprofile().contains("[beszel-\(target.name)]") &&
@@ -71,6 +137,7 @@ facts {
 
 examples {
   ["beszel.container"] { beszel.catalog.container() }
+  ["beszel-agent.container"] { beszel.catalog.agentContainer() }
   ["beszel.network"] { beszel.catalog.network() }
   ["component-MANIFEST.toml"] { beszel.catalog.componentManifest() }
   ["resticprofile.toml"] { beszel.catalog.resticprofile() }
