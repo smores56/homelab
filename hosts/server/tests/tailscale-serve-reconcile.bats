@@ -62,6 +62,7 @@ svc:navidrome 4533
 svc:assistant 49376
 svc:sync 8385
 svc:agent 49374
+svc:dashboard 8090
 svc:terminal 8082
 EOF
 }

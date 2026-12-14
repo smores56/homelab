@@ -3324,6 +3324,40 @@ re-applies it. For a bad commit that still reports healthy, revert it in Git,
 merge, and start the unit again. Do not delete `/var/lib/materia/source`; it
 holds the revision rollback returns to.
 
+### 5.22 Prepare the Beszel host plane
+
+Beszel is the next Materia component. The hub needs the exact-repository policy
+and the Zot prefixes that ship in the server image, and the agent needs the
+cache and socket directories that ship in the image's tmpfiles and its state
+row in the storage table. This is the boot-plane landing; the hub and agent
+components are the next subsections.
+
+Wait for the host-plane pull request to be green and for
+`publish-server-image` and `publish-server-sysext` to finish, then:
+
+```sh
+sudo systemctl start sysext-update.service
+sudo systemctl start image-update.service
+sudo systemctl reboot
+```
+
+After the reboot:
+
+```sh
+jq -e '.transports.docker["docker.io/henrygd/beszel"][0].type == "insecureAcceptAnything"' \
+  /etc/containers/policy.json
+jq -e '.transports.docker["docker.io/henrygd/beszel-agent"][0].type == "insecureAcceptAnything"' \
+  /etc/containers/policy.json
+test -d /var/lib/state/beszel && echo state-dir
+test -d /var/lib/cache/beszel-agent && test -d /var/lib/cache/beszel-socket && echo cache-dirs
+sudo systemctl start tailscale-serve.service
+tailscale serve status | grep dashboard
+```
+
+The `svc:dashboard` route points at `http://127.0.0.1:8090`; it answers only
+after the hub component lands. The policy and the directories are the boot
+proof.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
@@ -3340,14 +3374,14 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
 # `:latest`, which the upstream tag moves through that cache.
 restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers github feeds agent-local agent-media; do
+for unit in files photos books beszel music wallpapers github feeds agent-local agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The table's owners: smores for the data plane and capture archive, the
 # assistant for its state, and uid 1000 for the app-owned feeds and media.
 sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github}
 sudo chown -R assistant:assistant "$drill/agent-local"
-sudo chown -R 1000:1000 "$drill"/{feeds,agent-media}
+sudo chown -R 1000:1000 "$drill"/{beszel,feeds,agent-media}
 sudo chcon -R -t container_file_t "$drill"
 ```
 

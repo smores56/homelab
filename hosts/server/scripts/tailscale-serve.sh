@@ -121,6 +121,12 @@ if ! "$tailscale_bin" serve --bg --service=svc:agent --https=443 http://127.0.0.
   fail "could not advertise the OpenCode server on svc:agent https/443"
 fi
 
+# The Beszel dashboard: the hub binds 127.0.0.1:8090 and Serve terminates TLS
+# for the Service name. There is no Funnel and no host port.
+if ! "$tailscale_bin" serve --bg --service=svc:dashboard --https=443 http://127.0.0.1:8090; then
+  fail "could not advertise the Beszel dashboard on svc:dashboard https/443"
+fi
+
 # The status is only needed to prune retired routes; if it cannot be read,
 # declare the core routes anyway and leave the pruning to a later run.
 status=$("$tailscale_bin" serve status --json) || {
@@ -170,7 +176,7 @@ done < <(
 # `svc:assistant` and other recordings of it `svc:assistant:443`, so a key is
 # reduced to the name it holds before it is compared. Only `Services` is read here -- the host
 # ports are the loop above.
-declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:terminal)
+declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:dashboard svc:terminal)
 while IFS= read -r name; do
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue

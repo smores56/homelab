@@ -416,6 +416,15 @@ EOF
     assert_equal "$(service_paths_for photos)" $'/raw/photos\n/state/immich'
 }
 
+@test "Beszel backs up the hub state and not the agent cache" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(service_paths_for beszel)" /state/beszel
+    assert_equal "$(dataset_for_path /var/lib/state/beszel)" state/beszel
+    run path_backed_up /var/lib/cache/beszel-agent
+    assert_failure
+}
+
 @test "github restores without state" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh

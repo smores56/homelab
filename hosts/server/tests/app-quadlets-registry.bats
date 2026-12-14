@@ -35,6 +35,8 @@ setup() { aq_setup; }
   for prefix in \
     /valkey/valkey \
     /koalilla/opds-server \
+    /henrygd/beszel \
+    /henrygd/beszel-agent \
     /syncthing/syncthing \
     /navidrome/navidrome \
     /restic/restic \
@@ -154,6 +156,8 @@ PY
   done <<'EOS'
 docker.io/valkey/valkey
 docker.io/koalilla/opds-server
+docker.io/henrygd/beszel
+docker.io/henrygd/beszel-agent
 docker.io/syncthing/syncthing
 docker.io/navidrome/navidrome
 docker.io/restic/restic
