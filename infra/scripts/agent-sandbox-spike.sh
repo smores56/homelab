@@ -268,8 +268,7 @@ agent_env() {
 
 podman_agent() {
   agent_env /usr/bin/podman --root "$STORE/graph" --runroot "$STORE/runroot" \
-    --storage-driver="$DRIVER" --signature-policy="$CONF/policy.json" \
-    --events-backend=file "$@"
+    --storage-driver="$DRIVER" --events-backend=file "$@"
 }
 
 image_repo() {
@@ -394,11 +393,11 @@ create_network() {
 start_outer() {
   OUTER_UNIT=$PREFIX-$TOKEN-outer
   OUTER_NAME=$OUTER_UNIT
+  podman_agent pull --signature-policy="$CONF/policy.json" "$OUTER_IMAGE" >>"$LOG" 2>&1 || return 1
   local -a extra=()
   if [[ -e /dev/fuse ]]; then extra+=(--device /dev/fuse); fi
   local -a args=(--root "$STORE/graph" --runroot "$STORE/runroot"
-    --storage-driver="$DRIVER" --signature-policy="$CONF/policy.json"
-    --events-backend=file run --rm --name "$OUTER_NAME"
+    --storage-driver="$DRIVER" --events-backend=file run --rm --name "$OUTER_NAME"
     --network "$NET_NAME" --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined
     "${extra[@]}" -v "$STORE:/store:rw" -v "$CONF:/spike-conf:ro"
     "$OUTER_IMAGE" sleep infinity)
@@ -419,11 +418,11 @@ start_outer() {
 start_browser() {
   BROWSER_UNIT=$PREFIX-$TOKEN-browser
   BROWSER_NAME=$BROWSER_UNIT
+  podman_agent pull --signature-policy="$CONF/policy.json" "$BROWSER_IMAGE" >>"$LOG" 2>&1 || return 1
   local -a extra=()
   if [[ -e /dev/fuse ]]; then extra+=(--device /dev/fuse); fi
   local -a args=(--root "$STORE/graph" --runroot "$STORE/runroot"
-    --storage-driver="$DRIVER" --signature-policy="$CONF/policy.json"
-    --events-backend=file run --rm --name "$BROWSER_NAME"
+    --storage-driver="$DRIVER" --events-backend=file run --rm --name "$BROWSER_NAME"
     --shm-size 1g --network "$NET_NAME"
     --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined "${extra[@]}"
     --entrypoint /bin/sh "$BROWSER_IMAGE" -c 'sleep infinity')
@@ -460,8 +459,7 @@ as_builder() {
 
 nested_podman() {
   as_builder /usr/bin/podman --root /store/nested/graph --runroot /store/nested/run \
-    --storage-driver=vfs --signature-policy /spike-conf/policy.json \
-    --cgroup-manager=cgroupfs --events-backend=file "$@"
+    --storage-driver=vfs --cgroup-manager=cgroupfs --events-backend=file "$@"
 }
 
 prepare_nested() {
@@ -475,7 +473,8 @@ prepare_nested() {
   printf 'FROM %s\nRUN adduser -D demo && printf "nested-build-ok\\n" >/demo\n' \
     "$INNER_BASE" >"$STORE/build/Containerfile"
   chown "$AGENT_UID:$AGENT_GID" "$STORE/build/Containerfile"
-  nested_podman build -t agent-spike-inner -f /store/build/Containerfile \
+  nested_podman build --signature-policy /spike-conf/policy.json \
+    -t agent-spike-inner -f /store/build/Containerfile \
     /store/build >>"$LOG" 2>&1 || return 1
   nested_podman run -d --name agent-spike-inner --cgroups=disabled \
     --network host agent-spike-inner sleep 600 >>"$LOG" 2>&1 || return 1
