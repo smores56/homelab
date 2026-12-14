@@ -266,13 +266,15 @@ source infra/scripts/quadlet-images.sh
 # SDLC #1021, the Restic driver since SDLC #1234. Both are anchored matches: a
 # comment that mentions the reference is not a run, and a variable is not a
 # digest nobody defined. The search reads the tree's units, not the image's
-# installed tree, so a unit the payload ships (SDLC #1241) is read the same way:
-# its source file is still where the reference is named.
+# installed tree, so a unit the payload ships (SDLC #1241) and a Materia
+# component's generated container are read the same way: their source file is
+# still where the reference is named.
 for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\./\\./g')[[:space:]]+\\\\$"
   defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\./\\./g')$"
-  if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container ||
+  if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container \
+    apps/materia/components/*/*.container ||
     grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
     grep -qE "$defined" hosts/server/units/systemd/*.service; then
     ok "$name runs its table reference"

@@ -44,6 +44,16 @@
             "type": "insecureAcceptAnything"
         }
     ],
+    "docker.io/henrygd/beszel": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "docker.io/henrygd/beszel-agent": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
     "docker.io/syncthing/syncthing": [
         {
             "type": "insecureAcceptAnything"

@@ -44,6 +44,9 @@ declare -A dataset_mount=(
   ["state/immich-dumps"]=/var/lib/state/immich/dumps
   ["state/syncthing-config"]=/var/lib/state/syncthing/config
   ["state/opdshelf"]=/var/lib/state/opdshelf
+  # Beszel's hub database: users, systems, alert settings and history. The
+  # agent's state is a fingerprint on the cache root, rebuilt at will.
+  ["state/beszel"]=/var/lib/state/beszel
   # Navidrome's database: playlists, play counts, users and shares, none of
   # which the library files regenerate.
   ["state/navidrome"]=/var/lib/state/navidrome
@@ -78,8 +81,8 @@ dataset_parents=(state)
 #: Associative arrays have no order, and the per-unit paths are compared.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers
   raw/email raw/calendar raw/github state state/immich-postgres
-  state/immich-dumps state/syncthing-config state/opdshelf state/navidrome
-  state/agent-local state/agent-feeds state/agent-media)
+  state/immich-dumps state/syncthing-config state/opdshelf state/beszel
+  state/navidrome state/agent-local state/agent-feeds state/agent-media)
 
 #: Keys that are actual ZFS datasets, in creation order. `raw` is the one
 #: dataset for `/var/srv` (SDLC #1380 T4); its `raw/<group>` rows above are
@@ -107,6 +110,7 @@ declare -gA dataset_root=(
   ["state/immich-dumps"]=state
   ["state/syncthing-config"]=state
   ["state/opdshelf"]=state
+  ["state/beszel"]=state
   ["state/navidrome"]=state
   ["state/agent-local"]=state
   ["state/agent-feeds"]=state
@@ -809,7 +813,7 @@ dataset_mount_findings() { # quadlet-dir
 
 #: Restore units, in backup order. `services` and `service_paths` are the one
 #: table that names what each unit restores; a unit key is only membership.
-units=(files photos books music wallpapers github feeds agent-media agent-local home)
+units=(files photos books beszel music wallpapers github feeds agent-media agent-local home)
 
 #: Datasets deliberately in no unit. The state root itself is a container:
 #: each service's directory is restored by its unit. The model blob and Immich's
@@ -1155,6 +1159,7 @@ declare -A dataset_target_path=(
   ["state/immich-dumps"]=/var/lib/state/immich/dumps
   ["state/syncthing-config"]=/var/lib/state/syncthing/config
   ["state/opdshelf"]=/var/lib/state/opdshelf
+  ["state/beszel"]=/var/lib/state/beszel
   ["state/navidrome"]=/var/lib/state/navidrome
   ["state/agent-local"]=/var/lib/state/agent/local
   ["state/agent-feeds"]=/var/lib/state/agent/feeds
@@ -1195,12 +1200,13 @@ snapshot_path_live() { # /raw/<group> or /state/<service>
 #: stable snapshot paths, so a cache path can never enter the table. The service
 #: set is the current restore-unit set: the migration must not lose a recovery
 #: point, only stop tying it to a dataset.
-services=(files photos books music wallpapers github feeds agent-media
+services=(files photos books beszel music wallpapers github feeds agent-media
   agent-local home)
 declare -A service_paths=(
   [files]="/raw/files /state/syncthing"
   [photos]="/raw/photos /state/immich"
   [books]="/raw/books /state/opdshelf"
+  [beszel]="/state/beszel"
   [music]="/raw/music /state/navidrome"
   [wallpapers]="/raw/wallpapers"
   ["github"]="/raw/github"

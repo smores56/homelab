@@ -55,6 +55,14 @@
               "destination": "/docker-images"
             },
             {
+              "prefix": "/henrygd/beszel",
+              "destination": "/docker-images"
+            },
+            {
+              "prefix": "/henrygd/beszel-agent",
+              "destination": "/docker-images"
+            },
+            {
               "prefix": "/syncthing/syncthing",
               "destination": "/docker-images"
             },

@@ -98,6 +98,8 @@ check "the mirror config leaves the built and Zot namespaces direct" \
 for _prefix in \
   /valkey/valkey \
   /koalilla/opds-server \
+  /henrygd/beszel \
+  /henrygd/beszel-agent \
   /syncthing/syncthing \
   /navidrome/navidrome \
   /restic/restic \
@@ -144,6 +146,8 @@ while IFS= read -r _repo; do
 done <<'EOS'
 docker.io/valkey/valkey
 docker.io/koalilla/opds-server
+docker.io/henrygd/beszel
+docker.io/henrygd/beszel-agent
 docker.io/syncthing/syncthing
 docker.io/navidrome/navidrome
 docker.io/restic/restic
