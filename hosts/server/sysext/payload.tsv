@@ -49,11 +49,7 @@ hosts/server/units/quadlet/immich-postgres.container	/usr/share/containers/syste
 hosts/server/units/quadlet/immich-valkey.container	/usr/share/containers/systemd/immich-valkey.container
 hosts/server/units/quadlet/immich-machine-learning.container	/usr/share/containers/systemd/immich-machine-learning.container
 hosts/server/units/quadlet/immich-server.container	/usr/share/containers/systemd/immich-server.container
-hosts/server/units/quadlet/opdshelf.container	/usr/share/containers/systemd/opdshelf.container
-hosts/server/units/quadlet/opdshelf.network	/usr/share/containers/systemd/opdshelf.network
 hosts/server/units/quadlet/syncthing.container	/usr/share/containers/systemd/syncthing.container
-hosts/server/units/quadlet/navidrome.container	/usr/share/containers/systemd/navidrome.container
-hosts/server/units/quadlet/navidrome.network	/usr/share/containers/systemd/navidrome.network
 hosts/server/units/quadlet/agent-local.network	/usr/share/containers/systemd/agent-local.network
 hosts/server/units/quadlet/agent-egress.network	/usr/share/containers/systemd/agent-egress.network
 hosts/server/units/quadlet/agent-model.container	/usr/share/containers/systemd/agent-model.container

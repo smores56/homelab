@@ -62,9 +62,10 @@ unset _dump_at _r2_at
   grep -q '^UMask=0077' hosts/server/units/systemd/immich-dump.service
 }
 
-@test "opdshelf has its own network" {
-  grep -q '^Network=opdshelf.network' hosts/server/units/quadlet/opdshelf.container &&
-    grep -q '^Description=Smortress OPDShelf network' hosts/server/units/quadlet/opdshelf.network
+@test "opdshelf is a Materia component, not a static Quadlet" {
+  assert [ -f apps/materia/components/opdshelf/opdshelf.container ]
+  refute [ -e hosts/server/units/quadlet/opdshelf.container ]
+  refute [ -e hosts/server/units/quadlet/opdshelf.network ]
 }
 
 @test "syncthing lets its entrypoint drop privileges" {

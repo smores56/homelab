@@ -1,0 +1,14 @@
+# Navidrome's own network. It talks to no other container and grants nothing
+# to one, so it gets no shared bridge: the only reachable surface is its
+# published loopback port.
+#
+# NetworkDeleteOnStop makes a generated option change take effect: stopping
+# the service deletes the bridge, and the next start recreates it. The
+# container's Requires= and RestartedBy= in the component manifest order the
+# recreate.
+[Unit]
+Description=Smortress Navidrome network
+
+[Network]
+NetworkName=navidrome
+NetworkDeleteOnStop=true

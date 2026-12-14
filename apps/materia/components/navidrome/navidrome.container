@@ -1,20 +1,23 @@
-# A comment-only change: the next extension merge must restart this unit and nothing else (SDLC #1286 rehearsal).
 # Navidrome music server. The library dataset is mounted read-only and the
-# database lives in its own state dataset, so a restore of the music unit brings
-# back the files, the playlists and the play counts at one point in time.
+# database lives in its own state dataset, so a restore of the music unit
+# brings back the files, the playlists and the play counts at one point in
+# time.
 #
 # The image has no USER and runs as root by default. User=1000:1000 plus
 # ND_ENFORCENONROOTUSER=true is deliberate: a dropped User= must fail loudly
 # instead of writing root-owned files into a uid-1000 dataset.
 #
-# The watcher is on by default and the current release has no switch for it. inotify over a
-# bind-mounted dataset is unreliable (the OPDShelf lesson), so the debounce is
-# long and the hourly scheduled scan is the reliable path.
-# The transcode and artwork caches are tmpfs so every Restic snapshot holds only
-# the database and its plugins.
+# The watcher is on by default and the current release has no switch for it.
+# inotify over a bind-mounted dataset is unreliable (the OPDShelf lesson),
+# so the debounce is long and the hourly scheduled scan is the reliable path.
+# The transcode and artwork caches are tmpfs so every Restic snapshot holds
+# only the database and its plugins.
 #
-# BASE_URL is unset: Serve forwards Host and sets X-Forwarded-Host/Proto, which
-# Navidrome uses to build its absolute URLs.
+# BASE_URL is unset: Serve forwards Host and sets X-Forwarded-Host/Proto,
+# which Navidrome uses to build its absolute URLs.
+#
+# Image, network, port, storage and backup metadata are generated from
+# apps/navidrome/navidrome.pkl; edit that, not this file.
 [Unit]
 Description=Navidrome music server (music recovery group)
 Requires=zfs-ready@raw-music.service zfs-ready@state.service

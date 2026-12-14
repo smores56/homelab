@@ -22,13 +22,14 @@ can read a secret.
 | `hosts/server/` | The server image: Containerfile and rootfs, built from the shared pins in `infra/lib/pins.env` (`hosts/server/runbook.md`) |
 | `infra/lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the systemd unit templates, the per-host facts, the data-plane Python, the ssh authorized keys and the shared tool pins (`infra/scripts/check/lib-drift.sh`) |
 | `hosts/server/units/systemd/` | systemd units baked into the image: the update timers, the boot counter, backup timers, mounts (Quadlets are below) |
-| `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Navidrome, Syncthing, the pattern container and their networks |
+| `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, Syncthing, the pattern container and their networks (OPDShelf and Navidrome are Materia components under `apps/`) |
 | `hosts/server/ignition/` | First-boot Ignition for the server's bootc deployment |
 | `hosts/edge/ignition/` | The edge's Ignition source and its committed config |
 | `infra/scripts/deploy-page.sh` | The `OnFailure` target: pages the dead-man check with the unit that failed |
 | `infra/lib/python/data_plane/` | The portable data-plane library the collectors run: provider bytes into one feed per source (`infra/lib/python/data_plane/README.md`) |
 | `infra/lib/python/recovery/` | The recovery reader on the edge: the blob generator, the mount and the view, its HTTP surface (`docs/recovery.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
+| `apps/<pkg>/` | Application packages and the Materia component models whose rendered repository the host reads (`apps/materia.pkl`) |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`) |
 | `apps/images/` | Container image sources with no application source: the agent runtime and the assistant |
 | `infra/tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`hosts/edge/runbook.md`), tailnet policy |

@@ -1606,11 +1606,12 @@ no other copy.
 
 ### 5.3 Navidrome's first boot and the one-time path cleanup
 
-The publish run above must show `navidrome` at its digest and green before the
-reboot that ships the unit, or the first pull fails under the default-reject
-policy. The first visit to `https://navidrome.<tailnet>.ts.net/` shows Navidrome's
-"Create Admin" screen: create the one admin user here. `/ping` proves the process
-is up:
+Navidrome has been a Materia component since §5.26; this section is the original
+first boot and the one-time path cleanup. The publish run above must show
+`navidrome` at its digest and green before the reboot that ships the unit, or
+the first pull fails under the default-reject policy. The first visit to
+`https://navidrome.<tailnet>.ts.net/` shows Navidrome's "Create Admin" screen:
+create the one admin user here. `/ping` proves the process is up:
 
 ```sh
 curl -fsS https://navidrome.<tailnet>.ts.net/ping
@@ -3257,10 +3258,10 @@ extension build.
 
 ```sh
 sudo systemctl status materia-update.timer
-# The extension's network predates NetworkDeleteOnStop and has no NetworkName,
-# so its bridge is systemd-opdshelf; the generated network names it opdshelf.
-# The first apply removes the old consumer and bridge explicitly; the generated
-# files own both from then on.
+# The extension's old network predated NetworkDeleteOnStop and had no NetworkName,
+# so its bridge was systemd-opdshelf; the generated network names it opdshelf.
+# The first apply removed the old consumer and bridge; the generated files own
+# both from then on.
 sudo systemctl stop opdshelf.service opdshelf-network.service
 sudo podman rm -f opdshelf
 sudo podman network rm systemd-opdshelf
@@ -3277,10 +3278,9 @@ sudo journalctl -u materia-update.service -b --no-pager
 sudo systemctl status opdshelf.service opdshelf-network.service
 ```
 
-Materia installs `/etc/containers/systemd/opdshelf/`. That `/etc` copy shadows
-the extension's `/usr/share/containers/systemd/opdshelf.container` and
-`opdshelf.network` by unit basename; the old payload rows stay inert until the
-retirement task.
+Materia installs `/etc/containers/systemd/opdshelf/`. The extension's static
+`opdshelf.container` and `opdshelf.network` and their payload rows are retired,
+so the component is the only source; removing it cannot re-expose the old unit.
 
 Prove a network recreate on a scratch bridge before touching the real one:
 
@@ -3488,6 +3488,66 @@ sudo podman port beszel beszel-agent  # only 127.0.0.1:8090
 The dashboard shows the ZFS pools, the NVMe SMART data, and the container
 stats. NativeLink metrics are added with task:nativelink-cache; the agent will
 report them when that service lands.
+
+### 5.26 Apply Navidrome as a Materia component
+
+Navidrome is the last stateless application off the extension's static
+Quadlets. Its model is `apps/navidrome/navidrome.pkl`; the generated repository
+now assigns `opdshelf`, `beszel`, and `navidrome` to smortress. The image and
+the backup plane are unchanged: the `music` unit still snapshots `/raw/music`
+and `/state/navidrome`, and `AutoUpdate=registry` still moves the upstream tag.
+The OPDShelf static rows retire in the same change, so no payload copy can
+re-expose an app whose component is removed.
+
+The old static network set no `NetworkName`, so its bridge is `systemd-navidrome`;
+the component names its bridge `navidrome`. Stop the old consumer and remove the
+old bridge once, then let Materia install and start the component:
+
+```sh
+sudo systemctl stop navidrome.service navidrome-network.service
+sudo podman rm -f navidrome
+if sudo podman network exists systemd-navidrome; then
+  sudo podman network rm systemd-navidrome
+fi
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -80
+systemctl status navidrome.service navidrome-network.service --no-pager
+```
+
+Apply the image and sysext that carry the retirement (`publish-server-image` and
+`publish-server-sysext` on the merge commit) before the pruning proof, so the
+old `/usr/share/containers/systemd/navidrome.*` copies are gone as well.
+
+Prove the app and the unrelated apps:
+
+```sh
+sudo podman port navidrome                    # 127.0.0.1:4533
+sudo podman network inspect navidrome --format '{{.Name}} {{.Options}}'
+curl -fsS https://navidrome.<tailnet>.ts.net/ping
+systemctl is-active opdshelf.service beszel.service immich-server.service
+```
+
+`/ping` must answer and the OPDS catalog, dashboard, and Immich must still be
+active. The state and backup paths are unchanged, so no new dump or backup is
+needed.
+
+To prove native pruning, remove the Navidrome import and
+`navidrome.catalog.component()` from `apps/materia.pkl`, run
+`mise run materia-render`, commit and merge, then:
+
+```sh
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -80
+test ! -e /etc/containers/systemd/navidrome/navidrome.container
+test ! -e /var/lib/materia/components/navidrome/profiles.toml
+! systemctl is-active --quiet navidrome.service
+! sudo podman container exists navidrome
+systemctl is-active opdshelf.service beszel.service immich-server.service
+```
+
+Materia stops the services and removes the files it installed; the state dataset
+stays for a restore, and the other applications are untouched. Restore the
+component and re-apply to finish.
 
 ## 6. Recover
 

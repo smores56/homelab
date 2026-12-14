@@ -80,14 +80,18 @@ materia=$repo_root/apps/materia
     done
 }
 
-# The `/etc` copy Materia writes shadows the extension's `/usr` copy by
-# basename (podman's quadlet generator keeps the first name it sees, and /etc
-# is read before /usr). That is why the pilot applies without a sysext build.
-@test "the generated Quadlets shadow the extension's copies by name" {
-    grep -qF 'hosts/server/units/quadlet/opdshelf.container' \
+# The extension's static copies are retired, so the component is the only
+# source. Leaving a payload row behind would re-expose the old unit when the
+# component is removed: the /etc copy only shadows /usr by basename.
+@test "the static copy is retired and the component is the only source" {
+    refute [ -e "$repo_root/hosts/server/units/quadlet/opdshelf.container" ]
+    refute [ -e "$repo_root/hosts/server/units/quadlet/opdshelf.network" ]
+    run grep -qF 'hosts/server/units/quadlet/opdshelf.container' \
         "$repo_root/hosts/server/sysext/payload.tsv"
-    grep -qF 'hosts/server/units/quadlet/opdshelf.network' \
+    assert_failure
+    run grep -qF 'hosts/server/units/quadlet/opdshelf.network' \
         "$repo_root/hosts/server/sysext/payload.tsv"
+    assert_failure
     for name in opdshelf.container opdshelf.network; do
         assert [ -f "$materia/components/opdshelf/$name" ]
         # The basename is the Quadlet unit name, not the path it came from.
