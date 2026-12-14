@@ -598,10 +598,11 @@ assert_spike_lacks() {
     assert_spike_has 'chmod 0750 "$STORE"'
 }
 
-@test "the named rootless bridge is IPv6-enabled with an explicit IPv4 subnet and ULA" {
-    assert_spike_has 'podman_agent network create --ipv6 --subnet 10.89.0.0/24'
-    assert_spike_has '--subnet fd00:dead:beef:1::/64 "$NET_NAME"'
+@test "the named rootless bridge is IPv6-enabled with allocated IPv4 and ULA subnets" {
+    assert_spike_has 'podman_agent network create --ipv6 "$NET_NAME"'
     assert_spike_lacks '--ipv6-subnet'
+    assert_spike_lacks '10.89.0.0/24'
+    assert_spike_lacks 'fd00:dead:beef'
     assert_spike_has '--network "$NET_NAME" --dns "$PUBLIC_DNS"'
     assert_spike_has '--network host agent-spike-inner'
     assert_spike_has 'subnets == *fd00*'

@@ -382,8 +382,7 @@ pick_driver() {
 }
 
 create_network() {
-  podman_agent network create --ipv6 --subnet 10.89.0.0/24 \
-    --subnet fd00:dead:beef:1::/64 "$NET_NAME" >>"$LOG" 2>&1 || {
+  podman_agent network create --ipv6 "$NET_NAME" >>"$LOG" 2>&1 || {
     log 'named IPv6 rootless bridge could not be created'
     return 1
   }
