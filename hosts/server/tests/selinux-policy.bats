@@ -168,3 +168,8 @@ semanage port -m -t http_port_t -p tcp 8385'
     grep -qE '^selinux-nvidia-map\.service[[:space:]]+#' hosts/server/boot-units.list &&
         grep -qE '^selinux-caddy-proxy\.service[[:space:]]+#' hosts/server/boot-units.list
 }
+
+@test "the homelab policy allows the hub to dial the runtime-labeled agent socket" {
+    grep -qF '(allow container_t container_runtime_t (unix_stream_socket (connectto)))' \
+        hosts/server/rootfs/usr/share/selinux/homelab/homelab.cil
+}

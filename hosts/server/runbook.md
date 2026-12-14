@@ -3452,6 +3452,13 @@ The dashboard's smortress system should turn green. The agent's `LISTEN` is the
 shared unix socket, not a TCP port; the hub reaches it through
 `/var/lib/cache/beszel-socket`.
 
+The agent runs as `container_runtime_t` because it reads the rootful Podman
+socket, and at MCS `s0` so the hub's categories dominate the socket. The
+image's `homelab.cil` carries the one `container_t -> container_runtime_t`
+`connectto` allow. A hub log line `dial unix /beszel_socket/beszel.sock:
+connect: permission denied` means the booted image predates that rule; check
+`ausearch -m avc -ts recent` and boot the image that carries it.
+
 ### 5.25 Enable the Beszel agent
 
 After §5.24's manual start is green and the dashboard shows the smortress system

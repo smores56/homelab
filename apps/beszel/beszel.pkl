@@ -122,8 +122,12 @@ class Catalog {
   /// The agent reads the host, not a workload: host network for the interface
   /// counters, the rootful Podman socket for container stats, the ZFS control
   /// device, and the NVMe controller and namespace for SMART. The socket
-  /// directory is shared with the hub. The unit joins the component manifest
-  /// only after the runbook's manual start has proved the key and token.
+  /// directory is shared with the hub; because the agent runs as
+  /// container_runtime_t for the Podman socket, the image's homelab policy
+  /// carries the one connectto allow the hub needs, and the agent runs at MCS
+  /// s0 so the hub's categories dominate the socket. The unit joins the
+  /// component manifest only after the runbook's manual start has proved the
+  /// key and token.
   function agentContainer(): String =
     """
     # The Beszel agent: host metrics over the shared unix socket. It is
@@ -161,6 +165,9 @@ class Catalog {
     AddCapability=SYS_RAWIO
     AddCapability=SYS_ADMIN
     SecurityLabelType=container_runtime_t
+    # The hub's MCS categories must dominate the socket's, so the agent runs at
+    # the base level; the image's homelab.cil carries the connectto allow.
+    SecurityLabelLevel=s0
     ReadOnly=true
     Tmpfs=/tmp
     # crun 1.31 stopped creating a mounted secret's mount point on a read-only
