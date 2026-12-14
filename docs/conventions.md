@@ -49,6 +49,8 @@ other file and directory.
 - Executable programs in any language: kebab (`infra/scripts/check/doc-refs.py`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
+- A tool-defined filename keeps the tool's spelling: `Containerfile`,
+  `README.md`, Materia's `MANIFEST.toml`, and Pkl's `PklProject`.
 - An application's deployed name is kebab; its Python import name is snake.
   `apps/<snake>/image/` may declare the image name, and every image has an
   owner.
@@ -149,6 +151,12 @@ subject suite, only the harness every suite loads.
   `README.md` and `switch.md`. `tang/` is the same shape for a Fedora IoT host:
   its `pins.env` holds the arm64 base and its one vendored tarball, and its
   `rootfs/` is the whole delivery because Fedora IoT ships the boot chain.
+- `apps/materia/` is generated, not hand-written: it is the Materia repository
+  the controller reads over Git. Its `MANIFEST.toml` files and
+  `components/<name>/` resources are tool-shaped, and the `.service`/`.timer`
+  resources are the one unit location outside `hosts/` because the controller
+  installs them at runtime. The source is the Pkl model beside the application,
+  and `render.sh --check` refuses a stale tree.
 - The boot plane is the one exception, and it is a parameterised body rather
   than a shared tree: one authored unit per role in `infra/lib/systemd/units/*.in`,
   that host's values in `infra/lib/hosts.d/<host>.env`, and

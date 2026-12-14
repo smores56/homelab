@@ -3245,6 +3245,74 @@ Human sign-off (2026-12-11, Sam Mohr, passed):
       exits 0 and no nanobot container or image remains.
 - [x] The phone paired with `assistant.<tailnet>.ts.net` and the desktop lists both servers.
 
+### 5.21 Apply the OPDShelf state with Materia
+
+OPDShelf is the Pkl/Materia pilot: `apps/opdshelf/opdshelf.pkl` renders
+`apps/materia`, and the host reads that generated tree over Git. The design and
+the generated files' contract are in `apps/opdshelf/README.md`; these are the
+live steps. The controller is part of the image, so it lands with an ordinary
+image update; after that, application and network changes need no bootc or
+extension build.
+
+```sh
+sudo systemctl status materia-update.timer
+# The extension's network predates NetworkDeleteOnStop, so the first apply
+# removes the old consumer and bridge explicitly; the generated files own both
+# from then on.
+sudo systemctl stop opdshelf.service opdshelf-network.service
+sudo podman rm -f opdshelf
+sudo podman network rm opdshelf
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager
+sudo systemctl status opdshelf.service opdshelf-network.service
+```
+
+Materia installs `/etc/containers/systemd/opdshelf/`. That `/etc` copy shadows
+the extension's `/usr/share/containers/systemd/opdshelf.container` and
+`opdshelf.network` by unit basename; the old payload rows stay inert until the
+retirement task.
+
+Prove a network recreate on a scratch bridge before touching the real one:
+
+```sh
+sudo install -d /run/containers/systemd
+sudo tee /run/containers/systemd/materia-scratch.network >/dev/null <<'EOF'
+[Unit]
+Description=Scratch network recreate proof
+
+[Network]
+NetworkDeleteOnStop=true
+Options=mtu=1400
+EOF
+sudo systemctl daemon-reload
+sudo systemctl start materia-scratch-network.service
+sudo podman network inspect materia-scratch --format '{{.Options.mtu}}'   # 1400
+sudo systemctl stop materia-scratch-network.service
+sudo podman network exists materia-scratch                               # must fail
+sudo rm /run/containers/systemd/materia-scratch.network
+sudo systemctl daemon-reload
+```
+
+Change `networkMtu` in `apps/opdshelf/opdshelf.pkl`, run
+`mise run materia-render`, commit `apps/materia` with the Pkl, merge, then:
+
+```sh
+sudo systemctl start materia-update.service
+sudo podman network inspect opdshelf --format '{{.Options.mtu}}'
+sudo podman inspect opdshelf --format '{{.State.StartedAt}}'
+sudo systemctl is-active immich-server.service navidrome.service          # unrelated
+```
+
+The proof is the inspected MTU, the container's new `StartedAt`, and the
+unrelated services still active. A successful `materia update` alone is not.
+
+Rollback is the service check in the unit (`MATERIA_ROLLBACK__KIND=service`):
+a changed service that enters `failed`, or a final state that differs from the
+plan, checks out the previous revision from `/var/lib/materia/source` and
+re-applies it. For a bad commit that still reports healthy, revert it in Git,
+merge, and start the unit again. Do not delete `/var/lib/materia/source`; it
+holds the revision rollback returns to.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand

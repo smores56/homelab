@@ -530,6 +530,15 @@ declare -A host_write_roots=(
   # The runtime plane owns it; it is not application data and has no restore
   # unit.
   ["/var/lib/extensions"]=sysext
+  # Materia's runtime state: the source clone and last-applied revision, the
+  # config directory, the Quadlet and unit trees it writes, and the two host
+  # control sockets it talks to. None is application data a restore unit walks.
+  ["/var/lib/materia"]=control
+  ["/etc/materia"]=control
+  ["/etc/containers/systemd"]=control
+  ["/etc/systemd/system"]=control
+  ["/run/dbus"]=control
+  ["/run/podman"]=control
 )
 
 #: Real writes outside every root above that are not storage: /boot and /sysroot

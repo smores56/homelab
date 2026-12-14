@@ -1,0 +1,275 @@
+/// The OPDShelf catalog as code: its image, network, port, storage, secret,
+/// and backup repositories are declared here and nowhere else.
+///
+/// `render.sh` writes this module's output to `apps/materia`, the Materia
+/// repository the host reads over Git with `source_subpath = apps/materia`.
+/// The generated tree is committed because the host has no Pkl: CI proves it
+/// still matches this module, and `mise run materia-render` is how a change is
+/// made. Facts and pinned examples live in `tests/Opdshelf.pkl`.
+module Opdshelf
+
+class BackupTarget {
+  /// The suffix of the resticprofile profile, e.g. `ssd`.
+  name: String
+
+  /// The restic repository path or URI.
+  repository: String
+
+  /// The mount unit a local repository needs; empty for a remote repository.
+  mountUnit: String = ""
+}
+
+class Catalog {
+  /// The host key in the Materia repository manifest. Materia's own hostname
+  /// comes from the host (`HostName=%q`); this is the key that must match.
+  host: String
+
+  /// The upstream image and its moving tag. The image is not built here.
+  image: String
+  imageTag: String
+
+  containerName: String
+  networkName: String
+
+  /// The bridge MTU. It is a network create option, so a change here changes
+  /// only the network file; the container's own config stays byte-identical.
+  networkMtu: Int
+
+  /// The catalog is reachable only through Tailscale Serve; the published port
+  /// is loopback unless an operator deliberately widens it.
+  bindAddress: String
+  port: Int
+
+  booksDataset: String
+  booksReadyUnit: String
+  booksPath: String
+  booksMount: String
+
+  stateDataset: String
+  stateReadyUnit: String
+  statePath: String
+  stateMount: String
+
+  adminUser: String
+  adminSecret: String
+  scanInterval: Int
+  maxUploadMb: Int
+  timezone: String
+
+  /// The host's decrypted Restic password. `sops-decrypt.service` writes the
+  /// scalar to this path; resticprofile reads the file, never an environment
+  /// value, so the password cannot reach the journal.
+  resticPasswordFile: String
+
+  /// A host cache path shared by the three profiles. It lives on the Restic
+  /// volume so a container run leaves nothing in an ephemeral root.
+  resticCacheDir: String
+
+  backupTargets: Listing<BackupTarget>
+
+  /// The Quadlet resource. `NetworkDeleteOnStop` is on the network, not here:
+  /// a network file change has to stop the network service to delete the
+  /// bridge, and this container is a consumer of that service.
+  function container(): String =
+    """
+    # The OPDShelf catalog. The library tree is the catalog: no database and no
+    # ingest step, so the books dataset holds only books a human can read.
+    # Edits, covers, thumbnails, progress and stats live in the state dataset,
+    # which is restored with the library as one recovery point.
+    #
+    # WATCH=false is deliberate: inotify is unreliable over a bind-mounted
+    # dataset, and a request-time rescan is cheap for a tree this size.
+    #
+    # Image, network, port, storage and backup metadata are generated from
+    # apps/opdshelf/opdshelf.pkl; edit that, not this file.
+    [Unit]
+    Description=OPDShelf catalog (books recovery group)
+    Requires=\(booksReadyUnit) \(stateReadyUnit) sops-decrypt.service quadlet-secrets.service
+    After=network-online.target \(booksReadyUnit) \(stateReadyUnit) sops-decrypt.service quadlet-secrets.service
+    Wants=network-online.target
+
+    [Container]
+    Image=\(image):\(imageTag)
+    AutoUpdate=registry
+    ContainerName=\(containerName)
+    Network=\(networkName).network
+    User=1000:1000
+    Secret=\(adminSecret),type=env,target=ADMIN_PASSWORD
+    Environment=PORT=\(port)
+    Environment=BOOKS_DIR=\(booksMount)
+    Environment=DATA_DIR=\(stateMount)
+    Environment=ADMIN_USERNAME=\(adminUser)
+    Environment=WATCH=false
+    Environment=SCAN_INTERVAL=\(scanInterval)
+    Environment=MAX_UPLOAD_MB=\(maxUploadMb)
+    Environment=TZ=\(timezone)
+    Volume=\(booksPath):\(booksMount):z
+    Volume=\(statePath):\(stateMount):z
+    PublishPort=\(bindAddress):\(port):\(port)
+    ReadOnly=true
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=600
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  /// The network file carries the two pilot guarantees: a stop deletes the
+  /// bridge, and the MTU is a generated option rather than a host default.
+  function network(): String =
+    """
+    # OPDShelf's own network. The catalog needs nothing from another container
+    # and grants nothing to one, so it does not share a bridge with Immich: the
+    # only reachable surface is its published loopback port.
+    #
+    # NetworkDeleteOnStop makes a generated option change take effect: stopping
+    # the service deletes the bridge, and the next start recreates it. The
+    # container's Requires= and RestartedBy= in the component manifest order the
+    # recreate.
+    [Unit]
+    Description=Smortress OPDShelf network
+
+    [Network]
+    NetworkDeleteOnStop=true
+    Options=mtu=\(networkMtu)
+    """ + "\n"
+
+  /// The services Materia starts. The backup units beside them are installed
+  /// but not listed here: the existing Restic plane still owns backups until
+  /// the resticprofile cutover, and starting these now would run a second,
+  /// incomplete copy.
+  function componentManifest(): String =
+    """
+    # Generated by apps/opdshelf/render.sh; edit apps/opdshelf/opdshelf.pkl and
+    # run `mise run materia-render`.
+    [[Services]]
+    Service = "opdshelf.service"
+    RestartedBy = ["opdshelf.container", "opdshelf.network"]
+
+    [[Services]]
+    Service = "opdshelf-network.service"
+    RestartedBy = ["opdshelf.network"]
+    """ + "\n"
+
+  function repoManifest(): String =
+    """
+    # Generated by apps/opdshelf/render.sh; edit apps/opdshelf/opdshelf.pkl and
+    # run `mise run materia-render`.
+    [Hosts]
+    [Hosts.\(host)]
+    Components = ["opdshelf"]
+    """ + "\n"
+
+  /// One resticprofile profile per repository. The three repositories stay
+  /// independent jobs; a profile never copies to another, so R2 does not
+  /// depend on a local repository being mounted or current.
+  function resticprofile(): String =
+    backupTargets.toList().map((target) ->
+      """
+      [opdshelf-\(target.name)]
+      repository = "\(target.repository)"
+      password-file = "\(resticPasswordFile)"
+      cache-dir = "\(resticCacheDir)"
+
+      [opdshelf-\(target.name).backup]
+      paths = ["\(booksPath)", "\(statePath)"]
+      """).join("\n\n") + "\n"
+
+  /// A oneshot per profile and a daily timer. The host's Podman runs the
+  /// official resticprofile image, so the unit names the engine, not a binary
+  /// path this repository would have to bake. `ConditionPathExists` keeps a
+  /// run from starting before Materia has installed the component's data file.
+  function backupService(target: BackupTarget): String =
+    let (mount = if (target.mountUnit == "") "" else " \(target.mountUnit)")
+      """
+      [Unit]
+      Description=Back up OPDShelf to the \(target.name) repository
+      # Inert until the resticprofile cutover: the component manifest does not
+      # start this unit or its timer.
+      Requires=\(booksReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
+      After=network-online.target \(booksReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
+      ConditionPathExists=/var/lib/materia/components/opdshelf/profiles.toml
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/env podman run --rm --pull=always \\
+        --network host \\
+        --volume /run/homelab/secrets:/run/homelab/secrets:ro \\
+        --volume /var/lib/restic:/var/lib/restic \\
+        --volume /var/lib/materia/components/opdshelf/profiles.toml:/etc/resticprofile/profiles.toml:ro \\
+        --volume \(booksPath):\(booksPath):ro \\
+        --volume \(statePath):\(statePath):ro \\
+        docker.io/creativeprojects/resticprofile:latest \\
+        --config /etc/resticprofile/profiles.toml --name opdshelf-\(target.name) backup
+      """ + "\n"
+
+  function backupTimer(target: BackupTarget): String =
+    """
+    [Unit]
+    Description=Daily OPDShelf backup to the \(target.name) repository
+
+    [Timer]
+    OnCalendar=daily
+    Persistent=true
+    RandomizedDelaySec=900
+
+    [Install]
+    WantedBy=timers.target
+    """ + "\n"
+
+  /// Look up a target by profile suffix so the renderer can ask for one
+  /// target's unit without passing a Pkl object through the shell.
+  function backupServiceFor(name: String): String =
+    backupService(backupTargets.toList().filter((target) -> target.name == name).first)
+
+  function backupTimerFor(name: String): String =
+    backupTimer(backupTargets.toList().filter((target) -> target.name == name).first)
+}
+
+catalog: Catalog = new {
+  host = "smortress"
+  image = "docker.io/koalilla/opds-server"
+  imageTag = "latest"
+  containerName = "opdshelf"
+  networkName = "opdshelf"
+  networkMtu = 1500
+  bindAddress = "127.0.0.1"
+  port = 8083
+  booksDataset = "raw/books"
+  booksReadyUnit = "zfs-ready@raw-books.service"
+  booksPath = "/srv/books"
+  booksMount = "/books"
+  stateDataset = "state/opdshelf"
+  stateReadyUnit = "zfs-ready@state.service"
+  statePath = "/var/lib/state/opdshelf"
+  stateMount = "/state"
+  adminUser = "smores56"
+  adminSecret = "opdshelf-admin-password"
+  scanInterval = 600
+  maxUploadMb = 512
+  timezone = "UTC"
+  resticPasswordFile = "/run/homelab/secrets/restic-password.yaml"
+  resticCacheDir = "/var/lib/restic/cache"
+  backupTargets = new {
+    new BackupTarget {
+      name = "ssd"
+      repository = "/var/lib/restic/ssd/restic"
+      mountUnit = "var-lib-restic-ssd.mount"
+    }
+    new BackupTarget {
+      name = "hdd"
+      repository = "/var/lib/restic/hdd/restic"
+      mountUnit = "var-lib-restic-hdd.mount"
+    }
+    new BackupTarget {
+      name = "r2"
+      repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+    }
+  }
+}

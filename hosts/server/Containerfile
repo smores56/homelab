@@ -371,6 +371,8 @@ RUN set -eux; \
       sysext-update.timer \
       sysext-boot.service \
       sysext-first-boot.service \
+      materia-update.timer \
+      podman.socket \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
     systemctl enable 'zfs-scrub-weekly@tank.timer'; \
@@ -420,6 +422,7 @@ RUN set -eux; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/image-update.timer || { echo "the image update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/materia-update.timer || { echo "the Materia update timer is not enabled: a config merge would sit until the next manual run" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' /usr/lib/systemd/system/image-update.service || { echo "the update unit does not take the restart the host was given" >&2; exit 1; }; \
     grep -qxF 'SuccessExitStatus=SIGTERM' /usr/lib/systemd/system/image-update.service || { echo "the update unit calls its own restart a failure: the queued reboot would drop the OnFailure page" >&2; exit 1; }; \
