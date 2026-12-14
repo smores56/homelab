@@ -3430,7 +3430,9 @@ write the two outputs:
 git pull --ff-only
 infra/scripts/secrets-operator.sh stage apps.json
 python3 infra/scripts/secrets-check.py --shadow
-sudo systemctl status sops-decrypt.service quadlet-secrets.service --no-pager
+sudo systemctl status sops-decrypt.service --no-pager
+sudo systemctl restart quadlet-secrets.service
+systemctl is-active quadlet-secrets.service
 sudo podman secret ls | grep beszel
 ```
 
