@@ -134,6 +134,15 @@ setup() {
     assert_success
 }
 
+@test "the proof requires the retired unit masked to /dev/null" {
+    # The installer masks the unit with `ln -sfn /dev/null`; a symlink to any
+    # other target leaves it enabled, so `test -L` alone proves nothing.
+    run grep -qF 'readlink "$agent_home/.config/systemd/user/opencode.service"' "$script"
+    assert_success
+    run grep -qF '= /dev/null' "$script"
+    assert_success
+}
+
 @test "the proof never prints a secret" {
     run grep -qE 'cat .*assistant-password|cat .*service\.json' "$script"
     assert_failure

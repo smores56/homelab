@@ -204,7 +204,7 @@ rm -f "$container_file"
 check "the coding container cannot see the owner ~/Repos" \
     check_not agent_container test -e "$owner_home/Repos"
 check "the old direct unit is masked for agent" \
-    test -L "$agent_home/.config/systemd/user/opencode.service"
+    test "$(readlink "$agent_home/.config/systemd/user/opencode.service" 2>/dev/null)" = /dev/null
 check "the coding Quadlet is root-owned and not a symlink" \
     bash -c 'test ! -L "$0" && test "$(stat -c %U:%a "$0")" = root:644' \
     "$agent_home/.config/containers/systemd/agent-coding.container"
