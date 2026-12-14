@@ -57,6 +57,8 @@ on, and a change to the network takes the recreate path.
 sudo systemctl stop opdshelf.service opdshelf-network.service
 sudo podman rm -f opdshelf
 sudo podman network rm systemd-opdshelf
+# Images before StateDirectory=materia need the control directory once.
+sudo install -d -m 0700 /var/lib/materia
 sudo systemctl start materia-update.service
 ```
 

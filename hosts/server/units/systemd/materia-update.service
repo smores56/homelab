@@ -22,6 +22,11 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# The source clone, last-applied revision and rollback cache live here. A fresh
+# host reaches this unit before anything else creates the directory, so the
+# unit owns it instead of the runbook.
+StateDirectory=materia
+StateDirectoryMode=0700
 ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --network host \
   --security-opt label=disable \

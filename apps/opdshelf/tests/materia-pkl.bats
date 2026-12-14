@@ -108,6 +108,8 @@ module=$repo_root/apps/opdshelf
     grep -qF 'OnFailure=deploy-page@%n.service' "$unit"
     grep -qF 'Requires=podman.socket' "$unit"
     grep -qF 'podman.socket' "$repo_root/hosts/server/Containerfile"
+    grep -qF 'StateDirectory=materia' "$unit"
+    grep -qF 'StateDirectoryMode=0700' "$unit"
     grep -qF -- '--volume /var/lib/materia:/var/lib/materia' "$unit"
     # The clone and the rollback revision survive a failed run.
     grep -qF -- '--volume /etc/containers/systemd:/etc/containers/systemd' "$unit"
