@@ -48,13 +48,15 @@ keeps the first basename it sees, and it reads `/etc` before `/usr`. The old
 payload rows can stay until the retirement task; they are inert.
 
 The extension's network predates `NetworkDeleteOnStop`, so the first apply
-removes the old consumer and bridge explicitly. The generated files own both
-from then on, and a change to the network takes the recreate path.
+removes the old consumer and bridge explicitly. That bridge is
+`systemd-opdshelf` because the extension's `.network` sets no `NetworkName`;
+the generated file names it `opdshelf`. The generated files own both from then
+on, and a change to the network takes the recreate path.
 
 ```sh
 sudo systemctl stop opdshelf.service opdshelf-network.service
 sudo podman rm -f opdshelf
-sudo podman network rm opdshelf
+sudo podman network rm systemd-opdshelf
 sudo systemctl start materia-update.service
 ```
 
@@ -74,6 +76,7 @@ sudo tee /run/containers/systemd/materia-scratch.network >/dev/null <<'EOF'
 Description=Scratch network recreate proof
 
 [Network]
+NetworkName=materia-scratch
 NetworkDeleteOnStop=true
 Options=mtu=1400
 EOF

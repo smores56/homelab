@@ -136,6 +136,7 @@ class Catalog {
     Description=Smortress OPDShelf network
 
     [Network]
+    NetworkName=\(networkName)
     NetworkDeleteOnStop=true
     Options=mtu=\(networkMtu)
     """ + "\n"

@@ -3256,12 +3256,13 @@ extension build.
 
 ```sh
 sudo systemctl status materia-update.timer
-# The extension's network predates NetworkDeleteOnStop, so the first apply
-# removes the old consumer and bridge explicitly; the generated files own both
-# from then on.
+# The extension's network predates NetworkDeleteOnStop and has no NetworkName,
+# so its bridge is systemd-opdshelf; the generated network names it opdshelf.
+# The first apply removes the old consumer and bridge explicitly; the generated
+# files own both from then on.
 sudo systemctl stop opdshelf.service opdshelf-network.service
 sudo podman rm -f opdshelf
-sudo podman network rm opdshelf
+sudo podman network rm systemd-opdshelf
 sudo systemctl start materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager
 sudo systemctl status opdshelf.service opdshelf-network.service
@@ -3281,6 +3282,7 @@ sudo tee /run/containers/systemd/materia-scratch.network >/dev/null <<'EOF'
 Description=Scratch network recreate proof
 
 [Network]
+NetworkName=materia-scratch
 NetworkDeleteOnStop=true
 Options=mtu=1400
 EOF

@@ -16,6 +16,10 @@ facts {
     opdshelf.catalog.network().contains("NetworkDeleteOnStop=true")
   }
 
+  ["the network has the explicit name the live proofs use"] {
+    opdshelf.catalog.network().contains("NetworkName=opdshelf")
+  }
+
   ["a network option change changes only the network file"] {
     local changed = (opdshelf.catalog) { networkMtu = 1400 }
     changed.network() != opdshelf.catalog.network()

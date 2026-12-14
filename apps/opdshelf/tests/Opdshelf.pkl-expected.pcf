@@ -64,6 +64,7 @@ examples {
     Description=Smortress OPDShelf network
 
     [Network]
+    NetworkName=opdshelf
     NetworkDeleteOnStop=true
     Options=mtu=1500
 
