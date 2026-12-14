@@ -85,6 +85,9 @@ examples {
     Restart=on-failure
     TimeoutStartSec=600
 
+    [Install]
+    WantedBy=multi-user.target
+
     """
   }
   ["beszel.network"] {
@@ -112,6 +115,10 @@ examples {
     [[Services]]
     Service = "beszel-network.service"
     RestartedBy = ["beszel.network"]
+
+    [[Services]]
+    Service = "beszel-agent.service"
+    RestartedBy = ["beszel-agent.container"]
 
     """
   }

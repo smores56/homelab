@@ -122,9 +122,8 @@ class Catalog {
   /// The agent reads the host, not a workload: host network for the interface
   /// counters, the rootful Podman socket for container stats, the ZFS control
   /// device, and the NVMe controller and namespace for SMART. The socket
-  /// directory is shared with the hub. The unit is deliberately not installed
-  /// enabled: the agent lands without its services row, is started by hand once
-  /// the secrets are staged, and only then joins the component manifest.
+  /// directory is shared with the hub. The unit joins the component manifest
+  /// only after the runbook's manual start has proved the key and token.
   function agentContainer(): String =
     """
     # The Beszel agent: host metrics over the shared unix socket. It is
@@ -171,6 +170,9 @@ class Catalog {
     SuccessExitStatus=143
     Restart=on-failure
     TimeoutStartSec=600
+
+    [Install]
+    WantedBy=multi-user.target
     """ + "\n"
 
   /// The Beszel slice of the Materia repository. The backup units are in
@@ -192,6 +194,10 @@ class Catalog {
         new materia.Service {
           name = "beszel-network.service"
           restartedBy = List("beszel.network")
+        },
+        new materia.Service {
+          name = "beszel-agent.service"
+          restartedBy = List("beszel-agent.container")
         }
       )
       files = new {

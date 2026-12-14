@@ -42,3 +42,6 @@ NoNewPrivileges=true
 SuccessExitStatus=143
 Restart=on-failure
 TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

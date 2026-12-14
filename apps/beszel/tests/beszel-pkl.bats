@@ -50,11 +50,10 @@ module=$repo_root/apps/beszel
     grep -qF 'Components = ["opdshelf", "beszel"]' "$materia/MANIFEST.toml"
 }
 
-@test "the agent is staged without a services row" {
-    run grep -qF 'Service = "beszel-agent.service"' "$materia/components/beszel/MANIFEST.toml"
-    assert_failure
-    run grep -qF '[Install]' "$materia/components/beszel/beszel-agent.container"
-    assert_failure
+@test "the rendered repository starts the agent" {
+    grep -qF 'Service = "beszel-agent.service"' "$materia/components/beszel/MANIFEST.toml"
+    grep -qF 'RestartedBy = ["beszel-agent.container"]' "$materia/components/beszel/MANIFEST.toml"
+    grep -qF '[Install]' "$materia/components/beszel/beszel-agent.container"
 }
 
 @test "systemd-analyze accepts the generated units" {
