@@ -110,6 +110,7 @@ instead, is `docs/datasets.md`.
 | `files` | `/raw/files`, `/state/syncthing` | `/var/srv/files`, `/var/lib/state/syncthing` |
 | `photos` | `/raw/photos`, `/state/immich` | `/var/srv/photos`, `/var/lib/state/immich` |
 | `books` | `/raw/books`, `/state/opdshelf` | `/var/srv/books`, `/var/lib/state/opdshelf` |
+| `beszel` | `/state/beszel` | `/var/lib/state/beszel` |
 | `music` | `/raw/music`, `/state/navidrome` | `/var/srv/music`, `/var/lib/state/navidrome` |
 | `wallpapers` | `/raw/wallpapers` | `/var/srv/wallpapers` |
 | `github` | `/raw/github` | `/var/srv/github` |
