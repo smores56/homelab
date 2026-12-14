@@ -1,0 +1,24 @@
+amends "pkl:test"
+
+import "../materia.pkl" as materia
+
+facts {
+  ["the repository assigns every component to the host"] {
+    materia.repository.manifest().contains("[Hosts.smortress]")
+    materia.repository.manifest().contains("Components = [\"opdshelf\"]")
+  }
+
+  ["the aggregate has the OPDShelf component"] {
+    materia.repository.components.toList().map((component) -> component.name).contains("opdshelf")
+  }
+
+  ["every component manifest starts at least one service"] {
+    materia.repository.components.toList().every((component) ->
+      component.manifest().contains("[[Services]]") &&
+      component.manifest().contains("RestartedBy"))
+  }
+}
+
+examples {
+  ["repo-MANIFEST.toml"] { materia.repository.manifest() }
+}

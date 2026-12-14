@@ -1,0 +1,80 @@
+/// The shared shape of a generated Materia repository: components, their
+/// services, and the files they install. The component models own their image,
+/// network, storage and backup facts; this module owns only how a component is
+/// assembled into one repository tree.
+module shared
+
+/// One restic repository a component backs up to. The suffix is the profile
+/// name, so `ssd` becomes `<component>-ssd`.
+class BackupTarget {
+  /// The suffix of the resticprofile profile, e.g. `ssd`.
+  name: String
+
+  /// The restic repository path or URI.
+  repository: String
+
+  /// The mount unit a local repository needs; empty for a remote repository.
+  mountUnit: String = ""
+}
+
+/// One service the component manifest starts. `RestartedBy` names the source
+/// resources whose change recreates the service.
+class Service {
+  name: String
+  restartedBy: List<String> = List()
+}
+
+/// One application's slice of the repository. `files` is relative to
+/// `components/<name>/`; the repository writer prefixes the directory.
+class Component {
+  name: String
+
+  /// The generated component manifest's header. It names the source model so a
+  /// reader of the generated tree knows where to edit.
+  header: String
+
+  services: List<Service>
+  files: Mapping<String, String>
+
+  /// The component manifest Materia reads: the services it starts, and the
+  /// resources whose change restarts them. Backup units are deliberately not
+  /// listed here until the resticprofile cutover.
+  function manifest(): String =
+    header + "\n" + services.toList().map((service) ->
+      """
+      [[Services]]
+      Service = "\(service.name)"
+      RestartedBy = [\(service.restartedBy.toList().map((name) -> "\"\(name)\"").join(", "))]
+      """).join("\n\n") + "\n"
+}
+
+/// The whole repository: one host manifest and the component trees beneath it.
+class Repository {
+  /// The host key in the Materia repository manifest. Materia's own hostname
+  /// comes from the host (`HostName=%q`); this is the key that must match.
+  host: String
+
+  /// The generated repository manifest's header.
+  header: String
+
+  components: List<Component>
+
+  function manifest(): String =
+    header + "\n" + """
+    [Hosts]
+    [Hosts.\(host)]
+    Components = [\(components.toList().map((component) -> "\"\(component.name)\"").join(", "))]
+    """ + "\n"
+
+  /// The multi-file output `pkl eval -m` writes to `apps/materia`.
+  function outputFiles(): Mapping<String, FileOutput> =
+    new {
+      ["MANIFEST.toml"] = new FileOutput { text = manifest() }
+      for (component in components) {
+        ["components/\(component.name)/MANIFEST.toml"] = new FileOutput { text = component.manifest() }
+        for (name, content in component.files) {
+          ["components/\(component.name)/\(name)"] = new FileOutput { text = content }
+        }
+      }
+    }
+}

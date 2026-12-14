@@ -3247,8 +3247,9 @@ Human sign-off (2026-12-11, Sam Mohr, passed):
 
 ### 5.21 Apply the OPDShelf state with Materia
 
-OPDShelf is the Pkl/Materia pilot: `apps/opdshelf/opdshelf.pkl` renders
-`apps/materia`, and the host reads that generated tree over Git. The design and
+OPDShelf is the Pkl/Materia pilot: `apps/materia.pkl` renders `apps/materia`
+from `apps/opdshelf/opdshelf.pkl`, and the host reads that generated tree over
+Git. The design and
 the generated files' contract are in `apps/opdshelf/README.md`; these are the
 live steps. The controller is part of the image, so it lands with an ordinary
 image update; after that, application and network changes need no bootc or
