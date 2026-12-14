@@ -22,11 +22,18 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-# The source clone, last-applied revision and rollback cache live here. A fresh
-# host reaches this unit before anything else creates the directory, so the
-# unit owns it instead of the runbook.
+# The source clone, last-applied revision and rollback cache live here; the
+# optional config and key material live in /etc/materia. A fresh host reaches
+# this unit before anything else creates either bind-mount source, so the unit
+# owns both instead of the runbook.
 StateDirectory=materia
 StateDirectoryMode=0700
+ConfigurationDirectory=materia
+ConfigurationDirectoryMode=0700
+# Quadlet reads this shared host directory before /usr/share; the controller
+# installs the component copy here. It is not a StateDirectory because other
+# host-local drop-ins share it.
+ExecStartPre=/usr/bin/install -d -m 0755 /etc/containers/systemd
 ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --network host \
   --security-opt label=disable \

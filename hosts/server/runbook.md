@@ -3263,9 +3263,10 @@ sudo systemctl status materia-update.timer
 sudo systemctl stop opdshelf.service opdshelf-network.service
 sudo podman rm -f opdshelf
 sudo podman network rm systemd-opdshelf
-# The first image with this unit predates StateDirectory=materia; create the
-# control directory once. Images with the directive create it themselves.
-sudo install -d -m 0700 /var/lib/materia
+# The running image predates the unit's StateDirectory/ConfigurationDirectory;
+# create both control directories once. Images with the directives do it.
+sudo install -d -m 0700 /var/lib/materia /etc/materia
+sudo install -d -m 0755 /etc/containers/systemd
 sudo systemctl start materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager
 sudo systemctl status opdshelf.service opdshelf-network.service
