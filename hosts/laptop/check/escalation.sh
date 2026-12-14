@@ -203,7 +203,7 @@ if [[ $map_ok -eq 1 ]]; then
   ok "the shipped mapping is smores' per-key credentials, no +pin, group/other not writable"
 else
   bad "the shipped mapping is smores' per-key credentials, no +pin, group/other not writable" \
-    "$mappings is missing or malformed: plug in one 5C Nano at a time and run pamu2fcfg -u smores for the first and pamu2fcfg -n -u smores for each further key, then join them with ':' (hosts/laptop/runbook.md, "The key for sudo")"
+    "$mappings is missing or malformed: plug in one 5C Nano at a time and run pamu2fcfg -u smores for the first and pamu2fcfg -n -u smores for each further key, then join them with ':' (hosts/laptop/runbook.md, "The key for sudo, polkit and the lock screen")"
 fi
 
 if grep -q 'chmod 0440 /etc/sudoers.d/10-human-gate' Containerfile &&

@@ -79,12 +79,13 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # already in the base; listing and enabling it here keeps a future base
 # refresh from silently taking the backend away.
 #
-# pam-u2f serves two stacks with different authfiles: /etc/pam.d/login calls it
-# with pinverification=1 and no authfile= (pam_u2f's per-user default, which this
-# image ships none of), and /etc/pam.d/sudo calls it with the shipped
-# /etc/u2f_mappings, pinverification=0 and userpresence=1 ahead of pam_unix (the
-# escalation gate opens on a touch, the account password is the fallback behind
-# it, and neither ever asks for the PIN).
+# pam-u2f serves the login and escalation stacks from the same shipped
+# /etc/u2f_mappings: /etc/pam.d/login calls it with pinverification=1 and
+# userpresence=1, so the lock screen and a TTY ask for the FIDO2 PIN plus a
+# touch; /etc/pam.d/sudo and polkit-1 call it with pinverification=0 and
+# userpresence=1 ahead of pam_unix, so escalation is touch-only with the account
+# password behind it and never spends the PIN budget the disk keyslot shares.
+# There is no per-user ~/.config/Yubico/u2f_keys.
 # pamu2fcfg is the separate package that produced the shipped
 # /etc/u2f_mappings. Both are Fedora packages; nothing is compiled here.
 #
@@ -577,7 +578,7 @@ RUN set -eux; \
     test -f /usr/lib64/security/pam_unix.so; \
     command -v pamu2fcfg systemd-cryptenroll cryptsetup >/dev/null
 
-# The escalation gate's other half is the shipped /etc/u2f_mappings. Every
+# The login and escalation gates share the shipped /etc/u2f_mappings. Every
 # pam_u2f failure falls through the sudo stack's default=ignore to the password,
 # so a mapping that is unreadable, unparsable or wrongly owned would make sudo
 # password-only with no other signal at the prompt; pam_u2f logs a warning about
@@ -585,13 +586,17 @@ RUN set -eux; \
 # present, non-empty, root-owned 0644, at least one credential line, and no
 # +pin. pamu2fcfg -N writes +pin, which makes pam_u2f demand the FIDO2 PIN even
 # where the stack says pinverification=0; that PIN is the disk keyslot's, and
-# keeping its budget out of sudo's reach is what the stack exists to do.
+# keeping its budget out of sudo's reach is what the stack exists to do. The
+# login stack sets pinverification=1 instead, so it asks for the PIN without the
+# flag in the file. Prove both PAM stacks name the file, too.
 RUN set -eux; \
     test -s /etc/u2f_mappings; \
     test "$(stat -c %U:%G /etc/u2f_mappings)" = root:root; \
     test "$(stat -c %a /etc/u2f_mappings)" = 644; \
     grep -qE '^[^#:]+:[^:]*,.*' /etc/u2f_mappings; \
-    ! grep -qF '+pin' /etc/u2f_mappings
+    ! grep -qF '+pin' /etc/u2f_mappings; \
+    grep -q 'authfile=/etc/u2f_mappings' /etc/pam.d/login; \
+    grep -q 'pinverification=1' /etc/pam.d/login
 
 # Audio: the package is the whole fix, but pipewire-pulse does nothing without
 # the socket its install scriptlet presets globally, and a preset that stopped

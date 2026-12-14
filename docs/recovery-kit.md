@@ -61,7 +61,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Read the backups without smortress, through the reader on the edge | `docs/recovery.md`, and `hosts/edge/runbook.md`, "The recovery reader on this box" |
 | Rebuild the edge VPS from the image and its Caddy data directory | `hosts/edge/runbook.md`, "Install the edge from the live ISO" and "Bootstrap the fresh edge" |
 | Rejoin the edge to the tailnet with a new `tag:vps` key | `hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
-| Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo" |
+| Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo, polkit and the lock screen" |
 | Re-sign a derived image when CI is unavailable | `hosts/server/runbook.md`, "1.2 Sign and publish the image" |
 | Re-sign a runtime extension by hand, or retire the key that signed one | this page, "The runtime extension's key"; `hosts/server/runbook.md` §5.16 and §5.17 |
 | Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `hosts/tang/runbook.md`, "5. The Tang keys" ("Restore the key set from the kit") and "11. The key-restore and cutover drill" |

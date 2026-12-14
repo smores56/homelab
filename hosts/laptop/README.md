@@ -17,11 +17,11 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | --- | --- |
 | `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `infra/lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
 | `Containerfile` | the derived image: one explicit package set, RPM Fusion's Steam and Discord, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
-| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the FIDO2 mapping they read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
+| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
 | `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the extension package set (the Umbriel pair, Ghostty, Krita, VLC, Transmission and the GTK3 dark base), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
 | `infra/scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `infra/lib/` |
 | `infra/scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
-| runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, the reboot that applies a staged update, and the compositor extension's inspection and rollback |
+| runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, rotating the shared FIDO2 mapping used by login, sudo and polkit, the reboot that applies a staged update, and the compositor extension's inspection and rollback |
 | `check.sh` + `check/` | the one driver and its per-subject sections: static checks over the files above; `hosts/laptop/tests/laptop-image.bats` runs the driver in CI whenever the laptop tree changes |
 | `switch.md` | the pre-bootc migration runbook: keep a way back, verify the digest against the shipped policy, switch, first-boot checklist, and the pull-failure escape hatch |
 
@@ -49,7 +49,8 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
   carve-out is `/etc/u2f_mappings`: it is public credential data (a key handle
   and a public key per token, useless without the token itself, and bound to
   this hostname), not a secret and not machine state, and shipping it is what
-  lets a fresh host gate sudo on a touch without a hand at the keyboard.
+  lets a fresh host gate sudo on a touch and the lock screen on the PIN without
+  a hand at the keyboard.
 - The shipped policy rejects by default, requires a signature only for this
   image's repository, and allows unsigned pulls from `docker.io`, `quay.io`,
   and `registry.fedoraproject.org` so `podman pull` and local builds keep
