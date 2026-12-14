@@ -1,6 +1,6 @@
 # Documentation
 
-Eight pages. Anything else belongs in the code it describes, in `git log`, or in
+Nine pages. Anything else belongs in the code it describes, in `git log`, or in
 the runbook for the host it operates on.
 
 | Document | What it is |
@@ -13,6 +13,7 @@ the runbook for the host it operates on.
 | `recovery.md` | The reader on the edge: the one login, the view, what resumes, and the at-rest guarantees. |
 | `secrets.md` | One row per credential: where it lives, who reads it, how it rotates. |
 | `kanbei-critical.md` | Which paths need owner review before they land. |
+| `agent-sandbox-spike.md` | The throwaway two-host sandbox spike: the laptop prerequisites, the measured cells it records, and the decision it feeds. |
 
 Operator steps live beside the code they operate:
 
