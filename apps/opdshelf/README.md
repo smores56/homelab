@@ -60,6 +60,10 @@ sudo podman network rm systemd-opdshelf
 # Images before StateDirectory/ConfigurationDirectory need both directories.
 sudo install -d -m 0700 /var/lib/materia /etc/materia
 sudo install -d -m 0755 /etc/containers/systemd
+# :stable is Materia v0.8.3, which validates source_subpath before it clones.
+# Seed the source cache once; the controller updates this clone on every run.
+# Drop this when the pinned image contains the upstream subpath fix.
+sudo git clone --branch main https://github.com/smores56/homelab /var/lib/materia/source
 sudo systemctl start materia-update.service
 ```
 
