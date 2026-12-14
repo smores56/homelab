@@ -43,9 +43,11 @@ fi
 installer=infra/scripts/install-ci-tools.sh
 if ! grep -q '^COSIGN_' pins.env &&
   grep -q '^COSIGN_SHA256=' "$repo/infra/lib/pins.env" &&
+  grep -q '^COSIGN_ARM64_SHA256=' "$repo/infra/lib/pins.env" &&
   grep -qF 'uses: ./.github/actions/install-ci-tools' "$bootc_workflow" &&
   grep -qF '. "$root/infra/lib/pins.env"' "$repo/$installer" &&
-  grep -qF 'cosign "$COSIGN_SHA256"' "$repo/$installer"; then
+  grep -qF 'sha256=$COSIGN_SHA256' "$repo/$installer" &&
+  grep -qF 'sha256=$COSIGN_ARM64_SHA256' "$repo/$installer"; then
   ok "the CI-only pins come from infra/lib/pins.env"
 else
   bad "the CI-only pins come from infra/lib/pins.env" \

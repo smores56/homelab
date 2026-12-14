@@ -11,6 +11,12 @@ inputs:
       Install the Pants binary. The required check runs the generated graph, so
       only that job pays for the 134 MB native asset.
     default: "false"
+  tools:
+    description: >-
+      `all`, or the one tool a differently-architected runner can execute. The
+      tang image publishes from an arm64 runner, where cosign is the only tool
+      in this set that ships an arm64 asset.
+    default: "all"
 
 runs:
   using: composite
@@ -20,6 +26,7 @@ runs:
     - shell: bash
       env:
         INSTALL_PANTS: ${{ inputs.pants == 'true' && '1' || '0' }}
+        INSTALL_TOOLS: ${{ inputs.tools }}
       run: |
         "$GITHUB_WORKSPACE/infra/scripts/install-ci-tools.sh" "$RUNNER_TEMP/bin"
         echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"

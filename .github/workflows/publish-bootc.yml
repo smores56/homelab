@@ -162,6 +162,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends jq shellcheck
           ./hosts/tang/check.sh
       - uses: ./.github/actions/install-ci-tools
+        with:
+          # The tang image is arm64 and this runner is arm64, so it takes the
+          # one tool in the set with an arm64 asset: the binary that signs and
+          # verifies that image, and nothing else here runs on that job.
+          tools: ${{ inputs.image == 'tang' && 'cosign' || 'all' }}
       - name: the environment key matches the committed public key
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}

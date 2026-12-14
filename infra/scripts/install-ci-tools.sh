@@ -74,6 +74,43 @@ fetch() {
   echo "$sha256  $tmp/$file" | sha256sum -c - >/dev/null
 }
 
+# The tang image publishes from an arm64 runner, where cosign is the one tool in
+# this set the job needs. Everything else is an x86_64 release asset, so the
+# subset path is also the only one that picks its asset by the host's arch.
+install_cosign() {
+  local arch url sha256
+  arch=$(uname -m)
+  case $arch in
+    x86_64)
+      url="https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
+      sha256=$COSIGN_SHA256
+      ;;
+    aarch64 | arm64)
+      url="https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-arm64"
+      sha256=$COSIGN_ARM64_SHA256
+      ;;
+    *)
+      printf 'install-ci-tools: no cosign asset for %s\n' "$arch" >&2
+      exit 2
+      ;;
+  esac
+  fetch "$url" cosign "$sha256"
+  install -m 0755 "$tmp/cosign" "$dest/cosign"
+}
+
+case ${INSTALL_TOOLS:-all} in
+  all) ;;
+  cosign)
+    install_cosign
+    "$dest/cosign" version
+    exit 0
+    ;;
+  *)
+    printf 'install-ci-tools: unknown tool set %s\n' "$INSTALL_TOOLS" >&2
+    exit 2
+    ;;
+esac
+
 fetch "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.zip" \
   tofu.zip "$TOFU_SHA256"
 unzip -q -o "$tmp/tofu.zip" -d "$tmp/tofu"
@@ -88,9 +125,7 @@ fetch "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-
 tar -xzf "$tmp/age.tar.gz" -C "$tmp"
 install -m 0755 "$tmp/age/age" "$tmp/age/age-keygen" "$dest/"
 
-fetch "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64" \
-  cosign "$COSIGN_SHA256"
-install -m 0755 "$tmp/cosign" "$dest/cosign"
+install_cosign
 
 # restic is the version the image bakes, from the same infra/lib/pins.env row the
 # Containerfile verifies: the backup plane's suite runs the real binary instead
