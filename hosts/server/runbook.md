@@ -3358,6 +3358,41 @@ The `svc:dashboard` route points at `http://127.0.0.1:8090`; it answers only
 after the hub component lands. The policy and the directories are the boot
 proof.
 
+### 5.23 Deploy the Beszel hub
+
+The hub is the first Beszel component in `apps/materia.pkl`. It publishes only
+`127.0.0.1:8090`; `svc:dashboard` fronts it. The host plane is §5.22, and its
+reboot must already have happened.
+
+After the hub component pull request is green:
+
+```sh
+sudo podman pull docker.io/henrygd/beszel:latest
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -80
+systemctl status beszel.service beszel-network.service --no-pager
+
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090
+sudo ss -ltnp | grep ':8090'
+sudo podman port beszel
+tailscale serve status | grep dashboard
+```
+
+The first boot is interactive:
+
+1. Open `https://dashboard.stonecat-jazz.ts.net` and create the admin account.
+2. Add System: name `smortress`, Host/IP `/beszel_socket/beszel.sock`.
+3. Copy the public key shown there. Create a token at `/settings/tokens`
+   (name it `smortress`). Neither value goes into Git or chat.
+4. Leave the system pending until the agent's secret plane lands (§5.24).
+
+The hub's PocketBase data is `/var/lib/state/beszel`, in the active Restic
+plane's `beszel` unit. The generated `beszel-{ssd,hdd,r2}` profiles are staged,
+not started; the agent's cache and socket paths are not in them.
+
+The hub answers on loopback only. `ss` and `podman port` must show
+`127.0.0.1:8090`, and `tailscale serve status` must name `svc:dashboard`.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand

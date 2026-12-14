@@ -1,0 +1,34 @@
+# The Beszel hub: the observability dashboard. Its PocketBase data lives on
+# the state dataset; the agent's fingerprint and socket live on the cache
+# root in the second container.
+#
+# Image, port, storage and backup metadata are generated from
+# apps/beszel/beszel.pkl; edit that, not this file.
+[Unit]
+Description=Beszel hub (observability dashboard)
+Requires=zfs-ready@state.service
+After=network-online.target zfs-ready@state.service
+Wants=network-online.target
+
+[Container]
+Image=docker.io/henrygd/beszel:latest
+AutoUpdate=registry
+ContainerName=beszel
+Network=beszel.network
+Environment=APP_URL=https://dashboard.stonecat-jazz.ts.net
+Volume=/var/lib/state/beszel:/beszel_data:z
+Volume=/var/lib/cache/beszel-socket:/beszel_socket:z
+PublishPort=127.0.0.1:8090:8090
+ReadOnly=true
+Tmpfs=/tmp
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target
