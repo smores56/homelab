@@ -6,14 +6,14 @@
 # their own service file and keep the stacks configured there: the greeter
 # stays password-only.
 #
-# pam_u2f with pinverification=1 asks for the token's FIDO2 client PIN, so a
-# docked key alone cannot unlock the machine. `sufficient`, not `required`,
-# leaves system-auth's account password behind it as the path for a lost or
-# blocked token. No authfile= is given, so the module reads its own default,
-# $XDG_CONFIG_HOME/Yubico/u2f_keys (else ~/.config/Yubico/u2f_keys); this image
-# ships no such file, so on a stock host the lock screen falls through to the
-# password. /etc/u2f_mappings is the sudo stack's, not this one's.
-auth       sufficient   pam_u2f.so pinverification=1 cue
+# pam_u2f reads the image's shipped /etc/u2f_mappings, the same public
+# credential file the sudo and polkit stacks read, so a fresh host needs no
+# per-user ~/.config/Yubico/u2f_keys. pinverification=1 asks for the token's
+# FIDO2 client PIN, so a docked key alone cannot unlock the machine; the sudo
+# and polkit stacks name the same file with pinverification=0 and stay
+# touch-only. `sufficient`, not `required`, leaves system-auth's account
+# password behind it as the path for a lost or blocked token.
+auth       sufficient   pam_u2f.so authfile=/etc/u2f_mappings cue userpresence=1 pinverification=1
 auth       substack     system-auth
 auth       include      postlogin
 account    required     pam_nologin.so

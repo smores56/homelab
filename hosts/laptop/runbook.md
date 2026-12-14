@@ -74,25 +74,28 @@ anything else. Two checks that it is a fallback and not a new lock:
 If either one fails, `Ctrl+Alt+F2` on a booted system is the way back in; the
 passphrase keyslot was never touched.
 
-## 2. The key for sudo
+## 2. The key for sudo, polkit and the lock screen
 
-`/etc/pam.d/sudo` runs `pam_u2f` ahead of `pam_unix`: a tap alone escalates and the
-account password sits behind it. **Neither prompt ever asks for the FIDO2 PIN: eight
-wrong PINs block the token and wipe every credential on it, the disk keyslot from
-step 1 included.**
+`/etc/pam.d/login` and `/etc/pam.d/sudo` both run `pam_u2f` from the shipped
+`/etc/u2f_mappings` ahead of the password stack. Login asks for the token's FIDO2
+PIN and a touch; sudo and polkit ask for a touch only. **The sudo and polkit
+prompts never ask for the FIDO2 PIN: eight wrong PINs block the token and wipe
+every credential on it, the disk keyslot from step 1 included.** The login prompt
+does ask for that PIN, so do not type the account password there.
 
 The mapping is public credential data, committed at `rootfs/etc/u2f_mappings` and
 shipped to `/etc/u2f_mappings`. All three 5C Nanos are registered. To rotate it, or
 to add a replaced key, plug in one 5C Nano at a time and register on the laptop
 itself, from the repository root. The first key prints the username; every further
 key uses `-n`, which prints only its credential, because a second `smores:` inside
-the line would be read as a key handle:
+the line would be read as a key handle. `pamu2fcfg -n` already prints the leading
+`:`, so the `printf` adds no separators of its own:
 
 ```sh
 first=$(pamu2fcfg -u smores)      # key 1 in the port
 second=$(pamu2fcfg -n -u smores)  # key 2
 third=$(pamu2fcfg -n -u smores)   # key 3, the spare
-printf '%s:%s:%s\n' "$first" "$second" "$third" >rootfs/etc/u2f_mappings
+printf '%s%s%s\n' "$first" "$second" "$third" >rootfs/etc/u2f_mappings
 ```
 
 Then commit the file and `bootc upgrade`; neither command needs root. Compare the
@@ -105,29 +108,30 @@ sudo cp /usr/etc/u2f_mappings /etc/u2f_mappings && sudo chmod 644 /etc/u2f_mappi
 sudo -k; sudo true      # one touch, no PIN
 ```
 
-A stale mapping falls through to the password, or asks for the FIDO2 PIN that
-`pinverification=0` exists to keep out of sudo's reach. `bootc rollback` brings the
-previous deployment's copy back the same way. The `printf` is not decoration:
-`pamu2fcfg` ends its line without a newline.
+A stale mapping falls through to the password at login, or asks for the FIDO2 PIN
+at a sudo prompt that `pinverification=0` exists to keep touch-only. `bootc
+rollback` brings the previous deployment's copy back the same way. The `printf` is
+not decoration: `pamu2fcfg` ends its line without a newline.
 
 Leave the origin alone: `pamu2fcfg` and `pam_u2f.so` both default the relying party
 to `pam://$HOSTNAME`, so **registering on another machine or renaming this one
-invalidates the mapping** — neither PAM line may gain an `origin=` option.
+invalidates the mapping** — no PAM line may gain an `origin=` option.
 **Register without `-N`**: it writes `+pin`, and `pam_u2f` turns that into a PIN
-request even where a stack says `pinverification=0`.
+request even where a stack says `pinverification=0`. The login stack's
+`pinverification=1` already asks for the PIN; the mapping does not need the flag.
 
-Lock the session (`Super+Alt+L`) and unlock it. With a per-user mapping at
-`~/.config/Yubico/u2f_keys` the lock screen asks for the FIDO2 PIN and a touch;
-without one — the stock image — it asks for the account password:
+Lock the session (`Super+Alt+L`) and unlock it. The image's login line names
+`/etc/u2f_mappings`, so a stock host asks for the FIDO2 PIN and a touch; there is
+no per-user `~/.config/Yubico/u2f_keys` to create:
 
-- With a per-user mapping and the key in: type the FIDO2 PIN, then touch. A touch
-  alone fails.
+- With the key in: type the FIDO2 PIN, then touch. A touch alone fails.
 - That PIN prompt is the token's, not the account's: **whatever is typed there goes
   to the key, and a wrong entry burns one of its attempts**. Never type the account
   password into it.
-- The account password is reached only after `pam_u2f` gives up. Noctalia's lock
-  screen supplies a single answer per attempt, so leave the PIN prompt empty, let it
-  fail, and the password prompt follows. A TTY asks twice and always falls back:
+- Noctalia 5.7.0's lock screen supplies a single answer per attempt. With a
+  matching key inserted, the PIN prompt consumes it and the password prompt cannot
+  follow; remove the key (or use the fingerprint reader) for the password path. A
+  TTY asks twice and always falls back:
 
 ```sh
 # Ctrl+Alt+F2, then log in as smores
@@ -135,8 +139,9 @@ without one — the stock image — it asks for the account password:
 # nothing typed, let it fail, and answer the password prompt that follows
 ```
 
-If the token is lost or its PIN is blocked, the lock screen still opens with the
-account password. A replaced key is a rotation of the mapping above.
+If the token is removed — lost or PIN-blocked — `pam_u2f` does not prompt and the
+lock screen opens with the account password. A blocked token that is still inserted
+must be unplugged first. A replaced key is a rotation of the mapping above.
 
 ## 3. Prove the sudo gate
 

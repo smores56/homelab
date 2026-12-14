@@ -5,10 +5,20 @@
 
 login=rootfs/etc/pam.d/login
 if [[ $(grep -c 'pam_u2f\.so' "$login" 2>/dev/null) -eq 1 ]] &&
-  grep -qxE 'auth +sufficient +pam_u2f\.so pinverification=1 cue' "$login"; then
+  grep -qxE 'auth +sufficient +pam_u2f\.so authfile=/etc/u2f_mappings cue userpresence=1 pinverification=1' "$login"; then
   ok "login's one u2f line asks for the key and its PIN"
 else
   bad "login's one u2f line asks for the key and its PIN" "pinverification=1 is what keeps a docked token from unlocking the machine alone"
+fi
+
+# The login and escalation stacks read the same shipped mapping, so a fresh
+# image needs no per-user key file and rotating a key changes one file.
+if grep -q 'authfile=/etc/u2f_mappings' "$login" &&
+  grep -q 'authfile=/etc/u2f_mappings' rootfs/etc/pam.d/sudo; then
+  ok "login and escalation read the same shipped FIDO2 mapping"
+else
+  bad "login and escalation read the same shipped FIDO2 mapping" \
+    "one mapping is what makes the login durable across rebuilds"
 fi
 
 # Noctalia's lock screen authenticates against the "login" service (its
@@ -51,9 +61,9 @@ else
 fi
 
 # A missing module is caught above; a mapping pam_u2f cannot use is the other
-# silent way sudo loses the tap, since every failure of the module falls through
-# to the password. The build has to assert what git cannot: ownership, and the
-# shape of the lines it shipped.
+# silent way login and sudo lose the token, since every failure of the module
+# falls through to the password. The build has to assert what git cannot:
+# ownership, and the shape of the lines it shipped.
 if grep -q 'test -s /etc/u2f_mappings' Containerfile &&
   grep -q 'stat -c %U:%G /etc/u2f_mappings' Containerfile &&
   grep -q 'stat -c %a /etc/u2f_mappings' Containerfile &&
