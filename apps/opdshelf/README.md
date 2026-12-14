@@ -1,0 +1,135 @@
+# OPDShelf: the Pkl/Materia pilot
+
+`opdshelf.pkl` is the one source for the catalog's image, network, port,
+storage, secret, and backup repositories. `render.sh` writes it to
+`apps/materia` (from the repository root), the Materia repository the host
+reads over Git with `source_subpath = apps/materia`.
+
+The generated tree is committed because the host has no Pkl. A change is not
+applied until the Pkl, the rendered tree, and the commit are together; the gate
+runs `render.sh --check` so a hand edit or a forgotten render fails.
+
+## Local checks
+
+```sh
+mise run materia-render                 # rewrite apps/materia
+apps/opdshelf/render.sh --check         # what the gate runs
+(cd apps/opdshelf && pkl test)          # facts and pinned examples
+systemd-analyze verify --recursive-errors=no \
+  apps/materia/components/opdshelf/*.service \
+  apps/materia/components/opdshelf/*.timer
+resticprofile --config apps/materia/components/opdshelf/profiles.toml \
+  --name opdshelf-ssd show
+```
+
+The backup service and timer files are staged, not enabled: the existing Restic
+plane still owns backups until the resticprofile cutover. `resticprofile show`
+proves the generated profiles parse; it does not contact a repository.
+
+## One-time cutover
+
+The controller is the image's, so the first deployment lands with an ordinary
+image update. After that, application and network changes are a merge and a
+`materia update`; no bootc or extension build is involved.
+
+```sh
+sudo systemctl status materia-update.timer
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager
+sudo systemctl status opdshelf.service opdshelf-network.service
+```
+
+Materia clones this repository into `/var/lib/materia/source`, reads
+`apps/materia/MANIFEST.toml`, and installs the component under
+`/etc/containers/systemd/opdshelf/`. The `/etc` copy shadows the extension's
+`/usr/share/containers/systemd/opdshelf.container` and
+`/usr/share/containers/systemd/opdshelf.network`: Podman's Quadlet generator
+keeps the first basename it sees, and it reads `/etc` before `/usr`. The old
+payload rows can stay until the retirement task; they are inert.
+
+The extension's network predates `NetworkDeleteOnStop`, so the first apply
+removes the old consumer and bridge explicitly. The generated files own both
+from then on, and a change to the network takes the recreate path.
+
+```sh
+sudo systemctl stop opdshelf.service opdshelf-network.service
+sudo podman rm -f opdshelf
+sudo podman network rm opdshelf
+sudo systemctl start materia-update.service
+```
+
+The host key in the repository manifest (`[Hosts.smortress]`) must match
+Materia's hostname. The unit takes that from the host (`HostName=%q`); if the
+host's static hostname ever differs, the manifest is the side to change.
+
+## Network recreate proof
+
+Run this before changing the real network. It creates a scratch network under
+`/run`, proves the stop deletes it, and leaves the real network alone.
+
+```sh
+sudo install -d /run/containers/systemd
+sudo tee /run/containers/systemd/materia-scratch.network >/dev/null <<'EOF'
+[Unit]
+Description=Scratch network recreate proof
+
+[Network]
+NetworkDeleteOnStop=true
+Options=mtu=1400
+EOF
+sudo systemctl daemon-reload
+sudo systemctl start materia-scratch-network.service
+sudo podman network inspect materia-scratch --format '{{.Options.mtu}}'   # 1400
+sudo systemctl stop materia-scratch-network.service
+sudo podman network exists materia-scratch                               # must fail
+sudo rm /run/containers/systemd/materia-scratch.network
+sudo systemctl daemon-reload
+```
+
+Then make the real change: edit `networkMtu` in `opdshelf.pkl`, run
+`mise run materia-render`, commit, merge, and start `materia-update.service`.
+The component manifest restarts `opdshelf-network.service` when the network
+resource changes; its `NetworkDeleteOnStop=true` deletes the bridge, and the
+next start recreates it. The container's `Requires=`/`After=` and its
+`RestartedBy` entry order the container behind the new bridge.
+
+```sh
+sudo podman network inspect opdshelf --format '{{.Options.mtu}}'
+sudo systemctl is-active immich-server.service navidrome.service   # unrelated
+```
+
+Record the before/after of `podman network inspect`, the container's
+`StartedAt`, and the unrelated services' active state. A successful
+`materia update` is not the proof; the inspected options and the untouched
+unrelated units are.
+
+## Rollback
+
+`MATERIA_ROLLBACK__KIND=service` is set in the unit. If a service Materia
+changed enters `failed`, or the final state differs from the plan, Materia
+checks out the previous source revision from `/var/lib/materia/source` and
+re-applies it. The journal names both revisions.
+
+For a bad commit that still reports healthy, revert it in Git, merge, and start
+the unit again:
+
+```sh
+git revert <commit>
+git push
+sudo systemctl start materia-update.service
+```
+
+Do not delete `/var/lib/materia/source`: it holds the revision that rollback
+returns to.
+
+## What this pilot does not do
+
+- It does not enable the generated backup services or timers, and it does not
+  hand R2 credentials to resticprofile. That cutover owns retention, pruning,
+  hooks, and the real repositories.
+- It does not remove the OPDShelf rows from `hosts/server/sysext/payload.tsv`.
+  They are shadowed, not shipped, until the retirement task deletes them.
+- It does not migrate another application. A second component is the test of
+  whether the model generalizes; the pilot's exit condition is that it removes
+  duplicate registries and contract tests rather than adding a renderer beside
+  them.

@@ -59,6 +59,11 @@
             "type": "insecureAcceptAnything"
         }
     ],
+    "docker.io/creativeprojects/resticprofile": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
     "docker.io/chromedp/headless-shell": [
         {
             "type": "insecureAcceptAnything"
@@ -80,6 +85,11 @@
         }
     ],
     "ghcr.io/ggml-org/llama.cpp": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "ghcr.io/stryan/materia": [
         {
             "type": "insecureAcceptAnything"
         }

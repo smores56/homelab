@@ -1,0 +1,68 @@
+amends "pkl:test"
+
+import "../opdshelf.pkl" as opdshelf
+
+facts {
+  ["the catalog is loopback-only"] {
+    opdshelf.catalog.bindAddress == "127.0.0.1"
+    opdshelf.catalog.container().contains("PublishPort=127.0.0.1:8083:8083")
+  }
+
+  ["the container joins the named network"] {
+    opdshelf.catalog.container().contains("Network=opdshelf.network")
+  }
+
+  ["a stop deletes the network"] {
+    opdshelf.catalog.network().contains("NetworkDeleteOnStop=true")
+  }
+
+  ["a network option change changes only the network file"] {
+    local changed = (opdshelf.catalog) { networkMtu = 1400 }
+    changed.network() != opdshelf.catalog.network()
+    changed.container() == opdshelf.catalog.container()
+  }
+
+  ["the network MTU is a create option, not a unit key"] {
+    opdshelf.catalog.network().contains("Options=mtu=\(opdshelf.catalog.networkMtu)")
+    !opdshelf.catalog.network().contains("MTU=")
+  }
+
+  ["the repository manifest assigns the component to the host"] {
+    opdshelf.catalog.repoManifest().contains("[Hosts.smortress]")
+    opdshelf.catalog.repoManifest().contains("Components = [\"opdshelf\"]")
+  }
+
+  ["the manifest starts the catalog and the network, and no backup"] {
+    opdshelf.catalog.componentManifest().contains("Service = \"opdshelf.service\"")
+    opdshelf.catalog.componentManifest().contains("Service = \"opdshelf-network.service\"")
+    !opdshelf.catalog.componentManifest().contains("backup")
+  }
+
+  ["every backup target has a profile, a service and a timer"] {
+    opdshelf.catalog.backupTargets.toList().every((target) ->
+      opdshelf.catalog.resticprofile().contains("[opdshelf-\(target.name)]") &&
+      opdshelf.catalog.backupServiceFor(target.name).contains("--name opdshelf-\(target.name) backup") &&
+      opdshelf.catalog.backupTimerFor(target.name).contains("OnCalendar=daily"))
+  }
+
+  ["a local backup requires its repository mount, a remote one does not"] {
+    opdshelf.catalog.backupServiceFor("ssd").contains("var-lib-restic-ssd.mount")
+    opdshelf.catalog.backupServiceFor("hdd").contains("var-lib-restic-hdd.mount")
+    !opdshelf.catalog.backupServiceFor("r2").contains("var-lib-restic-ssd.mount")
+    !opdshelf.catalog.backupServiceFor("r2").contains("var-lib-restic-hdd.mount")
+  }
+
+  ["the image and tag are declared once"] {
+    opdshelf.catalog.container().contains("Image=\(opdshelf.catalog.image):\(opdshelf.catalog.imageTag)")
+  }
+}
+
+examples {
+  ["opdshelf.container"] { opdshelf.catalog.container() }
+  ["opdshelf.network"] { opdshelf.catalog.network() }
+  ["component-MANIFEST.toml"] { opdshelf.catalog.componentManifest() }
+  ["repo-MANIFEST.toml"] { opdshelf.catalog.repoManifest() }
+  ["resticprofile.toml"] { opdshelf.catalog.resticprofile() }
+  ["opdshelf-backup-ssd.service"] { opdshelf.catalog.backupServiceFor("ssd") }
+  ["opdshelf-backup-ssd.timer"] { opdshelf.catalog.backupTimerFor("ssd") }
+}

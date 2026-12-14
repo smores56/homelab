@@ -116,6 +116,21 @@ fetch "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSI
 tar -xzf "$tmp/actionlint.tar.gz" -C "$tmp" actionlint
 install -m 0755 "$tmp/actionlint" "$dest/actionlint"
 
+# Pkl is the renderer for the Materia state committed at apps/materia. It is a
+# single native binary, so CI and a laptop run identical bytes; the suite that
+# proves the tree is current skips nowhere when this is installed.
+fetch "https://github.com/apple/pkl/releases/download/${PKL_VERSION}/pkl-linux-amd64" \
+  pkl "$PKL_SHA256"
+install -m 0755 "$tmp/pkl" "$dest/pkl"
+
+# resticprofile is the backup plane's config runner. The host pulls the OCI
+# image; this copy exists so the generated profiles are parsed and shown by the
+# real binary in CI instead of being skipped.
+fetch "https://github.com/creativeprojects/resticprofile/releases/download/v${RESTICPROFILE_VERSION}/resticprofile_${RESTICPROFILE_VERSION}_linux_amd64.tar.gz" \
+  resticprofile.tar.gz "$RESTICPROFILE_SHA256"
+tar -xzf "$tmp/resticprofile.tar.gz" -C "$tmp" resticprofile
+install -m 0755 "$tmp/resticprofile" "$dest/resticprofile"
+
 if [[ ${INSTALL_PANTS:-0} == 1 ]]; then
   fetch "https://github.com/pantsbuild/pants/releases/download/release_${PANTS_VERSION}/pants.${PANTS_VERSION}-cp314-linux_x86_64" \
     pants "$PANTS_SHA256"
@@ -168,3 +183,5 @@ install_lib bats-assert "$BATS_ASSERT_VERSION" "$BATS_ASSERT_SHA256"
 "$dest/uv" --version
 "$dest/shfmt" --version
 "$dest/actionlint" --version
+"$dest/pkl" --version
+"$dest/resticprofile" version

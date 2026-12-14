@@ -35,6 +35,15 @@ suite_count() {  # every machine suite in the tree, wherever it lives
         awk '/\.bats$/ && $0 !~ /^user\//' | wc -l
 }
 
+pytest_dirs() {  # every tests directory pytest would collect, by its defaults
+    find infra/lib/python apps -type d -name tests \
+        -not -path '*/.venv/*' -not -path '*/__pycache__/*' |
+        while IFS= read -r dir; do
+            find "$dir" -type f \( -name 'test_*.py' -o -name '*_test.py' \) -print -quit |
+                grep -q . && printf '%s\n' "$dir"
+        done
+}
+
 @test "plan prints the affected plan and where it came from" {
     run sh "$gate" plan infra/tests/lint.bats
     assert_success
@@ -309,7 +318,7 @@ zero=0000000000000000000000000000000000000000
     assert_line "pytest: 1 directory"
     assert_line "apps/agent_media/tests"
 
-    total=$(find infra/lib/python apps -type d -name tests | wc -l)
+    total=$(pytest_dirs | wc -l)
     run sh "$gate" plan pyproject.toml
     assert_success
     assert_line "pytest: $total directories"
@@ -357,7 +366,17 @@ zero=0000000000000000000000000000000000000000
     assert_line "apps/_shared/tests"
     assert_line "apps/tinyfish_proxy/tests"
 
-    total=$(find infra/lib/python apps -type d -name tests | wc -l)
+    # A tests directory with no Python test file is not pytest's: the Pkl and
+    # bats suite beside the OPDShelf model must not select pytest.
+    run sh -c "printf '%s\n' apps/opdshelf/opdshelf.pkl | sh tests/pytest-dirs.sh"
+    assert_success
+    assert_output ""
+
+    run sh tests/pytest-dirs.sh --all
+    assert_success
+    refute_line "apps/opdshelf/tests"
+
+    total=$(pytest_dirs | wc -l)
     run sh -c "printf '%s\n' pyproject.toml | sh tests/pytest-dirs.sh"
     assert_success
     assert_equal "$(printf '%s\n' "$output" | sed '/^$/d' | wc -l)" "$total"

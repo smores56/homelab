@@ -24,9 +24,19 @@ case ${1-} in
     ;;
 esac
 
+has_python_tests() { # <dir>: pytest's default python_files, test_*.py or *_test.py
+  find "$1" -type f \( -name 'test_*.py' -o -name '*_test.py' \) -print -quit |
+    grep -q .
+}
+
 all_dirs() {
   find infra/lib/python apps -type d -name tests \
-    -not -path '*/.venv/*' -not -path '*/__pycache__/*' 2>/dev/null | sort
+    -not -path '*/.venv/*' -not -path '*/__pycache__/*' 2>/dev/null |
+    while IFS= read -r dir; do
+      # apps/opdshelf/tests holds Pkl and bats, not Python: a directory with
+      # nothing for pytest to collect is not a pytest directory.
+      if has_python_tests "$dir"; then printf '%s\n' "$dir"; fi
+    done | sort
 }
 
 if $all; then
@@ -57,7 +67,8 @@ while IFS= read -r path; do
       rest=${path#apps/}
       pkg=${rest%%/*}
       if [ -d "apps/$pkg" ] && [ "$pkg" != "$rest" ]; then
-        [ -d "apps/$pkg/tests" ] && printf '%s\n' "apps/$pkg/tests" >>"$out"
+        [ -d "apps/$pkg/tests" ] && has_python_tests "apps/$pkg/tests" &&
+          printf '%s\n' "apps/$pkg/tests" >>"$out"
       else
         every=true
         break
@@ -67,7 +78,10 @@ while IFS= read -r path; do
       rest=${path#infra/lib/python/}
       pkg=${rest%%/*}
       if [ -d "infra/lib/python/$pkg" ] && [ "$pkg" != "$rest" ]; then
-        find "infra/lib/python/$pkg" -type d -name tests -print >>"$out"
+        find "infra/lib/python/$pkg" -type d -name tests -print |
+          while IFS= read -r dir; do
+            if has_python_tests "$dir"; then printf '%s\n' "$dir"; fi
+          done >>"$out"
       else
         every=true
         break

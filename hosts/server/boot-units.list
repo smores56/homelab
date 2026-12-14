@@ -37,6 +37,13 @@ user-password.service                  # re-apply the account password hash from
 access-bootstrap.service               # first boot: wired SSH until the tailnet is joined
 tailscale-ssh-off.service              # keep Tailscale SSH disabled on this host
 
+# The runtime controller. It is the image's unit, not the extension's: a host
+# that has never merged a payload still needs the thing that applies one, and a
+# failed sync is a runtime fault that pages, not a boot failure that rolls the
+# deployment back.
+materia-update.service                 # apply apps/materia: the oneshot the timer starts
+materia-update.timer                   # apply apps/materia on a clock
+
 # What the containers need before they start.
 nvidia-cdi.service                     # NVIDIA CDI spec for the rootful Quadlets
 selinux-nvidia-map.service             # SELinux allow rule for the model container's device mmap
