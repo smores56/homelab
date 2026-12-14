@@ -46,6 +46,8 @@ core/home-state	hosts/server/tests/home-state.bats tests/helpers.bash hosts/serv
 core/restic-drill	hosts/server/tests/restic-drill.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/restic-restore-drill.sh hosts/server/scripts/storage-layout.sh
 core/github-capture	hosts/server/tests/github-capture.bats tests/helpers.bash hosts/server/scripts/github-capture.sh hosts/server/scripts/github-backup/* hosts/server/units/systemd/github-capture.*
 core/agent-drill	infra/scripts/tests/agent-drill.bats tests/helpers.bash infra/scripts/agent-runtime-drill.sh
+# The glob keeps every spike harness path on the same suite.
+core/agent-sandbox-spike	infra/scripts/tests/agent-sandbox-spike.bats infra/scripts/check-agent-sandbox-spike.py infra/scripts/*agent-sandbox-spike* docs/agent-sandbox-spike.md tests/helpers.bash
 core/tailscale-serve-reconcile	hosts/server/tests/tailscale-serve-reconcile.bats hosts/server/tests/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh infra/tofu/tailscale.tf
 core/tailscale-serve-core-routes	hosts/server/tests/tailscale-serve-core-routes.bats hosts/server/tests/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh
 core/tailscale-serve-status	hosts/server/tests/tailscale-serve-status.bats hosts/server/tests/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh
