@@ -35,16 +35,24 @@ module=$repo_root/apps/beszel
 @test "the rendered repository has the Beszel component" {
     assert [ -f "$materia/components/beszel/MANIFEST.toml" ]
     assert [ -f "$materia/components/beszel/beszel.container" ]
+    assert [ -f "$materia/components/beszel/beszel-agent.container" ]
     assert [ -f "$materia/components/beszel/beszel.network" ]
     assert [ -f "$materia/components/beszel/profiles.toml" ]
     grep -qF 'Image=docker.io/henrygd/beszel:latest' \
         "$materia/components/beszel/beszel.container"
+    grep -qF 'Image=docker.io/henrygd/beszel-agent:alpine' \
+        "$materia/components/beszel/beszel-agent.container"
     grep -qF 'PublishPort=127.0.0.1:8090:8090' \
         "$materia/components/beszel/beszel.container"
     grep -qF 'Environment=APP_URL=https://dashboard.stonecat-jazz.ts.net' \
         "$materia/components/beszel/beszel.container"
     grep -qF 'NetworkName=beszel' "$materia/components/beszel/beszel.network"
     grep -qF 'Components = ["opdshelf", "beszel"]' "$materia/MANIFEST.toml"
+}
+
+@test "the agent is staged without a services row" {
+    ! grep -qF 'Service = "beszel-agent.service"' "$materia/components/beszel/MANIFEST.toml"
+    ! grep -qF '[Install]' "$materia/components/beszel/beszel-agent.container"
 }
 
 @test "systemd-analyze accepts the generated units" {
@@ -88,4 +96,23 @@ module=$repo_root/apps/beszel
     run bash -c 'source "$1"; app_image_matches "$2"' _ \
         "$repo_root/infra/scripts/quadlet-images.sh" "$image"
     assert_success
+}
+
+@test "the generated agent image is a table reference" {
+    image=$(sed -n 's/^Image=//p' "$materia/components/beszel/beszel-agent.container")
+    assert_equal "$image" "docker.io/henrygd/beszel-agent:alpine"
+    run bash -c 'source "$1"; app_image_matches "$2"' _ \
+        "$repo_root/infra/scripts/quadlet-images.sh" "$image"
+    assert_success
+}
+
+@test "the agent secrets are in the secret plane" {
+    for name in beszel-agent-key beszel-agent-token; do
+        grep -qE "^readonly names=\(.*\b$name\b" \
+            "$repo_root/hosts/server/scripts/quadlet-secrets.sh"
+        grep -qE "^$name\.yaml[[:space:]]" \
+            "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest"
+        grep -qF "Secret=$name,type=mount" \
+            "$materia/components/beszel/beszel-agent.container"
+    done
 }
