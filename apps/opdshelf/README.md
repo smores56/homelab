@@ -42,15 +42,14 @@ sudo systemctl status opdshelf.service opdshelf-network.service
 
 Materia clones this repository into `/var/lib/materia/source`, reads
 `apps/materia/MANIFEST.toml`, and installs the component under
-`/etc/containers/systemd/opdshelf/`. The `/etc` copy shadows the extension's
-`/usr/share/containers/systemd/opdshelf.container` and
-`/usr/share/containers/systemd/opdshelf.network`: Podman's Quadlet generator
-keeps the first basename it sees, and it reads `/etc` before `/usr`. The old
-payload rows can stay until the retirement task; they are inert.
+`/etc/containers/systemd/opdshelf/`. The extension's static
+`opdshelf.container`, `opdshelf.network`, and their payload rows are retired, so
+that directory is the only source; removing the component cannot re-expose an
+old `/usr` copy.
 
-The extension's network predates `NetworkDeleteOnStop`, so the first apply
-removes the old consumer and bridge explicitly. That bridge is
-`systemd-opdshelf` because the extension's `.network` sets no `NetworkName`;
+The extension's old network predated `NetworkDeleteOnStop`, so the first apply
+removed the old consumer and bridge explicitly. That bridge was
+`systemd-opdshelf` because the extension's `.network` set no `NetworkName`;
 the generated file names it `opdshelf`. The generated files own both from then
 on, and a change to the network takes the recreate path.
 
@@ -138,8 +137,9 @@ returns to.
 - It does not enable the generated backup services or timers, and it does not
   hand R2 credentials to resticprofile. That cutover owns retention, pruning,
   hooks, and the real repositories.
-- It does not remove the OPDShelf rows from `hosts/server/sysext/payload.tsv`.
-  They are shadowed, not shipped, until the retirement task deletes them.
+- It did not remove the OPDShelf rows from `hosts/server/sysext/payload.tsv`
+  itself; the stateless-app task retired them with the static Quadlets, so the
+  component is the only source.
 - It does not migrate another application by itself. The aggregate and shared
   schema are the test: a second component adds one model and one aggregate
   entry, never a renderer beside them.

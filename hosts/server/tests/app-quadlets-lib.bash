@@ -35,9 +35,7 @@ readonly app_quadlets=(
 	hosts/server/units/quadlet/immich-postgres.container
 	hosts/server/units/quadlet/immich-valkey.container
 	hosts/server/units/quadlet/immich-machine-learning.container
-	hosts/server/units/quadlet/opdshelf.container
 	hosts/server/units/quadlet/syncthing.container
-	hosts/server/units/quadlet/navidrome.container
 	hosts/server/units/quadlet/agent-model.container
 	hosts/server/units/quadlet/agent-local.container
 	hosts/server/units/quadlet/tinyfish-proxy.container

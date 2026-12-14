@@ -1,0 +1,272 @@
+/// The Navidrome music server as code: its image, network, port, storage and
+/// backup repositories are declared here and nowhere else.
+///
+/// `apps/render.sh` writes the aggregate `apps/materia.pkl` to `apps/materia`,
+/// the Materia repository the host reads over Git with
+/// `source_subpath = apps/materia`. The generated tree is committed because the
+/// host has no Pkl: CI proves it still matches this component, and
+/// `mise run materia-render` is how a change is made. Facts and pinned examples
+/// live in `tests/Navidrome.pkl`.
+module Navidrome
+
+import "../lib/materia.pkl" as materia
+
+class Catalog {
+  /// The upstream image and its moving tag. The image is not built here.
+  image: String
+  imageTag: String
+
+  containerName: String
+  networkName: String
+
+  /// The server is reachable only through Tailscale Serve; the published port
+  /// is loopback unless an operator deliberately widens it.
+  bindAddress: String
+  port: Int
+
+  musicDataset: String
+  musicReadyUnit: String
+  musicPath: String
+  musicMount: String
+
+  stateDataset: String
+  stateReadyUnit: String
+  statePath: String
+  stateMount: String
+
+  /// The host's decrypted Restic password. `sops-decrypt.service` writes the
+  /// scalar to this path; resticprofile reads the file, never an environment
+  /// value, so the password cannot reach the journal.
+  resticPasswordFile: String
+
+  /// A host cache path shared by the three profiles. It lives on the Restic
+  /// volume so a container run leaves nothing in an ephemeral root.
+  resticCacheDir: String
+
+  backupTargets: Listing<materia.BackupTarget>
+
+  /// The Quadlet resource. The library is read-only and the database lives in
+  /// its own state dataset, so a restore of the music unit brings back the
+  /// files, the playlists and the play counts at one point in time.
+  function container(): String =
+    """
+    # Navidrome music server. The library dataset is mounted read-only and the
+    # database lives in its own state dataset, so a restore of the music unit
+    # brings back the files, the playlists and the play counts at one point in
+    # time.
+    #
+    # The image has no USER and runs as root by default. User=1000:1000 plus
+    # ND_ENFORCENONROOTUSER=true is deliberate: a dropped User= must fail loudly
+    # instead of writing root-owned files into a uid-1000 dataset.
+    #
+    # The watcher is on by default and the current release has no switch for it.
+    # inotify over a bind-mounted dataset is unreliable (the OPDShelf lesson),
+    # so the debounce is long and the hourly scheduled scan is the reliable path.
+    # The transcode and artwork caches are tmpfs so every Restic snapshot holds
+    # only the database and its plugins.
+    #
+    # BASE_URL is unset: Serve forwards Host and sets X-Forwarded-Host/Proto,
+    # which Navidrome uses to build its absolute URLs.
+    #
+    # Image, network, port, storage and backup metadata are generated from
+    # apps/navidrome/navidrome.pkl; edit that, not this file.
+    [Unit]
+    Description=Navidrome music server (music recovery group)
+    Requires=\(musicReadyUnit) \(stateReadyUnit)
+    After=network-online.target \(musicReadyUnit) \(stateReadyUnit)
+    Wants=network-online.target
+
+    [Container]
+    Image=\(image):\(imageTag)
+    AutoUpdate=registry
+    ContainerName=\(containerName)
+    Network=\(networkName).network
+    User=1000:1000
+    Environment=ND_MUSICFOLDER=\(musicMount)
+    Environment=ND_DATAFOLDER=\(stateMount)
+    Environment=ND_CACHEFOLDER=/cache
+    Environment=ND_PORT=\(port)
+    Environment=ND_ADDRESS=0.0.0.0
+    Environment=ND_LOGLEVEL=info
+    Environment=ND_SCANSCHEDULE=1h
+    Environment=ND_SCANNER_WATCHERWAIT=10s
+    Environment=ND_ENABLEINSIGHTSCOLLECTOR=false
+    Environment=ND_ENFORCENONROOTUSER=true
+    Environment=TZ=UTC
+    Volume=\(musicPath):\(musicMount):ro,z
+    Volume=\(statePath):\(stateMount):z
+    Tmpfs=/tmp:rw,size=64m
+    Tmpfs=/cache:rw,size=512m
+    PublishPort=\(bindAddress):\(port):\(port)
+    ReadOnly=true
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    # Every start relabels the whole 78 GiB library tree through the `:z` on its
+    # volume; the timeout is sized for that walk.
+    TimeoutStartSec=1800
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  /// The network file carries the same two guarantees as the other components:
+  /// a stop deletes the bridge, and the name is explicit rather than derived
+  /// from the file name. The old static network had no name, so its bridge was
+  /// `systemd-navidrome`; the runbook removes that bridge once at cutover.
+  function network(): String =
+    """
+    # Navidrome's own network. It talks to no other container and grants nothing
+    # to one, so it gets no shared bridge: the only reachable surface is its
+    # published loopback port.
+    #
+    # NetworkDeleteOnStop makes a generated option change take effect: stopping
+    # the service deletes the bridge, and the next start recreates it. The
+    # container's Requires= and RestartedBy= in the component manifest order the
+    # recreate.
+    [Unit]
+    Description=Smortress Navidrome network
+
+    [Network]
+    NetworkName=\(networkName)
+    NetworkDeleteOnStop=true
+    """ + "\n"
+
+  /// The Navidrome slice of the Materia repository. The backup units are in
+  /// `files` but not in `services`: the existing Restic plane still owns
+  /// backups until the resticprofile cutover, and starting these now would run
+  /// a second, incomplete copy.
+  function component(): materia.Component =
+    new materia.Component {
+      name = "navidrome"
+      header = """
+      # Generated by apps/materia.pkl from apps/navidrome/navidrome.pkl; edit the
+      # component model and run `mise run materia-render`.
+      """
+      services = List(
+        new materia.Service {
+          name = "navidrome.service"
+          restartedBy = List("navidrome.container", "navidrome.network")
+        },
+        new materia.Service {
+          name = "navidrome-network.service"
+          restartedBy = List("navidrome.network")
+        }
+      )
+      files = new {
+        ["navidrome.container"] = container()
+        ["navidrome.network"] = network()
+        ["profiles.toml"] = resticprofile()
+        for (target in backupTargets.toList()) {
+          ["navidrome-backup-\(target.name).service"] = backupService(target)
+          ["navidrome-backup-\(target.name).timer"] = backupTimer(target)
+        }
+      }
+    }
+
+  function componentManifest(): String = component().manifest()
+
+  /// One resticprofile profile per repository. The library and its database are
+  /// one recovery point, matching the active Restic plane's `music` unit. The
+  /// caches are tmpfs and are deliberately absent.
+  function resticprofile(): String =
+    backupTargets.toList().map((target) ->
+      """
+      [navidrome-\(target.name)]
+      repository = "\(target.repository)"
+      password-file = "\(resticPasswordFile)"
+      cache-dir = "\(resticCacheDir)"
+
+      [navidrome-\(target.name).backup]
+      paths = ["\(musicPath)", "\(statePath)"]
+      """).join("\n\n") + "\n"
+
+  /// A oneshot per profile and a daily timer. The host's Podman runs the
+  /// official resticprofile image, so the unit names the engine, not a binary
+  /// path this repository would have to bake. `ConditionPathExists` keeps a
+  /// run from starting before Materia has installed the component's data file.
+  function backupService(target: materia.BackupTarget): String =
+    let (mount = if (target.mountUnit == "") "" else " \(target.mountUnit)")
+      """
+      [Unit]
+      Description=Back up Navidrome to the \(target.name) repository
+      # Inert until the resticprofile cutover: the component manifest does not
+      # start this unit or its timer.
+      Requires=\(musicReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
+      After=network-online.target \(musicReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
+      ConditionPathExists=/var/lib/materia/components/navidrome/profiles.toml
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/env podman run --rm --pull=always \\
+        --network host \\
+        --volume /run/homelab/secrets:/run/homelab/secrets:ro \\
+        --volume /var/lib/restic:/var/lib/restic \\
+        --volume /var/lib/materia/components/navidrome/profiles.toml:/etc/resticprofile/profiles.toml:ro \\
+        --volume \(musicPath):\(musicPath):ro \\
+        --volume \(statePath):\(statePath):ro \\
+        docker.io/creativeprojects/resticprofile:latest \\
+        --config /etc/resticprofile/profiles.toml --name navidrome-\(target.name) backup
+      """ + "\n"
+
+  function backupTimer(target: materia.BackupTarget): String =
+    """
+    [Unit]
+    Description=Daily Navidrome backup to the \(target.name) repository
+
+    [Timer]
+    OnCalendar=daily
+    Persistent=true
+    RandomizedDelaySec=900
+
+    [Install]
+    WantedBy=timers.target
+    """ + "\n"
+
+  /// Look up a target by profile suffix so the renderer can ask for one
+  /// target's unit without passing a Pkl object through the shell.
+  function backupServiceFor(name: String): String =
+    backupService(backupTargets.toList().filter((target) -> target.name == name).first)
+
+  function backupTimerFor(name: String): String =
+    backupTimer(backupTargets.toList().filter((target) -> target.name == name).first)
+}
+
+catalog: Catalog = new {
+  image = "docker.io/navidrome/navidrome"
+  imageTag = "latest"
+  containerName = "navidrome"
+  networkName = "navidrome"
+  bindAddress = "127.0.0.1"
+  port = 4533
+  musicDataset = "raw/music"
+  musicReadyUnit = "zfs-ready@raw-music.service"
+  musicPath = "/srv/music"
+  musicMount = "/music"
+  stateDataset = "state/navidrome"
+  stateReadyUnit = "zfs-ready@state.service"
+  statePath = "/var/lib/state/navidrome"
+  stateMount = "/data"
+  resticPasswordFile = "/run/homelab/secrets/restic-password.yaml"
+  resticCacheDir = "/var/lib/restic/cache"
+  backupTargets = new {
+    new materia.BackupTarget {
+      name = "ssd"
+      repository = "/var/lib/restic/ssd/restic"
+      mountUnit = "var-lib-restic-ssd.mount"
+    }
+    new materia.BackupTarget {
+      name = "hdd"
+      repository = "/var/lib/restic/hdd/restic"
+      mountUnit = "var-lib-restic-hdd.mount"
+    }
+    new materia.BackupTarget {
+      name = "r2"
+      repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+    }
+  }
+}

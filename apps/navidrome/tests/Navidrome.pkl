@@ -1,0 +1,92 @@
+amends "pkl:test"
+
+import "../navidrome.pkl" as navidrome
+
+facts {
+  ["the server is loopback-only"] {
+    navidrome.catalog.bindAddress == "127.0.0.1"
+    navidrome.catalog.container().contains("PublishPort=127.0.0.1:4533:4533")
+  }
+
+  ["the server joins the named network"] {
+    navidrome.catalog.container().contains("Network=navidrome.network")
+  }
+
+  ["a stop deletes the network"] {
+    navidrome.catalog.network().contains("NetworkDeleteOnStop=true")
+  }
+
+  ["the network has the explicit name the cutover replaces"] {
+    navidrome.catalog.network().contains("NetworkName=navidrome")
+  }
+
+  ["the library is read-only and the database is state"] {
+    navidrome.catalog.container().contains("Volume=/srv/music:/music:ro,z")
+    navidrome.catalog.container().contains("Volume=/var/lib/state/navidrome:/data:z")
+  }
+
+  ["the container requires both datasets"] {
+    navidrome.catalog.container().contains(
+      "Requires=zfs-ready@raw-music.service zfs-ready@state.service"
+    )
+  }
+
+  ["the image and tag are declared once"] {
+    navidrome.catalog.container().contains(
+      "Image=\(navidrome.catalog.image):\(navidrome.catalog.imageTag)"
+    )
+  }
+
+  ["the server re-resolves its moving tag"] {
+    navidrome.catalog.container().contains("AutoUpdate=registry")
+  }
+
+  ["a stopped server treats SIGTERM as success"] {
+    navidrome.catalog.container().contains("SuccessExitStatus=143")
+  }
+
+  ["the server drops root and enforces it"] {
+    navidrome.catalog.container().contains("User=1000:1000")
+    navidrome.catalog.container().contains("Environment=ND_ENFORCENONROOTUSER=true")
+  }
+
+  ["the caches are tmpfs and not recovery points"] {
+    navidrome.catalog.container().contains("Tmpfs=/cache:rw,size=512m")
+    !navidrome.catalog.resticprofile().contains("\"/cache\"")
+  }
+
+  ["the manifest starts the server and the network, and no backup"] {
+    navidrome.catalog.componentManifest().contains("Service = \"navidrome.service\"")
+    navidrome.catalog.componentManifest().contains("Service = \"navidrome-network.service\"")
+    !navidrome.catalog.componentManifest().contains("backup")
+  }
+
+  ["every backup target has a profile, a service and a timer"] {
+    navidrome.catalog.backupTargets.toList().every((target) ->
+      navidrome.catalog.resticprofile().contains("[navidrome-\(target.name)]") &&
+      navidrome.catalog.backupServiceFor(target.name).contains("--name navidrome-\(target.name) backup") &&
+      navidrome.catalog.backupTimerFor(target.name).contains("OnCalendar=daily"))
+  }
+
+  ["the music profile names the library and the database"] {
+    navidrome.catalog.resticprofile().contains(
+      "paths = [\"/srv/music\", \"/var/lib/state/navidrome\"]"
+    )
+  }
+
+  ["a local backup requires its repository mount, a remote one does not"] {
+    navidrome.catalog.backupServiceFor("ssd").contains("var-lib-restic-ssd.mount")
+    navidrome.catalog.backupServiceFor("hdd").contains("var-lib-restic-hdd.mount")
+    !navidrome.catalog.backupServiceFor("r2").contains("var-lib-restic-ssd.mount")
+    !navidrome.catalog.backupServiceFor("r2").contains("var-lib-restic-hdd.mount")
+  }
+}
+
+examples {
+  ["navidrome.container"] { navidrome.catalog.container() }
+  ["navidrome.network"] { navidrome.catalog.network() }
+  ["component-MANIFEST.toml"] { navidrome.catalog.componentManifest() }
+  ["resticprofile.toml"] { navidrome.catalog.resticprofile() }
+  ["navidrome-backup-ssd.service"] { navidrome.catalog.backupServiceFor("ssd") }
+  ["navidrome-backup-ssd.timer"] { navidrome.catalog.backupTimerFor("ssd") }
+}
