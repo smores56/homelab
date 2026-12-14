@@ -164,6 +164,10 @@ declare -A dataset_root_owner=(
   ["raw/wallpapers"]=smores:smores
   # The assistant is its own principal, not the shared application uid 1000.
   ["state/agent-local"]=assistant:assistant
+  # The hub runs as root with every capability dropped, so its state directory
+  # must be root-owned: a uid-1000 directory at 0750 would make SQLite's open
+  # fail with EACCES. The backup and restore drivers run as root too.
+  ["state/beszel"]=root:root
   # The operator is named rather than numbered: systemd-sysusers allocates the
   # id, so a number here would go stale. init-zpool resolves the name when it
   # chowns, and the pool unit is ordered After=systemd-sysusers.service for
