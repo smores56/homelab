@@ -49,9 +49,10 @@ facts {
     !beszel.catalog.componentManifest().contains("backup")
   }
 
-  ["the agent is staged without a services row"] {
-    !beszel.catalog.componentManifest().contains("beszel-agent.service")
-    !beszel.catalog.agentContainer().contains("WantedBy=")
+  ["the manifest starts the agent beside the hub"] {
+    beszel.catalog.componentManifest().contains("Service = \"beszel-agent.service\"")
+    beszel.catalog.componentManifest().contains("RestartedBy = [\"beszel-agent.container\"]")
+    beszel.catalog.agentContainer().contains("WantedBy=multi-user.target")
   }
 
   ["the agent runs the alpine image that carries smartctl and the ZFS tools"] {
@@ -113,6 +114,10 @@ facts {
     beszel.catalog.agentContainer().contains("Environment=TOKEN_FILE=/run/secrets/\(beszel.catalog.agentTokenSecret)")
     !beszel.catalog.agentContainer().contains("Environment=KEY=")
     !beszel.catalog.agentContainer().contains("Environment=TOKEN=")
+  }
+
+  ["the agent's secret mount point is a tmpfs"] {
+    beszel.catalog.agentContainer().contains("Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755")
   }
 
   ["every backup target has a profile, a service and a timer"] {

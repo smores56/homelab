@@ -53,9 +53,9 @@ mounts. The agent reads them through `KEY_FILE` and `TOKEN_FILE`, so neither is
 an environment value. It listens on `/beszel_socket/beszel.sock`, the directory
 it shares with the hub.
 
-The unit carries no `[Install]` section and no services row at first: Materia
-installs it, the runbook starts it by hand to prove the secrets, and only then
-does §5.25 enable it in the component manifest.
+The unit joins the component manifest only after §5.24's manual start proves
+the key and token; from then on Materia starts it with the hub, and the
+`RestartedBy` row restarts it when its container file changes.
 
 ## First boot
 

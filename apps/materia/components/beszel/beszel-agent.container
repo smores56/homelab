@@ -35,6 +35,9 @@ AddCapability=SYS_ADMIN
 SecurityLabelType=container_runtime_t
 ReadOnly=true
 Tmpfs=/tmp
+# crun 1.31 stopped creating a mounted secret's mount point on a read-only
+# rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 NoNewPrivileges=true
 
 [Service]
@@ -42,3 +45,6 @@ NoNewPrivileges=true
 SuccessExitStatus=143
 Restart=on-failure
 TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

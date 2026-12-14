@@ -7,3 +7,7 @@ RestartedBy = ["beszel.container", "beszel.network"]
 [[Services]]
 Service = "beszel-network.service"
 RestartedBy = ["beszel.network"]
+
+[[Services]]
+Service = "beszel-agent.service"
+RestartedBy = ["beszel-agent.container"]
