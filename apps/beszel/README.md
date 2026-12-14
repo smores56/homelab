@@ -46,7 +46,10 @@ carries `smartctl` and the ZFS tools, host networking gives the interface
 counters, the rootful Podman socket gives the container stats, and `/dev/zfs`
 plus the NVMe controller and namespace give the pool and SMART data. The one
 SELinux exception is deliberate: `container_runtime_t` is what lets the agent
-connect to the runtime's own socket, and the socket mount is not relabelled.
+connect to the runtime's own socket; the image's `homelab.cil` adds the single
+`container_t -> container_runtime_t` `connectto` allow the hub needs. The agent
+runs at MCS `s0` so the hub's categories dominate the socket, and the socket
+mount is not relabelled.
 
 The key and token are minted in the hub and arrive as root-owned Podman secret
 mounts. The agent reads them through `KEY_FILE` and `TOKEN_FILE`, so neither is

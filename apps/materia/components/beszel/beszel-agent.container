@@ -33,6 +33,9 @@ DropCapability=ALL
 AddCapability=SYS_RAWIO
 AddCapability=SYS_ADMIN
 SecurityLabelType=container_runtime_t
+# The hub's MCS categories must dominate the socket's, so the agent runs at
+# the base level; the image's homelab.cil carries the connectto allow.
+SecurityLabelLevel=s0
 ReadOnly=true
 Tmpfs=/tmp
 # crun 1.31 stopped creating a mounted secret's mount point on a read-only
