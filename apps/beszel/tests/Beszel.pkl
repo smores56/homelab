@@ -116,6 +116,10 @@ facts {
     !beszel.catalog.agentContainer().contains("Environment=TOKEN=")
   }
 
+  ["the agent's secret mount point is a tmpfs"] {
+    beszel.catalog.agentContainer().contains("Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755")
+  }
+
   ["every backup target has a profile, a service and a timer"] {
     beszel.catalog.backupTargets.toList().every((target) ->
       beszel.catalog.resticprofile().contains("[beszel-\(target.name)]") &&
