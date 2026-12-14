@@ -132,4 +132,4 @@ check "the runbook does not call the owner's repos shared" \
 check "the runbook records the old bridge retirement" \
   has 'The old `agent-opencode` container is still retired' "$opencode_runbook"
 check "the runbook runs the boundary proof" \
-  has 'sudo infra/scripts/check-agent-boundary.sh' "$opencode_runbook"
+  has 'sudo user/scripts/check-agent-boundary.sh' "$opencode_runbook"

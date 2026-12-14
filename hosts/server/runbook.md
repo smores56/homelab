@@ -4092,13 +4092,15 @@ tailscale serve status --json | jq '.Services["svc:agent"]'
 `svc:agent` must name `http://127.0.0.1:49374`. The route is the rootless
 container's published port; no other volume is involved.
 
-The proof is the root-run script, which covers the user split, the shared
-folder, the assistant principal, the netns and mounts, local-first, and the
-deploy ref:
+The proof is the root-run script at `user/scripts/check-agent-boundary.sh` in
+this repository, which covers the user split, the shared folder, the assistant
+principal, the netns and mounts, local-first, and the deploy ref. Run it from
+this repository's root on both `smortress` and `smorespro`; it refuses any other
+host:
 
 ```sh
-cd ~/Repos/github.com/smores56/dotfiles
-sudo infra/scripts/check-agent-boundary.sh
+cd ~/Repos/github.com/smores56/homelab
+sudo user/scripts/check-agent-boundary.sh
 ```
 
 ## 8. Decommission evidence
