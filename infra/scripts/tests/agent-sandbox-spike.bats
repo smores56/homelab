@@ -521,6 +521,8 @@ assert_spike_lacks() {
     assert_spike_has '"default":[{"type":"reject"}]'
     assert_spike_has '--signature-policy'
     assert_spike_has 'chown root:root "$CONF"/*.conf "$CONF/policy.json"'
+    assert_spike_has 'registry_repo=$(image_repo "$ref")'
+    assert_spike_lacks 'i ref repo'
     assert_spike_lacks '/etc/containers'
     assert_spike_lacks '--privileged'
     assert_spike_lacks '--security-opt label=disable'

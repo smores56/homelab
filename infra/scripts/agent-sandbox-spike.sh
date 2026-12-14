@@ -302,17 +302,17 @@ driver = "overlay"
 graphroot = "$STORE/graph"
 runroot = "$STORE/runroot"
 EOF
-  local refs=("${OUTER_IMAGE%%@*}" "${BROWSER_IMAGE%%@*}" "$INNER_BASE") i ref repo
+  local refs=("${OUTER_IMAGE%%@*}" "${BROWSER_IMAGE%%@*}" "$INNER_BASE") i ref registry_repo
   {
     printf '{"default":[{"type":"reject"}],"transports":{"docker":{'
     for i in "${!refs[@]}"; do
       ref=${refs[$i]}
-      repo=$(image_repo "$ref")
+      registry_repo=$(image_repo "$ref")
       if ((i)); then printf ','; fi
       if [[ $entry == sigstoreSigned ]]; then
-        printf '"%s":[{"type":"sigstoreSigned","keyPath":"%s","signedIdentity":{"type":"matchRepoDigestOrExact"}}]' "$repo" "$SIGNATURE_KEY"
+        printf '"%s":[{"type":"sigstoreSigned","keyPath":"%s","signedIdentity":{"type":"matchRepoDigestOrExact"}}]' "$registry_repo" "$SIGNATURE_KEY"
       else
-        printf '"%s":[{"type":"insecureAcceptAnything"}]' "$repo"
+        printf '"%s":[{"type":"insecureAcceptAnything"}]' "$registry_repo"
       fi
     done
     printf '}}}\n'
