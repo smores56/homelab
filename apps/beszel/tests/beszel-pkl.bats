@@ -51,8 +51,10 @@ module=$repo_root/apps/beszel
 }
 
 @test "the agent is staged without a services row" {
-    ! grep -qF 'Service = "beszel-agent.service"' "$materia/components/beszel/MANIFEST.toml"
-    ! grep -qF '[Install]' "$materia/components/beszel/beszel-agent.container"
+    run grep -qF 'Service = "beszel-agent.service"' "$materia/components/beszel/MANIFEST.toml"
+    assert_failure
+    run grep -qF '[Install]' "$materia/components/beszel/beszel-agent.container"
+    assert_failure
 }
 
 @test "systemd-analyze accepts the generated units" {
