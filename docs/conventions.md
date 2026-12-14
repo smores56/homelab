@@ -155,8 +155,9 @@ subject suite, only the harness every suite loads.
   the controller reads over Git. Its `MANIFEST.toml` files and
   `components/<name>/` resources are tool-shaped, and the `.service`/`.timer`
   resources are the one unit location outside `hosts/` because the controller
-  installs them at runtime. The source is the Pkl model beside the application,
-  and `render.sh --check` refuses a stale tree.
+  installs them at runtime. The source is `apps/materia.pkl` and the component
+  models beside the applications, and `apps/render.sh --check` refuses a stale
+  tree.
 - The boot plane is the one exception, and it is a parameterised body rather
   than a shared tree: one authored unit per role in `infra/lib/systemd/units/*.in`,
   that host's values in `infra/lib/hosts.d/<host>.env`, and

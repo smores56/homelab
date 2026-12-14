@@ -31,11 +31,6 @@ facts {
     !opdshelf.catalog.network().contains("MTU=")
   }
 
-  ["the repository manifest assigns the component to the host"] {
-    opdshelf.catalog.repoManifest().contains("[Hosts.smortress]")
-    opdshelf.catalog.repoManifest().contains("Components = [\"opdshelf\"]")
-  }
-
   ["the manifest starts the catalog and the network, and no backup"] {
     opdshelf.catalog.componentManifest().contains("Service = \"opdshelf.service\"")
     opdshelf.catalog.componentManifest().contains("Service = \"opdshelf-network.service\"")
@@ -65,7 +60,6 @@ examples {
   ["opdshelf.container"] { opdshelf.catalog.container() }
   ["opdshelf.network"] { opdshelf.catalog.network() }
   ["component-MANIFEST.toml"] { opdshelf.catalog.componentManifest() }
-  ["repo-MANIFEST.toml"] { opdshelf.catalog.repoManifest() }
   ["resticprofile.toml"] { opdshelf.catalog.resticprofile() }
   ["opdshelf-backup-ssd.service"] { opdshelf.catalog.backupServiceFor("ssd") }
   ["opdshelf-backup-ssd.timer"] { opdshelf.catalog.backupTimerFor("ssd") }

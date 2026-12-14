@@ -1,20 +1,21 @@
 # OPDShelf: the Pkl/Materia pilot
 
 `opdshelf.pkl` is the one source for the catalog's image, network, port,
-storage, secret, and backup repositories. `render.sh` writes it to
-`apps/materia` (from the repository root), the Materia repository the host
-reads over Git with `source_subpath = apps/materia`.
+storage, secret, and backup repositories. It is one component of the aggregate
+`apps/materia.pkl`; `apps/render.sh` writes that aggregate to `apps/materia`
+(from the repository root), the Materia repository the host reads over Git with
+`source_subpath = apps/materia`.
 
 The generated tree is committed because the host has no Pkl. A change is not
 applied until the Pkl, the rendered tree, and the commit are together; the gate
-runs `render.sh --check` so a hand edit or a forgotten render fails.
+runs `apps/render.sh --check` so a hand edit or a forgotten render fails.
 
 ## Local checks
 
 ```sh
 mise run materia-render                 # rewrite apps/materia
-apps/opdshelf/render.sh --check         # what the gate runs
-(cd apps/opdshelf && pkl test)          # facts and pinned examples
+apps/render.sh --check                  # what the gate runs
+(cd apps && pkl test)                   # every component's facts and examples
 systemd-analyze verify --recursive-errors=no \
   apps/materia/components/opdshelf/*.service \
   apps/materia/components/opdshelf/*.timer
@@ -139,7 +140,6 @@ returns to.
   hooks, and the real repositories.
 - It does not remove the OPDShelf rows from `hosts/server/sysext/payload.tsv`.
   They are shadowed, not shipped, until the retirement task deletes them.
-- It does not migrate another application. A second component is the test of
-  whether the model generalizes; the pilot's exit condition is that it removes
-  duplicate registries and contract tests rather than adding a renderer beside
-  them.
+- It does not migrate another application by itself. The aggregate and shared
+  schema are the test: a second component adds one model and one aggregate
+  entry, never a renderer beside them.

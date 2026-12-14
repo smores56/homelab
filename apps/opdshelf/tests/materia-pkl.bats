@@ -13,13 +13,11 @@ load ../../../tests/helpers
 
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded
 materia=$repo_root/apps/materia
-# shellcheck disable=SC2154
-module=$repo_root/apps/opdshelf
 
 @test "the Pkl model passes its facts and pinned examples" {
     command -v pkl >/dev/null 2>&1 ||
         skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run bash -c 'cd "$1" && pkl test' _ "$module"
+    run bash -c 'cd "$1" && pkl test' _ "$repo_root/apps"
     assert_success
     assert_output --partial "100.0% tests pass"
 }
@@ -27,9 +25,9 @@ module=$repo_root/apps/opdshelf
 @test "the committed Materia repository is the rendered tree" {
     command -v pkl >/dev/null 2>&1 ||
         skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run "$module/render.sh" --check
+    run "$repo_root/apps/render.sh" --check
     assert_success
-    assert_output --partial "matches apps/opdshelf/opdshelf.pkl"
+    assert_output --partial "matches apps/materia.pkl"
 }
 @test "the rendered repository is a complete Materia layout" {
     assert [ -f "$materia/MANIFEST.toml" ]
