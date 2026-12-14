@@ -40,6 +40,9 @@ app_images=(
   'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord1.5.0'
   'immich-valkey|docker.io/valkey/valkey:latest'
   'opdshelf|docker.io/koalilla/opds-server:latest'
+  # The Beszel hub is the observability dashboard (runbook §5.23). The agent is
+  # a second row when its secret plane lands.
+  'beszel|docker.io/henrygd/beszel:latest'
   'syncthing|docker.io/syncthing/syncthing:latest'
   # The music server (SDLC #835). The library is mounted read-only; the database
   # is a state dataset in the music restore unit, not a second one.

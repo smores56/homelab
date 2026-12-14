@@ -1,0 +1,9 @@
+# Beszel's own network. The hub publishes only a loopback port; the agent is
+# on the host network and the hub dials it over the unix socket directory
+# they share.
+[Unit]
+Description=Smortress Beszel network
+
+[Network]
+NetworkName=beszel
+NetworkDeleteOnStop=true

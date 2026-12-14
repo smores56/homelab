@@ -1,0 +1,79 @@
+amends "pkl:test"
+
+import "../beszel.pkl" as beszel
+
+facts {
+  ["the hub is loopback-only"] {
+    beszel.catalog.bindAddress == "127.0.0.1"
+    beszel.catalog.container().contains("PublishPort=127.0.0.1:8090:8090")
+  }
+
+  ["the dashboard URL is the tailnet Service"] {
+    beszel.catalog.appUrl == "https://dashboard.stonecat-jazz.ts.net"
+    beszel.catalog.container().contains("Environment=APP_URL=\(beszel.catalog.appUrl)")
+  }
+
+  ["the hub joins the named network"] {
+    beszel.catalog.container().contains("Network=beszel.network")
+  }
+
+  ["a stop deletes the network"] {
+    beszel.catalog.network().contains("NetworkDeleteOnStop=true")
+  }
+
+  ["the network has the explicit name the live proofs use"] {
+    beszel.catalog.network().contains("NetworkName=beszel")
+  }
+
+  ["the hub state is a state dataset"] {
+    beszel.catalog.container().contains("Volume=/var/lib/state/beszel:/beszel_data:z")
+    beszel.catalog.container().contains("Requires=zfs-ready@state.service")
+  }
+
+  ["the image and tag are declared once"] {
+    beszel.catalog.container().contains("Image=\(beszel.catalog.image):\(beszel.catalog.imageTag)")
+    beszel.catalog.container().contains("AutoUpdate=registry")
+  }
+
+  ["a stopped hub treats SIGTERM as success"] {
+    beszel.catalog.container().contains("SuccessExitStatus=143")
+  }
+
+  ["the hub shares the agent socket directory"] {
+    beszel.catalog.container().contains("Volume=/var/lib/cache/beszel-socket:/beszel_socket:z")
+  }
+
+  ["the manifest starts the hub and the network, and no backup"] {
+    beszel.catalog.componentManifest().contains("Service = \"beszel.service\"")
+    beszel.catalog.componentManifest().contains("Service = \"beszel-network.service\"")
+    !beszel.catalog.componentManifest().contains("backup")
+  }
+
+  ["every backup target has a profile, a service and a timer"] {
+    beszel.catalog.backupTargets.toList().every((target) ->
+      beszel.catalog.resticprofile().contains("[beszel-\(target.name)]") &&
+      beszel.catalog.backupServiceFor(target.name).contains("--name beszel-\(target.name) backup") &&
+      beszel.catalog.backupTimerFor(target.name).contains("OnCalendar=daily"))
+  }
+
+  ["the hub profile names only the hub state"] {
+    beszel.catalog.resticprofile().contains("paths = [\"/var/lib/state/beszel\"]")
+    !beszel.catalog.resticprofile().contains("/var/lib/cache")
+  }
+
+  ["a local backup requires its repository mount, a remote one does not"] {
+    beszel.catalog.backupServiceFor("ssd").contains("var-lib-restic-ssd.mount")
+    beszel.catalog.backupServiceFor("hdd").contains("var-lib-restic-hdd.mount")
+    !beszel.catalog.backupServiceFor("r2").contains("var-lib-restic-ssd.mount")
+    !beszel.catalog.backupServiceFor("r2").contains("var-lib-restic-hdd.mount")
+  }
+}
+
+examples {
+  ["beszel.container"] { beszel.catalog.container() }
+  ["beszel.network"] { beszel.catalog.network() }
+  ["component-MANIFEST.toml"] { beszel.catalog.componentManifest() }
+  ["resticprofile.toml"] { beszel.catalog.resticprofile() }
+  ["beszel-backup-ssd.service"] { beszel.catalog.backupServiceFor("ssd") }
+  ["beszel-backup-ssd.timer"] { beszel.catalog.backupTimerFor("ssd") }
+}

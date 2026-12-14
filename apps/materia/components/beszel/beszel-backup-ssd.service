@@ -1,0 +1,18 @@
+[Unit]
+Description=Back up the Beszel hub to the ssd repository
+# Inert until the resticprofile cutover: the component manifest does not
+# start this unit or its timer.
+Requires=zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
+After=network-online.target zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
+ConditionPathExists=/var/lib/materia/components/beszel/profiles.toml
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env podman run --rm --pull=always \
+  --network host \
+  --volume /run/homelab/secrets:/run/homelab/secrets:ro \
+  --volume /var/lib/restic:/var/lib/restic \
+  --volume /var/lib/materia/components/beszel/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+  --volume /var/lib/state/beszel:/var/lib/state/beszel:ro \
+  docker.io/creativeprojects/resticprofile:latest \
+  --config /etc/resticprofile/profiles.toml --name beszel-ssd backup

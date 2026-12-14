@@ -5,11 +5,13 @@ import "../materia.pkl" as materia
 facts {
   ["the repository assigns every component to the host"] {
     materia.repository.manifest().contains("[Hosts.smortress]")
-    materia.repository.manifest().contains("Components = [\"opdshelf\"]")
+    materia.repository.manifest().contains("Components = [\"opdshelf\", \"beszel\"]")
   }
 
-  ["the aggregate has the OPDShelf component"] {
-    materia.repository.components.toList().map((component) -> component.name).contains("opdshelf")
+  ["the aggregate has both components"] {
+    local names = materia.repository.components.toList().map((component) -> component.name)
+    names.contains("opdshelf")
+    names.contains("beszel")
   }
 
   ["every component manifest starts at least one service"] {

@@ -2,4 +2,4 @@
 # models and run `mise run materia-render`.
 [Hosts]
 [Hosts.smortress]
-Components = ["opdshelf"]
+Components = ["opdshelf", "beszel"]
