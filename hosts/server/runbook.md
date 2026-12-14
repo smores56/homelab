@@ -3375,8 +3375,14 @@ systemctl status beszel.service beszel-network.service --no-pager
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090
 sudo ss -ltnp | grep ':8090'
 sudo podman port beszel
+sudo stat -c '%U:%G %a %n' /var/lib/state/beszel   # root:root 750
 tailscale serve status | grep dashboard
 ```
+
+The hub runs as root with every capability dropped, so its state directory is
+`root:root 0750`; `stat` shows that. A uid-1000 directory makes PocketBase's
+SQLite open fail (`unable to open database file (14)`) and leaves the unit in
+`start-limit-hit` after the restart burst.
 
 The first boot is interactive:
 
@@ -3413,10 +3419,11 @@ for unit in files photos books beszel music wallpapers github feeds agent-local 
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The table's owners: smores for the data plane and capture archive, the
-# assistant for its state, and uid 1000 for the app-owned feeds and media.
+# assistant for its state, uid 1000 for the app-owned feeds and media, and root
+# for the root-running Beszel hub.
 sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github}
 sudo chown -R assistant:assistant "$drill/agent-local"
-sudo chown -R 1000:1000 "$drill"/{beszel,feeds,agent-media}
+sudo chown -R 1000:1000 "$drill"/{feeds,agent-media}
 sudo chcon -R -t container_file_t "$drill"
 ```
 

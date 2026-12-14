@@ -425,6 +425,15 @@ EOF
     assert_failure
 }
 
+@test "Beszel's state is root-owned for the capability-dropped hub" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_owner_for state/beszel)" root:root
+    assert_equal "$(dataset_mode_for state/beszel)" 0750
+    # Every other state service keeps the shared application owner.
+    assert_equal "$(dataset_owner_for state/opdshelf)" 1000:1000
+}
+
 @test "github restores without state" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh

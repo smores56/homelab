@@ -30,7 +30,10 @@ proves the generated profiles parse; it does not contact a repository.
 
 The hub's PocketBase data lives at `/var/lib/state/beszel` and is in the active
 Restic plane's `beszel` unit. The generated `beszel-{ssd,hdd,r2}` profiles name
-only that path. The agent's fingerprint and unix socket live on the cache root
+only that path. The hub runs as root with every capability dropped, so that
+directory is `root:root 0750`: a uid-1000 directory at mode 0750 would make
+PocketBase's SQLite open fail, which is why the storage table names the owner
+explicitly. The agent's fingerprint and unix socket live on the cache root
 (`/var/lib/cache/beszel-agent`, `/var/lib/cache/beszel-socket`), which is
 rebuildable and excluded from every backup and snapshot.
 
