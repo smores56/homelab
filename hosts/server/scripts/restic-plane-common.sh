@@ -281,9 +281,9 @@ live_mount_for_snapshot_path() { # <snapshot path>
 # --- services and run snapshots (SDLC #1380, T6) ---------------------------
 #
 # A service, not a dataset, is the backup unit now. Every service reads one
-# recursive `tank@run-<id>` snapshot through the three lifecycle roots; the
-# driver records only the service's stable snapshot paths and tags the restic
-# snapshot with the run and the service. The run itself is T5's
+# recursive `tank@run-<id>` snapshot through the dataset that holds each of its
+# recorded paths; the driver records only the service's stable snapshot paths and
+# tags the restic snapshot with the run and the service. The run itself is T5's
 # `run-lifecycle.sh`: this plane consumes the id it wrote and marks each
 # service complete, never creating or destroying the run snapshot.
 
@@ -337,21 +337,23 @@ service_paths_json() { # <service>
   jq -cn --args '$ARGS.positional' -- "${paths[@]}"
 }
 
-# The stable path each lifecycle root is staged at. Cache has no entry: it is
-# never a backup root.
-declare -A run_root_stage=(
-  [raw]=/raw
-  [state]=/state
-)
-run_root_stage_for() { printf '%s\n' "${run_root_stage[$1]:?unknown run root: $1}"; }
-
-# Where a stable snapshot path lives in the run snapshot on the host. The
-# driver's own guards read this (the container paths do not exist on the host);
-# a restore and the container see the same tree through stage_run_roots.
+# Where a stable snapshot path lives in the run snapshot on the host. State is
+# one dataset, so every /state path sits under its root. The raw groups are still
+# child datasets until T4 merges them into tank/raw: the parent dataset's
+# snapshot holds an empty directory where a child is mounted, so a mounted group
+# reads its own snapshot root and only the post-T4 layout uses the raw root.
 run_snapshot_host_path() { # <run-id> <stable path>
-  local id=$1 path=$2 root
+  local id=$1 path=$2 key live root
   case $path in
     /raw | /raw/*)
+      if [[ $path != /raw ]]; then
+        key=$(dataset_for_stage_path "${path#/raw}") || return 1
+        live=$(mountpoint_for "$key") || return 1
+        if [[ -d $live/.zfs/snapshot/run-$id ]]; then
+          printf '%s/.zfs/snapshot/run-%s\n' "$live" "$id"
+          return 0
+        fi
+      fi
       root=${lifecycle_mount[raw]:?unknown lifecycle root: raw}/.zfs/snapshot/run-$id
       printf '%s%s\n' "$root" "${path#/raw}"
       ;;
@@ -363,15 +365,14 @@ run_snapshot_host_path() { # <run-id> <stable path>
   esac
 }
 
-# Bind the run snapshot's lifecycle roots at the stable paths a service's
-# recorded paths name. Every lookup is touched once: the .zfs automount is lazy,
-# and restic would prune an untouched entry as cross-device with
-# --one-file-system.
+# Bind the run snapshot behind each recorded path. A bind per path is what makes
+# a raw child dataset visible: binding the lifecycle roots alone would hand
+# restic the parent's empty group directory, and --one-file-system would then
+# archive a snapshot that only looks complete.
 stage_run_roots() { # <run-id>
-  local id=$1 key source
-  for key in raw state; do
-    source=${lifecycle_mount[$key]:?unknown lifecycle root: $key}
-    source=$source/.zfs/snapshot/run-$id
+  local id=$1 path source
+  for path in "${service_snapshot_paths[@]}"; do
+    source=$(run_snapshot_host_path "$id" "$path") || return 1
     if [[ ! -d $source ]]; then
       warn "run snapshot is missing at $source"
       return 1
@@ -380,7 +381,7 @@ stage_run_roots() { # <run-id>
       warn "cannot read the run snapshot at $source"
       return 1
     fi
-    stage_bind_args "$(run_root_stage_for "$key")" "$source"
+    stage_bind_args "$path" "$source"
   done
 }
 

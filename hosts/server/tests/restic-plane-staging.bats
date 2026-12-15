@@ -17,18 +17,22 @@ load ./restic-plane-lib
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }
 
-@test "the backup binds only the three run roots and never mutates ZFS" {
+@test "the backup binds the run snapshot behind each recorded path and never mutates ZFS" {
     backup_exit_0
     backup_run=$(grep ' backup --host' "$log/podman")
     [[ -n $backup_run ]] || fail "the backup started no container"
-    for entry in raw:/raw state:/state; do
-        key=${entry%%:*}
-        stage=${entry#*:}
-        assert_contains "$backup_run" "--volume $(run_root_for "$key"):$stage:ro"
-    done
+    # One bind per recorded path: the raw group is a child dataset, so its own
+    # snapshot root is what carries the files.
+    assert_contains "$backup_run" "--volume $(run_path_for /raw/photos):/raw/photos:ro"
+    assert_contains "$backup_run" "--volume $(run_path_for /state/immich):/state/immich:ro"
+    # The parent raw snapshot holds an empty photos directory and must not be
+    # staged over a mounted group.
+    if grep -qF -- "--volume $(run_root_for raw):/raw:ro" <<<"$backup_run"; then
+        fail "the parent raw snapshot was staged over the group"
+    fi
     # The run snapshot is T5's; the driver reads it and nothing else. Two
     # .zfs bind sources is the whole staging contract.
-    assert_equal "$(grep -o -- ".zfs/snapshot/run-$RUN_ID:[^ ]*" <<<"$backup_run" | wc -l)" 2
+    assert_equal "$(grep -o -- ".zfs/snapshot/run-${RUN_ID}[^ ]*" <<<"$backup_run" | wc -l)" 2
     assert_equal "$(cat "$log/zfs")" ""
 }
 
@@ -256,7 +260,7 @@ setup() { rp_setup; }
 # an unstaged restic call between the stage binds and the backup that consumes
 # them. The runner must keep the run-root mounts for the backup after its own
 # unstaged listing, or the backup archives an empty tree under the right names.
-@test "a service with a snapshot to reap still carries its run root binds" {
+@test "a service with a snapshot to reap still carries its run snapshot binds" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=complete1 STUB_VERIFIED_ID=complete1v
     seed_restic_state ssd photos failure 3 incomplete1
     seed_pending_reap ssd photos incomplete1
@@ -265,11 +269,8 @@ setup() { rp_setup; }
     assert_logged ' forget incomplete1' "$log/restic"
     backup_run=$(grep ' backup --host' "$log/podman")
     [[ -n $backup_run ]] || fail "the backup started no container"
-    for entry in raw:/raw state:/state; do
-        key=${entry%%:*}
-        stage=${entry#*:}
-        assert_contains "$backup_run" "--volume $(run_root_for "$key"):$stage:ro"
-    done
+    assert_contains "$backup_run" "--volume $(run_path_for /raw/photos):/raw/photos:ro"
+    assert_contains "$backup_run" "--volume $(run_path_for /state/immich):/state/immich:ro"
     # The stub writes the cidfile where podman does and refuses a directory that
     # is gone, so a backup that reached restic had a cidfile whose parent existed.
     assert_contains "$backup_run" '--cidfile '

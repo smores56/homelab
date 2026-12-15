@@ -382,7 +382,7 @@ check "backup driver opens the run before the services" has 'ExecStartPre=/usr/l
 check "backup driver closes the run on a stop" has 'ExecStopPost=/usr/libexec/run-lifecycle stop %i' 'hosts/server/units/systemd/restic-backup@.service'
 check "backup driver pages a failed service" has 'OnFailure=deploy-page@%n.service' 'hosts/server/units/systemd/restic-backup@.service'
 check "the driver marks each service complete" has 'run_lifecycle_bin' hosts/server/scripts/restic-backup.sh
-check "the driver stages only the run roots" has 'stage_run_roots' hosts/server/scripts/restic-backup.sh
+check "the driver stages each recorded path's run snapshot" has 'stage_run_roots' hosts/server/scripts/restic-backup.sh
 check "the verifier iterates the service table" has 'services_for_scope' hosts/server/scripts/restic-verify.sh
 check "the verifier requires the recorded run tag" has 'run:' hosts/server/scripts/restic-verify.sh
 check "verifier requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-verify.service
