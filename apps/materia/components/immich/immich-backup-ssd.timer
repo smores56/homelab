@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Immich backup to the ssd repository
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

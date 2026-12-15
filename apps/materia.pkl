@@ -8,6 +8,7 @@
 module Materia
 
 import "beszel/beszel.pkl" as beszel
+import "immich/immich.pkl" as immich
 import "lib/materia.pkl" as shared
 import "navidrome/navidrome.pkl" as navidrome
 import "opdshelf/opdshelf.pkl" as opdshelf
@@ -25,7 +26,8 @@ repository: shared.Repository = new {
     opdshelf.catalog.component(),
     beszel.catalog.component(),
     navidrome.catalog.component(),
-    syncthing.catalog.component()
+    syncthing.catalog.component(),
+    immich.catalog.component()
   )
 }
 

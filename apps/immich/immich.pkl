@@ -1,0 +1,433 @@
+/// The Immich photo stack as code: the four containers, their shared network,
+/// storage, secret names and the staged backup profiles are declared here and
+/// nowhere else.
+///
+/// `apps/render.sh` writes the aggregate `apps/materia.pkl` to `apps/materia`,
+/// the Materia repository the host reads over Git with
+/// `source_subpath = apps/materia`. The generated tree is committed because the
+/// host has no Pkl: CI proves it still matches this component, and
+/// `mise run materia-render` is how a change is made. Facts and pinned examples
+/// live in `tests/Immich.pkl`.
+module Immich
+
+import "../lib/materia.pkl" as materia
+
+class Catalog {
+  /// The host key in the Materia repository manifest. Materia's own hostname
+  /// comes from the host (`HostName=%q`); this is the key that must match.
+  host: String
+
+  /// The upstream image and its moving tag. The image is not built here.
+  serverImage: String
+  serverTag: String
+  serverContainerName: String
+
+  postgresImage: String
+  postgresTag: String
+  postgresContainerName: String
+
+  valkeyImage: String
+  valkeyTag: String
+  valkeyContainerName: String
+
+  mlImage: String
+  mlTag: String
+  mlContainerName: String
+
+  /// The shared network unit name. It deliberately has no `NetworkName`: the
+  /// default bridge is `systemd-immich`, and `agent-media` is a second consumer
+  /// that must not be stranded by a rename.
+  networkName: String
+
+  bindAddress: String
+  port: Int
+
+  /// The secret the server and the database share. `quadlet-secrets.service`
+  /// creates it from the secret plane; the component only names it.
+  dbSecret: String
+
+  photosReadyUnit: String
+  photosPath: String
+
+  stateReadyUnit: String
+  statePath: String
+
+  cacheReadyUnit: String
+  cachePath: String
+
+  /// The host's decrypted Restic password. `sops-decrypt.service` writes the
+  /// scalar to this path; resticprofile reads the file, never an environment
+  /// value, so the password cannot reach the journal.
+  resticPasswordFile: String
+
+  /// A host cache path shared by the three profiles. It lives on the Restic
+  /// volume so a container run leaves nothing in an ephemeral root.
+  resticCacheDir: String
+
+  backupTargets: Listing<materia.BackupTarget>
+
+  /// The API and web UI. The only published port is loopback; Tailscale Serve fronts it.
+  function serverContainer(): String =
+    """
+    # The Immich API and web UI. It is served at the root of a Tailscale Serve
+    # HTTPS port, never on a subpath: Immich does not support subpath mounting, so
+    # the path has to stay a root. `tailscale serve` fronts 127.0.0.1:2283 and
+    # forwards the original Host, which the mobile app and the web client need.
+    [Unit]
+    Description=Immich API and web UI (photos recovery group)
+    Requires=\(photosReadyUnit) \(cacheReadyUnit) sops-decrypt.service quadlet-secrets.service
+    After=network-online.target \(photosReadyUnit) \(cacheReadyUnit) sops-decrypt.service quadlet-secrets.service immich-postgres.service immich-valkey.service
+    Wants=network-online.target immich-postgres.service immich-valkey.service
+
+    [Container]
+    Image=\(serverImage):\(serverTag)
+    AutoUpdate=registry
+    ContainerName=\(serverContainerName)
+    Network=\(networkName).network
+    User=1000:1000
+    Secret=\(dbSecret),type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
+    Environment=DB_HOSTNAME=immich-postgres
+    Environment=DB_PORT=5432
+    Environment=DB_USERNAME=immich
+    Environment=DB_DATABASE_NAME=immich
+    Environment=DB_PASSWORD_FILE=/run/secrets/immich-db-password
+    Environment=REDIS_HOSTNAME=immich-valkey
+    Environment=REDIS_PORT=6379
+    Environment=IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
+    Environment=IMMICH_MEDIA_LOCATION=/data
+    Environment=TZ=UTC
+    Volume=\(cachePath)/media:/data:z
+    Volume=\(photosPath):/data/library:z
+    PublishPort=\(bindAddress):\(port):\(port)
+    ReadOnly=true
+    # crun 1.31 stopped creating a mounted secret's mount point on a read-only
+    # rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
+    Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=1800
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  /// The PostgreSQL cluster. PGDATA is state; the logical dump lives in the same recovery group.
+  function postgresContainer(): String =
+    """
+    # Immich's database. PGDATA is /data/postgres in the `photos` unit,
+    # so the live cluster and the library share one recovery point; the logical dump
+    # in /data/db-dumps is its own state dataset, not a second one.
+    #
+    # User=1000 matches the ownership the restored tree already has and is what
+    # Immich's own rootless compose uses. The image entrypoint seds its config
+    # template into /etc/postgresql at every start, so that directory is a tmpfs even
+    # though the rest of the root filesystem is read-only.
+    [Unit]
+    Description=Immich PostgreSQL 17 cluster (photos recovery group)
+    Requires=\(stateReadyUnit) sops-decrypt.service quadlet-secrets.service
+    After=network-online.target \(stateReadyUnit) sops-decrypt.service quadlet-secrets.service
+    Wants=network-online.target
+
+    [Container]
+    Image=\(postgresImage):\(postgresTag)
+    AutoUpdate=registry
+    ContainerName=\(postgresContainerName)
+    Network=\(networkName).network
+    User=1000:1000
+    Secret=\(dbSecret),type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
+    Environment=POSTGRES_USER=immich
+    Environment=POSTGRES_DB=immich
+    Environment=POSTGRES_PASSWORD_FILE=/run/secrets/immich-db-password
+    Environment=PGDATA=/data
+    Environment=TZ=UTC
+    Volume=\(statePath)/postgres:/data:z
+    # The image entrypoint seds its config template into /etc/postgresql at every
+    # start, so that directory is a tmpfs even though the rest of the root
+    # filesystem is read-only. Podman's tmpfs options do not accept uid/gid, so the
+    # mode is world-writable with the sticky bit, exactly what the image sets itself.
+    Tmpfs=/etc/postgresql:rw,nosuid,nodev,mode=1777,size=64m
+    ReadOnly=true
+    # crun 1.31 stopped creating a mounted secret's mount point on a read-only
+    # rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
+    Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=1800
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  /// The queue and cache. Its data is cache-only and never a recovery point.
+  function valkeyContainer(): String =
+    """
+    # Immich's queue and cache. Append-only under /data on the cache root, so a
+    # restart re-reads the queue instead of rebuilding it from the database. Cache
+    # is never backed up, so snapshots are off and an RDB dump would only add churn.
+    # Quadlet drops an empty Exec argument when it re-serialises the command line,
+    # so `--save ""` has to be reached through a shell: without that, valkey reads
+    # `--save --appendfsync ...` and refuses to start.
+    #
+    # --dir is the cache directory itself: valkey refuses to start when its dir is
+    # missing, and the append-only files land in /data/appendonlydir, which valkey
+    # creates itself.
+    [Unit]
+    Description=Immich Valkey queue (cache root)
+    Requires=sops-decrypt.service \(cacheReadyUnit)
+    After=network-online.target sops-decrypt.service \(cacheReadyUnit)
+    Wants=network-online.target
+
+    [Container]
+    Image=\(valkeyImage):\(valkeyTag)
+    AutoUpdate=registry
+    ContainerName=\(valkeyContainerName)
+    Network=\(networkName).network
+    User=1000:1000
+    Exec=/bin/sh -c 'exec valkey-server --dir /data --appendonly yes --appendfsync everysec --save ""'
+    Volume=\(cachePath)/valkey:/data:z
+    ReadOnly=true
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=1800
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  /// The CPU machine-learning worker. Its model cache is regenerable and never a recovery point.
+  function mlContainer(): String =
+    """
+    # Immich's machine learning worker: smart search, faces, OCR. CPU only, and it
+    # is the only Immich container that needs egress, because the models download
+    # from Hugging Face on first use. The cache lives under /var/lib, outside every
+    # recovery group: it is regenerable, and putting a multi-gigabyte model cache
+    # inside a recovery point would only inflate it.
+    [Unit]
+    Description=Immich machine learning worker
+    Requires=\(cacheReadyUnit)
+    After=network-online.target \(cacheReadyUnit)
+    Wants=network-online.target
+
+    [Container]
+    Image=\(mlImage):\(mlTag)
+    AutoUpdate=registry
+    ContainerName=\(mlContainerName)
+    Network=\(networkName).network
+    User=1000:1000
+    Environment=MACHINE_LEARNING_CACHE_FOLDER=/cache
+    Environment=TRANSFORMERS_CACHE=/cache
+    # huggingface_hub's xet cache ignores the two above and defaults to
+    # $HOME/.cache on the read-only root, so every HF cache points at the mount.
+    Environment=HF_HOME=/cache/huggingface
+    Environment=HF_HUB_CACHE=/cache/huggingface/hub
+    Environment=HF_XET_CACHE=/cache/huggingface/xet
+    Environment=MACHINE_LEARNING_MODEL_REVISION=v2
+    Environment=TZ=UTC
+    Volume=\(cachePath)/ml-cache:/cache:z
+    ReadOnly=true
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=1800
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  /// The shared network. It keeps the default bridge name and leaves the foreign agent-media consumer alone.
+  function network(): String =
+    """
+    # Immich's internal network. The four containers resolve each other by
+    # ContainerName here, and nothing on this network is published: only the API is,
+    # on loopback (hosts/server/units/quadlet/immich-server.container).
+    [Unit]
+    Description=Smortress Immich network
+
+    [Network]
+    """ + "\n"
+
+  /// The Immich slice of the Materia repository. The static dump service and
+  /// timer stay host-owned; their `Requires=immich-postgres.service` resolves
+  /// to the generated service of the same name. The backup units are in `files`
+  /// but not in `services`: the live `photos` unit still owns the recovery
+  /// point, and the cutover sentinel keeps these from running before then.
+  function component(): materia.Component =
+    new materia.Component {
+      name = "immich"
+      header = """
+      # Generated by apps/materia.pkl from apps/immich/immich.pkl; edit the
+      # component model and run `mise run materia-render`.
+      """
+      services = List(
+        new materia.Service {
+          name = "immich-network.service"
+          restartedBy = List("immich.network")
+        },
+        new materia.Service {
+          name = "immich-postgres.service"
+          restartedBy = List("immich-postgres.container", "immich.network")
+        },
+        new materia.Service {
+          name = "immich-valkey.service"
+          restartedBy = List("immich-valkey.container", "immich.network")
+        },
+        new materia.Service {
+          name = "immich-machine-learning.service"
+          restartedBy = List("immich-machine-learning.container", "immich.network")
+        },
+        new materia.Service {
+          name = "immich-server.service"
+          restartedBy = List("immich-server.container", "immich.network")
+        }
+      )
+      files = new {
+        ["immich-server.container"] = serverContainer()
+        ["immich-postgres.container"] = postgresContainer()
+        ["immich-valkey.container"] = valkeyContainer()
+        ["immich-machine-learning.container"] = mlContainer()
+        ["immich.network"] = network()
+        ["profiles.toml"] = resticprofile()
+        for (target in backupTargets.toList()) {
+          ["immich-backup-\(target.name).service"] = backupService(target)
+          ["immich-backup-\(target.name).timer"] = backupTimer(target)
+        }
+      }
+    }
+
+  function componentManifest(): String = component().manifest()
+
+  /// One resticprofile profile per repository. The library and the state tree
+  /// (including the logical database dump) are one recovery point, matching the
+  /// active Restic plane's `photos` unit. The cache roots are deliberately
+  /// absent. The profiles are staged for the resticprofile cutover: the live
+  /// `photos` unit still owns this recovery point, and the generated backup
+  /// units are inert behind the cutover sentinel.
+  function resticprofile(): String =
+    """
+    # Staged for the resticprofile cutover. The live `photos` unit still owns this
+    # recovery point; do not start the generated backup units.
+    """ + "\n" + backupTargets.toList().map((target) ->
+      """
+      [immich-\(target.name)]
+      repository = "\(target.repository)"
+      password-file = "\(resticPasswordFile)"
+      cache-dir = "\(resticCacheDir)"
+
+      [immich-\(target.name).backup]
+      paths = ["\(photosPath)", "\(statePath)"]
+      """).join("\n\n") + "\n"
+
+  /// A oneshot per profile and a daily timer. The host's Podman runs the
+  /// official resticprofile image, so the unit names the engine, not a binary
+  /// path this repository would have to bake. The cutover sentinel does not
+  /// exist yet, so even a manual start is a no-op until the resticprofile task
+  /// installs it.
+  function backupService(target: materia.BackupTarget): String =
+    let (mount = if (target.mountUnit == "") "" else " \(target.mountUnit)")
+      """
+      [Unit]
+      Description=Back up Immich to the \(target.name) repository
+      # Inert until the resticprofile cutover: the component manifest does not
+      # start this unit or its timer, and the sentinel does not exist yet.
+      Requires=\(photosReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
+      After=network-online.target \(photosReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
+      ConditionPathExists=/var/lib/materia/components/immich/backup-cutover
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/env podman run --rm --pull=always \\
+        --network host \\
+        --volume /run/homelab/secrets:/run/homelab/secrets:ro \\
+        --volume /var/lib/restic:/var/lib/restic \\
+        --volume /var/lib/materia/components/immich/profiles.toml:/etc/resticprofile/profiles.toml:ro \\
+        --volume \(photosPath):\(photosPath):ro \\
+        --volume \(statePath):\(statePath):ro \\
+        docker.io/creativeprojects/resticprofile:latest \\
+        --config /etc/resticprofile/profiles.toml --name immich-\(target.name) backup
+      """ + "\n"
+
+  function backupTimer(target: materia.BackupTarget): String =
+    """
+    [Unit]
+    Description=Daily Immich backup to the \(target.name) repository
+
+    [Timer]
+    OnCalendar=daily
+    Persistent=true
+    RandomizedDelaySec=900
+
+    [Install]
+    WantedBy=timers.target
+    """ + "\n"
+
+  /// Look up a target by profile suffix so the renderer can ask for one
+  /// target's unit without passing a Pkl object through the shell.
+  function backupServiceFor(name: String): String =
+    backupService(backupTargets.toList().filter((target) -> target.name == name).first)
+
+  function backupTimerFor(name: String): String =
+    backupTimer(backupTargets.toList().filter((target) -> target.name == name).first)
+}
+
+catalog: Catalog = new {
+  host = "smortress"
+  serverImage = "ghcr.io/immich-app/immich-server"
+  serverTag = "release"
+  serverContainerName = "immich-server"
+  postgresImage = "ghcr.io/immich-app/postgres"
+  postgresTag = "17-vectorchord1.5.0"
+  postgresContainerName = "immich-postgres"
+  valkeyImage = "docker.io/valkey/valkey"
+  valkeyTag = "latest"
+  valkeyContainerName = "immich-valkey"
+  mlImage = "ghcr.io/immich-app/immich-machine-learning"
+  mlTag = "release"
+  mlContainerName = "immich-machine-learning"
+  networkName = "immich"
+  bindAddress = "127.0.0.1"
+  port = 2283
+  dbSecret = "immich-db-password"
+  photosReadyUnit = "zfs-ready@raw-photos.service"
+  photosPath = "/srv/photos"
+  stateReadyUnit = "zfs-ready@state.service"
+  statePath = "/var/lib/state/immich"
+  cacheReadyUnit = "zfs-ready@cache.service"
+  cachePath = "/var/lib/cache/immich"
+  resticPasswordFile = "/run/homelab/secrets/restic-password.yaml"
+  resticCacheDir = "/var/lib/restic/cache"
+  backupTargets = new {
+    new materia.BackupTarget {
+      name = "ssd"
+      repository = "/var/lib/restic/ssd/restic"
+      mountUnit = "var-lib-restic-ssd.mount"
+    }
+    new materia.BackupTarget {
+      name = "hdd"
+      repository = "/var/lib/restic/hdd/restic"
+      mountUnit = "var-lib-restic-hdd.mount"
+    }
+    new materia.BackupTarget {
+      name = "r2"
+      repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Back up Immich to the ssd repository
+# Inert until the resticprofile cutover: the component manifest does not
+# start this unit or its timer, and the sentinel does not exist yet.
+Requires=zfs-ready@raw-photos.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
+After=network-online.target zfs-ready@raw-photos.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
+ConditionPathExists=/var/lib/materia/components/immich/backup-cutover
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env podman run --rm --pull=always \
+  --network host \
+  --volume /run/homelab/secrets:/run/homelab/secrets:ro \
+  --volume /var/lib/restic:/var/lib/restic \
+  --volume /var/lib/materia/components/immich/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+  --volume /srv/photos:/srv/photos:ro \
+  --volume /var/lib/state/immich:/var/lib/state/immich:ro \
+  docker.io/creativeprojects/resticprofile:latest \
+  --config /etc/resticprofile/profiles.toml --name immich-ssd backup
