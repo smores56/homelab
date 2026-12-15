@@ -627,6 +627,10 @@ assert_spike_lacks() {
     assert_spike_has 'case $value in'
     assert_spike_has '10.* | 192.168.* | 172.1[6-9].*'
     assert_spike_has 'socket.if_nametoindex(scope)'
+    assert_spike_has 'add_internal6_cidr()'
+    assert_spike_has 'ip -6 -o route show'
+    assert_spike_has '--other-net-bind'
+    assert_spike_has 'add_listener_target other-net "$OTHER_NET_BIND"'
 }
 
 @test "public and internal DNS are queried from all three layers including Chromium" {

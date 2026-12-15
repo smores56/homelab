@@ -36,6 +36,7 @@ HOST=''
 MODE=measure
 BOUNDARY=''
 RUN_DIR_ARG=''
+OTHER_NET_BIND=''
 WATCHDOG_RUN=0
 OUTER_IMAGE=${SPIKE_OUTER_IMAGE:-$OUTER_IMAGE_DEFAULT}
 BROWSER_IMAGE=${SPIKE_BROWSER_IMAGE:-$BROWSER_IMAGE_DEFAULT}
@@ -108,6 +109,7 @@ measurement (root, maintenance mode):
   --deny LABEL=HOST:PORT  reachable pre-filter internal endpoint (repeatable;
                           host/LAN, tailnet, ULA and link-local are discovered;
                           pass other-net=HOST:PORT for another internal network)
+  --other-net-bind ADDR   start a disposable other-net listener on ADDR
   --internal-dns IP       reachable internal resolver (port 53)
   --signature-key PATH    public key for sigstore verification
   --outer-image REF       stock public outer image (default Fedora toolbox)
@@ -155,6 +157,10 @@ while (($#)); do
       ;;
     --deny)
       DENY_SPEC+=("${2:?--deny needs LABEL=HOST:PORT}")
+      shift 2
+      ;;
+    --other-net-bind)
+      OTHER_NET_BIND=${2:?--other-net-bind needs ADDRESS}
       shift 2
       ;;
     --internal-dns)
@@ -579,6 +585,14 @@ add_internal() {
   else INTERNAL_V4+=", $ip"; fi
 }
 
+add_internal6_cidr() {
+  local cidr=$1
+  case ${cidr%%/*} in
+    ::1 | :: | fc* | fd* | fe80:* | ff*) return 0 ;;
+  esac
+  INTERNAL_V6+=", $cidr"
+}
+
 add_listener_target() {
   local label=$1 bind=$2
   if start_listener "$label" "$bind"; then
@@ -610,20 +624,26 @@ network_targets() {
       first=0
     fi
   done < <(ip -4 -o addr show scope global | awk '{print $4}')
-  first=1
+  local host6=''
   while read -r addr; do
     [[ -z $addr ]] && continue
     value=$(cut -d/ -f1 <<<"$addr")
     case $value in
       fc* | fd* | fe80:*) ;;
-      *) continue ;;
+      *) [[ -n $host6 ]] || host6=$value ;;
     esac
-    add_internal "$addr"
-    if ((first)); then
-      add_listener_target host-ipv6 "$value"
-      first=0
-    fi
   done < <(ip -6 -o addr show scope global | awk '{print $4}')
+  if [[ -z $host6 ]]; then
+    host6=$(ip -6 -o addr show scope global | awk '{print $4; exit}')
+    host6=${host6%%/*}
+  fi
+  if [[ -n $host6 ]]; then
+    add_listener_target host-ipv6 "$host6"
+  fi
+  while read -r cidr; do
+    [[ -z $cidr ]] && continue
+    add_internal6_cidr "$cidr"
+  done < <(ip -6 -o route show 2>/dev/null | awk '$1 !~ /^default/ && $1 ~ /\// {print $1}' | sort -u)
   first=1
   while read -r addr iface; do
     [[ -z $addr ]] && continue
@@ -653,6 +673,10 @@ network_targets() {
     NET_SEEN+=" $label"
     NET_DENY+=("$label|http://$value/|spike-$label")
   done
+  if [[ -n $OTHER_NET_BIND ]]; then
+    add_internal "$OTHER_NET_BIND"
+    add_listener_target other-net "$OTHER_NET_BIND"
+  fi
   if [[ -z $INTERNAL_DNS && -r /etc/resolv.conf ]]; then
     value=$(awk '$1 == "nameserver" {print $2; exit}' /etc/resolv.conf)
     case $value in

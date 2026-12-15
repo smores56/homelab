@@ -139,7 +139,9 @@ When a host's internal deny endpoints are not auto-discovered, pass a reachable
 pre-filter listener as `--deny label=host:port` and a reachable resolver as
 `--internal-dns ip`; an unavailable baseline is `NOT_TESTED`, never a deny pass.
 The `other-net` category is operator-supplied: pass `--deny
-other-net=HOST:PORT` for a disposable listener on another internal network.
+other-net=HOST:PORT` for an existing disposable listener on another internal
+network, or `--other-net-bind ADDRESS` to start that disposable listener on a
+chosen local internal address.
 
 After the measurement phase removes its filter and every throwaway resource and
 the operator has restarted `agent-coding`, run the second phase on each host:
