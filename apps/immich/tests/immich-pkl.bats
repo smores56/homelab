@@ -5,9 +5,9 @@
 # Pkl tests, prove the committed Materia repository is its output, and hand the
 # generated units to the tools the host would use.
 #
-# The static payload rows still ship until the retirement build; the parity
-# tests below hold the generated units to those exact sources in the meantime.
-# The database dump units stay static and are deliberately not component files.
+# The component is the only source: the static payload rows and unit files are
+# retired. The database dump units stay static and are deliberately not
+# component files.
 #
 #   bats apps/immich/tests/immich-pkl.bats
 #
@@ -54,15 +54,6 @@ materia=$repo_root/apps/materia
         "$materia/components/immich/immich-server.container"
     grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich"]' \
         "$materia/MANIFEST.toml"
-}
-
-@test "the generated units match the static source until the retirement build" {
-    for name in immich-server.container immich-postgres.container \
-        immich-valkey.container immich-machine-learning.container immich.network; do
-        run diff -u "$repo_root/hosts/server/units/quadlet/$name" \
-            "$materia/components/immich/$name"
-        assert_success
-    done
 }
 
 @test "systemd-analyze accepts the generated units" {
@@ -112,16 +103,16 @@ materia=$repo_root/apps/materia
     done
 }
 
-# The config-only slice keeps the static rows for one release. The component
-# shadows them by basename, and the parity tests above prove the generated
-# units are the same bytes. The retirement build removes the rows and files;
-# this test is deleted with them. The dump units stay static on purpose.
-@test "the static payload still ships until the retirement build" {
+@test "the static payload no longer ships the component" {
     for name in immich-server.container immich-postgres.container \
         immich-valkey.container immich-machine-learning.container immich.network; do
-        grep -qF "hosts/server/units/quadlet/$name" \
+        run grep -qF "hosts/server/units/quadlet/$name" \
             "$repo_root/hosts/server/sysext/payload.tsv"
+        assert_failure
     done
+}
+
+@test "the dump units stay host-owned and agent-media keeps the shared network" {
     assert [ -f "$repo_root/hosts/server/units/systemd/immich-dump.service" ]
     assert [ -f "$repo_root/hosts/server/units/systemd/immich-dump.timer" ]
     grep -qF 'Network=immich.network' \

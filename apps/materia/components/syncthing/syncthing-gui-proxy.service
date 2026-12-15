@@ -12,9 +12,9 @@
 # than the GUI. The site address is hostless with `bind 127.0.0.1`: Caddy matches
 # a site's host against the request's, and Serve forwards `sync.<tailnet>`.
 #
-# `syncthing.service` is the Quadlet-generated unit of
-# hosts/server/units/quadlet/syncthing.container -- `ContainerName=syncthing` names
-# the container, not the unit, so the unit is `syncthing.service`. Ordering only:
+# `syncthing.service` is the Quadlet-generated unit of the component's
+# `syncthing.container` -- `ContainerName=syncthing` names the container, not
+# the unit, so the unit is `syncthing.service`. Ordering only:
 # a GUI that is not up yet costs a 502 through the proxy, and Restart= below is
 # what covers this unit failing, so Wants/Requires would only make the proxy's
 # failure take the GUI with it.

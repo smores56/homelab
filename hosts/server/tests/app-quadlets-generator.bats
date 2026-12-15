@@ -40,14 +40,19 @@ quadlet_generator() {
 # ("requested Quadlet unit agent-local.network was not found"). The directory
 # therefore carries every network beside the file under test and nothing else:
 # the extension's own Quadlets live in this same repo directory, and a second
-# file's error would be reported against this one.
+# file's error would be reported against this one. `immich.network` now ships
+# with the Immich component while agent-media stays static, so that generated
+# network is carried too.
 generates() { # quadlet file
     local file=$1 name=${1##*/} dir=$BATS_TEST_TMPDIR/units out=$BATS_TEST_TMPDIR/out
     install -d "$dir" "$out"
     cp "$file" "$dir/$name"
     case $name in
         *.network) ;;
-        *) cp "$quadlet_dir"/*.network "$dir/" ;;
+        *)
+            cp "$quadlet_dir"/*.network "$dir/"
+            cp apps/materia/components/immich/immich.network "$dir/"
+            ;;
     esac
 
     # QUADLET_UNIT_DIRS is the generator's documented knob for the source

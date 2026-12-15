@@ -223,20 +223,19 @@ requires_of() { # <unit file>: every Requires= name, continuations joined
         printf '%s' "$offenders" >&2
         fail "an image-enabled unit cannot start before the merge"
     fi
-    # The proxy needs the host check, a Quadlet the extension generates, so the
-    # proxy rides the extension too: the start pass names it beside hostcheck,
-    # and the image's tmpfiles link is what makes that pass see it enabled while
-    # the unit file is still dangling.
-    grep -qxF 'syncthing-gui-proxy.service' "$staged" ||
-        fail "the proxy is not started after the merge it needs"
-    grep -qxF 'syncthing-hostcheck.service' "$staged" ||
-        fail "the host check is not started after the merge"
-    if grep -qxF 'syncthing-gui-proxy.service' <(boot_names "$list"); then
-        fail "the proxy is still image-owned beside its payload requirement"
+    if [[ -n $offenders ]]; then
+        printf '%s' "$offenders" >&2
+        fail "an image-enabled unit cannot start before the merge"
     fi
-    grep -qxF 'L /etc/systemd/system/multi-user.target.wants/syncthing-gui-proxy.service - - - - /usr/lib/systemd/system/syncthing-gui-proxy.service' \
-        hosts/server/rootfs/etc/tmpfiles.d/homelab.conf ||
-        fail "the proxy has no wants link for the post-merge start pass"
+    # The Syncthing proxy and host check are Materia-owned components now: the
+    # manifest starts and enables them, and the image neither ships nor enables
+    # either unit.
+    if grep -qxF 'syncthing-gui-proxy.service' "$staged"; then
+        fail "the proxy is still staged as a payload unit"
+    fi
+    if grep -qxF 'syncthing-hostcheck.service' "$staged"; then
+        fail "the host check is still staged as a payload unit"
+    fi
 }
 
 # `daemon-reload` makes a new unit visible and starts nothing, so the updater
@@ -417,7 +416,7 @@ IMG
 # and a service the image installs (through a directory COPY here) is shadowed
 # by /run/systemd/generator. The file-name comparison cannot see that.
 @test "the boundary refuses a payload Quadlet whose generated unit the image installs" {
-    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/syncthing-gui-proxy.container\n' \
+    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/immich-dump.container\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
@@ -426,7 +425,7 @@ IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
     assert_failure
-    assert_output --partial 'syncthing-gui-proxy.service'
+    assert_output --partial 'immich-dump.service'
 }
 
 # The podman naming rule has three copies (the stager, the updater, this check).

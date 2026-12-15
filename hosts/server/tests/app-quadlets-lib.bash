@@ -31,11 +31,11 @@ registered() { # description command...
 }
 
 readonly app_quadlets=(
-	hosts/server/units/quadlet/immich-server.container
-	hosts/server/units/quadlet/immich-postgres.container
-	hosts/server/units/quadlet/immich-valkey.container
-	hosts/server/units/quadlet/immich-machine-learning.container
-	hosts/server/units/quadlet/syncthing.container
+	apps/materia/components/immich/immich-server.container
+	apps/materia/components/immich/immich-postgres.container
+	apps/materia/components/immich/immich-valkey.container
+	apps/materia/components/immich/immich-machine-learning.container
+	apps/materia/components/syncthing/syncthing.container
 	hosts/server/units/quadlet/agent-model.container
 	hosts/server/units/quadlet/agent-local.container
 	hosts/server/units/quadlet/tinyfish-proxy.container

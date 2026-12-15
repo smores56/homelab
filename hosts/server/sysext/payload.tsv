@@ -37,19 +37,12 @@
 # is what `sysext-units.txt` names, and the generator writes the wants symlink from
 # the file's own [Install] section, so no tmpfiles line is involved.
 hosts/server/units/quadlet/source-watch.container	/usr/share/containers/systemd/source-watch.container
-hosts/server/units/quadlet/syncthing-hostcheck.container	/usr/share/containers/systemd/syncthing-hostcheck.container
 hosts/server/units/quadlet/agent-config.container	/usr/share/containers/systemd/agent-config.container
 # The application plane follows (SDLC #1286): every Quadlet the server runs is
 # a payload row, and the image ships none. The generator reads the merged
 # /usr/share/containers/systemd after boot, writes each [Install] symlink
 # itself, and the updater restarts the units whose files changed. A Quadlet fix
 # is therefore a release of this plane, not a `bootc switch` and a reboot.
-hosts/server/units/quadlet/immich.network	/usr/share/containers/systemd/immich.network
-hosts/server/units/quadlet/immich-postgres.container	/usr/share/containers/systemd/immich-postgres.container
-hosts/server/units/quadlet/immich-valkey.container	/usr/share/containers/systemd/immich-valkey.container
-hosts/server/units/quadlet/immich-machine-learning.container	/usr/share/containers/systemd/immich-machine-learning.container
-hosts/server/units/quadlet/immich-server.container	/usr/share/containers/systemd/immich-server.container
-hosts/server/units/quadlet/syncthing.container	/usr/share/containers/systemd/syncthing.container
 hosts/server/units/quadlet/agent-local.network	/usr/share/containers/systemd/agent-local.network
 hosts/server/units/quadlet/agent-egress.network	/usr/share/containers/systemd/agent-egress.network
 hosts/server/units/quadlet/agent-model.container	/usr/share/containers/systemd/agent-model.container
@@ -109,7 +102,6 @@ hosts/server/units/systemd/tailscale-serve.service	/usr/lib/systemd/system/tails
 # silently and the route stays down (2026-12-09). The proxy is the payload's too,
 # started by the updater's post-merge pass beside the check; a dead proxy is a
 # broken route, not boot contract, so nothing greenboot asks for lives here.
-hosts/server/units/systemd/syncthing-gui-proxy.service	/usr/lib/systemd/system/syncthing-gui-proxy.service
 
 # The GitHub capture (SDLC #1240). Its program and its units ride the extension
 # for the same reason as the Restic plane's: the tool it drives is content of the

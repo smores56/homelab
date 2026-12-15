@@ -6,18 +6,13 @@ the aggregate `apps/materia.pkl`; `apps/render.sh` writes that aggregate to
 `apps/materia`, the Materia repository the host reads over Git with
 `source_subpath = apps/materia`.
 
-## Config-only first release
+## Retired static units
 
-The static `syncthing.container` and `syncthing-hostcheck.container` payload
-rows still ship for this release, and the generated containers are byte-for-byte
-identical to them. The component copy shadows the static copy by unit basename;
-the parity tests in `tests/syncthing-pkl.bats` hold the two copies together
-until the retirement build removes the static rows and files.
-
-The GUI proxy unit is component-owned (`syncthing-gui-proxy.service`), copied
-byte-for-byte from the host unit for this release. The Caddyfile and the SELinux
-label unit stay host-owned. The component installs and starts the proxy beside
-the host-check so a hostcheck restart cannot leave the route disabled.
+The static `syncthing.container`, `syncthing-hostcheck.container`, and
+`syncthing-gui-proxy.service` payload rows and files are retired; the component
+is the only source. The GUI proxy is component-owned. The Caddyfile and the
+SELinux label unit stay host-owned. The component installs and starts the proxy
+beside the host-check so a hostcheck restart cannot leave the route disabled.
 
 ## State and backup
 

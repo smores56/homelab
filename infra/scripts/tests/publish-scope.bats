@@ -118,7 +118,7 @@ run_scope() { # <fixture repo>
 boot	hosts/server/Containerfile
 boot	hosts/server/rootfs/etc/pam.d/sudo
 boot	hosts/server/units/systemd/sops-decrypt.service
-runtime	hosts/server/units/quadlet/syncthing.container
+runtime	hosts/server/units/quadlet/agent-media.container
 boot	secrets/boot.json
 boot	infra/scripts/sysext-update.sh
 boot	infra/scripts/build-image.sh

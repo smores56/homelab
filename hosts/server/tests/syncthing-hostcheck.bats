@@ -13,7 +13,7 @@
 load ../../../tests/helpers
 
 script=hosts/server/scripts/syncthing-hostcheck.sh
-quadlet=hosts/server/units/quadlet/syncthing-hostcheck.container
+quadlet=apps/materia/components/syncthing/syncthing-hostcheck.container
 
 setup() {
     [ -r "$script" ]
@@ -189,24 +189,27 @@ run_check() {
 
 # The delivery moved with the program (SDLC #1241): the runtime image runs the
 # script, the bootc image keeps neither it nor the unit, and the Quadlet reaches a
-# boot as a payload row whose generated name keeps the proxy's Requires= intact.
-@test "the runtime image ships the check and the extension ships the quadlet" {
+# boot as a Materia component file whose generated name keeps the proxy's Requires=
+# intact.
+@test "the runtime image ships the check and the component ships the quadlet" {
     run grep -E '^COPY hosts/server/scripts/syncthing-hostcheck\.sh /usr/libexec/syncthing-hostcheck$' apps/images/agent-runtime/Containerfile
     assert_success
     run grep -qF 'syncthing-hostcheck' hosts/server/Containerfile
     assert_failure
     run grep -qF 'syncthing-hostcheck' hosts/server/Containerfile
     assert_failure
-    run awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv
-    assert_output --partial '/usr/share/containers/systemd/syncthing-hostcheck.container'
+    run grep -qF 'hosts/server/units/quadlet/syncthing-hostcheck.container' hosts/server/sysext/payload.tsv
+    assert_failure
+    run test -s apps/materia/components/syncthing/syncthing-hostcheck.container
+    assert_success
 }
 
 @test "the proxy requires the enforcement rather than trusting the bypass" {
     run grep -x 'Requires=syncthing-hostcheck.service' \
-        hosts/server/units/systemd/syncthing-gui-proxy.service
+        apps/materia/components/syncthing/syncthing-gui-proxy.service
     assert_success
     run grep -E '^After=.*\bsyncthing-hostcheck\.service\b' \
-        hosts/server/units/systemd/syncthing-gui-proxy.service
+        apps/materia/components/syncthing/syncthing-gui-proxy.service
     assert_success
 }
 
@@ -215,9 +218,9 @@ run_check() {
     # host's policy store rather than in a unit file, so the write is its own boot
     # step: a proxy that starts first is denied at the bind and stays down.
     run grep -x 'Requires=selinux-caddy-proxy.service' \
-        hosts/server/units/systemd/syncthing-gui-proxy.service
+        apps/materia/components/syncthing/syncthing-gui-proxy.service
     assert_success
     run grep -E '^After=.*\bselinux-caddy-proxy\.service\b' \
-        hosts/server/units/systemd/syncthing-gui-proxy.service
+        apps/materia/components/syncthing/syncthing-gui-proxy.service
     assert_success
 }
