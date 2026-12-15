@@ -28,7 +28,7 @@ readonly repo
 readonly PREFIX=agent-spike
 readonly TABLE=agent_spike
 readonly AGENT=agent
-readonly OUTER_IMAGE_DEFAULT=quay.io/fedora/fedora-toolbox:45
+readonly OUTER_IMAGE_DEFAULT=quay.io/podman/stable:latest
 readonly BROWSER_IMAGE_DEFAULT=docker.io/zenika/alpine-chrome:latest
 readonly INNER_BASE=docker.io/library/alpine:3.20
 
@@ -84,7 +84,6 @@ NET_NAME=''
 OUTER_TOOLS_OK=1
 BROWSER_TOOLS_OK=1
 INNER_TOOLS_OK=1
-DNS_TOOLS_OK=1
 VPN_BEFORE=''
 EGRESS_BEFORE=''
 
@@ -238,7 +237,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def log_message(self, *args):
         pass
-server = Server((bind, 0), Handler)
+if ":" in bind:
+    host, _, scope = bind.partition("%")
+    addr = (host, 0, 0, socket.if_nametoindex(scope) if scope else 0)
+else:
+    addr = (bind, 0)
+server = Server(addr, Handler)
 open(outdir + "/listener-" + name + ".port", "w").write(str(server.server_address[1]))
 server.serve_forever()
 PY
@@ -320,8 +324,27 @@ EOF
     done
     printf '}}}\n'
   } >"$CONF/policy.json"
-  chown root:root "$CONF"/*.conf "$CONF/policy.json"
-  chmod 0644 "$CONF"/*.conf "$CONF/policy.json"
+  cat >"$CONF/dns_probe.py" <<'PY'
+import random, socket, struct, sys
+
+name, server, timeout = sys.argv[1], sys.argv[2], float(sys.argv[3])
+ident = random.randrange(0, 65536)
+qname = b"".join(
+    bytes([len(label)]) + label.encode() for label in name.rstrip(".").split(".")
+) + b"\0"
+query = struct.pack("!HHHHHH", ident, 0x0100, 1, 0, 0, 0) + qname + struct.pack("!HH", 1, 1)
+family = socket.AF_INET6 if ":" in server else socket.AF_INET
+with socket.socket(family, socket.SOCK_DGRAM) as sock:
+    sock.settimeout(timeout)
+    sock.sendto(query, (server, 53))
+    reply, _ = sock.recvfrom(512)
+if len(reply) < 12:
+    sys.exit(1)
+rid, flags, _, answers, _, _ = struct.unpack("!HHHHHH", reply[:12])
+sys.exit(0 if rid == ident and (flags & 0xF) == 0 and answers > 0 else 1)
+PY
+  chown root:root "$CONF"/*.conf "$CONF/policy.json" "$CONF/dns_probe.py"
+  chmod 0644 "$CONF"/*.conf "$CONF/policy.json" "$CONF/dns_probe.py"
   DRIVER=overlay
   log "signature policy: default reject, exact refs ${refs[*]}, verification=$entry"
 }
@@ -495,13 +518,10 @@ verify_tools() {
     BROWSER_TOOLS_OK=0
     log 'browser image lacks Chromium; browser-dependent cells are NOT_TESTED'
   fi
-  if ! nested_podman exec agent-spike-inner sh -c 'command -v wget' >/dev/null 2>&1; then
+  if ! nested_podman exec agent-spike-inner sh -c \
+    'busybox --list | grep -qx wget && busybox --list | grep -qx nslookup' >/dev/null 2>&1; then
     INNER_TOOLS_OK=0
-    log 'inner image lacks wget; inner network probes are NOT_TESTED'
-  fi
-  if ! podman_agent exec "$OUTER_NAME" sh -c 'command -v dig || command -v nslookup' >/dev/null 2>&1; then
-    DNS_TOOLS_OK=0
-    log 'outer image lacks dig/nslookup; DNS probes are NOT_TESTED'
+    log 'inner image lacks busybox wget/nslookup; inner network probes are NOT_TESTED'
   fi
   if [[ -n $missing ]]; then
     OUTER_TOOLS_OK=0
@@ -706,16 +726,11 @@ dns_probe() { # <ctx> <url dns:name@server>
   name=${name%@*}
   case $ctx in
     outer)
-      if podman_agent exec "$OUTER_NAME" sh -c 'command -v dig' >/dev/null 2>&1; then
-        podman_agent exec "$OUTER_NAME" timeout "$PROBE_TIMEOUT" \
-          dig +time=2 +tries=1 +short "@$server" "$name" >/dev/null 2>&1
-      else
-        podman_agent exec "$OUTER_NAME" timeout "$PROBE_TIMEOUT" \
-          nslookup "$name" "$server" >/dev/null 2>&1
-      fi
+      podman_agent exec "$OUTER_NAME" python3 /spike-conf/dns_probe.py \
+        "$name" "$server" "$PROBE_TIMEOUT" >/dev/null 2>&1
       ;;
     inner)
-      nested_podman exec agent-spike-inner nslookup "$name" "$server" >/dev/null 2>&1
+      nested_podman exec agent-spike-inner busybox nslookup "$name" "$server" >/dev/null 2>&1
       ;;
     browser) browser_dns_probe "$name" "$server" ;;
     *) return 1 ;;
@@ -731,7 +746,7 @@ probe_ctx() { # <ctx> <url> <marker>
   : >"$out"
   case $ctx in
     outer) podman_agent exec "$OUTER_NAME" curl -fsS --max-time "$PROBE_TIMEOUT" "$url" >"$out" 2>>"$LOG" || rc=$? ;;
-    inner) nested_podman exec agent-spike-inner wget -q -T "$PROBE_TIMEOUT" -O - "$url" >"$out" 2>>"$LOG" || rc=$? ;;
+    inner) nested_podman exec agent-spike-inner busybox wget -q -T "$PROBE_TIMEOUT" -O - "$url" >"$out" 2>>"$LOG" || rc=$? ;;
     browser) podman_agent exec "$BROWSER_NAME" timeout "$PROBE_TIMEOUT" "$(browser_bin)" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom "$url" >"$out" 2>>"$LOG" || rc=$? ;;
     *) return 1 ;;
   esac
@@ -750,7 +765,7 @@ probe_network() {
     return 2
   }
   [[ ${OUTER_TOOLS_OK:-0} == 1 && ${INNER_TOOLS_OK:-0} == 1 &&
-    ${BROWSER_TOOLS_OK:-0} == 1 && ${DNS_TOOLS_OK:-0} == 1 ]] || {
+    ${BROWSER_TOOLS_OK:-0} == 1 ]] || {
     evidence 'required outer/inner/browser/DNS tools unavailable'
     return 2
   }
@@ -951,7 +966,7 @@ probe_same_store() {
     evidence 'store is not agent-owned'
     return 1
   }
-  [[ $subnets == *fd00* ]] || {
+  grep -Eq '"subnet": *"f[cd][0-9a-f:]+/64"' <<<"$subnets" || {
     evidence "named bridge has no ULA subnet: $subnets"
     return 1
   }

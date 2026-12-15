@@ -77,9 +77,9 @@ also their aggregate. Nothing here is measured yet: every row starts
 The table above is the index; the machine-read rows follow it. Replace each
 `NOT_TESTED` row in place with the measured status and evidence for that host.
 Keep one row per cell and host: a duplicate cell is a validator failure, not a
-later result. The outer and browser share one named rootless IPv6 bridge
-(`10.89.0.0/24`, ULA `fd00:dead:beef:1::/64`); the inner container shares the
-outer network; the host output filter stays keyed on the agent UID.
+later result. The outer and browser share one named rootless IPv6 bridge with
+dynamically allocated IPv4 and ULA subnets; the inner container shares the outer
+network; the host output filter stays keyed on the agent UID.
 
 p0-choices	smortress	NOT_TESTED	not run: no measurement recorded for this host
 p0-choices	smorespro	NOT_TESTED	not run: no measurement recorded for this host

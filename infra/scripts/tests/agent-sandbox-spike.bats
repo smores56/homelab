@@ -613,7 +613,7 @@ assert_spike_lacks() {
     assert_spike_lacks 'fd00:dead:beef'
     assert_spike_has '--network "$NET_NAME" --dns "$PUBLIC_DNS"'
     assert_spike_has '--network host agent-spike-inner'
-    assert_spike_has 'subnets == *fd00*'
+    assert_spike_has '"subnet": *"f[cd][0-9a-f:]+/64"'
 }
 
 @test "public allow is outbound only; listeners are private/LAN/tailnet/ULA/link-local" {
@@ -626,6 +626,7 @@ assert_spike_lacks() {
     assert_spike_has 'fc* | fd* | fe80:*'
     assert_spike_has 'case $value in'
     assert_spike_has '10.* | 192.168.* | 172.1[6-9].*'
+    assert_spike_has 'socket.if_nametoindex(scope)'
 }
 
 @test "public and internal DNS are queried from all three layers including Chromium" {
@@ -633,8 +634,9 @@ assert_spike_lacks() {
     assert_spike_has 'browser) browser_dns_probe "$name" "$server" ;;'
     run bash -c "! grep -Fq 'dns:* && \$ctx == browser' '$spike'"
     assert_success
-    assert_spike_has 'dig +time=2 +tries=1 +short'
-    assert_spike_has 'nslookup "$name" "$server"'
+    assert_spike_has 'python3 /spike-conf/dns_probe.py'
+    assert_spike_has 'busybox nslookup "$name" "$server"'
+    assert_spike_has 'busybox wget -q -T'
 }
 
 @test "host socket existence is not a failure; actual outer/inner control mounts are" {
@@ -681,9 +683,11 @@ assert_spike_lacks() {
 }
 
 @test "stock outer/browser tools are verified before the filter and missing tools are NOT_TESTED" {
+    assert_spike_has 'OUTER_IMAGE_DEFAULT=quay.io/podman/stable:latest'
     assert_spike_has 'verify_tools()'
     assert_spike_has 'for tool in podman python3 curl useradd'
     assert_spike_has 'command -v chromium || command -v chromium-browser'
+    assert_spike_has 'busybox --list | grep -qx wget'
     assert_spike_has 'BROWSER_TOOLS_OK=0'
     assert_spike_has 'OUTER_TOOLS_OK=0'
     assert_spike_has 'affected cells are NOT_TESTED'
