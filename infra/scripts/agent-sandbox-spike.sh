@@ -203,6 +203,13 @@ resolve_agent() {
   AGENT_GID=$(id -g "$AGENT") || die "no $AGENT group"
 }
 
+selinux_active() {
+  local mode
+  command -v getenforce >/dev/null 2>&1 || return 1
+  mode=$(getenforce 2>/dev/null || true)
+  [[ $mode == Enforcing || $mode == Permissive ]]
+}
+
 make_run() {
   RUNDIR=$(mktemp -d /run/agent-sandbox-spike.XXXXXXXX)
   EVIDENCE_DIR=$(mktemp -d /var/tmp/agent-sandbox-spike.XXXXXXXX)
@@ -353,6 +360,12 @@ sys.exit(0 if rid == ident and (flags & 0xF) == 0 and answers > 0 else 1)
 PY
   chown root:root "$CONF"/*.conf "$CONF/policy.json" "$CONF/dns_probe.py"
   chmod 0644 "$CONF"/*.conf "$CONF/policy.json" "$CONF/dns_probe.py"
+  if selinux_active; then
+    chcon -t container_file_t "$CONF" "$CONF"/*.conf "$CONF/policy.json" "$CONF/dns_probe.py" >>"$LOG" 2>&1 || {
+      log 'could not label the read-only spike config mount'
+      return 1
+    }
+  fi
   DRIVER=overlay
   log "signature policy: default reject, exact refs ${refs[*]}, verification=$entry"
 }
@@ -372,7 +385,13 @@ prepare_store() {
   chmod 0755 "$STORE_MNT"
   mkdir -p "$STORE"/graph "$STORE"/build "$STORE"/nested
   chown -R "$AGENT_UID:$AGENT_GID" "$STORE"
-  chmod 0750 "$STORE"
+  chmod 0750 "$STORE" "$STORE"/graph "$STORE"/build "$STORE"/nested
+  if selinux_active; then
+    chcon -t container_file_t "$STORE" "$STORE"/graph "$STORE"/build "$STORE"/nested >>"$LOG" 2>&1 || {
+      QUOTA_PROOF='could not label the throwaway spike store directories'
+      return 1
+    }
+  fi
   QUOTA_MECH=tmpfs
   log "cache store: tmpfs ${STORE_QUOTA_MB}MiB at $STORE_MNT"
   if ! runuser -u "$AGENT" -- dd if=/dev/zero of="$STORE/below-limit" bs=1M count=64 conv=fsync status=none; then
@@ -436,7 +455,7 @@ start_outer() {
     "${extra[@]}" -v "$STORE:/store:rw" -v "$CONF:/spike-conf:ro"
     "$OUTER_IMAGE" sleep infinity)
   systemd-run --quiet --collect --unit="$OUTER_UNIT" --uid="$AGENT" --gid="$AGENT_GID" \
-    --property=Type=exec --property=CPUAccounting=yes --property=CPUQuota="$CPU_QUOTA" \
+    --property=Type=exec --property=CPUQuota="$CPU_QUOTA" \
     --property=MemoryAccounting=yes --property=MemoryMax="$MEM_LIMIT" \
     --property=TasksAccounting=yes --property=TasksMax="$PIDS_LIMIT" \
     --property=Delegate=no --property=RuntimeMaxSec=7200 \
@@ -462,7 +481,7 @@ start_browser() {
     --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined "${extra[@]}"
     --entrypoint /bin/sh "$BROWSER_IMAGE" -c 'sleep infinity')
   systemd-run --quiet --collect --unit="$BROWSER_UNIT" --uid="$AGENT" --gid="$AGENT_GID" \
-    --property=Type=exec --property=CPUAccounting=yes --property=CPUQuota=100% \
+    --property=Type=exec --property=CPUQuota=100% \
     --property=MemoryAccounting=yes --property=MemoryMax=1G \
     --property=TasksAccounting=yes --property=TasksMax=128 \
     --property=Delegate=no --property=RuntimeMaxSec=7200 \
@@ -499,18 +518,49 @@ nested_podman() {
     --storage-driver=vfs --cgroup-manager=cgroupfs --events-backend=file "$@"
 }
 
+host_id_for() { # <map-file> <container-id>
+  local map=$1 id=$2
+  awk -v id="$id" '$1 <= id && id < $1 + $3 {print $2 + id - $1; found = 1} END {exit !found}' "$map"
+}
+
 prepare_nested() {
   podman_agent exec "$OUTER_NAME" sh -c '
     set -eu
-    id builder >/dev/null 2>&1 || useradd -m -u 2000 -U -s /bin/sh builder
-    mkdir -p /home/builder/run /store/build /store/nested
+    if ! id builder >/dev/null 2>&1; then
+      groupadd -g 2000 builder
+      useradd -m -u 2000 -g builder -s /bin/sh builder
+    fi
+    mkdir -p /home/builder/run
     grep -q "^builder:" /etc/subuid || printf "builder:1:65535\n" >>/etc/subuid
     grep -q "^builder:" /etc/subgid || printf "builder:1:65535\n" >>/etc/subgid
-    chown -R builder:builder /home/builder /store/build /store/nested
+    chown -R builder:builder /home/builder
   ' >>"$LOG" 2>&1 || return 1
+  local outer_pid host_uid host_gid
+  outer_pid=$(podman_agent inspect -f '{{.State.Pid}}' "$OUTER_NAME" 2>/dev/null) || return 1
+  [[ $outer_pid =~ ^[0-9]+$ && -r /proc/$outer_pid/uid_map && -r /proc/$outer_pid/gid_map ]] || {
+    log "outer PID or id maps unavailable: $outer_pid"
+    return 1
+  }
+  host_uid=$(host_id_for "/proc/$outer_pid/uid_map" 2000) || {
+    log 'outer uid map lacks builder UID 2000'
+    return 1
+  }
+  host_gid=$(host_id_for "/proc/$outer_pid/gid_map" 2000) || {
+    log 'outer gid map lacks builder GID 2000'
+    return 1
+  }
+  chgrp "$host_gid" "$STORE"
+  chown "$host_uid:$host_gid" "$STORE/build" "$STORE/nested"
   printf 'FROM %s\nRUN adduser -D demo && printf "nested-build-ok\\n" >/demo\n' \
     "$INNER_BASE" >"$STORE/build/Containerfile"
-  chown "$AGENT_UID:$AGENT_GID" "$STORE/build/Containerfile"
+  chown "$host_uid:$host_gid" "$STORE/build/Containerfile"
+  chmod 0640 "$STORE/build/Containerfile"
+  if selinux_active; then
+    chcon -t container_file_t "$STORE/build/Containerfile" >>"$LOG" 2>&1 || {
+      log 'could not label the nested Containerfile'
+      return 1
+    }
+  fi
   nested_podman build --network=host --signature-policy /spike-conf/policy.json \
     -t agent-spike-inner -f /store/build/Containerfile \
     /store/build >>"$LOG" 2>&1 || return 1
@@ -1217,6 +1267,17 @@ probe_loopback() {
   return 0
 }
 
+place_probe_in_cgroup() { # <cg-dir> <token>
+  local cg=$1 token=$2 n pid
+  for n in {1..20}; do
+    while read -r pid; do
+      [[ -n $pid && $pid != "$$" ]] || continue
+      printf '%s\n' "$pid" >"$cg/cgroup.procs" 2>/dev/null || true
+    done < <(pgrep -f -- "$token" 2>/dev/null || true)
+    sleep 0.05
+  done
+}
+
 probe_outer_limits() {
   require_outer || return 2
   [[ ${OUTER_TOOLS_OK:-0} == 1 ]] || {
@@ -1252,30 +1313,40 @@ probe_outer_limits() {
   mem_before=$(awk '$1 == "max" || $1 == "oom" || $1 == "oom_kill" {sum += $2} END {print sum + 0}' "$cg/memory.events")
   pids_before=$(awk '$1 == "max" {print $2}' "$cg/pids.events")
   local -a workers=()
-  local _ worker
+  local _ worker marker token
+  token=$PREFIX-limit-$TOKEN
   for _ in $(seq 1 "$CPU_WORKERS"); do
-    podman_agent exec "$OUTER_NAME" timeout 3 sh -c 'while :; do :; done' >/dev/null 2>&1 &
+    marker=$token-cpu-$_
+    podman_agent exec "$OUTER_NAME" timeout 3 sh -c 'while :; do :; done' _ "$marker" >/dev/null 2>&1 &
     workers+=("$!")
   done
+  place_probe_in_cgroup "$cg" "$token-cpu-"
   for worker in "${workers[@]}"; do wait "$worker" || true; done
-  podman_agent exec "$OUTER_NAME" timeout 10 python3 -c 'a=[]
-while True:
-    a.append(bytearray(64 * 1024 * 1024))' >/dev/null 2>&1 || true
-  podman_agent exec "$OUTER_NAME" timeout -k 1 5 sh -c \
-    'i=0; while [ $i -lt 400 ]; do sleep 30 & i=$((i+1)); done; wait' >/dev/null 2>&1 || true
+  marker=$token-mem
+  podman_agent exec "$OUTER_NAME" timeout 10 sh -c \
+    'sleep 1; exec python3 -c "import itertools; a=[]; [a.append(bytearray(64 * 1024 * 1024)) for _ in itertools.count()]"' _ "$marker" >/dev/null 2>&1 &
+  worker=$!
+  place_probe_in_cgroup "$cg" "$marker"
+  wait "$worker" || true
+  marker=$token-pids
+  podman_agent exec "$OUTER_NAME" timeout -k 1 7 sh -c \
+    'sleep 1; i=0; while [ $i -lt 400 ]; do sleep 4 & i=$((i+1)); done; wait' _ "$marker" >/dev/null 2>&1 &
+  worker=$!
+  place_probe_in_cgroup "$cg" "$marker"
+  wait "$worker" || true
   after=$(awk '$1 == "nr_throttled" {print $2}' "$cg/cpu.stat")
   mem_after=$(awk '$1 == "max" || $1 == "oom" || $1 == "oom_kill" {sum += $2} END {print sum + 0}' "$cg/memory.events")
   pids_after=$(awk '$1 == "max" {print $2}' "$cg/pids.events")
   [[ -n $before && -n $after && $after -gt $before ]] || {
-    evidence "CPU quota not observed ($before -> $after)"
+    evidence "CPU quota not observed ($before -> $after; cpu.max=$cpu cgroup=$outer_cg)"
     return 1
   }
   if [[ -z $mem_before || -z $mem_after ]] || ((mem_after <= mem_before)); then
-    evidence "memory max/oom event not observed ($mem_before -> $mem_after)"
+    evidence "memory max/oom event not observed ($mem_before -> $mem_after; memory.max=$mem pids.max=$pids)"
     return 1
   fi
   if [[ -z $pids_before || -z $pids_after ]] || ((pids_after <= pids_before)); then
-    evidence "pids max event not observed ($pids_before -> $pids_after)"
+    evidence "pids max event not observed ($pids_before -> $pids_after; pids.max=$pids cpu.max=$cpu)"
     return 1
   fi
   evidence "service cgroup $outer_cg memory.max=$mem pids.max=$pids pids.current=$pids_now cpu.max=$cpu; nr_throttled $before->$after; memory.events max $mem_before->$mem_after; pids.events max $pids_before->$pids_after; disk bound $QUOTA_PROOF"

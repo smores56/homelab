@@ -541,7 +541,10 @@ assert_spike_lacks() {
 
 @test "nested podman uses multi-UID subuids, the bounded cache, and disabled inner cgroups" {
     assert_spike_has 'printf "builder:1:65535\n" >>/etc/subuid'
-    assert_spike_has 'useradd -m -u 2000 -U -s /bin/sh builder'
+    assert_spike_has 'useradd -m -u 2000 -g builder -s /bin/sh builder'
+    assert_spike_has 'host_id_for()'
+    assert_spike_has 'chgrp "$host_gid" "$STORE"'
+    assert_spike_has 'chown "$host_uid:$host_gid" "$STORE/build" "$STORE/nested"'
     assert_spike_has '--storage-driver=vfs'
     assert_spike_has '/store/nested/graph'
     assert_spike_has '--cgroups=disabled'
@@ -605,6 +608,8 @@ assert_spike_lacks() {
     assert_spike_lacks 'context=system_u:object_r:container_file_t:s0'
     assert_spike_has 'chmod 0755 "$STORE_MNT"'
     assert_spike_has 'chmod 0750 "$STORE"'
+    assert_spike_has 'chcon -t container_file_t "$STORE"'
+    assert_spike_lacks 'chcon -R'
 }
 
 @test "the named rootless bridge is IPv6-enabled with allocated IPv4 and ULA subnets" {
@@ -681,7 +686,8 @@ assert_spike_lacks() {
 
 @test "limits use the root-owned service cgroup and keep Delegate=no" {
     assert_spike_has '--property=Delegate=no'
-    assert_spike_has '--property=CPUAccounting=yes --property=CPUQuota="$CPU_QUOTA"'
+    assert_spike_has '--property=Type=exec --property=CPUQuota="$CPU_QUOTA"'
+    assert_spike_has 'place_probe_in_cgroup()'
     assert_spike_has 'cpu_quota =~ ^[0-9]+$ && $cpu_period =~ ^[0-9]+$'
     assert_spike_has 'systemctl show -p ControlGroup --value "$OUTER_UNIT"'
     assert_spike_has '/sys/fs/cgroup$cg/memory.max'
