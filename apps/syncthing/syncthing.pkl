@@ -1,0 +1,329 @@
+/// The Syncthing file service as code: the sync container, the GUI host-check
+/// container, their storage, and the staged backup profiles are declared here
+/// and nowhere else.
+///
+/// `apps/render.sh` writes the aggregate `apps/materia.pkl` to `apps/materia`,
+/// the Materia repository the host reads over Git with
+/// `source_subpath = apps/materia`. The generated tree is committed because the
+/// host has no Pkl: CI proves it still matches this component, and
+/// `mise run materia-render` is how a change is made. Facts and pinned examples
+/// live in `tests/Syncthing.pkl`.
+module Syncthing
+
+import "../lib/materia.pkl" as materia
+
+class Catalog {
+  /// The host key in the Materia repository manifest. Materia's own hostname
+  /// comes from the host (`HostName=%q`); this is the key that must match.
+  host: String
+
+  /// The upstream image and its moving tag. The image is not built here.
+  image: String
+  imageTag: String
+  containerName: String
+
+  /// The host-check sidecar uses the repository's runtime image because the
+  /// script and its bash/curl/awk/jq are in that image, not the host.
+  hostcheckImage: String
+  hostcheckImageTag: String
+  hostcheckContainerName: String
+
+  filesDataset: String
+  filesReadyUnit: String
+  filesPath: String
+
+  stateDataset: String
+  stateReadyUnit: String
+  statePath: String
+
+  /// The host's decrypted Restic password. `sops-decrypt.service` writes the
+  /// scalar to this path; resticprofile reads the file, never an environment
+  /// value, so the password cannot reach the journal.
+  resticPasswordFile: String
+
+  /// A host cache path shared by the three profiles. It lives on the Restic
+  /// volume so a container run leaves nothing in an ephemeral root.
+  resticCacheDir: String
+
+  backupTargets: Listing<materia.BackupTarget>
+
+  /// The sync container. Host networking is deliberate: the sync protocol is
+  /// not HTTP and cannot go through Tailscale Serve, so the firewall is the
+  /// boundary. The GUI stays on loopback and is fronted by the proxy below.
+  function container(): String =
+    """
+    # Syncthing identity, configuration and the vault folder it serves.
+    #
+    # Host networking, and no PublishPort at all, because the sync protocol is not
+    # HTTP and cannot go through Tailscale Serve. The boundary is therefore the
+    # firewall, not Podman: the default zone is `drop`, and the tailscale zone
+    # permits 22000/tcp and 22000/udp on tailscale0 only, so a LAN peer cannot reach
+    # the sync port. The GUI stays on loopback and is fronted by Tailscale Serve.
+    #
+    # Identity and configuration live in their own childless dataset, separately
+    # from the files group that holds the folder: a restore can bring the identity
+    # back, pause the peers, and only then designate a primary.
+    #
+    # CAP_CHOWN is the one capability the image needs: the container starts as root,
+    # its entrypoint chowns HOME, then su-exec drops to uid 1000. That is why there
+    # is no User= here: setting one would skip that branch and leave the capability
+    # inert, and a restored, root-owned tree would stay unwritable.
+    [Unit]
+    Description=Syncthing service (files recovery group)
+    Requires=\(filesReadyUnit) \(stateReadyUnit)
+    After=network-online.target \(filesReadyUnit) \(stateReadyUnit)
+    Wants=network-online.target
+
+    [Container]
+    Image=\(image):\(imageTag)
+    AutoUpdate=registry
+    ContainerName=\(containerName)
+    Network=host
+    Environment=HOME=/var/syncthing
+    Environment=STHOMEDIR=/var/syncthing/config
+    Environment=STGUIADDRESS=127.0.0.1:8384
+    Environment=PUID=1000
+    Environment=PGID=1000
+    Volume=\(statePath)/config:/var/syncthing/config:z
+    Volume=\(filesPath):/srv/files:z
+    Volume=\(statePath)/versions:/var/lib/syncthing/versions:z
+    AddCapability=CHOWN
+    ReadOnly=true
+    NoNewPrivileges=true
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=600
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  /// The GUI's host check, back on. The config dataset carries the bypass and a
+  /// restore can bring it back, so this unit writes the check on at every boot.
+  /// It is a oneshot that stays active for the proxy's `Requires=`.
+  function hostcheckContainer(): String =
+    """
+    # The GUI's host check, back on (design #897, T2).
+    #
+    # The GUI gets one address it trusts -- 127.0.0.1:8384 -- and the environment
+    # cannot put it back on: `insecureSkipHostcheck` is host state in config.xml on the
+    # syncthing-config dataset, so a restored config, a rebuilt host or an operator's
+    # experiment brings the bypass with it. This container is what makes "on" survive
+    # that.
+    #
+    # It is a Quadlet of the runtime image (SDLC #1241): the script is
+    # apps/images/agent-runtime/Containerfile's at /usr/libexec/syncthing-hostcheck, whose
+    # bash, curl, awk and jq are the ones it runs on, and the bootc image ships neither
+    # the program nor this file.
+    #
+    # `syncthing-gui-proxy.service` Requires=syncthing-hostcheck.service
+    # -- the generator keeps the name a `.container` of this name produces -- because a
+    # proxy in front of a GUI whose check is off would serve the whole tailnet a GUI
+    # that trusts any Host, so the route has to be down rather than true-by-assumption.
+    #
+    # Not `Requires=syncthing.service`: the script's own retry loop covers a container
+    # that is still starting, and an ordering that failed this unit whenever the GUI
+    # failed would also take the proxy's restart with it. The dataset is required
+    # instead: the key this writes lives in config.xml, and reading a config from a
+    # directory whose dataset is not mounted is the failure of a GUI that is not there.
+    #
+    # Network=host for one reason: the GUI listens on the host's 127.0.0.1:8384, and a
+    # container with a network namespace of its own would dial its own loopback.
+    # Nothing here publishes a port.
+    #
+    # User=1000:1000, the uid config.xml is 0700 for (core:core, which Syncthing's own
+    # PUID=1000 writes it as). Running as root instead was the 2026-12 failure: with
+    # DropCapability=ALL a uid 0 is subject to the file mode like any other user, so the
+    # read was denied and the unit failed on a host whose check was off. Owning the file
+    # is cheaper than any capability: nothing here needs privilege at all. It reads that
+    # one file and talks to loopback, so the mount is read-only, the root filesystem is
+    # read-only and every capability stays dropped. The config tree is `:z`-labelled by
+    # syncthing.container and this container only reads it, so SecurityLabelDisable
+    # leaves the label alone -- relabelling a tree it does not own is the same decision
+    # the Restic plane's runner records.
+    #
+    # Type=oneshot with RemainAfterExit=yes: one write is the whole job, and a success
+    # has to stay `active` for the proxy's Requires= to mean anything.
+    [Unit]
+    Description=Turn the Syncthing GUI's host check back on
+    Requires=\(stateReadyUnit)
+    After=network.target \(stateReadyUnit)
+    After=syncthing.service
+    Wants=network.target syncthing.service
+
+    [Container]
+    Image=\(hostcheckImage):\(hostcheckImageTag)
+    AutoUpdate=registry
+    ContainerName=\(hostcheckContainerName)
+    Network=host
+    # Entrypoint= replaces the image's default argv exec; this is one script and
+    # needs none of it.
+    Entrypoint=/usr/libexec/syncthing-hostcheck
+    User=1000:1000
+    Volume=\(statePath)/config:/var/lib/state/syncthing/config:ro
+    ReadOnly=true
+    NoNewPrivileges=true
+    DropCapability=ALL
+    SecurityLabelDisable=true
+
+    [Service]
+    Type=oneshot
+    RemainAfterExit=yes
+    # The script budgets 60 attempts of 5 s, and systemd's default for a oneshot is
+    # 90 s: a GUI that answers at 100 s would fail a unit whose only job is to wait
+    # for it, and the proxy Requires= it. Above the script's budget, so a GUI slower
+    # than the wait is the script's own message in the journal.
+    TimeoutStartSec=360
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  /// The Syncthing slice of the Materia repository. The GUI proxy is started
+  /// from the manifest but remains a host unit: it is a route, not the sync
+  /// service, and a hostcheck restart must not leave the route behind. The
+  /// backup units are in `files` but not in `services`: the existing Restic
+  /// plane still owns backups until the resticprofile cutover, and the cutover
+  /// sentinel keeps these from running before then.
+  function component(): materia.Component =
+    new materia.Component {
+      name = "syncthing"
+      header = """
+      # Generated by apps/materia.pkl from apps/syncthing/syncthing.pkl; edit the
+      # component model and run `mise run materia-render`.
+      """
+      services = List(
+        new materia.Service {
+          name = "syncthing.service"
+          restartedBy = List("syncthing.container")
+        },
+        new materia.Service {
+          name = "syncthing-hostcheck.service"
+          restartedBy = List("syncthing-hostcheck.container")
+        },
+        new materia.Service {
+          name = "syncthing-gui-proxy.service"
+          restartedBy = List("syncthing-hostcheck.container")
+        }
+      )
+      files = new {
+        ["syncthing.container"] = container()
+        ["syncthing-hostcheck.container"] = hostcheckContainer()
+        ["profiles.toml"] = resticprofile()
+        for (target in backupTargets.toList()) {
+          ["syncthing-backup-\(target.name).service"] = backupService(target)
+          ["syncthing-backup-\(target.name).timer"] = backupTimer(target)
+        }
+      }
+    }
+
+  function componentManifest(): String = component().manifest()
+
+  /// One resticprofile profile per repository. The library and its state are
+  /// one recovery point, matching the active Restic plane's `files` unit. The
+  /// profiles are staged for the resticprofile cutover: the live `files` unit
+  /// still owns this recovery point, and the generated backup units are inert
+  /// behind the cutover sentinel.
+  function resticprofile(): String =
+    """
+    # Staged for the resticprofile cutover. The live `files` unit still owns this
+    # recovery point; do not start the generated backup units.
+    """ + "\n" + backupTargets.toList().map((target) ->
+      """
+      [syncthing-\(target.name)]
+      repository = "\(target.repository)"
+      password-file = "\(resticPasswordFile)"
+      cache-dir = "\(resticCacheDir)"
+
+      [syncthing-\(target.name).backup]
+      paths = ["\(filesPath)", "\(statePath)"]
+      """).join("\n\n") + "\n"
+
+  /// A oneshot per profile and a daily timer. The host's Podman runs the
+  /// official resticprofile image, so the unit names the engine, not a binary
+  /// path this repository would have to bake. The cutover sentinel does not
+  /// exist yet, so even a manual start is a no-op until the resticprofile task
+  /// installs it.
+  function backupService(target: materia.BackupTarget): String =
+    let (mount = if (target.mountUnit == "") "" else " \(target.mountUnit)")
+      """
+      [Unit]
+      Description=Back up Syncthing to the \(target.name) repository
+      # Inert until the resticprofile cutover: the component manifest does not
+      # start this unit or its timer, and the sentinel does not exist yet.
+      Requires=\(filesReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
+      After=network-online.target \(filesReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
+      ConditionPathExists=/var/lib/materia/components/syncthing/backup-cutover
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/env podman run --rm --pull=always \\
+        --network host \\
+        --volume /run/homelab/secrets:/run/homelab/secrets:ro \\
+        --volume /var/lib/restic:/var/lib/restic \\
+        --volume /var/lib/materia/components/syncthing/profiles.toml:/etc/resticprofile/profiles.toml:ro \\
+        --volume \(filesPath):\(filesPath):ro \\
+        --volume \(statePath):\(statePath):ro \\
+        docker.io/creativeprojects/resticprofile:latest \\
+        --config /etc/resticprofile/profiles.toml --name syncthing-\(target.name) backup
+      """ + "\n"
+
+  function backupTimer(target: materia.BackupTarget): String =
+    """
+    [Unit]
+    Description=Daily Syncthing backup to the \(target.name) repository
+
+    [Timer]
+    OnCalendar=daily
+    Persistent=true
+    RandomizedDelaySec=900
+
+    [Install]
+    WantedBy=timers.target
+    """ + "\n"
+
+  /// Look up a target by profile suffix so the renderer can ask for one
+  /// target's unit without passing a Pkl object through the shell.
+  function backupServiceFor(name: String): String =
+    backupService(backupTargets.toList().filter((target) -> target.name == name).first)
+
+  function backupTimerFor(name: String): String =
+    backupTimer(backupTargets.toList().filter((target) -> target.name == name).first)
+}
+
+catalog: Catalog = new {
+  host = "smortress"
+  image = "docker.io/syncthing/syncthing"
+  imageTag = "latest"
+  containerName = "syncthing"
+  hostcheckImage = "ghcr.io/smores56/homelab/agent-runtime"
+  hostcheckImageTag = "latest"
+  hostcheckContainerName = "syncthing-hostcheck"
+  filesDataset = "raw/files"
+  filesReadyUnit = "zfs-ready@raw-files.service"
+  filesPath = "/srv/files"
+  stateDataset = "state/syncthing"
+  stateReadyUnit = "zfs-ready@state.service"
+  statePath = "/var/lib/state/syncthing"
+  resticPasswordFile = "/run/homelab/secrets/restic-password.yaml"
+  resticCacheDir = "/var/lib/restic/cache"
+  backupTargets = new {
+    new materia.BackupTarget {
+      name = "ssd"
+      repository = "/var/lib/restic/ssd/restic"
+      mountUnit = "var-lib-restic-ssd.mount"
+    }
+    new materia.BackupTarget {
+      name = "hdd"
+      repository = "/var/lib/restic/hdd/restic"
+      mountUnit = "var-lib-restic-hdd.mount"
+    }
+    new materia.BackupTarget {
+      name = "r2"
+      repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+    }
+  }
+}

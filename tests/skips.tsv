@@ -18,3 +18,4 @@ infra/tofu/tests/tofu-fmt.bats	1	tofu is absent; CI installs it for this group
 apps/opdshelf/tests/materia-pkl.bats	4	pkl, resticprofile, restic or systemd-analyze is absent; CI installs all
 apps/beszel/tests/beszel-pkl.bats	4	pkl, resticprofile, restic or systemd-analyze is absent; CI installs all
 apps/navidrome/tests/navidrome-pkl.bats	4	pkl, resticprofile, restic or systemd-analyze is absent; CI installs all
+apps/syncthing/tests/syncthing-pkl.bats	4	pkl, resticprofile, restic or systemd-analyze is absent; CI installs all

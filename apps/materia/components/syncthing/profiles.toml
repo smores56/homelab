@@ -1,0 +1,25 @@
+# Staged for the resticprofile cutover. The live `files` unit still owns this
+# recovery point; do not start the generated backup units.
+[syncthing-ssd]
+repository = "/var/lib/restic/ssd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/lib/restic/cache"
+
+[syncthing-ssd.backup]
+paths = ["/srv/files", "/var/lib/state/syncthing"]
+
+[syncthing-hdd]
+repository = "/var/lib/restic/hdd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/lib/restic/cache"
+
+[syncthing-hdd.backup]
+paths = ["/srv/files", "/var/lib/state/syncthing"]
+
+[syncthing-r2]
+repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/lib/restic/cache"
+
+[syncthing-r2.backup]
+paths = ["/srv/files", "/var/lib/state/syncthing"]

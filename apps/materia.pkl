@@ -11,6 +11,7 @@ import "beszel/beszel.pkl" as beszel
 import "lib/materia.pkl" as shared
 import "navidrome/navidrome.pkl" as navidrome
 import "opdshelf/opdshelf.pkl" as opdshelf
+import "syncthing/syncthing.pkl" as syncthing
 
 repository: shared.Repository = new {
   host = "smortress"
@@ -23,7 +24,8 @@ repository: shared.Repository = new {
   components = List(
     opdshelf.catalog.component(),
     beszel.catalog.component(),
-    navidrome.catalog.component()
+    navidrome.catalog.component(),
+    syncthing.catalog.component()
   )
 }
 

@@ -1,0 +1,47 @@
+# Syncthing identity, configuration and the vault folder it serves.
+#
+# Host networking, and no PublishPort at all, because the sync protocol is not
+# HTTP and cannot go through Tailscale Serve. The boundary is therefore the
+# firewall, not Podman: the default zone is `drop`, and the tailscale zone
+# permits 22000/tcp and 22000/udp on tailscale0 only, so a LAN peer cannot reach
+# the sync port. The GUI stays on loopback and is fronted by Tailscale Serve.
+#
+# Identity and configuration live in their own childless dataset, separately
+# from the files group that holds the folder: a restore can bring the identity
+# back, pause the peers, and only then designate a primary.
+#
+# CAP_CHOWN is the one capability the image needs: the container starts as root,
+# its entrypoint chowns HOME, then su-exec drops to uid 1000. That is why there
+# is no User= here: setting one would skip that branch and leave the capability
+# inert, and a restored, root-owned tree would stay unwritable.
+[Unit]
+Description=Syncthing service (files recovery group)
+Requires=zfs-ready@raw-files.service zfs-ready@state.service
+After=network-online.target zfs-ready@raw-files.service zfs-ready@state.service
+Wants=network-online.target
+
+[Container]
+Image=docker.io/syncthing/syncthing:latest
+AutoUpdate=registry
+ContainerName=syncthing
+Network=host
+Environment=HOME=/var/syncthing
+Environment=STHOMEDIR=/var/syncthing/config
+Environment=STGUIADDRESS=127.0.0.1:8384
+Environment=PUID=1000
+Environment=PGID=1000
+Volume=/var/lib/state/syncthing/config:/var/syncthing/config:z
+Volume=/srv/files:/srv/files:z
+Volume=/var/lib/state/syncthing/versions:/var/lib/syncthing/versions:z
+AddCapability=CHOWN
+ReadOnly=true
+NoNewPrivileges=true
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

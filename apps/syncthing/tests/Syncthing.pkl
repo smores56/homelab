@@ -1,0 +1,90 @@
+amends "pkl:test"
+
+import "../syncthing.pkl" as syncthing
+
+facts {
+  ["the sync service keeps host networking"] {
+    syncthing.catalog.container().contains("Network=host")
+    !syncthing.catalog.container().contains("PublishPort=")
+  }
+
+  ["the sync service requires both datasets"] {
+    syncthing.catalog.container().contains(
+      "Requires=zfs-ready@raw-files.service zfs-ready@state.service"
+    )
+  }
+
+  ["the files tree and state are mounted"] {
+    syncthing.catalog.container().contains("Volume=/srv/files:/srv/files:z")
+    syncthing.catalog.container().contains(
+      "Volume=/var/lib/state/syncthing/config:/var/syncthing/config:z"
+    )
+    syncthing.catalog.container().contains(
+      "Volume=/var/lib/state/syncthing/versions:/var/lib/syncthing/versions:z"
+    )
+  }
+
+  ["the entrypoint drops privileges itself"] {
+    !syncthing.catalog.container().contains("\nUser=")
+    syncthing.catalog.container().contains("AddCapability=CHOWN")
+  }
+
+  ["the GUI stays on loopback"] {
+    syncthing.catalog.container().contains("Environment=STGUIADDRESS=127.0.0.1:8384")
+  }
+
+  ["the hostcheck is a oneshot that stays active"] {
+    syncthing.catalog.hostcheckContainer().contains(
+      "Entrypoint=/usr/libexec/syncthing-hostcheck"
+    )
+    syncthing.catalog.hostcheckContainer().contains("User=1000:1000")
+    syncthing.catalog.hostcheckContainer().contains("Type=oneshot")
+    syncthing.catalog.hostcheckContainer().contains("RemainAfterExit=yes")
+    syncthing.catalog.hostcheckContainer().contains("TimeoutStartSec=360")
+    syncthing.catalog.hostcheckContainer().contains("SecurityLabelDisable=true")
+  }
+
+  ["the manifest starts the server, hostcheck and GUI proxy, and no backup"] {
+    syncthing.catalog.componentManifest().contains("Service = \"syncthing.service\"")
+    syncthing.catalog.componentManifest().contains("Service = \"syncthing-hostcheck.service\"")
+    syncthing.catalog.componentManifest().contains("Service = \"syncthing-gui-proxy.service\"")
+    !syncthing.catalog.componentManifest().contains("backup")
+  }
+
+  ["every backup target has a profile, a service and a timer"] {
+    syncthing.catalog.backupTargets.toList().every((target) ->
+      syncthing.catalog.resticprofile().contains("[syncthing-\(target.name)]") &&
+      syncthing.catalog.backupServiceFor(target.name).contains(
+        "--name syncthing-\(target.name) backup"
+      ) &&
+      syncthing.catalog.backupTimerFor(target.name).contains("OnCalendar=daily"))
+  }
+
+  ["the files profile names the library and state"] {
+    syncthing.catalog.resticprofile().contains(
+      "paths = [\"/srv/files\", \"/var/lib/state/syncthing\"]"
+    )
+  }
+
+  ["a local backup requires its repository mount, a remote one does not"] {
+    syncthing.catalog.backupServiceFor("ssd").contains("var-lib-restic-ssd.mount")
+    syncthing.catalog.backupServiceFor("hdd").contains("var-lib-restic-hdd.mount")
+    !syncthing.catalog.backupServiceFor("r2").contains("var-lib-restic-ssd.mount")
+    !syncthing.catalog.backupServiceFor("r2").contains("var-lib-restic-hdd.mount")
+  }
+
+  ["the backup units stay inert behind the cutover sentinel"] {
+    syncthing.catalog.backupServiceFor("ssd").contains(
+      "ConditionPathExists=/var/lib/materia/components/syncthing/backup-cutover"
+    )
+  }
+}
+
+examples {
+  ["syncthing.container"] { syncthing.catalog.container() }
+  ["syncthing-hostcheck.container"] { syncthing.catalog.hostcheckContainer() }
+  ["component-MANIFEST.toml"] { syncthing.catalog.componentManifest() }
+  ["resticprofile.toml"] { syncthing.catalog.resticprofile() }
+  ["syncthing-backup-ssd.service"] { syncthing.catalog.backupServiceFor("ssd") }
+  ["syncthing-backup-ssd.timer"] { syncthing.catalog.backupTimerFor("ssd") }
+}

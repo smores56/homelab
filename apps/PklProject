@@ -4,5 +4,6 @@ tests {
   ...import*("beszel/tests/**.pkl").keys
   ...import*("navidrome/tests/**.pkl").keys
   ...import*("opdshelf/tests/**.pkl").keys
+  ...import*("syncthing/tests/**.pkl").keys
   ...import*("tests/**.pkl").keys
 }
