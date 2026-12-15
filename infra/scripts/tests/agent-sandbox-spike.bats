@@ -607,7 +607,7 @@ assert_spike_lacks() {
 }
 
 @test "the named rootless bridge is IPv6-enabled with allocated IPv4 and ULA subnets" {
-    assert_spike_has 'podman_agent network create --ipv6 "$NET_NAME"'
+    assert_spike_has 'podman_agent network create --ipv6 --disable-dns "$NET_NAME"'
     assert_spike_lacks '--ipv6-subnet'
     assert_spike_lacks '10.89.0.0/24'
     assert_spike_lacks 'fd00:dead:beef'

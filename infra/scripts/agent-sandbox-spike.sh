@@ -384,7 +384,9 @@ pick_driver() {
 }
 
 create_network() {
-  podman_agent network create --ipv6 "$NET_NAME" >>"$LOG" 2>&1 || {
+  # No agent user manager exists, so Netavark must not invoke aardvark-dns via
+  # systemd-run --user; every container probe passes its DNS server explicitly.
+  podman_agent network create --ipv6 --disable-dns "$NET_NAME" >>"$LOG" 2>&1 || {
     log 'named IPv6 rootless bridge could not be created'
     return 1
   }
