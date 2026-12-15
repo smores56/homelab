@@ -501,9 +501,11 @@ assert_spike_lacks() {
     assert_spike_lacks 'kill -9'
 }
 
-@test "the rootless runroot network directories exist before Netavark starts" {
-    assert_spike_has 'mkdir -p "$STORE"/graph "$STORE"/runroot/networks/rootless-netns'
-    assert_spike_has '"$STORE"/runroot/networks/aardvark-dns "$STORE"/build "$STORE"/nested'
+@test "the rootless runroot lives under the preserved agent runtime dir" {
+    assert_spike_has 'RUNROOT=$XDG_RUNTIME/runroot'
+    assert_spike_has '--runroot "$RUNROOT"'
+    assert_spike_has 'runroot = "$RUNROOT"'
+    assert_spike_lacks '--runroot "$STORE/runroot"'
 }
 
 @test "the cache is bounded before the first pull and measured, not inferred" {

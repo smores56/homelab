@@ -79,6 +79,7 @@ LOG=''
 ROWS=''
 STORE_MNT=''
 STORE=''
+RUNROOT=''
 NET_NAME=''
 OUTER_TOOLS_OK=1
 BROWSER_TOOLS_OK=1
@@ -216,6 +217,9 @@ make_run() {
   CONF=$RUNDIR/conf
   STORE_MNT=$RUNDIR/store
   STORE=$STORE_MNT/agent
+  # Rootless netns replaces /run in a private mount ns and preserves only
+  # XDG_RUNTIME_DIR, so the runroot lives there while the graphroot stays bounded.
+  RUNROOT=$XDG_RUNTIME/runroot
   mkdir -p "$HOME_DIR" "$XDG_CONFIG" "$XDG_DATA" "$XDG_RUNTIME" "$TMP_DIR" "$CONF" "$STORE_MNT"
   chmod 0755 "$HOME_DIR" "$XDG_CONFIG" "$XDG_DATA" "$CONF"
   chown "$AGENT_UID:$AGENT_GID" "$XDG_RUNTIME" "$TMP_DIR"
@@ -267,7 +271,7 @@ agent_env() {
 }
 
 podman_agent() {
-  agent_env /usr/bin/podman --root "$STORE/graph" --runroot "$STORE/runroot" \
+  agent_env /usr/bin/podman --root "$STORE/graph" --runroot "$RUNROOT" \
     --storage-driver="$DRIVER" --events-backend=file "$@"
 }
 
@@ -299,7 +303,7 @@ EOF
 [storage]
 driver = "overlay"
 graphroot = "$STORE/graph"
-runroot = "$STORE/runroot"
+runroot = "$RUNROOT"
 EOF
   local refs=("${OUTER_IMAGE%%@*}" "${BROWSER_IMAGE%%@*}" "$INNER_BASE") i ref registry_repo
   {
@@ -335,8 +339,7 @@ prepare_store() {
   }
   log 'tmpfs store mounted without a store-wide container label; rootless Podman labels container rootfs entries'
   chmod 0755 "$STORE_MNT"
-  mkdir -p "$STORE"/graph "$STORE"/runroot/networks/rootless-netns \
-    "$STORE"/runroot/networks/aardvark-dns "$STORE"/build "$STORE"/nested
+  mkdir -p "$STORE"/graph "$STORE"/build "$STORE"/nested
   chown -R "$AGENT_UID:$AGENT_GID" "$STORE"
   chmod 0750 "$STORE"
   QUOTA_MECH=tmpfs
@@ -372,7 +375,7 @@ prepare_store() {
 }
 
 pick_driver() {
-  if ! agent_env /usr/bin/podman --root "$STORE/graph" --runroot "$STORE/runroot" \
+  if ! agent_env /usr/bin/podman --root "$STORE/graph" --runroot "$RUNROOT" \
     --storage-driver=overlay info >/dev/null 2>&1; then
     DRIVER=vfs
   fi
@@ -394,7 +397,7 @@ start_outer() {
   podman_agent pull --signature-policy="$CONF/policy.json" "$OUTER_IMAGE" >>"$LOG" 2>&1 || return 1
   local -a extra=()
   if [[ -e /dev/fuse ]]; then extra+=(--device /dev/fuse); fi
-  local -a args=(--root "$STORE/graph" --runroot "$STORE/runroot"
+  local -a args=(--root "$STORE/graph" --runroot "$RUNROOT"
     --storage-driver="$DRIVER" --events-backend=file run --rm --name "$OUTER_NAME"
     --network "$NET_NAME" --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined
     "${extra[@]}" -v "$STORE:/store:rw" -v "$CONF:/spike-conf:ro"
@@ -419,7 +422,7 @@ start_browser() {
   podman_agent pull --signature-policy="$CONF/policy.json" "$BROWSER_IMAGE" >>"$LOG" 2>&1 || return 1
   local -a extra=()
   if [[ -e /dev/fuse ]]; then extra+=(--device /dev/fuse); fi
-  local -a args=(--root "$STORE/graph" --runroot "$STORE/runroot"
+  local -a args=(--root "$STORE/graph" --runroot "$RUNROOT"
     --storage-driver="$DRIVER" --events-backend=file run --rm --name "$BROWSER_NAME"
     --shm-size 1g --network "$NET_NAME"
     --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined "${extra[@]}"
@@ -1606,6 +1609,7 @@ cleanup_phase() {
   CONF=$RUNDIR/conf
   STORE_MNT=$RUNDIR/store
   STORE=$STORE_MNT/agent
+  RUNROOT=$XDG_RUNTIME/runroot
   DRIVER=$(cat "$RUNDIR/driver" 2>/dev/null || printf vfs)
   OUTER_UNIT=$PREFIX-$TOKEN-outer
   BROWSER_UNIT=$PREFIX-$TOKEN-browser
