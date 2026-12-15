@@ -48,6 +48,9 @@ facts {
     syncthing.catalog.componentManifest().contains("Service = \"syncthing.service\"")
     syncthing.catalog.componentManifest().contains("Service = \"syncthing-hostcheck.service\"")
     syncthing.catalog.componentManifest().contains("Service = \"syncthing-gui-proxy.service\"")
+    syncthing.catalog.componentManifest().contains(
+      "Service = \"syncthing-gui-proxy.service\"\nType = \"unit\""
+    )
     !syncthing.catalog.componentManifest().contains("backup")
   }
 
