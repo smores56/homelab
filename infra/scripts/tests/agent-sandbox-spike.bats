@@ -650,6 +650,13 @@ assert_spike_lacks() {
     assert_success
 }
 
+@test "systemd memory limits use valid uppercase units" {
+    assert_spike_has 'MEM_LIMIT=${SPIKE_MEM_LIMIT:-2G}'
+    assert_spike_has '--property=MemoryMax=1G'
+    assert_spike_lacks 'MemoryMax=1g'
+    assert_spike_lacks 'SPIKE_MEM_LIMIT:-2g'
+}
+
 @test "limits use the root-owned service cgroup and keep Delegate=no" {
     assert_spike_has '--property=Delegate=no'
     assert_spike_has 'systemctl show -p ControlGroup --value "$OUTER_UNIT"'

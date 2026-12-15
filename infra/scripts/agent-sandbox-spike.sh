@@ -49,7 +49,7 @@ PROBE_TIMEOUT=${SPIKE_TIMEOUT:-10}
 BOUNDARY_TIMEOUT=${SPIKE_BOUNDARY_TIMEOUT:-600}
 WATCHDOG_SECS=${SPIKE_WATCHDOG:-1800}
 STORE_QUOTA_MB=${SPIKE_STORE_QUOTA_MB:-3072}
-MEM_LIMIT=${SPIKE_MEM_LIMIT:-2g}
+MEM_LIMIT=${SPIKE_MEM_LIMIT:-2G}
 CPU_QUOTA=${SPIKE_CPU_QUOTA:-100%}
 CPU_WORKERS=${SPIKE_CPU_WORKERS:-4}
 PIDS_LIMIT=${SPIKE_PIDS_LIMIT:-256}
@@ -426,7 +426,7 @@ start_browser() {
     --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined "${extra[@]}"
     --entrypoint /bin/sh "$BROWSER_IMAGE" -c 'sleep infinity')
   systemd-run --quiet --collect --unit="$BROWSER_UNIT" --uid="$AGENT" --gid="$AGENT_GID" \
-    --property=Type=exec --property=CPUQuota=100% --property=MemoryMax=1g \
+    --property=Type=exec --property=CPUQuota=100% --property=MemoryMax=1G \
     --property=TasksMax=128 --property=Delegate=no --property=RuntimeMaxSec=7200 \
     --setenv=HOME="$HOME_DIR" --setenv=PATH=/usr/bin:/bin --setenv=TMPDIR="$TMP_DIR" \
     --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME" --setenv=XDG_CONFIG_HOME="$XDG_CONFIG" \
