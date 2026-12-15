@@ -99,11 +99,11 @@ unset _port route_port
 # 5. The one non-HTTP container publishes nothing and is bounded by the
 #    firewall instead; nothing may auto-update a pinned application image.
 @test "syncthing uses host networking" {
-  grep -q '^Network=host' hosts/server/units/quadlet/syncthing.container
+  grep -q '^Network=host' apps/materia/components/syncthing/syncthing.container
 }
 
 @test "syncthing publishes no port" {
-  ! grep -q '^PublishPort=' hosts/server/units/quadlet/syncthing.container
+  ! grep -q '^PublishPort=' apps/materia/components/syncthing/syncthing.container
 }
 
 @test "firewall permits 22000 on the tailscale zone only" {

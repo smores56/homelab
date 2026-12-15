@@ -68,8 +68,16 @@ unset _dump_at _r2_at
   refute [ -e hosts/server/units/quadlet/opdshelf.network ]
 }
 
+@test "immich and syncthing are Materia components, not static Quadlets" {
+  assert [ -f apps/materia/components/immich/immich-server.container ]
+  assert [ -f apps/materia/components/syncthing/syncthing.container ]
+  refute [ -e hosts/server/units/quadlet/immich-server.container ]
+  refute [ -e hosts/server/units/quadlet/syncthing.container ]
+  refute [ -e hosts/server/units/systemd/syncthing-gui-proxy.service ]
+}
+
 @test "syncthing lets its entrypoint drop privileges" {
-  ! grep -q '^User=' hosts/server/units/quadlet/syncthing.container
+  ! grep -q '^User=' apps/materia/components/syncthing/syncthing.container
 }
 
 # 7. The storage table is the only list: the pool and the readiness check read
@@ -93,12 +101,12 @@ unset _dump_at _r2_at
 # Quadlet drops an empty Exec argument, so valkey's `--save ""` must stay inside
 # a shell command or the container refuses to start on the host only.
 @test "valkey disables snapshots through a shell wrapper" {
-  grep -q "Exec=/bin/sh -c 'exec valkey-server" hosts/server/units/quadlet/immich-valkey.container &&
-    grep -qF -- '--save ""' hosts/server/units/quadlet/immich-valkey.container
+  grep -q "Exec=/bin/sh -c 'exec valkey-server" apps/materia/components/immich/immich-valkey.container &&
+    grep -qF -- '--save ""' apps/materia/components/immich/immich-valkey.container
 }
 
 @test "valkey keeps its AOF in the dataset root" {
-  grep -q -- '--dir /data --appendonly yes' hosts/server/units/quadlet/immich-valkey.container
+  grep -q -- '--dir /data --appendonly yes' apps/materia/components/immich/immich-valkey.container
 }
 
 # The readiness instances the image has to enable and the backup driver has to
@@ -138,8 +146,8 @@ unset _instance
 # never in the raw snapshot. The raw tree sits exactly where the storage
 # template expects the library directory, so every original keeps its path.
 @test "immich keeps derived media on the cache root and out of the raw library" {
-  grep -q '^Environment=IMMICH_MEDIA_LOCATION=/data$' hosts/server/units/quadlet/immich-server.container &&
-    grep -q '^Volume=/var/lib/cache/immich/media:/data:z$' hosts/server/units/quadlet/immich-server.container &&
-    grep -q '^Volume=/srv/photos:/data/library:z$' hosts/server/units/quadlet/immich-server.container &&
-    grep -q '^Requires=.*zfs-ready@cache.service' hosts/server/units/quadlet/immich-server.container
+  grep -q '^Environment=IMMICH_MEDIA_LOCATION=/data$' apps/materia/components/immich/immich-server.container &&
+    grep -q '^Volume=/var/lib/cache/immich/media:/data:z$' apps/materia/components/immich/immich-server.container &&
+    grep -q '^Volume=/srv/photos:/data/library:z$' apps/materia/components/immich/immich-server.container &&
+    grep -q '^Requires=.*zfs-ready@cache.service' apps/materia/components/immich/immich-server.container
 }

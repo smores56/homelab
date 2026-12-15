@@ -401,10 +401,10 @@ contains() {
 # #897, T1/T2). Serve forwards the client's Host unchanged, so the route reaches the
 # GUI through a proxy that rewrites that header; the GUI's own check is on, enforced
 # at every boot. What makes it true is four shipped pieces -- the Caddyfile and the
-# port label this image's, the proxy and the enforcement the runtime extension's,
-# the latter a Quadlet of the runtime image (SDLC #1241) -- and this pins all of
-# them plus the build gate that proves the config parses: a Caddyfile that does
-# not would be a crash-loop on the box, not a failed review.
+# port label this image's, the proxy the Materia component's, the enforcement the
+# runtime image's (SDLC #1241) -- and this pins all of them plus the build gate that
+# proves the config parses: a Caddyfile that does not would be a crash-loop on the
+# box, not a failed review.
 @test "the server image ships a loopback proxy in front of the Syncthing GUI" {
 	contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$server_containerfile"
 	contains 'caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile' \
@@ -413,9 +413,11 @@ contains() {
 	# the proxy rides the extension too: the post-merge start pass starts both in
 	# one transaction, and the image's enable list cannot name it (2026-12-09).
 	if grep -qF 'syncthing-gui-proxy.service' "$server_containerfile"; then
-		fail "the server image still enables the GUI proxy: it requires a payload unit"
+		fail "the server image still enables the GUI proxy: it is a Materia component"
 	fi
-	run grep -F 'hosts/server/units/systemd/syncthing-gui-proxy.service' hosts/server/sysext/payload.tsv
+	run grep -F 'apps/materia/components/syncthing/syncthing-gui-proxy.service' hosts/server/sysext/payload.tsv
+	assert_failure
+	run test -s apps/materia/components/syncthing/syncthing-gui-proxy.service
 	assert_success
 	contains '      selinux-caddy-proxy.service \' "$server_containerfile"
 	# The enforcement is the runtime image's: the proxy's Requires= names a unit a
@@ -448,11 +450,11 @@ contains() {
 	# The unit runs the package's account, restarts a dead proxy, passes the
 	# shipped config, and grants no capability: 8385 is above 1024 and
 	# loopback-only, so there is nothing for a capability to buy.
-	unit=hosts/server/units/systemd/syncthing-gui-proxy.service
+	unit=apps/materia/components/syncthing/syncthing-gui-proxy.service
 	contains 'User=caddy' "$unit"
 	contains 'Restart=on-failure' "$unit"
 	contains '--config /usr/share/homelab/syncthing-gui.Caddyfile' "$unit"
-	# `syncthing.service` is the Quadlet unit of hosts/server/units/quadlet/syncthing.container;
+	# `syncthing.service` is the Quadlet unit of apps/materia/components/syncthing/syncthing.container;
 	# ContainerName=syncthing names the container, not the unit.
 	grep -qE '^After=(\S+ )*syncthing\.service( |$)' "$unit" ||
 		fail "the proxy is not ordered after the GUI's unit"

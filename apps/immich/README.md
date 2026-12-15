@@ -6,18 +6,17 @@ It is one component of the aggregate `apps/materia.pkl`; `apps/render.sh` writes
 that aggregate to `apps/materia`, the Materia repository the host reads over Git
 with `source_subpath = apps/materia`.
 
-## Config-only first release
+## Retired static units
 
 The static `immich-{server,postgres,valkey,machine-learning}.container` and
-`immich.network` payload rows still ship for this release, and the generated
-units are byte-for-byte identical to them. The component copy shadows the static
-copy by unit basename; the parity tests in `tests/immich-pkl.bats` hold the two
-copies together until the retirement build removes the static rows and files.
+`immich.network` payload rows and unit files are retired; the component is the
+only source. Materia installs it at `/etc/containers/systemd/immich/`, and the
+tests refuse to let a static row return.
 
 The database dump units (`immich-dump.service` and `.timer`) and the
 `immich-dump` script stay host-owned on purpose. Their
 `Requires=immich-postgres.service` resolves to the generated service of the
-same name.
+same name. `agent-media` stays a second consumer of `immich.network`.
 
 ## State and backup
 

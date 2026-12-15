@@ -5,9 +5,8 @@
 # Materia repository is its output, and hand the generated units to the tools
 # the host would use.
 #
-# The static payload rows still ship until the retirement build; the parity
-# tests below hold the generated units to those exact sources in the meantime.
-# Remove them with the static rows, not before.
+# The component is the only source: the static payload rows and unit files are
+# retired, and the tests below refuse to let them return.
 #
 #   bats apps/syncthing/tests/syncthing-pkl.bats
 #
@@ -49,18 +48,6 @@ materia=$repo_root/apps/materia
     grep -qF 'Network=host' "$materia/components/syncthing/syncthing.container"
     grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich"]' \
         "$materia/MANIFEST.toml"
-}
-
-@test "the generated units match the static source until the retirement build" {
-    run diff -u "$repo_root/hosts/server/units/quadlet/syncthing.container" \
-        "$materia/components/syncthing/syncthing.container"
-    assert_success
-    run diff -u "$repo_root/hosts/server/units/quadlet/syncthing-hostcheck.container" \
-        "$materia/components/syncthing/syncthing-hostcheck.container"
-    assert_success
-    run diff -u "$repo_root/hosts/server/units/systemd/syncthing-gui-proxy.service" \
-        "$materia/components/syncthing/syncthing-gui-proxy.service"
-    assert_success
 }
 
 @test "systemd-analyze accepts the generated units" {
@@ -106,15 +93,13 @@ materia=$repo_root/apps/materia
     done
 }
 
-# The config-only slice keeps the static rows for one release. The component
-# shadows them by basename, and the parity tests above prove the generated
-# units are the same bytes. The retirement build removes both rows and files;
-# this test is deleted with them.
-@test "the static payload still ships until the retirement build" {
-    grep -qF 'hosts/server/units/quadlet/syncthing.container' \
+@test "the static payload no longer ships the component" {
+    for row in syncthing.container syncthing-hostcheck.container; do
+        run grep -qF "hosts/server/units/quadlet/$row" \
+            "$repo_root/hosts/server/sysext/payload.tsv"
+        assert_failure
+    done
+    run grep -qF 'hosts/server/units/systemd/syncthing-gui-proxy.service' \
         "$repo_root/hosts/server/sysext/payload.tsv"
-    grep -qF 'hosts/server/units/quadlet/syncthing-hostcheck.container' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    grep -qF 'Requires=syncthing-hostcheck.service' \
-        "$repo_root/hosts/server/units/systemd/syncthing-gui-proxy.service"
+    assert_failure
 }

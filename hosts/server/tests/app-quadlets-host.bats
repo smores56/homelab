@@ -107,6 +107,6 @@ unset _q
 #     dies with "Read-only file system (os error 30)".
 for _env in HF_HOME=/cache/huggingface HF_HUB_CACHE=/cache/huggingface/hub HF_XET_CACHE=/cache/huggingface/xet; do
   registered "immich-machine-learning sets $_env" quadlet_sets \
-    hosts/server/units/quadlet/immich-machine-learning.container "Environment=$_env"
+    apps/materia/components/immich/immich-machine-learning.container "Environment=$_env"
 done
 unset _env

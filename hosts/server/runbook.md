@@ -3549,6 +3549,74 @@ Materia stops the services and removes the files it installed; the state dataset
 stays for a restore, and the other applications are untouched. Restore the
 component and re-apply to finish.
 
+### 5.27 Retire the Syncthing and Immich static units
+
+The config-only releases put both components beside the static payload. This
+build removes the static Syncthing container, host-check and GUI proxy units,
+the Immich network and the four Immich containers. The Immich dump script,
+service and timer stay host-owned; `agent-media` remains a second consumer of
+`immich.network`.
+
+Apply the image and sysext that carry the retirement (`publish-server-image` and
+`publish-server-sysext` on the merge commit). The boot removes the payload
+copies; the next `materia-update.service` run installs the component copies at
+`/etc/containers/systemd/{syncthing,immich}/`.
+
+The running image created an enablement link for the retired payload proxy with
+tmpfiles; an upgrade does not remove it. Drop it and let Materia enable the
+component copy:
+
+```sh
+sudo rm -f /etc/systemd/system/multi-user.target.wants/syncthing-gui-proxy.service
+sudo systemctl daemon-reload
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -40
+```
+
+Prove the component is the only source:
+
+```sh
+test ! -e /usr/share/containers/systemd/syncthing.container
+test ! -e /usr/share/containers/systemd/syncthing-hostcheck.container
+test ! -e /usr/lib/systemd/system/syncthing-gui-proxy.service
+test ! -e /usr/share/containers/systemd/immich-server.container
+test ! -e /usr/share/containers/systemd/immich.network
+ls /etc/containers/systemd/syncthing/ /etc/containers/systemd/immich/
+systemctl is-enabled syncthing-gui-proxy.service
+systemctl is-active syncthing.service syncthing-hostcheck.service \
+  syncthing-gui-proxy.service immich-server.service immich-postgres.service \
+  immich-valkey.service immich-machine-learning.service agent-media.service
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2283/api/server/ping
+```
+
+The proxy must be `enabled`, the seven services active and ping `200`.
+
+### 5.27a Prove the raw groups after the staging fix
+
+The retirement build also carries the Restic staging fix for the raw child
+datasets. Run the next hourly backend and prove a raw group is in the snapshot:
+
+```sh
+sudo systemctl start restic-backup@ssd.service
+sudo journalctl -u restic-backup@ssd.service -b --no-pager | tail -60
+sudo systemctl start restic-backup@hdd.service
+```
+
+The run refuses a closed slot; start it after the next `:05` boundary or let the
+timer do it. Restore the latest verified `photos` snapshot and count the library:
+
+```sh
+sudo RESTIC_IMAGE=docker.io/restic/restic:latest \
+  /usr/libexec/restic-restore-drill ssd photos --target /var/lib/restic/ssd/drill/photos
+sudo find /var/lib/restic/ssd/drill/photos/raw/photos -type f | wc -l
+sudo du -sh /var/lib/restic/ssd/drill/photos/raw/photos
+```
+
+The count must be nonzero and close to `/srv/photos`; an empty tree means the
+build did not carry the staging fix. Then compare one file byte-for-byte,
+restore the dump with `pg_restore` into a scratch database, and remove the
+drill tree.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand

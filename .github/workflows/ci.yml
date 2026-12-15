@@ -299,6 +299,15 @@ jobs:
             printf 'a changed path is invisible to Pants; running the full suite\n'
             full=true
           fi
+          if [[ $full != true ]] &&
+            [[ -n $(git diff --name-only --diff-filter=D "$BASE") ]]; then
+            # Pants builds its graph from the files that exist, so a deleted
+            # file a row's glob still matches selects no target while the
+            # selector does. Fall back to the full suite instead of comparing
+            # two lists that cannot agree.
+            printf 'a changed path was deleted; running the full suite\n'
+            full=true
+          fi
           if [[ $full == true ]]; then
             pants test ::
             exit 0
