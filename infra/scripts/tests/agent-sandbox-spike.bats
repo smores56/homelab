@@ -456,7 +456,7 @@ assert_spike_lacks() {
     assert_spike_lacks 'sudo podman'
     assert_spike_lacks 'podman --remote'
     assert_spike_lacks '/run/podman/podman.sock --'
-    assert_spike_has 'CONTAINER_HOST= DOCKER_HOST='
+    assert_spike_has 'item.startswith(("CONTAINER_HOST=", "DOCKER_HOST="))'
 }
 
 @test "maintenance prechecks refuse an active agent workload and never manage it" {
@@ -541,6 +541,7 @@ assert_spike_lacks() {
 
 @test "nested podman uses multi-UID subuids, the bounded cache, and disabled inner cgroups" {
     assert_spike_has 'printf "builder:1:65535\n" >>/etc/subuid'
+    assert_spike_has 'useradd -m -u 2000 -U -s /bin/sh builder'
     assert_spike_has '--storage-driver=vfs'
     assert_spike_has '/store/nested/graph'
     assert_spike_has '--cgroups=disabled'
@@ -651,7 +652,8 @@ assert_spike_lacks() {
 
 @test "host socket existence is not a failure; actual outer/inner control mounts are" {
     assert_spike_has 'host_control_mounts()'
-    assert_spike_has '/run/podman/podman.sock /run/user /run/systemd/private'
+    assert_spike_has 'sensitive = ("/run/podman/podman.sock", "/run/user", "/run/systemd/private", "/var/home")'
+    assert_spike_has 'not src.startswith(allow)'
     assert_spike_has 'host_control_mounts "$OUTER_NAME"'
     assert_spike_has 'host_control_mounts agent-spike-inner nested'
     run bash -c "! grep -Fq \"! -S /run/podman/podman.sock\" '$spike'"
@@ -679,6 +681,8 @@ assert_spike_lacks() {
 
 @test "limits use the root-owned service cgroup and keep Delegate=no" {
     assert_spike_has '--property=Delegate=no'
+    assert_spike_has '--property=CPUAccounting=yes --property=CPUQuota="$CPU_QUOTA"'
+    assert_spike_has 'cpu_quota =~ ^[0-9]+$ && $cpu_period =~ ^[0-9]+$'
     assert_spike_has 'systemctl show -p ControlGroup --value "$OUTER_UNIT"'
     assert_spike_has '/sys/fs/cgroup$cg/memory.max'
     assert_spike_has 'CPU_WORKERS'

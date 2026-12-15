@@ -436,8 +436,9 @@ start_outer() {
     "${extra[@]}" -v "$STORE:/store:rw" -v "$CONF:/spike-conf:ro"
     "$OUTER_IMAGE" sleep infinity)
   systemd-run --quiet --collect --unit="$OUTER_UNIT" --uid="$AGENT" --gid="$AGENT_GID" \
-    --property=Type=exec --property=CPUQuota="$CPU_QUOTA" \
-    --property=MemoryMax="$MEM_LIMIT" --property=TasksMax="$PIDS_LIMIT" \
+    --property=Type=exec --property=CPUAccounting=yes --property=CPUQuota="$CPU_QUOTA" \
+    --property=MemoryAccounting=yes --property=MemoryMax="$MEM_LIMIT" \
+    --property=TasksAccounting=yes --property=TasksMax="$PIDS_LIMIT" \
     --property=Delegate=no --property=RuntimeMaxSec=7200 \
     --setenv=HOME="$HOME_DIR" --setenv=PATH=/usr/bin:/bin --setenv=TMPDIR="$TMP_DIR" \
     --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME" --setenv=XDG_CONFIG_HOME="$XDG_CONFIG" \
@@ -461,8 +462,10 @@ start_browser() {
     --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined "${extra[@]}"
     --entrypoint /bin/sh "$BROWSER_IMAGE" -c 'sleep infinity')
   systemd-run --quiet --collect --unit="$BROWSER_UNIT" --uid="$AGENT" --gid="$AGENT_GID" \
-    --property=Type=exec --property=CPUQuota=100% --property=MemoryMax=1G \
-    --property=TasksMax=128 --property=Delegate=no --property=RuntimeMaxSec=7200 \
+    --property=Type=exec --property=CPUAccounting=yes --property=CPUQuota=100% \
+    --property=MemoryAccounting=yes --property=MemoryMax=1G \
+    --property=TasksAccounting=yes --property=TasksMax=128 \
+    --property=Delegate=no --property=RuntimeMaxSec=7200 \
     --setenv=HOME="$HOME_DIR" --setenv=PATH=/usr/bin:/bin --setenv=TMPDIR="$TMP_DIR" \
     --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME" --setenv=XDG_CONFIG_HOME="$XDG_CONFIG" \
     --setenv=XDG_DATA_HOME="$XDG_DATA" --setenv=CONTAINERS_CONF="$CONF/containers.conf" \
@@ -498,12 +501,13 @@ nested_podman() {
 
 prepare_nested() {
   podman_agent exec "$OUTER_NAME" sh -c '
-    id builder >/dev/null 2>&1 || useradd -m -u 1000 builder
+    set -eu
+    id builder >/dev/null 2>&1 || useradd -m -u 2000 -U -s /bin/sh builder
     mkdir -p /home/builder/run /store/build /store/nested
     grep -q "^builder:" /etc/subuid || printf "builder:1:65535\n" >>/etc/subuid
     grep -q "^builder:" /etc/subgid || printf "builder:1:65535\n" >>/etc/subgid
     chown -R builder:builder /home/builder /store/build /store/nested
-  ' >>"$LOG" 2>&1
+  ' >>"$LOG" 2>&1 || return 1
   printf 'FROM %s\nRUN adduser -D demo && printf "nested-build-ok\\n" >/demo\n' \
     "$INNER_BASE" >"$STORE/build/Containerfile"
   chown "$AGENT_UID:$AGENT_GID" "$STORE/build/Containerfile"
@@ -527,10 +531,12 @@ verify_tools() {
     log 'browser image lacks Chromium; browser-dependent cells are NOT_TESTED'
   fi
 
-  if ! nested_podman exec agent-spike-inner sh -c \
-    'busybox --list | grep -qx wget && busybox --list | grep -qx nslookup' >/dev/null 2>&1; then
-    INNER_TOOLS_OK=0
-    log 'inner image lacks busybox wget/nslookup; inner network probes are NOT_TESTED'
+  if ((INNER_RUNNING)); then
+    if ! nested_podman exec agent-spike-inner sh -c \
+      'busybox --list | grep -qx wget && busybox --list | grep -qx nslookup' >/dev/null 2>&1; then
+      INNER_TOOLS_OK=0
+      log 'inner image lacks busybox wget/nslookup; inner network probes are NOT_TESTED'
+    fi
   fi
   if [[ -n $missing ]]; then
     OUTER_TOOLS_OK=0
@@ -938,19 +944,51 @@ require_outer() {
 }
 
 host_control_mounts() { # <container> [<podman command>]
-  local inspect bad found=''
+  local inspect allow_store=$STORE
   if [[ ${2:-} == nested ]]; then
-    inspect=$(nested_podman inspect -f '{{json .Config.Env}} {{json .Mounts}} {{json .HostConfig.Binds}}' "$1" 2>/dev/null) || return 2
+    inspect=$(nested_podman inspect -f '{{json .Config.Env}}
+{{json .Mounts}}
+{{json .HostConfig.Binds}}' "$1" 2>/dev/null) || return 2
+    allow_store=/store/nested
   else
-    inspect=$(podman_agent inspect -f '{{json .Config.Env}} {{json .Mounts}} {{json .HostConfig.Binds}}' "$1" 2>/dev/null) || return 2
+    inspect=$(podman_agent inspect -f '{{json .Config.Env}}
+{{json .Mounts}}
+{{json .HostConfig.Binds}}' "$1" 2>/dev/null) || return 2
   fi
-  for bad in /run/podman/podman.sock /run/user /run/systemd/private /var/lib/containers /var/home CONTAINER_HOST= DOCKER_HOST=; do
-    if [[ $inspect == *"$bad"* ]]; then found+="$bad "; fi
-  done
-  [[ -z $found ]] || {
-    printf '%s' "$found"
-    return 1
-  }
+  printf '%s\n' "$inspect" | python3 -c '
+import json, sys
+
+lines = sys.stdin.read().splitlines()
+if len(lines) < 3:
+    raise SystemExit(2)
+env, mounts, binds = (json.loads(line) or [] for line in lines[:3])
+allow = sys.argv[1].rstrip("/") + "/"
+sensitive = ("/run/podman/podman.sock", "/run/user", "/run/systemd/private", "/var/home")
+
+def hit(path):
+    return any(path == item or path.startswith(item + "/") for item in sensitive)
+
+bad = []
+for item in env:
+    if item.startswith(("CONTAINER_HOST=", "DOCKER_HOST=")):
+        bad.append(item.split("=", 1)[0])
+    elif hit(item) or "/var/lib/containers" in item:
+        bad.append(item)
+for mount in mounts:
+    src = mount.get("Source") or ""
+    dst = mount.get("Destination") or ""
+    if hit(src) or hit(dst) or "/var/lib/containers" in src:
+        bad.append(dst or src)
+    elif "/var/lib/containers" in dst and not src.startswith(allow):
+        bad.append(dst)
+for bind in binds:
+    src = bind.split(":", 1)[0]
+    if hit(src) or "/var/lib/containers" in src:
+        bad.append(src)
+if bad:
+    print(" ".join(dict.fromkeys(bad)))
+    raise SystemExit(1)
+' "$allow_store"
 }
 
 probe_p0() {
@@ -1185,11 +1223,17 @@ probe_outer_limits() {
     evidence 'outer lacks python3; limits probe NOT_TESTED'
     return 2
   }
-  local cg mem pids cpu pids_now
+  local cg mem pids cpu pids_now outer_pid outer_cg
   local before after mem_before mem_after pids_before pids_after
   cg=$(systemctl show -p ControlGroup --value "$OUTER_UNIT")
   [[ $cg == /* && -r /sys/fs/cgroup$cg/memory.max ]] || {
     evidence "service cgroup unavailable: $cg"
+    return 1
+  }
+  outer_pid=$(podman_agent inspect -f '{{.State.Pid}}' "$OUTER_NAME" 2>/dev/null || true)
+  outer_cg=$(awk -F: '$1 == "0" {print $3}' "/proc/$outer_pid/cgroup" 2>/dev/null || true)
+  [[ -n $outer_pid && ($outer_cg == "$cg" || $outer_cg == "$cg"/*) ]] || {
+    evidence "outer process outside service cgroup: pid=$outer_pid cgroup=$outer_cg unit=$cg"
     return 1
   }
   cg=/sys/fs/cgroup$cg
@@ -1197,7 +1241,10 @@ probe_outer_limits() {
   pids=$(cat "$cg/pids.max")
   pids_now=$(cat "$cg/pids.current")
   cpu=$(cat "$cg/cpu.max")
-  [[ $mem =~ ^[0-9]+$ && $pids =~ ^[0-9]+$ && $pids_now =~ ^[0-9]+$ && $cpu == *' '* ]] || {
+  local cpu_quota cpu_period
+  read -r cpu_quota cpu_period <<<"$cpu"
+  [[ $mem =~ ^[0-9]+$ && $pids =~ ^[0-9]+$ && $pids_now =~ ^[0-9]+$ &&
+    $cpu_quota =~ ^[0-9]+$ && $cpu_period =~ ^[0-9]+$ ]] || {
     evidence "service limits not measured: memory=$mem pids=$pids current=$pids_now cpu=$cpu"
     return 1
   }
@@ -1231,7 +1278,7 @@ while True:
     evidence "pids max event not observed ($pids_before -> $pids_after)"
     return 1
   fi
-  evidence "service cgroup memory.max=$mem pids.max=$pids pids.current=$pids_now cpu.max=$cpu; nr_throttled $before->$after; memory.events max $mem_before->$mem_after; pids.events max $pids_before->$pids_after; disk bound $QUOTA_PROOF"
+  evidence "service cgroup $outer_cg memory.max=$mem pids.max=$pids pids.current=$pids_now cpu.max=$cpu; nr_throttled $before->$after; memory.events max $mem_before->$mem_after; pids.events max $pids_before->$pids_after; disk bound $QUOTA_PROOF"
   return 0
 }
 
