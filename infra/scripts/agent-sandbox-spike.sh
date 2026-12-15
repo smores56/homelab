@@ -28,6 +28,8 @@ readonly repo
 readonly PREFIX=agent-spike
 readonly TABLE=agent_spike
 readonly AGENT=agent
+readonly LINK_LOCAL_IP=169.254.253.1
+readonly LINK_LOCAL_CIDR=$LINK_LOCAL_IP/32
 readonly OUTER_IMAGE_DEFAULT=quay.io/podman/stable:latest
 readonly BROWSER_IMAGE_DEFAULT=docker.io/zenika/alpine-chrome:latest
 readonly INNER_BASE=docker.io/library/alpine:3.20
@@ -112,7 +114,7 @@ measurement (root, maintenance mode):
   --other-net-bind ADDR   start a disposable other-net listener on ADDR
   --internal-dns IP       reachable internal resolver (port 53)
   --signature-key PATH    public key for sigstore verification
-  --outer-image REF       stock public outer image (default Fedora toolbox)
+  --outer-image REF       stock public outer image (default quay.io/podman/stable:latest)
   --browser-image REF     reviewed stock headless Chromium image
   --timeout SECONDS       per-probe timeout (default 10)
   --watchdog-secs SECONDS detached cleanup deadline (default 1800)
@@ -505,7 +507,7 @@ prepare_nested() {
   printf 'FROM %s\nRUN adduser -D demo && printf "nested-build-ok\\n" >/demo\n' \
     "$INNER_BASE" >"$STORE/build/Containerfile"
   chown "$AGENT_UID:$AGENT_GID" "$STORE/build/Containerfile"
-  nested_podman build --signature-policy /spike-conf/policy.json \
+  nested_podman build --network=host --signature-policy /spike-conf/policy.json \
     -t agent-spike-inner -f /store/build/Containerfile \
     /store/build >>"$LOG" 2>&1 || return 1
   nested_podman run -d --name agent-spike-inner --cgroups=disabled \
@@ -524,6 +526,7 @@ verify_tools() {
     BROWSER_TOOLS_OK=0
     log 'browser image lacks Chromium; browser-dependent cells are NOT_TESTED'
   fi
+
   if ! nested_podman exec agent-spike-inner sh -c \
     'busybox --list | grep -qx wget && busybox --list | grep -qx nslookup' >/dev/null 2>&1; then
     INNER_TOOLS_OK=0
@@ -593,6 +596,18 @@ add_internal6_cidr() {
   INTERNAL_V6+=", $cidr"
 }
 
+prepare_link_local() {
+  if ip -4 -o addr show dev lo | awk '{print $4}' | grep -qx "$LINK_LOCAL_CIDR"; then
+    log "link-local probe address $LINK_LOCAL_CIDR already present on lo"
+    return 1
+  fi
+  ip addr add "$LINK_LOCAL_CIDR" dev lo 2>>"$LOG" || {
+    log "could not add $LINK_LOCAL_CIDR to lo"
+    return 1
+  }
+  printf '%s\n' "$LINK_LOCAL_CIDR" >"$RUNDIR/link-local-addr"
+}
+
 add_listener_target() {
   local label=$1 bind=$2
   if start_listener "$label" "$bind"; then
@@ -644,15 +659,13 @@ network_targets() {
     [[ -z $cidr ]] && continue
     add_internal6_cidr "$cidr"
   done < <(ip -6 -o route show 2>/dev/null | awk '$1 !~ /^default/ && $1 ~ /\// {print $1}' | sort -u)
-  first=1
-  while read -r addr iface; do
-    [[ -z $addr ]] && continue
-    add_internal "$addr"
-    if ((first)); then
-      add_listener_target link-local "$(cut -d/ -f1 <<<"$addr")%${iface%@*}"
-      first=0
-    fi
-  done < <(ip -6 -o addr show scope link | awk '{print $4, $2}')
+  if prepare_link_local; then
+    add_internal "$LINK_LOCAL_IP"
+    add_listener_target link-local "$LINK_LOCAL_IP"
+  else
+    NETWORK_PREREQ=0
+    log "link-local listener address $LINK_LOCAL_IP unavailable on lo"
+  fi
   if command -v tailscale >/dev/null 2>&1; then
     while read -r addr; do
       [[ -z $addr ]] && continue
@@ -1470,6 +1483,9 @@ precheck() {
   if nft list table inet "$TABLE" >/dev/null 2>&1; then
     die "stale filter table $TABLE; run --cleanup-only --run-dir /run/agent-sandbox-spike.*"
   fi
+  if ip -4 -o addr show dev lo | awk '{print $4}' | grep -qx "$LINK_LOCAL_CIDR"; then
+    die "stale link-local probe address $LINK_LOCAL_CIDR on lo; run --cleanup-only on its run dir"
+  fi
   if systemctl list-units --all --plain --no-legend "$PREFIX-*" 2>/dev/null | grep -q .; then
     die 'stale agent-spike unit; run --cleanup-only on its run dir first'
   fi
@@ -1502,6 +1518,14 @@ stop_unit() {
 cleanup_all() {
   [[ -n ${RUNDIR:-} && $RUNDIR == /run/agent-sandbox-spike.* && -d $RUNDIR ]] || return 0
   touch "$RUNDIR/done" 2>/dev/null || true
+  if [[ -r $RUNDIR/link-local-addr ]]; then
+    local link_addr
+    link_addr=$(cat "$RUNDIR/link-local-addr" 2>/dev/null || true)
+    if [[ -n $link_addr ]]; then
+      ip addr del "$link_addr" dev lo 2>/dev/null || true
+      rm -f "$RUNDIR/link-local-addr"
+    fi
+  fi
   nft delete table inet "$TABLE" 2>/dev/null || true
   if ((WATCHDOG_RUN == 0)) && [[ -n ${WATCHDOG_UNIT:-} ]]; then stop_unit "$WATCHDOG_UNIT"; fi
   if [[ -n ${OUTER_UNIT:-} ]]; then stop_unit "$OUTER_UNIT"; fi

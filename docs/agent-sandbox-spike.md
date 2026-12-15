@@ -141,7 +141,8 @@ pre-filter listener as `--deny label=host:port` and a reachable resolver as
 The `other-net` category is operator-supplied: pass `--deny
 other-net=HOST:PORT` for an existing disposable listener on another internal
 network, or `--other-net-bind ADDRESS` to start that disposable listener on a
-chosen local internal address.
+chosen local internal address. The link-local listener uses a transient
+`169.254.253.1/32` on `lo`, removed with the other throwaway resources.
 
 After the measurement phase removes its filter and every throwaway resource and
 the operator has restarted `agent-coding`, run the second phase on each host:

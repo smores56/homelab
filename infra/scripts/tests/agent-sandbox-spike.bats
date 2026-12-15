@@ -528,7 +528,7 @@ assert_spike_lacks() {
     assert_spike_has '"default":[{"type":"reject"}]'
     assert_spike_has 'podman_agent pull --signature-policy="$CONF/policy.json" "$OUTER_IMAGE"'
     assert_spike_has 'podman_agent pull --signature-policy="$CONF/policy.json" "$BROWSER_IMAGE"'
-    assert_spike_has 'nested_podman build --signature-policy /spike-conf/policy.json'
+    assert_spike_has 'nested_podman build --network=host --signature-policy /spike-conf/policy.json'
     assert_spike_lacks '--storage-driver="$DRIVER" --signature-policy="$CONF/policy.json"'
     assert_spike_lacks '--storage-driver=vfs --signature-policy /spike-conf/policy.json'
     assert_spike_has 'chown root:root "$CONF"/*.conf "$CONF/policy.json"'
@@ -631,6 +631,12 @@ assert_spike_lacks() {
     assert_spike_has 'ip -6 -o route show'
     assert_spike_has '--other-net-bind'
     assert_spike_has 'add_listener_target other-net "$OTHER_NET_BIND"'
+    assert_spike_has 'LINK_LOCAL_IP=169.254.253.1'
+    assert_spike_has 'LINK_LOCAL_CIDR=$LINK_LOCAL_IP/32'
+    assert_spike_has 'prepare_link_local'
+    assert_spike_has 'add_listener_target link-local "$LINK_LOCAL_IP"'
+    assert_spike_has 'ip addr del "$link_addr" dev lo'
+    assert_spike_lacks 'nsenter'
 }
 
 @test "public and internal DNS are queried from all three layers including Chromium" {
