@@ -194,7 +194,7 @@ reap_pending() {
 }
 
 # staged_tree_has_entries: whether any path this service archives actually has
-# files in it. The run root binds are still mounted while the attempt is in
+# files in it. The run snapshot binds are still mounted while the attempt is in
 # flight -- the runner consumes them at the backup call -- so a genuinely empty
 # service is the only tree that may legitimately archive no file at all. Files,
 # not entries: restic's summary counts files, and a state tree holds one empty
@@ -254,8 +254,8 @@ attempt_locked() {
 
   reap_pending || true
 
-  # The run snapshot is the one consistency boundary: bind its lifecycle roots
-  # at /raw and /state and record only this service's paths.
+  # The run snapshot is the one consistency boundary: bind the snapshot behind
+  # each recorded path and archive only those paths.
   if ! stage_run_roots "$run_id"; then
     fail_attempt run-snapshot-missing
     return 1

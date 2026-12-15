@@ -277,6 +277,25 @@ rp_setup() {
     for entry in $run_roots; do
         install -d -m 0755 "$work${entry#*=}/.zfs/snapshot/run-$RUN_ID"
     done
+    # The raw groups are child datasets: the recursive run snapshot gives each
+    # its own root, and that is the one a mounted group is staged from.
+    local _entry _path
+    local -a _paths
+    for _entry in $rp_service_paths; do
+        IFS=, read -r -a _paths <<<"${_entry#*=}"
+        for _path in "${_paths[@]}"; do
+            case $_path in
+            /raw/*)
+                install -d -m 0755 \
+                    "$work/var/srv/${_path#/raw/}/.zfs/snapshot/run-$RUN_ID"
+                ;;
+            /state/*)
+                install -d -m 0755 \
+                    "$work/var/lib/state/.zfs/snapshot/run-$RUN_ID/${_path#/state/}"
+                ;;
+            esac
+        done
+    done
 
     printf '36 25 8:1 / %s/ssd rw,relatime - ext4 /dev/sdb1 rw\n37 25 8:2 / %s/hdd rw,relatime - ext4 /dev/sda1 rw\n' \
         "$repos" "$repos" >"$work/mountinfo"
@@ -327,10 +346,12 @@ run_root_for() {
 }
 
 # run_path_for <stable snapshot path>: the file behind it in the run snapshot.
+# A raw group is its own dataset until T4, so its data is in the group's own
+# snapshot root, not in the parent's empty directory of the same name.
 run_path_for() {
     case $1 in
     /raw) printf '%s\n' "$(run_root_for raw)" ;;
-    /raw/*) printf '%s\n' "$(run_root_for raw)/${1#/raw/}" ;;
+    /raw/*) printf '%s\n' "$work/var/srv/${1#/raw/}/.zfs/snapshot/run-$RUN_ID" ;;
     /state) printf '%s\n' "$(run_root_for state)" ;;
     /state/*) printf '%s\n' "$(run_root_for state)/${1#/state/}" ;;
     *) return 1 ;;
