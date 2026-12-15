@@ -328,14 +328,12 @@ EOF
 prepare_store() {
   local before after
   before=$(df -B1 --output=avail / | tail -n 1)
-  if ! mount -t tmpfs -o "size=${STORE_QUOTA_MB}M,mode=0755,context=system_u:object_r:container_file_t:s0" \
-    tmpfs "$STORE_MNT" >>"$LOG" 2>&1; then
-    mount -t tmpfs -o "size=${STORE_QUOTA_MB}M,mode=0755" tmpfs "$STORE_MNT" >>"$LOG" 2>&1 || {
-      QUOTA_PROOF='bounded tmpfs mount failed'
-      return 1
-    }
-    log 'tmpfs context= mount unavailable; labeling the store after mount'
-  fi
+  mount -t tmpfs -o "size=${STORE_QUOTA_MB}M,mode=0755" \
+    tmpfs "$STORE_MNT" >>"$LOG" 2>&1 || {
+    QUOTA_PROOF='bounded tmpfs mount failed'
+    return 1
+  }
+  log 'tmpfs store mounted without a store-wide container label; rootless Podman labels container rootfs entries'
   chmod 0755 "$STORE_MNT"
   mkdir -p "$STORE"/graph "$STORE"/runroot "$STORE"/build "$STORE"/nested
   chown -R "$AGENT_UID:$AGENT_GID" "$STORE"
@@ -1262,23 +1260,28 @@ probe_selinux() {
       ;;
   esac
   require_outer || return 2
-  local label inner
-  inner=$(ls -Zd "$STORE" 2>/dev/null)
-  [[ $inner == *container_file_t* ]] || {
-    evidence "store label $inner"
-    return 1
-  }
+  local label rootfs nested
   label=$(podman_agent inspect -f '{{.ProcessLabel}}' "$OUTER_NAME" 2>/dev/null)
   [[ $label == *container_t* ]] || {
     evidence "outer process label $label"
     return 1
   }
-  inner=$(podman_agent exec "$OUTER_NAME" ls -Zd /store 2>/dev/null)
-  [[ $inner == *container_file_t* ]] || {
-    evidence "inner store label $inner"
+  rootfs=$(podman_agent exec "$OUTER_NAME" ls -Zd / 2>/dev/null)
+  [[ $rootfs == *container_file_t* ]] || {
+    evidence "outer rootfs label $rootfs"
     return 1
   }
-  evidence "Enforcing; store container_file_t; outer process label $label; real labels and options, not label=disable"
+  if ((INNER_RUNNING)); then
+    nested=$(nested_podman inspect -f '{{.ProcessLabel}}' agent-spike-inner 2>/dev/null || true)
+    [[ -n $nested && $nested != *unconfined* ]] || {
+      evidence "nested process label $nested is missing or unconfined"
+      return 1
+    }
+  else
+    evidence 'nested podman container did not start; nested SELinux label unavailable'
+    return 2
+  fi
+  evidence "Enforcing; outer process label $label; outer rootfs container_file_t; nested process label $nested; no label=disable"
   return 0
 }
 

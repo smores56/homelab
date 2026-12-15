@@ -593,7 +593,8 @@ assert_spike_lacks() {
 }
 
 @test "the tmpfs mount root is traversable while the store subdir stays restricted" {
-    assert_spike_has 'mode=0755,context=system_u:object_r:container_file_t:s0'
+    assert_spike_has 'mount -t tmpfs -o "size=${STORE_QUOTA_MB}M,mode=0755"'
+    assert_spike_lacks 'context=system_u:object_r:container_file_t:s0'
     assert_spike_has 'chmod 0755 "$STORE_MNT"'
     assert_spike_has 'chmod 0750 "$STORE"'
 }
