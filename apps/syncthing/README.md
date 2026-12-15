@@ -14,9 +14,10 @@ identical to them. The component copy shadows the static copy by unit basename;
 the parity tests in `tests/syncthing-pkl.bats` hold the two copies together
 until the retirement build removes the static rows and files.
 
-The GUI proxy stays a host unit (`hosts/server/units/systemd/syncthing-gui-proxy.service`)
-because it is a route, not the sync service. The component manifest starts it
-beside the host-check so a hostcheck restart cannot leave the route behind.
+The GUI proxy unit is component-owned (`syncthing-gui-proxy.service`), copied
+byte-for-byte from the host unit for this release. The Caddyfile and the SELinux
+label unit stay host-owned. The component installs and starts the proxy beside
+the host-check so a hostcheck restart cannot leave the route disabled.
 
 ## State and backup
 

@@ -51,6 +51,13 @@ facts {
     !syncthing.catalog.componentManifest().contains("backup")
   }
 
+  ["the GUI proxy is component-owned and stays behind the hostcheck"] {
+    syncthing.catalog.guiProxyService().contains("Requires=syncthing-hostcheck.service")
+    syncthing.catalog.guiProxyService().contains(
+      "ExecStart=/usr/bin/caddy run --config /usr/share/homelab/syncthing-gui.Caddyfile --adapter caddyfile"
+    )
+  }
+
   ["every backup target has a profile, a service and a timer"] {
     syncthing.catalog.backupTargets.toList().every((target) ->
       syncthing.catalog.resticprofile().contains("[syncthing-\(target.name)]") &&
@@ -83,6 +90,7 @@ facts {
 examples {
   ["syncthing.container"] { syncthing.catalog.container() }
   ["syncthing-hostcheck.container"] { syncthing.catalog.hostcheckContainer() }
+  ["syncthing-gui-proxy.service"] { syncthing.catalog.guiProxyService() }
   ["component-MANIFEST.toml"] { syncthing.catalog.componentManifest() }
   ["resticprofile.toml"] { syncthing.catalog.resticprofile() }
   ["syncthing-backup-ssd.service"] { syncthing.catalog.backupServiceFor("ssd") }

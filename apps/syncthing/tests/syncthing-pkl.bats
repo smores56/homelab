@@ -6,8 +6,8 @@
 # the host would use.
 #
 # The static payload rows still ship until the retirement build; the parity
-# tests below hold the generated containers to those exact units in the
-# meantime. Remove them with the static rows, not before.
+# tests below hold the generated units to those exact sources in the meantime.
+# Remove them with the static rows, not before.
 #
 #   bats apps/syncthing/tests/syncthing-pkl.bats
 #
@@ -38,22 +38,28 @@ materia=$repo_root/apps/materia
     assert [ -f "$materia/components/syncthing/MANIFEST.toml" ]
     assert [ -f "$materia/components/syncthing/syncthing.container" ]
     assert [ -f "$materia/components/syncthing/syncthing-hostcheck.container" ]
+    assert [ -f "$materia/components/syncthing/syncthing-gui-proxy.service" ]
     assert [ -f "$materia/components/syncthing/profiles.toml" ]
     grep -qF 'Image=docker.io/syncthing/syncthing:latest' \
         "$materia/components/syncthing/syncthing.container"
     grep -qF 'Image=ghcr.io/smores56/homelab/agent-runtime:latest' \
         "$materia/components/syncthing/syncthing-hostcheck.container"
+    grep -qF 'Requires=syncthing-hostcheck.service' \
+        "$materia/components/syncthing/syncthing-gui-proxy.service"
     grep -qF 'Network=host' "$materia/components/syncthing/syncthing.container"
     grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing"]' \
         "$materia/MANIFEST.toml"
 }
 
-@test "the generated containers match the static source until the retirement build" {
+@test "the generated units match the static source until the retirement build" {
     run diff -u "$repo_root/hosts/server/units/quadlet/syncthing.container" \
         "$materia/components/syncthing/syncthing.container"
     assert_success
     run diff -u "$repo_root/hosts/server/units/quadlet/syncthing-hostcheck.container" \
         "$materia/components/syncthing/syncthing-hostcheck.container"
+    assert_success
+    run diff -u "$repo_root/hosts/server/units/systemd/syncthing-gui-proxy.service" \
+        "$materia/components/syncthing/syncthing-gui-proxy.service"
     assert_success
 }
 
@@ -61,7 +67,9 @@ materia=$repo_root/apps/materia
     command -v systemd-analyze >/dev/null 2>&1 ||
         skip "systemd-analyze is not on PATH (CI installs systemd)"
     run systemd-analyze verify --recursive-errors=no \
-        "$materia/components/syncthing"/*.service \
+        "$materia/components/syncthing/syncthing-backup-ssd.service" \
+        "$materia/components/syncthing/syncthing-backup-hdd.service" \
+        "$materia/components/syncthing/syncthing-backup-r2.service" \
         "$materia/components/syncthing"/*.timer
     assert_success
 }
