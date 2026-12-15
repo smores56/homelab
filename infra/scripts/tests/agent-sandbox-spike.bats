@@ -501,6 +501,11 @@ assert_spike_lacks() {
     assert_spike_lacks 'kill -9'
 }
 
+@test "the rootless runroot network directories exist before Netavark starts" {
+    assert_spike_has 'mkdir -p "$STORE"/graph "$STORE"/runroot/networks/rootless-netns'
+    assert_spike_has '"$STORE"/runroot/networks/aardvark-dns "$STORE"/build "$STORE"/nested'
+}
+
 @test "the cache is bounded before the first pull and measured, not inferred" {
     assert_spike_has 'mount -t tmpfs'
     assert_spike_has 'remount,size=128M'

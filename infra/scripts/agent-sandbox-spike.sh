@@ -335,7 +335,8 @@ prepare_store() {
   }
   log 'tmpfs store mounted without a store-wide container label; rootless Podman labels container rootfs entries'
   chmod 0755 "$STORE_MNT"
-  mkdir -p "$STORE"/graph "$STORE"/runroot "$STORE"/build "$STORE"/nested
+  mkdir -p "$STORE"/graph "$STORE"/runroot/networks/rootless-netns \
+    "$STORE"/runroot/networks/aardvark-dns "$STORE"/build "$STORE"/nested
   chown -R "$AGENT_UID:$AGENT_GID" "$STORE"
   chmod 0750 "$STORE"
   QUOTA_MECH=tmpfs
