@@ -225,6 +225,7 @@ examples {
 
     [[Services]]
     Service = "syncthing-gui-proxy.service"
+    Type = "unit"
     RestartedBy = ["syncthing-hostcheck.container"]
 
     """

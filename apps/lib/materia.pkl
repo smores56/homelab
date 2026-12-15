@@ -22,6 +22,11 @@ class BackupTarget {
 class Service {
   name: String
   restartedBy: List<String> = List()
+
+  /// A plain systemd unit rather than a Quadlet-generated one. Materia only
+  /// enables a service whose manifest says `Type = "unit"`; without the line it
+  /// treats the unit as a Quadlet and plans a disable on every apply.
+  unit: Boolean = false
 }
 
 /// One application's slice of the repository. `files` is relative to
@@ -41,11 +46,11 @@ class Component {
   /// listed here until the resticprofile cutover.
   function manifest(): String =
     header + "\n" + services.toList().map((service) ->
-      """
-      [[Services]]
-      Service = "\(service.name)"
-      RestartedBy = [\(service.restartedBy.toList().map((name) -> "\"\(name)\"").join(", "))]
-      """).join("\n\n") + "\n"
+      "[[Services]]\n" +
+      "Service = \"\(service.name)\"\n" +
+      (if (service.unit) "Type = \"unit\"\n" else "") +
+      "RestartedBy = [\(service.restartedBy.toList().map((name) -> "\"\(name)\"").join(", "))]"
+    ).join("\n\n") + "\n"
 }
 
 /// The whole repository: one host manifest and the component trees beneath it.
