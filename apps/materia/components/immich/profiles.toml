@@ -1,0 +1,25 @@
+# Staged for the resticprofile cutover. The live `photos` unit still owns this
+# recovery point; do not start the generated backup units.
+[immich-ssd]
+repository = "/var/lib/restic/ssd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/lib/restic/cache"
+
+[immich-ssd.backup]
+paths = ["/srv/photos", "/var/lib/state/immich"]
+
+[immich-hdd]
+repository = "/var/lib/restic/hdd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/lib/restic/cache"
+
+[immich-hdd.backup]
+paths = ["/srv/photos", "/var/lib/state/immich"]
+
+[immich-r2]
+repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/lib/restic/cache"
+
+[immich-r2.backup]
+paths = ["/srv/photos", "/var/lib/state/immich"]

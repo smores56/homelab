@@ -1,0 +1,105 @@
+amends "pkl:test"
+
+import "../immich.pkl" as immich
+
+facts {
+  ["the API is loopback-only"] {
+    immich.catalog.serverContainer().contains("PublishPort=127.0.0.1:2283:2283")
+  }
+
+  ["the four containers share the Immich network"] {
+    immich.catalog.serverContainer().contains("Network=immich.network")
+    immich.catalog.postgresContainer().contains("Network=immich.network")
+    immich.catalog.valkeyContainer().contains("Network=immich.network")
+    immich.catalog.mlContainer().contains("Network=immich.network")
+  }
+
+  ["the network keeps the default bridge for agent-media"] {
+    !immich.catalog.network().contains("NetworkName")
+    !immich.catalog.network().contains("NetworkDeleteOnStop")
+  }
+
+  ["the server requires the library and cache datasets"] {
+    immich.catalog.serverContainer().contains(
+      "Requires=zfs-ready@raw-photos.service zfs-ready@cache.service sops-decrypt.service quadlet-secrets.service"
+    )
+  }
+
+  ["the postgres cluster is state"] {
+    immich.catalog.postgresContainer().contains(
+      "Requires=zfs-ready@state.service sops-decrypt.service quadlet-secrets.service"
+    )
+    immich.catalog.postgresContainer().contains(
+      "Volume=/var/lib/state/immich/postgres:/data:z"
+    )
+  }
+
+  ["the queue and model caches are not recovery points"] {
+    immich.catalog.valkeyContainer().contains(
+      "Volume=/var/lib/cache/immich/valkey:/data:z"
+    )
+    immich.catalog.mlContainer().contains(
+      "Volume=/var/lib/cache/immich/ml-cache:/cache:z"
+    )
+    !immich.catalog.resticprofile().contains("/var/lib/cache/immich")
+  }
+
+  ["the server and database share the secret"] {
+    immich.catalog.serverContainer().contains(
+      "Secret=immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400"
+    )
+    immich.catalog.postgresContainer().contains(
+      "Secret=immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400"
+    )
+  }
+
+  ["the manifest starts the four containers and the network, and no dump or backup"] {
+    immich.catalog.componentManifest().contains("Service = \"immich-network.service\"")
+    immich.catalog.componentManifest().contains("Service = \"immich-postgres.service\"")
+    immich.catalog.componentManifest().contains("Service = \"immich-valkey.service\"")
+    immich.catalog.componentManifest().contains("Service = \"immich-machine-learning.service\"")
+    immich.catalog.componentManifest().contains("Service = \"immich-server.service\"")
+    !immich.catalog.componentManifest().contains("immich-dump")
+    !immich.catalog.componentManifest().contains("backup")
+  }
+
+  ["every backup target has a profile, a service and a timer"] {
+    immich.catalog.backupTargets.toList().every((target) ->
+      immich.catalog.resticprofile().contains("[immich-\(target.name)]") &&
+      immich.catalog.backupServiceFor(target.name).contains(
+        "--name immich-\(target.name) backup"
+      ) &&
+      immich.catalog.backupTimerFor(target.name).contains("OnCalendar=daily"))
+  }
+
+  ["the photos profile names the library and state"] {
+    immich.catalog.resticprofile().contains(
+      "paths = [\"/srv/photos\", \"/var/lib/state/immich\"]"
+    )
+  }
+
+  ["a local backup requires its repository mount, a remote one does not"] {
+    immich.catalog.backupServiceFor("ssd").contains("var-lib-restic-ssd.mount")
+    immich.catalog.backupServiceFor("hdd").contains("var-lib-restic-hdd.mount")
+    !immich.catalog.backupServiceFor("r2").contains("var-lib-restic-ssd.mount")
+    !immich.catalog.backupServiceFor("r2").contains("var-lib-restic-hdd.mount")
+  }
+
+  ["the backup units stay inert behind the cutover sentinel"] {
+    immich.catalog.backupServiceFor("ssd").contains(
+      "ConditionPathExists=/var/lib/materia/components/immich/backup-cutover"
+    )
+  }
+}
+
+examples {
+  ["immich-server.container"] { immich.catalog.serverContainer() }
+  ["immich-postgres.container"] { immich.catalog.postgresContainer() }
+  ["immich-valkey.container"] { immich.catalog.valkeyContainer() }
+  ["immich-machine-learning.container"] { immich.catalog.mlContainer() }
+  ["immich.network"] { immich.catalog.network() }
+  ["component-MANIFEST.toml"] { immich.catalog.componentManifest() }
+  ["resticprofile.toml"] { immich.catalog.resticprofile() }
+  ["immich-backup-ssd.service"] { immich.catalog.backupServiceFor("ssd") }
+  ["immich-backup-ssd.timer"] { immich.catalog.backupTimerFor("ssd") }
+}
