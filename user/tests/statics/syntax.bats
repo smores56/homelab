@@ -181,17 +181,18 @@ assert cfg["plugins"]["enabled"] == ["rylos/tailnet"], cfg["plugins"]["enabled"]
     assert_success
 }
 
-@test "the desktop-linux profile provisions no Flatpak" {
+@test "the desktop-linux profile provisions its Flatpaks through mise" {
     python3 -c 'import tomllib' >/dev/null 2>&1 || skip "python3 tomllib missing"
     run python3 -c '
 import sys, tomllib
 cfg = tomllib.load(open(sys.argv[1], "rb"))
 bootstrap = cfg["bootstrap"]
-assert not bootstrap.get("packages"), bootstrap.get("packages")
+packages = bootstrap["packages"]
+assert packages["flatpak-user:io.github.kolunmi.Bazaar"]["version"] == "latest", packages
 hooks = bootstrap["hooks"]
-assert "pre-packages" not in hooks, hooks
-assert "flathub" not in hooks["post-packages"]["run"]
+assert "flathub" in hooks["pre-packages"]["run"]
 assert "flatpak override" not in hooks["post-packages"]["run"]
+assert "install-desktop-theme.sh" in hooks["post-packages"]["run"]
 ' "$dotfiles_root/global/mise.desktop-linux.toml"
     assert_success
 }

@@ -14,6 +14,10 @@
 # Terra's packages, RPM Fusion's pair and 1Password are RPMs. No image signing
 # key, secret or per-machine state enters the image.
 #
+# Flatpak is the user app runtime: the image installs the client and declares
+# /var/lib/flatpak, while the desktop-linux mise profile adds Flathub and
+# installs the GUI apps under $HOME.
+#
 # 1Password, Steam and Discord are the GUI apps the image owns rather than
 # Flatpaks. 1Password's Linux system authentication is a polkit/PAM path, and
 # the Flatpak supports neither that nor the browser/SSH-agent integrations, so
@@ -228,7 +232,7 @@ RUN set -eux; \
       mesa-dri-drivers mesa-vulkan-drivers mesa-libEGL mesa-libgbm libglvnd-egl \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
-      gnome-keyring libsecret \
+      gnome-keyring libsecret flatpak \
       thunderbird evince thunar tumbler \
       gtk4-layer-shell ncurses-term \
       fuse fuse-libs \
@@ -252,6 +256,18 @@ RUN set -eux; \
     rm -rf /var/cache/dnf /var/cache/libdnf5 /var/cache/libX11 /var/cache/swcatalog \
       /var/lib/dnf /var/cache/ldconfig /var/log/dnf5.log /var/log/dnf5.log.*; \
     rm -rf /run/dnf /run/selinux-policy /run/tuned
+
+# Fedora's flatpak package ships a polkit rule that lets any active local wheel
+# user install, uninstall or modify system Flatpaks without authenticating, and
+# its policy leaves system update and prune actions allowed for active local
+# users. This desktop uses only the user installation, so remove the rule, mask
+# the system helper and drop its D-Bus activation file; no system-scope Flatpak
+# action can bypass the touch-first escalation stack.
+RUN set -eux; \
+    rm -f /usr/share/polkit-1/rules.d/org.freedesktop.Flatpak.rules \
+      /usr/share/dbus-1/system-services/org.freedesktop.Flatpak.SystemHelper.service; \
+    test ! -e /usr/share/polkit-1/rules.d/org.freedesktop.Flatpak.rules; \
+    test ! -e /usr/share/dbus-1/system-services/org.freedesktop.Flatpak.SystemHelper.service
 
 # 1Password's native RPM is the only install that supports system
 # authentication, the browser extension's link to the app and the SSH agent;
@@ -467,7 +483,8 @@ RUN set -eux; \
       sysext-boot.service \
       image-update.timer \
       sysext-first-boot.service; \
-    systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; \
+    systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer \
+      flatpak-system-helper.service; \
     systemctl set-default graphical.target
 
 # The parts of the enable above cannot prove about itself: the boot unit is
@@ -653,6 +670,10 @@ RUN set -eux; \
     test -f /usr/lib64/libfuse.so.2; \
     test -x /usr/bin/fusermount
 
+# Flatpak is the user app runtime: the image ships the client, and the user
+# installation directory is declared in tmpfiles.
+RUN set -eux; test -x /usr/bin/flatpak
+
 # Ghostty rides the extension: the image carries the Fedora closure the
 # publish's ldd gate resolves, not the binary or its desktop entry.
 RUN set -eux; \
@@ -694,5 +715,13 @@ RUN set -eux; \
     { \
       printf 'nym-vpn-core %s %s %s\n' "${NYM_VERSION}" "$(uname -m)" "$nym_sha"; \
     } > /usr/share/image-manifest/vendor-manifest
+
+# No later package transaction may restore a passwordless Flatpak polkit rule
+# or an activatable system helper.
+RUN set -eux; \
+    ! grep -rlq 'org\.freedesktop\.Flatpak' /usr/share/polkit-1/rules.d; \
+    test -L /etc/systemd/system/flatpak-system-helper.service; \
+    test "$(readlink /etc/systemd/system/flatpak-system-helper.service)" = /dev/null; \
+    test ! -e /usr/share/dbus-1/system-services/org.freedesktop.Flatpak.SystemHelper.service
 
 RUN bootc container lint

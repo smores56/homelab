@@ -55,10 +55,10 @@ setup_file() {
 }
 
 
-# The override above only wins while ~/.local/share precedes /usr/share in the
-# data path, which a session sets itself.
-@test "the desktop-linux lane puts ~/.local/share in XDG_DATA_DIRS" {
-    run grep -qxF 'XDG_DATA_DIRS = "{{ env.HOME }}/.local/share:/usr/local/share:/usr/share"' \
+# The override above only wins while ~/.local/share precedes the system data
+# directories, and Flatpak's exported desktop entries are in the search path.
+@test "the desktop-linux lane puts ~/.local/share and Flatpak exports in XDG_DATA_DIRS" {
+    run grep -qxF 'XDG_DATA_DIRS = "{{ env.HOME }}/.local/share:{{ env.HOME }}/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"' \
         "$dotfiles_root/global/mise.desktop-linux.toml"
     assert_success
 }
@@ -80,8 +80,7 @@ setup_file() {
 fakes() {
     fake=$BATS_TEST_TMPDIR/bin
     mkdir -p "$fake"
-    # The desktop is native now. Keep a logging flatpak on PATH so a returning
-    # call shows up as a failure rather than being silently unavailable.
+    # Log Flatpak overrides so the theme script's sandbox mounts are asserted.
     printf '#!/bin/sh\nprintf "flatpak %%s\\n" "$*" >>"$FAKE_LOG"\nexit 0\n' >"$fake/flatpak"
     printf '#!/bin/sh\nprintf "gsettings %%s\\n" "$*" >>"$FAKE_LOG"\n' >"$fake/gsettings"
     printf '#!/bin/sh\nprintf "Linux\\n"\n' >"$fake/uname"
@@ -98,14 +97,40 @@ run_theme() {
     run env HOME="$home" PATH="$fake:$PATH" /bin/sh "$dotfiles_root/scripts/install-desktop-theme.sh"
 }
 
-@test "the theme script no longer talks to flatpak" {
+@test "the script mounts the GTK CSS and icons into every flatpak" {
     fakes
     run_theme
     assert_success
-    run grep -q '^flatpak ' "$FAKE_LOG"
-    assert_failure
-    run grep -q -i flatpak "$dotfiles_root/scripts/install-desktop-theme.sh"
-    assert_failure
+    run grep -qx 'flatpak override --user --filesystem=xdg-config/gtk-3.0:ro' "$FAKE_LOG"
+    assert_success
+    run grep -qx 'flatpak override --user --filesystem=xdg-config/gtk-4.0:ro' "$FAKE_LOG"
+    assert_success
+    run grep -qx 'flatpak override --user --filesystem=xdg-data/icons:ro' "$FAKE_LOG"
+    assert_success
+}
+
+@test "a failed flatpak override still themes the host" {
+    fakes
+    printf '#!/bin/sh\nprintf "flatpak %%s\\n" "$*" >>"$FAKE_LOG"\nexit 1\n' >"$fake/flatpak"
+    run_theme
+    assert_success
+    run grep -qx 'gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark' "$FAKE_LOG"
+    assert_success
+}
+
+@test "the script still themes a host without flatpak" {
+    fakes
+    rm "$fake/flatpak"
+    for tool in cat mktemp rm; do
+        ln -s "$(command -v "$tool")" "$fake/$tool"
+    done
+    home=$BATS_TEST_TMPDIR/home
+    mkdir -p "$home"
+    run env HOME="$home" PATH="$fake" \
+        /bin/sh "$dotfiles_root/scripts/install-desktop-theme.sh"
+    assert_success
+    run grep -qx 'gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark' "$FAKE_LOG"
+    assert_success
 }
 
 @test "the script links the theme into every Thunderbird profile" {
@@ -262,13 +287,6 @@ EOF
 @test "the post-packages hook runs the script" {
     run grep -q 'sh "$checkout/scripts/install-desktop-theme.sh"' "$dotfiles_root/global/mise.desktop-linux.toml"
     assert_success
-}
-
-@test "no Flatpak is declared in the desktop-linux profile" {
-    run grep -q 'flatpak-user:' "$dotfiles_root/global/mise.desktop-linux.toml"
-    assert_failure
-    run grep -q 'flathub' "$dotfiles_root/global/mise.desktop-linux.toml"
-    assert_failure
 }
 
 icon_fixture() {

@@ -994,6 +994,18 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
     assert_success
 }
 
+# The units step writes a start=false timer stopped; the task starts the
+# desktop timers once their programs and unit files exist.
+@test "the bootstrap starts the flatpak update timer" {
+    task_home flatpak-timer Linux
+    mkdir -p "$h/.config/systemd/user"
+    : >"$h/.config/systemd/user/dev.mise.flatpak-update-timer.timer"
+    run run_task
+    assert_success
+    run grep -qxF 'systemctl --user start dev.mise.flatpak-update-timer.timer' "$calls"
+    assert_success
+}
+
 # Background maintenance is per-user state: git's scheduler plus a registration
 # for every checkout. The bootstrap is the only step that can create both, and
 # registration is idempotent, so re-runs only pick up new clones.

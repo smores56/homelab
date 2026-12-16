@@ -26,6 +26,18 @@ else
   bad "the fallback Umbriel config starts Noctalia"
 fi
 
+# greetd starts start-session directly, so mise's [env] does not reach the
+# compositor. The wrapper must put the dotfiles and Flatpak export directories
+# in XDG_DATA_DIRS for the launcher and keybind helpers.
+if grep -qF 'data_home=${XDG_DATA_HOME:-' rootfs/usr/bin/start-session &&
+  grep -qF 'data_dirs=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}' rootfs/usr/bin/start-session &&
+  grep -qF 'export XDG_DATA_DIRS="$data_home:$data_home/flatpak/exports/share:/var/lib/flatpak/exports/share:$data_dirs"' \
+    rootfs/usr/bin/start-session; then
+  ok "the session wrapper exposes the dotfiles and Flatpak desktop entries"
+else
+  bad "the session wrapper exposes the dotfiles and Flatpak desktop entries"
+fi
+
 if grep -qF 'spawn zellij terminal -c main' sysext/usr/share/umbriel/config.toml 2>/dev/null &&
   grep -qF 'spawn waterfox' sysext/usr/share/umbriel/config.toml &&
   grep -qF 'spawn thunar' sysext/usr/share/umbriel/config.toml &&

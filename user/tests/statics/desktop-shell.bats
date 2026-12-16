@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# No Flatpak is provisioned: desktop apps are native image, extension or
-# AppImage payloads. zellij starts fish, the layouts hold, and no config calls
-# exec().
+# Desktop apps are Flatpaks from the desktop-linux mise profile except the
+# native image, extension and AppImage payloads this suite pins. zellij starts
+# fish, the layouts hold, and no config calls exec().
 load ../helpers
 
 @test "the multiplexer starts fish and sv is a function" {

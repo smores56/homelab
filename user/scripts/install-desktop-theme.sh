@@ -1,7 +1,8 @@
 #!/bin/sh
-# The non-dotfile half of the Rosé Pine Moon desktop: the pinned icon pack and
-# the gsettings Noctalia's GTK 3 template selects. Runs after packages from
-# mise.desktop-linux.toml and is idempotent.
+# The non-dotfile half of the Rosé Pine Moon desktop: the Flatpak overrides
+# that expose the rendered GTK config and icon pack to sandboxes, the pinned
+# icon pack, and the gsettings Noctalia's GTK 3 template selects. Runs after
+# packages from mise.desktop-linux.toml and is idempotent.
 set -eu
 
 [ "$(uname -s)" = Linux ] || exit 0
@@ -72,6 +73,16 @@ if [ "$(cat "$icon_stamp" 2>/dev/null)" != "$icon_sha" ] \
         printf '%s\n' "the Rosé Pine icon pack is unavailable; GTK icons stay Adwaita" >&2
     fi
     rm -rf "$tmp"
+fi
+
+# Every Flatpak reads the GTK CSS and icon pack at its own XDG paths, so mount
+# the host directories there instead of copying them in. A host without
+# Flatpak still gets the native theme below.
+if command -v flatpak >/dev/null 2>&1; then
+    for fs in xdg-config/gtk-3.0:ro xdg-config/gtk-4.0:ro xdg-data/icons:ro; do
+        flatpak override --user --filesystem="$fs" \
+            || printf 'flatpak: could not set %s override\n' "$fs" >&2
+    done
 fi
 
 # GTK3 ignores color-scheme. adw-gtk3-dark is its dark base; the extension

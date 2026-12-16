@@ -22,10 +22,19 @@ rp_iris = "196,167,231"
 "aqua:umlx5h/gtrash" = { version = "0.0.6", os = ["linux"] }
 "aqua:rclone/rclone" = { version = "1.76.0", os = ["linux"] }
 
-# The desktop apps are native: the image installs Steam, Discord, Thunderbird,
-# Evince and Thunar, the runtime extension carries Krita, VLC and Transmission,
-# and Obsidian and GIMP run from their official AppImages. 1Password and
-# Waterfox stay image packages because both need the host.
+# Bazaar is the first Flatpak the desktop profile declares; the rest of the GUI
+# set is still native image, sysext or AppImage payloads until the following
+# changes move it here. 1Password and Waterfox stay native because both need the
+# host.
+[bootstrap.packages]
+"flatpak-user:io.github.kolunmi.Bazaar" = { version = "latest", os = ["linux"] }
+
+[bootstrap.hooks.pre-packages]
+description = "add the user Flathub remote"
+run = '''if [ "$(uname -s)" = Linux ] && command -v flatpak >/dev/null 2>&1; then
+    flatpak remotes --user --columns=name 2>/dev/null | grep -qx flathub \
+        || flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+fi'''
 
 [bootstrap.hooks.post-dotfiles]
 description = "refresh the font cache and wire Thunderbird's profile"
@@ -48,10 +57,13 @@ sh "$checkout/scripts/link-sdlc-skills.sh"'''
 
 # A session sets no XDG_DATA_DIRS, so gettext's default left ~/.local/share out:
 # an app whose desktop entry the dotfiles override under ~/.local/share was
-# listed twice, once by each directory in the search path. The desktop reads this
-# on a new login.
+# listed twice, once by each directory in the search path. Flatpak exports its
+# desktop entries in the user and system installation trees, so both join the
+# path after ~/.local/share and before the system defaults. The desktop reads
+# this on a new login. XDG_DATA_HOME is assumed unset on this laptop; the
+# greetd wrapper expands it before starting the session.
 [env]
-XDG_DATA_DIRS = "{{ env.HOME }}/.local/share:/usr/local/share:/usr/share"
+XDG_DATA_DIRS = "{{ env.HOME }}/.local/share:{{ env.HOME }}/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
 
 # The desktop hand-off after packages: scripts/install-desktop-theme.sh installs
 # the pinned icon pack and writes the gsettings, before the dotfiles, when the
@@ -129,4 +141,35 @@ os = "linux"
 content = '''
 [Timer]
 OnStartupSec=2min
+'''
+
+# Flatpaks update on a user timer so app releases move without rebuilding the
+# image or waiting for a dotfiles bootstrap. Only the timer starts the service.
+[bootstrap.linux.systemd.units.flatpak-update]
+description = "Update installed user Flatpaks"
+type = "oneshot"
+exec_start = "/usr/bin/flatpak update --user --noninteractive --assumeyes"
+timeout_start_sec = "30min"
+restart = "on-failure"
+restart_sec = "60s"
+no_new_privileges = true
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.flatpak-update-timer]
+description = "Daily update of user Flatpaks"
+on_calendar = "*-*-* 04:00:00"
+randomized_delay_sec = "1h"
+persistent = true
+unit = "flatpak-update"
+start = false
+
+[bootstrap.directories."~/.config/systemd/user/dev.mise.flatpak-update.service.d"]
+os = "linux"
+[bootstrap.files."~/.config/systemd/user/dev.mise.flatpak-update.service.d/limits.conf"]
+os = "linux"
+content = '''
+[Unit]
+StartLimitIntervalSec=600
+StartLimitBurst=3
 '''
