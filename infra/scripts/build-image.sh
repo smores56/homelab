@@ -35,9 +35,9 @@ esac
 
 # Which pins file holds the base and the build arguments. The server and the
 # edge share infra/lib/pins.env; the laptop keeps its own, because its base is the
-# Fedora release it runs and its NymVPN pin is nobody else's. The laptop also
-# takes the shared pins from infra/lib/pins.env; its own file is sourced second so it
-# wins wherever both name a variable.
+# Fedora release it runs. The laptop also takes the shared pins from
+# infra/lib/pins.env; its own file is sourced second so it wins wherever both
+# name a variable.
 case $host in
   server | edge) pins_file=$repo/infra/lib/pins.env ;;
   laptop | tang) pins_file=$repo/hosts/$host/pins.env ;;
@@ -89,13 +89,11 @@ case $host in
     base_var=BASE_IMAGE
     target_repo=$IMAGE_REPO
     containerfile=hosts/laptop/Containerfile
-    # NymVPN ships no Fedora RPM, so the release tarball is vendored and the
-    # build verifies it against the two per-architecture hashes
-    # infra/scripts/refresh-pins.sh --write derives from the release's checksums.txt.
-    # 1Password and Waterfox are the other two downloaded artifacts: the vendor
-    # RPM and Waterfox's self-contained tarball, both hash-pinned in pins.env.
-    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 TAILSCALE_VERSION TAILSCALE_SHA256_AMD64
-      ONEPASSWORD_VERSION ONEPASSWORD_SHA256_AMD64 WATERFOX_VERSION WATERFOX_SHA256_AMD64)
+    # Tailscale, 1Password and Waterfox are the downloaded artifacts: the
+    # Tailscale tarball, the vendor RPM and Waterfox's self-contained tarball,
+    # all hash-pinned in pins.env.
+    pins=(TAILSCALE_VERSION TAILSCALE_SHA256_AMD64 ONEPASSWORD_VERSION ONEPASSWORD_SHA256_AMD64
+      WATERFOX_VERSION WATERFOX_SHA256_AMD64)
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;
   tang)

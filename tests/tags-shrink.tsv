@@ -505,3 +505,4 @@ core/tailscale-cli	apps/materia/components/host-jobs/tailscale-serve	component s
 core/tailscale-serve-core-routes	apps/materia/components/host-jobs/tailscale-serve	component script resources now end in .sh (materia-agent-plane)
 core/tailscale-serve-reconcile	apps/materia/components/host-jobs/tailscale-serve	component script resources now end in .sh (materia-agent-plane)
 core/tailscale-serve-status	apps/materia/components/host-jobs/tailscale-serve	component script resources now end in .sh (materia-agent-plane)
+image/laptop-image	.github/workflows/pins-watch-laptop.yml	the laptop pin watcher is retired; no host pin moves by hand

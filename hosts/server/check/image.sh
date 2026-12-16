@@ -71,11 +71,10 @@ check "the build resolves a base digest" has 'BASE_DIGEST' infra/scripts/build-i
 # resolution is shared, and the caller holds only the server's trigger.
 check "the publish workflow resolves a base digest" \
   has 'BASE_DIGEST' .github/workflows/publish-bootc.yml
-# The base is a tag on every host, so the refresh has nothing to write there: the
-# one pin `infra/scripts/refresh-pins.sh --write` may move is the laptop's NymVPN
-# release, and a write that touched a base pin is the rot the doctrine forbids.
+# The base is a tag on every host, so the refresh has nothing to write there: a
+# write that touched a base pin is the rot the doctrine forbids.
 check "nothing rewrites a base pin" test -z \
-  "$(grep -F 'sed -i' infra/scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
+  "$(grep -F 'sed -i' infra/scripts/refresh-pins.sh)"
 check "Containerfile installs the public key" has 'infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub' hosts/server/Containerfile
 # Podman's own timer is neither masked nor enabled any more (SDLC #1282): the
 # pre-update snapshot is what makes an automatic image move safe, and it runs

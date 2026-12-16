@@ -145,8 +145,8 @@ jobs:
 
       - name: laptop static checks
         # hosts/laptop/check.sh holds this host's invariants (base-tag doctrine,
-        # the package set, the PAM stacks, NymVPN vendoring); it ran before the
-        # build in the laptop's own workflow and keeps that place here.
+        # the package set, the PAM stacks); it ran before the build in the
+        # laptop's own workflow and keeps that place here.
         if: inputs.image == 'laptop'
         run: |
           # jq is declared here because hosts/laptop/check/signing.sh reads it;
