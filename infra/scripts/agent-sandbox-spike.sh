@@ -531,8 +531,8 @@ prepare_nested() {
       useradd -m -u 2000 -g builder -s /bin/sh builder
     fi
     mkdir -p /home/builder/run
-    printf "builder:1:65535\n" >/etc/subuid
-    printf "builder:1:65535\n" >/etc/subgid
+    printf "builder:2001:63535\n" >/etc/subuid
+    printf "builder:2001:63535\n" >/etc/subgid
     chown -R builder:builder /home/builder
   ' >>"$LOG" 2>&1 || return 1
   local outer_pid host_uid host_gid
