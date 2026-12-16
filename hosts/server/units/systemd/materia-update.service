@@ -43,7 +43,13 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --env MATERIA_GIT__BRANCH=main \
   --env MATERIA_HOSTNAME=smortress \
   --env MATERIA_ROLLBACK__KIND=service \
+  --env MATERIA_ATTRIBUTES=sops \
+  --env MATERIA_SOPS__BASE_DIR=secrets \
+  --env MATERIA_SOPS__VAULTS=vault.yml \
+  --env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt \
+  --env MATERIA_EXECUTOR__SCRIPTS_DIR=/var/lib/materia/scripts \
   --volume /etc/materia:/etc/materia \
+  --volume /var/lib/homelab/age:/run/materia-age:ro \
   --volume /run/dbus/system_bus_socket:/run/dbus/system_bus_socket \
   --volume /run/podman/podman.sock:/run/podman/podman.sock \
   --volume /var/lib/materia:/var/lib/materia \

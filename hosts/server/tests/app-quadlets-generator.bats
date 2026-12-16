@@ -19,6 +19,12 @@
 load ../../../tests/helpers
 
 quadlet_dir=hosts/server/units/quadlet
+component_dir=apps/materia/components
+shopt -s nullglob
+quadlets=("$quadlet_dir"/*.container "$quadlet_dir"/*.network \
+    "$component_dir"/*/*.container "$component_dir"/*/*.network)
+networks=("$quadlet_dir"/*.network "$component_dir"/*/*.network)
+shopt -u nullglob
 
 # Podman installs one binary and symlinks systemd's generator name at it, so a
 # host may answer to either path.
@@ -39,20 +45,15 @@ quadlet_generator() {
 # the same source directory, so a lone container cannot be converted at all
 # ("requested Quadlet unit agent-local.network was not found"). The directory
 # therefore carries every network beside the file under test and nothing else:
-# the extension's own Quadlets live in this same repo directory, and a second
-# file's error would be reported against this one. `immich.network` now ships
-# with the Immich component while agent-media stays static, so that generated
-# network is carried too.
+# the extension's own Quadlets live in their component directories, and a
+# second file's error would be reported against this one.
 generates() { # quadlet file
     local file=$1 name=${1##*/} dir=$BATS_TEST_TMPDIR/units out=$BATS_TEST_TMPDIR/out
     install -d "$dir" "$out"
     cp "$file" "$dir/$name"
     case $name in
         *.network) ;;
-        *)
-            cp "$quadlet_dir"/*.network "$dir/"
-            cp apps/materia/components/immich/immich.network "$dir/"
-            ;;
+        *) cp "${networks[@]}" "$dir/" ;;
     esac
 
     # QUADLET_UNIT_DIRS is the generator's documented knob for the source
@@ -69,13 +70,13 @@ generates() { # quadlet file
 generator=$(quadlet_generator || true)
 
 if [[ -n $generator ]]; then
-    for _file in "$quadlet_dir"/*.container "$quadlet_dir"/*.network; do
+    for _file in "${quadlets[@]}"; do
         register "podman's generator converts $_file" generates "$_file"
     done
 else
     # Reported as skipped, not omitted: a host without the binary has not
     # proved the key set, and must not look like one that did.
-    for _file in "$quadlet_dir"/*.container "$quadlet_dir"/*.network; do
+    for _file in "${quadlets[@]}"; do
         register_skip "podman's generator converts $_file" \
             'no podman quadlet generator on this host'
     done

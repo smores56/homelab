@@ -18,8 +18,8 @@
 #   bats hosts/server/tests/immich-dump.bats
 load ../../../tests/helpers
 
-script=hosts/server/scripts/immich-dump.sh
-unit=hosts/server/units/systemd/immich-dump.service
+script=apps/materia/components/immich/immich-dump
+unit=apps/materia/components/immich/immich-dump.service
 
 # A host that refuses a user and mount namespace cannot run the dump itself;
 # the probe is one fork at load time, and the cases that need it skip by name.
@@ -306,14 +306,14 @@ immich.dump.lock"
 @test "the unit ships its own UMask=0077 beside the script's" {
     run grep -x 'UMask=0077' "$unit"
     assert_success
-    run grep -x 'ExecStart=/usr/libexec/immich-dump' "$unit"
+    run grep -x 'ExecStart=/var/lib/materia/scripts/immich-dump' "$unit"
     assert_success
-    # The extension ships the script at the path this unit runs (SDLC #1240): the
-    # payload row names the final name, not the `.sh` source, because nothing
-    # strips the suffix on that side.
-    run awk -F'\t' '$1 == "hosts/server/scripts/immich-dump.sh" && $2 == "/usr/libexec/immich-dump" { found = 1 } END { exit !found }' \
-        hosts/server/sysext/payload.tsv
-    assert_success
+    # The immich component installs the script as a Materia script resource; no
+    # static payload row or old script remains.
+    grep -qF 'Scripts = ["immich-dump"]' apps/materia/components/immich/MANIFEST.toml
+    refute [ -e hosts/server/scripts/immich-dump.sh ]
+    run grep -qF 'hosts/server/scripts/immich-dump.sh' hosts/server/sysext/payload.tsv
+    assert_failure
 }
 
 @test "the unit's outer timeout is above the script's own deadline" {

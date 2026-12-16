@@ -5,3 +5,4 @@
 Description=Smortress Immich network
 
 [Network]
+NetworkDeleteOnStop=true

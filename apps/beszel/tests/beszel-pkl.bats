@@ -47,7 +47,7 @@ module=$repo_root/apps/beszel
     grep -qF 'Environment=APP_URL=https://dashboard.stonecat-jazz.ts.net' \
         "$materia/components/beszel/beszel.container"
     grep -qF 'NetworkName=beszel' "$materia/components/beszel/beszel.network"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich"]' "$materia/MANIFEST.toml"
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs"]' "$materia/MANIFEST.toml"
 }
 
 @test "the rendered repository starts the agent" {
@@ -107,13 +107,14 @@ module=$repo_root/apps/beszel
     assert_success
 }
 
-@test "the agent secrets are in the secret plane" {
+@test "the agent secrets are component-scoped Materia vault secrets" {
+    grep -qF 'Secrets = ["beszel-agent-key", "beszel-agent-token"]' \
+        "$materia/components/beszel/MANIFEST.toml"
     for name in beszel-agent-key beszel-agent-token; do
-        grep -qE "^readonly names=\(.*\b$name\b" \
-            "$repo_root/hosts/server/scripts/quadlet-secrets.sh"
-        grep -qE "^$name\.yaml[[:space:]]" \
-            "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest"
-        grep -qF "Secret=$name,type=mount" \
+        grep -qF "Secret=materia-$name,type=mount" \
             "$materia/components/beszel/beszel-agent.container"
+        run grep -qE "^$name\.yaml[[:space:]]" \
+            "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest"
+        assert_failure
     done
 }

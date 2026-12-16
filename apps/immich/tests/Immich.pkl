@@ -14,20 +14,20 @@ facts {
     immich.catalog.mlContainer().contains("Network=immich.network")
   }
 
-  ["the network keeps the default bridge for agent-media"] {
+  ["the network keeps the default bridge for agent-media and is deleted on stop"] {
     !immich.catalog.network().contains("NetworkName")
-    !immich.catalog.network().contains("NetworkDeleteOnStop")
+    immich.catalog.network().contains("NetworkDeleteOnStop=true")
   }
 
   ["the server requires the library and cache datasets"] {
     immich.catalog.serverContainer().contains(
-      "Requires=zfs-ready@raw-photos.service zfs-ready@cache.service sops-decrypt.service quadlet-secrets.service"
+      "Requires=zfs-ready@raw-photos.service zfs-ready@cache.service"
     )
   }
 
   ["the postgres cluster is state"] {
     immich.catalog.postgresContainer().contains(
-      "Requires=zfs-ready@state.service sops-decrypt.service quadlet-secrets.service"
+      "Requires=zfs-ready@state.service"
     )
     immich.catalog.postgresContainer().contains(
       "Volume=/var/lib/state/immich/postgres:/data:z"
@@ -46,21 +46,36 @@ facts {
 
   ["the server and database share the secret"] {
     immich.catalog.serverContainer().contains(
-      "Secret=immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400"
+      "Secret=materia-immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400"
     )
     immich.catalog.postgresContainer().contains(
-      "Secret=immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400"
+      "Secret=materia-immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400"
     )
   }
 
-  ["the manifest starts the four containers and the network, and no dump or backup"] {
+  ["the manifest starts the four containers, the network and the dump, and no backup"] {
     immich.catalog.componentManifest().contains("Service = \"immich-network.service\"")
     immich.catalog.componentManifest().contains("Service = \"immich-postgres.service\"")
     immich.catalog.componentManifest().contains("Service = \"immich-valkey.service\"")
     immich.catalog.componentManifest().contains("Service = \"immich-machine-learning.service\"")
     immich.catalog.componentManifest().contains("Service = \"immich-server.service\"")
-    !immich.catalog.componentManifest().contains("immich-dump")
+    immich.catalog.componentManifest().contains("Service = \"immich-dump.service\"")
+    immich.catalog.componentManifest().contains("Service = \"immich-dump.timer\"")
+    immich.catalog.componentManifest().contains("Secrets = [\"immich-db-password\"]")
+    immich.catalog.componentManifest().contains("Scripts = [\"immich-dump\"]")
     !immich.catalog.componentManifest().contains("backup")
+  }
+
+  ["the dump script and units are component resources"] {
+    immich.catalog.dumpScript().contains("pg_dump -Fc --no-owner -U immich immich")
+    immich.catalog.dumpService().contains("ExecStart=/var/lib/materia/scripts/immich-dump")
+    immich.catalog.dumpTimer().contains("OnCalendar=*-*-* 21:00:00")
+  }
+
+  ["a foreign agent-media lazy trigger follows the Immich network"] {
+    immich.catalog.componentManifest().contains(
+      "Service = \"agent-media.service\"\nState = \"lazy\"\nRestartedBy = [\"immich.network\"]"
+    )
   }
 
   ["every backup target has a profile, a service and a timer"] {
@@ -98,6 +113,9 @@ examples {
   ["immich-valkey.container"] { immich.catalog.valkeyContainer() }
   ["immich-machine-learning.container"] { immich.catalog.mlContainer() }
   ["immich.network"] { immich.catalog.network() }
+  ["immich-dump"] { immich.catalog.dumpScript() }
+  ["immich-dump.service"] { immich.catalog.dumpService() }
+  ["immich-dump.timer"] { immich.catalog.dumpTimer() }
   ["component-MANIFEST.toml"] { immich.catalog.componentManifest() }
   ["resticprofile.toml"] { immich.catalog.resticprofile() }
   ["immich-backup-ssd.service"] { immich.catalog.backupServiceFor("ssd") }

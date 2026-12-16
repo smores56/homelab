@@ -43,6 +43,10 @@ facts {
     beszel.catalog.container().contains("Volume=/var/lib/cache/beszel-socket:/beszel_socket:z")
   }
 
+  ["the component manifest declares its two secrets"] {
+    beszel.catalog.componentManifest().contains("Secrets = [\"beszel-agent-key\", \"beszel-agent-token\"]")
+  }
+
   ["the manifest starts the hub and the network, and no backup"] {
     beszel.catalog.componentManifest().contains("Service = \"beszel.service\"")
     beszel.catalog.componentManifest().contains("Service = \"beszel-network.service\"")
@@ -105,10 +109,10 @@ facts {
 
   ["the agent mounts its key and token as root-owned files"] {
     beszel.catalog.agentContainer().contains(
-      "Secret=\(beszel.catalog.agentKeySecret),type=mount,target=/run/secrets/\(beszel.catalog.agentKeySecret),uid=0,gid=0,mode=0400"
+      "Secret=materia-\(beszel.catalog.agentKeySecret),type=mount,target=/run/secrets/\(beszel.catalog.agentKeySecret),uid=0,gid=0,mode=0400"
     )
     beszel.catalog.agentContainer().contains(
-      "Secret=\(beszel.catalog.agentTokenSecret),type=mount,target=/run/secrets/\(beszel.catalog.agentTokenSecret),uid=0,gid=0,mode=0400"
+      "Secret=materia-\(beszel.catalog.agentTokenSecret),type=mount,target=/run/secrets/\(beszel.catalog.agentTokenSecret),uid=0,gid=0,mode=0400"
     )
     beszel.catalog.agentContainer().contains("Environment=KEY_FILE=/run/secrets/\(beszel.catalog.agentKeySecret)")
     beszel.catalog.agentContainer().contains("Environment=TOKEN_FILE=/run/secrets/\(beszel.catalog.agentTokenSecret)")

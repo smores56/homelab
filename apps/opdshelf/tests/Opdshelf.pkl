@@ -31,6 +31,10 @@ facts {
     !opdshelf.catalog.network().contains("MTU=")
   }
 
+  ["the component manifest declares its secret"] {
+    opdshelf.catalog.componentManifest().contains("Secrets = [\"opdshelf-admin-password\"]")
+  }
+
   ["the manifest starts the catalog and the network, and no backup"] {
     opdshelf.catalog.componentManifest().contains("Service = \"opdshelf.service\"")
     opdshelf.catalog.componentManifest().contains("Service = \"opdshelf-network.service\"")

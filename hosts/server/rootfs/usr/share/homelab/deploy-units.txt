@@ -31,5 +31,4 @@ crypttab-fix.service
 data-init.service
 zpool.service
 zfs-ready@state.service
-quadlet-secrets.service
 user-password.service

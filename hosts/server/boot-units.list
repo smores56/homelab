@@ -32,7 +32,6 @@ cryptsetup-hdd.service                 # unlock the HDD Restic volume (best-effo
 # Secrets and identity: the merge itself needs /var and the tailnet, and these
 # are what write them.
 sops-decrypt.service                   # SOPS ciphertext into /run/homelab/secrets
-quadlet-secrets.service                # the Podman secrets the application Quadlets declare
 user-password.service                  # re-apply the account password hash from ciphertext
 access-bootstrap.service               # first boot: wired SSH until the tailnet is joined
 tailscale-ssh-off.service              # keep Tailscale SSH disabled on this host

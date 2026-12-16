@@ -44,8 +44,10 @@ command -v "$pkl" >/dev/null 2>&1 || {
 }
 
 tmp=''
+saved=''
 cleanup() {
   if [[ -n $tmp ]]; then rm -rf -- "$tmp"; fi
+  if [[ -n $saved ]]; then rm -rf -- "$saved"; fi
 }
 trap cleanup EXIT HUP INT TERM
 
@@ -56,13 +58,23 @@ if [[ $mode == check ]]; then
   out=$tmp
 fi
 
+# `apps/materia/secrets/` is the operator-owned SOPS ciphertext overlay, not a
+# Pkl output. Preserve it across a render and include it in the check diff.
+if [[ -d $out/secrets ]]; then
+  saved=$(mktemp -d "${TMPDIR:-/tmp}/materia-secrets.XXXXXX")
+  cp -a -- "$out/secrets" "$saved/secrets"
+fi
+
 rm -rf -- "$out"
 mkdir -p "$out"
 # The project root is apps/: `pkl eval -m` writes the module's output.files
-# mapping, one path per generated resource. It prints each path; the diff is the
+# mapping, one path per generated resource. It prints each path; the diff is
 # useful output, so keep the path list out of the gate log.
 (cd "$here" && "$pkl" eval -m "$out" materia.pkl) >/dev/null
-
+if [[ -n $saved ]]; then
+  mkdir -p "$out"
+  cp -a -- "$saved/secrets" "$out/secrets"
+fi
 if [[ $mode == check ]]; then
   if ! diff -ru -- "$dest" "$out"; then
     printf 'render: apps/materia is stale; run "mise run materia-render" and commit the result\n' >&2

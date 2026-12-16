@@ -36,11 +36,11 @@ readonly app_quadlets=(
 	apps/materia/components/immich/immich-valkey.container
 	apps/materia/components/immich/immich-machine-learning.container
 	apps/materia/components/syncthing/syncthing.container
-	hosts/server/units/quadlet/agent-model.container
-	hosts/server/units/quadlet/agent-local.container
-	hosts/server/units/quadlet/tinyfish-proxy.container
-	hosts/server/units/quadlet/agent-media.container
-	hosts/server/units/quadlet/browser.container
+	apps/materia/components/agent/agent-model.container
+	apps/materia/components/agent/agent-local.container
+	apps/materia/components/agent/tinyfish-proxy.container
+	apps/materia/components/agent/agent-media.container
+	apps/materia/components/agent/browser.container
 )
 
 readonly image_interpreters=(/bin/sh /bin/bash /usr/bin/python3 /usr/bin/env /usr/bin/sh)
@@ -87,6 +87,10 @@ image_is_pinned_in_the_table() { # image reference
 }
 
 image_installs() { # unit basename
+	if compgen -G "apps/materia/components/*/$1" >/dev/null; then
+		# A Materia component installs its own generated Quadlets.
+		return 0
+	fi
 	if grep -qF "hosts/server/units/quadlet/$1" hosts/server/Containerfile; then
 		return 0
 	fi
@@ -108,7 +112,7 @@ declares_exactly_one_network() { # quadlet
 }
 
 readonly seed_script=hosts/server/scripts/agent-config-seed.sh
-readonly seed_quadlet=hosts/server/units/quadlet/agent-config.container
+readonly seed_quadlet=apps/materia/components/agent/agent-config.container
 
 runtime_image_paths() { # the destinations the runtime images COPY into place
 	local containerfile

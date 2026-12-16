@@ -319,7 +319,11 @@ done
 # unit tree would turn the audit green with no unit read. Resolve the glob the
 # script itself carries, and fail when the tree it names is gone.
 @test "the definition audit globs agent Quadlets that exist" {
-    glob=$(sed -n 's|.*"\$repo"/\([^ "]*agent-\*\.container\).*|\1|p' "$script")
-    [[ -n $glob ]]
-    compgen -G "$glob" >/dev/null
+    local glob
+    for glob in 'apps/materia/components/agent/agent-*.container' \
+        'apps/materia/components/agent/agent-*.service' \
+        'apps/materia/components/host-jobs/*.service'; do
+        grep -qF "\"\$repo\"/$glob" "$script" || fail "$script does not audit $glob"
+        compgen -G "$glob" >/dev/null || fail "$glob matches no file"
+    done
 }

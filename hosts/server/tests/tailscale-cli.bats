@@ -4,7 +4,7 @@
 #
 # The CLI is the base image's, at /usr/bin/tailscale -- the same stream binary as
 # the tailscaled every unit runs, so a stream bump moves the two together.
-# hosts/server/scripts/tailscale-cli.sh is the transparent stand-in the reconciler
+# apps/materia/components/host-jobs/tailscale-cli is the transparent stand-in the reconciler
 # calls, and what this suite proves is that it execs that binary with the caller's
 # argv: no container, no image, no entrypoint, arguments verbatim, stdout/stderr
 # and exit status unchanged.
@@ -16,7 +16,7 @@
 #   bats hosts/server/tests/tailscale-cli.bats
 load ../../../tests/helpers
 
-script=hosts/server/scripts/tailscale-cli.sh
+script=apps/materia/components/host-jobs/tailscale-cli
 cli=/usr/bin/tailscale
 
 setup() {
@@ -94,37 +94,41 @@ STUB
 # the `.sh`, so the reconciler's default has to be that name: a path neither the
 # merge nor the image puts there is every Serve declaration failing on an
 # unavailable CLI.
-@test "the reconciler's default bin is the name the extension installs" {
+@test "the reconciler's default bin is the name the component installs" {
     name=${script##*/}
     name=${name%.sh}
-    run grep -F "TAILSCALE_BIN:-/usr/libexec/$name" hosts/server/scripts/tailscale-serve.sh
+    run grep -F "TAILSCALE_BIN:-/var/lib/materia/scripts/$name" \
+        apps/materia/components/host-jobs/tailscale-serve
     assert_success
 }
 
-# The delivery moved with the reconciler (SDLC #1241). The image prunes its own
-# copy of the two programs back out and cannot enable a unit it no longer ships,
-# so the payload table is the only statement that they reach a boot at all, and
-# the unit starts from the tmpfiles symlink its own [Install] section names.
-@test "the extension ships the wrapper, the reconciler and their unit" {
-    for dest in /usr/libexec/tailscale-cli /usr/libexec/tailscale-serve \
-        /usr/lib/systemd/system/tailscale-serve.service; do
-        if ! awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
-            grep -qxF -- "$dest"; then
-            fail "hosts/server/sysext/payload.tsv does not ship $dest"
+# The host-jobs component installs the wrapper, the reconciler and the unit as
+# Materia resources; the old extension payload rows and tmpfiles link are gone.
+@test "the host-jobs component ships the wrapper, the reconciler and their unit" {
+    local file
+    for file in tailscale-cli tailscale-serve tailscale-serve.service; do
+        if [[ ! -f apps/materia/components/host-jobs/$file ]]; then
+            fail "host-jobs component is missing $file"
         fi
     done
+    grep -qF 'Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]' \
+        apps/materia/components/host-jobs/MANIFEST.toml
+    grep -qF 'Service = "tailscale-serve.service"' \
+        apps/materia/components/host-jobs/MANIFEST.toml
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/tailscale-serve' \
+        apps/materia/components/host-jobs/tailscale-serve.service
 
+    for dest in /usr/libexec/tailscale-cli /usr/libexec/tailscale-serve \
+        /usr/lib/systemd/system/tailscale-serve.service; do
+        run grep -qF -- "$dest" hosts/server/sysext/payload.tsv
+        assert_failure
+    done
     for source in hosts/server/scripts/tailscale-cli.sh hosts/server/scripts/tailscale-serve.sh; do
         run grep -qF "$source" hosts/server/Containerfile
         assert_failure
     done
     run grep -qwF 'tailscale-serve.service' hosts/server/Containerfile
     assert_failure
-
-    local target unit
-    unit=tailscale-serve.service
-    target=$(sed -n 's/^WantedBy=//p' "hosts/server/units/systemd/$unit")
-    run grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - /usr/lib/systemd/system/$unit" \
-        hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-    assert_success
+    run grep -qF 'tailscale-serve.service' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+    assert_failure
 }

@@ -44,7 +44,7 @@ published_ports() {
 }
 
 serve_route_ports() {
-  grep -oE '\[[^]]*\]=[0-9]+' hosts/server/scripts/tailscale-serve.sh | cut -d= -f2 | sort -u
+  grep -oE '\[[^]]*\]=[0-9]+' apps/materia/components/host-jobs/tailscale-serve | cut -d= -f2 | sort -u
 }
 
 # The targets of the named routes. A listener can be fronted without a host port
@@ -54,7 +54,7 @@ serve_route_ports() {
 # reverse.
 serve_service_ports() {
   grep -oE -- '--service=[^ ]+ --https=[0-9]+ http://127\.0\.0\.1:[0-9]+' \
-    hosts/server/scripts/tailscale-serve.sh | grep -oE '[0-9]+$' | sort -u
+    apps/materia/components/host-jobs/tailscale-serve | grep -oE '[0-9]+$' | sort -u
 }
 
 # Both directions of the listener/Serve map live in this check: the shell suite
@@ -158,13 +158,15 @@ unset _q
     printf '%s\n' "$offending" >&2
     return 1
   fi
-  for q in hosts/server/units/quadlet/*.container; do
+  for q in hosts/server/units/quadlet/*.container apps/materia/components/*/*.container; do
     if ! grep -q '^PublishPort=' "$q"; then
       continue
     fi
     while IFS= read -r spec; do
       net=${spec%%:*}
-      if grep -qxF 'Internal=true' "hosts/server/units/quadlet/$net"; then
+      net_file=$(compgen -G "hosts/server/units/quadlet/$net" || true)
+      [[ -n $net_file ]] || net_file=$(compgen -G "apps/materia/components/*/$net" | head -n 1 || true)
+      if [[ -n $net_file ]] && grep -qxF 'Internal=true' "$net_file"; then
         dead="$dead $q($net)"
       fi
     done < <(sed -n 's/^Network=//p' "$q")

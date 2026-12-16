@@ -14,7 +14,7 @@
 load ../../../tests/helpers
 
 watcher=hosts/server/scripts/source-watch.py
-quadlet=hosts/server/units/quadlet/source-watch.container
+quadlet=apps/materia/components/agent/source-watch.container
 roots_config=hosts/server/rootfs/usr/share/homelab/agent/watch-roots.json
 
 # A watcher started by a test must not outlive it: bats waits on a background
@@ -140,19 +140,20 @@ PY
   assert_success
 }
 
-@test "the runtime image ships the watcher and the extension ships the quadlet" {
+@test "the runtime image ships the watcher and the agent component ships the quadlet" {
   # The program is the runtime image's (SDLC #1241): it is written for the
   # interpreter that image carries, and the bootc image keeps no copy of it.
   run grep -E '^COPY hosts/server/scripts/source-watch\.py /usr/libexec/source-watch$' apps/images/agent-runtime/Containerfile
   assert_success
   run grep -qF 'source-watch' hosts/server/Containerfile
   assert_failure
-  # Nor does the image ship or enable the Quadlet: the payload row is its only
-  # delivery, and the generator writes the wants symlink from its [Install].
+  # Nor does the image ship or payload the Quadlet: the agent component installs
+  # it and declares its service.
   run grep -qF 'source-watch' hosts/server/Containerfile
   assert_failure
-  run awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv
-  assert_output --partial '/usr/share/containers/systemd/source-watch.container'
+  run grep -qF '/usr/share/containers/systemd/source-watch.container' hosts/server/sysext/payload.tsv
+  assert_failure
+  grep -qF 'Service = "source-watch.service"' apps/materia/components/agent/MANIFEST.toml
   [[ -x $watcher ]]
 }
 

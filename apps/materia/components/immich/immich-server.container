@@ -4,8 +4,8 @@
 # forwards the original Host, which the mobile app and the web client need.
 [Unit]
 Description=Immich API and web UI (photos recovery group)
-Requires=zfs-ready@raw-photos.service zfs-ready@cache.service sops-decrypt.service quadlet-secrets.service
-After=network-online.target zfs-ready@raw-photos.service zfs-ready@cache.service sops-decrypt.service quadlet-secrets.service immich-postgres.service immich-valkey.service
+Requires=zfs-ready@raw-photos.service zfs-ready@cache.service
+After=network-online.target zfs-ready@raw-photos.service zfs-ready@cache.service immich-postgres.service immich-valkey.service
 Wants=network-online.target immich-postgres.service immich-valkey.service
 
 [Container]
@@ -14,7 +14,7 @@ AutoUpdate=registry
 ContainerName=immich-server
 Network=immich.network
 User=1000:1000
-Secret=immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
+Secret=materia-immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
 Environment=DB_HOSTNAME=immich-postgres
 Environment=DB_PORT=5432
 Environment=DB_USERNAME=immich

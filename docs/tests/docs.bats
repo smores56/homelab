@@ -245,7 +245,7 @@ load ../../tests/helpers
     # mount added without a read path in the document fails here.
     mapfile -t mounted < <(
         grep -hoE '^Volume=/srv/(photos|music):[^:]+:ro$|^Volume=/var/lib/state/agent/feeds:[^:]+:ro$' \
-            hosts/server/units/quadlet/agent-local.container |
+            apps/materia/components/agent/agent-local.container |
             sed 's/^Volume=[^:]*://; s/:ro$//' | sort -u
     )
     assert_equal "${#mounted[@]}" 3

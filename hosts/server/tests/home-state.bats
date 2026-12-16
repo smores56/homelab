@@ -112,7 +112,7 @@ unit_dir() { # dir name environment
     # The class is the one spelling of both the source and its capture
     # directory: a program that carried either path could not follow a row added
     # to the table later.
-    program=hosts/server/scripts/home-state-snapshot.sh
+    program=apps/materia/components/host-jobs/home-state-snapshot
     run grep -nF '/var/home/smores' "$program"
     assert_failure
     run grep -nF '/var/lib/state/home/' "$program"
@@ -141,7 +141,7 @@ SH
     chmod +x "$bin/rsync"
 
     run env HOME_STATE_ROOT="$home" HOME_STATE_CAPTURE_ROOT="$capture" \
-        RSYNC_BIN="$bin/rsync" bash hosts/server/scripts/home-state-snapshot.sh
+        STORAGE_LAYOUT=hosts/server/scripts/storage-layout.sh RSYNC_BIN="$bin/rsync" bash apps/materia/components/host-jobs/home-state-snapshot
     assert_success
     [ -f "$capture/zellij-cache/snapshot" ]
     [ -f "$capture/zellij-tokens/tokens.db" ]
@@ -150,22 +150,25 @@ SH
     rm "$home/.cache/zellij/snapshot"
     printf 'stale\n' >"$capture/zellij-cache/stale"
     run env HOME_STATE_ROOT="$home" HOME_STATE_CAPTURE_ROOT="$capture" \
-        RSYNC_BIN="$bin/rsync" bash hosts/server/scripts/home-state-snapshot.sh
+        STORAGE_LAYOUT=hosts/server/scripts/storage-layout.sh RSYNC_BIN="$bin/rsync" bash apps/materia/components/host-jobs/home-state-snapshot
     assert_success
     [ ! -e "$capture/zellij-cache/stale" ]
     [ -f "$capture/zellij-tokens/tokens.db" ]
 }
 
-@test "the capture unit and timer ride the extension beside the other capture timers" {
-    service=hosts/server/units/systemd/home-state-snapshot.service
-    timer=hosts/server/units/systemd/home-state-snapshot.timer
-    assert grep -qxF 'ExecStart=/usr/libexec/home-state-snapshot' "$service"
+@test "the capture unit and timer are host-jobs component resources" {
+    service=apps/materia/components/host-jobs/home-state-snapshot.service
+    timer=apps/materia/components/host-jobs/home-state-snapshot.timer
+    assert grep -qxF 'ExecStart=/var/lib/materia/scripts/home-state-snapshot' "$service"
     # The sources are written by the owner's user units, so the service orders
     # after the manager that runs them; `%h` is not a system unit's home.
     assert grep -qE '^After=.*user@1000\.service' "$service"
     assert grep -qxF 'Requires=zfs-ready@state.service' "$service"
     assert grep -qxF 'Unit=home-state-snapshot.service' "$timer"
-    assert grep -qF 'home-state-snapshot.sh	/usr/libexec/home-state-snapshot' hosts/server/sysext/payload.tsv
-    assert grep -qF 'home-state-snapshot.timer - - - - /usr/lib/systemd/system/home-state-snapshot.timer' \
-        hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+    assert grep -qF 'Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]' apps/materia/components/host-jobs/MANIFEST.toml
+    assert grep -qF 'Service = "home-state-snapshot.timer"' apps/materia/components/host-jobs/MANIFEST.toml
+    run grep -qF 'hosts/server/scripts/home-state-snapshot.sh' hosts/server/sysext/payload.tsv
+    assert_failure
+    run grep -qF 'home-state-snapshot.timer - - - -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+    assert_failure
 }

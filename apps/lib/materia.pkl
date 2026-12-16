@@ -27,6 +27,14 @@ class Service {
   /// enables a service whose manifest says `Type = "unit"`; without the line it
   /// treats the unit as a Quadlet and plans a disable on every apply.
   unit: Boolean = false
+
+  /// Optional Materia service lifecycle fields. `state` is `normal`, `lazy` or
+  /// `inert`; `disabled` prevents enablement; `oneshot` marks a command unit;
+  /// `timeout` is the service timeout in seconds.
+  state: String = ""
+  disabled: Boolean = false
+  oneshot: Boolean = false
+  timeout: Int = 0
 }
 
 /// One application's slice of the repository. `files` is relative to
@@ -38,6 +46,14 @@ class Component {
   /// reader of the generated tree knows where to edit.
   header: String
 
+  /// Component-scoped Podman secret resource names. Materia resolves each value
+  /// from the SOPS vault under `components.<name>` and installs it with the
+  /// controller's `materia-` prefix.
+  secrets: List<String> = List()
+
+  /// Files that Materia installs as executable scripts under its scripts dir.
+  scripts: List<String> = List()
+
   services: List<Service>
   files: Mapping<String, String>
 
@@ -45,10 +61,17 @@ class Component {
   /// resources whose change restarts them. Backup units are deliberately not
   /// listed here until the resticprofile cutover.
   function manifest(): String =
-    header + "\n" + services.toList().map((service) ->
+    header + "\n" +
+    (if (secrets.length > 0) "Secrets = [\(secrets.toList().map((name) -> "\"\(name)\"").join(", "))]\n\n" else "") +
+    (if (scripts.length > 0) "Scripts = [\(scripts.toList().map((name) -> "\"\(name)\"").join(", "))]\n\n" else "") +
+    services.toList().map((service) ->
       "[[Services]]\n" +
       "Service = \"\(service.name)\"\n" +
       (if (service.unit) "Type = \"unit\"\n" else "") +
+      (if (service.state != "") "State = \"\(service.state)\"\n" else "") +
+      (if (service.disabled) "Disabled = true\n" else "") +
+      (if (service.oneshot) "Oneshot = true\n" else "") +
+      (if (service.timeout > 0) "Timeout = \(service.timeout)\n" else "") +
       "RestartedBy = [\(service.restartedBy.toList().map((name) -> "\"\(name)\"").join(", "))]"
     ).join("\n\n") + "\n"
 }

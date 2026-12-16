@@ -42,8 +42,8 @@ class Catalog {
   bindAddress: String
   port: Int
 
-  /// The secret the server and the database share. `quadlet-secrets.service`
-  /// creates it from the secret plane; the component only names it.
+  /// The secret the server and the database share. The component manifest
+  /// names it and Materia installs the Podman secret from the vault.
   dbSecret: String
 
   photosReadyUnit: String
@@ -75,8 +75,8 @@ class Catalog {
     # forwards the original Host, which the mobile app and the web client need.
     [Unit]
     Description=Immich API and web UI (photos recovery group)
-    Requires=\(photosReadyUnit) \(cacheReadyUnit) sops-decrypt.service quadlet-secrets.service
-    After=network-online.target \(photosReadyUnit) \(cacheReadyUnit) sops-decrypt.service quadlet-secrets.service immich-postgres.service immich-valkey.service
+    Requires=\(photosReadyUnit) \(cacheReadyUnit)
+    After=network-online.target \(photosReadyUnit) \(cacheReadyUnit) immich-postgres.service immich-valkey.service
     Wants=network-online.target immich-postgres.service immich-valkey.service
 
     [Container]
@@ -85,7 +85,7 @@ class Catalog {
     ContainerName=\(serverContainerName)
     Network=\(networkName).network
     User=1000:1000
-    Secret=\(dbSecret),type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
+    Secret=materia-\(dbSecret),type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
     Environment=DB_HOSTNAME=immich-postgres
     Environment=DB_PORT=5432
     Environment=DB_USERNAME=immich
@@ -129,8 +129,8 @@ class Catalog {
     # though the rest of the root filesystem is read-only.
     [Unit]
     Description=Immich PostgreSQL 17 cluster (photos recovery group)
-    Requires=\(stateReadyUnit) sops-decrypt.service quadlet-secrets.service
-    After=network-online.target \(stateReadyUnit) sops-decrypt.service quadlet-secrets.service
+    Requires=\(stateReadyUnit)
+    After=network-online.target \(stateReadyUnit)
     Wants=network-online.target
 
     [Container]
@@ -139,7 +139,7 @@ class Catalog {
     ContainerName=\(postgresContainerName)
     Network=\(networkName).network
     User=1000:1000
-    Secret=\(dbSecret),type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
+    Secret=materia-\(dbSecret),type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
     Environment=POSTGRES_USER=immich
     Environment=POSTGRES_DB=immich
     Environment=POSTGRES_PASSWORD_FILE=/run/secrets/immich-db-password
@@ -183,8 +183,8 @@ class Catalog {
     # creates itself.
     [Unit]
     Description=Immich Valkey queue (cache root)
-    Requires=sops-decrypt.service \(cacheReadyUnit)
-    After=network-online.target sops-decrypt.service \(cacheReadyUnit)
+    Requires=\(cacheReadyUnit)
+    After=network-online.target \(cacheReadyUnit)
     Wants=network-online.target
 
     [Container]
@@ -253,7 +253,9 @@ class Catalog {
     WantedBy=multi-user.target
     """ + "\n"
 
-  /// The shared network. It keeps the default bridge name and leaves the foreign agent-media consumer alone.
+  /// The shared network. It keeps the default bridge name so agent-media's
+  /// foreign consumer is not stranded, and a stop deletes the bridge so a
+  /// changed option is recreated.
   function network(): String =
     """
     # Immich's internal network. The four containers resolve each other by
@@ -263,13 +265,133 @@ class Catalog {
     Description=Smortress Immich network
 
     [Network]
+    NetworkDeleteOnStop=true
     """ + "\n"
 
-  /// The Immich slice of the Materia repository. The static dump service and
-  /// timer stay host-owned; their `Requires=immich-postgres.service` resolves
-  /// to the generated service of the same name. The backup units are in `files`
-  /// but not in `services`: the live `photos` unit still owns the recovery
-  /// point, and the cutover sentinel keeps these from running before then.
+  /// The logical database dump, owned by the component so its binary and units
+  /// retire with the static payload.
+  function dumpScript(): String =
+    """
+    #!/usr/bin/env bash
+    # Dump the Immich database into the photos recovery group, so the physical
+    # cluster and a logical restore point sit in the same snapshot.
+    #
+    # The dump is written to a temporary name and renamed, exactly as the legacy job
+    # did: a failed dump leaves yesterday's file in place instead of truncating it.
+    # Retention is Restic's history, not this job's; the file name is stable.
+    set -euo pipefail
+    # The dump file is root-only whatever umask the hook runs under.
+    umask 077
+
+    container=${IMMICH_PG_CONTAINER:-immich-postgres}
+    out_dir=${IMMICH_DUMP_DIR:-/var/lib/state/immich/dumps}
+    podman_bin=${PODMAN_BIN:-podman}
+
+    state_root=/var/lib/state
+    # The whole state root is one dataset (SDLC #1380), and immich/dumps is an
+    # ordinary directory inside it: a dump written while the pool is not mounted
+    # would land on the root filesystem, so the root's own mount is the proof.
+    if ! mountpoint -q "$state_root"; then
+      echo "immich-dump: $state_root is not a mounted dataset; refusing to write the dump to the root filesystem" >&2
+      exit 1
+    fi
+    if [[ ! -d $state_root/immich/postgres ]] || [[ ! -d $state_root/immich/dumps ]]; then
+      echo "immich-dump: the immich postgres or dumps directory is missing under $state_root" >&2
+      exit 1
+    fi
+    if ! "$podman_bin" container exists "$container"; then
+      echo "immich-dump: container $container does not exist" >&2
+      exit 1
+    fi
+
+    install -d -m 0700 "$out_dir"
+    final=$out_dir/immich.dump
+    # Both local backends fire this hook in the same wall-clock slot, so the pair
+    # races for one lock: the winner dumps, the loser waits and reuses the file the
+    # winner renames into place. The lock lives beside the dump (root-only, inside
+    # the mounted dataset) because the sibling it coordinates with reads that same
+    # dataset; /run would not be shared with a restore.
+    lock=$out_dir/immich.dump.lock
+    # A waiter may wait as long as the winner's own pg_dump deadline (1740 s): past
+    # that the sibling has failed, and a second dump would only overrun the unit.
+    # This leaves the unit's TimeoutStartSec=1800 s room to report the timeout.
+    lock_wait=${IMMICH_DUMP_LOCK_WAIT:-1740}
+    # The instant this run started waiting. A file whose mtime is at or after it was
+    # written by a sibling that finished while we waited; an older one is yesterday's
+    # dump and must not be reported as fresh.
+    wait_started=$(date +%s)
+    # The inherited descriptor holds the lock until this script exits; it is kept
+    # open across the rename below on purpose (see there).
+    exec {lock_fd}>"$lock"
+    if ! flock --exclusive --timeout "$lock_wait" "$lock_fd"; then
+      echo "immich-dump: timed out after ${lock_wait}s waiting for the lock on $final; not dumping" >&2
+      exit 1
+    fi
+    if [[ -e $final ]] && (($(stat -c %Y -- "$final") >= wait_started)); then
+      echo "immich-dump: reusing $final written while this run waited"
+      exit 0
+    fi
+    # Stage under a temporary name and rename only after validation: a failed
+    # attempt leaves yesterday's dump in place.
+    tmp=$(mktemp --tmpdir="$out_dir" immich.dump.XXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+
+    # Per-attempt deadline; the unit's TimeoutStartSec is the outer bound.
+    if ! timeout 1740 "$podman_bin" exec "$container" \\
+      pg_dump -Fc --no-owner -U immich immich >"$tmp"; then
+      echo "immich-dump: pg_dump failed; $final is unchanged" >&2
+      exit 1
+    fi
+    # An empty or non-custom-format file is a failure, not a restore point.
+    if ! head -c 5 "$tmp" | grep -q PGDMP; then
+      echo "immich-dump: pg_dump output is not a custom-format archive" >&2
+      exit 1
+    fi
+    mv -f "$tmp" "$final"
+    # The lock is still held here: mv is atomic, so a waiter that acquires the lock
+    # after this rename sees the finished file and reuses it. Releasing it earlier
+    # would let that waiter test the previous file's mtime and start a second dump.
+    trap - EXIT
+    echo "immich-dump: wrote $final ($(stat -c %s "$final") bytes)"
+    """ + "\n"
+
+  function dumpService(): String =
+    """
+    [Unit]
+    # The logical Immich restore point, written inside the photos recovery
+    # group. Both the physical cluster and this dump are therefore in the same
+    # Restic snapshot, and a database dump failure cannot stop the filesystem
+    # backup: this is its own unit, not part of the backup driver.
+    Description=Dump the Immich database into the photos recovery group
+    Requires=zfs-ready@raw-photos.service zfs-ready@state.service immich-postgres.service
+    After=zfs-ready@raw-photos.service zfs-ready@state.service immich-postgres.service
+
+    [Service]
+    Type=oneshot
+    # The dump is the whole database; nothing outside root may read it.
+    UMask=0077
+    ExecStart=/var/lib/materia/scripts/immich-dump
+    TimeoutStartSec=1800
+    """ + "\n"
+
+  function dumpTimer(): String =
+    """
+    [Unit]
+    Description=Dump the Immich database before the daily offsite snapshot
+
+    [Timer]
+    OnCalendar=*-*-* 21:00:00
+    AccuracySec=1m
+    Persistent=false
+    Unit=immich-dump.service
+
+    [Install]
+    WantedBy=timers.target
+    """ + "\n"
+
+  /// The Immich slice of the Materia repository. The dump script and its units
+  /// are component resources; the backup units are in `files` but not in
+  /// `services` until the resticprofile cutover.
   function component(): materia.Component =
     new materia.Component {
       name = "immich"
@@ -277,9 +399,16 @@ class Catalog {
       # Generated by apps/materia.pkl from apps/immich/immich.pkl; edit the
       # component model and run `mise run materia-render`.
       """
+      secrets = List(dbSecret)
+      scripts = List("immich-dump")
       services = List(
         new materia.Service {
           name = "immich-network.service"
+          restartedBy = List("immich.network")
+        },
+        new materia.Service {
+          name = "agent-media.service"
+          state = "lazy"
           restartedBy = List("immich.network")
         },
         new materia.Service {
@@ -297,6 +426,19 @@ class Catalog {
         new materia.Service {
           name = "immich-server.service"
           restartedBy = List("immich-server.container", "immich.network")
+        },
+        new materia.Service {
+          name = "immich-dump.service"
+          unit = true
+          state = "lazy"
+          disabled = true
+          oneshot = true
+          restartedBy = List("immich-dump.service", "immich-dump")
+        },
+        new materia.Service {
+          name = "immich-dump.timer"
+          unit = true
+          restartedBy = List("immich-dump.timer")
         }
       )
       files = new {
@@ -305,6 +447,9 @@ class Catalog {
         ["immich-valkey.container"] = valkeyContainer()
         ["immich-machine-learning.container"] = mlContainer()
         ["immich.network"] = network()
+        ["immich-dump"] = dumpScript()
+        ["immich-dump.service"] = dumpService()
+        ["immich-dump.timer"] = dumpTimer()
         ["profiles.toml"] = resticprofile()
         for (target in backupTargets.toList()) {
           ["immich-backup-\(target.name).service"] = backupService(target)

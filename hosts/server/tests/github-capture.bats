@@ -62,7 +62,22 @@ setup() {
     export GITHUB_CAPTURE_IMAGE=$image
     export PODMAN_BIN=$bin/podman PODMAN_LOG=$podman_log
     export PODMAN_STUB_BIN=$bin/container STUB_TOOL=$GITHUB_CAPTURE_PATH
-    stub_podman "$bin/podman"
+    export PODMAN_SECRET_TOKEN=$token
+    stub_podman "$bin/podman-run"
+    cat >"$bin/podman" <<'PODMAN'
+#!/usr/bin/env bash
+if [[ ${1:-} == secret && ${2:-} == inspect ]]; then
+    printf 'secret %s\n' "$*" >>"$PODMAN_LOG"
+    [[ ${PODMAN_SECRET_FAIL:-0} == 0 ]] || {
+        printf 'Error: no such secret\n' >&2
+        exit 1
+    }
+    printf '%s\n' "$PODMAN_SECRET_TOKEN"
+    exit 0
+fi
+exec "$(dirname -- "$0")/podman-run" "$@"
+PODMAN
+    chmod 0755 "$bin/podman"
     write_container
     write_recorder
     write_tool_stub
@@ -160,7 +175,8 @@ TOOL
 capture() {
     run env GITHUB_CAPTURE_PATH="$GITHUB_CAPTURE_PATH" GITHUB_CAPTURE_GIT="$GITHUB_CAPTURE_GIT" \
         GITHUB_CAPTURE_VERSION_FILE="$GITHUB_CAPTURE_VERSION_FILE" \
-        "$repo_root/hosts/server/scripts/github-capture.sh"
+        PODMAN_SECRET_TOKEN="${PODMAN_SECRET_TOKEN:-$token}" \
+        bash "$repo_root/apps/materia/components/host-jobs/github-capture"
 }
 
 @test "the shim strips a classic token from the URL before git sees it" {
@@ -233,7 +249,7 @@ capture() {
 # The boundary of the run is the container, so it is the argv of `podman run`
 # that has to hold: a dataset mounted at one path, the credential file at the
 # other, and no privilege the capture does not need.
-@test "the capture runs its tool in the image, as the dataset's uid, with two mounts" {
+@test "the capture runs its tool in the image, as the dataset's uid, with its dataset and Podman secret" {
     capture
     assert_success
     log=$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")
@@ -245,16 +261,24 @@ capture() {
     assert_contains "$log" "--network host"
     assert_contains "$log" "--user $(id -u):$(id -g)"
     assert_contains "$log" "--tmpfs /tmp:rw,size=1g"
+    assert_contains "$log" "--tmpfs /run/secrets:rw,nosuid,nodev,mode=0755"
     assert_contains "$log" "--volume $root:$root:rw"
-    assert_contains "$log" "--volume $creds/github-token:$creds/github-token:ro"
+    assert_contains "$log" "--secret materia-agent-github-token,type=mount,target=/run/secrets/github-token,uid=$(id -u),gid=$(id -g),mode=0400"
     # The askpass helper resolves the token inside the container from this
-    # directory, which is the token file's own.
-    assert_contains "$log" "-e CREDENTIALS_DIRECTORY=$creds"
+    # directory, where the Podman secret mounted it.
+    assert_contains "$log" "-e CREDENTIALS_DIRECTORY=/run/secrets"
     assert_contains "$log" "--entrypoint $GITHUB_CAPTURE_PATH $image"
-    # The credential's path, never its value: the tool reads the file the mount
-    # puts at the same path inside.
+    # The secret's name, never its value: the tool reads the mounted file.
+    grep -qF "secret inspect --showsecret --format {{.Secret}} materia-agent-github-token" "$podman_log"
     refute grep -qF "$token" "$podman_log"
     refute grep -qF "$token" <<<"$output"
+}
+
+@test "a missing Podman secret fails the capture closed" {
+    PODMAN_SECRET_FAIL=1 capture
+    assert_failure
+    assert_contains "$output" "Podman secret materia-agent-github-token is missing or unreadable"
+    refute grep -qF -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log"
 }
 
 @test "the image the unit names is the image the tool runs in" {
@@ -271,7 +295,7 @@ capture() {
     assert_success
     assert_equal "$(sed -n 2p "$STUB_PATH")" "$tmp/shim/git"
     assert_contains "$(cat "$STUB_PATH")" "$tmp/shim"
-    assert_contains "$(cat "$STUB_ARGV")" "file://$creds/github-token"
+    assert_contains "$(cat "$STUB_ARGV")" "file:///run/secrets/github-token"
     refute grep -qF "$token" "$STUB_ARGV"
     refute grep -qF "$token" "$podman_log"
 }
@@ -379,7 +403,7 @@ EOF
     assert_success
     grep -qxF -- "$(id -u) -C $root/github/repositories/alpha/repository rev-parse --git-dir" \
         "$tmp/git.log" || fail "the mirror was not read as the account that owns it"
-    assert_contains "$(cat hosts/server/scripts/github-capture.sh)" \
+    assert_contains "$(cat apps/materia/components/host-jobs/github-capture)" \
         '"$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups'
 }
 
@@ -420,29 +444,39 @@ EOF
 # The unit is the other half of the contract the script relies on: the credential
 # name it reads, the program the extension installs and the image it runs in are
 # all names, not paths the script can discover.
-@test "the unit runs the installed program and hands it the token as a credential" {
-    unit=hosts/server/units/systemd/github-capture.service
-    assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/github-capture"
-    assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/homelab/secrets/agent-github-token.yaml"
+@test "the host-jobs unit runs the component script and brokers the Podman secret" {
+    unit=apps/materia/components/host-jobs/github-capture.service
+    assert_contains "$(cat "$unit")" "ExecStart=/var/lib/materia/scripts/github-capture"
+    refute grep -qF 'LoadCredential=' "$unit"
+    refute grep -qF 'RuntimeDirectory=' "$unit"
+    refute grep -qF 'GITHUB_CAPTURE_TOKEN_FILE' "$unit"
     assert_contains "$(cat "$unit")" \
         "Environment=GITHUB_CAPTURE_IMAGE=ghcr.io/smores56/homelab/agent-runtime:latest"
+    grep -qF 'Secrets = ["agent-github-token"]' apps/materia/components/host-jobs/MANIFEST.toml
+    script=apps/materia/components/host-jobs/github-capture
+    grep -qF 'github_token_secret=${GITHUB_CAPTURE_SECRET:-materia-agent-github-token}' "$script"
+    grep -qF 'secret inspect --showsecret --format' "$script"
+    grep -qF -- '--secret "$github_token_secret,type=mount,target=$token_file,uid=$uid,gid=$gid,mode=0400"' "$script"
 }
 
-# The capture rides the extension (SDLC #1240): its program and both units are
-# payload rows, the image ships neither, and the timer is started by the tmpfiles
-# link the image can write for a unit it does not have.
-@test "the capture's program and units ride the extension" {
+@test "the capture's program, unit and timer are host-jobs component resources" {
+    for file in github-capture github-capture.service github-capture.timer; do
+        assert [ -f "apps/materia/components/host-jobs/$file" ]
+    done
+    grep -qF 'Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]' \
+        apps/materia/components/host-jobs/MANIFEST.toml
+    grep -qF 'Service = "github-capture.service"' apps/materia/components/host-jobs/MANIFEST.toml
+    grep -qF 'Service = "github-capture.timer"' apps/materia/components/host-jobs/MANIFEST.toml
     manifest=hosts/server/sysext/payload.tsv
-    assert_contains "$(cat "$manifest")" \
-        $'hosts/server/scripts/github-capture.sh\t/usr/libexec/github-capture'
-    assert_contains "$(cat "$manifest")" \
-        $'hosts/server/units/systemd/github-capture.service\t/usr/lib/systemd/system/github-capture.service'
-    assert_contains "$(cat "$manifest")" \
-        $'hosts/server/units/systemd/github-capture.timer\t/usr/lib/systemd/system/github-capture.timer'
-    assert_contains "$(cat hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)" \
-        "L /etc/systemd/system/timers.target.wants/github-capture.timer - - - - /usr/lib/systemd/system/github-capture.timer"
+    for old in \
+        $'hosts/server/scripts/github-capture.sh\t/usr/libexec/github-capture' \
+        $'hosts/server/units/systemd/github-capture.service\t/usr/lib/systemd/system/github-capture.service' \
+        $'hosts/server/units/systemd/github-capture.timer\t/usr/lib/systemd/system/github-capture.timer'; do
+        refute grep -qF "$old" "$manifest"
+    done
+    refute grep -qF 'github-capture.timer' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
     # The boundary check's rule, from this side: a name the image still mentions
-    # is a name it still installs, and the extension would then be the copy that
+    # is a name it still installs, and the component would then be the copy that
     # wins while /etc points at it.
     refute grep -qE '(^|[^[:alnum:]_.@-])github-capture' hosts/server/Containerfile
 }
@@ -478,14 +512,12 @@ EOF
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(dataset_owner_for raw/github)" "smores:smores"
-    unit=hosts/server/units/systemd/github-capture.service
-    script=hosts/server/scripts/github-capture.sh
+    unit=apps/materia/components/host-jobs/github-capture.service
+    script=apps/materia/components/host-jobs/github-capture
     refute grep -qE '^(User|Group)=' "$unit"
     refute grep -qE '1000|--user' "$unit"
     refute grep -qE 'GITHUB_CAPTURE_(UID|GID)' "$script"
-    assert_contains "$(cat "$unit")" "RuntimeDirectory=github"
-    assert_contains "$(cat "$unit")" \
-        "Environment=GITHUB_CAPTURE_TOKEN_FILE=%t/github/github-token"
+    refute grep -qE 'LoadCredential|RuntimeDirectory|GITHUB_CAPTURE_TOKEN_FILE' "$unit"
     # The driver reads the owner out of the dataset and runs the container as it.
     assert_contains "$(cat "$script")" 'root_uid'
 }
@@ -498,38 +530,28 @@ EOF
         "--user 4242:4343"
 }
 
-# The credential handoff is the other half: `/run/credentials/<unit>/` is mounted
-# read-only on this host, so `chown` of the copy there failed the unit with
-# `Read-only file system` (2026-12-03, extension af338d0a). The driver writes the
-# copy the unit names, as the account it derived, before the container mounts it.
-@test "the capture writes the unit's credential copy as the dataset's owner" {
-    run_dir=$tmp/run
-    install -d -m 0711 "$run_dir"
-    export GITHUB_CAPTURE_TOKEN_FILE=$run_dir/github-token
-    capture
-    assert_success
-    [[ -f $run_dir/github-token ]] || fail "the credential copy was not written"
-    assert_equal "$(stat -c '%a' "$run_dir/github-token")" 400
-    assert_equal "$(cat "$run_dir/github-token")" "$token"
-    assert_contains "$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")" \
-        "--volume $run_dir/github-token:$run_dir/github-token:ro"
-}
-
-# The token the unit copied out of the read-only credential store is the one that
-# has to reach the container, at the path it names, with the credential directory
-# the askpass helper resolves it from.
-@test "a token the unit copied out of the credential store is the one mounted" {
-    local hand=$tmp/hand
-    install -d -m 0711 "$hand"
-    install -m 0400 "$creds/github-token" "$hand/github-token"
-    export GITHUB_CAPTURE_TOKEN_FILE=$hand/github-token
-
+# The Podman secret is mounted into the container at the askpass path; the host
+# never writes a token copy and the mounted secret is never passed in argv.
+@test "the capture mounts the Podman secret at the askpass path without a host copy" {
     capture
     assert_success
     log=$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")
-    assert_contains "$log" "--volume $hand/github-token:$hand/github-token:ro"
-    assert_contains "$log" "-e CREDENTIALS_DIRECTORY=$hand"
-    assert_contains "$(cat "$STUB_ARGV")" "file://$hand/github-token"
+    assert_contains "$log" "--secret materia-agent-github-token,type=mount,target=/run/secrets/github-token,uid=$(id -u),gid=$(id -g),mode=0400"
+    assert_contains "$log" "-e CREDENTIALS_DIRECTORY=/run/secrets"
+    assert_contains "$(cat "$STUB_ARGV")" "file:///run/secrets/github-token"
+    refute [ -e "$root/github/github-token" ]
+    refute [ -e "$tmp/run/github-token" ]
+    refute grep -qF "$token" "$podman_log"
+    refute grep -qF "$token" "$STUB_ARGV"
+}
+
+@test "a caller-provided secret name is the one read and mounted" {
+    export GITHUB_CAPTURE_SECRET=materia-custom-github-token
+    capture
+    assert_success
+    grep -qF "secret inspect --showsecret --format {{.Secret}} materia-custom-github-token" "$podman_log"
+    assert_contains "$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")" \
+        "--secret materia-custom-github-token,type=mount,target=/run/secrets/github-token"
     refute grep -qF "$token" "$podman_log"
 }
 
@@ -544,7 +566,7 @@ EOF
 # -t is the classic form; a github_pat_ value sent that way is read as somebody
 # else's credential, which is how a public-only capture started.
 @test "a fine-grained token is passed with its own flag" {
-    printf '%s\n' "github_pat_testtoken" >"$creds/github-token"
+    export PODMAN_SECRET_TOKEN=github_pat_testtoken
     capture
     assert_success
     grep -qx -- "--token-fine" "$STUB_ARGV" || fail "a github_pat_ token did not use --token-fine"

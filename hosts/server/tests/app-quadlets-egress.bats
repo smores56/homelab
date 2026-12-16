@@ -18,7 +18,7 @@ setup() { aq_setup; }
 #     peer, and a policy that lives in the image. A collector's reach is a
 #     reviewed fact, not something a container can edit, and nothing is published.
 @test "the browsing network is internal and addressed" {
-  local ffs_net=hosts/server/units/quadlet/agent-ffs.network
+  local ffs_net=apps/materia/components/agent/agent-ffs.network
   [[ -f $ffs_net ]] && grep -qxF 'Internal=true' "$ffs_net" && grep -qE '^Subnet=' "$ffs_net"
 }
 
@@ -45,7 +45,7 @@ PYJSON
 }
 
 egress_gate() { # gate
-  printf 'hosts/server/units/quadlet/agent-egress-%s.container\n' "$1"
+  printf 'apps/materia/components/agent/agent-egress-%s.container\n' "$1"
 }
 
 egress_gate_joins_only_the_internal_network() { # gate
@@ -80,7 +80,7 @@ quadlet_runs_a_pinned_image() { # quadlet
 
 # One gate, so no loop: the DNS responder that used to be the peer here is
 # deleted with the browser (it was never in a container's path).
-readonly gate_unit=hosts/server/units/quadlet/agent-egress-proxy.container
+readonly gate_unit=apps/materia/components/agent/agent-egress-proxy.container
 registered "the egress gate exists" file_exists "$gate_unit"
 registered "the egress gate joins the internal network" \
   egress_gate_joins_only_the_internal_network proxy
@@ -90,29 +90,34 @@ registered "the egress gate reaches upstream on the collectors' network" \
 registered "the egress gate reads the policy read-only" egress_gate_reads_the_policy_read_only proxy
 registered "the egress gate publishes nothing" quadlet_publishes_nothing "$gate_unit"
 registered "the egress gate runs a pinned image from the table" quadlet_runs_a_pinned_image "$gate_unit"
-registered "the extension ships the gate" image_installs agent-egress-proxy.container
+registered "the agent component ships the gate" image_installs agent-egress-proxy.container
 
-@test "the collector network ships in the extension" {
-  grep -qF 'hosts/server/units/quadlet/agent-collect.network' hosts/server/sysext/payload.tsv
+@test "the collector network ships in the agent component" {
+  assert [ -f apps/materia/components/agent/agent-collect.network ]
+  run grep -qF 'hosts/server/units/quadlet/agent-collect.network' hosts/server/sysext/payload.tsv
+  assert_failure
+  grep -qF 'Service = "agent-collect-network.service"' apps/materia/components/agent/MANIFEST.toml
 }
 
-secret_has_a_strict_manifest_entry() { # secret
-  grep -qE "^${1//./\\.}\.yaml[[:space:]]" hosts/server/rootfs/usr/share/homelab/secrets.manifest
+secret_is_a_component_vault_entry() { # secret
+  grep -qF "\"$1\"" apps/materia/components/agent/MANIFEST.toml
 }
 
-secret_becomes_a_podman_secret() { # secret
-  grep -qF "$1" hosts/server/scripts/quadlet-secrets.sh
+secret_is_mounted_by_the_finance_collector() { # secret
+  grep -qF -- "--secret materia-$1,type=mount,target=/run/secrets/$1" \
+    apps/materia/components/agent/agent-collect-finance.service
 }
 
-registered "simplefin-access-url has a decrypt manifest entry" secret_has_a_strict_manifest_entry simplefin-access-url
-registered "simplefin-access-url becomes a Podman secret" secret_becomes_a_podman_secret simplefin-access-url
+registered "simplefin-access-url is an agent component secret" secret_is_a_component_vault_entry simplefin-access-url
+registered "simplefin-access-url is mounted by the finance collector" \
+  secret_is_mounted_by_the_finance_collector simplefin-access-url
 unset _secret
 
 # The proxy's address is the one the Sync pull is told before it starts. It is
 # read out of the Quadlet rather than repeated: moving the proxy has to fail this
 # section as well as the collector's.
 egress_proxy_ip() {
-  sed -n 's/^Network=agent-ffs\.network:ip=\([0-9.]*\)$/\1/p' hosts/server/units/quadlet/agent-egress-proxy.container
+  sed -n 's/^Network=agent-ffs\.network:ip=\([0-9.]*\)$/\1/p' apps/materia/components/agent/agent-egress-proxy.container
 }
 
 @test "the egress proxy is addressed on the browsing network" {
@@ -161,7 +166,10 @@ puts_the_data_plane_on_pythonpath() { # unit
   fi
 }
 
-for _unit in hosts/server/units/systemd/*.service; do
+for _unit in hosts/server/units/systemd/*.service \
+  apps/materia/components/agent/agent-collect-*.service \
+  apps/materia/components/agent/agent-mail-stream.service; do
+  [[ -f $_unit ]] || continue
   _runs_data_plane=0
   while IFS= read -r _line; do
     case $_line in

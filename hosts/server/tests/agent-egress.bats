@@ -14,8 +14,8 @@
 #   bats hosts/server/tests/agent-egress.bats
 load ../../../tests/helpers
 
-policy=hosts/server/rootfs/usr/share/homelab/nftables/agent-egress.nft
-renderer=hosts/server/scripts/agent-egress.sh
+policy=apps/materia/components/agent/agent-egress.nft
+renderer=apps/materia/components/agent/agent-egress
 dropin=hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
 blocked=(100.64.0.0/10 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8)
 
@@ -72,7 +72,7 @@ run_renderer() { # verb
     PODMAN_JSON="$podman_json" \
     NFT_LIST_STATUS="${NFT_LIST_STATUS:-1}" \
     AGENT_EGRESS_POLICY="$policy" \
-    "$renderer" "$1"
+    bash "$renderer" "$1"
 }
 
 # A bare `! grep` in a @test is SC2314 (the negation does not fail the test);
@@ -84,8 +84,8 @@ refute_grep() {
 @test "the policy rides the network unit's start transaction" {
   [ -f "$dropin" ]
   [ "$(grep -c '^ExecStartPost=' "$dropin")" = 1 ]
-  grep -qxF 'ExecStartPost=/usr/libexec/agent-egress apply' "$dropin"
-  grep -qxF 'ExecStopPost=-/usr/libexec/agent-egress flush' "$dropin"
+  grep -qxF 'ExecStartPost=/var/lib/materia/scripts/agent-egress apply' "$dropin"
+  grep -qxF 'ExecStopPost=-/var/lib/materia/scripts/agent-egress flush' "$dropin"
   # A pre-start would run before `podman network create` and could not inspect
   # the bridge; a replaced ExecStart would never create it at all.
   refute_grep -q '^ExecStartPre=' "$dropin"
@@ -93,20 +93,23 @@ refute_grep() {
 }
 
 @test "the egress bridge keeps a default route and is recreated on stop" {
-  bridge=hosts/server/units/quadlet/agent-egress.network
+  bridge=apps/materia/components/agent/agent-egress.network
   grep -qxF 'NetworkDeleteOnStop=true' "$bridge"
   refute_grep -qE '^Internal=true|^Subnet=|^Options=.*no_default_route' "$bridge"
 }
 
 @test "the policy is sourced from the bridge and not from a container" {
   grep -qxF 'Network=agent-egress.network' \
-    hosts/server/units/quadlet/tinyfish-proxy.container
+    apps/materia/components/agent/tinyfish-proxy.container
   refute_grep -qE 'iifname|oifname|agent-browser|agent-local' "$policy"
   refute_grep -qE 'iifname|oifname|agent-browser|agent-local' "$renderer"
 }
 
-@test "the policy is installed as image content, not a payload row" {
-  grep -qF 'hosts/server/scripts/agent-egress.sh' hosts/server/Containerfile
+@test "the policy and renderer are installed by the agent component, not a payload row" {
+  [ -f "$policy" ]
+  [ -f "$renderer" ]
+  grep -qF 'Scripts = ["agent-egress"' apps/materia/components/agent/MANIFEST.toml
+  grep -qF '/var/lib/materia/components/agent/agent-egress.nft' "$renderer"
   refute_grep -qF 'agent-egress.nft' hosts/server/sysext/payload.tsv
   refute_grep -qF '/usr/libexec/agent-egress' hosts/server/sysext/payload.tsv
 }

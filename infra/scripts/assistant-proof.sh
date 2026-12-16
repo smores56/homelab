@@ -7,14 +7,14 @@
 #
 # Every leg is named, and a failed leg does not hide the next: the script
 # collects the failures and exits 1 if any remain. It never prints the assistant
-# password: the decrypted file is read into a 0600 curl config and removed on
-# exit.
+# password: the component Podman secret is read into a 0600 curl config and
+# removed on exit.
 set -euo pipefail
 
 tailnet=${SMORTRESS_TAILNET:-stonecat-jazz.ts.net}
 user=smores
 user_home=/var/home/$user
-password_file=/run/homelab/secrets/agent-ui-assistant-password.yaml
+password_secret=${SMORTRESS_ASSISTANT_PASSWORD_SECRET:-materia-agent-ui-assistant-password}
 state=/var/lib/state/agent/local
 model_dir=/var/lib/cache/agent/model
 curl_config=$(mktemp)
@@ -36,12 +36,17 @@ leg() { # name command...
   echo "assistant-proof: run with sudo" >&2
   exit 2
 }
-[[ -s $password_file ]] || {
-  echo "assistant-proof: $password_file is missing; sops-decrypt did not run" >&2
+password=$(podman secret inspect --showsecret --format '{{.Secret}}' "$password_secret" 2>/dev/null) || {
+  echo "assistant-proof: Podman secret $password_secret is missing; materia-update did not run" >&2
+  exit 2
+}
+[[ -n $password ]] || {
+  echo "assistant-proof: Podman secret $password_secret is empty" >&2
   exit 2
 }
 install -m 0600 /dev/null "$curl_config"
-escaped=$(tr -d '\n' <"$password_file" | sed 's/[\\"]/\\&/g')
+escaped=$(printf '%s' "$password" | tr -d '\n' | sed 's/[\\"]/\\&/g')
+unset password
 {
   printf 'user = "opencode:%s"\n' "$escaped"
   printf 'url = "http://127.0.0.1:49376/api/info"\n'

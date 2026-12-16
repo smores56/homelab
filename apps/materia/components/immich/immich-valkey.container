@@ -10,8 +10,8 @@
 # creates itself.
 [Unit]
 Description=Immich Valkey queue (cache root)
-Requires=sops-decrypt.service zfs-ready@cache.service
-After=network-online.target sops-decrypt.service zfs-ready@cache.service
+Requires=zfs-ready@cache.service
+After=network-online.target zfs-ready@cache.service
 Wants=network-online.target
 
 [Container]

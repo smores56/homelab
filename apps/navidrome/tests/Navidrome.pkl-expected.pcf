@@ -128,7 +128,7 @@ examples {
     """
   }
   ["navidrome-backup-ssd.service"] {
-    """
+    #"""
     [Unit]
     Description=Back up Navidrome to the ssd repository
     # Inert until the resticprofile cutover: the component manifest does not
@@ -139,17 +139,17 @@ examples {
 
     [Service]
     Type=oneshot
-    ExecStart=/usr/bin/env podman run --rm --pull=always \\
-      --network host \\
-      --volume /run/homelab/secrets:/run/homelab/secrets:ro \\
-      --volume /var/lib/restic:/var/lib/restic \\
-      --volume /var/lib/materia/components/navidrome/profiles.toml:/etc/resticprofile/profiles.toml:ro \\
-      --volume /srv/music:/srv/music:ro \\
-      --volume /var/lib/state/navidrome:/var/lib/state/navidrome:ro \\
-      docker.io/creativeprojects/resticprofile:latest \\
+    ExecStart=/usr/bin/env podman run --rm --pull=always \
+      --network host \
+      --volume /run/homelab/secrets:/run/homelab/secrets:ro \
+      --volume /var/lib/restic:/var/lib/restic \
+      --volume /var/lib/materia/components/navidrome/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+      --volume /srv/music:/srv/music:ro \
+      --volume /var/lib/state/navidrome:/var/lib/state/navidrome:ro \
+      docker.io/creativeprojects/resticprofile:latest \
       --config /etc/resticprofile/profiles.toml --name navidrome-ssd backup
 
-    """
+    """#
   }
   ["navidrome-backup-ssd.timer"] {
     """

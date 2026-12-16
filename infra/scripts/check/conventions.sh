@@ -237,34 +237,41 @@ else
 fi
 
 # --- 6. ciphertext ----------------------------------------------------------
-# All SOPS ciphertext is JSON, one file per consumer domain, under secrets/.
+# Boot SOPS ciphertext is JSON, one file per consumer domain, under secrets/.
+# The Materia runtime vault is the one YAML exception, component-scoped under
+# apps/materia/secrets/ and owned by the rendered component repository.
 cipher_bad=()
 ciphertexts=0
 for path in "${tracked[@]}"; do
-  [[ $path == secrets/* ]] || continue
-  ciphertexts=$((ciphertexts + 1))
-  [[ $path =~ ^secrets/[a-z0-9]+(-[a-z0-9]+)*\.json$ ]] ||
-    cipher_bad+=("$path: not secrets/<domain>.json")
-  [[ $path == secrets/index.json ]] && continue
-  grep -q '"sops"' -- "$path" ||
-    cipher_bad+=("$path: not SOPS ciphertext (no sops metadata)")
+  if [[ $path == secrets/* ]]; then
+    ciphertexts=$((ciphertexts + 1))
+    [[ $path =~ ^secrets/[a-z0-9]+(-[a-z0-9]+)*\.json$ ]] ||
+      cipher_bad+=("$path: not secrets/<domain>.json")
+    [[ $path == secrets/index.json ]] && continue
+    grep -q '"sops"' -- "$path" ||
+      cipher_bad+=("$path: not SOPS ciphertext (no sops metadata)")
+  elif [[ $path == apps/materia/secrets/*.yml ]]; then
+    ciphertexts=$((ciphertexts + 1))
+    grep -q '^sops:' -- "$path" ||
+      cipher_bad+=("$path: not SOPS ciphertext (no sops metadata)")
+  fi
 done
 for path in "${tracked[@]}"; do
   case $path in
-    secrets/* | tests/* | *.md | docs/*) continue ;;
+    secrets/* | apps/materia/secrets/*.yml | tests/* | *.md | docs/*) continue ;;
   esac
   case $path in
     *.json | *.yaml | *.yml) ;;
     *) continue ;;
   esac
   grep -qE '^sops:|^[[:space:]]*"sops":' -- "$path" 2>/dev/null &&
-    cipher_bad+=("$path: ciphertext outside secrets/")
+    cipher_bad+=("$path: ciphertext outside secrets/ or the Materia vault")
 done
 if ((${#cipher_bad[@]})); then
-  fail "$ciphertexts ciphertext files are secrets/<domain>.json (${#cipher_bad[@]} are not)"
+  fail "$ciphertexts ciphertext files follow the domain layout (${#cipher_bad[@]} do not)"
   printf '     %s\n' "${cipher_bad[@]}" >&2
 else
-  ok "$ciphertexts ciphertext files are secrets/<domain>.json"
+  ok "$ciphertexts ciphertext files follow the domain layout"
 fi
 
 summary

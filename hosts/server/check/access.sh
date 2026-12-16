@@ -162,7 +162,7 @@ fi
 # shellcheck source=../../infra/scripts/quadlet-images.sh disable=SC1091
 source "$repo/infra/scripts/quadlet-images.sh"
 shopt -s nullglob
-quadlets=(hosts/server/units/quadlet/*.container)
+quadlets=(hosts/server/units/quadlet/*.container apps/materia/components/*/*.container)
 if ((${#quadlets[@]} == 0)); then
   bad "at least one Quadlet pattern exists"
 fi
@@ -188,15 +188,18 @@ for q in "${quadlets[@]}"; do
       bad "$q publishes outside loopback and the Tailscale ranges: $port"
     fi
   done < <(grep -E '^PublishPort=' "$q" || true)
-  # A container that mounts a decrypted secret, directly or as a Podman secret,
-  # must never start before the decrypt unit; one that uses no secret (the
-  # machine learning cache, Syncthing's own config) has nothing to wait for.
-  if grep -qE '^(Secret=|Volume=/run/homelab/secrets)' "$q"; then
+  # Runtime Podman secrets come from the Materia component vault and are
+  # installed as `materia-<name>`; only boot-plane file mounts under
+  # /run/homelab/secrets still wait for the decrypt unit. A container naming a
+  # pre-Materia Podman secret or the retired quadlet-secrets unit is a finding.
+  if grep -q '^Volume=/run/homelab/secrets' "$q"; then
     check "$q requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' "$q"
     check "$q starts after the decrypt unit" grep -qE '^After=.*sops-decrypt\.service' "$q"
   fi
   if grep -q '^Secret=' "$q"; then
-    check "$q requires the quadlet-secrets unit" grep -qE '^Requires=.*quadlet-secrets\.service' "$q"
+    check "$q mounts only Materia vault secrets" \
+      bash -c "! grep -E '^Secret=' '$q' | grep -qvE '^Secret=materia-[A-Za-z0-9-]+(,|$)'"
+    check "$q no longer requires quadlet-secrets" lacks 'quadlet-secrets.service' "$q"
   fi
   # The generator's RequiresMountsFor is satisfied by an empty directory; the
   # readiness instance is what checks /proc/self/mountinfo. Every volume that is
@@ -225,7 +228,9 @@ done
 # a finding because the table cannot see it (SDLC #1213).
 while IFS= read -r finding; do
   bad "$finding"
-done < <(dataset_mount_findings hosts/server/units/quadlet)
+done < <(for dir in hosts/server/units/quadlet apps/materia/components/*; do
+  dataset_mount_findings "$dir"
+done)
 
 # The mount rule above reads only Quadlet Volume= lines. A systemd unit writes
 # through ReadWritePaths=, StateDirectory=, CacheDirectory=, WorkingDirectory=,
@@ -522,12 +527,11 @@ check "the seed refreshes the manifest the decrypt reads" \
 check "the boot decrypt still reads the /etc copy" \
   has 'HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
 
-# The capture's GitHub credential is single-consumer (docs/secrets.md): a bare
-# value, root-only on disk, because the reader takes it as a mounted file rather
-# than an environment value. It is `github`'s and is loaded as a systemd
-# credential; the ciphertext/manifest set check above keeps the file and its line
-# together.
-name=agent-github-token.yaml
-check "$name is a root-only manifest value" \
-  grep -qE "^${name//./\\.}[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$" \
-  hosts/server/rootfs/usr/share/homelab/secrets.manifest
+# The capture's GitHub credential moved into the Materia vault with the other
+# runtime secrets; the boot manifest and decrypt plane must no longer carry it.
+check "the GitHub token is retired from the boot manifest" \
+  lacks 'agent-github-token.yaml' hosts/server/rootfs/usr/share/homelab/secrets.manifest
+check "the GitHub token is declared by the host-jobs component" \
+  grep -qF 'Secrets = ["agent-github-token"]' apps/materia/components/host-jobs/MANIFEST.toml
+check "the Materia vault declarations and consumers are isolated" \
+  python3 infra/scripts/materia-vault.py check

@@ -283,7 +283,10 @@ file_probe='if [ ! -e "$1" ]; then printf "absent: no such path in this namespac
 # by the container it actually creates, not by any mention of its name.
 container_is_transient() { # container_is_transient <container>
   local name=$1 file
-  for file in "$repo"/hosts/server/units/quadlet/*.container \
+  for file in "$repo"/apps/materia/components/agent/*.container \
+    "$repo"/apps/materia/components/agent/*.service \
+    "$repo"/apps/materia/components/host-jobs/*.service \
+    "$repo"/hosts/server/units/quadlet/*.container \
     "$repo"/hosts/server/units/systemd/agent-*.service; do
     grep -qE "^ContainerName=${name}$|--name[= ]${name}( |\$)" "$file" 2>/dev/null || continue
     grep -qE '^Type=oneshot$' "$file" && return 0
@@ -403,17 +406,18 @@ secret_staged() { # secret_staged <path> -> prints the observed owner and mode
 definition_drill() {
   local unit_path files=() hits=() count=0
   if ((dry_run)); then
-    say "would audit $repo/hosts/server/units/quadlet/agent-*.container and $repo/hosts/server/units/systemd/agent-*.service for a plane secret"
+    say "would audit $repo/apps/materia/components/agent/agent-*.container, $repo/apps/materia/components/agent/agent-*.service and $repo/apps/materia/components/host-jobs/*.service for a plane secret"
     return 0
   fi
-  for unit_path in "$repo"/hosts/server/units/quadlet/agent-*.container \
-    "$repo"/hosts/server/units/systemd/agent-*.service; do
+  for unit_path in "$repo"/apps/materia/components/agent/agent-*.container \
+    "$repo"/apps/materia/components/agent/agent-*.service \
+    "$repo"/apps/materia/components/host-jobs/*.service; do
     if [[ -r $unit_path ]]; then
       files+=("$unit_path")
     fi
   done
   if ((${#files[@]} == 0)); then
-    record SKIP 'no agent unit names a plane secret' "no unit tree under $repo/hosts/server/units"
+    record SKIP 'no agent unit names a plane secret' "no component unit tree under $repo/apps/materia/components"
     return 0
   fi
   for unit_path in "${files[@]}"; do

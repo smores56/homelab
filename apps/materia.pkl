@@ -7,12 +7,15 @@
 /// second renderer.
 module Materia
 
+import "agent/agent.pkl" as agent
 import "beszel/beszel.pkl" as beszel
+import "host-jobs/host-jobs.pkl" as hostjobs
 import "immich/immich.pkl" as immich
 import "lib/materia.pkl" as shared
 import "navidrome/navidrome.pkl" as navidrome
 import "opdshelf/opdshelf.pkl" as opdshelf
 import "syncthing/syncthing.pkl" as syncthing
+import "zot/zot.pkl" as zot
 
 repository: shared.Repository = new {
   host = "smortress"
@@ -27,7 +30,10 @@ repository: shared.Repository = new {
     beszel.catalog.component(),
     navidrome.catalog.component(),
     syncthing.catalog.component(),
-    immich.catalog.component()
+    immich.catalog.component(),
+    agent.catalog.component(),
+    zot.catalog.component(),
+    hostjobs.catalog.component()
   )
 }
 

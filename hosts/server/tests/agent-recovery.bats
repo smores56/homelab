@@ -61,19 +61,21 @@ personal_datasets=(state/agent-local state/agent-media raw/files raw/photos raw/
 
 @test "no agent unit mounts the retired repo or general tree" {
     local unit
-    for unit in hosts/server/units/quadlet/agent-*.container; do
+    for unit in apps/materia/components/agent/agent-*.container; do
         ! grep -qE 'Volume=/(var/)?srv/git|Volume=/var/lib/state/agent/general' "$unit"
     done
 }
 
 @test "the model server stays read-only" {
-    grep -qxF 'ReadOnly=true' hosts/server/units/quadlet/agent-model.container
+    grep -qxF 'ReadOnly=true' apps/materia/components/agent/agent-model.container
 }
 
 @test "the retired general units and configs are not in the tree" {
     for path in hosts/server/units/quadlet/agent-general.container \
         hosts/server/units/quadlet/agent-general.network \
         hosts/server/units/quadlet/agent-proxy.container \
+        apps/materia/components/agent/agent-general.container \
+        apps/materia/components/agent/agent-general.network \
         hosts/server/rootfs/usr/share/homelab/agent/general-config.json; do
         test ! -e "$path"
     done
