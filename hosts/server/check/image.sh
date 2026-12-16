@@ -126,6 +126,20 @@ check "the build labels 8385 then 8384 without reloading" \
 check "the build takes the idempotent add-or-modify port pair" \
   has 'semanage port -N -a -t http_port_t -p tcp "$port" || semanage port -N -m -t http_port_t -p tcp "$port"' \
   hosts/server/Containerfile
+check "the build labels the Materia scripts dir bin_t" \
+  has "semanage fcontext -N -a -t bin_t '/var/lib/materia/scripts(/.*)?'" \
+  hosts/server/Containerfile
+check "the build takes the idempotent add-or-modify fcontext pair" \
+  has "semanage fcontext -N -m -t bin_t '/var/lib/materia/scripts(/.*)?'" \
+  hosts/server/Containerfile
+check "the build verifies the Materia scripts dir is bin_t" \
+  has 'semanage fcontext -l | awk' hosts/server/Containerfile
+check "tmpfiles creates the Materia scripts dir" \
+  has 'd /var/lib/materia/scripts 0755 root root -' \
+  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+check "tmpfiles relabels the Materia scripts dir" \
+  has 'Z /var/lib/materia/scripts - - - -' \
+  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the build refreshes the store after baking it" \
   has 'semodule -N --refresh' hosts/server/Containerfile
 check "the build requires a compiled policy.35" \

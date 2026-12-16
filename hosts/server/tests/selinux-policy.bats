@@ -173,3 +173,18 @@ semanage port -m -t http_port_t -p tcp 8385'
     grep -qF '(allow container_t container_runtime_t (unix_stream_socket (connectto)))' \
         hosts/server/rootfs/usr/share/selinux/homelab/homelab.cil
 }
+
+@test "the image labels the Materia scripts directory bin_t" {
+    grep -qF "semanage fcontext -N -a -t bin_t '/var/lib/materia/scripts(/.*)?'" \
+        hosts/server/Containerfile &&
+        grep -qF "semanage fcontext -N -m -t bin_t '/var/lib/materia/scripts(/.*)?'" \
+        hosts/server/Containerfile &&
+        grep -qF 'semanage fcontext -l | awk' hosts/server/Containerfile
+}
+
+@test "tmpfiles creates and relabels the Materia scripts directory" {
+    conf=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+    grep -qxF 'd /var/lib/materia 0700 root root -' "$conf" &&
+        grep -qxF 'd /var/lib/materia/scripts 0755 root root -' "$conf" &&
+        grep -qxF 'Z /var/lib/materia/scripts - - - -' "$conf"
+}
