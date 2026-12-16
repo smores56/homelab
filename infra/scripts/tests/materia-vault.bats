@@ -70,6 +70,21 @@ YAML
     assert_output --partial "orphan components.other.orphan"
 }
 
+@test "a vault in the indentation sops writes matches the component declarations" {
+    component_fixture
+    mkdir -p "$work/apps/materia/secrets"
+    cat >"$work/apps/materia/secrets/vault.yml" <<'YAML'
+components:
+    demo:
+        demo-secret: ENC[AES256_GCM,data:x,type:str]
+sops:
+    age: []
+YAML
+    run python3 "$tool" check --repo "$work"
+    assert_success
+    assert_output --partial "1 component(s), 1 declared secret(s)"
+}
+
 @test "the migration round-trips the retired bundles and prints no value" {
     work=$BATS_TEST_TMPDIR/migrate
     export SOPS_AGE_KEY_FILE=$work/key.txt

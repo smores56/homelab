@@ -217,20 +217,40 @@ def vault_keys(repo: Path) -> dict[str, list[str]] | None:
     if not path.exists():
         return None
     keys: dict[str, list[str]] = {}
+    in_components = False
     component = None
+    component_indent = 0
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("sops:"):
             break
-        if line == "components:":
+        if not line.strip() or line.lstrip().startswith("#"):
             continue
-        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
-        if match:
-            component = match.group(1)
+        indent = len(line) - len(line.lstrip(" "))
+        if indent == 0:
+            if line.startswith("components:"):
+                in_components = True
+            elif in_components:
+                break
+            continue
+        if not in_components:
+            continue
+        match = re.match(
+            r'^(?:"([^"]+)"|([A-Za-z0-9_-]+)):\s*(.*)$',
+            line.strip(),
+        )
+        if not match:
+            continue
+        name = match.group(1) or match.group(2)
+        value = match.group(3).strip()
+        if not value:
+            component = name
+            component_indent = indent
             keys.setdefault(component, [])
             continue
-        match = re.match(r"^    \"?([A-Za-z0-9_-]+)\"?: ENC\[", line)
-        if match and component is not None:
-            keys[component].append(match.group(1))
+        if component is None or indent <= component_indent:
+            continue
+        if value.strip("\"'").startswith("ENC["):
+            keys[component].append(name)
     return keys
 
 
