@@ -456,6 +456,7 @@ start_outer() {
   local -a args=(--root "$STORE/graph" --runroot "$RUNROOT"
     --storage-driver="$DRIVER" --events-backend=file run --rm --name "$OUTER_NAME"
     --network "$NET_NAME" --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined
+    --security-opt unmask=/proc/*
     "${selinux_opts[@]}" "${extra[@]}" -v "$STORE:/store:rw" -v "$CONF:/spike-conf:ro"
     "$OUTER_IMAGE" sleep infinity)
   systemd-run --quiet --collect --unit="$OUTER_UNIT" --uid="$AGENT" --gid="$AGENT_GID" \
@@ -1095,7 +1096,7 @@ probe_p0() {
     evidence 'a planted home user unit affected the transient system launcher'
     return 1
   }
-  evidence 'choices: root-owned systemd-run Type=exec as agent; one rootless agent store; named IPv6 rootless bridge; nested multi-UID; nft meta skuid filter; no host socket/control mount; planted home user unit ignored; no rootful, user manager, or production claim; outer seccomp unconfined is a spike-only nested-runtime residual'
+  evidence 'choices: root-owned systemd-run Type=exec as agent; one rootless agent store; named IPv6 rootless bridge; nested multi-UID; nft meta skuid filter; no host socket/control mount; planted home user unit ignored; no rootful, user manager, or production claim; outer seccomp unconfined and /proc unmasked are spike-only nested-runtime residuals'
   return 0
 }
 
