@@ -44,7 +44,7 @@ published_ports() {
 }
 
 serve_route_ports() {
-  grep -oE '\[[^]]*\]=[0-9]+' apps/materia/components/host-jobs/tailscale-serve | cut -d= -f2 | sort -u
+  grep -oE '\[[^]]*\]=[0-9]+' apps/materia/components/host-jobs/tailscale-serve.sh | cut -d= -f2 | sort -u
 }
 
 # The targets of the named routes. A listener can be fronted without a host port
@@ -54,7 +54,7 @@ serve_route_ports() {
 # reverse.
 serve_service_ports() {
   grep -oE -- '--service=[^ ]+ --https=[0-9]+ http://127\.0\.0\.1:[0-9]+' \
-    apps/materia/components/host-jobs/tailscale-serve | grep -oE '[0-9]+$' | sort -u
+    apps/materia/components/host-jobs/tailscale-serve.sh | grep -oE '[0-9]+$' | sort -u
 }
 
 # Both directions of the listener/Serve map live in this check: the shell suite

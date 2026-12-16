@@ -2,7 +2,7 @@
 # component model and run `mise run materia-render`.
 Secrets = ["agent-github-token"]
 
-Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]
+Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]
 
 [[Services]]
 Service = "github-capture.service"
@@ -10,7 +10,7 @@ Type = "unit"
 State = "lazy"
 Disabled = true
 Oneshot = true
-RestartedBy = ["github-capture.service", "github-capture"]
+RestartedBy = ["github-capture.service", "github-capture.sh"]
 
 [[Services]]
 Service = "github-capture.timer"
@@ -23,7 +23,7 @@ Type = "unit"
 State = "lazy"
 Disabled = true
 Oneshot = true
-RestartedBy = ["state-snapshot.service", "state-snapshot"]
+RestartedBy = ["state-snapshot.service", "state-snapshot.sh"]
 
 [[Services]]
 Service = "state-snapshot.timer"
@@ -36,7 +36,7 @@ Type = "unit"
 State = "lazy"
 Disabled = true
 Oneshot = true
-RestartedBy = ["home-state-snapshot.service", "home-state-snapshot"]
+RestartedBy = ["home-state-snapshot.service", "home-state-snapshot.sh"]
 
 [[Services]]
 Service = "home-state-snapshot.timer"
@@ -46,4 +46,4 @@ RestartedBy = ["home-state-snapshot.timer"]
 [[Services]]
 Service = "tailscale-serve.service"
 Type = "unit"
-RestartedBy = ["tailscale-serve.service", "tailscale-serve", "tailscale-cli"]
+RestartedBy = ["tailscale-serve.service", "tailscale-serve.sh", "tailscale-cli.sh"]

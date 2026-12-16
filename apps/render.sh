@@ -52,17 +52,19 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 dest=''
+overlay=$out
 if [[ $mode == check ]]; then
   dest=$out
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/materia-render.XXXXXX")
   out=$tmp
+  overlay=$dest
 fi
 
 # `apps/materia/secrets/` is the operator-owned SOPS ciphertext overlay, not a
 # Pkl output. Preserve it across a render and include it in the check diff.
-if [[ -d $out/secrets ]]; then
+if [[ -d $overlay/secrets ]]; then
   saved=$(mktemp -d "${TMPDIR:-/tmp}/materia-secrets.XXXXXX")
-  cp -a -- "$out/secrets" "$saved/secrets"
+  cp -r -- "$overlay/secrets" "$saved/secrets"
 fi
 
 rm -rf -- "$out"
@@ -73,7 +75,7 @@ mkdir -p "$out"
 (cd "$here" && "$pkl" eval -m "$out" materia.pkl) >/dev/null
 if [[ -n $saved ]]; then
   mkdir -p "$out"
-  cp -a -- "$saved/secrets" "$out/secrets"
+  cp -r -- "$saved/secrets" "$out/secrets"
 fi
 if [[ $mode == check ]]; then
   if ! diff -ru -- "$dest" "$out"; then

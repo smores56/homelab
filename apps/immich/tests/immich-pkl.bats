@@ -113,11 +113,11 @@ materia=$repo_root/apps/materia
 }
 
 @test "the dump units are component resources and agent-media keeps the shared network" {
-    assert [ -f "$materia/components/immich/immich-dump" ]
+    assert [ -f "$materia/components/immich/immich-dump.sh" ]
     assert [ -f "$materia/components/immich/immich-dump.service" ]
     assert [ -f "$materia/components/immich/immich-dump.timer" ]
-    grep -qF 'Scripts = ["immich-dump"]' "$materia/components/immich/MANIFEST.toml"
-    grep -qxF 'ExecStart=/var/lib/materia/scripts/immich-dump' \
+    grep -qF 'Scripts = ["immich-dump.sh"]' "$materia/components/immich/MANIFEST.toml"
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/immich-dump.sh' \
         "$materia/components/immich/immich-dump.service"
     grep -qF 'Network=immich.network' \
         "$materia/components/agent/agent-media.container"

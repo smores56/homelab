@@ -62,13 +62,13 @@ facts {
     immich.catalog.componentManifest().contains("Service = \"immich-dump.service\"")
     immich.catalog.componentManifest().contains("Service = \"immich-dump.timer\"")
     immich.catalog.componentManifest().contains("Secrets = [\"immich-db-password\"]")
-    immich.catalog.componentManifest().contains("Scripts = [\"immich-dump\"]")
+    immich.catalog.componentManifest().contains("Scripts = [\"immich-dump.sh\"]")
     !immich.catalog.componentManifest().contains("backup")
   }
 
   ["the dump script and units are component resources"] {
     immich.catalog.dumpScript().contains("pg_dump -Fc --no-owner -U immich immich")
-    immich.catalog.dumpService().contains("ExecStart=/var/lib/materia/scripts/immich-dump")
+    immich.catalog.dumpService().contains("ExecStart=/var/lib/materia/scripts/immich-dump.sh")
     immich.catalog.dumpTimer().contains("OnCalendar=*-*-* 21:00:00")
   }
 
@@ -113,7 +113,7 @@ examples {
   ["immich-valkey.container"] { immich.catalog.valkeyContainer() }
   ["immich-machine-learning.container"] { immich.catalog.mlContainer() }
   ["immich.network"] { immich.catalog.network() }
-  ["immich-dump"] { immich.catalog.dumpScript() }
+  ["immich-dump.sh"] { immich.catalog.dumpScript() }
   ["immich-dump.service"] { immich.catalog.dumpService() }
   ["immich-dump.timer"] { immich.catalog.dumpTimer() }
   ["component-MANIFEST.toml"] { immich.catalog.componentManifest() }

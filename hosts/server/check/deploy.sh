@@ -161,7 +161,7 @@ done <<<"$manifest_rows"
 # directory target on 443 makes Serve publish it as static files, and a client
 # that carries no credential fetches it as `<tailnet>/wallpapers/`. The route
 # therefore has to be declared here rather than in a runbook.
-serve_script=apps/materia/components/host-jobs/tailscale-serve
+serve_script=apps/materia/components/host-jobs/tailscale-serve.sh
 check "Serve declares the wallpaper library as static files" \
   has "serve --bg --https=443 --set-path=/wallpapers \"\$wallpapers\"" "$serve_script"
 check "the wallpaper library is the dataset mount point" has 'WALLPAPERS_DIR:-/srv/wallpapers' "$serve_script"

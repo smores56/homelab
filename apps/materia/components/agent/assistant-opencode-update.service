@@ -9,7 +9,7 @@ OnFailure=deploy-page@%n.service
 
 [Service]
 Type=oneshot
-ExecStart=/var/lib/materia/scripts/assistant-opencode-update
+ExecStart=/var/lib/materia/scripts/assistant-opencode-update.sh
 # Downloading and extracting is not urgent; a restart of the assistant is the
 # only visible effect.
 Nice=10

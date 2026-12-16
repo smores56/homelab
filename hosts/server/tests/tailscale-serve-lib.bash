@@ -15,7 +15,7 @@
 # check of this file alone cannot see where it comes from.
 # shellcheck disable=SC2154,SC2034
 
-script=apps/materia/components/host-jobs/tailscale-serve
+script=apps/materia/components/host-jobs/tailscale-serve.sh
 # The fake and the Serve state are per test, not per file: each @test
 # runs in its own process and ts_setup writes the fake into that process's
 # scratch dir. A section file calls this wrapper because every file has one, and

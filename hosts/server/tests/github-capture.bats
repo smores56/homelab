@@ -176,7 +176,7 @@ capture() {
     run env GITHUB_CAPTURE_PATH="$GITHUB_CAPTURE_PATH" GITHUB_CAPTURE_GIT="$GITHUB_CAPTURE_GIT" \
         GITHUB_CAPTURE_VERSION_FILE="$GITHUB_CAPTURE_VERSION_FILE" \
         PODMAN_SECRET_TOKEN="${PODMAN_SECRET_TOKEN:-$token}" \
-        bash "$repo_root/apps/materia/components/host-jobs/github-capture"
+        bash "$repo_root/apps/materia/components/host-jobs/github-capture.sh"
 }
 
 @test "the shim strips a classic token from the URL before git sees it" {
@@ -403,7 +403,7 @@ EOF
     assert_success
     grep -qxF -- "$(id -u) -C $root/github/repositories/alpha/repository rev-parse --git-dir" \
         "$tmp/git.log" || fail "the mirror was not read as the account that owns it"
-    assert_contains "$(cat apps/materia/components/host-jobs/github-capture)" \
+    assert_contains "$(cat apps/materia/components/host-jobs/github-capture.sh)" \
         '"$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups'
 }
 
@@ -446,24 +446,24 @@ EOF
 # all names, not paths the script can discover.
 @test "the host-jobs unit runs the component script and brokers the Podman secret" {
     unit=apps/materia/components/host-jobs/github-capture.service
-    assert_contains "$(cat "$unit")" "ExecStart=/var/lib/materia/scripts/github-capture"
+    assert_contains "$(cat "$unit")" "ExecStart=/var/lib/materia/scripts/github-capture.sh"
     refute grep -qF 'LoadCredential=' "$unit"
     refute grep -qF 'RuntimeDirectory=' "$unit"
     refute grep -qF 'GITHUB_CAPTURE_TOKEN_FILE' "$unit"
     assert_contains "$(cat "$unit")" \
         "Environment=GITHUB_CAPTURE_IMAGE=ghcr.io/smores56/homelab/agent-runtime:latest"
     grep -qF 'Secrets = ["agent-github-token"]' apps/materia/components/host-jobs/MANIFEST.toml
-    script=apps/materia/components/host-jobs/github-capture
+    script=apps/materia/components/host-jobs/github-capture.sh
     grep -qF 'github_token_secret=${GITHUB_CAPTURE_SECRET:-materia-agent-github-token}' "$script"
     grep -qF 'secret inspect --showsecret --format' "$script"
     grep -qF -- '--secret "$github_token_secret,type=mount,target=$token_file,uid=$uid,gid=$gid,mode=0400"' "$script"
 }
 
 @test "the capture's program, unit and timer are host-jobs component resources" {
-    for file in github-capture github-capture.service github-capture.timer; do
+    for file in github-capture.sh github-capture.service github-capture.timer; do
         assert [ -f "apps/materia/components/host-jobs/$file" ]
     done
-    grep -qF 'Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]' \
+    grep -qF 'Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' \
         apps/materia/components/host-jobs/MANIFEST.toml
     grep -qF 'Service = "github-capture.service"' apps/materia/components/host-jobs/MANIFEST.toml
     grep -qF 'Service = "github-capture.timer"' apps/materia/components/host-jobs/MANIFEST.toml
@@ -513,7 +513,7 @@ EOF
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(dataset_owner_for raw/github)" "smores:smores"
     unit=apps/materia/components/host-jobs/github-capture.service
-    script=apps/materia/components/host-jobs/github-capture
+    script=apps/materia/components/host-jobs/github-capture.sh
     refute grep -qE '^(User|Group)=' "$unit"
     refute grep -qE '1000|--user' "$unit"
     refute grep -qE 'GITHUB_CAPTURE_(UID|GID)' "$script"

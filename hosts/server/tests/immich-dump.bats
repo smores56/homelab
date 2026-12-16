@@ -18,7 +18,7 @@
 #   bats hosts/server/tests/immich-dump.bats
 load ../../../tests/helpers
 
-script=apps/materia/components/immich/immich-dump
+script=apps/materia/components/immich/immich-dump.sh
 unit=apps/materia/components/immich/immich-dump.service
 
 # A host that refuses a user and mount namespace cannot run the dump itself;
@@ -306,11 +306,11 @@ immich.dump.lock"
 @test "the unit ships its own UMask=0077 beside the script's" {
     run grep -x 'UMask=0077' "$unit"
     assert_success
-    run grep -x 'ExecStart=/var/lib/materia/scripts/immich-dump' "$unit"
+    run grep -x 'ExecStart=/var/lib/materia/scripts/immich-dump.sh' "$unit"
     assert_success
     # The immich component installs the script as a Materia script resource; no
     # static payload row or old script remains.
-    grep -qF 'Scripts = ["immich-dump"]' apps/materia/components/immich/MANIFEST.toml
+    grep -qF 'Scripts = ["immich-dump.sh"]' apps/materia/components/immich/MANIFEST.toml
     refute [ -e hosts/server/scripts/immich-dump.sh ]
     run grep -qF 'hosts/server/scripts/immich-dump.sh' hosts/server/sysext/payload.tsv
     assert_failure

@@ -30,7 +30,7 @@ examples {
     # is re-resolved on every capture; the host has no registry credential and the
     # runtime policy accepts only our signature.
     Environment=GITHUB_CAPTURE_IMAGE=ghcr.io/smores56/homelab/agent-runtime:latest
-    ExecStart=/var/lib/materia/scripts/github-capture
+    ExecStart=/var/lib/materia/scripts/github-capture.sh
     # The sandbox this unit used to carry is the container's now: one `podman run`
     # with a read-only root, no capabilities, no new privileges, a host network and
     # the two mounts the capture needs. What is left here is the directive that still
@@ -86,7 +86,7 @@ examples {
 
     [Service]
     Type=oneshot
-    ExecStart=/var/lib/materia/scripts/state-snapshot
+    ExecStart=/var/lib/materia/scripts/state-snapshot.sh
     # The bound is the net under a wedged registry: the timer's window closes before
     # the image update's 03:00 reboot, so a run that reaches this one is cut rather
     # than left to compete with a boot.
@@ -122,7 +122,7 @@ examples {
 
     [Service]
     Type=oneshot
-    ExecStart=/var/lib/materia/scripts/home-state-snapshot
+    ExecStart=/var/lib/materia/scripts/home-state-snapshot.sh
     # The source is bounded by the class and the copy is incremental, but a run
     # against a wedged home filesystem must be cut rather than left to compete with
     # the next tick.
@@ -160,12 +160,12 @@ examples {
 
     [Service]
     # The CLI is the base image's (SDLC #1299, T14): the reconciler runs
-    # /var/lib/materia/scripts/tailscale-cli, which execs /usr/bin/tailscale, the
+    # /var/lib/materia/scripts/tailscale-cli.sh, which execs /usr/bin/tailscale, the
     # same stream binary and the same path as the tailscaled this unit requires --
     # so a stream bump moves CLI and daemon together and no pin names either.
     Type=oneshot
     RemainAfterExit=yes
-    ExecStart=/var/lib/materia/scripts/tailscale-serve
+    ExecStart=/var/lib/materia/scripts/tailscale-serve.sh
     TimeoutStartSec=120
 
     [Install]
@@ -173,7 +173,7 @@ examples {
 
     """
   }
-  ["tailscale-cli"] {
+  ["tailscale-cli.sh"] {
     """
     #!/usr/bin/env bash
     # The tailscale CLI, from the base image (SDLC #1299, T14).
@@ -183,13 +183,10 @@ examples {
     # to match because there is nothing to pin against -- a stream bump moves both
     # halves together, which is what keeps them speaking one protocol.
     #
-    # The reconciler (tailscale-serve.sh) stays on the host: it needs jq and the
+    # The reconciler stays on the host in host-jobs: it needs jq and the
     # shipped plan verifier, and neither is in the base image. It runs this wrapper
-    # for every declaration -- both ride the extension (SDLC #1241), so
-    # hosts/server/sysext/payload.tsv installs this one as
-    # /var/lib/materia/scripts/tailscale-cli, the name it already has without the
-    # `.sh` -- so
-    # the wrapper has to be a transparent stand-in for the binary: arguments
+    # for every declaration; the wrapper has to be a transparent stand-in for the
+    # binary: arguments
     # verbatim, stdout and stderr inherited, exit status unchanged, and no
     # assumption that a terminal is attached. `exec` is what makes all of that true
     # at once, and it is all this program does.
@@ -205,7 +202,7 @@ examples {
     # component model and run `mise run materia-render`.
     Secrets = ["agent-github-token"]
 
-    Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]
+    Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]
 
     [[Services]]
     Service = "github-capture.service"
@@ -213,7 +210,7 @@ examples {
     State = "lazy"
     Disabled = true
     Oneshot = true
-    RestartedBy = ["github-capture.service", "github-capture"]
+    RestartedBy = ["github-capture.service", "github-capture.sh"]
 
     [[Services]]
     Service = "github-capture.timer"
@@ -226,7 +223,7 @@ examples {
     State = "lazy"
     Disabled = true
     Oneshot = true
-    RestartedBy = ["state-snapshot.service", "state-snapshot"]
+    RestartedBy = ["state-snapshot.service", "state-snapshot.sh"]
 
     [[Services]]
     Service = "state-snapshot.timer"
@@ -239,7 +236,7 @@ examples {
     State = "lazy"
     Disabled = true
     Oneshot = true
-    RestartedBy = ["home-state-snapshot.service", "home-state-snapshot"]
+    RestartedBy = ["home-state-snapshot.service", "home-state-snapshot.sh"]
 
     [[Services]]
     Service = "home-state-snapshot.timer"
@@ -249,7 +246,7 @@ examples {
     [[Services]]
     Service = "tailscale-serve.service"
     Type = "unit"
-    RestartedBy = ["tailscale-serve.service", "tailscale-serve", "tailscale-cli"]
+    RestartedBy = ["tailscale-serve.service", "tailscale-serve.sh", "tailscale-cli.sh"]
 
     """
   }

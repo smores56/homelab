@@ -4,7 +4,7 @@
 #
 # The CLI is the base image's, at /usr/bin/tailscale -- the same stream binary as
 # the tailscaled every unit runs, so a stream bump moves the two together.
-# apps/materia/components/host-jobs/tailscale-cli is the transparent stand-in the reconciler
+# apps/materia/components/host-jobs/tailscale-cli.sh is the transparent stand-in the reconciler
 # calls, and what this suite proves is that it execs that binary with the caller's
 # argv: no container, no image, no entrypoint, arguments verbatim, stdout/stderr
 # and exit status unchanged.
@@ -16,7 +16,7 @@
 #   bats hosts/server/tests/tailscale-cli.bats
 load ../../../tests/helpers
 
-script=apps/materia/components/host-jobs/tailscale-cli
+script=apps/materia/components/host-jobs/tailscale-cli.sh
 cli=/usr/bin/tailscale
 
 setup() {
@@ -90,15 +90,14 @@ STUB
     assert_failure 7
 }
 
-# The extension installs a staged helper under the name it already has without
-# the `.sh`, so the reconciler's default has to be that name: a path neither the
-# merge nor the image puts there is every Serve declaration failing on an
-# unavailable CLI.
+# The component installs the helper as a Materia script under its resource
+# name, so the reconciler's default has to be that same `tailscale-cli.sh`
+# path: a path neither the merge nor the image puts there is every Serve
+# declaration failing on an unavailable CLI.
 @test "the reconciler's default bin is the name the component installs" {
     name=${script##*/}
-    name=${name%.sh}
     run grep -F "TAILSCALE_BIN:-/var/lib/materia/scripts/$name" \
-        apps/materia/components/host-jobs/tailscale-serve
+        apps/materia/components/host-jobs/tailscale-serve.sh
     assert_success
 }
 
@@ -106,16 +105,16 @@ STUB
 # Materia resources; the old extension payload rows and tmpfiles link are gone.
 @test "the host-jobs component ships the wrapper, the reconciler and their unit" {
     local file
-    for file in tailscale-cli tailscale-serve tailscale-serve.service; do
+    for file in tailscale-cli.sh tailscale-serve.sh tailscale-serve.service; do
         if [[ ! -f apps/materia/components/host-jobs/$file ]]; then
             fail "host-jobs component is missing $file"
         fi
     done
-    grep -qF 'Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]' \
+    grep -qF 'Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' \
         apps/materia/components/host-jobs/MANIFEST.toml
     grep -qF 'Service = "tailscale-serve.service"' \
         apps/materia/components/host-jobs/MANIFEST.toml
-    grep -qxF 'ExecStart=/var/lib/materia/scripts/tailscale-serve' \
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/tailscale-serve.sh' \
         apps/materia/components/host-jobs/tailscale-serve.service
 
     for dest in /usr/libexec/tailscale-cli /usr/libexec/tailscale-serve \

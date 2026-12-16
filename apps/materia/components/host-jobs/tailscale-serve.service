@@ -22,12 +22,12 @@ Wants=network-online.target tailscale-up.service zfs-ready@raw-wallpapers.servic
 
 [Service]
 # The CLI is the base image's (SDLC #1299, T14): the reconciler runs
-# /var/lib/materia/scripts/tailscale-cli, which execs /usr/bin/tailscale, the
+# /var/lib/materia/scripts/tailscale-cli.sh, which execs /usr/bin/tailscale, the
 # same stream binary and the same path as the tailscaled this unit requires --
 # so a stream bump moves CLI and daemon together and no pin names either.
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/var/lib/materia/scripts/tailscale-serve
+ExecStart=/var/lib/materia/scripts/tailscale-serve.sh
 TimeoutStartSec=120
 
 [Install]

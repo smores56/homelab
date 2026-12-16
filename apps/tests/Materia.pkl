@@ -24,6 +24,11 @@ facts {
       component.manifest().contains("RestartedBy"))
   }
 
+  ["every component script has the .sh suffix Materia needs"] {
+    materia.repository.components.toList().every((component) ->
+      component.scripts.toList().every((name) -> name.endsWith(".sh")))
+  }
+
   ["component manifests emit secrets and scripts before services"] {
     local component = new shared.Component {
       name = "demo"

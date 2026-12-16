@@ -1440,7 +1440,7 @@ class Catalog {
 
     [Service]
     Type=oneshot
-    ExecStart=/var/lib/materia/scripts/assistant-opencode-update
+    ExecStart=/var/lib/materia/scripts/assistant-opencode-update.sh
     # Downloading and extracting is not urgent; a restart of the assistant is the
     # only visible effect.
     Nice=10
@@ -1479,9 +1479,9 @@ class Catalog {
         tinyfishApiKeySecret
       )
       scripts = List(
-        "agent-egress",
-        "assistant-opencode-update",
-        "agent-opencode-update"
+        "agent-egress.sh",
+        "assistant-opencode-update.sh",
+        "agent-opencode-update.sh"
       )
       services = List(
         new materia.Service {
@@ -1498,7 +1498,7 @@ class Catalog {
         },
         new materia.Service {
           name = "agent-egress-network.service"
-          restartedBy = List("agent-egress.network", "agent-egress", "agent-egress.nft")
+          restartedBy = List("agent-egress.network", "agent-egress.sh", "agent-egress.nft")
         },
         new materia.Service {
           name = "agent-collect-network.service"
@@ -1582,7 +1582,7 @@ class Catalog {
           state = "lazy"
           disabled = true
           oneshot = true
-          restartedBy = List("assistant-opencode-update.service", "assistant-opencode-update")
+          restartedBy = List("assistant-opencode-update.service", "assistant-opencode-update.sh")
         },
         new materia.Service {
           name = "assistant-opencode-update.timer"
@@ -1612,10 +1612,10 @@ class Catalog {
         ["agent-mail-stream.service"] = mailStreamService()
         ["assistant-opencode-update.service"] = assistantUpdateService()
         ["assistant-opencode-update.timer"] = assistantUpdateTimer()
-        ["agent-egress"] = agentEgressScript()
+        ["agent-egress.sh"] = agentEgressScript()
         ["agent-egress.nft"] = agentEgressPolicy()
-        ["assistant-opencode-update"] = assistantUpdateScript()
-        ["agent-opencode-update"] = agentUpdateScript()
+        ["assistant-opencode-update.sh"] = assistantUpdateScript()
+        ["agent-opencode-update.sh"] = agentUpdateScript()
       }
     }
 
