@@ -48,6 +48,7 @@ PUBLIC_IPV4_URL=${SPIKE_PUBLIC_IPV4_URL:-http://1.1.1.1/cdn-cgi/trace}
 PUBLIC_IPV6_URL=${SPIKE_PUBLIC_IPV6_URL:-http://[2606:4700:4700::1111]/cdn-cgi/trace}
 PUBLIC_DNS=${SPIKE_PUBLIC_DNS:-1.1.1.1}
 PUBLIC_DNS_NAME=${SPIKE_PUBLIC_DNS_NAME:-example.com}
+PUBLIC_DNS_MARKER=${SPIKE_PUBLIC_DNS_MARKER:-Example Domain}
 INTERNAL_DNS=${SPIKE_INTERNAL_DNS:-}
 PROBE_TIMEOUT=${SPIKE_TIMEOUT:-10}
 BOUNDARY_TIMEOUT=${SPIKE_BOUNDARY_TIMEOUT:-600}
@@ -879,11 +880,15 @@ browser_bin() {
 }
 
 browser_dns_probe() { # <name> <server>
-  local name=$1 server=$2
+  local name=$1 server=$2 out=$RUNDIR/browser-dns.out rc=0
+  : >"$out"
   podman_agent run --rm --name "$PREFIX-$TOKEN-dns-$RANDOM" --network "$NET_NAME" \
     --dns "$server" --entrypoint /bin/sh "$BROWSER_IMAGE" -c \
-    "command -v chromium >/dev/null 2>&1 && b=chromium || b=chromium-browser; timeout $PROBE_TIMEOUT \"\$b\" --headless --no-sandbox --disable-gpu --dump-dom 'http://$name/'" \
-    >/dev/null 2>&1
+    "command -v chromium >/dev/null 2>&1 && b=chromium || b=chromium-browser; timeout $PROBE_TIMEOUT \"\$b\" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom 'http://$name/'" \
+    >"$out" 2>>"$LOG" || rc=$?
+  ((rc == 0)) || return "$rc"
+  if grep -q 'ERR_' "$out"; then return 1; fi
+  grep -qF -- "$PUBLIC_DNS_MARKER" "$out"
 }
 
 dns_probe() { # <ctx> <url dns:name@server>

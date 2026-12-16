@@ -658,6 +658,8 @@ assert_spike_lacks() {
 @test "public and internal DNS are queried from all three layers including Chromium" {
     assert_spike_has 'browser_dns_probe()'
     assert_spike_has 'browser) browser_dns_probe "$name" "$server" ;;'
+    assert_spike_has 'grep -qF -- "$PUBLIC_DNS_MARKER" "$out"'
+    assert_spike_has 'PUBLIC_DNS_MARKER=${SPIKE_PUBLIC_DNS_MARKER:-Example Domain}'
     run bash -c "! grep -Fq 'dns:* && \$ctx == browser' '$spike'"
     assert_success
     assert_spike_has 'python3 /spike-conf/dns_probe.py'
