@@ -564,8 +564,25 @@ prepare_nested() {
   nested_podman build --network=host --signature-policy /spike-conf/policy.json \
     -t agent-spike-inner -f /store/build/Containerfile \
     /store/build >>"$LOG" 2>&1 || return 1
-  nested_podman run -d --name agent-spike-inner --cgroups=disabled \
-    --network host agent-spike-inner sleep 600 >>"$LOG" 2>&1 || return 1
+  if ! nested_podman run -d --name agent-spike-inner --cgroups=disabled \
+    --network host agent-spike-inner sleep 600 >>"$LOG" 2>&1; then
+    log 'nested podman run failed; collecting diagnostics'
+    nested_podman version >>"$LOG" 2>&1 || true
+    as_builder sh -c '
+      crun --version
+      cat /proc/self/uid_map /proc/self/gid_map /etc/subuid /etc/subgid
+      ls -l /usr/bin/newuidmap /usr/bin/newgidmap
+    ' >>"$LOG" 2>&1 || true
+    nested_podman --log-level=debug run --rm --cgroups=disabled --network host \
+      docker.io/library/alpine:3.20 true >>"$LOG" 2>&1 || true
+    log 'diagnostic seccomp=unconfined run:'
+    nested_podman --log-level=debug run --rm --cgroups=disabled --network host \
+      --security-opt seccomp=unconfined docker.io/library/alpine:3.20 true >>"$LOG" 2>&1 || true
+    if command -v ausearch >/dev/null 2>&1; then
+      ausearch -m avc -ts recent 2>/dev/null | tail -n 40 >>"$LOG" || true
+    fi
+    return 1
+  fi
   INNER_RUNNING=1
 }
 
