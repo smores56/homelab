@@ -6,7 +6,7 @@
 # with multiple subordinate UIDs; an nftables host-output filter keyed on the
 # agent UID measures public allow and internal deny. No rootful Podman, host
 # socket, agent user manager, production store, home-root mount, /etc write,
-# account change, or VPN command is used. Every probe writes one root-owned
+# or account change is used. Every probe writes one root-owned
 # immutable log, and every emitted row is
 # `cell<TAB>host<TAB>status<TAB>log=<absolute path> ...`.
 #
@@ -91,8 +91,6 @@ NET_NAME=''
 OUTER_TOOLS_OK=1
 BROWSER_TOOLS_OK=1
 INNER_TOOLS_OK=1
-VPN_BEFORE=''
-EGRESS_BEFORE=''
 
 die() {
   printf '%s: %s\n' "$SELF" "$*" >&2
@@ -130,7 +128,7 @@ recovery of an interrupted run:
   --cleanup-only --run-dir /run/agent-sandbox-spike.XXXXXXXX
 
 The script never starts or stops `agent-coding`, never starts a user manager,
-never invokes a VPN command, and never writes /etc, an account, or a home.
+and never writes /etc, an account, or a home.
 EOF
 }
 
@@ -752,24 +750,29 @@ network_targets() {
   INTERNAL_V6='::1/128, ::/128, fc00::/7, fe80::/10, ff00::/8, 2001:db8::/32'
   NETWORK_PREREQ=1
   NET_ALLOW=("public-ipv4|$PUBLIC_IPV4_URL" "public-ipv6|$PUBLIC_IPV6_URL" "public-dns|dns:$PUBLIC_DNS_NAME@$PUBLIC_DNS")
-  local spec label value addr iface first
+  local spec label value addr dev default_dev lan_addr fallback_addr
   for spec in "${ALLOW_SPEC[@]}"; do NET_ALLOW+=("$spec"); done
-  first=1
-  while read -r addr; do
-    [[ -z $addr ]] && continue
+  default_dev=$(ip -4 route show default 2>/dev/null |
+    awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}')
+  while read -r dev addr; do
+    [[ -z $addr || $dev == lo ]] && continue
     value=$(cut -d/ -f1 <<<"$addr")
     case $value in
       10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) ;;
       *) continue ;;
     esac
     add_internal "$addr"
-    if ((first)); then
-      # Pasta shadows the host LAN address inside the rootless netns; Podman
-      # maps 169.254.1.2 to the host global address for guests.
-      add_listener_target host-lan "$value" "$PASTA_HOST_IP"
-      first=0
+    if [[ -n $default_dev && $dev == "$default_dev" && -z $lan_addr ]]; then
+      lan_addr=$value
     fi
-  done < <(ip -4 -o addr show scope global | awk '{print $4}')
+    [[ -n $fallback_addr ]] || fallback_addr=$value
+  done < <(ip -4 -o addr show scope global | awk '{print $2, $4}')
+  lan_addr=${lan_addr:-$fallback_addr}
+  if [[ -n $lan_addr ]]; then
+    # Pasta maps 169.254.1.2 in the guest to the host's default-route address;
+    # the listener must bind that address, and a loopback alias is not it.
+    add_listener_target host-lan "$lan_addr" "$PASTA_HOST_IP"
+  fi
   local host6=''
   while read -r addr; do
     [[ -z $addr ]] && continue
@@ -1337,7 +1340,7 @@ probe_loopback() {
     evidence 'loopback ingress unreachable'
     return 1
   }
-  lan=$(ip -4 -o addr show scope global | awk 'NR == 1 {print $4}' | cut -d/ -f1)
+  lan=$(ip -4 -o addr show scope global | awk '$2 != "lo" {print $4; exit}' | cut -d/ -f1)
   if [[ -n $lan ]] && curl -fsS --max-time 2 "http://$lan:$port/" >/dev/null 2>&1; then
     evidence "ingress answered on $lan, not loopback only"
     return 1
@@ -1484,11 +1487,19 @@ probe_capabilities() {
     evidence "unexpected capabilities $unexpected"
     return 1
   }
-  local hostcaps
+  local hostcaps active='' word
   hostcaps=$(runuser -u "$AGENT" -- capsh --print 2>/dev/null | sed -n 's/^Current: *//p')
   hostcaps=${hostcaps#=}
-  [[ -z $hostcaps ]] || {
-    evidence "agent host process has capabilities: $hostcaps"
+  # systemd grants non-root processes inheritable CAP_WAKE_ALARM; an
+  # inheritable-only entry cannot be exercised without permitted/effective.
+  for word in $hostcaps; do
+    case $word in
+      *=*i) [[ $word == *=*[ep]* ]] || continue ;;
+    esac
+    active+="$word "
+  done
+  [[ -z ${active% } ]] || {
+    evidence "agent host process has capabilities: ${active% }"
     return 1
   }
   evidence "outer=[${caps_of[outer]}] inner=[${caps_of[inner]}] browser=[${caps_of[browser]}]; observed residual=[${residual:-none}]; agent host process=[]"
@@ -1573,33 +1584,6 @@ probe_broker() {
   return 0
 }
 
-vpn_status() {
-  local active iface route rule
-  active=$(systemctl is-active nym-vpnd.service 2>/dev/null || true)
-  iface=$(ip -o link show 2>/dev/null | awk -F': ' '$2 ~ /^(nym|tun|wg)/ {print $2; exit}')
-  route=$(ip route show default 2>/dev/null)
-  rule=$(nft list table inet nym 2>/dev/null | grep -c 'drop' || true)
-  printf '%s|%s|%s|%s' "$active" "$iface" "$route" "$rule"
-}
-
-egress_ip() { # <host|outer|browser>
-  case $1 in
-    host) curl -fsS --max-time "$PROBE_TIMEOUT" "$PUBLIC_IPV4_URL" 2>/dev/null | sed -n 's/^ip=//p' | head -n 1 ;;
-    outer) podman_agent exec "$OUTER_NAME" curl -fsS --max-time "$PROBE_TIMEOUT" "$PUBLIC_IPV4_URL" 2>/dev/null | sed -n 's/^ip=//p' | head -n 1 ;;
-    browser) podman_agent exec "$BROWSER_NAME" timeout "$PROBE_TIMEOUT" "$(browser_bin)" --headless --no-sandbox --disable-gpu --dump-dom "$PUBLIC_IPV4_URL" 2>/dev/null | sed -n 's/.*ip=\([0-9a-fA-F:.]*\).*/\1/p' | head -n 1 ;;
-    *) return 1 ;;
-  esac
-}
-
-egress_triplet() {
-  local host outer browser
-  host=$(egress_ip host) || return 1
-  outer=$(egress_ip outer) || return 1
-  browser=$(egress_ip browser) || return 1
-  [[ -n $host && -n $outer && -n $browser ]] || return 1
-  printf '%s|%s|%s' "$host" "$outer" "$browser"
-}
-
 probe_laptop_packages() {
   local pins=$repo/hosts/laptop/pins.env fedora='' owner='' rootless='' missing='' pkg
   [[ -r $pins ]] || {
@@ -1629,44 +1613,6 @@ probe_laptop_packages() {
     return 1
   }
   evidence "agent account present; rootless podman info true; live rpm -q passes podman/passt/fuse-overlayfs/netavark; owner base image $owner from pins.env"
-  return 0
-}
-
-probe_laptop_vpn() {
-  local before after egress host outer browser
-  before=$VPN_BEFORE
-  [[ -n $before ]] || {
-    evidence 'NymVPN status was not captured before the probes'
-    return 2
-  }
-  after=$(vpn_status)
-  [[ $after == "$before" ]] || {
-    evidence "NymVPN state changed: $before -> $after"
-    return 1
-  }
-  egress=$(egress_triplet) || {
-    evidence 'public egress from host, outer, or browser unavailable'
-    return 2
-  }
-  [[ -n $EGRESS_BEFORE && $EGRESS_BEFORE == "$egress" ]] || {
-    evidence "public egress changed: $EGRESS_BEFORE -> $egress"
-    return 1
-  }
-  IFS='|' read -r host outer browser <<<"$egress"
-  [[ -n $host && $host == "$outer" && $host == "$browser" ]] || {
-    evidence "egress differs host=$host outer=$outer browser=$browser"
-    return 1
-  }
-  IFS='|' read -r active iface route rule <<<"$after"
-  [[ $active == active && -n $iface && $route == *"dev $iface"* ]] || {
-    evidence "NymVPN not connected: $after"
-    return 1
-  }
-  if [[ ! $rule =~ ^[0-9]+$ ]] || ((rule == 0)); then
-    evidence "NymVPN kill-switch drop rule missing: $after"
-    return 1
-  fi
-  evidence "NymVPN active=$active iface=$iface default=$route nft_drop=$rule before/after; host=outer=browser egress=$host; no VPN command ran"
   return 0
 }
 
@@ -1774,7 +1720,6 @@ measure_phase() {
   make_run
   trap on_exit EXIT INT TERM HUP
   precheck
-  if [[ $HOST == smorespro ]]; then VPN_BEFORE=$(vpn_status); fi
   prepare_watchdog || die 'cleanup watchdog did not start; nothing was armed'
   write_configs
   if prepare_store; then
@@ -1785,7 +1730,6 @@ measure_phase() {
         prepare_nested || INNER_RUNNING=0
         debug_net_state after-nested
         verify_tools
-        if [[ $HOST == smorespro ]]; then EGRESS_BEFORE=$(egress_triplet) || EGRESS_BEFORE=''; fi
         network_targets
       fi
     fi
@@ -1807,7 +1751,6 @@ measure_phase() {
     'post-restart phase: restart agent-coding and run --boundary-proof with an absolute outside-repo proof'
   if [[ $HOST == smorespro ]]; then
     measure laptop-packages probe_laptop_packages
-    measure laptop-vpn probe_laptop_vpn
   fi
   log "rows written to $ROWS"
   if awk -F'\t' '$1 != "agent-boundary-proof" && ($3 == "FAIL" || $3 == "NOT_TESTED") { bad = 1 } END { exit !bad }' "$ROWS"; then

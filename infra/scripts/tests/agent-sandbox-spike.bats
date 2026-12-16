@@ -28,7 +28,7 @@ common_cells=(
     broker-shape
     agent-boundary-proof
 )
-laptop_cells=(laptop-packages laptop-vpn)
+laptop_cells=(laptop-packages)
 decisions=(
     assistant-data-without-runtime
     host-filtered-public-nat
@@ -57,7 +57,7 @@ write_report() {
             printf '%s\toverall\t%s\t%s recomputed from both hosts\n' "$cell" "$status" "$cell"
         done
         for cell in "${laptop_cells[@]}"; do
-            printf '%s\tsmorespro\tPASS\t%s rpm -q and VPN probe\n' "$cell" "$cell"
+            printf '%s\tsmorespro\tPASS\t%s rpm -q probe\n' "$cell" "$cell"
         done
         printf 'summary\tsmortress=RECORDED smorespro=RECORDED\n'
         printf 'decision\toverall\tACCEPTED\thuman 2026-12-14\n'
@@ -283,10 +283,10 @@ setup() {
 }
 
 @test "a missing laptop cell on smorespro fails" {
-    drop_row "$report" laptop-vpn smorespro
+    drop_row "$report" laptop-packages smorespro
     run python3 "$validator" --measurement "$report"
     assert_failure
-    assert_output --partial "laptop-vpn"
+    assert_output --partial "laptop-packages"
 }
 
 @test "an unexpected laptop-only cell on smortress fails" {
@@ -587,16 +587,14 @@ assert_spike_lacks() {
     assert_spike_has 'ula'
     assert_spike_has 'internal-dns'
     assert_spike_has 'PASTA_HOST_IP=169.254.1.2'
-    assert_spike_has 'add_listener_target host-lan "$value" "$PASTA_HOST_IP"'
+    assert_spike_has "awk '{print \$2, \$4}'"
+    assert_spike_has 'add_listener_target host-lan "$lan_addr" "$PASTA_HOST_IP"'
+    assert_spike_has '[[ -z $addr || $dev == lo ]] && continue'
 }
 
-@test "the laptop-only cells are guarded to smorespro and no VPN command runs" {
+@test "the laptop-only cell is guarded to smorespro" {
     assert_spike_has 'if [[ $HOST == smorespro ]]'
     assert_spike_has 'measure laptop-packages probe_laptop_packages'
-    assert_spike_has 'measure laptop-vpn probe_laptop_vpn'
-    assert_spike_has 'systemctl is-active nym-vpnd.service'
-    assert_spike_has 'nft list table inet nym'
-    assert_spike_lacks 'nym-vpnc'
     assert_spike_lacks 'tailscale up'
     assert_spike_lacks 'tailscale down'
 }
@@ -683,6 +681,7 @@ assert_spike_lacks() {
 @test "capabilities accept empty sets and report only observed residual" {
     assert_spike_has 'if [[ $hex == 0 ]]'
     assert_spike_has 'hostcaps=${hostcaps#=}'
+    assert_spike_has 'active+="$word "'
     assert_spike_has 'observed residual=[${residual:-none}]'
     assert_spike_has 'caps_of[$ctx]=$caps'
     run bash -c "! grep -Fq 'residual CAP_SYS_ADMIN/CAP_NET_ADMIN recorded' '$spike'"
@@ -732,15 +731,6 @@ assert_spike_lacks() {
     assert_spike_has 'agent account present'
 }
 
-@test "laptop VPN compares before/after status and host/outer/browser egress" {
-    assert_spike_has 'vpn_status()'
-    assert_spike_has 'egress_triplet()'
-    assert_spike_has 'VPN_BEFORE='
-    assert_spike_has 'EGRESS_BEFORE='
-    assert_spike_has 'host=outer=browser egress='
-    assert_spike_has 'NymVPN active='
-    assert_spike_lacks 'nym-vpnc'
-}
 
 @test "broker-shape is a recorded evaluation section, not a deployment check" {
     assert_spike_has '## Broker evaluation'

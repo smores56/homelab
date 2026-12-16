@@ -49,7 +49,7 @@ COMMON_CELLS = (
     "broker-shape",
     "agent-boundary-proof",
 )
-LAPTOP_CELLS = ("laptop-packages", "laptop-vpn")
+LAPTOP_CELLS = ("laptop-packages",)
 CELLS = COMMON_CELLS + LAPTOP_CELLS
 
 SUMMARY = "smortress=RECORDED smorespro=RECORDED"

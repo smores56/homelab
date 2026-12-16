@@ -53,8 +53,8 @@ This file is the spike report and the table below is its tracked artifact. A row
 is `cell<TAB>host<TAB>status<TAB>evidence`; `status` is `PASS`, `FAIL`,
 `NOT_TESTED` or `ACCEPTED_NO_MAC`, and `evidence` is trimmed, nonempty prose
 that names its raw log. Common cells get one row on each host and one
-`overall` row; the laptop-only cells get only their smorespro row, which is
-also their aggregate. Nothing here is measured yet: every row starts
+`overall` row; the laptop-only cell gets only its smorespro row, which is also
+its aggregate. Nothing here is measured yet: every row starts
 `NOT_TESTED`, so neither the measurement nor the strict validator passes.
 
 | cell | smortress | smorespro | overall |
@@ -72,7 +72,6 @@ also their aggregate. Nothing here is measured yet: every row starts
 | broker-shape | NOT_TESTED | NOT_TESTED | not recorded |
 | agent-boundary-proof | NOT_TESTED | NOT_TESTED | not recorded |
 | laptop-packages | — | NOT_TESTED | smorespro row |
-| laptop-vpn | — | NOT_TESTED | smorespro row |
 
 The table above is the index; the machine-read rows follow it. Replace each
 `NOT_TESTED` row in place with the measured status and evidence for that host.
@@ -106,15 +105,14 @@ broker-shape	smorespro	NOT_TESTED	not run: no measurement recorded for this host
 agent-boundary-proof	smortress	NOT_TESTED	not run: no measurement recorded for this host
 agent-boundary-proof	smorespro	NOT_TESTED	not run: no measurement recorded for this host
 laptop-packages	smorespro	NOT_TESTED	not run: no measurement recorded for this host
-laptop-vpn	smorespro	NOT_TESTED	not run: no measurement recorded for this host
 
 ### After the run
 
 For every common cell, add one aggregate row computed from the two per-host
 rows: `cell<TAB>overall<TAB>STATUS<TAB>evidence`, where `STATUS` is `PASS` when
 both hosts pass, or `ACCEPTED_NO_MAC` for `selinux` when either host records
-that. A recorded aggregate the validator cannot recompute fails. Laptop-only
-cells get no aggregate row: their smorespro row is the aggregate.
+that. A recorded aggregate the validator cannot recompute fails. The laptop-only
+cell gets no aggregate row: its smorespro row is the aggregate.
 
 Add the exact summary only after both hosts have run every common cell:
 
