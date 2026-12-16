@@ -25,6 +25,46 @@ load ../helpers
     assert_failure
 }
 
+# Obsidian and GIMP are Flatpaks now: their old AppImage integration is gone,
+# their dotfile entries clean up a deployed HOME, and the MIME defaults name
+# the Flatpak desktop IDs while Evince remains the PDF handler.
+@test "the retired Obsidian and GIMP AppImage integration is gone" {
+    root=$dotfiles_root/desktop-linux
+    for path in \
+        "$root/.local/bin/obsidian" "$root/.local/bin/gimp" \
+        "$root/.local/share/applications/obsidian.desktop" \
+        "$root/.local/share/applications/gimp.desktop"; do
+        run test ! -e "$path" || break
+    done
+    assert_success
+    run find "$root/.local/share/icons" -type f \
+        \( -name obsidian.png -o -name gimp.png \)
+    assert_output ''
+    mime=$root/.config/mimeapps.list
+    for line in \
+        'x-scheme-handler/obsidian=md.obsidian.Obsidian.desktop' \
+        'image/x-xcf=org.gimp.GIMP.desktop' \
+        'application/pdf=org.gnome.Evince.desktop'; do
+        run grep -qxF "$line" "$mime" || break
+    done
+    assert_success
+    python3 -c 'import tomllib' >/dev/null 2>&1 || skip "python3 tomllib missing"
+    run python3 -c '
+import sys, tomllib
+entries = tomllib.load(open(sys.argv[1], "rb"))["dotfile_groups"]["desktop-linux"]["entries"]
+retired = [path for path in entries if "/obsidian" in path or "/gimp" in path]
+assert retired, entries
+assert all(entries[path]["mode"] == "absent" for path in retired), {
+    path: entries[path] for path in retired
+}
+assert not any(
+    ("obsidian" in path or "gimp" in path) and path.endswith(".AppImage")
+    for path in entries
+), retired
+' "$dotfiles_root/global/conf.d/dotfiles.toml"
+    assert_success
+}
+
 # `mise dot status` renders templates and hooks, so an exec() there would run.
 # `--config-dir global` links ~/.config/mise to global/; a copy under common/
 # would drift. And zsh gets no interactive config at all.

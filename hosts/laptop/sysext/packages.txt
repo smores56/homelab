@@ -11,12 +11,9 @@ xdg-desktop-portal-umbriel-nightly
 # Fedora closure the publish's ldd gate resolves; the extension carries these.
 ghostty
 ghostty-terminfo
-# The desktop apps. Their main RPMs carry no /etc defaults or GSettings
-# schemas, so the extension can own them; the image owns only their dependency
-# closure. adw-gtk3-theme is the GTK3 dark base the native GTK3 apps select; it
-# was a Flatpak extension before the sandbox left. Thunar is the file manager
-# and stays in the image: its and tumbler's RPMs ship /etc/xdg defaults.
-krita
-vlc
-transmission-gtk
+# The desktop payload left in the extension is the GTK3 dark base the native
+# GTK3 apps select; it was a Flatpak extension before the sandbox left. The GUI
+# apps Flathub ships are user Flatpaks in the desktop-linux mise profile. Thunar
+# is the file manager and stays in the image: its and tumbler's RPMs ship
+# /etc/xdg defaults.
 adw-gtk3-theme

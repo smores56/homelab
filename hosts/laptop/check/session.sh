@@ -134,22 +134,20 @@ else
   bad "the backup terminal rides the extension with its closure in the image"
 fi
 
-# The desktop apps ride the extension: their main RPMs carry no /etc defaults
-# or GSettings schemas, so the image owns only their dependency closure.
-apps_ok=1
-for pkg in krita vlc transmission-gtk adw-gtk3-theme; do
-  grep -qxF "$pkg" sysext/packages.txt || apps_ok=0
-done
-if ((apps_ok)) &&
-  ! grep -qE '^ +(.* )?(krita|vlc|transmission-gtk)[ ;]' Containerfile; then
-  ok "the desktop apps ride the extension"
+# The only desktop payload package in the extension is the GTK3 dark base; the
+# moved GUI apps are user Flatpaks, so their native packages must not remain in
+# the sysext table.
+if grep -qxF 'adw-gtk3-theme' sysext/packages.txt &&
+  ! grep -qxE '(krita|vlc|transmission-gtk|evince|obsidian|gimp|steam|discord)' \
+    sysext/packages.txt; then
+  ok "only the GTK3 dark base remains in the extension while the GUI apps are Flatpaks"
 else
-  bad "the desktop apps ride the extension"
+  bad "only the GTK3 dark base remains in the extension while the GUI apps are Flatpaks"
 fi
 
-# The closure keeps a dependency subpackage the app's name prefixes: vlc's GUI
-# is vlc-gui-qt. A bare `-$pkg-*` delete takes them from the image too,
-# leaving a library neither side carries.
+# The closure keeps a dependency subpackage that shares the app's name prefix:
+# a bare `-$pkg-*` delete takes it from the image too, leaving a library
+# neither side carries.
 if grep -qF 'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' Containerfile; then
   ok "the image deletes only the named RPMs, not their dependency subpackages"
 else
@@ -168,15 +166,6 @@ if [ -f "$rule" ] &&
   ok "the image's loop volumes are hidden from the file manager"
 else
   bad "the image's loop volumes are hidden from the file manager"
-fi
-
-# Thunar and tumbler ship /etc/xdg defaults, Thunderbird ships /etc defaults and
-# Evince needs a compiled GSettings schema, so all of them stay image packages
-# rather than extension payloads.
-if grep -qE '^ +(.* )?thunderbird evince thunar tumbler[ ;]' Containerfile; then
-  ok "the /etc and GSettings apps stay in the image"
-else
-  bad "the /etc and GSettings apps stay in the image"
 fi
 
 # start-umbriel copies the session variables into the D-Bus activation

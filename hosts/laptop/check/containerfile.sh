@@ -141,15 +141,13 @@ else
   bad "the image installs Flatpak, declares its state directory and disables system-scope installs"
 fi
 
-# Steam and Discord are the RPM Fusion exception: the release package is the
-# repo's trust anchor, and it must leave so the image carries only the apps and
-# their rpmdb key. Assert the install, the cleanup and the first-boot checks.
-if grep -q 'rpmfusion-nonfree-release' Containerfile &&
-  grep -q 'dnf5 -y remove rpmfusion-nonfree-release' Containerfile &&
-  grep -q 'install steam steam-devices discord' Containerfile &&
-  grep -q 'test -x /usr/bin/steam' Containerfile &&
-  grep -q 'test -x /usr/bin/discord' Containerfile; then
-  ok "the image installs Steam and Discord from RPM Fusion"
+# The GUI app set moved to user Flatpaks. The image keeps no RPM Fusion setup
+# and no native package for the moved apps, while the Thunderbird and Thunar
+# replacement tasks still find their temporary native packages in place.
+if ! grep -vE '^[[:space:]]*#' Containerfile |
+  grep -qiE '(rpmfusion|steam|discord|krita|vlc|transmission|evince)' &&
+  grep -qE '^ +(.* )?thunderbird thunar tumbler[ ;]' Containerfile; then
+  ok "the image carries no RPM Fusion setup or moved native GUI apps"
 else
-  bad "the image installs Steam and Discord from RPM Fusion"
+  bad "the image carries no RPM Fusion setup or moved native GUI apps"
 fi

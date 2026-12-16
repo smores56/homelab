@@ -6,23 +6,32 @@ load helpers
 
 profile=$dotfiles_root/global/mise.desktop-linux.toml
 
-@test "the desktop profile declares Bazaar from Flathub" {
+@test "the desktop profile declares the GUI Flatpaks from Flathub" {
     python3 -c 'import tomllib' >/dev/null 2>&1 || skip "python3 tomllib missing"
     run python3 -c '
 import re, sys, tomllib
 packages = tomllib.load(open(sys.argv[1], "rb"))["bootstrap"]["packages"]
-assert packages["flatpak-user:io.github.kolunmi.Bazaar"] == {
-    "version": "latest",
-    "os": ["linux"],
-}, packages
-ids = [
-    name.removeprefix("flatpak-user:")
-    for name in packages
+expected = {
+    "io.github.kolunmi.Bazaar",
+    "com.valvesoftware.Steam",
+    "com.discordapp.Discord",
+    "org.kde.krita",
+    "org.videolan.VLC",
+    "com.transmissionbt.Transmission",
+    "org.gnome.Evince",
+    "md.obsidian.Obsidian",
+    "org.gimp.GIMP",
+    "org.gtk.Gtk3theme.adw-gtk3-dark",
+}
+flatpaks = {
+    name.removeprefix("flatpak-user:"): spec
+    for name, spec in packages.items()
     if name.startswith("flatpak-user:")
-]
-assert ids and all(
-    re.fullmatch(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_-]+)+", name) for name in ids
-), ids
+}
+assert set(flatpaks) == expected, sorted(flatpaks)
+for name, spec in flatpaks.items():
+    assert spec == {"version": "latest", "os": ["linux"]}, (name, spec)
+    assert re.fullmatch(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_-]+)+", name), name
 ' "$profile"
     assert_success
 }

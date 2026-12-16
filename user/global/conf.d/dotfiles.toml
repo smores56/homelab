@@ -117,10 +117,10 @@ exclude = ["/*"]
 # The mailto handler; a copy, unlike the zellij entry, because matcha's own
 # setup-mailto rewrites it with a versioned install path.
 "~/.local/share/applications/matcha.desktop" = { mode = "copy", variants = [{ os = "linux" }] }
-# OpenCode Rune, Obsidian and GIMP are AppImages: the Rune launcher seeds the
-# app's server list and execs the user's AppImage, so mise owns the entry,
-# icons and launcher rather than the app. The retired Electron client's live
-# copies and AppImages are absent, so an apply removes them.
+# OpenCode Rune is an AppImage: the launcher seeds the app's server list and
+# execs the user's AppImage, so mise owns the entry, icons and launcher rather
+# than the app. The retired Electron client's live copies and AppImages are
+# absent, so an apply removes them.
 "~/.local/bin/opencode-rune" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
 "~/.local/bin/opencode-rune-seed" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
 "~/.local/share/applications/dev.opencode.rune.desktop" = { mode = "copy", permissions = "0644", variants = [{ os = "linux" }] }
@@ -132,19 +132,21 @@ exclude = ["/*"]
 "~/.local/share/icons/hicolor/32x32/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
 "~/.local/share/icons/hicolor/64x64/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
 "~/.local/share/icons/hicolor/128x128/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
-"~/.local/bin/obsidian" = { variants = [{ os = "linux" }] }
-"~/.local/share/applications/obsidian.desktop" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/32x32/apps/obsidian.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/64x64/apps/obsidian.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/128x128/apps/obsidian.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/512x512/apps/obsidian.png" = { variants = [{ os = "linux" }] }
-"~/.local/bin/gimp" = { variants = [{ os = "linux" }] }
-"~/.local/share/applications/gimp.desktop" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/32x32/apps/gimp.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/64x64/apps/gimp.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/128x128/apps/gimp.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/256x256/apps/gimp.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/512x512/apps/gimp.png" = { variants = [{ os = "linux" }] }
+# Obsidian and GIMP are Flatpaks now: remove their old AppImage desktop
+# integration without touching the downloaded AppImages in ~/Applications.
+"~/.local/bin/obsidian" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/applications/obsidian.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/obsidian.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/obsidian.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/obsidian.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/512x512/apps/obsidian.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/bin/gimp" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/applications/gimp.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/gimp.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/gimp.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/gimp.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/256x256/apps/gimp.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/512x512/apps/gimp.png" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.config/noctalia" = { mode = "symlink-each", variants = [{ os = "linux" }] }
 # Rosé Pine Moon, rendered from the desktop-linux profile's palette vars.
 # libadwaita and GTK3 are Noctalia's built-in GTK templates; the files below

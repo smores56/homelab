@@ -16,9 +16,9 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | File | Owns |
 | --- | --- |
 | `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `infra/lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
-| `Containerfile` | the derived image: one explicit package set, RPM Fusion's Steam and Discord, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
+| `Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
-| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the extension package set (the Umbriel pair, Ghostty, Krita, VLC, Transmission and the GTK3 dark base), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
+| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the extension package set (the Umbriel pair, Ghostty and the GTK3 dark base), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
 | `infra/scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `infra/lib/` |
 | `infra/scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, rotating the shared FIDO2 mapping used by login, sudo and polkit, the reboot that applies a staged update, and the compositor extension's inspection and rollback |
@@ -130,26 +130,23 @@ cat ~/.local/state/bootc-update-pending           # what the fresh session was t
 
 ## The compositor's runtime extension
 
-Umbriel, its portal, Ghostty and the desktop apps are a signed system extension,
-not image content (SDLC #1265). The image keeps the login contract (greetd,
-`start-session`, the `/etc/umbriel/config.toml` symlink) and the Fedora
+Umbriel, its portal, Ghostty and the GTK3 dark base are a signed system
+extension, not image content (SDLC #1265). The image keeps the login contract
+(greetd, `start-session`, the `/etc/umbriel/config.toml` symlink) and the Fedora
 dependency closure the packages link against; the extension carries
 `/usr/bin/umbriel`, the portal, the user units, the fallback config,
-`/usr/bin/ghostty` and the desktop apps. A compositor, terminal or app update is
-therefore two things the laptop does on its own -- the scheduled publish and the
-next fetch -- plus one login for the compositor, with no image build and no
-reboot.
+`/usr/bin/ghostty` and `adw-gtk3-theme`. A compositor, terminal or extension
+payload update is therefore two things the laptop does on its own -- the
+scheduled publish and the next fetch -- plus one login for the compositor, with
+no image build and no reboot.
 
-The same extension carries the desktop apps: Krita, VLC, Transmission and
-`adw-gtk3-theme`. Their main RPMs ship no `/etc` defaults and no GSettings
-schemas, so the extension can own them; the image installs only their Fedora
-dependency closure. `adw-gtk3-dark` is the GTK3 dark base. Thunar is the file
-manager and stays in the image, with tumbler: both ship `/etc/xdg` defaults.
-Thunderbird and Evince stay there too: Thunderbird ships `/etc` defaults and
-Evince needs a compiled GSettings schema. A udev rule in the extension marks the
-image's loop partitions and dm-verity mappers `UDISKS_IGNORE`, so Thunar's
-Devices lists real drives and not the read-only volumes every update leaves
-behind.
+The GUI apps Flathub ships are user Flatpaks declared in the desktop-linux mise
+profile, not extension or image packages. Thunar stays in the image with
+tumbler until the Luciole replacement: both ship `/etc/xdg` defaults.
+Thunderbird also stays for now until its Fastmail replacement: it ships `/etc`
+defaults. A udev rule in the extension marks the image's loop partitions and
+dm-verity mappers `UDISKS_IGNORE`, so Thunar's Devices lists real drives and
+not the read-only volumes every update leaves behind.
 
 **Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
 12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The
@@ -212,7 +209,7 @@ from Fedora 45 updates at the same moment; the image's
 `/usr/share/image-manifest/package-manifest` are how a given build is identified
 after the fact.
 
-Six exceptions, all absent from Fedora:
+Five exceptions, all absent from Fedora:
 
 - NymVPN publishes no RPM (`.deb`, AUR, AppImage, Flatpak and a shell installer
   only), so the Containerfile vendors the pinned release tarball: the daemon and
@@ -236,10 +233,7 @@ Six exceptions, all absent from Fedora:
   Zellij, and the image installs its Fedora dependency closure (`gtk4-layer-shell`
   and `ncurses-term`) so the publish's `ldd` gate passes. Its palette, font and
   opacity are a dotfile.
-- Steam and Discord are RPM Fusion nonfree packages. The image installs the
-  release package to trust the repo, installs `steam`, `steam-devices` and
-  `discord`, then removes the release package; the 32-bit closure and the udev
-  rules stay. Both clients update themselves after that.
 
-ImageMagick and jq come from Fedora; the desktop apps and preview stack ride
-the extension, while Thunderbird and Evince stay in the image.
+ImageMagick and jq come from Fedora; the compositor, portal, Ghostty and
+`adw-gtk3-theme` ride the extension, while Thunderbird and Thunar stay in the
+image until their replacement tasks. The remaining GUI apps are user Flatpaks.
