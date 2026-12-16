@@ -541,7 +541,7 @@ assert_spike_lacks() {
 
 @test "nested podman uses multi-UID subuids, the bounded cache, and disabled inner cgroups" {
     assert_spike_has 'label=type:container_engine_t'
-    assert_spike_has '--security-opt unmask=/proc/*'
+    assert_spike_has '--security-opt unmask=ALL'
     assert_spike_has 'printf "builder:2001:63535\n" >/etc/subuid'
     assert_spike_has 'printf "builder:2001:63535\n" >/etc/subgid'
     assert_spike_has 'useradd -m -u 2000 -g builder -s /bin/sh builder'
