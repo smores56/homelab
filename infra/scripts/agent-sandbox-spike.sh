@@ -447,12 +447,16 @@ start_outer() {
   OUTER_UNIT=$PREFIX-$TOKEN-outer
   OUTER_NAME=$OUTER_UNIT
   podman_agent pull --signature-policy="$CONF/policy.json" "$OUTER_IMAGE" >>"$LOG" 2>&1 || return 1
-  local -a extra=()
+  local -a extra=() selinux_opts=()
   if [[ -e /dev/fuse ]]; then extra+=(--device /dev/fuse); fi
+  if selinux_active; then
+    selinux_opts+=(--security-opt label=type:container_engine_t
+      --security-opt label=filetype:container_file_t)
+  fi
   local -a args=(--root "$STORE/graph" --runroot "$RUNROOT"
     --storage-driver="$DRIVER" --events-backend=file run --rm --name "$OUTER_NAME"
     --network "$NET_NAME" --dns "$PUBLIC_DNS" --security-opt seccomp=unconfined
-    "${extra[@]}" -v "$STORE:/store:rw" -v "$CONF:/spike-conf:ro"
+    "${selinux_opts[@]}" "${extra[@]}" -v "$STORE:/store:rw" -v "$CONF:/spike-conf:ro"
     "$OUTER_IMAGE" sleep infinity)
   systemd-run --quiet --collect --unit="$OUTER_UNIT" --uid="$AGENT" --gid="$AGENT_GID" \
     --property=Type=exec --property=CPUQuota="$CPU_QUOTA" \
@@ -1457,10 +1461,15 @@ probe_selinux() {
       ;;
   esac
   require_outer || return 2
-  local label rootfs nested
+  local label browser rootfs nested
   label=$(podman_agent inspect -f '{{.ProcessLabel}}' "$OUTER_NAME" 2>/dev/null)
-  [[ $label == *container_t* ]] || {
+  [[ $label == *container_engine_t* || $label == *container_t* ]] || {
     evidence "outer process label $label"
+    return 1
+  }
+  browser=$(podman_agent inspect -f '{{.ProcessLabel}}' "$BROWSER_NAME" 2>/dev/null || true)
+  [[ $browser == *container_t* && $browser != *container_engine_t* && $browser != *unconfined* ]] || {
+    evidence "browser process label $browser"
     return 1
   }
   rootfs=$(podman_agent exec "$OUTER_NAME" ls -Zd / 2>/dev/null)
@@ -1469,7 +1478,7 @@ probe_selinux() {
     return 1
   }
   if ((INNER_RUNNING)); then
-    nested=$(nested_podman inspect -f '{{.ProcessLabel}}' agent-spike-inner 2>/dev/null || true)
+    nested=$(nested_podman exec agent-spike-inner cat /proc/self/attr/current 2>/dev/null | tr -d '\0\n' || true)
     [[ -n $nested && $nested != *unconfined* ]] || {
       evidence "nested process label $nested is missing or unconfined"
       return 1
@@ -1478,7 +1487,7 @@ probe_selinux() {
     evidence 'nested podman container did not start; nested SELinux label unavailable'
     return 2
   fi
-  evidence "Enforcing; outer process label $label; outer rootfs container_file_t; nested process label $nested; no label=disable"
+  evidence "Enforcing; outer process label $label; browser process label $browser; outer rootfs container_file_t; nested process label $nested; no label=disable"
   return 0
 }
 
