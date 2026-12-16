@@ -72,8 +72,10 @@ CELL_OVERRIDE=''
 NET_SEEN=''
 OUTER_UNIT=''
 BROWSER_UNIT=''
+NET_HOLDER_UNIT=''
 OUTER_NAME=''
 BROWSER_NAME=''
+NET_HOLDER_NAME=''
 WATCHDOG_UNIT=''
 DRIVER=''
 TOKEN=''
@@ -458,10 +460,32 @@ create_network() {
   podman_agent network inspect "$NET_NAME" >>"$LOG" 2>&1 || true
 }
 
+start_net_holder() {
+  # The shared rootless-netns pasta process stays in the cgroup of the first
+  # rootless Podman service that starts a container on the named network. Hold
+  # the network in its own root-owned service so outer limits cannot kill it.
+  NET_HOLDER_UNIT=$PREFIX-$TOKEN-net
+  NET_HOLDER_NAME=$NET_HOLDER_UNIT
+  systemd-run --quiet --collect --unit="$NET_HOLDER_UNIT" --uid="$AGENT" --gid="$AGENT_GID" \
+    --property=Type=exec --property=Delegate=no --property=RuntimeMaxSec=7200 \
+    --setenv=HOME="$HOME_DIR" --setenv=PATH=/usr/bin:/bin --setenv=TMPDIR="$TMP_DIR" \
+    --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME" --setenv=XDG_CONFIG_HOME="$XDG_CONFIG" \
+    --setenv=XDG_DATA_HOME="$XDG_DATA" --setenv=CONTAINERS_CONF="$CONF/containers.conf" \
+    --setenv=CONTAINERS_STORAGE_CONF="$CONF/storage.conf" \
+    --setenv=CONTAINERS_REGISTRIES_CONF="$CONF/registries.conf" \
+    /usr/bin/podman --root "$STORE/graph" --runroot "$RUNROOT" \
+    --storage-driver="$DRIVER" --events-backend=file run --rm --name "$NET_HOLDER_NAME" \
+    --network "$NET_NAME" --dns "$PUBLIC_DNS" "$OUTER_IMAGE" sleep infinity \
+    >>"$LOG" 2>&1 || return 1
+  wait_container "$NET_HOLDER_NAME" || return 1
+  return 0
+}
+
 start_outer() {
   OUTER_UNIT=$PREFIX-$TOKEN-outer
   OUTER_NAME=$OUTER_UNIT
   podman_agent pull --signature-policy="$CONF/policy.json" "$OUTER_IMAGE" >>"$LOG" 2>&1 || return 1
+  start_net_holder || return 1
   local -a extra=() selinux_opts=()
   if [[ -e /dev/fuse ]]; then extra+=(--device /dev/fuse); fi
   if selinux_active; then
@@ -1120,7 +1144,7 @@ probe_p0() {
     evidence 'a planted home user unit affected the transient system launcher'
     return 1
   }
-  evidence 'choices: root-owned systemd-run Type=exec as agent; one rootless agent store; named IPv6 rootless bridge; nested multi-UID; nft meta skuid filter; no host socket/control mount; planted home user unit ignored; no rootful, user manager, or production claim; outer seccomp unconfined and unmask=ALL are spike-only nested-runtime residuals'
+  evidence 'choices: root-owned systemd-run Type=exec as agent; one rootless agent store; named IPv6 rootless bridge with shared rootless-netns held by a separate root-owned holder unit; nested multi-UID; nft meta skuid filter; no host socket/control mount; planted home user unit ignored; no rootful, user manager, or production claim; outer seccomp unconfined and unmask=ALL are spike-only nested-runtime residuals'
   return 0
 }
 
@@ -1172,13 +1196,12 @@ probe_nested() {
     evidence "nested uid_map has $lines range(s), max $max: $map"
     return 1
   }
-  local nested_info
-  nested_info=$(nested_podman info --format '{{.Store.GraphRoot}} {{.Store.RunRoot}}' 2>>"$LOG") || {
-    evidence 'nested podman info failed'
+  [[ -d $STORE/nested/graph/vfs-containers && -d $STORE/nested/run/vfs-containers ]] || {
+    evidence "nested graphroot/runroot missing under the bounded store: $STORE/nested"
     return 1
   }
-  [[ $nested_info == *'/store/nested'* ]] || {
-    evidence "nested graphroot/runroot outside the bounded cache: $nested_info"
+  as_builder test ! -e /home/builder/.local/share/containers/storage || {
+    evidence 'nested storage escaped the bounded cache'
     return 1
   }
   if mounted=$(host_control_mounts agent-spike-inner nested); then :; else
@@ -1708,8 +1731,9 @@ cleanup_all() {
   if ((WATCHDOG_RUN == 0)) && [[ -n ${WATCHDOG_UNIT:-} ]]; then stop_unit "$WATCHDOG_UNIT"; fi
   if [[ -n ${OUTER_UNIT:-} ]]; then stop_unit "$OUTER_UNIT"; fi
   if [[ -n ${BROWSER_UNIT:-} ]]; then stop_unit "$BROWSER_UNIT"; fi
+  if [[ -n ${NET_HOLDER_UNIT:-} ]]; then stop_unit "$NET_HOLDER_UNIT"; fi
   if [[ -n ${OUTER_NAME:-} && -n ${DRIVER:-} ]]; then
-    podman_agent rm -f "$OUTER_NAME" "$BROWSER_NAME" "$INGRESS_NAME" 2>/dev/null || true
+    podman_agent rm -f "$OUTER_NAME" "$BROWSER_NAME" "$INGRESS_NAME" "$NET_HOLDER_NAME" 2>/dev/null || true
     podman_agent ps -a --format '{{.Names}}' 2>/dev/null |
       grep "^$PREFIX-$TOKEN" | while read -r name; do
       podman_agent rm -f "$name" 2>/dev/null || true

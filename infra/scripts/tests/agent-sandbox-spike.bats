@@ -452,6 +452,7 @@ assert_spike_lacks() {
 
 @test "the launcher is a root-owned system service running rootless podman as agent" {
     assert_spike_has 'systemd-run --quiet --collect --unit="$OUTER_UNIT" --uid="$AGENT"'
+    assert_spike_has 'systemd-run --quiet --collect --unit="$NET_HOLDER_UNIT" --uid="$AGENT"'
     assert_spike_has '--property=Type=exec'
     assert_spike_lacks 'sudo podman'
     assert_spike_lacks 'podman --remote'
@@ -493,6 +494,7 @@ assert_spike_lacks() {
     assert_spike_has 'trap on_exit EXIT INT TERM'
     assert_spike_has 'nft delete table inet "$TABLE"'
     assert_spike_has 'stop_unit "$OUTER_UNIT"'
+    assert_spike_has 'stop_unit "$NET_HOLDER_UNIT"'
     assert_spike_has 'mountpoint -q "$STORE_MNT"'
     assert_spike_has 'losetup -d "$loop"'
     assert_spike_has 'rm -rf -- "$RUNDIR"'
@@ -553,7 +555,7 @@ assert_spike_lacks() {
     assert_spike_has '--cgroups=disabled'
     assert_spike_has '--tmpfs /dev/mqueue:rw,nosuid,nodev,noexec'
     assert_spike_has 'find "$STORE/nested/graph" -xdev ! -type l'
-    assert_spike_has 'nested_info=$(nested_podman info --format'
+    assert_spike_has '$STORE/nested/graph/vfs-containers'
     assert_spike_has 'max <= 65535'
     assert_spike_lacks 'Delegate=yes'
 }
