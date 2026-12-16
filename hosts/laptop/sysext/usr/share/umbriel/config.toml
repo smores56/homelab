@@ -1,17 +1,17 @@
 # The laptop's fallback configuration, for a host that has no user-specific
-# Umbriel config. It is self-contained: every command below ships in this
-# image, so the session works without a dotfiles checkout.
+# Umbriel config. It is self-contained: every command below ships in the image
+# or runtime extension, so the session works without a dotfiles checkout.
 
 [general]
 autostart = ["noctalia"]
 
 [keybinds]
-# Zellij rides the runtime extension; Thunar, Waterfox and Noctalia are image
-# packages. The dotfiles own only this key table.
+# Zellij and Luciole ride the runtime extension; Waterfox and Noctalia are
+# image packages. The dotfiles own only this key table.
 "Mod+T" = { action = "spawn zellij terminal -c main", repeat = false }
 "Mod+Return" = { action = "spawn zellij terminal -c main", repeat = false }
 "Mod+B" = "spawn waterfox"
-"Mod+D" = "spawn thunar"
+"Mod+D" = "spawn luciole"
 "Mod+Space" = "spawn noctalia msg panel-toggle launcher"
 "Mod+L" = "spawn noctalia msg session lock"
 "Mod+Shift+E" = "session-quit skip-confirmation"

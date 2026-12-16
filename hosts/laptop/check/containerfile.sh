@@ -142,11 +142,12 @@ else
 fi
 
 # The GUI app set moved to user Flatpaks. The image keeps no RPM Fusion setup
-# and no native package for the moved apps, while the Thunderbird and Thunar
-# replacement tasks still find their temporary native packages in place.
+# and no native package for the moved apps; Thunderbird remains until its
+# Fastmail replacement task.
 if ! grep -vE '^[[:space:]]*#' Containerfile |
-  grep -qiE '(rpmfusion|steam|discord|krita|vlc|transmission|evince)' &&
-  grep -qE '^ +(.* )?thunderbird thunar tumbler[ ;]' Containerfile; then
+  grep -qiE '(rpmfusion|steam|discord|krita|vlc|transmission|evince|thunar|tumbler)' &&
+  grep -vE '^[[:space:]]*#' Containerfile |
+  grep -qE '^[[:space:]]+([^#]*[[:space:]])?thunderbird[[:space:]]'; then
   ok "the image carries no RPM Fusion setup or moved native GUI apps"
 else
   bad "the image carries no RPM Fusion setup or moved native GUI apps"

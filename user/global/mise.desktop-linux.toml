@@ -23,8 +23,8 @@ rp_iris = "196,167,231"
 "aqua:rclone/rclone" = { version = "1.76.0", os = ["linux"] }
 
 # The GUI apps Flathub ships are user Flatpaks here; 1Password and Waterfox stay
-# native because both need the host, Thunderbird and Thunar stay until their
-# replacement tasks, and OpenCode Rune stays the one AppImage.
+# native because both need the host, Thunderbird stays until its Fastmail
+# replacement, and OpenCode Rune stays the one AppImage.
 [bootstrap.packages]
 "flatpak-user:io.github.kolunmi.Bazaar" = { version = "latest", os = ["linux"] }
 "flatpak-user:com.valvesoftware.Steam" = { version = "latest", os = ["linux"] }

@@ -502,11 +502,11 @@ setup_file() {
         assert_failure
         run grep -q 'spawn zellij-terminal ' "$h/.config/umbriel/config.toml"
         assert_success
-        # Thunar's Preferences and Bulk Rename apps are hidden from the launcher.
-        run grep -qx 'NoDisplay=true' "$h/.local/share/applications/thunar-settings.desktop"
+        # The FileChooser portal preference deploys with the desktop dotfiles.
+        run test -f "$h/.config/xdg-desktop-portal/portals.conf"
         assert_success
-        run grep -qx 'NoDisplay=true' \
-            "$h/.local/share/applications/thunar-bulk-rename.desktop"
+        run grep -qx 'org.freedesktop.impl.portal.FileChooser=luciole;gtk' \
+            "$h/.config/xdg-desktop-portal/portals.conf"
         assert_success
         run test -f "$h/.config/mimeapps.list"
         assert_success

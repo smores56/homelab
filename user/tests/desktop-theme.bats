@@ -28,30 +28,27 @@ setup_file() {
     done
 }
 
-@test "Noctalia owns GTK and enables the Thunar extension" {
-    run grep -qx 'builtin_ids = \["btop", "ghostty", "umbriel", "gtk3", "gtk4"\]' \
-        "$dotfiles_root/desktop-linux/.config/noctalia/config.toml"
+@test "Noctalia owns the GTK and Luciole templates" {
+    cfg=$dotfiles_root/desktop-linux/.config/noctalia/config.toml
+    run grep -qx 'builtin_ids = \["btop", "ghostty", "luciole", "umbriel", "gtk3", "gtk4"\]' "$cfg"
     assert_success
-    run grep -q '"thunar"' "$dotfiles_root/desktop-linux/.config/noctalia/config.toml"
-    assert_success
+    run grep -q '"thunar"' "$cfg"
+    assert_failure
 }
 
-@test "the MIME default opens Thunar" {
-    run grep -qx 'inode/directory=thunar.desktop' \
+@test "the MIME default opens Luciole" {
+    run grep -qx 'inode/directory=dev.noctalia.luciole.desktop' \
         "$dotfiles_root/desktop-linux/.config/mimeapps.list"
     assert_success
 }
 
-# Thunar installs a Preferences app, a Bulk Rename app and a Home folder entry;
-# the launcher is not where anyone starts those, so hide them from its results.
-@test "only the file manager entry reaches the launcher" {
-    apps=$dotfiles_root/desktop-linux/.local/share/applications
-    run grep -qx 'NoDisplay=true' "$apps/thunar-settings.desktop"
-    assert_success
-    run grep -qx 'Exec=thunar --preferences' "$apps/thunar-settings.desktop"
-    assert_success
-    run grep -qx 'NoDisplay=true' "$apps/thunar-bulk-rename.desktop"
-    assert_success
+@test "the FileChooser portal prefers Luciole and keeps the session backends" {
+    cfg=$dotfiles_root/desktop-linux/.config/xdg-desktop-portal/portals.conf
+    expected=$'[preferred]\ndefault=umbriel;gtk\norg.freedesktop.impl.portal.FileChooser=luciole;gtk'
+    run grep -vE '^[[:space:]]*(#|$)' "$cfg"
+    assert_output "$expected"
+    run grep -vE '^[[:space:]]*(#|$)' "$home/.config/xdg-desktop-portal/portals.conf"
+    assert_output "$expected"
 }
 
 

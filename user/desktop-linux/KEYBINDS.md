@@ -94,9 +94,11 @@ mailto handler is Matcha; `Mod+C` runs native Thunderbird with `-calendar`,
 which opens or switches to its Calendar tab; `cmd-ctrl-c` opens Calendar.app.
 `Mod+A` opens OpenCode Rune from its AppImage in `~/Applications`.
 `cmd-ctrl-a` opens the Claude desktop app.
-`Mod+O` opens Thunar, themed by Noctalia's GTK 3 template and its Thunar
-extension. `Mod+T` keeps the named Zellij session; the XDG terminal handler is
-the Ghostty fallback, not the primary session.
+`Mod+O` opens Luciole, the extension's file manager and the `inode/directory`
+handler; Luciole is also the FileChooser portal backend, so portal Open and
+Save dialogs use it with GTK as the fallback. `Mod+T` keeps the named Zellij
+session; the XDG terminal handler is the Ghostty fallback, not the primary
+session.
 `Mod+Ctrl+Tab` / `Mod+Ctrl+Shift+Tab` switch tabs; `Mod+Up/Down` stays stack
 movement. `Mod+Alt+Page_Up` / `Mod+Alt+Page_Down` remain tabs-only aliases.
 

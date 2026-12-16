@@ -11,9 +11,11 @@ xdg-desktop-portal-umbriel-nightly
 # Fedora closure the publish's ldd gate resolves; the extension carries these.
 ghostty
 ghostty-terminfo
-# The desktop payload left in the extension is the GTK3 dark base the native
-# GTK3 apps select; it was a Flatpak extension before the sandbox left. The GUI
-# apps Flathub ships are user Flatpaks in the desktop-linux mise profile. Thunar
-# is the file manager and stays in the image: its and tumbler's RPMs ship
-# /etc/xdg defaults.
+# The desktop payload. luciole is Terra's stable file manager; its main RPM
+# carries no /etc defaults or GSettings schemas, so the extension owns it and
+# the image carries its dependency closure. adw-gtk3-theme is the GTK3 dark base
+# the native GTK3 apps select; it was a Flatpak extension before the sandbox
+# left. The GUI apps Flathub ships are user Flatpaks in the desktop-linux mise
+# profile.
+luciole
 adw-gtk3-theme

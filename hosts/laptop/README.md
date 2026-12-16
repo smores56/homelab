@@ -18,7 +18,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `infra/lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
 | `Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
-| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the extension package set (the Umbriel pair, Ghostty and the GTK3 dark base), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
+| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the extension package set (the Umbriel pair, Ghostty, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
 | `infra/scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `infra/lib/` |
 | `infra/scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, rotating the shared FIDO2 mapping used by login, sudo and polkit, the reboot that applies a staged update, and the compositor extension's inspection and rollback |
@@ -130,23 +130,25 @@ cat ~/.local/state/bootc-update-pending           # what the fresh session was t
 
 ## The compositor's runtime extension
 
-Umbriel, its portal, Ghostty and the GTK3 dark base are a signed system
+Umbriel, its portal, Ghostty, Luciole and the GTK3 dark base are a signed system
 extension, not image content (SDLC #1265). The image keeps the login contract
 (greetd, `start-session`, the `/etc/umbriel/config.toml` symlink) and the Fedora
 dependency closure the packages link against; the extension carries
 `/usr/bin/umbriel`, the portal, the user units, the fallback config,
-`/usr/bin/ghostty` and `adw-gtk3-theme`. A compositor, terminal or extension
-payload update is therefore two things the laptop does on its own -- the
-scheduled publish and the next fetch -- plus one login for the compositor, with
-no image build and no reboot.
+`/usr/bin/ghostty`, `/usr/bin/luciole` and `adw-gtk3-theme`. A compositor,
+terminal or extension payload update is therefore two things the laptop does on
+its own -- the scheduled publish and the next fetch -- plus one login for the
+compositor, with no image build and no reboot.
 
 The GUI apps Flathub ships are user Flatpaks declared in the desktop-linux mise
-profile, not extension or image packages. Thunar stays in the image with
-tumbler until the Luciole replacement: both ship `/etc/xdg` defaults.
-Thunderbird also stays for now until its Fastmail replacement: it ships `/etc`
-defaults. A udev rule in the extension marks the image's loop partitions and
-dm-verity mappers `UDISKS_IGNORE`, so Thunar's Devices lists real drives and
-not the read-only volumes every update leaves behind.
+profile, not extension or image packages. Luciole is the default
+`inode/directory` handler and the FileChooser portal backend; the dotfiles
+`portals.conf` selects `luciole;gtk` for that interface and keeps
+`default=umbriel;gtk` for the others. Thunderbird stays in the image until its
+Fastmail replacement: it ships `/etc` defaults. A udev rule in the extension
+marks the image's loop partitions and dm-verity mappers `UDISKS_IGNORE`, so
+Luciole's devices view lists real drives and not the read-only volumes every
+update leaves behind.
 
 **Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
 12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The
@@ -155,8 +157,8 @@ repos and Terra's repodata (a NEVRA URL is pruned, so a pin rots), verifies the
 RPM signature and sha256, extracts `/usr` only, and compares the set with the
 `laptop.nevra` line published beside the DDI: an unchanged set builds nothing. A
 moved package set runs `ldd` against the published laptop image before signing,
-so a nightly that grew a library the image lacks fails the publish instead of
-the login.
+so a package update that grew a library the image lacks fails the publish
+instead of the login.
 
 **Acquisition.** A boot whose merged tree does not carry `/usr/bin/start-umbriel`
 fetches the extension before greetd starts: `sysext-first-boot.service`
@@ -229,11 +231,13 @@ Five exceptions, all absent from Fedora:
   `sysext/zellij.env` pins the release, the publish verifies it against the
   `.sha256sum` the release published beside it, and the image installs no
   zellij. The custom zellij-build line is no longer used.
-- Ghostty publishes no Fedora package. It rides the runtime extension with
-  Zellij, and the image installs its Fedora dependency closure (`gtk4-layer-shell`
-  and `ncurses-term`) so the publish's `ldd` gate passes. Its palette, font and
-  opacity are a dotfile.
+- Umbriel, its portal, Ghostty and Luciole ship no Fedora package; they come
+  from Terra. The nightly Umbriel/portal pair, Ghostty and stable Luciole ride
+  the runtime extension, and the image owns only their Fedora dependency
+  closure (`gtk4-layer-shell`, `ncurses-term`, `gvfs` and `udisks2`) so the
+  publish's `ldd` gate passes. Ghostty's palette, font and opacity are a
+  dotfile; Luciole is the default directory handler and FileChooser backend.
 
-ImageMagick and jq come from Fedora; the compositor, portal, Ghostty and
-`adw-gtk3-theme` ride the extension, while Thunderbird and Thunar stay in the
-image until their replacement tasks. The remaining GUI apps are user Flatpaks.
+ImageMagick and jq come from Fedora; the compositor, portal, Ghostty, Luciole
+and `adw-gtk3-theme` ride the extension, while Thunderbird stays in the image
+until its Fastmail replacement. The remaining GUI apps are user Flatpaks.

@@ -34,13 +34,13 @@ source = "community"
 community_palette = "Rose Pine Moon"
 
 # The builtin umbriel template writes ~/.config/umbriel/noctalia.toml, which
-# Umbriel's optional include picks up. The community templates repaint apps that
-# read their own config instead of the compositor, so they follow the palette.
-# GTK 3 and 4 are Noctalia's too: one apply hook owns both gtk.css files, and
-# the Thunar template is app-scoped CSS layered on top of that one palette.
+# Umbriel's optional include picks up, and luciole writes Luciole's colors.toml.
+# The community templates repaint apps that read their own config instead of
+# the compositor, so they follow the palette. GTK 3 and 4 are Noctalia's too:
+# one apply hook owns both gtk.css files.
 [theme.templates]
-builtin_ids = ["btop", "ghostty", "umbriel", "gtk3", "gtk4"]
-community_ids = ["opencode", "zen-browser", "discord", "obsidian", "steam", "bat", "eza", "fzf", "glow", "lazygit", "yazi", "zellij", "thunar"]
+builtin_ids = ["btop", "ghostty", "luciole", "umbriel", "gtk3", "gtk4"]
+community_ids = ["opencode", "zen-browser", "discord", "obsidian", "steam", "bat", "eza", "fzf", "glow", "lazygit", "yazi", "zellij"]
 
 [location]
 auto_locate = true

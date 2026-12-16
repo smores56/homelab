@@ -16,9 +16,9 @@ running step 2 on another host edits that host's trust. Check the host first:
 
 - The user `smores` exists, with a password. greetd autologins as that user;
   if it is missing, greetd exits and VT1 stays black.
-- `dotfiles` is not required for the session to start. The image ships
-  Noctalia, Thunar and Waterfox, and zellij arrives from the runtime extension;
-  no machine unit reads a dotfiles checkout.
+- `dotfiles` is not required for the session to start. The image ships Noctalia
+  and Waterfox, and Zellij and Luciole arrive from the runtime extension; no
+  machine unit reads a dotfiles checkout.
 - Network works: WiFi or a USB tether. The switch pulls the image.
 - `/etc/fstab` has no `/` entry and does not mount `/boot` read-only. The root
   becomes a composefs overlay, so a `/` remount entry makes

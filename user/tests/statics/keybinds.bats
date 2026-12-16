@@ -358,4 +358,6 @@ PY
     assert_success
     run grep -qF '`cmd-ctrl-a` opens the Claude desktop app' "$page"
     assert_success
+    run grep -qF '`Mod+O` opens Luciole, the extension'"'"'s file manager' "$page"
+    assert_success
 }

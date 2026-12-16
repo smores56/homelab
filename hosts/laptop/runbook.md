@@ -331,8 +331,8 @@ uptime -s           # the session that started before the window
 Umbriel and its portal ride the runtime system extension, not the image
 (SDLC #1265), so the compositor updates without an image build or a reboot. The
 image ships the login contract (greetd, `start-session`) and the Fedora
-dependency closure; the extension ships the compositor, the portal, the user
-units and the fallback config. The design is in `README.md`.
+dependency closure; the extension ships the compositor, the portal, Luciole,
+the user units and the fallback config. The design is in `README.md`.
 
 ### Prove it is merged and current
 
@@ -340,9 +340,19 @@ units and the fallback config. The design is in `README.md`.
 systemd-sysext status
 #   laptop        /var/lib/extensions/laptop.sysext.raw
 #                 /usr/bin/start-umbriel  (the host fact SYSEXT_REQUIRED)
-rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty'
+rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty|luciole'
 #   none is an RPM install: they live in the DDI, so this prints nothing
 journalctl -u sysext-update.service -b   # the last nightly run
+```
+
+Luciole is the file manager from the same extension: it handles
+`inode/directory` (and `Mod+O`) and the dotfiles `portals.conf` makes it the
+FileChooser portal backend with GTK fallback while keeping Umbriel's default
+for the other interfaces. Check the handler and picker after login:
+
+```sh
+xdg-mime query default inode/directory   # dev.noctalia.luciole.desktop
+grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
 ```
 
 A nightly merge replaces `/usr` under the running session and does not touch it:

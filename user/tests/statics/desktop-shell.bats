@@ -65,6 +65,25 @@ assert not any(
     assert_success
 }
 
+# Thunar and tumbler are retired with Luciole as the extension's file manager;
+# the image checker and this static guard keep the old packages and dotfiles out.
+@test "the retired Thunar file manager and dotfiles are gone" {
+    root=$dotfiles_root/desktop-linux
+    for path in \
+        "$root/.local/share/applications/thunar-settings.desktop" \
+        "$root/.local/share/applications/thunar-bulk-rename.desktop"; do
+        [ ! -e "$path" ]
+    done
+    run grep -rniE 'thunar|tumbler' \
+        "$dotfiles_root/global/conf.d/dotfiles.toml" \
+        "$root/.config/noctalia/config.toml" \
+        "$root/.config/mimeapps.list" \
+        "$dotfiles_root/README.md"
+    assert_failure
+    run grep -qx 'inode/directory=dev.noctalia.luciole.desktop' "$root/.config/mimeapps.list"
+    assert_success
+}
+
 # `mise dot status` renders templates and hooks, so an exec() there would run.
 # `--config-dir global` links ~/.config/mise to global/; a copy under common/
 # would drift. And zsh gets no interactive config at all.

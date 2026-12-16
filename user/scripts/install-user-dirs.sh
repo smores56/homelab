@@ -23,7 +23,7 @@
 # on a desktop that has it. It holds the notes and vault, and the agent is a
 # separate user with no access to the owner's home, so the directory is 700.
 #
-# The Linux desktop also gets Thunar's sidebar: its places are the GTK bookmark
+# The Linux desktop also gets Luciole's sidebar: its places are the GTK bookmark
 # file, not a list of dirs the app derives itself. Trash is a real Trash place
 # there; the XDG trash gets no ~/Trash symlink beside the user dirs.
 set -eu
@@ -46,11 +46,11 @@ bookmark_place_declared() { # name label
     esac
 }
 
-# Thunar's sidebar is the GTK bookmark list: one URI and a space-separated
+# Luciole's sidebar is the GTK bookmark list: one URI and a space-separated
 # label per line, in a file the app rewrites in place. Rewrite the managed
 # places every run, then keep whatever the operator added, minus the lines this
 # seed used to write itself (an old Desktop or Music, or a moved dir).
-seed_thunar_bookmarks() {
+seed_luciole_bookmarks() {
     bookmarks=$confdir/gtk-3.0/bookmarks
     if [ -L "$bookmarks" ]; then
         log "$bookmarks is a symlink; leaving it alone"
@@ -79,7 +79,7 @@ seed_thunar_bookmarks() {
                     *" XDG_${label}_DIR "*) continue ;;
                 esac
                 # A declared dir is written above with the label the seed chose;
-                # Thunar may have renamed it, and that rename is the operator's.
+                # Luciole may have renamed it, and that rename is the operator's.
                 case $uri in
                     "file://${XDG_DOCUMENTS_DIR-}"|"file://${XDG_DOWNLOAD_DIR-}"|\
 "file://${XDG_PICTURES_DIR-}"|"file://${XDG_REPOS_DIR-}"|\
@@ -127,7 +127,7 @@ for name in $names; do
 done
 
 if [ "$sync" = true ]; then
-    seed_thunar_bookmarks
+    seed_luciole_bookmarks
 fi
 
 # The OpenCode client stores the owner's sessions, state and cache here. The

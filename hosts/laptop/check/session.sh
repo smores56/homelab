@@ -40,7 +40,7 @@ fi
 
 if grep -qF 'spawn zellij terminal -c main' sysext/usr/share/umbriel/config.toml 2>/dev/null &&
   grep -qF 'spawn waterfox' sysext/usr/share/umbriel/config.toml &&
-  grep -qF 'spawn thunar' sysext/usr/share/umbriel/config.toml &&
+  grep -qF 'spawn luciole' sysext/usr/share/umbriel/config.toml &&
   ! grep -q 'wezterm' sysext/usr/share/umbriel/config.toml; then
   ok "the fallback session opens its apps"
 else
@@ -134,15 +134,19 @@ else
   bad "the backup terminal rides the extension with its closure in the image"
 fi
 
-# The only desktop payload package in the extension is the GTK3 dark base; the
-# moved GUI apps are user Flatpaks, so their native packages must not remain in
-# the sysext table.
-if grep -qxF 'adw-gtk3-theme' sysext/packages.txt &&
-  ! grep -qxE '(krita|vlc|transmission-gtk|evince|obsidian|gimp|steam|discord)' \
-    sysext/packages.txt; then
-  ok "only the GTK3 dark base remains in the extension while the GUI apps are Flatpaks"
+# The extension package table is the session payload: the compositor pair,
+# Ghostty and its terminfo, Luciole and the GTK3 dark base. The moved GUI apps
+# are user Flatpaks, so their native packages must not remain.
+expected_packages=$(
+  printf '%s\n' adw-gtk3-theme ghostty ghostty-terminfo luciole \
+    umbriel-nightly xdg-desktop-portal-umbriel-nightly | sort
+)
+if [[ $(grep -vE '^[[:space:]]*(#|$)' sysext/packages.txt | sort) == "$expected_packages" ]] &&
+  grep -qE '^ +(.* )?gvfs udisks2' Containerfile &&
+  ! grep -qE '^ +(.* )?(luciole|adw-gtk3-theme)[ ;]' Containerfile; then
+  ok "the extension carries Luciole and the GTK3 dark base while the GUI apps are Flatpaks"
 else
-  bad "only the GTK3 dark base remains in the extension while the GUI apps are Flatpaks"
+  bad "the extension carries Luciole and the GTK3 dark base while the GUI apps are Flatpaks"
 fi
 
 # The closure keeps a dependency subpackage that shares the app's name prefix:
@@ -156,16 +160,16 @@ fi
 
 # The image and the extension are loop devices, and udisks presents their
 # partitions and dm-verity mappers as volumes; the rule marks them ignored so
-# the file manager's Devices stays for real drives.
+# Luciole's devices view stays for real drives.
 rule=sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
 if [ -f "$rule" ] &&
   grep -qF 'KERNEL=="loop*"' "$rule" &&
   grep -qF 'ENV{DM_UUID}=="CRYPT-VERITY-*"' "$rule" &&
   grep -qF 'ENV{UDISKS_IGNORE}="1"' "$rule" &&
   grep -qF '/usr/lib/udev/rules.d/90-hide-loop-volumes.rules' sysext/payload.tsv; then
-  ok "the image's loop volumes are hidden from the file manager"
+  ok "the image's loop volumes are hidden from Luciole"
 else
-  bad "the image's loop volumes are hidden from the file manager"
+  bad "the image's loop volumes are hidden from Luciole"
 fi
 
 # start-umbriel copies the session variables into the D-Bus activation
