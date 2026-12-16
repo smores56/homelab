@@ -1,5 +1,5 @@
 [Unit]
-Description=Glance dashboard (Thunderbird start page)
+Description=Glance dashboard
 Documentation=https://github.com/glanceapp/glance
 Wants=network-online.target
 After=network-online.target

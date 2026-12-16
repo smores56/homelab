@@ -206,17 +206,109 @@ PY
     assert_failure
 }
 
-# A mail link from a browser opens the TUI in a terminal; the entry names the
-# tool, not its versioned install path, so a matcha bump keeps working.
-@test "mailto opens matcha" {
-    run grep -qx 'x-scheme-handler/mailto=matcha.desktop' \
-        "$dotfiles_root/desktop-linux/.config/mimeapps.list"
-    assert_success
-    entry=$dotfiles_root/desktop-linux/.local/share/applications/matcha.desktop
-    for line in 'Exec=matcha %u' 'TryExec=matcha' 'Terminal=true' \
-        'MimeType=x-scheme-handler/mailto;'; do
-        run grep -qxF "$line" "$entry" || break
+# The Flatpak's exported entry advertises only mailto and fastmail; the local
+# override adds calendar file and webcal handlers and launches the same app.
+@test "mailto and calendar links open Fastmail" {
+    mime=$dotfiles_root/desktop-linux/.config/mimeapps.list
+    for line in \
+        'x-scheme-handler/mailto=com.fastmail.Fastmail.desktop' \
+        'text/calendar=com.fastmail.Fastmail.desktop' \
+        'x-scheme-handler/webcal=com.fastmail.Fastmail.desktop'; do
+        run grep -qxF "$line" "$mime"
+        assert_success
     done
+    entry=$dotfiles_root/desktop-linux/.local/share/applications/com.fastmail.Fastmail.desktop
+    for line in 'Name=Fastmail' \
+        'Exec=/usr/bin/flatpak run --file-forwarding com.fastmail.Fastmail @@u %U @@' \
+        'TryExec=/usr/bin/flatpak' \
+        'StartupWMClass=com.fastmail.Fastmail' \
+        'MimeType=x-scheme-handler/mailto;x-scheme-handler/fastmail;text/calendar;x-scheme-handler/webcal;'; do
+        run grep -qxF "$line" "$entry"
+        assert_success
+    done
+}
+
+@test "Noctalia keeps the Fastmail calendar credential path" {
+    cfg=$dotfiles_root/desktop-linux/.config/noctalia/config.toml
+    for line in \
+        '[calendar.account.fastmail]' \
+        'server_url = "https://caldav.fastmail.com/dav/"' \
+        'credential_source = "file"' \
+        'password_file = "~/.config/noctalia/fastmail-caldav-password"'; do
+        run grep -qxF "$line" "$cfg"
+        assert_success
+    done
+    run python3 - "$dotfiles_root/secrets/dotfiles.json" <<'PY'
+import json, sys
+
+data = json.load(open(sys.argv[1]))
+assert "FASTMAIL_CALENDAR_APP_PASSWORD" in data
+assert "MATCHA_PASS_THUNDERMAIL" not in data
+PY
+    assert_success
+}
+
+# Matcha and Thunderbird are retired with Fastmail as the default mail and
+# calendar app; every old source, tool row and secret name is gone, and the
+# dotfile entries clean up their live copies on an apply.
+@test "the retired Matcha and Thunderbird desktop integration is gone" {
+    root=$dotfiles_root/desktop-linux
+    for path in \
+        "$root/.config/matcha" \
+        "$root/.config/matcha/config.json" \
+        "$root/.config/matcha/signature.txt" \
+        "$root/.local/bin/matcha-pass" \
+        "$root/.local/share/applications/matcha.desktop" \
+        "$root/.config/thunderbird" \
+        "$root/.config/thunderbird/userChrome.css.tera" \
+        "$dotfiles_root/tests/matcha-pass.bats"; do
+        run test -e "$path"
+        assert_failure
+    done
+    run grep -rniE 'matcha|thunderbird|thundermail' \
+        "$dotfiles_root/global/config.toml" \
+        "$dotfiles_root/global/mise.desktop-linux.toml" \
+        "$dotfiles_root/scripts/decrypt-secrets.sh" \
+        "$dotfiles_root/scripts/install-desktop-theme.sh" \
+        "$root/.config/mimeapps.list" \
+        "$root/.config/umbriel/config.toml.tera" \
+        "$root/.config/glance/glance.yml" \
+        "$root/.config/containers/systemd/glance.container" \
+        "$root/KEYBINDS.md" \
+        "$dotfiles_root/README.md"
+    assert_failure
+    assert_equal "$status" 1
+    for doc in "$dotfiles_root/../hosts/laptop/README.md" \
+        "$dotfiles_root/../hosts/laptop/runbook.md"; do
+        [ -f "$doc" ] || continue
+        run grep -niE 'matcha|thunderbird|thundermail' "$doc"
+        assert_failure
+        assert_equal "$status" 1
+    done
+    run grep -q 'floatpane/matcha' "$dotfiles_root/global/mise.lock"
+    assert_failure
+    assert_equal "$status" 1
+    run grep -q 'MATCHA_PASS' "$dotfiles_root/secrets/dotfiles.json"
+    assert_failure
+    assert_equal "$status" 1
+    run python3 - "$dotfiles_root/global/conf.d/dotfiles.toml" <<'PY'
+import sys, tomllib
+
+entries = tomllib.load(open(sys.argv[1], "rb"))["dotfile_groups"]["desktop-linux"]["entries"]
+want = {
+    "~/.config/matcha/config.json",
+    "~/.config/matcha/signature.txt",
+    "~/.config/matcha/passwords.env",
+    "~/.local/bin/matcha-pass",
+    "~/.local/share/applications/matcha.desktop",
+    "~/.config/thunderbird/userChrome.css",
+}
+retired = {path for path in entries if "matcha" in path or "thunderbird" in path}
+assert retired == want, (sorted(retired), sorted(want))
+assert all(entries[path]["mode"] == "absent" for path in retired), {
+    path: entries[path] for path in retired
+}
+PY
     assert_success
 }
 

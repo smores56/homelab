@@ -128,7 +128,7 @@ and personal share only `common`.
 | --- | --- | --- |
 | `common` | all | fish, helix, mitos, zellij, yazi, lazygit, gh, `sdlc`, the shared env, global mise config, and the terminal font installer |
 | `personal` | smortress, smorespro | personal git identity, the tailnet `smortress` route, and the `r`/`gc`/`sm`/`sn` helpers |
-| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP), the runtime extension's Luciole and GTK3 dark base, the still-native apps (Thunderbird, Waterfox, 1Password, and the OpenCode Rune AppImage), wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
+| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail), the runtime extension's Luciole and GTK3 dark base, the still-native apps (Waterfox, 1Password, and the OpenCode Rune AppImage), wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
 | `desktop-macos` | smoreswork | AeroSpace, the screenshot helper, Zellij.app, macOS defaults, the zsh login shell and the non-work casks |
 | `work` | smoreswork | work env and git identity, work remotes over https, Claude Code (rules, settings, skills, `ccstatusline`), Docker Desktop; no personal secrets |
 
@@ -264,6 +264,12 @@ It is the `inode/directory` handler (`Mod+O` opens it through
 `umbriel-run-or-raise`) and the FileChooser portal backend via
 `~/.config/xdg-desktop-portal/portals.conf`, which keeps Umbriel's default
 portal backends with GTK as fallback.
+
+Fastmail is the default mailto, calendar-file and webcal handler and the
+`Mod+E`/`Mod+C` app. Its Flatpak desktop entry advertises only mailto links, so
+the local `com.fastmail.Fastmail.desktop` override adds the calendar and webcal
+MIME types while launching the same installed Flatpak; Noctalia's calendar
+still reads its Fastmail CalDAV password independently.
 
 Decrypting uses any enrolled YubiKey (`~/.config/sops/fido2-identity.txt`): sops
 asks the identity command for each stanza's recipient, so one matching key costs

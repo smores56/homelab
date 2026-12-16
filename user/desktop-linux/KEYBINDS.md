@@ -89,9 +89,10 @@ from the old Flatpak. `cmd-ctrl-b` opens Firefox Developer Edition.
 `Mod+A`, `Mod+B` and `Mod+O` go through `umbriel-run-or-raise`: focus the
 app's first window through Umbriel, or launch its XDG handler when none is
 open. A follows `x-scheme-handler/opencode`, B the current https handler, and
-O `inode/directory`. `Mod+E` still names Thunderbird because the default
-mailto handler is Matcha; `Mod+C` runs native Thunderbird with `-calendar`,
-which opens or switches to its Calendar tab; `cmd-ctrl-c` opens Calendar.app.
+O `inode/directory`. `Mod+E` and `Mod+C` raise or launch Fastmail through
+`umbriel-run-or-raise`; the Flatpak is the default mailto, calendar-file and
+webcal handler, and its desktop app has no calendar-only switch so both chords
+open the one Fastmail window. `cmd-ctrl-c` opens Calendar.app.
 `Mod+A` opens OpenCode Rune from its AppImage in `~/Applications`.
 `cmd-ctrl-a` opens the Claude desktop app.
 `Mod+O` opens Luciole, the extension's file manager and the `inode/directory`

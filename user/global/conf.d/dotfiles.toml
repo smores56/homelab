@@ -96,12 +96,17 @@ exclude = ["/*"]
 # the same directory, so the server and its GPU passthrough survive a reinstall.
 "~/.config/containers/systemd" = { mode = "symlink-each", variants = [{ os = "linux" }] }
 "~/.config/fish/conf.d/80-linux.fish" = { variants = [{ os = "linux" }] }
-# matcha's account config and its pass_cmd; the work Mac keeps neither.
-"~/.config/matcha" = { mode = "symlink-each", variants = [{ os = "linux" }] }
-"~/.local/bin/matcha-pass" = { variants = [{ os = "linux" }] }
 # The smortress sudo tap's agent socket is a Linux desktop concern.
 "~/.config/shell/env.d/10-ssh-agent.sh" = { variants = [{ os = "linux" }] }
 "~/.config/mimeapps.list" = { mode = "copy", variants = [{ os = "linux" }] }
+# Matcha and Thunderbird are retired: an apply removes their live links, copies
+# and the old Matcha password file without touching old native app data.
+"~/.config/matcha/config.json" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.config/matcha/signature.txt" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.config/matcha/passwords.env" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/bin/matcha-pass" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/applications/matcha.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.config/thunderbird/userChrome.css" = { mode = "absent", variants = [{ os = "linux" }] }
 # The FileChooser portal preference picks Luciole and keeps Umbriel's backends
 # for the other interfaces.
 "~/.config/xdg-desktop-portal/portals.conf" = { variants = [{ os = "linux" }] }
@@ -113,9 +118,9 @@ exclude = ["/*"]
 "~/.local/share/applications/waterfox.desktop" = { variants = [{ os = "linux" }] }
 "~/.config/umbriel/config.toml" = { mode = "template", variants = [{ os = "linux" }] }
 "~/.local/share/applications/dev.zellij.Zellij.desktop" = { mode = "template", variants = [{ os = "linux" }] }
-# The mailto handler; a copy, unlike the zellij entry, because matcha's own
-# setup-mailto rewrites it with a versioned install path.
-"~/.local/share/applications/matcha.desktop" = { mode = "copy", variants = [{ os = "linux" }] }
+# The Fastmail Flatpak's exported entry advertises no calendar or webcal MIME
+# types; this override adds them while launching the same installed Flatpak.
+"~/.local/share/applications/com.fastmail.Fastmail.desktop" = { variants = [{ os = "linux" }] }
 # OpenCode Rune is an AppImage: the launcher seeds the app's server list and
 # execs the user's AppImage, so mise owns the entry, icons and launcher rather
 # than the app. The retired Electron client's live copies and AppImages are
@@ -147,15 +152,10 @@ exclude = ["/*"]
 "~/.local/share/icons/hicolor/256x256/apps/gimp.png" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/icons/hicolor/512x512/apps/gimp.png" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.config/noctalia" = { mode = "symlink-each", variants = [{ os = "linux" }] }
-# Rosé Pine Moon, rendered from the desktop-linux profile's palette vars.
-# libadwaita and GTK3 are Noctalia's built-in GTK templates; the files below
-# only import the stylesheets they generate.
+# Rosé Pine Moon via Noctalia's built-in GTK templates; the files below only
+# import the stylesheets they generate.
 "~/.config/gtk-4.0/gtk.css" = { mode = "template", variants = [{ os = "linux" }] }
 "~/.config/gtk-3.0/gtk.css" = { mode = "template", variants = [{ os = "linux" }] }
-# Thunderbird is Gecko, so GTK CSS never reaches its chrome: its palette is a
-# userChrome stylesheet. Its start page is the desktop's Glance container, so
-# only the dashboard config is a dotfile here.
-"~/.config/thunderbird/userChrome.css" = { mode = "template", variants = [{ os = "linux" }] }
 # The quadlet in containers/systemd mounts this directory read-only, so the
 # file must be a real copy: a symlink into the checkout does not resolve inside
 # the container.

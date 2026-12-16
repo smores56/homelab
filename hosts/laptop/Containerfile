@@ -190,10 +190,8 @@ RUN set -eux; \
     rm -f /etc/yum.repos.d/terra.repo /etc/pki/rpm-gpg/RPM-GPG-KEY-terra*; \
     dnf5 clean all
 
-# Thunderbird ships /etc defaults, which a system extension cannot merge (it
-# layers /usr only), so it stays an image package. The gvfs and udisks2
-# closure Luciole needs for Trash, mounts and devices is already here; the
-# GTK3 dark base and Luciole itself ride the sysext.
+# The gvfs and udisks2 closure Luciole needs for Trash, mounts and devices is
+# already here; the GTK3 dark base and Luciole itself ride the sysext.
 #
 # systemd-container carries systemd-dissect, which sysext-update needs to read a
 # fetched extension's extension-release before it installs it. The dependency
@@ -208,7 +206,6 @@ RUN set -eux; \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
       gnome-keyring libsecret flatpak \
-      thunderbird \
       gtk4-layer-shell ncurses-term \
       fuse fuse-libs \
       NetworkManager-wifi NetworkManager-bluetooth wpa_supplicant bluez \

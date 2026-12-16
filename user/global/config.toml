@@ -79,9 +79,6 @@ shellcheck = "0.12.0"
 "github:agynio/gh-pr-review" = { version = "1.6.2", bin = "gh-pr-review" }
 # todo.txt TUI; the list is the Syncthing file plane at ~/Sync/todos.
 "github:webstonehq/tuxedo" = "2026.12.1"
-# Email TUI; config is ~/.config/matcha, cache ~/.cache/matcha. Passwords come
-# from the OS keyring, or an account's pass_cmd when it has one.
-"github:floatpane/matcha" = "1.7.0"
 "aqua:tamasfe/taplo" = "0.10.0"
 "aqua:rvben/rumdl" = "0.4.2"
 # yazi's preview stack comes from mise so no host image has to carry it:

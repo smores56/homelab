@@ -21,6 +21,7 @@ expected = {
     "org.gnome.Evince",
     "md.obsidian.Obsidian",
     "org.gimp.GIMP",
+    "com.fastmail.Fastmail",
     "org.gtk.Gtk3theme.adw-gtk3-dark",
 }
 flatpaks = {

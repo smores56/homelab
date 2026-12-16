@@ -4029,29 +4029,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/agynio/gh-pr-review/releases/download/v1.6.2/darwin-arm64"
 url_api = "https://api.github.com/repos/agynio/gh-pr-review/releases/assets/326048371"
 
-[[tools."github:floatpane/matcha"]]
-version = "1.7.0"
-backend = "github:floatpane/matcha"
-specifiers = ["1.7.0"]
-
-[tools."github:floatpane/matcha"."platforms.linux-arm64"]
-checksum = "sha256:515029a8427462c9bbec1eff26e1dcfb684a4d98d16667c683032bb318fbac3b"
-checksum_source = "mise-versions"
-url = "https://github.com/floatpane/matcha/releases/download/v1.7.0/matcha_1.7.0_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/floatpane/matcha/releases/assets/835801426"
-
-[tools."github:floatpane/matcha"."platforms.linux-x64"]
-checksum = "sha256:d42ac65b59da87192de976c7df676d9028063c5a0f392e83897f9d47448c9868"
-checksum_source = "mise-versions"
-url = "https://github.com/floatpane/matcha/releases/download/v1.7.0/matcha_1.7.0_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/floatpane/matcha/releases/assets/835801519"
-
-[tools."github:floatpane/matcha"."platforms.macos-arm64"]
-checksum = "sha256:6b7f70c1530c270327aeacd2a44062f4b4d852248461f7c256bc31183ca29272"
-checksum_source = "mise-versions"
-url = "https://github.com/floatpane/matcha/releases/download/v1.7.0/matcha_1.7.0_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/floatpane/matcha/releases/assets/835801502"
-
 [[tools."github:mitos-editor/mitos"]]
 version = "0.3.0"
 backend = "github:mitos-editor/mitos"

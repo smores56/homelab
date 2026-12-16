@@ -57,7 +57,6 @@ check-sudo-pins	scripts/check-sudo-pins.sh
 check-yubikey-interfaces	scripts/check-yubikey-interfaces.sh
 bootstrap-script	scripts/bootstrap.sh
 decrypt-secrets	scripts/decrypt-secrets.sh
-matcha-pass	desktop-linux/.local/bin/matcha-pass desktop-linux/.config/matcha/* tests/matcha-pass.bats
 zellij-remote	personal/.local/bin/zellij-remote
 opencode-remote	personal/.local/bin/opencode personal/.local/bin/opencode-local personal/.local/bin/opencode-assistant
 prune-opencode-projects	scripts/prune-opencode-projects.sh scripts/opencode-projects.py tests/prune-opencode-projects.bats
@@ -67,7 +66,7 @@ wallpapers	desktop-linux/.local/bin/wallpapers desktop-linux/.config/noctalia/co
 umbriel-layout	desktop-linux/.local/bin/umbriel-layout tests/umbriel-layout.bats desktop-linux/.config/umbriel/config.toml.tera
 umbriel-move	desktop-linux/.local/bin/umbriel-move tests/umbriel-move.bats desktop-linux/.config/umbriel/config.toml.tera
 umbriel-run-or-raise	desktop-linux/.local/bin/umbriel-run-or-raise tests/umbriel-run-or-raise.bats desktop-linux/.config/umbriel/config.toml.tera desktop-linux/KEYBINDS.md
-desktop-theme	desktop-linux/.config/gtk-4.0/* desktop-linux/.config/gtk-3.0/* desktop-linux/.config/noctalia/config.toml desktop-linux/.config/mimeapps.list desktop-linux/.config/xdg-desktop-portal/* desktop-linux/.config/thunderbird/* desktop-linux/.config/glance/* desktop-linux/.config/containers/systemd/* scripts/install-desktop-theme.sh global/mise.desktop-linux.toml
+desktop-theme	desktop-linux/.config/gtk-4.0/* desktop-linux/.config/gtk-3.0/* desktop-linux/.config/noctalia/config.toml desktop-linux/.config/mimeapps.list desktop-linux/.config/xdg-desktop-portal/* desktop-linux/.local/share/applications/com.fastmail.Fastmail.desktop desktop-linux/.config/glance/* desktop-linux/.config/containers/systemd/* scripts/install-desktop-theme.sh global/mise.desktop-linux.toml
 flatpak	global/mise.desktop-linux.toml tests/flatpak.bats
 sdlc	common/.local/bin/sdlc
 link-sdlc-skills	scripts/link-sdlc-skills.sh tests/link-sdlc-skills.bats

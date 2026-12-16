@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Fastmail
+Comment=Email and calendar made better
+Exec=/usr/bin/flatpak run --file-forwarding com.fastmail.Fastmail @@u %U @@
+TryExec=/usr/bin/flatpak
+Icon=com.fastmail.Fastmail
+Terminal=false
+Categories=Network;Email;
+StartupWMClass=com.fastmail.Fastmail
+# The Flatpak's exported entry advertises only mailto and fastmail; this copy
+# adds the calendar and webcal handlers and launches the same installed app.
+MimeType=x-scheme-handler/mailto;x-scheme-handler/fastmail;text/calendar;x-scheme-handler/webcal;

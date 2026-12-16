@@ -144,11 +144,11 @@ The GUI apps Flathub ships are user Flatpaks declared in the desktop-linux mise
 profile, not extension or image packages. Luciole is the default
 `inode/directory` handler and the FileChooser portal backend; the dotfiles
 `portals.conf` selects `luciole;gtk` for that interface and keeps
-`default=umbriel;gtk` for the others. Thunderbird stays in the image until its
-Fastmail replacement: it ships `/etc` defaults. A udev rule in the extension
-marks the image's loop partitions and dm-verity mappers `UDISKS_IGNORE`, so
-Luciole's devices view lists real drives and not the read-only volumes every
-update leaves behind.
+`default=umbriel;gtk` for the others. Fastmail is one of those Flatpaks: it is
+the default mailto, calendar-file and webcal handler and the `Mod+E`/`Mod+C`
+app. A udev rule in the extension marks the image's loop partitions and
+dm-verity mappers `UDISKS_IGNORE`, so Luciole's devices view lists real drives
+and not the read-only volumes every update leaves behind.
 
 **Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
 12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The
@@ -239,5 +239,5 @@ Five exceptions, all absent from Fedora:
   dotfile; Luciole is the default directory handler and FileChooser backend.
 
 ImageMagick and jq come from Fedora; the compositor, portal, Ghostty, Luciole
-and `adw-gtk3-theme` ride the extension, while Thunderbird stays in the image
-until its Fastmail replacement. The remaining GUI apps are user Flatpaks.
+and `adw-gtk3-theme` ride the extension. The GUI apps, including Fastmail, are
+user Flatpaks.

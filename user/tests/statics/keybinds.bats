@@ -327,24 +327,24 @@ PY
 }
 
 @test "Calendar is Mod+C on Umbriel; column-center moved to the Mod+Ctrl layer" {
-    run grep -qxF '"Mod+C" = "spawn thunderbird -calendar"' "$umbriel"
+    run grep -qxF '"Mod+C" = { action = "spawn umbriel-run-or-raise com.fastmail.Fastmail.desktop", repeat = false }' "$umbriel"
     assert_success
     run grep -qxF '"Mod+Ctrl+C" = "column-center"' "$umbriel"
     assert_success
 }
 
 # The A chord carries the platform's own AI client: OpenCode Rune on Linux,
-# Claude's desktop app on the work Mac. O keeps the file browser. The app
-# chords raise an open window before launching a duplicate.
+# Claude's desktop app on the work Mac. E and C open Fastmail, O the file
+# browser. The app chords raise an open window before launching a duplicate.
 @test "Mod+A opens OpenCode Rune, cmd-ctrl-a opens Claude, and Mod+O stays files" {
     for bind in \
         '"Mod+A" = { action = "spawn umbriel-run-or-raise --mime x-scheme-handler/opencode", repeat = false }' \
         '"Mod+B" = { action = "spawn umbriel-run-or-raise", repeat = false }' \
-        '"Mod+E" = { action = "spawn umbriel-run-or-raise net.thunderbird.Thunderbird.desktop", repeat = false }' \
+        '"Mod+E" = { action = "spawn umbriel-run-or-raise com.fastmail.Fastmail.desktop", repeat = false }' \
         '"Mod+O" = { action = "spawn umbriel-run-or-raise --mime inode/directory", repeat = false }'; do
-        run grep -qxF "$bind" "$umbriel" || break
+        run grep -qxF "$bind" "$umbriel"
+        assert_success
     done
-    assert_success
     run grep -qxF 'cmd-ctrl-a = "exec-and-forget /usr/bin/open -b com.anthropic.claudefordesktop"' "$aero"
     assert_success
     run grep -qxF 'cmd-ctrl-o = "exec-and-forget /usr/bin/open -b com.apple.finder"' "$aero"
@@ -359,5 +359,7 @@ PY
     run grep -qF '`cmd-ctrl-a` opens the Claude desktop app' "$page"
     assert_success
     run grep -qF '`Mod+O` opens Luciole, the extension'"'"'s file manager' "$page"
+    assert_success
+    run grep -qF '`Mod+E` and `Mod+C` raise or launch Fastmail' "$page"
     assert_success
 }

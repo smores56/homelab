@@ -172,15 +172,15 @@ EOF
 }
 
 @test "a desktop entry without StartupWMClass matches its id tail" {
-    cat >"$XDG_DATA_DIRS/applications/net.thunderbird.Thunderbird.desktop" <<'EOF'
+    cat >"$XDG_DATA_DIRS/applications/com.fastmail.Fastmail.desktop" <<'EOF'
 [Desktop Entry]
-Name=Thunderbird
-Exec=thunderbird %u
+Name=Fastmail
+Exec=flatpak run com.fastmail.Fastmail %u
 EOF
     export FAKE_WINDOWS='[
-        {"id":"mail","app_id":"thunderbird","title":"Thunderbird"}
+        {"id":"mail","app_id":"fastmail","title":"Fastmail"}
     ]'
-    run "$helper" net.thunderbird.Thunderbird.desktop
+    run "$helper" com.fastmail.Fastmail.desktop
     assert_success
     run cat "$CALLS"
     assert_line 'umbriel msg window-focus mail'

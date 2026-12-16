@@ -60,18 +60,6 @@ setup_file() {
     assert_success
 }
 
-@test "Thunderbird chrome is rendered from the palette" {
-    css=$home/.config/thunderbird/userChrome.css
-    [ -f "$css" ]
-    run grep -qx -- '  --rp-base: rgb(35,33,54);' "$css"
-    assert_success
-    run grep -qx -- '  --layout-background-0: var(--rp-base);' "$css"
-    assert_success
-    # An unrendered template would still be a readable stylesheet.
-    run grep -q '{{' "$css"
-    assert_failure
-}
-
 # --- the post-packages script ------------------------------------------------
 
 fakes() {
@@ -130,96 +118,12 @@ run_theme() {
     assert_success
 }
 
-@test "the script links the theme into every Thunderbird profile" {
-    fakes
-    tb=$BATS_TEST_TMPDIR/home/.thunderbird
-    mkdir -p "$tb"
-    printf '[Profile0]\nPath=abc.default-esr\n\n[Profile1]\nPath=def.default\n' >"$tb/profiles.ini"
-    run_theme
-    assert_success
-    for profile in abc.default-esr def.default; do
-        [ -L "$tb/$profile/chrome/userChrome.css" ]
-        assert_equal "$(readlink "$tb/$profile/chrome/userChrome.css")" \
-            "$home/.config/thunderbird/userChrome.css"
-        run grep -qx 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);' "$tb/$profile/user.js"
-        assert_success
-        run grep -qx 'user_pref("mailnews.start_page.enabled", true);' "$tb/$profile/user.js"
-        assert_success
-        run grep -qx "user_pref(\"mailnews.start_page.url\", \"http://127.0.0.1:8099/\");" "$tb/$profile/user.js"
-        assert_success
-    done
-}
-
-@test "the wiring waits for Thunderbird's first launch" {
-    fakes
-    run_theme
-    assert_success
-    [ ! -e "$home/.thunderbird" ]
-}
-
-@test "the Thunderbird wiring leaves a hand-written user.js and chrome alone" {
-    fakes
-    tb=$BATS_TEST_TMPDIR/home/.thunderbird
-    mkdir -p "$tb/abc.default-esr/chrome"
-    printf '[Profile0]\nPath=abc.default-esr\n' >"$tb/profiles.ini"
-    printf 'user_pref("mail.server.server1.hostname", "mail.example");\n' \
-        >"$tb/abc.default-esr/user.js"
-    printf '/* mine */\n' >"$tb/abc.default-esr/chrome/userChrome.css"
-    run_theme
-    assert_success
-    run grep -qx 'user_pref("mail.server.server1.hostname", "mail.example");' "$tb/abc.default-esr/user.js"
-    assert_success
-    run grep -qx 'user_pref("mailnews.start_page.enabled", true);' "$tb/abc.default-esr/user.js"
-    assert_success
-    run grep -qx '/\* mine \*/' "$tb/abc.default-esr/chrome/userChrome.css"
-    assert_success
-    [ ! -L "$tb/abc.default-esr/chrome/userChrome.css" ]
-}
-
-@test "a second run does not duplicate the Thunderbird user.js block" {
-    fakes
-    tb=$BATS_TEST_TMPDIR/home/.thunderbird
-    mkdir -p "$tb"
-    printf '[Profile0]\nPath=abc.default-esr\n' >"$tb/profiles.ini"
-    run_theme
-    assert_success
-    run_theme
-    assert_success
-    run grep -cx 'user_pref("mailnews.start_page.enabled", true);' "$tb/abc.default-esr/user.js"
-    assert_output 1
-    [ -L "$tb/abc.default-esr/chrome/userChrome.css" ]
-}
-
-@test "the post-dotfiles hook reruns the Thunderbird wiring and Glance" {
-    run grep -q 'sh "$checkout/scripts/install-desktop-theme.sh" --thunderbird' \
-        "$dotfiles_root/global/mise.desktop-linux.toml"
-    assert_success
+@test "the post-dotfiles hook restarts Glance" {
     run grep -q 'systemctl --user try-restart glance.service' \
         "$dotfiles_root/global/mise.desktop-linux.toml"
     assert_success
-}
-
-@test "an existing Thunderbird block gets the Glance start page URL" {
-    fakes
-    tb=$BATS_TEST_TMPDIR/home/.thunderbird
-    mkdir -p "$tb/abc.default-esr/chrome"
-    printf '[Profile0]\nPath=abc.default-esr\n' >"$tb/profiles.ini"
-    cat >"$tb/abc.default-esr/user.js" <<'EOF'
-// dotfiles: Thunderbird theme; leave this block in place.
-user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
-user_pref("mailnews.start_page.enabled", true);
-user_pref("mailnews.start_page.url", "file:///home/example/.config/thunderbird/home.html");
-user_pref("mail.server.server1.hostname", "mail.example");
-EOF
-    run_theme
-    assert_success
-    run grep -qx 'user_pref("mailnews.start_page.url", "http://127.0.0.1:8099/");' "$tb/abc.default-esr/user.js"
-    assert_success
-    run grep -q 'file:///home/example' "$tb/abc.default-esr/user.js"
-    assert_failure
-    run grep -qx 'user_pref("mail.server.server1.hostname", "mail.example");' "$tb/abc.default-esr/user.js"
-    assert_success
-    run grep -cx '// dotfiles: Thunderbird theme; leave this block in place.' "$tb/abc.default-esr/user.js"
+    run grep -cF 'sh "$checkout/scripts/install-desktop-theme.sh"' \
+        "$dotfiles_root/global/mise.desktop-linux.toml"
     assert_output 1
 }
 
@@ -255,12 +159,6 @@ EOF
     # dangle inside it.
     [ ! -L "$home/.config/glance/glance.yml" ]
     [ -L "$home/.config/containers/systemd/glance.container" ]
-}
-
-@test "the custom start page is gone" {
-    [ ! -e "$dotfiles_root/desktop-linux/.config/thunderbird/home.html.tera" ]
-    run grep -q 'home.html' "$dotfiles_root/global/conf.d/dotfiles.toml"
-    assert_failure
 }
 
 @test "the script selects the GTK3 dark base" {

@@ -253,8 +253,7 @@ setup_file() {
     use_home base-home
     for target in .ssh/config .config/git/work.inc \
         .claude/work.md .config/aerospace/aerospace.toml .local/bin/wallpapers \
-        .config/systemd/user/wallpapers.timer .config/matcha/config.json \
-        .local/bin/matcha-pass .local/bin/zellij-remote \
+        .config/systemd/user/wallpapers.timer .local/bin/zellij-remote \
         .config/shell/env.d/10-ssh-agent.sh; do
         run test -e "$h/$target"
         assert_failure
@@ -507,6 +506,10 @@ setup_file() {
         assert_success
         run grep -qx 'org.freedesktop.impl.portal.FileChooser=luciole;gtk' \
             "$h/.config/xdg-desktop-portal/portals.conf"
+        assert_success
+        # The Fastmail desktop override deploys beside the Flatpak's exported entry.
+        run grep -qx 'Exec=/usr/bin/flatpak run --file-forwarding com.fastmail.Fastmail @@u %U @@' \
+            "$h/.local/share/applications/com.fastmail.Fastmail.desktop"
         assert_success
         run test -f "$h/.config/mimeapps.list"
         assert_success
