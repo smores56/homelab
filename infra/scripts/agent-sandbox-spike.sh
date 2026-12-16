@@ -565,21 +565,22 @@ prepare_nested() {
     -t agent-spike-inner -f /store/build/Containerfile \
     /store/build >>"$LOG" 2>&1 || return 1
   if ! nested_podman run -d --name agent-spike-inner --cgroups=disabled \
-    --network host agent-spike-inner sleep 600 >>"$LOG" 2>&1; then
+    --network host --ipc host agent-spike-inner sleep 600 >>"$LOG" 2>&1; then
     log 'nested podman run failed; collecting diagnostics'
+    find "$STORE/nested" -type f -name oci-log -exec sh -c 'printf "oci-log %s\n" "$1"; tail -n 80 "$1"' _ {} \; >>"$LOG" 2>&1 || true
     nested_podman version >>"$LOG" 2>&1 || true
     as_builder sh -c '
       crun --version
       cat /proc/self/uid_map /proc/self/gid_map /etc/subuid /etc/subgid
       ls -l /usr/bin/newuidmap /usr/bin/newgidmap
     ' >>"$LOG" 2>&1 || true
-    nested_podman --log-level=debug run --rm --cgroups=disabled --network host \
+    nested_podman --log-level=debug run --rm --cgroups=disabled --network host --ipc host \
       docker.io/library/alpine:3.20 true >>"$LOG" 2>&1 || true
     log 'diagnostic seccomp=unconfined run:'
-    nested_podman --log-level=debug run --rm --cgroups=disabled --network host \
+    nested_podman --log-level=debug run --rm --cgroups=disabled --network host --ipc host \
       --security-opt seccomp=unconfined docker.io/library/alpine:3.20 true >>"$LOG" 2>&1 || true
     if command -v ausearch >/dev/null 2>&1; then
-      ausearch -m avc -ts recent 2>/dev/null | tail -n 40 >>"$LOG" || true
+      ausearch -m avc -c crun -i 2>/dev/null | tail -n 20 >>"$LOG" || true
     fi
     return 1
   fi

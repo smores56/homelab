@@ -549,6 +549,7 @@ assert_spike_lacks() {
     assert_spike_has '--storage-driver=vfs'
     assert_spike_has '/store/nested/graph'
     assert_spike_has '--cgroups=disabled'
+    assert_spike_has '--network host --ipc host'
     assert_spike_has 'max <= 65535'
     assert_spike_lacks 'Delegate=yes'
 }
@@ -619,7 +620,7 @@ assert_spike_lacks() {
     assert_spike_lacks '10.89.0.0/24'
     assert_spike_lacks 'fd00:dead:beef'
     assert_spike_has '--network "$NET_NAME" --dns "$PUBLIC_DNS"'
-    assert_spike_has '--network host agent-spike-inner'
+    assert_spike_has '--network host --ipc host agent-spike-inner'
     assert_spike_has '"subnet": *"f[cd][0-9a-f:]+/64"'
 }
 
