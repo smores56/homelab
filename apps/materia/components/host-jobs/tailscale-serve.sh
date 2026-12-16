@@ -30,10 +30,10 @@
 # certificate for the name, and the host routes stay declared as the rollback.
 set -euo pipefail
 
-# The CLI is the base image's, behind /var/lib/materia/scripts/tailscale-cli,
+# The CLI is the base image's, behind /var/lib/materia/scripts/tailscale-cli.sh,
 # the wrapper that execs /usr/bin/tailscale (SDLC #1299, T14). The wrapper
 # rides the host-jobs component; this script stays on the host, where jq is.
-tailscale_bin=${TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli}
+tailscale_bin=${TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli.sh}
 wallpapers=${WALLPAPERS_DIR:-/srv/wallpapers}
 
 fail() {

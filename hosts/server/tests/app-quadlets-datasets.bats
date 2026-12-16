@@ -18,7 +18,7 @@ setup() { aq_setup; }
 # 6. The logical Immich dump lands in the photos unit's dump dataset and
 #    completes before the daily offsite snapshot.
 @test "immich dump writes inside the photos unit" {
-  grep -q '/var/lib/state/immich/dumps' apps/materia/components/immich/immich-dump
+  grep -q '/var/lib/state/immich/dumps' apps/materia/components/immich/immich-dump.sh
 }
 
 calendar_hour() { # timer

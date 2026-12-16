@@ -147,7 +147,7 @@ tank/cache /var/lib/cache cache"
     assert_equal "$(layout_fn service_cadence_for music)" daily
     assert_equal "$(layout_fn service_cadence_for github)" daily
     assert_equal "$(layout_fn service_cadence_for photos)" hourly
-    assert_equal "$(layout_fn service_hook_for photos)" /var/lib/materia/scripts/immich-dump
+    assert_equal "$(layout_fn service_hook_for photos)" /var/lib/materia/scripts/immich-dump.sh
     assert_equal "$(layout_fn service_hook_for files)" ""
 }
 

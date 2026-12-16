@@ -1226,7 +1226,7 @@ declare -A service_paths=(
 #: snapshot. A hook failure fails that service; the ZFS snapshot remains the
 #: crash-consistent fallback.
 declare -A service_hook=(
-  [photos]=/var/lib/materia/scripts/immich-dump
+  [photos]=/var/lib/materia/scripts/immich-dump.sh
 )
 #: Default cadence. A raw-only service whose scan cannot fit the hourly budget
 #: is marked daily and skipped by the hourly run.

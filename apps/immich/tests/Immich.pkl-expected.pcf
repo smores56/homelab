@@ -199,7 +199,7 @@ examples {
 
     """
   }
-  ["immich-dump"] {
+  ["immich-dump.sh"] {
     #"""
     #!/usr/bin/env bash
     # Dump the Immich database into the photos recovery group, so the physical
@@ -300,7 +300,7 @@ examples {
     Type=oneshot
     # The dump is the whole database; nothing outside root may read it.
     UMask=0077
-    ExecStart=/var/lib/materia/scripts/immich-dump
+    ExecStart=/var/lib/materia/scripts/immich-dump.sh
     TimeoutStartSec=1800
 
     """
@@ -327,7 +327,7 @@ examples {
     # component model and run `mise run materia-render`.
     Secrets = ["immich-db-password"]
 
-    Scripts = ["immich-dump"]
+    Scripts = ["immich-dump.sh"]
 
     [[Services]]
     Service = "immich-network.service"
@@ -360,7 +360,7 @@ examples {
     State = "lazy"
     Disabled = true
     Oneshot = true
-    RestartedBy = ["immich-dump.service", "immich-dump"]
+    RestartedBy = ["immich-dump.service", "immich-dump.sh"]
 
     [[Services]]
     Service = "immich-dump.timer"

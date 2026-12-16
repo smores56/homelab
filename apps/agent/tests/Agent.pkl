@@ -39,7 +39,7 @@ facts {
   ["the manifest restarts every network consumer from its network file"] {
     local text = agent.catalog.componentManifest()
     text.contains("Service = \"agent-local-network.service\"\nRestartedBy = [\"agent-local.network\"]")
-    text.contains("Service = \"agent-egress-network.service\"\nRestartedBy = [\"agent-egress.network\", \"agent-egress\", \"agent-egress.nft\"]")
+    text.contains("Service = \"agent-egress-network.service\"\nRestartedBy = [\"agent-egress.network\", \"agent-egress.sh\", \"agent-egress.nft\"]")
     text.contains("Service = \"agent-collect-network.service\"\nRestartedBy = [\"agent-collect.network\"]")
     text.contains("Service = \"agent-ffs-network.service\"\nRestartedBy = [\"agent-ffs.network\"]")
     text.contains("Service = \"agent-model.service\"\nRestartedBy = [\"agent-model.container\", \"agent-local.network\"]")
@@ -68,7 +68,7 @@ facts {
       "simplefin-access-url",
       "tinyfish-api-key"
     )
-    component.scripts == List("agent-egress", "assistant-opencode-update", "agent-opencode-update")
+    component.scripts == List("agent-egress.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh")
     component.scripts.toList().every((name) -> component.files.containsKey(name))
   }
 
@@ -112,7 +112,7 @@ facts {
     agent.catalog.browserContainer().contains("ContainerName=browser")
     agent.catalog.browserContainer().contains("PublishPort=127.0.0.1:9222:9222")
     agent.catalog.assistantUpdateService().contains(
-      "ExecStart=/var/lib/materia/scripts/assistant-opencode-update"
+      "ExecStart=/var/lib/materia/scripts/assistant-opencode-update.sh"
     )
     agent.catalog.assistantUpdateTimer().contains("WantedBy=timers.target")
     agent.catalog.agentUpdateScript().contains("--network=none")

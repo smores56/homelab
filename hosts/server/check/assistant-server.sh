@@ -99,7 +99,7 @@ check "the seed unit provides the /run/secrets tmpfs" \
 check "the seed unit no longer mounts the boot decrypt directory" \
   lacks '/run/homelab/secrets' "$assistant_seed_quadlet"
 
-updater_script=apps/materia/components/agent/assistant-opencode-update
+updater_script=apps/materia/components/agent/assistant-opencode-update.sh
 check "the updater verifies the release digest before it swaps" \
   grep -qF 'sha256sum -c -' "$updater_script"
 check "the updater keeps the previous tree as last-good" \
@@ -116,4 +116,4 @@ check "the updater rides the agent component with its timer" \
 check "the updater timer is enabled by its component unit declaration" \
   awk '/Service = "assistant-opencode-update.timer"/{f=1} f && /Type = "unit"/{ok=1} END{exit !ok}' apps/materia/components/agent/MANIFEST.toml
 check "the updater service runs the installed component script" \
-  grep -qxF 'ExecStart=/var/lib/materia/scripts/assistant-opencode-update' apps/materia/components/agent/assistant-opencode-update.service
+  grep -qxF 'ExecStart=/var/lib/materia/scripts/assistant-opencode-update.sh' apps/materia/components/agent/assistant-opencode-update.service

@@ -370,7 +370,7 @@ class Catalog {
     Type=oneshot
     # The dump is the whole database; nothing outside root may read it.
     UMask=0077
-    ExecStart=/var/lib/materia/scripts/immich-dump
+    ExecStart=/var/lib/materia/scripts/immich-dump.sh
     TimeoutStartSec=1800
     """ + "\n"
 
@@ -400,7 +400,7 @@ class Catalog {
       # component model and run `mise run materia-render`.
       """
       secrets = List(dbSecret)
-      scripts = List("immich-dump")
+      scripts = List("immich-dump.sh")
       services = List(
         new materia.Service {
           name = "immich-network.service"
@@ -433,7 +433,7 @@ class Catalog {
           state = "lazy"
           disabled = true
           oneshot = true
-          restartedBy = List("immich-dump.service", "immich-dump")
+          restartedBy = List("immich-dump.service", "immich-dump.sh")
         },
         new materia.Service {
           name = "immich-dump.timer"
@@ -447,7 +447,7 @@ class Catalog {
         ["immich-valkey.container"] = valkeyContainer()
         ["immich-machine-learning.container"] = mlContainer()
         ["immich.network"] = network()
-        ["immich-dump"] = dumpScript()
+        ["immich-dump.sh"] = dumpScript()
         ["immich-dump.service"] = dumpService()
         ["immich-dump.timer"] = dumpTimer()
         ["profiles.toml"] = resticprofile()

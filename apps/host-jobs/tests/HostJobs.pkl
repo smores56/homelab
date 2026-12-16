@@ -7,36 +7,36 @@ facts {
     local component = hostjobs.catalog.component()
     component.secrets == List("agent-github-token")
     component.scripts == List(
-      "github-capture",
-      "state-snapshot",
-      "home-state-snapshot",
-      "tailscale-serve",
-      "tailscale-cli"
+      "github-capture.sh",
+      "state-snapshot.sh",
+      "home-state-snapshot.sh",
+      "tailscale-serve.sh",
+      "tailscale-cli.sh"
     )
     component.scripts.toList().every((name) -> component.files.containsKey(name))
   }
 
   ["the scheduled jobs are lazy disabled oneshot units"] {
     local text = hostjobs.catalog.componentManifest()
-    text.contains("Service = \"github-capture.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"github-capture.service\", \"github-capture\"]")
+    text.contains("Service = \"github-capture.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"github-capture.service\", \"github-capture.sh\"]")
     text.contains("Service = \"github-capture.timer\"\nType = \"unit\"\nRestartedBy = [\"github-capture.timer\"]")
-    text.contains("Service = \"state-snapshot.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"state-snapshot.service\", \"state-snapshot\"]")
-    text.contains("Service = \"home-state-snapshot.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"home-state-snapshot.service\", \"home-state-snapshot\"]")
-    text.contains("Service = \"tailscale-serve.service\"\nType = \"unit\"\nRestartedBy = [\"tailscale-serve.service\", \"tailscale-serve\", \"tailscale-cli\"]")
+    text.contains("Service = \"state-snapshot.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"state-snapshot.service\", \"state-snapshot.sh\"]")
+    text.contains("Service = \"home-state-snapshot.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"home-state-snapshot.service\", \"home-state-snapshot.sh\"]")
+    text.contains("Service = \"tailscale-serve.service\"\nType = \"unit\"\nRestartedBy = [\"tailscale-serve.service\", \"tailscale-serve.sh\", \"tailscale-cli.sh\"]")
   }
 
   ["the units run scripts from the Materia scripts directory"] {
     hostjobs.catalog.githubCaptureService().contains(
-      "ExecStart=/var/lib/materia/scripts/github-capture"
+      "ExecStart=/var/lib/materia/scripts/github-capture.sh"
     )
     hostjobs.catalog.stateSnapshotService().contains(
-      "ExecStart=/var/lib/materia/scripts/state-snapshot"
+      "ExecStart=/var/lib/materia/scripts/state-snapshot.sh"
     )
     hostjobs.catalog.homeStateSnapshotService().contains(
-      "ExecStart=/var/lib/materia/scripts/home-state-snapshot"
+      "ExecStart=/var/lib/materia/scripts/home-state-snapshot.sh"
     )
     hostjobs.catalog.tailscaleServeService().contains(
-      "ExecStart=/var/lib/materia/scripts/tailscale-serve"
+      "ExecStart=/var/lib/materia/scripts/tailscale-serve.sh"
     )
   }
 
@@ -60,7 +60,7 @@ facts {
   ["the snapshots and tailscale scripts keep their host fallbacks"] {
     hostjobs.catalog.homeStateSnapshotScript().contains("/usr/libexec/storage-layout")
     hostjobs.catalog.tailscaleServeScript().contains(
-      "tailscale_bin=${TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli}"
+      "tailscale_bin=${TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli.sh}"
     )
     hostjobs.catalog.tailscaleCliScript().contains("exec /usr/bin/tailscale \"$@\"")
   }
@@ -72,6 +72,6 @@ examples {
   ["state-snapshot.service"] { hostjobs.catalog.stateSnapshotService() }
   ["home-state-snapshot.service"] { hostjobs.catalog.homeStateSnapshotService() }
   ["tailscale-serve.service"] { hostjobs.catalog.tailscaleServeService() }
-  ["tailscale-cli"] { hostjobs.catalog.tailscaleCliScript() }
+  ["tailscale-cli.sh"] { hostjobs.catalog.tailscaleCliScript() }
   ["component-MANIFEST.toml"] { hostjobs.catalog.componentManifest() }
 }

@@ -15,7 +15,7 @@
 load ../../../tests/helpers
 
 policy=apps/materia/components/agent/agent-egress.nft
-renderer=apps/materia/components/agent/agent-egress
+renderer=apps/materia/components/agent/agent-egress.sh
 dropin=hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
 blocked=(100.64.0.0/10 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8)
 
@@ -84,8 +84,8 @@ refute_grep() {
 @test "the policy rides the network unit's start transaction" {
   [ -f "$dropin" ]
   [ "$(grep -c '^ExecStartPost=' "$dropin")" = 1 ]
-  grep -qxF 'ExecStartPost=/var/lib/materia/scripts/agent-egress apply' "$dropin"
-  grep -qxF 'ExecStopPost=-/var/lib/materia/scripts/agent-egress flush' "$dropin"
+  grep -qxF 'ExecStartPost=/var/lib/materia/scripts/agent-egress.sh apply' "$dropin"
+  grep -qxF 'ExecStopPost=-/var/lib/materia/scripts/agent-egress.sh flush' "$dropin"
   # A pre-start would run before `podman network create` and could not inspect
   # the bridge; a replaced ExecStart would never create it at all.
   refute_grep -q '^ExecStartPre=' "$dropin"
@@ -108,7 +108,7 @@ refute_grep() {
 @test "the policy and renderer are installed by the agent component, not a payload row" {
   [ -f "$policy" ]
   [ -f "$renderer" ]
-  grep -qF 'Scripts = ["agent-egress"' apps/materia/components/agent/MANIFEST.toml
+  grep -qF 'Scripts = ["agent-egress.sh"' apps/materia/components/agent/MANIFEST.toml
   grep -qF '/var/lib/materia/components/agent/agent-egress.nft' "$renderer"
   refute_grep -qF 'agent-egress.nft' hosts/server/sysext/payload.tsv
   refute_grep -qF '/usr/libexec/agent-egress' hosts/server/sysext/payload.tsv

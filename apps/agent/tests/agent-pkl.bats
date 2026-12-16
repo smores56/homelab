@@ -34,12 +34,12 @@ component=$materia/components/agent
         agent-media.container tinyfish-proxy.container agent-egress-proxy.container \
         browser.container source-watch.container agent-config.container \
         agent-local.network agent-egress.network agent-collect.network agent-ffs.network \
-        agent-egress agent-egress.nft \
+        agent-egress.sh agent-egress.nft \
         agent-collect-sync.service agent-collect-sync.timer \
         agent-collect-calendar.service agent-collect-calendar.timer \
         agent-collect-finance.service agent-collect-finance.timer \
-        agent-mail-stream.service agent-opencode-update \
-        assistant-opencode-update assistant-opencode-update.service \
+        agent-mail-stream.service agent-opencode-update.sh \
+        assistant-opencode-update.sh assistant-opencode-update.service \
         assistant-opencode-update.timer; do
         assert [ -f "$component/$file" ]
     done
@@ -77,7 +77,7 @@ component=$materia/components/agent
     grep -qF 'Service = "agent-collect-network.service"' "$manifest"
     grep -qF 'Service = "agent-ffs-network.service"' "$manifest"
     grep -qF 'Service = "agent-egress-network.service"' "$manifest"
-    grep -qF 'RestartedBy = ["agent-egress.network", "agent-egress", "agent-egress.nft"]' "$manifest"
+    grep -qF 'RestartedBy = ["agent-egress.network", "agent-egress.sh", "agent-egress.nft"]' "$manifest"
     grep -qF 'RestartedBy = ["agent-local.container", "agent-local.network"]' "$manifest"
     grep -qF 'RestartedBy = ["agent-model.container", "agent-local.network"]' "$manifest"
     grep -qF 'RestartedBy = ["tinyfish-proxy.container", "agent-local.network", "agent-egress.network"]' "$manifest"

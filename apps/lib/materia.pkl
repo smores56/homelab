@@ -52,6 +52,8 @@ class Component {
   secrets: List<String> = List()
 
   /// Files that Materia installs as executable scripts under its scripts dir.
+  /// Keep the `.sh` suffix: the controller's `Scripts` manifest override
+  /// re-adds an existing resource by path and fails on an extensionless script.
   scripts: List<String> = List()
 
   services: List<Service>

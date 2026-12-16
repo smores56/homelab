@@ -15,7 +15,7 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/var/lib/materia/scripts/state-snapshot
+ExecStart=/var/lib/materia/scripts/state-snapshot.sh
 # The bound is the net under a wedged registry: the timer's window closes before
 # the image update's 03:00 reboot, so a run that reaches this one is cut rather
 # than left to compete with a boot.

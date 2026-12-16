@@ -1119,7 +1119,7 @@ STUB
     assert_equal "$(service_cadence_for photos)" hourly
     assert_equal "$(service_cadence_for music)" daily
     assert_equal "$(service_cadence_for github)" daily
-    assert_equal "$(service_hook_for photos)" /var/lib/materia/scripts/immich-dump
+    assert_equal "$(service_hook_for photos)" /var/lib/materia/scripts/immich-dump.sh
     assert_equal "$(service_hook_for files)" ""
 }
 
@@ -1127,9 +1127,9 @@ STUB
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     hook=$(service_hook_for photos)
-    [[ $hook == /var/lib/materia/scripts/immich-dump ]]
-    grep -qF 'Scripts = ["immich-dump"]' apps/materia/components/immich/MANIFEST.toml
-    grep -qF 'ExecStart=/var/lib/materia/scripts/immich-dump' apps/materia/components/immich/immich-dump.service
+    [[ $hook == /var/lib/materia/scripts/immich-dump.sh ]]
+    grep -qF 'Scripts = ["immich-dump.sh"]' apps/materia/components/immich/MANIFEST.toml
+    grep -qF 'ExecStart=/var/lib/materia/scripts/immich-dump.sh' apps/materia/components/immich/immich-dump.service
     run grep -qF 'hosts/server/scripts/immich-dump.sh' hosts/server/sysext/payload.tsv
     assert_failure
 }
@@ -1142,7 +1142,7 @@ STUB
     assert_equal "$(printf '%s\n' "$plan" | head -n 1)" \
         "files hourly /raw/files /state/syncthing"
     assert_equal "$(printf '%s\n' "$plan" | grep '^photos ')" \
-        "photos hourly /raw/photos /state/immich /var/lib/materia/scripts/immich-dump"
+        "photos hourly /raw/photos /state/immich /var/lib/materia/scripts/immich-dump.sh"
     assert_equal "$(service_plan)" "$plan"
 }
 
@@ -1195,8 +1195,8 @@ STUB
 }
 
 @test "the GitHub archive accepts the raw root as its mount after the merge" {
-    run grep -F 'GITHUB_CAPTURE_RAW_ROOT:-/var/srv' apps/materia/components/host-jobs/github-capture
+    run grep -F 'GITHUB_CAPTURE_RAW_ROOT:-/var/srv' apps/materia/components/host-jobs/github-capture.sh
     assert_success
-    run grep -F 'is_mountpoint "$raw_root"' apps/materia/components/host-jobs/github-capture
+    run grep -F 'is_mountpoint "$raw_root"' apps/materia/components/host-jobs/github-capture.sh
     assert_success
 }

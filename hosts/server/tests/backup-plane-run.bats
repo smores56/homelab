@@ -41,12 +41,12 @@ setup() {
 
 install_hook() {
     local kind=$1
-    cat >"$RUN_HOOK_ROOT/var/lib/materia/scripts/immich-dump" <<SH
+    cat >"$RUN_HOOK_ROOT/var/lib/materia/scripts/immich-dump.sh" <<SH
 #!/usr/bin/env bash
 printf '%s %s\n' "\$RUN_SERVICE" "\$RUN_ID" >>"$RUN_HOOK_LOG"
 [[ $kind != fail ]]
 SH
-    chmod 0755 "$RUN_HOOK_ROOT/var/lib/materia/scripts/immich-dump"
+    chmod 0755 "$RUN_HOOK_ROOT/var/lib/materia/scripts/immich-dump.sh"
 }
 
 install_zfs_stub() {

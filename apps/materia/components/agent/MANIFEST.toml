@@ -2,7 +2,7 @@
 # component model and run `mise run materia-render`.
 Secrets = ["agent-immich-api-key", "agent-thundermail-app-password", "agent-ui-assistant-password", "simplefin-access-url", "tinyfish-api-key"]
 
-Scripts = ["agent-egress", "assistant-opencode-update", "agent-opencode-update"]
+Scripts = ["agent-egress.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh"]
 
 [[Services]]
 Service = "source-watch.service"
@@ -18,7 +18,7 @@ RestartedBy = ["agent-local.network"]
 
 [[Services]]
 Service = "agent-egress-network.service"
-RestartedBy = ["agent-egress.network", "agent-egress", "agent-egress.nft"]
+RestartedBy = ["agent-egress.network", "agent-egress.sh", "agent-egress.nft"]
 
 [[Services]]
 Service = "agent-collect-network.service"
@@ -102,7 +102,7 @@ Type = "unit"
 State = "lazy"
 Disabled = true
 Oneshot = true
-RestartedBy = ["assistant-opencode-update.service", "assistant-opencode-update"]
+RestartedBy = ["assistant-opencode-update.service", "assistant-opencode-update.sh"]
 
 [[Services]]
 Service = "assistant-opencode-update.timer"

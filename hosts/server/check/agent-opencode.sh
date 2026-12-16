@@ -11,7 +11,7 @@ opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
 opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
 image_update=hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
 image_timer=hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
-opencode_serve=apps/materia/components/host-jobs/tailscale-serve
+opencode_serve=apps/materia/components/host-jobs/tailscale-serve.sh
 opencode_runbook=hosts/server/runbook.md
 agent_sysusers=hosts/server/rootfs/etc/sysusers.d/agent.conf
 agent_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
@@ -35,11 +35,11 @@ check "the image lingers the agent" \
 # --- the updater -------------------------------------------------------------
 
 check "the OpenCode update service runs the verified wrapper" \
-  grep -qx 'ExecStart=-/var/lib/materia/scripts/agent-opencode-update %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container' "$opencode_update"
+  grep -qx 'ExecStart=-/var/lib/materia/scripts/agent-opencode-update.sh %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container' "$opencode_update"
 check "the agent component installs the OpenCode update wrapper" \
-  test -s apps/materia/components/agent/agent-opencode-update
+  test -s apps/materia/components/agent/agent-opencode-update.sh
 check "the agent component manifest lists the OpenCode update wrapper" \
-  grep -qF 'agent-opencode-update' apps/materia/components/agent/MANIFEST.toml
+  grep -qF 'agent-opencode-update.sh' apps/materia/components/agent/MANIFEST.toml
 check "the OpenCode update service pins the agent" \
   grep -qx 'ConditionUser=agent' "$opencode_update"
 check "the OpenCode update timer fires weekly" \

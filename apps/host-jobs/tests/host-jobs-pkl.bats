@@ -30,34 +30,34 @@ component=$materia/components/host-jobs
 }
 
 @test "the rendered repository has the host-jobs component and its resources" {
-    for file in MANIFEST.toml github-capture github-capture.service github-capture.timer \
-        state-snapshot state-snapshot.service state-snapshot.timer \
-        home-state-snapshot home-state-snapshot.service home-state-snapshot.timer \
-        tailscale-serve tailscale-serve.service tailscale-cli; do
+    for file in MANIFEST.toml github-capture.sh github-capture.service github-capture.timer \
+        state-snapshot.sh state-snapshot.service state-snapshot.timer \
+        home-state-snapshot.sh home-state-snapshot.service home-state-snapshot.timer \
+        tailscale-serve.sh tailscale-serve.service tailscale-cli.sh; do
         assert [ -f "$component/$file" ]
     done
     grep -qF 'Secrets = ["agent-github-token"]' "$component/MANIFEST.toml"
-    grep -qF 'Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]' \
+    grep -qF 'Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' \
         "$component/MANIFEST.toml"
     grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs"]' \
         "$materia/MANIFEST.toml"
 }
 
 @test "the units run Materia scripts and the capture uses the Podman secret" {
-    grep -qxF 'ExecStart=/var/lib/materia/scripts/github-capture' "$component/github-capture.service"
-    grep -qxF 'ExecStart=/var/lib/materia/scripts/state-snapshot' "$component/state-snapshot.service"
-    grep -qxF 'ExecStart=/var/lib/materia/scripts/home-state-snapshot' \
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/github-capture.sh' "$component/github-capture.service"
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/state-snapshot.sh' "$component/state-snapshot.service"
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/home-state-snapshot.sh' \
         "$component/home-state-snapshot.service"
-    grep -qxF 'ExecStart=/var/lib/materia/scripts/tailscale-serve' "$component/tailscale-serve.service"
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/tailscale-serve.sh' "$component/tailscale-serve.service"
     refute grep -qE 'LoadCredential|sops-decrypt|RuntimeDirectory' "$component/github-capture.service"
-    grep -qF 'materia-agent-github-token' "$component/github-capture"
-    grep -qF 'secret inspect --showsecret' "$component/github-capture"
-    grep -qF 'target=$token_file' "$component/github-capture"
-    grep -qF 'CREDENTIALS_DIRECTORY="$token_dir"' "$component/github-capture"
-    grep -qF '/usr/libexec/storage-layout' "$component/home-state-snapshot"
-    grep -qF 'exec /usr/bin/tailscale "$@"' "$component/tailscale-cli"
-    grep -qF 'tailscale_bin=${TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli}' \
-        "$component/tailscale-serve"
+    grep -qF 'materia-agent-github-token' "$component/github-capture.sh"
+    grep -qF 'secret inspect --showsecret' "$component/github-capture.sh"
+    grep -qF 'target=$token_file' "$component/github-capture.sh"
+    grep -qF 'CREDENTIALS_DIRECTORY="$token_dir"' "$component/github-capture.sh"
+    grep -qF '/usr/libexec/storage-layout' "$component/home-state-snapshot.sh"
+    grep -qF 'exec /usr/bin/tailscale "$@"' "$component/tailscale-cli.sh"
+    grep -qF 'tailscale_bin=${TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli.sh}' \
+        "$component/tailscale-serve.sh"
 }
 
 @test "the GitHub token is absent from the boot manifest" {
@@ -67,7 +67,7 @@ component=$materia/components/host-jobs
 }
 
 @test "the user OpenCode updater runs the Materia script" {
-    grep -qxF 'ExecStart=-/var/lib/materia/scripts/agent-opencode-update %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container' \
+    grep -qxF 'ExecStart=-/var/lib/materia/scripts/agent-opencode-update.sh %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container' \
         "$repo_root/hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service"
 }
 

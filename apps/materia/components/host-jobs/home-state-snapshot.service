@@ -17,7 +17,7 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/var/lib/materia/scripts/home-state-snapshot
+ExecStart=/var/lib/materia/scripts/home-state-snapshot.sh
 # The source is bounded by the class and the copy is incremental, but a run
 # against a wedged home filesystem must be cut rather than left to compete with
 # the next tick.
