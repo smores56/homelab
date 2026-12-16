@@ -43,9 +43,9 @@ DIGEST = hashlib.sha256(("\n".join(RECIPIENTS) + "\n").encode()).hexdigest()[:16
 # repository-relative paths, so it keeps its anchor.
 PROFILES = {
     "platform": {
-        "rule": r"secrets/.*\.json$",
+        "rule": r"(secrets/.*\.json$|apps/materia/secrets/.*\.yml$)",
         "config": ".sops.yaml",
-        "must": r"^secrets/.*\.json$",
+        "must": r"^(secrets/.*\.json$|apps/materia/secrets/.*\.yml$)",
         "exclude": r"^secrets/index(\.bundles)?\.json$",
     },
     "apps": {
