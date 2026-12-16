@@ -1,6 +1,7 @@
 amends "pkl:test"
 
 import "../materia.pkl" as materia
+import "../lib/materia.pkl" as shared
 
 facts {
   ["the repository assigns every component to the host"] {
@@ -21,6 +22,30 @@ facts {
     materia.repository.components.toList().every((component) ->
       component.manifest().contains("[[Services]]") &&
       component.manifest().contains("RestartedBy"))
+  }
+
+  ["component manifests emit secrets and scripts before services"] {
+    local component = new shared.Component {
+      name = "demo"
+      header = "# demo"
+      secrets = List("demo-secret")
+      scripts = List("demo-script")
+      services = List(
+        new shared.Service {
+          name = "demo.service"
+          unit = true
+          state = "lazy"
+          disabled = true
+          oneshot = true
+          timeout = 30
+          restartedBy = List("demo.container")
+        }
+      )
+      files = new {}
+    }
+    local text = component.manifest()
+    text.startsWith("# demo\nSecrets = [\"demo-secret\"]\n\nScripts = [\"demo-script\"]\n\n[[Services]]\n")
+    text.contains("Type = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nTimeout = 30\nRestartedBy = [\"demo.container\"]")
   }
 }
 

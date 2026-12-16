@@ -29,6 +29,18 @@ materia=$repo_root/apps/materia
     assert_success
     assert_output --partial "matches apps/materia.pkl"
 }
+
+@test "render preserves the committed secrets overlay" {
+    command -v pkl >/dev/null 2>&1 ||
+        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
+    local out=$BATS_TEST_TMPDIR/rendered
+    mkdir -p "$out/secrets"
+    printf 'ciphertext\n' >"$out/secrets/vault.yml"
+    run "$repo_root/apps/render.sh" "$out"
+    assert_success
+    assert [ -f "$out/secrets/vault.yml" ]
+    assert_equal "$(cat "$out/secrets/vault.yml")" "ciphertext"
+}
 @test "the rendered repository is a complete Materia layout" {
     assert [ -f "$materia/MANIFEST.toml" ]
     assert [ -f "$materia/components/opdshelf/MANIFEST.toml" ]
@@ -107,6 +119,12 @@ materia=$repo_root/apps/materia
     grep -qF 'MATERIA_SOURCE_SUBPATH=apps/materia' "$unit"
     grep -qF 'MATERIA_HOSTNAME=smortress' "$unit"
     grep -qF 'MATERIA_ROLLBACK__KIND=service' "$unit"
+    grep -qF -- '--env MATERIA_ATTRIBUTES=sops' "$unit"
+    grep -qF -- '--env MATERIA_SOPS__BASE_DIR=secrets' "$unit"
+    grep -qF -- '--env MATERIA_SOPS__VAULTS=vault.yml' "$unit"
+    grep -qF -- '--env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt' "$unit"
+    grep -qF -- '--env MATERIA_EXECUTOR__SCRIPTS_DIR=/var/lib/materia/scripts' "$unit"
+    grep -qF -- '--volume /var/lib/homelab/age:/run/materia-age:ro' "$unit"
     grep -qF 'OnFailure=deploy-page@%n.service' "$unit"
     grep -qF 'Requires=podman.socket' "$unit"
     grep -qF 'podman.socket' "$repo_root/hosts/server/Containerfile"

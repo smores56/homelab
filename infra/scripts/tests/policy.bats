@@ -112,6 +112,25 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
     assert_failure
 }
 
+# The Materia SOPS vault rides the platform rule with the canonical recipients.
+@test "a Materia vault YAML passes" {
+    scratch_repo platform
+    mkdir -p "$scratch/apps/materia/secrets"
+    yaml_cipher "$scratch/apps/materia/secrets/vault.yml" "${repo_age[@]}"
+    git -C "$scratch" add -A
+    run check_repo "$scratch"
+    assert_success
+}
+
+@test "an unencrypted Materia vault fails" {
+    scratch_repo platform
+    mkdir -p "$scratch/apps/materia/secrets"
+    printf 'components: {}\n' >"$scratch/apps/materia/secrets/vault.yml"
+    git -C "$scratch" add -A
+    run check_repo "$scratch"
+    assert_failure
+}
+
 # Tenant JSON is covered by the apps profile.
 @test "the tenant JSON passes" {
     scratch_repo apps
@@ -139,7 +158,7 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # covered by that same commit. secrets/index.json is plaintext by design and the
 # policy names it as such (infra/scripts/sops-policy.py:40).
 ciphertexts() {
-    git ls-files 'secrets/*.yaml' 'secrets/*.json' |
+    git ls-files 'secrets/*.yaml' 'secrets/*.json' 'apps/materia/secrets/*.yml' |
         grep -Ev '^secrets/index(\.bundles)?\.json$'
 }
 
