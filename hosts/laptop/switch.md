@@ -169,7 +169,6 @@ Then, in the session:
 | Polkit | a privileged app shows Noctalia's auth prompt |
 | Lock/idle | wait 10 minutes, or `noctalia msg session lock` |
 | Tailscale | `sudo tailscale up --operator=smores` on a fresh node; if it is already joined, `sudo tailscale set --operator=smores` (no prefs reset); then `tailscale status` |
-| NymVPN | `sudo nym-vpnc status` answers, `systemctl status nym-vpnd` is active; the daemon logs to `/var/log/nym-vpnd/nym-vpnd.log`, not the journal. A "DNS intercepted" warning with the tunnel down is worth a look at `resolvectl status` |
 | Firmware | `fwupdmgr get-updates` |
 
 Keyring, once, before any app stores a secret. Autologin gives no PAM
@@ -206,10 +205,6 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
   `org.opencontainers.image.base.digest` with `podman inspect` if you need to
   know which base a build used, and the rollback above is the answer to a base
   that misbehaves.
-- If the network wedges right after a NymVPN change, `sudo systemctl stop
-  nym-vpnd` restores routing and DNS; its config and state live in
-  `/var/lib/nym-vpnd`, never in `/etc`, and a crash loop shows up in
-  `/var/log/nym-vpnd/nym-vpnd.log` rather than `journalctl`.
 
 ## 5. If image pulls start failing
 

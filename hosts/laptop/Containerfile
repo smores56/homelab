@@ -7,10 +7,10 @@
 #
 # The base is the moving fedora-bootc release tag, resolved to a digest at build
 # time. Everything added here is a distribution package from that base's Fedora
-# repositories, the configuration under rootfs/, or one of five documented
-# exceptions: NymVPN's release tarball, the GNU Zellij build, Terra's RPMs
-# (nightly Umbriel and portal, Ghostty and stable Luciole), 1Password's vendor
-# RPM, and Waterfox's release tarball. None of them is a Fedora package;
+# repositories, the configuration under rootfs/, or one of four documented
+# exceptions: the GNU Zellij build, Terra's RPMs (nightly Umbriel and portal,
+# Ghostty and stable Luciole), 1Password's vendor RPM, and Waterfox's release
+# tarball. None of them is a Fedora package;
 # Terra's packages and 1Password are RPMs. No image signing key, secret or
 # per-machine state enters the image.
 #
@@ -38,12 +38,6 @@ ARG BASE_IMAGE
 # The tag moves, so the digest the builder resolved from it is passed in and
 # labelled below: the label is how a built image still declares its base.
 ARG BASE_DIGEST
-# NymVPN's tarball is per architecture, and `uname -m` inside the build already
-# says x86_64 or aarch64, which is what the asset names use. The hashes come
-# from pins.env; a wrong one fails the build.
-ARG NYM_VERSION
-ARG NYM_SHA256_AMD64
-ARG NYM_SHA256_ARM64
 # Tailscale v1.106 is the first release with the hybrid ML-KEM-768 WireGuard
 # handshake; Fedora 45 still ships 1.102.5, so the image vendors the upstream
 # tarball like tang does.
@@ -74,11 +68,9 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # glibc-langpack-en is not optional: the base ships /etc/locale.conf with
 # LANG=en_US.UTF-8 and no langpacks, so every bash prints a setlocale warning.
 #
-# systemd-resolved is not optional either: nym-vpnd discovers its DNS backend at
-# runtime and prefers systemd-resolved, but falls back to rewriting
-# /etc/resolv.conf, which the daemon's ProtectSystem=strict then refuses. It is
-# already in the base; listing and enabling it here keeps a future base
-# refresh from silently taking the backend away.
+# systemd-resolved is the desktop's resolver. It is already in the base;
+# listing and enabling it here keeps a future base refresh from silently taking
+# the resolver away.
 #
 # pam-u2f serves the login and escalation stacks from the same shipped
 # /etc/u2f_mappings: /etc/pam.d/login calls it with pinverification=1 and
@@ -330,28 +322,8 @@ RUN set -eux; \
     test "$(/usr/bin/tailscaled --version | head -n1)" = "$TAILSCALE_VERSION"; \
     rm -rf /tmp/tailscale.tgz "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}"
 
-# NymVPN has no Fedora package, so the daemon, the CLI and the SOCKS5 proxy the
-# daemon spawns are vendored from the pinned release tarball. The download stays before the rootfs COPY so editing
-# configuration never re-downloads 50 MB, and `install` is what sets the mode:
-# the tarball ships its binaries 0644.
-RUN set -eux; \
-    case "$(uname -m)" in \
-      x86_64) arch=x86_64; nym_sha="${NYM_SHA256_AMD64}" ;; \
-      aarch64) arch=aarch64; nym_sha="${NYM_SHA256_ARM64}" ;; \
-      *) echo "no NymVPN tarball for $(uname -m)" >&2; exit 1 ;; \
-    esac; \
-    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 300 \
-      -o /tmp/nym.tar.gz \
-      "https://github.com/nymtech/nym-vpn-client/releases/download/nym-vpn-v${NYM_VERSION}/nym-vpn-core-v${NYM_VERSION}_linux_${arch}.tar.gz"; \
-    printf '%s  %s\n' "$nym_sha" /tmp/nym.tar.gz | sha256sum -c -; \
-    mkdir -p /tmp/nym; \
-    tar -xzf /tmp/nym.tar.gz -C /tmp/nym --strip-components=1; \
-    install -m 0755 /tmp/nym/nym-vpnd /tmp/nym/nym-vpnc /tmp/nym/nym-socks5-proxy /usr/bin/; \
-    rm -rf /tmp/nym /tmp/nym.tar.gz
-
-# Configuration: the greetd autologin and the image-owned start-session, the
-# login and sudo PAM stacks with the FIDO2 mapping both read, and the NymVPN
-# daemon's unit and polkit action.
+# Configuration: the greetd autologin and the image-owned start-session, and the
+# login and sudo PAM stacks with the FIDO2 mapping both read.
 COPY hosts/laptop/rootfs/ /
 
 # The runtime extension (SDLC #1243): the session config lives under /usr/share
@@ -450,7 +422,6 @@ RUN set -eux; \
       tailscaled.service \
       tailscale-operator.service \
       systemd-resolved.service \
-      nym-vpnd.service \
       sysext-update.timer \
       sysext-boot.service \
       image-update.timer \
@@ -661,22 +632,12 @@ RUN set -eux; \
 
 # The exact package set this image shipped, so a running host can be compared
 # with its image. Neither the base's packages nor these are version-locked, so
-# this file is the record of what a given build contained. NymVPN's binary comes
-# from a tarball, so `rpm -qa` cannot see it: vendor-manifest records the
-# release, the architecture and the tarball's digest. The record lives under
-# /usr/share/image-manifest, a name by type: the image is the namespace it
+# this file is the record of what a given build contained. The record lives
+# under /usr/share/image-manifest, a name by type: the image is the namespace it
 # describes.
 RUN set -eux; \
-    case "$(uname -m)" in \
-      x86_64) nym_sha="${NYM_SHA256_AMD64}" ;; \
-      aarch64) nym_sha="${NYM_SHA256_ARM64}" ;; \
-      *) echo "no NymVPN tarball for $(uname -m)" >&2; exit 1 ;; \
-    esac; \
     mkdir -p /usr/share/image-manifest; \
-    rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /usr/share/image-manifest/package-manifest; \
-    { \
-      printf 'nym-vpn-core %s %s %s\n' "${NYM_VERSION}" "$(uname -m)" "$nym_sha"; \
-    } > /usr/share/image-manifest/vendor-manifest
+    rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /usr/share/image-manifest/package-manifest
 
 # No later package transaction may restore a passwordless Flatpak polkit rule
 # or an activatable system helper.
