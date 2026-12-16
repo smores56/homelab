@@ -123,7 +123,7 @@ materia=$repo_root/apps/materia
     grep -qF -- '--env MATERIA_SOPS__BASE_DIR=secrets' "$unit"
     grep -qF -- '--env MATERIA_SOPS__VAULTS=vault.yml' "$unit"
     grep -qF -- '--env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt' "$unit"
-    grep -qF -- '--env MATERIA_EXECUTOR__SCRIPTS_DIR=/var/lib/materia/scripts' "$unit"
+    grep -qF -- '--env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts' "$unit"
     grep -qF -- '--volume /var/lib/homelab/age:/run/materia-age:ro' "$unit"
     grep -qF 'OnFailure=deploy-page@%n.service' "$unit"
     grep -qF 'Requires=podman.socket' "$unit"

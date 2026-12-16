@@ -34,6 +34,9 @@ ConfigurationDirectoryMode=0700
 # installs the component copy here. It is not a StateDirectory because other
 # host-local drop-ins share it.
 ExecStartPre=/usr/bin/install -d -m 0755 /etc/containers/systemd
+# MATERIA_SCRIPTS_DIR is the hostman install target. The executor's
+# scripts_dir override does not move installs, so they would land in the
+# container's ephemeral /usr/local/bin.
 ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --network host \
   --security-opt label=disable \
@@ -47,7 +50,7 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --env MATERIA_SOPS__BASE_DIR=secrets \
   --env MATERIA_SOPS__VAULTS=vault.yml \
   --env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt \
-  --env MATERIA_EXECUTOR__SCRIPTS_DIR=/var/lib/materia/scripts \
+  --env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts \
   --volume /etc/materia:/etc/materia \
   --volume /var/lib/homelab/age:/run/materia-age:ro \
   --volume /run/dbus/system_bus_socket:/run/dbus/system_bus_socket \
