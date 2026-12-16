@@ -30,6 +30,7 @@ readonly TABLE=agent_spike
 readonly AGENT=agent
 readonly LINK_LOCAL_IP=169.254.253.1
 readonly LINK_LOCAL_CIDR=$LINK_LOCAL_IP/32
+readonly PASTA_HOST_IP=169.254.1.2
 readonly OUTER_IMAGE_DEFAULT=quay.io/podman/stable:latest
 readonly BROWSER_IMAGE_DEFAULT=docker.io/zenika/alpine-chrome:latest
 readonly INNER_BASE=docker.io/library/alpine:3.20
@@ -294,6 +295,20 @@ podman_agent() {
     --storage-driver="$DRIVER" --events-backend=file "$@"
 }
 
+debug_net_state() {
+  local tag=$1 rc=0
+  ((OUTER_RUNNING)) || return 0
+  {
+    printf 'debug-net %s\n' "$tag"
+    podman_agent exec "$OUTER_NAME" cat /proc/net/route || true
+    podman_agent exec "$OUTER_NAME" cat /proc/net/ipv6_route || true
+    pgrep -a -u "$AGENT_UID" -f 'pasta .*rootless-netns' || true
+  } >>"$LOG" 2>&1
+  podman_agent exec "$OUTER_NAME" curl -fsS --max-time 3 "$PUBLIC_IPV4_URL" \
+    >/dev/null 2>>"$LOG" || rc=$?
+  printf 'debug-net %s public-ipv4-rc=%s\n' "$tag" "$rc" >>"$LOG"
+}
+
 image_repo() {
   local ref=${1#docker://}
   ref=${ref%%@*}
@@ -477,6 +492,7 @@ start_outer() {
   podman_agent exec "$OUTER_NAME" sh -c \
     "grep -E ' /(proc|sys)(/| )' /proc/self/mountinfo" >>"$LOG" 2>&1 || true
   OUTER_RUNNING=1
+  debug_net_state after-start
 }
 
 start_browser() {
@@ -697,10 +713,10 @@ prepare_link_local() {
 }
 
 add_listener_target() {
-  local label=$1 bind=$2
+  local label=$1 bind=$2 url_host=${3:-$2}
   if start_listener "$label" "$bind"; then
     NET_SEEN+=" $label"
-    NET_DENY+=("$label|$(url_for "$bind" "$LISTENER_PORT")|spike-$label")
+    NET_DENY+=("$label|$(url_for "$url_host" "$LISTENER_PORT")|spike-$label")
   else
     NETWORK_PREREQ=0
   fi
@@ -723,7 +739,9 @@ network_targets() {
     esac
     add_internal "$addr"
     if ((first)); then
-      add_listener_target host-lan "$value"
+      # Pasta shadows the host LAN address inside the rootless netns; Podman
+      # maps 169.254.1.2 to the host global address for guests.
+      add_listener_target host-lan "$value" "$PASTA_HOST_IP"
       first=0
     fi
   done < <(ip -4 -o addr show scope global | awk '{print $4}')
@@ -885,6 +903,7 @@ probe_ctx() { # <ctx> <url> <marker>
 }
 
 probe_network() {
+  debug_net_state before-baseline
   [[ ${OUTER_RUNNING:-0} == 1 && ${INNER_RUNNING:-0} == 1 ]] || {
     evidence 'outer or inner runtime unavailable'
     return 2
@@ -1153,9 +1172,13 @@ probe_nested() {
     evidence "nested uid_map has $lines range(s), max $max: $map"
     return 1
   }
-  nested_podman info --format '{{.Store.GraphRoot}} {{.Store.RunRoot}}' 2>/dev/null |
-    grep -q '/store/nested' || {
-    evidence 'nested graphroot/runroot outside the bounded cache'
+  local nested_info
+  nested_info=$(nested_podman info --format '{{.Store.GraphRoot}} {{.Store.RunRoot}}' 2>>"$LOG") || {
+    evidence 'nested podman info failed'
+    return 1
+  }
+  [[ $nested_info == *'/store/nested'* ]] || {
+    evidence "nested graphroot/runroot outside the bounded cache: $nested_info"
     return 1
   }
   if mounted=$(host_control_mounts agent-spike-inner nested); then :; else
@@ -1731,6 +1754,7 @@ measure_phase() {
       if start_outer; then
         start_browser || true
         prepare_nested || INNER_RUNNING=0
+        debug_net_state after-nested
         verify_tools
         if [[ $HOST == smorespro ]]; then EGRESS_BEFORE=$(egress_triplet) || EGRESS_BEFORE=''; fi
         network_targets
@@ -1741,9 +1765,11 @@ measure_phase() {
   measure rootless-same-store probe_same_store
   measure nested-multi-uid probe_nested
   measure loopback-ingress probe_loopback
+  debug_net_state after-loopback
   measure host-execution-negative probe_host_exec
   measure cache-quota probe_cache_quota
   measure outer-limits probe_outer_limits
+  debug_net_state after-limits
   measure capabilities probe_capabilities
   measure selinux probe_selinux
   measure network-allow-deny probe_network

@@ -553,6 +553,7 @@ assert_spike_lacks() {
     assert_spike_has '--cgroups=disabled'
     assert_spike_has '--tmpfs /dev/mqueue:rw,nosuid,nodev,noexec'
     assert_spike_has 'find "$STORE/nested/graph" -xdev ! -type l'
+    assert_spike_has 'nested_info=$(nested_podman info --format'
     assert_spike_has 'max <= 65535'
     assert_spike_lacks 'Delegate=yes'
 }
@@ -583,6 +584,8 @@ assert_spike_lacks() {
     assert_spike_has 'link-local'
     assert_spike_has 'ula'
     assert_spike_has 'internal-dns'
+    assert_spike_has 'PASTA_HOST_IP=169.254.1.2'
+    assert_spike_has 'add_listener_target host-lan "$value" "$PASTA_HOST_IP"'
 }
 
 @test "the laptop-only cells are guarded to smorespro and no VPN command runs" {
