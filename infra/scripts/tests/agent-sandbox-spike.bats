@@ -551,6 +551,7 @@ assert_spike_lacks() {
     assert_spike_has '/store/nested/graph'
     assert_spike_has '--cgroups=disabled'
     assert_spike_has '--tmpfs /dev/mqueue:rw,nosuid,nodev,noexec'
+    assert_spike_has 'find "$STORE/nested/graph" -xdev ! -type l'
     assert_spike_has 'max <= 65535'
     assert_spike_lacks 'Delegate=yes'
 }
