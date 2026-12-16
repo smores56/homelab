@@ -26,9 +26,21 @@ else
   bad "the fallback Umbriel config starts Noctalia"
 fi
 
+# greetd starts start-session directly, so mise's [env] does not reach the
+# compositor. The wrapper must put the dotfiles and Flatpak export directories
+# in XDG_DATA_DIRS for the launcher and keybind helpers.
+if grep -qF 'data_home=${XDG_DATA_HOME:-' rootfs/usr/bin/start-session &&
+  grep -qF 'data_dirs=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}' rootfs/usr/bin/start-session &&
+  grep -qF 'export XDG_DATA_DIRS="$data_home:$data_home/flatpak/exports/share:/var/lib/flatpak/exports/share:$data_dirs"' \
+    rootfs/usr/bin/start-session; then
+  ok "the session wrapper exposes the dotfiles and Flatpak desktop entries"
+else
+  bad "the session wrapper exposes the dotfiles and Flatpak desktop entries"
+fi
+
 if grep -qF 'spawn zellij terminal -c main' sysext/usr/share/umbriel/config.toml 2>/dev/null &&
   grep -qF 'spawn waterfox' sysext/usr/share/umbriel/config.toml &&
-  grep -qF 'spawn thunar' sysext/usr/share/umbriel/config.toml &&
+  grep -qF 'spawn luciole' sysext/usr/share/umbriel/config.toml &&
   ! grep -q 'wezterm' sysext/usr/share/umbriel/config.toml; then
   ok "the fallback session opens its apps"
 else
@@ -58,8 +70,9 @@ else
   bad "the image ships the PulseAudio server the session's clients expect"
 fi
 
-# Waterfox is native now, and speech synthesis still needs the host's client
-# library, the espeak-ng module behind the daemon, and a socket the user
+# Waterfox is a native image package until native-1password-unlock moves it into
+# the extension, and speech synthesis still needs the host's client library,
+# the espeak-ng module behind the daemon, and a socket the user
 # manager starts at login. The package enables only its system unit, so the
 # global enable is part of the fix rather than a detail of the scriptlets.
 if grep -qE '^ +(.* )?speech-dispatcher speech-dispatcher-espeak-ng' Containerfile &&
@@ -122,49 +135,72 @@ else
   bad "the backup terminal rides the extension with its closure in the image"
 fi
 
-# The desktop apps ride the extension: their main RPMs carry no /etc defaults
-# or GSettings schemas, so the image owns only their dependency closure.
-apps_ok=1
-for pkg in krita vlc transmission-gtk adw-gtk3-theme; do
-  grep -qxF "$pkg" sysext/packages.txt || apps_ok=0
-done
-if ((apps_ok)) &&
-  ! grep -qE '^ +(.* )?(krita|vlc|transmission-gtk)[ ;]' Containerfile; then
-  ok "the desktop apps ride the extension"
+# The extension package table is the session payload: the compositor pair,
+# Ghostty and its terminfo, Luciole and the GTK3 dark base. The moved GUI apps
+# are user Flatpaks, so their native packages must not remain.
+expected_packages=$(
+  printf '%s\n' adw-gtk3-theme ghostty ghostty-terminfo luciole \
+    umbriel-nightly xdg-desktop-portal-umbriel-nightly | sort
+)
+if [[ $(grep -vE '^[[:space:]]*(#|$)' sysext/packages.txt | sort) == "$expected_packages" ]] &&
+  grep -qE '^ +(.* )?gvfs udisks2' Containerfile &&
+  ! grep -qE '^ +(.* )?(luciole|adw-gtk3-theme)[ ;]' Containerfile; then
+  ok "the extension carries Luciole and the GTK3 dark base while the GUI apps are Flatpaks"
 else
-  bad "the desktop apps ride the extension"
+  bad "the extension carries Luciole and the GTK3 dark base while the GUI apps are Flatpaks"
 fi
 
-# The closure keeps a dependency subpackage the app's name prefixes: vlc's GUI
-# is vlc-gui-qt. A bare `-$pkg-*` delete takes them from the image too,
-# leaving a library neither side carries.
+# The closure keeps a dependency subpackage that shares the app's name prefix:
+# a bare `-$pkg-*` delete takes it from the image too, leaving a library
+# neither side carries.
 if grep -qF 'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' Containerfile; then
   ok "the image deletes only the named RPMs, not their dependency subpackages"
 else
   bad "the image deletes only the named RPMs, not their dependency subpackages"
 fi
 
+# The runbook is the human fresh-install verification for the Flatpak desktop:
+# the exact remote, app list, update timer, MIME handler, portal picker and
+# old-data note commands stay in the page an operator reads.
+# shellcheck disable=SC2088 # literal ~ paths in the runbook
+if grep -qF '## 10. Fresh-install Flatpak cutover and verification' runbook.md &&
+  grep -qF 'flatpak remotes --user' runbook.md &&
+  grep -qF 'flatpak list --app --user' runbook.md &&
+  grep -qF 'systemctl --user list-timers dev.mise.flatpak-update-timer.timer' runbook.md &&
+  grep -qF 'systemctl --user status dev.mise.flatpak-update-timer.timer' runbook.md &&
+  grep -qF 'systemctl --user status dev.mise.flatpak-update.service' runbook.md &&
+  grep -qF 'flatpak run io.github.kolunmi.Bazaar' runbook.md &&
+  grep -qF 'xdg-mime query default inode/directory' runbook.md &&
+  grep -qF 'xdg-mime query default x-scheme-handler/mailto' runbook.md &&
+  grep -qF 'xdg-mime query default text/calendar' runbook.md &&
+  grep -qF 'xdg-mime query default x-scheme-handler/webcal' runbook.md &&
+  grep -qF 'org.freedesktop.impl.portal.FileChooser=luciole;gtk' runbook.md &&
+  grep -qF 'fastmail-caldav-password' runbook.md &&
+  grep -qF '~/Applications/OpenCode-Rune.AppImage' runbook.md &&
+  grep -qF 'Manual sign-in or repoint' runbook.md &&
+  grep -qF '~/Applications/obsidian.AppImage' runbook.md &&
+  grep -qF '~/Applications/gimp.AppImage' runbook.md &&
+  grep -qF '| Krita |' runbook.md &&
+  grep -qF '| Steam |' runbook.md &&
+  grep -qF '| Discord |' runbook.md &&
+  grep -qF '~/.var/app/' runbook.md; then
+  ok "the runbook carries the fresh-install Flatpak verification and old-data note"
+else
+  bad "the runbook carries the fresh-install Flatpak verification and old-data note"
+fi
+
 # The image and the extension are loop devices, and udisks presents their
 # partitions and dm-verity mappers as volumes; the rule marks them ignored so
-# the file manager's Devices stays for real drives.
+# Luciole's devices view stays for real drives.
 rule=sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
 if [ -f "$rule" ] &&
   grep -qF 'KERNEL=="loop*"' "$rule" &&
   grep -qF 'ENV{DM_UUID}=="CRYPT-VERITY-*"' "$rule" &&
   grep -qF 'ENV{UDISKS_IGNORE}="1"' "$rule" &&
   grep -qF '/usr/lib/udev/rules.d/90-hide-loop-volumes.rules' sysext/payload.tsv; then
-  ok "the image's loop volumes are hidden from the file manager"
+  ok "the image's loop volumes are hidden from Luciole"
 else
-  bad "the image's loop volumes are hidden from the file manager"
-fi
-
-# Thunar and tumbler ship /etc/xdg defaults, Thunderbird ships /etc defaults and
-# Evince needs a compiled GSettings schema, so all of them stay image packages
-# rather than extension payloads.
-if grep -qE '^ +(.* )?thunderbird evince thunar tumbler[ ;]' Containerfile; then
-  ok "the /etc and GSettings apps stay in the image"
-else
-  bad "the /etc and GSettings apps stay in the image"
+  bad "the image's loop volumes are hidden from Luciole"
 fi
 
 # start-umbriel copies the session variables into the D-Bus activation

@@ -123,15 +123,30 @@ else
   bad "the terminal is the GNU Zellij build, shipped by the extension"
 fi
 
-# Steam and Discord are the RPM Fusion exception: the release package is the
-# repo's trust anchor, and it must leave so the image carries only the apps and
-# their rpmdb key. Assert the install, the cleanup and the first-boot checks.
-if grep -q 'rpmfusion-nonfree-release' Containerfile &&
-  grep -q 'dnf5 -y remove rpmfusion-nonfree-release' Containerfile &&
-  grep -q 'install steam steam-devices discord' Containerfile &&
-  grep -q 'test -x /usr/bin/steam' Containerfile &&
-  grep -q 'test -x /usr/bin/discord' Containerfile; then
-  ok "the image installs Steam and Discord from RPM Fusion"
+# Flatpak is the user desktop app runtime: the image installs the client and
+# declares its system state directory, while mise owns the user apps. Fedora's
+# passwordless system-install polkit rule and system helper are removed and
+# masked so no system-scope Flatpak action can bypass the escalation stack.
+if grep -qE '^ +(.* )?gnome-keyring libsecret flatpak[ ;]' Containerfile &&
+  grep -qx 'd /var/lib/flatpak 0755 root root -' \
+    rootfs/usr/lib/tmpfiles.d/homelab.conf &&
+  grep -q 'test -x /usr/bin/flatpak' Containerfile &&
+  grep -q 'rm -f /usr/share/polkit-1/rules.d/org.freedesktop.Flatpak.rules' Containerfile &&
+  grep -q 'org.freedesktop.Flatpak.SystemHelper.service' Containerfile &&
+  grep -q 'flatpak-system-helper.service' Containerfile &&
+  grep -qF "grep -rlq 'org\\.freedesktop\\.Flatpak' /usr/share/polkit-1/rules.d" Containerfile &&
+  grep -q 'readlink /etc/systemd/system/flatpak-system-helper.service' Containerfile; then
+  ok "the image installs Flatpak, declares its state directory and disables system-scope installs"
 else
-  bad "the image installs Steam and Discord from RPM Fusion"
+  bad "the image installs Flatpak, declares its state directory and disables system-scope installs"
+fi
+
+# The GUI app set moved to user Flatpaks. The image keeps no RPM Fusion setup
+# and no native package for any of the moved apps; this negative guard also
+# keeps the retired file manager and mail packages from creeping back in.
+if ! grep -vE '^[[:space:]]*#' Containerfile |
+  grep -qiE '(rpmfusion|steam|discord|krita|vlc|transmission|evince|thunderbird|thunar|tumbler)'; then
+  ok "the image carries no RPM Fusion setup or moved native GUI apps"
+else
+  bad "the image carries no RPM Fusion setup or moved native GUI apps"
 fi

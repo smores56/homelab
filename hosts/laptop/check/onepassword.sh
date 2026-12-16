@@ -1,8 +1,10 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
 #
-# onepassword: the native app, the system-authentication unlock the YubiKey
-# rides on, and the one native browser its extension can talk to.
+# onepassword: the native image packages (1Password and Waterfox) that
+# design:credential-boundary owns and the proposed native-1password-unlock
+# feature will move into the laptop sysext, the system-authentication unlock
+# the YubiKey rides on, and the one native browser its extension can talk to.
 
 pins=$host/pins.env
 if grep -qE '^ONEPASSWORD_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' "$pins" &&

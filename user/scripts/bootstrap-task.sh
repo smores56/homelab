@@ -256,7 +256,8 @@ if [ "$(uname -s)" = Linux ] && command -v systemctl >/dev/null 2>&1; then
     # The units step runs before tools and this task; start the timers and the
     # detector now that their programs exist. A host without desktop-linux has
     # no detector unit.
-    for unit in dev.mise.git-fetch-timer.timer dev.mise.wallpapers-timer.timer; do
+    for unit in dev.mise.git-fetch-timer.timer dev.mise.wallpapers-timer.timer \
+        dev.mise.flatpak-update-timer.timer; do
         if [ -f "$HOME/.config/systemd/user/$unit" ]; then
             systemctl --user start "$unit" 2>/dev/null \
                 || log "could not start $unit"

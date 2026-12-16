@@ -39,7 +39,7 @@ install() {
     assert_success
 }
 
-@test "the Linux desktop seeds Thunar's places from the XDG user dirs" {
+@test "the Linux desktop seeds Luciole's places from the XDG user dirs" {
     run install desktop-linux,personal
     assert_success
     bookmarks=$home/.config/gtk-3.0/bookmarks

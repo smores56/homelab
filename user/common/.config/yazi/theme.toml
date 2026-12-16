@@ -1,5 +1,5 @@
 # The folder icons use the same Rosé Pine foam as the icon pack's folders, so
-# Yazi and Thunar draw one palette. The XDG trash has no home entry; `ct` is
+# Yazi and Luciole draw one palette. The XDG trash has no home entry; `ct` is
 # the one command that empties it.
 [icon]
 prepend_dirs = [

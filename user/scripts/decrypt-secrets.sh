@@ -2,9 +2,9 @@
 # Decrypt secrets/dotfiles.json once (one passphrase prompt) into the mode-600
 # files their consumers read: OpenCode's provider keys, a personal machine's
 # GitHub token, the smortress ssh key, the web terminal's login token, the
-# matcha password, the Noctalia CalDAV password and the two OpenCode server
-# passwords. A work machine installs none of them; its GitHub token is set by
-# hand and never touched.
+# Noctalia CalDAV password and the two OpenCode server passwords. A work
+# machine installs none of them; its GitHub token is set by hand and never
+# touched.
 set -eu
 
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -25,9 +25,6 @@ ssh_key=$HOME/.ssh/id_smortress
 # One decrypt at bootstrap rather than one YubiKey touch per attach: the token
 # never expires, so this is the file a machine keeps and its client reads.
 zellij_token=$config/zellij/web-token
-# matcha's pass_cmd reads this at every launch; decrypting there would prompt
-# for the age identity inside the TUI.
-matcha_pass=$config/matcha/passwords.env
 # Noctalia reads the file credential on every calendar sync; the account TOML
 # names this path but never holds the password.
 caldav_password=$config/noctalia/fastmail-caldav-password
@@ -69,7 +66,7 @@ case ",${MISE_ENV-}," in
 esac
 if [ "$(uname -s)" = Darwin ]; then work=1; fi
 if [ -n "$work" ]; then
-    rm -f "$opencode_env" "$opencode_remote" "$opencode_assistant" "$ssh_key" "$zellij_token" "$matcha_pass" \
+    rm -f "$opencode_env" "$opencode_remote" "$opencode_assistant" "$ssh_key" "$zellij_token" \
         "$caldav_password" "$state"
     rm -f "$config/sops/fido2-identity.txt" "$config/sops/keys.age" "$config/sops/age/keys.txt"
     rm -f "$HOME"/.ssh/id_smortress_sudo*
@@ -101,17 +98,16 @@ have=
 token_marker=
 ssh_key_marker=
 zellij_marker=
-matcha_marker=
 caldav_marker=
 opencode_marker=
 opencode_remote_marker=
 opencode_assistant_marker=
 if [ -n "$state_line" ]; then
-    # <cipher sha> <token marker> <ssh key marker> <zellij marker> <matcha
-    # marker> <opencode marker> <opencode remote marker> <assistant marker>
-    # <caldav marker>; a missing marker forces a decrypt, so a state from an
-    # older script still settles.
-    read -r have token_marker ssh_key_marker zellij_marker matcha_marker opencode_marker opencode_remote_marker opencode_assistant_marker caldav_marker _rest <<EOF
+    # <cipher sha> <token marker> <ssh key marker> <zellij marker>
+    # <opencode marker> <opencode remote marker> <assistant marker>
+    # <caldav marker>; a missing or extra marker forces a decrypt, so a state
+    # from an older script still settles.
+    read -r have token_marker ssh_key_marker zellij_marker opencode_marker opencode_remote_marker opencode_assistant_marker caldav_marker <<EOF
 $state_line
 EOF
 fi
@@ -148,18 +144,13 @@ if ! $prune && [ "$want" = "$have" ]; then
         none) zellij_ok=yes ;;
         yes) [ -s "$zellij_token" ] && { chmod 600 "$zellij_token"; zellij_ok=yes; } ;;
     esac
-    matcha_ok=no
-    case $matcha_marker in
-        none) matcha_ok=yes ;;
-        yes) [ -s "$matcha_pass" ] && { chmod 600 "$matcha_pass"; matcha_ok=yes; } ;;
-    esac
     caldav_ok=no
     case $caldav_marker in
         none) caldav_ok=yes ;;
         yes) [ -s "$caldav_password" ] && { chmod 600 "$caldav_password"; caldav_ok=yes; } ;;
     esac
     if [ "$token_ok" = yes ] && [ "$ssh_key_ok" = yes ] \
-            && [ "$zellij_ok" = yes ] && [ "$matcha_ok" = yes ] && [ "$caldav_ok" = yes ] \
+            && [ "$zellij_ok" = yes ] && [ "$caldav_ok" = yes ] \
             && [ "$opencode_ok" = yes ] \
             && [ "$opencode_remote_ok" = yes ] && [ "$opencode_assistant_ok" = yes ]; then
         exit 0
@@ -258,35 +249,6 @@ elif $prune; then
     log "$cipher has no ZELLIJ_WEB_TOKEN; removed $zellij_token"
 fi
 
-# One file for every account: matcha-pass picks its key out by name, and a
-# cipher with no MATCHA_PASS_* key leaves no file behind.
-matcha_marker=none
-matcha_keys=
-# matcha is a desktop app; a headless identity host has no config to read.
-case ",${MISE_ENV-}," in
-    *,desktop-linux,*) matcha_keys=$(sed -n 's/^\(MATCHA_PASS_[A-Za-z0-9_]*\)=.*/\1/p' "$tmp" | sort -u) ;;
-esac
-if [ -n "$matcha_keys" ]; then
-    mkdir -p "$(dirname "$matcha_pass")"
-    rm -f "$matcha_pass.tmp.$$"
-    for matcha_key in $matcha_keys; do
-        matcha_value=$(value_of "$matcha_key")
-        [ -n "$matcha_value" ] || continue
-        printf '%s=%s\n' "$matcha_key" "$matcha_value" >>"$matcha_pass.tmp.$$"
-    done
-    if [ -s "$matcha_pass.tmp.$$" ]; then
-        mv "$matcha_pass.tmp.$$" "$matcha_pass"
-        chmod 600 "$matcha_pass"
-        matcha_marker=yes
-    else
-        rm -f "$matcha_pass.tmp.$$"
-    fi
-fi
-if [ "$matcha_marker" = none ] && $prune; then
-    rm -f "$matcha_pass"
-    log "$cipher has no MATCHA_PASS_*; removed $matcha_pass"
-fi
-
 # Only the desktop has Noctalia; a headless identity host writes no credential.
 caldav_marker=none
 case ",${MISE_ENV-}," in
@@ -314,7 +276,7 @@ else
 fi
 
 mkdir -p "$(dirname "$state")"
-printf '%s %s %s %s %s %s %s %s %s\n' "$want" "$token_marker" "$ssh_key_marker" "$zellij_marker" \
-    "$matcha_marker" "$opencode_marker" "$opencode_remote_marker" "$opencode_assistant_marker" \
+printf '%s %s %s %s %s %s %s %s\n' "$want" "$token_marker" "$ssh_key_marker" "$zellij_marker" \
+    "$opencode_marker" "$opencode_remote_marker" "$opencode_assistant_marker" \
     "$caldav_marker" >"$state"
 log "wrote the OpenCode provider keys, the two server passwords and the desktop credentials"

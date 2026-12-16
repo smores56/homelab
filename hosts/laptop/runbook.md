@@ -331,8 +331,12 @@ uptime -s           # the session that started before the window
 Umbriel and its portal ride the runtime system extension, not the image
 (SDLC #1265), so the compositor updates without an image build or a reboot. The
 image ships the login contract (greetd, `start-session`) and the Fedora
-dependency closure; the extension ships the compositor, the portal, the user
-units and the fallback config. The design is in `README.md`.
+dependency closure; the single `laptop.sysext.raw` extension ships the
+compositor, the portal, Ghostty, Luciole, the GTK3 dark base, the user units and
+the fallback config. 1Password and Waterfox stay hash-pinned image packages
+until the proposed `native-1password-unlock` feature moves them into the same
+extension under `/opt`; section 9 covers them in the meantime. The design is in
+`README.md`.
 
 ### Prove it is merged and current
 
@@ -340,9 +344,19 @@ units and the fallback config. The design is in `README.md`.
 systemd-sysext status
 #   laptop        /var/lib/extensions/laptop.sysext.raw
 #                 /usr/bin/start-umbriel  (the host fact SYSEXT_REQUIRED)
-rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty'
+rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty|luciole|adw-gtk3-theme'
 #   none is an RPM install: they live in the DDI, so this prints nothing
 journalctl -u sysext-update.service -b   # the last nightly run
+```
+
+Luciole is the file manager from the same extension: it handles
+`inode/directory` (and `Mod+O`) and the dotfiles `portals.conf` makes it the
+FileChooser portal backend with GTK fallback while keeping Umbriel's default
+for the other interfaces. Check the handler and picker after login:
+
+```sh
+xdg-mime query default inode/directory   # dev.noctalia.luciole.desktop
+grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
 ```
 
 A nightly merge replaces `/usr` under the running session and does not touch it:
@@ -487,7 +501,9 @@ is the failure a rollback is for.
 The 1Password app and the browser are native image packages, not Flatpaks: a
 Flatpak cannot use system authentication, the browser link or the SSH agent.
 The app is installed from the hash-pinned vendor RPM and Waterfox from its
-hash-pinned release tarball; both pins live in `pins.env`.
+hash-pinned release tarball; both pins live in `pins.env`. The proposed
+`native-1password-unlock` feature owns moving both into the single
+`laptop.sysext.raw` under `/opt`; until it lands they remain image packages.
 
 ### Sign in and turn on system authentication
 
@@ -570,3 +586,97 @@ Set `ONEPASSWORD_VERSION`/`ONEPASSWORD_SHA256_AMD64` or
 `WATERFOX_VERSION`/`WATERFOX_SHA256_AMD64` in `hosts/laptop/pins.env`, then let
 `publish-laptop-image.yml` build. The RPM's own repository file is removed from
 the image on purpose: bootc updates this host, never dnf.
+
+## 10. Fresh-install Flatpak cutover and verification
+
+The desktop GUI apps are user Flatpaks installed by the `desktop-linux` mise
+profile, so this is a fresh start rather than an automatic migration. The old
+native app data and AppImage files named below stay in place until a person
+confirms each replacement, and nothing in the repository or bootstrap deletes
+them. The dotfiles apply removes the retired mail client's old dotfile-managed
+config and desktop entries through its absent entries, while any old mail
+profile directory outside the dotfiles is left untouched.
+
+After the image and extension are current and `d` (or
+`mise bootstrap --prune-dotfiles --yes`) has applied the dotfiles, run these
+checks in the session and record their output in the feature review.
+
+### Verify the Flatpak lane
+
+```sh
+flatpak remotes --user                     # flathub in the user installation
+flatpak list --app --user                  # Bazaar, Steam, Discord, Krita, VLC,
+                                           # Transmission, Evince, Obsidian, GIMP,
+                                           # Fastmail
+flatpak list --user --columns=application  # also shows the GTK3 dark extension
+systemctl --user list-timers dev.mise.flatpak-update-timer.timer
+systemctl --user status dev.mise.flatpak-update-timer.timer
+systemctl --user status dev.mise.flatpak-update.service
+```
+
+The flatpak updater is rendered as the `dev.mise.flatpak-update-timer.timer`
+user unit; its service runs `flatpak update --user --noninteractive --assumeyes`
+daily. Launch Bazaar (from the launcher or `flatpak run io.github.kolunmi.Bazaar`)
+and confirm the storefront opens with Flathub apps.
+
+### Verify the desktop defaults
+
+```sh
+xdg-mime query default inode/directory          # dev.noctalia.luciole.desktop
+xdg-mime query default x-scheme-handler/mailto  # com.fastmail.Fastmail.desktop
+xdg-mime query default text/calendar            # com.fastmail.Fastmail.desktop
+xdg-mime query default x-scheme-handler/webcal  # com.fastmail.Fastmail.desktop
+grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
+#   default=umbriel;gtk
+#   org.freedesktop.impl.portal.FileChooser=luciole;gtk
+```
+
+- `Mod+O` opens Luciole, and an external directory open (`xdg-open "$HOME"`) lands
+  there. Open a file dialog in a Flatpak app (for example Obsidian or GIMP) and
+  confirm it is Luciole's picker with GTK as fallback.
+- `Mod+E` and `Mod+C` both raise or launch the one Fastmail window; its desktop
+  entry has no calendar-only switch. Exercise the three handlers:
+
+  ```sh
+  xdg-open 'mailto:verify@example.com?subject=desktop-check'
+  printf 'BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n' >/tmp/verify.ics
+  xdg-open /tmp/verify.ics
+  xdg-open 'webcal://example.com/calendar.ics'  # any subscription URL exercises the handler
+  ```
+
+- Noctalia's calendar still has its CalDAV credential and syncs; read the file
+  metadata only, never print the secret:
+
+  ```sh
+  stat -c '%a %n' ~/.config/noctalia/fastmail-caldav-password  # 600 ...
+  grep -A9 '^\[calendar\.account\.fastmail\]' ~/.config/noctalia/config.toml
+  ```
+
+- OpenCode Rune still launches from its AppImage:
+
+  ```sh
+  ls -l ~/Applications/OpenCode-Rune.AppImage
+  opencode-rune   # or Mod+A; the Rune window opens
+  ```
+
+### Old native data left in place
+
+These old locations and AppImages are deliberately left untouched until the
+replacement Flatpaks are verified; delete them by hand only after confirming
+each app, never from a bootstrap or script. Flatpak apps keep their fresh data
+under `~/.var/app`.
+
+| App | Old native location / AppImage left in place | Flatpak location after confirmation | Manual sign-in or repoint |
+| --- | --- | --- | --- |
+| Obsidian | `~/Applications/obsidian.AppImage`, `~/.config/obsidian`, `~/.cache/obsidian`; vault folders stay where they are | `~/.var/app/md.obsidian.Obsidian/config/obsidian` | Launch the Flatpak, sign in if needed, and add existing vault folders with Open folder as vault without moving them. |
+| GIMP | `~/Applications/gimp.AppImage`, `~/.config/GIMP`, `~/.cache/gimp` | `~/.var/app/org.gimp.GIMP/config/GIMP` | Launch the Flatpak; after confirming, copy or recreate settings under the Flatpak profile and open existing images through Luciole. |
+| Krita | `~/.config/kritarc`, `~/.local/share/krita`, `~/.cache/krita` | `~/.var/app/org.kde.krita/config`, `~/.var/app/org.kde.krita/data/krita` | Launch the Flatpak; after confirming, copy settings/resources into the Flatpak profile or reconfigure, then open existing `.kra` files through Luciole. |
+| Steam | `~/.local/share/Steam`, `~/.steam` | `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`, `~/.var/app/com.valvesoftware.Steam/.steam` | Launch the Flatpak and sign in manually; add the old library folder in Settings > Storage only if wanted. |
+| Discord | `~/.config/discord` | `~/.var/app/com.discordapp.Discord/config/discord` | Launch the Flatpak and sign in manually. |
+| VLC | `~/.config/vlc` | `~/.var/app/org.videolan.VLC/config/vlc` | Launch the Flatpak and reconfigure or copy preferences after confirming. |
+| Transmission | `~/.config/transmission` | `~/.var/app/com.transmissionbt.Transmission/config/transmission` | Launch the Flatpak and re-add torrents/settings after confirming. |
+
+The moved GUI apps' native packages are gone from the image and extension; the
+static checks keep the retired file manager and mail stack from returning. The
+server-side mail/calendar feed remains on its current provider; moving that feed
+to Fastmail is a separate feature.

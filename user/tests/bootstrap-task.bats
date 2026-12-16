@@ -253,8 +253,7 @@ setup_file() {
     use_home base-home
     for target in .ssh/config .config/git/work.inc \
         .claude/work.md .config/aerospace/aerospace.toml .local/bin/wallpapers \
-        .config/systemd/user/wallpapers.timer .config/matcha/config.json \
-        .local/bin/matcha-pass .local/bin/zellij-remote \
+        .config/systemd/user/wallpapers.timer .local/bin/zellij-remote \
         .config/shell/env.d/10-ssh-agent.sh; do
         run test -e "$h/$target"
         assert_failure
@@ -502,11 +501,15 @@ setup_file() {
         assert_failure
         run grep -q 'spawn zellij-terminal ' "$h/.config/umbriel/config.toml"
         assert_success
-        # Thunar's Preferences and Bulk Rename apps are hidden from the launcher.
-        run grep -qx 'NoDisplay=true' "$h/.local/share/applications/thunar-settings.desktop"
+        # The FileChooser portal preference deploys with the desktop dotfiles.
+        run test -f "$h/.config/xdg-desktop-portal/portals.conf"
         assert_success
-        run grep -qx 'NoDisplay=true' \
-            "$h/.local/share/applications/thunar-bulk-rename.desktop"
+        run grep -qx 'org.freedesktop.impl.portal.FileChooser=luciole;gtk' \
+            "$h/.config/xdg-desktop-portal/portals.conf"
+        assert_success
+        # The Fastmail desktop override deploys beside the Flatpak's exported entry.
+        run grep -qx 'Exec=/usr/bin/flatpak run --file-forwarding com.fastmail.Fastmail @@u %U @@' \
+            "$h/.local/share/applications/com.fastmail.Fastmail.desktop"
         assert_success
         run test -f "$h/.config/mimeapps.list"
         assert_success
@@ -991,6 +994,18 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
     run run_task
     assert_success
     run test -L "$h/.local/bin/zellij"
+    assert_success
+}
+
+# The units step writes a start=false timer stopped; the task starts the
+# desktop timers once their programs and unit files exist.
+@test "the bootstrap starts the flatpak update timer" {
+    task_home flatpak-timer Linux
+    mkdir -p "$h/.config/systemd/user"
+    : >"$h/.config/systemd/user/dev.mise.flatpak-update-timer.timer"
+    run run_task
+    assert_success
+    run grep -qxF 'systemctl --user start dev.mise.flatpak-update-timer.timer' "$calls"
     assert_success
 }
 
