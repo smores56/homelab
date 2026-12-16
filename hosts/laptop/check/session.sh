@@ -70,8 +70,9 @@ else
   bad "the image ships the PulseAudio server the session's clients expect"
 fi
 
-# Waterfox is native now, and speech synthesis still needs the host's client
-# library, the espeak-ng module behind the daemon, and a socket the user
+# Waterfox is a native image package until native-1password-unlock moves it into
+# the extension, and speech synthesis still needs the host's client library,
+# the espeak-ng module behind the daemon, and a socket the user
 # manager starts at login. The package enables only its system unit, so the
 # global enable is part of the fix rather than a detail of the scriptlets.
 if grep -qE '^ +(.* )?speech-dispatcher speech-dispatcher-espeak-ng' Containerfile &&
@@ -156,6 +157,36 @@ if grep -qF 'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' Containerfile; then
   ok "the image deletes only the named RPMs, not their dependency subpackages"
 else
   bad "the image deletes only the named RPMs, not their dependency subpackages"
+fi
+
+# The runbook is the human fresh-install verification for the Flatpak desktop:
+# the exact remote, app list, update timer, MIME handler, portal picker and
+# old-data note commands stay in the page an operator reads.
+# shellcheck disable=SC2088 # literal ~ paths in the runbook
+if grep -qF '## 10. Fresh-install Flatpak cutover and verification' runbook.md &&
+  grep -qF 'flatpak remotes --user' runbook.md &&
+  grep -qF 'flatpak list --app --user' runbook.md &&
+  grep -qF 'systemctl --user list-timers dev.mise.flatpak-update-timer.timer' runbook.md &&
+  grep -qF 'systemctl --user status dev.mise.flatpak-update-timer.timer' runbook.md &&
+  grep -qF 'systemctl --user status dev.mise.flatpak-update.service' runbook.md &&
+  grep -qF 'flatpak run io.github.kolunmi.Bazaar' runbook.md &&
+  grep -qF 'xdg-mime query default inode/directory' runbook.md &&
+  grep -qF 'xdg-mime query default x-scheme-handler/mailto' runbook.md &&
+  grep -qF 'xdg-mime query default text/calendar' runbook.md &&
+  grep -qF 'xdg-mime query default x-scheme-handler/webcal' runbook.md &&
+  grep -qF 'org.freedesktop.impl.portal.FileChooser=luciole;gtk' runbook.md &&
+  grep -qF 'fastmail-caldav-password' runbook.md &&
+  grep -qF '~/Applications/OpenCode-Rune.AppImage' runbook.md &&
+  grep -qF 'Manual sign-in or repoint' runbook.md &&
+  grep -qF '~/Applications/obsidian.AppImage' runbook.md &&
+  grep -qF '~/Applications/gimp.AppImage' runbook.md &&
+  grep -qF '| Krita |' runbook.md &&
+  grep -qF '| Steam |' runbook.md &&
+  grep -qF '| Discord |' runbook.md &&
+  grep -qF '~/.var/app/' runbook.md; then
+  ok "the runbook carries the fresh-install Flatpak verification and old-data note"
+else
+  bad "the runbook carries the fresh-install Flatpak verification and old-data note"
 fi
 
 # The image and the extension are loop devices, and udisks presents their

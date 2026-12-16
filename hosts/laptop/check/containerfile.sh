@@ -142,7 +142,8 @@ else
 fi
 
 # The GUI app set moved to user Flatpaks. The image keeps no RPM Fusion setup
-# and no native package for any of the moved apps.
+# and no native package for any of the moved apps; this negative guard also
+# keeps the retired file manager and mail packages from creeping back in.
 if ! grep -vE '^[[:space:]]*#' Containerfile |
   grep -qiE '(rpmfusion|steam|discord|krita|vlc|transmission|evince|thunderbird|thunar|tumbler)'; then
   ok "the image carries no RPM Fusion setup or moved native GUI apps"

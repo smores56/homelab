@@ -128,7 +128,7 @@ and personal share only `common`.
 | --- | --- | --- |
 | `common` | all | fish, helix, mitos, zellij, yazi, lazygit, gh, `sdlc`, the shared env, global mise config, and the terminal font installer |
 | `personal` | smortress, smorespro | personal git identity, the tailnet `smortress` route, and the `r`/`gc`/`sm`/`sn` helpers |
-| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail), the runtime extension's Luciole and GTK3 dark base, the still-native apps (Waterfox, 1Password, and the OpenCode Rune AppImage), wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
+| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail), the runtime extension's Luciole and GTK3 dark base, the native exceptions Waterfox and 1Password (`design:credential-boundary` owns them; `native-1password-unlock` owns their sysext move), the OpenCode Rune AppImage, wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
 | `desktop-macos` | smoreswork | AeroSpace, the screenshot helper, Zellij.app, macOS defaults, the zsh login shell and the non-work casks |
 | `work` | smoreswork | work env and git identity, work remotes over https, Claude Code (rules, settings, skills, `ccstatusline`), Docker Desktop; no personal secrets |
 
@@ -254,10 +254,21 @@ installs or pins it. The laptop image carries FUSE 2 for the AppImage mount.
 
 OpenCode Rune provides its own browser control, so the dotfiles no
 longer start a dedicated agent Waterfox profile or register a local browse MCP
-server. Waterfox and 1Password are native image packages on Linux: the browser
-has to be outside Flatpak to talk to the native password app. The daily
+server. Waterfox and 1Password are native image packages on Linux today: the
+browser has to be outside Flatpak to talk to the native password app, and
+1Password needs system authentication and the SSH agent.
+`design:credential-boundary` owns them and the proposed
+`native-1password-unlock` feature owns moving both into the single laptop sysext
+under `/opt`; until it lands they remain hash-pinned image packages. The daily
 `~/.waterfox` profile and its 1Password extension carry over, and `Mod+B` opens
 the native browser.
+
+The desktop-linux profile adds the user Flathub remote, installs Bazaar and the
+GUI Flatpaks, and runs `flatpak update --user` daily through the mise-managed
+`dev.mise.flatpak-update-timer.timer` user timer. Flatpak apps keep their live
+data under `~/.var/app`; old native app data and AppImages are left in place
+until a person verifies the Flatpak replacements and cleans them up with the
+laptop runbook's fresh-install checks.
 
 The Linux desktop's file manager is Luciole, shipped by the runtime extension.
 It is the `inode/directory` handler (`Mod+O` opens it through
@@ -266,10 +277,11 @@ It is the `inode/directory` handler (`Mod+O` opens it through
 portal backends with GTK as fallback.
 
 Fastmail is the default mailto, calendar-file and webcal handler and the
-`Mod+E`/`Mod+C` app. Its Flatpak desktop entry advertises only mailto links, so
-the local `com.fastmail.Fastmail.desktop` override adds the calendar and webcal
-MIME types while launching the same installed Flatpak; Noctalia's calendar
-still reads its Fastmail CalDAV password independently.
+`Mod+E`/`Mod+C` app. Its Flatpak desktop entry advertises only mailto and
+fastmail schemes, so the local `com.fastmail.Fastmail.desktop` override adds
+the calendar and webcal MIME types while launching the same installed Flatpak;
+Noctalia's calendar still reads its Fastmail CalDAV password from
+`~/.config/noctalia/fastmail-caldav-password` independently.
 
 Decrypting uses any enrolled YubiKey (`~/.config/sops/fido2-identity.txt`): sops
 asks the identity command for each stanza's recipient, so one matching key costs
@@ -383,7 +395,7 @@ narrows it to the suites the changed paths select, and `mise run test <suite>` r
 
 Flatpak apps keep their live data under `~/.var/app`; old native app data and
 AppImages are left in place until a person verifies the Flatpak replacements
-and cleans them up.
+with the laptop runbook's fresh-install checks and cleans them up by hand.
 
 ### Background git maintenance
 

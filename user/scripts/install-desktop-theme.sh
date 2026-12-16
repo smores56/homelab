@@ -1,8 +1,8 @@
 #!/bin/sh
 # The non-dotfile half of the Rosé Pine Moon desktop: the Flatpak overrides
-# that expose the rendered GTK config and icon pack to sandboxes, the pinned
-# icon pack, and the gsettings Noctalia's GTK 3 template selects. Runs after
-# packages from mise.desktop-linux.toml and is idempotent.
+# that expose the rendered GTK config and icon pack to the user Flatpaks'
+# sandboxes, the pinned icon pack, and the gsettings Noctalia's GTK 3 template
+# selects. Runs after packages from mise.desktop-linux.toml and is idempotent.
 set -eu
 
 [ "$(uname -s)" = Linux ] || exit 0
