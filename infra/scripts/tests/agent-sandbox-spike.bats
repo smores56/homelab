@@ -662,7 +662,7 @@ assert_spike_lacks() {
     assert_success
     assert_spike_has 'python3 /spike-conf/dns_probe.py'
     assert_spike_has 'busybox nslookup "$name" "$server"'
-    assert_spike_has 'busybox wget -q -T'
+    assert_spike_has 'agent-spike-inner curl -fsS --max-time "$PROBE_TIMEOUT" "$url"'
 }
 
 @test "host socket existence is not a failure; actual outer/inner control mounts are" {
@@ -717,7 +717,7 @@ assert_spike_lacks() {
     assert_spike_has 'verify_tools()'
     assert_spike_has 'for tool in podman python3 curl useradd'
     assert_spike_has 'command -v chromium || command -v chromium-browser'
-    assert_spike_has 'busybox --list | grep -qx wget'
+    assert_spike_has 'command -v curl >/dev/null 2>&1 && busybox --list | grep -qx nslookup'
     assert_spike_has 'BROWSER_TOOLS_OK=0'
     assert_spike_has 'OUTER_TOOLS_OK=0'
     assert_spike_has 'affected cells are NOT_TESTED'

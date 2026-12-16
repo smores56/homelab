@@ -601,7 +601,7 @@ prepare_nested() {
   }
   chgrp "$host_gid" "$STORE"
   chown "$host_uid:$host_gid" "$STORE/build" "$STORE/nested"
-  printf 'FROM %s\nRUN adduser -D demo && printf "nested-build-ok\\n" >/demo\n' \
+  printf 'FROM %s\nRUN apk add --no-cache curl && adduser -D demo && printf "nested-build-ok\\n" >/demo\n' \
     "$INNER_BASE" >"$STORE/build/Containerfile"
   chown "$host_uid:$host_gid" "$STORE/build/Containerfile"
   chmod 0640 "$STORE/build/Containerfile"
@@ -655,9 +655,9 @@ verify_tools() {
 
   if ((INNER_RUNNING)); then
     if ! nested_podman exec agent-spike-inner sh -c \
-      'busybox --list | grep -qx wget && busybox --list | grep -qx nslookup' >/dev/null 2>&1; then
+      'command -v curl >/dev/null 2>&1 && busybox --list | grep -qx nslookup' >/dev/null 2>&1; then
       INNER_TOOLS_OK=0
-      log 'inner image lacks busybox wget/nslookup; inner network probes are NOT_TESTED'
+      log 'inner image lacks curl/nslookup; inner network probes are NOT_TESTED'
     fi
   fi
   if [[ -n $missing ]]; then
@@ -913,7 +913,7 @@ probe_ctx() { # <ctx> <url> <marker>
   : >"$out"
   case $ctx in
     outer) podman_agent exec "$OUTER_NAME" curl -fsS --max-time "$PROBE_TIMEOUT" "$url" >"$out" 2>>"$LOG" || rc=$? ;;
-    inner) nested_podman exec agent-spike-inner busybox wget -q -T "$PROBE_TIMEOUT" -O - "$url" >"$out" 2>>"$LOG" || rc=$? ;;
+    inner) nested_podman exec agent-spike-inner curl -fsS --max-time "$PROBE_TIMEOUT" "$url" >"$out" 2>>"$LOG" || rc=$? ;;
     browser) podman_agent exec "$BROWSER_NAME" timeout "$PROBE_TIMEOUT" "$(browser_bin)" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom "$url" >"$out" 2>>"$LOG" || rc=$? ;;
     *) return 1 ;;
   esac
