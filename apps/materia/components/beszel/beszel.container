@@ -6,8 +6,8 @@
 # apps/beszel/beszel.pkl; edit that, not this file.
 [Unit]
 Description=Beszel hub (observability dashboard)
-Requires=zfs-ready@state.service
-After=network-online.target zfs-ready@state.service
+Requires=zfs-ready@state.service zfs-ready@cache.service
+After=network-online.target zfs-ready@state.service zfs-ready@cache.service
 Wants=network-online.target
 
 [Container]

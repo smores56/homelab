@@ -36,25 +36,11 @@
 # not this one. A Quadlet row is the file the generator reads; its generated unit
 # is what `sysext-units.txt` names, and the generator writes the wants symlink from
 # the file's own [Install] section, so no tmpfiles line is involved.
-hosts/server/units/quadlet/source-watch.container	/usr/share/containers/systemd/source-watch.container
-hosts/server/units/quadlet/agent-config.container	/usr/share/containers/systemd/agent-config.container
 # The application plane follows (SDLC #1286): every Quadlet the server runs is
 # a payload row, and the image ships none. The generator reads the merged
 # /usr/share/containers/systemd after boot, writes each [Install] symlink
 # itself, and the updater restarts the units whose files changed. A Quadlet fix
 # is therefore a release of this plane, not a `bootc switch` and a reboot.
-hosts/server/units/quadlet/agent-local.network	/usr/share/containers/systemd/agent-local.network
-hosts/server/units/quadlet/agent-egress.network	/usr/share/containers/systemd/agent-egress.network
-hosts/server/units/quadlet/agent-model.container	/usr/share/containers/systemd/agent-model.container
-hosts/server/units/quadlet/agent-local.container	/usr/share/containers/systemd/agent-local.container
-hosts/server/units/quadlet/tinyfish-proxy.container	/usr/share/containers/systemd/tinyfish-proxy.container
-hosts/server/units/quadlet/agent-collect.network	/usr/share/containers/systemd/agent-collect.network
-hosts/server/units/quadlet/agent-ffs.network	/usr/share/containers/systemd/agent-ffs.network
-hosts/server/units/quadlet/agent-egress-proxy.container	/usr/share/containers/systemd/agent-egress-proxy.container
-hosts/server/units/quadlet/agent-media.container	/usr/share/containers/systemd/agent-media.container
-hosts/server/units/quadlet/browser.container	/usr/share/containers/systemd/browser.container
-hosts/server/units/quadlet/zot.container	/usr/share/containers/systemd/zot.container
-hosts/server/zot/config.json	/usr/share/zot/config.json
 hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
 hosts/server/scripts/restic-backup.sh	/usr/libexec/restic-backup
 hosts/server/scripts/restic-verify.sh	/usr/libexec/restic-verify
@@ -84,17 +70,11 @@ hosts/server/units/systemd/run-lifecycle@.service	/usr/lib/systemd/system/run-li
 # in deploy-units.txt. Its timer is started by a tmpfiles symlink beside the
 # Restic ones (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf); the service
 # has no [Install] section, because the timer is what starts it.
-hosts/server/scripts/immich-dump.sh	/usr/libexec/immich-dump
-hosts/server/units/systemd/immich-dump.service	/usr/lib/systemd/system/immich-dump.service
-hosts/server/units/systemd/immich-dump.timer	/usr/lib/systemd/system/immich-dump.timer
 
 # The tailnet reconciler and the CLI wrapper (SDLC #1241). tailscaled itself,
 # enrollment and the ssh-off step stay in the image: the daemon is boot
 # contract, the reconciler only declares routes after boot. Its unit starts from
 # a tmpfiles symlink beside the Restic ones.
-hosts/server/scripts/tailscale-serve.sh	/usr/libexec/tailscale-serve
-hosts/server/scripts/tailscale-cli.sh	/usr/libexec/tailscale-cli
-hosts/server/units/systemd/tailscale-serve.service	/usr/lib/systemd/system/tailscale-serve.service
 
 # The GUI proxy follows the host check it Requires= (design #897, T2). The check
 # is a Quadlet of this plane, so the image cannot start a unit that requires it in
@@ -107,9 +87,6 @@ hosts/server/units/systemd/tailscale-serve.service	/usr/lib/systemd/system/tails
 # for the same reason as the Restic plane's: the tool it drives is content of the
 # pinned runtime image, and a capture fault must page, not roll the boot
 # digest back. The timer is started by a tmpfiles link like the plane's.
-hosts/server/scripts/github-capture.sh	/usr/libexec/github-capture
-hosts/server/units/systemd/github-capture.service	/usr/lib/systemd/system/github-capture.service
-hosts/server/units/systemd/github-capture.timer	/usr/lib/systemd/system/github-capture.timer
 
 # The application image update (SDLC #1282). The snapshot and the `podman
 # auto-update` behind it are a workload job, not boot contract: a night without
@@ -117,18 +94,12 @@ hosts/server/units/systemd/github-capture.timer	/usr/lib/systemd/system/github-c
 # timer starts from a tmpfiles link like the plane's, and it is the only schedule
 # an application image moves on -- Podman's own timer is neither enabled nor
 # masked.
-hosts/server/scripts/state-snapshot.sh	/usr/libexec/state-snapshot
-hosts/server/units/systemd/state-snapshot.service	/usr/lib/systemd/system/state-snapshot.service
-hosts/server/units/systemd/state-snapshot.timer	/usr/lib/systemd/system/state-snapshot.timer
 
 # The operator's home capture (features/home-state). `/var/home` is a reserved
 # stage path and no dataset covers it, so the class's rows export into the pooled
 # state root and the `home` restore unit walks the result. It is a workload job,
 # not boot contract, and its timer starts from a tmpfiles link like the other
 # captures above.
-hosts/server/scripts/home-state-snapshot.sh	/usr/libexec/home-state-snapshot
-hosts/server/units/systemd/home-state-snapshot.service	/usr/lib/systemd/system/home-state-snapshot.service
-hosts/server/units/systemd/home-state-snapshot.timer	/usr/lib/systemd/system/home-state-snapshot.timer
 
 # The collector plane (SDLC #1335, T3 and T5). The Sync timer was the pilot; the
 # template, the other two timers, all three drop-ins and the mail stream follow.
@@ -140,22 +111,10 @@ hosts/server/units/systemd/home-state-snapshot.timer	/usr/lib/systemd/system/hom
 # section -- only an instance starts it -- so it needs no link. A drop-in row is
 # the fragment under its unit's `*.service.d/`; the image prunes the directory,
 # not only the listed file.
-hosts/server/units/systemd/agent-collect@.service	/usr/lib/systemd/system/agent-collect@.service
-hosts/server/units/systemd/agent-collect-sync.timer	/usr/lib/systemd/system/agent-collect-sync.timer
-hosts/server/units/systemd/agent-collect-calendar.timer	/usr/lib/systemd/system/agent-collect-calendar.timer
-hosts/server/units/systemd/agent-collect-finance.timer	/usr/lib/systemd/system/agent-collect-finance.timer
-hosts/server/units/systemd/agent-collect@sync.service.d/10-collect.conf	/usr/lib/systemd/system/agent-collect@sync.service.d/10-collect.conf
-hosts/server/units/systemd/agent-collect@calendar.service.d/10-collect.conf	/usr/lib/systemd/system/agent-collect@calendar.service.d/10-collect.conf
-hosts/server/units/systemd/agent-collect@finance.service.d/10-collect.conf	/usr/lib/systemd/system/agent-collect@finance.service.d/10-collect.conf
-hosts/server/units/systemd/agent-mail-stream.service	/usr/lib/systemd/system/agent-mail-stream.service
 
 # The assistant's verified binary updater rides the extension with the Quadlet
 # it restarts: a release bump is a payload, not a reboot. The timer starts from
 # the tmpfiles link beside the collector timers.
-hosts/server/scripts/assistant-opencode-update.sh	/usr/libexec/assistant-opencode-update
-hosts/server/scripts/agent-opencode-update.sh	/usr/libexec/agent-opencode-update
-hosts/server/units/systemd/assistant-opencode-update.service	/usr/lib/systemd/system/assistant-opencode-update.service
-hosts/server/units/systemd/assistant-opencode-update.timer	/usr/lib/systemd/system/assistant-opencode-update.timer
 
 # The terminal's user units ride the extension with the binary it runs. The image
 # cannot `systemctl --global enable` a unit it no longer ships, so the tmpfiles

@@ -1,0 +1,128 @@
+amends "pkl:test"
+
+import "../agent.pkl" as agent
+
+facts {
+  ["every agent network is recreated on stop"] {
+    agent.catalog.agentLocalNetwork().contains("NetworkDeleteOnStop=true")
+    agent.catalog.agentEgressNetwork().contains("NetworkDeleteOnStop=true")
+    agent.catalog.agentCollectNetwork().contains("NetworkDeleteOnStop=true")
+    agent.catalog.agentFfsNetwork().contains("NetworkDeleteOnStop=true")
+  }
+
+  ["the shared network bridge options and subnets stay unchanged"] {
+    agent.catalog.agentLocalNetwork().contains("Options=no_default_route=true")
+    !agent.catalog.agentLocalNetwork().contains("\nInternal=true\n")
+    agent.catalog.agentFfsNetwork().contains("Subnet=10.89.73.0/24")
+    agent.catalog.agentFfsNetwork().contains("Internal=true")
+    !agent.catalog.agentLocalNetwork().contains("NetworkName=")
+    !agent.catalog.agentEgressNetwork().contains("NetworkName=")
+    !agent.catalog.agentCollectNetwork().contains("NetworkName=")
+    !agent.catalog.agentFfsNetwork().contains("NetworkName=")
+  }
+
+  ["the containers keep their network topology"] {
+    agent.catalog.agentLocalContainer().contains("Network=agent-local.network")
+    !agent.catalog.agentLocalContainer().contains("Network=agent-egress.network")
+    agent.catalog.agentModelContainer().contains("Network=agent-local.network")
+    !agent.catalog.agentModelContainer().contains("Network=agent-egress.network")
+    agent.catalog.tinyfishProxyContainer().contains("Network=agent-egress.network")
+    agent.catalog.tinyfishProxyContainer().contains("Network=agent-local.network")
+    agent.catalog.agentEgressProxyContainer().contains("Network=agent-ffs.network:ip=10.89.73.2")
+    agent.catalog.agentEgressProxyContainer().contains("Network=agent-collect.network")
+    agent.catalog.agentMediaContainer().contains("Network=immich.network")
+    agent.catalog.agentMediaContainer().contains("Network=agent-collect.network")
+    !agent.catalog.agentMediaContainer().contains("Network=agent-local.network")
+    !agent.catalog.agentMediaContainer().contains("Network=agent-egress.network")
+  }
+
+  ["the manifest restarts every network consumer from its network file"] {
+    local text = agent.catalog.componentManifest()
+    text.contains("Service = \"agent-local-network.service\"\nRestartedBy = [\"agent-local.network\"]")
+    text.contains("Service = \"agent-egress-network.service\"\nRestartedBy = [\"agent-egress.network\", \"agent-egress\", \"agent-egress.nft\"]")
+    text.contains("Service = \"agent-collect-network.service\"\nRestartedBy = [\"agent-collect.network\"]")
+    text.contains("Service = \"agent-ffs-network.service\"\nRestartedBy = [\"agent-ffs.network\"]")
+    text.contains("Service = \"agent-model.service\"\nRestartedBy = [\"agent-model.container\", \"agent-local.network\"]")
+    text.contains("Service = \"agent-local.service\"\nRestartedBy = [\"agent-local.container\", \"agent-local.network\"]")
+    text.contains("Service = \"tinyfish-proxy.service\"\nRestartedBy = [\"tinyfish-proxy.container\", \"agent-local.network\", \"agent-egress.network\"]")
+    text.contains("Service = \"agent-egress-proxy.service\"\nRestartedBy = [\"agent-egress-proxy.container\", \"agent-ffs.network\", \"agent-collect.network\"]")
+    text.contains("Service = \"agent-media.service\"\nRestartedBy = [\"agent-media.container\", \"agent-collect.network\"]")
+  }
+
+  ["the collectors and mail stream are standalone component units"] {
+    local text = agent.catalog.componentManifest()
+    text.contains("Service = \"agent-collect-sync.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"agent-collect-sync.service\", \"agent-ffs.network\"]")
+    text.contains("Service = \"agent-collect-calendar.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"agent-collect-calendar.service\", \"agent-ffs.network\", \"agent-collect.network\"]")
+    text.contains("Service = \"agent-collect-finance.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"agent-collect-finance.service\", \"agent-collect.network\"]")
+    text.contains("Service = \"agent-collect-sync.timer\"\nType = \"unit\"\nRestartedBy = [\"agent-collect-sync.timer\"]")
+    text.contains("Service = \"agent-mail-stream.service\"\nType = \"unit\"\nRestartedBy = [\"agent-mail-stream.service\", \"agent-collect.network\"]")
+    !text.contains("agent-collect@")
+  }
+
+  ["the manifest declares every component secret and script"] {
+    local component = agent.catalog.component()
+    component.secrets == List(
+      "agent-immich-api-key",
+      "agent-thundermail-app-password",
+      "agent-ui-assistant-password",
+      "simplefin-access-url",
+      "tinyfish-api-key"
+    )
+    component.scripts == List("agent-egress", "assistant-opencode-update", "agent-opencode-update")
+    component.scripts.toList().every((name) -> component.files.containsKey(name))
+  }
+
+  ["runtime credentials are Materia Podman secrets"] {
+    agent.catalog.agentConfigContainer().contains(
+      "Secret=materia-agent-ui-assistant-password,type=mount,target=/run/secrets/agent-ui-assistant-password,uid=0,gid=0,mode=0400"
+    )
+    agent.catalog.agentConfigContainer().contains("Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755")
+    agent.catalog.agentMediaContainer().contains(
+      "Secret=materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=1000,gid=1000,mode=0400"
+    )
+    agent.catalog.agentMediaContainer().contains(
+      "Secret=materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400"
+    )
+    agent.catalog.tinyfishProxyContainer().contains(
+      "Secret=materia-tinyfish-api-key,type=mount,target=/run/secrets/tinyfish-api-key,uid=1000,gid=1000,mode=0400"
+    )
+    agent.catalog.collectFinanceService().contains(
+      "--secret materia-simplefin-access-url,type=mount,target=/run/secrets/simplefin-access-url,uid=1000,gid=1000,mode=0400"
+    )
+    agent.catalog.collectCalendarService().contains(
+      "--secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400"
+    )
+    agent.catalog.mailStreamService().contains(
+      "--secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400"
+    )
+  }
+
+  ["the egress policy and renderer are component resources"] {
+    agent.catalog.agentEgressScript().contains(
+      "policy=${AGENT_EGRESS_POLICY:-/var/lib/materia/components/agent/agent-egress.nft}"
+    )
+    agent.catalog.agentEgressPolicy().contains("table inet agent_egress")
+    agent.catalog.agentEgressPolicy().contains("@AGENT_EGRESS_SUBNET@")
+    agent.catalog.agentEgressPolicy().contains("@AGENT_EGRESS_GATEWAY@")
+    agent.catalog.agentEgressPolicy().contains("100.64.0.0/10")
+    agent.catalog.agentEgressPolicy().contains("192.168.0.0/16")
+  }
+
+  ["the browser and updater stay component-owned"] {
+    agent.catalog.browserContainer().contains("ContainerName=browser")
+    agent.catalog.browserContainer().contains("PublishPort=127.0.0.1:9222:9222")
+    agent.catalog.assistantUpdateService().contains(
+      "ExecStart=/var/lib/materia/scripts/assistant-opencode-update"
+    )
+    agent.catalog.assistantUpdateTimer().contains("WantedBy=timers.target")
+    agent.catalog.agentUpdateScript().contains("--network=none")
+  }
+}
+
+examples {
+  ["agent-media.container"] { agent.catalog.agentMediaContainer() }
+  ["agent-local.network"] { agent.catalog.agentLocalNetwork() }
+  ["agent-egress.nft"] { agent.catalog.agentEgressPolicy() }
+  ["agent-collect-sync.service"] { agent.catalog.collectSyncService() }
+  ["component-MANIFEST.toml"] { agent.catalog.componentManifest() }
+}

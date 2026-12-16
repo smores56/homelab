@@ -18,7 +18,7 @@ setup() { aq_setup; }
 # 6. The logical Immich dump lands in the photos unit's dump dataset and
 #    completes before the daily offsite snapshot.
 @test "immich dump writes inside the photos unit" {
-  grep -q '/var/lib/state/immich/dumps' hosts/server/scripts/immich-dump.sh
+  grep -q '/var/lib/state/immich/dumps' apps/materia/components/immich/immich-dump
 }
 
 calendar_hour() { # timer
@@ -29,7 +29,7 @@ calendar_hour() { # timer
 # the day boundary: 21:00 -> 00:00 is three hours, 01:00 -> 00:00 is twenty-three.
 dump_precedes_the_r2_job() {
   local dump_hour r2_hour gap
-  dump_hour=$(calendar_hour hosts/server/units/systemd/immich-dump.timer)
+  dump_hour=$(calendar_hour apps/materia/components/immich/immich-dump.timer)
   r2_hour=$(calendar_hour hosts/server/units/systemd/restic-backup-r2.timer)
   if [[ -z $dump_hour || -z $r2_hour ]]; then
     printf 'dump=%s r2=%s\n' "$dump_hour" "$r2_hour" >&2
@@ -42,7 +42,7 @@ dump_precedes_the_r2_job() {
   fi
 }
 
-_dump_at=$(calendar_hour hosts/server/units/systemd/immich-dump.timer)
+_dump_at=$(calendar_hour apps/materia/components/immich/immich-dump.timer)
 _r2_at=$(calendar_hour hosts/server/units/systemd/restic-backup-r2.timer)
 if [[ -n $_dump_at && -n $_r2_at ]]; then
   registered "immich dump (${_dump_at}:00) precedes the R2 job (${_r2_at}:00) by $(((10#$_r2_at - 10#$_dump_at + 24) % 24))h" \
@@ -53,13 +53,13 @@ fi
 unset _dump_at _r2_at
 
 @test "immich dump requires its dataset" {
-  grep -q 'Requires=.*zfs-ready@raw-photos.service' hosts/server/units/systemd/immich-dump.service
+  grep -q 'Requires=.*zfs-ready@raw-photos.service' apps/materia/components/immich/immich-dump.service
 }
 
 # 6b. The dump is the whole database, and OPDShelf must not share Immich's
 #    bridge; Syncthing must let its entrypoint do the privilege drop.
 @test "immich dump is root-only" {
-  grep -q '^UMask=0077' hosts/server/units/systemd/immich-dump.service
+  grep -q '^UMask=0077' apps/materia/components/immich/immich-dump.service
 }
 
 @test "opdshelf is a Materia component, not a static Quadlet" {

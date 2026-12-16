@@ -160,10 +160,12 @@ unit_host() { # <name>: a host whose list and manifest agree
     run "$stage" --host server --out "$BATS_TEST_TMPDIR/out"
     assert_success
     assert [ -d "$BATS_TEST_TMPDIR/out/usr" ]
-    # SDLC #1335, T3: the Sync timer is the first collector unit to move, so the
-    # staged list is where the updater learns to start it after the merge.
-    grep -qxF 'agent-collect-sync.timer' \
+    # The collector timer now belongs to the agent Materia component, not the
+    # extension payload: the staged list must not name it.
+    refute grep -qxF 'agent-collect-sync.timer' \
         "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
+    grep -qF 'Service = "agent-collect-sync.timer"' \
+        apps/materia/components/agent/MANIFEST.toml
 }
 
 # A unit the image enables enters the multi-user transaction, which PID 1 builds
@@ -416,7 +418,7 @@ IMG
 # and a service the image installs (through a directory COPY here) is shadowed
 # by /run/systemd/generator. The file-name comparison cannot see that.
 @test "the boundary refuses a payload Quadlet whose generated unit the image installs" {
-    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/immich-dump.container\n' \
+    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/user-password.container\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
@@ -425,7 +427,7 @@ IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
     assert_failure
-    assert_output --partial 'immich-dump.service'
+    assert_output --partial 'user-password.service'
 }
 
 # The podman naming rule has three copies (the stager, the updater, this check).

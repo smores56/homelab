@@ -11,11 +11,11 @@
 # link-local and loopback destinations are dropped. This section holds the tree
 # to the mechanism the boot uses.
 
-agent_egress_script=hosts/server/scripts/agent-egress.sh
-agent_egress_policy=hosts/server/rootfs/usr/share/homelab/nftables/agent-egress.nft
+agent_egress_script=apps/materia/components/agent/agent-egress
+agent_egress_policy=apps/materia/components/agent/agent-egress.nft
 agent_egress_dropin=hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
 agent_egress_bridge_units=(
-  hosts/server/units/quadlet/tinyfish-proxy.container
+  apps/materia/components/agent/tinyfish-proxy.container
 )
 agent_egress_blocked=(
   100.64.0.0/10
@@ -93,31 +93,33 @@ agent_egress_keeps_public_egress() {
     [[ $(grep -cF 'policy accept' "$agent_egress_policy") -eq 2 ]]
 }
 
-# --- the image ---------------------------------------------------------------
+# --- the component -----------------------------------------------------------
 
-check "the egress policy rides the image" \
+check "the egress policy ships in the agent component" \
   test -f "$agent_egress_policy"
 check "the payload does not ship a second copy of the policy" \
   agent_egress_not_payload /usr/share/homelab/nftables/agent-egress.nft
-check "the egress renderer rides the image" \
-  has 'hosts/server/scripts/agent-egress.sh' hosts/server/Containerfile
+check "the egress renderer ships in the agent component" \
+  test -s "$agent_egress_script"
+check "the agent component installs the egress renderer as a script" \
+  grep -qF 'Scripts = ["agent-egress"' apps/materia/components/agent/MANIFEST.toml
 check "the payload does not ship a second copy of the renderer" \
   agent_egress_not_payload /usr/libexec/agent-egress
-check "the egress renderer is executable" \
-  test -x "$agent_egress_script"
+check "the egress renderer defaults to the component policy path" \
+  has '/var/lib/materia/components/agent/agent-egress.nft' "$agent_egress_script"
 
 # --- the ordering ------------------------------------------------------------
 
 check "the policy is installed by agent-egress's network unit" \
   agent_egress_dropin_is_the_bridge_unit
 check "the policy loads after the bridge exists" \
-  grep -qxF 'ExecStartPost=/usr/libexec/agent-egress apply' "$agent_egress_dropin"
+  grep -qxF 'ExecStartPost=/var/lib/materia/scripts/agent-egress apply' "$agent_egress_dropin"
 check "a failed apply keeps the network unit failed" \
   agent_egress_apply_is_not_ignored
 check "the policy never replaces the network's own create" \
   lacks 'ExecStart=' "$agent_egress_dropin"
 check "a network stop removes the policy table" \
-  grep -qxF 'ExecStopPost=-/usr/libexec/agent-egress flush' "$agent_egress_dropin"
+  grep -qxF 'ExecStopPost=-/var/lib/materia/scripts/agent-egress flush' "$agent_egress_dropin"
 check "every container on the bridge joins the network" \
   agent_egress_all_join_the_egress_bridge
 

@@ -831,8 +831,10 @@ sudo podman secret rm agent-hosted-key agent-machine-github-token \
   agent-1password-service-account agent-ui-general-password 2>/dev/null || true
 ```
 
-The retired ciphertext in `secrets/agents.json` remains until the next operator
-edit there: delete the four keys in that same SOPS change. Nothing deploys them.
+The retired runtime bundles (secrets/apps.json and secrets/agents.json) moved to
+the component-scoped Materia SOPS vault. The operator runs the one-time
+migration with an explicit identity before the next deploy (§5.28, `docs/secrets.md`);
+no boot-plane consumer reads those bundles.
 
 ### 2.5 The coding agent's token and the deploy gate
 
@@ -958,17 +960,28 @@ The journal must contain `re-applied the smores password field from ciphertext`.
 
 ### 3.4 Rotate an application secret
 
-Rotate the ciphertext and stage it, then change the password in PostgreSQL from the
-staged copy before restarting the containers that read it:
+The Immich database password is a component secret in the Materia vault. Edit it
+as the operator, commit the ciphertext, and after the host applies it change the
+password in PostgreSQL from the applied Podman secret before restarting the two
+consumers:
 
 ```sh
-infra/scripts/secrets-operator.sh edit immich-db-password.yaml   # immich.db_password: openssl rand -hex 32
-infra/scripts/secrets-operator.sh stage immich-db-password.yaml
-sudo podman exec -i immich-postgres psql -U immich -d immich \
-  -c "ALTER USER immich WITH PASSWORD '$(sudo sops --decrypt --extract '["immich"]["db_password"]' /var/lib/homelab/secrets/apps.json)'"
-sudo systemctl restart quadlet-secrets.service immich-postgres.service immich-server.service
-git commit -am 'chore(core): rotate the Immich database password'
+# In the operator checkout: edit components.immich.immich-db-password in the vault.
+sops --config .sops.yaml apps/materia/secrets/vault.yml
+python3 infra/scripts/materia-vault.py check
+git add apps/materia/secrets/vault.yml
+git commit -m 'chore(secrets): rotate the Immich database password'
 git push
+```
+
+After the pull request merges and the host has run `materia-update.service`:
+
+```sh
+pw=$(sudo podman secret inspect --showsecret --format '{{.Secret}}' materia-immich-db-password)
+sudo podman exec -i immich-postgres psql -U immich -d immich \
+  -v pw="$pw" -c "ALTER USER immich WITH PASSWORD :'pw'" >/dev/null
+unset pw
+sudo systemctl restart immich-postgres.service immich-server.service
 ```
 
 ### 3.5 Rotate the assistant's credentials
@@ -979,14 +992,22 @@ The OpenCode server reads its password from `service.json`, which
 restarts first and the container that reads the value restarts after:
 
 ```sh
-infra/scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # ui.assistant_password
-infra/scripts/secrets-operator.sh edit tinyfish-api-key.yaml              # tinyfish.api_key: the search account's key
-infra/scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
-sudo systemctl restart quadlet-secrets.service agent-config.service
+# In the operator checkout: edit components.agent.agent-ui-assistant-password
+# and components.agent.tinyfish-api-key in the vault.
+sops --config .sops.yaml apps/materia/secrets/vault.yml
+python3 infra/scripts/materia-vault.py check
+git add apps/materia/secrets/vault.yml
+git commit -m 'chore(agent): rotate the assistant credentials'
+git push
+```
+
+After the host applies the merged commit, restart the writer before the reader:
+
+```sh
+sudo systemctl start materia-update.service
+sudo systemctl restart agent-config.service
 sudo systemctl restart agent-local.service
 sudo systemctl restart tinyfish-proxy.service   # when the rotation is the search key
-git commit -am 'chore(agent): rotate the assistant credentials'
-git push
 ```
 
 Restarting the assistant is the step that is easy to skip: `service.json` is
@@ -1541,7 +1562,7 @@ before the host image that names it is deployed**: a private package is a failed
 pull on the first boot.
 
 The Zot cache is the only place an upstream tag is rechecked. Its config is
-`hosts/server/zot/config.json`, its storage is `/var/lib/cache/zot`, and its
+`apps/materia/components/zot/config.json`, its storage is `/var/lib/cache/zot`, and its
 listener is loopback only. It is a cache, not a registry of record: a failed Zot
 makes the next pull fall back to the primary registry, and losing the cache costs
 a slower pull, never a boot.
@@ -1728,7 +1749,8 @@ prunes them on its next run.
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
 cfg=$(umask 077; mktemp)
-sudo cat /run/homelab/secrets/agent-ui-assistant-password.yaml |
+sudo podman secret inspect --showsecret --format '{{.Secret}}' \
+  materia-agent-ui-assistant-password |
   sed 's/^/user = "opencode:/; s/$/"/' >"$cfg"
 curl -fsS -K "$cfg" -o /dev/null https://assistant.<tailnet>.ts.net/api/info
 rm -f "$cfg"
@@ -1756,12 +1778,16 @@ sudo podman logs agent-local --since 5m 2>&1 | grep -iE 'mcp|tinyfish'
 sudo podman logs tinyfish-proxy --since 5m 2>&1 | tail -5
 ```
 
-**The search key is a bundle addition, so stage it before the image lands.**
-`tinyfish-api-key.yaml` is named by the image's manifest; a host whose staged
-`agents.json` predates the key fails `sops-decrypt` on the new boot. Stage with
-`infra/scripts/secrets-operator.sh stage tinyfish-api-key.yaml` (or install the
-ciphertext into `/var/lib/homelab/secrets/agents.json`) **before** the update,
-then restart `sops-decrypt`.
+**The search key is a Materia component secret.** It lives under
+`components.agent.tinyfish-api-key` in the runtime vault; a host whose rendered
+component predates that secret fails the controller's vault check before any
+service changes. Merge the vault entry and the component declaration together,
+then run:
+
+```sh
+sudo systemctl start materia-update.service
+sudo systemctl restart tinyfish-proxy.service
+```
 
 ### 5.7 Collector sign-ins
 
@@ -1770,8 +1796,9 @@ access URL, entered in the application's own UI, and the Mozilla account's Sync
 session, created once inside a container because its reader has no UI. **The
 SimpleFIN access URL embeds the account credentials**: never paste it into a
 shell that logs. The mail and calendar collectors hold no session at all: both
-read Thundermail with an app password that `quadlet-secrets` renders, and the
-one-time procedure that moved their feeds off the bridge is §5.20.
+read Thundermail with an app password that the `agent` component's Materia
+secret mounts deliver, and the one-time procedure that moved their feeds off the
+bridge is §5.20.
 
 **Every collector is personal-only**: the personal deployment is the only one,
 and no collector runs anywhere else. `uidvalidity changed` or `folders
@@ -1957,7 +1984,7 @@ sudo chown 1000:1000 /var/lib/cache/agent/model/Qwen4-35B-A3B-abliterated-UD-IQ4
 
 The sizes and checksums are the pin (`20516282464` and `11520258240` bytes).
 **The first shard's name must be exactly this**:
-`hosts/server/units/quadlet/agent-model.container` starts the server with
+`apps/materia/components/agent/agent-model.container` starts the server with
 `-m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf`, and
 llama.cpp finds the second shard by the `-0000N-of-0000M` suffix.
 
@@ -2699,8 +2726,8 @@ only record of what the old provider served; they age out under retention.
 
 **Nothing is left to clean up.** The bridge's units, secret, images and volume,
 the set-aside page trees and ledgers, the quarantine directories, the
-`/root/tuta-baseline` restore point and the `tmail` key in `secrets/agents.json`
-were all removed when the swap completed, and the payload ships neither the
+`/root/tuta-baseline` restore point and the retired `tmail` key in the old agents
+bundle were all removed when the swap completed, and the payload ships neither the
 bridge nor the old calendar client.
 
 **Verification, any time:**
@@ -3154,22 +3181,18 @@ image carries the templates and the new seed, the tailnet policy before the Serv
 reconciler, and the model files before `agent-model` starts. Run one numbered
 step to completion.
 
-1. Author `ui.assistant_password` in `secrets/agents.json`, delete
-   `ui.personal_password` in the same SOPS edit, and add the matching
-   `OPENCODE_ASSISTANT_PASSWORD` to the dotfiles cipher. Stage both, then verify
-   the leaf keys (the values are never printed):
+1. Author `components.agent.agent-ui-assistant-password` in the runtime vault
+   and add the matching `OPENCODE_ASSISTANT_PASSWORD` to the dotfiles cipher.
+   Commit both ciphers on their own branches in the same step; both must decrypt
+   to the same value (the values are never printed):
 
    ```sh
-   infra/scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # add ui.assistant_password, delete ui.personal_password
-   infra/scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
-   sudo sops --decrypt secrets/agents.json |
-     jq -e '.ui.assistant_password and (.ui.personal_password | not)'
+   sops --config .sops.yaml apps/materia/secrets/vault.yml
+   python3 infra/scripts/materia-vault.py check
+   git add apps/materia/secrets/vault.yml
+   git commit -m 'feat(agent): add the assistant password to the runtime vault'
+   git push
    ```
-
-   Commit the re-encrypted `secrets/agents.json` on the feature branch
-   before the merge: the secrets-policy test reads that leaf, and the branch is
-   red until the ciphertext carries it. Commit the dotfiles cipher on its own
-   client branch in the same step; both must decrypt to the same value.
 
 2. Apply the tailnet policy (`gh workflow run tofu-apply.yml` or `tofu apply`)
    so `svc:agent` exists and `svc:assistant` keeps its grants.
@@ -3402,14 +3425,17 @@ The hub answers on loopback only. `ss` and `podman port` must show
 ### 5.24 Add the Beszel agent's secrets
 
 The agent's public key and token are generated by the hub, not by this
-repository. The operator adds them to the `apps` bundle in the agent pull
-request; the values never enter Git except as SOPS ciphertext.
+repository. The operator adds them under `components.beszel` in the Materia
+runtime vault in the agent pull request; the values never enter Git except as
+SOPS ciphertext.
 
 In the operator checkout, before the agent pull request merges:
 
 ```sh
-sops secrets/apps.json   # under "beszel": agent_key, agent_token
-git add secrets/apps.json
+# Edit components.beszel.beszel-agent-key and beszel-agent-token in the vault.
+sops --config .sops.yaml apps/materia/secrets/vault.yml
+python3 infra/scripts/materia-vault.py check
+git add apps/materia/secrets/vault.yml
 git commit -m "feat(beszel): add the agent key and token"
 git push
 ```
@@ -3423,27 +3449,13 @@ sudo systemctl start image-update.service
 sudo systemctl reboot
 ```
 
-After the reboot, stage the bundle the image now carries and let the decrypt
-write the two outputs:
-
-```sh
-git pull --ff-only
-infra/scripts/secrets-operator.sh stage apps.json
-python3 infra/scripts/secrets-check.py --shadow
-sudo systemctl status sops-decrypt.service --no-pager
-sudo systemctl restart quadlet-secrets.service
-systemctl is-active quadlet-secrets.service
-sudo podman secret ls | grep beszel
-```
-
-The agent container is installed by Materia but has no `[Install]` section and
-no services row yet. Install it, then start it by hand to prove the key and
-token before enabling it:
+After the reboot, apply the component state so Materia installs the two Podman
+secrets from the vault and starts the agent:
 
 ```sh
 sudo systemctl start materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager | tail -60
-sudo systemctl start beszel-agent.service
+sudo podman secret ls | grep beszel
 sudo systemctl status beszel-agent.service --no-pager
 sudo journalctl -u beszel-agent.service -b --no-pager | tail -60
 ```
@@ -3616,6 +3628,104 @@ The count must be nonzero and close to `/srv/photos`; an empty tree means the
 build did not carry the staging fix. Then compare one file byte-for-byte,
 restore the dump with `pg_restore` into a scratch database, and remove the
 drill tree.
+
+### 5.28 Runtime secrets vault and shared-network recovery
+
+#### Migrate the runtime secrets into the component vault
+
+Runtime application and agent secrets left the boot bundle with the agent-plane
+migration. Run this once as the operator, from a checkout or history that still
+has the retired bundles, before the first deploy of the new component state:
+
+```sh
+export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
+python3 infra/scripts/materia-vault.py migrate --rev <commit-with-retired-bundles>
+python3 infra/scripts/materia-vault.py check
+git add apps/materia/secrets/vault.yml
+git commit -m 'chore(secrets): migrate runtime secrets to the Materia vault'
+```
+
+`migrate` decrypts in a private temporary directory, writes the vault encrypted
+to the canonical recipients, and verifies the round-trip without printing a
+value. Never paste a secret value into chat, a unit file or a command line.
+After the ciphertext merges, apply it and prove the component Podman secrets:
+
+```sh
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -60
+sudo podman secret ls | grep '^materia-'
+```
+
+#### Recovery matrix for the shared networks
+
+The shared networks use `NetworkDeleteOnStop=true`: stopping a network's
+generated unit deletes its bridge, and a failed or interrupted apply can leave
+the bridge absent. Every consumer is listed in its component manifest's
+`RestartedBy`, so a Materia apply recreates the network and restarts only those
+consumers:
+
+| Network file | Generated unit | Bridge | Expected dependent restarts |
+| --- | --- | --- | --- |
+| `agent-local.network` | `agent-local-network.service` | `systemd-agent-local` | `agent-local`, `agent-model`, `tinyfish-proxy` |
+| `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `tinyfish-proxy` |
+| `agent-collect.network` | `agent-collect-network.service` | `systemd-agent-collect` | `agent-egress-proxy`, `agent-media`, `agent-collect-calendar`, `agent-collect-finance`, `agent-mail-stream` |
+| `agent-ffs.network` | `agent-ffs-network.service` | `systemd-agent-ffs` | `agent-egress-proxy`, `agent-collect-sync`, `agent-collect-calendar` |
+| `immich.network` | `immich-network.service` | `systemd-immich` | `immich-postgres`, `immich-valkey`, `immich-machine-learning`, `immich-server` and lazy `agent-media` |
+
+#### Recover a missing shared network
+
+Audit every attachment first, including stopped containers and foreign
+containers another owner started. Start the network unit before its consumers,
+and do not touch services outside the matrix row. The variables shown are for
+`agent-local`; replace them with the row of the network being recovered.
+
+<!-- network-recovery:missing -->
+```sh
+net=systemd-agent-local
+unit=agent-local-network.service
+consumers="agent-local.service agent-model.service tinyfish-proxy.service"
+sudo systemctl start "$unit"
+sudo systemctl start $consumers
+sudo podman network inspect "$net" --format '{{.Name}} {{.Options}} {{.Subnets}}'
+```
+
+#### Clear a refused network removal
+
+`podman network rm` refuses while any container is attached, including a
+stopped container or a foreign container that does not belong to this component.
+Stop the expected Materia consumers, inspect every attachment by name and
+status, remove only the expected consumer containers, and disconnect an unknown
+or stopped foreign container only after its owner has stopped it; never remove a
+foreign container. Then remove the stale bridge and start the network and its
+expected consumers again. The egress policy is applied by the egress network
+unit's own `ExecStartPost`.
+
+<!-- network-recovery:blocked -->
+```sh
+net=systemd-agent-local
+unit=agent-local-network.service
+consumers="agent-local.service agent-model.service tinyfish-proxy.service"
+containers="agent-local agent-model tinyfish-proxy"
+foreign=foreign-db   # replace with the actual foreign container name
+sudo systemctl stop $consumers
+sudo podman ps -a --filter "network=$net" --format '{{.Names}}\t{{.Status}}'
+sudo podman rm -f $containers 2>/dev/null || true
+sudo podman network disconnect "$net" "$foreign" 2>/dev/null || true
+if sudo podman network exists "$net"; then
+  sudo podman network rm "$net"
+fi
+sudo systemctl start "$unit"
+sudo systemctl start $consumers
+```
+
+Verify the recovered bridge, its options and the restarted consumers; no
+unrelated application or network changes:
+
+```sh
+sudo podman network inspect "$net" --format '{{.Name}} {{.Options}} {{.Subnets}}'
+sudo podman ps --format '{{.Names}} {{.Status}}'
+systemctl is-active "$unit" $consumers
+```
 
 ## 6. Recover
 

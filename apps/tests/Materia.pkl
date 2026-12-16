@@ -6,7 +6,7 @@ import "../lib/materia.pkl" as shared
 facts {
   ["the repository assigns every component to the host"] {
     materia.repository.manifest().contains("[Hosts.smortress]")
-    materia.repository.manifest().contains("Components = [\"opdshelf\", \"beszel\", \"navidrome\", \"syncthing\", \"immich\"]")
+    materia.repository.manifest().contains("Components = [\"opdshelf\", \"beszel\", \"navidrome\", \"syncthing\", \"immich\", \"agent\", \"zot\", \"host-jobs\"]")
   }
 
   ["the aggregate has every component"] {

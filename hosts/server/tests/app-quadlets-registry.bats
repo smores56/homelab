@@ -12,21 +12,21 @@ setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
 @test "the Zot config keeps Docker media types and upstream digests as-is" {
-  run jq -e '.http.compat | index("docker2s2")' hosts/server/zot/config.json
+  run jq -e '.http.compat | index("docker2s2")' apps/materia/components/zot/config.json
   assert_success
-  run grep -qF '"preserveDigest"' hosts/server/zot/config.json
+  run grep -qF '"preserveDigest"' apps/materia/components/zot/config.json
   assert_failure
 }
 
 @test "Zot rechecks cached tags every fifteen minutes and retains pulled tags for seven days" {
   run jq -e '.extensions.sync.registries | all(.manifestCheckInterval == "15m")' \
-    hosts/server/zot/config.json
+    apps/materia/components/zot/config.json
   assert_success
   run jq -e '[.storage.retention.policies[].keepTags[]?.pulledWithin] | index("168h")' \
-    hosts/server/zot/config.json
+    apps/materia/components/zot/config.json
   assert_success
   run jq -e '[.storage.retention.policies[].keepUntagged?.pulledWithin] | index("168h")' \
-    hosts/server/zot/config.json
+    apps/materia/components/zot/config.json
   assert_success
 }
 
@@ -47,34 +47,41 @@ setup() { aq_setup; }
     /ggml-org/llama.cpp; do
     run jq -e --arg p "$prefix" \
       '[.extensions.sync.registries[].content[].prefix] | index($p)' \
-      hosts/server/zot/config.json
+      apps/materia/components/zot/config.json
     assert_success
   done
 }
 
 @test "the Zot Quadlet is loopback-only and caches on tank/cache" {
   run grep -qxF 'Image=ghcr.io/project-zot/zot:latest' \
-    hosts/server/units/quadlet/zot.container
+    apps/materia/components/zot/zot.container
   assert_success
-  run grep -qxF 'AutoUpdate=registry' hosts/server/units/quadlet/zot.container
+  run grep -qxF 'AutoUpdate=registry' apps/materia/components/zot/zot.container
   assert_success
   run grep -qxF 'PublishPort=127.0.0.1:5000:5000' \
-    hosts/server/units/quadlet/zot.container
+    apps/materia/components/zot/zot.container
   assert_success
   run grep -qxF 'Volume=/var/lib/cache/zot:/var/lib/zot:Z' \
-    hosts/server/units/quadlet/zot.container
+    apps/materia/components/zot/zot.container
   assert_success
   run grep -qE '^Requires=.*zfs-ready@cache\.service' \
-    hosts/server/units/quadlet/zot.container
+    apps/materia/components/zot/zot.container
   assert_success
 }
 
-@test "the extension ships the Zot Quadlet and its config" {
+@test "the zot component ships the Zot Quadlet and its config" {
+  run grep -qF 'Service = "zot.service"' \
+    apps/materia/components/zot/MANIFEST.toml
+  assert_success
+  assert [ -f apps/materia/components/zot/zot.container ]
+  assert [ -f apps/materia/components/zot/config.json ]
+  grep -qF 'Volume=/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro' \
+    apps/materia/components/zot/zot.container
   run grep -qF '/usr/share/containers/systemd/zot.container' \
     hosts/server/sysext/payload.tsv
-  assert_success
+  assert_failure
   run grep -qF '/usr/share/zot/config.json' hosts/server/sysext/payload.tsv
-  assert_success
+  assert_failure
 }
 
 @test "tmpfiles creates the Zot cache directory" {

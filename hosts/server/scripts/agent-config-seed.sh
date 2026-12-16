@@ -8,8 +8,9 @@
 #      0444 on every boot. The host template is the edit path; the assistant
 #      can read them; a session edit is replaced at boot;
 #   2. writes ~/.config/opencode/service.json at every boot with the port, the
-#      OpenCode server password and SHELL. The password comes from the decrypted
-#      `agent-ui-assistant-password` secret, and it never appears in this
+#      OpenCode server password and SHELL. The password comes from the
+#      `agent-ui-assistant-password` Podman secret mounted at
+#      /run/secrets/agent-ui-assistant-password, and it never appears in this
 #      script's argv, in an environment variable of a child process, or in a log
 #      line: it is passed to the renderer on file descriptor 3, which no process
 #      table shows, and the renderer writes the file directly;
@@ -17,7 +18,7 @@
 #      directories the data plane reads.
 set -euo pipefail
 
-secrets_dir=${HOMELAB_SECRETS_DIR:-/run/homelab/secrets}
+secrets_dir=${SMORTRESS_AGENT_SECRETS_DIR:-/run/secrets}
 template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/homelab/agent}
 agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/state/agent}
 
@@ -67,7 +68,7 @@ state=local
 home=$agent_root/$state
 config_dir=$home/.config/opencode
 service=$config_dir/service.json
-password=$secrets_dir/agent-ui-assistant-password.yaml
+password=$secrets_dir/agent-ui-assistant-password
 
 # A missing dataset means zfs-ready@state.service did not run, and the copy
 # would land on the root filesystem: an assistant that starts against an empty
@@ -75,7 +76,7 @@ password=$secrets_dir/agent-ui-assistant-password.yaml
 [[ -d $home ]] || die "$home is missing; zfs-ready@state.service did not run"
 [[ -s $template_dir/opencode.json ]] || die "the image has no OpenCode config template"
 [[ -s $template_dir/AGENTS.md ]] || die "the image has no assistant instructions"
-[[ -s $password ]] || die "$password is missing; sops-decrypt did not produce it"
+[[ -s $password ]] || die "$password is missing; the agent-ui-assistant-password Podman secret is not mounted"
 
 # The assistant's own principal, not the shared application uid 1000. The
 # .config parent is the assistant's too: a restored tree can carry 1000 there

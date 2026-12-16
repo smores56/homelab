@@ -5,9 +5,9 @@
 # service file that carries the password. The host coding server is
 # agent-opencode.sh's; this file holds what the container owns.
 
-assistant_quadlet=hosts/server/units/quadlet/agent-local.container
+assistant_quadlet=apps/materia/components/agent/agent-local.container
 assistant_seed=hosts/server/scripts/agent-config-seed.sh
-assistant_seed_quadlet=hosts/server/units/quadlet/agent-config.container
+assistant_seed_quadlet=apps/materia/components/agent/agent-config.container
 assistant_config=hosts/server/rootfs/usr/share/homelab/agent/opencode.json
 assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
 
@@ -73,8 +73,10 @@ check "the config never carries a provider key" \
 check "the assistant instructions name the workspace and the read-only plane" \
   grep -qF '/opt/data/workspace' "$assistant_instructions"
 
+check "the seed reads the assistant password from the mounted Podman secret" \
+  grep -qF 'password=$secrets_dir/agent-ui-assistant-password' "$assistant_seed"
 check "the seed reads the assistant password on a file descriptor" \
-  grep -qF 'agent-ui-assistant-password.yaml' "$assistant_seed"
+  grep -qF 'render_service "$service" "$password"' "$assistant_seed"
 check "the seed renders the server port and SHELL into service.json" \
   grep -qF 'port = 49376' "$assistant_seed"
 check "the seed gives the server's shell tools a shell" \
@@ -87,20 +89,31 @@ check "the seed creates the workspace and the OpenCode state" \
   grep -qF '"$home/workspace"' "$assistant_seed"
 check "the seed unit orders the assistant server behind it" \
   grep -qxF 'Before=agent-local.service' "$assistant_seed_quadlet"
-check "the seed unit still mounts the state, secrets and template trees" \
-  grep -qxF 'Volume=/run/homelab/secrets:/run/homelab/secrets:ro' "$assistant_seed_quadlet"
+check "the seed unit mounts the state and template trees" \
+  grep -qxF 'Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw' "$assistant_seed_quadlet" &&
+  grep -qxF 'Volume=/usr/share/homelab/agent:/usr/share/homelab/agent:ro' "$assistant_seed_quadlet"
+check "the seed unit mounts the password as a Materia Podman secret" \
+  grep -qxF 'Secret=materia-agent-ui-assistant-password,type=mount,target=/run/secrets/agent-ui-assistant-password,uid=0,gid=0,mode=0400' "$assistant_seed_quadlet"
+check "the seed unit provides the /run/secrets tmpfs" \
+  grep -qxF 'Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755' "$assistant_seed_quadlet"
+check "the seed unit no longer mounts the boot decrypt directory" \
+  lacks '/run/homelab/secrets' "$assistant_seed_quadlet"
 
+updater_script=apps/materia/components/agent/assistant-opencode-update
 check "the updater verifies the release digest before it swaps" \
-  grep -qF 'sha256sum -c -' hosts/server/scripts/assistant-opencode-update.sh
+  grep -qF 'sha256sum -c -' "$updater_script"
 check "the updater keeps the previous tree as last-good" \
-  grep -qF 'last_good' hosts/server/scripts/assistant-opencode-update.sh
+  grep -qF 'last_good' "$updater_script"
 check "the updater never executes the dataset tree as root" \
-  lacks '"$current/opencode"' hosts/server/scripts/assistant-opencode-update.sh
+  lacks '"$current/opencode"' "$updater_script"
 check "the updater proves the candidate inside the container" \
-  grep -qF 'podman exec agent-local' hosts/server/scripts/assistant-opencode-update.sh
+  grep -qF 'podman exec agent-local' "$updater_script"
 check "the updater's lock and scratch live outside the dataset" \
-  grep -qF 'work=/var/lib/homelab/assistant-update' hosts/server/scripts/assistant-opencode-update.sh
-check "the updater rides the extension with its timer" \
-  grep -qF 'hosts/server/units/systemd/assistant-opencode-update.timer' hosts/server/sysext/payload.tsv
-check "the updater timer is enabled from tmpfiles" \
-  grep -qF 'timers.target.wants/assistant-opencode-update.timer' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+  grep -qF 'work=/var/lib/homelab/assistant-update' "$updater_script"
+check "the updater rides the agent component with its timer" \
+  grep -qF 'Service = "assistant-opencode-update.timer"' apps/materia/components/agent/MANIFEST.toml &&
+  grep -qF 'Service = "assistant-opencode-update.service"' apps/materia/components/agent/MANIFEST.toml
+check "the updater timer is enabled by its component unit declaration" \
+  awk '/Service = "assistant-opencode-update.timer"/{f=1} f && /Type = "unit"/{ok=1} END{exit !ok}' apps/materia/components/agent/MANIFEST.toml
+check "the updater service runs the installed component script" \
+  grep -qxF 'ExecStart=/var/lib/materia/scripts/assistant-opencode-update' apps/materia/components/agent/assistant-opencode-update.service

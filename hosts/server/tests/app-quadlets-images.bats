@@ -69,11 +69,12 @@ table_refs() { # <file>...
 
 @test "every Quadlet image and every unit image variable is in the table" {
   run table_refs hosts/server/units/quadlet/*.container \
+    apps/materia/components/*/*.container apps/materia/components/*/*.service \
     hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
   assert_success
   # The scan has to see both halves, or a green run proves nothing about the units.
-  assert [ -n "$(grep -l '^Image=' hosts/server/units/quadlet/*.container)" ]
-  assert [ -n "$(grep -l '^Environment=[A-Z][A-Z0-9_]*_IMAGE=' hosts/server/units/systemd/*.service)" ]
+  assert [ -n "$(grep -l '^Image=' hosts/server/units/quadlet/*.container apps/materia/components/*/*.container)" ]
+  assert [ -n "$(grep -l '^Environment=[A-Z][A-Z0-9_]*_IMAGE=' hosts/server/units/systemd/*.service apps/materia/components/*/*.service)" ]
 }
 
 @test "a digest-pinned image is refused by the same scan" {

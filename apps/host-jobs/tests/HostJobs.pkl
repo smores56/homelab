@@ -1,0 +1,77 @@
+amends "pkl:test"
+
+import "../host-jobs.pkl" as hostjobs
+
+facts {
+  ["the manifest declares the GitHub token and every script"] {
+    local component = hostjobs.catalog.component()
+    component.secrets == List("agent-github-token")
+    component.scripts == List(
+      "github-capture",
+      "state-snapshot",
+      "home-state-snapshot",
+      "tailscale-serve",
+      "tailscale-cli"
+    )
+    component.scripts.toList().every((name) -> component.files.containsKey(name))
+  }
+
+  ["the scheduled jobs are lazy disabled oneshot units"] {
+    local text = hostjobs.catalog.componentManifest()
+    text.contains("Service = \"github-capture.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"github-capture.service\", \"github-capture\"]")
+    text.contains("Service = \"github-capture.timer\"\nType = \"unit\"\nRestartedBy = [\"github-capture.timer\"]")
+    text.contains("Service = \"state-snapshot.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"state-snapshot.service\", \"state-snapshot\"]")
+    text.contains("Service = \"home-state-snapshot.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true\nRestartedBy = [\"home-state-snapshot.service\", \"home-state-snapshot\"]")
+    text.contains("Service = \"tailscale-serve.service\"\nType = \"unit\"\nRestartedBy = [\"tailscale-serve.service\", \"tailscale-serve\", \"tailscale-cli\"]")
+  }
+
+  ["the units run scripts from the Materia scripts directory"] {
+    hostjobs.catalog.githubCaptureService().contains(
+      "ExecStart=/var/lib/materia/scripts/github-capture"
+    )
+    hostjobs.catalog.stateSnapshotService().contains(
+      "ExecStart=/var/lib/materia/scripts/state-snapshot"
+    )
+    hostjobs.catalog.homeStateSnapshotService().contains(
+      "ExecStart=/var/lib/materia/scripts/home-state-snapshot"
+    )
+    hostjobs.catalog.tailscaleServeService().contains(
+      "ExecStart=/var/lib/materia/scripts/tailscale-serve"
+    )
+  }
+
+  ["the GitHub capture reads its token through a Podman secret, not credentials"] {
+    hostjobs.catalog.githubCaptureScript().contains(
+      "github_token_secret=${GITHUB_CAPTURE_SECRET:-materia-agent-github-token}"
+    )
+    hostjobs.catalog.githubCaptureScript().contains(
+      "$podman_bin\" secret inspect --showsecret --format '{{.Secret}}'"
+    )
+    hostjobs.catalog.githubCaptureScript().contains(
+      "--secret \"$github_token_secret,type=mount,target=$token_file,uid=$uid,gid=$gid,mode=0400\""
+    )
+    hostjobs.catalog.githubCaptureScript().contains("-e CREDENTIALS_DIRECTORY=\"$token_dir\"")
+    hostjobs.catalog.githubCaptureScript().contains("--token-fine")
+    !hostjobs.catalog.githubCaptureService().contains("LoadCredential")
+    !hostjobs.catalog.githubCaptureService().contains("sops-decrypt")
+    !hostjobs.catalog.githubCaptureService().contains("RuntimeDirectory")
+  }
+
+  ["the snapshots and tailscale scripts keep their host fallbacks"] {
+    hostjobs.catalog.homeStateSnapshotScript().contains("/usr/libexec/storage-layout")
+    hostjobs.catalog.tailscaleServeScript().contains(
+      "tailscale_bin=${TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli}"
+    )
+    hostjobs.catalog.tailscaleCliScript().contains("exec /usr/bin/tailscale \"$@\"")
+  }
+}
+
+examples {
+  ["github-capture.service"] { hostjobs.catalog.githubCaptureService() }
+  ["github-capture.timer"] { hostjobs.catalog.githubCaptureTimer() }
+  ["state-snapshot.service"] { hostjobs.catalog.stateSnapshotService() }
+  ["home-state-snapshot.service"] { hostjobs.catalog.homeStateSnapshotService() }
+  ["tailscale-serve.service"] { hostjobs.catalog.tailscaleServeService() }
+  ["tailscale-cli"] { hostjobs.catalog.tailscaleCliScript() }
+  ["component-MANIFEST.toml"] { hostjobs.catalog.componentManifest() }
+}

@@ -11,9 +11,9 @@
 #   bats hosts/server/tests/state-snapshot.bats
 load ../../../tests/helpers
 
-script=hosts/server/scripts/state-snapshot.sh
-service=hosts/server/units/systemd/state-snapshot.service
-timer=hosts/server/units/systemd/state-snapshot.timer
+script=apps/materia/components/host-jobs/state-snapshot
+service=apps/materia/components/host-jobs/state-snapshot.service
+timer=apps/materia/components/host-jobs/state-snapshot.timer
 
 setup() {
     [ -r "$script" ]
@@ -229,17 +229,23 @@ nights() { # the distinct dates the pool still holds
 }
 
 @test "the service runs the script and pages on a failure" {
-    grep -qxF 'ExecStart=/usr/libexec/state-snapshot' "$service"
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/state-snapshot' "$service"
     grep -qxF 'OnFailure=deploy-page@%n.service' "$service"
     grep -qxF 'Requires=zpool.service' "$service"
 }
 
-@test "the unit and the script ride the extension and start from tmpfiles" {
-    for dest in /usr/libexec/state-snapshot /usr/lib/systemd/system/state-snapshot.service \
-        /usr/lib/systemd/system/state-snapshot.timer; do
-        assert [ -n "$(awk -F'\t' -v d="$dest" '!/^[[:space:]]*(#|$)/ && $2 == d { print $1 }' \
-            hosts/server/sysext/payload.tsv)" ]
+@test "the unit and the script are host-jobs component resources" {
+    grep -qF 'Scripts = ["github-capture", "state-snapshot", "home-state-snapshot", "tailscale-serve", "tailscale-cli"]' \
+        apps/materia/components/host-jobs/MANIFEST.toml
+    grep -qF 'Service = "state-snapshot.service"' apps/materia/components/host-jobs/MANIFEST.toml
+    grep -qF 'Service = "state-snapshot.timer"' apps/materia/components/host-jobs/MANIFEST.toml
+    for dest in /var/lib/materia/scripts/state-snapshot /etc/systemd/system/state-snapshot.service \
+        /etc/systemd/system/state-snapshot.timer; do
+        run grep -qF "$dest" hosts/server/sysext/payload.tsv
+        assert_failure
     done
-    grep -qF 'L /etc/systemd/system/timers.target.wants/state-snapshot.timer' \
+    refute [ -e hosts/server/scripts/state-snapshot.sh ]
+    run grep -qF 'L /etc/systemd/system/timers.target.wants/state-snapshot.timer' \
         hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+    assert_failure
 }

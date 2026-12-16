@@ -6,8 +6,8 @@
 # apps/beszel/beszel.pkl; edit that, not this file.
 [Unit]
 Description=Beszel agent (host metrics)
-Requires=sops-decrypt.service quadlet-secrets.service podman.socket
-After=network-online.target sops-decrypt.service quadlet-secrets.service podman.socket
+Requires=podman.socket zfs-ready@cache.service
+After=network-online.target podman.socket zfs-ready@cache.service
 Wants=network-online.target
 
 [Container]
@@ -19,8 +19,8 @@ Environment=LISTEN=/beszel_socket/beszel.sock
 Environment=KEY_FILE=/run/secrets/beszel-agent-key
 Environment=TOKEN_FILE=/run/secrets/beszel-agent-token
 Environment=DOCKER_HOST=unix:///run/podman/podman.sock
-Secret=beszel-agent-key,type=mount,target=/run/secrets/beszel-agent-key,uid=0,gid=0,mode=0400
-Secret=beszel-agent-token,type=mount,target=/run/secrets/beszel-agent-token,uid=0,gid=0,mode=0400
+Secret=materia-beszel-agent-key,type=mount,target=/run/secrets/beszel-agent-key,uid=0,gid=0,mode=0400
+Secret=materia-beszel-agent-token,type=mount,target=/run/secrets/beszel-agent-token,uid=0,gid=0,mode=0400
 Volume=/var/lib/cache/beszel-socket:/beszel_socket:z
 Volume=/var/lib/cache/beszel-agent:/var/lib/beszel-agent:z
 # No :z on the Podman socket: relabelling the runtime's own socket would

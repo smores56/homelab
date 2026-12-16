@@ -19,21 +19,18 @@ setup() { aq_setup; }
 #     state, so it reads the feed read-only and writes one directory under the
 #     personal index -- the same directory the seed unit creates at uid 1000.
 #
-# Since SDLC #1021 the collector is an instance of `agent-collect@.service`
-# and the stages that only it runs live in its fragment: the pull is the
-# template's single stage, and the fragment adds the projection. The view that
-# used to sit between them is gone (SDLC #1208): the collection writes the feed.
-readonly finance_frag=hosts/server/units/systemd/agent-collect@finance.service.d/10-collect.conf
-readonly collector_template=hosts/server/units/systemd/agent-collect@.service
+# The three collectors are standalone services in the agent component now; the
+# finance pass has both its collection and derived projection stages in one
+# oneshot service. The view that used to sit between them is gone (SDLC #1208).
+readonly finance_frag=apps/materia/components/agent/agent-collect-finance.service
 
 @test "the finance instance is collect then project" {
   # Two stages: the pull, which writes the feed (SDLC #1208), and the derived
   # journal. `Type=oneshot` runs them in order, so the journal is rendered from
   # the feed the pull just committed.
-  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$finance_frag")" 1
-  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$collector_template")" 1
+  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$finance_frag")" 2
   assert_equal "$(sed -n 's/^[[:space:]]*-m \(data_plane[a-z._]*\).*/\1/p' "$finance_frag" | paste -sd' ')" \
-    'data_plane.derived.hledger'
+    'data_plane.collectors.raw data_plane.derived.hledger'
 }
 
 @test "the finance instance writes the feed and projects it into the personal index" {
@@ -44,8 +41,8 @@ readonly collector_template=hosts/server/units/systemd/agent-collect@.service
 }
 
 @test "the finance instance holds its credential in one stage only" {
-  assert_equal "$(grep -cF -- '--secret' "$collector_template" "$finance_frag" |
-    awk -F: '{n += $2} END {print n}')" 1
+  assert_equal "$(grep -cF -- '--secret' "$finance_frag")" 1
+  grep -qF -- '--secret materia-simplefin-access-url,type=mount,target=/run/secrets/simplefin-access-url,uid=1000,gid=1000,mode=0400' "$finance_frag"
 }
 
 # 8a. The calendar pass: one stage that reads the provider over CalDAV and writes
@@ -54,31 +51,28 @@ readonly collector_template=hosts/server/units/systemd/agent-collect@.service
 #     (SDLC #1316): the pages are the provider's own `.ics` bytes, so the pass that
 #     reads them is the pass that commits them, and the credential is a Podman
 #     secret rather than a session on a volume.
-readonly calendar_frag=hosts/server/units/systemd/agent-collect@calendar.service.d/10-collect.conf
-readonly calendar_timer=hosts/server/units/systemd/agent-collect-calendar.timer
+readonly calendar_frag=apps/materia/components/agent/agent-collect-calendar.service
+readonly calendar_timer=apps/materia/components/agent/agent-collect-calendar.timer
 
-@test "hosts/server/units/systemd/agent-collect@calendar.service.d/10-collect.conf exists" {
+@test "apps/materia/components/agent/agent-collect-calendar.service exists" {
   [[ -f $calendar_frag ]]
 }
 
-@test "the calendar instance is the template's single stage, and writes the feed" {
-  # One stage. A drop-in's `ExecStartPre=` runs before the template's collection
-  # stage and its `ExecStart=` after it; this fragment adds neither, so the pass
-  # it names is the whole run and no earlier stage can fail into a half-written
-  # feed.
-  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$calendar_frag")" 0
-  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$collector_template")" 1
+@test "the calendar instance is a single stage, and writes the feed" {
+  # One stage: the pass it names is the whole run and no earlier stage can fail
+  # into a half-written feed.
+  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$calendar_frag")" 1
   grep -qxF 'Environment="AGENT_COLLECT_ARGS=thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar --pages /pages"' \
     "$calendar_frag"
 }
 
 @test "the calendar instance reaches only the collector network" {
-  # CalDAV over the provider is the pass's one address: it issues PROPFIND, REPORT
-  # and GET and needs no socket beyond the collectors' network. The fragment names
-  # no network of its own -- the template's stage takes this one from the
-  # environment, which is the only place it can be overridden.
+  # CalDAV over the provider is the pass's one address: the stage takes the
+  # collectors' network from the environment and names no other.
   grep -qxF 'Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect' "$calendar_frag"
-  assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$calendar_frag")" 0
+  assert_equal "$(grep -cE -- '^[[:space:]]*--network \$AGENT_COLLECT_NETWORK([[:space:]]|$)' "$calendar_frag")" 1
+  run grep -qF -- '--network systemd-agent-ffs' "$calendar_frag"
+  assert_failure
 }
 
 @test "the calendar instance writes the feed and no view beside a replica" {
@@ -101,7 +95,7 @@ readonly calendar_timer=hosts/server/units/systemd/agent-collect-calendar.timer
   # names it; the command only ever names the file. crun 1.31 cannot create a
   # mounted secret's mount point on a read-only rootfs (podman #30301), so the
   # directory it lands in is a tmpfs first.
-  grep -qF -- '--secret agent-thundermail-app-password,type=mount,uid=1000,gid=1000,mode=0400' "$calendar_frag"
+  grep -qF -- '--secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400' "$calendar_frag"
   grep -qF -- '--tmpfs /run/secrets:rw,nosuid,nodev,mode=0755' "$calendar_frag"
   grep -qF -- '--key-file /run/secrets/agent-thundermail-app-password' "$calendar_frag"
 }
@@ -116,20 +110,20 @@ readonly calendar_timer=hosts/server/units/systemd/agent-collect-calendar.timer
   assert_failure
 }
 
-@test "hosts/server/units/systemd/agent-collect-calendar.timer runs the calendar pass" {
-  assert_equal "$(sed -n 's/^Unit=//p' "$calendar_timer")" "agent-collect@calendar.service"
+@test "apps/materia/components/agent/agent-collect-calendar.timer runs the calendar pass" {
+  assert_equal "$(sed -n 's/^Unit=//p' "$calendar_timer")" "agent-collect-calendar.service"
 }
 
-@test "hosts/server/units/systemd/agent-collect-calendar.timer closes a missed run on the next boot" {
+@test "apps/materia/components/agent/agent-collect-calendar.timer closes a missed run on the next boot" {
   grep -qxF 'Persistent=true' "$calendar_timer"
 }
 
 # 8c. The mail stream collector: the one process that reads the provider's
 #     mailbox. It is a long-running service, not a timer, and it holds no
 #     provider session -- one app password over IMAPS, verified by name.
-readonly stream=hosts/server/units/systemd/agent-mail-stream.service
+readonly stream=apps/materia/components/agent/agent-mail-stream.service
 
-@test "hosts/server/units/systemd/agent-mail-stream.service exists" {
+@test "apps/materia/components/agent/agent-mail-stream.service exists" {
   [[ -f $stream ]]
 }
 
@@ -160,7 +154,7 @@ readonly stream=hosts/server/units/systemd/agent-mail-stream.service
 }
 
 @test "the mail stream mounts only the shared app-password secret" {
-  grep -qF -- '--secret agent-thundermail-app-password,type=mount,uid=1000,gid=1000,mode=0400' "$stream" &&
+  grep -qF -- '--secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400' "$stream" &&
     grep -qF -- '--password-file /run/secrets/agent-thundermail-app-password' "$stream"
 }
 
@@ -180,25 +174,26 @@ readonly stream=hosts/server/units/systemd/agent-mail-stream.service
   grep -qE '^Restart=on-failure' "$stream" && grep -qE '^Type=simple' "$stream"
 }
 
-# SDLC #1335, T5: the collector plane rides the extension. The mail stream has an
-# [Install] section, so it starts from the tmpfiles link like the timers do.
-@test "the mail stream rides the extension and starts from its link" {
+# The collector plane is a Materia component: Materia installs the units itself,
+# so neither the image nor the extension payload carries them any more.
+@test "the mail stream is a Materia component unit" {
   run grep -qF 'agent-mail-stream.service' hosts/server/Containerfile
   assert_failure
-  grep -qxF 'L /etc/systemd/system/multi-user.target.wants/agent-mail-stream.service - - - - /usr/lib/systemd/system/agent-mail-stream.service' \
-    hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-  awk -F'\t' '$1 !~ /^[[:space:]]*(#|$)/ && $2 == "/usr/lib/systemd/system/agent-mail-stream.service" { found = 1 } END { exit !found }' \
-    hosts/server/sysext/payload.tsv
+  run grep -qF 'agent-mail-stream.service' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+  assert_failure
+  run grep -qF 'agent-mail-stream.service' hosts/server/sysext/payload.tsv
+  assert_failure
+  grep -qF 'Service = "agent-mail-stream.service"' apps/materia/components/agent/MANIFEST.toml
+  awk '/Service = "agent-mail-stream.service"/{f=1} f && /Type = "unit"/{ok=1} END{exit !ok}' \
+    apps/materia/components/agent/MANIFEST.toml
+  grep -qxF 'WantedBy=multi-user.target' "$stream"
 }
 
-# SDLC #1335, T3: the Sync timer is the first collector unit to leave the image.
-# The file rides the extension and starts from the tmpfiles link, so the image
-# ships no unit to enable -- app-quadlets-collectors.bats holds the enable list to
-# the same table -- and the service the timer names stays the image's until T5.
-@test "the sync timer rides the extension and starts from its tmpfiles link" {
-  local dest=/usr/lib/systemd/system/agent-collect-sync.timer
-  awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
-    grep -qxF -- "$dest"
-  grep -qxF "L /etc/systemd/system/timers.target.wants/agent-collect-sync.timer - - - - $dest" \
-    "$tmpfiles"
+@test "the sync timer is a Materia component unit" {
+  grep -qF 'Service = "agent-collect-sync.timer"' apps/materia/components/agent/MANIFEST.toml
+  grep -qxF 'WantedBy=timers.target' apps/materia/components/agent/agent-collect-sync.timer
+  run grep -qF 'agent-collect-sync.timer' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+  assert_failure
+  run grep -qF 'agent-collect-sync.timer' hosts/server/sysext/payload.tsv
+  assert_failure
 }

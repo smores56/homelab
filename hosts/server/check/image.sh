@@ -82,9 +82,10 @@ check "Containerfile installs the public key" has 'infra/lib/containers/cosign.p
 # `podman auto-update` itself, so it is the only schedule an app image moves on.
 check "Containerfile leaves Podman's auto-update timer alone" \
   lacks 'podman-auto-update.timer' hosts/server/Containerfile
-check "the pre-update snapshot timer is started from tmpfiles" \
-  has 'state-snapshot.timer - - - - /usr/lib/systemd/system/state-snapshot.timer' \
-  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+check "the pre-update snapshot timer is a host-jobs component unit" \
+  grep -qF 'Service = "state-snapshot.timer"' apps/materia/components/host-jobs/MANIFEST.toml
+check "the pre-update snapshot timer starts at boot" \
+  grep -qxF 'WantedBy=timers.target' apps/materia/components/host-jobs/state-snapshot.timer
 check "Containerfile enables the image update timer" has 'image-update.timer' hosts/server/Containerfile
 # The terminal's binary is the extension's: the host pins an upstream Zellij
 # release, the publish stages it into the payload, and the image installs none.
@@ -489,6 +490,7 @@ app_image_refs_are_table_refs() { # <file>...
 }
 check "every image reference the host runs is in the table" \
   app_image_refs_are_table_refs hosts/server/units/quadlet/*.container \
+  apps/materia/components/*/*.container apps/materia/components/*/*.service \
   hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
 float_fixture=$(mktemp -d)
 printf '[Container]\nImage=ghcr.io/smores56/homelab/immich-server@sha256:%s\n' \

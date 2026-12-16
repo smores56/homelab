@@ -504,7 +504,7 @@ contains() {
 
 	# The bypass the GUI used to run with is gone from every shipped route: no host
 	# port 10000, and the Serve table names the Service only.
-	if grep -qF '[10000]=' hosts/server/scripts/tailscale-serve.sh; then
+	if grep -qF '[10000]=' apps/materia/components/host-jobs/tailscale-serve; then
 		fail "the Serve script still declares a host route on 10000"
 	fi
 }

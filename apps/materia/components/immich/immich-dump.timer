@@ -1,0 +1,11 @@
+[Unit]
+Description=Dump the Immich database before the daily offsite snapshot
+
+[Timer]
+OnCalendar=*-*-* 21:00:00
+AccuracySec=1m
+Persistent=false
+Unit=immich-dump.service
+
+[Install]
+WantedBy=timers.target

@@ -10,8 +10,8 @@
 # shellcheck source=../../infra/scripts/quadlet-images.sh disable=SC1091
 source "$repo/infra/scripts/quadlet-images.sh"
 
-zot_config=hosts/server/zot/config.json
-zot_quadlet=hosts/server/units/quadlet/zot.container
+zot_config=apps/materia/components/zot/config.json
+zot_quadlet=apps/materia/components/zot/zot.container
 zot_registries=hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf
 zot_cache=/var/lib/cache/zot
 zot_ref=$(app_image_ref zot)
@@ -117,14 +117,16 @@ check "the Zot Quadlet names the direct upstream image" grep -qxF "Image=$zot_re
 check "Zot re-resolves its tag" grep -qxF 'AutoUpdate=registry' "$zot_quadlet"
 check "Zot publishes only on the host loopback" grep -qxF 'PublishPort=127.0.0.1:5000:5000' "$zot_quadlet"
 check "Zot caches on tank/cache" grep -qxF "Volume=$zot_cache:/var/lib/zot:Z" "$zot_quadlet"
-check "Zot mounts its sysext config" grep -qxF 'Volume=/usr/share/zot/config.json:/etc/zot/config.json:ro' "$zot_quadlet"
+check "Zot mounts its component config" grep -qxF 'Volume=/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro' "$zot_quadlet"
 check "Zot requires the cache readiness unit" grep -qE '^Requires=.*zfs-ready@cache\.service' "$zot_quadlet"
 check "Zot starts after the cache readiness unit" grep -qE '^After=.*zfs-ready@cache\.service' "$zot_quadlet"
 
-check "the extension ships the Zot Quadlet" \
-  grep -qF '/usr/share/containers/systemd/zot.container' hosts/server/sysext/payload.tsv
-check "the extension ships the Zot config" \
-  grep -qF '/usr/share/zot/config.json' hosts/server/sysext/payload.tsv
+check "the zot component manifest declares its service" \
+  grep -qF 'Service = "zot.service"' apps/materia/components/zot/MANIFEST.toml
+check "the payload no longer ships a second Zot Quadlet" \
+  lacks '/usr/share/containers/systemd/zot.container' hosts/server/sysext/payload.tsv
+check "the payload no longer ships a second Zot config" \
+  lacks '/usr/share/zot/config.json' hosts/server/sysext/payload.tsv
 check "tmpfiles creates the Zot cache" \
   grep -qxF "d $zot_cache 0750 root root -" hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 

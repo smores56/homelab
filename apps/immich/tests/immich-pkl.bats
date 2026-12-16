@@ -6,8 +6,8 @@
 # generated units to the tools the host would use.
 #
 # The component is the only source: the static payload rows and unit files are
-# retired. The database dump units stay static and are deliberately not
-# component files.
+# retired. The database dump script and units are component resources too, and
+# agent-media keeps only the shared network trigger.
 #
 #   bats apps/immich/tests/immich-pkl.bats
 #
@@ -52,7 +52,7 @@ materia=$repo_root/apps/materia
         "$materia/components/immich/immich-machine-learning.container"
     grep -qF 'PublishPort=127.0.0.1:2283:2283' \
         "$materia/components/immich/immich-server.container"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich"]' \
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs"]' \
         "$materia/MANIFEST.toml"
 }
 
@@ -112,9 +112,16 @@ materia=$repo_root/apps/materia
     done
 }
 
-@test "the dump units stay host-owned and agent-media keeps the shared network" {
-    assert [ -f "$repo_root/hosts/server/units/systemd/immich-dump.service" ]
-    assert [ -f "$repo_root/hosts/server/units/systemd/immich-dump.timer" ]
+@test "the dump units are component resources and agent-media keeps the shared network" {
+    assert [ -f "$materia/components/immich/immich-dump" ]
+    assert [ -f "$materia/components/immich/immich-dump.service" ]
+    assert [ -f "$materia/components/immich/immich-dump.timer" ]
+    grep -qF 'Scripts = ["immich-dump"]' "$materia/components/immich/MANIFEST.toml"
+    grep -qxF 'ExecStart=/var/lib/materia/scripts/immich-dump' \
+        "$materia/components/immich/immich-dump.service"
     grep -qF 'Network=immich.network' \
-        "$repo_root/hosts/server/units/quadlet/agent-media.container"
+        "$materia/components/agent/agent-media.container"
+    refute [ -e "$repo_root/hosts/server/units/systemd/immich-dump.service" ]
+    refute [ -e "$repo_root/hosts/server/units/systemd/immich-dump.timer" ]
+    refute [ -e "$repo_root/hosts/server/scripts/immich-dump.sh" ]
 }

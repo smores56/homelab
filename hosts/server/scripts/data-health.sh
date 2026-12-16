@@ -31,8 +31,7 @@ for unit in \
   sops-decrypt.service \
   crypttab-fix.service \
   data-init.service \
-  zpool.service \
-  quadlet-secrets.service; do
+  zpool.service; do
   systemctl is-active --quiet "$unit" || problems+=("$unit is not active")
 done
 

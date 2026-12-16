@@ -336,7 +336,7 @@ corpus_decrypts() {
         SMORTRESS_SECRETS_DST="$run_dir" HOMELAB_SECRETS_MANIFEST="$copied" \
         hosts/server/scripts/sops-decrypt.sh
     assert_success
-    for name in restic-password.yaml r2-credentials.yaml immich-db-password.yaml; do
+    for name in canary.yaml restic-password.yaml r2-credentials.yaml; do
         assert [ -s "$run_dir/$name" ]
     done
 }

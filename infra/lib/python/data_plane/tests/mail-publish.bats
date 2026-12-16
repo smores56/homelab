@@ -14,7 +14,7 @@
 # smortress is asserted statically, not reproduced here.
 load ../../../../../tests/helpers
 
-unit=hosts/server/units/systemd/agent-mail-stream.service
+unit=apps/materia/components/agent/agent-mail-stream.service
 
 # The suites import from infra/lib/python/ the way the collector containers do.
 export PYTHONPATH="$repo_root/infra/lib/python${PYTHONPATH:+:$PYTHONPATH}"
@@ -262,7 +262,7 @@ PY
 
 @test "there is no publisher left beside the feed" {
     [[ ! -e infra/lib/python/data_plane/collectors/raw/publish_mail.py ]] &&
-        ! grep -rqF --exclude-dir=tests 'publish_mail' infra/lib/python/data_plane/ hosts/server/units/
+        ! grep -rqF --exclude-dir=tests 'publish_mail' infra/lib/python/data_plane/ apps/materia/
 }
 
 @test "the unit runs the image's own package with the collectors' hardening" {

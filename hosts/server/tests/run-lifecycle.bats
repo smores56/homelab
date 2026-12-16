@@ -29,7 +29,7 @@ setup() {
     export RUN_POLL_SECONDS=1
     export RUN_RETRY_WINDOW=2
     install -d "$bin" "$RUN_STATE_DIR" \
-        "$RUN_HOOK_ROOT/usr/libexec"
+        "$RUN_HOOK_ROOT/var/lib/materia/scripts"
     : >"$ZFS_LOG"
     : >"$ZFS_STATE"
     : >"$ZFS_HOLDS"
@@ -42,12 +42,12 @@ setup() {
 # tree the same way STORAGE_MOUNT_ROOT roots the layout.
 install_hook() {
     local kind=$1
-    cat >"$RUN_HOOK_ROOT/usr/libexec/immich-dump" <<SH
+    cat >"$RUN_HOOK_ROOT/var/lib/materia/scripts/immich-dump" <<SH
 #!/usr/bin/env bash
 printf '%s %s\n' "\$RUN_SERVICE" "\$RUN_ID" >>"$RUN_HOOK_LOG"
 [[ $kind != fail ]]
 SH
-    chmod 0755 "$RUN_HOOK_ROOT/usr/libexec/immich-dump"
+    chmod 0755 "$RUN_HOOK_ROOT/var/lib/materia/scripts/immich-dump"
 }
 
 # zfs keeps the snapshot list and the hold list in $ZFS_STATE and $ZFS_HOLDS:

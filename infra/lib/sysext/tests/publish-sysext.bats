@@ -215,7 +215,7 @@ recipe=infra/lib/sysext/build.sh
 # unit: a host whose extension predates it must still start the browser. The
 # RPM's own fontconfig snippets do the aliasing, so no file bind is needed.
 @test "the browser mounts only the font directory the extension guarantees" {
-    local quadlet=hosts/server/units/quadlet/browser.container
+    local quadlet=apps/materia/components/agent/browser.container
     run grep -E '^Volume=/usr/share/' "$quadlet"
     assert_success
     assert_output "Volume=/usr/share/fonts/google-noto-sans-cjk-vf-fonts:/usr/share/fonts/google-noto-sans-cjk-vf-fonts:ro"

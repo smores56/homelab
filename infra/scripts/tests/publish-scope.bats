@@ -118,7 +118,7 @@ run_scope() { # <fixture repo>
 boot	hosts/server/Containerfile
 boot	hosts/server/rootfs/etc/pam.d/sudo
 boot	hosts/server/units/systemd/sops-decrypt.service
-runtime	hosts/server/units/quadlet/agent-media.container
+neither	apps/materia/components/agent/agent-media.container
 boot	secrets/boot.json
 boot	infra/scripts/sysext-update.sh
 boot	infra/scripts/build-image.sh
@@ -127,7 +127,7 @@ boot	infra/lib/pins.env
 runtime	infra/lib/sysext/build.sh
 both	hosts/server/sysext/payload.tsv
 runtime	hosts/server/units/systemd/restic-verify.timer
-runtime	hosts/server/scripts/tailscale-serve.sh
+runtime	hosts/server/scripts/restic-backup.sh
 both	infra/lib/sysext/prune-image.sh
 neither	hosts/server/check/deploy.sh
 neither	hosts/server/scripts/immich-media-split.sh
@@ -160,7 +160,7 @@ EOF
 	assert_success
 	assert_output --partial "boot"$'\t'"hosts/server/Containerfile"
 	assert_output --partial "runtime"$'\t'"infra/lib/sysext/stage.sh"
-	assert_output --partial "boot"$'\t'"!hosts/server/scripts/tailscale-serve.sh"
+	assert_output --partial "boot"$'\t'"!hosts/server/scripts/restic-backup.sh"
 }
 
 @test "the two triggers are two files, and neither holds the other's content" {

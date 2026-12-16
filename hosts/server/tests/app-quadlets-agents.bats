@@ -14,23 +14,23 @@ load ./app-quadlets-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
-readonly agent_local=hosts/server/units/quadlet/agent-local.container
-readonly agent_model=hosts/server/units/quadlet/agent-model.container
-readonly agent_egress=hosts/server/units/quadlet/agent-egress.network
-readonly tinyfish_proxy=hosts/server/units/quadlet/tinyfish-proxy.container
-readonly agent_media=hosts/server/units/quadlet/agent-media.container
+readonly agent_local=apps/materia/components/agent/agent-local.container
+readonly agent_model=apps/materia/components/agent/agent-model.container
+readonly agent_egress=apps/materia/components/agent/agent-egress.network
+readonly tinyfish_proxy=apps/materia/components/agent/tinyfish-proxy.container
+readonly agent_media=apps/materia/components/agent/agent-media.container
 readonly assistant_config=hosts/server/rootfs/usr/share/homelab/agent/opencode.json
 readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
 
 # --- the sealed personal network -------------------------------------------
 
 @test "the personal network has no default route" {
-  grep -qxF 'Options=no_default_route=true' hosts/server/units/quadlet/agent-local.network
-  ! grep -qxF 'Internal=true' hosts/server/units/quadlet/agent-local.network
+  grep -qxF 'Options=no_default_route=true' apps/materia/components/agent/agent-local.network
+  ! grep -qxF 'Internal=true' apps/materia/components/agent/agent-local.network
 }
 
 @test "the personal network is recreated from this file at every boot" {
-  grep -qxF 'NetworkDeleteOnStop=true' hosts/server/units/quadlet/agent-local.network
+  grep -qxF 'NetworkDeleteOnStop=true' apps/materia/components/agent/agent-local.network
 }
 
 # --- the assistant server ---------------------------------------------------
@@ -143,13 +143,13 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 }
 
 @test "the tinyfish proxy mounts the search key and publishes loopback only" {
-  grep -q '^Secret=tinyfish-api-key,type=mount,target=/run/secrets/tinyfish-api-key,uid=1000,gid=1000,mode=0400$' "$tinyfish_proxy"
+  grep -q '^Secret=materia-tinyfish-api-key,type=mount,target=/run/secrets/tinyfish-api-key,uid=1000,gid=1000,mode=0400$' "$tinyfish_proxy"
   grep -qxF 'PublishPort=127.0.0.1:18009:18009' "$tinyfish_proxy"
 }
 
 @test "only the tinyfish proxy names the search key" {
   local key_mentioning
-  key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
+  key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container apps/materia/components/*/*.container "${agent_templates[@]}" 2>/dev/null |
     sort | paste -sd' ')
   assert_equal "$key_mentioning" "$tinyfish_proxy"
 }
@@ -185,7 +185,7 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 @test "the agent-media sidecar mounts the two credentials read-only" {
   local secret
   for secret in agent-immich-api-key agent-thundermail-app-password; do
-    grep -qxF "Secret=$secret,type=mount,target=/run/secrets/$secret,uid=1000,gid=1000,mode=0400" \
+    grep -qxF "Secret=materia-$secret,type=mount,target=/run/secrets/$secret,uid=1000,gid=1000,mode=0400" \
       "$agent_media"
   done
   ! grep -q '^Secret=' "$agent_local"
@@ -244,7 +244,8 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 @test "the seed writes one deployment and refreshes only its service file" {
   grep -qF 'state=local' "$seed_script"
   grep -qF 'render_service "$service" "$password"' "$seed_script"
-  grep -qF 'agent-ui-assistant-password.yaml' "$seed_script"
+  grep -qF 'agent-ui-assistant-password' "$seed_script"
+  grep -qF 'password=$secrets_dir/agent-ui-assistant-password' "$seed_script"
   ! grep -q 'general' "$seed_script"
 }
 

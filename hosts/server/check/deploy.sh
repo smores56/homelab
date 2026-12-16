@@ -161,7 +161,7 @@ done <<<"$manifest_rows"
 # directory target on 443 makes Serve publish it as static files, and a client
 # that carries no credential fetches it as `<tailnet>/wallpapers/`. The route
 # therefore has to be declared here rather than in a runbook.
-serve_script=hosts/server/scripts/tailscale-serve.sh
+serve_script=apps/materia/components/host-jobs/tailscale-serve
 check "Serve declares the wallpaper library as static files" \
   has "serve --bg --https=443 --set-path=/wallpapers \"\$wallpapers\"" "$serve_script"
 check "the wallpaper library is the dataset mount point" has 'WALLPAPERS_DIR:-/srv/wallpapers' "$serve_script"
@@ -185,7 +185,7 @@ else
   ok "pruning never removes the wallpaper route"
 fi
 check "the Serve unit is ordered after the wallpapers dataset is ready" \
-  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/tailscale-serve.service
+  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' apps/materia/components/host-jobs/tailscale-serve.service
 
 # The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
 # refuses a system service an exec into a home file, and every pane is the
@@ -353,17 +353,17 @@ fi
 check "the $template exposes the MCP tools directly" \
   jq -e '.mcp.servers.tinyfish.type == "remote" and .mcp.servers.tinyfish.oauth == false and .mcp.servers.tinyfish.codemode == false' \
   "hosts/server/rootfs/usr/share/homelab/agent/$template"
-key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
+key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container apps/materia/components/*/*.container "${agent_templates[@]}" 2>/dev/null |
   sort | paste -sd' ')
-if [[ $key_mentioning == hosts/server/units/quadlet/tinyfish-proxy.container ]]; then
+if [[ $key_mentioning == apps/materia/components/agent/tinyfish-proxy.container ]]; then
   ok "only the tinyfish proxy names the search key"
 else
   bad "only the tinyfish proxy names the search key" "${key_mentioning:-none}"
 fi
 check "the model container requires the CDI spec unit" \
-  grep -qE '^Requires=.*nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
+  grep -qE '^Requires=.*nvidia-cdi\.service' apps/materia/components/agent/agent-model.container
 check "the model container is ordered after the CDI spec unit" \
-  grep -qE '^After=.*nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
+  grep -qE '^After=.*nvidia-cdi\.service' apps/materia/components/agent/agent-model.container
 check "the CDI unit runs the documented command" \
   has 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' hosts/server/units/systemd/nvidia-cdi.service
 for unit in nvidia-cdi.service selinux-nvidia-map.service; do
@@ -385,7 +385,7 @@ probe "the hledger mapping is seeded once and never overwritten" \
 check "the runtime image installs the seed script" \
   has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' apps/images/agent-runtime/Containerfile
 check "the seed quadlet runs the installed script" \
-  has 'Entrypoint=/usr/libexec/agent-config-seed' hosts/server/units/quadlet/agent-config.container
+  has 'Entrypoint=/usr/libexec/agent-config-seed' apps/materia/components/agent/agent-config.container
 
 # The collectors and the hosted proxy live in the agent-runtime image
 # (apps/images/agent-runtime/Containerfile, publish-images.yml),
@@ -395,8 +395,10 @@ check "the seed quadlet runs the installed script" \
 for path in 'apps/_shared' 'infra/lib/python/data_plane' '/usr/lib/data-plane'; do
   check "the host image ships no $path" lacks "$path" hosts/server/Containerfile
 done
-for unit in hosts/server/units/systemd/agent-collect@.service \
-  hosts/server/units/systemd/agent-collect@sync.service.d/10-collect.conf; do
+for unit in apps/materia/components/agent/agent-collect-sync.service \
+  apps/materia/components/agent/agent-collect-calendar.service \
+  apps/materia/components/agent/agent-collect-finance.service \
+  apps/materia/components/agent/agent-mail-stream.service; do
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
 done
 check "the runtime image installs the facade libraries" \
@@ -409,8 +411,10 @@ if grep -qE '^COPY.*/tests' apps/images/agent-runtime/Containerfile; then
 else
   ok "the runtime image ships no test suite"
 fi
-check "the browsing gate's proxy ships in the extension" \
-  payload_ships "$sysext_manifest" '/usr/share/containers/systemd/agent-egress-proxy.container'
+check "the browsing gate's proxy ships in the agent component" \
+  test -s apps/materia/components/agent/agent-egress-proxy.container
+check "the payload no longer ships the agent-egress proxy" \
+  bash -c "! payload_ships '$sysext_manifest' '/usr/share/containers/systemd/agent-egress-proxy.container'"
 check "Syncthing's sync port is permitted on the tailscale zone" \
   has '<port port="22000" protocol="tcp"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "Syncthing's QUIC port is permitted on the tailscale zone" \
@@ -476,7 +480,7 @@ probe "PR workflows hold no secrets" infra/scripts/check/pr-secret-boundary.sh
 greenboot_units=hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
 deploy_units=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 verdict_data_units=(sops-decrypt.service crypttab-fix.service data-init.service
-  zpool.service zfs-ready@state.service quadlet-secrets.service
+  zpool.service zfs-ready@state.service
   user-password.service)
 if [[ ! -r $greenboot_units ]]; then
   bad "the boot verdict has a list: $greenboot_units is missing"

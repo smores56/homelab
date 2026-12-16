@@ -160,8 +160,6 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/init-data-luks.sh \
      hosts/server/scripts/open-hdd.sh infra/scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
-     hosts/server/scripts/quadlet-secrets.sh \
-     hosts/server/scripts/agent-egress.sh \
      hosts/server/scripts/apply-cache-quota.sh \
      infra/scripts/deploy-page.sh infra/scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
@@ -172,7 +170,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
 # Application Quadlets ride the runtime extension (SDLC #1286). The generator
 # scans /usr/share/containers/systemd after the merge, so the image ships none:
 # a Quadlet fix is a payload release, not a `bootc switch` and a reboot.
-COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/homelab/secrets/
+COPY secrets/boot.json /etc/homelab/secrets/
 COPY secrets/index.json /usr/share/homelab/secrets.index.json
 COPY infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub
 # The verity trust anchor for the runtime extension: systemd-sysext verifies the
@@ -363,7 +361,6 @@ RUN set -eux; \
       zfs-ready@raw-github.service \
       zfs-ready@cache.service \
       cache-quota.service \
-      quadlet-secrets.service \
       nvidia-cdi.service \
       selinux-nvidia-map.service \
       selinux-caddy-proxy.service \

@@ -23,7 +23,7 @@ Type=oneshot
 # coding container before restarting the server. The leading `-` makes the run
 # best-effort: a network failure must not page, because the running server is
 # already serving the old binary.
-ExecStart=-/usr/libexec/agent-opencode-update %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container
+ExecStart=-/var/lib/materia/scripts/agent-opencode-update %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container
 # A release download is hundreds of megabytes; the default 90s would fail a
 # slow but healthy upgrade.
 TimeoutStartSec=600

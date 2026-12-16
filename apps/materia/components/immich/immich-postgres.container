@@ -8,8 +8,8 @@
 # though the rest of the root filesystem is read-only.
 [Unit]
 Description=Immich PostgreSQL 17 cluster (photos recovery group)
-Requires=zfs-ready@state.service sops-decrypt.service quadlet-secrets.service
-After=network-online.target zfs-ready@state.service sops-decrypt.service quadlet-secrets.service
+Requires=zfs-ready@state.service
+After=network-online.target zfs-ready@state.service
 Wants=network-online.target
 
 [Container]
@@ -18,7 +18,7 @@ AutoUpdate=registry
 ContainerName=immich-postgres
 Network=immich.network
 User=1000:1000
-Secret=immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
+Secret=materia-immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
 Environment=POSTGRES_USER=immich
 Environment=POSTGRES_DB=immich
 Environment=POSTGRES_PASSWORD_FILE=/run/secrets/immich-db-password

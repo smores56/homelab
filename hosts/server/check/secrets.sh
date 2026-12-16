@@ -106,16 +106,14 @@ fi
 check "the image copies no quadlet" lacks 'hosts/server/units/quadlet/' hosts/server/Containerfile
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
-for unit in quadlet-secrets.service tailscale-serve.service \
-  boot-counter-arm.service; do
-  # A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
-  # the image cannot enable a unit it no longer has (SDLC #1239, #1241).
-  if payload_ships "$sysext_manifest" "/usr/lib/systemd/system/$unit"; then
-    ok "the extension ships $unit"
-  else
-    check "image enables $unit" has "$unit" hosts/server/Containerfile
-  fi
-done
+unit=boot-counter-arm.service
+# A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
+# the image cannot enable a unit it no longer has (SDLC #1239, #1241).
+if payload_ships "$sysext_manifest" "/usr/lib/systemd/system/$unit"; then
+  ok "the extension ships $unit"
+else
+  check "image enables $unit" has "$unit" hosts/server/Containerfile
+fi
 
 # Deploy plane (#798, #1010). A image deploy ends in a reboot, so the pieces
 # that decide whether the new deployment stays are asserted here: the daily

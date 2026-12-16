@@ -5,7 +5,7 @@ folders and Sieve rules, and calendars, without handing it a credential.
 
 ## Why the credentials live here and not in the agent
 
-The appliance agent (`hosts/server/units/quadlet/agent-local.container`) has no
+The appliance agent (`apps/materia/components/agent/agent-local.container`) has no
 default route by design and mounts `/srv/photos` read-only. Immich needs an API
 key and mail needs an app password; putting either in the agent's `config.json`
 would sit it next to every tool the agent can reach. So the agent's MCP entry
