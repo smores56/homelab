@@ -199,11 +199,7 @@ setup_file() {
         run test -e "$h/.config/sops/sops.yaml"
         assert_failure
     else
-        # Noctalia rewrites the live config's theme block, so mise renders it
-        # from the template instead of linking it into the checkout.
-        run grep -qx 'gui:' "$h/.config/lazygit/config.yml"
-        assert_success
-        run test ! -L "$h/.config/lazygit/config.yml"
+        run links_into_repo "$h/.config/lazygit/config.yml"
         assert_success
         # The hourly fetch is a bootstrap unit now, not a linked file.
         run test -e "$h/.config/systemd/user/git-fetch.timer"
@@ -229,7 +225,7 @@ setup_file() {
     for home in base-home personal-home; do
         use_home "$home"
         for target in .claude/CLAUDE.md .claude/work.md .claude/agents .claude/commands .claude/skills \
-            .config/ccstatusline; do
+            .claude/ccline .local/bin/claude-grid .config/claude-grid; do
             run test -e "$h/$target"
             assert_failure
         done
@@ -238,15 +234,70 @@ setup_file() {
     use_home work-home
     run grep -qx '@~/.claude/work.md' "$h/.claude/CLAUDE.md"
     assert_success
-    for target in .claude/CLAUDE.md .claude/commands/standup.md .config/ccstatusline/settings.json; do
+    for target in .claude/CLAUDE.md .claude/commands/standup.md .claude/ccline/config.toml; do
         run links_into_repo "$h/$target"
         assert_success
     done
+    # ccline's palette renders from the scheme like the terminal's; with none
+    # saved yet it carries no colors.
+    run grep -q 'crit' "$h/.claude/ccline/palettes/active.toml"
+    assert_failure
     for skill in "$sdlc_checkout"/skills/*/; do
         name=$(basename "$skill")
         run test -f "$h/.claude/skills/$name/SKILL.md"
         assert_success
     done
+}
+
+# A first bootstrap renders before the schemes are cloned: no scheme is saved,
+# so every themed file renders its app's own look until the final hook sets one.
+@test "with no scheme saved the base apply leaves the themed files unthemed" {
+    use_home base-home
+    run grep -q 'palette' "$h/.config/ghostty/theme"
+    assert_failure
+    run sh -c "awk '/^terminal \\{/,/^\\}/' '$h/.config/zellij/config.kdl' | grep -q 'theme {'"
+    assert_failure
+    for editor in helix mitos; do
+        run grep -qx 'inherits = "base16_default_dark"' "$h/.config/$editor/themes/active.toml"
+        assert_success
+        run grep -qx 'theme = "active"' "$h/.config/$editor/config.toml"
+        assert_success
+    done
+    run python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); print(t["base"], len(t["overrides"]))' \
+        "$h/.claude/themes/active.json"
+    assert_output 'dark 0'
+    run grep -q 'plus-style' "$h/.config/git/delta.inc"
+    assert_failure
+}
+
+@test "a saved scheme renders into every themed file" {
+    use_home work-home
+    mkdir -p "$h/.local/state/theme"
+    {
+        printf 'editor: tokyonight\nname: "Tokyo Night Dark"\nslug: "tokyo-night-dark"\nvariant: "dark"\n'
+        for slot in 00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F; do
+            printf 'base%s: "#0000%s"\n' "$slot" "$slot"
+        done
+        printf 'diff_add: "#00aa00"\ndiff_add_emph: "#00bb00"\n'
+        printf 'diff_del: "#aa0000"\ndiff_del_emph: "#bb0000"\n'
+    } >"$h/.local/state/theme/scheme.yaml"
+    run run_mise "$h" desktop-macos,work dot apply
+    assert_success
+    run grep -qxF 'palette = 1=#000008' "$h/.config/ghostty/theme"
+    assert_success
+    run grep -qF 'red "#000008"' "$h/.config/zellij/config.kdl"
+    assert_success
+    for editor in helix mitos; do
+        run grep -qx 'inherits = "tokyonight"' "$h/.config/$editor/themes/active.toml"
+        assert_success
+    done
+    run python3 -c 'import json,sys; o=json.load(open(sys.argv[1]))["overrides"]; print(o["error"], o["diffAdded"])' \
+        "$h/.claude/themes/active.json"
+    assert_output '#000008 #00aa00'
+    run grep -qxF '    plus-style = syntax "#00aa00"' "$h/.config/git/delta.inc"
+    assert_success
+    run grep -qxF 'crit = "#000008"' "$h/.claude/ccline/palettes/active.toml"
+    assert_success
 }
 
 @test "base leaves the files other environments own alone" {
@@ -717,7 +768,7 @@ EOF
     assert_success
     run grep -q 'This is a work host' "$h/.claude/work.md"
     assert_success
-    run sh -c "awk '/^terminal \\{/,/^\\}/' '$h/.config/zellij/config.kdl' | grep -qx '    font_size 15'"
+    run sh -c "awk '/^terminal \\{/,/^\\}/' '$h/.config/zellij/config.kdl' | grep -qx '    font_size 18'"
     assert_success
     # The employer's own rc file is a real file the env must not replace.
     run test -L "$h/.zshrc"
@@ -742,19 +793,54 @@ print(json.dumps(d))' "$h/.claude/settings.json" "$1"
     }
     use_home work-home
     run settings_key permissions.deny
-    assert_output --partial '"mcp__claude_ai_Slack__slack_send_message"'
+    assert_output --partial '"mcp__claude_ai_Slack__slack_schedule_message"'
+    # A deny would hide the send tool from the hook that gates it.
+    refute_output --partial '"mcp__claude_ai_Slack__slack_send_message"'
+    run settings_key permissions.allow
+    assert_output --partial '"mcp__claude_ai_Slack__slack_read_canvas"'
+    run grep -qF 'slack-write-allowlist.sh\" || exit 2' "$h/.claude/settings.json"
+    assert_success
     run settings_key attribution.commit
     assert_output '""'
     run settings_key autoMemoryEnabled
     assert_output 'true'
     run settings_key statusLine.command
-    assert_output '"ccstatusline"'
+    assert_output '"~/.claude/ccline/ccline"'
     run settings_key prefersReducedMotion
     assert_failure
     run settings_key theme
     assert_output '"dark"'
     run test -e "$h/.claude-merge"
     assert_failure
+}
+
+@test "work runs Claude on Grid from the shared ~/.claude with only its own settings" {
+    use_home work-home
+    for target in .local/bin/claude-grid .local/bin/claude-grid-bg .config/claude-grid/settings.json \
+        .claude/hooks/require-grid-bg.sh .claude/hooks/slack-write-allowlist.sh; do
+        run links_into_repo "$h/$target"
+        assert_success
+    done
+    run test -f "$h/.claude/skills/claude-bg/SKILL.md"
+    assert_success
+    run grep -q 'require-grid-bg.sh' "$h/.claude/settings.json"
+    assert_success
+    # Grid cannot expand ToolSearch results, so deferred tools never load.
+    run python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["env"]["ENABLE_TOOL_SEARCH"])' \
+        "$h/.config/claude-grid/settings.json"
+    assert_output 'false'
+
+    bin=$BATS_TEST_TMPDIR/bin
+    mkdir -p "$bin"
+    printf '#!/bin/sh\nprintf "%%s\\n" "key=${ANTHROPIC_API_KEY-unset}" "$@"\n' >"$bin/claude"
+    chmod +x "$bin/claude"
+    run env HOME="$h" PATH="$bin:/usr/bin:/bin" ANTHROPIC_API_KEY=leak "$h/.local/bin/claude-grid-bg" hi
+    assert_success
+    assert_line --index 0 'key=unset'
+    assert_line --index 1 '--settings'
+    assert_line --index 2 "$h/.config/claude-grid/settings.json"
+    assert_line --index 3 '--bg'
+    assert_line --index 6 'hi'
 }
 
 @test "the work zsh sources the employer's rc and sees no Nix path" {
@@ -1684,7 +1770,7 @@ push_dotfiles_files() {
     assert_output "$(git -C "$dotfiles_root" rev-parse --show-toplevel)"
 }
 
-# Google Sans Code Nerd Font carries no emoji, so the terminal falls back to
+# CaskaydiaCove Nerd Font carries no emoji, so the terminal falls back to
 # Noto's, which is too big for the repo: the task fetches it, and the pinned
 # digest -- not the download -- decides whether it lands.
 @test "a font download that does not match the pin is discarded" {
@@ -1777,12 +1863,12 @@ EOF
     assert_output "desktop-linux,personal|1"
 }
 
-# The retired Electron client is removed by the dotfiles step. The last GUI must
-# not disappear before Rune is installed.
-@test "the pre-dotfiles hook keeps the Electron client until Rune is installed" {
-    run grep -qF 'install OpenCode-Rune.AppImage before the apply removes' \
+# The retired Rune client is removed by the dotfiles step. The last GUI must
+# not disappear before OpenCode Dev is installed.
+@test "the pre-dotfiles hook keeps the Rune client until OpenCode Dev is installed" {
+    run grep -qF 'install OpenCode-Dev.AppImage before the apply removes' \
         "$dotfiles_root/global/conf.d/bootstrap.toml"
     assert_success
-    run grep -qF 'OpenCode-Rune.AppImage' "$dotfiles_root/global/conf.d/bootstrap.toml"
+    run grep -qF 'OpenCode-Dev.AppImage' "$dotfiles_root/global/conf.d/bootstrap.toml"
     assert_success
 }

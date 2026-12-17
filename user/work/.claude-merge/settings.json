@@ -1,14 +1,21 @@
 {
   "autoMemoryEnabled": true,
+  "model": "opus[1m]",
   "attribution": {
     "commit": "",
     "pr": "",
     "sessionUrl": false
   },
-  "model": "opus[1m]",
-  "modelSettings": {
-    "claude-opus-5": {
-      "effortLevel": "xhigh"
+  "enabledPlugins": {
+    "humanizer@humanizer": true
+  },
+  "enforceAvailableModels": true,
+  "extraKnownMarketplaces": {
+    "humanizer": {
+      "source": {
+        "repo": "blader/humanizer",
+        "source": "github"
+      }
     }
   },
   "switchModelsOnFlag": false,
@@ -20,9 +27,8 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "ccstatusline",
-    "padding": 0,
-    "refreshInterval": 10
+    "command": "~/.claude/ccline/ccline",
+    "padding": 0
   },
   "env": {
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
@@ -43,11 +49,33 @@
       "mcp__claude_ai_Slack__slack_read_thread",
       "mcp__claude_ai_Slack__slack_read_user_profile",
       "mcp__claude_ai_Slack__slack_list_user_channels",
-      "mcp__claude_ai_Slack__slack_send_message_draft"
+      "mcp__claude_ai_Slack__slack_send_message_draft",
+      "mcp__claude_ai_Slack__slack_read_canvas"
     ],
     "deny": [
-      "mcp__claude_ai_Slack__slack_send_message",
       "mcp__claude_ai_Slack__slack_schedule_message"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/require-grid-bg.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__claude_ai_Slack__slack_(send_message|update_canvas)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/slack-write-allowlist.sh\" || exit 2"
+          }
+        ]
+      }
     ]
   }
 }

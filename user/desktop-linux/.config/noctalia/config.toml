@@ -35,12 +35,13 @@ community_palette = "Rose Pine Moon"
 
 # The builtin umbriel template writes ~/.config/umbriel/noctalia.toml, which
 # Umbriel's optional include picks up, and luciole writes Luciole's colors.toml.
-# The community templates repaint apps that read their own config instead of
-# the compositor, so they follow the palette. GTK 3 and 4 are Noctalia's too:
-# one apply hook owns both gtk.css files.
+# The community templates repaint the desktop apps that read their own config
+# instead of the compositor; terminal apps follow the scheme `theme` picked
+# through the terminal's ANSI colors. GTK 3 and 4 are Noctalia's too: one apply
+# hook owns both gtk.css files.
 [theme.templates]
-builtin_ids = ["btop", "ghostty", "luciole", "umbriel", "gtk3", "gtk4"]
-community_ids = ["opencode", "zen-browser", "discord", "obsidian", "steam", "bat", "eza", "fzf", "glow", "lazygit", "yazi", "zellij"]
+builtin_ids = ["btop", "luciole", "umbriel", "gtk3", "gtk4"]
+community_ids = ["zen-browser", "discord", "obsidian", "steam"]
 
 [location]
 auto_locate = true

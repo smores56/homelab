@@ -5,7 +5,6 @@ status is-interactive; or return
 abbr -a e '$EDITOR'
 abbr -a f yazi
 abbr -a g lazygit
-abbr -a o opencode
 abbr -a l eza --icons --group-directories-first -lh
 abbr -a m mkdir -p
 abbr -a s 'sdlc list'

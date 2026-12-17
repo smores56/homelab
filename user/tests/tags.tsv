@@ -24,8 +24,8 @@ none	common/.config/helix/config.toml
 none	common/.config/mitos/config.toml
 # common/.config/mitos/languages.toml: parsed by syntax.bats, servers checked by mitos.bats
 none	common/.config/mitos/languages.toml
-# common/.config/lazygit/config.yml.tera: lazygit config, checked by the statics
-none	common/.config/lazygit/config.yml.tera
+# common/.config/lazygit/config.yml: lazygit config, checked by the statics
+none	common/.config/lazygit/config.yml
 # common/.config/user-dirs.conf: user dirs update toggle, read by the suite below
 none	common/.config/user-dirs.conf
 # common/.config/user-dirs.dirs: the dir list install-user-dirs.sh creates
@@ -51,7 +51,6 @@ sops-age-key-contract	personal/.local/bin/sops-age-key common/.config/sops/* sec
 sops-age-key	personal/.local/bin/sops-age-key common/.config/sops/*
 # OpenCode's configured shell is the wrapper the fish suite exercises.
 fish	common/.config/opencode/opencode.json common/.zshenv common/.config/shell/* common/.config/fish/* desktop-linux/.config/fish/* personal/.config/fish/* work/.config/shell/* work/.config/fish/*
-zellij-tab	common/.local/bin/zellij-tab-name
 add-sudo-credential	scripts/add-sudo-credential.sh
 check-sudo-pins	scripts/check-sudo-pins.sh
 check-yubikey-interfaces	scripts/check-yubikey-interfaces.sh
@@ -60,20 +59,24 @@ decrypt-secrets	scripts/decrypt-secrets.sh
 zellij-remote	personal/.local/bin/zellij-remote
 opencode-remote	personal/.local/bin/opencode personal/.local/bin/opencode-local personal/.local/bin/opencode-assistant
 prune-opencode-projects	scripts/prune-opencode-projects.sh scripts/opencode-projects.py tests/prune-opencode-projects.bats
-opencode-rune	tests/opencode-rune.bats desktop-linux/.local/bin/opencode-rune desktop-linux/.local/bin/opencode-rune-seed desktop-linux/.local/share/applications/dev.opencode.rune.desktop desktop-linux/.local/share/icons/hicolor/*/apps/ai.opencode.png desktop-linux/.config/mimeapps.list
+opencode-dev	tests/opencode-dev.bats desktop-linux/.local/bin/opencode-dev desktop-linux/.local/bin/opencode-dev-seed desktop-linux/.local/share/applications/ai.opencode.desktop.dev.desktop desktop-linux/.local/share/icons/hicolor/*/apps/opencode-dev.png desktop-linux/.config/mimeapps.list
+theme	common/.local/bin/theme tests/theme.bats
 zellij-terminal	common/.local/bin/zellij-terminal desktop-linux/.local/share/applications/dev.zellij.Zellij.desktop.tera tests/zellij-terminal.bats
 wallpapers	desktop-linux/.local/bin/wallpapers desktop-linux/.config/noctalia/config.toml tests/wallpapers.bats
 umbriel-layout	desktop-linux/.local/bin/umbriel-layout tests/umbriel-layout.bats desktop-linux/.config/umbriel/config.toml.tera
 umbriel-move	desktop-linux/.local/bin/umbriel-move tests/umbriel-move.bats desktop-linux/.config/umbriel/config.toml.tera
+umbriel-focus-or-tab	scripts/umbriel-focus-or-tab.cpp scripts/build-umbriel-focus-or-tab.sh tests/umbriel-focus-or-tab.bats desktop-linux/.config/umbriel/config.toml.tera desktop-linux/KEYBINDS.md
 umbriel-run-or-raise	desktop-linux/.local/bin/umbriel-run-or-raise tests/umbriel-run-or-raise.bats desktop-linux/.config/umbriel/config.toml.tera desktop-linux/KEYBINDS.md
 desktop-theme	desktop-linux/.config/gtk-4.0/* desktop-linux/.config/gtk-3.0/* desktop-linux/.config/noctalia/config.toml desktop-linux/.config/mimeapps.list desktop-linux/.config/xdg-desktop-portal/* desktop-linux/.local/share/applications/com.fastmail.Fastmail.desktop desktop-linux/.config/glance/* desktop-linux/.config/containers/systemd/* scripts/install-desktop-theme.sh global/mise.desktop-linux.toml
 flatpak	global/mise.desktop-linux.toml tests/flatpak.bats
 sdlc	common/.local/bin/sdlc
-link-sdlc-skills	scripts/link-sdlc-skills.sh tests/link-sdlc-skills.bats
+link-sdlc-skills	scripts/link-sdlc-skills.sh tests/link-sdlc-skills.bats work/.agents/*
 bootstrap-task	mise.toml mise.*.toml mise.*.lock global/* desktop-linux/* desktop-macos/* personal/* work/* scripts/bootstrap-task.sh scripts/retire-old-units.sh scripts/install-*.sh common/.local/bin/*
 check-agent-boundary	scripts/check-agent-boundary.sh tests/check-agent-boundary.bats
 install-agent-account	scripts/install-agent-account.sh tests/install-agent-account.bats
 zellij-default-cwd	common/.config/zellij/* tests/zellij-default-cwd.bats
 zellij-bar	common/.config/zellij/config.kdl.tera common/.config/zellij/layouts/minimal.kdl zellij-bar-controller/* scripts/install-zellij-bar-controller.sh global/conf.d/bootstrap.toml tests/zellij-bar.bats .github/workflows/bar-controller.yml
-aerospace-layout	desktop-macos/.local/bin/aerospace-layout tests/aerospace-layout.bats
+aerospace-layout	desktop-macos/.local/bin/aerospace-layout desktop-macos/.local/bin/default-app tests/aerospace-layout.bats
 screenshot	desktop-macos/.local/bin/screenshot tests/screenshot.bats
+claude-memory-consolidate	work/.local/bin/claude-memory-consolidate global/mise.work.toml
+slack-write-allowlist	work/.claude/hooks/slack-write-allowlist.sh

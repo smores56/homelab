@@ -7,6 +7,8 @@
 "~/.local/share/fish-plugins/pure" = { url = "https://github.com/pure-fish/pure.git", ref = "1e1d7624325a54f09bafcabea1a3d129a4f1c17f" }
 "~/.local/share/fish-plugins/async-prompt" = { url = "https://github.com/acomagu/fish-async-prompt.git", ref = "b90e8a8c6d1634d8f04f1532b164b99530445159" }
 "~/.local/share/fish-plugins/done" = { url = "https://github.com/franciscolourenco/done.git", ref = "998ad4f5fc9cee36c09840a7e635b56428e554f9" }
+# The base16 schemes `theme` offers, at a pinned commit of their spec-0.11 branch.
+"~/.local/share/tinted-theming/schemes" = { url = "https://github.com/tinted-theming/schemes.git", ref = "6f92e2d42f1ecff784a7a7b2e1dc9da00a97b8b6" }
 
 # mise applies every declared group when none is selected, and a stale list
 # deploys the wrong ones: the list scripts/detect-envs.sh --save writes for the
@@ -17,12 +19,17 @@
 [bootstrap.hooks.pre-dotfiles]
 description = "check the dotfile groups, install the user dirs, drop dotfile state from another checkout path, unlink the old fish config"
 run = '''
+# `theme` re-renders only its own files and needs none of this.
+[ -z "${DOTFILES_THEME_SWAP:-}" ] || exit 0
 checkout="{{ mise_config_dir | canonicalize | dirname }}"
-# The dotfiles step removes the retired Electron client. Do not take away the
-# last GUI: a host whose Rune AppImage is not installed keeps it.
-if [ ! -x "$HOME/Applications/OpenCode-Rune.AppImage" ] &&
-    [ -e "$HOME/.local/share/applications/ai.opencode.desktop" ]; then
-    printf 'bootstrap: install OpenCode-Rune.AppImage before the apply removes the Electron client\n' >&2
+# The dotfiles step removes the retired Rune client. Do not take away the
+# last GUI: a host whose OpenCode Dev AppImage is not installed keeps it.
+if [ ! -x "$HOME/Applications/OpenCode-Dev.AppImage" ] &&
+    [ ! -x "$HOME/Applications/opencode-desktop-linux-x86_64.AppImage" ] &&
+    [ ! -x "$HOME/Applications/opencode-desktop-linux-arm64.AppImage" ] &&
+    { [ -e "$HOME/.local/share/applications/dev.opencode.rune.desktop" ] ||
+      [ -e "$HOME/.local/share/applications/ai.opencode.desktop" ]; }; then
+    printf 'bootstrap: install OpenCode-Dev.AppImage before the apply removes OpenCode Rune\n' >&2
     exit 1
 fi
 # The repo's fish startup moved to conf.d; unlink the old link before mise shell
@@ -51,6 +58,7 @@ sh "$checkout/scripts/prune-dotfile-state.sh"
 [bootstrap.hooks.post-dotfiles]
 description = "clear the failed unattended apply marker, link the agent skills, reload AeroSpace"
 run = '''
+[ -z "${DOTFILES_THEME_SWAP:-}" ] || exit 0
 rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-apply.failed"
 sh "{{ mise_config_dir | canonicalize | dirname }}/scripts/link-sdlc-skills.sh"
 # Each OpenCode server carries one project: its owner's home. Name it after the
@@ -64,7 +72,7 @@ if command -v aerospace >/dev/null 2>&1; then aerospace reload-config || printf 
 # Runs only at the end of a full bootstrap (`--only` skips it, `--skip` of other
 # parts does not), which is what delivers what the fetch job flagged.
 [bootstrap.hooks.final]
-description = "retire the old unit and agent files, rebind the sudo agent, clear the bootstrap-needed marker"
+description = "retire the old unit and agent files, rebind the sudo agent, set a first color scheme, clear the bootstrap-needed marker"
 run = '''
 checkout="{{ mise_config_dir | canonicalize | dirname }}"
 sh "$checkout/scripts/retire-old-units.sh" apply "$checkout"
@@ -84,12 +92,20 @@ if command -v systemctl >/dev/null 2>&1 &&
     fi
     systemctl --user restart dev.mise.ssh-agent.service
 fi
+# A first bootstrap rendered the themed files unthemed; the schemes clone exists
+# now, unless --only skipped it.
+[ ! -d "$HOME/.local/share/tinted-theming/schemes" ] || "$HOME/.local/bin/theme" ensure
 rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-bootstrap.needed"
 '''
 
 [tasks.bootstrap]
 description = "Install the pieces mise does not manage declaratively"
-depends = ["build:cbonsai", "build:yubikey-touch-detector", "install:zellij-bar-controller"]
+depends = [
+  "build:cbonsai",
+  "build:yubikey-touch-detector",
+  "build:umbriel-focus-or-tab",
+  "install:zjstatus",
+]
 dir = "{{ mise_config_dir | canonicalize | dirname }}"
 run = "sh scripts/bootstrap-task.sh"
 
@@ -101,7 +117,11 @@ run = 'MISE_ENV=build mise -C "{{ mise_config_dir | canonicalize | dirname }}" r
 description = "Build the YubiKey touch detector from the pinned upstream source"
 run = 'MISE_ENV=build mise -C "{{ mise_config_dir | canonicalize | dirname }}" run yubikey-touch-detector-build'
 
-[tasks."install:zellij-bar-controller"]
-description = "Install the pinned Zellij bar controller plugin"
-run = 'sh "{{ mise_config_dir | canonicalize | dirname }}/scripts/install-zellij-bar-controller.sh"'
+[tasks."build:umbriel-focus-or-tab"]
+description = "Build the tab-aware focus helper for Umbriel"
+run = 'MISE_ENV=build mise -C "{{ mise_config_dir | canonicalize | dirname }}" run umbriel-focus-or-tab-build'
+
+[tasks."install:zjstatus"]
+description = "Install the pinned zjstatus status-bar plugin"
+run = 'sh "{{ mise_config_dir | canonicalize | dirname }}/scripts/install-zjstatus.sh"'
 

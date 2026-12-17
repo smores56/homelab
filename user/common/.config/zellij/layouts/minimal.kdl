@@ -1,9 +1,71 @@
-// Stock compact layout: one terminal pane and the compact bar at the bottom.
-// The bar controller is a background plugin, not a pane, so closing the last
-// terminal pane still closes its tab instead of leaving a bar-only tab behind.
+// One-row bottom bar made from two zjstatus strips in a single row. The left
+// strip is a rounded title bookend; the right strip is a rounded surface strip
+// holding one icon per tab followed by a fixed-width mode chip, right-aligned.
+// Both strips leave their middle unpainted (format_space ""), so a transparent
+// terminal shows its wallpaper between the bookends.
 layout {
-    pane
-    pane size=1 borderless=true {
-        plugin location="compact-bar"
+    default_tab_template {
+        children
+        pane size=1 split_direction="vertical" {
+            // Left bookend: the active tab's focused pane title, the same text
+            // Zellij puts in the window title, so it follows whatever the
+            // program in that pane sets. Inactive tab formats are empty, so the
+            // title stays fixed at the far left.
+            pane size="40%" borderless=true {
+                plugin location="file:zjstatus" {
+                    format_left "{tabs}"
+                    format_right ""
+                    format_space ""
+
+                    border_enabled "false"
+                    hide_frame_for_single_pane "false"
+
+                    tab_normal ""
+                    tab_active "#[fg=#2a273f]#[fg=#e0def4,bg=#2a273f] {focused_pane_title} #[fg=#2a273f]"
+                    tab_separator ""
+                }
+            }
+
+            // Right bookend: one icon per tab, then the current mode. Every tab
+            // slot is five cells wide whether selected or not (the selected one
+            // swaps its padding cells for angled transitions), and the mode is a
+            // fixed-width chip, so nothing shifts when switching tabs or modes.
+            pane size="60%" borderless=true {
+                plugin location="file:zjstatus" {
+                    format_left ""
+                    format_right "#[fg=#2a273f]#[bg=#2a273f] {tabs}{mode}"
+                    format_space ""
+
+                    border_enabled "false"
+                    hide_frame_for_single_pane "false"
+
+                    tab_normal "#[fg=#9ca0b8,bg=#2a273f]  ○  "
+                    tab_active "#[fg=#c4a7e7,bg=#2a273f]#[fg=#232136,bg=#c4a7e7,bold] ● #[fg=#2a273f,bg=#c4a7e7]"
+                    // Inbox: a bell (gold) marks a tab that rang; a ringing bell (love)
+                    // marks one still flashing. Material bell / bell-ring, one cell wide.
+                    tab_normal_bell "#[fg=#f6c177,bg=#2a273f,bold]  󰂚  "
+                    tab_normal_flashing_bell "#[fg=#eb6f92,bg=#2a273f,bold]  󰂞  "
+                    tab_separator ""
+
+                    // Each label is 8 cells wide; the arrow and rounded cap
+                    // add two more, keeping every mode chip the same width.
+                    mode_normal "#[fg=#393552,bg=#2a273f]#[fg=#e0def4,bg=#393552,bold] NORMAL #[fg=#393552]"
+                    mode_locked "#[fg=#eb6f92,bg=#2a273f]#[fg=#232136,bg=#eb6f92,bold] LOCKED #[fg=#eb6f92]"
+                    mode_pane "#[fg=#9ccfd8,bg=#2a273f]#[fg=#232136,bg=#9ccfd8,bold]  PANE  #[fg=#9ccfd8]"
+                    mode_tab "#[fg=#c4a7e7,bg=#2a273f]#[fg=#232136,bg=#c4a7e7,bold]  TAB   #[fg=#c4a7e7]"
+                    mode_resize "#[fg=#f6c177,bg=#2a273f]#[fg=#232136,bg=#f6c177,bold] RESIZE #[fg=#f6c177]"
+                    mode_move "#[fg=#f6c177,bg=#2a273f]#[fg=#232136,bg=#f6c177,bold]  MOVE  #[fg=#f6c177]"
+                    mode_scroll "#[fg=#3e8fb0,bg=#2a273f]#[fg=#232136,bg=#3e8fb0,bold] SCROLL #[fg=#3e8fb0]"
+                    mode_search "#[fg=#3e8fb0,bg=#2a273f]#[fg=#232136,bg=#3e8fb0,bold] SEARCH #[fg=#3e8fb0]"
+                    mode_enter_search "#[fg=#3e8fb0,bg=#2a273f]#[fg=#232136,bg=#3e8fb0,bold] SEARCH #[fg=#3e8fb0]"
+                    mode_session "#[fg=#ea9a97,bg=#2a273f]#[fg=#232136,bg=#ea9a97,bold]SESSION #[fg=#ea9a97]"
+                    mode_prompt "#[fg=#ea9a97,bg=#2a273f]#[fg=#232136,bg=#ea9a97,bold] PROMPT #[fg=#ea9a97]"
+                    mode_tmux "#[fg=#c4a7e7,bg=#2a273f]#[fg=#232136,bg=#c4a7e7,bold]  TMUX  #[fg=#c4a7e7]"
+                    mode_rename_tab "#[fg=#c4a7e7,bg=#2a273f]#[fg=#232136,bg=#c4a7e7,bold] REN TAB#[fg=#c4a7e7]"
+                    mode_rename_pane "#[fg=#9ccfd8,bg=#2a273f]#[fg=#232136,bg=#9ccfd8,bold]REN PANE#[fg=#9ccfd8]"
+                    mode_default_to_mode "normal"
+                }
+            }
+        }
     }
 }

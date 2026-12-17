@@ -1,0 +1,88 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      '@cometix/ccline':
+        specifier: 2.0.1
+        version: 2.0.1
+
+packages:
+
+  '@cometix/ccline-darwin-arm64@2.0.1':
+    resolution: {integrity: sha512-CKcQXNIE0pCe9MNM669ZMm+bZKB9qxZRhkL0epPEcTZEbq/VBmKpLIIEoPD2Q5WkzmGw/baQg1Z0c7gXrSlSdw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@cometix/ccline-darwin-x64@2.0.1':
+    resolution: {integrity: sha512-CcspO7YKuiT2DMC5677joXuP3QdIy9uaW8uYNHTm6gfIZom7+1rxZUwml3/bwCpSKuZ7JXtg7k6lS9zL7tmOlw==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@cometix/ccline-linux-arm64-musl@2.0.1':
+    resolution: {integrity: sha512-s0JBMtEwzQZogutk/px+jL1m2Z7Blwbk823Z+GOKMztyT/fv7DSef1gngUhRtPp3q/L4sbOyNdVwPIICm+0BcQ==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@cometix/ccline-linux-arm64@2.0.1':
+    resolution: {integrity: sha512-oaRJFrVDRbUPKk7xrb9UE1sAIduZC4EqnwGauYmTekIifejC8fHEBHgJDNhgIk27crJO97lCnUr7vXHFwgnrdA==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@cometix/ccline-linux-x64-musl@2.0.1':
+    resolution: {integrity: sha512-22HVpjzmJY+oqAb1NvyJCgUNQ+rdOpJjA8pyvrnu9j3dye8G5XG/5vnyONUgRPScOcYV1NHEPVm5LVsXyCwNog==}
+    cpu: [x64]
+    os: [linux]
+
+  '@cometix/ccline-linux-x64@2.0.1':
+    resolution: {integrity: sha512-OV6rOT6aJgAJruBMNrW65U+raAR9N5DXjZ3gX6LC3fRlmeBRV4HuK9k27NnLHODRE5NdMI/Q0mLUh511rCmIOQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@cometix/ccline-win32-x64@2.0.1':
+    resolution: {integrity: sha512-61DlajlNuqCX0/7xMFiR54NvPt/mB2YeA040FX1z19oNW+AboodOaRt5tETqnqhXc6Ykf24xb5Kz25Vn067fxA==}
+    cpu: [x64]
+    os: [win32]
+
+  '@cometix/ccline@2.0.1':
+    resolution: {integrity: sha512-pJKOTrDS4vAPC8S6noCwMKHxy6A0BN/r+mH/hmU2wNj2EyFKr//rdFijFxm2AU8/W7mZoeVELpKXCJMkqrtcIA==}
+    engines: {node: '>=14.0.0'}
+    hasBin: true
+
+snapshots:
+
+  '@cometix/ccline-darwin-arm64@2.0.1':
+    optional: true
+
+  '@cometix/ccline-darwin-x64@2.0.1':
+    optional: true
+
+  '@cometix/ccline-linux-arm64-musl@2.0.1':
+    optional: true
+
+  '@cometix/ccline-linux-arm64@2.0.1':
+    optional: true
+
+  '@cometix/ccline-linux-x64-musl@2.0.1':
+    optional: true
+
+  '@cometix/ccline-linux-x64@2.0.1':
+    optional: true
+
+  '@cometix/ccline-win32-x64@2.0.1':
+    optional: true
+
+  '@cometix/ccline@2.0.1':
+    optionalDependencies:
+      '@cometix/ccline-darwin-arm64': 2.0.1
+      '@cometix/ccline-darwin-x64': 2.0.1
+      '@cometix/ccline-linux-arm64': 2.0.1
+      '@cometix/ccline-linux-arm64-musl': 2.0.1
+      '@cometix/ccline-linux-x64': 2.0.1
+      '@cometix/ccline-linux-x64-musl': 2.0.1
+      '@cometix/ccline-win32-x64': 2.0.1

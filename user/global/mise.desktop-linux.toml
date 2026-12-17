@@ -6,7 +6,7 @@
 "aqua:rclone/rclone" = { version = "1.76.0", os = ["linux"] }
 
 # The GUI apps Flathub ships are user Flatpaks here; 1Password and Waterfox stay
-# native because both need the host, and OpenCode Rune stays the one AppImage.
+# native because both need the host, and OpenCode Dev stays the one AppImage.
 [bootstrap.packages]
 "flatpak-user:io.github.kolunmi.Bazaar" = { version = "latest", os = ["linux"] }
 "flatpak-user:com.valvesoftware.Steam" = { version = "latest", os = ["linux"] }
@@ -30,7 +30,8 @@ fi'''
 
 [bootstrap.hooks.post-dotfiles]
 description = "refresh the font cache and link the SDLC skills"
-run = '''if [ "$(uname -s)" = Linux ] && [ -d "$HOME/.local/share/fonts" ] \
+run = '''[ -z "${DOTFILES_THEME_SWAP:-}" ] || exit 0
+if [ "$(uname -s)" = Linux ] && [ -d "$HOME/.local/share/fonts" ] \
         && command -v fc-cache >/dev/null 2>&1; then
     fc-cache -f >/dev/null 2>&1 || true
 fi

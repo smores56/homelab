@@ -6,7 +6,8 @@
 # editor.diagnostics.end-of-line.severity, inline-diagnostics.cursor-line ->
 # editor.diagnostics.inline.cursor-line.
 
-theme = "rose_pine_moon"
+# themes/active.toml follows the scheme `theme` picked.
+theme = "active"
 
 [editor]
 jump-label-alphabet = "sntgrwfmpvcldbxieahyouk"

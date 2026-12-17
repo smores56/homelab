@@ -111,7 +111,7 @@ sources = [
     ("common", "common/.config/opencode", "0644", None),
     ("personal", "personal/.local/bin", "0755", "opencode"),
     ("desktop-linux", "desktop-linux/.local/bin", "0755", "opencode"),
-    ("desktop-linux", "desktop-linux/.local/share/applications", "0644", "dev.opencode.rune.desktop"),
+    ("desktop-linux", "desktop-linux/.local/share/applications", "0644", "ai.opencode.desktop.dev.desktop"),
 ]
 missing = []
 for group, prefix, mode, pattern in sources:
@@ -142,8 +142,10 @@ assert not missing, missing
     assert_success
 }
 
-@test "the work profile's a abbreviation runs opencode" {
-    run grep -qxF 'abbr -a a opencode' "$dotfiles_root/work/.config/fish/conf.d/90-work.fish"
+@test "the work profile's a abbreviation runs claude agents" {
+    run grep -qxF "abbr -a a 'claude agents'" "$dotfiles_root/work/.config/fish/conf.d/90-work.fish"
+    assert_success
+    run grep -qxF "abbr -a ag 'claude-grid agents'" "$dotfiles_root/work/.config/fish/conf.d/90-work.fish"
     assert_success
 }
 
@@ -192,9 +194,9 @@ assert not missing, missing
     run test -e "$dotfiles_root/common/.config/zellij/themes"
     assert_failure
     # Built-in ansi carries no terminal_colors, so the window needs this table.
-    run grep -qF 'black "#393552"' "$dotfiles_root/common/.config/zellij/config.kdl.tera"
+    run grep -qF 'black "{{ vars.base00 }}"' "$dotfiles_root/common/.config/zellij/config.kdl.tera"
     assert_success
-    run grep -qF 'bright_white "#e0def4"' "$dotfiles_root/common/.config/zellij/config.kdl.tera"
+    run grep -qF 'bright_white "{{ vars.base06 }}"' "$dotfiles_root/common/.config/zellij/config.kdl.tera"
     assert_success
 }
 

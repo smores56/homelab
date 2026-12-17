@@ -92,8 +92,8 @@ PY
 }
 
 @test "Umbriel moves with Shift, not the old Mod+Ctrl layer" {
-    # Mod+Ctrl+Tab is the tabs-only chord; no Mod+Ctrl arrow/page/home/end/
-    # wheel chord may bring back the old move layer.
+    # No Mod+Ctrl arrow/page/home/end/wheel chord may bring back the old move
+    # layer.
     run sh -c "grep -E '^\"Mod\\+Ctrl\\+(Left|Right|Up|Down|Page_Up|Page_Down|Home|End|Wheel)' '$umbriel'"
     assert_failure
     for bind in Mod+Shift+Left Mod+Shift+Right Mod+Shift+Up Mod+Shift+Down \
@@ -149,9 +149,28 @@ PY
     for pair in T:t A:a B:b C:c O:o E:e D:d G:g V:v F:f Comma:comma; do
         nkey=${pair%%:*}
         akey=${pair##*:}
-        run -1 grep -qF "\"Mod+$nkey\"" "$umbriel" || break
-        run -1 grep -qE "^[[:space:]]*cmd-ctrl-$akey[[:space:]]*=" "$aero" || break
+        # V stays the floating letter on both platforms; Linux's prime Mod+V
+        # now opens the clipboard, so floating sits on Mod+Alt+V there.
+        if [ "$nkey" = V ]; then
+            run -0 grep -qF '"Mod+Alt+V"' "$umbriel" || break
+        else
+            run -0 grep -qF "\"Mod+$nkey\"" "$umbriel" || break
+        fi
+        run -0 grep -qE "^[[:space:]]*cmd-ctrl-$akey[[:space:]]*=" "$aero" || break
     done
+    assert_success
+}
+
+# V keeps the floating cluster on both platforms; the Linux-only clipboard
+# history takes the prime chord and pushes floating one modifier over.
+@test "clipboard takes Mod+V and floating moves to Mod+Alt+V" {
+    run grep -qxF '"Mod+V" = "spawn noctalia msg panel-toggle clipboard"' "$umbriel"
+    assert_success
+    run grep -qxF '"Mod+Alt+V" = "window-toggle-floating"' "$umbriel"
+    assert_success
+    run grep -qxF '"Mod+Ctrl+V" = "window-focus-switch-floating"' "$umbriel"
+    assert_success
+    run grep -qxF 'cmd-ctrl-v = "layout floating tiling"' "$aero"
     assert_success
 }
 
@@ -169,10 +188,13 @@ PY
 }
 
 @test "the Linux utility layer is complete" {
-    for bind in 'Mod+Alt+V' 'Mod+Alt+C' 'Mod+Alt+S' 'Mod+Alt+O' \
+    for bind in 'Mod+Alt+C' 'Mod+Alt+S' 'Mod+Alt+O' \
         'Mod+Alt+P' 'Mod+Alt+L' 'Mod+Alt+Slash' 'Mod+Alt+Escape'; do
         run grep -qF "\"$bind\"" "$umbriel" || break
     done
+    assert_success
+    # V left the utility layer for the floating cluster on Mod+Alt+V.
+    run grep -qxF '"Mod+Alt+V" = "window-toggle-floating"' "$umbriel"
     assert_success
     # switch-layout prev has no Umbriel action; the bind is deliberately gone.
     run grep -qF '"Mod+Alt+Space"' "$umbriel"
@@ -210,25 +232,27 @@ PY
     assert_failure
 }
 
-# Vertical focus walks tabs and rows together; rows-only and tabs-only remain
-# available as explicit fallbacks.
-@test "Mod+Up/Down stay stack movement and Mod+Ctrl+Tab cycles tabs" {
+# Vertical focus stays stack movement; left/right is the only tab step.
+@test "Mod+Up/Down stay stack movement and Mod+Left/Right walk tabs first" {
     run grep -qxF '"Mod+Up" = "window-focus-or-output-up"' "$umbriel"
     assert_success
     run grep -qxF '"Mod+Down" = "window-focus-or-output-down"' "$umbriel"
     assert_success
-    run grep -qxF '"Mod+Ctrl+Tab" = "column-focus-tab-next"' "$umbriel"
+    run grep -qxF '"Mod+Left" = "spawn umbriel-focus-or-tab left"' "$umbriel"
     assert_success
-    run grep -qxF '"Mod+Ctrl+Shift+Tab" = "column-focus-tab-previous"' "$umbriel"
+    run grep -qxF '"Mod+Right" = "spawn umbriel-focus-or-tab right"' "$umbriel"
     assert_success
-    run grep -qxF '"Mod+Alt+Page_Up" = "column-focus-tab-previous"' "$umbriel"
-    assert_success
-    run grep -qxF '"Mod+Alt+Page_Down" = "column-focus-tab-next"' "$umbriel"
-    assert_success
-    run grep -qF 'umbriel-focus' "$umbriel"
+    for stale in 'Mod+Ctrl+Tab' 'Mod+Ctrl+Shift+Tab' 'Mod+Alt+Page_Up' 'Mod+Alt+Page_Down'; do
+        run grep -qF "\"$stale\" = " "$umbriel"
+        assert_failure
+    done
+    # The helper is built into ~/.local/bin, so the checkout links no binary.
+    run grep -qF 'umbriel-focus-or-tab' "$dotfiles_root/global/conf.d/dotfiles.toml"
     assert_failure
-    run grep -qF '~/.local/bin/umbriel-focus' "$dotfiles_root/global/conf.d/dotfiles.toml"
-    assert_failure
+    run grep -qF '"build:umbriel-focus-or-tab"' "$dotfiles_root/global/conf.d/bootstrap.toml"
+    assert_success
+    run test -f "$dotfiles_root/scripts/build-umbriel-focus-or-tab.sh"
+    assert_success
 }
 
 @test "Mod+Shift+Up/Down reorder tabs through umbriel-move" {
@@ -326,6 +350,18 @@ PY
     assert_success
 }
 
+# B, E and C open the default web, mail and calendar handlers, the same
+# lookup aerospace-layout places, so a chord and the layout name one app.
+@test "cmd-ctrl-b, -e and -c open the default https, mailto and webcal handlers" {
+    for pair in b:https e:mailto c:webcal; do
+        bind="cmd-ctrl-${pair%%:*} = 'exec-and-forget /usr/bin/open -b \"\$(\"\$HOME/.local/bin/default-app\" ${pair#*:})\"'"
+        run grep -qxF "$bind" "$aero"
+        assert_success
+    done
+    run test -x "$dotfiles_root/desktop-macos/.local/bin/default-app"
+    assert_success
+}
+
 @test "Calendar is Mod+C on Umbriel; column-center moved to the Mod+Ctrl layer" {
     run grep -qxF '"Mod+C" = { action = "spawn umbriel-run-or-raise com.fastmail.Fastmail.desktop", repeat = false }' "$umbriel"
     assert_success
@@ -333,10 +369,10 @@ PY
     assert_success
 }
 
-# The A chord carries the platform's own AI client: OpenCode Rune on Linux,
+# The A chord carries the platform's own AI client: OpenCode Dev on Linux,
 # Claude's desktop app on the work Mac. E and C open Fastmail, O the file
 # browser. The app chords raise an open window before launching a duplicate.
-@test "Mod+A opens OpenCode Rune, cmd-ctrl-a opens Claude, and Mod+O stays files" {
+@test "Mod+A opens OpenCode Dev, cmd-ctrl-a opens Claude, and Mod+O stays files" {
     for bind in \
         '"Mod+A" = { action = "spawn umbriel-run-or-raise --mime x-scheme-handler/opencode", repeat = false }' \
         '"Mod+B" = { action = "spawn umbriel-run-or-raise", repeat = false }' \
@@ -354,7 +390,7 @@ PY
     assert_success
     run grep -qxF '| files | `Mod+O` | `cmd-ctrl-o` |' "$page"
     assert_success
-    run grep -qF '`Mod+A` opens OpenCode Rune from its AppImage in `~/Applications`' "$page"
+    run grep -qF '`Mod+A` opens OpenCode Dev from its AppImage in `~/Applications`' "$page"
     assert_success
     run grep -qF '`cmd-ctrl-a` opens the Claude desktop app' "$page"
     assert_success

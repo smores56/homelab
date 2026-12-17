@@ -1,4 +1,5 @@
-theme = "rose_pine_moon"
+# themes/active.toml follows the scheme `theme` picked.
+theme = "active"
 
 [editor]
 cursorline = true

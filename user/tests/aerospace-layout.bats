@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
-# aerospace-layout rebuilds the standing layout: Zellij | Firefox Developer Edition on primary and
-# Mail over Calendar | Slack on secondary, from the first window of each app.
+# aerospace-layout rebuilds the standing layout: Zellij | the default browser on primary and
+# the default mail app over the default calendar | Slack on secondary, from the
+# first window of each app.
 load helpers
 
 setup() {
@@ -47,9 +48,9 @@ list-windows)
     done <<'EOF'
 11 dev.zellij.Zellij h_tiles
 12 dev.zellij.Zellij h_tiles
-29 org.mozilla.firefoxdeveloperedition floating
-21 org.mozilla.firefoxdeveloperedition h_tiles
-31 com.apple.mail h_tiles
+29 app.zen-browser.zen floating
+21 app.zen-browser.zen h_tiles
+31 com.google.Chrome h_tiles
 41 com.apple.iCal v_tiles
 51 com.tinyspeck.slackmacgap h_tiles
 99 com.example.stray h_tiles
@@ -86,8 +87,8 @@ printf 'open %s\n' "$*" >>"$CALLS"
 : >"$BATS_TEST_TMPDIR/launched-$2"
 # open returns once the launch is accepted; two opens must overlap.
 case $2 in
-    com.apple.iCal) other=org.mozilla.firefoxdeveloperedition ;;
-    org.mozilla.firefoxdeveloperedition) other=com.apple.iCal ;;
+    com.apple.iCal) other=app.zen-browser.zen ;;
+    app.zen-browser.zen) other=com.apple.iCal ;;
     *) exit 0 ;;
 esac
 n=30
@@ -103,17 +104,33 @@ printf 'zellij-terminal %s\n' "$*" >>"$CALLS"
 SH
     chmod +x "$fake/open" "$HOME/.local/bin/zellij-terminal"
     export OPEN_BIN=$fake/open
+    # The handlers differ from the apps the script used to name, so a
+    # hardcoded bundle shows up as a missing window.
+    cat >"$fake/default-app" <<'SH'
+#!/bin/sh
+printf 'default-app %s\n' "$*" >>"$CALLS"
+[ -z "${FAKE_UNRESOLVED:-}" ] || { echo "default-app: no handler for $FAKE_UNRESOLVED" >&2; exit 1; }
+for scheme; do
+    case $scheme in
+        https) echo app.zen-browser.zen ;;
+        mailto) echo com.google.Chrome ;;
+        webcal) echo com.apple.iCal ;;
+    esac
+done
+SH
+    chmod +x "$fake/default-app"
+    export DEFAULT_APP_BIN=$fake/default-app
     export AEROSPACE_LAYOUT_WAIT=1
 }
 
 @test "an app with no window is launched before the layout" {
-    export FAKE_CLOSED="org.mozilla.firefoxdeveloperedition com.apple.iCal dev.zellij.Zellij"
+    export FAKE_CLOSED="app.zen-browser.zen com.apple.iCal dev.zellij.Zellij"
     run "$helper"
     assert_success
     # Zellij launches in the background, so only the set is fixed.
     run sh -c "grep -E '^(open|zellij-terminal) ' '$CALLS' | sort"
-    assert_output 'open -b com.apple.iCal
-open -b org.mozilla.firefoxdeveloperedition
+    assert_output 'open -b app.zen-browser.zen
+open -b com.apple.iCal
 zellij-terminal main'
     # The launched windows are placed like any other.
     run cat "$WS/primary"
@@ -123,7 +140,7 @@ zellij-terminal main'
 }
 
 @test "closed apps launch at once and both workspaces are arranged at once" {
-    export FAKE_CLOSED="org.mozilla.firefoxdeveloperedition com.apple.iCal"
+    export FAKE_CLOSED="app.zen-browser.zen com.apple.iCal"
     run "$helper"
     assert_success
     run grep '^serial' "$CALLS"
@@ -137,7 +154,7 @@ zellij-terminal main'
     assert_failure
 }
 
-@test "primary holds Zellij left of Firefox Developer Edition, strays after, split evenly" {
+@test "primary holds Zellij left of the default browser, strays after, split evenly" {
     run "$helper"
     assert_success
     run cat "$WS/primary"
@@ -148,7 +165,23 @@ layout --workspace primary --root h_tiles
 balance-sizes --workspace primary'
 }
 
-@test "secondary stacks Mail over Calendar left of Slack" {
+@test "the apps come from one lookup of the web, mail and calendar handlers" {
+    run "$helper"
+    assert_success
+    run grep '^default-app' "$CALLS"
+    assert_output 'default-app https mailto webcal'
+}
+
+@test "a handler that cannot be resolved stops the layout before it moves anything" {
+    export FAKE_UNRESOLVED=mailto
+    run "$helper"
+    assert_failure
+    assert_output --partial 'default-app: no handler for mailto'
+    run grep -E '^(list-windows|move|open)' "$CALLS"
+    assert_failure
+}
+
+@test "secondary stacks the mail app over Calendar left of Slack" {
     run "$helper"
     assert_success
     run cat "$WS/secondary"
@@ -205,8 +238,8 @@ balance-sizes --workspace secondary'
     assert_success
 }
 
-@test "Calendar is not joined when there is no Mail to stack under" {
-    export FAKE_MISSING=com.apple.mail
+@test "Calendar is not joined when there is no mail app to stack under" {
+    export FAKE_MISSING=com.google.Chrome
     run "$helper"
     assert_success
     run grep -q '^join-with' "$CALLS"

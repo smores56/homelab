@@ -226,10 +226,10 @@ check "the CLI defaults to the local endpoint" \
     grep -q '^local_url=http://127.0.0.1:49374' "$owner_home/.local/bin/opencode"
 check "the CLI remote is an explicit opt-in" \
     grep -q 'OPENCODE_REMOTE' "$owner_home/.local/bin/opencode"
-# Rune is a desktop-linux client; the server host has no AppImage to inspect.
+# OpenCode Dev is a desktop-linux client; the server host has no AppImage to inspect.
 if [ "$host" = smorespro ]; then
-    check "Rune selects the local endpoint" \
-        grep -q -- '--select "$local_url"' "$owner_home/.local/bin/opencode-rune"
+    check "OpenCode Dev selects the local endpoint" \
+        grep -q -- '--select "$local_url"' "$owner_home/.local/bin/opencode-dev"
 fi
 
 # --- the assistant's config and egress (smortress only) ---------------------

@@ -27,9 +27,7 @@ exclude = ["__pycache__", ".config/sops/**", ".agents/**"]
 # the plugin tree stays linked.
 "~/.config/opencode/plugins/session-bridge/index.ts" = { mode = "copy", permissions = "0644" }
 # lazygit on macOS reads ~/Library/Application Support unless XDG_CONFIG_HOME is set.
-# config.yml is a template: Noctalia's lazygit template rewrites the theme block
-# in place, and the template pulls that palette in from themes/ instead.
-"~/.config/lazygit/config.yml" = { source = ".config/lazygit/config.yml.tera", mode = "template", variants = [
+"~/.config/lazygit/config.yml" = { variants = [
   { os = "macos", target = "~/Library/Application Support/lazygit/config.yml" },
   { default = true },
 ] }
@@ -38,6 +36,16 @@ exclude = ["__pycache__", ".config/sops/**", ".agents/**"]
 # The backup terminal, rendered to match Zellij's terminal block: same font,
 # palette and opacity, and the same per-machine font size.
 "~/.config/ghostty/config" = { mode = "template" }
+"~/.config/ghostty/theme" = { mode = "template" }
+"~/.config/git/delta.inc" = { mode = "template" }
+# Noctalia's eza template wrote this, and eza reads it unasked; eza now uses
+# the terminal's ANSI colors.
+"~/.config/eza/theme.yml" = { mode = "absent", variants = [{ os = "linux" }] }
+# Templates keep their real name where the templating sits only in values, so
+# the editors highlight the source as the file it renders.
+"~/.config/helix/themes/active.toml" = { source = ".config/helix/themes/active.toml", mode = "template" }
+"~/.config/mitos/themes/active.toml" = { source = ".config/mitos/themes/active.toml", mode = "template" }
+"~/.claude/themes/active.json" = { source = ".claude/themes/active.json", mode = "template" }
 
 # Personal machines (smortress and the laptop): the personal git identity, the
 # smortress SSH routes and the ~/Repos helpers.
@@ -58,6 +66,7 @@ exclude = [".agents/**"]
 # runs on no other machine.
 [dotfile_groups.work]
 root = "work"
+exclude = [".agents/**"]
 
 [dotfile_groups.work.entries]
 # The retired personal tailscale and ssh-agent route must never return to the
@@ -69,6 +78,7 @@ root = "work"
 "~/.local/bin/tailscaled" = { mode = "absent", variants = [{ os = "macos" }] }
 "~/.local/bin/ssh-agent-smortress" = { mode = "absent", variants = [{ os = "macos" }] }
 "~/.config/git/machine.inc" = { mode = "template" }
+"~/.claude/ccline/palettes/active.toml" = { source = ".claude/ccline/palettes/active.toml", mode = "template" }
 # Claude Code rewrites settings.json, so only the keys this repo owns merge in;
 # its own approvals in the permission arrays are replaced on every apply.
 "~/.claude/settings.json/work" = { source = ".claude-merge/settings.json", merge = true }
@@ -121,21 +131,28 @@ exclude = ["/*"]
 # The Fastmail Flatpak's exported entry advertises no calendar or webcal MIME
 # types; this override adds them while launching the same installed Flatpak.
 "~/.local/share/applications/com.fastmail.Fastmail.desktop" = { variants = [{ os = "linux" }] }
-# OpenCode Rune is an AppImage: the launcher seeds the app's server list and
+# OpenCode Dev is an AppImage: the launcher seeds the app's server list and
 # execs the user's AppImage, so mise owns the entry, icons and launcher rather
-# than the app. The retired Electron client's live copies and AppImages are
-# absent, so an apply removes them.
-"~/.local/bin/opencode-rune" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
-"~/.local/bin/opencode-rune-seed" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
-"~/.local/share/applications/dev.opencode.rune.desktop" = { mode = "copy", permissions = "0644", variants = [{ os = "linux" }] }
+# than the app. The retired Electron and Rune clients' live copies and
+# AppImages are absent, so an apply removes them.
+"~/.local/bin/opencode-dev" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-dev-seed" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
+"~/.local/share/applications/ai.opencode.desktop.dev.desktop" = { mode = "copy", permissions = "0644", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-rune" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-rune-seed" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/applications/dev.opencode.rune.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/Applications/OpenCode-Rune.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/bin/opencode-desktop" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/bin/opencode-desktop-seed" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/applications/ai.opencode.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/Applications/opencode-desktop-linux-x86_64.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/Applications/opencode-desktop-linux-arm64.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/32x32/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/64x64/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/128x128/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/ai.opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/ai.opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/ai.opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/256x256/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/512x512/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
 # Obsidian and GIMP are Flatpaks now: remove their old AppImage desktop
 # integration without touching the downloaded AppImages in ~/Applications.
 "~/.local/bin/obsidian" = { mode = "absent", variants = [{ os = "linux" }] }

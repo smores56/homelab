@@ -2,6 +2,6 @@
   "name": "mise-npm-install",
   "private": true,
   "dependencies": {
-    "ccstatusline": "2.2.34"
+    "@cometix/ccline": "2.0.1"
   }
 }

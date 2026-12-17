@@ -41,8 +41,9 @@ numeric chords clamp to the sole workspace instead of creating one.
 
 | Action | Linux | macOS |
 | --- | --- | --- |
-| focus ←/→/↑/↓ | `Mod+Left/Right/Up/Down` | `ctrl-left/right/up/down` |
-| previous/next tab | `Mod+Ctrl+Tab` / `Mod+Ctrl+Shift+Tab` | `ctrl-up/down` |
+| focus ←/→ (tabs first) | `Mod+Left/Right` | `ctrl-left/right` |
+| focus ↑/↓ | `Mod+Up/Down` | `ctrl-up/down` |
+| previous/next tab | `Mod+Left/Right` | `ctrl-up/down` |
 | move window/column ←/→ | `Mod+Shift+Left/Right` | `ctrl-shift-left/right` |
 | move row / reorder tab ↑/↓ | `Mod+Shift+Up/Down` | `ctrl-shift-up/down` |
 | direct row move ↑/↓ | `Mod+Shift+J/K` | — |
@@ -52,6 +53,11 @@ numeric chords clamp to the sole workspace instead of creating one.
 | move first/last | `Mod+Shift+Home` / `Mod+Shift+End` | — |
 | width −/+ | `Mod+Minus` / `Mod+Equal` | `cmd-ctrl-minus` / `cmd-ctrl-equal` |
 | height −/+ | `Mod+Shift+Minus` / `Mod+Shift+Equal` | `cmd-ctrl-shift-minus` / `cmd-ctrl-shift-equal` |
+
+`Mod+Left/Right` walk the focused tab group before the column edge, then fall
+through to the neighbouring column or output. `umbriel-focus-or-tab` reads one
+window listing and runs the native tab or focus action. On Umbriel those arrows
+are the only tab step; there is no separate tabs-only chord.
 
 On Umbriel the wheel follows the same grammar: `Mod+WheelUp/Down` focuses
 `primary`/`secondary`, `Mod+Shift+WheelUp/Down` sends and follows,
@@ -64,7 +70,7 @@ one.
 | --- | --- | --- |
 | tiles / flat | `Mod+D` | `cmd-ctrl-d` |
 | toggle tabs / stacked | `Mod+G` | `cmd-ctrl-g` |
-| toggle floating | `Mod+V` | `cmd-ctrl-v` |
+| toggle floating | `Mod+Alt+V` | `cmd-ctrl-v` |
 | maximize | `Mod+F` | `cmd-ctrl-f` |
 | native fullscreen | `Mod+Shift+F` | `cmd-ctrl-shift-f` |
 | close | `Mod+Q` | `cmd-q` |
@@ -78,6 +84,7 @@ one.
 | email | `Mod+E` | `cmd-ctrl-e` |
 | launcher | `Mod+Space` | `Cmd+Space` (native) |
 | settings | `Mod+Comma` | `cmd-ctrl-comma` |
+| clipboard history | `Mod+V` | — |
 | lock | `Mod+L` | `Cmd+Ctrl+Q` (native) |
 | screenshot region / monitor / window | `Print` / `Ctrl+Print` / `Alt+Print` | `f13` / `ctrl-f13` / `alt-f13` |
 | session menu | `Mod+Escape` | — |
@@ -85,7 +92,8 @@ one.
 `Mod+B` opens the current https handler, the native Waterfox the image installs
 by default; when a browser window is already open it focuses that window
 instead of opening another. The same profile and 1Password extension carry over
-from the old Flatpak. `cmd-ctrl-b` opens Firefox Developer Edition.
+from the old Flatpak. On macOS `cmd-ctrl-b`, `cmd-ctrl-e` and `cmd-ctrl-c` open
+the default https, mailto and webcal handlers through `default-app`.
 `Mod+A`, `Mod+B` and `Mod+O` go through `umbriel-run-or-raise`: focus the
 app's first window through Umbriel, or launch its XDG handler when none is
 open. A follows `x-scheme-handler/opencode`, B the current https handler, and
@@ -93,21 +101,22 @@ O `inode/directory`. `Mod+E` and `Mod+C` raise or launch Fastmail through
 `umbriel-run-or-raise`; the Flatpak is the default mailto, calendar-file and
 webcal handler, and its desktop app has no calendar-only switch so both chords
 open the one Fastmail window. `cmd-ctrl-c` opens Calendar.app.
-`Mod+A` opens OpenCode Rune from its AppImage in `~/Applications`.
+`Mod+A` opens OpenCode Dev from its AppImage in `~/Applications`.
 `cmd-ctrl-a` opens the Claude desktop app.
 `Mod+O` opens Luciole, the extension's file manager and the `inode/directory`
 handler; Luciole is also the FileChooser portal backend, so portal Open and
 Save dialogs use it with GTK as the fallback. `Mod+T` keeps the named Zellij
 session; the XDG terminal handler is the Ghostty fallback, not the primary
 session.
-`Mod+Ctrl+Tab` / `Mod+Ctrl+Shift+Tab` switch tabs; `Mod+Up/Down` stays stack
-movement. `Mod+Alt+Page_Up` / `Mod+Alt+Page_Down` remain tabs-only aliases.
+`Mod+Left/Right` walk tabs and then columns; `Mod+Up/Down` stays stack
+movement.
 
 ## Tab groups
 
 `Mod+G` toggles the focused column between stacked rows and tabs.
-`Mod+Up/Down` stays native stack movement. `Mod+Ctrl+Tab` /
-`Mod+Ctrl+Shift+Tab` step through the focused group's tabs.
+`Mod+Up/Down` stays native stack movement. `Mod+Left/Right` step through the
+focused group's tabs and leave the group at its edge for the next
+column/output.
 `Mod+Shift+Up/Down` reorders the focused tab inside its group; at the group
 edge it falls through to the normal move, taking the tab out, and a lone window
 meeting a group joins it as a tab. `Mod+Shift+J/K` keep the direct row move.
@@ -138,19 +147,19 @@ focused session.
 
 `cmd-alt-l` runs `aerospace-layout`, which launches whichever of those apps has
 no window, then rebuilds the standing layout from each app's first window:
-Zellij left of Firefox Developer Edition on `primary`, and Mail over Calendar
-left of Slack on `secondary`. Other windows stay, to the right.
+Zellij left of the default browser on `primary`, and the default mail app over
+the default calendar left of Slack on `secondary`. The three handlers come from
+the same `default-app` lookup as their chords. Other windows stay, to the right.
 
 ## Linux-only
 
-`Mod+Alt`: `L` restores the laptop's coding layout, `V` clipboard history,
+`Mod+Alt`: `L` restores the laptop's coding layout, `V` toggle floating,
 `C` control center, `S` Orca, `O` overview, `P` power off monitors, `Slash`
 hotkey cheatsheet, `Escape` keyboard inhibit, `Comma`/`Period` expel/consume
-with the neighbour, `Page_Up`/`Page_Down` the focused group's tabs (direct tab
-alias for `Mod+Ctrl+Tab`).
+with the neighbour.
 
 `Mod+Alt+L` runs `umbriel-layout`: it follows the machine's https handler to the
-current browser, launches the browser, Zellij and OpenCode Rune if needed, puts
+current browser, launches the browser, Zellij and OpenCode Dev if needed, puts
 the browser on the left half, and tabs Zellij in front of OpenCode on the right
 half of the workspace it was invoked from.
 
@@ -184,15 +193,17 @@ to the same folder under macOS's own name, without the clipboard copy.
 - `Cmd+Q` is AeroSpace's `close --quit-if-last-window`, not app Quit; `Cmd+W`
   keeps the app's own close. Quit is the app menu or Dock.
 - `Cmd+Ctrl+V` (floating) shadows paste-and-match-style in apps that use it.
+- `Mod+V` is Noctalia clipboard history on Linux, so floating moves to
+  `Mod+Alt+V`; macOS keeps `Cmd+Ctrl+V` for floating.
 - `Cmd+Ctrl+F` (maximize) shadows Enter Full Screen; both mean fullscreen.
 - `Cmd+Ctrl+D` is free again: files is `Cmd+Ctrl+O`, so Dictionary lookup works.
 - `Cmd+Alt+L` restores the standing layout; `Cmd+Ctrl+L` stays free.
 - `Mod+G` / `Cmd+Ctrl+G` toggles tabs instead of `Mod+W`, because `Cmd+W` is
   the close chord on macOS.
-- On Umbriel `Mod+Up/Down` stays stack movement; tabs use `Mod+Ctrl+Tab` /
-  `Mod+Ctrl+Shift+Tab`. `Mod+Shift+Up/Down` reorders tabs inside a group and
-  falls through to the normal move at the edge; `Mod+Shift+J/K` keep the
-  direct row move.
+- On Umbriel `Mod+Up/Down` stays stack movement; `Mod+Left/Right` walk tabs
+  and then columns. `Mod+Shift+Up/Down` reorders tabs inside a group and falls
+  through to the normal move at the edge; `Mod+Shift+J/K` keep the direct row
+  move.
 - `Ctrl+arrows` and `Ctrl+Shift+arrows` displace terminal word-jump and
   word-wise text selection; `Ctrl+PageUp/PageDown` displace browser tab
   cycling. Mission Control's chords are disabled in `mise.desktop-macos.toml`, so this

@@ -123,11 +123,13 @@ case $env_set in
 esac
 case $env_set in
     *desktop-linux*)
-        mode_is "$HOME/.local/bin/opencode-rune" 755
-        mode_is "$HOME/.local/bin/opencode-rune-seed" 755
+        mode_is "$HOME/.local/bin/opencode-dev" 755
+        mode_is "$HOME/.local/bin/opencode-dev-seed" 755
         mode_is "$HOME/.local/bin/umbriel-move" 755
         mode_is "$HOME/.local/bin/umbriel-layout" 755
-        mode_is "$HOME/.local/share/applications/dev.opencode.rune.desktop" 644
+        [ -x "$HOME/.local/bin/umbriel-focus-or-tab" ] ||
+            fail "the Umbriel focus helper was not built"
+        mode_is "$HOME/.local/share/applications/ai.opencode.desktop.dev.desktop" 644
         ;;
 esac
 present "$HOME/.config/git/machine.inc"
@@ -149,11 +151,11 @@ case $(uname -s) in
             || fail "a bash login does not read the shared env"
         grep -q 'shell/env.sh' "$HOME/.bashrc" \
             || fail "an interactive bash does not read the shared env"
-        grep -q 'font-family = GoogleSansCode Nerd Font Mono' "$HOME/.config/ghostty/config" \
+        grep -q 'font-family = CaskaydiaCove Nerd Font Mono' "$HOME/.config/ghostty/config" \
             || fail "the Linux terminal does not use the upstream Nerd Font"
         ;;
     Darwin)
-        grep -q 'font-family = GoogleSansCode Nerd Font Mono' "$HOME/.config/ghostty/config" \
+        grep -q 'font-family = CaskaydiaCove Nerd Font Mono' "$HOME/.config/ghostty/config" \
             || fail "the macOS terminal does not use the upstream Nerd Font"
         ;;
 esac

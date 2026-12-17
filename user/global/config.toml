@@ -26,6 +26,15 @@ locked_verify_provenance = true
 # and a moved checkout needs no edit here. canonicalize resolves the link.
 dotfiles.root = "{{ mise_config_dir | canonicalize | dirname }}"
 
+# The color scheme the themed dotfiles render from: the one `theme set`
+# flattened into the state dir. A missing file is skipped, which a first
+# bootstrap needs: it renders every template before the schemes are cloned,
+# and the final hook sets the default.
+[vars]
+_.file = [
+  "{{ env.XDG_STATE_HOME | default(value=env.HOME ~ '/.local/state') }}/theme/scheme.yaml",
+]
+
 [tools]
 # tofu/opentofu for homelab and the Cloudflare state.
 opentofu = "1.13.11"

@@ -89,51 +89,16 @@ noctalia_config_ok() {
     assert_success
 }
 
-# lazygit has no include, so its config is a template: Noctalia's community
-# lazygit template owns themes/noctalia.yml and rewrites the theme block in
-# place, which dirtied the linked file. The template copies that block itself,
-# dropping the file's two header lines, into gui.theme.
-lazygit_config=$dotfiles_root/common/.config/lazygit/config.yml.tera
-
-@test "the tracked lazygit config is the template" {
-    run test -e "$dotfiles_root/common/.config/lazygit/config.yml"
+# lazygit draws with the terminal's ANSI colors, so its config is a plain link
+# with no theme block for anything to rewrite.
+@test "the lazygit config is a plain file with no theme" {
+    cfg=$dotfiles_root/common/.config/lazygit/config.yml
+    run test -e "$cfg.tera"
     assert_failure
-    # Noctalia's palette file is the only theme source the template may read,
-    # and lazygit's placeholders must stay plain text for it to copy.
-    run grep -qF 'env.HOME ~ "/.config/lazygit/themes/noctalia.yml"' "$lazygit_config"
+    run grep -qxF '  edit: hx -- {{filename}}' "$cfg"
     assert_success
-    run grep -qxF '  edit: hx -- {{filename}}' "$lazygit_config"
-    assert_success
-}
-
-@test "the lazygit template renders Noctalia's theme block" {
-    home=$BATS_TEST_TMPDIR/home
-    work=$BATS_TEST_TMPDIR/work
-    mkdir -p "$work"
-    palette=$home/.config/lazygit/themes/noctalia.yml
-    mkdir -p "$(dirname "$palette")"
-    printf 'gui:\n  theme:\n    selectedLineBgColor:\n      - "#423d5e"\n' >"$palette"
-    # The template reads $HOME and sources resolve from the declaring file, so a
-    # scratch entry renders it: apply would not overwrite a template target it
-    # did not write, and the real one is Noctalia's.
-    printf '[dotfiles]\n"%s/lazygit.yml" = { source = "%s", mode = "template" }\n' \
-        "$work" "$lazygit_config" >"$work/mise.toml"
-    run env HOME="$home" XDG_CONFIG_HOME="$home/.config" mise -C "$work" trust -q
-    assert_success
-    render() {
-        env HOME="$home" XDG_CONFIG_HOME="$home/.config" mise -C "$work" dot apply -q "$work/lazygit.yml"
-    }
-    render
-    run cat "$work/lazygit.yml"
-    assert_output --partial '    selectedLineBgColor:
-      - "#423d5e"'
-    # Without the palette the block still renders, on lazygit's defaults.
-    rm "$palette"
-    render
-    run cat "$work/lazygit.yml"
-    assert_output --partial '    defaultFgColor:
-      - default'
-    assert_output --partial '  nerdFontsVersion: "3"'
+    run grep -q 'theme:' "$cfg"
+    assert_failure
 }
 
 # Noctalia's own rotation replaces the custom picker. The mirrored tree keeps

@@ -28,9 +28,13 @@ setup_file() {
     done
 }
 
-@test "Noctalia owns the GTK and Luciole templates" {
+# Noctalia themes only the desktop's own apps and Luciole; the terminal apps
+# follow the scheme `theme` picked, through the terminal's ANSI colors.
+@test "Noctalia owns GTK, Luciole and the desktop apps, not the terminal ones" {
     cfg=$dotfiles_root/desktop-linux/.config/noctalia/config.toml
-    run grep -qx 'builtin_ids = \["btop", "ghostty", "luciole", "umbriel", "gtk3", "gtk4"\]' "$cfg"
+    run grep -qx 'builtin_ids = \["btop", "luciole", "umbriel", "gtk3", "gtk4"\]' "$cfg"
+    assert_success
+    run grep -qx 'community_ids = \["zen-browser", "discord", "obsidian", "steam"\]' "$cfg"
     assert_success
     run grep -q '"thunar"' "$cfg"
     assert_failure

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Claude Code on Baseten Grid (Muse Spark Open). Only the settings file differs
+# from plain `claude`; config, memory, skills and sessions stay in ~/.claude.
+# Anthropic credentials outrank Grid's apiKeyHelper and would be sent to Grid.
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
+exec claude --settings "$HOME/.config/claude-grid/settings.json" "$@"

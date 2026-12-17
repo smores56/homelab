@@ -152,19 +152,23 @@ register_git_maintenance() {
     return 0
 }
 
-# The terminal face is the upstream Nerd Font build of Google Sans Code, so the
-# repository no longer vendors TTFs. The release is pinned by version and
-# digest; only the mono faces a terminal uses are extracted.
-install_google_sans_nerd_font() {
+# The terminal face is the upstream Nerd Font build of Cascadia Code
+# (CaskaydiaCove), so the repository vendors no TTFs. The release is pinned by
+# version and digest; only the mono faces a terminal uses are extracted, with
+# SemiBold for the terminal's heavier default weight.
+install_cascadia_nerd_font() {
     version=3.5.1
-    digest=b5a2a79b6ac0f021049c63b67bb42a1dcf81d5bc4e447fc6205c79d969605f42
-    url=https://github.com/ryanoasis/nerd-fonts/releases/download/v$version/GoogleSansCode.tar.xz
+    digest=ae598e9401e2846aa3ee364513715de0490b844a4b54f0768991f45f23aa8369
+    url=https://github.com/ryanoasis/nerd-fonts/releases/download/v$version/CascadiaCode.tar.xz
     case $(uname -s) in
         Darwin) dir=$HOME/Library/Fonts ;;
         *) dir=$HOME/.local/share/fonts ;;
     esac
-    state=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/GoogleSansCodeNerdFont.version
-    faces='GoogleSansCodeNerdFontMono-Regular.ttf GoogleSansCodeNerdFontMono-Italic.ttf GoogleSansCodeNerdFontMono-Bold.ttf GoogleSansCodeNerdFontMono-BoldItalic.ttf'
+    state=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/CaskaydiaCoveNerdFont.version
+    faces=
+    for style in Regular Italic SemiBold SemiBoldItalic Bold BoldItalic; do
+        faces="$faces CaskaydiaCoveNerdFontMono-$style.ttf"
+    done
     missing=
     for face in $faces; do
         [ -f "$dir/$face" ] || missing=1
@@ -172,29 +176,31 @@ install_google_sans_nerd_font() {
     if [ "$(cat "$state" 2>/dev/null)" = "$version" ] && [ -z "$missing" ]; then
         return 0
     fi
-    log "installing Google Sans Code Nerd Font $version"
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/google-sans-nerd.XXXXXX") || return 1
-    if ! curl -fsSL --retry 3 -o "$tmp/GoogleSansCode.tar.xz" "$url"; then
-        log "could not download Google Sans Code Nerd Font"
+    log "installing CaskaydiaCove Nerd Font $version"
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/cascadia-nerd.XXXXXX") || return 1
+    if ! curl -fsSL --retry 3 -o "$tmp/CascadiaCode.tar.xz" "$url"; then
+        log "could not download CaskaydiaCove Nerd Font"
         rm -rf "$tmp"
         return 1
     fi
-    if [ "$(file_digest "$tmp/GoogleSansCode.tar.xz")" != "$digest" ]; then
-        log "Google Sans Code Nerd Font checksum mismatch; leaving the old files alone"
+    if [ "$(file_digest "$tmp/CascadiaCode.tar.xz")" != "$digest" ]; then
+        log "CaskaydiaCove Nerd Font checksum mismatch; leaving the old files alone"
         rm -rf "$tmp"
         return 1
     fi
-    if ! tar -xJf "$tmp/GoogleSansCode.tar.xz" -C "$tmp" $faces; then
-        log "could not extract Google Sans Code Nerd Font"
+    if ! tar -xJf "$tmp/CascadiaCode.tar.xz" -C "$tmp" $faces; then
+        log "could not extract CaskaydiaCove Nerd Font"
         rm -rf "$tmp"
         return 1
     fi
     mkdir -p "$dir"
-    # The old dotfiles vendored these two faces; remove them so a stale
-    # `Google Sans Code`/`Iosevka Term` family cannot win a font match.
-    for old in GoogleSansCode-MONO-VF.ttf GoogleSansCode-Italic-MONO-VF.ttf IosevkaTerm-Regular.ttf; do
+    # Earlier terminal faces; remove them so a stale family cannot win a match.
+    for old in GoogleSansCode-MONO-VF.ttf GoogleSansCode-Italic-MONO-VF.ttf IosevkaTerm-Regular.ttf \
+        GoogleSansCodeNerdFontMono-Regular.ttf GoogleSansCodeNerdFontMono-Italic.ttf \
+        GoogleSansCodeNerdFontMono-Bold.ttf GoogleSansCodeNerdFontMono-BoldItalic.ttf; do
         rm -f "$dir/$old"
     done
+    rm -f "${state%/*}/GoogleSansCodeNerdFont.version"
     for face in $faces; do
         if ! install -m 0644 "$tmp/$face" "$dir/$face"; then
             rm -rf "$tmp"
@@ -209,7 +215,7 @@ install_google_sans_nerd_font() {
     fi
 }
 
-# Google Sans Code Nerd Font carries no emoji, so the terminal falls back to
+# CaskaydiaCove Nerd Font carries no emoji, so the terminal falls back to
 # Noto Color Emoji for them. One 10 MB file is too big to keep in the repo, so
 # fetch it here; the digest is the pin, and a mismatched download is discarded.
 install_noto_color_emoji() {
@@ -268,7 +274,7 @@ if [ "$(uname -s)" = Linux ] && command -v systemctl >/dev/null 2>&1; then
             || log "could not start the YubiKey touch notifier; touch prompts will not notify"
     fi
 fi
-install_google_sans_nerd_font \
+install_cascadia_nerd_font \
     || log "the terminal font is missing; run scripts/bootstrap-task.sh by hand to see why"
 install_noto_color_emoji \
     || log "terminal emoji will not render; run scripts/bootstrap-task.sh by hand to see why"

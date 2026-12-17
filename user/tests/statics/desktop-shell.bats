@@ -130,10 +130,15 @@ assert not any(
 # terminal block, while Mod+T keeps the machine's session.
 @test "the fallback terminal is Ghostty with Zellij's palette" {
     cfg=$dotfiles_root/common/.config/ghostty/config.tera
-    for line in 'font-family = GoogleSansCode Nerd Font Mono' \
-        'background-opacity = 0.8' 'background = #232136' \
-        'palette = 0=#393552' 'palette = 15=#e0def4'; do
+    for line in 'font-family = CaskaydiaCove Nerd Font Mono' 'font-style = SemiBold' \
+        'background-opacity = 0.9' 'background-blur = macos-glass-regular' 'config-file = theme'; do
         run grep -qxF "$line" "$cfg" || break
+    done
+    assert_success
+    # The slots match Zellij's terminal block.
+    for line in 'background = {{ vars.base00 }}' 'palette = 0={{ vars.base00 }}' \
+        'palette = 15={{ vars.base06 }}'; do
+        run grep -qxF "$line" "$dotfiles_root/common/.config/ghostty/theme.tera" || break
     done
     assert_success
     run grep -qx 'application/x-terminal-emulator=com.mitchellh.ghostty.desktop' \
@@ -145,12 +150,17 @@ assert not any(
     run grep -qF '"~/.config/ghostty/config" = { mode = "template" }' \
         "$dotfiles_root/global/conf.d/dotfiles.toml"
     assert_success
+    run grep -qF '"~/.config/ghostty/theme" = { mode = "template" }' \
+        "$dotfiles_root/global/conf.d/dotfiles.toml"
+    assert_success
 }
 
 # The standalone terminal's own alpha shows the desktop, and Umbriel's rule
 # blurs what is behind it so the Rose Pine text stays readable.
 @test "Zellij is translucent and the desktop behind it is blurred" {
-    run grep -qx '    opacity 0.8' "$dotfiles_root/common/.config/zellij/config.kdl.tera"
+    run grep -qx '    opacity 0.9' "$dotfiles_root/common/.config/zellij/config.kdl.tera"
+    assert_success
+    run grep -qx '    blur true' "$dotfiles_root/common/.config/zellij/config.kdl.tera"
     assert_success
     command -v python3 >/dev/null || skip "python3 missing"
     run python3 - "$dotfiles_root/desktop-linux/.config/umbriel/config.toml.tera" <<'PY'
@@ -178,8 +188,8 @@ def matches(rule, app_id):
     return app_id in (selector if isinstance(selector, list) else [selector])
 
 zellij = next(r for r in rules if matches(r, "^dev[.]zellij[.]Zellij$"))
-rune = next(r for r in rules if matches(r, "^opencode-rune$"))
-for rule, order in ((zellij, 10), (rune, 20)):
+dev = next(r for r in rules if matches(r, "^ai[.]opencode[.]desktop[.]dev$"))
+for rule, order in ((zellij, 10), (dev, 20)):
     assert rule["default_scrolling_column"] == "work", rule
     assert rule["default_scrolling_column_order"] == order, rule
     assert rule["default_column_display"] == "tabbed", rule
@@ -312,6 +322,26 @@ PY
     assert_success
 }
 
+# On macOS Mail is the mailto handler and Zellij the Shell handler for
+# scripts. Zellij's runs after the hook that installs Zellij.app, so a fresh
+# machine never names an app Launch Services has not registered.
+@test "macOS defaults mailto to Mail and shell scripts to Zellij" {
+    command -v python3 >/dev/null || skip "python3 missing"
+    run python3 - "$dotfiles_root/global/mise.desktop-macos.toml" <<'PY'
+import sys, tomllib
+hooks = tomllib.load(open(sys.argv[1], "rb"))["bootstrap"]["hooks"]
+mail = '"$HOME/.local/bin/default-app" set com.apple.mail mailto'
+assert mail in hooks["post-defaults"]["run"].splitlines(), hooks["post-defaults"]
+tools = hooks["post-tools"]["run"].splitlines()
+shell = ('"$HOME/.local/bin/default-app" set-shell dev.zellij.Zellij '
+         'com.apple.terminal.shell-script public.unix-executable')
+setup = '"$bin" setup --install-desktop-entry'
+assert setup in tools and shell in tools, tools
+assert tools.index(setup) < tools.index(shell), tools
+PY
+    assert_success
+}
+
 @test "1Password Quick Access floats centered and opens on Mod+Shift+Space" {
     command -v python3 >/dev/null || skip "python3 missing"
     run python3 - "$dotfiles_root/desktop-linux/.config/umbriel/config.toml.tera" <<'PY'
@@ -356,8 +386,6 @@ assert umbriel["keybinds"]["Mod+B"] == {
     "action": "spawn umbriel-run-or-raise",
     "repeat": False,
 }, umbriel["keybinds"]["Mod+B"]
-assert umbriel["keybinds"]["Mod+Alt+Page_Down"] == "column-focus-tab-next"
-assert umbriel["keybinds"]["Mod+Alt+Page_Up"] == "column-focus-tab-previous"
 assert umbriel["appearance"]["tab_bar"]["hide_when_single"] is True
 assert "title_format" not in umbriel["appearance"]["tab_bar"]
 tab = umbriel["colors"]["tab_bar"]

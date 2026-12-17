@@ -1,0 +1,197 @@
+#!/bin/sh
+# The color scheme every themed dotfile renders from: one upstream base16 file
+# from the pinned tinted-theming/schemes clone, flattened into the state file
+# that the global config's [vars] load. Apps that draw with the terminal's ANSI
+# colors follow the terminal; the templates own the rest.
+set -eu
+
+usage='usage: theme [list | current | set <slug> | ensure], or no argument to pick'
+schemes=$HOME/.local/share/tinted-theming/schemes/base16
+state=${XDG_STATE_HOME:-$HOME/.local/state}/theme/scheme.yaml
+default=rose-pine-moon
+
+die() {
+    printf 'theme: %s\n' "$*" >&2
+    exit 1
+}
+
+# Helix and Mitos ship hand-made themes richer than any base16 mapping, so a
+# scheme is offered only when both editors have one: the slug with underscores,
+# or the name the editors chose where it differs from upstream's.
+editor_theme() {
+    case $1 in
+        tokyo-night-dark) echo tokyonight ;;
+        tokyo-night-storm) echo tokyonight_storm ;;
+        tokyo-night-moon) echo tokyonight_moon ;;
+        tokyo-night-light) echo tokyonight_day ;;
+        everforest) echo everforest_dark ;;
+        gruvbox-dark) echo gruvbox ;;
+        gruvbox-light) echo gruvbox_light ;;
+        kanagawa-dragon) echo kanagawa-dragon ;;
+        *) echo "$1" | tr - _ ;;
+    esac
+}
+
+
+themes_of() {
+    bin=$(mise which "$1") || die "$1 is not installed"
+    [ -d "${bin%/*}/runtime/themes" ] || die "no runtime themes beside $bin"
+    printf '%s\n' "${bin%/*}/runtime/themes"
+}
+
+find_editors() {
+    hx_themes=$(themes_of hx)
+    ms_themes=$(themes_of ms)
+}
+
+has_editor_theme() {
+    name=$(editor_theme "$1")
+    [ -f "$hx_themes/$name.toml" ] && [ -f "$ms_themes/$name.toml" ]
+}
+
+require_schemes() {
+    [ -d "$schemes" ] || die "no schemes at $schemes; run a bootstrap (d) to clone them"
+}
+
+list() {
+    require_schemes
+    find_editors
+    for file in "$schemes"/*.yaml; do
+        slug=${file##*/}
+        slug=${slug%.yaml}
+        if has_editor_theme "$slug"; then printf '%s\n' "$slug"; fi
+    done
+}
+
+# The file mise reads must be flat: drop the palette key and its indent, and
+# name the editor theme the templates inherit. The file name is the slug: most
+# upstream files carry none. A layout this does not flatten
+# fails here instead of rendering half a palette.
+write_state() {
+    require_schemes
+    file=$schemes/$1.yaml
+    [ -f "$file" ] || die "unknown scheme: $1"
+    mkdir -p "${state%/*}"
+    {
+        printf 'editor: %s\nslug: "%s"\n' "$(editor_theme "$1")" "$1"
+        sed -e '/^palette:/d' -e '/^slug:/d' -e 's/^  //' "$file"
+    } >"$state.tmp"
+    grep -q '^base0F: ' "$state.tmp" || {
+        rm -f "$state.tmp"
+        die "$file is not a flat base16 palette under palette:"
+    }
+    diff_tints "$state.tmp" >>"$state.tmp"
+    mv "$state.tmp" "$state"
+}
+
+# Diff backgrounds are the scheme's green and red washed into its background,
+# which a template cannot compute.
+diff_tints() {
+    awk '
+        function hex(s, i) { return index("0123456789abcdef", substr(s, i, 1)) - 1 }
+        function mix(f, b, a,   out, i, x) {
+            out = "#"
+            for (i = 2; i <= 6; i += 2) {
+                x = (hex(f, i) * 16 + hex(f, i + 1)) * a + (hex(b, i) * 16 + hex(b, i + 1)) * (1 - a)
+                out = out sprintf("%02x", int(x + 0.5))
+            }
+            return out
+        }
+        /^base0[08B]: / { gsub(/"/, "", $2); c[substr($1, 1, 6)] = tolower($2) }
+        END {
+            printf "diff_add: \"%s\"\ndiff_add_emph: \"%s\"\n", mix(c["base0B"], c["base00"], .15), mix(c["base0B"], c["base00"], .35)
+            printf "diff_del: \"%s\"\ndiff_del_emph: \"%s\"\n", mix(c["base08"], c["base00"], .15), mix(c["base08"], c["base00"], .35)
+        }' "$1"
+}
+
+# Only the themed files: the swap flag tells the bootstrap hooks to stand down,
+# and history would checkpoint every preview.
+render() {
+    set -- "$HOME/.config/ghostty/theme" "$HOME/.config/git/delta.inc" \
+        "$HOME/.config/zellij/config.kdl" "$HOME/.config/helix/themes/active.toml" \
+        "$HOME/.config/mitos/themes/active.toml" "$HOME/.claude/themes/active.json"
+    # Only the work group deploys ccline, and apply refuses a path it does not manage.
+    [ ! -e "$HOME/.claude/ccline/config.toml" ] || set -- "$@" "$HOME/.claude/ccline/palettes/active.toml"
+    DOTFILES_THEME_SWAP=1 MISE_HISTORY_ENABLED=false mise dot apply -y "$@" || return
+    # Zellij reloads its config on change; the editors and Ghostty need a nudge.
+    # pkill exits 1 when nothing runs, which is fine.
+    uid=$(id -u)
+    pkill -USR1 -U "$uid" -x hx || true
+    pkill -USR1 -U "$uid" -x ms || true
+    pkill -USR2 -U "$uid" -x ghostty || true
+}
+
+current() {
+    [ -f "$state" ] || {
+        printf '%s\n' "$default"
+        return
+    }
+    slug=$(sed -n 's/^slug: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$state")
+    [ -n "$slug" ] || die "$state names no slug"
+    printf '%s\n' "$slug"
+}
+
+set_scheme() {
+    find_editors
+    has_editor_theme "$1" || die "Helix and Mitos have no theme for $1"
+    if [ -f "$state" ]; then cp "$state" "$state.prev"; else rm -f "$state.prev"; fi
+    write_state "$1"
+    render || rollback "$1"
+}
+
+# A failed render puts the previous scheme back, so the state never names one
+# the files do not show.
+rollback() {
+    if [ -f "$state.prev" ]; then mv "$state.prev" "$state"; else rm -f "$state"; fi
+    render || true
+    die "rendering $1 failed; kept the previous scheme"
+}
+
+# The picker's previews: focus only records the scheme under the cursor, and
+# this worker renders the latest one, so fast scrolling skips the ones between.
+# A failed preview is left for the final set to report.
+preview_worker() {
+    shown=$1
+    until [ -e "$dir/stop" ]; do
+        next=$(cat "$dir/want" 2>/dev/null) || next=$shown
+        if [ "$next" = "$shown" ]; then
+            sleep 0.05
+            continue
+        fi
+        (set_scheme "$next") || true
+        shown=$next
+    done
+}
+
+# The terminal is the preview. Enter keeps the scheme under the cursor and an
+# abort puts back the one the picker opened on; either way the worker stops
+# first and one final set renders it, so no late preview can land after.
+pick() {
+    before=$(current)
+    schemes_list=$(list)
+    start=$(printf '%s\n' "$schemes_list" | awk -v s="$before" '$0 == s { print NR; exit }')
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    preview_worker "$before" &
+    worker=$!
+    if chosen=$(printf '%s\n' "$schemes_list" | fzf --prompt 'theme> ' \
+        --bind "load:pos(${start:-1})" \
+        --bind "focus:execute-silent(printf '%s\\n' {} >'$dir/want')"); then
+        final=$chosen
+    else
+        final=$before
+    fi
+    : >"$dir/stop"
+    wait "$worker" || true
+    set_scheme "$final"
+}
+
+case ${1:-} in
+    '') pick ;;
+    list) list ;;
+    current) current ;;
+    set) set_scheme "${2:?$usage}" ;;
+    # The bootstrap's last step: a first scheme, never a change to a chosen one.
+    ensure) [ -f "$state" ] || set_scheme "$default" ;;
+    *) die "$usage" ;;
+esac

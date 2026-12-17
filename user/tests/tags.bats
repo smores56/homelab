@@ -17,7 +17,7 @@ common/.config/git/config
 common/.config/git/ignore
 common/.config/git/template/hooks/post-checkout
 common/.config/helix/config.toml
-common/.config/lazygit/config.yml.tera
+common/.config/lazygit/config.yml
 common/.config/mitos/config.toml
 common/.config/mitos/languages.toml
 common/.config/user-dirs.conf
