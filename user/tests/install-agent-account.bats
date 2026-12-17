@@ -185,3 +185,16 @@ setup() {
     assert_output --partial 'agent-coding.container'
     assert_output --partial 'would: mask opencode.service'
 }
+
+@test "only smortress provisions the browser CDP gateway" {
+    [ "$(id -u)" -ne 0 ] || skip "the test would run the root setup"
+    command -v getent >/dev/null || skip "the agent account is Linux-only (no getent)"
+    run env AGENT_HOST=smorespro AGENT_OWNER="$(id -un)" sh "$script" --dry-run
+    assert_success
+    refute_output --partial 'browser-cdp-proxy'
+    run env AGENT_HOST=smortress AGENT_OWNER="$(id -un)" sh "$script" --dry-run
+    assert_success
+    assert_output --partial 'browser-cdp-proxy.socket'
+    assert_output --partial 'browser-cdp-proxy.service'
+    assert_output --partial 'start browser-cdp-proxy.socket'
+}

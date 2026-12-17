@@ -30,9 +30,10 @@ owner's home private with a traverse-only ACL for the agent, gives the agent
 read-write ~/Documents and read-only visibility of the agent home, installs the
 owner's OpenCode and mise binaries plus the pinned agent-browser CLI and
 skill-data into the agent's home, deploys the agent's OpenCode config and shell
-wrapper, writes the rootless Podman Quadlet and the browser CDP gateway, and
-starts the agent's server. --image selects the container image (default
-ghcr.io/smores56/homelab/agent-runtime:latest); AGENT_BROWSER_VERSION selects
+wrapper, writes the rootless Podman Quadlet and -- on smortress -- the browser
+CDP gateway, and starts the agent's server. --image selects the container image
+(default ghcr.io/smores56/homelab/agent-runtime:latest);
+AGENT_BROWSER_VERSION selects
 the pinned agent-browser release (default 0.45.0).
 EOF
 }
@@ -526,26 +527,30 @@ else
 fi
 
 # The browser CDP gateway: a user-level socket proxy on the rootful podman
-# bridge, forwarding to the browser container's loopback publish. The units and
-# the wants link are root-owned like the rest of the user-manager control
-# plane; `systemctl enable` as the agent cannot write them.
-for source in \
-    "$repo_root/personal/.config/systemd/user/browser-cdp-proxy.socket" \
-    "$repo_root/personal/.config/systemd/user/browser-cdp-proxy.service"; do
-    [ -r "$source" ] || die "missing $source"
-done
-run install -m 0644 -o root -g root \
-    "$repo_root/personal/.config/systemd/user/browser-cdp-proxy.socket" \
-    "$agent_home/.config/systemd/user/browser-cdp-proxy.socket"
-run install -m 0644 -o root -g root \
-    "$repo_root/personal/.config/systemd/user/browser-cdp-proxy.service" \
-    "$agent_home/.config/systemd/user/browser-cdp-proxy.service"
-run install -d -m 0755 -o root -g root \
-    "$agent_home/.config/systemd/user/sockets.target.wants"
-run ln -sfn "$agent_home/.config/systemd/user/browser-cdp-proxy.socket" \
-    "$agent_home/.config/systemd/user/sockets.target.wants/browser-cdp-proxy.socket"
-if [ "$dry_run" = false ] && [ ! -x /usr/lib/systemd/systemd-socket-proxyd ]; then
-    die "missing /usr/lib/systemd/systemd-socket-proxyd"
+# bridge, forwarding to the browser container's loopback publish. Only
+# smortress runs that browser container and carries the bridge; on the laptop
+# the socket would fail to bind. The units and the wants link are root-owned
+# like the rest of the user-manager control plane; `systemctl enable` as the
+# agent cannot write them.
+if [ "$host" = smortress ]; then
+    for source in \
+        "$repo_root/personal/.config/systemd/user/browser-cdp-proxy.socket" \
+        "$repo_root/personal/.config/systemd/user/browser-cdp-proxy.service"; do
+        [ -r "$source" ] || die "missing $source"
+    done
+    run install -m 0644 -o root -g root \
+        "$repo_root/personal/.config/systemd/user/browser-cdp-proxy.socket" \
+        "$agent_home/.config/systemd/user/browser-cdp-proxy.socket"
+    run install -m 0644 -o root -g root \
+        "$repo_root/personal/.config/systemd/user/browser-cdp-proxy.service" \
+        "$agent_home/.config/systemd/user/browser-cdp-proxy.service"
+    run install -d -m 0755 -o root -g root \
+        "$agent_home/.config/systemd/user/sockets.target.wants"
+    run ln -sfn "$agent_home/.config/systemd/user/browser-cdp-proxy.socket" \
+        "$agent_home/.config/systemd/user/sockets.target.wants/browser-cdp-proxy.socket"
+    if [ "$dry_run" = false ] && [ ! -x /usr/lib/systemd/systemd-socket-proxyd ]; then
+        die "missing /usr/lib/systemd/systemd-socket-proxyd"
+    fi
 fi
 
 # The old direct server holds 49374; masking a running unit does not stop it,
@@ -591,6 +596,8 @@ fi
 run systemctl --user --machine="agent@.host" daemon-reload
 run systemctl --user --machine="agent@.host" reset-failed agent-coding.service 2>/dev/null || true
 run systemctl --user --machine="agent@.host" start agent-coding.service
-run systemctl --user --machine="agent@.host" start browser-cdp-proxy.socket
+if [ "$host" = smortress ]; then
+    run systemctl --user --machine="agent@.host" start browser-cdp-proxy.socket
+fi
 
 printf 'install-agent-account: %s is ready in %s (group %s)\n' agent "$agent_home" "$agent_group"
