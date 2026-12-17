@@ -300,11 +300,12 @@ jobs:
             full=true
           fi
           if [[ $full != true ]] &&
-            [[ -n $(git diff --name-only --diff-filter=D "$BASE") ]]; then
+            [[ -n $(git diff --name-only --diff-filter=D "$BASE" -- . ':(exclude)user') ]]; then
             # Pants builds its graph from the files that exist, so a deleted
-            # file a row's glob still matches selects no target while the
-            # selector does. Fall back to the full suite instead of comparing
-            # two lists that cannot agree.
+            # machine file a row's glob still matches selects no target while
+            # the selector does. Fall back to the full suite instead of
+            # comparing two lists that cannot agree. `user/` is outside the
+            # machine graph and owns its own gate, so its deletions stay out.
             printf 'a changed path was deleted; running the full suite\n'
             full=true
           fi
