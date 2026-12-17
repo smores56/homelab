@@ -25,29 +25,19 @@ for plugin in ~/.local/share/fish-plugins/{pure,async-prompt,done}
     end
 end
 
-# pure's fish_title prepends the full path and repeats the command. Zellij shows
-# this as the tab name: the command alone at 30 columns while one runs, and the
-# abbreviated path (pure's window-title shortening) whenever the pane is idle.
+# pure's fish_title prepends the full path and repeats the command; the one
+# below replaces it, reusing pure's window-title directory shortening.
 set -g pure_shorten_window_title_current_directory_length 1
 
+# The pane title: the running command while one runs, otherwise the
+# abbreviated directory. Inside Zellij it is also the window title and the
+# status bar's title, which follow whatever the focused program sets.
 function fish_title
     if set -q argv[1]
-        echo -- (string shorten -m 30 -- $argv[1])
+        string shorten -m 30 -- $argv[1]
         return
     end
     fish_prompt_pwd_dir_length=$pure_shorten_window_title_current_directory_length prompt_pwd
-end
-
-# Zellij borrows a tab's name from the title of its lone tiled pane, then falls
-# back to "Tab #2" as soon as the tab holds a second one. Name the tab after this
-# pane's folder at its first prompt, so splitting a tab keeps a name worth
-# reading.
-function __zellij_name_tab --on-event fish_prompt
-    set -q ZELLIJ; or return
-    set -q __zellij_tab_named; and return
-    command -q zellij-tab-name; or return
-    set -g __zellij_tab_named 1
-    zellij-tab-name (fish_title)
 end
 
 command -q zoxide; and zoxide init fish --cmd c | source

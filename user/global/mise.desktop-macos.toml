@@ -1,7 +1,7 @@
 # The macOS desktop; its files are the desktop-macos dotfile group.
 
 [vars]
-zellij_terminal_font_size = 15
+zellij_terminal_font_size = 18
 
 # chsh prompts for the password: `mise bootstrap --only user`.
 [bootstrap.user]
@@ -60,9 +60,11 @@ location = "~/Pictures/Screenshots"
 [bootstrap.directories."~/Pictures/Screenshots"]
 
 # The session caches shortcuts; without a reload they wait for the next login.
+# Mail ships with macOS, so its mailto default needs nothing installed first.
 [bootstrap.hooks.post-defaults]
-description = "reload the keyboard shortcuts"
-run = "/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u || true"
+description = "reload the keyboard shortcuts and make Mail the mailto handler"
+run = '''/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u || true
+"$HOME/.local/bin/default-app" set com.apple.mail mailto'''
 
 # Zellij.app embeds a copy of the binary, so a mise upgrade leaves the window
 # on the old one. `setup --install-desktop-entry` is a no-op when the app is
@@ -71,6 +73,8 @@ run = "/System/Library/PrivateFrameworks/SystemAdministration.framework/Resource
 # keeps the version number. Probe the mise-installed binary, never PATH: the
 # setup screen's ~/.local/bin copy would shadow it.
 [bootstrap.hooks.post-tools]
-description = "install or refresh Zellij.app after a zellij upgrade"
+# Zellij.app then becomes the terminal scripts open in.
+description = "install or refresh Zellij.app after a zellij upgrade and make it the terminal"
 run = '''bin=$(mise which zellij 2>/dev/null) || exit 0
-"$bin" setup --install-desktop-entry'''
+"$bin" setup --install-desktop-entry
+"$HOME/.local/bin/default-app" set-shell dev.zellij.Zellij com.apple.terminal.shell-script public.unix-executable'''

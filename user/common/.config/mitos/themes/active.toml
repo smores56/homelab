@@ -1,0 +1,5 @@
+# A mise template: the built-in theme the current scheme names, with the
+# terminal's own background showing through; the editor's base16 default
+# until a scheme is saved.
+inherits = "{{ vars.editor | default(value="base16_default_dark") }}"
+"ui.background" = {}

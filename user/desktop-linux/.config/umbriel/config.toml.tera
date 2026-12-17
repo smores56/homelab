@@ -96,10 +96,10 @@ default_scrolling_column_order = 10
 default_column_display = "tabbed"
 blur = true
 
-# OpenCode Rune's Wayland app id varies by build; the restorer matches the same
-# set and tabs it manually when none of these is the id in use.
+# OpenCode Dev's Wayland app id is its packaged desktop id; the restorer
+# matches the same id and tabs it with Zellij.
 [[window_rule]]
-match.app_id = ["^opencode-rune$", "^dev[.]opencode[.]rune$", "^ai[.]opencode[.]rune$"]
+match.app_id = "^ai[.]opencode[.]desktop[.]dev$"
 default_scrolling_column = "work"
 default_scrolling_column_order = 20
 default_column_display = "tabbed"
@@ -213,8 +213,8 @@ lid_open = "umbriel msg output-enable eDP-1"
 "Mod+Space" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }
 "Mod+Tab" = { action = "spawn noctalia msg window-switcher", repeat = false }
 "Mod+Comma" = "spawn noctalia msg settings-toggle"
+"Mod+V" = "spawn noctalia msg panel-toggle clipboard"
 "Mod+Alt+C" = "spawn noctalia msg panel-toggle control-center"
-"Mod+Alt+V" = "spawn noctalia msg panel-toggle clipboard"
 # Quick Access opens on Wayland through the CLI flag; the app's own global
 # shortcut cannot reach it. This deliberately overrides the packaged
 # window-move-to-scratchpad default on this chord.
@@ -236,18 +236,13 @@ lid_open = "umbriel msg output-enable eDP-1"
 # it is the default mailto and calendar handler, and the desktop app has no
 # calendar-specific switch, so both open the one Fastmail window.
 "Mod+T" = { action = "spawn zellij-terminal main", repeat = false }
-# The machine's AI client: OpenCode Rune here, Claude on macOS.
+# The machine's AI client: OpenCode Dev here, Claude on macOS.
 "Mod+A" = { action = "spawn umbriel-run-or-raise --mime x-scheme-handler/opencode", repeat = false }
 "Mod+B" = { action = "spawn umbriel-run-or-raise", repeat = false }
-# Up/Down stay native stack movement. Tabs follow the browser convention:
-# Mod+Ctrl+Tab steps forward, Mod+Ctrl+Shift+Tab steps back. Mod+Alt+Page is
-# kept as the old tabs-only alias.
+# Up/Down stay native stack movement. Mod+Left/Right are the only tab step:
+# they walk the focused group before the column/output edge.
 "Mod+Up" = "window-focus-or-output-up"
 "Mod+Down" = "window-focus-or-output-down"
-"Mod+Ctrl+Tab" = "column-focus-tab-next"
-"Mod+Ctrl+Shift+Tab" = "column-focus-tab-previous"
-"Mod+Alt+Page_Down" = "column-focus-tab-next"
-"Mod+Alt+Page_Up" = "column-focus-tab-previous"
 "Mod+E" = { action = "spawn umbriel-run-or-raise com.fastmail.Fastmail.desktop", repeat = false }
 "Mod+C" = { action = "spawn umbriel-run-or-raise com.fastmail.Fastmail.desktop", repeat = false }
 "Mod+O" = { action = "spawn umbriel-run-or-raise --mime inode/directory", repeat = false }
@@ -261,10 +256,12 @@ lid_open = "umbriel msg output-enable eDP-1"
 "Mod+Alt+P" = "dpms-off"
 "Mod+Alt+Escape" = { action = "shortcuts-inhibit-toggle", allow_when_inhibited = true }
 
-# Nav is Mod. Shift adds movement; Page targets the named workspaces.
-# Vim keys are the built-ins 1.0 no longer supplies implicitly.
-"Mod+Left" = "window-focus-or-output-left"
-"Mod+Right" = "window-focus-or-output-right"
+# Nav is Mod. Left/Right walk the focused tab group first, then fall through to
+# the neighbouring column/output through one window listing. Up/Down stay stack
+# movement. Shift adds movement; Page targets the named workspaces. Vim keys are
+# the built-ins 1.0 no longer supplies implicitly.
+"Mod+Left" = "spawn umbriel-focus-or-tab left"
+"Mod+Right" = "spawn umbriel-focus-or-tab right"
 "Mod+H" = "window-focus-left"
 "Mod+J" = "window-focus-down"
 "Mod+K" = "window-focus-up"
@@ -334,7 +331,8 @@ lid_open = "umbriel msg output-enable eDP-1"
 "Mod+Shift+Minus" = "window-modify-secondary-extent -0.1"
 "Mod+Shift+Equal" = "window-modify-secondary-extent 0.1"
 "Mod+P" = "window-toggle-pinned"
-"Mod+V" = "window-toggle-floating"
+# The floating cluster keeps V: Alt toggles, Ctrl switches focus.
+"Mod+Alt+V" = "window-toggle-floating"
 "Mod+Ctrl+V" = "window-focus-switch-floating"
 "Mod+G" = "column-toggle-tabbed"
 "Mod+D" = "column-set-display normal"

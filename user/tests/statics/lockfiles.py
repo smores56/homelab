@@ -77,7 +77,9 @@ def uncovered(root):
                 paths = [e["aube"]["path"] for e in entries if isinstance(e.get("aube"), dict)]
                 aube_lock = lock_path.parent / paths[0] / "aube-lock.yaml" if paths else None
                 text = aube_lock.read_text() if aube_lock and aube_lock.exists() else ""
-                if f"{name.removeprefix('npm:')}@{pin}:" not in text or "integrity: sha512-" not in text:
+                # YAML quotes scoped (@scope/pkg) keys, so accept both forms.
+                key = f"{name.removeprefix('npm:')}@{pin}"
+                if (f"{key}:" not in text and f"'{key}':" not in text) or "integrity: sha512-" not in text:
                     missing.append(f"{config.name}: {name} = {pin} has no hashed aube lock in {lock_path.name}")
                 continue
             # A go: tool is built from source, so mise records only the version;

@@ -113,11 +113,11 @@ setup() {
     assert_success
     run grep -qF 'the CLI remote is an explicit opt-in' "$script"
     assert_success
-    # Rune is a desktop-linux client; the proof must not require it on the
-    # server host.
+    # OpenCode Dev is a desktop-linux client; the proof must not require it on
+    # the server host.
     run grep -qF 'if [ "$host" = smorespro ]; then' "$script"
     assert_success
-    run grep -qF 'Rune selects the local endpoint' "$script"
+    run grep -qF 'OpenCode Dev selects the local endpoint' "$script"
     assert_success
 }
 

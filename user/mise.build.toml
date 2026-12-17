@@ -20,3 +20,7 @@ file = "scripts/build-cbonsai.sh"
 description = "Build the pinned YubiKey touch detector"
 file = "scripts/build-yubikey-touch-detector.sh"
 
+[tasks.umbriel-focus-or-tab-build]
+description = "Compile the tab-aware focus helper for Umbriel"
+file = "scripts/build-umbriel-focus-or-tab.sh"
+

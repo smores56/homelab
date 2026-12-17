@@ -1,20 +1,16 @@
-# The folder icons use the same Rosé Pine foam as the icon pack's folders, so
-# Yazi and Luciole draw one palette. The XDG trash has no home entry; `ct` is
-# the one command that empties it.
+# The folder icons use the terminal's cyan, so they follow the scheme `theme`
+# picked. The XDG trash has no home entry; `ct` is the one command that empties
+# it.
 [icon]
 prepend_dirs = [
-	{ name = "Applications", text = "󰀻", fg = "#9ccfd8" },
-	{ name = "Desktop", text = "", fg = "#9ccfd8" },
-	{ name = "Documents", text = "", fg = "#9ccfd8" },
-	{ name = "Downloads", text = "", fg = "#9ccfd8" },
-	{ name = "Music", text = "", fg = "#9ccfd8" },
-	{ name = "Pictures", text = "", fg = "#9ccfd8" },
-	{ name = "Public", text = "", fg = "#9ccfd8" },
-	{ name = "Repos", text = "󰳏", fg = "#9ccfd8" },
-	{ name = "Sync", text = "󰘿", fg = "#9ccfd8" },
-	{ name = "Videos", text = "", fg = "#9ccfd8" },
+	{ name = "Applications", text = "󰀻", fg = "cyan" },
+	{ name = "Desktop", text = "", fg = "cyan" },
+	{ name = "Documents", text = "", fg = "cyan" },
+	{ name = "Downloads", text = "", fg = "cyan" },
+	{ name = "Music", text = "", fg = "cyan" },
+	{ name = "Pictures", text = "", fg = "cyan" },
+	{ name = "Public", text = "", fg = "cyan" },
+	{ name = "Repos", text = "󰳏", fg = "cyan" },
+	{ name = "Sync", text = "󰘿", fg = "cyan" },
+	{ name = "Videos", text = "", fg = "cyan" },
 ]
-
-[flavor]
-dark = "noctalia"
-light = "noctalia"

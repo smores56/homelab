@@ -1,6 +1,6 @@
 #!/bin/sh
-# Rebuild the standing layout: Zellij | Firefox Developer Edition on primary, Mail over Calendar |
-# Slack on secondary. An app with no window is launched first. Only each app's
+# Rebuild the standing layout: Zellij | the default browser on primary, the
+# default mail app over the default calendar | Slack on secondary. An app with no window is launched first. Only each app's
 # first tiled window is placed; the rest
 # stay, and floating ones such as browser pop-outs are skipped because
 # move rejects them.
@@ -8,8 +8,16 @@ set -eu
 
 aerospace=${AEROSPACE_BIN:-aerospace}
 open_bin=${OPEN_BIN:-/usr/bin/open}
+default_app=${DEFAULT_APP_BIN:-$HOME/.local/bin/default-app}
 wait_seconds=${AEROSPACE_LAYOUT_WAIT:-15}
-apps="dev.zellij.Zellij org.mozilla.firefoxdeveloperedition com.apple.mail com.apple.iCal com.tinyspeck.slackmacgap"
+
+# The same handlers cmd-ctrl-b, -e and -c open; one lookup answers all three,
+# and a failed one stops here, before any window moves.
+handlers=$("$default_app" https mailto webcal)
+browser=$(printf '%s\n' "$handlers" | sed -n 1p)
+mail=$(printf '%s\n' "$handlers" | sed -n 2p)
+calendar_app=$(printf '%s\n' "$handlers" | sed -n 3p)
+apps="dev.zellij.Zellij $browser $mail $calendar_app com.tinyspeck.slackmacgap"
 
 # Every AeroSpace call costs a round trip and a relayout, so one listing of all
 # windows answers every lookup below; it is refreshed only while apps launch.
@@ -90,16 +98,16 @@ arrange() {
 # The workspaces share no window and each call names its target, so the two
 # arrangements interleave safely and their round trips overlap.
 {
-    arrange primary dev.zellij.Zellij org.mozilla.firefoxdeveloperedition
+    arrange primary dev.zellij.Zellij "$browser"
     "$aerospace" balance-sizes --workspace primary
 } &
 primary=$!
 
-arrange secondary com.apple.mail com.apple.iCal com.tinyspeck.slackmacgap
-# Joining Calendar with its left neighbour stacks it under Mail; without Mail
-# there is nothing to stack under.
-calendar=$(first_window com.apple.iCal)
-if [ -n "$calendar" ] && [ -n "$(first_window com.apple.mail)" ]; then
+arrange secondary "$mail" "$calendar_app" com.tinyspeck.slackmacgap
+# Joining the calendar with its left neighbour stacks it under mail; without a
+# mail window there is nothing to stack under.
+calendar=$(first_window "$calendar_app")
+if [ -n "$calendar" ] && [ -n "$(first_window "$mail")" ]; then
     "$aerospace" join-with --window-id "${calendar%% *}" left
 fi
 "$aerospace" balance-sizes --workspace secondary

@@ -336,23 +336,24 @@ assert_no_fish_noise() {
     assert_no_fish_noise
 }
 
-# --- zellij tab naming --------------------------------------------------------
+# --- pane title ---------------------------------------------------------------
 
-# A function shadows any installed helper, and ~/.local/bin is a symlink farm
-# into the checkout: writing a stand-in there would edit the repository.
-zellij_namer() { printf 'function zellij-tab-name; echo $argv[1] >>%s/tab-name; end' "$BATS_TEST_TMPDIR"; }
-
-@test "a zellij pane names its tab once, and nothing is named outside zellij" {
+# Zellij puts the focused pane's title in the window title and the status bar,
+# so fish titles the pane the same way inside Zellij and out.
+@test "fish titles the pane with the folder at the prompt, inside zellij too" {
     use_home personal-home
-    : >"$BATS_TEST_TMPDIR/tab-name"
-    run fi_ "set -gx ZELLIJ 0; $(zellij_namer); emit fish_prompt; emit fish_prompt"
-    run cat "$BATS_TEST_TMPDIR/tab-name"
+    run --separate-stderr fi_ 'set -gx ZELLIJ_PANE_ID 0; fish_title'
     assert_output "~"
     assert_no_fish_noise
-    : >"$BATS_TEST_TMPDIR/tab-name"
-    run fi_ "$(zellij_namer); emit fish_prompt"
-    run cat "$BATS_TEST_TMPDIR/tab-name"
-    assert_output ""
+    run --separate-stderr fi_ 'fish_title'
+    assert_output "~"
+}
+
+@test "fish titles the pane with the running command" {
+    use_home personal-home
+    run --separate-stderr fi_ "set -gx ZELLIJ_PANE_ID 0; fish_title 'sleep 2'"
+    assert_output "sleep 2"
+    assert_no_fish_noise
 }
 
 # --- abbreviations ------------------------------------------------------------
@@ -370,8 +371,6 @@ exp_() { # exp_ <name>: an abbreviation's expansion, or nothing
     assert_output yazi
     run --separate-stderr exp_ g
     assert_output lazygit
-    run --separate-stderr exp_ o
-    assert_output opencode
     run --separate-stderr exp_ a
     assert_output opencode
     run --separate-stderr exp_ al
@@ -493,6 +492,7 @@ push_change() { # push_change <path> <content>: a new commit on the fixture's or
 # The todo list is one file on the Syncthing plane, so the abbreviation names it
 # and the TODO_FILE indirection has no reader left.
 @test "the todo abbreviation names the shared list" {
+    [ "$os" != Darwin ] || skip "80-linux.fish deploys on Linux only"
     use_home personal-home
     run --separate-stderr exp_ td
     assert_output "tuxedo $h/Sync/todos/todo.txt"
@@ -609,7 +609,9 @@ have_pickers() {
 @test "the work abbreviations differ from the personal ones" {
     use_home work-home
     run --separate-stderr exp_ a
-    assert_output 'opencode'
+    assert_output 'claude agents'
+    run --separate-stderr exp_ ag
+    assert_output 'claude-grid agents'
     run --separate-stderr exp_ gc
     assert_output ""
     # The personal server abbreviations are identity-only.

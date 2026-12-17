@@ -43,6 +43,9 @@
     navigate = true
     line-numbers = true
 
+[include]
+    path = delta.inc
+
 [column]
     ui = auto
 

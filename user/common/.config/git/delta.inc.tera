@@ -1,0 +1,13 @@
+# delta's diff colors, rendered from the scheme `theme` picked. Syntax takes the
+# terminal's base16 palette, so only the line backgrounds need values here.
+[delta]
+    syntax-theme = base16
+{%- if vars.base00 is defined %}
+    plus-style = syntax "{{ vars.diff_add }}"
+    plus-emph-style = syntax "{{ vars.diff_add_emph }}"
+    minus-style = syntax "{{ vars.diff_del }}"
+    minus-emph-style = syntax "{{ vars.diff_del_emph }}"
+    line-numbers-plus-style = "{{ vars.base0B }}"
+    line-numbers-minus-style = "{{ vars.base08 }}"
+    line-numbers-zero-style = "{{ vars.base03 }}"
+{%- endif %}

@@ -13,8 +13,11 @@ url = "https://github.com/github/gh-stack/releases/download/v0.3.0/darwin-arm64"
 url_api = "https://api.github.com/repos/github/gh-stack/releases/assets/679826707"
 provenance = "github-attestations"
 
-[[tools."npm:ccstatusline"]]
-version = "2.2.34"
-aube = { path = "locks/mise.work/npm-ccstatusline/2.2.34", digest = "sha256:ea50513f6efaac9c306764bc2d4dea2f3f38268a74d6dc304550afb887794b59" }
-backend = "npm:ccstatusline"
-specifiers = ["2.2.34"]
+[[tools."npm:@cometix/ccline"]]
+version = "2.0.1"
+aube = { path = "locks/mise.work/npm-cometix-ccline/2.0.1~cd2f4562", digest = "sha256:4af2f6bffdc0c763ea1360a2cb10a0c4c996f77519cd96013325829082f9c748" }
+backend = "npm:@cometix/ccline"
+specifiers = ["2.0.1"]
+
+[tools."npm:@cometix/ccline".options]
+allow_low_downloads = "true"

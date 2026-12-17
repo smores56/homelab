@@ -177,6 +177,7 @@ setup() {
 
 @test "the account setup prints the plan with --dry-run" {
     [ "$(id -u)" -ne 0 ] || skip "the test would run the root setup"
+    command -v getent >/dev/null || skip "the agent account is Linux-only (no getent)"
     run env AGENT_HOST=smorespro AGENT_OWNER="$(id -un)" sh "$script" --dry-run
     assert_success
     assert_output --partial 'would: chmod 0700'

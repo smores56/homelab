@@ -91,19 +91,19 @@ EOF
 }
 
 @test "--mime follows the default opencode handler" {
-    cat >"$XDG_DATA_HOME/applications/dev.opencode.rune.desktop" <<'EOF'
+    cat >"$XDG_DATA_HOME/applications/ai.opencode.desktop.dev.desktop" <<'EOF'
 [Desktop Entry]
-Name=OpenCode Rune
-StartupWMClass=opencode-rune
+Name=OpenCode Dev
+StartupWMClass=ai.opencode.desktop.dev
 EOF
-    export FAKE_OPENCODE_DESKTOP=dev.opencode.rune.desktop
+    export FAKE_OPENCODE_DESKTOP=ai.opencode.desktop.dev.desktop
     export FAKE_WINDOWS='[
-        {"id":"rune","app_id":"ai.opencode.rune","title":"OpenCode Rune"}
+        {"id":"opencode","app_id":"ai.opencode.desktop.dev","title":"OpenCode Dev"}
     ]'
     run "$helper" --mime x-scheme-handler/opencode
     assert_success
     run cat "$CALLS"
-    assert_line 'umbriel msg window-focus rune'
+    assert_line 'umbriel msg window-focus opencode'
     refute_line --partial 'gtk-launch'
 }
 
@@ -187,18 +187,17 @@ EOF
 }
 
 @test "a namespace variant of the app id matches its last token" {
-    cat >"$XDG_DATA_HOME/applications/dev.opencode.rune.desktop" <<'EOF'
+    cat >"$XDG_DATA_HOME/applications/ai.opencode.desktop.dev.desktop" <<'EOF'
 [Desktop Entry]
-Name=OpenCode Rune
-StartupWMClass=opencode-rune
+Name=OpenCode Dev
 EOF
     export FAKE_WINDOWS='[
-        {"id":"rune","app_id":"ai.opencode.rune","title":"OpenCode Rune"}
+        {"id":"opencode","app_id":"ai.opencode.desktop.dev","title":"OpenCode Dev"}
     ]'
-    run "$helper" dev.opencode.rune.desktop
+    run "$helper" ai.opencode.desktop.dev.desktop
     assert_success
     run cat "$CALLS"
-    assert_line 'umbriel msg window-focus rune'
+    assert_line 'umbriel msg window-focus opencode'
 }
 
 @test "a reverse-DNS app id matches the full desktop id" {
