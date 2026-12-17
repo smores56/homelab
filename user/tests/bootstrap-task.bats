@@ -183,8 +183,8 @@ setup_file() {
     run python3 -c 'import json,sys; print(json.load(open(sys.argv[1])))' "$h/.claude/settings.json"
     assert_output "{'theme': 'dark', 'autoMemoryEnabled': False}"
     for target in .zshenv .config/shell/env.sh .config/fish/conf.d/90-config.fish \
-        .config/fish/conf.d/20-abbreviations.fish .config/helix/config.toml \
-        .config/helix/languages.toml \
+        .config/fish/conf.d/20-abbreviations.fish .config/mitos/config.toml \
+        .config/mitos/languages.toml \
         .config/yazi/yazi.toml \
         .config/gh/config.yml; do
         run links_into_repo "$h/$target"
@@ -256,12 +256,10 @@ setup_file() {
     assert_failure
     run sh -c "awk '/^terminal \\{/,/^\\}/' '$h/.config/zellij/config.kdl' | grep -q 'theme {'"
     assert_failure
-    for editor in helix mitos; do
-        run grep -qx 'inherits = "base16_default_dark"' "$h/.config/$editor/themes/active.toml"
-        assert_success
-        run grep -qx 'theme = "active"' "$h/.config/$editor/config.toml"
-        assert_success
-    done
+    run grep -qx 'inherits = "base16_default_dark"' "$h/.config/mitos/themes/active.toml"
+    assert_success
+    run grep -qx 'theme = "active"' "$h/.config/mitos/config.toml"
+    assert_success
     run python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); print(t["base"], len(t["overrides"]))' \
         "$h/.claude/themes/active.json"
     assert_output 'dark 0'
@@ -286,10 +284,8 @@ setup_file() {
     assert_success
     run grep -qF 'red "#000008"' "$h/.config/zellij/config.kdl"
     assert_success
-    for editor in helix mitos; do
-        run grep -qx 'inherits = "tokyonight"' "$h/.config/$editor/themes/active.toml"
-        assert_success
-    done
+    run grep -qx 'inherits = "tokyonight"' "$h/.config/mitos/themes/active.toml"
+    assert_success
     run python3 -c 'import json,sys; o=json.load(open(sys.argv[1]))["overrides"]; print(o["error"], o["diffAdded"])' \
         "$h/.claude/themes/active.json"
     assert_output '#000008 #00aa00'
@@ -414,7 +410,7 @@ setup_file() {
     assert_no_mise_warnings
     run run_mise "$h" "" dot unapply
     assert_success
-    run test -L "$h/.config/helix/config.toml"
+    run test -L "$h/.config/mitos/config.toml"
     assert_failure
     # Unapply takes back the block it added and nothing else: the user's line stays.
     run grep -q 'shell/env.sh' "$h/.zprofile"
@@ -426,13 +422,13 @@ setup_file() {
 
 @test "a real file in the way is kept" {
     h=$BATS_TEST_TMPDIR/home
-    mkdir -p "$h/.config/helix"
-    printf 'mine\n' >"$h/.config/helix/config.toml"
+    mkdir -p "$h/.config/mitos"
+    printf 'mine\n' >"$h/.config/mitos/config.toml"
     # mise reports the conflict and exits non-zero; the file is the contract.
     run run_mise "$h" "" dot apply
-    run grep -qx mine "$h/.config/helix/config.toml"
+    run grep -qx mine "$h/.config/mitos/config.toml"
     assert_success
-    run test -L "$h/.config/helix/config.toml"
+    run test -L "$h/.config/mitos/config.toml"
     assert_failure
 }
 
@@ -454,7 +450,7 @@ setup_file() {
     run links_into_repo "$h/.config/shell/env.d/20-personal.sh"
     assert_success
     # personal is an overlay: the base links stay.
-    run links_into_repo "$h/.config/helix/config.toml"
+    run links_into_repo "$h/.config/mitos/config.toml"
     assert_success
     run test -f "$h/.config/git/machine.inc"
     assert_success
@@ -941,11 +937,11 @@ EOF
     run run_mise_unsaved "$h" bootstrap --only dotfiles
     assert_failure
     assert_output --partial 'conflicting dotfile declarations'
-    run test -e "$h/.config/helix/config.toml"
+    run test -e "$h/.config/mitos/config.toml"
     assert_failure
     run run_mise_unsaved "$h" dot apply
     assert_failure
-    run test -e "$h/.config/helix/config.toml"
+    run test -e "$h/.config/mitos/config.toml"
     assert_failure
 }
 
@@ -974,7 +970,7 @@ EOF
     run run_mise "$h" desktop-macos,work dot apply
     assert_failure
     assert_output --partial 'need [common, desktop-macos, work]'
-    run test -e "$h/.config/helix/config.toml"
+    run test -e "$h/.config/mitos/config.toml"
     assert_failure
 }
 

@@ -126,7 +126,7 @@ and personal share only `common`.
 
 | Environment | Machines | Adds |
 | --- | --- | --- |
-| `common` | all | fish, helix, mitos, zellij, yazi, lazygit, gh, `sdlc`, the shared env, global mise config, and the terminal font installer |
+| `common` | all | fish, mitos, zellij, yazi, lazygit, gh, `sdlc`, the shared env, global mise config, and the terminal font installer |
 | `personal` | smortress, smorespro | personal git identity, the tailnet `smortress` route, and the `r`/`gc`/`sm`/`sn` helpers |
 | `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail), the runtime extension's Luciole and GTK3 dark base, the native exceptions Waterfox and 1Password (`design:credential-boundary` owns them; `native-1password-unlock` owns their sysext move), the OpenCode Dev AppImage, wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
 | `desktop-macos` | smoreswork | AeroSpace, the screenshot helper, Zellij.app, macOS defaults, the zsh login shell and the non-work casks |

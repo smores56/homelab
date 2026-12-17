@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Helix's markdown save path: the formatter reflows prose at 120, and the rumdl
+# Mitos's markdown save path: the formatter reflows prose at 120, and the rumdl
 # diagnostics read the same user config from any working directory.
 
 load helpers
@@ -30,10 +30,10 @@ setup() {
     mkdir -p "$elsewhere"
 }
 
-# The exact command Helix runs, read from the language definition so the test
+# The exact command Mitos runs, read from the language definition so the test
 # cannot drift from the config it guards.
 formatter_argv() {
-    python3 - "$dotfiles_root/common/.config/helix/languages.toml" <<'PY'
+    python3 - "$dotfiles_root/common/.config/mitos/languages.toml" <<'PY'
 import sys, tomllib
 with open(sys.argv[1], "rb") as handle:
     languages = tomllib.load(handle)["language"]
@@ -142,7 +142,7 @@ PY
     formatter=()  # no mapfile: macOS runs bats under bash 3.2
     while IFS= read -r arg; do formatter+=("$arg"); done < <(formatter_argv)
     [ "${#formatter[@]}" -ge 2 ]
-    cd "$prose_dir" || return 1  # Helix runs the formatter in the buffer's dir.
+    cd "$prose_dir" || return 1  # Mitos runs the formatter in the buffer's dir.
     run --separate-stderr env HOME="$fake_home" XDG_CONFIG_HOME="$fake_home/.config" \
         "${formatter[@]}" <"$prose_file"
     assert_success

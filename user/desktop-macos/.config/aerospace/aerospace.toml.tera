@@ -46,8 +46,8 @@ cmd-ctrl-b = 'exec-and-forget /usr/bin/open -b "$("$HOME/.local/bin/default-app"
 cmd-ctrl-c = 'exec-and-forget /usr/bin/open -b "$("$HOME/.local/bin/default-app" webcal)"'
 cmd-ctrl-e = 'exec-and-forget /usr/bin/open -b "$("$HOME/.local/bin/default-app" mailto)"'
 cmd-ctrl-o = "exec-and-forget /usr/bin/open -b com.apple.finder"
-# Lands on the self-DM, so a stray Enter in Slack reaches no one.
-cmd-ctrl-s = 'exec-and-forget /usr/bin/open "slack://channel?team=T071N861W3E&id=D0C6LGMPJD9"'
+cmd-ctrl-j = 'exec-and-forget "$HOME/.local/bin/app-action" search jira'
+cmd-ctrl-s = 'exec-and-forget "$HOME/.local/bin/app-action" slack'
 cmd-ctrl-comma = "exec-and-forget /usr/bin/open -b com.apple.systempreferences"
 
 # Session. Cmd+Q is the close chord; Cmd+W still closes natively.

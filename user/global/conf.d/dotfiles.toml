@@ -43,7 +43,6 @@ exclude = ["__pycache__", ".config/sops/**", ".agents/**"]
 "~/.config/eza/theme.yml" = { mode = "absent", variants = [{ os = "linux" }] }
 # Templates keep their real name where the templating sits only in values, so
 # the editors highlight the source as the file it renders.
-"~/.config/helix/themes/active.toml" = { source = ".config/helix/themes/active.toml", mode = "template" }
 "~/.config/mitos/themes/active.toml" = { source = ".config/mitos/themes/active.toml", mode = "template" }
 "~/.claude/themes/active.json" = { source = ".claude/themes/active.json", mode = "template" }
 

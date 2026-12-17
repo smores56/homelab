@@ -6,9 +6,9 @@
 # The harness decides what runs, so a change to it changes any result: `all`.
 all	tests/tags.sh tests/tags.tsv tests/tags.bats tests/helpers.bash tests/*-lib.bash .githooks/*
 none	*.md .github/* .gitignore
-# Helix's markdown save path: the formatter and the rumdl diagnostics share the
+# Mitos's markdown save path: the formatter and the rumdl diagnostics share the
 # user config, so either file changing needs the behavior suite.
-markdown	common/.config/helix/languages.toml common/.config/rumdl/rumdl.toml
+markdown	common/.config/mitos/languages.toml common/.config/rumdl/rumdl.toml
 # Static-only config and build paths: no suite owns them, so the always-run
 # statics are their whole guard. Each explicit `none` row keeps an edit on the
 # static floor; tags.bats holds this list to its declared allowlist.
@@ -18,12 +18,8 @@ none	common/.config/git/config
 none	common/.config/git/ignore
 # common/.config/git/template/hooks/post-checkout: template hook, checked by the statics
 none	common/.config/git/template/hooks/post-checkout
-# common/.config/helix/config.toml: helix config, parsed by syntax.bats
-none	common/.config/helix/config.toml
 # common/.config/mitos/config.toml: mitos config, parsed by syntax.bats
 none	common/.config/mitos/config.toml
-# common/.config/mitos/languages.toml: parsed by syntax.bats, servers checked by mitos.bats
-none	common/.config/mitos/languages.toml
 # common/.config/lazygit/config.yml: lazygit config, checked by the statics
 none	common/.config/lazygit/config.yml
 # common/.config/user-dirs.conf: user dirs update toggle, read by the suite below
@@ -78,5 +74,6 @@ zellij-default-cwd	common/.config/zellij/* tests/zellij-default-cwd.bats
 zellij-bar	common/.config/zellij/config.kdl.tera common/.config/zellij/layouts/minimal.kdl zellij-bar-controller/* scripts/install-zellij-bar-controller.sh global/conf.d/bootstrap.toml tests/zellij-bar.bats .github/workflows/bar-controller.yml
 aerospace-layout	desktop-macos/.local/bin/aerospace-layout desktop-macos/.local/bin/default-app tests/aerospace-layout.bats
 screenshot	desktop-macos/.local/bin/screenshot tests/screenshot.bats
+app-action	desktop-macos/.local/bin/app-action tests/app-action.bats
 claude-memory-consolidate	work/.local/bin/claude-memory-consolidate global/mise.work.toml
 slack-write-allowlist	work/.claude/hooks/slack-write-allowlist.sh

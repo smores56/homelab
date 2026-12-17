@@ -1,7 +1,8 @@
 # Mitos ships a definition for every server named here, so this file changes
 # only per-language behavior; `ms --health languages` shows what resolves.
-# Mitos's built-in spell checker replaces Helix's harper-ls: en_US ships with
-# the editor and needs no server.
+# Spell checking is off by default — enable per project with an `.editorconfig`
+# `spelling_language = en_US` under `[*.md]`, or `spelling.languages = ["en_US"]`
+# in a local `.mitos/languages.toml`.
 [[language]]
 name = "python"
 auto-format = true
@@ -24,7 +25,6 @@ language-servers = ["markdown-oxide"]
 # --silent keeps remaining diagnostics out of stdout: without it the formatter
 # prepends them to the formatted buffer Mitos reads back.
 formatter = { command = "rumdl", args = ["fmt", "--silent", "-"] }
-spelling.languages = ["en_US"]
 
 [[language]]
 name = "toml"

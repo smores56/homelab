@@ -1,9 +1,9 @@
 # lazygit draws with the terminal's ANSI colors, so it follows the scheme
 # `theme` picked with no theme block of its own.
 os:
-  edit: hx -- {{filename}}
-  editAtLine: hx -- {{filename}}:{{line}}
-  editAtLineAndWait: hx -- {{filename}}:{{line}}
+  edit: ms -- {{filename}}
+  editAtLine: ms -- {{filename}}:{{line}}
+  editAtLineAndWait: ms -- {{filename}}:{{line}}
   editInTerminal: true
 
 gui:

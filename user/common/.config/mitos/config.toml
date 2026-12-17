@@ -1,5 +1,4 @@
-# Mitos is Helix's successor, so this mirrors common/.config/helix/config.toml
-# through Mitos's canonical names (the mapping `:config-migrate` produces):
+# Canonical names (the mapping `:config-migrate` produces from Helix):
 # cursorline -> editor.cursor.highlight-line, color-modes ->
 # editor.statusline.mode.color, true-color -> terminal.true-color,
 # completion-replace -> editor.completion.replace, end-of-line-diagnostics ->

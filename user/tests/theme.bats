@@ -107,7 +107,7 @@ EOF
     assert_success
     run cat "$CALLS"
     assert_output --partial 'swap=1 history=false dot apply -y'
-    assert_output --partial "$HOME/.config/helix/themes/active.toml"
+    assert_output --partial "$HOME/.config/mitos/themes/active.toml"
     assert_output --partial "$HOME/.config/zellij/config.kdl"
     assert_output --partial "$HOME/.config/git/delta.inc"
     assert_output --partial "$HOME/.claude/themes/active.json"
