@@ -204,7 +204,7 @@ PY
 @test "Mod+Alt+L restores the laptop layout through umbriel-layout" {
     run grep -qxF '"Mod+Alt+L" = { action = "spawn umbriel-layout", repeat = false }' "$umbriel"
     assert_success
-    run grep -qxF '"~/.local/bin/umbriel-layout" = { variants = [{ os = "linux" }] }' \
+    run grep -qxF '"~/.local/bin/umbriel-layout" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }' \
         "$dotfiles_root/global/conf.d/dotfiles.toml"
     assert_success
     run test -x "$dotfiles_root/desktop-linux/.local/bin/umbriel-layout"
@@ -265,7 +265,7 @@ PY
     assert_success
     run grep -qxF '"Mod+Shift+K" = "window-move-up"' "$umbriel"
     assert_success
-    run grep -qxF '"~/.local/bin/umbriel-move" = { variants = [{ os = "linux" }] }' \
+    run grep -qxF '"~/.local/bin/umbriel-move" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }' \
         "$dotfiles_root/global/conf.d/dotfiles.toml"
     assert_success
     run test -x "$dotfiles_root/desktop-linux/.local/bin/umbriel-move"

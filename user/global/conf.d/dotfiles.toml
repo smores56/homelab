@@ -99,8 +99,9 @@ exclude = ["/*"]
 
 [dotfile_groups.desktop-linux.entries]
 "~/.local/bin/wallpapers" = { variants = [{ os = "linux" }] }
-"~/.local/bin/umbriel-move" = { variants = [{ os = "linux" }] }
-"~/.local/bin/umbriel-layout" = { variants = [{ os = "linux" }] }
+# Installed copies with fixed modes; a link would keep the owner's checkout live.
+"~/.local/bin/umbriel-move" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
+"~/.local/bin/umbriel-layout" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
 "~/.local/bin/umbriel-run-or-raise" = { variants = [{ os = "linux" }] }
 # Quadlet units: the Stremio server builds its image from the Containerfile in
 # the same directory, so the server and its GPU passthrough survive a reinstall.
