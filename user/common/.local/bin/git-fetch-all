@@ -122,19 +122,26 @@ needs_bootstrap() {
 flag_bootstrap() { # flag_bootstrap <repo> <before> <after>
     marker=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-bootstrap.needed
     [ -e "$marker" ] && return 0
-    path=$(git -C "$1" diff --name-only "$2" "$3" 2>/dev/null |
-        while IFS= read -r changed; do
-            case $changed in
-                user/*) rel=${changed#user/} ;;
-                *)
-                    # A legacy standalone checkout has the same paths without
-                    # the domain prefix; the monorepo's machine paths do not.
-                    [ "$dotfiles_checkout" = "$dotfiles_repo" ] || continue
-                    rel=$changed
-                    ;;
-            esac
-            needs_bootstrap "$rel" && { printf '%s\n' "$changed"; break; }
-        done)
+    paths=$(git -C "$1" diff --name-only "$2" "$3" 2>/dev/null) || return 0
+    path=
+    while IFS= read -r changed; do
+        [ -n "$changed" ] || continue
+        case $changed in
+            user/*) rel=${changed#user/} ;;
+            *)
+                # A legacy standalone checkout has the same paths without
+                # the domain prefix; the monorepo's machine paths do not.
+                [ "$dotfiles_checkout" = "$dotfiles_repo" ] || continue
+                rel=$changed
+                ;;
+        esac
+        if needs_bootstrap "$rel"; then
+            path=$changed
+            break
+        fi
+    done <<EOF
+$paths
+EOF
     [ -n "$path" ] || return 0
     mkdir -p "$(dirname "$marker")" &&
         printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$path" >"$marker"
