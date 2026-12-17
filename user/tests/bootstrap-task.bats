@@ -149,7 +149,6 @@ setup_file() {
     checkout=$checkouts/base
 
     h=$BATS_FILE_TMPDIR/personal-home
-    mkdir -p "$h/.ssh"
     build_fixture personal-home personal
 
     # Each desktop OS has its own profile; the checks below branch on the OS.
@@ -448,6 +447,9 @@ setup_file() {
     assert_success
     run links_into_repo "$h/.ssh/smortress.conf"
     assert_success
+    # A fresh home has no ~/.ssh; the personal links create it, and the
+    # permissions entry must run after that to leave it owner-only.
+    assert_equal "$(mode_of "$h/.ssh")" 700
     # The terminal URL is per-environment, so personal's link has to land.
     run links_into_repo "$h/.config/shell/env.d/20-personal.sh"
     assert_success
