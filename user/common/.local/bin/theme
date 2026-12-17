@@ -15,9 +15,9 @@ die() {
     exit 1
 }
 
-# Helix and Mitos ship hand-made themes richer than any base16 mapping, so a
-# scheme is offered only when both editors have one: the slug with underscores,
-# or the name the editors chose where it differs from upstream's.
+# Mitos ships hand-made themes richer than any base16 mapping, so a scheme is
+# offered only when it has one: the slug with underscores, or the name the
+# editor chose where it differs from upstream's.
 editor_theme() {
     case $1 in
         tokyo-night-dark) echo tokyonight ;;
@@ -40,13 +40,12 @@ themes_of() {
 }
 
 find_editors() {
-    hx_themes=$(themes_of hx)
     ms_themes=$(themes_of ms)
 }
 
 has_editor_theme() {
     name=$(editor_theme "$1")
-    [ -f "$hx_themes/$name.toml" ] && [ -f "$ms_themes/$name.toml" ]
+    [ -f "$ms_themes/$name.toml" ]
 }
 
 require_schemes() {
@@ -108,15 +107,14 @@ diff_tints() {
 # and history would checkpoint every preview.
 render() {
     set -- "$HOME/.config/ghostty/theme" "$HOME/.config/git/delta.inc" \
-        "$HOME/.config/zellij/config.kdl" "$HOME/.config/helix/themes/active.toml" \
+        "$HOME/.config/zellij/config.kdl" \
         "$HOME/.config/mitos/themes/active.toml" "$HOME/.claude/themes/active.json"
     # Only the work group deploys ccline, and apply refuses a path it does not manage.
     [ ! -e "$HOME/.claude/ccline/config.toml" ] || set -- "$@" "$HOME/.claude/ccline/palettes/active.toml"
     DOTFILES_THEME_SWAP=1 MISE_HISTORY_ENABLED=false mise dot apply -y "$@" || return
-    # Zellij reloads its config on change; the editors and Ghostty need a nudge.
+    # Zellij reloads its config on change; Mitos and Ghostty need a nudge.
     # pkill exits 1 when nothing runs, which is fine.
     uid=$(id -u)
-    pkill -USR1 -U "$uid" -x hx || true
     pkill -USR1 -U "$uid" -x ms || true
     pkill -USR2 -U "$uid" -x ghostty || true
 }
@@ -133,7 +131,7 @@ current() {
 
 set_scheme() {
     find_editors
-    has_editor_theme "$1" || die "Helix and Mitos have no theme for $1"
+    has_editor_theme "$1" || die "Mitos has no theme for $1"
     if [ -f "$state" ]; then cp "$state" "$state.prev"; else rm -f "$state.prev"; fi
     write_state "$1"
     render || rollback "$1"

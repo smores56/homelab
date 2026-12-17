@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# theme offers the upstream base16 schemes both editors have a built-in theme
-# for, flattens the chosen one into the state file mise's [vars] read, and
+# theme offers the upstream base16 schemes Mitos has a built-in theme for,
+# flattens the chosen one into the state file mise's [vars] read, and
 # re-renders only the themed files.
 load helpers
 
@@ -16,12 +16,10 @@ setup() {
 
     fake=$BATS_TEST_TMPDIR/bin
     mkdir -p "$fake"
-    for editor in hx ms; do
-        mkdir -p "$BATS_TEST_TMPDIR/$editor/runtime/themes"
-        : >"$BATS_TEST_TMPDIR/$editor/$editor"
-        : >"$BATS_TEST_TMPDIR/$editor/runtime/themes/rose_pine_moon.toml"
-        : >"$BATS_TEST_TMPDIR/$editor/runtime/themes/tokyonight.toml"
-    done
+    mkdir -p "$BATS_TEST_TMPDIR/ms/runtime/themes"
+    : >"$BATS_TEST_TMPDIR/ms/ms"
+    : >"$BATS_TEST_TMPDIR/ms/runtime/themes/rose_pine_moon.toml"
+    : >"$BATS_TEST_TMPDIR/ms/runtime/themes/tokyonight.toml"
     export FAKE=$BATS_TEST_TMPDIR CALLS=$BATS_TEST_TMPDIR/calls
     : >"$CALLS"
     cat >"$fake/mise" <<'EOF'
@@ -53,13 +51,13 @@ palette:
 EOF
 }
 
-@test "only schemes with a built-in theme in both editors are listed" {
+@test "only schemes with a built-in theme in Mitos are listed" {
     run --separate-stderr "$helper" list
     assert_success
     assert_output $'rose-pine-moon\ntokyo-night-dark'
 }
 
-@test "a scheme the editors lack is refused and the state is left alone" {
+@test "a scheme the editor lacks is refused and the state is left alone" {
     run --separate-stderr "$helper" set no-editor-theme
     assert_failure
     run test -e "$XDG_STATE_HOME/theme/scheme.yaml"
@@ -107,7 +105,7 @@ EOF
     assert_success
     run cat "$CALLS"
     assert_output --partial 'swap=1 history=false dot apply -y'
-    assert_output --partial "$HOME/.config/helix/themes/active.toml"
+    assert_output --partial "$HOME/.config/mitos/themes/active.toml"
     assert_output --partial "$HOME/.config/zellij/config.kdl"
     assert_output --partial "$HOME/.config/git/delta.inc"
     assert_output --partial "$HOME/.claude/themes/active.json"

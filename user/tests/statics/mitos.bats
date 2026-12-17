@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# mitos: every language server it names is a pinned tool, and markdown prose is
-# checked with the dictionary Mitos bundles instead of a language server.
+# mitos: every language server it names is a pinned tool; spell checking is off
+# by default and enabled per project with .editorconfig.
 load ../helpers
 
 @test "every Mitos language server is a pinned tool" {
@@ -21,10 +21,11 @@ load ../helpers
     assert_equal "$mitos_missing" ""
 }
 
-@test "Mitos spell-checks markdown with its bundled dictionary, not harper" {
+@test "Mitos spell checking is off by default" {
     mitos_languages=$dotfiles_root/common/.config/mitos/languages.toml
-    run grep -qxF 'spelling.languages = ["en_US"]' "$mitos_languages"
-    assert_success
+    # no active (uncommented) spelling.languages entry — spellcheck is off by default
+    run bash -c 'grep -v "^[[:space:]]*#" "$1" | grep -qF "spelling.languages"' -- "$mitos_languages"
+    assert_failure
     run grep -qF '"harper' "$mitos_languages"
     assert_failure
 }

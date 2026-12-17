@@ -143,7 +143,9 @@ focused session.
 
 ## macOS-only
 
-`cmd-ctrl-s` opens Slack on the self-DM, so a stray Enter reaches no one.
+`cmd-ctrl-s` opens or focuses Slack and its quick switcher, left open if it
+already is. `cmd-ctrl-j` opens a default-browser tab in its `@jira` search
+engine, ready for an issue key. Both run `app-action`.
 
 `cmd-alt-l` runs `aerospace-layout`, which launches whichever of those apps has
 no window, then rebuilds the standing layout from each app's first window:

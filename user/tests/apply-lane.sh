@@ -107,7 +107,6 @@ link "$HOME/.config/fish/conf.d/90-config.fish"
 present "$HOME/.config/fish/config.fish"
 grep -q 'mise activate fish' "$HOME/.config/fish/config.fish" \
     || fail "config.fish does not activate mise"
-link "$HOME/.config/helix/config.toml"
 link "$HOME/.config/mitos/config.toml"
 present "$HOME/.config/mimeapps.list"
 present "$HOME/.local/share/applications/dev.zellij.Zellij.desktop"

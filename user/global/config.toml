@@ -63,7 +63,6 @@ shellcheck = "0.12.0"
 "conda:parallel" = "20260922"
 "github:Gobidev/pfetch-rs" = "3.1.1"
 "aqua:junegunn/fzf" = "0.75.0"
-"aqua:helix-editor/helix" = "25.07.1"
 # Mitos is Helix's selection-first successor; no aqua entry, so its GitHub
 # release assets are the source. The binary is `ms`.
 "github:mitos-editor/mitos" = "0.3.0"
