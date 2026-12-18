@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apply the target policy's SELinux labels to a staged /usr payload.
+# Apply the target policy's SELinux labels to a staged /usr and optional /opt payload.
 #
 # systemd-sysext merges files verbatim and never relabels them: the kernel reads
 # each merged inode's security.selinux xattr, and a merged *directory* takes the
@@ -64,6 +64,10 @@ rm -f -- "$probe"
 # merge as whatever the build machine gave it -- as silently as unlabeled_t. So
 # the coverage check and the write are the same loop: nothing ships that the
 # policy does not name.
+roots=("$root/usr")
+if [[ -d $root/opt ]]; then
+  roots+=("$root/opt")
+fi
 while IFS= read -r -d '' path; do
   rel=${path#"$root"/}
   want=$(matchpathcon -f "$file_contexts" "/$rel" | cut -f2)
@@ -71,4 +75,4 @@ while IFS= read -r -d '' path; do
     die "the policy leaves this path unlabeled: $rel"
   setfattr -n security.selinux -v "$want" -- "$path" ||
     die "cannot label $rel as $want"
-done < <(find "$root/usr" \( -type f -o -type d \) -print0)
+done < <(find "${roots[@]}" \( -type f -o -type d \) -print0)

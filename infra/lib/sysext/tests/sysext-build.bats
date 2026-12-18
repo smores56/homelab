@@ -174,6 +174,136 @@ PY
     assert_equal "$(cat "$out/usr/share/umbriel/config.toml")" 'the repository fallback'
 }
 
+# The RPM layer's /opt tree is the stager's to keep: rows only overlay /usr, so
+# the app hierarchy arrives with the modes and symlinks the package carried. The
+# fixture binary is setuid to match the mode 1Password's sandbox needs.
+@test "the stager keeps a staged /opt tree and its modes and symlinks" {
+    local out=$BATS_TEST_TMPDIR/payload
+    local authored=$BATS_TEST_TMPDIR/config.toml
+    install -d "$out/opt/example/bin" "$out/usr/share/umbriel"
+    printf '#!/bin/sh\n' >"$out/opt/example/bin/example"
+    chmod 4755 "$out/opt/example/bin/example"
+    ln -s example "$out/opt/example/bin/example-link"
+    printf 'upstream default\n' >"$out/usr/share/umbriel/config.toml"
+    printf 'the repository fallback\n' >"$authored"
+    printf '%s\t/usr/share/umbriel/config.toml\n' "$authored" \
+        >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --out "$out"
+    assert_success
+    assert_equal "$(cat "$out/usr/share/umbriel/config.toml")" 'the repository fallback'
+    assert [ -x "$out/opt/example/bin/example" ]
+    assert_equal "$(stat -c %a "$out/opt/example/bin/example")" 4755
+    assert [ -L "$out/opt/example/bin/example-link" ]
+    assert_equal "$(readlink "$out/opt/example/bin/example-link")" example
+}
+
+# The fixture proves /opt rides the whole toolchain: rpm-payload.sh extracts a
+# package's /opt/example tree (modes and symlinks intact, /etc, /var and /run
+# dropped), stage.sh layers a /usr row over it, and build.sh packs both trees
+# into the signed DDI with the labels and modes the merge will see.
+@test "a fixture RPM's /opt tree survives extraction, staging and the signed DDI" {
+    command -v mkfs.erofs >/dev/null ||
+        skip "mkfs.erofs (erofs-utils) is absent; CI installs it"
+    { command -v systemd-repart >/dev/null ||
+        [[ -x /usr/lib/systemd/systemd-repart ]]; } ||
+        skip "systemd-repart is absent; CI installs systemd"
+    command -v fsck.erofs >/dev/null || skip "fsck.erofs (erofs-utils) is absent"
+    command -v sfdisk >/dev/null || skip "sfdisk (util-linux) is absent"
+
+    local root=$BATS_TEST_TMPDIR/rpm-root
+    install -d "$root/usr/share/example" "$root/opt/example/bin" \
+        "$root/opt/example/share" "$root/etc/example" \
+        "$root/var/lib/example" "$root/run/example"
+    printf '#!/bin/sh\n' >"$root/opt/example/bin/example"
+    chmod 4755 "$root/opt/example/bin/example"
+    ln -s example "$root/opt/example/bin/example-link"
+    printf 'data\n' >"$root/opt/example/share/data"
+    chmod 0640 "$root/opt/example/share/data"
+    printf 'upstream\n' >"$root/usr/share/example/config.toml"
+    printf 'shadow\n' >"$root/etc/example/app.conf"
+    printf 'state\n' >"$root/var/lib/example/state"
+    printf 'socket\n' >"$root/run/example/sock"
+    (cd "$root" && find . -print0 | cpio --null -o -H newc --quiet) \
+        >"$BATS_TEST_TMPDIR/pkg.cpio"
+
+    local stub=$BATS_TEST_TMPDIR/bin
+    install -d "$stub"
+    cat >"$stub/rpm2cpio" <<EOF
+#!/bin/sh
+cat "$BATS_TEST_TMPDIR/pkg.cpio"
+EOF
+    cat >"$stub/rpmkeys" <<'EOF'
+#!/bin/sh
+printf 'digests signatures OK\n'
+EOF
+    chmod +x "$stub"/*
+    PATH=$stub:$PATH
+    local rpm=$BATS_TEST_TMPDIR/pkg.rpm
+    printf 'fixture rpm bytes\n' >"$rpm"
+    local sha
+    sha=$(sha256sum "$rpm" | cut -d' ' -f1)
+    local payload=$BATS_TEST_TMPDIR/payload
+
+    run infra/lib/sysext/rpm-payload.sh --rpm "$rpm" --sha256 "$sha" --out "$payload"
+    assert_success
+    assert_equal "$(stat -c %a "$payload/opt/example/bin/example")" 4755
+    assert [ -L "$payload/opt/example/bin/example-link" ]
+    assert [ ! -e "$payload/etc/example/app.conf" ]
+    assert [ ! -e "$payload/var/lib/example/state" ]
+    assert [ ! -e "$payload/run/example/sock" ]
+
+    local authored=$BATS_TEST_TMPDIR/config.toml
+    printf 'the repository fallback\n' >"$authored"
+    printf '%s\t/usr/share/example/config.toml\n' "$authored" \
+        >"$BATS_TEST_TMPDIR/payload.tsv"
+    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --out "$payload"
+    assert_success
+    assert_equal "$(cat "$payload/usr/share/example/config.toml")" 'the repository fallback'
+    assert_equal "$(stat -c %a "$payload/opt/example/bin/example")" 4755
+    assert [ -L "$payload/opt/example/bin/example-link" ]
+
+    cat >"$BATS_TEST_TMPDIR/fc" <<'EOF'
+/usr(/.*)?	system_u:object_r:usr_t:s0
+/opt(/.*)?	system_u:object_r:usr_t:s0
+EOF
+    local key=$BATS_TEST_TMPDIR/key.pem cert=$BATS_TEST_TMPDIR/cert.pem
+    openssl req -x509 -newkey rsa:2048 -keyout "$key" -out "$cert" \
+        -days 1 -nodes -subj '/CN=sysext-opt-fixture' >/dev/null 2>&1
+    run "$build" --host server --source "$payload" --out "$BATS_TEST_TMPDIR/out" \
+        --key "$key" --cert "$cert" --file-contexts "$BATS_TEST_TMPDIR/fc" \
+        --release-image quay.io/fedora/fedora-bootc:45
+    assert_success
+
+    local raw=$BATS_TEST_TMPDIR/out/server.sysext.raw start
+    start=$(sfdisk -d "$raw" |
+        awk -F'start=[ ]*' '/start=/{split($2, a, ","); print a[1]; exit}')
+    run dump.erofs --offset=$((start * 512)) \
+        --path=/opt/example/bin/example "$raw"
+    assert_success
+    assert_output --partial 'regular file'
+    assert_output --partial 'Access: 0755'
+    run dump.erofs --offset=$((start * 512)) \
+        --path=/opt/example/bin/example-link "$raw"
+    assert_success
+    assert_output --partial 'symlink file'
+
+    local extract=$BATS_TEST_TMPDIR/extract
+    install -d "$extract"
+    run fsck.erofs --offset=$((start * 512)) --extract="$extract" \
+        --preserve-perms --no-xattrs "$raw"
+    assert_success
+    assert [ -f "$extract/opt/example/bin/example" ]
+    assert_equal "$(stat -c %a "$extract/opt/example/bin/example")" 4755
+    assert [ -L "$extract/opt/example/bin/example-link" ]
+    assert_equal "$(readlink "$extract/opt/example/bin/example-link")" example
+    assert_equal "$(stat -c %a "$extract/opt/example/share/data")" 640
+    assert_equal "$(cat "$extract/usr/share/example/config.toml")" 'the repository fallback'
+    assert [ ! -e "$extract/etc/example/app.conf" ]
+}
+
 # The publish compares this digest beside the pair, so it has to be stable (the
 # same tree answers the same thing) and per host (one host's row is not another's
 # input). SDLC #1265.

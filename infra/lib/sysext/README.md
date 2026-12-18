@@ -2,9 +2,9 @@
 
 One recipe builds every host's runtime system extension. The extension is the
 runtime contract: workload units, Quadlets, user units, programs and their
-configs under `/usr`; the boot contract stays in the bootc image and `/etc` is
-never overlaid. The design is SDLC #1234; the operator procedure is
-`hosts/server/runbook.md` §5.16-§5.17.
+configs under `/usr`, plus an RPM payload's `/opt` tree; the boot contract stays
+in the bootc image and `/etc` is never overlaid. The design is SDLC #1234; the
+operator procedure is `hosts/server/runbook.md` §5.16-§5.17.
 
 ## Payload
 
@@ -27,10 +27,12 @@ list, so a Containerfile never names a pruned file.
 A host with a package table (`hosts/<host>/sysext/packages.txt`) resolves its
 current signed RPMs at publish time: `infra/lib/sysext/terra-pair.sh` writes the
 resolved set to `<host>.nevra`, and `infra/lib/sysext/rpm-payload.sh` extracts each
-verified RPM's `/usr` tree into the same payload directory. `stage.sh` layers the
-repository's rows over that tree, so an authored file wins over the RPM's copy.
-A pinned release outside an RPM, such as the upstream Zellij terminal, is staged
-by `infra/lib/sysext/zellij-payload.sh` from the host's `sysext/zellij.env`.
+verified RPM's `/usr` and optional `/opt` trees into the same payload directory,
+dropping `/etc`, `/var` and `/run`. `stage.sh` layers the repository's `/usr`-
+only rows over that tree, so an authored file wins over the RPM's copy while the
+`/opt` hierarchy keeps the package's modes and symlinks. A pinned release outside
+an RPM, such as the upstream Zellij terminal, is staged by
+`infra/lib/sysext/zellij-payload.sh` from the host's `sysext/zellij.env`.
 
 The staged tree names what it ships, because `systemctl daemon-reload` after a
 merge makes a new unit visible and starts nothing:
@@ -55,10 +57,11 @@ extension's label over the host's: a payload built without the target's policy
 does not merely arrive unlabeled, it downgrades `/usr/lib` and every directory it
 touches, and a confined domain loses `search` hours after boot. The labels are
 read from the target's own `file_contexts` with `matchpathcon` and written with
-`setfattr`; every shipped inode is checked against the label the policy assigns
-it, and the recipe fails rather than publish a payload the policy does not
-cover. The staging tree lives beside `--out`, not on `/tmp`: the `security.selinux`
-xattr is what a container's overlay refuses and the caller's filesystem stores.
+`setfattr`; every shipped inode under `/usr` and an optional `/opt` tree is
+checked against the label the policy assigns it, and the recipe fails rather
+than publish a payload the policy does not cover. The staging tree lives beside
+`--out`, not on `/tmp`: the `security.selinux` xattr is what a container's
+overlay refuses and the caller's filesystem stores.
 
 ## Build
 
@@ -68,7 +71,8 @@ infra/lib/sysext/build.sh --host server --source hosts/server/sysext \
   --release-image quay.io/fedora/fedora-bootc:45
 ```
 
-`--source` is a `/usr` tree (it must contain `usr/`). The recipe adds
+`--source` is a `/usr` tree (it must contain `usr/`); an optional `opt/` tree is
+copied with it and labeled with the rest of the stage. The recipe adds
 `usr/lib/extension-release.d/extension-release.<host>` from the host facts in
 `infra/lib/hosts.d/`, runs `systemd-repart --make-ddi=sysext`, and writes
 `<host>.sysext.raw`. The verity signature is inside the DDI, so the release
@@ -92,8 +96,8 @@ to Materia and has no extension caller. It:
 2. resolves the package set and compares the `<host>.nevra` line and the
    `infra/lib/sysext/payload-inputs.sh` digest with the published release, so a night
    nothing moved publishes nothing;
-3. proves every executable in a package payload resolves its libraries against
-   the host image's rootfs;
+3. proves every executable in a package payload (`/usr` and `/opt`) resolves its
+   libraries against the host image's rootfs;
 4. takes `file_contexts` from the Fedora release the host runs;
 5. stages, labels and builds the DDI in a privileged step, then signs with
    `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` from the `server-image`

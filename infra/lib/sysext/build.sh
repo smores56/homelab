@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build a signed system-extension DDI from a host's /usr payload.
+# Build a signed system-extension DDI from a host's /usr and optional /opt payload.
 #
 #   infra/lib/sysext/build.sh --host <server|laptop> --source <dir> \
 #     --out <dir> --key <pem> --cert <pem> --release-image <ref>
 #
 # (The edge moved to Materia and no longer has a runtime extension.)
 #
-# <source> is a /usr tree: it must contain usr/. The recipe stages a copy, adds
+# <source> is a /usr tree (it must contain usr/) and may also carry opt/, which
+# the recipe copies and labels with the rest of the stage. It adds
 # usr/lib/extension-release.d/extension-release.<host> from the host id in
 # infra/lib/hosts.d and the release image's tag, and runs systemd-repart
 # --make-ddi=sysext. The DDI carries its verity signature; the caller publishes
@@ -108,6 +109,10 @@ stage=$(mktemp -d "$out/.stage.XXXXXX")
 trap 'find "$stage" -mindepth 1 -delete' EXIT
 install -d "$stage/usr"
 cp -a "$source/usr/." "$stage/usr/"
+if [[ -d $source/opt ]]; then
+  install -d "$stage/opt"
+  cp -a "$source/opt/." "$stage/opt/"
+fi
 # The payload is the package set Terra built for the architecture it was downloaded on,
 # so a DDI built here is for this machine's architecture and says so: the merge
 # matches ARCHITECTURE by exact string, and a sysext with no ARCHITECTURE merges
@@ -122,9 +127,10 @@ install -d "$stage/usr/lib/extension-release.d"
 printf 'ID=%s\nVERSION_ID=%s\nARCHITECTURE=%s\n' \
   "$SYSEXT_ID" "$release_version" "$architecture" \
   >"$stage/usr/lib/extension-release.d/extension-release.$host"
-# Merged files keep the xattr they were shipped with, so the payload is labeled
-# before it is packed (T3b): a DDI built off-distro is otherwise unlabeled, and
-# a merged directory takes the extension's label over the host's.
+# Merged files keep the xattr they were shipped with, so the whole payload --
+# /usr and /opt alike -- is labeled before it is packed (T3b): a DDI built
+# off-distro is otherwise unlabeled, and a merged directory takes the
+# extension's label over the host's.
 label_args=(--root "$stage")
 if [[ -n $file_contexts ]]; then
   label_args+=(--file-contexts "$file_contexts")

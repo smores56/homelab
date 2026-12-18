@@ -37,6 +37,17 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
     assert [ -x "$BATS_TEST_TMPDIR/out/usr/libexec/src" ]
 }
 
+# The staged layer may carry /opt from an RPM; the authored rows overlay /usr
+# only, so a row cannot move a file into the /opt hierarchy.
+@test "the stager refuses a manifest row under /opt" {
+    printf '%s\t/opt/example/config.toml\n' hosts/laptop/sysext/usr/share/umbriel/config.toml \
+        >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
+    assert_failure 2
+    assert_output --partial 'the payload holds /usr only: /opt/example/config.toml'
+}
+
 @test "the boundary refuses a name the image also installs" {
     printf 'hosts/server/units/systemd/user-password.service\t/usr/lib/systemd/system/user-password.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
