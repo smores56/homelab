@@ -96,6 +96,7 @@ all_names_answer() {
     answer recovery.sammohr.dev 401 'WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"'
     answer bootstrap.sammohr.dev 302
     answer mta-sts.sammohr.dev 200
+    answer builder.sammohr.dev 403
     answer sammohr.dev 200
     answer resume.sammohr.dev 302 \
         'Location: https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf'
@@ -118,13 +119,14 @@ all_names_answer() {
         -lt "$(grep -n '^curl ' "$log" | head -n1 | cut -d: -f1)" ]
     # Every probe is the box's own 443, so the answer is the handler a stranger
     # reaches and not a DNS or hairpin detour.
-    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev; do
+    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev builder.sammohr.dev photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev; do
         grep -qF -- "--resolve $name:443:127.0.0.1" "$log"
     done
     # The policy is the one endpoint the name answers; its root is a 404.
     grep -qF 'https://mta-sts.sammohr.dev/.well-known/mta-sts.txt' "$log"
-    assert_output --partial '6 owned names answered'
+    assert_output --partial '7 owned names answered'
     assert_output --partial 'photos.sammohr.dev 200'
+    assert_output --partial 'builder.sammohr.dev refuses an unauthenticated builder request (403)'
 }
 
 @test "a config that does not parse never replaces the running one" {
@@ -157,7 +159,7 @@ all_names_answer() {
     # broken.
     grep -qF -- '--resolve resume.sammohr.dev:443:127.0.0.1' "$log"
     grep -qF -- '--resolve mta-sts.sammohr.dev:443:127.0.0.1' "$log"
-    assert_output --partial '1 of 6 owned names'
+    assert_output --partial '1 of 7 owned names'
 }
 
 # The names Caddy proxies to smortress are advisory: their status is the
@@ -228,7 +230,7 @@ EOF
     run bash "$apply"
     assert_success
     assert_output --partial 'ok www.sammohr.dev answers the apex redirect (301)'
-    assert_output --partial '6 owned names answered'
+    assert_output --partial '7 owned names answered'
 }
 
 # The two redirect names are proved by their exact Location as well as their
@@ -271,9 +273,19 @@ EOF
         refute grep -qE "^[[:space:]]*(expect_status|expect_redirect) $name\.sammohr\.dev " "$apply"
         assert grep -qF "probe_advisory $name.sammohr.dev" "$apply"
     done
-    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev; do
+    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev builder.sammohr.dev; do
         assert grep -qE "^[[:space:]]*expect_(status|redirect) $name " "$apply"
     done
+}
+
+@test "an unauthenticated builder answer other than 403 fails the run" {
+    all_names_answer
+    answer builder.sammohr.dev 200
+
+    run bash "$apply"
+    assert_failure
+    assert_output --partial 'builder.sammohr.dev'
+    assert_output --partial "got '200', expected 403"
 }
 
 @test "a box with no operator environment has nothing to apply" {

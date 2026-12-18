@@ -1,6 +1,7 @@
 # NativeLink's own network. CAS and scheduler talk over it; a later worker
-# joins it too. No host port is published from this network, so the private
-# worker API, admin and health endpoints stay off the host and tailnet.
+# joins it too. Only loopback publishes leave it (the PR/main mTLS client
+# listeners), so the private worker API, admin and health endpoints stay off
+# the host and tailnet.
 [Unit]
 Description=Smortress NativeLink network
 

@@ -26,6 +26,7 @@ facts {
     zot.catalog.config().contains("\"prefix\": \"/ggml-org/llama.cpp\"")
     zot.catalog.config().contains("\"prefix\": \"/tracemachina/nativelink\"")
     zot.catalog.config().contains("\"prefix\": \"/creativeprojects/resticprofile\"")
+    zot.catalog.config().contains("\"prefix\": \"/smallstep/step-ca\"")
     !zot.catalog.config().contains("\"prefix\": \"/restic/restic\"")
     !zot.catalog.config().contains("ghcr.io/smores56/homelab")
   }

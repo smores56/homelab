@@ -1,0 +1,9 @@
+# The builder CAs' own network. The two stateless step-ca containers talk
+# over it; no port is published from the network, and the loopback
+# PublishPorts are the only host surface.
+[Unit]
+Description=Smortress builder CA network
+
+[Network]
+NetworkName=builder
+NetworkDeleteOnStop=true

@@ -37,7 +37,10 @@ STUB
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_LOG/caddy-calls"
 printf '%s\n' "${EDGE_ACME_EMAIL:-}" "${IMMICH_UPSTREAM:-}" \
-  >>"$FAKE_LOG/caddy-env"
+  "${OPDS_UPSTREAM:-}" "${BUILDER_PR_CA_UPSTREAM:-}" \
+  "${BUILDER_MAIN_CA_UPSTREAM:-}" "${BUILDER_PR_CACHE_UPSTREAM:-}" \
+  "${BUILDER_MAIN_CACHE_UPSTREAM:-}" "${BUILDER_PR_EXEC_UPSTREAM:-}" \
+  "${BUILDER_MAIN_EXEC_UPSTREAM:-}" >>"$FAKE_LOG/caddy-env"
 exit "${STUB_CADDY_EXIT:-0}"
 STUB
     # One document per host fact, read from a file so a test can change the host
@@ -185,12 +188,22 @@ wrote_nothing() {
 
 # --- the Caddy environment file -------------------------------------------
 
-@test "site.env carries the two upstreams derived from the tailnet domain" {
+@test "site.env carries the eight upstreams derived from the tailnet domain" {
     run_ok "$(standard_document)" --host-key "$kit_key"
     assert_equal "$(sed -n 's/^IMMICH_UPSTREAM=//p' "$EDGE_CADDY_DIR/site.env")" \
         https://immich.stonecat-jazz.ts.net
     assert_equal "$(sed -n 's/^OPDS_UPSTREAM=//p' "$EDGE_CADDY_DIR/site.env")" \
         https://opds.stonecat-jazz.ts.net
+    local name
+    for name in BUILDER_PR_CA_UPSTREAM BUILDER_MAIN_CA_UPSTREAM \
+        BUILDER_PR_CACHE_UPSTREAM BUILDER_MAIN_CACHE_UPSTREAM \
+        BUILDER_PR_EXEC_UPSTREAM BUILDER_MAIN_EXEC_UPSTREAM; do
+        local service=${name#BUILDER_}
+        service=${service%_UPSTREAM}
+        service=$(printf '%s' "$service" | tr '[:upper:]_' '[:lower:]-')
+        assert_equal "$(sed -n "s/^$name=//p" "$EDGE_CADDY_DIR/site.env")" \
+            "https://builder-$service.stonecat-jazz.ts.net"
+    done
     assert_equal "$(sed -n 's/^SMORTRESS_FQDN=//p' "$EDGE_CADDY_DIR/site.env")" \
         smortress.stonecat-jazz.ts.net
     assert_equal "$(sed -n 's/^EDGE_ACME_EMAIL=//p' "$EDGE_CADDY_DIR/site.env")" \
@@ -220,6 +233,11 @@ wrote_nothing() {
     run_ok "$(standard_document)" --host-key "$kit_key"
     assert grep -qx 'ops@example.com' "$log/caddy-env"
     assert grep -qx 'https://immich.stonecat-jazz.ts.net' "$log/caddy-env"
+    assert grep -qx 'https://opds.stonecat-jazz.ts.net' "$log/caddy-env"
+    for name in builder-pr-ca builder-main-ca builder-pr-cache \
+        builder-main-cache builder-pr-exec builder-main-exec; do
+        assert grep -qx "https://$name.stonecat-jazz.ts.net" "$log/caddy-env"
+    done
     assert grep -qx 'validate --config '"$EDGE_CADDY_CONFIG"' --adapter caddyfile' "$log/caddy-calls"
 }
 

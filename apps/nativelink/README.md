@@ -7,17 +7,29 @@ that aggregate to `apps/materia`, the Materia repository the host reads over
 Git with `source_subpath = apps/materia`. The operator apply and probes are in
 `hosts/server/runbook.md` §5.29.
 
-The component runs two containers on its own network with no published port:
+The component runs two containers on its own network. Nothing on the private
+port is published; only the PR/main mTLS listeners are published on host
+loopback for the raw TCP Tailscale Services the public builder edge reads:
 
-- `nativelink-cas` serves the CAS, Action Cache, ByteStream and capabilities
-  listeners and a health listener on the private network. CAS content is wrapped
-  in `verify` with `verify_size` and `verify_hash`; both filesystem stores evict
-  within their bounds.
+- `nativelink-cas` serves the internal plain `cas-client` listener on 50051,
+  the PR and main mTLS listeners on 50053 and 50054, and a private health
+  listener on 50061. CAS content is wrapped in `verify` with `verify_size` and
+  `verify_hash`; both filesystem stores evict within their bounds. The PR
+  listener sees the Action Cache read-only.
 - `nativelink-scheduler` reaches CAS and AC over the component network and runs
-  the in-memory `simple` scheduler. It has no writable volume, so a restart
-  discards queues and workers/clients retry. Its worker API, admin and health
-  listeners are on the private port and no worker is deployed; remote execution
-  stays disabled until a later task enables it.
+  the in-memory `simple` scheduler. It serves the PR and main mTLS listeners on
+  50055 and 50056, with no execution or workers service yet, and keeps the
+  worker API, admin and health listener on the private port 50061. It has no
+  writable volume, so a restart discards queues and workers/clients retry; no
+  worker is deployed and remote execution stays disabled until a later task
+  enables it.
+
+Both containers mount `/var/lib/step-ca/pr` and `/var/lib/step-ca/main`
+read-only: the separate PR/main roots verify clients, the operator-issued
+`tls/serving.crt` and `tls/serving.key` serve each listener, and `tls/crl.pem` is
+the CRL file; the CA, edge staging and rotation are in `hosts/server/runbook.md`
+§5.30. Live OIDC, mTLS and build proofs belong to
+`task:operator-runtime-validation`.
 
 ## Local checks
 

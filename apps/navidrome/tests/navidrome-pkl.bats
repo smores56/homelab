@@ -40,7 +40,7 @@ materia=$repo_root/apps/materia
     grep -qF 'PublishPort=127.0.0.1:4533:4533' \
         "$materia/components/navidrome/navidrome.container"
     grep -qF 'NetworkName=navidrome' "$materia/components/navidrome/navidrome.network"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink"]' "$materia/MANIFEST.toml"
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' "$materia/MANIFEST.toml"
 }
 
 @test "systemd-analyze accepts the generated units" {

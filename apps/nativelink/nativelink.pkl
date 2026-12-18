@@ -48,15 +48,27 @@ class Catalog {
   workerCpus: Int
   workerMemoryBytes: Int
 
-  /// The public cache and execution listeners are not published in this task:
-  /// the builder endpoint lands with task:builder-auth, and the private worker
-  /// API, admin and health listener is never published at all.
+  /// The private cache and execution listeners stay on the component network;
+  /// task:builder-auth adds the public PR/main mTLS listeners as separate
+  /// loopback publishes, while the private worker API, admin and health listener
+  /// is never published at all.
   casClientPort: Int
-  schedulerClientPort: Int
+  casPrPort: Int
+  casMainPort: Int
+  schedulerPrPort: Int
+  schedulerMainPort: Int
   privatePort: Int
 
-  /// The CAS process: two bounded filesystem stores, verified CAS content, the
-  /// cache services on the client listener and health on the private listener.
+  /// Per-CA operator state: the server certificate/key, the root that verifies
+  /// clients and the CRL NativeLink reads at start are mounted read-only into
+  /// both client processes.
+  stepCaStateRoot: String
+  prStepCaStateDir: String
+  mainStepCaStateDir: String
+
+  /// The CAS process: two bounded filesystem stores, verified CAS content, an
+  /// internal plain client listener for the scheduler's gRPC stores, the PR and
+  /// main mTLS client listeners and health on the private listener.
   function casConfig(): String =
     """
     {
@@ -123,6 +135,85 @@ class Catalog {
           }
         },
         {
+          "name": "cas-pr",
+          "listener": {
+            "http": {
+              "socket_address": "0.0.0.0:\(casPrPort)",
+              "tls": {
+                "cert_file": "\(prStepCaStateDir)/tls/serving.crt",
+                "key_file": "\(prStepCaStateDir)/tls/serving.key",
+                "client_ca_file": "\(prStepCaStateDir)/certs/root_ca.crt",
+                "client_crl_file": "\(prStepCaStateDir)/tls/crl.pem"
+              }
+            }
+          },
+          "services": {
+            "cas": [
+              {
+                "instance_name": "pr",
+                "cas_store": "CAS_MAIN_STORE"
+              }
+            ],
+            "ac": [
+              {
+                "instance_name": "pr",
+                "ac_store": "AC_MAIN_STORE",
+                "read_only": true
+              }
+            ],
+            "bytestream": [
+              {
+                "instance_name": "pr",
+                "cas_store": "CAS_MAIN_STORE"
+              }
+            ],
+            "capabilities": [
+              {
+                "instance_name": "pr"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cas-main",
+          "listener": {
+            "http": {
+              "socket_address": "0.0.0.0:\(casMainPort)",
+              "tls": {
+                "cert_file": "\(mainStepCaStateDir)/tls/serving.crt",
+                "key_file": "\(mainStepCaStateDir)/tls/serving.key",
+                "client_ca_file": "\(mainStepCaStateDir)/certs/root_ca.crt",
+                "client_crl_file": "\(mainStepCaStateDir)/tls/crl.pem"
+              }
+            }
+          },
+          "services": {
+            "cas": [
+              {
+                "instance_name": "main",
+                "cas_store": "CAS_MAIN_STORE"
+              }
+            ],
+            "ac": [
+              {
+                "instance_name": "main",
+                "ac_store": "AC_MAIN_STORE"
+              }
+            ],
+            "bytestream": [
+              {
+                "instance_name": "main",
+                "cas_store": "CAS_MAIN_STORE"
+              }
+            ],
+            "capabilities": [
+              {
+                "instance_name": "main"
+              }
+            ]
+          }
+        },
+        {
           "name": "cas-private",
           "listener": {
             "http": {
@@ -144,9 +235,10 @@ class Catalog {
 
   /// The scheduler process: CAS and AC are gRPC clients of the CAS container,
   /// the scheduler is the default in-memory backend (no Redis, no state
-  /// volume), and the client listener advertises cache-only capabilities. The
-  /// worker API, admin and health listener is on the private network and no
-  /// worker is deployed, so remote execution is not enabled yet.
+  /// volume), and the PR/main TLS listeners advertise cache-only capabilities
+  /// for their own instance. The worker API, admin and health listener is on
+  /// the private network and no worker is deployed, so remote execution is not
+  /// enabled yet.
   function schedulerConfig(): String =
     """
     {
@@ -192,10 +284,44 @@ class Catalog {
       ],
       "servers": [
         {
-          "name": "scheduler-client",
+          "name": "scheduler-pr",
           "listener": {
             "http": {
-              "socket_address": "0.0.0.0:\(schedulerClientPort)"
+              "socket_address": "0.0.0.0:\(schedulerPrPort)",
+              "tls": {
+                "cert_file": "\(prStepCaStateDir)/tls/serving.crt",
+                "key_file": "\(prStepCaStateDir)/tls/serving.key",
+                "client_ca_file": "\(prStepCaStateDir)/certs/root_ca.crt",
+                "client_crl_file": "\(prStepCaStateDir)/tls/crl.pem"
+              }
+            }
+          },
+          "services": {
+            "ac": [
+              {
+                "instance_name": "pr",
+                "ac_store": "GRPC_AC_STORE",
+                "read_only": true
+              }
+            ],
+            "capabilities": [
+              {
+                "instance_name": "pr"
+              }
+            ]
+          }
+        },
+        {
+          "name": "scheduler-main",
+          "listener": {
+            "http": {
+              "socket_address": "0.0.0.0:\(schedulerMainPort)",
+              "tls": {
+                "cert_file": "\(mainStepCaStateDir)/tls/serving.crt",
+                "key_file": "\(mainStepCaStateDir)/tls/serving.key",
+                "client_ca_file": "\(mainStepCaStateDir)/certs/root_ca.crt",
+                "client_crl_file": "\(mainStepCaStateDir)/tls/crl.pem"
+              }
             }
           },
           "services": {
@@ -247,9 +373,10 @@ class Catalog {
     # 970 ext4 sibling cache directory, outside the Restic repository subtree.
     #
     # The image is the upstream static nix2container build, so its entrypoint is
-    # the nativelink binary and Exec= is only the config argument. No port is
-    # published: the client listener is reachable on the component network and
-    # the private listener stays there.
+    # the nativelink binary and Exec= is only the config argument. The PR and
+    # main mTLS client listeners are published on loopback only for Tailscale
+    # Serve; the private health listener stays on the component network, and the
+    # plain client listener is never published.
     [Unit]
     Description=NativeLink CAS and Action Cache server
     Requires=\(resticMountUnit)
@@ -262,7 +389,11 @@ class Catalog {
     ContainerName=\(casContainerName)
     Network=\(networkName).network
     Exec=/etc/nativelink/cas.json5
+    PublishPort=127.0.0.1:\(casPrPort):\(casPrPort)
+    PublishPort=127.0.0.1:\(casMainPort):\(casMainPort)
     Volume=\(cacheRoot):\(cacheMount):z
+    Volume=\(prStepCaStateDir):\(prStepCaStateDir):ro,z
+    Volume=\(mainStepCaStateDir):\(mainStepCaStateDir):ro,z
     Volume=/var/lib/materia/components/nativelink/cas.json5:/etc/nativelink/cas.json5:ro
     ReadOnly=true
     Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m
@@ -287,8 +418,10 @@ class Catalog {
     """
     # The NativeLink scheduler. Its state is the in-memory simple scheduler, so
     # the container has no writable volume and a restart discards queues; CAS
-    # and AC are reached over the component network. The worker API, admin and
-    # health listener stays on the private listener and is never published.
+    # and AC are reached over the component network. The PR and main mTLS
+    # client listeners are published on loopback only for Tailscale Serve; the
+    # worker API, admin and health listener stays on the private listener and is
+    # never published.
     [Unit]
     Description=NativeLink scheduler (in-memory queues)
     After=network-online.target nativelink-cas.service
@@ -300,6 +433,10 @@ class Catalog {
     ContainerName=\(schedulerContainerName)
     Network=\(networkName).network
     Exec=/etc/nativelink/scheduler.json5
+    PublishPort=127.0.0.1:\(schedulerPrPort):\(schedulerPrPort)
+    PublishPort=127.0.0.1:\(schedulerMainPort):\(schedulerMainPort)
+    Volume=\(prStepCaStateDir):\(prStepCaStateDir):ro,z
+    Volume=\(mainStepCaStateDir):\(mainStepCaStateDir):ro,z
     Volume=/var/lib/materia/components/nativelink/scheduler.json5:/etc/nativelink/scheduler.json5:ro
     ReadOnly=true
     Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m
@@ -323,8 +460,9 @@ class Catalog {
   function network(): String =
     """
     # NativeLink's own network. CAS and scheduler talk over it; a later worker
-    # joins it too. No host port is published from this network, so the private
-    # worker API, admin and health endpoints stay off the host and tailnet.
+    # joins it too. Only loopback publishes leave it (the PR/main mTLS client
+    # listeners), so the private worker API, admin and health endpoints stay off
+    # the host and tailnet.
     [Unit]
     Description=Smortress NativeLink network
 
@@ -386,6 +524,12 @@ catalog: Catalog = new {
   workerCpus = 4
   workerMemoryBytes = 8 * 1024 * 1024 * 1024
   casClientPort = 50051
-  schedulerClientPort = 50052
+  casPrPort = 50053
+  casMainPort = 50054
+  schedulerPrPort = 50055
+  schedulerMainPort = 50056
   privatePort = 50061
+  stepCaStateRoot = "/var/lib/step-ca"
+  prStepCaStateDir = "/var/lib/step-ca/pr"
+  mainStepCaStateDir = "/var/lib/step-ca/main"
 }

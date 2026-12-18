@@ -37,9 +37,10 @@ declared_core_paths() { # the script's core_path_routes: "path backend" per line
         sed -nE 's/^ *\["([^"]+)"\]=([0-9]+)$/\1 \2/p'
 }
 
-declared_service_pairs() { # the script's --service= declarations, in order
-    grep -oE -- '--service=svc:[A-Za-z0-9._-]+ --https=443 http://127\.0\.0\.1:[0-9]+' "$script" |
-        sed -E 's/--service=(svc:[A-Za-z0-9._-]+) --https=443 http:\/\/127\.0\.0\.1:([0-9]+)/\1 \2/'
+declared_service_pairs() { # "name backend transport", one declaration per line
+    grep -oE -- '--service=svc:[A-Za-z0-9._-]+ --(https|tcp)=443 (http|tcp)://127\.0\.0\.1:[0-9]+' "$script" |
+        sed -E -e 's/--service=(svc:[A-Za-z0-9._-]+) --https=443 http:\/\/127\.0\.0\.1:([0-9]+)/\1 \2 https/' \
+            -e 's/--service=(svc:[A-Za-z0-9._-]+) --tcp=443 tcp:\/\/127\.0\.0\.1:([0-9]+)/\1 \2 tcp/'
 }
 
 declared_services_index() { # the prune index: declared_services=(...)
@@ -51,19 +52,27 @@ service_block() { # <resource-name>: one tailscale_service body
     sed -n "/^resource \"tailscale_service\" \"$1\" {/,/^}/p" infra/tofu/tailscale.tf
 }
 
-# The Service set, reviewed: the tailnet name and the loopback port behind it.
-# Every one answers over https/443 and every one is advertised on its own name
-# rather than on a host port.
-expect_services() { # "name backend", one Service per line
+# The Service set, reviewed: the tailnet name, the loopback port behind it and
+# the Serve transport. Every one is advertised on its own name rather than on a
+# host port; the application Services answer over https/443, and the six raw
+# TCP builder Services forward the edge's TLS unchanged to the step-ca APIs and
+# NativeLink's PR/main mTLS listeners.
+expect_services() { # "name backend transport", one Service per line
     cat <<'EOF'
-svc:opds 8083
-svc:immich 2283
-svc:navidrome 4533
-svc:assistant 49376
-svc:sync 8385
-svc:agent 49374
-svc:dashboard 8090
-svc:terminal 8082
+svc:opds 8083 https
+svc:immich 2283 https
+svc:navidrome 4533 https
+svc:assistant 49376 https
+svc:sync 8385 https
+svc:agent 49374 https
+svc:dashboard 8090 https
+svc:terminal 8082 https
+svc:builder-pr-ca 9001 tcp
+svc:builder-main-ca 9002 tcp
+svc:builder-pr-cache 50053 tcp
+svc:builder-main-cache 50054 tcp
+svc:builder-pr-exec 50055 tcp
+svc:builder-main-exec 50056 tcp
 EOF
 }
 
@@ -165,12 +174,16 @@ core_ingress_holds() {
     report_bad
 }
 
-@test "every Service is declared exactly once, over https/443, to its table target" {
+@test "every Service is declared exactly once, over its transport, to its table target" {
     core_run
     bad=()
-    while IFS=' ' read -r name port; do
+    while IFS=' ' read -r name port transport; do
         [[ -n $name ]] || continue
-        got=$(grep -cF -- "serve --bg --service=$name --https=443 http://127.0.0.1:$port" "$log" || true)
+        if [[ $transport == https ]]; then
+            got=$(grep -cF -- "serve --bg --service=$name --https=443 http://127.0.0.1:$port" "$log" || true)
+        else
+            got=$(grep -cF -- "serve --bg --service=$name --tcp=443 tcp://127.0.0.1:$port" "$log" || true)
+        fi
         [[ $got == 1 ]] || bad+=("$name declared $got times, want 1")
     done < <(expect_services)
     report_bad
@@ -179,10 +192,15 @@ core_ingress_holds() {
 @test "every declared Service is advertised in the Serve state on its own name" {
     core_run
     bad=()
-    while IFS=' ' read -r name port; do
+    while IFS=' ' read -r name port transport; do
         [[ -n $name ]] || continue
         got=$(service_served "$name:443")
-        [[ $got == "http://127.0.0.1:$port" ]] || bad+=("$name:443 -> '$got'")
+        if [[ $transport == https ]]; then
+            want="http://127.0.0.1:$port"
+        else
+            want="tcp://127.0.0.1:$port"
+        fi
+        [[ $got == "$want" ]] || bad+=("$name:443 -> '$got', want '$want'")
     done < <(expect_services)
     report_bad
 }
@@ -380,9 +398,11 @@ stale_service_run() {
     if ! jq -e '.Services // {} | has("svc:agent-ui") | not' "$status" >/dev/null 2>&1; then
         bad+=("svc:agent-ui is still in the config: $(jq -r '.Services // {} | keys | join(" ")' "$status")")
     fi
-    while IFS=' ' read -r name port; do
+    while IFS=' ' read -r name port transport; do
         [[ -n $name ]] || continue
-        [[ $(service_served "$name:443") == "http://127.0.0.1:$port" ]] ||
+        local want="http://127.0.0.1:$port"
+        [[ $transport == tcp ]] && want="tcp://127.0.0.1:$port"
+        [[ $(service_served "$name:443") == "$want" ]] ||
             bad+=("$name:443 lost its advertisement")
     done < <(expect_services)
     report_bad

@@ -9,6 +9,7 @@ module Materia
 
 import "agent/agent.pkl" as agent
 import "beszel/beszel.pkl" as beszel
+import "builder/builder.pkl" as builder
 import "gateway/gateway.pkl" as gateway
 import "host-jobs/host-jobs.pkl" as hostjobs
 import "immich/immich.pkl" as immich
@@ -37,7 +38,8 @@ repository: shared.Repository = new {
         "agent",
         "zot",
         "host-jobs",
-        "nativelink"
+        "nativelink",
+        "builder"
       )
     },
     new shared.HostAssignment {
@@ -49,6 +51,7 @@ repository: shared.Repository = new {
   components = List(
     opdshelf.catalog.component(),
     beszel.catalog.component(),
+    builder.catalog.component(),
     navidrome.catalog.component(),
     syncthing.catalog.component(),
     immich.catalog.component(),

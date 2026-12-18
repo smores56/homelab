@@ -41,10 +41,44 @@
   ],
   "servers": [
     {
-      "name": "scheduler-client",
+      "name": "scheduler-pr",
       "listener": {
         "http": {
-          "socket_address": "0.0.0.0:50052"
+          "socket_address": "0.0.0.0:50055",
+          "tls": {
+            "cert_file": "/var/lib/step-ca/pr/tls/serving.crt",
+            "key_file": "/var/lib/step-ca/pr/tls/serving.key",
+            "client_ca_file": "/var/lib/step-ca/pr/certs/root_ca.crt",
+            "client_crl_file": "/var/lib/step-ca/pr/tls/crl.pem"
+          }
+        }
+      },
+      "services": {
+        "ac": [
+          {
+            "instance_name": "pr",
+            "ac_store": "GRPC_AC_STORE",
+            "read_only": true
+          }
+        ],
+        "capabilities": [
+          {
+            "instance_name": "pr"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scheduler-main",
+      "listener": {
+        "http": {
+          "socket_address": "0.0.0.0:50056",
+          "tls": {
+            "cert_file": "/var/lib/step-ca/main/tls/serving.crt",
+            "key_file": "/var/lib/step-ca/main/tls/serving.key",
+            "client_ca_file": "/var/lib/step-ca/main/certs/root_ca.crt",
+            "client_crl_file": "/var/lib/step-ca/main/tls/crl.pem"
+          }
         }
       },
       "services": {

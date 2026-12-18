@@ -1,0 +1,37 @@
+# The step-ca main builder CA. It runs
+# statelessly (initialized with `step ca init --no-db`, so ca.json has no db
+# stanza), signs one-hour client certificates for GitHub OIDC tokens whose
+# repository_id, event_name and ref match the template, and reads its own
+# root, intermediate key and password from the root-only operator state.
+# The CA API is published on loopback only; the public edge reaches it
+# through the raw TCP Tailscale Service.
+[Unit]
+Description=step-ca main builder CA (stateless)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=docker.io/smallstep/step-ca:0.31.0
+AutoUpdate=registry
+ContainerName=step-ca-main
+Network=builder.network
+Entrypoint=/usr/local/bin/step-ca
+Exec=--password-file /var/lib/step-ca/main/secrets/password /etc/step-ca/ca.json
+User=0
+PublishPort=127.0.0.1:9002:9002
+Volume=/var/lib/step-ca/main:/var/lib/step-ca/main:ro,z
+Volume=/var/lib/materia/components/builder/nativelink-main-ca.json:/etc/step-ca/ca.json:ro
+Volume=/var/lib/materia/components/builder/nativelink-main.tpl:/etc/step-ca/nativelink-main.tpl:ro
+ReadOnly=true
+Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target
