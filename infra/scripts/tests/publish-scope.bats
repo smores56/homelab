@@ -188,11 +188,14 @@ EOF
 		assert_regex "${lines[-1]}" \
 			'^publish-scope: [0-9]+ boot, [0-9]+ runtime, [0-9]+ both, [0-9]+ neither \([0-9]+ tracked paths\)$'
 	done
-	# The Pi ships no extension, so its runtime set is empty rather than absent:
-	# nothing there can be the runtime plane's, and the summary says so.
-	run "$checker" --check --host tang
-	assert_success
-	assert_output --partial ', 0 runtime, 0 both, '
+	# The Pi and the edge ship no extension, so their runtime sets are empty
+	# rather than absent: nothing there can be the runtime plane's, and the
+	# summary says so.
+	for host in tang edge; do
+		run "$checker" --check --host "$host"
+		assert_success
+		assert_output --partial ', 0 runtime, 0 both, '
+	done
 }
 
 @test "every caller delegates its trigger and names its host and artifact" {
@@ -208,7 +211,7 @@ EOF
 		grep -qF "needs.classify.outputs.image == 'true'" "$caller" ||
 			fail "$caller does not condition on the image output"
 	done
-	for host in server edge laptop; do
+	for host in server laptop; do
 		caller=.github/workflows/publish-$host-sysext.yml
 		grep -qF 'uses: ./.github/workflows/classify-push.yml' "$caller" ||
 			fail "$caller does not call the classifier"

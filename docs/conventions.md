@@ -102,10 +102,10 @@ Two shapes are deliberately outside the rules:
   block: a step written as prose outside one is still judged. Mark the block,
   never the file.
 - **The role bucket owns the sysext asset.** `<role>.sysext.raw`, the
-  `<role>.sysext.raw.prev` copy the updater keeps as its rollback, the
-  `sysext-<role>-latest` release it downloads from and the CI baseline at
-  `build/baseline/<role>.sysext.raw` are the artefact that must differ per host,
-  so their role prefix is the bucket and not a name inside an image.
+  `<role>.sysext.raw.prev` copy the updater keeps as its rollback and the
+  `sysext-<role>-latest` release it downloads from are the artefact that must
+  differ per host, so their role prefix is the bucket and not a name inside an
+  image.
 
 ## Layout
 
@@ -145,8 +145,10 @@ subject suite, only the harness every suite loads.
   exist: each has folded into `infra/lib/` or into its host root.
 - The host trees are not one template. `server/` is the only host with a unit
   tree: `units/systemd/` ships beside its `Containerfile`, while `units/quadlet/`
-  is the payload's (the image ships no Quadlet), with `infra/scripts/` and `check/`. `edge/` bakes its units into
-  `rootfs/usr/lib/systemd/system/`. `laptop/` has the same shape as the others
+  is the payload's (the image ships no Quadlet), with `infra/scripts/` and `check/`. `edge/` keeps its
+  image-owned controller units in `units/systemd/` and the boot-plane drop-ins in
+  `rootfs/usr/lib/systemd/system/`; its runtime units are generated Materia component
+  state under `apps/gateway/`. `laptop/` has the same shape as the others
   and adds a `pins.env` of its own for the versions it moves alone, plus
   `README.md` and `switch.md`. `tang/` is the same shape for a Fedora IoT host:
   its `pins.env` holds the arm64 base and its one vendored tarball, and its
@@ -185,8 +187,12 @@ Two signed artifacts, one line: the boot contract and the runtime plane.
   other artifact and the updater that fetches it. A change to it is an image
   change and a maintenance-window reboot.
 - The runtime system extension carries the units, Quadlets and programs a host's
-  payload manifest declares (`hosts/server/sysext/payload.tsv`). It merges live
-  under `/usr` and never over `/etc`, so the boot writers keep owning `/etc`.
+  payload manifest declares (`hosts/server/sysext/payload.tsv`,
+  `hosts/laptop/sysext/payload.tsv`). It merges live under `/usr` and never over
+  `/etc`, so the boot writers keep owning `/etc`. The edge has no routine sysext:
+  its Caddy configuration, static site and application units are generated
+  Materia component state applied by `gateway-update.service` on first sync and
+  on its timer.
 - `infra/scripts/check/publish-scope.sh` derives both sets from the tree and holds the
   two publish triggers to them: a change that can affect one artifact
   republishes that artifact alone, and a change that can affect neither -- a
@@ -215,12 +221,16 @@ A change lands through its own artifact, never by an operator's hand:
   and answers whether the tag has moved. greenboot judges the boot that follows
   (`hosts/server/runbook.md` §4.5, §4.6), and the signature is checked on every
   pull: `/etc/containers/policy.json` rejects by default.
-- A runtime change is one signed DDI per host, built by that host's
-  `.github/workflows/publish-<host>-sysext.yml` through `publish-sysext.yml`, and
-  applied by `sysext-update.timer` at 04:00: fetch, verify,
-  `systemd-sysext refresh`, `daemon-reload`, then start what the extension's own
-  unit list names. No reboot. A host image also carries a signed baseline of its
-  payload for a first boot with no network.
+- A runtime change is one signed DDI per host that still carries an extension,
+  built by that host's `.github/workflows/publish-<host>-sysext.yml` through
+  `publish-sysext.yml`, and applied by `sysext-update.timer` at 04:00: fetch,
+  verify, `systemd-sysext refresh`, `daemon-reload`, then start what the
+  extension's own unit list names. No reboot. No image carries a signed baseline
+  DDI: the server and laptop fetch their extension at first boot
+  (`sysext-first-boot.service`), and a fresh or reinstalled edge boots degraded
+  until Materia completes its first remote sync, which greenboot waits for
+  before marking the node healthy. The edge's runtime change is a Materia sync
+  through `gateway-update.timer` at 04:30.
 - An application image is its own artifact's move. A third-party Quadlet names
   its exact upstream reference (`docker.io/...` or `ghcr.io/...`) with
   `AutoUpdate=registry`; the server's `registries.conf` routes that reference
@@ -244,11 +254,12 @@ A change lands through its own artifact, never by an operator's hand:
 
 Six artifacts keep the runtime plane honest, one owner each:
 
-- `hosts/<host>/sysext/payload.tsv` is the only list of what rides the extension:
-  `<source> <destination>` per row, tab-separated, assembled by
-  `infra/lib/sysext/stage.sh`. The image stops shipping a row with
-  `infra/lib/sysext/prune-image.sh`, which reads the same table, so no Containerfile
-  line names a pruned unit and the boundary check keeps its meaning.
+- `hosts/<host>/sysext/payload.tsv` is the only list of what rides the extension
+  for a host that still has one (server and laptop): `<source> <destination>` per row,
+  tab-separated, assembled by `infra/lib/sysext/stage.sh`. The image stops shipping a
+  row with `infra/lib/sysext/prune-image.sh`, which reads the same table, so no
+  Containerfile line names a pruned unit and the boundary check keeps its meaning.
+  The edge has no manifest: its runtime is generated Materia component state.
 - `hosts/<host>/boot-units.list` is the other half of that decision (SDLC #1335):
   a unit under `hosts/<host>/units/systemd/` has exactly one owner, the image
   (a line here) or the extension (a payload row). A line carries the reason it
@@ -277,12 +288,12 @@ Six artifacts keep the runtime plane honest, one owner each:
   A start that fails is counted, and every case exits nonzero into the
   `OnFailure=` page while `.prev` stays beside the live file. Rolling back is the
   operator's call, in the runbook.
-- `infra/lib/containers/sysext-verity.pem` is the trust anchor: the image installs it
-  as `/usr/lib/verity.d/homelab-sysext.crt` — systemd's userspace verifier
-  enumerates only `*.crt`, and nothing puts this key in the kernel keyring at
-  runtime, so the name is load-bearing — and every merge runs
-  `--image-policy=root=signed`, so an image the key did not sign does not
-  land. The private half is CI's `SYSEXT_VERITY_KEY` and a recovery-kit item
+- `infra/lib/containers/sysext-verity.pem` is the trust anchor: each image that
+  carries an extension (server and laptop) installs it as
+  `/usr/lib/verity.d/homelab-sysext.crt` — systemd's userspace verifier enumerates
+  only `*.crt`, and nothing puts this key in the kernel keyring at runtime, so the
+  name is load-bearing — and every merge runs `--image-policy=root=signed`, so an
+  image the key did not sign does not land. The private half is CI's `SYSEXT_VERITY_KEY` and a recovery-kit item
   (`docs/recovery-kit.md`); rotating it is a bootc change. It is never the cosign
   key: bootc cannot verify verity and `systemd-sysext` cannot verify cosign, so
   one key per artifact class is the only single verification path.

@@ -286,10 +286,10 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
 }
 
 # The role bucket owns the artefact that must differ per host, and the sysext
-# asset is one: the image, the previous copy the updater keeps as its rollback,
-# the release it downloads and the CI baseline carry the role on purpose. The
-# name beside them is still judged -- only those exact shapes are the bucket.
-@test "the sysext asset, its previous copy, its release and the baseline are role locations" {
+# asset is one: the image, the previous copy the updater keeps as its rollback
+# and the release it downloads carry the role on purpose. The name beside them
+# is still judged -- only those exact shapes are the bucket.
+@test "the sysext asset, its previous copy and its release are role locations" {
     dir=$BATS_TEST_TMPDIR/role-asset
     fixture "$dir"
     mkdir -p "$dir/infra/scripts"

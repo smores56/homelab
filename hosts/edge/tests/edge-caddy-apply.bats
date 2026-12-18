@@ -1,20 +1,20 @@
 #!/usr/bin/env bats
 # bats file_tags=deploy
-# The Caddy configuration rides the runtime extension (SDLC #1244).
+# The Caddy configuration is generated Materia gateway component state.
 #
-# The Caddyfile and the two units that serve it are payload rows, so a merge
-# replaces a file caddy.service is already running: nothing re-reads it until the
-# host's apply program runs. Three steps, and each is the reason the next is
-# safe: `caddy validate` parses the merged file with the operator's environment,
-# the packaged unit is restarted to load it, and the public names are asked for
-# the answer each one owns. A file that does not parse stops before the
-# running config is touched; a name that does not answer is a counted failure.
+# The Caddyfile and static site are installed by Materia, so a sync replaces a
+# file caddy.service is already running: nothing re-reads it until the
+# component's caddy-apply program runs. Three steps, and each is the reason the
+# next is safe: `caddy validate` parses the installed file with the operator's
+# environment, the packaged unit is restarted to load it, and the public names
+# are asked for the answer each one owns. A file that does not parse stops
+# before the running config is touched; a name that does not answer is a counted
+# failure.
 #
 #   bats hosts/edge/tests/edge-caddy-apply.bats
 load ../../../tests/helpers
 
-apply=hosts/edge/rootfs/usr/libexec/caddy-apply
-payload=hosts/edge/sysext/payload.tsv
+apply=apps/materia/components/gateway/caddy-apply.sh
 
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
@@ -106,7 +106,7 @@ all_names_answer() {
 @test "the merged config is validated, loaded and only then proved" {
     all_names_answer
 
-    run "$apply"
+    run bash "$apply"
     assert_success
     grep -qxF "caddy validate --config $config --adapter caddyfile" "$log"
     grep -qxF 'systemctl restart caddy.service' "$log"
@@ -131,7 +131,7 @@ all_names_answer() {
     all_names_answer
     export STUB_VALIDATE_RC=1
 
-    run "$apply"
+    run bash "$apply"
     assert_failure
     refute grep -q 'systemctl' "$log"
     refute grep -q '^curl ' "$log"
@@ -141,7 +141,7 @@ all_names_answer() {
 @test "the load is a restart, because the config leaves caddy no reload path" {
     all_names_answer
 
-    run "$apply"
+    run bash "$apply"
     assert_success
     refute grep -q 'systemctl reload' "$log"
 }
@@ -150,15 +150,14 @@ all_names_answer() {
     all_names_answer
     answer sammohr.dev 502
 
-    run "$apply"
+    run bash "$apply"
     assert_failure
     assert_output --partial 'sammohr.dev'
     # The other owned names are still asked: one run says everything that is
-    # broken, and .prev stays beside the merged file.
+    # broken.
     grep -qF -- '--resolve resume.sammohr.dev:443:127.0.0.1' "$log"
     grep -qF -- '--resolve mta-sts.sammohr.dev:443:127.0.0.1' "$log"
     assert_output --partial '1 of 6 owned names'
-    assert_output --partial '.prev stays beside it'
 }
 
 # The names Caddy proxies to smortress are advisory: their status is the
@@ -169,7 +168,7 @@ all_names_answer() {
     answer opds.sammohr.dev 502
     answer recovery.sammohr.dev 502
 
-    run "$apply"
+    run bash "$apply"
     assert_success
     assert_output --partial 'photos.sammohr.dev 502'
     assert_output --partial 'opds.sammohr.dev 502'
@@ -184,7 +183,7 @@ all_names_answer() {
 @test "the advisory probes use a short timeout" {
     all_names_answer
 
-    run "$apply"
+    run bash "$apply"
     assert_success
     for name in photos opds recovery; do
         grep -qF -- "--max-time 3 --resolve $name.sammohr.dev:443:127.0.0.1" "$log"
@@ -226,7 +225,7 @@ EOF
     chmod +x "$stub/curl"
     export CADDY_PROBE_RETRY_SECONDS=3
 
-    run "$apply"
+    run bash "$apply"
     assert_success
     assert_output --partial 'ok www.sammohr.dev answers the apex redirect (301)'
     assert_output --partial '6 owned names answered'
@@ -239,7 +238,7 @@ EOF
     all_names_answer
     answer resume.sammohr.dev 302 'Location: https://github.com/smores56/other/releases/latest/download/x.pdf'
 
-    run "$apply"
+    run bash "$apply"
     assert_failure
     assert_output --partial 'resume.sammohr.dev'
     assert_output --partial "got '302' to 'https://github.com/smores56/other/releases/latest/download/x.pdf'"
@@ -249,7 +248,7 @@ EOF
     all_names_answer
     answer keyboards.sammohr.dev 301 'Location: https://github.com/smores56/other'
 
-    run "$apply"
+    run bash "$apply"
     assert_failure
     assert_output --partial 'keyboards.sammohr.dev'
 }
@@ -260,7 +259,7 @@ EOF
     all_names_answer
     answer www.sammohr.dev 301 'Location: https://sammohr.dev/other'
 
-    run "$apply"
+    run bash "$apply"
     assert_failure
     assert_output --partial 'www.sammohr.dev'
 }
@@ -280,23 +279,25 @@ EOF
 @test "a box with no operator environment has nothing to apply" {
     rm -f "$env_file"
 
-    run "$apply"
+    run bash "$apply"
     assert_success
     refute grep -q 'caddy ' "$log"
     assert_output --partial 'nothing to apply'
 }
 
-# The program is the extension's, and the host's facts are how the shared updater
-# is told to run it: a row without the fact is a merge that loads nothing.
-@test "the extension ships the program and the host names it" {
-    run grep -qF "hosts/edge/rootfs/usr/libexec/caddy-apply" "$payload"
+# The program belongs to the generated Materia gateway component: its manifest
+# installs the script under /var/lib/materia/scripts and wires the lazy
+# oneshot service that runs it when a resource changes. No host fact or
+# sysext payload names it any more, and the source has to be executable in the
+# tree because the component script is installed as a program.
+@test "the Materia gateway component ships the program and wires its service" {
+    grep -qF 'Scripts = ["caddy-apply.sh"]' apps/materia/components/gateway/MANIFEST.toml
+    grep -qF 'Service = "caddy-apply.service"' apps/materia/components/gateway/MANIFEST.toml
+    grep -qF 'ExecStart=/var/lib/materia/scripts/caddy-apply.sh' \
+        apps/materia/components/gateway/caddy-apply.service
+    grep -qF 'class Catalog' apps/gateway/gateway.pkl
+    run test -x apps/gateway/caddy-apply.sh
     assert_success
-    run grep -qxF 'SYSEXT_APPLY=1' infra/lib/hosts.d/edge.env
-    assert_success
-    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/caddy-apply' infra/lib/hosts.d/edge.env
-    assert_success
-    # The proof is a program the merge installs, so it has to be executable in
-    # the tree: a payload row keeps the source's mode.
-    run test -x "$apply"
-    assert_success
+    refute grep -qE '^SYSEXT_' infra/lib/hosts.d/edge.env
+    refute test -e hosts/edge/sysext/payload.tsv
 }

@@ -135,8 +135,11 @@ for path in "${tracked[@]}"; do
     hosts/*/*) continue ;;
     # A generated Materia component is runtime state, not a host tree: the
     # controller installs these resources at runtime, and their source is the
-    # committed apps/materia repository, not a host's units/systemd/.
+    # committed apps/materia repository, not a host's units/systemd/. The
+    # gateway component's Pkl model reads these source unit assets before the
+    # renderer emits the generated tree under apps/materia/components/.
     apps/materia/components/*/*) continue ;;
+    apps/gateway/*.service) continue ;;
   esac
   unit_bad+=("$path: not under a host root (hosts/<host>/)")
 done
@@ -219,7 +222,8 @@ for path in "${tracked[@]}"; do
       # The one exception: the public bootstrap name redirects to the installer
       # inside the independent user domain of this repository (docs/conventions.md,
       # the boundary section).
-      bootstrap = (path == "hosts/edge/rootfs/usr/share/homelab/Caddyfile" ||
+      bootstrap = (path == "apps/gateway/Caddyfile" ||
+                   path == "apps/materia/components/gateway/Caddyfile" ||
                    path == "hosts/edge/check.sh") &&
                   line ~ /raw\.githubusercontent\.com\/smores56\/homelab\/main\/user\/scripts\/bootstrap\.sh/
       if (!bootstrap && line ~ /(^|[.\/~])dotfiles([^a-zA-Z0-9_-]|$)/) print FNR "\tdotfiles\t" line

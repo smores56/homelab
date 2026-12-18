@@ -282,7 +282,7 @@ fi
 # what proves they still name the same units.
 plane_sets=(
   'server|infra/lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in image-update*.in sysext-*.in tailscale-up.service.in'
-  'edge|infra/lib/systemd/units/ /run/build/units/|*.in'
+  'edge|infra/lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in image-update*.in firewall-tailscale.service.in firewall-zones.service.in tailscale-up.service.in'
   'laptop|infra/lib/systemd/units/sysext-*.in infra/lib/systemd/units/image-update*.in /run/build/units/|sysext-*.in image-update*.in'
   'tang|infra/lib/systemd/units/image-update*.in infra/lib/systemd/units/tailscale-up.service.in infra/lib/systemd/units/firewall-tailscale.service.in /run/build/units/|image-update*.in tailscale-up.service.in firewall-tailscale.service.in'
 )

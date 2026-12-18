@@ -3,6 +3,7 @@ amends "pkl:Project"
 tests {
   ...import*("agent/tests/**.pkl").keys
   ...import*("beszel/tests/**.pkl").keys
+  ...import*("gateway/tests/**.pkl").keys
   ...import*("host-jobs/tests/**.pkl").keys
   ...import*("immich/tests/**.pkl").keys
   ...import*("navidrome/tests/**.pkl").keys

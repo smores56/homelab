@@ -13,13 +13,16 @@
 #
 # What this image is: the boot contract. firewalld with the emptied public zone,
 # sshd hardened and reachable on the tailnet only, the tailnet join, the boot
-# counter and the recovery reader -- everything a healthy boot needs before the
-# runtime extension has merged. The Caddy runtime itself (its config and the two
-# units that serve it) rides that extension (SDLC #1244), so a route change is a
-# signed merge and not a reboot. Everything it ships is configuration under /usr
-# and one sshd drop-in; no secret, signing key, age identity, auth key or recovery
-# blob may ever enter it. The auth key and the Caddy environment file are the
-# operator's, at paths the units name and bootc deliberately does not reconcile.
+# counter, the recovery reader program/blob, the Materia controller and the
+# greenboot ordering that waits for the first sync. The Caddy configuration,
+# static site, caddy-apply program and the copyparty/recovery units are owned by
+# the generated Materia gateway component (apps/gateway, apps/materia), so a route or
+# unit change is a Materia sync and not a reboot/image rebuild. There is no edge
+# runtime sysext and no baseline DDI. Everything the image ships is
+# configuration under /usr and one sshd drop-in; no secret, signing key, age
+# identity, auth key or recovery blob may ever enter it. The auth key and the
+# Caddy environment file are the operator's, at paths the units name and bootc
+# deliberately does not reconcile.
 
 ARG BASE_IMAGE
 
@@ -57,8 +60,10 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
 # copyparty is the recovery view's file server (#1134, T12): Fedora packages it
 # (1.20.x on f43+), so the version and its patch path are the RPM's and the
 # image rebuild, not a second tarball pin. The package ships no systemd unit, so
-# the extension carries one beside it (hosts/edge/sysext/payload.tsv, SDLC #1244)
-# -- that unit's comments hold the flag contract that makes the volume read-only.
+# the generated Materia gateway component carries one beside it (apps/gateway,
+# apps/materia) -- that unit's comments hold the flag contract that makes the
+# volume read-only. policycoreutils supplies semanage so the image can label the
+# Materia scripts directory bin_t, which systemd needs for scripts it executes.
 #
 # greenboot is the second package, and it is the answer to a question this
 # repository used to own: boot_success/boot_counter, the health checks that run
@@ -67,9 +72,26 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
 # GRUB script is installed by /usr/libexec/boot-counter, because bootupd will not
 # regenerate the grub.cfg that would source it (public-edge.md).
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 python3 python3-cryptography bzip2; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 python3 python3-cryptography bzip2 policycoreutils; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5
+
+# Materia installs executable component scripts under /var/lib/materia/scripts
+# and systemd runs them directly. /var inherits var_lib_t, which an enforcing
+# host refuses to exec; label the tree bin_t in the image's policy store and
+# assert the rule landed. The store is written through libsemanage's own tools
+# with -N (no reload inside the build container), then refreshed, the same way
+# the server bakes its policy store (SDLC #1374); tmpfiles relabels the live
+# tree at boot.
+RUN set -eux; \
+    test -x /usr/bin/semodule || { echo "semodule is missing from the base: the image could not bake its policy store" >&2; exit 1; }; \
+    test -x /usr/bin/semanage || { echo "semanage is missing: the Materia scripts directory could not be labelled bin_t" >&2; exit 1; }; \
+    test ! -e /usr/etc/selinux || { echo "/usr/etc/selinux is a shipped store: bootc treats a /usr/etc default as undefined behaviour" >&2; exit 1; }; \
+    semanage fcontext -N -a -t bin_t '/var/lib/materia/scripts(/.*)?' || \
+      semanage fcontext -N -m -t bin_t '/var/lib/materia/scripts(/.*)?'; \
+    semodule -N --refresh; \
+    test -f /etc/selinux/targeted/policy/policy.35 || { echo "the image has no compiled policy.35 after labelling the Materia scripts directory" >&2; exit 1; }; \
+    semanage fcontext -l | awk '$1 == "/var/lib/materia/scripts(/.*)?" && $NF ~ /:bin_t:/ { found = 1 } END { exit !found }' || { echo "the Materia scripts directory is not labelled bin_t in the image store" >&2; exit 1; }
 
 # greenboot ships its GRUB snippet for bootupd to inject, and bootupd injects
 # nothing on this host: grub.cfg was generated once and is never regenerated.
@@ -86,10 +108,12 @@ RUN set -eux; \
 # /usr/lib/systemd/system and the one sshd drop-in under /etc/ssh. `COPY <dir>/ /`
 # keeps every path the tree names, so the tree is the whole delivery -- the same
 # shape as the server image's rootfs, and the reason the publish workflow's path
-# filter has to cover everything this Containerfile reads. Rows the payload
-# manifest names are authored in this same tree and pruned back out below: the
-# extension is where they ship.
+# filter has to cover everything this Containerfile reads.
 COPY hosts/edge/rootfs/ /
+# The edge's image-owned controller units (gateway-update.service/timer) are
+# authored under hosts/edge/units/systemd and copied whole; the boot plane is
+# rendered separately below.
+COPY hosts/edge/units/systemd/ /usr/lib/systemd/system/
 # The boot plane is rendered, not copied: one authored body per role lives in
 # infra/lib/systemd/units/ with {{token}} where a host differs, and this host's values
 # in infra/lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
@@ -103,8 +127,9 @@ RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
 # (infra/lib/greenboot/required.d) with this host's assertions beside it
 # (infra/lib/greenboot/assertions.d/edge). greenboot runs every executable in
 # required.d, so only the check is executable there: the assertion file lives
-# outside the directory it would otherwise be run from. The edge installs no
-# timeout drop-in, which is why its budget stays inside systemd's 90 s default.
+# outside the directory it would otherwise be run from. The greenboot-healthcheck
+# drop-in raises the start timeout and orders the check after gateway-update.service,
+# so a first sync in progress is not mistaken for a failed deployment.
 COPY infra/lib/greenboot/required.d/10-health.sh \
      /etc/greenboot/check/required.d/10-health.sh
 COPY infra/lib/greenboot/assertions.d/edge/10-health.sh \
@@ -121,34 +146,10 @@ COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
 # edge deploy path: it switches the published edge reference and greenboot judges
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
 COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page
-COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update
 # The update window records whether its restart was a soft reboot, so the reboot
 # report can name it: a soft reboot keeps the kernel, so nothing in the journal
 # separates the two afterwards.
 COPY infra/scripts/update-restart.sh /usr/libexec/update-restart
-# The signed copy of this host's payload, so a first boot with no network still
-# has its Caddy runtime: the reader, the file server and the config all ride the
-# extension now (SDLC #1244), and greenboot judges the boot that starts them. CI
-# stages the DDI in build/baseline (publish-bootc.yml) and the boot path installs
-# it before anything that reads the plane starts. A local build has no signing
-# key and stages nothing, so the image ships no baseline and the first-boot unit
-# fetches one.
-COPY build/baseline/ /run/build/baseline/
-RUN set -eux; \
-    if [ -s /run/build/baseline/edge.sysext.raw ]; then \
-      install -D -m 0644 /run/build/baseline/edge.sysext.raw /usr/share/sysext-baseline.raw; \
-      test -s /usr/share/sysext-baseline.raw; \
-    fi; \
-    rm -rf /run/build/baseline
-# The verity trust anchor for the runtime extension: systemd-sysext verifies the
-# DDI's signature against this directory at merge time, so a merge the key did
-# not sign fails instead of landing. The name ends in .crt because the userspace
-# validator enumerates only *.crt (systemd v262 dissect-image.c) and nothing puts
-# this key in the kernel keyring at runtime; the content is PEM, which is what the
-# loader parses. The public half of the pair publish-sysext.yml signs with;
-# rotating it is a bootc change, not a sysext one.
-COPY infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
-
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by
 # its unversioned name; Fedora's fuse3 package supplies fusermount3 only.
@@ -173,6 +174,7 @@ RUN set -eux; \
     chmod 0644 /usr/share/homelab/firewalld/zones/public.xml /usr/share/homelab/firewalld/zones/tailscale.xml; \
     chmod 0644 /etc/ssh/sshd_config.d/05-edge-hardening.conf; \
     chmod 0644 /usr/lib/systemd/system/caddy.service.d/10-homelab.conf; \
+    chmod 0644 /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf; \
     rm -rf /etc/caddy; \
     systemctl enable \
       caddy.service \
@@ -182,9 +184,9 @@ RUN set -eux; \
       boot-rw.service \
       boot-counter-arm.service \
       image-update.timer \
-      sysext-update.timer \
-      sysext-boot.service \
-      sysext-first-boot.service \
+      gateway-update.service \
+      gateway-update.timer \
+      podman.socket \
       firewall-zones.service \
       firewall-public.service \
       firewall-prejoin.service \
@@ -208,45 +210,12 @@ RUN set -eux; \
     firewall-offline-cmd --check-config; \
     rm -f /etc/firewalld/zones/public.xml /etc/firewalld/zones/tailscale.xml
 
-# The config is parsed here, not on the box: `caddy validate` loads the file
-# without provisioning certificates, and the operator values it substitutes are
-# supplied as placeholders so a syntax error fails this build rather than a
-# public box. The image no longer ships the file -- it is a payload row (SDLC
-# #1244) -- so the build stages this host's payload exactly as CI does and parses
-# the file out of that: the manifest names it, and this file does not. HOME and
-# the XDG paths point at /tmp because caddy validates as a user whose home is
-# created at first boot.
+# The Caddy runtime is generated Materia component content now (apps/gateway and
+# apps/materia): the image validates the drop-in's path and the runtime apply
+# program, while caddy-apply and the drop-in's ExecStartPre validate the file on
+# the edge before Caddy loads it. The payload staging, prune step and baseline
+# DDI this image used to build are gone with the edge sysext.
 #
-# The copy sits below /run/build/rootfs and the manifest rows are rewritten to
-# absolute paths because a component named for a role is what the names checker
-# refuses in an image path; stage.sh resolves each row against the tree above its
-# own directory, so an absolute row is the supported way to point it elsewhere.
-COPY hosts/edge/rootfs/ /run/build/rootfs/
-# The apex site is a payload row outside rootfs/, so stage.sh resolves it against
-# this same /run/build tree. Copy it explicitly, under a role-free destination so
-# the names checker sees no host identity in an image path: a row the build
-# cannot read is the extension build's "missing source", not an image with a
-# missing page.
-COPY hosts/edge/personal-site/ /run/build/site/
-COPY hosts/edge/sysext/payload.tsv /run/build/payload.tsv
-COPY infra/lib/shell/ /run/build/lib/shell/
-COPY infra/lib/sysext/stage.sh infra/lib/sysext/prune-image.sh /run/build/lib/sysext/
-RUN set -eux; \
-    awk -F'\t' 'BEGIN { OFS = "\t" } \
-      { sub("^hosts/edge/rootfs/", "/run/build/rootfs/"); \
-        sub("^hosts/edge/personal-site/", "/run/build/site/"); print }' \
-      /run/build/payload.tsv > /run/build/payload.abs.tsv; \
-    /run/build/lib/sysext/stage.sh --manifest /run/build/payload.abs.tsv \
-      --out /run/build/payload; \
-    config=$(awk -F'\t' '$2 ~ /^\/usr\/share\/homelab\/[^/]+$/ && $2 !~ /firewalld/ { print "/run/build/payload" $2 }' \
-      /run/build/payload.tsv); \
-    test -n "$config" || { echo "the payload carries no configuration under /usr/share/homelab" >&2; exit 1; }; \
-    EDGE_ACME_EMAIL=acme@example.invalid \
-    IMMICH_UPSTREAM=https://immich.example.invalid \
-    OPDS_UPSTREAM=https://opds.example.invalid \
-    HOME=/tmp XDG_CONFIG_HOME=/tmp/caddy-config XDG_DATA_HOME=/tmp/caddy-data \
-      caddy validate --config "$config" --adapter caddyfile
-
 # sshd's policy is the only route into this box, so a drop-in it refuses to parse
 # would take the host off the network with no recovery but the provider's VNC
 # console. A build carries no host keys yet and sshd refuses to start without one,
@@ -270,17 +239,6 @@ RUN set -eux; \
     done; \
     rm -rf "$tmp"
 
-# The Caddy runtime leaves the image (SDLC #1244). The extension merges above
-# /usr, so a file in both is the extension silently winning while the /etc symlink
-# the tmpfiles fragment writes below outlives a rollback that removes what it
-# points at: the image has to stop shipping what the payload ships. This one step
-# reads the payload manifest the layer above already staged and takes those rows
-# back out. It names no file itself -- the table is the only list -- which is what
-# keeps infra/lib/sysext/check-boundary.sh's rule intact.
-RUN set -eux; \
-    /run/build/lib/sysext/prune-image.sh --manifest /run/build/payload.tsv --root /; \
-    rm -rf /run/build
-
 # Fail the build if the base is not a stream tag, or if the rootfs did not arrive
 # whole. Each assertion is a property the edge's checks and the deploy gate
 # predicate on, and every one of them is cheap here and expensive on a box whose
@@ -295,13 +253,12 @@ RUN set -eux; \
     test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
     test -f /usr/bin/caddy || { echo "caddy is missing: the edge has nothing to serve with" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/caddy.service || { echo "the caddy package no longer ships caddy.service; 10-homelab.conf has no unit to modify" >&2; exit 1; }; \
-    test -f /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy drop-in is missing: Caddy would serve the packaged config instead of the extension's" >&2; exit 1; }; \
-    grep -qF -- '--config /usr/share/homelab/' /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy unit does not pass --config for the configuration the extension ships" >&2; exit 1; }; \
-    test ! -e /etc/caddy || { echo "/etc/caddy exists: bootc keeps a host's /etc, so a packaged config there would shadow the one the extension merges" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy drop-in is missing: Caddy would serve the packaged config instead of the Materia component's" >&2; exit 1; }; \
+    grep -qF -- '--config /var/lib/materia/components/gateway/Caddyfile' /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy unit does not pass --config for the configuration the Materia component ships" >&2; exit 1; }; \
+    test ! -e /etc/caddy || { echo "/etc/caddy exists: bootc keeps a host's /etc, so a packaged config there would shadow the one Materia installs" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
     test -r /usr/libexec/lib/log.sh || { echo "the output helpers are missing: the daily update prints through them" >&2; exit 1; }; \
-    test -e /usr/lib/verity.d/homelab-sysext.crt || { echo "the verity anchor is not installed as .crt: the userspace validator would find no certificate and every merge would be refused under root=signed" >&2; exit 1; }; \
     test -r /usr/libexec/lib/notify.sh || { echo "the notify helper is missing: the failure page would exit before it paged" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
     test -f /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
@@ -324,7 +281,6 @@ RUN set -eux; \
     grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' /usr/lib/systemd/system/image-update.timer || { echo "the edge window is not its own 03:30 local" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/image-update.timer || { echo "the daily image update timer is not enabled" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not in the image: a failed switch would page nobody" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: it would page the server's check or nothing" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the file the edge runbook stages" >&2; exit 1; }; \
     test ! -e /usr/lib/systemd/system/deploy-poll.timer || { echo "the poll timer is back: the edge would have two deploy triggers" >&2; exit 1; }; \
@@ -338,7 +294,20 @@ RUN set -eux; \
     PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
     test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
-    test "$(grep -cE '^L /etc/systemd/system/multi-user.target.wants/(copyparty|recovery)\.service' /etc/tmpfiles.d/homelab.conf)" -eq 2 || { echo "the fragment does not write the wants symlinks of both units the extension ships: nothing would start them after the merge" >&2; exit 1; }; \
+    test -x /usr/bin/podman || { echo "podman is missing: the Materia controller cannot run" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/gateway-update.service || { echo "the Materia controller unit is missing: edge runtime state would never sync" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/gateway-update.timer || { echo "the Materia timer is missing: the edge would only sync at boot" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/gateway-update.service || { echo "the Materia controller is not enabled at boot: a fresh edge would wait for its timer with no runtime" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/gateway-update.timer || { echo "the Materia timer is not enabled: runtime changes would not apply on schedule" >&2; exit 1; }; \
+    test -L /etc/systemd/system/sockets.target.wants/podman.socket || { echo "podman.socket is not enabled: the Materia controller cannot reach Podman" >&2; exit 1; }; \
+    grep -qxF 'After=gateway-update.service' /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "greenboot is not ordered after the Materia controller: a first sync in progress would race the boot verdict" >&2; exit 1; }; \
+    grep -qxF 'TimeoutStartSec=600' /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "greenboot's healthcheck keeps systemd's 90s default: the edge's first-sync wait could be killed mid-probe" >&2; exit 1; }; \
+    ! grep -qE '^L /etc/systemd/system/multi-user.target.wants/(copyparty|recovery)\.service' /etc/tmpfiles.d/homelab.conf || { echo "the fragment still writes wants symlinks for Materia-owned units: the component manifest owns their enablement" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/materia 0755 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/materia: the Materia controller and Caddy component path would have no directory" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/materia/scripts 0755 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create the Materia scripts directory" >&2; exit 1; }; \
+    grep -qxF 'Z /var/lib/materia/scripts - - - -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not relabel the Materia scripts directory bin_t" >&2; exit 1; }; \
+    test -f /etc/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "the greenboot ordering drop-in is missing: a first sync could be mistaken for a failed deployment" >&2; exit 1; }; \
+    test -f /etc/greenboot/check/required.d/10-health.sh || { echo "the edge's greenboot check is missing" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/homelab 0700 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/homelab: the tailnet identity and its marker have no directory" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \

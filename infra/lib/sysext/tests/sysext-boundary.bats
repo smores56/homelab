@@ -129,13 +129,12 @@ unit_host() { # <name>: a host whose list and manifest agree
     assert_output --partial 'gone.service, which the host does not ship'
 }
 
-# A comment explains the config the payload owns without installing it: the edge
-# names its Caddyfile in prose about the build and keeps the file out of the
-# image (SDLC #1244). Only an instruction is a duplicate.
+# A comment explains the config the payload owns without installing it: only an
+# instruction is a duplicate.
 @test "the boundary reads the image's instructions, not its comments" {
     printf '# the Caddyfile is the extension\047s now\nFROM scratch\n' \
         >"$BATS_TEST_TMPDIR/image"
-    printf 'hosts/edge/rootfs/usr/share/homelab/Caddyfile\t/usr/share/homelab/Caddyfile\n' \
+    printf 'hosts/fixture/Caddyfile\t/usr/share/homelab/Caddyfile\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$BATS_TEST_TMPDIR/image"
@@ -323,22 +322,20 @@ requires_of() { # <unit file>: every Requires= name, continuations joined
     assert_output ''
 }
 
-# The edge's Caddy runtime (SDLC #1244): the boundary holds with the config and
-# the two units as rows, the image names none of them, and the staged payload
-# starts exactly the two units -- the apply program is a program, not a unit --
-# and carries no recovery blob.
-@test "the edge's manifest holds the boundary and stages its units" {
-    run "$boundary" --manifest hosts/edge/sysext/payload.tsv \
-        --image hosts/edge/Containerfile
-    assert_success
-
+# The edge's runtime is generated Materia component state now (apps/gateway,
+# apps/materia), not a sysext: no payload manifest, no publish caller and no
+# staging entry point. A regression that reintroduces one fails here.
+@test "the edge has no runtime sysext to stage or publish" {
+    run test -e hosts/edge/sysext/payload.tsv
+    assert_failure
+    run test -e .github/workflows/publish-edge-sysext.yml
+    assert_failure
     run "$stage" --host edge --out "$BATS_TEST_TMPDIR/edge"
+    assert_failure 2
+    assert_output --partial 'no payload manifest'
+    run test -s apps/materia/components/gateway/MANIFEST.toml
     assert_success
-    run cat "$BATS_TEST_TMPDIR/edge/usr/share/homelab/sysext-units.txt"
-    assert_output $'copyparty.service\nrecovery.service'
-    assert [ -f "$BATS_TEST_TMPDIR/edge/usr/share/homelab/Caddyfile" ]
-    assert [ -x "$BATS_TEST_TMPDIR/edge/usr/libexec/caddy-apply" ]
-    assert [ ! -e "$BATS_TEST_TMPDIR/edge/usr/share/homelab/recovery.secret" ]
+    grep -qF 'Components = ["gateway"]' apps/materia/MANIFEST.toml
 }
 
 # A Quadlet is a generated unit by another name, and the generator's output

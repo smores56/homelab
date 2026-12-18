@@ -188,7 +188,7 @@ inputs_of() {
     # The `case` is the only place the input becomes a file, a path or an
     # argument: the five steps that read it all take it from env, and nothing
     # outside the whitelist reaches them.
-    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 6
+    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 5
     contains 'server | edge | laptop | tang) ;;' "$bootc"
     contains '::error::unknown image %s' "$bootc"
     # One environment-bearing job, and it is the publisher, under the one

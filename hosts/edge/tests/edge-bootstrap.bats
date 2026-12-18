@@ -78,7 +78,7 @@ setup() {
     export DEPLOY_SECRETS_DIR=$work/etc/homelab
     export EDGE_STATE_DIR=$work/var/lib/homelab
     export EDGE_CADDY_DIR=$work/etc/caddy
-    export EDGE_CADDY_CONFIG=$work/usr/share/homelab/Caddyfile
+    export EDGE_CADDY_CONFIG=$work/var/lib/materia/components/gateway/Caddyfile
     export EDGE_SSH_DIR=$work/etc/ssh
     export EDGE_CADDY_GROUP EDGE_CADDY_USER EDGE_CADDY_HOME
     EDGE_CADDY_GROUP=$(id -gn)

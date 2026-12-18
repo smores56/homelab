@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Build a signed system-extension DDI from a host's /usr payload.
 #
-#   infra/lib/sysext/build.sh --host <server|edge|laptop> --source <dir> \
+#   infra/lib/sysext/build.sh --host <server|laptop> --source <dir> \
 #     --out <dir> --key <pem> --cert <pem> --release-image <ref>
+#
+# (The edge moved to Materia and no longer has a runtime extension.)
 #
 # <source> is a /usr tree: it must contain usr/. The recipe stages a copy, adds
 # usr/lib/extension-release.d/extension-release.<host> from the host id in
@@ -14,7 +16,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 
 usage() {
-  printf 'usage: %s --host <server|edge|laptop> --source <dir> --out <dir> --key <pem> --cert <pem> --release-image <ref> [--file-contexts <path>]\n' "${0##*/}" >&2
+  printf 'usage: %s --host <server|laptop> --source <dir> --out <dir> --key <pem> --cert <pem> --release-image <ref> [--file-contexts <path>]\n' "${0##*/}" >&2
 }
 
 die() {

@@ -26,7 +26,7 @@ locals {
   # The MTA-STS policy version. `2026121201` is the first Fastmail policy: the
   # previous provider's id was its setup-wizard constant, and RFC 8461 §3.1 only
   # asks that the id move when the policy does. The document is the edge's
-  # (hosts/edge/rootfs/usr/share/homelab/Caddyfile), so any edit to it bumps this
+  # (apps/gateway/Caddyfile), so any edit to it bumps this
   # in the same commit.
   mail_mta_sts_id = "2026121201"
 
@@ -96,8 +96,8 @@ resource "cloudflare_dns_record" "mail_dmarc" {
   comment = "relaxed for the Fastmail cutover"
 }
 
-# MTA-STS: the document is the edge's (hosts/edge/rootfs/usr/share/homelab/
-# Caddyfile, `mta-sts.sammohr.dev`) because Fastmail's setup flow asks for MX,
+# MTA-STS: the document is the gateway component's (apps/gateway/Caddyfile,
+# `mta-sts.sammohr.dev`) because Fastmail's setup flow asks for MX,
 # DKIM and SPF only and does not publish a custom-domain MTA-STS policy. The
 # policy names the same two MX hosts this file publishes. This TXT goes in only
 # after the document answers: a pointer with nothing behind it is a fetch

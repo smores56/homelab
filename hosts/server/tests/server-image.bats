@@ -178,22 +178,22 @@ contains() {
 	contains 'cosign verify --key infra/lib/containers/cosign.pub' "$sign_action"
 }
 
-# The Caddyfile is image content and the unit is told so. The rule it encodes is
-# the one that bites on a bootc host: /etc is merged once from the image and then
-# kept, so a Caddyfile under /etc/caddy would be frozen at the install's version
-# and no deploy could change a route. `--config` on the unit is what makes the
-# /usr/share copy the one Caddy reads.
-@test "the edge Caddyfile ships outside /etc and the unit passes --config" {
-	run test -s "$edge_rootfs/usr/share/homelab/Caddyfile"
+# The Caddyfile is generated Materia component state and the unit is told so. The
+# rule it encodes is the one that bites on a bootc host: /etc is merged once from
+# the image and then kept, so a Caddyfile under /etc/caddy would be frozen at the
+# install's version and no deploy could change a route. `--config` on the unit is
+# what makes the component's copy the one Caddy reads.
+@test "the edge Caddyfile is generated Materia component state outside /etc" {
+	run test -s apps/materia/components/gateway/Caddyfile
 	assert_success
-	contains '--config /usr/share/homelab/Caddyfile' \
+	contains '--config /var/lib/materia/components/gateway/Caddyfile' \
 		"$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf"
 	# The packaged unit's own lines name /etc/caddy/Caddyfile, which the build
 	# deletes: a drop-in that resets only ExecStart would leave ExecStartPre
 	# validating a file that is not there.
 	contains 'ExecStartPre=' "$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf"
 	# The packaged unit's directory goes whole, so no config of its own can shadow
-	# the one the extension merges (SDLC #1244: the file is a payload row).
+	# the component the first Materia sync installs.
 	contains 'rm -rf /etc/caddy' "$edge_containerfile"
 	run test -e "$edge_rootfs/etc/caddy/Caddyfile"
 	assert_failure
@@ -203,8 +203,8 @@ contains() {
 # plaintext repository credential. The route must be the loopback reader, not
 # another tailnet proxy.
 @test "the edge serves the reader locally and holds no repository credential" {
-	contains 'forward_auth 127.0.0.1:9898' "$edge_rootfs/usr/share/homelab/Caddyfile"
-	if grep -qF 'RECOVERY_UPSTREAM' "$edge_rootfs/usr/share/homelab/Caddyfile"; then
+	contains 'forward_auth 127.0.0.1:9898' apps/materia/components/gateway/Caddyfile
+	if grep -qF 'RECOVERY_UPSTREAM' apps/materia/components/gateway/Caddyfile; then
 		fail "the edge Caddyfile still proxies to a tailnet recovery reader"
 	fi
 	hits=$(grep -rInE 'RESTIC_PASSWORD|R2_(ACCESS|SECRET)_ACCESS_KEY|AWS_(ACCESS|SECRET)_ACCESS_KEY|restic-password|r2-credentials' \
@@ -378,10 +378,7 @@ contains() {
 	contains 'firewall-offline-cmd --check-config' "$edge_containerfile"
 	contains 'rm -f /etc/firewalld/zones/public.xml /etc/firewalld/zones/tailscale.xml' \
 		"$edge_containerfile"
-	# The config is a payload row, so the build stages the payload and parses the
-	# file the manifest names instead of a path this image would have to ship.
-	contains 'stage.sh --manifest /run/build/payload.abs.tsv' "$edge_containerfile"
-	contains 'caddy validate --config "$config" --adapter caddyfile' "$edge_containerfile"
+	# sshd's drop-in is parsed at build time, the same way the server's is.
 	contains 'sshd -t -o HostKey="$tmp/hostkey"' "$edge_containerfile"
 }
 

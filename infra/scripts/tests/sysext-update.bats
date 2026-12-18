@@ -352,9 +352,9 @@ merged() {
     assert_output --partial 'units: 1 started, 0 failed'
 }
 
-@test "both hosts merge only what they can vouch for, at boot and on a timer" {
+@test "every host that merges an extension verifies it, at boot and on a timer" {
     local host
-    for host in server edge; do
+    for host in server laptop; do
         run grep -qF 'refresh --image-policy=root=signed' \
             "hosts/$host/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf"
         assert_success
@@ -1007,9 +1007,9 @@ EOF
 # Enabled the way the timer is enabled, on every host that runs a plane: the
 # image ships the unit, so `systemctl enable` is the whole wiring and the build
 # asserts the symlink it wrote.
-@test "every host that runs a plane enables the boot unit and asserts the symlink" {
+@test "every host that runs an extension enables the boot unit and asserts the symlink" {
     local host
-    for host in server edge laptop; do
+    for host in server laptop; do
         run grep -qE "^ *sysext-boot\.service( |\\\\)" "hosts/$host/Containerfile"
         assert_success
         run grep -qF 'test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service' \
@@ -1025,15 +1025,15 @@ EOF
     run infra/scripts/check/publish-scope.sh infra/lib/systemd/units/sysext-boot.service.in
     assert_equal "$output" "$(printf 'boot\tinfra/lib/systemd/units/sysext-boot.service.in')"
     refute grep -q 'sysext-boot' hosts/server/sysext/payload.tsv \
-        hosts/edge/sysext/payload.tsv hosts/laptop/sysext/payload.tsv
+        hosts/laptop/sysext/payload.tsv
 }
 
-# The edge's Caddyfile and its two units ride the extension (SDLC #1244), so a
-# merge replaces a file caddy.service is running: the reload, the verify and the
-# start of a unit are not enough, because nothing re-reads a config. A host names
-# the program that applies its payload in its own facts, and the shared updater
-# runs it on a night the merge replaced the image -- never on a night that
-# published nothing, which would restart a working service for no reason.
+# A payload can carry a config a running service has already read, so a host may
+# name the program that applies its payload in its own facts, and the shared
+# updater runs it on a night the merge replaced the image -- never on a night
+# that published nothing, which would restart a working service for no reason.
+# No host names one today (the edge moved to Materia), but the generic hook is
+# still exercised here against a synthetic hook.
 hook() { # <rc>: an apply program that records its run and answers <rc>
     hook_bin=$BATS_TEST_TMPDIR/apply
     cat >"$hook_bin" <<EOF
@@ -1092,24 +1092,26 @@ EOF
     refute grep -qxF 'apply' "$log"
 }
 
-# The hook is the host's, not the updater's: the edge names one because its
-# payload carries a config a running service reads, and the other hosts name
-# none. The template carries it in the block the fact gates.
-@test "only the host whose payload carries a live config names an apply program" {
-    run grep -qxF 'SYSEXT_APPLY=1' infra/lib/hosts.d/edge.env
-    assert_success
-    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/caddy-apply' infra/lib/hosts.d/edge.env
-    assert_success
+# The hook is the host's, not the updater's: the edge used to name one for its
+# Caddyfile, and since it moved to Materia no host names one. The template keeps
+# the fact-gated block for a future payload with a live config, and both hosts
+# that still carry an extension state the empty value so the renderer stays
+# strict about the block key.
+@test "no host names an apply program and the template keeps the fact-gated hook" {
     for host in server laptop; do
         run grep -qxF 'SYSEXT_APPLY=0' "infra/lib/hosts.d/$host.env"
         assert_success
         refute grep -q '^SYSEXT_APPLY_HOOK=' "infra/lib/hosts.d/$host.env"
     done
-    run grep -qF '{{#if SYSEXT_APPLY}}' infra/lib/systemd/units/sysext-update.service.in
-    assert_success
-    run grep -qF 'Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}' \
-        infra/lib/systemd/units/sysext-update.service.in
-    assert_success
+    run grep -qE '^SYSEXT_' infra/lib/hosts.d/edge.env
+    assert_failure
+    for template in sysext-update.service.in sysext-first-boot.service.in; do
+        run grep -qF '{{#if SYSEXT_APPLY}}' "infra/lib/systemd/units/$template"
+        assert_success
+        run grep -qF 'Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}' \
+            "infra/lib/systemd/units/$template"
+        assert_success
+    done
 }
 
 # A changed Quadlet definition is invisible to the start pass, which starts
@@ -1456,10 +1458,9 @@ ships_users() {
     assert [ -e "$SYSEXT_DIR/server.sysext.raw.prev" ]
 }
 
-# A host with no extension and no baseline is the laptop's and a local edge
-# build's normal first state. `systemd-sysext refresh` over nothing succeeds,
-# and there is no plane to read back; demanding a release file would page every
-# boot until the first fetch.
+# A host with no extension and no baseline is the laptop's normal first state.
+# `systemd-sysext refresh` over nothing succeeds, and there is no plane to read
+# back; demanding a release file would page every boot until the first fetch.
 @test "the boot path with nothing to merge does not probe a plane" {
     rm -f "$SYSEXT_PLANE_ROOT/usr/lib/extension-release.d/extension-release.server"
 

@@ -4,9 +4,9 @@ import "../materia.pkl" as materia
 import "../lib/materia.pkl" as shared
 
 facts {
-  ["the repository assigns every component to the host"] {
-    materia.repository.manifest().contains("[Hosts.smortress]")
-    materia.repository.manifest().contains("Components = [\"opdshelf\", \"beszel\", \"navidrome\", \"syncthing\", \"immich\", \"agent\", \"zot\", \"host-jobs\"]")
+  ["the repository assigns every component to its host"] {
+    materia.repository.manifest().contains("[Hosts.smortress]\nComponents = [\"opdshelf\", \"beszel\", \"navidrome\", \"syncthing\", \"immich\", \"agent\", \"zot\", \"host-jobs\"]")
+    materia.repository.manifest().contains("[Hosts.smoresnet]\nComponents = [\"gateway\"]")
   }
 
   ["the aggregate has every component"] {
@@ -16,6 +16,7 @@ facts {
     names.contains("syncthing")
     names.contains("immich")
     names.contains("navidrome")
+    names.contains("gateway")
   }
 
   ["every component manifest starts at least one service"] {
@@ -47,6 +48,7 @@ facts {
         }
       )
       files = new {}
+      binaryFiles = new {}
     }
     local text = component.manifest()
     text.startsWith("# demo\nSecrets = [\"demo-secret\"]\n\nScripts = [\"demo-script\"]\n\n[[Services]]\n")

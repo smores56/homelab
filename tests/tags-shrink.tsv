@@ -505,3 +505,7 @@ core/tailscale-cli	apps/materia/components/host-jobs/tailscale-serve	component s
 core/tailscale-serve-core-routes	apps/materia/components/host-jobs/tailscale-serve	component script resources now end in .sh (materia-agent-plane)
 core/tailscale-serve-reconcile	apps/materia/components/host-jobs/tailscale-serve	component script resources now end in .sh (materia-agent-plane)
 core/tailscale-serve-status	apps/materia/components/host-jobs/tailscale-serve	component script resources now end in .sh (materia-agent-plane)
+deploy/edge-caddy-apply	hosts/edge/rootfs/usr/libexec/caddy-apply	the edge caddy-apply program moved into the generated Materia gateway component (edge-runtime)
+deploy/edge-caddy-apply	hosts/edge/sysext/payload.tsv	the edge sysext was removed (edge-runtime)
+image/sysext-boundary	hosts/edge/sysext/*	the edge sysext was removed (edge-runtime)
+image/publish-sysext	.github/workflows/publish-edge-sysext.yml	the edge sysext publish caller was removed (edge-runtime)

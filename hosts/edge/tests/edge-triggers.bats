@@ -86,6 +86,44 @@ containerfile=hosts/edge/Containerfile
 	refute test -e "$rootfs/usr/libexec/edge-boot-gate"
 }
 
+
+# The edge's runtime state comes from Materia on first sync and on the daily
+# timer. The controller is an image-owned boot contract unit: without it a fresh
+# or reinstalled edge has no Caddyfile, site, caddy-apply, copyparty or recovery
+# unit, and the old sysext units are gone.
+@test "the Materia controller ships, is enabled, and replaces the edge sysext" {
+	local units_dir=hosts/edge/units/systemd
+	local service=$units_dir/gateway-update.service
+	local timer=$units_dir/gateway-update.timer
+	[[ -f $service ]] || fail "$service is missing"
+	[[ -f $timer ]] || fail "$timer is missing"
+	assert grep -qF 'MATERIA_HOSTNAME=smoresnet' "$service"
+	assert grep -qF 'MATERIA_SOURCE_SUBPATH=apps/materia' "$service"
+	assert grep -qF 'MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts' "$service"
+	assert grep -qF 'OnFailure=deploy-page@%n.service' "$service"
+	assert grep -qF 'Requires=podman.socket' "$service"
+	assert grep -qF 'ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete' "$service"
+	assert grep -qxF 'WantedBy=multi-user.target' "$service"
+	assert grep -qxF 'Unit=gateway-update.service' "$timer"
+	assert grep -qF 'OnCalendar=*-*-* 04:30:00 America/New_York' "$timer"
+	assert grep -qE '^[[:space:]]+gateway-update\.service \\$' "$containerfile"
+	assert grep -qE '^[[:space:]]+gateway-update\.timer \\$' "$containerfile"
+	assert grep -qE '^[[:space:]]+podman\.socket \\$' "$containerfile"
+	assert grep -qF 'COPY hosts/edge/units/systemd/ /usr/lib/systemd/system/' "$containerfile"
+	# No edge runtime sysext units render or ship any more.
+	local out=$BATS_TEST_TMPDIR/edge-plane
+	render_plane edge "$out"
+	refute test -e "$out/sysext-update.service"
+	refute test -e "$out/sysext-boot.service"
+	refute test -e "$out/sysext-first-boot.service"
+	refute test -e "$out/sysext-update.timer"
+	refute test -e hosts/edge/sysext/payload.tsv
+	refute test -e .github/workflows/publish-edge-sysext.yml
+	assert grep -qxF 'd /var/lib/materia 0755 root root -' "$rootfs/etc/tmpfiles.d/homelab.conf"
+	assert grep -qxF 'd /var/lib/materia/scripts 0755 root root -' "$rootfs/etc/tmpfiles.d/homelab.conf"
+	assert grep -qxF 'Z /var/lib/materia/scripts - - - -' "$rootfs/etc/tmpfiles.d/homelab.conf"
+}
+
 # --- nothing reaches in -----------------------------------------------------
 #
 # #1018 deleted the receiver, its listener unit and the Serve TCP forward. The

@@ -1,14 +1,12 @@
-# The edge's Caddyfile (design #939, T4), carried from the retired hand
-# bootstrap's copy unchanged apart from the admin comment below.
-#
-# It ships under /usr/share rather than /etc/caddy, and caddy.service is told so
-# through /usr/lib/systemd/system/caddy.service.d/10-homelab.conf: bootc merges
-# a host's /etc once and keeps what it finds there, so a Caddyfile under /etc
-# would be frozen at the install's version and a route change would never reach
-# a running box. /usr is the image's, so a deploy that bumps the image bumps this
-# file. The four environment values it substitutes are the operator's, in
-# /etc/caddy/site.env (0640 root:caddy, written by edge-bootstrap), and the unit
-# that runs this file is skipped while that file is absent.
+# The edge's Caddyfile (design #939, T4), now owned by the generated Materia
+# gateway component and installed at /var/lib/materia/components/gateway/Caddyfile.
+# caddy.service is told the path through
+# /usr/lib/systemd/system/caddy.service.d/10-homelab.conf: bootc merges a
+# host's /etc once and keeps what it finds there, while the generated component
+# is delivered by Materia on every sync. The four environment values it
+# substitutes are the operator's, in /etc/caddy/site.env (0640 root:caddy,
+# written by edge-bootstrap), and the unit that runs this file is skipped while
+# that file is absent.
 {
 	# One ACME address for both names; Let's Encrypt uses it for expiry notices
 	# only. The zone's `CAA` pin is at the CA level, `letsencrypt.org` for both
@@ -16,10 +14,10 @@
 	# rebuild's fresh account needs no zone change.
 	email {$EDGE_ACME_EMAIL}
 
-	# No admin API. This file is image content now, so changing it is a commit and
-	# a deploy, not a restart on the box: with the API off there is no second
-	# answer to "what is Caddy serving" and `caddy reload` has nothing to reach,
-	# which is why the unit declares no ExecReload.
+	# No admin API. This file is runtime state from Materia now, so changing it
+	# is a commit and a sync, not a manual reload on the box: with the API off
+	# there is no second answer to "what is Caddy serving" and `caddy reload`
+	# has nothing to reach, which is why the unit declares no ExecReload.
 	admin off
 
 	# Port 80 is never opened, at the panel or at the host firewall. Without this
@@ -131,13 +129,13 @@ POLICY
 	respond 404
 }
 
-# The personal site. Unlike the proxied names above, its bytes are extension
-# content: hosts/edge/sysext/payload.tsv stages hosts/edge/personal-site/ at
-# /usr/share/personal-site/ and this block serves that directory directly. The
-# site is static, so it needs no Service and no upstream; a change to the bytes
-# is a signed merge, not a reboot. The CSP, Referrer-Policy and
-# X-Content-Type-Options values are the ones the retired personal-site image's
-# Caddyfile carried.
+# The personal site. Unlike the proxied names above, its bytes are generated
+# Materia component content: the gateway component installs apps/gateway/site/ under
+# /var/lib/materia/components/gateway/site/ and this block serves that directory
+# directly. The site is static, so it needs no Service and no upstream; a
+# change to the bytes is a Materia sync, not a reboot. The CSP, Referrer-Policy
+# and X-Content-Type-Options values are the ones the retired personal-site
+# image's Caddyfile carried.
 sammohr.dev {
 	tls {
 		key_type p384
@@ -147,7 +145,7 @@ sammohr.dev {
 		}
 	}
 	encode zstd gzip
-	root * /usr/share/personal-site
+	root * /var/lib/materia/components/gateway/site
 	header {
 		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		Referrer-Policy "strict-origin-when-cross-origin"

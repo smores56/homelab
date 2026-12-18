@@ -16,6 +16,8 @@ load ../../../tests/helpers
 
 check=infra/lib/greenboot/required.d/10-health.sh
 assertions=infra/lib/greenboot/assertions.d/edge/10-health.sh
+dropin=hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf
+controller=hosts/edge/units/systemd/gateway-update.service
 
 setup() {
     bin=$BATS_TEST_TMPDIR/bin
@@ -23,6 +25,10 @@ setup() {
     mkdir -p "$bin"
     export GREENBOOT_EDGE_BUDGET=0
     export GREENBOOT_ASSERTIONS_DIR=$repo_root/infra/lib/greenboot/assertions.d/edge
+    # The marker the controller's ExecStartPost writes after a successful first
+    # sync. Tests that assert the wait remove it explicitly.
+    export GREENBOOT_EDGE_SYNC_MARKER=$BATS_TEST_TMPDIR/first-sync.complete
+    : >"$GREENBOOT_EDGE_SYNC_MARKER"
     # curl: the status each required name must answer, the upstream's own
     # healthy statuses, or a test's override. $STUB_UPSTREAM_STATUS moves all
     # three proxied names together; the per-name variables move one at a time.
@@ -71,7 +77,7 @@ STUB
     run "$check"
     assert_success
     # Five required probes and three advisory ones, one request each.
-    assert_equal "$(wc -l <"$STUB_LOG")" 8
+    assert_equal "$(wc -l <"$STUB_LOG" | tr -d ' ')" 8
     assert_contains "$output" 'photos.sammohr.dev: answered 200 (advisory'
     assert_contains "$output" 'opds.sammohr.dev: answered 401 (advisory'
     assert_contains "$output" 'recovery.sammohr.dev: answered 401 (advisory'
@@ -125,8 +131,9 @@ STUB
 
 @test "the advisory probes fit inside the unit timeout" {
     # Three unresponsive upstreams are this block's worst case. The shared
-    # deadline can overshoot by one 10 s required probe, so 70 s + 3 x 3 s
-    # stays inside the oneshot's 90 s timeout; 10 s each would not.
+    # deadline can overshoot by one 10 s required probe, so the 120 s budget
+    # plus 3 x 3 s stays inside the oneshot's 600 s timeout; 10 s each would
+    # still fit but spends the budget on a diagnostic that never fails a boot.
     local body
     body=$(awk '/^[[:space:]]*probe_advisory\(\) \{/ { f = 1 } f { print } f && /^[[:space:]]*\}$/ { exit }' "$assertions")
     [[ -n $body ]] || fail "probe_advisory is not defined"
@@ -151,10 +158,55 @@ STUB
 }
 
 @test "the budget stays inside greenboot's oneshot timeout" {
-    # systemd's default TimeoutStartSec is 90 s; a check that waits longer is
+    # systemd's default TimeoutStartSec is 90 s, so the image installs a drop-in
+    # raising it for the edge's sync-then-probe wait. A budget past that is
     # killed and reads as a failure, which rolls back a healthy host.
-    local budget
+    local budget timeout
     budget=$(grep -o 'GREENBOOT_EDGE_BUDGET:-[0-9]*' "$assertions" | grep -o '[0-9]*$')
     [[ -n $budget ]] || fail "the budget is not a literal"
-    ((budget < 90)) || fail "a ${budget}s budget outlives the unit's 90s start limit"
+    timeout=$(sed -n 's/^TimeoutStartSec=\([0-9]*\)$/\1/p' "$dropin")
+    [[ -n $timeout ]] || fail "the drop-in sets no TimeoutStartSec"
+    ((budget < timeout)) || fail "a ${budget}s budget outlives the unit's ${timeout}s start limit"
+}
+
+@test "greenboot waits for the first successful sync before probing" {
+    rm -f "$GREENBOOT_EDGE_SYNC_MARKER"
+
+    run "$check"
+    assert_failure
+    assert_contains "$output" 'materia: first sync not complete'
+    # Nothing is probed until the sync has succeeded.
+    [[ ! -s $STUB_LOG ]] || fail "a name was probed before the first sync completed"
+}
+
+@test "the controller writes the first-sync marker only after a successful run" {
+    grep -qF 'ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete' "$controller" ||
+        fail "the controller does not write the first-sync marker"
+    # ExecStartPost runs only after ExecStart succeeds, so a failed sync leaves
+    # the marker absent and pages via OnFailure instead of looking healthy.
+    grep -qF 'OnFailure=deploy-page@%n.service' "$controller" ||
+        fail "a failed controller run does not page"
+    grep -qF 'first-sync.complete' "$assertions" ||
+        fail "the assertions do not name the first-sync marker"
+}
+
+@test "greenboot is ordered after the controller with a raised timeout" {
+    grep -qxF 'Wants=gateway-update.service' "$dropin" ||
+        fail "the drop-in does not pull the controller in"
+    grep -qxF 'After=gateway-update.service' "$dropin" ||
+        fail "greenboot is not ordered after the controller"
+    grep -qxF 'TimeoutStartSec=600' "$dropin" ||
+        fail "the drop-in does not raise the healthcheck timeout"
+    grep -qF 'greenboot-healthcheck.service.d/10-materia.conf' hosts/edge/Containerfile ||
+        grep -qF 'COPY hosts/edge/rootfs/ /' hosts/edge/Containerfile ||
+        fail "the image does not ship the ordering drop-in"
+}
+
+@test "the recovery and file-server services must be active" {
+    STUB_INACTIVE=recovery run "$check"
+    assert_failure
+    assert_contains "$output" "recovery: not active"
+    STUB_INACTIVE=copyparty run "$check"
+    assert_failure
+    assert_contains "$output" "copyparty: not active"
 }

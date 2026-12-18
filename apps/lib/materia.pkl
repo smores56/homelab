@@ -59,6 +59,10 @@ class Component {
   services: List<Service>
   files: Mapping<String, String>
 
+  /// Binary component files, keyed like `files`. `read(...).base64.base64DecodedBytes`
+  /// preserves the exact bytes of an image, font or other non-text asset.
+  binaryFiles: Mapping<String, Bytes> = new {}
+
   /// The component manifest Materia reads: the services it starts, and the
   /// resources whose change restarts them. Backup units are deliberately not
   /// listed here until the resticprofile cutover.
@@ -78,11 +82,17 @@ class Component {
     ).join("\n\n") + "\n"
 }
 
+/// One host's component assignment: the Materia hostname and the components
+/// that host runs. The key must match `MATERIA_HOSTNAME` on the host.
+class HostAssignment {
+  name: String
+  components: List<String>
+}
+
 /// The whole repository: one host manifest and the component trees beneath it.
 class Repository {
-  /// The host key in the Materia repository manifest. Materia's own hostname
-  /// comes from the host (`HostName=%q`); this is the key that must match.
-  host: String
+  /// Every host that runs this repository, with its assigned component names.
+  hosts: List<HostAssignment>
 
   /// The generated repository manifest's header.
   header: String
@@ -90,11 +100,10 @@ class Repository {
   components: List<Component>
 
   function manifest(): String =
-    header + "\n" + """
-    [Hosts]
-    [Hosts.\(host)]
-    Components = [\(components.toList().map((component) -> "\"\(component.name)\"").join(", "))]
-    """ + "\n"
+    header + "\n[Hosts]\n" + hosts.toList().map((host) ->
+      "[Hosts.\(host.name)]\n" +
+      "Components = [\(host.components.toList().map((name) -> "\"\(name)\"").join(", "))]"
+    ).join("\n") + "\n"
 
   /// The multi-file output `pkl eval -m` writes to `apps/materia`.
   function outputFiles(): Mapping<String, FileOutput> =
@@ -104,6 +113,9 @@ class Repository {
         ["components/\(component.name)/MANIFEST.toml"] = new FileOutput { text = component.manifest() }
         for (name, content in component.files) {
           ["components/\(component.name)/\(name)"] = new FileOutput { text = content }
+        }
+        for (name, content in component.binaryFiles) {
+          ["components/\(component.name)/\(name)"] = new FileOutput { bytes = content }
         }
       }
     }

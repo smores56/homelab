@@ -30,7 +30,8 @@ family browser / Cyberduck / Android file manager
 
 ## Caddy
 
-`hosts/edge/rootfs/usr/share/homelab/Caddyfile` serves the name from loopback
+`apps/materia/components/gateway/Caddyfile` (generated from `apps/gateway/Caddyfile`) serves
+the name from loopback
 and nothing else on it:
 
 - `forward_auth 127.0.0.1:9898` with `uri /auth` on **every** request, so a
@@ -42,7 +43,7 @@ and nothing else on it:
 - `X-Robots-Tag: noindex` and `Cache-Control: private, no-store` on every
   response. A password-gated name is still a name a crawler or a proxy can keep.
 
-TLS-ALPN-01, port 443 only, `admin off` and the image-shipped Caddyfile are
+TLS-ALPN-01, port 443 only, `admin off` and the Materia-installed Caddyfile are
 unchanged from the rest of the edge. The route adds no environment variable;
 `RECOVERY_UPSTREAM` and the tailnet hop are gone.
 
@@ -186,8 +187,8 @@ rather than serving empty folders.
 
 ## The file server
 
-`copyparty` is the Fedora package, run by the image's own unit
-`hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service` as
+`copyparty` is the Fedora package, run by the generated gateway component's unit
+`apps/materia/components/gateway/copyparty.service` as
 `User=caddy` -- the user that mounted the view. A non-root FUSE mount is visible
 only to its mounting user, so the same user is what avoids `allow_other` and the
 bootc-frozen `/etc/fuse.conf`. One unit, one command line, no config file:
@@ -415,9 +416,9 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | `hosts/edge/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
 | `infra/lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
 | `hosts/edge/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
-| `hosts/edge/rootfs/usr/lib/systemd/system/recovery.service` | the reader unit |
-| `hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service` | the file server unit |
-| `hosts/edge/rootfs/usr/share/homelab/Caddyfile` | the name's route: gate, `/lock`, file server |
+| `apps/materia/components/gateway/recovery.service` | the reader unit, generated from `apps/gateway/recovery.service` |
+| `apps/materia/components/gateway/copyparty.service` | the file server unit, generated from `apps/gateway/copyparty.service` |
+| `apps/materia/components/gateway/Caddyfile` | the name's route: gate, `/lock`, file server, generated from `apps/gateway/Caddyfile` |
 | `hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
 | `infra/scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
 

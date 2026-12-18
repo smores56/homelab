@@ -91,13 +91,23 @@ here-document is in neither. `TS_AUTHKEY` is the preauthorized `tag:vps` key, ty
 once; the box keeps it root-only at `/etc/homelab/tailscale-authkey`, and the join
 unit re-runs on every boot until the node has enrolled.
 
-**The first boot after an install or a reinstall holds, pages once and writes the
-marker that says it did**: the previous deployment on a fresh box is the install
-medium's, so there is no history to roll back on. **A popped edge yields no corpus
-access at all**: the reader, the file server and the encrypted R2 credential run on
-this box, and all three are image content, so a rebuild restores them with no
-operator step beyond the image's own blob
-(`docs/recovery.md`).
+**A fresh or reinstalled edge boots degraded until Materia's first remote sync**:
+its Caddyfile, static site, `caddy-apply` program and copyparty/recovery units
+are generated Materia component state, so before the controller syncs them there
+are no routes and no recovery services. `gateway-update.service` runs at boot
+with the published repository over HTTPS and writes
+`/var/lib/materia/first-sync.complete` only after a successful sync;
+`greenboot-healthcheck.service` is ordered after the controller and waits for
+that marker before probing the routes and services. A failed sync pages through
+`OnFailure=deploy-page@%n.service`, and `gateway-update.timer` retries at 04:30.
+The image ships **no edge sysext and no baseline DDI**: the first boot no longer
+requires a complete offline edge runtime.
+
+**A popped edge yields no corpus access until the sync lands**: the reader's
+program and the encrypted R2 credential are image content, the reader and file
+server units are the component's, and the blob is the image's, so a rebuild
+restores them with no operator step beyond the image's own blob after the first
+sync (`docs/recovery.md`).
 
 **A rotated operator key reaches a running edge only by hand**: the Ignition
 document is read at first boot, so `hosts/edge/ignition/edge.json` covers a fresh
@@ -135,13 +145,16 @@ stays up — the same allowance is why this box advertises no exit node.
 
 ## The personal site on the apex
 
-`sammohr.dev` is the personal site, and its bytes are extension content:
-`hosts/edge/sysext/payload.tsv` stages `hosts/edge/personal-site/` at
-`/usr/share/personal-site/`, and the Caddyfile's apex block serves that
-directory with `file_server` and the CSP, Referrer-Policy and
+`sammohr.dev` is the personal site, and its bytes are generated Materia edge
+component content: `apps/gateway/gateway.pkl` reads `apps/gateway/site/` into
+`apps/materia/components/gateway/site/`, Materia installs it under
+`/var/lib/materia/components/gateway/site/`, and the component's Caddyfile apex
+block serves that directory with `file_server` and the CSP, Referrer-Policy and
 X-Content-Type-Options headers the retired personal-site image carried. There is
-no Service, no upstream and no runtime config: changing the site is a signed
-merge, not a reboot.
+no Service, no upstream and no runtime config: changing the site is an edit to
+`apps/gateway/site/`, `mise run materia-render`, and a merge; the next
+`gateway-update.service` run restarts `caddy-apply.service` through the
+component's `RestartedBy` trigger, with no image rebuild and no reboot.
 
 Two names are redirects rather than content: `resume.sammohr.dev` answers `302`
 to the PDF on the resume repository's latest release, and
@@ -334,18 +347,23 @@ rollback entry when they run out.
 **A green verdict** is `greenboot-healthcheck.service` exiting 0, with the arm
 unit active in the same boot; the edge's check is
 `/etc/greenboot/check/required.d/10-health.sh` over this box's assertions
-(`/etc/greenboot/assertions.d/10-health.sh`): `bootstrap.sammohr.dev` answering
-`302`, `sammohr.dev` answering `200`, `resume.sammohr.dev` answering `302`,
-`keyboards.sammohr.dev` answering `301`, `mta-sts.sammohr.dev` answering `200`
-for its policy path, `caddy` active, and the tailnet joined — inside a 60 s
-budget. The names Caddy proxies to smortress (`photos.sammohr.dev`,
+(`/etc/greenboot/assertions.d/10-health.sh`). The healthcheck drop-in
+`/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf` orders
+it after `gateway-update.service` and raises its start timeout to 600 s; the
+assertions wait inside their 120 s budget for
+`/var/lib/materia/first-sync.complete`, then require `bootstrap.sammohr.dev`
+answering `302`, `sammohr.dev` answering `200`, `resume.sammohr.dev` answering
+`302`, `keyboards.sammohr.dev` answering `301`, `mta-sts.sammohr.dev` answering
+`200` for its policy path, `caddy`, `recovery` and `copyparty` active, and the
+tailnet joined. The names Caddy proxies to smortress (`photos.sammohr.dev`,
 `opds.sammohr.dev`, `recovery.sammohr.dev`) are probed once and printed as
 advisory lines; their status is the upstream's, so it never fails the boot. **A
 red verdict** is that unit exiting non-zero with the check's own report lines
-(`10-health: sammohr.dev: answered <code>, expected 200`, `10-health: caddy: not
-active`, `10-health: tailscale: not joined within 60s`, then `10-health: this
-deployment is not serving; greenboot will roll it back`), no arm in that boot,
-and the counter left to be spent.
+(`10-edge-health: materia: first sync not complete within 120s`,
+`10-edge-health: sammohr.dev: answered <code>, expected 200`,
+`10-edge-health: caddy: not active`, `10-edge-health: tailscale: not joined
+within 120s`, then `10-edge-health: this deployment is not serving; greenboot
+will roll it back`), no arm in that boot, and the counter left to be spent.
 
 Prove it on a host that has just booted:
 
@@ -358,46 +376,72 @@ sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
 Greenboot's verdict is the only one, and a refused image is fixed by publishing a
 new one: there is nothing to unblock on the box.
 
-### The Caddy runtime rides the extension
+### The Caddy runtime comes from Materia
 
-The Caddy configuration and the two units that serve it are this host's payload
-(`hosts/edge/sysext/payload.tsv`, SDLC #1244), published by
-`.github/workflows/publish-edge-sysext.yml` and applied by
-`sysext-update.timer` at 04:00. The image keeps the boot contract:
-firewalld, the tailnet join, the boot counter, sshd, and the recovery reader with
-its blob. So a route change is a signed merge, not an image rebuild and a reboot.
+The Caddy configuration, static site, `caddy-apply` program and the
+copyparty/recovery units are generated Materia component state, not image content
+and not a sysext. `apps/gateway/gateway.pkl` assembles them into the `gateway` component;
+`mise run materia-render` writes `apps/materia/components/gateway/`, and
+`gateway-update.service` installs that repository tree from
+`https://github.com/smores56/homelab` at subpath `apps/materia` for `smoresnet`.
+The image keeps the boot contract: firewalld, the tailnet join, the boot
+counter, sshd, the reader program/blob, the Materia controller and the greenboot
+ordering drop-in. A route, site, apply-program or unit change is a Materia sync,
+not an image rebuild and no reboot.
 
-**A boot with no extension yet still has its plane.** The image ships the signed
-copy of this host's payload CI built (the baseline), and
-`sysext-boot.service` installs and merges it before `multi-user.target`
-— so greenboot judges a boot that is serving, not an image waiting for 04:00. A
-release older than the image is never put back: the boot path keeps the extension
-already on disk.
+**The first boot is network-first.** With no edge sysext and no baseline DDI,
+the controller's first successful run is what puts the component files under
+`/var/lib/materia/components/gateway/`, installs `caddy-apply.sh` under
+`/var/lib/materia/scripts/` and enables the component units. It writes
+`/var/lib/materia/first-sync.complete` only after that run exits 0; until then
+the edge may boot degraded, and greenboot waits for the marker instead of
+requiring a complete offline runtime. `gateway-update.timer` runs the same
+controller at 04:30 `America/New_York` (with a 300 s randomized delay) for
+steady-state changes.
 
-**A night that replaced the image ends with three steps.** The merge puts the new
-config under `/usr` while Caddy is running, so the updater runs
-`/usr/libexec/caddy-apply` after it starts what the extension ships:
-`caddy validate` parses the merged file with `/etc/caddy/site.env`, the unit is
-restarted to load it (the file sets `admin off`, so a reload would change
-nothing), and `photos`, `opds`, `recovery`, `sammohr.dev`, `resume` and
-`keyboards` are asked for the answer each one owns. The apex must answer a page,
-and each redirect must answer its exact status and `Location`.
- A step that fails is counted and the run exits nonzero into
-`OnFailure=deploy-page@%n.service`; nothing is rolled back and `.prev` stays
-beside the installed extension.
+**A resource change restarts the lazy apply unit.** The component manifest
+declares `caddy-apply.service` as a disabled lazy oneshot and lists the Caddyfile,
+the site files, the script and the unit in its `RestartedBy` trigger, so Materia
+restarts it only when one of those resources changes. The apply program:
+
+1. exits 0 without starting Caddy while `/etc/caddy/site.env` is absent (a fresh
+   sync before `edge-bootstrap.sh` is a step not taken yet, not a fault);
+2. runs `caddy validate` on `/var/lib/materia/components/gateway/Caddyfile` with
+   `/etc/caddy/site.env`, so a parse error leaves the running configuration in
+   service and fails the run into `OnFailure=deploy-page@%n.service`;
+3. restarts `caddy.service` (the unit clears `ExecReload`, the file sets
+   `admin off`, so a restart is the only load); and
+4. asks every owned name for the status and redirect target it owns, failing if
+   one is wrong, and probes `photos`, `opds` and `recovery` once as advisory
+   lines because their status is smortress's.
+
+Prove the controller and its component state from the box:
 
 ```sh
-systemctl list-timers sysext-update.timer
-journalctl -b -u sysext-update.service --no-pager -n 60
-systemd-sysext status
-sudo /usr/libexec/caddy-apply                   # the same three steps, by hand
+systemctl status gateway-update.service gateway-update.timer
+systemctl list-timers gateway-update.timer
+journalctl -b -u gateway-update.service --no-pager -n 60
+ls -l /var/lib/materia/first-sync.complete
+sudo cat /var/lib/materia/components/gateway/MANIFEST.toml
+systemctl cat caddy-apply.service
+sudo /var/lib/materia/scripts/caddy-apply.sh        # the same four steps, by hand
 ```
 
-`caddy validate` failing leaves the running configuration in place — the box
-keeps serving what it served — and a name that does not answer is the merge
-having changed something it should not have. Fix it by publishing a new
-extension, or put `.prev` back and `systemd-sysext refresh`; no step here
-reboots the host.
+A failed sync leaves the marker and pages through `OnFailure`; re-run the
+controller once the network, repository or component problem is fixed:
+
+```sh
+sudo systemctl start gateway-update.service
+journalctl -b -u gateway-update.service --no-pager -n 80
+```
+
+The component units are enabled by Materia (`copyparty.service`,
+`recovery.service`), and `caddy-apply.service` is lazy and disabled. A unit
+change is verified with `systemctl status`, not by hand-enabling it. The
+component's install is under `/var/lib/materia/components/gateway/` with Caddy's
+drop-in pointing at `/var/lib/materia/components/gateway/Caddyfile`; an old
+`/usr/share/homelab/Caddyfile`, `/var/lib/extensions/edge.sysext.raw` or
+`/usr/libexec/caddy-apply` is not part of the current deployment.
 
 ### Daily deploy and greenboot rollback drill (edge)
 
@@ -452,8 +496,8 @@ store with the incoming image's, not by tree identity: the same tree with a
 different store is not capable, and that store forces the full boot even with an
 identical kernel.
 
-Every process ends either way: the units, the runtime extension's Caddy, the
-containers and the outbound mail queue restart. The kernel, its modules, sysctls
+Every process ends either way: the units, Caddy, the containers and the outbound
+mail queue restart. The kernel, its modules, sysctls
 and firmware survive a soft reboot and are not reset by it.
 
 `systemctl soft-reboot` on its own does nothing: PID 1 re-execs from the root
@@ -624,13 +668,14 @@ Expected: `notifications-staged`, `marker-staged`, `site-env-identical`,
 `600 root:root`, `600 root:root`, `640 root:caddy`, and the three codes from
 step 1.
 
-#### 3. Stage the extension
+#### 3. Quarantine the legacy extension
 
-The image ships its own signed baseline and installs it only when
-`/var/lib/extensions/edge.sysext.raw` is absent. The old image used the same
-asset name, so an old payload left in place would merge under the new image and
-fail Caddy. Preserve it as the extension half of the rollback and make the
-active path absent:
+The current image has no edge sysext and no baseline DDI: its runtime comes from
+the generated Materia component. The old image used
+`/var/lib/extensions/edge.sysext.raw`, so an old payload left at the active path
+would be a stray extension to the new deployment and a rollback target to keep
+intact. Preserve it as the extension half of the rollback and make the active
+path absent:
 
 <!-- names:legacy -->
 ```sh
@@ -638,7 +683,7 @@ sudo systemd-sysext status
 sudo ls -l /var/lib/extensions/edge.sysext.raw*
 sudo sh -c '[ ! -e /var/lib/extensions/edge.sysext.raw ] ||
   mv -f /var/lib/extensions/edge.sysext.raw /var/lib/extensions/edge.sysext.raw.legacy'
-sudo test ! -e /var/lib/extensions/edge.sysext.raw && echo baseline-will-install
+sudo test ! -e /var/lib/extensions/edge.sysext.raw && echo legacy-extension-quarantined
 sudo ls -l /var/lib/extensions/
 ```
 
@@ -667,7 +712,7 @@ not the old image's:
 
 ```sh
 sudo install -d -m 0755 /run/caddy-prewarm
-sudo install -m 0644 hosts/edge/rootfs/usr/share/homelab/Caddyfile /run/caddy-prewarm/Caddyfile
+sudo install -m 0644 apps/materia/components/gateway/Caddyfile /run/caddy-prewarm/Caddyfile
 sudo install -m 0640 -o root -g caddy /etc/caddy/site.env /run/caddy-prewarm/site.env
 ```
 
@@ -702,9 +747,10 @@ sudo systemctl start caddy.service
 ```
 
 Both certificates live under `/var/lib/caddy`, which the new image keeps at the
-same path. Skipping this step makes the first cutover boot order inside
-greenboot's 60 s budget; one rollback and a green retry is the accepted failure,
-which is why the step is here.
+same path. Skipping this step makes the first cutover boot order inside the
+healthcheck's 120 s assertion budget (inside its 600 s unit timeout); one
+rollback and a green retry is the accepted failure, which is why the step is
+here.
 
 #### 5. Switch to the tag and take the full reboot
 
@@ -729,17 +775,21 @@ Only a green greenboot verdict and five answering names allow cleanup:
 
 ```sh
 sudo bootc status                     # names edge:latest, not @sha256:
-systemctl list-timers image-update.timer sysext-update.timer
+systemctl list-timers image-update.timer gateway-update.timer
 sudo systemctl cat image-update.service
-systemd-sysext status
+sudo systemctl cat gateway-update.service
+ls -l /var/lib/materia/first-sync.complete
+sudo cat /var/lib/materia/components/gateway/MANIFEST.toml
+systemctl status caddy.service recovery.service copyparty.service
 sudo systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
 ```
 
 Expected: the booted deployment names `edge:latest`; both timers are active;
 `image-update.service` carries
 `ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto` and
-`OnFailure=deploy-page@%n.service`; the sysext baseline is merged; the
-healthcheck is `success`/`0`.
+`OnFailure=deploy-page@%n.service`; the first Materia sync has completed (the
+marker exists and the component manifest is installed); Caddy, recovery and
+copyparty are active; the healthcheck is `success`/`0`.
 
 ```sh
 for name in bootstrap photos opds recovery mta-sts resume keyboards; do
@@ -806,8 +856,8 @@ sudo bootc upgrade --check
 made in step 2 are what let that boot work: the old image still finds its
 environment file, operator files, enrollment marker and tmpfiles fragment, and
 the masked timers keep its nightly digest switch from reapplying the broken
-image. If the new boot installed its baseline over the old extension, restore
-the preserved payload after the rollback boot:
+image. The current image installs no baseline, so the preserved legacy extension
+is the old deployment's runtime; restore it after the rollback boot:
 
 <!-- names:legacy -->
 ```sh
@@ -844,8 +894,9 @@ sudo systemctl reboot
 ```
 
 The archive carries `edge.sysext.raw` as it was before step 3, so the old
-deployment boots with its own extension as well as its own `/etc`. Prove Caddy
-after that boot:
+deployment boots with its own extension as well as its own `/etc`. The new
+deployment's `/var/lib/materia` component files are harmless state the old
+deployment does not read. Prove Caddy after that boot:
 
 ```sh
 sudo systemd-sysext status
@@ -902,8 +953,8 @@ for name in bootstrap photos opds recovery mta-sts resume keyboards sammohr; do
 done
 ```
 
-`caddy-apply` validates the merged Caddyfile before it restarts, so a parse error
-keeps the previous certificate and configuration in service.
+`caddy-apply` validates the installed Caddyfile before it restarts, so a parse
+error keeps the previous certificate and configuration in service.
 
 ## The bootstrap installer name
 
@@ -983,8 +1034,8 @@ plan is green. Apply, then read the zone back.
 4. MTA-STS is served by this box. Fastmail's setup flow asks for MX, DKIM and
    SPF and does not publish a custom-domain MTA-STS policy, so
    `mta-sts.sammohr.dev` is an edge name
-   (`hosts/edge/rootfs/usr/share/homelab/Caddyfile`) answering a policy that
-   names both Fastmail MX hosts, and `_mta-sts` is the pointer at it. Prove both,
+   (`apps/materia/components/gateway/Caddyfile`) answering a policy that names both
+   Fastmail MX hosts, and `_mta-sts` is the pointer at it. Prove both,
    in this order — the TXT was published only after the document answered,
    because a pointer with nothing behind it is a fetch failure on every message
    (RFC 8461 §6, §8.1):
@@ -994,10 +1045,10 @@ plan is green. Apply, then read the zone back.
    ```
    The body must name `mx: us1-smtp.messagingengine.com` and
    `mx: us2-smtp.messagingengine.com` over a certificate a sender accepts. A
-   certificate error means the edge has not merged the extension that carries
-   this file: the 04:00 timer does it, or `sudo systemctl start
-   sysext-update.service` then `sudo /usr/libexec/caddy-apply` closes the gap by
-   hand.
+   certificate error means the edge has not synced the Materia component that
+   carries this file: the 04:30 Materia timer does it, or `sudo systemctl start
+   gateway-update.service` then `sudo systemctl start caddy-apply.service` closes
+   the gap by hand.
 5. Bump `mail_mta_sts_id` whenever the document changes, in the same commit: the
    id is what makes a cached sender re-fetch, and one that does not move leaves
    every sender on the old policy for its `max_age`. It starts at `2026121201`

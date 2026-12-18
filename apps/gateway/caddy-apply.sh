@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Apply the Caddy configuration the runtime extension just merged (SDLC #1244).
+# Apply the Caddy configuration the Materia gateway component just installed.
 #
-# The Caddyfile rides the extension and the drop-in that points caddy.service at
-# it stays in the image, so a merge replaces the file under a running Caddy:
-# nothing re-reads it until this runs. Three steps, in this order, and each is
-# the reason the next is safe:
+# The Caddyfile and the static site are generated Materia component data, and
+# the drop-in that points caddy.service at them stays in the image, so a sync
+# replaces files under a running Caddy: nothing re-reads them until this runs.
+# The gateway component's caddy-apply.service is triggered by Materia when one of
+# its resources changes. Three steps, in this order, and each is the reason the
+# next is safe:
 #
-#   1. validate -- caddy parses the merged file with the operator's environment.
-#      A file that does not parse stops here, so the configuration the box is
-#      serving stays the one it was serving and the failed run pages.
+#   1. validate -- caddy parses the installed file with the operator's
+#      environment. A file that does not parse stops here, so the configuration
+#      the box is serving stays the one it was serving and the failed run pages.
 #   2. load -- `systemctl restart caddy.service`, not a reload: the file sets
 #      `admin off`, the packaged unit's ExecReload is cleared with the rest of
 #      its Exec lines, and a reload would be a success that changed nothing.
@@ -18,11 +20,9 @@
 #      are probed once and reported as advisory: their status is the upstream's,
 #      and a sleeping server is not this config's fault.
 #
-# infra/scripts/sysext-update.sh runs this only on a night its merge replaced the
-# image, and the host's facts name it (SYSEXT_APPLY_HOOK, infra/lib/hosts.d/edge.env)
-# so the shared updater carries no edge knowledge. The boot path runs no apply:
-# it merges before caddy.service starts, and a probe there would answer before
-# the network is up.
+# The operator's bootstrap validates and restarts Caddy for the first install;
+# afterwards a resource change in apps/gateway/gateway.pkl makes Materia restart the
+# lazy caddy-apply.service through its RestartedBy trigger.
 #
 # The knobs exist for hosts/edge/tests/edge-caddy-apply.bats; the unit supplies none.
 set -euo pipefail
@@ -33,7 +33,7 @@ warn() { printf 'caddy-apply: %s\n' "$*" >&2; }
 caddy=${CADDY_BIN:-/usr/bin/caddy}
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 curl_bin=${CURL_BIN:-curl}
-config=${CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
+config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
 names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev)
@@ -41,7 +41,7 @@ names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev boot
 # The operator's file carries the ACME address and the Service upstreams, so it
 # is part of whether the config parses at all. Without it caddy.service is
 # skipped by its own ConditionPathExists: nothing is running to replace, and a
-# merge that landed before the bootstrap is a step not taken yet, not a fault.
+# sync that landed before the bootstrap is a step not taken yet, not a fault.
 if [[ ! -r $env_file ]]; then
   say "$env_file is absent: caddy.service is skipped until the bootstrap stages it; nothing to apply"
   exit 0
@@ -182,8 +182,8 @@ probe_advisory recovery.sammohr.dev
 
 advisory_line="proxied to smortress (advisory): ${advisory[*]}"
 if ((failed > 0)); then
-  warn "$failed of ${#names[@]} owned names did not answer; the merged config is loaded, and .prev stays beside it"
+  warn "$failed of ${#names[@]} owned names did not answer; the installed config is loaded"
   warn "$advisory_line"
   exit 1
 fi
-say "caddy is serving the merged config: ${#names[@]} owned names answered; $advisory_line"
+say "caddy is serving the installed config: ${#names[@]} owned names answered; $advisory_line"
