@@ -1,10 +1,10 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
 #
-# onepassword: the native Waterfox image package, the 1Password app payload the
-# runtime extension carries from its pinned vendor RPM with the RPM %post modes
-# reproduced, the system-authentication unlock the YubiKey rides on, and the one
-# native browser its extension can talk to.
+# onepassword: the native 1Password payload (pinned vendor RPM with the RPM
+# %post modes reproduced) and Waterfox payload the runtime extension carries,
+# the system-authentication unlock the YubiKey rides on, and the one native
+# browser its extension can talk to.
 
 pins=$host/pins.env
 op=$host/sysext/1password.env
@@ -21,11 +21,17 @@ else
     "the app is not an image package: its version, URL, sha256 and key URL belong in hosts/laptop/sysext/1password.env"
 fi
 
-if grep -qE '^WATERFOX_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' "$pins" &&
-  grep -qE '^WATERFOX_SHA256_AMD64=[0-9a-f]{64}$' "$pins"; then
-  ok "the Waterfox tarball is version- and hash-pinned"
+waterfox_env=$host/sysext/waterfox.env
+wf_version=$(grep -E '^WATERFOX_VERSION=' "$waterfox_env" 2>/dev/null | cut -d= -f2)
+wf_url=$(grep -E '^WATERFOX_URL=' "$waterfox_env" 2>/dev/null | cut -d= -f2-)
+if [[ $wf_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+  [[ $wf_url == https://*"/waterfox-${wf_version}.tar.bz2" ]] &&
+  grep -qE '^WATERFOX_SHA256_AMD64=[0-9a-f]{64}$' "$waterfox_env" &&
+  ! grep -q '^WATERFOX_' "$pins"; then
+  ok "the Waterfox tarball is version-, URL- and hash-pinned in the extension"
 else
-  bad "the Waterfox tarball is version- and hash-pinned"
+  bad "the Waterfox tarball is version-, URL- and hash-pinned in the extension" \
+    "the extension pin lives in hosts/laptop/sysext/waterfox.env; pins.env keeps image pins only"
 fi
 
 # The app is a sysext payload now: the image must not download or install the
@@ -95,13 +101,39 @@ else
     "a system-range GID (<1000) makes the app reject the browser helper with PipeAuthError(NoCreds); 1500/1501 clear smores' GID 1000"
 fi
 
-if grep -qF 'Waterfox ${WATERFOX_VERSION}' Containerfile &&
-  grep -qF 'cdn.waterfox.com/waterfox/releases/${WATERFOX_VERSION}/Linux_${wf_arch}/waterfox-${WATERFOX_VERSION}.tar.bz2' Containerfile &&
-  grep -qF 'ln -sfn /opt/waterfox/waterfox /usr/bin/waterfox' Containerfile &&
-  grep -qF '! ldd /opt/waterfox/waterfox-bin | grep -q '\''not found'\''' Containerfile; then
-  ok "the image installs the hash-verified Waterfox and proves it runs"
+waterfox_payload=$repo/infra/lib/sysext/waterfox-payload.sh
+if [[ -x $waterfox_payload ]] &&
+  grep -qF 'WATERFOX_URL' "$waterfox_payload" &&
+  grep -qF 'WATERFOX_SHA256_AMD64' "$waterfox_payload" &&
+  grep -qF 'sha256sum' "$waterfox_payload" &&
+  grep -qF 'tar -xjf' "$waterfox_payload" &&
+  grep -qF 'payload/opt/waterfox' "$waterfox_payload" &&
+  grep -qF 'ln -sfn /opt/waterfox/waterfox' "$waterfox_payload" &&
+  grep -qF 'for size in 16 22 24 32 48 64 128 256' "$waterfox_payload" &&
+  grep -qF 'usr/share/icons/hicolor/${size}x${size}/apps/waterfox.png' "$waterfox_payload" &&
+  grep -qF '/opt/waterfox/distribution/policies.json' "$waterfox_payload"; then
+  ok "the extension payload unpacks the hash-verified Waterfox under /opt with its launcher, icons and policy"
 else
-  bad "the image installs the hash-verified Waterfox and proves it runs"
+  bad "the extension payload unpacks the hash-verified Waterfox under /opt with its launcher, icons and policy"
+fi
+
+if grep -qF "hashFiles(format('hosts/{0}/sysext/waterfox.env', inputs.host))" \
+  "$repo/.github/workflows/publish-sysext.yml" &&
+  grep -qF 'infra/lib/sysext/waterfox-payload.sh' "$repo/.github/workflows/publish-sysext.yml" &&
+  grep -qF -- '--config "hosts/$HOST/sysext/waterfox.env"' \
+    "$repo/.github/workflows/publish-sysext.yml"; then
+  ok "the sysext publish stages the pinned Waterfox payload"
+else
+  bad "the sysext publish stages the pinned Waterfox payload"
+fi
+
+if ! grep -vE '^[[:space:]]*#' Containerfile |
+  grep -qE 'WATERFOX_|cdn\.waterfox\.com|/opt/waterfox|/usr/bin/waterfox' &&
+  ! grep -q '^WATERFOX_' "$repo/infra/scripts/build-image.sh"; then
+  ok "the image carries no Waterfox tarball install"
+else
+  bad "the image carries no Waterfox tarball install" \
+    "Waterfox, its launcher, desktop entry, icons, policy and manifests belong to the runtime extension"
 fi
 
 # 1Password's unlock action delegates to polkit, not to a 1Password-specific
@@ -134,29 +166,51 @@ else
   bad "1Password's allowlist names both Waterfox process names"
 fi
 
-manifest=$host/rootfs/opt/waterfox/mozilla/native-messaging-hosts/com.1password.1password.json
-if grep -q '"path": "/opt/1Password/1Password-BrowserSupport"' "$manifest" &&
-  grep -q '"allowed_extensions": \["{d634138d-c276-4fc8-924b-40a0ea21d284}"\]' "$manifest" &&
-  [[ -s $host/rootfs/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json ]]; then
-  ok "the native-messaging manifest names the app binary and the installed extension"
+manifest_rel=usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
+manifest_ok=true
+for rel in "$manifest_rel" \
+  usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json \
+  usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json; do
+  file=$host/sysext/$rel
+  if ! grep -q '"path": "/opt/1Password/1Password-BrowserSupport"' "$file" 2>/dev/null ||
+    ! grep -q '"allowed_extensions": \["{d634138d-c276-4fc8-924b-40a0ea21d284}"\]' "$file" 2>/dev/null ||
+    ! grep -qF "hosts/laptop/sysext/$rel	/$rel" "$host/sysext/payload.tsv"; then
+    manifest_ok=false
+  fi
+done
+if $manifest_ok &&
+  [[ -z $(find "$host/rootfs" -name 'com.1password.1password.json' -print -quit 2>/dev/null) ]]; then
+  ok "the extension ships the native-messaging manifests Waterfox reads for the app binary and extension"
 else
-  bad "the native-messaging manifest names the app binary and the installed extension"
+  bad "the extension ships the native-messaging manifests Waterfox reads for the app binary and extension" \
+    "the manifest names /opt/1Password/1Password-BrowserSupport and {d634138d-c276-4fc8-924b-40a0ea21d284}"
 fi
 
-desktop=$host/rootfs/usr/share/applications/waterfox.desktop
+desktop=$host/sysext/usr/share/applications/waterfox.desktop
 if grep -qx 'Exec=/usr/bin/waterfox %u' "$desktop" &&
   grep -qx 'StartupWMClass=waterfox' "$desktop" &&
-  grep -qx 'Icon=waterfox' "$desktop"; then
-  ok "the native Waterfox desktop entry launches from /usr/bin"
+  grep -qx 'Icon=waterfox' "$desktop" &&
+  grep -qF 'hosts/laptop/sysext/usr/share/applications/waterfox.desktop	/usr/share/applications/waterfox.desktop' \
+    "$host/sysext/payload.tsv"; then
+  ok "the extension ships the native Waterfox desktop entry launching from /usr/bin"
 else
-  bad "the native Waterfox desktop entry launches from /usr/bin"
+  bad "the extension ships the native Waterfox desktop entry launching from /usr/bin"
 fi
 
-if grep -q 'WATERFOX_VERSION' "$repo/infra/scripts/build-image.sh" &&
-  grep -q 'WATERFOX_SHA256_AMD64' "$repo/infra/scripts/build-image.sh"; then
-  ok "the one build program passes the Waterfox pin"
+waterfox_policy=$host/sysext/waterfox/distribution/policies.json
+if grep -qE '"installation_mode"[[:space:]]*:[[:space:]]*"force_installed"' \
+  "$waterfox_policy" &&
+  grep -qF '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' "$waterfox_policy" &&
+  grep -qF 'https://addons.mozilla.org/' "$waterfox_policy"; then
+  ok "the Waterfox force-install policy names the 1Password extension"
 else
-  bad "the one build program passes the Waterfox pin"
+  bad "the Waterfox force-install policy names the 1Password extension"
+fi
+
+if ! grep -qE 'ONEPASSWORD_|WATERFOX_' "$repo/infra/scripts/build-image.sh"; then
+  ok "the one build program carries only image pins, not the sysext app pins"
+else
+  bad "the one build program carries only image pins, not the sysext app pins"
 fi
 
 # The operator still has to sign in and turn the system-auth switch on; a check

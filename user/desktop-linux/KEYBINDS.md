@@ -89,9 +89,9 @@ one.
 | screenshot region / monitor / window | `Print` / `Ctrl+Print` / `Alt+Print` | `f13` / `ctrl-f13` / `alt-f13` |
 | session menu | `Mod+Escape` | — |
 
-`Mod+B` opens the current https handler, the native Waterfox the image installs
-by default; when a browser window is already open it focuses that window
-instead of opening another. The same profile and 1Password extension carry over
+`Mod+B` opens the current https handler, the native Waterfox the runtime
+extension ships by default; when a browser window is already open it focuses
+that window instead of opening another. The same profile and 1Password extension carry over
 from the old Flatpak. On macOS `cmd-ctrl-b`, `cmd-ctrl-e` and `cmd-ctrl-c` open
 the default https, mailto and webcal handlers through `default-app`.
 `Mod+A`, `Mod+B` and `Mod+O` go through `umbriel-run-or-raise`: focus the

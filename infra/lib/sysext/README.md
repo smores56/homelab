@@ -31,16 +31,17 @@ verified RPM's `/usr` and optional `/opt` trees into the same payload directory,
 dropping `/etc`, `/var` and `/run`. `stage.sh` layers the repository's `/usr`-
 only rows over that tree, so an authored file wins over the RPM's copy while the
 `/opt` hierarchy keeps the package's modes and symlinks. A pinned release outside
-an RPM, such as the upstream Zellij terminal, is staged by
-`infra/lib/sysext/zellij-payload.sh` from the host's `sysext/zellij.env`. A
-pinned vendor RPM outside the package table, such as the laptop's 1Password app,
-is staged by `infra/lib/sysext/onepassword-payload.sh` from the host's
-`sysext/1password.env`: it verifies the URL, sha256 and RPM signature, extracts
-`/usr` and `/opt` through `rpm-payload.sh`, adds the `/usr/bin` symlinks and
-reproduces the RPM `%post`'s setuid `chrome-sandbox` and setgid helper groups,
-which a sysext build never runs. The app's PAM/polkit/sysusers/allowlist contract
-stays in the image, and the vendor auto-update repo the `%post` writes is never
-shipped.
+an RPM is staged before those rows: `infra/lib/sysext/zellij-payload.sh` from the
+host's `sysext/zellij.env`, `infra/lib/sysext/onepassword-payload.sh` from the
+host's `sysext/1password.env` (verifying the URL, sha256 and RPM signature,
+extracting `/usr` and `/opt` through `rpm-payload.sh`, adding the `/usr/bin`
+symlinks and reproducing the RPM `%post`'s setuid `chrome-sandbox` and setgid
+helper groups, which a sysext build never runs; the app's
+PAM/polkit/sysusers/allowlist contract stays in the image and the vendor
+auto-update repo is never shipped), and `infra/lib/sysext/waterfox-payload.sh`
+from `hosts/<host>/sysext/waterfox.env`, which verifies the tarball and lands
+`/opt/waterfox`, its `/usr/bin/waterfox` launcher, icons and force-install
+policy.
 
 The staged tree names what it ships, because `systemctl daemon-reload` after a
 merge makes a new unit visible and starts nothing:
@@ -106,7 +107,7 @@ to Materia and has no extension caller. It:
    `hosts/<host>/sysext/`, including the pinned payload env files) with the
    published release, so a night nothing moved publishes nothing;
 3. stages any pinned RPM or release payload into the same tree;
-4. proves every executable in a package payload (`/usr` and `/opt`) resolves its
+4. proves every executable in the payload (`/usr` and `/opt`) resolves its
    libraries against the host image's rootfs;
 5. takes `file_contexts` from the Fedora release the host runs;
 6. stages, labels and builds the DDI in a privileged step, then signs with

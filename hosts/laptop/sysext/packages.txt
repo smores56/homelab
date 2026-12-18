@@ -17,7 +17,7 @@ ghostty-terminfo
 # the native GTK3 apps select; the desktop-linux mise profile also declares the
 # Flatpak GTK3 extension. The GUI apps Flathub ships are user Flatpaks there;
 # 1Password rides this extension as the pinned vendor RPM in 1password.env, and
-# Waterfox stays an image package until native-1password-unlock moves it into
-# the same extension.
+# Waterfox is a tarball staged from sysext/waterfox.env, not an RPM, so it is
+# not in this table.
 luciole
 adw-gtk3-theme

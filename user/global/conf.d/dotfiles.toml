@@ -121,7 +121,7 @@ exclude = ["/*"]
 # for the other interfaces.
 "~/.config/xdg-desktop-portal/portals.conf" = { variants = [{ os = "linux" }] }
 # Waterfox recognizes itself by the executable it runs as, /opt/waterfox/waterfox-bin,
-# which the image's own entry does not name (it launches /usr/bin/waterfox, the
+# which the system's own entry does not name (it launches /usr/bin/waterfox, the
 # wrapper). The browser found no entry for itself, so every "set default" wrote a
 # hidden userapp-*.desktop over the list above; this entry names the real binary
 # and keeps the list authoritative.
