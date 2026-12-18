@@ -540,6 +540,8 @@ setup_file() {
     else
         run links_into_repo "$h/.local/bin/wallpapers"
         assert_success
+        run links_into_repo "$h/.local/bin/yubikey-fingerprint-policy"
+        assert_success
         run test -f "$h/.local/share/applications/dev.zellij.Zellij.desktop"
         assert_success
         # Rendered, not a raw template: both launchers name the session.

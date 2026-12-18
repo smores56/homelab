@@ -90,6 +90,15 @@ restart = "on-failure"
 restart_sec = "5s"
 start = false
 
+# The lock screen chooses its unlock method from the key's HID presence:
+# present disables Noctalia's fingerprint option, absent restores it.
+[bootstrap.linux.systemd.units.yubikey-fingerprint]
+description = "Toggle Noctalia's lockscreen fingerprint with YubiKey presence"
+after = ["graphical-session.target"]
+exec_start = "%h/.local/bin/yubikey-fingerprint-policy"
+restart = "on-failure"
+restart_sec = "5s"
+
 # The timer starts the service; a bootstrap must not block on a full sync.
 [bootstrap.linux.systemd.units.wallpapers]
 description = "Mirror the canonical wallpaper tree into ~/Pictures/Wallpapers"

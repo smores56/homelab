@@ -3,7 +3,7 @@
 # or runtime extension, so the session works without a dotfiles checkout.
 
 [general]
-autostart = ["noctalia"]
+autostart = ["noctalia", "/usr/bin/1password --silent"]
 
 [keybinds]
 # Zellij, Luciole, 1Password and Waterfox ride the runtime extension; Noctalia is
@@ -13,5 +13,6 @@ autostart = ["noctalia"]
 "Mod+B" = "spawn waterfox"
 "Mod+D" = "spawn luciole"
 "Mod+Space" = "spawn noctalia msg panel-toggle launcher"
+"Mod+Shift+Space" = { action = "spawn /usr/bin/1password --quick-access", repeat = false }
 "Mod+L" = "spawn noctalia msg session lock"
 "Mod+Shift+E" = "session-quit skip-confirmation"

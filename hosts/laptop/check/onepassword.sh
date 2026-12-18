@@ -225,3 +225,19 @@ else
   bad "the runbook carries the sign-in, tray, system-auth, sysext pin and Waterfox steps" \
     "the system-unlock secret is memory-only; without Keep 1Password in the system tray, locking quits the app and the key is discarded"
 fi
+
+config=$host/sysext/usr/share/umbriel/config.toml
+if grep -qF '"Mod+Shift+Space" = { action = "spawn /usr/bin/1password --quick-access", repeat = false }' "$config"; then
+  ok "the fallback Umbriel config binds native Quick Access"
+else
+  bad "the fallback Umbriel config binds native Quick Access"
+fi
+
+if grep -qF 'Inserting the key while' "$host/runbook.md" &&
+  grep -qF 'the lock screen is already showing may not take effect until the next lock' "$host/runbook.md" &&
+  grep -qF '`/usr/bin/1password --silent`' "$host/runbook.md" &&
+  grep -qF '`/usr/bin/1password --quick-access`' "$host/runbook.md"; then
+  ok "the runbook documents autostart, Quick Access and the lock-screen residual"
+else
+  bad "the runbook documents autostart, Quick Access and the lock-screen residual"
+fi

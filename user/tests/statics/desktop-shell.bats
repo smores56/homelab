@@ -342,12 +342,16 @@ PY
     assert_success
 }
 
-@test "1Password Quick Access floats centered and opens on Mod+Shift+Space" {
+@test "1Password autostarts silently, Quick Access floats centered and opens on Mod+Shift+Space" {
     command -v python3 >/dev/null || skip "python3 missing"
     run python3 - "$dotfiles_root/desktop-linux/.config/umbriel/config.toml.tera" <<'PY'
 import sys, tomllib
 
 umbriel = tomllib.load(open(sys.argv[1], "rb"))
+assert umbriel["general"]["autostart"] == [
+    "noctalia",
+    "/usr/bin/1password --silent",
+], umbriel["general"]["autostart"]
 rule = next(r for r in umbriel["window_rule"]
             if r["match"].get("app_id") == r"^com\.onepassword\.OnePassword$")
 assert rule["default_floating"] is True, rule
@@ -356,10 +360,12 @@ assert rule["default_position"] == {"x": 0, "y": 0, "anchor": "center"}, rule
 
 bind = umbriel["keybinds"]["Mod+Shift+Space"]
 assert bind == {
-    "action": "spawn 1password --quick-access",
+    "action": "spawn /usr/bin/1password --quick-access",
     "repeat": False,
 }, bind
 PY
+    assert_success
+    run grep -qF '/usr/bin/1password --quick-access' "$dotfiles_root/desktop-linux/KEYBINDS.md"
     assert_success
 }
 
