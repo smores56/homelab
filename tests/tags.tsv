@@ -98,7 +98,7 @@ secrets/notify-sync	infra/scripts/tests/notify-sync.bats tests/helpers.bash
 secrets/policy	infra/scripts/tests/policy.bats tests/helpers.bash infra/scripts/sops-policy.py infra/scripts/secrets-index.py secrets/*.json docs/secrets.md .sops.yaml apps/materia/components/*
 secrets/materia-vault	infra/scripts/tests/materia-vault.bats tests/helpers.bash infra/scripts/materia-vault.py apps/materia/components/* apps/materia/components/*/MANIFEST.toml hosts/server/runbook.md docs/secrets.md hosts/server/rootfs/usr/share/homelab/secrets.manifest secrets/index.json infra/scripts/sops-policy.py .sops.yaml
 secrets/rotate	infra/scripts/tests/rotate.bats tests/helpers.bash infra/scripts/secrets-operator.sh secrets/index.json secrets/boot.json .sops.yaml infra/scripts/sops-policy.py infra/scripts/secrets-check.py
-lint	infra/tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig infra/scripts/* tests/* .githooks/* infra/lib/* hosts/* apps/images/* pyproject.toml uv.lock .python-version apps/ruff.toml apps/_shared/*
+lint	infra/tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig infra/scripts/* tests/* .githooks/* infra/lib/* hosts/* apps/images/* pyproject.toml uv.lock .python-version apps/ruff.toml apps/_shared/* apps/BUILD 3rdparty/python/*
 docs	docs/tests/docs.bats infra/scripts/check/doc-refs.py hosts/*/runbook.md *.md docs/*
 tofu-fmt	infra/tofu/tests/tofu-fmt.bats infra/tofu/*
 actionlint	infra/tests/actionlint.bats .github/*

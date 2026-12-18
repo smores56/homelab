@@ -22,10 +22,10 @@ mapfile -t tracked < <(machine_tracked)
 # --- 1. names ---------------------------------------------------------------
 # Snake case where Python's import syntax requires it, kebab everywhere else.
 # The names a tool defines by name are not this repository's to choose (a
-# Containerfile, a README, Materia's MANIFEST.toml, Pkl's PklProject); hidden
-# files and directories, and everything under a host's rootfs/, are named by
-# what the machine boots (`sshd_config.d`, `u2f_mappings`).
-conventional=' README.md AGENTS.md CODEOWNERS Containerfile Dockerfile Caddyfile LICENSE MANIFEST.toml PklProject '
+# Containerfile, a README, Materia's MANIFEST.toml, Pkl's PklProject, Pants's
+# BUILD); hidden files and directories, and everything under a host's rootfs/,
+# are named by what the machine boots (`sshd_config.d`, `u2f_mappings`).
+conventional=' README.md AGENTS.md CODEOWNERS Containerfile Dockerfile Caddyfile LICENSE MANIFEST.toml PklProject BUILD '
 kebab='^[a-z0-9]+(-[a-z0-9]+)*$'
 snake='^[a-z0-9]+(_[a-z0-9]+)*$'
 dunder='^__[a-z]+__$'
