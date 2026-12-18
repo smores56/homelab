@@ -211,6 +211,43 @@ jobs:
           infra/lib/sysext/zellij-payload.sh \
             --config "hosts/$HOST/sysext/zellij.env" --payload "$work/payload"
 
+      - name: stage the pinned 1Password RPM the extension carries
+        # 1Password's app is not image content: its pinned vendor RPM is
+        # extracted into the same payload tree as the Terra set and the Zellij
+        # release, and the image keeps only its PAM/polkit/groups closure. The
+        # RPM's %post never runs in a sysext build, so the recipe reproduces the
+        # /usr/bin symlinks, chrome-sandbox 4755 and the setgid helper groups
+        # (fixed GIDs 1500/1501, matching the image's sysusers.d). The container
+        # gets those group names so chgrp writes the numeric GIDs the merged
+        # payload carries; the payload tree stays owned by the runner. A host
+        # with no pin skips it.
+        if: ${{ hashFiles(format('hosts/{0}/sysext/1password.env', inputs.host)) != '' }}
+        env:
+          HOST: ${{ inputs.host }}
+          RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
+        run: |
+          set -euo pipefail
+          work=$GITHUB_WORKSPACE/build/sysext
+          install -d "$work/payload"
+          docker run --rm -e HOST -v "$GITHUB_WORKSPACE:/repo" "$RELEASE" \
+            bash -ec '
+              dnf5 -y install -q cpio
+              groupadd --gid 1500 onepassword
+              groupadd --gid 1501 onepassword-mcp
+              /repo/infra/lib/sysext/onepassword-payload.sh \
+                --config "/repo/hosts/$HOST/sysext/1password.env" \
+                --payload /repo/build/sysext/payload
+              payload=/repo/build/sysext/payload
+              test "$(stat -c %a "$payload/opt/1Password/chrome-sandbox")" = 4755
+              test "$(stat -c %G "$payload/opt/1Password/1Password-BrowserSupport")" = onepassword
+              test "$(stat -c %G "$payload/opt/1Password/1password-mcp")" = onepassword-mcp
+              test "$(readlink "$payload/usr/bin/1password")" = /opt/1Password/1password
+              test "$(readlink "$payload/usr/bin/1password-mcp")" = /opt/1Password/1password-mcp
+              test "$(readlink "$payload/opt/1Password/onepassword-mcp")" = /opt/1Password/1password-mcp
+              test ! -e "$payload/etc"
+              test ! -e "$payload/etc/yum.repos.d/1password.repo"
+            '
+
       - name: prove the payload's libraries resolve inside the host image's rootfs
         # The one check kept (SDLC #1265): a nightly that grew a library the image
         # lacks would otherwise publish a compositor that cannot start, and the

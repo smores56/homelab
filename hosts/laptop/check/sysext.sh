@@ -1,11 +1,12 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals and the literal greps
 #
-# sysext: the runtime extension this image carries. The compositor, its portal and
-# the session config live in the extension, so the image needs the pieces that let
-# the plane land and stay: a trust anchor for the merge, the updater rendered from
-# the shared templates, and the boot fetch that installs the extension before
-# greetd when the merged tree does not carry the compositor.
+# sysext: the runtime extension this image carries. The compositor, its portal,
+# the session config and the pinned 1Password app payload live in the extension,
+# so the image needs the pieces that let the plane land and stay: a trust anchor
+# for the merge, the updater rendered from the shared templates, and the boot
+# fetch that installs the extension before greetd when the merged tree does not
+# carry the compositor.
 
 if grep -qxF 'COPY infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' Containerfile &&
   grep -qxF 'COPY infra/lib/systemd/render-units.py infra/lib/systemd/units/sysext-*.in infra/lib/systemd/units/image-update*.in /run/build/units/' Containerfile; then
@@ -81,4 +82,17 @@ if grep -qE '^[[:space:]]+.*[[:space:]]systemd-container([[:space:]]|\\)' Contai
   ok "the image carries systemd-dissect for the updater"
 else
   bad "the image carries systemd-dissect for the updater"
+fi
+
+# The 1Password app is a pinned RPM payload in the extension, not image content:
+# the host's sysext tree pins the vendor RPM, the shared publish stages it
+# through the onepassword-payload recipe, and the ldd gate resolves the /opt
+# executable against the host image's rootfs.
+if [[ -s sysext/1password.env ]] &&
+  grep -qF "hashFiles(format('hosts/{0}/sysext/1password.env', inputs.host))" "$repo/.github/workflows/publish-sysext.yml" &&
+  grep -qF 'infra/lib/sysext/onepassword-payload.sh' "$repo/.github/workflows/publish-sysext.yml" &&
+  grep -qF 'roots+=("$payload/opt")' "$repo/.github/workflows/publish-sysext.yml"; then
+  ok "the extension carries the pinned 1Password RPM payload under /opt"
+else
+  bad "the extension carries the pinned 1Password RPM payload under /opt"
 fi

@@ -1,17 +1,24 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
 #
-# onepassword: the native image packages (1Password and Waterfox) that
-# design:credential-boundary owns and the proposed native-1password-unlock
-# feature will move into the laptop sysext, the system-authentication unlock
-# the YubiKey rides on, and the one native browser its extension can talk to.
+# onepassword: the native Waterfox image package, the 1Password app payload the
+# runtime extension carries from its pinned vendor RPM with the RPM %post modes
+# reproduced, the system-authentication unlock the YubiKey rides on, and the one
+# native browser its extension can talk to.
 
 pins=$host/pins.env
-if grep -qE '^ONEPASSWORD_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' "$pins" &&
-  grep -qE '^ONEPASSWORD_SHA256_AMD64=[0-9a-f]{64}$' "$pins"; then
-  ok "the 1Password RPM is version- and hash-pinned"
+op=$host/sysext/1password.env
+if [[ -s $op ]] &&
+  ! grep -q '^ONEPASSWORD_' "$pins" &&
+  ! grep -q 'ONEPASSWORD_' "$repo/infra/scripts/build-image.sh" &&
+  grep -qE '^ONEPASSWORD_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' "$op" &&
+  grep -qE '^ONEPASSWORD_RPM_URL=https://downloads\.1password\.com/linux/rpm/stable/x86_64/1password-[0-9]+\.[0-9]+\.[0-9]+\.x86_64\.rpm$' "$op" &&
+  grep -qE '^ONEPASSWORD_SHA256_AMD64=[0-9a-f]{64}$' "$op" &&
+  grep -qE '^ONEPASSWORD_KEY_URL=https://downloads\.1password\.com/linux/keys/1password\.asc$' "$op"; then
+  ok "the 1Password RPM is pinned in the sysext env, not the image's pins"
 else
-  bad "the 1Password RPM is version- and hash-pinned"
+  bad "the 1Password RPM is pinned in the sysext env, not the image's pins" \
+    "the app is not an image package: its version, URL, sha256 and key URL belong in hosts/laptop/sysext/1password.env"
 fi
 
 if grep -qE '^WATERFOX_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' "$pins" &&
@@ -21,28 +28,60 @@ else
   bad "the Waterfox tarball is version- and hash-pinned"
 fi
 
-# The versioned vendor URL, the hash check before dnf sees the file, and the
-# removal of the auto-update repo the %post writes: bootc updates this host, not
-# dnf, and an enabled third-party repo in the image is a second updater.
-if grep -qF '1password-${ONEPASSWORD_VERSION}.x86_64.rpm' Containerfile &&
-  grep -qF 'printf '\''%s  %s\n'\'' "$op_sha" /tmp/1password.rpm | sha256sum -c -' Containerfile &&
-  grep -qF 'dnf5 -y --setopt=install_weak_deps=False install /tmp/1password.rpm' Containerfile &&
-  grep -qF 'rm -f /tmp/1password.rpm /etc/yum.repos.d/1password.repo' Containerfile; then
-  ok "the image installs the hash-verified 1Password RPM and drops its auto-update repo"
+# The app is a sysext payload now: the image must not download or install the
+# vendor RPM, and the build proves the app tree and its symlinks are absent from
+# the image while its auth contract below is present.
+if ! grep -vE '^[[:space:]]*#' Containerfile |
+  grep -qE '1password-.*\.x86_64\.rpm|ONEPASSWORD_|dnf5 .*install .*1password'; then
+  ok "the image installs no 1Password vendor RPM"
 else
-  bad "the image installs the hash-verified 1Password RPM and drops its auto-update repo"
+  bad "the image installs no 1Password vendor RPM"
 fi
 
-# The %post is what makes the app usable, and a future rebase or vendor change
-# that loses one of these modes fails here rather than at the first unlock.
-if grep -qF 'test -x /opt/1Password/1password' Containerfile &&
-  grep -qF 'test -x /usr/bin/1password' Containerfile &&
-  grep -qF 'test "$(stat -c %a /opt/1Password/chrome-sandbox)" = 4755' Containerfile &&
-  grep -qF 'test "$(stat -c %G /opt/1Password/1Password-BrowserSupport)" = onepassword' Containerfile &&
-  grep -qF 'test "$(stat -c %G /opt/1Password/1password-mcp)" = onepassword-mcp' Containerfile; then
-  ok "the build proves the 1Password binary, sandbox and helper groups"
+if grep -qF 'test ! -e /opt/1Password' Containerfile &&
+  grep -qF 'test ! -e /usr/bin/1password' Containerfile &&
+  grep -qF 'test ! -L /usr/bin/1password' Containerfile &&
+  grep -qF 'test ! -e /usr/bin/1password-mcp' Containerfile &&
+  grep -qF 'test ! -L /usr/bin/1password-mcp' Containerfile &&
+  grep -qF 'test ! -e /etc/yum.repos.d/1password.repo' Containerfile; then
+  ok "the build proves the 1Password app and its auto-update repo are not in the image"
 else
-  bad "the build proves the 1Password binary, sandbox and helper groups"
+  bad "the build proves the 1Password app and its auto-update repo are not in the image"
+fi
+
+recipe=$repo/infra/lib/sysext/onepassword-payload.sh
+if [[ -x $recipe ]] &&
+  grep -qF 'rpm-payload.sh' "$recipe" &&
+  grep -qF 'chmod 4755 "$app/chrome-sandbox"' "$recipe" &&
+  grep -qF 'chgrp onepassword "$app/1Password-BrowserSupport"' "$recipe" &&
+  grep -qF 'chmod g+s "$app/1Password-BrowserSupport"' "$recipe" &&
+  grep -qF 'chgrp onepassword-mcp "$app/1password-mcp"' "$recipe" &&
+  grep -qF 'chmod g+s "$app/1password-mcp"' "$recipe" &&
+  grep -qF 'ln -sfn /opt/1Password/1password "$extract/usr/bin/1password"' "$recipe" &&
+  grep -qF 'ln -sfn /opt/1Password/1password-mcp "$extract/usr/bin/1password-mcp"' "$recipe" &&
+  grep -qF 'ln -sfn /opt/1Password/1password-mcp "$app/onepassword-mcp"' "$recipe"; then
+  ok "the sysext recipe reproduces the RPM post-install symlinks, sandbox and helper groups"
+else
+  bad "the sysext recipe reproduces the RPM post-install symlinks, sandbox and helper groups"
+fi
+
+if "$recipe" --config "$op" --check >/dev/null 2>&1; then
+  ok "the sysext payload recipe accepts the pinned 1Password config"
+else
+  bad "the sysext payload recipe accepts the pinned 1Password config"
+fi
+
+workflow=$repo/.github/workflows/publish-sysext.yml
+if grep -qF 'groupadd --gid 1500 onepassword' "$workflow" &&
+  grep -qF 'groupadd --gid 1501 onepassword-mcp' "$workflow" &&
+  grep -qF 'test "$(stat -c %a "$payload/opt/1Password/chrome-sandbox")" = 4755' "$workflow" &&
+  grep -qF 'test "$(stat -c %G "$payload/opt/1Password/1Password-BrowserSupport")" = onepassword' "$workflow" &&
+  grep -qF 'test "$(stat -c %G "$payload/opt/1Password/1password-mcp")" = onepassword-mcp' "$workflow" &&
+  grep -qF 'test "$(readlink "$payload/usr/bin/1password")" = /opt/1Password/1password' "$workflow" &&
+  grep -qF 'test "$(readlink "$payload/usr/bin/1password-mcp")" = /opt/1Password/1password-mcp' "$workflow"; then
+  ok "the sysext publish proves the payload's groups, modes and symlinks"
+else
+  bad "the sysext publish proves the payload's groups, modes and symlinks"
 fi
 
 sysusers=$host/rootfs/usr/lib/sysusers.d/onepassword.conf
@@ -113,13 +152,11 @@ else
   bad "the native Waterfox desktop entry launches from /usr/bin"
 fi
 
-if grep -q 'ONEPASSWORD_VERSION' "$repo/infra/scripts/build-image.sh" &&
-  grep -q 'ONEPASSWORD_SHA256_AMD64' "$repo/infra/scripts/build-image.sh" &&
-  grep -q 'WATERFOX_VERSION' "$repo/infra/scripts/build-image.sh" &&
+if grep -q 'WATERFOX_VERSION' "$repo/infra/scripts/build-image.sh" &&
   grep -q 'WATERFOX_SHA256_AMD64' "$repo/infra/scripts/build-image.sh"; then
-  ok "the one build program passes the 1Password and Waterfox pins"
+  ok "the one build program passes the Waterfox pin"
 else
-  bad "the one build program passes the 1Password and Waterfox pins"
+  bad "the one build program passes the Waterfox pin"
 fi
 
 # The operator still has to sign in and turn the system-auth switch on; a check
@@ -127,9 +164,10 @@ fi
 if grep -q 'Unlock using system authentication' "$host/runbook.md" &&
   grep -q 'Keep 1Password in the system tray' "$host/runbook.md" &&
   grep -q 'YubiKey' "$host/runbook.md" &&
-  grep -q 'waterfox' "$host/runbook.md"; then
-  ok "the runbook carries the sign-in, tray, system-auth and Waterfox steps"
+  grep -q 'waterfox' "$host/runbook.md" &&
+  grep -q 'sysext/1password.env' "$host/runbook.md"; then
+  ok "the runbook carries the sign-in, tray, system-auth, sysext pin and Waterfox steps"
 else
-  bad "the runbook carries the sign-in, tray, system-auth and Waterfox steps" \
+  bad "the runbook carries the sign-in, tray, system-auth, sysext pin and Waterfox steps" \
     "the system-unlock secret is memory-only; without Keep 1Password in the system tray, locking quits the app and the key is discarded"
 fi

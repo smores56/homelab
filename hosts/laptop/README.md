@@ -15,10 +15,10 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 | File | Owns |
 | --- | --- |
-| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `infra/lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
-| `Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
-| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
-| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config and the loop-volume-hiding udev rule), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
+| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual Waterfox pin. The shared CI pins (cosign) keep one copy in `infra/lib/pins.env`; the extension's pins are `sysext/zellij.env` and `sysext/1password.env` |
+| `Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the hash-pinned Waterfox tarball, the Fedora closure for Waterfox and the extension's 1Password payload, config copy, unit enables, `bootc container lint` |
+| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
+| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config and the loop-volume-hiding udev rule), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, `1password.env` for the pinned 1Password vendor RPM, and `usr/` for the authored files themselves |
 | `infra/scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `infra/lib/` |
 | `infra/scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, rotating the shared FIDO2 mapping used by login, sudo and polkit, the reboot that applies a staged update, the compositor extension's inspection and rollback, and the fresh-install Flatpak verification and manual app-repoint steps |
@@ -155,24 +155,29 @@ in the extension marks the image's loop partitions and dm-verity mappers
 `UDISKS_IGNORE`, so Luciole's devices view lists real drives and not the
 read-only volumes every update leaves behind.
 
-The single `laptop.sysext.raw` stream is also the planned home for the native
-exceptions: `design:credential-boundary` owns 1Password and Waterfox, and the
-proposed `native-1password-unlock` feature owns moving them into the same
-extension under `/opt`. Until that feature lands, 1Password and Waterfox remain
-hash-pinned image packages (below), and the extension carries only the session
-payload (Umbriel, its portal, Ghostty, Luciole and `adw-gtk3-theme`), not those
-native exceptions. OpenCode Rune remains the separate self-updating AppImage in
-`~/Applications`.
+The single `laptop.sysext.raw` stream is also the home of the native 1Password
+app: `design:credential-boundary` owns 1Password and Waterfox, and
+`native-1password-unlock` moves them into the same extension under `/opt`.
+1Password now rides it from the pinned vendor RPM in `sysext/1password.env`
+(its app under `/opt/1Password`, the `/usr/bin` symlinks and its desktop file
+and icons); the image keeps the PAM/polkit/sysusers contract, the polkit action,
+the browser allowlist and its Fedora dependency closure. Waterfox remains a
+hash-pinned image package (below) until the feature's Waterfox task moves it
+into the same extension. OpenCode Rune remains the separate self-updating
+AppImage in `~/Applications`.
 
 **Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
 12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The
 shared definition resolves the current signed package set from the release
-repos and Terra's repodata (a NEVRA URL is pruned, so a pin rots), verifies the
-RPM signature and sha256, extracts `/usr` only, and compares the set with the
-`laptop.nevra` line published beside the DDI: an unchanged set builds nothing. A
-moved package set runs `ldd` against the published laptop image before signing,
-so a package update that grew a library the image lacks fails the publish
-instead of the login.
+repos and Terra's repodata (a NEVRA URL is pruned, so a pin rots), stages the
+pinned 1Password RPM through `infra/lib/sysext/onepassword-payload.sh` (which
+verifies its URL, sha256 and signature, extracts `/usr` and `/opt`, and
+reproduces the RPM `%post`'s symlinks, setuid sandbox and setgid helper groups
+without shipping the vendor repo), stages the pinned Zellij release, and
+compares the set and input digest with the `laptop.nevra` line published beside
+the DDI: an unchanged set builds nothing. A moved payload runs `ldd` against the
+published laptop image before signing, so an update that grew a library the
+image lacks fails the publish instead of the login.
 
 **Acquisition.** A boot whose merged tree does not carry `/usr/bin/start-umbriel`
 fetches the extension before greetd starts: `sysext-first-boot.service`
@@ -232,16 +237,18 @@ Five exceptions, all absent from Fedora:
   the CLI, checked against the per-architecture sha256 in `pins.env`.
   `infra/scripts/refresh-pins.sh` is what moves that pin.
 - 1Password publishes an RPM but no Fedora package, and its Flatpak cannot use
-  system authentication, the browser link or the SSH agent. The image installs
-  the native, hash-pinned stable-channel RPM; `rootfs/` replaces the generated
-  policy and browser allowlist with this host's user and Waterfox. The pin is
-  manual.
+  system authentication, the browser link or the SSH agent. The native,
+  hash-pinned stable-channel RPM is a payload of the laptop sysext under
+  `/opt/1Password`, pinned in `sysext/1password.env`; the image installs its
+  Fedora dependency closure and owns the PAM/polkit/sysusers contract, policy
+  and browser allowlist. The vendor auto-update repo is never shipped, so the
+  sysext pin is the update path.
 - Waterfox publishes no RPM. The image unpacks its hash-pinned release tarball
   into `/opt/waterfox` because a Flatpak browser cannot connect to the native
   1Password app; the same `~/.waterfox` profile the Flatpak used carries over.
-  The pin is manual. `native-1password-unlock` owns moving 1Password and
-  Waterfox into the laptop sysext under `/opt`; until it lands, both stay in
-  this native image form.
+  The pin is manual. `native-1password-unlock` owns moving Waterfox into the
+  laptop sysext under `/opt`; until that task lands, it stays in this native
+  image form.
 - Zellij publishes no RPM, but upstream 0.46.1 ships the desktop terminal
   (`zellij terminal`): the extension stages the upstream GNU tarball.
   `sysext/zellij.env` pins the release, the publish verifies it against the
@@ -254,9 +261,10 @@ Five exceptions, all absent from Fedora:
   publish's `ldd` gate passes. Ghostty's palette, font and opacity are a
   dotfile; Luciole is the default directory handler and FileChooser backend.
 
-ImageMagick and jq come from Fedora; the compositor, portal, Ghostty, Luciole
-and `adw-gtk3-theme` ride the extension. Bazaar, Fastmail and the other GUI
-apps are user Flatpaks. Old native app data and the retired Obsidian and GIMP
-AppImages are left in place until the fresh-install verification in
+ImageMagick and jq come from Fedora; the compositor, portal, Ghostty, Luciole,
+`adw-gtk3-theme` and the pinned 1Password app ride the extension. Bazaar,
+Fastmail and the other GUI apps are user Flatpaks. Old native app data and the
+retired Obsidian and GIMP AppImages are left in place until the fresh-install
+verification in
 [`runbook.md`](runbook.md#10-fresh-install-flatpak-cutover-and-verification)
 confirms the replacements.

@@ -7,23 +7,26 @@
 #
 # The base is the moving fedora-bootc release tag, resolved to a digest at build
 # time. Everything added here is a distribution package from that base's Fedora
-# repositories, the configuration under rootfs/, or one of five documented
-# exceptions: NymVPN's release tarball, the GNU Zellij build, Terra's RPMs
-# (nightly Umbriel and portal, Ghostty and stable Luciole), 1Password's vendor
-# RPM, and Waterfox's release tarball. None of them is a Fedora package;
-# Terra's packages and 1Password are RPMs. No image signing key, secret or
-# per-machine state enters the image.
+# repositories, the configuration under rootfs/, or one of three documented
+# image exceptions: NymVPN's release tarball, Terra's RPMs (nightly Umbriel and
+# portal, Ghostty and stable Luciole), and Waterfox's release tarball. None of
+# them is a Fedora package; Terra's packages are RPMs. 1Password's vendor RPM is
+# not an image input: it rides the runtime extension from sysext/1password.env,
+# so only its Fedora dependency closure stays in this image. No image signing
+# key, secret or per-machine state enters the image.
 #
 # Flatpak is the user app runtime: the image installs the client and declares
 # /var/lib/flatpak, while the desktop-linux mise profile adds Flathub and
 # installs the GUI apps under $HOME.
 #
-# 1Password and Waterfox are the GUI apps the image owns rather than Flatpaks.
-# 1Password's Linux system authentication is a polkit/PAM path, and the Flatpak
-# supports neither that nor the browser/SSH-agent integrations, so the native
-# RPM is the only install that can unlock with the same YubiKey as sudo. Waterfox
-# is native for the other half of that link: 1Password's own documentation says
-# a Flatpak browser cannot talk to the native app. Both are pinned in pins.env.
+# Waterfox is the GUI app the image owns rather than a Flatpak: 1Password's own
+# documentation says a Flatpak browser cannot talk to the native app. 1Password
+# itself rides the runtime extension under /opt from the pin in
+# sysext/1password.env: its Linux system authentication is a polkit/PAM path, and
+# the Flatpak supports neither that nor the browser/SSH-agent integrations, so
+# the native RPM is the only install that can unlock with the same YubiKey as
+# sudo. The image keeps the PAM/polkit/sysusers contract, the browser allowlist
+# and the Fedora closure both apps link against. Waterfox is pinned in pins.env.
 #
 # Ghostty is the backup terminal and rides the runtime extension with Zellij:
 # the image installs its Fedora dependency closure (gtk4-layer-shell and
@@ -49,11 +52,10 @@ ARG NYM_SHA256_ARM64
 # tarball like tang does.
 ARG TAILSCALE_VERSION
 ARG TAILSCALE_SHA256_AMD64
-# 1Password's stable-channel RPM and Waterfox's self-contained tarball are
-# pinned by version and hash; both vendors publish a channel, not a Fedora
-# package. Only the laptop's x86_64 build carries them.
-ARG ONEPASSWORD_VERSION
-ARG ONEPASSWORD_SHA256_AMD64
+# Waterfox's self-contained tarball is pinned by version and hash; the vendor
+# publishes a channel, not a Fedora package. Only the laptop's x86_64 build
+# carries it. 1Password's vendor RPM is pinned in sysext/1password.env and ships
+# in the runtime extension, not this image.
 ARG WATERFOX_VERSION
 ARG WATERFOX_SHA256_AMD64
 
@@ -193,6 +195,11 @@ RUN set -eux; \
 # The gvfs and udisks2 closure Luciole needs for Trash, mounts and devices is
 # already here; the GTK3 dark base and Luciole itself ride the sysext.
 #
+# gtk3, nss and the rest of that line are 1Password's Fedora dependency closure
+# (and Waterfox's GTK3/NSS stack): the 1Password app rides the runtime extension
+# under /opt, so the image owns the packages its binaries link against and the
+# publish's ldd gate resolves against this rootfs.
+#
 # systemd-container carries systemd-dissect, which sysext-update needs to read a
 # fetched extension's extension-release before it installs it. The dependency
 # closure no longer pulls it, so the package is explicit.
@@ -206,6 +213,7 @@ RUN set -eux; \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
       gnome-keyring libsecret flatpak \
+      gtk3 nss alsa-lib atk at-spi2-atk libdrm gdk-pixbuf2 libuuid libxshmfence \
       gtk4-layer-shell ncurses-term \
       fuse fuse-libs \
       NetworkManager-wifi NetworkManager-bluetooth wpa_supplicant bluez \
@@ -241,48 +249,22 @@ RUN set -eux; \
     test ! -e /usr/share/polkit-1/rules.d/org.freedesktop.Flatpak.rules; \
     test ! -e /usr/share/dbus-1/system-services/org.freedesktop.Flatpak.SystemHelper.service
 
-# 1Password's native RPM is the only install that supports system
-# authentication, the browser extension's link to the app and the SSH agent;
-# the Flatpak's sandbox breaks all three. The RPM is downloaded at the pinned
-# version, verified against pins.env, and installed with dnf5 so its Fedora
-# dependency closure resolves. The %post creates the onepassword groups, the
-# polkit action, /etc/1password/custom_allowed_browsers, and the setuid
-# chrome-sandbox / setgid BrowserSupport modes; the asserts below prove what the
-# image must keep. The vendor repo file is removed: bootc updates this host, not
-# dnf. rootfs/ then overwrites the policy and allowlist with this host's user
-# and browser.
-#
-# The helper groups must be normal groups (GID >= 1000): the app's IPC layer
-# rejects a peer whose effective GID is a system group with
+# 1Password's app rides the runtime extension under /opt; the image owns the
+# authentication contract and the helper groups the extension's payload gives
+# setgid bits to. The helper groups must be normal groups (GID >= 1000): the
+# app's IPC layer rejects a peer whose effective GID is a system group with
 # PipeAuthError(NoCreds), which surfaces as the browser extension not seeing the
-# app. 1500/1501 sit above this laptop's user allocation, which starts at 1000.
+# app. 1500/1501 sit above this laptop's user allocation, which starts at 1000;
+# sysusers.d declares the same names and GIDs. The app's %post is not run by the
+# sysext build, and the vendor auto-update repo is never shipped; the sysext pin
+# in sysext/1password.env is the update path.
 RUN set -eux; \
-    case "$(uname -m)" in \
-      x86_64) op_sha="${ONEPASSWORD_SHA256_AMD64}" ;; \
-      *) echo "no 1Password RPM for $(uname -m)" >&2; exit 1 ;; \
-    esac; \
     getent group onepassword >/dev/null || groupadd --gid 1500 onepassword; \
-    getent group onepassword-mcp >/dev/null || groupadd --gid 1501 onepassword-mcp; \
-    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 600 \
-      -o /tmp/1password.rpm \
-      "https://downloads.1password.com/linux/rpm/stable/x86_64/1password-${ONEPASSWORD_VERSION}.x86_64.rpm"; \
-    printf '%s  %s\n' "$op_sha" /tmp/1password.rpm | sha256sum -c -; \
-    dnf5 -y --setopt=install_weak_deps=False install /tmp/1password.rpm; \
-    rm -f /tmp/1password.rpm /etc/yum.repos.d/1password.repo; \
-    dnf5 clean all; \
-    rm -rf /run/dnf /var/cache/libdnf5 /var/lib/dnf /var/log/dnf5.log /var/log/dnf5.log.*; \
-    test -x /opt/1Password/1password; \
-    test -x /usr/bin/1password; \
-    test -s /etc/1password/custom_allowed_browsers; \
-    test -s /usr/share/polkit-1/actions/com.1password.1Password.policy; \
-    test "$(getent group onepassword | cut -d: -f3)" = 1500; \
-    test "$(getent group onepassword-mcp | cut -d: -f3)" = 1501; \
-    test "$(stat -c %a /opt/1Password/chrome-sandbox)" = 4755; \
-    test "$(stat -c %G /opt/1Password/1Password-BrowserSupport)" = onepassword; \
-    test "$(stat -c %G /opt/1Password/1password-mcp)" = onepassword-mcp
+    getent group onepassword-mcp >/dev/null || groupadd --gid 1501 onepassword-mcp
 
 # Waterfox is self-contained; it needs no RPM dependency closure beyond the
-# GTK3/NSS stack 1Password already pulled. The tarball is verified, unpacked
+# GTK3/NSS stack the image installs for it and 1Password's extension payload.
+# The tarball is verified, unpacked
 # into /opt, and symlinked; the desktop file and native-messaging manifests are
 # rootfs/ files because they are this host's configuration, not the vendor's.
 RUN set -eux; \
@@ -353,6 +335,23 @@ RUN set -eux; \
 # login and sudo PAM stacks with the FIDO2 mapping both read, and the NymVPN
 # daemon's unit and polkit action.
 COPY hosts/laptop/rootfs/ /
+
+# The 1Password app is a pinned payload in the runtime extension, and its recipe
+# reproduces the RPM %post modes; the image owns the security contract around
+# it: sysusers, the polkit action, the PAM stack and the browser allowlist.
+# Assert what rootfs/ installs here, and that no app payload remains in the image.
+RUN set -eux; \
+    test -s /usr/lib/sysusers.d/onepassword.conf; \
+    test -s /etc/1password/custom_allowed_browsers; \
+    test -s /usr/share/polkit-1/actions/com.1password.1Password.policy; \
+    test "$(getent group onepassword | cut -d: -f3)" = 1500; \
+    test "$(getent group onepassword-mcp | cut -d: -f3)" = 1501; \
+    test ! -e /opt/1Password; \
+    test ! -e /usr/bin/1password; \
+    test ! -L /usr/bin/1password; \
+    test ! -e /usr/bin/1password-mcp; \
+    test ! -L /usr/bin/1password-mcp; \
+    test ! -e /etc/yum.repos.d/1password.repo
 
 # The runtime extension (SDLC #1243): the session config lives under /usr/share
 # and arrives as a signed DDI, so changing it is not a change to this image. The
@@ -610,6 +609,21 @@ RUN set -eux; \
 RUN set -eux; \
     test -f /usr/lib64/dri/iHD_drv_video.so; \
     test -f /usr/lib64/libva.so.2
+
+# 1Password's app rides the extension; the image owns the Fedora libraries every
+# executable in its payload links against, so the publish's ldd gate can resolve
+# them and the app starts without its vendor RPM installed here.
+RUN set -eux; \
+    test -f /usr/lib64/libasound.so.2; \
+    test -f /usr/lib64/libatk-1.0.so.0; \
+    test -f /usr/lib64/libatk-bridge-2.0.so.0; \
+    test -f /usr/lib64/libdrm.so.2; \
+    test -f /usr/lib64/libgbm.so.1; \
+    test -f /usr/lib64/libgdk_pixbuf-2.0.so.0; \
+    test -f /usr/lib64/libgtk-3.so.0; \
+    test -f /usr/lib64/libnss3.so; \
+    test -f /usr/lib64/libuuid.so.1; \
+    test -f /usr/lib64/libxshmfence.so.1
 
 # The terminal rides the extension; no image package may shadow it with kitty.
 RUN set -eux; test ! -e /usr/bin/kitty

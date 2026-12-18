@@ -189,8 +189,9 @@ Two signed artifacts, one line: the boot contract and the runtime plane.
   change and a maintenance-window reboot.
 - The runtime system extension carries the units, Quadlets and programs a host's
   payload manifest declares (`hosts/server/sysext/payload.tsv`,
-  `hosts/laptop/sysext/payload.tsv`). It merges live under `/usr` and never over
-  `/etc`, so the boot writers keep owning `/etc`. The edge has no routine sysext:
+  `hosts/laptop/sysext/payload.tsv`). It merges live under `/usr` and an RPM
+  payload's `/opt` tree, and never over `/etc`, so the boot writers keep owning
+  `/etc`. The edge has no routine sysext:
   its Caddy configuration, static site and application units are generated
   Materia component state applied by `gateway-update.service` on first sync and
   on its timer.
@@ -205,8 +206,8 @@ The objective test is the boot verdict rather than a judgement call: a unit in
 greenboot to mark a boot good, so it stays in the image, and
 `infra/lib/sysext/check-boundary.sh` refuses a payload row the image also installs or
 that greenboot requires. A name in both planes is a shadowing bug -- the
-extension merges above `/usr`, so it would silently win while the image's `/etc`
-symlink outlives a rollback that removes what it points at.
+extension merges above `/usr` and `/opt`, so it would silently win while the
+image's `/etc` symlink outlives a rollback that removes what it points at.
 
 A change lands through its own artifact, never by an operator's hand:
 
