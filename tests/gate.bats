@@ -80,6 +80,21 @@ pytest_dirs() {  # every tests directory pytest would collect, by its defaults
     assert_line "suites: $total"
 }
 
+@test "the shared helper resolves the checkout from a sandbox root" {
+    # A hermetic Pants target sets CHROOT={chroot}; the helper must take that
+    # root and its declared vendored libraries instead of $HOME.
+    sandbox=$BATS_TEST_TMPDIR/sandbox
+    mkdir -p "$sandbox"
+    run env CHROOT="$sandbox" BATS_TEST_DIRNAME="$sandbox/tests" bash -c '
+        bats_load_library() { :; }
+        source "$1"
+        printf "%s\n%s\n" "$repo_root" "$BATS_LIB_PATH"
+    ' _ "$repo_root/tests/helpers.bash"
+    assert_success
+    assert_line "$sandbox"
+    assert_line "$sandbox/tests/vendor/bats"
+}
+
 @test "run executes the plan and records what each suite cost" {
     run sh "$gate" run --suite "$passing"
     assert_success

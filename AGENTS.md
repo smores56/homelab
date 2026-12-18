@@ -124,10 +124,17 @@ gitignored, so go through that task (or run the generator first); a direct
 `pants` invocation reads a stale graph. CI's `check` regenerates the graph and
 refuses a diff whose Pants targets and `tests/tags.sh` suites disagree, so
 neither reader can narrow the other silently; a run with no diff (the nightly, a
-dispatch) executes `pants test ::` instead of the bats runner. This buys
-selection, not test caching: the suites read the checkout and `.git`, so they
-run in a Pants workspace environment and are never cached. NativeLink tasks add
-caching for hermetic build actions later.
+dispatch) executes `pants test ::` instead of the bats runner. Most bats suites
+still read the checkout and `.git`, so they run in a Pants workspace environment
+and are never cached. The hermetic spike in `hosts/server/tests/BUILD` runs
+`state-snapshot.bats` in the default sandbox instead: `workdir="/"`,
+`CHROOT={chroot}` root resolution in `tests/helpers.bash`, explicit
+`execution_dependencies` and `tools` (including the vendored assertion
+libraries under `tests/vendor/bats`), a real timeout, and
+`tests/bats-target.sh` running `tests/skips.sh` against the JUnit report before
+a success can be cached. Its row is left out of the generated root graph while
+the checked-in target replaces it for selection parity. NativeLink tasks add
+broader caching for hermetic build actions later.
 
 The suites need the tools CI installs: on a fresh host run
 `infra/scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs

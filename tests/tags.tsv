@@ -3,7 +3,7 @@
 # `all` runs every suite and `none` runs none; a path no row claims is `all`.
 #
 # The harness decides what runs, so a change to it changes any result: `all`.
-all	tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py
+all	tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py tests/bats-target.sh tests/vendor/*
 none	.gitignore CODEOWNERS
 # `user/` is the human-interactive domain imported from dotfiles. Its gate is
 # the dotfiles gate run from that directory (`mise run check`), and its CI is
@@ -45,7 +45,7 @@ core/immich-media-split	hosts/server/tests/immich-media-split.bats hosts/server/
 core/cache-quota	hosts/server/tests/cache-quota.bats tests/helpers.bash hosts/server/scripts/apply-cache-quota.sh hosts/server/scripts/storage-layout.sh hosts/server/units/systemd/cache-quota.service
 core/cache-migration	hosts/server/tests/cache-migration.bats tests/helpers.bash hosts/server/scripts/migrate-cache.sh hosts/server/scripts/storage-layout.sh hosts/server/runbook.md
 core/immich-dump	hosts/server/tests/immich-dump.bats tests/helpers.bash apps/materia/components/immich/immich-dump.sh apps/materia/components/immich/immich-dump.service apps/materia/components/immich/immich-dump.timer hosts/server/sysext/payload.tsv
-core/state-snapshot	hosts/server/tests/state-snapshot.bats tests/helpers.bash apps/materia/components/host-jobs/state-snapshot.sh apps/materia/components/host-jobs/state-snapshot.service apps/materia/components/host-jobs/state-snapshot.timer hosts/server/sysext/payload.tsv hosts/server/rootfs/etc/tmpfiles.d/homelab.conf apps/materia/components/host-jobs/MANIFEST.toml
+core/state-snapshot	hosts/server/tests/state-snapshot.bats hosts/server/tests/BUILD tests/helpers.bash tests/skips.sh tests/skips.tsv apps/materia/components/host-jobs/state-snapshot.sh apps/materia/components/host-jobs/state-snapshot.service apps/materia/components/host-jobs/state-snapshot.timer hosts/server/sysext/payload.tsv hosts/server/rootfs/etc/tmpfiles.d/homelab.conf apps/materia/components/host-jobs/MANIFEST.toml
 core/run-lifecycle	hosts/server/tests/run-lifecycle.bats tests/helpers.bash hosts/server/scripts/run-lifecycle.sh hosts/server/scripts/storage-layout.sh hosts/server/units/systemd/run-lifecycle@.service hosts/server/sysext/payload.tsv
 core/selinux-policy	hosts/server/tests/selinux-policy.bats
 core/check	hosts/server/tests/check.bats tests/helpers.bash hosts/server/rootfs/usr/share/homelab/secrets.manifest hosts/server/runbook.md

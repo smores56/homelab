@@ -79,3 +79,27 @@ write_report() { # <testsuite name> <skipped>
     assert_success
     assert_output --partial "tests/core/foo.bats has 1/2"
 }
+
+target_root() { # the smallest checkout tests/bats-target.sh needs for a suite
+    target=$BATS_TEST_TMPDIR/target
+    mkdir -p "$target/tests" "$target/suite"
+    cp "$repo_root/tests/bats-target.sh" "$repo_root/tests/skips.sh" "$target/tests/"
+    printf '%s\n' '@test "skipped" { skip "the tool is absent here"; }' \
+        >"$target/suite/demo.bats"
+}
+
+@test "the target wrapper fails a suite whose skip has no budget row" {
+    target_root
+    : >"$target/tests/skips.tsv"
+    run env -u SKIPS_TSV CHROOT="$target" "$target/tests/bats-target.sh" suite/demo.bats
+    assert_failure
+    assert_output --partial "skips: suite/demo.bats has 1 skipped but no budget row"
+}
+
+@test "the target wrapper passes a suite whose skip is within its budget" {
+    target_root
+    printf 'suite/demo.bats\t1\tthe tool is absent here\n' >"$target/tests/skips.tsv"
+    run env -u SKIPS_TSV CHROOT="$target" "$target/tests/bats-target.sh" suite/demo.bats
+    assert_success
+    assert_output --partial "skips: suite/demo.bats has 1/1"
+}

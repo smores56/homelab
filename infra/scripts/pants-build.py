@@ -17,6 +17,12 @@ A machine file no row claims is a dependency of every target, so an unowned path
 makes Pants select the full suite -- the same fail-open as `tests/tags.sh` --
 instead of falling through to a green run that tested nothing.
 
+A checked-in suite target replaces its row's generated target while it coexists
+with this graph: `CHECKED_IN_SUITES` maps the suite to its checked-in test
+target for `.pants-suites.tsv`, and the checked-in file targets are excluded
+here so no file has two owners. `CHECKED_IN_TREES` does the same for a tree of
+checked-in files such as the vendored bats assertion libraries.
+
 CI generates this file before it asks Pants what a diff selects, and compares
 that answer with `tests/tags.sh`; the nightly executes `pants test ::` instead
 of the bats runner. `BUILD` is generated and gitignored, and pants.toml
@@ -49,6 +55,22 @@ PYTHON_ROOTS = ("apps/", "infra/lib/python/")
 # Checked-in non-Python inputs and the address of the target that owns them.
 CHECKED_IN = {
     "tests/fixtures/imap/corpus.json": "tests/fixtures/imap/corpus.json:imap-corpus",
+}
+
+# Checked-in directories whose targets own every file below the prefix.
+CHECKED_IN_TREES = {
+    "tests/vendor/bats/": "tests/vendor:bats-libs",
+}
+
+# Suite path -> (checked-in test target address as `pants list` prints it, file
+# target owning the suite source). The suite is left out of the generated root
+# graph while the spike coexists; the mapping keeps CI's Pants-vs-tags parity
+# intact.
+CHECKED_IN_SUITES = {
+    "hosts/server/tests/state-snapshot.bats": (
+        "hosts/server/tests:state-snapshot",
+        "hosts/server/tests:state-snapshot-suite",
+    ),
 }
 
 # Which checked-in Python target generator owns each package: package directory
@@ -166,14 +188,9 @@ def build_test(
 
 
 def suite_command(suite: str) -> str:
-    # The bats runner's JUnit report is the skip budget's input; a target that
-    # ran its suite without feeding tests/skips.sh would turn a skip green.
-    return (
-        "d=$(mktemp -d); "
-        f'bats --report-formatter junit -o "$d" {suite}; rc=$?; '
-        f'tests/skips.sh "$d/report.xml" {suite} || rc=1; '
-        'rm -rf "$d"; exit $rc'
-    )
+    # tests/bats-target.sh runs bats and feeds its JUnit report to tests/skips.sh;
+    # a target that ran without the skip check would turn a skip green.
+    return f"tests/bats-target.sh {suite}"
 
 
 def main() -> int:
@@ -184,12 +201,20 @@ def main() -> int:
     tags = root / "tests/tags.tsv"
 
     all_paths = git_paths(root)
+    checked_in = {p: target for p, target in CHECKED_IN.items() if (root / p).is_file()}
+    for prefix, target in CHECKED_IN_TREES.items():
+        for path in all_paths:
+            if path.startswith(prefix) and (root / path).is_file():
+                checked_in[path] = target
+    for path, (_, source_target) in CHECKED_IN_SUITES.items():
+        if (root / path).is_file():
+            checked_in[path] = source_target
     machine = [
         p
         for p in all_paths
         if not p.startswith(tuple(f"{d}/" for d in DOMAINS))
         and p != SPECIAL
-        and p not in CHECKED_IN
+        and p not in checked_in
         and not (p.startswith(PYTHON_ROOTS) and p.endswith(".py"))
         and (root / p).is_file()
     ]
@@ -198,7 +223,6 @@ def main() -> int:
         for p in all_paths
         if p.startswith(PYTHON_ROOTS) and p.endswith(".py") and (root / p).is_file()
     ]
-    checked_in = {p: target for p, target in CHECKED_IN.items() if (root / p).is_file()}
 
     rows: list[tuple[str, list[str]]] = []
     all_patterns: list[str] = []
@@ -259,6 +283,13 @@ def main() -> int:
         suite = bats[0]
         if suite in seen_suites:
             raise SystemExit(f"pants-build: suite named twice: {suite}")
+        if suite in CHECKED_IN_SUITES:
+            if not (root / suite).is_file():
+                raise SystemExit(f"pants-build: row {tag} names an untracked suite: {suite}")
+            target, _ = CHECKED_IN_SUITES[suite]
+            seen_suites.add(suite)
+            suites_map.append((target, suite))
+            continue
         if suite not in by_path:
             raise SystemExit(f"pants-build: row {tag} names an untracked suite: {suite}")
         seen_suites.add(suite)
