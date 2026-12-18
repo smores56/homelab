@@ -1,7 +1,7 @@
 # Builds, signs and publishes one host's runtime system extension (SDLC #1234).
 #
 # The DDI is the runtime contract: workload units, Quadlets, user units and their
-# configs under /usr, and an RPM's /opt tree, never /etc. `infra/lib/sysext/build.sh`
+# configs under /usr, and a payload's /opt tree, never /etc. `infra/lib/sysext/build.sh`
 # stages the host's payload tree, adds `usr/lib/extension-release.d/extension-release.<host>`
 # from the host facts, and runs `systemd-repart --make-ddi=sysext`; the verity
 # signature is inside the image and is verified by `systemd-sysext` at merge time.
@@ -247,6 +247,22 @@ jobs:
               test ! -e "$payload/etc"
               test ! -e "$payload/etc/yum.repos.d/1password.repo"
             '
+
+      - name: stage the waterfox release the extension carries
+        # The browser is not the image's: the host's pin names the version,
+        # tarball URL and sha256, this unpacks it under /opt/waterfox with its
+        # /usr launcher, icons and force-install policy in the same payload tree
+        # stage.sh layers the rows over, and the image installs none. A host with
+        # no pin skips it.
+        if: ${{ hashFiles(format('hosts/{0}/sysext/waterfox.env', inputs.host)) != '' }}
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          set -euo pipefail
+          work=$GITHUB_WORKSPACE/build/sysext
+          install -d "$work/payload"
+          infra/lib/sysext/waterfox-payload.sh \
+            --config "hosts/$HOST/sysext/waterfox.env" --payload "$work/payload"
 
       - name: prove the payload's libraries resolve inside the host image's rootfs
         # The one check kept (SDLC #1265): a nightly that grew a library the image

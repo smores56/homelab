@@ -6,9 +6,8 @@
 autostart = ["noctalia"]
 
 [keybinds]
-# Zellij, Luciole and 1Password ride the runtime extension; Waterfox and
-# Noctalia are image packages (native-1password-unlock owns moving Waterfox into
-# the extension). The dotfiles own only this key table.
+# Zellij, Luciole, 1Password and Waterfox ride the runtime extension; Noctalia is
+# an image package. The dotfiles own only this key table.
 "Mod+T" = { action = "spawn zellij terminal -c main", repeat = false }
 "Mod+Return" = { action = "spawn zellij terminal -c main", repeat = false }
 "Mod+B" = "spawn waterfox"

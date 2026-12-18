@@ -70,11 +70,10 @@ else
   bad "the image ships the PulseAudio server the session's clients expect"
 fi
 
-# Waterfox is a native image package until native-1password-unlock moves it into
-# the extension, and speech synthesis still needs the host's client library,
-# the espeak-ng module behind the daemon, and a socket the user
-# manager starts at login. The package enables only its system unit, so the
-# global enable is part of the fix rather than a detail of the scriptlets.
+# Waterfox rides the runtime extension and speech synthesis still needs the
+# host's client library, the espeak-ng module behind the daemon, and a socket
+# the user manager starts at login. The package enables only its system unit,
+# so the global enable is part of the fix rather than a detail of the scriptlets.
 if grep -qE '^ +(.* )?speech-dispatcher speech-dispatcher-espeak-ng' Containerfile &&
   grep -q 'systemctl --global enable .*speech-dispatcher.socket' Containerfile &&
   grep -q 'test -f /usr/lib64/libspeechd.so.2' Containerfile &&

@@ -91,6 +91,33 @@ contains() {
     contains '. infra/lib/hosts.d/laptop.env' "$bootc"
 }
 
+# Native Waterfox rides the runtime extension: the image carries no install, the
+# sysext definition pins the tarball and lands the app tree, policy, manifests
+# and allowlist Waterfox's 1Password integration needs.
+@test "native Waterfox rides the runtime extension, not the image" {
+    contains 'WATERFOX_' hosts/laptop/sysext/waterfox.env
+    contains 'hosts/laptop/sysext/usr/share/applications/waterfox.desktop	/usr/share/applications/waterfox.desktop' hosts/laptop/sysext/payload.tsv
+    contains 'hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json	/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json' hosts/laptop/sysext/payload.tsv
+    contains '"installation_mode": "force_installed"' hosts/laptop/sysext/waterfox/distribution/policies.json
+    contains '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' hosts/laptop/sysext/waterfox/distribution/policies.json
+    contains '"path": "/opt/1Password/1Password-BrowserSupport"' hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
+    contains '"allowed_extensions": ["{d634138d-c276-4fc8-924b-40a0ea21d284}"]' hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
+    run grep -qx 'waterfox' hosts/laptop/rootfs/etc/1password/custom_allowed_browsers
+    assert_success
+    run grep -qx 'waterfox-bin' hosts/laptop/rootfs/etc/1password/custom_allowed_browsers
+    assert_success
+    run grep -q '^WATERFOX_' hosts/laptop/pins.env
+    assert_failure
+    run grep -q 'cdn\.waterfox\.com' hosts/laptop/Containerfile
+    assert_failure
+    run test -e hosts/laptop/rootfs/opt/waterfox
+    assert_failure
+    run test -e hosts/laptop/rootfs/usr/share/applications/waterfox.desktop
+    assert_failure
+    run find hosts/laptop/rootfs -name 'com.1password.1password.json' -print
+    assert_output ''
+}
+
 # The reminder's decision is rpm-ostree's own staged deployment, and its two
 # outputs are a notification and a marker the prompt reads, so the suite runs the
 # shipped script against a stub `rpm-ostree` and a stub `notify-send` instead of

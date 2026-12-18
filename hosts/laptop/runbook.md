@@ -333,11 +333,12 @@ Umbriel and its portal ride the runtime system extension, not the image
 image ships the login contract (greetd, `start-session`) and the Fedora
 dependency closure; the single `laptop.sysext.raw` extension ships the
 compositor, the portal, Ghostty, Luciole, the GTK3 dark base, the user units,
-the fallback config and the pinned 1Password app under `/opt` from
-`sysext/1password.env`. The image keeps 1Password's PAM/polkit/sysusers
-contract, policy and browser allowlist. Waterfox stays a hash-pinned image
-package until the feature's Waterfox task moves it into the same extension;
-section 9 covers both. The design is in `README.md`.
+the fallback config, the pinned 1Password app under `/opt` from
+`sysext/1password.env`, and native Waterfox under `/opt/waterfox` from the pin in
+`hosts/laptop/sysext/waterfox.env`. The image keeps 1Password's
+PAM/polkit/sysusers contract, policy and browser allowlist. Section 9 covers
+both apps and their policy, manifests and allowlist; the design is in
+`README.md`.
 
 ### Prove it is merged and current
 
@@ -500,14 +501,15 @@ is the failure a rollback is for.
 ## 9. 1Password, the YubiKey and Waterfox
 
 The 1Password app and the browser are native, not Flatpaks: a Flatpak cannot use
-system authentication, the browser link or the SSH agent. The 1Password app now
+system authentication, the browser link or the SSH agent. The 1Password app
 rides the single `laptop.sysext.raw` under `/opt`, installed from the
 hash-pinned vendor RPM in `hosts/laptop/sysext/1password.env`; the image keeps
 the PAM/polkit/sysusers contract, the polkit action, the browser allowlist and
 the Fedora dependency closure. The vendor auto-update repository is deliberately
-not shipped, so the sysext pin is the update path. Waterfox is still a
-hash-pinned native image package from its release tarball in `pins.env`; the
-feature's Waterfox task owns moving it into the same extension.
+not shipped, so the sysext pin is the update path. Waterfox is staged into the
+same runtime extension under `/opt/waterfox` from the release tarball pinned in
+`hosts/laptop/sysext/waterfox.env`; `infra/lib/sysext/waterfox-payload.sh`
+verifies and unpacks it, and the image installs none of it.
 
 ### Sign in and turn on system authentication
 
@@ -541,16 +543,19 @@ behind it.
 
 Launch the native browser as `waterfox` (or from the desktop entry). It uses the
 same `~/.waterfox` profile the Flatpak used, so no profile migration is needed.
-Install the 1Password extension from addons.mozilla.org and turn on **Integrate
-this extension with the 1Password desktop app** in the extension's Settings >
-General. In the 1Password app, **Settings > Browser** must have **Connect with
-1Password in the browser** on.
+Waterfox ships a force-install policy at
+`/opt/waterfox/distribution/policies.json` for extension
+`{d634138d-c276-4fc8-924b-40a0ea21d284}`; turn on **Integrate this extension
+with the 1Password desktop app** in the extension's Settings > General. In the
+1Password app, **Settings > Browser** must have **Connect with 1Password in the
+browser** on.
 
 The image ships `waterfox` and `waterfox-bin` in
 `/etc/1password/custom_allowed_browsers` because 1Password's built-in list only
-names Firefox, and it ships native-messaging manifests under
-`/opt/waterfox/mozilla/native-messaging-hosts/` and
-`/usr/lib64/mozilla/native-messaging-hosts/`. If the extension says the app is
+names Firefox, and the runtime extension ships native-messaging manifests under
+`/usr/lib64/waterfox/native-messaging-hosts/`,
+`/usr/lib64/mozilla/native-messaging-hosts/` and
+`/usr/lib/mozilla/native-messaging-hosts/`. If the extension says the app is
 untrusted after an app update, confirm those files still name
 `/opt/1Password/1Password-BrowserSupport` and restart both processes.
 
@@ -591,8 +596,9 @@ For 1Password set `ONEPASSWORD_VERSION`, `ONEPASSWORD_RPM_URL` and
 `publish-laptop-sysext.yml` timer publishes the extension with the new RPM, so
 no image rebuild or reboot is needed. The RPM's own repository file is never
 shipped on purpose: the sysext pin is the update path, never dnf. For Waterfox
-set `WATERFOX_VERSION`/`WATERFOX_SHA256_AMD64` in `hosts/laptop/pins.env`, then
-let `publish-laptop-image.yml` build.
+set `WATERFOX_VERSION`, `WATERFOX_URL` and `WATERFOX_SHA256_AMD64` in
+`hosts/laptop/sysext/waterfox.env` and let `publish-laptop-sysext.yml`
+republish the extension.
 
 ## 10. Fresh-install Flatpak cutover and verification
 

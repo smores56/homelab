@@ -468,6 +468,113 @@ zellij_payload=infra/lib/sysext/zellij-payload.sh
     assert_failure
 }
 
+# Native Waterfox is a second pinned release outside an RPM. The tarball lands
+# under /opt/waterfox with its launcher, desktop icons and force-install policy,
+# and the manifest rows still overlay the /usr tree afterwards. The fixture
+# keeps an executable mode and a symlink to prove cp -a survives the extract.
+waterfox_payload=infra/lib/sysext/waterfox-payload.sh
+waterfox_version=6.7.10
+waterfox_asset=waterfox-${waterfox_version}.tar.bz2
+
+make_waterfox_tarball() { # <out-file>
+    local out=$1 tree=$BATS_TEST_TMPDIR/waterfox-tree-${1##*/}
+    install -d "$tree/waterfox/browser/chrome/icons/default"
+    printf '#!/bin/sh\n' >"$tree/waterfox/waterfox"
+    printf '#!/bin/sh\n' >"$tree/waterfox/waterfox-bin"
+    chmod 0755 "$tree/waterfox/waterfox" "$tree/waterfox/waterfox-bin"
+    ln -s waterfox-bin "$tree/waterfox/waterfox-link"
+    printf 'data\n' >"$tree/waterfox/browser/data"
+    chmod 0640 "$tree/waterfox/browser/data"
+    local size
+    for size in 16 22 24 32 48 64 128 256; do
+        printf 'icon %s\n' "$size" \
+            >"$tree/waterfox/browser/chrome/icons/default/default${size}.png"
+    done
+    tar -cjf "$out" -C "$tree" waterfox
+}
+
+write_waterfox_config() { # <dir> <url> <sha>
+    local dir=$1
+    install -d "$dir/waterfox/distribution"
+    cp hosts/laptop/sysext/waterfox/distribution/policies.json \
+        "$dir/waterfox/distribution/policies.json"
+    cat >"$dir/waterfox.env" <<EOF
+WATERFOX_VERSION=$waterfox_version
+WATERFOX_URL=$2
+WATERFOX_SHA256_AMD64=$3
+EOF
+}
+
+@test "the laptop waterfox release config is valid" {
+    run "$waterfox_payload" --config hosts/laptop/sysext/waterfox.env \
+        --payload "$BATS_TEST_TMPDIR" --check
+    assert_success
+}
+
+@test "the waterfox stager verifies the checksum and stages /opt and /usr" {
+    local base=$BATS_TEST_TMPDIR/release dir=$BATS_TEST_TMPDIR/config
+    install -d "$base" "$BATS_TEST_TMPDIR/payload"
+    make_waterfox_tarball "$base/$waterfox_asset"
+    local sha
+    sha=$(sha256sum "$base/$waterfox_asset" | cut -d' ' -f1)
+    write_waterfox_config "$dir" \
+        "https://cdn.waterfox.com/waterfox/releases/${waterfox_version}/Linux_x86_64/$waterfox_asset" \
+        "$sha"
+
+    run "$waterfox_payload" --config "$dir/waterfox.env" \
+        --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
+    assert_success
+
+    local staged=$BATS_TEST_TMPDIR/payload
+    assert [ -x "$staged/opt/waterfox/waterfox-bin" ]
+    assert_equal "$(stat -c %a "$staged/opt/waterfox/waterfox")" 755
+    assert_equal "$(stat -c %a "$staged/opt/waterfox/browser/data")" 640
+    assert [ -L "$staged/opt/waterfox/waterfox-link" ]
+    assert_equal "$(readlink "$staged/opt/waterfox/waterfox-link")" waterfox-bin
+    assert [ -L "$staged/usr/bin/waterfox" ]
+    assert_equal "$(readlink "$staged/usr/bin/waterfox")" /opt/waterfox/waterfox
+    local size
+    for size in 16 22 24 32 48 64 128 256; do
+        assert [ -f "$staged/usr/share/icons/hicolor/${size}x${size}/apps/waterfox.png" ]
+    done
+    grep -q '"installation_mode": "force_installed"' \
+        "$staged/opt/waterfox/distribution/policies.json"
+    grep -qF '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' \
+        "$staged/opt/waterfox/distribution/policies.json"
+
+    run infra/lib/sysext/stage.sh --host laptop --out "$staged"
+    assert_success
+    assert [ -x "$staged/opt/waterfox/waterfox-bin" ]
+    assert [ -L "$staged/usr/bin/waterfox" ]
+    assert [ -f "$staged/usr/share/applications/waterfox.desktop" ]
+    assert [ -f "$staged/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json" ]
+}
+
+@test "the waterfox stager refuses a tarball its checksum does not match" {
+    local base=$BATS_TEST_TMPDIR/release dir=$BATS_TEST_TMPDIR/config
+    install -d "$base" "$BATS_TEST_TMPDIR/payload"
+    make_waterfox_tarball "$base/$waterfox_asset"
+    write_waterfox_config "$dir" \
+        "https://cdn.waterfox.com/waterfox/releases/${waterfox_version}/Linux_x86_64/$waterfox_asset" \
+        "$(printf '0%.0s' {1..64})"
+
+    run "$waterfox_payload" --config "$dir/waterfox.env" \
+        --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
+    assert_failure 2
+    assert_output --partial 'sha256 mismatch'
+}
+
+@test "the waterfox stager refuses a config without the pinned URL shape" {
+    local dir=$BATS_TEST_TMPDIR/config
+    write_waterfox_config "$dir" "http://example.com/$waterfox_asset" \
+        "$(printf 'a%.0s' {1..64})"
+
+    run "$waterfox_payload" --config "$dir/waterfox.env" \
+        --payload "$BATS_TEST_TMPDIR" --check
+    assert_failure 2
+    assert_output --partial 'not an https tarball URL'
+}
+
 # A user unit is the owner's manager's, not PID 1's: it gets its own list so the
 # updater can reload and start it as that user.
 @test "the stager lists user units apart from the system units" {

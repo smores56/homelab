@@ -166,6 +166,12 @@ unit_host() { # <name>: a host whose list and manifest agree
     assert_success
 }
 
+@test "the laptop manifest holds the boundary" {
+    run "$boundary" --manifest hosts/laptop/sysext/payload.tsv \
+        --image hosts/laptop/Containerfile
+    assert_success
+}
+
 @test "this host's manifest stages into a /usr tree" {
     run "$stage" --host server --out "$BATS_TEST_TMPDIR/out"
     assert_success

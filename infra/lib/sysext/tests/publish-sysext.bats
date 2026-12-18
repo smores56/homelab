@@ -223,6 +223,25 @@ recipe=infra/lib/sysext/build.sh
     assert_success
 }
 
+# Native Waterfox is a pinned tarball rather than an RPM: its step runs before
+# the `ldd` discovery that searches both /usr and /opt, and the image installs
+# none of it.
+@test "the publish stages the pinned waterfox release before the library proof" {
+    grep -qF "hashFiles(format('hosts/{0}/sysext/waterfox.env', inputs.host))" "$workflow"
+    grep -qF 'infra/lib/sysext/waterfox-payload.sh' "$workflow"
+    grep -qF -- '--config "hosts/$HOST/sysext/waterfox.env"' "$workflow"
+    run test -s hosts/laptop/sysext/waterfox.env
+    assert_success
+    run test -e hosts/server/sysext/waterfox.env
+    assert_failure
+    local waterfox_line ldd_line
+    waterfox_line=$(grep -n 'waterfox-payload.sh' "$workflow" | head -n1 | cut -d: -f1)
+    ldd_line=$(grep -n "roots=(\"\$payload/usr\")" "$workflow" | head -n1 | cut -d: -f1)
+    assert [ -n "$waterfox_line" ]
+    assert [ -n "$ldd_line" ]
+    assert [ "$waterfox_line" -lt "$ldd_line" ]
+}
+
 # The deep image (a publish per commit) is over Docker's 125-layer import cap,
 # so no `docker pull` of it completes on a runner (2026-12-11). The check reads
 # the image's files without importing it: skopeo copies it to a dir and the
