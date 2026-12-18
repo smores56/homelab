@@ -7,3 +7,42 @@ RestartedBy = ["navidrome.container", "navidrome.network"]
 [[Services]]
 Service = "navidrome-network.service"
 RestartedBy = ["navidrome.network"]
+
+[[Services]]
+Service = "music-backup-ssd.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["music-backup-ssd.service", "profiles.toml"]
+
+[[Services]]
+Service = "music-backup-ssd.timer"
+Type = "unit"
+RestartedBy = ["music-backup-ssd.timer"]
+
+[[Services]]
+Service = "music-backup-hdd.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["music-backup-hdd.service", "profiles.toml"]
+
+[[Services]]
+Service = "music-backup-hdd.timer"
+Type = "unit"
+RestartedBy = ["music-backup-hdd.timer"]
+
+[[Services]]
+Service = "music-backup-r2.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["music-backup-r2.service", "profiles.toml"]
+
+[[Services]]
+Service = "music-backup-r2.timer"
+Type = "unit"
+RestartedBy = ["music-backup-r2.timer"]

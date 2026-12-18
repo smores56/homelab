@@ -325,15 +325,29 @@ check "image enables the cache quota unit" has 'cache-quota.service' hosts/serve
 # exist at runtime, which is how the first install failed with 203/EXEC.
 check "no unit runs from /usr/local" lacks '/usr/local/libexec' hosts/server/units/systemd/
 
-# systemd units have no HOME; restic must be told where its cache lives. The
-# directive creates the directory and the variable names it, so a rename that
-# moved one left restic writing a cache the sandbox never opened.
-for u in hosts/server/units/systemd/restic-backup@.service hosts/server/units/systemd/restic-verify.service hosts/server/units/systemd/restic-init.service; do
-  check "$u creates the cache directory" has 'CacheDirectory=restic' "$u"
-  check "$u points RESTIC_CACHE_DIR at that cache" has 'Environment=RESTIC_CACHE_DIR=/var/cache/restic' "$u"
+# The backup plane is resticprofile composed into one profile per service and
+# repository, run by generated Materia services whose ZFS snapshot hook brackets
+# each container run. The old host drivers, run lifecycle and verifier are gone.
+legacy_restic_paths=(
+  hosts/server/scripts/restic-backup.sh
+  hosts/server/scripts/restic-plane-common.sh
+  hosts/server/scripts/restic-verify.sh
+  hosts/server/scripts/restic-init.sh
+  hosts/server/scripts/restic-restore-drill.sh
+  hosts/server/scripts/restic-feeds-drill.sh
+  hosts/server/scripts/run-lifecycle.sh
+  hosts/server/units/systemd/restic-backup@.service
+  hosts/server/units/systemd/restic-backup-ssd.timer
+  hosts/server/units/systemd/restic-backup-hdd.timer
+  hosts/server/units/systemd/restic-backup-r2.timer
+  hosts/server/units/systemd/restic-verify.service
+  hosts/server/units/systemd/restic-verify.timer
+  hosts/server/units/systemd/restic-init.service
+  hosts/server/units/systemd/run-lifecycle@.service
+)
+for path in "${legacy_restic_paths[@]}"; do
+  check "the retired restic plane is gone: $path" test ! -e "$path"
 done
-check "the engine's default cache is the units' cache" \
-  has 'cache_dir=${RESTIC_CACHE_DIR:-/var/cache/restic}' hosts/server/scripts/restic-plane-common.sh
 for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
   check "image enables zfs-ready@$instance" has "zfs-ready@$instance.service" hosts/server/Containerfile
@@ -357,9 +371,8 @@ check "the data crypttab entry stays out of the initramfs" lacks 'x-initrd.attac
 check "the data crypttab entry cannot block boot" has 'luks,discard,nofail' hosts/server/scripts/init-data-luks.sh
 check "HDD unlock cannot block boot" has 'ExecStart=-/usr/libexec/open-hdd' hosts/server/units/systemd/cryptsetup-hdd.service
 
-# Restic plane (T3). A mount unit that is not installed, a retention filter
-# missing one tag, or a job ordered before its dataset is ready all fail
-# silently on the host, so the shape is asserted here.
+# Repository mount units stay image-owned storage; nofail keeps a missing
+# backup disk from blocking boot while every backup service pages on it.
 for m in var-lib-restic-ssd.mount var-lib-restic-hdd.mount; do
   check "Restic mount unit $m exists" test -s "hosts/server/units/systemd/$m"
   check "image enables $m" has "$m" hosts/server/Containerfile
@@ -371,84 +384,43 @@ check "HDD mount cannot block boot" has 'noexec,nofail' hosts/server/units/syste
 check "HDD mount bounds the device wait" has 'JobTimeoutSec=45' hosts/server/units/systemd/var-lib-restic-hdd.mount
 check "HDD mount bounds the mount command" has 'TimeoutSec=30' hosts/server/units/systemd/var-lib-restic-hdd.mount
 
-backup_after=$(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' 'hosts/server/units/systemd/restic-backup@.service' | grep '^After=')
-# T4 probes each raw group, so the readiness instance comes from the operative
-# rows, not the lifecycle roots: the raw root has no instance of its own.
-for key in "${dataset_order[@]}"; do
-  instance=$(readiness_instance "$key")
-  if [[ $backup_after == *"zfs-ready@$instance.service"* ]]; then
-    ok "backup driver is ordered after zfs-ready@$instance"
-  else
-    bad "backup driver is ordered after zfs-ready@$instance"
-  fi
+# The generated backups are the only drivers: each oneshot brackets its
+# resticprofile container with a ZFS snapshot hook, and no unit runs restic on
+# the host.
+shopt -s nullglob
+backup_services=(apps/materia/components/*/*-backup-*.service)
+if ((${#backup_services[@]} == 0)); then
+  bad "Materia generates backup services"
+else
+  ok "Materia generates backup services"
+fi
+backup_profiles=(apps/materia/components/*/profiles.toml)
+if ((${#backup_profiles[@]} == 0)); then
+  bad "Materia generates backup profiles"
+else
+  ok "Materia generates backup profiles"
+fi
+for profile_file in "${backup_profiles[@]}"; do
+  check "$profile_file initializes only a missing repository" has 'initialize = true' "$profile_file"
+  check "$profile_file reads the boot password file" has 'password-file = "/run/homelab/secrets/restic-password.yaml"' "$profile_file"
+  check "$profile_file prunes after backup" has 'prune = true' "$profile_file"
+  check "$profile_file checks after backup" has 'check-after = true' "$profile_file"
+  check "$profile_file uses a rotating data subset check" has 'read-data-subset = "1/30"' "$profile_file"
+  check "$profile_file never copies between repositories" lacks '.copy]' "$profile_file"
 done
-check "backup driver requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' 'hosts/server/units/systemd/restic-backup@.service'
-check "backup driver opens the run before the services" has 'ExecStartPre=/usr/libexec/run-lifecycle begin %i' 'hosts/server/units/systemd/restic-backup@.service'
-check "backup driver closes the run on a stop" has 'ExecStopPost=/usr/libexec/run-lifecycle stop %i' 'hosts/server/units/systemd/restic-backup@.service'
-check "backup driver pages a failed service" has 'OnFailure=deploy-page@%n.service' 'hosts/server/units/systemd/restic-backup@.service'
-check "the driver marks each service complete" has 'run_lifecycle_bin' hosts/server/scripts/restic-backup.sh
-check "the driver stages each recorded path's run snapshot" has 'stage_run_roots' hosts/server/scripts/restic-backup.sh
-check "the verifier iterates the service table" has 'services_for_scope' hosts/server/scripts/restic-verify.sh
-check "the verifier requires the recorded run tag" has 'run:' hosts/server/scripts/restic-verify.sh
-check "verifier requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-verify.service
-check "init requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-init.service
-
-# The five drivers, named rather than globbed: the plane's drivers and its shared
-# engine are all `restic-*.sh` now, and the engine unlocks a stuck lock on purpose
-# (rc 11), which is the recovery this section refuses in a scheduled run.
-restic_drivers=(
-  hosts/server/scripts/restic-backup.sh
-  hosts/server/scripts/restic-verify.sh
-  hosts/server/scripts/restic-init.sh
-  hosts/server/scripts/restic-restore-drill.sh
-  hosts/server/scripts/restic-feeds-drill.sh
-)
-retention_ok=1
-while IFS= read -r retention_line; do
-  [[ $retention_line == *--keep-* ]] || continue
-  if [[ $retention_line != *'--tag "unit:'* || $retention_line != *',verified'* ]]; then
-    retention_ok=0
-  fi
-done < <(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' hosts/server/scripts/restic-backup.sh)
-check "retention requires both unit and verified tags" test "$retention_ok" -eq 1
-check "no wildcard retention bucket" lacks '--keep-last' hosts/server/scripts/restic-backup.sh
-check "no time-window retention bucket" lacks '--keep-within' hosts/server/scripts/restic-backup.sh
-if grep -qE '(^|[[:space:]])unlock([[:space:]]|$)' "${restic_drivers[@]}"; then
-  bad "no routine restic unlock"
-else
-  ok "no routine restic unlock"
-fi
-if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' "${restic_drivers[@]}"; then
-  bad "no bulk deletion of snapshots or repository roots"
-else
-  ok "no bulk deletion of snapshots or repository roots"
-fi
-check "failed snapshots are reaped by recorded ID" grep -q 'pending_reap' hosts/server/scripts/restic-backup.sh
-if grep -qE -- '--password[= ]' "${restic_drivers[@]}"; then
-  bad "no restic password on a command line"
-else
-  ok "no restic password on a command line"
-fi
-check "all plane state lives under /var/lib/homelab" has '/var/lib/homelab/restic' hosts/server/scripts/restic-plane-common.sh
-check "state directories are created 0700" has 'install -d -m 0700' hosts/server/scripts/restic-plane-common.sh
-check "R2 uses the new repository path" has 'homelab-restic/smortress' hosts/server/scripts/restic-plane-common.sh
-check "the plane never names the legacy R2 bucket" lacks 'restic-backup' hosts/server/scripts/restic-plane-common.sh
-# Each of these is started from exactly one place: the image's enable block while
-# the image ships it, or -- once the extension ships it (SDLC #1239) -- the
-# tmpfiles symlink deploy.sh asserts, because the image cannot enable a unit it
-# no longer has. A unit in neither place fails here.
-for unit in restic-backup-ssd.timer restic-backup-hdd.timer \
-  restic-backup-r2.timer restic-verify.timer \
-  restic-init.service; do
-  if payload_ships "$sysext_manifest" "/usr/lib/systemd/system/$unit"; then
-    ok "the extension ships $unit"
-  else
-    check "image enables $unit" has "$unit" hosts/server/Containerfile
-  fi
+for service_unit in "${backup_services[@]}"; do
+  check "$service_unit creates the restic cache" has 'CacheDirectory=restic' "$service_unit"
+  check "$service_unit mounts no host root" lacks '--privileged' "$service_unit"
+  check "$service_unit cannot gain privileges" has '--security-opt no-new-privileges' "$service_unit"
+  check "$service_unit drops capabilities" has '--cap-drop=all' "$service_unit"
+  check "$service_unit requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' "$service_unit"
+  check "$service_unit snapshots before the backup" has 'ExecStartPre=/usr/sbin/zfs snapshot' "$service_unit"
+  check "$service_unit destroys the snapshot after" has 'ExecStopPost=-/usr/sbin/zfs destroy' "$service_unit"
+  check "$service_unit pages a failed backup" has 'OnFailure=deploy-page@%n.service' "$service_unit"
 done
-check "R2 timer is daily at midnight" has 'OnCalendar=*-*-* 00:00:00' hosts/server/units/systemd/restic-backup-r2.timer
-check "local backups run hourly" has 'OnCalendar=*-*-* *:05:00' hosts/server/units/systemd/restic-backup-ssd.timer
-check "the verifier runs after the hourly driver" has 'OnCalendar=*-*-* *:40:00' hosts/server/units/systemd/restic-verify.timer
+while IFS= read -r finding; do
+  bad "$finding"
+done < <(unit_write_findings "${backup_services[@]}")
 
 check "ignition sets both image references" test "$(count '@DERIVED_IMAGE@' hosts/server/ignition/smortress.bu)" -ge 2
 check "ignition uses the unverified first stage" has 'ostree-unverified-registry:@DERIVED_IMAGE@' hosts/server/ignition/smortress.bu

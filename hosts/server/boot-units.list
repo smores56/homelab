@@ -25,7 +25,7 @@ crypttab-fix.service                   # keep the data LUKS device out of the in
 data-init.service                      # data key file and the data LUKS container
 zpool.service                          # create or import tank on the encrypted device
 zfs-ready@.service                     # the mount probe every payload unit orders after
-var-lib-restic-ssd.mount               # the SSD backup repository; the Restic payload orders after it
+var-lib-restic-ssd.mount               # the SSD backup repository; the backup services order after it
 var-lib-restic-hdd.mount               # the HDD backup repository; unlocked best-effort, still storage
 cryptsetup-hdd.service                 # unlock the HDD Restic volume (best-effort, never fails the boot)
 

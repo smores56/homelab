@@ -68,7 +68,7 @@ path=$(realpath -- "$path")
 [[ -r $mountinfo ]] || fail "cannot read $mountinfo"
 # A directory that merely exists is how a restore would land on the root
 # filesystem; field 5 is the mount point, compared exactly, the same test
-# zfs-ready and restic-plane-common make.
+# zfs-ready and storage-layout.sh make.
 if ! awk -v p="$path" '$5 == p { found = 1 } END { exit !found }' "$mountinfo"; then
   fail "$path is not a mountpoint; a restore lands under one, and a bare directory grants access to the wrong tree"
 fi

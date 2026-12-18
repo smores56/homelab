@@ -1,0 +1,38 @@
+[Unit]
+Description=Back up the music service to the ssd repository
+Requires=zfs-ready@raw-music.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
+After=network-online.target zfs-ready@raw-music.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
+ConditionPathExists=/var/lib/materia/components/navidrome/profiles.toml
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+User=root
+CacheDirectory=restic
+UMask=0077
+ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-music-ssd
+ExecStartPre=-/usr/sbin/zfs destroy tank/state@resticprofile-music-ssd
+ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-music-ssd
+ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-music-ssd
+ExecStart=/usr/bin/env podman run --rm --pull=always \
+  --name resticprofile-music-ssd \
+  --network none \
+  --read-only \
+  --cap-drop=all \
+  --cap-add=DAC_OVERRIDE \
+  --security-opt label=disable \
+  --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=1g \
+  --volume /run/homelab/secrets/restic-password.yaml:/run/homelab/secrets/restic-password.yaml:ro \
+  --volume /var/lib/materia/components/navidrome/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+  --volume /var/lib/restic/ssd:/var/lib/restic/ssd:rw \
+  --volume /var/cache/restic:/var/cache/restic:rw \
+  --volume /var/srv/.zfs/snapshot/resticprofile-music-ssd/music:/raw/music:ro \
+  --volume /var/lib/state/.zfs/snapshot/resticprofile-music-ssd/navidrome:/state/navidrome:ro \
+  docker.io/creativeprojects/resticprofile:latest \
+  --lock-wait 4h --config /etc/resticprofile/profiles.toml --name music-ssd backup
+ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-music-ssd
+ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-music-ssd
+TimeoutStartSec=50400
+KillSignal=SIGTERM
+TimeoutStopSec=120

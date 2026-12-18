@@ -155,9 +155,17 @@ require_stopped() {
     immich-valkey.service navidrome.service opdshelf.service pattern.service \
     syncthing.service agent-local.service agent-config.service \
     source-watch.service github-capture.service tailscale-serve.service \
-    restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
-    restic-verify.timer image-update.timer; do
+    image-update.timer; do
     systemctl is-active --quiet "$unit" 2>/dev/null && bad="$bad $unit"
+  done
+  local service target kind
+  for service in "${services[@]}"; do
+    for target in ssd hdd r2; do
+      for kind in service timer; do
+        unit="$service-backup-$target.$kind"
+        systemctl is-active --quiet "$unit" 2>/dev/null && bad="$bad $unit"
+      done
+    done
   done
   [[ -z $bad ]] || die "still active:$bad; stop them before the move"
 }

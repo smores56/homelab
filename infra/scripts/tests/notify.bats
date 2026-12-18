@@ -26,7 +26,7 @@ EOF
 	cat >"$doc" <<'EOF'
 # The operator's map of check urls.
 smortress-deploy: https://hc.invalid/ping/deploy
-smortress-restic: "https://hc.invalid/ping/restic"
+smortress-data: "https://hc.invalid/ping/data"
 smoresnet-boot: 'https://hc.invalid/ping/edge'
 EOF
 	export DEPLOY_PING_SECRET=$doc
@@ -44,7 +44,7 @@ EOF
 }
 
 @test "quoted and bare values read the same" {
-	assert_equal "$(notify_url smortress-restic)" "https://hc.invalid/ping/restic"
+	assert_equal "$(notify_url smortress-data)" "https://hc.invalid/ping/data"
 	assert_equal "$(notify_url smoresnet-boot)" "https://hc.invalid/ping/edge"
 }
 

@@ -41,3 +41,42 @@ RestartedBy = ["immich-dump.service", "immich-dump.sh"]
 Service = "immich-dump.timer"
 Type = "unit"
 RestartedBy = ["immich-dump.timer"]
+
+[[Services]]
+Service = "photos-backup-ssd.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["photos-backup-ssd.service", "profiles.toml"]
+
+[[Services]]
+Service = "photos-backup-ssd.timer"
+Type = "unit"
+RestartedBy = ["photos-backup-ssd.timer"]
+
+[[Services]]
+Service = "photos-backup-hdd.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["photos-backup-hdd.service", "profiles.toml"]
+
+[[Services]]
+Service = "photos-backup-hdd.timer"
+Type = "unit"
+RestartedBy = ["photos-backup-hdd.timer"]
+
+[[Services]]
+Service = "photos-backup-r2.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["photos-backup-r2.service", "profiles.toml"]
+
+[[Services]]
+Service = "photos-backup-r2.timer"
+Type = "unit"
+RestartedBy = ["photos-backup-r2.timer"]

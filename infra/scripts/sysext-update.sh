@@ -690,7 +690,7 @@ if [[ -r $units_file ]]; then
     systemctl is-active --quiet "$unit" && continue
     # A oneshot a timer drives is the timer's to start. Starting it here would run
     # the whole job on every extension update -- the repo capture is a seven-minute
-    # clone, the Restic verify a network sweep -- and this pass's bound would then
+    # clone, a backup profile a repository sweep -- and this pass's bound would then
     # count a run that succeeded as a failed start and page for it (2026-12-03, the
     # first unattended merge exited 1 while the capture finished). The timer itself
     # is in the list and is started below.

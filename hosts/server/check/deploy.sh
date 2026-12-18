@@ -237,22 +237,22 @@ source infra/scripts/quadlet-images.sh
 # podman command line -- without one of those the tag is resolved once and a
 # released image never reaches this host.
 #
-# A hand-written unit names its image one of two ways: on its own continuation
-# line of a `podman run`, or once, in an `Environment=<NAME>_IMAGE=...` the
-# program behind the unit then names as a variable -- the collectors since
-# SDLC #1021, the Restic driver since SDLC #1234. Both are anchored matches: a
-# comment that mentions the reference is not a run, and a variable is not a
-# digest nobody defined. The search reads the tree's units, not the image's
-# installed tree, so a unit the payload ships (SDLC #1241) and a Materia
-# component's generated container are read the same way: their source file is
-# still where the reference is named.
+# A hand-written or generated unit names its image one of two ways: on its own
+# continuation line of a `podman run`, or once, in an `Environment=<NAME>_IMAGE=...`
+# the program behind the unit then names as a variable -- the collectors since
+# SDLC #1021. Both are anchored matches: a comment that mentions the reference is
+# not a run, and a variable is not a digest nobody defined. The search reads the
+# tree's units, not the image's installed tree, so a unit the payload ships
+# (SDLC #1241) and a Materia component's generated container or backup service
+# are read the same way: their source file is still where the reference is named.
 for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\./\\./g')[[:space:]]+\\\\$"
   defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\./\\./g')$"
   if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container \
     apps/materia/components/*/*.container ||
-    grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
+    grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf \
+      apps/materia/components/*/*.service ||
     grep -qE "$defined" hosts/server/units/systemd/*.service; then
     ok "$name runs its table reference"
   else

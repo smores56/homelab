@@ -58,7 +58,7 @@ materia=$repo_root/apps/materia
 @test "systemd-analyze accepts the generated units" {
     command -v systemd-analyze >/dev/null 2>&1 ||
         skip "systemd-analyze is not on PATH (CI installs systemd)"
-    run systemd-analyze verify --recursive-errors=no \
+    run verify_systemd_units \
         "$materia/components/opdshelf"/*.service \
         "$materia/components/opdshelf"/*.timer \
         "$repo_root/hosts/server/units/systemd/materia-update.service" \
@@ -71,19 +71,21 @@ materia=$repo_root/apps/materia
         skip "resticprofile or restic is not on PATH (CI installs them)"
     run resticprofile --config "$materia/components/opdshelf/profiles.toml" profiles
     assert_success
-    assert_output --partial "opdshelf-ssd"
-    assert_output --partial "opdshelf-hdd"
-    assert_output --partial "opdshelf-r2"
+    assert_output --partial "books-ssd"
+    assert_output --partial "books-hdd"
+    assert_output --partial "books-r2"
 
     run resticprofile --config "$materia/components/opdshelf/profiles.toml" \
-        --name opdshelf-ssd show
+        --name books-ssd show
     assert_success
     assert_output --partial "repository:"
-    assert_output --partial "/srv/books"
-    assert_output --partial "/var/lib/state/opdshelf"
+    assert_output --partial "/raw/books"
+    assert_output --partial "/state/opdshelf"
+    assert_output --partial "unit:books"
+    assert_output --partial "read-data-subset:  1/30"
 }
 
-@test "the controller and backup runner images are allowed by the host policy" {
+@test "the controller and resticprofile backup images are allowed by the host policy" {
     for image in ghcr.io/stryan/materia docker.io/creativeprojects/resticprofile; do
         run jq -r --arg image "$image" '.[$image][0].type' \
             "$repo_root/infra/lib/containers/policy.d/server.json"

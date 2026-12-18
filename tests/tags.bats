@@ -516,7 +516,7 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
     # not have to enumerate the others. Membership, not an exact list.
     run sh "$tags_sh" hosts/server/scripts/storage-layout.sh
     assert_output --partial "hosts/server/tests/storage-layout.bats"
-    assert_output --regexp "hosts/server/tests/restic-plane-[a-z0-9]+\\.bats"
+    assert_output --regexp "hosts/server/tests/backup-plane-layout\\.bats"
 }
 
 @test "a path several rows claim selects all of them" {
@@ -556,7 +556,7 @@ hosts/server/tests/storage-layout.bats"
 @test "a documentation change selects the docs suite" {
     # docs/tests/docs.bats checks every markdown link and anchor, which is all a
     # docs-only commit can break; `none` used to swallow it and run nothing.
-    run sh "$tags_sh" docs/backup-runs.md
+    run sh "$tags_sh" docs/datasets.md
     assert_output "docs/tests/docs.bats"
 }
 

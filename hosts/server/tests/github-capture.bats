@@ -3,7 +3,7 @@
 # Offline checks for the GitHub capture (SDLC #1198, #1240).
 #
 # The tool this drives puts the credential inside the clone URL it hands to git,
-# and git writes that URL into .git/config, which is inside a dataset the Restic
+# and git writes that URL into .git/config, which is inside a dataset the backup
 # plane ships offsite. Every assertion here is about that path staying closed --
 # the shim rewrites the URL git actually persists, askpass is the only thing that
 # answers a credential prompt, the journal never carries the token -- and about a

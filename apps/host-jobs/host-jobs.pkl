@@ -15,6 +15,23 @@ class Catalog {
   host: String
   githubTokenSecret: String
 
+  /// The restore units this component backs up: the wallpaper library, the
+  /// GitHub capture archive and the operator's home-state capture.
+  function backupUnits(): List<materia.BackupUnit> = List(
+    new materia.BackupUnit {
+      service = "wallpapers"
+      paths = List("/raw/wallpapers")
+    },
+    new materia.BackupUnit {
+      service = "github"
+      paths = List("/raw/github")
+    },
+    new materia.BackupUnit {
+      service = "home"
+      paths = List("/state/home")
+    }
+  )
+
   function podmanSecret(attribute: String): String = "materia-\(attribute)"
   function githubCaptureScript(): String =
     """
@@ -166,7 +183,7 @@ class Catalog {
     # no new privileges, and the dataset read-write at the same path, so the tool's -o and every git it
     # spawns name one tree, plus the token as a Podman secret mounted at $token_file,
     # which is what file://$token_file resolves to inside. `label=disable`
-    # is deliberate, as in the Restic plane: the dataset holds every file of every
+    # is deliberate, as in the generated backup services: the dataset holds every file of every
     # repository, and giving the container a label of its own would relabel all of
     # them on every run. The network is the host's because github.com is the one
     # endpoint and the image cannot write its own resolver under a read-only root.
@@ -448,7 +465,7 @@ class Catalog {
     # held and kept for three nights, and a record of the reference and digest each
     # container was running before the update. A bad migration is then `zfs rollback`
     # plus starting the recorded image, in seconds, instead of the restore drill the
-    # Restic plane needs (hosts/server/runbook.md, "Roll back an app update").
+    # backup plane needs (hosts/server/runbook.md, "Roll back an app update").
     #
     # `raw/*` is outside the snapshot on purpose: those datasets are the files the
     # system exists to serve, an application image cannot rewrite them, and a nightly
@@ -1027,7 +1044,7 @@ class Catalog {
           unit = true
           restartedBy = List("tailscale-serve.service", "tailscale-serve.sh", "tailscale-cli.sh")
         }
-      )
+      ) + materia.backupServices(backupUnits())
       files = new {
         ["github-capture.sh"] = githubCaptureScript()
         ["github-capture.service"] = githubCaptureService()
@@ -1041,6 +1058,13 @@ class Catalog {
         ["tailscale-serve.sh"] = tailscaleServeScript()
         ["tailscale-cli.sh"] = tailscaleCliScript()
         ["tailscale-serve.service"] = tailscaleServeService()
+        ["profiles.toml"] = materia.resticprofile(backupUnits())
+        for (unit in backupUnits()) {
+          for (target in materia.backupTargets.toList()) {
+            ["\(materia.backupServiceName(unit, target))"] = materia.backupServiceText("host-jobs", unit, target)
+            ["\(materia.backupTimerName(unit, target))"] = materia.backupTimerText(unit, target)
+          }
+        }
       }
     }
 

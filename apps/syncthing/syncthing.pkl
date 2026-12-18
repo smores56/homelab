@@ -36,16 +36,13 @@ class Catalog {
   stateReadyUnit: String
   statePath: String
 
-  /// The host's decrypted Restic password. `sops-decrypt.service` writes the
-  /// scalar to this path; resticprofile reads the file, never an environment
-  /// value, so the password cannot reach the journal.
-  resticPasswordFile: String
-
-  /// A host cache path shared by the three profiles. It lives on the Restic
-  /// volume so a container run leaves nothing in an ephemeral root.
-  resticCacheDir: String
-
-  backupTargets: Listing<materia.BackupTarget>
+  /// The restore unit this component backs up, one profile per repository.
+  function backupUnits(): List<materia.BackupUnit> = List(
+    new materia.BackupUnit {
+      service = "files"
+      paths = List("/raw/files", "/state/syncthing")
+    }
+  )
 
   /// The sync container. Host networking is deliberate: the sync protocol is
   /// not HTTP and cannot go through Tailscale Serve, so the firewall is the
@@ -143,7 +140,7 @@ class Catalog {
     # read-only and every capability stays dropped. The config tree is `:z`-labelled by
     # syncthing.container and this container only reads it, so SecurityLabelDisable
     # leaves the label alone -- relabelling a tree it does not own is the same decision
-    # the Restic plane's runner records.
+    # each generated backup service records.
     #
     # Type=oneshot with RemainAfterExit=yes: one write is the whole job, and a success
     # has to stay `active` for the proxy's Requires= to mean anything.
@@ -265,12 +262,11 @@ class Catalog {
     WantedBy=multi-user.target
     """ + "\n"
 
-  /// The Syncthing slice of the Materia repository. The GUI proxy is started
-  /// from the manifest but remains a host unit: it is a route, not the sync
-  /// service, and a hostcheck restart must not leave the route behind. The
-  /// backup units are in `files` but not in `services`: the existing Restic
-  /// plane still owns backups until the resticprofile cutover, and the cutover
-  /// sentinel keeps these from running before then.
+  /// The Syncthing slice of the Materia repository, including its backup
+  /// services and timers. The GUI proxy is started from the manifest but remains
+  /// a host unit: it is a route, not the sync service, and a hostcheck restart
+  /// must not leave the route behind. The library and its state are one
+  /// recovery point.
   function component(): materia.Component =
     new materia.Component {
       name = "syncthing"
@@ -292,91 +288,22 @@ class Catalog {
           unit = true
           restartedBy = List("syncthing-hostcheck.container")
         }
-      )
+      ) + materia.backupServices(backupUnits())
       files = new {
         ["syncthing.container"] = container()
         ["syncthing-hostcheck.container"] = hostcheckContainer()
         ["syncthing-gui-proxy.service"] = guiProxyService()
-        ["profiles.toml"] = resticprofile()
-        for (target in backupTargets.toList()) {
-          ["syncthing-backup-\(target.name).service"] = backupService(target)
-          ["syncthing-backup-\(target.name).timer"] = backupTimer(target)
+        ["profiles.toml"] = materia.resticprofile(backupUnits())
+        for (unit in backupUnits()) {
+          for (target in materia.backupTargets.toList()) {
+            ["\(materia.backupServiceName(unit, target))"] = materia.backupServiceText("syncthing", unit, target)
+            ["\(materia.backupTimerName(unit, target))"] = materia.backupTimerText(unit, target)
+          }
         }
       }
     }
 
   function componentManifest(): String = component().manifest()
-
-  /// One resticprofile profile per repository. The library and its state are
-  /// one recovery point, matching the active Restic plane's `files` unit. The
-  /// profiles are staged for the resticprofile cutover: the live `files` unit
-  /// still owns this recovery point, and the generated backup units are inert
-  /// behind the cutover sentinel.
-  function resticprofile(): String =
-    """
-    # Staged for the resticprofile cutover. The live `files` unit still owns this
-    # recovery point; do not start the generated backup units.
-    """ + "\n" + backupTargets.toList().map((target) ->
-      """
-      [syncthing-\(target.name)]
-      repository = "\(target.repository)"
-      password-file = "\(resticPasswordFile)"
-      cache-dir = "\(resticCacheDir)"
-
-      [syncthing-\(target.name).backup]
-      paths = ["\(filesPath)", "\(statePath)"]
-      """).join("\n\n") + "\n"
-
-  /// A oneshot per profile and a daily timer. The host's Podman runs the
-  /// official resticprofile image, so the unit names the engine, not a binary
-  /// path this repository would have to bake. The cutover sentinel does not
-  /// exist yet, so even a manual start is a no-op until the resticprofile task
-  /// installs it.
-  function backupService(target: materia.BackupTarget): String =
-    let (mount = if (target.mountUnit == "") "" else " \(target.mountUnit)")
-      """
-      [Unit]
-      Description=Back up Syncthing to the \(target.name) repository
-      # Inert until the resticprofile cutover: the component manifest does not
-      # start this unit or its timer, and the sentinel does not exist yet.
-      Requires=\(filesReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
-      After=network-online.target \(filesReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
-      ConditionPathExists=/var/lib/materia/components/syncthing/backup-cutover
-
-      [Service]
-      Type=oneshot
-      ExecStart=/usr/bin/env podman run --rm --pull=always \\
-        --network host \\
-        --volume /run/homelab/secrets:/run/homelab/secrets:ro \\
-        --volume /var/lib/restic:/var/lib/restic \\
-        --volume /var/lib/materia/components/syncthing/profiles.toml:/etc/resticprofile/profiles.toml:ro \\
-        --volume \(filesPath):\(filesPath):ro \\
-        --volume \(statePath):\(statePath):ro \\
-        docker.io/creativeprojects/resticprofile:latest \\
-        --config /etc/resticprofile/profiles.toml --name syncthing-\(target.name) backup
-      """ + "\n"
-
-  function backupTimer(target: materia.BackupTarget): String =
-    """
-    [Unit]
-    Description=Daily Syncthing backup to the \(target.name) repository
-
-    [Timer]
-    OnCalendar=daily
-    Persistent=true
-    RandomizedDelaySec=900
-
-    [Install]
-    WantedBy=timers.target
-    """ + "\n"
-
-  /// Look up a target by profile suffix so the renderer can ask for one
-  /// target's unit without passing a Pkl object through the shell.
-  function backupServiceFor(name: String): String =
-    backupService(backupTargets.toList().filter((target) -> target.name == name).first)
-
-  function backupTimerFor(name: String): String =
-    backupTimer(backupTargets.toList().filter((target) -> target.name == name).first)
 }
 
 catalog: Catalog = new {
@@ -393,22 +320,4 @@ catalog: Catalog = new {
   stateDataset = "state/syncthing"
   stateReadyUnit = "zfs-ready@state.service"
   statePath = "/var/lib/state/syncthing"
-  resticPasswordFile = "/run/homelab/secrets/restic-password.yaml"
-  resticCacheDir = "/var/lib/restic/cache"
-  backupTargets = new {
-    new materia.BackupTarget {
-      name = "ssd"
-      repository = "/var/lib/restic/ssd/restic"
-      mountUnit = "var-lib-restic-ssd.mount"
-    }
-    new materia.BackupTarget {
-      name = "hdd"
-      repository = "/var/lib/restic/hdd/restic"
-      mountUnit = "var-lib-restic-hdd.mount"
-    }
-    new materia.BackupTarget {
-      name = "r2"
-      repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
-    }
-  }
 }

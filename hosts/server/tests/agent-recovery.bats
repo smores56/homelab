@@ -5,8 +5,8 @@
 # The two-deployment authority split is gone: one agent state tree, one media
 # sidecar tree, and no repo or general dataset on the host. These checks hold the
 # remaining datasets to their restore units and keep the retired paths from
-# coming back; the Restic plane's freshness and restore behaviour are the
-# restic-plane suites' business.
+# coming back; the backup plane's snapshot and restore behaviour belongs to the
+# resticprofile suite.
 #
 #   bats hosts/server/tests/agent-recovery.bats
 load ../../../tests/helpers

@@ -28,7 +28,7 @@ fixture() { # <dir>
 	cp "$repo_root/infra/scripts/lib/notify.sh" "$dir/infra/scripts/lib/"
 	cp "$repo_root/infra/scripts/secrets-bundles.json" "$dir/infra/scripts/"
 	cp "$repo_root/infra/scripts/check/notify.sh" "$repo_root/infra/scripts/check/lib.sh" "$dir/infra/scripts/check/"
-	cp "$repo_root/hosts/server/scripts/restic-verify.sh" "$repo_root/hosts/server/scripts/data-health.sh" "$dir/hosts/server/scripts/"
+	cp "$repo_root/hosts/server/scripts/data-health.sh" "$dir/hosts/server/scripts/"
 	cp "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest" \
 		"$dir/hosts/server/rootfs/usr/share/homelab/"
 	cp "$repo_root/.github/workflows/verify-fleet.yml" "$dir/.github/workflows/"
@@ -88,13 +88,12 @@ mutation_fails() { # <fragment> <mutation...>
 
 @test "a declaration whose pinger never names it fails" {
 	mutation_fails 'every declared check has a pinger' \
-		sed -i 's/notify_ping smortress-restic/notify_ping other-check/' \
-		hosts/server/scripts/restic-verify.sh
+		sh -c 'printf "smortress-ghost\t1h\t45m\tpushover:high,email\thosts/server/scripts/data-health.sh\n" >>infra/lib/notify/checks.tsv'
 }
 
 @test "a declaration whose pinger is gone fails" {
 	mutation_fails 'every declared check has a pinger' \
-		rm hosts/server/scripts/restic-verify.sh
+		rm hosts/server/scripts/data-health.sh
 }
 
 @test "a pinger that only mentions the check in a comment fails" {

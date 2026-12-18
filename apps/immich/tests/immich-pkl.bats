@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # bats file_tags=materia
 # apps/immich/immich.pkl is the one source for the photo stack's four
-# containers, shared network, storage and staged backup profiles. These run the
+# containers, shared network, storage and per-repository backup profiles. These run the
 # Pkl tests, prove the committed Materia repository is its output, and hand the
 # generated units to the tools the host would use.
 #
@@ -59,10 +59,10 @@ materia=$repo_root/apps/materia
 @test "systemd-analyze accepts the generated units" {
     command -v systemd-analyze >/dev/null 2>&1 ||
         skip "systemd-analyze is not on PATH (CI installs systemd)"
-    run systemd-analyze verify --recursive-errors=no \
-        "$materia/components/immich/immich-backup-ssd.service" \
-        "$materia/components/immich/immich-backup-hdd.service" \
-        "$materia/components/immich/immich-backup-r2.service" \
+    run verify_systemd_units \
+        "$materia/components/immich/photos-backup-ssd.service" \
+        "$materia/components/immich/photos-backup-hdd.service" \
+        "$materia/components/immich/photos-backup-r2.service" \
         "$materia/components/immich"/*.timer
     assert_success
 }
@@ -72,15 +72,17 @@ materia=$repo_root/apps/materia
         skip "resticprofile or restic is not on PATH (CI installs them)"
     run resticprofile --config "$materia/components/immich/profiles.toml" profiles
     assert_success
-    assert_output --partial "immich-ssd"
-    assert_output --partial "immich-hdd"
-    assert_output --partial "immich-r2"
+    assert_output --partial "photos-ssd"
+    assert_output --partial "photos-hdd"
+    assert_output --partial "photos-r2"
 
     run resticprofile --config "$materia/components/immich/profiles.toml" \
-        --name immich-ssd show
+        --name photos-ssd show
     assert_success
-    assert_output --partial "/srv/photos"
-    assert_output --partial "/var/lib/state/immich"
+    assert_output --partial "/raw/photos"
+    assert_output --partial "/state/immich"
+    assert_output --partial "unit:photos"
+    assert_output --partial "keep-daily:    14"
 }
 
 @test "the host policy allows the Immich images" {

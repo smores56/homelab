@@ -159,7 +159,7 @@ def main() -> int:
                         "document"
                         if (source.get("output") or source.get("format", "document"))
                         in ("document", "yaml")
-                        else "value"
+                        else (source.get("output") or source.get("format", "document"))
                     ),
                     "consumer": source.get("consumer", ""),
                     **({"staged": True} if source.get("staged") else {}),

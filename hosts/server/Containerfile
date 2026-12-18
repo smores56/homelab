@@ -303,11 +303,11 @@ RUN set -eux; \
     echo "${AGE_SHA256}  /tmp/age.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/age.tar.gz -C /tmp; \
     install -m 0755 /tmp/age/age /tmp/age/age-keygen /usr/bin/; \
-    # The binary stays in the image although the plane's programs and units ride
-    # the extension (SDLC #1239): infra/lib/python/recovery/core.py mounts and lists
-    # repositories with a host restic, and the recovery path is the one thing that
-    # must work on a host whose extension did not merge. The units themselves run
-    # the pinned container image, never this binary.
+    # The binary stays in the image for the recovery reader and cold operator
+    # checks: infra/lib/python/recovery/core.py mounts and lists repositories
+    # with a host restic, and the recovery path must work on a host whose
+    # extension did not merge. The backup profiles run resticprofile's container
+    # image, never this binary.
     curl -fsSLo /tmp/restic.bz2 \
       "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2"; \
     echo "${RESTIC_SHA256}  /tmp/restic.bz2" | sha256sum -c -; \

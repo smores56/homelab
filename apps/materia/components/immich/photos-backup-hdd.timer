@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup of the photos service to the hdd repository
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

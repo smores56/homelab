@@ -19,6 +19,24 @@ class Catalog {
   uiAssistantPasswordSecret: String
   simplefinAccessUrlSecret: String
   tinyfishApiKeySecret: String
+
+  /// The restore units this component backs up: the agent's own state tree and
+  /// media sidecar, plus the feeds whose mail and calendar pages are raw trees.
+  function backupUnits(): List<materia.BackupUnit> = List(
+    new materia.BackupUnit {
+      service = "feeds"
+      paths = List("/raw/email", "/raw/calendar", "/state/agent/feeds")
+    },
+    new materia.BackupUnit {
+      service = "agent-media"
+      paths = List("/state/agent/media")
+    },
+    new materia.BackupUnit {
+      service = "agent-local"
+      paths = List("/state/agent/local")
+    }
+  )
+
   function sourceWatchContainer(): String =
     """
     # The agent plane's one live signal (SDLC #995): inotify over the source roots,
@@ -57,7 +75,7 @@ class Catalog {
     # container cannot reach the rest of the agent's state; config.json in there
     # carries the WebUI password, and the watcher has no business reading it.
     #
-    # SecurityLabelDisable is the Restic plane's decision applied to a second reader
+    # SecurityLabelDisable is the backup plane's decision applied to a second reader
     # of trees it does not own: /srv/files keeps the label it already carries (a `:z`
     # would churn a Syncthing folder), and the feed directory is already
     # container_file_t from agent-local.container's own `:z`. The boundary here is the
@@ -144,7 +162,7 @@ class Catalog {
     # seeds. Running as 1000 instead would make every chown fail and leave
     # podman-created directories root-owned in the assistant dataset owned by 967.
     #
-    # SecurityLabelDisable is the Restic plane's decision: the dataset is labelled by
+    # SecurityLabelDisable is the backup plane's decision: the dataset is labelled by
     # the container that owns it (`:z`), and a relabel from here would churn a tree
     # this container does not own. The password is a root-only Podman secret in a
     # tmpfs directory, and nothing else is mounted writable.
@@ -1589,7 +1607,7 @@ class Catalog {
           unit = true
           restartedBy = List("assistant-opencode-update.timer")
         }
-      )
+      ) + materia.backupServices(backupUnits())
       files = new {
         ["source-watch.container"] = sourceWatchContainer()
         ["agent-config.container"] = agentConfigContainer()
@@ -1616,6 +1634,13 @@ class Catalog {
         ["agent-egress.nft"] = agentEgressPolicy()
         ["assistant-opencode-update.sh"] = assistantUpdateScript()
         ["agent-opencode-update.sh"] = agentUpdateScript()
+        ["profiles.toml"] = materia.resticprofile(backupUnits())
+        for (unit in backupUnits()) {
+          for (target in materia.backupTargets.toList()) {
+            ["\(materia.backupServiceName(unit, target))"] = materia.backupServiceText("agent", unit, target)
+            ["\(materia.backupTimerName(unit, target))"] = materia.backupTimerText(unit, target)
+          }
+        }
       }
     }
 

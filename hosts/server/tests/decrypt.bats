@@ -73,3 +73,46 @@ boot_decrypt() {
     assert_success
     assert_equal "$(cat "$legacy/dst/old.yaml")" old
 }
+
+# --- the env output shape -----------------------------------------------------
+# resticprofile reads S3 credentials through env-file, so the R2 boot output is a
+# dotenv document rendering the SOPS r2 key names as the AWS names restic's S3
+# backend reads.
+env_fixture() { # <json document>
+    scratch_identity
+    src=$tmp/src
+    dst=$tmp/dst
+    manifest=$tmp/env-manifest
+    mkdir -p "$src"
+    printf '%s' "$1" >"$tmp/bundle.json"
+    sops --config "$tmp/.sops.yaml" --encrypt --age "$recipient" --input-type json --output-type json "$tmp/bundle.json" >"$src/boot.json"
+    printf 'r2-credentials.yaml boot.json r2 %s %s 0400 env\n' "$uid" "$gid" >"$manifest"
+}
+
+@test "the env output renders the R2 document as the AWS dotenv resticprofile reads" {
+    env_fixture '{"r2":{"r2_access_key_id":"id123","r2_secret_access_key":"secret456","r2_region":"auto"}}'
+    run boot_decrypt
+    assert_success
+    assert_equal "$(cat "$dst/r2-credentials.yaml")" $'AWS_ACCESS_KEY_ID=id123\nAWS_SECRET_ACCESS_KEY=secret456\nAWS_DEFAULT_REGION=auto'
+}
+
+@test "the env output defaults the region to auto" {
+    env_fixture '{"r2":{"r2_access_key_id":"id123","r2_secret_access_key":"secret456"}}'
+    run boot_decrypt
+    assert_success
+    assert_equal "$(cat "$dst/r2-credentials.yaml")" $'AWS_ACCESS_KEY_ID=id123\nAWS_SECRET_ACCESS_KEY=secret456\nAWS_DEFAULT_REGION=auto'
+}
+
+@test "an env output missing a key pair fails closed" {
+    env_fixture '{"r2":{"r2_access_key_id":"id123"}}'
+    run boot_decrypt
+    assert_failure
+    assert [ ! -e "$dst/r2-credentials.yaml" ]
+}
+
+@test "an env output refuses a document with unrelated keys" {
+    env_fixture '{"r2":{"token":"value"}}'
+    run boot_decrypt
+    assert_failure
+    assert [ ! -e "$dst/r2-credentials.yaml" ]
+}

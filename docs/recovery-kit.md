@@ -41,7 +41,7 @@ runbook named below is where each row is spent.
 | Tang JWK key set + thumbprint | every `.jwk` under `/var/db/tang`, as file attachments on this item with names unchanged: the signing key whose private `d` signs the advert, the exchange key whose private `d` derives the Clevis secret, and any retired key (leading `.`) a still-bound token names. The advert thumbprint is a custom field. This is the second factor for every Clevis-bound disk; losing it means regenerating the set and re-binding each token at a console (`hosts/tang/runbook.md` §5) | T5 |
 | Tang rebuild inputs | the SmoresNet WiFi PSK and the `smores` account's sha512crypt hash, as file attachments named `wifi-psk` and `password-hash`. The renderer reads them from `hosts/tang/ignition/operator/` on every card write, and a re-image cannot recover them from the image; the runbook attaches them before the Debian card is retired (`hosts/tang/runbook.md` §1 and §11) | T5 |
 | Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
-| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>` and `run:<id>`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (`/raw/photos`, `/state/immich`), the names `hosts/server/scripts/storage-layout.sh` declares. A snapshot from before SDLC #1380 T2..T4 recorded `/<group>` and `/lib/<path>` (`/photos`, `/lib/immich/postgres`), and one from before 2026-11-30 recorded `<mountpoint>/.zfs/snapshot/<backend>`; the reader maps both to the stable paths (`docs/recovery.md`), and a restore reads the snapshot's own paths | T3 |
+| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>`, `verified` and `host:smortress`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (`/raw/photos`, `/state/immich`), the names `hosts/server/scripts/storage-layout.sh` declares. A snapshot from before SDLC #1380 T2..T4 recorded `/<group>` and `/lib/<path>` (`/photos`, `/lib/immich/postgres`), and one from before 2026-11-30 recorded `<mountpoint>/.zfs/snapshot/<backend>`; the reader maps both to the stable paths (`docs/recovery.md`), and a restore reads the snapshot's own paths | T3 |
 | R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 |
 | Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login, and no setup beyond the URL. The username is `sam@sammohr.dev`; the family password is the only credential, and it is also what decrypts the blob that holds the restic password and the read-only R2 token | T4 |
 | RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 |
@@ -76,33 +76,38 @@ reaches the new disk when the operator adds it with `cryptsetup luksAddKey`
 after the install (§1.6). The data passphrase is added the same
 way, with the data key file as the existing key.
 
-## The Restic plane as it is now
+## The backup plane as it is now
 
-Three destinations and nothing else: `ssd` and `hdd` are local repositories on
-their own disks (`/var/lib/restic/ssd`, `/var/lib/restic/hdd`) and `r2` is the
-bucket above. One password opens all three. A backup run is one recursive
-`tank@run-<id>` snapshot; every service in it is read from that one point in
-time and is its own Restic snapshot, tagged `unit:<service>` and `run:<id>`.
-The services are the layout's, not a second list, and the timers beside them
-carry the schedule; `hosts/server/runbook.md` §4.11 Notifications states the
-verify run's. The units and the scripts that own them are in
-`hosts/server/scripts/` and `hosts/server/units/systemd/`;
-`hosts/server/runbook.md` "6.1 Restore an application by hand" is the procedure.
+Three independent destinations and nothing else: `ssd` and `hdd` are local
+repositories on their own disks (`/var/lib/restic/ssd`, `/var/lib/restic/hdd`)
+and `r2` is the bucket above. One password opens all three. Materia renders one
+resticprofile profile per service and repository (`<service>-ssd`,
+`<service>-hdd`, `<service>-r2`) from the component models, and each runs the
+upstream `docker.io/creativeprojects/resticprofile:latest` image. There is no
+`copy`: each target is its own job and timer, so R2 never depends on a local
+repository being mounted or current. Initialization, backup, retention/prune
+and a rotating check are composed inside each profile.
+
+Each generated backup service brackets its container with a per-profile ZFS
+snapshot: it snapshots the lifecycle roots its service paths live in before
+starting, mounts the `.zfs/snapshot/resticprofile-<service>-<target>` tree
+read-only at the stable `/raw/<group>` and `/state/<path>` paths, and destroys
+the snapshot on exit, including on failure. The container has no host ZFS
+access. A snapshot is tagged `unit:<service>`, `verified` and
+`host:smortress`; the services are the layout's, not a second list.
 
 Two couplings this plane does not have, and did not regain:
 
-- **No progress publisher.** No unit, script or timer publishes restic progress
-  anywhere, and no state file decides whether a backup is healthy. Each job
-  writes its own per-service result and attempt journal;
-  `restic-verify.timer` reads those, decides freshness from what the
-  repositories actually contain, and pings its own Healthchecks check
-  (`restic` in the `notifications` document) with that one verdict. What a person browses is the
-  reader's view on the edge (`docs/recovery.md`).
+- **No progress publisher or second verifier.** No unit, script or timer
+  publishes backup progress anywhere, and no freshness verifier judges the
+  repositories. Every generated backup service pages `deploy-page@%n.service`
+  through `OnFailure=` when it fails. What a person browses is the reader's view
+  on the edge (`docs/recovery.md`).
 - **No boot involvement.** Both mount units carry `nofail`, so a missing or
-  unreadable disk is a red destination and a `restic-*` unit that
-  fails, never an unbootable host. Greenboot's check reads none of it and the
-  deploy plane never waits for a backup, so a restic failure is a red check in
-  its own right and never a reason to roll a deployment back.
+  unreadable disk is a red destination that fails and pages the backup service
+  requiring it, never an unbootable host. Greenboot's check reads none of it and
+  the deploy plane never waits for a backup, so a backup failure is a red check
+  in its own right and never a reason to roll a deployment back.
 
 The legacy repositories (`/var/backup/restic`, the `restic-backup` R2 bucket and
 its `trees/*` sub-repositories) are read-only migration sources: nothing writes

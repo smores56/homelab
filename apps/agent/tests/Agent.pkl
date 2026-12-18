@@ -117,6 +117,54 @@ facts {
     agent.catalog.assistantUpdateTimer().contains("WantedBy=timers.target")
     agent.catalog.agentUpdateScript().contains("--network=none")
   }
+
+  ["every agent backup service has a profile, oneshot, timer and per-profile snapshot"] {
+    local files = agent.catalog.component().files
+    local manifest = agent.catalog.componentManifest()
+    for (unit in List("feeds", "agent-media", "agent-local")) {
+      for (target in List("ssd", "hdd", "r2")) {
+        files.containsKey("\(unit)-backup-\(target).service")
+        files.containsKey("\(unit)-backup-\(target).timer")
+        files["profiles.toml"].contains("[\(unit)-\(target)]")
+        files["\(unit)-backup-\(target).service"].contains("--name \(unit)-\(target) backup")
+        files["\(unit)-backup-\(target).timer"].contains("OnCalendar=daily")
+        manifest.contains("Service = \"\(unit)-backup-\(target).service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true")
+        manifest.contains("Service = \"\(unit)-backup-\(target).timer\"\nType = \"unit\"\nRestartedBy = [\"\(unit)-backup-\(target).timer\"]")
+      }
+    }
+  }
+
+  ["agent profiles keep their stable restore paths and resticprofile composition"] {
+    local profiles = agent.catalog.component().files["profiles.toml"]
+    profiles.contains("source = [\"/raw/email\", \"/raw/calendar\", \"/state/agent/feeds\"]")
+    profiles.contains("tag = [\"unit:feeds\", \"verified\", \"host:smortress\"]")
+    profiles.contains("source = [\"/state/agent/media\"]")
+    profiles.contains("tag = [\"unit:agent-media\", \"verified\", \"host:smortress\"]")
+    profiles.contains("source = [\"/state/agent/local\"]")
+    profiles.contains("tag = [\"unit:agent-local\", \"verified\", \"host:smortress\"]")
+    profiles.contains("keep-daily = 14")
+    profiles.contains("keep-weekly = 8")
+    profiles.contains("keep-monthly = 12")
+    profiles.contains("read-data-subset = \"1/30\"")
+    profiles.contains("env-file = \"/run/homelab/secrets/r2-credentials.yaml\"")
+    !profiles.contains("/var/lib/state/agent")
+    !profiles.contains("/var/srv/email")
+  }
+
+  ["agent backup services snapshot only the roots they read and isolate targets"] {
+    local files = agent.catalog.component().files
+    files["feeds-backup-ssd.service"].contains("ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-feeds-ssd")
+    files["feeds-backup-ssd.service"].contains("ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-feeds-ssd")
+    files["feeds-backup-ssd.service"].contains("ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-feeds-ssd")
+    files["agent-media-backup-ssd.service"].contains("ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-agent-media-ssd")
+    !files["agent-media-backup-ssd.service"].contains("tank/raw@")
+    files["agent-media-backup-ssd.service"].contains("--volume /var/lib/restic/ssd:/var/lib/restic/ssd:rw")
+    !files["agent-media-backup-ssd.service"].contains("--volume /var/lib/restic/hdd")
+    !files["agent-media-backup-r2.service"].contains("--volume /var/lib/restic")
+    files["agent-media-backup-r2.service"].contains(
+      "--volume /var/lib/state/.zfs/snapshot/resticprofile-agent-media-r2/agent/media:/state/agent/media:ro"
+    )
+  }
 }
 
 examples {

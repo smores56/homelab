@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily Beszel hub backup to the ssd repository
+Description=Daily backup of the beszel service to the ssd repository
 
 [Timer]
 OnCalendar=daily

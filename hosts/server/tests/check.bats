@@ -7,7 +7,7 @@
 # the CLI dispatches and documents, the secret manifest behind them, and the runbook
 # steps the state tree depends on.
 #
-# The harnesses the shell suite chained inline -- restic-plane, the progress
+# The harnesses the shell suite chained inline -- the backup plane, the progress
 # command, agent-recovery, the Quadlet suites and the agent shell dispatcher --
 # are separate suites the runner runs on their own; operator-access was the one
 # this task converted. This file keeps only the static assertions.

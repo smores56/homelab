@@ -4,8 +4,8 @@ Description=/var/lib/restic/hdd, the Restic HDD repository (ext4, LABEL=restic-h
 #
 # nofail is the contract: nothing Requires this mount, so an
 # absent or unpowered disk costs at most JobTimeoutSec during boot, the HDD
-# jobs record failures, and the hourly freshness verifier turns that into an
-# alert. It must never block boot (see hosts/server/runbook.md).
+# backup services fail and page through deploy-page@%n.service. It must never
+# block boot (see hosts/server/runbook.md).
 JobTimeoutSec=45
 
 [Mount]

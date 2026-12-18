@@ -1,0 +1,236 @@
+[feeds-ssd]
+repository = "/var/lib/restic/ssd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+
+[feeds-ssd.backup]
+source = ["/raw/email", "/raw/calendar", "/state/agent/feeds"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:feeds", "verified", "host:smortress"]
+check-after = true
+
+[feeds-ssd.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:feeds,verified"
+
+[feeds-ssd.check]
+read-data-subset = "1/30"
+
+[feeds-hdd]
+repository = "/var/lib/restic/hdd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+
+[feeds-hdd.backup]
+source = ["/raw/email", "/raw/calendar", "/state/agent/feeds"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:feeds", "verified", "host:smortress"]
+check-after = true
+
+[feeds-hdd.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:feeds,verified"
+
+[feeds-hdd.check]
+read-data-subset = "1/30"
+
+[feeds-r2]
+repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+env-file = "/run/homelab/secrets/r2-credentials.yaml"
+
+[feeds-r2.backup]
+source = ["/raw/email", "/raw/calendar", "/state/agent/feeds"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:feeds", "verified", "host:smortress"]
+check-after = true
+
+[feeds-r2.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:feeds,verified"
+
+[feeds-r2.check]
+read-data-subset = "1/30"
+
+[agent-media-ssd]
+repository = "/var/lib/restic/ssd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+
+[agent-media-ssd.backup]
+source = ["/state/agent/media"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:agent-media", "verified", "host:smortress"]
+check-after = true
+
+[agent-media-ssd.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:agent-media,verified"
+
+[agent-media-ssd.check]
+read-data-subset = "1/30"
+
+[agent-media-hdd]
+repository = "/var/lib/restic/hdd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+
+[agent-media-hdd.backup]
+source = ["/state/agent/media"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:agent-media", "verified", "host:smortress"]
+check-after = true
+
+[agent-media-hdd.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:agent-media,verified"
+
+[agent-media-hdd.check]
+read-data-subset = "1/30"
+
+[agent-media-r2]
+repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+env-file = "/run/homelab/secrets/r2-credentials.yaml"
+
+[agent-media-r2.backup]
+source = ["/state/agent/media"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:agent-media", "verified", "host:smortress"]
+check-after = true
+
+[agent-media-r2.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:agent-media,verified"
+
+[agent-media-r2.check]
+read-data-subset = "1/30"
+
+[agent-local-ssd]
+repository = "/var/lib/restic/ssd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+
+[agent-local-ssd.backup]
+source = ["/state/agent/local"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:agent-local", "verified", "host:smortress"]
+check-after = true
+
+[agent-local-ssd.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:agent-local,verified"
+
+[agent-local-ssd.check]
+read-data-subset = "1/30"
+
+[agent-local-hdd]
+repository = "/var/lib/restic/hdd/restic"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+
+[agent-local-hdd.backup]
+source = ["/state/agent/local"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:agent-local", "verified", "host:smortress"]
+check-after = true
+
+[agent-local-hdd.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:agent-local,verified"
+
+[agent-local-hdd.check]
+read-data-subset = "1/30"
+
+[agent-local-r2]
+repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+password-file = "/run/homelab/secrets/restic-password.yaml"
+cache-dir = "/var/cache/restic"
+initialize = true
+env-file = "/run/homelab/secrets/r2-credentials.yaml"
+
+[agent-local-r2.backup]
+source = ["/state/agent/local"]
+one-file-system = true
+host = "smortress"
+tag = ["unit:agent-local", "verified", "host:smortress"]
+check-after = true
+
+[agent-local-r2.retention]
+after-backup = true
+prune = true
+path = []
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:agent-local,verified"
+
+[agent-local-r2.check]
+read-data-subset = "1/30"

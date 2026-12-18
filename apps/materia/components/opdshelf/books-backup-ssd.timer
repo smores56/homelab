@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup of the books service to the ssd repository
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

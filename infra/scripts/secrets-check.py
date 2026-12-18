@@ -107,7 +107,7 @@ def main() -> int:
         if not re.fullmatch(r"0?[46]00", mode):
             bad(f"{name}: mode must be 0400 or 0600, got {mode!r}")
         fmt = output_shape(output)
-        if fmt not in {"value", "document"}:
+        if fmt not in {"value", "document", "env"}:
             bad(f"{name}: unknown output {fmt!r}")
         bundle = bundle_path(output.get("bundle", ""))
         if bundle is None:
@@ -120,7 +120,9 @@ def main() -> int:
             if key == "*" or first not in keys:
                 bad(f"{name}: value output needs a key under {keys}, got {key!r}")
         elif not key:
-            bad(f"{name}: document output has no key")
+            bad(f"{name}: {fmt} output has no key")
+        elif key != "*" and first not in keys:
+            bad(f"{name}: {fmt} output key {key!r} is not under {keys}")
 
         consumer = output.get("consumer", "")
         if output.get("staged"):

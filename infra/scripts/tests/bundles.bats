@@ -102,6 +102,23 @@ bundle_round_trip() {
     assert_success
 }
 
+@test "the bundle migration preserves an env output shape" {
+    bundle_fixture
+    python3 - "$work/secrets/index.json" <<'EOF'
+import json, sys
+path = sys.argv[1]
+index = json.load(open(path))
+for output in index["outputs"]:
+    if output["name"] == "a.yaml":
+        output["output"] = "env"
+json.dump(index, open(path, "w"), indent=2)
+EOF
+    run apply_bundles
+    assert_success
+    run jq -r '.outputs[] | select(.name == "a.yaml") | .output' "$work/secrets/index.bundles.json"
+    assert_output env
+}
+
 # --- a missing identity is refused ------------------------------------------
 @test "an apply without an explicit identity is refused before writing" {
     bundle_fixture

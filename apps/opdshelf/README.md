@@ -20,12 +20,15 @@ systemd-analyze verify --recursive-errors=no \
   apps/materia/components/opdshelf/*.service \
   apps/materia/components/opdshelf/*.timer
 resticprofile --config apps/materia/components/opdshelf/profiles.toml \
-  --name opdshelf-ssd show
+  --name books-ssd show
+resticprofile --dry-run --config apps/materia/components/opdshelf/profiles.toml \
+  --name books-ssd backup
 ```
 
-The backup service and timer files are staged, not enabled: the existing Restic
-plane still owns backups until the resticprofile cutover. `resticprofile show`
-proves the generated profiles parse; it does not contact a repository.
+The generated `books-backup-{ssd,hdd,r2}` services and timers are active
+component resources. Each takes its own ZFS snapshot around one resticprofile
+run; `resticprofile show` and the global `--dry-run` prove the generated profiles
+compose and parse without contacting a repository.
 
 ## One-time cutover
 
@@ -134,9 +137,9 @@ returns to.
 
 ## What this pilot does not do
 
-- It does not enable the generated backup services or timers, and it does not
-  hand R2 credentials to resticprofile. That cutover owns retention, pruning,
-  hooks, and the real repositories.
+- The backup profiles are generated here, but live backup, restore and ZFS
+  snapshot-hook proofs belong to `operator-runtime-validation`; the local checks
+  only show and dry-run the rendered profiles.
 - It did not remove the OPDShelf rows from `hosts/server/sysext/payload.tsv`
   itself; the stateless-app task retired them with the static Quadlets, so the
   component is the only source.

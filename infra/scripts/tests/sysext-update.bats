@@ -339,16 +339,16 @@ merged() {
     publish one
     install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
         "$SYSEXT_DIR/server.sysext.raw"
-    ships restic-backup-hdd.timer
-    state enabled restic-backup-hdd.timer
+    ships zellij-main.timer
+    state enabled zellij-main.timer
 
     run "$updater"
     assert_success
     assert_output --partial 'already at'
     refute grep -q 'systemd-sysext' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
-    grep -qxF 'systemd-analyze verify --recursive-errors=no restic-backup-hdd.timer' "$log"
-    grep -qxF 'systemctl start restic-backup-hdd.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no zellij-main.timer' "$log"
+    grep -qxF 'systemctl start zellij-main.timer' "$log"
     assert_output --partial 'units: 1 started, 0 failed'
 }
 
@@ -762,23 +762,23 @@ EOF
     assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
 }
 
-# The live 2026-12-03 finding (extension af338d0a): the list named the restic
-# template, the start pass handed that name to `systemctl start`, and systemd
-# answered `Unit name restic-backup@.service is missing the instance
-# name` -- a counted failure that exited the boot unit nonzero into its page. A
-# template is started only through an instance, so the pass refuses the name; the
-# file is still verified, because that check is about the unit file it ships.
+# The live 2026-12-03 finding: the list named a template, the start pass handed
+# that name to `systemctl start`, and systemd answered that a template is missing
+# the instance name -- a counted failure that exited the boot unit nonzero into
+# its page. A template is started only through an instance, so the pass refuses
+# the name; the file is still verified, because that check is about the unit file
+# it ships.
 @test "a template the list still names is verified and never started" {
     publish two
-    ships 'restic-backup@.service'
-    state enabled 'restic-backup@.service'
+    ships 'zfs-ready@.service'
+    state enabled 'zfs-ready@.service'
 
     run "$updater"
     assert_success
-    grep -qxF 'systemd-analyze verify --recursive-errors=no restic-backup@.service' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no zfs-ready@.service' "$log"
     refute grep -q 'systemctl is-enabled' "$log"
     refute grep -q 'systemctl start' "$log"
-    assert_output --partial 'restic-backup@.service is a template'
+    assert_output --partial 'zfs-ready@.service is a template'
     assert_output --partial 'units: 0 started, 0 failed'
 }
 

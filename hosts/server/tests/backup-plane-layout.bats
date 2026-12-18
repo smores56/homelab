@@ -5,11 +5,11 @@
 # T1 landed the authoritative declarations on main: the lifecycle datasets, the
 # path classes, the cache boundary, the service table and the stable
 # snapshot-path mapping. T2, T3 and T4 move the host onto exactly those
-# declarations; T5 opens the run; T6 stages the three run roots and tags one
-# Restic snapshot per service; T7 names the reader's view after the same
-# services. This file pins the declarations those branches implement so a
-# rebase cannot drift one of them: it reads hosts/server/scripts/storage-layout.sh
-# and asserts the plan, never prose.
+# declarations; the generated backup services snapshot each service
+# independently; T7 names the reader's view after the same services. This file
+# pins the declarations those branches and profiles rely on so a rebase cannot
+# drift one of them: it reads hosts/server/scripts/storage-layout.sh and asserts
+# the plan, never prose.
 #
 #   bats hosts/server/tests/backup-plane-layout.bats
 load ../../../tests/helpers
@@ -98,10 +98,10 @@ tank/cache /var/lib/cache cache"
     assert_success
 }
 
-# T6's verifier judges the services this table names, and its freshness budget
-# comes from the same cadence T5 uses to open a run. The target set is the
-# current restore-unit set: the migration must not lose a recovery point.
-@test "the verifier's service set is the restore-unit set, one recovery point per service" {
+# The generated backup profiles back up the services this table names. The
+# target set is the current restore-unit set: the migration must not lose a
+# recovery point.
+@test "the backup service set is the restore-unit set, one recovery point per service" {
     assert_equal "$(layout_array services | sort)" "$(layout_array units | sort)"
     while IFS= read -r service; do
         paths=$(layout_fn service_paths_for "$service") ||

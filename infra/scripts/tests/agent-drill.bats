@@ -194,16 +194,23 @@ done
 
 restore_plans() { # <backend>
     run_dry restore agent-local --backend all
-    grep -qF -- "$1 agent-local" <<<"$out"
+    grep -qF -- "--name agent-local-$1" <<<"$out"
 }
 
 for backend in ssd hdd r2; do
     register "dry-run restore plans $backend" restore_plans "$backend"
 done
 
-@test "dry-run restore plans the restore-drill helper" {
+@test "dry-run restore plans the resticprofile restore container" {
     run_dry restore agent-local --backend all
-    grep -qF 'restic-restore-drill' <<<"$out"
+    grep -qF 'docker.io/creativeprojects/resticprofile:latest' <<<"$out"
+    grep -qF -- '--name agent-local-ssd' <<<"$out"
+    grep -qF -- 'restore latest --tag unit:agent-local' <<<"$out"
+}
+
+@test "the restore target must be empty" {
+    grep -qF 'restore_target_refuses' "$script"
+    grep -qF 'is not empty' "$script"
 }
 
 # One restore writes tens of GiB. The default target belongs on a data disk: a
@@ -288,8 +295,10 @@ done
     grep -qF 'inside the live dataset' "$script"
 }
 
-@test "the drill never runs restic directly, only the restore-drill helper" {
-    assert_equal "$(grep -cE '[^_-]restic (-r|snapshots|dump|stats|backup)' "$script")" 0
+@test "the drill restores through the rendered resticprofile profile, never host restic" {
+    assert_equal "$(grep -cE '[^_-]restic (restore|mount|snapshots|dump|stats|backup)' "$script")" 0
+    grep -qF 'docker.io/creativeprojects/resticprofile:latest' "$script"
+    grep -qF -- '--name "$profile"' "$script"
 }
 
 @test "the restored tree is chowned to 1000:1000 before it is trusted" {

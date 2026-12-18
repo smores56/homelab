@@ -443,7 +443,7 @@ EOF
 @test "home restores the capture directory as a service" {
     # `/var/home` is a reserved stage path and no dataset row covers it, so the
     # capture is a directory inside the pooled state root. The unit key is the
-    # service row the backup and verify planes walk.
+    # service row the backup profiles walk.
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(service_paths_for home)" /state/home

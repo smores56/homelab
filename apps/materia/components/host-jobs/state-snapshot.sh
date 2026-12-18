@@ -8,7 +8,7 @@
 # held and kept for three nights, and a record of the reference and digest each
 # container was running before the update. A bad migration is then `zfs rollback`
 # plus starting the recorded image, in seconds, instead of the restore drill the
-# Restic plane needs (hosts/server/runbook.md, "Roll back an app update").
+# backup plane needs (hosts/server/runbook.md, "Roll back an app update").
 #
 # `raw/*` is outside the snapshot on purpose: those datasets are the files the
 # system exists to serve, an application image cannot rewrite them, and a nightly

@@ -1,7 +1,7 @@
 # Syncthing: the file service
 
 `syncthing.pkl` is the one source for the sync container, the GUI host-check
-container, their storage, and the staged backup profiles. It is one component of
+container, their storage, and the per-repository backup profiles. It is one component of
 the aggregate `apps/materia.pkl`; `apps/render.sh` writes that aggregate to
 `apps/materia`, the Materia repository the host reads over Git with
 `source_subpath = apps/materia`.
@@ -22,11 +22,11 @@ The vault is `/srv/files`; identity and configuration are
 the sync protocol is not HTTP; the GUI listens only on `127.0.0.1:8384` and is
 fronted by the proxy and Tailscale Serve as `svc:sync`.
 
-The generated `syncthing-{ssd,hdd,r2}` profiles name `/srv/files` and
-`/var/lib/state/syncthing`, matching the active Restic plane's `files` unit. The
-generated backup units are staged, not enabled: the live `files` unit still owns
-this recovery point until the resticprofile cutover, and the units stay inert
-behind the `backup-cutover` sentinel.
+The generated `files-{ssd,hdd,r2}` profiles name the stable backup paths
+`/raw/files` and `/state/syncthing` and carry the `unit:files` and `verified`
+tags. The generated `files-backup-{ssd,hdd,r2}` services and timers are active
+component resources; each takes its own ZFS snapshot around one resticprofile
+run.
 
 A restored identity must not be started as a second live Syncthing. Restore it
 to a scratch path, pause the peers, and designate a primary first; the runbook's
@@ -42,5 +42,7 @@ systemd-analyze verify --recursive-errors=no \
   apps/materia/components/syncthing/*.service \
   apps/materia/components/syncthing/*.timer
 resticprofile --config apps/materia/components/syncthing/profiles.toml \
-  --name syncthing-ssd show
+  --name files-ssd show
+resticprofile --dry-run --config apps/materia/components/syncthing/profiles.toml \
+  --name files-ssd backup
 ```
