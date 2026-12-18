@@ -235,7 +235,9 @@ refute_output() { # text label needle
             [[ $path == /raw/* ]] && roots+=("tank/raw")
             [[ $path == /state/* ]] && roots+=("tank/state")
         done <<<"$paths"
-        roots=($(printf '%s\n' "${roots[@]}" | sort -u))
+        if ((${#roots[@]})); then
+            mapfile -t roots < <(printf '%s\n' "${roots[@]}" | sort -u)
+        fi
         for target in "${targets[@]}"; do
             profile="$service-$target"
             snap="resticprofile-$profile"

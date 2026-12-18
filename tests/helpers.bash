@@ -125,6 +125,29 @@ render_plane() {
 		--templates infra/lib/systemd/units --out "$2"
 }
 
+# verify_systemd_units <unit>...: run systemd-analyze verify in a private root.
+# The generated backup oneshots name host-only commands such as /usr/sbin/zfs,
+# and newer systemd-analyze checks every Exec path against the host root, so CI
+# would fail for a package it does not install. The root holds stubs for the
+# host commands the generated units are allowed to name; any other path still
+# fails.
+verify_systemd_units() {
+	local root=$BATS_TEST_TMPDIR/systemd-verify path unit
+	local -a units=()
+	rm -rf "$root"
+	mkdir -p "$root/etc/systemd/system"
+	for path in /usr/bin/caddy /usr/bin/env /usr/bin/install /usr/sbin/zfs; do
+		mkdir -p "$root${path%/*}"
+		: >"$root$path"
+		chmod 0755 "$root$path"
+	done
+	for unit in "$@"; do
+		cp "$unit" "$root/etc/systemd/system/${unit##*/}"
+		units+=("${unit##*/}")
+	done
+	systemd-analyze verify --root="$root" --recursive-errors=no "${units[@]}"
+}
+
 # stub_podman <path>: every container these units run is `podman run` of a pinned
 # image, so that is the one place a call is observable. The stub records the
 # whole argv in $PODMAN_LOG when a suite sets one, writes the container id into

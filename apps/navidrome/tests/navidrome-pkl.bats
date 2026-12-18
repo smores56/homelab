@@ -46,7 +46,7 @@ materia=$repo_root/apps/materia
 @test "systemd-analyze accepts the generated units" {
     command -v systemd-analyze >/dev/null 2>&1 ||
         skip "systemd-analyze is not on PATH (CI installs systemd)"
-    run systemd-analyze verify --recursive-errors=no \
+    run verify_systemd_units \
         "$materia/components/navidrome"/*.service \
         "$materia/components/navidrome"/*.timer
     assert_success
