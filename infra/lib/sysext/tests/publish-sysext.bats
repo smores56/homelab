@@ -155,6 +155,7 @@ recipe=infra/lib/sysext/build.sh
     grep -qF 'rpm-payload.sh' infra/lib/sysext/terra-pair.sh
     grep -qF -- '--payload' infra/lib/sysext/terra-pair.sh
     grep -qF 'rpmkeys --checksig' infra/lib/sysext/terra-pair.sh
+    grep -qF 'cp -a -- "$work/extract/$name/opt/." "$payload/opt/"' infra/lib/sysext/terra-pair.sh
     grep -qF 'cmp -s -- "$path" "$out$dest"' infra/lib/sysext/stage.sh
 }
 
@@ -176,6 +177,10 @@ recipe=infra/lib/sysext/build.sh
 @test "the publish proves the pair against the image the host runs" {
     grep -qF '"$rootfs/usr/bin/ldd" "$file"' "$workflow"
     grep -qF '"docker://$IMAGE_REPO:latest"' "$workflow"
+    # The payload's /opt tree is executable too: the 1Password app lives there.
+    grep -qF 'roots=("$payload/usr")' "$workflow"
+    grep -qF 'roots+=("$payload/opt")' "$workflow"
+    grep -qF 'find "${roots[@]}" -type f -perm -u+x -print0' "$workflow"
 }
 
 @test "the recipe names the architecture it built for" {

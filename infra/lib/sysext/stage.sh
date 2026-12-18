@@ -14,9 +14,11 @@
 # the payload>. A destination ending in `/` keeps the source's basename.
 #
 # A host that carries an RPM payload (hosts/<host>/sysext/packages.txt, extracted
-# by infra/lib/sysext/terra-pair.sh) has that /usr tree in --out already: the rows are
-# layered over it, so the repository's file wins where the two name the same
-# path, and every row is compared byte for byte after it lands.
+# by infra/lib/sysext/terra-pair.sh) has that /usr tree in --out already, and
+# the same RPM layer may carry /opt alongside it: rows stay under /usr to layer
+# over that tree, so the repository's file wins where the two name the same
+# path, every row is compared byte for byte after it lands, and the /opt
+# hierarchy keeps the package's modes and symlinks.
 #
 # The staged tree also names what it ships as units. `systemctl daemon-reload`
 # after a merge makes a new unit visible and starts nothing, so the updater has

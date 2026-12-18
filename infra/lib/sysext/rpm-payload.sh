@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Extract a signed RPM's /usr tree into a sysext payload directory.
+# Extract a signed RPM's /usr and /opt trees into a sysext payload directory.
 #
 #   infra/lib/sysext/rpm-payload.sh --rpm <file> --sha256 <hex> --out <dir> [--exclude <path>]...
 #   infra/lib/sysext/rpm-payload.sh --url <url> --sha256 <hex> --out <dir> [--exclude <path>]...
 #
-# A sysext merges /usr and /opt only, so a package's /etc, /var or /run files
-# are dropped rather than silently lost at merge time. The sha256 and the RPM
-# signature are checked before anything is extracted, and rpm2cpio/cpio is the
-# extractor because it preserves modes and symlinks; `install -D`, which the
-# repository-row stager uses, would dereference them.
+# A sysext merges /usr and /opt only, so /opt is a sysext hierarchy too: a
+# package's /etc, /var or /run files are dropped rather than silently lost at
+# merge time. The sha256 and the RPM signature are checked before anything is
+# extracted, and rpm2cpio/cpio is the extractor because it preserves modes and
+# symlinks; `install -D`, which the repository-row stager uses, would
+# dereference them.
 #
 # The caller composes the rest of the payload (the repository's fallback config
 # overlays an RPM's own copy) and the DDI build labels the resulting tree.
@@ -67,7 +68,8 @@ done
 [[ $sha =~ ^[0-9a-f]{64}$ ]] || die "not a sha256: $sha"
 out=${out%/}
 for exclude in "${excludes[@]}"; do
-  [[ $exclude == /usr/* ]] || die "exclude is not under /usr: $exclude"
+  [[ $exclude == /usr/* || $exclude == /opt/* ]] ||
+    die "exclude is not under /usr or /opt: $exclude"
 done
 for tool in sha256sum rpmkeys rpm2cpio cpio; do
   command -v "$tool" >/dev/null || die "missing $tool"
@@ -96,14 +98,29 @@ install -d "$root"
   cd "$root"
   rpm2cpio "$rpm" | cpio -idm --no-absolute-filenames --quiet
 )
-[[ -d $root/usr ]] || die "no /usr tree in $rpm"
+
+trees=()
+for tree in usr opt; do
+  if [[ -d $root/$tree ]]; then
+    trees+=("$tree")
+  fi
+done
+((${#trees[@]})) || die "no /usr or /opt tree in $rpm"
 
 install -d "$out"
-[[ ! -e $out/usr ]] || die "the output already carries a /usr tree: $out/usr"
-cp -a -- "$root/usr" "$out/usr"
+for tree in "${trees[@]}"; do
+  [[ ! -e $out/$tree ]] || die "the output already carries a /$tree tree: $out/$tree"
+done
+for tree in "${trees[@]}"; do
+  cp -a -- "$root/$tree" "$out/$tree"
+done
 for exclude in "${excludes[@]}"; do
   rm -rf -- "$out$exclude"
 done
 
+entries=0
+for tree in "${trees[@]}"; do
+  entries=$((entries + $(find "$out/$tree" -mindepth 1 | wc -l)))
+done
 printf 'sysext-rpm-payload: %s -> %s (%s entries)\n' \
-  "$(basename -- "$rpm")" "$out" "$(find "$out/usr" -mindepth 1 | wc -l)"
+  "$(basename -- "$rpm")" "$out" "$entries"

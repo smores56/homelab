@@ -14,8 +14,8 @@
 #
 # Runs where dnf5 and rpm do: the publish workflow runs it inside the Fedora
 # release image the host boots. Extraction is infra/lib/sysext/rpm-payload.sh's, which
-# is what keeps the payload to /usr. The package names are read from the host's
-# own table, so what ships is what the host declares.
+# is what keeps the payload to /usr and /opt. The package names are read from the
+# host's own table, so what ships is what the host declares.
 #
 # <nevra> is the resolved set on one line, in the table's order: the publish
 # compares it with the published one and builds nothing when they match.
@@ -123,7 +123,13 @@ for name in "${names[@]}"; do
   sha=$(sha256sum -- "$rpmfile" | cut -d' ' -f1)
   "$repo/infra/lib/sysext/rpm-payload.sh" --rpm "$rpmfile" --sha256 "$sha" \
     --out "$work/extract/$name"
-  cp -a -- "$work/extract/$name/usr/." "$payload/usr/"
+  if [[ -d $work/extract/$name/usr ]]; then
+    cp -a -- "$work/extract/$name/usr/." "$payload/usr/"
+  fi
+  if [[ -d $work/extract/$name/opt ]]; then
+    install -d "$payload/opt"
+    cp -a -- "$work/extract/$name/opt/." "$payload/opt/"
+  fi
   resolved+=("$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$rpmfile")")
   # The DDI's ARCHITECTURE is the builder's `uname -m` (infra/lib/sysext/build.sh), so a
   # package resolved for another architecture would produce an extension that never

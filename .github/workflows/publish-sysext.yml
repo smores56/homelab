@@ -1,10 +1,10 @@
 # Builds, signs and publishes one host's runtime system extension (SDLC #1234).
 #
 # The DDI is the runtime contract: workload units, Quadlets, user units and their
-# configs under /usr, never /etc. `infra/lib/sysext/build.sh` stages the host's /usr
-# tree, adds `usr/lib/extension-release.d/extension-release.<host>` from the
-# host facts, and runs `systemd-repart --make-ddi=sysext`; the verity signature
-# is inside the image and is verified by `systemd-sysext` at merge time.
+# configs under /usr, and an RPM's /opt tree, never /etc. `infra/lib/sysext/build.sh`
+# stages the host's payload tree, adds `usr/lib/extension-release.d/extension-release.<host>`
+# from the host facts, and runs `systemd-repart --make-ddi=sysext`; the verity
+# signature is inside the image and is verified by `systemd-sysext` at merge time.
 #
 # The payload is `hosts/<host>/sysext/payload.tsv`, staged by infra/lib/sysext/stage.sh:
 # the workflow never names a tree, so it cannot publish something the host's
@@ -216,7 +216,8 @@ jobs:
         # lacks would otherwise publish a compositor that cannot start, and the
         # failure would land at the next login instead of here. A host with no
         # package table has no dependency closure to prove: the server's zellij
-        # is a static-pie musl build.
+        # is a static-pie musl build. The payload's executables live under both
+        # /usr and an RPM's /opt hierarchy, so the search covers both.
         #
         # The host image is published per commit, so its history is past Docker's
         # 125-layer import cap and no `docker pull` of it completes on a runner
@@ -240,11 +241,16 @@ jobs:
             tar -xzf "$RUNNER_TEMP/host-image/$layer" -C "$rootfs" \
               --exclude='dev/*' --exclude='proc/*' --exclude='sys/*' 2>/dev/null || true
           done
-          export LD_LIBRARY_PATH="/payload/usr/lib64:/payload/usr/lib:$rootfs/usr/lib64:$rootfs/usr/lib"
+          payload=$GITHUB_WORKSPACE/build/sysext/payload
+          export LD_LIBRARY_PATH="/payload/usr/lib64:/payload/usr/lib:/payload/opt/lib64:/payload/opt/lib:$rootfs/usr/lib64:$rootfs/usr/lib"
           # ld.so honours the ELF interpreter's own path only when it exists;
           # a loader from a stripped tree still needs its cache to find libc.
           "$rootfs/usr/sbin/ldconfig" -r "$rootfs" 2>/dev/null || true
-          mapfile -d "" -t files < <(find "$GITHUB_WORKSPACE/build/sysext/payload/usr" -type f -perm -u+x -print0)
+          roots=("$payload/usr")
+          if [[ -d $payload/opt ]]; then
+            roots+=("$payload/opt")
+          fi
+          mapfile -d "" -t files < <(find "${roots[@]}" -type f -perm -u+x -print0)
           status=0
           for file in "${files[@]}"; do
             "$rootfs/usr/bin/ldd" "$file" 2>/dev/null | grep -q "not found" || continue

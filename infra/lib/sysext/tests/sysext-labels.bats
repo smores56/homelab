@@ -24,16 +24,18 @@ write_fixture() {
 /usr/lib/systemd/system(/.*)?	system_u:object_r:systemd_unit_file_t:s0
 /usr/lib/systemd/user(/.*)?	system_u:object_r:systemd_unit_file_t:s0
 /usr/libexec(/.*)?	system_u:object_r:bin_t:s0
+/opt(/.*)?	system_u:object_r:usr_t:s0
 EOF
 }
 
 payload() {
     install -d "$1/usr/lib/systemd/system" "$1/usr/lib/systemd/user" \
-        "$1/usr/libexec" "$1/usr/share/homelab"
+        "$1/usr/libexec" "$1/usr/share/homelab" "$1/opt/example"
     echo x >"$1/usr/lib/systemd/system/work.service"
     echo x >"$1/usr/lib/systemd/user/work.service"
     echo x >"$1/usr/libexec/work"
     echo x >"$1/usr/share/homelab/work.json"
+    echo x >"$1/opt/example/work"
 }
 
 # The labeler needs a filesystem that keeps security.selinux; a mount without
@@ -83,12 +85,16 @@ can_label() {
         'system_u:object_r:bin_t:s0'
     assert_equal "$(getfattr --only-values -n security.selinux "$got/usr/share/homelab/work.json")" \
         'system_u:object_r:usr_t:s0'
+    assert_equal "$(getfattr --only-values -n security.selinux "$got/opt/example/work")" \
+        'system_u:object_r:usr_t:s0'
     # The directories are the half that a table gets wrong: a merged directory
     # takes the extension's label over the host's.
     assert_equal "$(getfattr --only-values -n security.selinux "$got/usr/lib")" \
         'system_u:object_r:lib_t:s0'
     assert_equal "$(getfattr --only-values -n security.selinux "$got/usr/lib/systemd")" \
         'system_u:object_r:lib_t:s0'
+    assert_equal "$(getfattr --only-values -n security.selinux "$got/opt")" \
+        'system_u:object_r:usr_t:s0'
 }
 
 @test "the recipe stores the payload's labels in the DDI" {
@@ -114,6 +120,10 @@ can_label() {
         awk -F'start=[ ]*' '/start=/{split($2, a, ","); print a[1]; exit}')
     run dump.erofs --offset=$((start * 512)) \
         --path=/usr/lib/systemd/system/work.service "$raw"
+    assert_success
+    refute_output --partial 'Xattr size: 0'
+    run dump.erofs --offset=$((start * 512)) \
+        --path=/opt/example/work "$raw"
     assert_success
     refute_output --partial 'Xattr size: 0'
 }
