@@ -411,6 +411,9 @@ EOF
 @test "the waterfox stager verifies the checksum and stages /opt and /usr" {
     local base=$BATS_TEST_TMPDIR/release dir=$BATS_TEST_TMPDIR/config
     install -d "$base" "$BATS_TEST_TMPDIR/payload"
+    # The publish runs under an arbitrary umask; staged modes come from the
+    # archive, never the caller.
+    umask 077
     make_waterfox_tarball "$base/$waterfox_asset"
     local sha
     sha=$(sha256sum "$base/$waterfox_asset" | cut -d' ' -f1)

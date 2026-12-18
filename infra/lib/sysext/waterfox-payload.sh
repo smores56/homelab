@@ -103,7 +103,9 @@ actual=$(sha256sum -- "$work/$asset" | cut -d' ' -f1)
 [[ $actual == "$WATERFOX_SHA256_AMD64" ]] ||
   die "sha256 mismatch: wanted $WATERFOX_SHA256_AMD64, got $actual"
 
-tar -xjf "$work/$asset" -C "$work"
+# Preserve the archive's modes: a publisher umask must not strip the
+# world-readable and executable bits the browser binaries ship with.
+tar -xjpf "$work/$asset" -C "$work"
 root=$work/waterfox
 [[ -x $root/waterfox && -x $root/waterfox-bin ]] ||
   die "the tarball does not carry the Waterfox binaries under waterfox/"
