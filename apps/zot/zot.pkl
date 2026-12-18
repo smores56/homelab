@@ -20,8 +20,8 @@ class Catalog {
     # and a failed Zot falls back to the primary registry.
     #
     # The cache lives on tank/cache and is rebuilt, never backed up. The listener is
-    # loopback only; the host's registries.conf points Docker Hub and the two GHCR
-    # application namespaces here. The built images and Zot's own image are
+    # loopback only; the host's registries.conf points Docker Hub and the three
+    # GHCR application namespaces here. The built images and Zot's own image are
     # deliberately not mirrored.
     [Unit]
     Description=Zot pull-through cache for application images
@@ -157,6 +157,10 @@ class Catalog {
                 },
                 {
                   "prefix": "/ggml-org/llama.cpp",
+                  "destination": "/ghcr-images"
+                },
+                {
+                  "prefix": "/tracemachina/nativelink",
                   "destination": "/ghcr-images"
                 }
               ]

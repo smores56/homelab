@@ -3498,8 +3498,12 @@ sudo podman port beszel beszel-agent  # only 127.0.0.1:8090
 ```
 
 The dashboard shows the ZFS pools, the NVMe SMART data, and the container
-stats. NativeLink metrics are added with task:nativelink-cache; the agent will
-report them when that service lands.
+stats. The agent also mounts the host's system D-Bus socket with
+`SERVICE_PATTERNS=*.service` and `/var/lib/restic/ssd/nativelink` at
+`/extra-filesystems/nativelink`, so it reports systemd unit health --
+including `nativelink-cas.service` and `nativelink-scheduler.service` -- and
+NativeLink's cache filesystem usage and I/O on the Samsung 970 SSD. The live
+dashboard proof is in task:operator-runtime-validation.
 
 ### 5.26 Apply Navidrome as a Materia component
 
@@ -3726,6 +3730,59 @@ sudo podman network inspect "$net" --format '{{.Name}} {{.Options}} {{.Subnets}}
 sudo podman ps --format '{{.Names}} {{.Status}}'
 systemctl is-active "$unit" $consumers
 ```
+
+### 5.29 Deploy NativeLink CAS and scheduler
+
+The NativeLink component state is `apps/nativelink/nativelink.pkl`; the
+generated repository assigns `nativelink` to smortress and runs
+`nativelink-cas` and `nativelink-scheduler` on the `nativelink` network. The CAS
+and Action Cache data live on the Samsung 970 ext4 SSD at
+`/var/lib/restic/ssd/nativelink`, a sibling of the Restic repository subtree at
+`/var/lib/restic/ssd/restic`. tmpfiles creates the root-owned cache directories
+and the CAS unit requires `var-lib-restic-ssd.mount`; no Restic profile names
+the cache and the scheduler has no writable volume. Neither container publishes
+a port, and remote execution stays disabled until task:remote-execution.
+
+Apply the component and confirm the units:
+
+```sh
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -80
+systemctl status nativelink-network.service nativelink-cas.service \
+  nativelink-scheduler.service --no-pager
+systemctl is-active nativelink-network.service nativelink-cas.service \
+  nativelink-scheduler.service
+sudo journalctl -u nativelink-cas.service -u nativelink-scheduler.service -b --no-pager | tail -60
+```
+
+Prove the storage, network and private listeners:
+
+```sh
+systemctl is-active var-lib-restic-ssd.mount
+findmnt -no FSTYPE,OPTIONS /var/lib/restic/ssd
+sudo stat -c '%U:%G %a %n' /var/lib/restic/ssd/nativelink \
+  /var/lib/restic/ssd/nativelink/cas /var/lib/restic/ssd/nativelink/ac \
+  /var/lib/restic/ssd/nativelink/worker
+sudo podman network inspect nativelink --format '{{.Name}} {{.Options}}'
+sudo podman ps --filter name=nativelink --format '{{.Names}}\t{{.Status}}'
+sudo podman port nativelink-cas nativelink-scheduler  # no output: no published port
+sudo ss -ltnp | grep -E ':(50051|50052|50061)\b' || echo no-host-listener
+test ! -e /var/lib/materia/components/nativelink/profiles.toml
+( source hosts/server/scripts/storage-layout.sh; path_backed_up /var/lib/restic/ssd/nativelink; echo "exit $?" )  # 1
+```
+
+The cache directories are `root:root 0750` on the ext4 SSD; the CAS store is
+bounded to 50 GiB and the Action Cache to 5 GiB, with worker scratch declared at
+50 GiB beside them. The Beszel agent reports the two NativeLink services over
+systemd and the cache filesystem as `/extra-filesystems/nativelink`. Live warm
+hit, cold-cache local fallback and dashboard proofs, and the public endpoint in
+task:builder-auth, are in task:operator-runtime-validation; do not expose
+`nativelink`'s API before those proofs.
+
+If the `nativelink` bridge is missing, follow the shared-network recovery
+procedure above with `unit=nativelink-network.service` and
+`consumers="nativelink-cas.service nativelink-scheduler.service"`; the bridge
+name is `nativelink`.
 
 ## 6. Recover
 

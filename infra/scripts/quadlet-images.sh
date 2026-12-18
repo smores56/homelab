@@ -44,6 +44,10 @@ app_images=(
   # metrics collector (runbook §5.23–§5.25).
   'beszel|docker.io/henrygd/beszel:latest'
   'beszel-agent|docker.io/henrygd/beszel-agent:alpine'
+  # NativeLink's CAS and scheduler share the upstream release image. Upstream
+  # publishes no moving `latest` tag, so v1.10.2 is the hold and a bump is a
+  # reviewed commit that re-runs `nativelink --check` over the generated configs.
+  'nativelink|ghcr.io/tracemachina/nativelink:v1.10.2'
   'syncthing|docker.io/syncthing/syncthing:latest'
   # The music server (SDLC #835). The library is mounted read-only; the database
   # is a state dataset in the music restore unit, not a second one.

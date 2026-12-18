@@ -64,6 +64,11 @@
             "type": "insecureAcceptAnything"
         }
     ],
+    "ghcr.io/tracemachina/nativelink": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
     "docker.io/restic/restic": [
         {
             "type": "insecureAcceptAnything"

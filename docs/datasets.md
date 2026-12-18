@@ -76,6 +76,16 @@ backup root, so no Restic repository walks it. The paths are bounded by ZFS
 project quotas from `storage-layout.sh`, applied by `cache-quota.service`, and
 the demand is regenerated rather than restored.
 
+NativeLink's CAS and Action Cache tree is the one rebuildable cache outside the
+ZFS pool: it lives on the Samsung 970 ext4 SSD at
+`/var/lib/restic/ssd/nativelink`, a sibling of the Restic repository subtree
+`/var/lib/restic/ssd/restic`, never inside it. NativeLink's filesystem stores
+evict CAS at 50 GiB and the Action Cache at 5 GiB, and the worker scratch
+budget beside them is 50 GiB; no Restic profile names the tree, and
+`path_backed_up` refuses it because `/var/lib/restic` is a declared host write
+root, not a backup root. The scheduler holds only in-memory queues, so CAS loss
+means a cold rebuild and nothing in this tree is restored.
+
 The declared non-dataset write locations are `host_write_roots` in the same
 table: control, repository, cache and sysext -- `/var/lib/homelab`,
 `/var/lib/restic`, `/var/cache/restic` and `/var/lib/extensions`. That inventory

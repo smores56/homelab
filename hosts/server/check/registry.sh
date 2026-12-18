@@ -62,7 +62,7 @@ import sys, tomllib
 with open(sys.argv[1], "rb") as config:
     data = tomllib.load(config)
 registries = data.get("registry", [])
-if len(registries) != 3:
+if len(registries) != 4:
     sys.exit(1)
 for registry in registries:
     locations = [registry.get("prefix", ""), registry.get("location", "")]
@@ -88,6 +88,7 @@ done <<'EOS'
 docker.io|127.0.0.1:5000/docker-images
 ghcr.io/immich-app|127.0.0.1:5000/ghcr-images/immich-app
 ghcr.io/ggml-org|127.0.0.1:5000/ghcr-images/ggml-org
+ghcr.io/tracemachina|127.0.0.1:5000/ghcr-images/tracemachina
 EOS
 unset _scope _mirror
 check "the mirror config leaves the built and Zot namespaces direct" \
@@ -107,7 +108,8 @@ for _prefix in \
   /immich-app/immich-server \
   /immich-app/immich-machine-learning \
   /immich-app/postgres \
-  /ggml-org/llama.cpp; do
+  /ggml-org/llama.cpp \
+  /tracemachina/nativelink; do
   check "Zot syncs $_prefix" jq -e --arg p "$_prefix" \
     '[.extensions.sync.registries[].content[].prefix] | index($p)' "$zot_config"
 done
@@ -158,6 +160,7 @@ ghcr.io/immich-app/immich-server
 ghcr.io/immich-app/immich-machine-learning
 ghcr.io/immich-app/postgres
 ghcr.io/ggml-org/llama.cpp
+ghcr.io/tracemachina/nativelink
 EOS
 unset _repo
 check "policy has no broad docker.io entry" jq -e \
