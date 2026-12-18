@@ -166,12 +166,13 @@ suites() {  # every machine suite path, one per line
 
 @test "all holds the files that decide what runs" {
     # The selector, the helper every suite loads, the Pants graph and its
-    # configuration, and the hook change which suites run, so a change to them
-    # has to run everything once. Exact list: `tags.tsv` and `tags.bats` assert
-    # the table instead, and the ratchet below covers them, so dropping a
-    # harness file is a deliberate edit here.
+    # configuration, the target wrapper, the vendored assertion libraries, and
+    # the hook change which suites run, so a change to them has to run
+    # everything once. Exact list: `tags.tsv` and `tags.bats` assert the table
+    # instead, and the ratchet below covers them, so dropping a harness file is
+    # a deliberate edit here.
     all=$(awk -F'\t' '$1 == "all" { print $2 }' "$tags_file")
-    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py"
+    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py tests/bats-target.sh tests/vendor/*"
 }
 
 @test "the Pants graph is generated from the table" {
@@ -230,6 +231,44 @@ suites() {  # every machine suite path, one per line
     assert_success
     run cmp "$BATS_TEST_TMPDIR/BUILD.first" "$build"
     assert_success
+}
+
+@test "a checked-in suite target replaces its generated root target" {
+    # The hermetic spike owns hosts/server/tests/state-snapshot.bats in a
+    # checked-in BUILD, so the generator must not add a second target or file
+    # owner; `.pants-suites.tsv` maps the checked-in target for CI parity, and
+    # another row whose pattern matches the suite still depends on its file
+    # target as the table says.
+    fixture=$BATS_TEST_TMPDIR/pants-checked-in
+    mkdir -p "$fixture/hosts/server/tests" "$fixture/tests"
+    git -C "$fixture" init -q
+    printf '%s\n' \
+        'all	tests/harness.sh' \
+        'core/state-snapshot	hosts/server/tests/state-snapshot.bats hosts/server/tests/data.txt' \
+        'core/other	hosts/server/tests/other.bats hosts/server/*' \
+        'none	.gitignore' \
+        >"$fixture/tests/tags.tsv"
+    printf '%s\n' '#!/bin/sh' >"$fixture/tests/harness.sh"
+    printf '%s\n' '@test "a" { true; }' >"$fixture/hosts/server/tests/state-snapshot.bats"
+    printf '%s\n' '@test "a" { true; }' >"$fixture/hosts/server/tests/other.bats"
+    printf '%s\n' 'value' >"$fixture/hosts/server/tests/data.txt"
+    git -C "$fixture" add -A
+
+    run python3 "$repo_root/infra/scripts/pants-build.py" --root "$fixture"
+    assert_success
+    build=$fixture/BUILD
+    run grep -F 'name="bats-core-state-snapshot"' "$build"
+    assert_failure
+    run grep -F 'sources=["hosts/server/tests/state-snapshot.bats"]' "$build"
+    assert_failure
+    run grep -F "//:bats-core-state-snapshot" "$fixture/.pants-suites.tsv"
+    assert_failure
+    run grep -F "hosts/server/tests:state-snapshot	hosts/server/tests/state-snapshot.bats" \
+        "$fixture/.pants-suites.tsv"
+    assert_success
+    run sed -n '/name="bats-core-other"/,/^)/p' "$build"
+    assert_success
+    assert_output --partial "//hosts/server/tests:state-snapshot-suite"
 }
 
 # --- the ratchet -------------------------------------------------------------
