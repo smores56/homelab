@@ -50,8 +50,14 @@ interpreter_constraints = ["CPython==3.14.*"]
 install_from_resolve = "python-default"
 requirements = ["pytest"]
 
+# Workspace suites keep running in the checkout. Checked-in hermetic sandbox
+# targets use `remote_hermetic`: when CI enables remote execution for a
+# same-repo pull request or direct main commit it resolves to NativeLink, and
+# when remote execution is disabled (local runs, forks, the explicit retry) its
+# `__local__` fallback stays the default local sandbox rather than the
+# workspace.
 [environments-preview]
-names = { workspace = "//:workspace" }
+names = { workspace = "//:workspace", remote_hermetic = "//:remote_hermetic" }
 
 [system-binaries]
 system_binary_paths = ["<PATH>"]

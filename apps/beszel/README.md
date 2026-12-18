@@ -49,8 +49,9 @@ carries `smartctl` and the ZFS tools, host networking gives the interface
 counters, the rootful Podman socket gives the container stats, and `/dev/zfs`
 plus the NVMe controller and namespace give the pool and SMART data. The host's
 system D-Bus socket is mounted read-only and `SERVICE_PATTERNS=*.service` makes
-the agent report systemd unit health, including `nativelink-cas.service` and
-`nativelink-scheduler.service`. A read-only, relabelled bind of
+the agent report systemd unit health, including `nativelink-cas.service`,
+`nativelink-scheduler.service` and `nativelink-worker.service`. A read-only,
+relabelled bind of
 `/var/lib/restic/ssd/nativelink` at `/extra-filesystems/nativelink` puts the
 NativeLink cache filesystem on the Samsung 970 SSD in the disk charts; the
 sibling Restic repository is not mounted. The one SELinux exception is

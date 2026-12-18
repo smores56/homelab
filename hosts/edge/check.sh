@@ -851,11 +851,12 @@ pq_certificates() {
 
 # The builder endpoint's whole contract: public ACME TLS, client certificates
 # verified against the two separate step-ca roots, CA APIs reachable without a
-# certificate, gRPC routes selected by the verified client issuer and
-# re-originated with that CA's bridge certificate to the separate PR/main
-# NativeLink listeners, and no worker/admin/health route anywhere on the public
-# name. A missing one of these is a public builder that either leaks a tier or
-# never reaches it.
+# certificate, gRPC routes selected by the verified client issuer (Execution,
+# Capabilities and Operations to the scheduler execution listener; CAS, Action
+# Cache and ByteStream to the cache listener) and re-originated with that CA's
+# bridge certificate to the separate PR/main NativeLink listeners, and no
+# worker/admin/health route anywhere on the public name. A missing one of these
+# is a public builder that either leaks a tier or never reaches it.
 builder_endpoint() {
   local block code
   block=$(awk '/^builder\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' "$caddyfile") || return 1
@@ -872,8 +873,8 @@ builder_endpoint() {
   grep -qF '@builder_main expression' <<<"$block" || return 1
   grep -qF 'CN=Nativelink PR Intermediate CA' <<<"$block" || return 1
   grep -qF 'CN=Nativelink Main Intermediate CA' <<<"$block" || return 1
-  grep -qF '@pr_execution path /build.bazel.remote.execution.v2.Execution/*' <<<"$block" || return 1
-  grep -qF '@main_execution path /build.bazel.remote.execution.v2.Execution/*' <<<"$block" || return 1
+  grep -qF '@pr_execution path /build.bazel.remote.execution.v2.Execution/* /build.bazel.remote.execution.v2.Capabilities/* /google.longrunning.Operations/*' <<<"$block" || return 1
+  grep -qF '@main_execution path /build.bazel.remote.execution.v2.Execution/* /build.bazel.remote.execution.v2.Capabilities/* /google.longrunning.Operations/*' <<<"$block" || return 1
   grep -qF 'reverse_proxy {$BUILDER_PR_CACHE_UPSTREAM}' <<<"$block" || return 1
   grep -qF 'reverse_proxy {$BUILDER_MAIN_CACHE_UPSTREAM}' <<<"$block" || return 1
   grep -qF 'reverse_proxy {$BUILDER_PR_EXEC_UPSTREAM}' <<<"$block" || return 1

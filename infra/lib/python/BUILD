@@ -15,6 +15,7 @@ python_test_utils(
 )
 python_tests(
     name="data-plane-tests",
+    environment="remote_hermetic",
     sources=["data_plane/tests/test_*.py"],
     overrides={
         "data_plane/tests/test_imap_corpus.py": {
@@ -29,5 +30,6 @@ python_sources(
 )
 python_tests(
     name="recovery-tests",
+    environment="remote_hermetic",
     sources=["recovery/tests/test_*.py"],
 )

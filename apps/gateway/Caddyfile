@@ -68,8 +68,11 @@ opds.sammohr.dev {
 # certificate whose issuer matches that instance. The edge chooses the upstream
 # from the verified issuer and re-originates mTLS to NativeLink with the bridge
 # certificate issued by that CA; NativeLink verifies it against its own PR or
-# main root and CRL on the separate listeners. Worker, admin and health APIs are
-# never proxied here: the CA paths are the only unauthenticated routes.
+# main root and CRL on the separate listeners. Execution, Capabilities and
+# Operations route to the scheduler execution listeners so Pants discovers
+# remote execution; CAS, Action Cache and ByteStream traffic routes to the cache
+# listeners. Worker, admin and health APIs are never proxied here: the CA paths
+# are the only unauthenticated routes.
 builder.sammohr.dev {
 	tls {
 		key_type p384
@@ -87,8 +90,8 @@ builder.sammohr.dev {
 	}
 	@builder_pr expression `{http.request.tls.client.issuer}.contains("CN=Nativelink PR Intermediate CA")`
 	@builder_main expression `{http.request.tls.client.issuer}.contains("CN=Nativelink Main Intermediate CA")`
-	@pr_execution path /build.bazel.remote.execution.v2.Execution/*
-	@main_execution path /build.bazel.remote.execution.v2.Execution/*
+	@pr_execution path /build.bazel.remote.execution.v2.Execution/* /build.bazel.remote.execution.v2.Capabilities/* /google.longrunning.Operations/*
+	@main_execution path /build.bazel.remote.execution.v2.Execution/* /build.bazel.remote.execution.v2.Capabilities/* /google.longrunning.Operations/*
 	route {
 		handle_path /ca/pr/* {
 			reverse_proxy {$BUILDER_PR_CA_UPSTREAM} {

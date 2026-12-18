@@ -14,10 +14,11 @@ on:
   # which is what the nightly run is for.
   workflow_call:
 
-# The required check only reads the tree; the plan job grants its own
-# pull-requests write. `read-all` cannot be used here: a reusable workflow's
-# scopes must all be grantable by its caller, and `read-all` includes
-# `id-token: read`, which GitHub will not grant.
+# The required check reads the tree and requests an OIDC token only for the
+# remote-execution helper; the plan job grants its own pull-requests write.
+# `read-all` cannot be used here: a reusable workflow's scopes must all be
+# grantable by its caller, and `read-all` includes `id-token: read`, which
+# GitHub will not grant.
 permissions:
   contents: read
 
@@ -44,9 +45,10 @@ concurrency:
 #
 # Pants reads the same table as a generated target graph. `check` regenerates it
 # and, on a diff, refuses a run whose Pants targets and tags.sh suites disagree;
-# a run with no diff (the nightly, a dispatch) executes `pants test ::` instead
-# of the bats runner, so the full suite proves the graph rather than only
-# comparing it. Neither reader can silently narrow the other.
+# a run with no diff (the nightly, a dispatch) executes the full `pants test ::`
+# graph through `infra/scripts/remote-pants.sh` instead of the bats runner, so
+# the full suite proves the graph rather than only comparing it. Neither reader
+# can silently narrow the other.
 #
 # The pre-merge plan stays a job rather than a step: a reusable workflow cannot
 # be a step, and the plan needs its own `cloudflare-plan` environment, which the
@@ -93,6 +95,12 @@ jobs:
     # Wide enough for the whole tree in one process: a harness change selects
     # every suite, which used to be nine jobs on nine runners.
     timeout-minutes: 60
+    # Federated identity for NativeLink's PR/main mTLS client certificate. The
+    # helper refuses forks and every other event before requesting an OIDC
+    # token, and falls back locally when the builder is unavailable.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -286,6 +294,7 @@ jobs:
         env:
           BASE: ${{ steps.select.outputs.base }}
           NODIFF: ${{ steps.select.outputs.nodiff }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           set -euo pipefail
           python3 infra/scripts/pants-build.py
@@ -310,7 +319,12 @@ jobs:
             full=true
           fi
           if [[ $full == true ]]; then
-            pants test ::
+            # No diff (nightly, dispatch) or a Pants-invisible/deleted change:
+            # the full Pants suite. remote-pants.sh uses NativeLink only for a
+            # same-repo pull request or a direct main push; every other event
+            # and every fork runs locally without requesting a credential, and
+            # any remote failure retries the command locally.
+            infra/scripts/remote-pants.sh test ::
             exit 0
           fi
           pants --changed-since="$BASE" --changed-dependents=transitive list \
@@ -322,6 +336,13 @@ jobs:
             printf '::error::Pants and tests/tags.sh select different suites\n'
             exit 1
           fi
+          # The changed path has no Pants test run otherwise: the bats runner
+          # and pytest steps remain the local selector's baseline. Execute the
+          # representative hermetic suite through Pants so an account PR or
+          # direct main push gets a NativeLink remote action with the explicit
+          # local retry, while a fork stays local without a credential. The
+          # workspace bats targets remain local until they are hermetic.
+          infra/scripts/remote-pants.sh test hosts/server/tests:state-snapshot
 
       # Exactly the selected files, and nothing else: tags.sh already decided
       # which suites the diff selects, so no tag filter narrows this further. An

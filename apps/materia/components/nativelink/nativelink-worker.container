@@ -1,0 +1,34 @@
+# The NativeLink execution worker. Actions run in per-action namespaces
+# inside this dedicated, privileged container (use_namespaces and
+# use_mount_namespace require privileges on Podman), bounded to 4 CPUs and
+# 8 GiB of RAM with one in-flight action. It has no step-ca state, Podman
+# socket, host secret or other sensitive mount: only its 50 GiB scratch
+# directory and the read-only worker config are mounted, and its private
+# health listener stays on the component network.
+[Unit]
+Description=NativeLink execution worker
+Requires=var-lib-restic-ssd.mount
+After=network-online.target nativelink-cas.service nativelink-scheduler.service var-lib-restic-ssd.mount
+Wants=network-online.target nativelink-cas.service nativelink-scheduler.service
+
+[Container]
+Image=ghcr.io/tracemachina/nativelink:v1.10.2
+AutoUpdate=registry
+ContainerName=nativelink-worker
+Network=nativelink.network
+Exec=/etc/nativelink/worker.json5
+PodmanArgs=--cpus=4 --memory=8g
+Privileged=true
+Volume=/var/lib/restic/ssd/nativelink/worker:/var/lib/nativelink/worker:z
+Volume=/var/lib/materia/components/nativelink/worker.json5:/etc/nativelink/worker.json5:ro
+ReadOnly=true
+Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=256m
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

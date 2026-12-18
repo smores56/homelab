@@ -211,6 +211,18 @@ suites() {  # every machine suite path, one per line
     assert_output --partial ":f_$(target demo/config.ini)"
     assert_output --partial ":f_$(target tests/harness.sh)"
     assert_output --partial ":f_$(target orphan.txt)"
+    assert_output --partial 'environment="workspace"'
+
+    # Checked-in hermetic targets share the one remote environment; its local
+    # fallback must be Pants's local sandbox sentinel, not an undefined name.
+    run grep -F 'remote_environment(' "$build"
+    assert_success
+    run grep -F 'fallback_environment="__local__"' "$build"
+    assert_success
+    run grep -F 'fallback_environment="local"' "$build"
+    assert_failure
+    run grep -F 'name="remote"' "$build"
+    assert_failure
 
     # Python files belong to checked-in Python targets, not the generated root
     # BUILD; the generator drops its old monolithic pytest target too.
@@ -231,6 +243,17 @@ suites() {  # every machine suite path, one per line
     assert_success
     run cmp "$BATS_TEST_TMPDIR/BUILD.first" "$build"
     assert_success
+}
+
+@test "checked-in hermetic targets use the one remote environment" {
+    for file in apps/BUILD infra/lib/python/BUILD hosts/server/tests/BUILD; do
+        run grep -qF 'environment="remote_hermetic"' "$repo_root/$file"
+        assert_success
+    done
+    run grep -qF 'remote_hermetic = "//:remote_hermetic"' "$repo_root/pants.toml"
+    assert_success
+    run grep -qF 'remote = "//:remote"' "$repo_root/pants.toml"
+    assert_failure
 }
 
 @test "a checked-in suite target replaces its generated root target" {

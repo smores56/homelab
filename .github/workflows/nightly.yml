@@ -27,13 +27,15 @@ concurrency:
 jobs:
   gate:
     uses: ./.github/workflows/ci.yml
-    # The called workflow now declares `contents: read`, and its skipped
-    # pre-merge plan job keeps the pull-requests write it would need on a pull
-    # request. A called workflow may not ask for a scope the caller does not
-    # grant, or the run fails as `startup_failure` before a job starts.
+    # The called workflow declares `contents: read`, its skipped pre-merge plan
+    # job keeps the pull-requests write it would need on a pull request, and its
+    # check job requests `id-token: write` for the remote-execution helper. A
+    # called workflow may not ask for a scope the caller does not grant, or the
+    # run fails as `startup_failure` before a job starts.
     permissions:
       contents: read
       pull-requests: write
+      id-token: write
 
   report:
     name: report a red night

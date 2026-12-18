@@ -998,7 +998,10 @@ are reachable without a client certificate so a GitHub Actions job can exchange
 its OIDC token for a one-hour certificate; every gRPC route requires a client
 certificate whose issuer is the matching PR or main intermediate, and Caddy
 re-originates the connection with that tier's bridge certificate to NativeLink.
-The worker, admin and health APIs on smortress are never proxied here.
+`Execution`, `Capabilities` and `/google.longrunning.Operations/` go to the tier's
+scheduler execution listener, while CAS, Action Cache and ByteStream go to its
+cache listener. The worker, admin and health APIs on smortress are never proxied
+here.
 
 The six Service upstreams in `/etc/caddy/site.env` are raw TCP
 `https://builder-pr-ca.<tailnet>.ts.net` and siblings, each backed by a

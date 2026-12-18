@@ -44,9 +44,10 @@ app_images=(
   # metrics collector (runbook §5.23–§5.25).
   'beszel|docker.io/henrygd/beszel:latest'
   'beszel-agent|docker.io/henrygd/beszel-agent:alpine'
-  # NativeLink's CAS and scheduler share the upstream release image. Upstream
-  # publishes no moving `latest` tag, so v1.10.2 is the hold and a bump is a
-  # reviewed commit that re-runs `nativelink --check` over the generated configs.
+  # NativeLink's CAS, scheduler and worker share the upstream release image.
+  # Upstream publishes no moving `latest` tag, so v1.10.2 is the hold and a bump
+  # is a reviewed commit that re-runs `nativelink --check` over the generated
+  # configs.
   'nativelink|ghcr.io/tracemachina/nativelink:v1.10.2'
   # The two stateless builder CAs (task:builder-auth) share the official step-ca
   # image. The config and OIDC template schema are validated against 0.31.0, so

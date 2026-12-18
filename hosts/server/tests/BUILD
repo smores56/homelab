@@ -1,10 +1,12 @@
-# The hermetic bats spike: hosts/server/tests/state-snapshot.bats runs in
-# Pants's default sandbox (no experimental_workspace_environment) so Pants can
-# cache a successful run. The target owns the suite file, declares every file
-# the suite reads and the skip check needs as execution_dependencies, and
-# exposes only the declared tools on PATH. The check-in replaces the generated
-# root target for this suite while the old tags.tsv selector remains
-# authoritative; infra/scripts/pants-build.py maps this target for parity.
+# The hermetic bats spike: hosts/server/tests/state-snapshot.bats runs in the
+# `remote_hermetic` environment, whose `__local__` fallback is Pants's default
+# sandbox (not experimental_workspace_environment) so Pants can cache a local
+# run and send the same target to NativeLink when CI enables remote execution.
+# The target owns the suite file, declares every file the suite reads and the
+# skip check needs as execution_dependencies, and exposes only the declared
+# tools on PATH. The check-in replaces the generated root target for this suite
+# while the old tags.tsv selector remains authoritative;
+# infra/scripts/pants-build.py maps this target for parity.
 #
 # Contract reused by the full bats migration:
 #   workdir="/" puts the process at the sandbox root; CHROOT={chroot} tells
@@ -21,6 +23,7 @@ files(
 test_shell_command(
     name="state-snapshot",
     command="tests/bats-target.sh hosts/server/tests/state-snapshot.bats",
+    environment="remote_hermetic",
     workdir="/",
     timeout=300,
     tools=[
