@@ -84,16 +84,12 @@ materia=$repo_root/apps/materia
     assert_success
 }
 
-# The component owns the unit and the network now. A leftover static copy in the
-# payload would be re-exposed by removing the component, because the /etc copy
-# only shadows /usr by basename.
-@test "the extension no longer ships a second Navidrome source" {
+# The component owns the unit and the network now. A leftover static copy beside
+# it would be re-exposed by removing the component, because the /etc copy only
+# shadows /usr by basename.
+@test "the component is the only Navidrome source" {
     refute [ -e "$repo_root/hosts/server/units/quadlet/navidrome.container" ]
     refute [ -e "$repo_root/hosts/server/units/quadlet/navidrome.network" ]
-    run grep -qF 'hosts/server/units/quadlet/navidrome.container' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
-    run grep -qF 'hosts/server/units/quadlet/navidrome.network' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
+    assert [ -f "$materia/components/navidrome/navidrome.container" ]
+    assert [ -f "$materia/components/navidrome/navidrome.network" ]
 }

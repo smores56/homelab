@@ -253,12 +253,11 @@ EOF
     assert_equal "$(host_write_root_for /var/lib/homelab/update)" control
     assert_equal "$(host_write_root_for /var/lib/restic/ssd)" repository
     assert_equal "$(host_write_root_for /var/cache/restic)" cache
-    assert_equal "$(host_write_root_for /var/lib/extensions)" sysext
     dir=$BATS_TEST_TMPDIR/units
     mkdir -p "$dir"
     cat >"$dir/good.service" <<'EOF'
 [Service]
-ReadWritePaths=/var/lib/homelab/update /var/lib/restic/ssd /var/cache/restic /var/lib/extensions
+ReadWritePaths=/var/lib/homelab/update /var/lib/restic/ssd /var/cache/restic
 ReadWritePaths=/srv/music /var/lib/state/agent/local /var/lib/cache/agent/model /var/home/smores/notes
 StateDirectory=homelab/update
 CacheDirectory=restic

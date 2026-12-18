@@ -150,8 +150,8 @@ run_check() {
     assert_success
     run grep -E '^After=.*\bsyncthing\.service\b' "$quadlet"
     assert_success
-    # The container is a payload unit, so it starts from the update pass and not
-    # from the boot transaction: After alone would let it run before the GUI.
+    # The oneshot is ordered after the GUI and pulls it in: After alone would let
+    # it run before the GUI.
     run grep -E '^Wants=.*\bsyncthing\.service\b' "$quadlet"
     assert_success
     # The key it reads is in config.xml on the syncthing-config dataset, so the
@@ -195,10 +195,6 @@ run_check() {
     run grep -E '^COPY hosts/server/scripts/syncthing-hostcheck\.sh /usr/libexec/syncthing-hostcheck$' apps/images/agent-runtime/Containerfile
     assert_success
     run grep -qF 'syncthing-hostcheck' hosts/server/Containerfile
-    assert_failure
-    run grep -qF 'syncthing-hostcheck' hosts/server/Containerfile
-    assert_failure
-    run grep -qF 'hosts/server/units/quadlet/syncthing-hostcheck.container' hosts/server/sysext/payload.tsv
     assert_failure
     run test -s apps/materia/components/syncthing/syncthing-hostcheck.container
     assert_success

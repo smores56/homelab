@@ -69,6 +69,8 @@ ARG AGE_VERSION
 ARG AGE_SHA256
 ARG RESTIC_VERSION
 ARG RESTIC_SHA256
+ARG ZELLIJ_VERSION
+ARG ZELLIJ_SHA256
 
 # base.name is the tag the build asked for and base.digest is what that tag
 # resolved to, both recorded here because nothing in the repository pins them:
@@ -80,22 +82,23 @@ LABEL org.opencontainers.image.title="smortress server image" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
       org.opencontainers.image.vendor="smores56"
 
-# The distribution packages this image keeps out, and the two reasons it carries
-# any. sudo's touch factor is pam_rssh, which Fedora does not package, so it is
-# built in the sudo-build stage above and arrives as a file. The Syncthing GUI's
-# Host check needs a proxy that can rewrite the header in front of it (design
-# #897, T1): Fedora packages Caddy, the edge already runs that package, and a
-# hash-pinned release tarball would hand-roll the unit and the account for a
-# binary whose config is validated at build time below. Caddy here is a loopback
-# HTTP proxy only -- no certificate, no 443, no capability.
+# The distribution packages this image carries, and why each is here. sudo's
+# touch factor is pam_rssh, which Fedora does not package, so it is built in the
+# sudo-build stage above and arrives as a file. The Syncthing GUI's Host check
+# needs a proxy that can rewrite the header in front of it (design #897, T1):
+# Fedora packages Caddy, the edge already runs that package, and a hash-pinned
+# release tarball would hand-roll the unit and the account for a binary whose
+# config is validated at build time below. Caddy here is a loopback HTTP proxy
+# only -- no certificate, no 443, no capability.
 #
-# git is the second reason and a different kind: the capture's driver reaches
-# into the archive after every run to ask git whether each mirror is one, and
-# git-core is what makes that check a real one rather than a file test.
-# git-lfs is not: it left with the tool (SDLC #1240), because the capture runs in
-# agent-runtime and that image carries the large-file store beside it.
+# git-core is the capture driver's own verifier, which asks git after every run
+# whether each mirror is one, and git-lfs is not: it left with the tool
+# (SDLC #1240), because the capture runs in agent-runtime and that image carries
+# the large-file store beside it. The CJK font is the browser container's
+# read-only mount: the headless-shell image ships DejaVu and nothing for
+# non-Latin text, so the server image owns the font directory the mount exposes.
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5
 
@@ -168,22 +171,14 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/user-password.sh \
      hosts/server/scripts/data-health.sh \
      hosts/server/scripts/selinux-policy-converge.sh \
-     infra/scripts/sysext-update.sh \
      /run/build/libexec/
-# Application Quadlets ride the runtime extension (SDLC #1286). The generator
-# scans /usr/share/containers/systemd after the merge, so the image ships none:
-# a Quadlet fix is a payload release, not a `bootc switch` and a reboot.
+# Application Quadlets are Materia component state (apps/materia/components):
+# the controller installs each component's generated Quadlets under
+# /etc/containers/systemd, so the image ships none and a Quadlet fix is a
+# Materia update rather than a `bootc switch` and a reboot.
 COPY secrets/boot.json /etc/homelab/secrets/
 COPY secrets/index.json /usr/share/homelab/secrets.index.json
 COPY infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub
-# The verity trust anchor for the runtime extension: systemd-sysext verifies the
-# DDI's signature against this directory at merge time, so a merge the key did
-# not sign fails instead of landing. The name ends in .crt because the userspace
-# validator enumerates only *.crt (systemd v262 dissect-image.c) and nothing puts
-# this key in the kernel keyring at runtime; the content is PEM, which is what the
-# loader parses. The public half of the pair publish-sysext.yml signs with;
-# rotating it is a bootc change, not a sysext one.
-COPY infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
 
 # The containers signature policy is one contract with one per-host table, and
 # this image is where the two meet: infra/lib/containers/policy.json is the half no
@@ -225,8 +220,8 @@ COPY infra/lib/greenboot/check/wanted.d/10-data.sh \
 # not here. They are built into `agent-runtime` by
 # apps/images/agent-runtime/Containerfile and pinned by infra/scripts/quadlet-images.sh, so a
 # change to them rebuilds that container image instead of this one. Every Quadlet
-# that runs them rides the runtime extension besides
-# (hosts/server/sysext/payload.tsv, SDLC #1241).
+# that runs them is a Materia component under apps/materia/components
+# (SDLC #1241).
 COPY infra/scripts/secrets-index.py /usr/libexec/secrets-index
 # The GitHub capture's own git and credential helper (SDLC #1198) are
 # agent-runtime content (SDLC #1240), with the tool they wrap: the capture runs
@@ -257,20 +252,6 @@ RUN set -eux; \
       /etc/greenboot/check/wanted.d/10-data.sh; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
     rm -f /etc/sudoers.d/coreos-sudo-group
-
-# The runtime plane leaves the image (SDLC #1239). The extension merges above
-# /usr, so a file in both is the extension silently winning while the /etc
-# symlink written below outlives a rollback that removes what it points at: the
-# image has to stop shipping what the payload ships. The whole-directory COPY
-# above cannot leave one unit out, so this one step reads the payload manifest
-# and takes those rows back out. It names no unit itself -- the table is the only
-# list -- which is what keeps infra/lib/sysext/check-boundary.sh's rule intact: a row
-# whose name this file still mentions is still refused.
-COPY infra/lib/shell/ /run/build/shell/
-COPY hosts/server/sysext/payload.tsv infra/lib/sysext/prune-image.sh /run/build/sysext/
-RUN set -eux; \
-    /run/build/sysext/prune-image.sh --manifest /run/build/sysext/payload.tsv --root /; \
-    rm -rf /run/build/sysext
 
 # The tailnet is the only route in and the key shipped in this image is the only
 # credential (design #767), so an sshd that refuses to parse would take the host
@@ -305,15 +286,22 @@ RUN set -eux; \
     install -m 0755 /tmp/age/age /tmp/age/age-keygen /usr/bin/; \
     # The binary stays in the image for the recovery reader and cold operator
     # checks: infra/lib/python/recovery/core.py mounts and lists repositories
-    # with a host restic, and the recovery path must work on a host whose
-    # extension did not merge. The backup profiles run resticprofile's container
-    # image, never this binary.
+    # with a host restic, and the recovery path must work before any application
+    # is running. The backup profiles run resticprofile's container image, never
+    # this binary.
     curl -fsSLo /tmp/restic.bz2 \
       "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2"; \
     echo "${RESTIC_SHA256}  /tmp/restic.bz2" | sha256sum -c -; \
     bzip2 -dc /tmp/restic.bz2 > /usr/bin/restic; \
     chmod 0755 /usr/bin/restic; \
-    rm -rf /tmp/sops /tmp/age /tmp/age.tar.gz /tmp/restic.bz2
+    # The web terminal's binary is the pinned static musl build; the user units
+    # that run it are mise-declared dev.mise resources in the user domain.
+    curl -fsSLo /tmp/zellij.tar.gz \
+      "https://github.com/zellij-org/zellij/releases/download/v${ZELLIJ_VERSION}/zellij-x86_64-unknown-linux-musl.tar.gz"; \
+    tar -xzf /tmp/zellij.tar.gz -C /tmp zellij; \
+    echo "${ZELLIJ_SHA256}  /tmp/zellij" | sha256sum -c -; \
+    install -m 0755 /tmp/zellij /usr/bin/zellij; \
+    rm -rf /tmp/sops /tmp/age /tmp/age.tar.gz /tmp/restic.bz2 /tmp/zellij /tmp/zellij.tar.gz
 
 # bootc images enable units with systemctl at build time. rpm-ostree and zincati
 # automatic updates are masked: a deployment change lands in a maintenance
@@ -368,9 +356,6 @@ RUN set -eux; \
       selinux-nvidia-map.service \
       selinux-caddy-proxy.service \
       image-update.timer \
-      sysext-update.timer \
-      sysext-boot.service \
-      sysext-first-boot.service \
       materia-update.timer \
       podman.socket \
       var-lib-restic-ssd.mount \
@@ -383,9 +368,10 @@ RUN set -eux; \
 
 # The terminal is a mise-declared dev.mise user unit: it stays in the owner's
 # manager because SELinux refuses a system service an exec into a home file and
-# every pane is the owner's shell. Its binary rides the extension, while
-# `mise bootstrap` writes, enables and restarts the user units and their
-# drop-in hardening. Linger (tmpfiles) starts the manager with no login.
+# every pane is the owner's shell. Its binary ships in this image (the pinned
+# Zellij release above), while `mise bootstrap` writes, enables and restarts the
+# user units and their drop-in hardening. Linger (tmpfiles) starts the manager
+# with no login.
 #
 # The agent-socket publisher is still the image's and rides the global enable; it
 # needs no pin: it reads the running user's own ~/.ssh/agent and writes into that
@@ -424,9 +410,6 @@ RUN set -eux; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' /usr/lib/systemd/system/image-update.service || { echo "the update unit does not take the restart the host was given" >&2; exit 1; }; \
     grep -qxF 'SuccessExitStatus=SIGTERM' /usr/lib/systemd/system/image-update.service || { echo "the update unit calls its own restart a failure: the queued reboot would drop the OnFailure page" >&2; exit 1; }; \
     bootc upgrade --help 2>/dev/null | grep -q -- '--soft-reboot' || { echo "this base's bootc cannot prepare a soft reboot: the update unit would fail every window" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
-    test -e /usr/lib/verity.d/homelab-sysext.crt || { echo "the verity anchor is not installed as .crt: the userspace validator would find no certificate and every merge would be refused under root=signed" >&2; exit 1; }; \
-    grep -qxF 'Before=timers.target multi-user.target shutdown.target' /usr/lib/systemd/system/sysext-boot.service || { echo "the boot apply unit is not ordered before timers.target: a unit enabled by the merge would sit inactive for the whole boot" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_KEY=smortress-deploy' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/homelab/secrets/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor update timer is not masked: the host would upgrade outside its window" >&2; exit 1; }; \

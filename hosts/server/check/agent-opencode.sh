@@ -19,8 +19,6 @@ agent_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 retired_service=hosts/server/rootfs/usr/lib/systemd/user/opencode.service
 retired_image=apps/images/agent-opencode
 retired_quadlet=hosts/server/units/quadlet/agent-opencode.container
-retired_config=hosts/server/sysext/opencode/opencode.json
-does_not_ship() { ! payload_ships "$sysext_manifest" "$1"; }
 
 # --- the account the rootless server runs as ---------------------------------
 
@@ -39,10 +37,6 @@ check "the agent component installs the OpenCode update wrapper" \
   test -s apps/materia/components/agent/agent-opencode-update.sh
 check "the agent component manifest lists the OpenCode update wrapper" \
   grep -qF 'agent-opencode-update.sh' apps/materia/components/agent/MANIFEST.toml
-check "the extension ships no retired OpenCode update service" \
-  does_not_ship '/usr/lib/systemd/user/opencode-update.service'
-check "the extension ships no retired OpenCode update timer" \
-  does_not_ship '/usr/lib/systemd/user/opencode-update.timer'
 check "the image ships no retired OpenCode update service" \
   no_file_exists "$retired_opencode_update"
 check "the image ships no retired OpenCode update timer" \
@@ -56,16 +50,16 @@ check "the runtime image update timer is weekly" \
 check "the runtime image update pins the agent" \
   grep -qx 'ConditionUser=agent' "$image_timer"
 
-# --- the payload and its enablement ------------------------------------------
+# --- the image units and their enablement ------------------------------------
 
 missing=
 for unit in agent-image-update.service agent-image-update.timer; do
-  payload_ships "$sysext_manifest" "/usr/lib/systemd/user/$unit" || missing+="$unit "
+  [[ -e hosts/server/rootfs/usr/lib/systemd/user/$unit ]] || missing+="$unit "
 done
 if [[ -z $missing ]]; then
-  ok "the extension ships the agent runtime image update units"
+  ok "the image ships the agent runtime image update units"
 else
-  bad "the extension ships the agent runtime image update units" "missing: $missing"
+  bad "the image ships the agent runtime image update units" "missing: $missing"
 fi
 check "the image enables the runtime image update timer" \
   grep -qxF 'L /etc/systemd/user/timers.target.wants/agent-image-update.timer - - - - /usr/lib/systemd/user/agent-image-update.timer' "$agent_tmpfiles"
@@ -74,8 +68,6 @@ check "the image enables the runtime image update timer" \
 
 check "the retired direct OpenCode server unit is absent" \
   no_file_exists "$retired_service"
-check "the extension ships no retired direct OpenCode server unit" \
-  does_not_ship '/usr/lib/systemd/user/opencode.service'
 check "the image writes no wants link for the retired server" \
   lacks 'default.target.wants/opencode.service' "$agent_tmpfiles"
 
@@ -96,12 +88,6 @@ check "the retired agent-opencode image is absent" \
   no_file_exists "$retired_image/Containerfile"
 check "the retired agent-opencode Quadlet is absent" \
   no_file_exists "$retired_quadlet"
-check "the retired agent-opencode config is absent" \
-  no_file_exists "$retired_config"
-check "the extension ships no retired agent-opencode container" \
-  does_not_ship '/usr/share/containers/systemd/agent-opencode.container'
-check "the extension ships no retired agent-opencode config" \
-  does_not_ship '/usr/share/homelab/agent/opencode/opencode.json'
 check "the publish plan does not build agent-opencode" \
   lacks 'agent-opencode' infra/scripts/publish-plan.sh
 check "the image ownership table does not declare agent-opencode" \

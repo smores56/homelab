@@ -67,12 +67,6 @@ component=$materia/components/zot
 @test "the static Zot copies are retired and the image is allowed" {
     refute [ -e "$repo_root/hosts/server/units/quadlet/zot.container" ]
     refute [ -e "$repo_root/hosts/server/zot/config.json" ]
-    run grep -qF 'hosts/server/units/quadlet/zot.container' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
-    run grep -qF 'hosts/server/zot/config.json' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
     run jq -r '.["ghcr.io/project-zot/zot"][0].type' \
         "$repo_root/infra/lib/containers/policy.d/server.json"
     assert_success

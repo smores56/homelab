@@ -1,14 +1,16 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # helpers and globals come from the entrypoint
-# The runtime image installs three package names and refuses every other
-# name. Caddy is the loopback proxy in front of the Syncthing GUI (design #897,
-# T1); git-core is the capture driver's own verifier, which asks git after every
-# run whether each mirror is one. The tool itself runs in agent-runtime and
-# carries its own git-lfs there (SDLC #1240). Everything else the image
-# ships is a file -- a hash-pinned binary, a rootfs copy, a build-stage artifact --
-# so any other package name would be the package layer this image keeps out. Graph and signature questions are answered by the GitHub API and bootc's
-# own policy, which is why the discarded sudo-build stage's dnf run is not the
-# image's.
+# The runtime image installs four package names and refuses every other name.
+# Caddy is the loopback proxy in front of the Syncthing GUI (design #897, T1);
+# git-core is the capture driver's own verifier, which asks git after every run
+# whether each mirror is one; greenboot owns boot_success/boot_counter and the
+# after-boot rollback; google-noto-sans-cjk-vf-fonts is the CJK face the browser
+# container mounts. The tool itself runs in agent-runtime and carries its own
+# git-lfs there (SDLC #1240). Everything else the image ships is a file -- a
+# hash-pinned binary, a rootfs copy, a build-stage artifact -- so any other
+# package name would be the package layer this image keeps out. Graph and
+# signature questions are answered by the GitHub API and bootc's own policy,
+# which is why the discarded sudo-build stage's dnf run is not the image's.
 #
 # The last `FROM ${BASE_IMAGE}` is the image, and it may be named (`AS runtime`);
 # the earlier one is a discarded build stage, so taking the first match -- or
@@ -32,7 +34,7 @@ runtime_installs_only_caddy() { # <containerfile>
     [[ $line == *[![:space:]]* ]] || continue
     case $line in
       # The one install, exactly as the Containerfile writes it.
-      *'--setopt=install_weak_deps=False install caddy greenboot git-core;'*) ;;
+      *'--setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts;'*) ;;
       # The cleanup that follows it: removing the cache is not a second package.
       *'dnf5 clean all;'* | *'rm -rf /var/cache/dnf /var/cache/libdnf5'*) ;;
       *) bad=1 ;;
@@ -40,7 +42,7 @@ runtime_installs_only_caddy() { # <containerfile>
   done <<<"$dnf_lines"
   ((! bad))
 }
-check "the runtime stage installs only the proxy, git and boot's own packages" \
+check "the runtime stage installs only the proxy, git, boot and font packages" \
   runtime_installs_only_caddy hosts/server/Containerfile
 stage_fixture=$(mktemp -d)
 printf 'FROM ${BASE_IMAGE} AS sudo-build\nRUN dnf install -y git\nFROM ${BASE_IMAGE} AS runtime\nCOPY hosts/server/rootfs/ /\n' \
@@ -50,17 +52,17 @@ if runtime_installs_only_caddy "$stage_fixture/Containerfile"; then
 else
   bad "a named final stage is still the runtime stage"
 fi
-printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core; \\\n' \
+printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts; \\\n' \
   >>"$stage_fixture/Containerfile"
 if runtime_installs_only_caddy "$stage_fixture/Containerfile"; then
-  ok "the runtime stage's three package names are accepted"
+  ok "the runtime stage's four package names are accepted"
 else
   bad "the runtime stage's own package set is accepted"
 fi
 # A name this list does not carry is what the guard exists to refuse, so the
 # fixture uses one: `pam` is not a dependency of anything here, and adding it to
 # the allowlist would be the package layer coming back.
-printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core pam; \\\n' \
+printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts pam; \\\n' \
   >>"$stage_fixture/Containerfile"
 if runtime_installs_only_caddy "$stage_fixture/Containerfile"; then
   bad "an unlisted package name in the runtime stage is refused"
@@ -69,12 +71,11 @@ else
 fi
 rm -rf "$stage_fixture"
 
-# The publish split (SDLC #1234, T8): a change that can only reach the runtime
-# plane rebuilds the extension, and a change that can change what boots rebuilds
-# the image. infra/scripts/check/publish-scope.sh is the one place that decides which a
-# path is -- it derives both sets from this tree's Containerfile and payload
-# manifest -- so this section asks it rather than re-deriving the globs here, and
-# the whole tree is held to both workflows' filters in one pass.
+# The publish split (SDLC #1234, T8): only the laptop still carries a runtime
+# extension, so the server's runtime set is empty and every server path is the
+# image's or neither. infra/scripts/check/publish-scope.sh is the one place that
+# decides which a path is, and this section asks it rather than re-deriving the
+# globs here.
 if out=$(infra/scripts/check/publish-scope.sh --host server --check 2>&1); then
   ok "the publish filters are the tree's boot contract and runtime plane"
 else
@@ -92,8 +93,6 @@ while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' infra/scripts/deploy-*.sh \
     hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
     infra/lib/systemd/units/image-update.service.in infra/lib/systemd/units/image-update.timer.in \
-    infra/lib/systemd/units/sysext-update.service.in infra/lib/systemd/units/sysext-update.timer.in \
-    infra/lib/systemd/units/sysext-boot.service.in \
     infra/lib/systemd/units/boot-counter-arm.service.in infra/lib/systemd/units/boot-counter.service.in \
     infra/lib/systemd/units/boot-rw.service.in \
     infra/lib/systemd/units/deploy-page@.service.in infra/lib/hosts.d/server.env \
@@ -121,40 +120,11 @@ fi
 # Every timer this tree ships must be started, or it silently never fires. The
 # boot plane's timer is rendered at build time and is not in this glob:
 # infra/scripts/check/plane-graph.sh holds it against the enable list instead.
-#
-# A timer the payload ships (SDLC #1239) is not in the image, so the image cannot
-# enable it: the tmpfiles symlink below is what starts it once the extension has
-# merged, and it is asserted there. A timer in neither place fails here.
 for timer in hosts/server/units/systemd/*.timer; do
   unit=${timer#hosts/server/units/systemd/}
-  if payload_ships "$sysext_manifest" "/usr/lib/systemd/system/$unit"; then
-    continue
-  fi
   pattern="^[[:space:]]*${unit//./\\.}([[:space:]]|;)"
   check "image enables $unit" grep -qE "$pattern" hosts/server/Containerfile
 done
-
-# A unit the payload ships is started the only way an image that does not ship it
-# can start it: a tmpfiles symlink whose target is the /usr path the merge
-# installs. The target is read from the unit's own [Install] section rather than
-# assumed -- an `L` line pointing at the wrong target directory starts nothing --
-# and a unit with no [Install] section is pulled in by another unit, so it needs
-# no link of its own.
-manifest_rows=$(tsv_rows "$sysext_manifest" 2) || bad "the payload manifest is well formed"
-while IFS=$'\t' read -r source dest; do
-  [[ -n $source ]] || continue
-  case $dest in /usr/lib/systemd/system/*) ;; *) continue ;; esac
-  unit=${dest#/usr/lib/systemd/system/}
-  targets=$(sed -n 's/^WantedBy=//p' "$source" | tr ' ' '\n' | sed '/^$/d')
-  if [[ -z $targets ]]; then
-    ok "the payload ships $unit (started by another unit, not enabled)"
-    continue
-  fi
-  for target in $targets; do
-    check "the extension's symlink starts $unit" \
-      grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - $dest" "$sysext_tmpfiles"
-  done
-done <<<"$manifest_rows"
 
 # Serve topology (review finding G1 of design #748). The wallpaper library is the
 # fourth core route and the only one that is not a loopback port: an absolute
@@ -189,15 +159,13 @@ check "the Serve unit is ordered after the wallpapers dataset is ready" \
 
 # The web terminal (#954, #1058) is still a user-resource rather than a system
 # service: SELinux refuses a system service an exec into a home file, and every
-# pane is the owner's shell. The extension ships the binary; the user units are
-# mise-declared dev.mise resources in the user domain, so the image no longer
-# ships them or writes their wants links. It still lingers the owner so the
-# manager starts with no login, and the port-based Serve route stays in place.
+# pane is the owner's shell. The image ships the binary; the user units are
+# mise-declared dev.mise resources in the user domain, so the image ships none of
+# them and writes no wants links. It still lingers the owner so the manager
+# starts with no login, and the port-based Serve route stays in place.
 check "the image ships no terminal user unit files" \
   bash -c 'for u in zellij-main.service zellij-main.timer zellij-web.service; do [ ! -e "$1/usr/lib/systemd/user/$u" ] || exit 1; done' \
   _ hosts/server/rootfs
-check "the extension ships no terminal user units" \
-  lacks '/usr/lib/systemd/user/zellij-' hosts/server/sysext/payload.tsv
 check "the image writes no terminal wants links from tmpfiles" \
   bash -c '! grep -qE "^L /etc/systemd/user/.*wants/zellij-" "$1"' \
   _ hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
@@ -242,9 +210,9 @@ source infra/scripts/quadlet-images.sh
 # the program behind the unit then names as a variable -- the collectors since
 # SDLC #1021. Both are anchored matches: a comment that mentions the reference is
 # not a run, and a variable is not a digest nobody defined. The search reads the
-# tree's units, not the image's installed tree, so a unit the payload ships
-# (SDLC #1241) and a Materia component's generated container or backup service
-# are read the same way: their source file is still where the reference is named.
+# tree's units, not the image's installed tree, so the host's own unit files and
+# a Materia component's generated container or backup service are read the same
+# way: their source file is still where the reference is named.
 for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\./\\./g')[[:space:]]+\\\\$"
@@ -357,7 +325,7 @@ probe "the hledger mapping is seeded once and never overwritten" \
   grep -qF 'cp -n "$template_dir/hledger-accounts.json"' hosts/server/scripts/agent-config-seed.sh
 # The seed work moved from an ExecStart one-liner into the script, because splicing
 # a token into a YAML file from a unit line would put it in the process table. The
-# script is the runtime image's and the unit that runs it rides the extension
+# script is the runtime image's and the unit that runs it is a Materia component
 # (SDLC #1241), so this image installs neither.
 check "the runtime image installs the seed script" \
   has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' apps/images/agent-runtime/Containerfile
@@ -390,8 +358,6 @@ else
 fi
 check "the browsing gate's proxy ships in the agent component" \
   test -s apps/materia/components/agent/agent-egress-proxy.container
-check "the payload no longer ships the agent-egress proxy" \
-  bash -c "! payload_ships '$sysext_manifest' '/usr/share/containers/systemd/agent-egress-proxy.container'"
 check "Syncthing's sync port is permitted on the tailscale zone" \
   has '<port port="22000" protocol="tcp"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "Syncthing's QUIC port is permitted on the tailscale zone" \
@@ -415,12 +381,11 @@ check "the cache quota finishes before a user manager can start" \
   grep -q '^Before=.*systemd-logind.service' hosts/server/units/systemd/cache-quota.service
 
 # The COPY-coverage half of the publish split is infra/scripts/check/publish-scope.sh's
-# above: it derives the image's set from these same COPY lines, subtracts the
-# payload rows the build prunes back out, and fails in both directions -- a tree
-# the Containerfile copies and the filter does not name (the data plane was absent
-# once, and a collector fix merged without ever being built), and a tree the
-# filter names and the build does not read (how `apps/**` made every app commit
-# reboot the host).
+# above: it derives the image's set from these same COPY lines and fails in both
+# directions -- a tree the Containerfile copies and the filter does not name (the
+# data plane was absent once, and a collector fix merged without ever being
+# built), and a tree the filter names and the build does not read (how `apps/**`
+# made every app commit reboot the host).
 
 # A COPY source that no longer exists fails the image build, and nothing else in
 # this gate reads the line: a deleted file left in the block is invisible here

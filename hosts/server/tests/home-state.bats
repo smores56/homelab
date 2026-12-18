@@ -167,8 +167,6 @@ SH
     assert grep -qxF 'Unit=home-state-snapshot.service' "$timer"
     assert grep -qF 'Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' apps/materia/components/host-jobs/MANIFEST.toml
     assert grep -qF 'Service = "home-state-snapshot.timer"' apps/materia/components/host-jobs/MANIFEST.toml
-    run grep -qF 'hosts/server/scripts/home-state-snapshot.sh' hosts/server/sysext/payload.tsv
-    assert_failure
     run grep -qF 'home-state-snapshot.timer - - - -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
     assert_failure
 }

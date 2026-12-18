@@ -1,8 +1,8 @@
 # One classifier for the bootc trigger (SDLC #1333, T2a).
 #
-# A push should build the artifact it can change. The two callers used to own a
+# A push should build the artifact it can change. The callers used to own a
 # `paths:` list and its `!` exclusions; the list had to be edited beside every
-# payload row, and a missed edit rebuilt and rebooted the OS for a runtime
+# runtime row, and a missed edit rebuilt and rebooted the OS for a runtime
 # change. This workflow is the one place a push becomes `image` and/or `sysext`:
 # it runs infra/scripts/classify-push.sh over the push range and returns the two
 # booleans the callers use as job conditions.

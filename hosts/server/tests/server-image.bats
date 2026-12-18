@@ -51,17 +51,6 @@ contains() {
 	assert_success
 }
 
-# The deploy checks read the payload manifest once, through the validated parse,
-# and the loop over its rows consumes that parse. A hand-parse beside the
-# validated rows is the stale reader the migration closes (SDLC #21): it skips
-# only an empty source, so a leading-space comment with a tab is read as a row.
-@test "the deploy checks read the payload manifest through the validated parse" {
-	local deploy=hosts/server/check/deploy.sh
-	contains 'manifest_rows=$(tsv_rows "$sysext_manifest" 2)' "$deploy"
-	contains 'done <<<"$manifest_rows"' "$deploy"
-	refute grep -qF 'done <"$sysext_manifest"' "$deploy"
-}
-
 # --check only validates the Butane source with the pinned binary; the two forms
 # differ in whether the autorebase units survive, so both are the group's claim.
 @test "the synthetic render passes --check, stock and FCOS media" {
@@ -406,14 +395,10 @@ contains() {
 	contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$server_containerfile"
 	contains 'caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile' \
 		"$server_containerfile"
-	# The proxy Requires= the host check, which only the extension merges in, so
-	# the proxy rides the extension too: the post-merge start pass starts both in
-	# one transaction, and the image's enable list cannot name it (2026-12-09).
+	# The proxy is a Materia component unit: the image's enable list cannot name it.
 	if grep -qF 'syncthing-gui-proxy.service' "$server_containerfile"; then
 		fail "the server image still enables the GUI proxy: it is a Materia component"
 	fi
-	run grep -F 'apps/materia/components/syncthing/syncthing-gui-proxy.service' hosts/server/sysext/payload.tsv
-	assert_failure
 	run test -s apps/materia/components/syncthing/syncthing-gui-proxy.service
 	assert_success
 	contains '      selinux-caddy-proxy.service \' "$server_containerfile"

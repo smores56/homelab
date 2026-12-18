@@ -126,10 +126,6 @@ check "Zot starts after the cache readiness unit" grep -qE '^After=.*zfs-ready@c
 
 check "the zot component manifest declares its service" \
   grep -qF 'Service = "zot.service"' apps/materia/components/zot/MANIFEST.toml
-check "the payload no longer ships a second Zot Quadlet" \
-  lacks '/usr/share/containers/systemd/zot.container' hosts/server/sysext/payload.tsv
-check "the payload no longer ships a second Zot config" \
-  lacks '/usr/share/zot/config.json' hosts/server/sysext/payload.tsv
 check "tmpfiles creates the Zot cache" \
   grep -qxF "d $zot_cache 0750 root root -" hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 

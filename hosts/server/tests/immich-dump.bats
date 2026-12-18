@@ -309,11 +309,9 @@ immich.dump.lock"
     run grep -x 'ExecStart=/var/lib/materia/scripts/immich-dump.sh' "$unit"
     assert_success
     # The immich component installs the script as a Materia script resource; no
-    # static payload row or old script remains.
+    # static copy or old script remains.
     grep -qF 'Scripts = ["immich-dump.sh"]' apps/materia/components/immich/MANIFEST.toml
     refute [ -e hosts/server/scripts/immich-dump.sh ]
-    run grep -qF 'hosts/server/scripts/immich-dump.sh' hosts/server/sysext/payload.tsv
-    assert_failure
 }
 
 @test "the unit's outer timeout is above the script's own deadline" {

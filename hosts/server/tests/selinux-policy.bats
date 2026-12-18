@@ -164,9 +164,9 @@ semanage port -m -t http_port_t -p tcp 8385'
         hosts/server/units/systemd/selinux-caddy-proxy.service
 }
 
-@test "both units keep their boot-units.list rows" {
-    grep -qE '^selinux-nvidia-map\.service[[:space:]]+#' hosts/server/boot-units.list &&
-        grep -qE '^selinux-caddy-proxy\.service[[:space:]]+#' hosts/server/boot-units.list
+@test "the image enables both boot units" {
+    grep -qE '^[[:space:]]+selinux-nvidia-map\.service \\$' hosts/server/Containerfile &&
+        grep -qE '^[[:space:]]+selinux-caddy-proxy\.service \\$' hosts/server/Containerfile
 }
 
 @test "the homelab policy allows the hub to dial the runtime-labeled agent socket" {

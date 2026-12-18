@@ -232,8 +232,6 @@ collector_stages() { # name -> number of stages
   assert_equal "$(ls "$component"/agent-collect-*.timer |
     sed -e 's|.*agent-collect-||' -e 's|\.timer||' | sort)" "$expected"
   assert_equal "$(ls -d hosts/server/units/systemd/agent-collect* 2>/dev/null | wc -l)" 0
-  run grep -qE '/usr/lib/systemd/system/agent-collect' hosts/server/sysext/payload.tsv
-  assert_failure
   for name in "${expected[@]}"; do :; done
   unset name
 }

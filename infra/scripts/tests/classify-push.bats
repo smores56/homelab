@@ -23,8 +23,8 @@ classifier=$repo_root/infra/scripts/classify-push.sh
 	run classify push "$runtime_sha" "$docs_sha" image
 	assert_success
 	assert_output $'image=false\nsysext=false'
-	# Both sets, as the classifier puts them: a payload row is the extension's
-	# and the manifest itself is compiled into both.
+	# Both sets, as the classifier puts them: the laptop's sysext package table
+	# is copied into the image and also lives under the extension's tree.
 	run classify push "$renamed_sha" "$both_sha" image
 	assert_success
 	assert_output $'image=true\nsysext=true'
@@ -79,41 +79,41 @@ classifier=$repo_root/infra/scripts/classify-push.sh
 
 setup() {
 	fix=$BATS_TEST_TMPDIR/repo
-	mkdir -p "$fix/hosts/server/rootfs/usr/share/homelab/sysext/units" \
-		"$fix/hosts/server/rootfs/etc" "$fix/hosts/server/sysext" \
+	mkdir -p "$fix/hosts/laptop/rootfs/etc" "$fix/hosts/laptop/sysext/units" \
 		"$fix/.github/workflows" "$fix/tests"
-	printf 'FROM scratch\nCOPY hosts/server/rootfs/ /\nCOPY hosts/server/sysext/payload.tsv /tmp/payload.tsv\n' \
-		>"$fix/hosts/server/Containerfile"
-	printf 'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container\t/usr/lib/extension-release.d\n' \
-		>"$fix/hosts/server/sysext/payload.tsv"
-	for wf in publish-server-image publish-server-sysext publish-sysext; do
+	printf 'FROM scratch\nCOPY hosts/laptop/rootfs/ /\nCOPY hosts/laptop/sysext/packages.txt /run/build/packages.txt\n' \
+		>"$fix/hosts/laptop/Containerfile"
+	printf '# fixture payload\nhosts/laptop/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n' \
+		>"$fix/hosts/laptop/sysext/payload.tsv"
+	for wf in publish-laptop-image publish-laptop-sysext publish-sysext; do
 		printf 'jobs:\n  publish:\n    uses: ./.github/workflows/classify-push.yml\n' \
 			>"$fix/.github/workflows/$wf.yml"
 	done
 	printf 'name: publish-bootc\non:\n  workflow_call:\njobs:\n  publish:\n    name: build, push, sign, verify\n' \
 		>"$fix/.github/workflows/publish-bootc.yml"
-	printf 'base\n' >"$fix/hosts/server/rootfs/etc/profile"
-	printf 'base\n' >"$fix/hosts/server/rootfs/usr/share/homelab/sysext/units/x.container"
+	printf 'base\n' >"$fix/hosts/laptop/rootfs/etc/profile"
+	printf 'base\n' >"$fix/hosts/laptop/sysext/units/x.container"
+	printf 'base\n' >"$fix/hosts/laptop/sysext/packages.txt"
 	printf 'base\n' >"$fix/tests/gate.sh"
 	git -C "$fix" init -q -b main
 	git -C "$fix" add -A
 	commit 'base'
 	base=$(git -C "$fix" rev-parse HEAD)
-	printf 'boot\n' >>"$fix/hosts/server/rootfs/etc/profile"
+	printf 'boot\n' >>"$fix/hosts/laptop/rootfs/etc/profile"
 	commit 'boot'
 	boot_sha=$(git -C "$fix" rev-parse HEAD)
-	printf 'runtime\n' >>"$fix/hosts/server/rootfs/usr/share/homelab/sysext/units/x.container"
+	printf 'runtime\n' >>"$fix/hosts/laptop/sysext/units/x.container"
 	commit 'runtime'
 	runtime_sha=$(git -C "$fix" rev-parse HEAD)
 	printf 'docs\n' >>"$fix/tests/gate.sh"
 	commit 'docs'
 	docs_sha=$(git -C "$fix" rev-parse HEAD)
-	git -C "$fix" mv hosts/server/rootfs/etc/profile tests/profile
+	git -C "$fix" mv hosts/laptop/rootfs/etc/profile tests/profile
 	commit 'rename a boot file out of the image'
 	renamed_sha=$(git -C "$fix" rev-parse HEAD)
-	# The manifest is compiled into the image and read by the extension's build,
-	# so a change to it is both.
-	printf 'hotpath\t/usr/lib/hotpath\n' >>"$fix/hosts/server/sysext/payload.tsv"
+	# The package table is copied into the image and also lives under the
+	# extension's tree, so a change to it is both.
+	printf 'extra\n' >>"$fix/hosts/laptop/sysext/packages.txt"
 	commit 'the manifest'
 	both_sha=$(git -C "$fix" rev-parse HEAD)
 	cd "$fix" || fail 'cannot enter the fixture checkout'
@@ -130,6 +130,6 @@ classify() {
 	# -u GITHUB_OUTPUT: a step's output file is set for the whole CI job, and the
 	# classifier writes there instead of stdout when it sees one. Unset locally,
 	# so without this the suite only fails on the runner.
-	env -u GITHUB_OUTPUT GITHUB_EVENT_NAME="$1" BEFORE="$2" SHA="$3" ARTIFACT="$4" HOST=server \
+	env -u GITHUB_OUTPUT GITHUB_EVENT_NAME="$1" BEFORE="$2" SHA="$3" ARTIFACT="$4" HOST=laptop \
 		"$classifier"
 }

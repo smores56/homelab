@@ -26,10 +26,6 @@ agent_egress_blocked=(
   127.0.0.0/8
 )
 
-agent_egress_not_payload() { # destination
-  ! payload_ships "$sysext_manifest" "$1"
-}
-
 # The drop-in must be the network unit's: any other stem would apply the policy
 # to a unit that never creates the bridge, or to a container that misses the
 # traffic of its siblings.
@@ -97,14 +93,10 @@ agent_egress_keeps_public_egress() {
 
 check "the egress policy ships in the agent component" \
   test -f "$agent_egress_policy"
-check "the payload does not ship a second copy of the policy" \
-  agent_egress_not_payload /usr/share/homelab/nftables/agent-egress.nft
 check "the egress renderer ships in the agent component" \
   test -s "$agent_egress_script"
 check "the agent component installs the egress renderer as a script" \
   grep -qF 'Scripts = ["agent-egress.sh"' apps/materia/components/agent/MANIFEST.toml
-check "the payload does not ship a second copy of the renderer" \
-  agent_egress_not_payload /usr/libexec/agent-egress
 check "the egress renderer defaults to the component policy path" \
   has '/var/lib/materia/components/agent/agent-egress.nft' "$agent_egress_script"
 

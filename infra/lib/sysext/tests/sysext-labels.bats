@@ -109,13 +109,13 @@ can_label() {
     openssl req -x509 -newkey rsa:2048 -keyout "$key" -out "$cert" \
         -days 1 -nodes -subj '/CN=sysext-label' >/dev/null 2>&1
 
-    run "$build" --host server --source "$src" --out "$BATS_TEST_TMPDIR/out" \
+    run "$build" --host laptop --source "$src" --out "$BATS_TEST_TMPDIR/out" \
         --file-contexts "$BATS_TEST_TMPDIR/fc" --key "$key" --cert "$cert" \
         --release-image quay.io/fedora/fedora-bootc:45
     assert_success
 
     # The DDI is a GPT disk; section 1 is the erofs payload.
-    local raw=$BATS_TEST_TMPDIR/out/server.sysext.raw start
+    local raw=$BATS_TEST_TMPDIR/out/laptop.sysext.raw start
     start=$(sfdisk -d "$raw" |
         awk -F'start=[ ]*' '/start=/{split($2, a, ","); print a[1]; exit}')
     run dump.erofs --offset=$((start * 512)) \

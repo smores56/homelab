@@ -15,7 +15,7 @@
 # below needs no Exec flags.
 #
 # The image ships DejaVu and no fontconfig default, so CJK pages render as tofu.
-# The extension installs Noto Sans CJK (hosts/server/sysext/packages.txt) and
+# The server image installs Noto Sans CJK (google-noto-sans-cjk-vf-fonts) and
 # the mount below hands the container the face; the RPM's own fontconfig
 # snippets name it as the sans-serif and monospace fallback. Only the font
 # directory is mounted, never a single file: a bind of one missing file makes

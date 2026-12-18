@@ -411,7 +411,6 @@ refute_output() { # text label needle
     done
     if grep -rqE 'run-lifecycle|restic-verify|restic-restore-drill|restic-feeds-drill|restic-backup@|restic-init\.|restic-plane-common' \
         "$materia" hosts/server/scripts hosts/server/units \
-        hosts/server/sysext/payload.tsv \
         hosts/server/rootfs/etc/tmpfiles.d/homelab.conf 2>/dev/null; then
         fail "a retired restic plane reference survives in the machine tree"
     fi

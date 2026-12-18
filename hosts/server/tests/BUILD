@@ -77,7 +77,6 @@ test_shell_command(
         "//:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
         "//:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
         "//:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//:f_a13a8ab1e0be",  # hosts/server/sysext/payload.tsv
         "//:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
         # The target wrapper's skip budget inputs.
         "//:f_0ebf7eb47efc",  # tests/skips.sh

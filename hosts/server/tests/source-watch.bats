@@ -2,9 +2,8 @@
 # bats file_tags=source-watch
 # The agent plane's live signal (SDLC #995): inotify over the source roots into
 # one bounded JSONL feed, and the Quadlet that autostarts it. The program is the
-# runtime image's and the Quadlet rides the extension (SDLC #1241), so the static
-# cases below read two deliveries: what the pinned image ships, and what the
-# payload stages.
+# runtime image's and the Quadlet is a Materia component resource (SDLC #1241),
+# so the static cases below read both deliveries.
 #
 # Static for everything that only exists on smortress (the datasets, the unit's
 # user and paths) and behavioral for the part that runs anywhere: the watcher is
@@ -147,11 +146,9 @@ PY
   assert_success
   run grep -qF 'source-watch' hosts/server/Containerfile
   assert_failure
-  # Nor does the image ship or payload the Quadlet: the agent component installs
-  # it and declares its service.
+  # Nor does the image ship the Quadlet: the agent component installs it and
+  # declares its service.
   run grep -qF 'source-watch' hosts/server/Containerfile
-  assert_failure
-  run grep -qF '/usr/share/containers/systemd/source-watch.container' hosts/server/sysext/payload.tsv
   assert_failure
   grep -qF 'Service = "source-watch.service"' apps/materia/components/agent/MANIFEST.toml
   [[ -x $watcher ]]

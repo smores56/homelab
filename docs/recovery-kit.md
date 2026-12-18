@@ -37,7 +37,7 @@ runbook named below is where each row is spent.
 | New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 |
 | New 980 data LUKS passphrase | offline unlock of the data pool (`tank`) | T2 |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 |
-| sysext verity private key + certificate | re-signs a runtime extension by hand, and the public half is the only thing a host's merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
+| sysext verity private key + certificate | re-signs the laptop's runtime extension by hand, and the public half is the only thing its merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
 | Tang JWK key set + thumbprint | every `.jwk` under `/var/db/tang`, as file attachments on this item with names unchanged: the signing key whose private `d` signs the advert, the exchange key whose private `d` derives the Clevis secret, and any retired key (leading `.`) a still-bound token names. The advert thumbprint is a custom field. This is the second factor for every Clevis-bound disk; losing it means regenerating the set and re-binding each token at a console (`hosts/tang/runbook.md` §5) | T5 |
 | Tang rebuild inputs | the SmoresNet WiFi PSK and the `smores` account's sha512crypt hash, as file attachments named `wifi-psk` and `password-hash`. The renderer reads them from `hosts/tang/ignition/operator/` on every card write, and a re-image cannot recover them from the image; the runbook attaches them before the Debian card is retired (`hosts/tang/runbook.md` §1 and §11) | T5 |
 | Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
@@ -63,7 +63,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Rejoin the edge to the tailnet with a new `tag:vps` key | `hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
 | Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo, polkit and the lock screen" |
 | Re-sign a derived image when CI is unavailable | `hosts/server/runbook.md`, "1.2 Sign and publish the image" |
-| Re-sign a runtime extension by hand, or retire the key that signed one | this page, "The runtime extension's key"; `hosts/server/runbook.md` §5.16 and §5.17 |
+| Re-sign the laptop's runtime extension by hand, or retire the key that signed one | this page, "The runtime extension's key"; `hosts/laptop/runbook.md`, "Stage the sysext verity key" and "The compositor's extension" |
 | Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `hosts/tang/runbook.md`, "5. The Tang keys" ("Restore the key set from the kit") and "11. The key-restore and cutover drill" |
 
 Bitwarden item: **homelab core recovery**. Custom fields for short values;
@@ -115,16 +115,20 @@ them any more, and their kit rows stay until they are retired.
 
 ## The runtime extension's key
 
-The runtime plane is a signed `systemd-sysext` DDI, and verity has no revocation
+The laptop's runtime plane is a signed `systemd-sysext` DDI, and verity has no revocation
 list: what makes an extension trustworthy is the certificate baked into the image
-it merges onto. The edge has no runtime extension: its Caddy configuration, static
-site and application units come from Materia. Three items, three homes, and no private key in this repository:
+it merges onto. The server's image ships its runtime directly and the edge has no
+runtime extension: its Caddy configuration, static site and application units
+come from Materia. Three items, three homes, and no private key in this repository:
 
 | Item | Where it lives | What it does |
 | --- | --- | --- |
 | Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a DDI; `publish-sysext.yml` is the routine user |
-| Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate a host checks a DDI's signature against |
-| Trust anchor | `infra/lib/containers/sysext-verity.pem`, which each image that carries an extension (server and laptop) installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
+| Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate the laptop checks a DDI's signature against |
+| Trust anchor | `infra/lib/containers/sysext-verity.pem`, which the laptop image installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
+
+Staging the pair in the `server-image` environment is
+`hosts/laptop/runbook.md`, "Stage the sysext verity key".
 
 It is not the cosign key and cannot be: bootc cannot verify a verity signature and
 `systemd-sysext` cannot verify cosign, so one key per artifact class is the only
@@ -137,10 +141,10 @@ this row's drill. A throwaway `--key`/`--cert` pair is refused under
 `root=signed`, which is the point of the anchor and not a recovery path.
 
 ```sh
-infra/lib/sysext/build.sh --host server --source hosts/server/sysext \
+infra/lib/sysext/build.sh --host laptop --source hosts/laptop/sysext \
   --out /tmp/sysext --key sysext-key.pem --cert sysext-cert.pem \
   --release-image quay.io/fedora/fedora-bootc:45
-sudo install -m 0644 /tmp/sysext/server.sysext.raw /var/lib/extensions/server.sysext.raw
+sudo install -m 0644 /tmp/sysext/laptop.sysext.raw /var/lib/extensions/laptop.sysext.raw
 sudo systemd-sysext refresh --image-policy=root=signed
 sudo systemctl daemon-reload
 ```
@@ -152,24 +156,25 @@ to `.prev` first if the hand landing is meant to be revertible — the updater d
 that on every run, and a hand install that skips it costs the plane its rollback
 target.
 
-**Retire the key.** A leaked private key signs a DDI every host with an extension will merge, so the
+**Retire the key.** A leaked private key signs a DDI the laptop will merge, so the
 answer is a new pair in this order:
 
 1. Replace `infra/lib/containers/sysext-verity.pem` with the new certificate and rebuild
-   both images. The anchor is image content, so a host with an extension trusts the new key only
-   after its own bootc reboot (`hosts/server/runbook.md` §4.5).
+   the laptop image. The anchor is image content, so the laptop trusts the new key only
+   after its own bootc reboot (`hosts/laptop/runbook.md` §6).
 2. Set `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in `server-image` to the new
-   pair and republish the sysext releases, so the assets are signed by the key the
-   hosts are moving to.
-3. Until every host has rebooted, its merge still accepts the old signature. A
+   pair and republish the laptop's sysext release, so the asset is signed by the key
+   the laptop is moving to.
+3. Until the laptop has rebooted, its merge still accepts the old signature. A
    release asset can be deleted, but the anchor is the only thing that revokes:
    nothing else in the plane can refuse a signature it was built to trust.
 4. Remove the old pair from the kit and from the CI secrets in the same pass, and
    record the rotation in the table above and on the paper copy.
 
-On a host running content it should not, removing the live file and refreshing
-(`hosts/server/runbook.md` §5.17) leaves it on the image alone. That removes what
-was merged; it does not repair the anchor.
+On the laptop running content it should not, copying `.prev` back or removing the
+live file and refreshing (`hosts/laptop/runbook.md`, "Roll back a bad extension")
+leaves it on the image alone. That removes what was merged; it does not repair the
+anchor.
 
 ## Drill
 

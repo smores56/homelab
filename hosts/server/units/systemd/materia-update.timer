@@ -1,7 +1,6 @@
-# Apply the runtime state repository on a clock. The unit is the image's, not
-# the extension's: a host that has never merged a payload still needs the
-# controller that applies one, and a failed sync is a runtime fault that pages,
-# not a boot failure that rolls the deployment back.
+# Apply the runtime state repository on a clock. The timer is the image's: the
+# controller is what applies Materia's component state, and a failed sync is a
+# runtime fault that pages, not a boot failure that rolls the deployment back.
 [Unit]
 Description=Apply the Materia state repository
 Documentation=https://github.com/smores56/homelab/tree/main/apps/opdshelf

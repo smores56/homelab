@@ -175,13 +175,11 @@ readonly stream=apps/materia/components/agent/agent-mail-stream.service
 }
 
 # The collector plane is a Materia component: Materia installs the units itself,
-# so neither the image nor the extension payload carries them any more.
+# so neither the image nor any static copy carries them any more.
 @test "the mail stream is a Materia component unit" {
   run grep -qF 'agent-mail-stream.service' hosts/server/Containerfile
   assert_failure
   run grep -qF 'agent-mail-stream.service' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-  assert_failure
-  run grep -qF 'agent-mail-stream.service' hosts/server/sysext/payload.tsv
   assert_failure
   grep -qF 'Service = "agent-mail-stream.service"' apps/materia/components/agent/MANIFEST.toml
   awk '/Service = "agent-mail-stream.service"/{f=1} f && /Type = "unit"/{ok=1} END{exit !ok}' \
@@ -193,7 +191,5 @@ readonly stream=apps/materia/components/agent/agent-mail-stream.service
   grep -qF 'Service = "agent-collect-sync.timer"' apps/materia/components/agent/MANIFEST.toml
   grep -qxF 'WantedBy=timers.target' apps/materia/components/agent/agent-collect-sync.timer
   run grep -qF 'agent-collect-sync.timer' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-  assert_failure
-  run grep -qF 'agent-collect-sync.timer' hosts/server/sysext/payload.tsv
   assert_failure
 }

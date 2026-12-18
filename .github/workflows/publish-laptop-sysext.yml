@@ -7,9 +7,9 @@
 # hosts/laptop/sysext/ (a row, the package table), and a pair Terra rebuilt.
 #
 # The build, the signature, the release and the unchanged-pair comparison are
-# publish-sysext.yml's, shared with every host that has a payload. This file is
-# the trigger: a `workflow_call` definition cannot own one, and the cadence is
-# the pair's.
+# publish-sysext.yml's, the shared laptop-only definition. This file is the
+# trigger: a `workflow_call` definition cannot own one, and the cadence is the
+# pair's.
 name: publish-laptop-sysext
 
 on:

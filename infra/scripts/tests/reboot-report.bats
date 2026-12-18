@@ -17,17 +17,17 @@ load ../../../tests/helpers
 report=$repo_root/infra/scripts/reboot-report.sh
 
 @test "the publishes with no boot path are the ones that changed none" {
-	run "$report" --since "$today" --host server
+	run "$report" --since "$today" --host laptop
 	assert_success
 	assert_output --partial 'reboot-report: 4 publish(es), 2 with no boot path'
-	# The runtime-only commit changed a payload row, which the image prunes back
-	# out: it published, and nothing it changed could boot.
-	assert_output --partial "${runtime_sha:0:8}"$'\t'"$today"$'\tserver\t-\tunknown\t'
+	# The runtime-only commit changed a path only the laptop's extension ships:
+	# it published, and nothing it changed could boot.
+	assert_output --partial "${runtime_sha:0:8}"$'\t'"$today"$'\tlaptop\t-\tunknown\t'
 	# A dispatch is a publish the classifier never sees, and this one changed
 	# docs only: it is a row, and it has no boot path.
-	assert_output --partial "${neither_sha:0:8}"$'\t'"$today"$'\tserver\t-\tunknown\t'
+	assert_output --partial "${neither_sha:0:8}"$'\t'"$today"$'\tlaptop\t-\tunknown\t'
 	# The boot publish names the path that justified it.
-	assert_output --partial "${boot_sha:0:8}"$'\t'"$today"$'\tserver\thosts/server/rootfs/etc/profile\tunknown\t'
+	assert_output --partial "${boot_sha:0:8}"$'\t'"$today"$'\tlaptop\thosts/laptop/rootfs/etc/profile\tunknown\t'
 	# A run whose job was skipped, and one that failed, published nothing.
 	refute_output --partial '/runs/101'
 	refute_output --partial '/runs/109'
@@ -36,23 +36,23 @@ report=$repo_root/infra/scripts/reboot-report.sh
 
 @test "--json is the same rows with the boot paths as a list" {
 	# stdout is the JSON a consumer parses; the summary is on stderr.
-	"$report" --since "$today" --host server --json \
+	"$report" --since "$today" --host laptop --json \
 		>"$BATS_TEST_TMPDIR/rows.json" 2>"$BATS_TEST_TMPDIR/summary"
 	assert_equal "$(jq 'length' "$BATS_TEST_TMPDIR/rows.json")" 4
 	assert_equal "$(jq '[.[] | select(.boot == [])] | length' "$BATS_TEST_TMPDIR/rows.json")" 2
 	assert_equal "$(jq -r '[.[] | select(.sha == "'"$neither_sha"'")] | length' "$BATS_TEST_TMPDIR/rows.json")" 1
 	assert_equal "$(jq -r '[.[] | select(.sha == "'"$boot_sha"'")][0].boot | join(",")' "$BATS_TEST_TMPDIR/rows.json")" \
-		'hosts/server/rootfs/etc/profile'
+		'hosts/laptop/rootfs/etc/profile'
 	assert_equal "$(jq -r '[.[] | select(.sha == "'"$runtime_sha"'")][0].runtime | join(",")' "$BATS_TEST_TMPDIR/rows.json")" \
-		'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container'
+		'hosts/laptop/sysext/units/x.container'
 	assert grep -qF '2 with no boot path' "$BATS_TEST_TMPDIR/summary"
 }
 
 @test "one issue per offending week, and a rerun edits rather than duplicates" {
-	run "$report" --ensure-issue --since "$today" --host server
+	run "$report" --ensure-issue --since "$today" --host laptop
 	assert_success
 	assert_equal "$(count_in "$fix/calls" '^issue create')" 1
-	run "$report" --ensure-issue --since "$today" --host server
+	run "$report" --ensure-issue --since "$today" --host laptop
 	assert_success
 	assert_equal "$(count_in "$fix/calls" '^issue create')" 1
 	assert_equal "$(count_in "$fix/calls" '^issue edit')" 1
@@ -69,7 +69,7 @@ report=$repo_root/infra/scripts/reboot-report.sh
 	jq -n --arg t "Reboot budget: image published with no boot path (week of $monday)" \
 		'[{number: 7, title: $t, author: {login: "someone-else"}, body: "theirs"}]' \
 		>"$fix/issues.json"
-	run "$report" --ensure-issue --since "$today" --host server
+	run "$report" --ensure-issue --since "$today" --host laptop
 	assert_success
 	assert_equal "$(count_in "$fix/calls" '^issue edit')" 0
 	assert_equal "$(count_in "$fix/calls" '^issue close')" 0
@@ -82,22 +82,22 @@ report=$repo_root/infra/scripts/reboot-report.sh
 	# evidence about them, and a window that ran after is.
 	restart=$BATS_TEST_TMPDIR/restarts.tsv
 	printf '%sT09:00:00Z\tsoft\n' "$today" >"$restart"
-	run "$report" --since "$today" --host server --restarts "$restart"
+	run "$report" --since "$today" --host laptop --restarts "$restart"
 	assert_success
-	assert_output --partial $'hosts/server/rootfs/etc/profile\tsoft\t'
+	assert_output --partial $'hosts/laptop/rootfs/etc/profile\tsoft\t'
 	refute_output --partial $'\tunknown\t'
 
 	printf '%sT09:00:00Z\tfull\n' "$today" >"$restart"
-	run "$report" --since "$today" --host server --restarts "$restart"
+	run "$report" --since "$today" --host laptop --restarts "$restart"
 	assert_success
-	assert_output --partial $'hosts/server/rootfs/etc/profile\tfull\t'
+	assert_output --partial $'hosts/laptop/rootfs/etc/profile\tfull\t'
 
 	# A window that restarted nothing is not a restart, and one that ran before
 	# the publish is not evidence about it: unknown, not a guess.
 	printf '%sT09:00:00Z\tnone\n2020-01-01T08:00:00Z\tfull\n' "$today" >"$restart"
-	run "$report" --since "$today" --host server --restarts "$restart"
+	run "$report" --since "$today" --host laptop --restarts "$restart"
 	assert_success
-	assert_output --partial $'hosts/server/rootfs/etc/profile\tunknown\t'
+	assert_output --partial $'hosts/laptop/rootfs/etc/profile\tunknown\t'
 
 	# The record is one host's, so one dump cannot label four hosts' rows.
 	run "$report" --since "$today" --restarts "$restart"
@@ -106,18 +106,18 @@ report=$repo_root/infra/scripts/reboot-report.sh
 }
 
 @test "a window in the future is refused" {
-	run "$report" --since 2099-01-01 --host server
+	run "$report" --since 2099-01-01 --host laptop
 	assert_failure 2
 	assert_output --partial 'is in the future'
 }
 
 @test "the next clean week closes the issue instead of opening another" {
-	run "$report" --ensure-issue --since "$today" --host server
+	run "$report" --ensure-issue --since "$today" --host laptop
 	assert_success
 	assert_equal "$(count_in "$fix/calls" '^issue create')" 1
 	# Only boot publishes in the window: the week is observed and clean.
 	write_runs clean
-	run "$report" --ensure-issue --since "$today" --host server
+	run "$report" --ensure-issue --since "$today" --host laptop
 	assert_success
 	assert_equal "$(count_in "$fix/calls" '^issue create')" 1
 	assert_equal "$(count_in "$fix/calls" '^issue close')" 1
@@ -155,17 +155,15 @@ setup() {
 
 make_repo() {
 	n=0
-	mkdir -p "$repo/hosts/server/rootfs/etc" \
-		"$repo/hosts/server/rootfs/usr/share/homelab/sysext/units" \
-		"$repo/hosts/server/sysext" \
+	mkdir -p "$repo/hosts/laptop/rootfs/etc" "$repo/hosts/laptop/sysext/units" \
 		"$repo/.github/workflows" "$repo/tests"
-	printf 'FROM scratch\nCOPY hosts/server/rootfs/ /\nCOPY hosts/server/sysext/payload.tsv /tmp/payload.tsv\n' \
-		>"$repo/hosts/server/Containerfile"
-	printf 'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container\t/usr/lib/extension-release.d\n' \
-		>"$repo/hosts/server/sysext/payload.tsv"
+	printf 'FROM scratch\nCOPY hosts/laptop/rootfs/ /\n' \
+		>"$repo/hosts/laptop/Containerfile"
+	printf '# fixture payload\nhosts/laptop/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n' \
+		>"$repo/hosts/laptop/sysext/payload.tsv"
 	# The caller must delegate to the classifier, and a host with a payload has
 	# both a caller and the shared definition for its extension.
-	for wf in publish-server-image publish-server-sysext publish-sysext; do
+	for wf in publish-laptop-image publish-laptop-sysext publish-sysext; do
 		printf 'jobs:\n  publish:\n    uses: ./.github/workflows/classify-push.yml\n' \
 			>"$repo/.github/workflows/$wf.yml"
 	done
@@ -173,18 +171,18 @@ make_repo() {
 	# fixture's job states carry that name and not the caller's key.
 	printf 'name: publish-bootc\non:\n  workflow_call:\njobs:\n  publish:\n    name: build, push, sign, verify\n' \
 		>"$repo/.github/workflows/publish-bootc.yml"
-	for file in hosts/server/rootfs/etc/profile \
-		hosts/server/rootfs/usr/share/homelab/sysext/units/x.container tests/gate.sh; do
+	for file in hosts/laptop/rootfs/etc/profile \
+		hosts/laptop/sysext/units/x.container tests/gate.sh; do
 		printf 'base\n' >"$repo/$file"
 	done
 	git -C "$repo" init -q -b main
 	git -C "$repo" add -A
 	git -C "$repo" -c user.email=a@b -c user.name=t commit -qm base
 	neither_sha=$(commit_change tests/gate.sh)
-	boot_sha=$(commit_change hosts/server/rootfs/etc/profile)
-	runtime_sha=$(commit_change hosts/server/rootfs/usr/share/homelab/sysext/units/x.container)
-	both_sha=$(commit_change hosts/server/rootfs/etc/profile \
-		hosts/server/rootfs/usr/share/homelab/sysext/units/x.container)
+	boot_sha=$(commit_change hosts/laptop/rootfs/etc/profile)
+	runtime_sha=$(commit_change hosts/laptop/sysext/units/x.container)
+	both_sha=$(commit_change hosts/laptop/rootfs/etc/profile \
+		hosts/laptop/sysext/units/x.container)
 }
 
 commit_change() {

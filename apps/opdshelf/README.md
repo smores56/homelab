@@ -34,7 +34,7 @@ compose and parse without contacting a repository.
 
 The controller is the image's, so the first deployment lands with an ordinary
 image update. After that, application and network changes are a merge and a
-`materia update`; no bootc or extension build is involved.
+`materia update`; no bootc image build is involved.
 
 ```sh
 sudo systemctl status materia-update.timer
@@ -45,14 +45,14 @@ sudo systemctl status opdshelf.service opdshelf-network.service
 
 Materia clones this repository into `/var/lib/materia/source`, reads
 `apps/materia/MANIFEST.toml`, and installs the component under
-`/etc/containers/systemd/opdshelf/`. The extension's static
-`opdshelf.container`, `opdshelf.network`, and their payload rows are retired, so
+`/etc/containers/systemd/opdshelf/`. The old static
+`opdshelf.container`, `opdshelf.network`, and their static rows are retired, so
 that directory is the only source; removing the component cannot re-expose an
 old `/usr` copy.
 
-The extension's old network predated `NetworkDeleteOnStop`, so the first apply
+The old static network predated `NetworkDeleteOnStop`, so the first apply
 removed the old consumer and bridge explicitly. That bridge was
-`systemd-opdshelf` because the extension's `.network` set no `NetworkName`;
+`systemd-opdshelf` because that `.network` set no `NetworkName`;
 the generated file names it `opdshelf`. The generated files own both from then
 on, and a change to the network takes the recreate path.
 
@@ -140,8 +140,7 @@ returns to.
 - The backup profiles are generated here, but live backup, restore and ZFS
   snapshot-hook proofs belong to `operator-runtime-validation`; the local checks
   only show and dry-run the rendered profiles.
-- It did not remove the OPDShelf rows from `hosts/server/sysext/payload.tsv`
-  itself; the stateless-app task retired them with the static Quadlets, so the
+- The static OPDShelf Quadlets were retired with their static rows; the
   component is the only source.
 - It does not migrate another application by itself. The aggregate and shared
   schema are the test: a second component adds one model and one aggregate

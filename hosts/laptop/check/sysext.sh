@@ -70,9 +70,9 @@ fi
 # boot fetch installs: the boot unit is what reads it.
 if grep -qE '^ *sysext-boot\.service( |\\)' Containerfile &&
   grep -qxF 'COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update' Containerfile; then
-  ok "the image ships and enables the updater that applies the plane"
+  ok "the image ships and enables the updater that merges the plane"
 else
-  bad "the image ships and enables the updater that applies the plane"
+  bad "the image ships and enables the updater that merges the plane"
 fi
 
 # sysext-update mounts a fetched DDI with systemd-dissect to read its release

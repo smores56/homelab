@@ -240,7 +240,7 @@ done)
 # not protection -- a computed path stays invisible (features/write-path).
 while IFS= read -r finding; do
   bad "$finding"
-done < <(unit_write_findings hosts/server/units/quadlet hosts/server/units/systemd infra/lib/systemd/units)
+done < <(unit_write_findings hosts/server/units/quadlet hosts/server/units/systemd "$plane_units")
 while IFS= read -r finding; do
   bad "$finding"
 done < <(script_write_findings hosts/server/scripts)

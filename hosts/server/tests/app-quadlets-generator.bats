@@ -5,8 +5,8 @@
 #
 # `Umask=` in a `[Container]` group is a key podman's `[Container]` group learned
 # in 6.0 and the image ships 5.6, so the generator stopped on both of the
-# extension's containers with `unsupported key 'Umask' in group 'Container'` and
-# exited 1. A generator that fails is not one Quadlet missing: every unit the
+# Quadlets that carried it with `unsupported key 'Umask' in group 'Container'`
+# and exited 1. A generator that fails is not one Quadlet missing: every unit the
 # generator would have written is gone, which took Immich, Syncthing and the
 # agents down with the two files that were wrong. No grep in the other suites can
 # see that -- a key is only wrong to the binary that carries the key set -- so
@@ -45,7 +45,7 @@ quadlet_generator() {
 # the same source directory, so a lone container cannot be converted at all
 # ("requested Quadlet unit agent-local.network was not found"). The directory
 # therefore carries every network beside the file under test and nothing else:
-# the extension's own Quadlets live in their component directories, and a
+# the component's own Quadlets live in their component directories, and a
 # second file's error would be reported against this one.
 generates() { # quadlet file
     local file=$1 name=${1##*/} dir=$BATS_TEST_TMPDIR/units out=$BATS_TEST_TMPDIR/out

@@ -981,9 +981,9 @@ check 'the file server and reader units start from the Materia component' materi
 # --- the publish trigger (SDLC #1234, T9) ------------------------------------
 
 # The trigger is derived, not trusted: infra/scripts/check/publish-scope.sh reads this
-# host's Containerfile, the payload table that prunes rows back out and the
-# definitions that build and sign, and fails when the caller does not delegate
-# its trigger to classify-push.yml. The derivation reads git's
+# host's Containerfile and the definitions that build and sign, and fails when
+# the caller does not delegate its trigger to classify-push.yml. The edge has no
+# extension, so its runtime set is empty. The derivation reads git's
 # index, so a fixture copy of the tree -- what the mutation suite builds -- is not
 # a checkout it can speak for, and reports a skip instead of a verdict.
 publish_scope_check() { "$repo/infra/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }

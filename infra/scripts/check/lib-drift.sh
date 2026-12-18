@@ -275,13 +275,14 @@ fi
 # host|the COPY fragment that states the set|the globs that are the set. The
 # server copies the whole directory and renders the part its own PLANE_TEMPLATES
 # names -- the bind unit is the edge's and the Pi's, because this host's zone file
-# declares tailscale0 instead of binding it to a zone afterwards. The laptop
-# renders the sysext units it runs plus the update pair it stages, and tang the
-# update pair, the join and the bind unit, because neither runs the other half. A
-# glob here and a COPY line there are the same statement, and the render below is
-# what proves they still name the same units.
+# declares tailscale0 instead of binding it to a zone afterwards, and the sysext
+# units are the laptop's. The laptop renders the sysext units it runs plus the
+# update pair it stages, and tang the update pair, the join and the bind unit,
+# because neither runs the other half. A glob here and a COPY line there are the
+# same statement, and the render below is what proves they still name the same
+# units.
 plane_sets=(
-  'server|infra/lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in image-update*.in sysext-*.in tailscale-up.service.in'
+  'server|infra/lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in image-update*.in tailscale-up.service.in'
   'edge|infra/lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in image-update*.in firewall-tailscale.service.in firewall-zones.service.in tailscale-up.service.in'
   'laptop|infra/lib/systemd/units/sysext-*.in infra/lib/systemd/units/image-update*.in /run/build/units/|sysext-*.in image-update*.in'
   'tang|infra/lib/systemd/units/image-update*.in infra/lib/systemd/units/tailscale-up.service.in infra/lib/systemd/units/firewall-tailscale.service.in /run/build/units/|image-update*.in tailscale-up.service.in firewall-tailscale.service.in'

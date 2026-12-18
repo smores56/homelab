@@ -50,7 +50,7 @@ rm -rf "$update_fixture"
 # Read-only file system" on every deploy.
 check "the daily update lets bootc remount /sysroot" \
   grep -qxF 'ReadWritePaths=/sysroot' "$update_unit"
-for pin in SOPS_SHA256 AGE_SHA256 RESTIC_SHA256 BUTANE_SHA256 COSIGN_SHA256; do
+for pin in SOPS_SHA256 AGE_SHA256 RESTIC_SHA256 ZELLIJ_SHA256 BUTANE_SHA256 COSIGN_SHA256; do
   if [[ ${!pin} =~ ^[0-9a-f]{64}$ ]]; then ok "$pin format"; else bad "$pin format"; fi
 done
 
@@ -87,22 +87,29 @@ check "the pre-update snapshot timer is a host-jobs component unit" \
 check "the pre-update snapshot timer starts at boot" \
   grep -qxF 'WantedBy=timers.target' apps/materia/components/host-jobs/state-snapshot.timer
 check "Containerfile enables the image update timer" has 'image-update.timer' hosts/server/Containerfile
-# The terminal's binary is the extension's: the host pins an upstream Zellij
-# release, the publish stages it into the payload, and the image installs none.
-check "the image installs no zellij" \
-  lacks 'install -m 0755 zellij /usr/bin/zellij' hosts/server/Containerfile
-check "the extension pins the upstream Zellij release" \
-  has 'ZELLIJ_REPO=zellij-org/zellij' hosts/server/sysext/zellij.env
-check "the extension pins a release tag" \
-  has 'ZELLIJ_TAG=v' hosts/server/sysext/zellij.env
-check "the extension ships the static musl build" \
-  has 'ZELLIJ_ASSET=zellij-x86_64-unknown-linux-musl' hosts/server/sysext/zellij.env
-check "the publish stages the release into the payload" \
-  has 'infra/lib/sysext/zellij-payload.sh' .github/workflows/publish-sysext.yml
-check "the build no longer resolves zellij" lacks 'ZELLIJ_' infra/scripts/build-image.sh
-check "the Containerfile takes no zellij argument" lacks 'ZELLIJ_BUILD_TAG' hosts/server/Containerfile
-check "the payload carries no terminal user units" \
-  bash -c '! grep -qE "user/zellij-(main|web)\\." "$1"' _ hosts/server/sysext/payload.tsv
+# The terminal's binary ships in the image as a hash-pinned upstream release:
+# the build downloads the static musl asset, verifies the binary hash and
+# installs it, while the user units stay mise-declared in the user domain.
+check "the image installs the pinned zellij binary" \
+  has 'install -m 0755 /tmp/zellij /usr/bin/zellij' hosts/server/Containerfile
+check "the image downloads the static musl build" \
+  has 'zellij-x86_64-unknown-linux-musl.tar.gz' hosts/server/Containerfile
+check "the image pins the upstream Zellij release" \
+  has 'ZELLIJ_VERSION=0.46.1' infra/lib/pins.env
+check "the image pins the Zellij binary hash" \
+  has 'ZELLIJ_SHA256=9310e14d31621ff23fc14bed2244e348f72bafe6c75f2871825d0f4708fb6ce7' infra/lib/pins.env
+check "the Containerfile takes the zellij release argument" has 'ARG ZELLIJ_VERSION' hosts/server/Containerfile
+check "the Containerfile takes the zellij hash argument" has 'ARG ZELLIJ_SHA256' hosts/server/Containerfile
+check "the Containerfile verifies the zellij hash" \
+  has 'echo "${ZELLIJ_SHA256}  /tmp/zellij" | sha256sum -c -' hosts/server/Containerfile
+check "the build passes the zellij pins" \
+  has 'ZELLIJ_VERSION ZELLIJ_SHA256' infra/scripts/build-image.sh
+check "the image ships the browser's CJK font" \
+  has 'google-noto-sans-cjk-vf-fonts' hosts/server/Containerfile
+check "the image ships no runtime extension updater" \
+  lacks 'sysext-update' hosts/server/Containerfile
+check "the image ships no sysext trust anchor" \
+  lacks 'homelab-sysext.crt' hosts/server/Containerfile
 check "the image ships no terminal user unit sources" \
   bash -c 'for u in zellij-main.service zellij-main.timer zellij-web.service; do [ ! -e "$1/usr/lib/systemd/user/$u" ] || exit 1; done' \
   _ hosts/server/rootfs
@@ -506,11 +513,11 @@ else
 fi
 rm -rf "$float_fixture"
 
-# The extension's release comes from the release image the payload is resolved
-# from, never a hand-written fact (SDLC #1389): systemd ignores a mismatched
-# extension at log_debug, so one derived value is the only version a merge
-# cannot silently disagree with. The laptop's own pin comparison became this
-# shared assertion when the fact left every host.
+# The laptop extension's release comes from the release image the payload is
+# resolved from, never a hand-written fact (SDLC #1389): systemd ignores a
+# mismatched extension at log_debug, so one derived value is the only version a
+# merge cannot silently disagree with. The laptop's own pin comparison became
+# this shared assertion when the fact left every host.
 sysext_release_derived() {
   grep -qF -- '--release-image' infra/lib/sysext/build.sh || return 1
   grep -qF 'extension-release.$host' infra/lib/sysext/build.sh || return 1

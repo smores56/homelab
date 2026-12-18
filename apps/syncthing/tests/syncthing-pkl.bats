@@ -5,8 +5,8 @@
 # Materia repository is its output, and hand the generated units to the tools
 # the host would use.
 #
-# The component is the only source: the static payload rows and unit files are
-# retired, and the tests below refuse to let them return.
+# The component is the only source: the static unit files are retired, and the
+# tests below refuse to let them return.
 #
 #   bats apps/syncthing/tests/syncthing-pkl.bats
 #
@@ -94,13 +94,9 @@ materia=$repo_root/apps/materia
     done
 }
 
-@test "the static payload no longer ships the component" {
+@test "the static component files are retired" {
     for row in syncthing.container syncthing-hostcheck.container; do
-        run grep -qF "hosts/server/units/quadlet/$row" \
-            "$repo_root/hosts/server/sysext/payload.tsv"
-        assert_failure
+        refute [ -e "$repo_root/hosts/server/units/quadlet/$row" ]
     done
-    run grep -qF 'hosts/server/units/systemd/syncthing-gui-proxy.service' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
+    refute [ -e "$repo_root/hosts/server/units/systemd/syncthing-gui-proxy.service" ]
 }

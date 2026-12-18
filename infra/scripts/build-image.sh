@@ -73,7 +73,7 @@ case $host in
     target_repo=$IMAGE_REPO
     containerfile=hosts/server/Containerfile
     pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256
-      PAM_RSSH_VERSION PAM_RSSH_COMMIT)
+      ZELLIJ_VERSION ZELLIJ_SHA256 PAM_RSSH_VERSION PAM_RSSH_COMMIT)
     next="the host tracks :latest; hosts/server/ignition/operator/derived-image names that tag"
     ;;
   edge)
@@ -82,8 +82,8 @@ case $host in
     containerfile=hosts/edge/Containerfile
     # Caddy and the Python/FUSE packages come from Fedora's repository; restic
     # is the server's hash-pinned release tarball and is the reader's one tool.
-    # The edge has no runtime sysext or baseline DDI: its runtime comes from the
-    # generated Materia gateway component on the first sync.
+    # The edge has no runtime sysext: its runtime comes from the generated
+    # Materia gateway component on the first sync.
     pins=(RESTIC_VERSION RESTIC_SHA256)
     next="the host tracks :latest, so the edge install names that tag"
     ;;
@@ -96,7 +96,8 @@ case $host in
     # infra/scripts/refresh-pins.sh --write derives from the release's checksums.txt.
     # 1Password's vendor RPM and Waterfox's tarball are pinned by the runtime
     # extension (hosts/laptop/sysext/1password.env and waterfox.env), not image
-    # build args.
+    # build args. The terminal is the extension's GNU Zellij build; the server's
+    # ZELLIJ pins in infra/lib/pins.env are not this image's.
     pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 TAILSCALE_VERSION TAILSCALE_SHA256_AMD64)
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;

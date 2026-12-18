@@ -4,7 +4,7 @@
 # containers, sealed and shared networks, collectors, mail stream, assistant
 # updater and egress policy/renderer. These run the Pkl tests, prove the
 # committed Materia repository is its output, and hold the retired static
-# payload copies out of the tree.
+# copies out of the tree.
 #
 #   bats apps/agent/tests/agent-pkl.bats
 load ../../../tests/helpers
@@ -107,9 +107,6 @@ component=$materia/components/agent
         hosts/server/rootfs/usr/share/homelab/nftables/agent-egress.nft; do
         refute [ -e "$repo_root/$path" ]
     done
-    run grep -qE 'hosts/server/(units/quadlet/agent-|units/systemd/agent-|scripts/agent-egress|scripts/agent-opencode|scripts/assistant-opencode)' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
 }
 
 @test "the host allows the browser image and the egress policy allows and drops" {

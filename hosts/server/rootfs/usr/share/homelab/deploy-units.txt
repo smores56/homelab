@@ -18,7 +18,7 @@
 # back onto an image that cannot deploy.
 #
 # The web terminal is a mise-declared dev.mise user unit, not a system unit:
-# it runs in the owner's manager, the extension ships its binary, and linger
+# it runs in the owner's manager, the image ships its binary, and linger
 # starts that manager at boot. Its route is re-advertised
 # at every boot by tailscale-serve, which is absent here for the reason
 # above, and nothing probes svc:terminal -- the terminal is the one route

@@ -340,6 +340,25 @@ PAM/polkit/sysusers contract, policy and browser allowlist. Section 9 covers
 both apps and their policy, manifests and allowlist; the design is in
 `README.md`.
 
+#### Stage the sysext verity key
+
+`publish-sysext.yml` signs the laptop's runtime extension with
+`SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in the `server-image` environment.
+Generate the pair once, stage both, and keep the private half in the recovery
+kit:
+
+```sh
+openssl req -x509 -newkey rsa:4096 -keyout sysext-key.pem -out sysext-cert.pem \
+  -days 3650 -nodes -subj '/CN=homelab sysext'
+gh secret set SYSEXT_VERITY_KEY --env server-image < sysext-key.pem
+gh secret set SYSEXT_VERITY_CERT --env server-image < sysext-cert.pem
+```
+
+The certificate's public half ships in the laptop image's verity trust store
+(`/usr/lib/verity.d/homelab-sysext.crt`); rotating it is a bootc change, not a
+sysext change. The publish job refuses an empty pair with this heading as the
+pointer back to the staging step.
+
 ### Prove it is merged and current
 
 ```sh

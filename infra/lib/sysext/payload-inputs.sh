@@ -7,8 +7,7 @@
 # one-line `nevra` asset, so the next run can tell "nothing changed" from "the
 # set did not move but a row, a recipe fix or the host facts did". Without it a
 # change that reaches only the extension would compare equal to the published
-# set and never ship: the image prunes the payload rows, so nothing else carries
-# them.
+# set and never ship: the image carries the extension's files, not its rows.
 #
 # What is in it, and why each is an input to the DDI:
 #

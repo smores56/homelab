@@ -1,16 +1,13 @@
 [Unit]
 Description=Apply the runtime system extension already on disk
-# The boot half of the plane (SDLC #1246). The timer installs and merges a new
-# release; this unit makes sure the extension the host already has is merged,
-# reloaded and its units started before anything that could use them runs. It is
-# the reason a newly enabled unit does not need a reboot: the boot's own merge
-# happens before this unit, but the reload and the start pass do not.
+# The boot half of the plane (SDLC #1246). The timer installs a new release;
+# this unit makes sure the extension the host already has is merged and verified
+# before anything that could use its files runs. The boot's own merge happens
+# before this unit, but the signed-only policy and the post-merge probe do not.
 #
 # `After=systemd-sysext.service` is the image's merge and
-# `systemd-tmpfiles-setup.service` is what wrote the wants symlinks the start
-# pass filters on. `Before=timers.target` is what makes the pass visible to the
-# timers the extension ships: a wants symlink that appears after timers.target
-# has been reached pulls nothing in, and a daemon-reload does not revisit it.
+# `systemd-tmpfiles-setup.service` writes the tmpfiles links the host owns.
+# `Before=timers.target` makes the merged /usr visible before the timers start.
 #
 # No Wants= on the network stack and no network ordering: this path reads the
 # file under /var/lib/extensions and never fetches, so it must not wait behind a
@@ -45,9 +42,7 @@ UMask=0077
 User=root
 # No directive here that creates a mount namespace: the merge this path runs is
 # a mount, and a private namespace discards it when the unit exits. See
-# sysext-update.service.in for the whole reason. The baseline this path installs
-# writes into the extensions directory, so StateDirectory names it here too.
-StateDirectory=extensions
+# sysext-update.service.in for the whole reason.
 LockPersonality=yes
 RestrictSUIDSGID=yes
 
