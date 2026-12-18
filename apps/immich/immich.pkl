@@ -55,16 +55,18 @@ class Catalog {
   cacheReadyUnit: String
   cachePath: String
 
-  /// The host's decrypted Restic password. `sops-decrypt.service` writes the
-  /// scalar to this path; resticprofile reads the file, never an environment
-  /// value, so the password cannot reach the journal.
-  resticPasswordFile: String
-
-  /// A host cache path shared by the three profiles. It lives on the Restic
-  /// volume so a container run leaves nothing in an ephemeral root.
-  resticCacheDir: String
-
-  backupTargets: Listing<materia.BackupTarget>
+  /// The restore unit this component backs up, one profile per repository. The
+  /// dump hook writes the logical database dump inside the state tree before
+  /// the snapshot is taken, so the cluster and its dump share one recovery
+  /// point.
+  function backupUnits(): List<materia.BackupUnit> = List(
+    new materia.BackupUnit {
+      service = "photos"
+      paths = List("/raw/photos", "/state/immich")
+      hook = "/var/lib/materia/scripts/immich-dump.sh"
+      extraRequires = List("immich-postgres.service")
+    }
+  )
 
   /// The API and web UI. The only published port is loopback; Tailscale Serve fronts it.
   function serverContainer(): String =
@@ -360,8 +362,9 @@ class Catalog {
     [Unit]
     # The logical Immich restore point, written inside the photos recovery
     # group. Both the physical cluster and this dump are therefore in the same
-    # Restic snapshot, and a database dump failure cannot stop the filesystem
-    # backup: this is its own unit, not part of the backup driver.
+    # backup snapshot. Each photos backup service runs this unit's script as its
+    # snapshot hook before taking the snapshot, so a failed dump fails the backup
+    # service and pages instead of pairing fresh files with yesterday's dump.
     Description=Dump the Immich database into the photos recovery group
     Requires=zfs-ready@raw-photos.service zfs-ready@state.service immich-postgres.service
     After=zfs-ready@raw-photos.service zfs-ready@state.service immich-postgres.service
@@ -390,8 +393,8 @@ class Catalog {
     """ + "\n"
 
   /// The Immich slice of the Materia repository. The dump script and its units
-  /// are component resources; the backup units are in `files` but not in
-  /// `services` until the resticprofile cutover.
+  /// are component resources; the backup services and timers carry the same
+  /// Immich dump hook before their per-profile snapshot.
   function component(): materia.Component =
     new materia.Component {
       name = "immich"
@@ -440,7 +443,7 @@ class Catalog {
           unit = true
           restartedBy = List("immich-dump.timer")
         }
-      )
+      ) + materia.backupServices(backupUnits())
       files = new {
         ["immich-server.container"] = serverContainer()
         ["immich-postgres.container"] = postgresContainer()
@@ -450,87 +453,17 @@ class Catalog {
         ["immich-dump.sh"] = dumpScript()
         ["immich-dump.service"] = dumpService()
         ["immich-dump.timer"] = dumpTimer()
-        ["profiles.toml"] = resticprofile()
-        for (target in backupTargets.toList()) {
-          ["immich-backup-\(target.name).service"] = backupService(target)
-          ["immich-backup-\(target.name).timer"] = backupTimer(target)
+        ["profiles.toml"] = materia.resticprofile(backupUnits())
+        for (unit in backupUnits()) {
+          for (target in materia.backupTargets.toList()) {
+            ["\(materia.backupServiceName(unit, target))"] = materia.backupServiceText("immich", unit, target)
+            ["\(materia.backupTimerName(unit, target))"] = materia.backupTimerText(unit, target)
+          }
         }
       }
     }
 
   function componentManifest(): String = component().manifest()
-
-  /// One resticprofile profile per repository. The library and the state tree
-  /// (including the logical database dump) are one recovery point, matching the
-  /// active Restic plane's `photos` unit. The cache roots are deliberately
-  /// absent. The profiles are staged for the resticprofile cutover: the live
-  /// `photos` unit still owns this recovery point, and the generated backup
-  /// units are inert behind the cutover sentinel.
-  function resticprofile(): String =
-    """
-    # Staged for the resticprofile cutover. The live `photos` unit still owns this
-    # recovery point; do not start the generated backup units.
-    """ + "\n" + backupTargets.toList().map((target) ->
-      """
-      [immich-\(target.name)]
-      repository = "\(target.repository)"
-      password-file = "\(resticPasswordFile)"
-      cache-dir = "\(resticCacheDir)"
-
-      [immich-\(target.name).backup]
-      paths = ["\(photosPath)", "\(statePath)"]
-      """).join("\n\n") + "\n"
-
-  /// A oneshot per profile and a daily timer. The host's Podman runs the
-  /// official resticprofile image, so the unit names the engine, not a binary
-  /// path this repository would have to bake. The cutover sentinel does not
-  /// exist yet, so even a manual start is a no-op until the resticprofile task
-  /// installs it.
-  function backupService(target: materia.BackupTarget): String =
-    let (mount = if (target.mountUnit == "") "" else " \(target.mountUnit)")
-      """
-      [Unit]
-      Description=Back up Immich to the \(target.name) repository
-      # Inert until the resticprofile cutover: the component manifest does not
-      # start this unit or its timer, and the sentinel does not exist yet.
-      Requires=\(photosReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
-      After=network-online.target \(photosReadyUnit) \(stateReadyUnit) sops-decrypt.service\(mount)
-      ConditionPathExists=/var/lib/materia/components/immich/backup-cutover
-
-      [Service]
-      Type=oneshot
-      ExecStart=/usr/bin/env podman run --rm --pull=always \\
-        --network host \\
-        --volume /run/homelab/secrets:/run/homelab/secrets:ro \\
-        --volume /var/lib/restic:/var/lib/restic \\
-        --volume /var/lib/materia/components/immich/profiles.toml:/etc/resticprofile/profiles.toml:ro \\
-        --volume \(photosPath):\(photosPath):ro \\
-        --volume \(statePath):\(statePath):ro \\
-        docker.io/creativeprojects/resticprofile:latest \\
-        --config /etc/resticprofile/profiles.toml --name immich-\(target.name) backup
-      """ + "\n"
-
-  function backupTimer(target: materia.BackupTarget): String =
-    """
-    [Unit]
-    Description=Daily Immich backup to the \(target.name) repository
-
-    [Timer]
-    OnCalendar=daily
-    Persistent=true
-    RandomizedDelaySec=900
-
-    [Install]
-    WantedBy=timers.target
-    """ + "\n"
-
-  /// Look up a target by profile suffix so the renderer can ask for one
-  /// target's unit without passing a Pkl object through the shell.
-  function backupServiceFor(name: String): String =
-    backupService(backupTargets.toList().filter((target) -> target.name == name).first)
-
-  function backupTimerFor(name: String): String =
-    backupTimer(backupTargets.toList().filter((target) -> target.name == name).first)
 }
 
 catalog: Catalog = new {
@@ -557,22 +490,4 @@ catalog: Catalog = new {
   statePath = "/var/lib/state/immich"
   cacheReadyUnit = "zfs-ready@cache.service"
   cachePath = "/var/lib/cache/immich"
-  resticPasswordFile = "/run/homelab/secrets/restic-password.yaml"
-  resticCacheDir = "/var/lib/restic/cache"
-  backupTargets = new {
-    new materia.BackupTarget {
-      name = "ssd"
-      repository = "/var/lib/restic/ssd/restic"
-      mountUnit = "var-lib-restic-ssd.mount"
-    }
-    new materia.BackupTarget {
-      name = "hdd"
-      repository = "/var/lib/restic/hdd/restic"
-      mountUnit = "var-lib-restic-hdd.mount"
-    }
-    new materia.BackupTarget {
-      name = "r2"
-      repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
-    }
-  }
 }

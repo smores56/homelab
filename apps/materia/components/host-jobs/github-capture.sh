@@ -146,7 +146,7 @@ hand_to_owner "$out/repositories"
 # no new privileges, and the dataset read-write at the same path, so the tool's -o and every git it
 # spawns name one tree, plus the token as a Podman secret mounted at $token_file,
 # which is what file://$token_file resolves to inside. `label=disable`
-# is deliberate, as in the Restic plane: the dataset holds every file of every
+# is deliberate, as in the generated backup services: the dataset holds every file of every
 # repository, and giving the container a label of its own would relabel all of
 # them on every run. The network is the host's because github.com is the one
 # endpoint and the image cannot write its own resolver under a read-only root.

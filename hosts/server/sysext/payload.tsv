@@ -9,24 +9,17 @@
 # boot needs it before the extension merges (`deploy-units.txt` here is that
 # list), and anything after boot may ride the extension.
 #
-# The Restic plane is the first payload (SDLC #1239, T5). Its units and programs
-# are not in deploy-units.txt -- a backup-plane fault must page, not roll the
-# boot digest back -- so nothing greenboot requires before it marks a boot
-# good lives here. The image takes these rows back out with
-# infra/lib/sysext/prune-image.sh, and every unit with an [Install] section below is
-# started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)
-# pointing at the /usr path in this table: the image cannot enable a unit it no
-# longer ships, and a dangling symlink is how the link gets there before the
-# extension has ever merged. A Quadlet is the exception below: its [Install]
-# section is the generator's to honour, so it writes the symlink itself.
+# The backup plane is not boot contract: Materia installs the component
+# profiles and generated backup services and timers from the component
+# manifests, so no Restic backup unit or driver script rides this extension.
 #
 # The two var-lib-restic-*.mount units stay in the image: storage is boot
-# contract, and the plane's units order after them.
+# contract, and the generated backup services order after them.
 #
 # The tailnet plane follows the same table (SDLC #1241): the reconciler that
 # declares the Serve routes, the wrapper that runs the pinned CLI image, and the
 # unit that runs the reconciler are no longer the image's. The unit starts from a
-# tmpfiles `L` line like the Restic units above. tailscaled, the enrollment unit
+# tmpfiles `L` line like the other payload units above. tailscaled, the enrollment unit
 # and the ssh-off unit stay in the image: the tailnet is the only route in, so a
 # host that could not join it before the extension merged would need a console.
 #
@@ -41,40 +34,15 @@
 # /usr/share/containers/systemd after boot, writes each [Install] symlink
 # itself, and the updater restarts the units whose files changed. A Quadlet fix
 # is therefore a release of this plane, not a `bootc switch` and a reboot.
-hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
-hosts/server/scripts/restic-backup.sh	/usr/libexec/restic-backup
-hosts/server/scripts/restic-verify.sh	/usr/libexec/restic-verify
-hosts/server/scripts/restic-init.sh	/usr/libexec/restic-init
-hosts/server/scripts/restic-restore-drill.sh	/usr/libexec/restic-restore-drill
-hosts/server/scripts/restic-feeds-drill.sh	/usr/libexec/restic-feeds-drill
-hosts/server/units/systemd/restic-backup@.service	/usr/lib/systemd/system/restic-backup@.service
-hosts/server/units/systemd/restic-backup-ssd.timer	/usr/lib/systemd/system/restic-backup-ssd.timer
-hosts/server/units/systemd/restic-backup-hdd.timer	/usr/lib/systemd/system/restic-backup-hdd.timer
-hosts/server/units/systemd/restic-backup-r2.timer	/usr/lib/systemd/system/restic-backup-r2.timer
-hosts/server/units/systemd/restic-verify.service	/usr/lib/systemd/system/restic-verify.service
-hosts/server/units/systemd/restic-verify.timer	/usr/lib/systemd/system/restic-verify.timer
-hosts/server/units/systemd/restic-init.service	/usr/lib/systemd/system/restic-init.service
-# The run lifecycle (SDLC #1380, T5): the program and the template that holds
-# one recursive run snapshot. T6's restic-backup@.service starts the template's
-# work with `begin`, marks each service complete through the driver, and closes
-# the run with `wait` or `finish`; the template itself has no [Install] section
-# and no timer, so nothing starts a run unless a caller names one.
-hosts/server/scripts/run-lifecycle.sh	/usr/libexec/run-lifecycle
-hosts/server/units/systemd/run-lifecycle@.service	/usr/lib/systemd/system/run-lifecycle@.service
 
-# The Immich dump is the second payload (SDLC #1240, T5 slice 3). It is a
-# workload job, not boot contract: the timer fires at 21:00 and a dump that did
-# not run leaves a stale restore point, it does not leave a host that failed to
-# boot. The readiness instances it orders after (raw/photos and the two Immich
-# state datasets) stay in the image with the rest of storage, so nothing here is
-# in deploy-units.txt. Its timer is started by a tmpfiles symlink beside the
-# Restic ones (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf); the service
-# has no [Install] section, because the timer is what starts it.
+# The Immich dump is a component resource now: Materia installs its unit and
+# timer from the immich manifest, and the generated photos backup service runs
+# the dump as its snapshot hook. Nothing here is in deploy-units.txt.
 
 # The tailnet reconciler and the CLI wrapper (SDLC #1241). tailscaled itself,
 # enrollment and the ssh-off step stay in the image: the daemon is boot
 # contract, the reconciler only declares routes after boot. Its unit starts from
-# a tmpfiles symlink beside the Restic ones.
+# a tmpfiles symlink.
 
 # The GUI proxy follows the host check it Requires= (design #897, T2). The check
 # is a Quadlet of this plane, so the image cannot start a unit that requires it in
@@ -84,9 +52,9 @@ hosts/server/units/systemd/run-lifecycle@.service	/usr/lib/systemd/system/run-li
 # broken route, not boot contract, so nothing greenboot asks for lives here.
 
 # The GitHub capture (SDLC #1240). Its program and its units ride the extension
-# for the same reason as the Restic plane's: the tool it drives is content of the
-# pinned runtime image, and a capture fault must page, not roll the boot
-# digest back. The timer is started by a tmpfiles link like the plane's.
+# because the tool it drives is content of the pinned runtime image, and a
+# capture fault must page, not roll the boot digest back. The timer is started
+# by a tmpfiles link like the other capture timers'.
 
 # The application image update (SDLC #1282). The snapshot and the `podman
 # auto-update` behind it are a workload job, not boot contract: a night without

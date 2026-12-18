@@ -403,11 +403,11 @@ declare -A unlisted_why=(
   ["boot-counter-arm.service"]='re-arms greenboot GRUB counter after a green boot: boot plumbing, and a rolled-back image would not have a different /boot'
   # The two Restic repository mounts are enabled and long-running, and `nofail` is
   # what makes them the opposite of a serving signal: an absent or unpowered backup
-  # disk is a red destination, not a failed host. The hourly verifier pings the
-  # backup check red when a destination is not current, so the plane pages on its
-  # own and a missing disk must not roll the boot digest back.
-  ["var-lib-restic-ssd.mount"]='the SSD Restic repository: nofail by design, and the hourly verifier pages the backup check red when it is not mounted, so a missing backup disk must not roll the boot digest back'
-  ["var-lib-restic-hdd.mount"]='the HDD Restic repository: nofail by design, and the verifier pages the backup check red, so an unplugged or unpowered backup disk must not roll the boot digest back'
+  # disk is a red destination, not a failed host. Every backup service requires
+  # its local mount and pages through OnFailure=deploy-page@%n.service when it
+  # cannot run, so a missing disk must not roll the boot digest back.
+  ["var-lib-restic-ssd.mount"]='the SSD Restic repository: nofail by design, and every backup service requiring it pages through deploy-page when it is not mounted, so a missing backup disk must not roll the boot digest back'
+  ["var-lib-restic-hdd.mount"]='the HDD Restic repository: nofail by design, and every backup service requiring it pages through deploy-page when it is unmounted, so an unplugged or unpowered backup disk must not roll the boot digest back'
   # The plane's other units are not enabled by the image any more (SDLC #1239):
   # the extension ships them, so they are no candidate here -- a key for one would
   # be a stale exemption, and this table judges only what the image starts.

@@ -21,36 +21,25 @@ setup() { aq_setup; }
   grep -q '/var/lib/state/immich/dumps' apps/materia/components/immich/immich-dump.sh
 }
 
-calendar_hour() { # timer
-  sed -n 's/^OnCalendar=\*-\*-\* \([0-9][0-9]\):[0-9][0-9]:00$/\1/p' "$1"
+@test "the photos backup service runs the dump hook before its snapshot" {
+  for target in ssd hdd r2; do
+    service=apps/materia/components/immich/photos-backup-$target.service
+    grep -qF 'ExecStartPre=/usr/bin/env /var/lib/materia/scripts/immich-dump.sh' "$service"
+    hook=$(grep -nF 'ExecStartPre=/usr/bin/env /var/lib/materia/scripts/immich-dump.sh' "$service" | cut -d: -f1)
+    snap=$(grep -nF 'ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-photos-' "$service" | cut -d: -f1)
+    [[ -n $hook && -n $snap && $hook -lt $snap ]]
+    grep -qE '^Requires=.*immich-postgres\.service' "$service"
+  done
 }
 
-# The R2 job is at midnight, so "before" means a small positive distance across
-# the day boundary: 21:00 -> 00:00 is three hours, 01:00 -> 00:00 is twenty-three.
-dump_precedes_the_r2_job() {
-  local dump_hour r2_hour gap
-  dump_hour=$(calendar_hour apps/materia/components/immich/immich-dump.timer)
-  r2_hour=$(calendar_hour hosts/server/units/systemd/restic-backup-r2.timer)
-  if [[ -z $dump_hour || -z $r2_hour ]]; then
-    printf 'dump=%s r2=%s\n' "$dump_hour" "$r2_hour" >&2
-    return 1
-  fi
-  gap=$(((10#$r2_hour - 10#$dump_hour + 24) % 24))
-  if ((gap < 1 || gap > 4)); then
-    printf 'gap=%sh dump=%s r2=%s\n' "$gap" "$dump_hour" "$r2_hour" >&2
-    return 1
-  fi
+@test "the standalone dump timer still fires before the daily backup window" {
+  grep -qxF 'OnCalendar=*-*-* 21:00:00' apps/materia/components/immich/immich-dump.timer
+  for target in ssd hdd r2; do
+    timer=apps/materia/components/immich/photos-backup-$target.timer
+    grep -qxF 'OnCalendar=daily' "$timer"
+    grep -qxF 'RandomizedDelaySec=900' "$timer"
+  done
 }
-
-_dump_at=$(calendar_hour apps/materia/components/immich/immich-dump.timer)
-_r2_at=$(calendar_hour hosts/server/units/systemd/restic-backup-r2.timer)
-if [[ -n $_dump_at && -n $_r2_at ]]; then
-  registered "immich dump (${_dump_at}:00) precedes the R2 job (${_r2_at}:00) by $(((10#$_r2_at - 10#$_dump_at + 24) % 24))h" \
-    dump_precedes_the_r2_job
-else
-  registered 'immich dump precedes the R2 job' dump_precedes_the_r2_job
-fi
-unset _dump_at _r2_at
 
 @test "immich dump requires its dataset" {
   grep -q 'Requires=.*zfs-ready@raw-photos.service' apps/materia/components/immich/immich-dump.service
@@ -109,8 +98,8 @@ unset _dump_at _r2_at
   grep -q -- '--dir /data --appendonly yes' apps/materia/components/immich/immich-valkey.container
 }
 
-# The readiness instances the image has to enable and the backup driver has to
-# wait for. The shell suite read this list off init-zpool's plan; the plan is
+# The readiness instances the image has to enable and the generated backup
+# services have to wait for. The shell suite read this list off init-zpool's plan; the plan is
 # printed from the storage table, so the table answers the same. T4 probes each
 # raw group rather than the raw root, because zfs-ready maps the group's
 # instance onto the merged `tank/raw` and the root's own instance is never used.
@@ -131,16 +120,23 @@ image_enables_readiness_instance() { # instance
   grep -q "zfs-ready@$1.service" hosts/server/Containerfile
 }
 
-backup_driver_waits_for_readiness_instance() { # instance
-  grep -q "zfs-ready@$1.service" hosts/server/units/systemd/restic-backup@.service
+backup_service_waits_for_readiness_instance() { # service instance
+  grep -qE "^Requires=.*zfs-ready@$2\.service" "$1"
 }
 
 for _instance in $instances; do
   registered "image enables zfs-ready@$_instance" image_enables_readiness_instance "$_instance"
-  registered "backup driver is ordered after zfs-ready@$_instance" \
-    backup_driver_waits_for_readiness_instance "$_instance"
 done
 unset _instance
+for _service in apps/materia/components/*/*-backup-*.service; do
+  while IFS= read -r _instance; do
+    _instance=${_instance#zfs-ready@}
+    _instance=${_instance%.service}
+    registered "$(basename "$_service") requires zfs-ready@$_instance" \
+      backup_service_waits_for_readiness_instance "$_service" "$_instance"
+  done < <(grep -oE 'zfs-ready@[A-Za-z0-9_-]+\.service' "$_service" | sort -u)
+done
+unset _service _instance
 
 # Derived media is rebuildable, so it lives in its own unrestored dataset and
 # never in the raw snapshot. The raw tree sits exactly where the storage

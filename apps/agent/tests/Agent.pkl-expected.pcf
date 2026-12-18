@@ -356,6 +356,123 @@ examples {
     Type = "unit"
     RestartedBy = ["assistant-opencode-update.timer"]
 
+    [[Services]]
+    Service = "feeds-backup-ssd.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["feeds-backup-ssd.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "feeds-backup-ssd.timer"
+    Type = "unit"
+    RestartedBy = ["feeds-backup-ssd.timer"]
+
+    [[Services]]
+    Service = "feeds-backup-hdd.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["feeds-backup-hdd.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "feeds-backup-hdd.timer"
+    Type = "unit"
+    RestartedBy = ["feeds-backup-hdd.timer"]
+
+    [[Services]]
+    Service = "feeds-backup-r2.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["feeds-backup-r2.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "feeds-backup-r2.timer"
+    Type = "unit"
+    RestartedBy = ["feeds-backup-r2.timer"]
+
+    [[Services]]
+    Service = "agent-media-backup-ssd.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["agent-media-backup-ssd.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "agent-media-backup-ssd.timer"
+    Type = "unit"
+    RestartedBy = ["agent-media-backup-ssd.timer"]
+
+    [[Services]]
+    Service = "agent-media-backup-hdd.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["agent-media-backup-hdd.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "agent-media-backup-hdd.timer"
+    Type = "unit"
+    RestartedBy = ["agent-media-backup-hdd.timer"]
+
+    [[Services]]
+    Service = "agent-media-backup-r2.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["agent-media-backup-r2.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "agent-media-backup-r2.timer"
+    Type = "unit"
+    RestartedBy = ["agent-media-backup-r2.timer"]
+
+    [[Services]]
+    Service = "agent-local-backup-ssd.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["agent-local-backup-ssd.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "agent-local-backup-ssd.timer"
+    Type = "unit"
+    RestartedBy = ["agent-local-backup-ssd.timer"]
+
+    [[Services]]
+    Service = "agent-local-backup-hdd.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["agent-local-backup-hdd.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "agent-local-backup-hdd.timer"
+    Type = "unit"
+    RestartedBy = ["agent-local-backup-hdd.timer"]
+
+    [[Services]]
+    Service = "agent-local-backup-r2.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["agent-local-backup-r2.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "agent-local-backup-r2.timer"
+    Type = "unit"
+    RestartedBy = ["agent-local-backup-r2.timer"]
+
     """
   }
 }

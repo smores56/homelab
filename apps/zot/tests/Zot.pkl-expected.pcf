@@ -113,7 +113,7 @@ examples {
                   "destination": "/docker-images"
                 },
                 {
-                  "prefix": "/restic/restic",
+                  "prefix": "/creativeprojects/resticprofile",
                   "destination": "/docker-images"
                 },
                 {

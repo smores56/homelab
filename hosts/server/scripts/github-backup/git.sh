@@ -6,7 +6,7 @@
 # https://oauth2:<token>@... for a fine-grained one -- and hands it to
 # `git clone` / `git remote set-url`. Git treats a URL carrying userinfo as
 # authenticated, so no helper is consulted and the URL is written verbatim into
-# <repo>/.git/config: inside the dataset the Restic plane ships offsite, where a
+# <repo>/.git/config: inside the dataset the backup plane ships offsite, where a
 # later scrub cannot un-reference a blob an existing snapshot holds. Removing the
 # userinfo before git parses the URL is what keeps the token out; the credential
 # comes back through GIT_ASKPASS, which is the unit's other helper.

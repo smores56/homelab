@@ -162,9 +162,9 @@ Expect both markers and `disabled` twice. `infra/scripts/verify-image.sh` must p
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
 tag.
 
-**The image ships no runtime plane.** The collectors, the Restic plane, the
-tailnet Serve reconciler, the Immich dump, the GitHub capture and the
-pre-update snapshot all arrive with the first `sysext-first-boot.service` fetch
+**The image ships no runtime plane.** The collectors, the generated backup
+services, the tailnet Serve reconciler, the Immich dump, the GitHub capture and
+the pre-update snapshot all arrive with the first `sysext-first-boot.service` fetch
 (§5.17), not with the image. The image's units are exactly
 `hosts/server/boot-units.list` — storage, the decrypted secrets, the tailnet,
 greenboot and the update units; everything else in
@@ -235,7 +235,7 @@ ls -l /dev/mapper/luks-hdd
 
 The `luksAddKey` prompt accepts the existing HDD passphrase from the kit. Then
 remove the HDD and reboot once: boot completes, the unit logs the absence, and the
-restic freshness alert is the only failure.
+backup services that require the HDD mount fail and page through `deploy-page@%n.service`.
 
 ### 1.9 Prove the boundaries
 
@@ -462,7 +462,7 @@ up on an empty pool.
 ```sh
 # Quiesce the writers: zpool export refuses a busy dataset by name.
 sudo systemctl stop github-capture.timer immich-dump.timer \
-  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer
+  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
 
 # The restore point. A recursive snapshot renames with the pool, so this is
 # tank@pre-tank, tank/raw/photos@pre-tank, ... after the import.
@@ -542,7 +542,7 @@ sudo systemctl stop \
   agent-local.service agent-media.service agent-model.service \
   agent-collect-sync.timer agent-collect-calendar.timer agent-collect-finance.timer \
   agent-mail-stream.service state-snapshot.timer github-capture.timer \
-  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer
+  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
 
 # 2. The restore point. Every old state child is in the recursive snapshot.
 sudo zfs snapshot -r tank@pre-state-root
@@ -711,22 +711,29 @@ A T3/T4 host keeps both paths as directories inside the one `tank/raw` and
 snapshots can still hold the old tree: `sudo zfs list -t snapshot -r tank/raw
 tank/state | grep -E 'git|general'` names any to destroy by hand.
 
-Forget the retired Restic units, one backend at a time, through the signed
-mirror and the same helpers §6.5 uses. The two units are queried separately:
-`--tag` filters on every name it is given, so one call would find nothing.
+Forget the retired Restic units, one backend at a time, with the host's restic
+binary. The two units are queried separately: `--tag` filters on every name it
+is given, so one call would find nothing. R2 reads the dotenv output as
+environment variables.
 
 ```sh
-sudo RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest bash -c '
-  source /usr/libexec/restic-plane-common
+sudo bash -c '
+  password=/run/homelab/secrets/restic-password.yaml
   for backend in ssd hdd r2; do
-    load_backend_env "$backend"
-    repo=$(repo_for "$backend")
+    if [[ $backend == r2 ]]; then
+      set -a
+      . /run/homelab/secrets/r2-credentials.yaml
+      set +a
+      repo="s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
+    else
+      repo="/var/lib/restic/$backend/restic"
+    fi
     for unit in git agent-general; do
-      ids=$(restic_run 600 "$repo" 0 snapshots --json --no-lock --host smortress \
-        --tag "unit:$unit" | jq -r ".[] | .id")
-      [[ -z $ids ]] || restic_with_lock 600 "$repo" forget $ids
+      ids=$(restic -r "$repo" --password-file "$password" snapshots --json --no-lock \
+        --host smortress --tag "unit:$unit" | jq -r ".[] | .id")
+      [[ -z $ids ]] || restic -r "$repo" --password-file "$password" forget $ids
     done
-    restic_with_lock 600 "$repo" prune
+    restic -r "$repo" --password-file "$password" prune
   done'
 ```
 
@@ -912,7 +919,7 @@ restarts.
 The R2 pair is authored only in the Cloudflare bundle, then derived:
 
 ```sh
-sops secrets/cloudflare.json          # restic-backup-rw-*
+sops secrets/cloudflare.json          # the R2 token pair
 infra/scripts/cloudflare-derive.sh
 infra/scripts/secrets-operator.sh stage r2-credentials.yaml
 infra/scripts/secrets-operator.sh verify
@@ -1015,7 +1022,7 @@ read when the server starts, so the old password keeps working until it does.
 The password file is 0600 owned by 1000, so the boundary that matters is the
 mount and the network, not the login gate.
 
-**The server password sits inside a restorable dataset**, so it is in the Restic
+**The server password sits inside a restorable dataset**, so it is in the backup
 snapshots and in R2; it gates only the personal deployment.
 
 ### 3.6 Change the SOPS policy
@@ -1500,7 +1507,7 @@ red for hours (`#1220`).
 | check | period / grace | answered by | pushover |
 | --- | --- | --- | --- |
 | `smortress-deploy` | 5m / 15m | the image update and `deploy-page` on a failed unit | high |
-| `smortress-restic` | 1h / 45m | `restic-verify.timer` at `*:40` | high |
+| `smortress-data` | 15m / 45m | `data-health.timer` probing the pool, LUKS and decrypt units | high |
 | `smoresnet-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
 | `smoresnet-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
 
@@ -1539,8 +1546,8 @@ Rotating anything here is one edit plus one stage: the check urls are
 `notifications` in `secrets/boot.json` (§3.2), the edge's copy is staged by hand
 and must carry `smoresnet-boot:` (§ its own runbook), and the account is compared by
 `--assert`. Prove the plane once a host is deployed: stop a planned app and read
-the push inside five minutes (§4.3 does exactly that), then force a restic
-verdict red and read the second.
+the push inside five minutes (§4.3 does exactly that), then start a backup
+service whose target mount or source path is unavailable and read the second.
 
 ## 5. Applications and agents
 
@@ -1614,16 +1621,18 @@ reads it before `/usr/share/containers/systemd`; the extension ships every
 application Quadlet in `/usr/share`. Never leave a whole `.container` in `/etc`
 for a name the extension ships: the generator reads `/etc` first, so a stale copy
 shadows the payload's unit without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
-Restic status until its first backup:
+backup snapshot until its first run:
 
 ```sh
-sudo systemctl start restic-backup@r2.service restic-verify.service
+sudo systemctl start files-backup-ssd.service files-backup-hdd.service files-backup-r2.service
 ```
 
-The Immich dump runs at 21:00 UTC so a same-day dump lands inside the 00:00 R2 run
-with three hours of margin. **A failed dump leaves the previous one in place**, so
-a red dump unit means R2 carries a stale database; the dump is root-only and is in
-no other copy.
+The Immich dump is the photos backup service's snapshot hook, so each
+`photos-backup-<target>.service` writes a fresh dump before taking its snapshot;
+the standalone `immich-dump.timer` still writes one at 21:00. **A failed dump
+leaves the previous one in place** and fails the photos backup before its
+snapshot, so a red dump unit means the repositories carry a stale database; the
+dump is root-only and is in no other copy.
 
 ### 5.3 Navidrome's first boot and the one-time path cleanup
 
@@ -1638,14 +1647,14 @@ create the one admin user here. `/ping` proves the process is up:
 curl -fsS https://navidrome.<tailnet>.ts.net/ping
 ```
 
-`state/navidrome` changed the `music` unit's path list, so the first backup after
-this deploy reads the whole library again and starts a new `host,paths` family.
-Until the first new-family snapshot is `verified` in each backend,
-`restic-verify.service` reports `music` stale: that is the expected red
-window, not a fault.
+`state/navidrome` changed the `music` service's path list, so the first backup
+after this deploy reads the whole library again and starts a new host/path
+family. Run `sudo systemctl start music-backup-{ssd,hdd,r2}.service` once, or
+let the daily timers take it; there is no separate freshness verifier to turn
+red.
 
-Retire the old path family per §6.1a, which covers every unit: `music` is one of
-the `units` it walks (`hosts/server/scripts/storage-layout.sh`).
+Retire the old path family per §6.1a, which covers every service: `music` is one
+of the `services` it walks (`hosts/server/scripts/storage-layout.sh`).
 
 **There is no routine `unlock`**: an exit 11 is a retried failure, and a stale lock
 goes by hand only after the holder is confirmed gone, never from a timer.
@@ -1854,7 +1863,7 @@ is what invalidates the file, and the login above is then the only way back.
 
 The session survives a reboot but not a revoked device, and it is part of
 `state/agent-local`: restoring that dataset to another host restores a working
-session, which is why the dataset is a Restic unit of its own. There is no SOPS
+session, which is why the dataset is a restore unit of its own. There is no SOPS
 entry for it -- the ciphertext would be a second copy of the same live credential,
 and the login above is repeatable in minutes.
 
@@ -2110,7 +2119,7 @@ workspace, sessions and caches are gone; the old state lived in
 `/var/lib/state/agent/local`. `watch/`, `quarantine/` and `index/` stayed because
 the collectors own them, including the Firefox Sync session and the hledger
 account mapping. The old WebUI secret `agent-ui-personal-password.yaml` was
-replaced by `agent-ui-assistant-password.yaml`; Restic snapshots that still carry
+replaced by `agent-ui-assistant-password.yaml`; backup snapshots that still carry
 the old value age out under retention.
 
 ### 5.12 Roll back an app update
@@ -2244,9 +2253,8 @@ sudo systemctl stop image-update.timer
 Take a rollback point and stop the application:
 
 ```sh
-# The instance is the destination, not the unit: %i is ssd, hdd or r2, and one
-# run covers every recovery group.
-sudo systemctl start restic-backup@ssd.service   # and wait for its verified tag
+sudo systemctl start photos-backup-ssd.service photos-backup-hdd.service \
+  photos-backup-r2.service   # wait for each service to finish
 sudo systemctl stop immich-server.service immich-machine-learning.service \
   immich-postgres.service immich-valkey.service
 ```
@@ -2362,7 +2370,7 @@ A fresh install has no runtime plane until that landing. The image's units are
 exactly `hosts/server/boot-units.list` — storage, the decrypted secrets, the
 tailnet, greenboot and the update units; everything else
 (`hosts/server/sysext/payload.tsv`) is the extension's: the collector timers and
-their template, the Restic plane, the tailnet Serve reconciler, the Immich dump,
+their template, the backup services, the tailnet Serve reconciler, the Immich dump,
 the GitHub capture, the pre-update snapshot and the retired-name list. The first
 boot with a network runs
 `sysext-first-boot.service` — the same fetch the timer would do, bounded at five
@@ -2423,9 +2431,9 @@ no longer ships these names — `infra/lib/sysext/prune-image.sh` took them out 
 merged path with an `active` state can only have come from the extension:
 
 ```sh
-systemctl show -p FragmentPath restic-backup-hdd.timer
-systemctl is-active restic-backup-hdd.timer
-sudo journalctl -u restic-backup-hdd.timer -n 20 --no-pager
+systemctl --user show -p FragmentPath zellij-main.timer
+systemctl --user is-active zellij-main.timer
+journalctl --user -u zellij-main.timer -n 20 --no-pager
 ```
 
 Rolling back is two files and three commands, and it is the operator's: the
@@ -2713,10 +2721,10 @@ pages (five), so no message the export carried is missing from the feed. The liv
 feed then reported `written: 13` (mail that arrived after staging), `objects:
 74343`, `deleted: 0`, and no absent folders.
 
-**The backup covers the post-swap layout.** The first `restic-backup ssd
---unit feeds` after the swap wrote verified snapshot `09be84aa` (2026-12-06
-03:11:53), and its drill restored 74,671 files (7.381 GiB) into `/email`,
-`/calendar` and `/lib/state/agent/feeds`. A restored page hashed identically to its
+**The backup covers the post-swap layout.** The first backup after the swap
+wrote verified snapshot `09be84aa` (2026-12-06 03:11:53), and its drill restored
+74,671 files (7.381 GiB) into `/email`, `/calendar` and
+`/lib/state/agent/feeds`. A restored page hashed identically to its
 live copy, and the restored mailbox document read 74,343 objects with `ok=true`
 against 74,343 live pages and 93 calendar pages.
 
@@ -2881,8 +2889,8 @@ quietly becoming a no-op.
 
 The cache root is `tank/cache` at `/var/lib/cache`. It holds the model blob,
 Immich's derived media, Valkey's append-only queue and Immich's machine-learning
-cache. Everything in it is rebuilt or re-fetched, never restored: no Restic
-repository walks `/var/lib/cache`, and the per-service project quotas are what
+cache. Everything in it is rebuilt or re-fetched, never restored: no backup profile
+walks `/var/lib/cache`, and the per-service project quotas are what
 keep a writer from filling the pool. The migration moves four trees in this
 order: model, Immich derived media, Valkey, ML cache. A tree whose source is
 already empty is a previous run, not an error; a tree whose source and
@@ -3007,9 +3015,9 @@ the final move. A legacy dataset is never destroyed here; it and its snapshot ar
 the rollback until the restore drill in T9 passes.
 
 **Precondition.** The booted image is the one with this section's table
-(`sudo bootc status` names the deployment), and the service-based Restic plane
-(SDLC #1380 T5/T6) is deployed. The old per-group driver stages
-`<mountpoint>/.zfs/snapshot`, which a merged group no longer has; a backup run
+(`sudo bootc status` names the deployment), and the service-based backup units
+(SDLC #1380 T5/T6) are deployed. The old per-group driver stages
+`<mountpoint>/.zfs/snapshot`, which a merged group no longer has; a backup
 between this move and T6 fails that group rather than reading the wrong tree.
 Hold the deploy so the image cannot move under the window:
 
@@ -3026,8 +3034,7 @@ sudo systemctl stop \
   immich-valkey.service navidrome.service opdshelf.service pattern.service \
   syncthing.service agent-local.service agent-config.service \
   source-watch.service github-capture.service tailscale-serve.service \
-  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
-  restic-verify.timer
+  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
 ```
 
 Prove the copy has room before it starts. The target lives in the same pool as
@@ -3082,7 +3089,7 @@ sudo systemctl start \
   immich-postgres.service immich-valkey.service immich-machine-learning.service \
   immich-server.service tailscale-serve.service \
   github-capture.timer \
-  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
+  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
 sudo systemctl start image-update.timer
 sudo systemctl status immich-server.service navidrome.service syncthing.service --no-pager
 ```
@@ -3099,8 +3106,7 @@ sudo systemctl stop \
   immich-valkey.service navidrome.service opdshelf.service pattern.service \
   syncthing.service agent-local.service agent-config.service \
   source-watch.service github-capture.service tailscale-serve.service \
-  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
-  restic-verify.timer
+  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
 repo=$HOME/Repos/github.com/smores56/homelab
 sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --rollback
 findmnt -T /srv/photos -o TARGET,SOURCE,FSTYPE
@@ -3110,7 +3116,7 @@ sudo systemctl start \
   immich-postgres.service immich-valkey.service immich-machine-learning.service \
   immich-server.service tailscale-serve.service \
   github-capture.timer \
-  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
+  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
 sudo systemctl start image-update.timer
 ```
 
@@ -3133,8 +3139,8 @@ Stop the update timers and every application writer first. The migration refuses
 to run while a process is still using the account, so stop it before the plan:
 
 ```sh
-sudo systemctl stop image-update.timer restic-backup-ssd.timer \
-  restic-backup-hdd.timer restic-backup-r2.timer
+sudo systemctl stop image-update.timer \
+  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
 ```
 
 Then stop the tenant's own user manager, which nothing above touches. Linger
@@ -3170,8 +3176,8 @@ The verify run fails unless the account is gone, the tenant's sysusers unit unde
 `--reown`). Record the result here and restart the timers:
 
 ```sh
-sudo systemctl start image-update.timer restic-backup-ssd.timer \
-  restic-backup-hdd.timer restic-backup-r2.timer
+sudo systemctl start image-update.timer \
+  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
 ```
 
 ### 5.25 Cut over to the OpenCode assistant
@@ -3415,9 +3421,9 @@ The first boot is interactive:
    (name it `smortress`). Neither value goes into Git or chat.
 4. Leave the system pending until the agent's secret plane lands (§5.24).
 
-The hub's PocketBase data is `/var/lib/state/beszel`, in the active Restic
-plane's `beszel` unit. The generated `beszel-{ssd,hdd,r2}` profiles are staged,
-not started; the agent's cache and socket paths are not in them.
+The hub's PocketBase data is `/var/lib/state/beszel`, in the `beszel` restore
+unit. The generated `beszel-{ssd,hdd,r2}` profiles are staged, not started; the
+agent's cache and socket paths are not in them.
 
 The hub answers on loopback only. `ss` and `podman port` must show
 `127.0.0.1:8090`, and `tailscale serve status` must name `svc:dashboard`.
@@ -3609,21 +3615,23 @@ The proxy must be `enabled`, the seven services active and ping `200`.
 
 ### 5.27a Prove the raw groups after the staging fix
 
-The retirement build also carries the Restic staging fix for the raw child
-datasets. Run the next hourly backend and prove a raw group is in the snapshot:
+The backup profiles snapshot the lifecycle roots, so a raw child dataset is
+inside the snapshot. Run the photos backup services and prove a raw group is in
+the snapshot:
 
 ```sh
-sudo systemctl start restic-backup@ssd.service
-sudo journalctl -u restic-backup@ssd.service -b --no-pager | tail -60
-sudo systemctl start restic-backup@hdd.service
+sudo systemctl start photos-backup-ssd.service photos-backup-hdd.service
+sudo journalctl -u photos-backup-ssd.service -b --no-pager | tail -60
 ```
 
-The run refuses a closed slot; start it after the next `:05` boundary or let the
-timer do it. Restore the latest verified `photos` snapshot and count the library:
+The profiles bracket each run with a `tank/raw@resticprofile-photos-<target>`
+snapshot. Restore the latest verified `photos` snapshot and count the library:
 
 ```sh
-sudo RESTIC_IMAGE=docker.io/restic/restic:latest \
-  /usr/libexec/restic-restore-drill ssd photos --target /var/lib/restic/ssd/drill/photos
+sudo restic -r /var/lib/restic/ssd/restic \
+  --password-file /run/homelab/secrets/restic-password.yaml \
+  restore latest --host smortress --tag unit:photos,verified \
+  --target /var/lib/restic/ssd/drill/photos
 sudo find /var/lib/restic/ssd/drill/photos/raw/photos -type f | wc -l
 sudo du -sh /var/lib/restic/ssd/drill/photos/raw/photos
 ```
@@ -3788,20 +3796,23 @@ name is `nativelink`.
 
 ### 6.1 Restore an application by hand
 
-Stop every writer of the unit's datasets first, including
-`immich-dump.timer`.
+Stop every writer of the unit's datasets first, including `immich-dump.timer`,
+and stop that service's three backup timers so no snapshot runs while you
+restore.
+
+Each service has one resticprofile profile per repository, `<service>-ssd`,
+`<service>-hdd` and `<service>-r2`, all reading the same
+`/run/homelab/secrets/restic-password.yaml`. Restore a verified snapshot with
+the host's restic binary; `ssd` and `hdd` differ only in the repository path,
+and `r2` reads the dotenv output with `set -a; . /run/homelab/secrets/r2-credentials.yaml; set +a` before the command.
 
 ```sh
-sudo systemctl stop immich-dump.timer
-sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
-  immich-valkey.service opdshelf.service syncthing.service navidrome.service
-# Every restic command here runs the upstream restic image through the Zot cache:
-# the host has no restic of its own. The three restic units name the same
-# `:latest`, which the upstream tag moves through that cache.
-restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books beszel music wallpapers github feeds agent-local agent-media; do
-  sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
+for unit in files photos books beszel music wallpapers github feeds agent-local agent-media home; do
+  sudo restic -r /var/lib/restic/ssd/restic \
+    --password-file /run/homelab/secrets/restic-password.yaml \
+    restore latest --host smortress --tag "unit:$unit,verified" \
+    --exclude-xattr security.selinux --target "$drill/$unit"
 done
 # The table's owners: smores for the data plane and capture archive, the
 # assistant for its state, uid 1000 for the app-owned feeds and media, and root
@@ -3812,11 +3823,18 @@ sudo chown -R 1000:1000 "$drill"/{feeds,agent-media}
 sudo chcon -R -t container_file_t "$drill"
 ```
 
+For `hdd`, replace the repository with `/var/lib/restic/hdd/restic`; for `r2`,
+export the dotenv output and use the repository URI in the profiles
+(`s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`).
+The restore lands each recorded path under the target: `/raw/<group>` becomes
+`$drill/<unit>/raw/<group>` and `/state/<path>` becomes
+`$drill/<unit>/state/<path>`.
+
 **A restored tree keeps the snapshot's ownership and has no label**, and the
-`chcon` is the line that is always required: the drill restores with
-`--exclude-xattr security.selinux`, so Podman would refuse the bind without it,
-and the `chown` lines re-apply the dataset's owner where a snapshot predates the
-per-file ownership. Start the units again as 5.5 gives, then the dump timer.
+`chcon` is the line that is always required: the restore excludes
+`security.selinux`, so Podman would refuse the bind without it, and the `chown`
+lines re-apply the dataset's owner where a snapshot predates the per-file
+ownership. Start the units again as 5.5 gives, then the dump timer.
 
 **Never restore over a live dataset** while an application is writing it, and
 never start a restored Syncthing with its folders live: pause every peer first and
@@ -3833,98 +3851,85 @@ or `PUTSCRIPT` with the restored bodies, and leave `active` alone unless the
 restore is meant to change which script runs. `audit.jsonl` is evidence: restore
 it, never edit it.
 
-The drill prints each restored path with the live mountpoint it belongs to. For
-`books` the tree is `$drill/books/books` and `$drill/books/lib/opdshelf`, so copy
-each printed first column over its second; copy the dataset, not `$drill/lib`,
-which is a folder inside the drill rather than the host's library tree.
+Every recorded path belongs to a live mountpoint named by the storage table: for
+`books` the two restored trees are `$drill/books/raw/books` and
+`$drill/books/state/opdshelf`, so copy each tree over its live mountpoint; never
+copy `$drill` itself.
 
 ### 6.1a Retire the old snapshot path family
 
-A snapshot records raw groups at `/<group>` and service state at
-`/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
-(`/var/srv/photos` -> `/photos`, `/var/lib/state/immich/postgres` ->
-`/lib/immich/postgres`). Before 2026-11-30 a snapshot recorded
-`<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
-coexist and every reader selects the newest `verified` one. After the first
-new-family snapshot is `verified` for a unit in a backend, drop exactly the old
-family:
-
-There is no restic on the host: every command runs the upstream image through
-the Zot cache, so the block below names that image itself -- the same `:latest`
-the three units set as `RESTIC_IMAGE`, which the upstream tag moves through Zot.
+Before SDLC #1380 moved the trees onto `/raw` and `/state`, a snapshot recorded
+raw groups at `/<group>` and service state at `/lib/<path>` — the real
+mountpoint with `/var/srv` or `/var` dropped (`/var/srv/photos` -> `/photos`,
+`/var/lib/state/immich/postgres` -> `/lib/immich/postgres`). Before 2026-11-30 a
+snapshot recorded `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is
+immutable, so both families coexist and the reader selects the newest
+`verified` one. After the first new-family snapshot is `verified` for a service
+in a backend, drop exactly the old family with the host's restic binary:
 
 ```sh
-sudo RESTIC_IMAGE=docker.io/restic/restic:latest bash -c '
-  source /usr/libexec/restic-plane-common
-  for backend in ssd hdd r2; do
-    load_backend_env "$backend"
-    repo=$(repo_for "$backend")
-    for unit in "${units[@]}"; do
-      ids=$(restic_run 600 "$repo" 0 snapshots --json --no-lock --host smortress \
-        --tag "unit:$unit,verified" \
+sudo bash -c '
+  password=/run/homelab/secrets/restic-password.yaml
+  units="files photos books beszel music wallpapers github feeds agent-media agent-local home"
+  for backend in ssd hdd; do
+    repo="/var/lib/restic/$backend/restic"
+    for unit in $units; do
+      ids=$(restic -r "$repo" --password-file "$password" snapshots --json --no-lock \
+        --host smortress --tag "unit:$unit,verified" \
         | jq -r --arg b "$backend" \
             ".[] | select((.paths|length) > 0)
              | select([.paths[] | endswith(\"/.zfs/snapshot/\" + \$b)] | all)
              | .id")
-      [[ -z $ids ]] || restic_with_lock 600 "$repo" forget $ids
+      [[ -z $ids ]] || restic -r "$repo" --password-file "$password" forget $ids
     done
+    restic -r "$repo" --password-file "$password" prune
   done'
 ```
 
-A `forget` takes an exclusive lock, so wait for a running backup to finish; the
-block above already waits two minutes for one through `restic_with_lock`, and
-`restic_run 600 "$repo" 0 forget --dry-run --no-lock $ids` previews the same set
-without taking it.
+For `r2`, export `/run/homelab/secrets/r2-credentials.yaml` with `set -a` and
+run the same loop against the R2 repository URI. A `forget` takes an exclusive
+lock, so wait for a running backup to finish; add `--dry-run --no-lock` to the
+`forget` to preview the same set without taking it.
 
-`state_init` keeps an existing status file, so the first verify after the deploy
-falls back to the new stage set and reports every unit stale until its next
-successful run. Run `restic-backup@{ssd,hdd,r2}` once after deploying
-(or let the timers take it) before reading that red as a fault; `agent-local` is
-the slowest and uses its long first-upload bound.
+The daily profile timers run every service on their own; use
+`sudo systemctl start <service>-backup-<target>.service` when you need a
+new-family snapshot before the timer fires. There is no separate freshness
+verifier: a service that cannot reach its repository fails and pages through
+`OnFailure=deploy-page@%n.service`, and the reader serves the newest verified
+snapshot it finds.
 
 ### 6.1b Prove a restore keeps the feeds absence markers
 
-`feeds` is its own restore unit (`raw/email raw/calendar state/agent-feeds`),
-not part of a gateway's state: it is the only copy of the calendar, finance,
-browsing and mail sources, and `hosts/server/scripts/storage-layout.sh` says why.
-Those sources supply no tombstone, so a feed keeps a page the provider stopped
-listing and records when and why. A restore that drops `absent_since` or
-`absence_reason`, or leaves a folder's ledger disagreeing with the mailbox
-document or with the page bytes in `raw/email`, is not a restore of the feed.
-Restore the unit and let the drill read the marks:
+`feeds` is its own restore unit (`/raw/email`, `/raw/calendar`,
+`/state/agent/feeds`), not part of a gateway's state: it is the only copy of the
+calendar, finance, browsing and mail sources, and
+`hosts/server/scripts/storage-layout.sh` says why. Those sources supply no
+tombstone, so a feed keeps a page the provider stopped listing and records when
+and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
+folder's ledger disagreeing with the mailbox document or with the page bytes in
+`raw/email`, is not a restore of the feed. Restore the unit with the command in
+§6.1, then check the marks in `$drill/feeds/state/agent/feeds`:
 
 ```sh
-# The image the three restic units name; the upstream tag moves through Zot.
-restic_image=docker.io/restic/restic:latest
-drill=/var/lib/restic/ssd/drill
-sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
-sudo /usr/libexec/restic-feeds-drill "$drill/feeds"
+state=$drill/feeds/state/agent/feeds
+jq -r '.pages | to_entries[]
+  | select(.value.present == true and .value.absent_since != null
+           and .value.absence_reason != null)
+  | .key' "$state/calendar/state.json" | head
+jq -e '.folders | length > 0' "$state/mail/state.json" >/dev/null
 ```
 
-The first command restores the verified `feeds` snapshot into a scratch tree and
-prints the live mountpoint each of the unit's three datasets belongs to: the
-drill reads the mail pages at `$drill/feeds/email`, the calendar pages at
-`$drill/feeds/calendar`, and the ledgers at `$drill/feeds/lib/state/agent/feeds`. The
-second exits non-zero unless all three agree. (a) At least one page the provider
+The restored mail pages are at `$drill/feeds/raw/email`, the calendar pages at
+`$drill/feeds/raw/calendar`, and the ledgers at `$drill/feeds/state/agent/feeds`.
+It is not a restore unless all three agree: (a) at least one page the provider
 stopped listing in `calendar`, `finance` or `browsing` is still `present: true`
 with an `absent_since` and one of the three reasons — `provider-window`,
 `provider-supplies-no-tombstone`, `provider-retention-expiry` — and its bytes
-still match the ledger's `sha256` and `size`. (b) For one mail folder, the
+still match the ledger's `sha256` and `size`; (b) for one mail folder, the
 folder's ledger and `feeds/mail/state.json` agree on `objects` and `uid` (and
-`uidvalidity`); the folder is the first the mailbox document lists unless
-`--folder <name>` names another, and a name with `/`, `:` or `%` is read from its
-`folder_key` directory. One ledger speaks only for its folder, and the mailbox
-document is what speaks for the mailbox, so the drill requires the two to agree
-rather than trusting either alone. (c) That folder's first live page — the
-ledger keys it by the provider's UID and records the address its bytes live at —
-resolves under `$drill/feeds/email/<address>` with the bytes the folder ledger
-stored.
-
-A good run prints the carried page and the agreeing folder and ends with
-`the restored feeds tree keeps its absence markers`; anything else names the
-page or field that disagreed. The drill proves the marks survived, not that the
-provider state is current: `feeds/mail/state.json` names the last finished pass
-and the folders the provider no longer lists.
+`uidvalidity`); and (c) that folder's pages are present in `raw/email` at the
+addresses the ledger records. The marks survive a restore; they do not make the
+provider state current.
 
 ### 6.2 The boot counter
 
@@ -3967,7 +3972,7 @@ with the kit's password remains the fallback when the edge itself is gone.
 hours before the R2 run, and writes `smores56`'s repositories, issues, pull
 requests, releases, discussions, wikis and gists into `/var/srv/github/github`.
 The dataset is the `github` restore unit, so its history is already in the
-Restic plane. A capture runs as the dataset's owner -- `smores`, the account
+three backup repositories. A capture runs as the dataset's owner -- `smores`, the account
 `hosts/server/scripts/storage-layout.sh` names and `init-zpool` applies -- reads
 the PAT from the unit credential
 `github-token`, and never writes the token into the archive: `git` is given the
@@ -4028,11 +4033,12 @@ Restore it like any other unit (6.1 gives the drill), then let `git` prove the
 result rather than trusting the copy:
 
 ```sh
-# The image the three restic units name; the upstream tag moves through Zot.
-restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
-sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd github --target "$drill/github"
-mirror=$drill/github/github/github/repositories/dotfiles/repository
+sudo restic -r /var/lib/restic/ssd/restic \
+  --password-file /run/homelab/secrets/restic-password.yaml \
+  restore latest --host smortress --tag unit:github,verified \
+  --exclude-xattr security.selinux --target "$drill/github"
+mirror=$drill/github/raw/github/github/repositories/dotfiles/repository
 sudo git -C "$mirror" fsck --connectivity-only
 sudo git -C "$mirror" log --oneline -1
 sudo git -C "$mirror" for-each-ref | wc -l
@@ -4043,175 +4049,105 @@ usable history, and the ref count is what `manifest.json` recorded for it. If
 `grep -r` ever finds the PAT under `/var/srv/github`, the shim did not run
 and that is a fault to report, not a rotation to do.
 
-### 6.4 Keep, inspect and clear a backup run
+### 6.4 Inspect and clear a backup profile
 
-A run is one recursive `tank@run-<id>` snapshot held while every service in it
-is backed up. The slot id is `<scope>-<UTC slot>` (`ssd` and `hdd` hourly, `r2`
-daily), so it is safe to compute again after a crash. A retry after a failed
-attempt is a new run in the same slot, `<slot-id>-r<N>`: it gets its own
-snapshot, hold and fixed window, and the failed attempt's id never names it. A
-successful slot and a stopped slot are not retried; a stop is an operator
-decision, not a fault. `hosts/server/scripts/run-lifecycle.sh`
-and `hosts/server/units/systemd/run-lifecycle@.service` are the whole mechanism;
-`docs/backup-runs.md` states the lifecycle. A backup source starts an instance,
-and the three outcomes destroy the snapshot on their own; the commands below are
-for a run that is still in flight, or for one whose driver died before it could
-destroy.
+A generated backup service runs one resticprofile profile for one service and
+one repository. Before its container starts, `ExecStartPre` destroys any stale
+`tank/raw@resticprofile-<service>-<target>` or
+`tank/state@resticprofile-<service>-<target>` snapshot and creates fresh ones
+over the lifecycle roots the service's paths live in. The container reads those
+`.zfs/snapshot/...` trees through read-only binds at the stable `/raw/...` and
+`/state/...` paths; resticprofile runs init, backup, retention/prune and check;
+and `ExecStopPost` destroys the snapshots whether the run succeeded or failed.
+There is no recursive run snapshot and no `zfs hold`.
 
-Read the active run. The state file is also the list of services this run still
-owes, and the deadline is the end of the retry window; it never moves.
+Inspect the active snapshot, the service state and the journal:
 
 ```sh
-sudo /usr/libexec/run-lifecycle status ssd
-sudo jq -r '.run_id, .deadline, (.services - .completed - .hook_failed)[]' \
-  /var/lib/homelab/run/state/"$(sudo cat /var/lib/homelab/run/active/ssd)".json
-sudo zfs list -H -o name -t snapshot -r tank | grep '@run-'
-sudo zfs holds -H tank@run-<id>          # one line per dataset, tag run-<id>
+sudo systemctl status photos-backup-ssd.service --no-pager
+sudo journalctl -u photos-backup-ssd.service -b --no-pager | tail -80
+sudo zfs list -H -o name -t snapshot -r tank/raw tank/state | grep resticprofile-photos-ssd || true
+sudo podman ps -a --filter 'name=resticprofile-photos-ssd' --format '{{.Names}} {{.Status}}'
 ```
 
-Complete one service by hand only when its backup has actually finished; pass the
-run id the active pointer names, and marking a service the run has not covered
-is what `complete` refuses when the service is not in `.services`.
+If a killed service left its container or snapshot behind, remove exactly that
+service-and-target name; `ExecStartPre` also clears a stale snapshot on the next
+run. **Never use a wildcard**: an exact snapshot name belongs to one service and
+one target.
 
 ```sh
-sudo /usr/libexec/run-lifecycle complete \
-  "$(sudo cat /var/lib/homelab/run/active/ssd)" files
+sudo podman rm -f resticprofile-photos-ssd
+sudo zfs destroy tank/raw@resticprofile-photos-ssd
+sudo zfs destroy tank/state@resticprofile-photos-ssd
 ```
 
-Stop the run. `ExecStopPost` destroys the snapshot and releases the hold; a
-SIGTERM that reaches the script does the same through its own trap.
-
-```sh
-sudo systemctl stop run-lifecycle@ssd.service
-sudo /usr/libexec/run-lifecycle status ssd    # no active run
-sudo zfs list -H -o name -t snapshot -r tank | grep '@run-ssd-' || echo "destroyed"
-```
-
-Destroy one named run by hand when its driver is gone. `success` and `failure`
-destroy the same set; the outcome only names what the record says happened. The
-command releases only that run's `run-<id>` tag and destroys only snapshots whose
-name ends in `@run-<id>`. A still-running run is `stop`'s job: `finish` refuses
-an active run unless you add its scope, and it refuses an id whose record names a
-different scope, so a typo or another source's `RUN_ID` cannot take a live run
-down. A run whose driver wrote a terminal verdict but died before destroying has
-a terminal record, so `finish <run-id> failure` works without the scope.
-
-```sh
-sudo /usr/libexec/run-lifecycle finish <run-id> failure
-sudo /usr/libexec/run-lifecycle finish <run-id> failure    # idempotent
-sudo /usr/libexec/run-lifecycle finish <run-id> failure ssd  # live run
-```
-
-If the verdict cannot be written at all (the state directory is unwritable) or
-the state file is already gone, remove the pointer and the record when present,
-then release and destroy by the exact id. Leaving either behind makes the next
-`begin` resume the id after its snapshot is gone, which is the two-points-in-time
-mix this path exists to avoid.
-**Never use a wildcard here**: `tank@run-*` would take every run's snapshot,
-including one another source is still using. Read the names `zfs holds` printed
-and pass each one; the recursive destroy then takes its children.
-
-```sh
-sudo rm -f /var/lib/homelab/run/active/<scope> \
-  /var/lib/homelab/run/state/<id>.json
-sudo zfs holds -H tank@run-<id>
-sudo zfs release run-<id> tank@run-<id> tank/raw@run-<id> \
-  tank/state@run-<id> tank/cache@run-<id>
-sudo zfs destroy -r tank@run-<id>
-```
-
-`begin` resumes a running attempt: starting the same slot again finds the
-snapshot and its holds and runs no hook twice. It refuses a closed slot (success
-or stopped) with a nonzero exit and the outcome in the message. After a failed
-attempt it starts the next attempt as `<slot-id>-r1` (then `-r2`, …) from the
-existing records and any surviving snapshot, with a fresh snapshot and hold
-under that id; it does not reopen the failed id. The retry window is never
-extended: each attempt has its own fixed deadline, and a retry is a new run, not
-a longer window. A successful or stopped slot is not retried. A `finish` still
-holding an old attempt's id cannot destroy the retry: the ids differ, and it has
-nothing left to destroy once the old snapshot is gone. A `wait` that started for
-an older attempt re-reads `active/<scope>` and returns without touching the
-retry; `stop` always resolves the current pointer. A hook that fails still leaves the snapshot; it is
-the crash-consistent fallback, and the run ends failed after the other services
-finish. A run that never completes is destroyed at the end of its fixed retry
-window, so the hold cannot outlive the run.
+The profiles themselves are the source: one `<service>-<target>` profile per
+service and repository in `/var/lib/materia/components/<component>/profiles.toml`.
+Validate a profile with `resticprofile --config <profiles.toml> --name
+<profile> show` or preview a run with `resticprofile --dry-run --config
+<profiles.toml> --name <profile> backup`; no host driver, lifecycle record or
+freshness verifier exists beside it.
 
 ### 6.5 Back up, verify and retain the services
 
-T6 turns the backup unit into the service. `restic-backup@<backend>.service`
-starts `run-lifecycle begin`, backs up every due service from that one recursive
-snapshot, marks each success complete, and closes the run with `wait` (success)
-or `finish` (a service already failed); `ExecStopPost` destroys the snapshot on
-a stop. A service's Restic snapshot carries `run:<id>`, `unit:<service>` and
-`host:smortress`, and only becomes `verified` after its summary passes. The
-lifecycle datasets must already be mounted (the per-group `zfs-ready@raw-<group>`
-probes, `@state`, `@cache`); T2–T4 are the live migrations that
-create them, and a
-host without them fails a service as `run-snapshot-missing` instead of walking a
-live tree.
+Materia generates one oneshot and one daily timer per profile:
+`<service>-backup-<target>.service` and `.timer`, where `<target>` is `ssd`,
+`hdd` or `r2`. Each timer is `OnCalendar=daily`, `Persistent=true`, with
+`RandomizedDelaySec=900`; each service requires the readiness probes its
+snapshot paths need (`zfs-ready@raw-<group>.service` or
+`zfs-ready@state.service`), `sops-decrypt.service`, the local target mount for
+`ssd`/`hdd` and `immich-postgres.service` for `photos`. The service runs its
+snapshot hook before `ExecStart` (`/var/lib/materia/scripts/immich-dump.sh` for
+`photos`), mounts the read-only `.zfs/snapshot/resticprofile-<service>-<target>`
+tree at the stable `/raw` and `/state` paths, and pages
+`deploy-page@%n.service` on failure through `OnFailure=`.
 
-Run one backend now (the timers do the same: ssd and hdd hourly at :05, r2 daily
-at midnight). The command is a `sudo` step:
-
-```sh
-sudo systemctl start restic-backup@ssd.service
-sudo journalctl -u restic-backup@ssd.service -n 80 --no-pager
-sudo /usr/libexec/run-lifecycle status ssd
-```
-
-Read one service's durable result. The state names the run and the snapshot the
-verifier will judge; the journal is the append-only completion trail.
+Run one profile now, on the local or remote repository:
 
 ```sh
-sudo jq '{service,run,result:.last_attempt.result,reason:.last_attempt.reason,snapshot:.final.snapshot}' \
-  /var/lib/homelab/restic/state/ssd-photos.json
-sudo tail -n 1 /var/lib/homelab/restic/journal/ssd-photos.jsonl
+sudo systemctl start photos-backup-ssd.service
+sudo journalctl -u photos-backup-ssd.service -n 80 --no-pager
+sudo systemctl start photos-backup-r2.service
+sudo journalctl -u photos-backup-r2.service -b --no-pager | tail -80
 ```
 
-List the verified snapshots for a service and the tags that make it a recovery
-point. Every command runs the upstream restic image through Zot, never the host
-binary:
+List the verified snapshots for a service on a repository and inspect their
+tags and paths:
 
 ```sh
-sudo RESTIC_IMAGE=docker.io/restic/restic:latest bash -c '
-  source /usr/libexec/restic-plane-common
-  load_backend_env ssd
-  repo=$(repo_for ssd)
-  restic_run 600 "$repo" 0 snapshots --json --no-lock --host smortress \
-    --tag "unit:photos,verified" \
-    | jq -r ".[] | [.id, (.tags | join(\",\")), (.paths | join(\",\"))] | @tsv"'
+sudo restic -r /var/lib/restic/ssd/restic \
+  --password-file /run/homelab/secrets/restic-password.yaml \
+  snapshots --json --no-lock --host smortress --tag unit:photos,verified \
+  | jq -r '.[] | [.id, (.tags | join(",")), (.paths | join(","))] | @tsv'
 ```
 
-The verifier is the freshness and paging check. It judges every service the
-backend owes, fails closed on a missing state, a failed latest attempt, a
-snapshot absent from the repository, a missing `run:`/`unit:`/`host:` tag, a
-wrong path set or an age past the service's budget, and pages the one
-`smortress-restic` check with a body naming each failed service. The timer runs
-at :40; run it by hand after a deploy or a manual backup:
+Each profile composes initialization, backup, retention/prune after the backup,
+and a rotating data check. The retention and check sections are the policy, with
+no repository-wide schedule or verifier stamps to age:
 
-```sh
-sudo /usr/libexec/restic-verify --no-ping   # report only, no page
-sudo /usr/libexec/restic-verify             # report and ping smortress-restic
+```toml
+[photos-ssd.backup]
+check-after = true
+
+[photos-ssd.retention]
+after-backup = true
+prune = true
+keep-daily = 14
+keep-weekly = 8
+keep-monthly = 12
+host = "smortress"
+tag = "unit:photos,verified"
+
+[photos-ssd.check]
+read-data-subset = "1/30"
 ```
 
-Retention is repository-wide and runs once a day from the same driver:
-`forget --tag "unit:<service>,verified" --keep-daily 14 --keep-weekly 8
---keep-monthly 12` for every service, then one `prune`, and a weekly
-`check --read-data-subset=1/30`. The stamps are
-`/var/lib/homelab/restic/maintenance/<backend>.daily` and `.check`; the log is
-`/var/lib/homelab/restic/maintenance/<backend>.log`. The daily services
-(`music`, `github`) are skipped by the hourly local runs and are covered by
-the daily r2 run, so their ssd/hdd verdicts are absent rather than stale.
-
-```sh
-sudo grep -E 'forget|prune|check' /var/lib/homelab/restic/maintenance/ssd.log | tail -n 20
-sudo stat -c '%n %y' /var/lib/homelab/restic/maintenance/ssd.*
-```
-
-A failed backup unit pages `deploy-page@%n.service`; the per-service detail is
-in the journal and in the verifier's failure body. To clear a run a stopped or
-crashed driver left behind, use §6.4's `run-lifecycle stop`/`finish`; never
-remove a `tank@run-*` snapshot by wildcard.
+A failed backup service pages `deploy-page@%n.service`; read the journal above
+and the service's own failure body. To clear a snapshot a killed service left
+behind, use the exact name in §6.4; never remove a `resticprofile-*` snapshot by
+wildcard. Independent repositories mean one failing destination never blocks
+another: `r2` does not `copy` from `ssd` or `hdd`, and the three are independent
+jobs.
 
 ## 7. Tailnet and access
 

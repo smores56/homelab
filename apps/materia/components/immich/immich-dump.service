@@ -1,8 +1,9 @@
 [Unit]
 # The logical Immich restore point, written inside the photos recovery
 # group. Both the physical cluster and this dump are therefore in the same
-# Restic snapshot, and a database dump failure cannot stop the filesystem
-# backup: this is its own unit, not part of the backup driver.
+# backup snapshot. Each photos backup service runs this unit's script as its
+# snapshot hook before taking the snapshot, so a failed dump fails the backup
+# service and pages instead of pairing fresh files with yesterday's dump.
 Description=Dump the Immich database into the photos recovery group
 Requires=zfs-ready@raw-photos.service zfs-ready@state.service immich-postgres.service
 After=zfs-ready@raw-photos.service zfs-ready@state.service immich-postgres.service

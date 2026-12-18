@@ -90,7 +90,7 @@ examples {
     # read-only and every capability stays dropped. The config tree is `:z`-labelled by
     # syncthing.container and this container only reads it, so SecurityLabelDisable
     # leaves the label alone -- relabelling a tree it does not own is the same decision
-    # the Restic plane's runner records.
+    # each generated backup service records.
     #
     # Type=oneshot with RemainAfterExit=yes: one write is the whole job, and a success
     # has to stay `active` for the proxy's Requires= to mean anything.
@@ -228,66 +228,177 @@ examples {
     Type = "unit"
     RestartedBy = ["syncthing-hostcheck.container"]
 
+    [[Services]]
+    Service = "files-backup-ssd.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["files-backup-ssd.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "files-backup-ssd.timer"
+    Type = "unit"
+    RestartedBy = ["files-backup-ssd.timer"]
+
+    [[Services]]
+    Service = "files-backup-hdd.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["files-backup-hdd.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "files-backup-hdd.timer"
+    Type = "unit"
+    RestartedBy = ["files-backup-hdd.timer"]
+
+    [[Services]]
+    Service = "files-backup-r2.service"
+    Type = "unit"
+    State = "lazy"
+    Disabled = true
+    Oneshot = true
+    RestartedBy = ["files-backup-r2.service", "profiles.toml"]
+
+    [[Services]]
+    Service = "files-backup-r2.timer"
+    Type = "unit"
+    RestartedBy = ["files-backup-r2.timer"]
+
     """
   }
-  ["resticprofile.toml"] {
+  ["profiles.toml"] {
     """
-    # Staged for the resticprofile cutover. The live `files` unit still owns this
-    # recovery point; do not start the generated backup units.
-    [syncthing-ssd]
+    [files-ssd]
     repository = "/var/lib/restic/ssd/restic"
     password-file = "/run/homelab/secrets/restic-password.yaml"
-    cache-dir = "/var/lib/restic/cache"
+    cache-dir = "/var/cache/restic"
+    initialize = true
 
-    [syncthing-ssd.backup]
-    paths = ["/srv/files", "/var/lib/state/syncthing"]
+    [files-ssd.backup]
+    source = ["/raw/files", "/state/syncthing"]
+    one-file-system = true
+    host = "smortress"
+    tag = ["unit:files", "verified", "host:smortress"]
+    check-after = true
 
-    [syncthing-hdd]
+    [files-ssd.retention]
+    after-backup = true
+    prune = true
+    path = []
+    keep-daily = 14
+    keep-weekly = 8
+    keep-monthly = 12
+    host = "smortress"
+    tag = "unit:files,verified"
+
+    [files-ssd.check]
+    read-data-subset = "1/30"
+
+    [files-hdd]
     repository = "/var/lib/restic/hdd/restic"
     password-file = "/run/homelab/secrets/restic-password.yaml"
-    cache-dir = "/var/lib/restic/cache"
+    cache-dir = "/var/cache/restic"
+    initialize = true
 
-    [syncthing-hdd.backup]
-    paths = ["/srv/files", "/var/lib/state/syncthing"]
+    [files-hdd.backup]
+    source = ["/raw/files", "/state/syncthing"]
+    one-file-system = true
+    host = "smortress"
+    tag = ["unit:files", "verified", "host:smortress"]
+    check-after = true
 
-    [syncthing-r2]
+    [files-hdd.retention]
+    after-backup = true
+    prune = true
+    path = []
+    keep-daily = 14
+    keep-weekly = 8
+    keep-monthly = 12
+    host = "smortress"
+    tag = "unit:files,verified"
+
+    [files-hdd.check]
+    read-data-subset = "1/30"
+
+    [files-r2]
     repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
     password-file = "/run/homelab/secrets/restic-password.yaml"
-    cache-dir = "/var/lib/restic/cache"
+    cache-dir = "/var/cache/restic"
+    initialize = true
+    env-file = "/run/homelab/secrets/r2-credentials.yaml"
 
-    [syncthing-r2.backup]
-    paths = ["/srv/files", "/var/lib/state/syncthing"]
+    [files-r2.backup]
+    source = ["/raw/files", "/state/syncthing"]
+    one-file-system = true
+    host = "smortress"
+    tag = ["unit:files", "verified", "host:smortress"]
+    check-after = true
+
+    [files-r2.retention]
+    after-backup = true
+    prune = true
+    path = []
+    keep-daily = 14
+    keep-weekly = 8
+    keep-monthly = 12
+    host = "smortress"
+    tag = "unit:files,verified"
+
+    [files-r2.check]
+    read-data-subset = "1/30"
 
     """
   }
-  ["syncthing-backup-ssd.service"] {
+  ["files-backup-ssd.service"] {
     #"""
     [Unit]
-    Description=Back up Syncthing to the ssd repository
-    # Inert until the resticprofile cutover: the component manifest does not
-    # start this unit or its timer, and the sentinel does not exist yet.
+    Description=Back up the files service to the ssd repository
     Requires=zfs-ready@raw-files.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
     After=network-online.target zfs-ready@raw-files.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
-    ConditionPathExists=/var/lib/materia/components/syncthing/backup-cutover
+    ConditionPathExists=/var/lib/materia/components/syncthing/profiles.toml
+    OnFailure=deploy-page@%n.service
 
     [Service]
     Type=oneshot
+    User=root
+    CacheDirectory=restic
+    UMask=0077
+    ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-files-ssd
+    ExecStartPre=-/usr/sbin/zfs destroy tank/state@resticprofile-files-ssd
+    ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-files-ssd
+    ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-files-ssd
     ExecStart=/usr/bin/env podman run --rm --pull=always \
-      --network host \
-      --volume /run/homelab/secrets:/run/homelab/secrets:ro \
-      --volume /var/lib/restic:/var/lib/restic \
+      --name resticprofile-files-ssd \
+      --network none \
+      --read-only \
+      --cap-drop=all \
+      --cap-add=DAC_OVERRIDE \
+      --security-opt label=disable \
+      --security-opt no-new-privileges \
+      --tmpfs /tmp:rw,size=1g \
+      --volume /run/homelab/secrets/restic-password.yaml:/run/homelab/secrets/restic-password.yaml:ro \
       --volume /var/lib/materia/components/syncthing/profiles.toml:/etc/resticprofile/profiles.toml:ro \
-      --volume /srv/files:/srv/files:ro \
-      --volume /var/lib/state/syncthing:/var/lib/state/syncthing:ro \
+      --volume /var/lib/restic/ssd:/var/lib/restic/ssd:rw \
+      --volume /var/cache/restic:/var/cache/restic:rw \
+      --volume /var/srv/.zfs/snapshot/resticprofile-files-ssd/files:/raw/files:ro \
+      --volume /var/lib/state/.zfs/snapshot/resticprofile-files-ssd/syncthing:/state/syncthing:ro \
       docker.io/creativeprojects/resticprofile:latest \
-      --config /etc/resticprofile/profiles.toml --name syncthing-ssd backup
+      --lock-wait 4h --config /etc/resticprofile/profiles.toml --name files-ssd backup
+    ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-files-ssd
+    ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-files-ssd
+    TimeoutStartSec=50400
+    KillSignal=SIGTERM
+    TimeoutStopSec=120
 
     """#
   }
-  ["syncthing-backup-ssd.timer"] {
+  ["files-backup-ssd.timer"] {
     """
     [Unit]
-    Description=Daily Syncthing backup to the ssd repository
+    Description=Daily backup of the files service to the ssd repository
 
     [Timer]
     OnCalendar=daily

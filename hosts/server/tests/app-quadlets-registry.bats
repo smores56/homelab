@@ -39,7 +39,7 @@ setup() { aq_setup; }
     /henrygd/beszel-agent \
     /syncthing/syncthing \
     /navidrome/navidrome \
-    /restic/restic \
+    /creativeprojects/resticprofile \
     /chromedp/headless-shell \
     /immich-app/immich-server \
     /immich-app/immich-machine-learning \
@@ -169,7 +169,7 @@ docker.io/henrygd/beszel
 docker.io/henrygd/beszel-agent
 docker.io/syncthing/syncthing
 docker.io/navidrome/navidrome
-docker.io/restic/restic
+docker.io/creativeprojects/resticprofile
 docker.io/chromedp/headless-shell
 ghcr.io/immich-app/immich-server
 ghcr.io/immich-app/immich-machine-learning

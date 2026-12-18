@@ -6,7 +6,7 @@
 # The four that walked a local tree -- notes, tasks, photos and music -- are
 # deleted. The vault, the todo list and the two libraries are mounted where they
 # already live, so a pass that copied them into a replica was a second copy
-# nothing read (design #1204), and the data is in the Restic plane already. The
+# nothing read (design #1204), and the data is in the backup repositories already. The
 # Maildir subcommand went the same way: the stream writes that feed (SDLC #1209).
 #
 # Their behavior tests went with them. What is left is the tripwire, because a

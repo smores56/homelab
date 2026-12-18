@@ -54,9 +54,9 @@ materia=$repo_root/apps/materia
     command -v systemd-analyze >/dev/null 2>&1 ||
         skip "systemd-analyze is not on PATH (CI installs systemd)"
     run systemd-analyze verify --recursive-errors=no \
-        "$materia/components/syncthing/syncthing-backup-ssd.service" \
-        "$materia/components/syncthing/syncthing-backup-hdd.service" \
-        "$materia/components/syncthing/syncthing-backup-r2.service" \
+        "$materia/components/syncthing/files-backup-ssd.service" \
+        "$materia/components/syncthing/files-backup-hdd.service" \
+        "$materia/components/syncthing/files-backup-r2.service" \
         "$materia/components/syncthing"/*.timer
     assert_success
 }
@@ -66,15 +66,16 @@ materia=$repo_root/apps/materia
         skip "resticprofile or restic is not on PATH (CI installs them)"
     run resticprofile --config "$materia/components/syncthing/profiles.toml" profiles
     assert_success
-    assert_output --partial "syncthing-ssd"
-    assert_output --partial "syncthing-hdd"
-    assert_output --partial "syncthing-r2"
+    assert_output --partial "files-ssd"
+    assert_output --partial "files-hdd"
+    assert_output --partial "files-r2"
 
     run resticprofile --config "$materia/components/syncthing/profiles.toml" \
-        --name syncthing-ssd show
+        --name files-ssd show
     assert_success
-    assert_output --partial "/srv/files"
-    assert_output --partial "/var/lib/state/syncthing"
+    assert_output --partial "/raw/files"
+    assert_output --partial "/state/syncthing"
+    assert_output --partial "unit:files"
 }
 
 @test "the host policy allows the Syncthing image" {

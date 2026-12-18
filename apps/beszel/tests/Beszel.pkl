@@ -1,6 +1,7 @@
 amends "pkl:test"
 
 import "../beszel.pkl" as beszel
+import "../../lib/materia.pkl" as shared
 
 facts {
   ["the hub is loopback-only"] {
@@ -47,10 +48,12 @@ facts {
     beszel.catalog.componentManifest().contains("Secrets = [\"beszel-agent-key\", \"beszel-agent-token\"]")
   }
 
-  ["the manifest starts the hub and the network, and no backup"] {
-    beszel.catalog.componentManifest().contains("Service = \"beszel.service\"")
-    beszel.catalog.componentManifest().contains("Service = \"beszel-network.service\"")
-    !beszel.catalog.componentManifest().contains("backup")
+  ["the manifest starts the hub, the network and the backup units"] {
+    local manifest = beszel.catalog.componentManifest()
+    manifest.contains("Service = \"beszel.service\"")
+    manifest.contains("Service = \"beszel-network.service\"")
+    manifest.contains("Service = \"beszel-backup-ssd.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true")
+    manifest.contains("Service = \"beszel-backup-r2.timer\"\nType = \"unit\"\nRestartedBy = [\"beszel-backup-r2.timer\"]")
   }
 
   ["the manifest starts the agent beside the hub"] {
@@ -101,7 +104,7 @@ facts {
     beszel.catalog.agentContainer().contains(
       "Volume=/var/lib/cache/beszel-agent:/var/lib/beszel-agent:z"
     )
-    !beszel.catalog.resticprofile().contains(beszel.catalog.agentDataPath)
+    !beszel.catalog.component().files["profiles.toml"].contains(beszel.catalog.agentDataPath)
   }
 
   ["the agent reads the rootful Podman socket without relabelling it"] {
@@ -148,22 +151,46 @@ facts {
   }
 
   ["every backup target has a profile, a service and a timer"] {
-    beszel.catalog.backupTargets.toList().every((target) ->
-      beszel.catalog.resticprofile().contains("[beszel-\(target.name)]") &&
-      beszel.catalog.backupServiceFor(target.name).contains("--name beszel-\(target.name) backup") &&
-      beszel.catalog.backupTimerFor(target.name).contains("OnCalendar=daily"))
+    local files = beszel.catalog.component().files
+    shared.backupTargets.toList().every((target) ->
+      files["profiles.toml"].contains("[beszel-\(target.name)]") &&
+      files["beszel-backup-\(target.name).service"].contains("--name beszel-\(target.name) backup") &&
+      files["beszel-backup-\(target.name).timer"].contains("OnCalendar=daily"))
   }
 
-  ["the hub profile names only the hub state"] {
-    beszel.catalog.resticprofile().contains("paths = [\"/var/lib/state/beszel\"]")
-    !beszel.catalog.resticprofile().contains("/var/lib/cache")
+  ["the hub profile names only the hub state in the stable namespace"] {
+    local profiles = beszel.catalog.component().files["profiles.toml"]
+    profiles.contains("source = [\"/state/beszel\"]")
+    profiles.contains("tag = [\"unit:beszel\", \"verified\", \"host:smortress\"]")
+    profiles.contains("keep-daily = 14")
+    profiles.contains("keep-weekly = 8")
+    profiles.contains("keep-monthly = 12")
+    profiles.contains("read-data-subset = \"1/30\"")
+    profiles.contains("env-file = \"/run/homelab/secrets/r2-credentials.yaml\"")
+    !profiles.contains("/var/lib/cache")
+    !profiles.contains("/var/lib/state/beszel")
+  }
+
+  ["the backup services hook ZFS per profile and isolate the repositories"] {
+    local files = beszel.catalog.component().files
+    files["beszel-backup-ssd.service"].contains(
+      "ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-beszel-ssd"
+    )
+    files["beszel-backup-ssd.service"].contains(
+      "ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-beszel-ssd"
+    )
+    !files["beszel-backup-ssd.service"].contains("tank/raw@")
+    files["beszel-backup-ssd.service"].contains("--volume /var/lib/restic/ssd:/var/lib/restic/ssd:rw")
+    !files["beszel-backup-ssd.service"].contains("--volume /var/lib/restic/hdd")
+    !files["beszel-backup-r2.service"].contains("--volume /var/lib/restic")
   }
 
   ["a local backup requires its repository mount, a remote one does not"] {
-    beszel.catalog.backupServiceFor("ssd").contains("var-lib-restic-ssd.mount")
-    beszel.catalog.backupServiceFor("hdd").contains("var-lib-restic-hdd.mount")
-    !beszel.catalog.backupServiceFor("r2").contains("var-lib-restic-ssd.mount")
-    !beszel.catalog.backupServiceFor("r2").contains("var-lib-restic-hdd.mount")
+    local files = beszel.catalog.component().files
+    files["beszel-backup-ssd.service"].contains("var-lib-restic-ssd.mount")
+    files["beszel-backup-hdd.service"].contains("var-lib-restic-hdd.mount")
+    !files["beszel-backup-r2.service"].contains("var-lib-restic-ssd.mount")
+    !files["beszel-backup-r2.service"].contains("var-lib-restic-hdd.mount")
   }
 }
 
@@ -172,7 +199,7 @@ examples {
   ["beszel-agent.container"] { beszel.catalog.agentContainer() }
   ["beszel.network"] { beszel.catalog.network() }
   ["component-MANIFEST.toml"] { beszel.catalog.componentManifest() }
-  ["resticprofile.toml"] { beszel.catalog.resticprofile() }
-  ["beszel-backup-ssd.service"] { beszel.catalog.backupServiceFor("ssd") }
-  ["beszel-backup-ssd.timer"] { beszel.catalog.backupTimerFor("ssd") }
+  ["profiles.toml"] { beszel.catalog.component().files["profiles.toml"] }
+  ["beszel-backup-ssd.service"] { beszel.catalog.component().files["beszel-backup-ssd.service"] }
+  ["beszel-backup-ssd.timer"] { beszel.catalog.component().files["beszel-backup-ssd.timer"] }
 }

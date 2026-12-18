@@ -53,9 +53,9 @@
   and the two publish triggers follow it. A hold names its reason beside the pin
   it keeps; everything else floats on `:latest` behind the pre-update snapshot.
 - Data lives on ZFS recovery datasets under `/var/srv` and `/var/lib`, each with
-  a readiness unit that proves the mount. Backup is the host Restic plane —
-  three repositories, one job per restore unit per destination
-  (`hosts/server/runbook.md`).
+  a readiness unit that proves the mount. Backup is the generated resticprofile
+  plane — three independent repositories, one profile per service per
+  destination (`hosts/server/runbook.md`).
 - An agent's data plane is mounted, not replicated: the libraries at their own
   paths and the four API sources as feeds under `/opt/data/feeds` in the personal
   deployment. Which tree an agent reads, what a feed's

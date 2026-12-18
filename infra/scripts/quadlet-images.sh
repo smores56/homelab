@@ -52,13 +52,11 @@ app_images=(
   # The music server (SDLC #835). The library is mounted read-only; the database
   # is a state dataset in the music restore unit, not a second one.
   'navidrome|docker.io/navidrome/navidrome:latest'
-  # The Restic plane's engine (SDLC #1234, T5). The drivers stay on the host
-  # because they own the ZFS snapshots, the state journal and the deadlines;
-  # only the restic binary rides this container, so a restic upgrade stops
-  # being an OS rebuild and a reboot. The three restic units name the reference
-  # once as `Environment=RESTIC_IMAGE=`, which is the consumer deploy.sh
-  # accepts for this row.
-  'restic|docker.io/restic/restic:latest'
+  # The backup profiles' runner: the upstream resticprofile OCI image owns the
+  # profile composition, retention, pruning and checks. Materia generates one
+  # backup service per service and repository referencing this row's runtime
+  # reference on its podman command line.
+  'resticprofile|docker.io/creativeprojects/resticprofile:latest'
   # Agent deployments (SDLC #711). agent-model is the local inference server;
   # `server-cuda` is the upstream moving tag for the CUDA server build.
   # agent-runtime is the generic Python 3.14 runtime with this repository's

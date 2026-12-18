@@ -31,7 +31,7 @@
 # seeds. Running as 1000 instead would make every chown fail and leave
 # podman-created directories root-owned in the assistant dataset owned by 967.
 #
-# SecurityLabelDisable is the Restic plane's decision: the dataset is labelled by
+# SecurityLabelDisable is the backup plane's decision: the dataset is labelled by
 # the container that owns it (`:z`), and a relabel from here would churn a tree
 # this container does not own. The password is a root-only Podman secret in a
 # tmpfs directory, and nothing else is mounted writable.

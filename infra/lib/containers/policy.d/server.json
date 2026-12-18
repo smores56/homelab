@@ -69,11 +69,6 @@
             "type": "insecureAcceptAnything"
         }
     ],
-    "docker.io/restic/restic": [
-        {
-            "type": "insecureAcceptAnything"
-        }
-    ],
     "docker.io/creativeprojects/resticprofile": [
         {
             "type": "insecureAcceptAnything"

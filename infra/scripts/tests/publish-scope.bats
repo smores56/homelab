@@ -126,8 +126,8 @@ boot	.github/workflows/publish-bootc.yml
 boot	infra/lib/pins.env
 runtime	infra/lib/sysext/build.sh
 both	hosts/server/sysext/payload.tsv
-runtime	hosts/server/units/systemd/restic-verify.timer
-runtime	hosts/server/scripts/restic-backup.sh
+runtime	hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
+runtime	hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
 both	infra/lib/sysext/prune-image.sh
 neither	hosts/server/check/deploy.sh
 neither	hosts/server/scripts/immich-media-split.sh
@@ -160,7 +160,7 @@ EOF
 	assert_success
 	assert_output --partial "boot"$'\t'"hosts/server/Containerfile"
 	assert_output --partial "runtime"$'\t'"infra/lib/sysext/stage.sh"
-	assert_output --partial "boot"$'\t'"!hosts/server/scripts/restic-backup.sh"
+	assert_output --partial "boot"$'\t'"!hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer"
 }
 
 @test "the two triggers are two files, and neither holds the other's content" {

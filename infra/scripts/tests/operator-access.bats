@@ -23,7 +23,7 @@ setup() {
     mnt=$(realpath "$tmp/mnt")
 
     # A mountinfo the script can be pointed at: field 5 is the mount point,
-    # exactly the comparison zfs-ready and restic-plane-common make. The scratch
+    # exactly the comparison zfs-ready and storage-layout.sh make. The scratch
     # tree is not a mount, and the script must not need one to prove its own
     # behaviour.
     printf '%s\n' '36 25 0:32 / / rw,relatime - ext4 /dev/sda1 rw' \

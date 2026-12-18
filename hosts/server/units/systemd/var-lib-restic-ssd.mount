@@ -6,17 +6,17 @@ Description=/var/lib/restic/ssd, the Restic SSD repository (ext4, LABEL=restic-s
 # matching after the reinstall; a label survives that, while a re-plugged or
 # re-enumerated disk still lands here or does not mount at all.
 #
-# "Required" refers to the Restic plane: every SSD backup job fails when this
-# mount is absent. Boot is not one of its consumers, so a missing disk is a red
-# destination, never an unbootable host. nofail states that rather than leaving
-# it to nothing happening to order after this unit.
+# "Required" refers to the backup plane: every SSD backup service fails when
+# this mount is absent. Boot is not one of its consumers, so a missing disk is a
+# red destination, never an unbootable host. nofail states that rather than
+# leaving it to nothing happening to order after this unit.
 JobTimeoutSec=45
 
 [Mount]
 What=/dev/disk/by-label/restic-ssd
 Where=/var/lib/restic/ssd
 Type=ext4
-# noexec/nodev/nosuid: restic only reads and writes here.
+# noexec/nodev/nosuid: resticprofile only reads and writes here.
 Options=rw,noatime,nodev,nosuid,noexec,nofail
 TimeoutSec=30
 

@@ -27,7 +27,6 @@ EOF
 	cat >"$work/account.json" <<'JSON'
 {"checks":[
  {"slug":"smortress-deploy","name":"smortress-deploy","timeout":300,"grace":900},
- {"slug":"smortress-restic","name":"smortress-restic","timeout":3600,"grace":2700},
  {"slug":"smoresnet-fleet","name":"smoresnet-fleet","timeout":86400,"grace":21600},
  {"slug":"smoresnet-boot","name":"smoresnet-boot","timeout":86400,"grace":21600},
  {"slug":"smortress-data","name":"smortress-data","timeout":900,"grace":2700}
@@ -75,8 +74,8 @@ run_assert() {
 
 	run_assert
 	assert_failure
-	assert_output --partial "smortress-restic has its declared period"
-	assert_output --partial "declared 1h (3600s), account has 1800s"
+	assert_output --partial "smoresnet-fleet has its declared period"
+	assert_output --partial "declared 1d (86400s), account has 1800s"
 }
 
 @test "a grace that drifted fails" {

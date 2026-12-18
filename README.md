@@ -3,8 +3,9 @@
 The machine layer of my homelab: four bootc hosts (`server`, `edge`, `laptop`,
 `tang`) and everything they run headless. The server is one immutable uCore bootc
 image with the Podman Quadlets and systemd units baked into it, ZFS recovery
-groups backed by the host Restic plane, Tailscale Serve for reachability,
-Cloudflare OpenTofu for the zone's DNS, and the offline checks that guard all of it.
+groups backed by generated resticprofile backups, Tailscale Serve for
+reachability, Cloudflare OpenTofu for the zone's DNS, and the offline checks
+that guard all of it.
 
 The machine is self-contained: no unit, script, image build, or check reads the
 human-interactive domain. That domain lives under `user/`, imported with its
@@ -21,7 +22,7 @@ can read a secret.
 | --- | --- |
 | `hosts/server/` | The server image: Containerfile and rootfs, built from the shared pins in `infra/lib/pins.env` (`hosts/server/runbook.md`) |
 | `infra/lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the systemd unit templates, the per-host facts, the data-plane Python, the ssh authorized keys and the shared tool pins (`infra/scripts/check/lib-drift.sh`) |
-| `hosts/server/units/systemd/` | systemd units baked into the image: the update timers, the boot counter, backup timers, mounts (Quadlets are below) |
+| `hosts/server/units/systemd/` | systemd units baked into the image: the update and health timers, storage mounts, readiness probes (Quadlets are below) |
 | `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, Syncthing, the pattern container and their networks (OPDShelf and Navidrome are Materia components under `apps/`) |
 | `hosts/server/ignition/` | First-boot Ignition for the server's bootc deployment |
 | `hosts/edge/ignition/` | The edge's Ignition source and its committed config |
@@ -45,7 +46,7 @@ can read a secret.
 | `tests/` | The harness only: the gate, its selector, skip budgets and shared fixtures |
 | `docs/tests/`, `infra/tests/` | Doc-reference and repo-wide lint contracts, beside what they check |
 | `infra/scripts/` | CI helpers, shellchecked |
-| `docs/` | Eight pages: the shared conventions, the datasets contract, the backup runs, the recovery kit, the agent data plane, the recovery reader, the secrets table and the Kanbei-critical list (`docs/README.md`) |
+| `docs/` | Seven pages: the shared conventions, the datasets contract, the recovery kit, the agent data plane, the recovery reader, the secrets table and the Kanbei-critical list (`docs/README.md`) |
 
 ## Local checks
 
@@ -59,7 +60,7 @@ git ls-files -z --cached --others --exclude-standard '*.bats' ':!user/**' |
 tests/tags.sh --changed
 
 bats infra/tofu/tests/check.bats         # Cloudflare config shape, no credentials
-bats hosts/server/tests/                 # Quadlets, storage, the Restic plane and Serve routes
+bats hosts/server/tests/                 # Quadlets, storage, the resticprofile backup plane and Serve routes
 bats hosts/edge/tests/                   # the daily update, greenboot, the apps apply and the edge
 ```
 

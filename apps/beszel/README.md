@@ -22,17 +22,20 @@ systemd-analyze verify --recursive-errors=no \
   apps/materia/components/beszel/*.timer
 resticprofile --config apps/materia/components/beszel/profiles.toml \
   --name beszel-ssd show
+resticprofile --dry-run --config apps/materia/components/beszel/profiles.toml \
+  --name beszel-ssd backup
 ```
 
-The backup service and timer files are staged, not enabled: the existing Restic
-plane still owns backups until the resticprofile cutover. `resticprofile show`
-proves the generated profiles parse; it does not contact a repository.
+The generated `beszel-backup-{ssd,hdd,r2}` services and timers are active
+component resources. Each takes its own ZFS snapshot around one resticprofile
+run; `resticprofile show` and the global `--dry-run` prove the generated profiles
+compose and parse without contacting a repository.
 
 ## State and backup
 
-The hub's PocketBase data lives at `/var/lib/state/beszel` and is in the active
-Restic plane's `beszel` unit. The generated `beszel-{ssd,hdd,r2}` profiles name
-only that path. The hub runs as root with every capability dropped, so that
+The hub's PocketBase data lives at `/var/lib/state/beszel`, exposed in backups at
+`/state/beszel`. The generated `beszel-{ssd,hdd,r2}` profiles name only that
+stable path and carry the `unit:beszel` and `verified` tags. The hub runs as root with every capability dropped, so that
 directory is `root:root 0750`: a uid-1000 directory at mode 0750 would make
 PocketBase's SQLite open fail, which is why the storage table names the owner
 explicitly. The agent's fingerprint and unix socket live on the cache root

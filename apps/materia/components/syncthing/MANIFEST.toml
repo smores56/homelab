@@ -12,3 +12,42 @@ RestartedBy = ["syncthing-hostcheck.container"]
 Service = "syncthing-gui-proxy.service"
 Type = "unit"
 RestartedBy = ["syncthing-hostcheck.container"]
+
+[[Services]]
+Service = "files-backup-ssd.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["files-backup-ssd.service", "profiles.toml"]
+
+[[Services]]
+Service = "files-backup-ssd.timer"
+Type = "unit"
+RestartedBy = ["files-backup-ssd.timer"]
+
+[[Services]]
+Service = "files-backup-hdd.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["files-backup-hdd.service", "profiles.toml"]
+
+[[Services]]
+Service = "files-backup-hdd.timer"
+Type = "unit"
+RestartedBy = ["files-backup-hdd.timer"]
+
+[[Services]]
+Service = "files-backup-r2.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["files-backup-r2.service", "profiles.toml"]
+
+[[Services]]
+Service = "files-backup-r2.timer"
+Type = "unit"
+RestartedBy = ["files-backup-r2.timer"]

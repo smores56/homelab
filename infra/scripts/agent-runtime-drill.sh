@@ -44,8 +44,7 @@ layout=$repo/hosts/server/scripts/storage-layout
 readonly backends=(ssd hdd r2)
 # A restore writes tens of GiB. The default parent is a data disk, never /var/tmp:
 # the root filesystem holds the system, and a restore that fills it takes every
-# service with it. The restore-drill helper picks the same disks on its own; this
-# mirrors it so the drill cannot re-point at root.
+# service with it. The guard below refuses a target on the root filesystem.
 default_drill_root() {
   local candidate
   for candidate in /var/lib/restic/hdd /var/lib/restic/ssd; do
@@ -54,7 +53,7 @@ default_drill_root() {
       return 0
     fi
   done
-  # Nothing is mounted: name the same disk the helper prefers. restore_one refuses
+  # Nothing is mounted: name the data disk the drill prefers. restore_one refuses
   # a target that resolves onto the root filesystem, so this cannot become /var/tmp.
   printf '%s' /var/lib/restic/hdd/drill
 }
@@ -88,11 +87,12 @@ subcommands:
       The host copy must be staged root-only first, and that is checked.
 
   restore agent-local
-      Restore one agent dataset cold with restic-restore-drill and
-      check the result: config.json with its WebUI password and provider, the
-      workspace and session state, the collector quarantine and the derived index
-      on the personal side, ownership 1000:1000 with writability as uid 1000, and
-      a second restore into the same target refused.
+      Restore one agent dataset cold through the rendered resticprofile profile
+      and its upstream container, then check the result: config.json with its
+      WebUI password and provider, the workspace and session state, the
+      collector quarantine and the derived index on the personal side, ownership
+      1000:1000 with writability as uid 1000, and a second restore into the same
+      target refused.
 
 options:
   --backend ssd|hdd|r2|all   destination for `restore` (default: ssd)
@@ -107,7 +107,6 @@ containers belong to root's Podman. `--dry-run` is the exception, because it
 performs no I/O.
 
 Environment:
-  SMORTRESS_RESTIC_RESTORE_DRILL   path to the restore-drill helper
   SMORTRESS_AGENT_DRILL_ROOT       parent of the default restore target
                                    (default: the first mounted restic data disk,
                                    /var/lib/restic/ssd/drill or /var/lib/restic/hdd/drill)
@@ -250,17 +249,27 @@ if ((EUID != 0)); then
   fi
 fi
 
-restic_drill=${SMORTRESS_RESTIC_RESTORE_DRILL:-}
-if [[ -z $restic_drill ]]; then
-  for candidate in /usr/libexec/restic-restore-drill \
-    "$repo/hosts/server/scripts/restic-restore-drill.sh"; do
-    if [[ -x $candidate ]]; then
-      restic_drill=$candidate
-      break
-    fi
-  done
-  restic_drill=${restic_drill:-/usr/libexec/restic-restore-drill}
-fi
+readonly resticprofile_image=docker.io/creativeprojects/resticprofile:latest
+
+# The component whose rendered profiles own a restore unit. The drill only
+# restores the personal agent state, so the component is part of the allowlist.
+resticprofile_component_for() { # unit
+  case $1 in
+    agent-local) printf 'agent' ;;
+    *) return 1 ;;
+  esac
+}
+
+service_snapshot_root() { # unit -> stable path relative to the restore target
+  (
+    unset STORAGE_MOUNT_ROOT
+    # shellcheck source=/dev/null
+    source "$layout"
+    local path
+    path=$(service_paths_for "$1" | grep '^/state/' | head -n 1)
+    printf '%s\n' "${path#/}"
+  )
+}
 
 # The probe scripts are constants: the path travels as $1, so a path is data and
 # never shell text. Both send whatever they read to /dev/null, so a probe can
@@ -350,8 +359,8 @@ mounts_drill() {
 }
 
 # The three plane secrets, named by what they are and never by value. The paths
-# are the ones the real code reads: restic-plane-common for the first two, and
-# sops-decrypt's default age identity for the third.
+# are the ones the real code reads: the generated profiles and services mount
+# the first two, and sops-decrypt's default age identity is the third.
 secrets=(
   'restic-password /run/homelab/secrets/restic-password.yaml'
   'r2-credentials /run/homelab/secrets/r2-credentials.yaml'
@@ -412,6 +421,9 @@ definition_drill() {
   for unit_path in "$repo"/apps/materia/components/agent/agent-*.container \
     "$repo"/apps/materia/components/agent/agent-*.service \
     "$repo"/apps/materia/components/host-jobs/*.service; do
+    # Generated backup services necessarily mount the restic password and R2
+    # dotenv; the audit covers the agent-facing containers and collection units.
+    case $unit_path in *-backup-*.service) continue ;; esac
     if [[ -r $unit_path ]]; then
       files+=("$unit_path")
     fi
@@ -564,7 +576,7 @@ expect_content() { # expect_content <unit> <root>
   fi
 
   # A collector's output is not here any more: the feeds are their own dataset
-  # (`state/agent-feeds`, its own Restic unit and its own drill), so an agent
+  # (`state/agent-feeds`, its own backup service and its own drill), so an agent
   # dataset restore carries the quarantine and the derived index, and nothing the
   # collectors commit.
   if [[ $side == local ]]; then
@@ -628,9 +640,62 @@ expect_ownership() { # expect_ownership <unit> <root>
   fi
 }
 
+restore_target_refuses() { # target -> prints why, returns 0 when refused
+  local target=$1
+  if [[ -e $target && ! -d $target ]]; then
+    printf 'restore target %s is not a directory' "$target"
+    return 0
+  fi
+  if [[ -d $target ]] && [[ -n $(find "$target" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; then
+    printf 'restore target %s is not empty' "$target"
+    return 0
+  fi
+  return 1
+}
+
+restore_run() { # restore_run <backend> <unit> <target> [snapshot]
+  local backend=$1 unit=$2 target=$3 snap=${4:-latest}
+  local component profile refused
+  component=$(resticprofile_component_for "$unit") || {
+    printf 'no component owns restore unit %s\n' "$unit" >&2
+    return 1
+  }
+  profile="$unit-$backend"
+  if refused=$(restore_target_refuses "$target"); then
+    printf '%s/%s refuses a second restore into the same target: %s\n' \
+      "$backend" "$unit" "$refused" >&2
+    return 1
+  fi
+  run install -d -m 0700 -- "$target"
+  local -a podman_cmd=(podman run --rm --pull=always
+    --name "resticprofile-restore-$profile"
+    --read-only
+    --cap-drop=all
+    --cap-add=DAC_OVERRIDE
+    --security-opt label=disable
+    --security-opt no-new-privileges
+    --tmpfs "/tmp:rw,size=1g"
+    --tmpfs "/var/cache/restic:rw,size=1g"
+    --volume /run/homelab/secrets/restic-password.yaml:/run/homelab/secrets/restic-password.yaml:ro
+    --volume "/var/lib/materia/components/$component/profiles.toml:/etc/resticprofile/profiles.toml:ro"
+    --volume "$target:/restore:rw")
+  if [[ $backend == r2 ]]; then
+    podman_cmd+=(--network host
+      --volume /run/homelab/secrets/r2-credentials.yaml:/run/homelab/secrets/r2-credentials.yaml:ro
+      --volume /run/systemd/resolve/resolv.conf:/etc/resolv.conf:ro)
+  else
+    podman_cmd+=(--network none
+      --volume "/var/lib/restic/$backend:/var/lib/restic/$backend:rw")
+  fi
+  podman_cmd+=("$resticprofile_image"
+    --lock-wait 4h --config /etc/resticprofile/profiles.toml --name "$profile"
+    restore "$snap" --tag "unit:$unit,verified" --host smortress --target /restore)
+  run "${podman_cmd[@]}"
+}
+
 expect_second_restore_refused() { # expect_second_restore_refused <backend> <unit> <target>
   local rc=0 out
-  capture out "$restic_drill" "$1" "$2" --target "$3" || rc=$?
+  capture out restore_run "$1" "$2" "$3" latest || rc=$?
   if ((rc != 0)) && grep -q 'not empty' <<<"$out"; then
     record PASS "$1/$2 refuses a second restore into the same target" "$(last_line "$out")"
   else
@@ -653,35 +718,30 @@ restore_one() { # restore_one <backend>
     record FAIL "$b/$unit: restore target $tgt" 'resolves to the root filesystem'
     return 0
   fi
-  # Service state stages at /lib/<unit> in the current snapshots; an explicit
-  # snapshot that predates the layout restored the old .zfs path instead.
-  root=$tgt$(dataset_stage "state/$unit")
+  # The rendered profiles record the service's stable /state path. A snapshot
+  # from before SDLC #1380 kept the stage path; fall back to that only when the
+  # stable tree is absent.
+  root=$tgt/$(service_snapshot_root "$unit")
+  snap_arg=latest
+  [[ -z $snapshot ]] || snap_arg=$snapshot
 
   say "$b/$unit: restoring into $tgt"
   if ((dry_run)); then
-    if [[ -n $snapshot ]]; then
-      capture out "$restic_drill" "$b" "$unit" --target "$tgt" --snapshot "$snapshot" || true
-    else
-      capture out "$restic_drill" "$b" "$unit" --target "$tgt" || true
-    fi
+    restore_run "$b" "$unit" "$tgt" "$snap_arg" || true
     say "would check $root: config.json workspace sessions webui quarantine index" \
       'ownership 1000:1000 and the second-restore refusal'
     return 0
   fi
 
   rc=0
-  if [[ -n $snapshot ]]; then
-    capture out "$restic_drill" "$b" "$unit" --target "$tgt" --snapshot "$snapshot" || rc=$?
-  else
-    capture out "$restic_drill" "$b" "$unit" --target "$tgt" || rc=$?
-  fi
+  capture out restore_run "$b" "$unit" "$tgt" "$snap_arg" || rc=$?
   if ((rc != 0)); then
     record FAIL "$b/$unit restores" "exit $rc: $(last_line "$out")"
     return 0
   fi
   record PASS "$b/$unit restores" "$tgt"
-  if [[ ! -d $root ]]; then
-    root=$tgt$(dataset_mountpoint "state/$unit")/.zfs/snapshot/$b
+  if [[ ! -d $root && -d $tgt$(dataset_stage "state/$unit") ]]; then
+    root=$tgt$(dataset_stage "state/$unit")
   fi
 
   kind=$(kind_of "$root")

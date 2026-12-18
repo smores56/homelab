@@ -65,7 +65,7 @@ module=$repo_root/apps/beszel
     assert_success
 }
 
-@test "resticprofile renders the hub profile and not the agent cache" {
+@test "resticprofile renders the hub profiles and not the agent cache" {
     command -v resticprofile >/dev/null 2>&1 && command -v restic >/dev/null 2>&1 ||
         skip "resticprofile or restic is not on PATH (CI installs them)"
     run resticprofile --config "$materia/components/beszel/profiles.toml" profiles
@@ -78,7 +78,8 @@ module=$repo_root/apps/beszel
         --name beszel-ssd show
     assert_success
     assert_output --partial "repository:"
-    assert_output --partial "/var/lib/state/beszel"
+    assert_output --partial "/state/beszel"
+    assert_output --partial "unit:beszel"
     refute_output --partial "/var/lib/cache/beszel"
 }
 

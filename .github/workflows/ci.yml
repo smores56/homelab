@@ -259,13 +259,13 @@ jobs:
       # Ubuntu 24.04+ ships kernel.apparmor_restrict_unprivileged_userns=1 and
       # the runner image carries no AppArmor profile for `unshare`, so an
       # unprivileged `unshare --map-root-user` stops at `write failed
-      # /proc/self/uid_map: Operation not permitted`. The Restic plane's suite
-      # needs that one namespace to chroot into the absolute stage paths a
-      # snapshot records; without it the suite can only skip, and a skipped
-      # suite is not CI exercising the plane. The runner grants passwordless
-      # sudo, so the job gets the capability back rather than the suite losing
-      # the test. The last line is the assertion: whatever the image does, the
-      # capability the suites rely on is proven present before they run.
+      # /proc/self/uid_map: Operation not permitted`. The Immich dump suite
+      # needs that user namespace for its mount namespace; without it the suite
+      # can only skip, and a skipped suite is not CI exercising the dump. The
+      # runner grants passwordless sudo, so the job gets the capability back
+      # rather than the suite losing the test. The last line is the assertion:
+      # whatever the image does, the capability the suites rely on is proven
+      # present before they run.
       - name: allow unprivileged user namespaces
         run: |
           set -euo pipefail

@@ -339,6 +339,16 @@ corpus_decrypts() {
     for name in canary.yaml restic-password.yaml r2-credentials.yaml; do
         assert [ -s "$run_dir/$name" ]
     done
+    # The R2 credential is a dotenv output, never the raw SOPS document: only the
+    # AWS names reach resticprofile's env-file. The values stay unread here.
+    run grep -qE '^AWS_ACCESS_KEY_ID=.+$' "$run_dir/r2-credentials.yaml"
+    assert_success
+    run grep -qE '^AWS_SECRET_ACCESS_KEY=.+$' "$run_dir/r2-credentials.yaml"
+    assert_success
+    run grep -qE '^AWS_DEFAULT_REGION=(auto|[a-z0-9-]+)$' "$run_dir/r2-credentials.yaml"
+    assert_success
+    run grep -qE '^r2_' "$run_dir/r2-credentials.yaml"
+    assert_failure
 }
 
 if [[ -n ${SOPS_AGE_KEY_FILE:-} && -r ${SOPS_AGE_KEY_FILE:-} ]]; then

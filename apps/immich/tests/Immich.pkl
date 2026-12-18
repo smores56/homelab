@@ -1,6 +1,7 @@
 amends "pkl:test"
 
 import "../immich.pkl" as immich
+import "../../lib/materia.pkl" as shared
 
 facts {
   ["the API is loopback-only"] {
@@ -41,7 +42,7 @@ facts {
     immich.catalog.mlContainer().contains(
       "Volume=/var/lib/cache/immich/ml-cache:/cache:z"
     )
-    !immich.catalog.resticprofile().contains("/var/lib/cache/immich")
+    !immich.catalog.component().files["profiles.toml"].contains("/var/lib/cache/immich")
   }
 
   ["the server and database share the secret"] {
@@ -53,17 +54,19 @@ facts {
     )
   }
 
-  ["the manifest starts the four containers, the network and the dump, and no backup"] {
-    immich.catalog.componentManifest().contains("Service = \"immich-network.service\"")
-    immich.catalog.componentManifest().contains("Service = \"immich-postgres.service\"")
-    immich.catalog.componentManifest().contains("Service = \"immich-valkey.service\"")
-    immich.catalog.componentManifest().contains("Service = \"immich-machine-learning.service\"")
-    immich.catalog.componentManifest().contains("Service = \"immich-server.service\"")
-    immich.catalog.componentManifest().contains("Service = \"immich-dump.service\"")
-    immich.catalog.componentManifest().contains("Service = \"immich-dump.timer\"")
-    immich.catalog.componentManifest().contains("Secrets = [\"immich-db-password\"]")
-    immich.catalog.componentManifest().contains("Scripts = [\"immich-dump.sh\"]")
-    !immich.catalog.componentManifest().contains("backup")
+  ["the manifest starts the four containers, the network, the dump and the backup units"] {
+    local manifest = immich.catalog.componentManifest()
+    manifest.contains("Service = \"immich-network.service\"")
+    manifest.contains("Service = \"immich-postgres.service\"")
+    manifest.contains("Service = \"immich-valkey.service\"")
+    manifest.contains("Service = \"immich-machine-learning.service\"")
+    manifest.contains("Service = \"immich-server.service\"")
+    manifest.contains("Service = \"immich-dump.service\"")
+    manifest.contains("Service = \"immich-dump.timer\"")
+    manifest.contains("Secrets = [\"immich-db-password\"]")
+    manifest.contains("Scripts = [\"immich-dump.sh\"]")
+    manifest.contains("Service = \"photos-backup-ssd.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true")
+    manifest.contains("Service = \"photos-backup-r2.timer\"\nType = \"unit\"\nRestartedBy = [\"photos-backup-r2.timer\"]")
   }
 
   ["the dump script and units are component resources"] {
@@ -79,31 +82,51 @@ facts {
   }
 
   ["every backup target has a profile, a service and a timer"] {
-    immich.catalog.backupTargets.toList().every((target) ->
-      immich.catalog.resticprofile().contains("[immich-\(target.name)]") &&
-      immich.catalog.backupServiceFor(target.name).contains(
-        "--name immich-\(target.name) backup"
-      ) &&
-      immich.catalog.backupTimerFor(target.name).contains("OnCalendar=daily"))
+    local files = immich.catalog.component().files
+    shared.backupTargets.toList().every((target) ->
+      files["profiles.toml"].contains("[photos-\(target.name)]") &&
+      files["photos-backup-\(target.name).service"].contains("--name photos-\(target.name) backup") &&
+      files["photos-backup-\(target.name).timer"].contains("OnCalendar=daily"))
   }
 
-  ["the photos profile names the library and state"] {
-    immich.catalog.resticprofile().contains(
-      "paths = [\"/srv/photos\", \"/var/lib/state/immich\"]"
+  ["the photos profiles keep the library and state stable paths"] {
+    local profiles = immich.catalog.component().files["profiles.toml"]
+    profiles.contains("source = [\"/raw/photos\", \"/state/immich\"]")
+    profiles.contains("tag = [\"unit:photos\", \"verified\", \"host:smortress\"]")
+    profiles.contains("keep-daily = 14")
+    profiles.contains("keep-weekly = 8")
+    profiles.contains("keep-monthly = 12")
+    profiles.contains("read-data-subset = \"1/30\"")
+    profiles.contains("env-file = \"/run/homelab/secrets/r2-credentials.yaml\"")
+    !profiles.contains("/srv/photos")
+    !profiles.contains("/var/lib/state/immich")
+  }
+
+  ["the photos backup hook dumps before its profile snapshot"] {
+    local files = immich.catalog.component().files
+    local service = files["photos-backup-ssd.service"]
+    service.contains("ExecStartPre=/usr/bin/env /var/lib/materia/scripts/immich-dump.sh")
+    service.contains("ExecStart=/usr/bin/env podman run")
+    service.contains("Requires=zfs-ready@raw-photos.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount immich-postgres.service")
+    local dumpAt = service.indexOf("ExecStartPre=/usr/bin/env /var/lib/materia/scripts/immich-dump.sh")
+    local snapshotAt = service.indexOf("ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-photos-ssd")
+    dumpAt >= 0 && snapshotAt > dumpAt
+    files["photos-backup-ssd.service"].contains(
+      "ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-photos-ssd"
     )
+    files["photos-backup-ssd.service"].contains(
+      "ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-photos-ssd"
+    )
+    !files["photos-backup-r2.service"].contains("--volume /var/lib/restic")
+    files["photos-backup-r2.service"].contains("--volume /run/homelab/secrets/r2-credentials.yaml:/run/homelab/secrets/r2-credentials.yaml:ro")
   }
 
   ["a local backup requires its repository mount, a remote one does not"] {
-    immich.catalog.backupServiceFor("ssd").contains("var-lib-restic-ssd.mount")
-    immich.catalog.backupServiceFor("hdd").contains("var-lib-restic-hdd.mount")
-    !immich.catalog.backupServiceFor("r2").contains("var-lib-restic-ssd.mount")
-    !immich.catalog.backupServiceFor("r2").contains("var-lib-restic-hdd.mount")
-  }
-
-  ["the backup units stay inert behind the cutover sentinel"] {
-    immich.catalog.backupServiceFor("ssd").contains(
-      "ConditionPathExists=/var/lib/materia/components/immich/backup-cutover"
-    )
+    local files = immich.catalog.component().files
+    files["photos-backup-ssd.service"].contains("var-lib-restic-ssd.mount")
+    files["photos-backup-hdd.service"].contains("var-lib-restic-hdd.mount")
+    !files["photos-backup-r2.service"].contains("var-lib-restic-ssd.mount")
+    !files["photos-backup-r2.service"].contains("var-lib-restic-hdd.mount")
   }
 }
 
@@ -117,7 +140,7 @@ examples {
   ["immich-dump.service"] { immich.catalog.dumpService() }
   ["immich-dump.timer"] { immich.catalog.dumpTimer() }
   ["component-MANIFEST.toml"] { immich.catalog.componentManifest() }
-  ["resticprofile.toml"] { immich.catalog.resticprofile() }
-  ["immich-backup-ssd.service"] { immich.catalog.backupServiceFor("ssd") }
-  ["immich-backup-ssd.timer"] { immich.catalog.backupTimerFor("ssd") }
+  ["profiles.toml"] { immich.catalog.component().files["profiles.toml"] }
+  ["photos-backup-ssd.service"] { immich.catalog.component().files["photos-backup-ssd.service"] }
+  ["photos-backup-ssd.timer"] { immich.catalog.component().files["photos-backup-ssd.timer"] }
 }

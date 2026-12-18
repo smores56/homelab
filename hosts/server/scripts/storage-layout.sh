@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The one storage table for smortress (SDLC #701, T6 of the data plane).
 #
-# Sourced by init-zpool, zfs-ready and restic-plane-common; never run on its
+# Sourced by init-zpool, zfs-ready, the migration scripts and the backup
+# profile renderer; never run on its
 # own. The per-dataset rows below describe the host that boots today: data is
 # laid out by kind, `raw/<group>` datasets hold the files the system exists to
 # serve, `state/<app>` datasets hold the service state that cannot be rebuilt
@@ -523,15 +524,15 @@ home_state_finding() { # path [size]
 #: nothing else -- a computed path, a shell line in ExecStartPost and a podman
 #: invocation outside hosts/server/scripts/* stay invisible.
 declare -A host_write_roots=(
-  # Control-plane state: the Restic plane's own bookkeeping, the pre-update
-  # record and the host's secret ciphertext. None of it is application data a
-  # restore unit walks, and none of it is a dataset the pool can stage.
+  # Control-plane state: the pre-update record and the host's secret ciphertext.
+  # None of it is application data a restore unit walks, and none of it is a
+  # dataset the pool can stage.
   ["/var/lib/homelab"]=control
   # The local Restic repositories on the ext4 backup devices. They are the
   # destination a restore reads, not a source a restore unit writes, and the
   # mount units own the device, not ZFS.
   ["/var/lib/restic"]=repository
-  # Restic's scratch cache, declared with CacheDirectory=. It is rebuildable, so
+  # resticprofile's scratch cache, declared with CacheDirectory=. It is rebuildable, so
   # it is neither a dataset nor something a restore unit would recover.
   ["/var/cache/restic"]=cache
   # systemd-sysext's extension store, declared with StateDirectory=extensions.
@@ -977,12 +978,12 @@ mountpoint_aliases() { # key
 # Target lifecycle layout (SDLC #1380, T1).
 #
 # The per-dataset tables above still drive init-zpool, zfs-ready, the checks and
-# the Restic plane, so they must not change until T2..T4 migrate the host onto
+# the backup plane, so they must not change until T2..T4 migrate the host onto
 # the roots below, in the order cache, state, raw. The tables here are the
-# authoritative description those migrations and the run/service plane (T5,
-# T6) are written against. `cache` is in `dataset_roots`, so init-zpool creates
-# it as a lifecycle root; the per-dataset tables above still name the trees T2
-# has not moved yet.
+# authoritative description those migrations and the backup profiles are
+# written against. `cache` is in `dataset_roots`, so init-zpool creates it as a
+# lifecycle root; the per-dataset tables above still name the trees T2 has not
+# moved yet.
 # ---------------------------------------------------------------------------
 
 #: Lifecycle datasets in creation order. `raw`, `state` and `cache` are direct
@@ -1200,10 +1201,10 @@ snapshot_path_live() { # /raw/<group> or /state/<service>
   return 1
 }
 
-#: Services in backup order, one restic snapshot each per run. A service names
-#: stable snapshot paths, so a cache path can never enter the table. The service
-#: set is the current restore-unit set: the migration must not lose a recovery
-#: point, only stop tying it to a dataset.
+#: Services in backup order, each backed up independently per repository. A
+#: service names stable snapshot paths, so a cache path can never enter the
+#: table. The service set is the current restore-unit set: the migration must
+#: not lose a recovery point, only stop tying it to a dataset.
 services=(files photos books beszel music wallpapers github feeds agent-media
   agent-local home)
 declare -A service_paths=(

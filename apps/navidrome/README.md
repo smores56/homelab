@@ -20,20 +20,23 @@ systemd-analyze verify --recursive-errors=no \
   apps/materia/components/navidrome/*.service \
   apps/materia/components/navidrome/*.timer
 resticprofile --config apps/materia/components/navidrome/profiles.toml \
-  --name navidrome-ssd show
+  --name music-ssd show
+resticprofile --dry-run --config apps/materia/components/navidrome/profiles.toml \
+  --name music-ssd backup
 ```
 
-The backup service and timer files are staged, not enabled: the existing Restic
-plane still owns backups until the resticprofile cutover. `resticprofile show`
-proves the generated profiles parse; it does not contact a repository.
+The generated `music-backup-{ssd,hdd,r2}` services and timers are active
+component resources. Each takes its own ZFS snapshot around one resticprofile
+run; `resticprofile show` and the global `--dry-run` prove the generated profiles
+compose and parse without contacting a repository.
 
 ## State and backup
 
 The library at `/srv/music` is mounted read-only; the database and plugins live
-at `/var/lib/state/navidrome`. The generated `navidrome-{ssd,hdd,r2}` profiles
-name both paths, matching the active Restic plane's `music` unit. The transcode
-and artwork caches are tmpfs, so a snapshot holds only the database and its
-plugins.
+at `/var/lib/state/navidrome`. The generated `music-{ssd,hdd,r2}` profiles name
+the stable backup paths `/raw/music` and `/state/navidrome` and carry the
+`unit:music` and `verified` tags. The transcode and artwork caches are tmpfs, so
+a snapshot holds only the database and its plugins.
 
 The server runs as `1000:1000` with `ND_ENFORCENONROOTUSER=true`: the image
 would otherwise run as root, and a dropped `User=` must fail instead of writing

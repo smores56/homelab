@@ -55,7 +55,7 @@ printf 'firewall-cmd %s\n' "$*" >>"$STUB_LOG"
 exit 0
 SH
 
-    # Distinct values per key: a script that fetched the backup or read-only
+    # Distinct values per key: a script that fetched another or read-only
     # pair would reach tofu with a different value than the one asserted.
     cat >"$work/bin/sops" <<'SH'
 #!/usr/bin/env bash
@@ -64,7 +64,7 @@ printf 'sops %s\n' "$*" >>"$STUB_LOG"
 case "$*" in
   *homelab-tofu-state-rw-access-key-id*) printf 'state-access-id' ;;
   *homelab-tofu-state-rw-secret-access-key*) printf 'state-secret' ;;
-  *restic-backup* | *-ro-*) printf 'wrong-pair' ;;
+  *homelab-tofu-state* | *-ro-*) printf 'wrong-pair' ;;
 esac
 exit 0
 SH

@@ -34,7 +34,7 @@
 # container cannot reach the rest of the agent's state; config.json in there
 # carries the WebUI password, and the watcher has no business reading it.
 #
-# SecurityLabelDisable is the Restic plane's decision applied to a second reader
+# SecurityLabelDisable is the backup plane's decision applied to a second reader
 # of trees it does not own: /srv/files keeps the label it already carries (a `:z`
 # would churn a Syncthing folder), and the feed directory is already
 # container_file_t from agent-local.container's own `:z`. The boundary here is the

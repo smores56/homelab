@@ -57,15 +57,16 @@ materia=$repo_root/apps/materia
         skip "resticprofile or restic is not on PATH (CI installs them)"
     run resticprofile --config "$materia/components/navidrome/profiles.toml" profiles
     assert_success
-    assert_output --partial "navidrome-ssd"
-    assert_output --partial "navidrome-hdd"
-    assert_output --partial "navidrome-r2"
+    assert_output --partial "music-ssd"
+    assert_output --partial "music-hdd"
+    assert_output --partial "music-r2"
 
     run resticprofile --config "$materia/components/navidrome/profiles.toml" \
-        --name navidrome-ssd show
+        --name music-ssd show
     assert_success
-    assert_output --partial "/srv/music"
-    assert_output --partial "/var/lib/state/navidrome"
+    assert_output --partial "/raw/music"
+    assert_output --partial "/state/navidrome"
+    assert_output --partial "unit:music"
 }
 
 @test "the host policy allows the Navidrome image" {

@@ -1,6 +1,7 @@
 amends "pkl:test"
 
 import "../navidrome.pkl" as navidrome
+import "../../lib/materia.pkl" as shared
 
 facts {
   ["the server is loopback-only"] {
@@ -52,33 +53,60 @@ facts {
 
   ["the caches are tmpfs and not recovery points"] {
     navidrome.catalog.container().contains("Tmpfs=/cache:rw,size=512m")
-    !navidrome.catalog.resticprofile().contains("\"/cache\"")
+    !navidrome.catalog.component().files["profiles.toml"].contains("\"/cache\"")
   }
 
-  ["the manifest starts the server and the network, and no backup"] {
-    navidrome.catalog.componentManifest().contains("Service = \"navidrome.service\"")
-    navidrome.catalog.componentManifest().contains("Service = \"navidrome-network.service\"")
-    !navidrome.catalog.componentManifest().contains("backup")
+  ["the manifest starts the server, the network and the backup units"] {
+    local manifest = navidrome.catalog.componentManifest()
+    manifest.contains("Service = \"navidrome.service\"")
+    manifest.contains("Service = \"navidrome-network.service\"")
+    manifest.contains("Service = \"music-backup-ssd.service\"\nType = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true")
+    manifest.contains("Service = \"music-backup-r2.timer\"\nType = \"unit\"\nRestartedBy = [\"music-backup-r2.timer\"]")
   }
 
   ["every backup target has a profile, a service and a timer"] {
-    navidrome.catalog.backupTargets.toList().every((target) ->
-      navidrome.catalog.resticprofile().contains("[navidrome-\(target.name)]") &&
-      navidrome.catalog.backupServiceFor(target.name).contains("--name navidrome-\(target.name) backup") &&
-      navidrome.catalog.backupTimerFor(target.name).contains("OnCalendar=daily"))
+    local files = navidrome.catalog.component().files
+    shared.backupTargets.toList().every((target) ->
+      files["profiles.toml"].contains("[music-\(target.name)]") &&
+      files["music-backup-\(target.name).service"].contains("--name music-\(target.name) backup") &&
+      files["music-backup-\(target.name).timer"].contains("OnCalendar=daily"))
   }
 
-  ["the music profile names the library and the database"] {
-    navidrome.catalog.resticprofile().contains(
-      "paths = [\"/srv/music\", \"/var/lib/state/navidrome\"]"
+  ["the music profiles keep the library and database stable paths"] {
+    local profiles = navidrome.catalog.component().files["profiles.toml"]
+    profiles.contains("source = [\"/raw/music\", \"/state/navidrome\"]")
+    profiles.contains("tag = [\"unit:music\", \"verified\", \"host:smortress\"]")
+    profiles.contains("keep-daily = 14")
+    profiles.contains("keep-weekly = 8")
+    profiles.contains("keep-monthly = 12")
+    profiles.contains("read-data-subset = \"1/30\"")
+    profiles.contains("env-file = \"/run/homelab/secrets/r2-credentials.yaml\"")
+    !profiles.contains("/srv/music")
+    !profiles.contains("/var/lib/state/navidrome")
+  }
+
+  ["the backup services hook ZFS per profile and isolate the repositories"] {
+    local files = navidrome.catalog.component().files
+    files["music-backup-ssd.service"].contains(
+      "ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-music-ssd"
     )
+    files["music-backup-ssd.service"].contains(
+      "ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-music-ssd"
+    )
+    files["music-backup-ssd.service"].contains(
+      "ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-music-ssd"
+    )
+    files["music-backup-ssd.service"].contains("--volume /var/lib/restic/ssd:/var/lib/restic/ssd:rw")
+    !files["music-backup-ssd.service"].contains("--volume /var/lib/restic/hdd")
+    !files["music-backup-r2.service"].contains("--volume /var/lib/restic")
   }
 
   ["a local backup requires its repository mount, a remote one does not"] {
-    navidrome.catalog.backupServiceFor("ssd").contains("var-lib-restic-ssd.mount")
-    navidrome.catalog.backupServiceFor("hdd").contains("var-lib-restic-hdd.mount")
-    !navidrome.catalog.backupServiceFor("r2").contains("var-lib-restic-ssd.mount")
-    !navidrome.catalog.backupServiceFor("r2").contains("var-lib-restic-hdd.mount")
+    local files = navidrome.catalog.component().files
+    files["music-backup-ssd.service"].contains("var-lib-restic-ssd.mount")
+    files["music-backup-hdd.service"].contains("var-lib-restic-hdd.mount")
+    !files["music-backup-r2.service"].contains("var-lib-restic-ssd.mount")
+    !files["music-backup-r2.service"].contains("var-lib-restic-hdd.mount")
   }
 }
 
@@ -86,7 +114,7 @@ examples {
   ["navidrome.container"] { navidrome.catalog.container() }
   ["navidrome.network"] { navidrome.catalog.network() }
   ["component-MANIFEST.toml"] { navidrome.catalog.componentManifest() }
-  ["resticprofile.toml"] { navidrome.catalog.resticprofile() }
-  ["navidrome-backup-ssd.service"] { navidrome.catalog.backupServiceFor("ssd") }
-  ["navidrome-backup-ssd.timer"] { navidrome.catalog.backupTimerFor("ssd") }
+  ["profiles.toml"] { navidrome.catalog.component().files["profiles.toml"] }
+  ["music-backup-ssd.service"] { navidrome.catalog.component().files["music-backup-ssd.service"] }
+  ["music-backup-ssd.timer"] { navidrome.catalog.component().files["music-backup-ssd.timer"] }
 }

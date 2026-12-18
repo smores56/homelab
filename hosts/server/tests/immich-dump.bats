@@ -224,7 +224,7 @@ immich.dump.lock"
 }
 
 @test "two concurrent runs dump once and the waiter reuses the finished file" {
-    # Both local Restic backends fire their hook in the same minute, so the script
+    # Two backup services can fire their hook in the same minute, so the script
     # runs twice at once. The first to take the lock dumps; the second waits on
     # it, finds the file the first renamed into place, and exits without running
     # pg_dump a second time.

@@ -9,9 +9,10 @@
 # The manifest is rendered from secrets/index.json by the seed. It has seven
 # columns: name bundle key uid gid mode [output]. A five-column line from an
 # older image or a fixture is still accepted: bundle = name and key = *.
-# `output` is `document` (the default; the extracted document is written verbatim)
-# or `value` (the extracted scalar is written, which is what a restic password
-# file must be).
+# `output` is `document` (the default; the extracted document is written verbatim),
+# `value` (the extracted scalar is written, which is what a restic password file
+# must be), or `env` (the extracted R2 document is rendered as dotenv lines for
+# resticprofile's env-file, mapping the SOPS keys to AWS names).
 set -euo pipefail
 
 src=${SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets}
@@ -101,7 +102,7 @@ while read -r a b c d e f rest; do
   output=${output:-document}
   [[ $output == yaml ]] && output=document
   case $output in
-    document | value) ;;
+    document | value | env) ;;
     *)
       echo "sops-decrypt: unknown output for $name: $output" >&2
       exit 1
@@ -160,6 +161,40 @@ while read -r a b c d e f rest; do
       }
       printf '%s\n' "$value" >"$tmp"
     fi
+  fi
+  if [[ $output == env ]]; then
+    # resticprofile reads the S3 credentials through env-file; the SOPS document
+    # keeps its provider names, so translate them to the names restic's S3
+    # backend reads. A missing key pair fails closed instead of writing a file
+    # the backup would silently try without credentials.
+    if ! env_text=$(awk '
+      /^[[:space:]]*(#|$|---$|\.\.\.$)/ { next }
+      {
+        i = index($0, ":")
+        if (i <= 1) { bad = 1; exit 2 }
+        key = substr($0, 1, i - 1)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+        val = substr($0, i + 1)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
+        if (val ~ /^".*"$/ || val ~ /^\047.*\047$/) val = substr(val, 2, length(val) - 2)
+        if (key == "r2_access_key_id" || key == "AWS_ACCESS_KEY_ID") id = val
+        else if (key == "r2_secret_access_key" || key == "AWS_SECRET_ACCESS_KEY") secret = val
+        else if (key == "r2_region" || key == "AWS_DEFAULT_REGION") region = val
+        else { bad = 1; exit 2 }
+      }
+      END {
+        if (bad) exit 2
+        if (id == "" || secret == "") exit 3
+        if (region == "") region = "auto"
+        print "AWS_ACCESS_KEY_ID=" id
+        print "AWS_SECRET_ACCESS_KEY=" secret
+        print "AWS_DEFAULT_REGION=" region
+      }
+    ' "$tmp"); then
+      echo "sops-decrypt: $name is not an R2 credential document; cannot write it as env" >&2
+      exit 1
+    fi
+    printf '%s\n' "$env_text" >"$tmp"
   fi
   install -o "$uid" -g "$gid" -m "$mode" "$tmp" "$dst/$name"
   : >"$tmp"
