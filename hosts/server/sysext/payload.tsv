@@ -116,27 +116,21 @@ hosts/server/units/systemd/run-lifecycle@.service	/usr/lib/systemd/system/run-li
 # it restarts: a release bump is a payload, not a reboot. The timer starts from
 # the tmpfiles link beside the collector timers.
 
-# The terminal's user units ride the extension with the binary it runs. The image
-# cannot `systemctl --global enable` a unit it no longer ships, so the tmpfiles
-# fragment writes the wants links at boot (hosts/server/rootfs/etc/tmpfiles.d/
-# homelab.conf) and the updater's user pass reloads the owner's manager and
-# starts them after a merge. A unit change is a runtime release, not a reboot.
-hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service	/usr/lib/systemd/user/zellij-main.service
-hosts/server/rootfs/usr/lib/systemd/user/zellij-main.timer	/usr/lib/systemd/user/zellij-main.timer
-hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service	/usr/lib/systemd/user/zellij-web.service
+# The terminal's binary is staged into the payload by the publish
+# (infra/lib/sysext/zellij-payload.sh); its user units are mise-declared
+# dev.mise resources in the user domain and write their own wants links.
 
 # The phone app's OpenCode server (runbook §7.3) runs as the coding agent in a
 # rootless Quadlet under the agent's manager. That unit is written by the
 # dotfiles account installer, not shipped here: its home, binary and config are
-# the agent's, and the machine must not read a dotfiles checkout. The binary is
-# deliberately not a row either -- the operator installs it with OpenCode's curl
-# installer, which is also the upgrade path, so a release is the tool's and not
-# this plane's. What ships here is the weekly updater; it skips a host that has
-# not run the installer.
-hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service	/usr/lib/systemd/user/opencode-update.service
+# the agent's, and the machine must not read a dotfiles checkout. The weekly
+# OpenCode updater moved to the agent's mise config as dev.mise resources too.
+# The binary is deliberately not a row either -- the operator installs it with
+# OpenCode's curl installer, which is also the upgrade path, so a release is
+# the tool's and not this plane's. What ships here is the runtime image updater;
+# it skips a host that has not run the installer.
 hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service	/usr/lib/systemd/user/agent-image-update.service
 hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer	/usr/lib/systemd/user/agent-image-update.timer
-hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer	/usr/lib/systemd/user/opencode-update.timer
 
 # The retired names (SDLC #1335, §4) ride the extension too, and for the same
 # reason a unit does: the sweep is a runtime-plane action, so a name added to

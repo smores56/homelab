@@ -213,7 +213,7 @@ check "the agent user unit directory is root-owned" \
 check "the agent can write its podman config directory" \
     test "$(stat -c %U "$agent_home/.config/containers")" = agent
 for path in "$agent_home/.config/containers/systemd" \
-    "$agent_home/.config/systemd" \
+    "$agent_home/.config/systemd" "$agent_home/.config/mise" \
     "$agent_home/.local/share/systemd" "$agent_home/.local/share/systemd/user"; do
     check "the agent unit path $path is root-owned and not agent-writable" \
         bash -c 'test "$(stat -c %U "$0")" = root &&

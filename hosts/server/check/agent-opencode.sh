@@ -3,12 +3,13 @@
 # The phone app's OpenCode server (runbook §7.3). The server is a rootless
 # Podman Quadlet under the agent's user manager, written by the dotfiles repo's
 # install-agent-account.sh. The machine stays self-contained and does not ship
-# that home-owned unit; this tree holds the account it runs as, the updater for
-# the operator-installed binary, the Serve route, and the absence of the retired
-# direct unit and sandbox container.
+# that home-owned unit; this tree holds the account it runs as, the runtime
+# image updater, the Serve route, and the absence of the retired direct unit,
+# sandbox container, and OpenCode updater user units now declared by mise in
+# the user domain.
 
-opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
-opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
+retired_opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
+retired_opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
 image_update=hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
 image_timer=hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
 opencode_serve=apps/materia/components/host-jobs/tailscale-serve.sh
@@ -34,18 +35,20 @@ check "the image lingers the agent" \
 
 # --- the updater -------------------------------------------------------------
 
-check "the OpenCode update service runs the verified wrapper" \
-  grep -qx 'ExecStart=-/var/lib/materia/scripts/agent-opencode-update.sh %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container' "$opencode_update"
 check "the agent component installs the OpenCode update wrapper" \
   test -s apps/materia/components/agent/agent-opencode-update.sh
 check "the agent component manifest lists the OpenCode update wrapper" \
   grep -qF 'agent-opencode-update.sh' apps/materia/components/agent/MANIFEST.toml
-check "the OpenCode update service pins the agent" \
-  grep -qx 'ConditionUser=agent' "$opencode_update"
-check "the OpenCode update timer fires weekly" \
-  grep -qx 'OnCalendar=Sun \*-\*-\* 04:00:00' "$opencode_timer"
-check "the OpenCode update timer pins the agent" \
-  grep -qx 'ConditionUser=agent' "$opencode_timer"
+check "the extension ships no retired OpenCode update service" \
+  does_not_ship '/usr/lib/systemd/user/opencode-update.service'
+check "the extension ships no retired OpenCode update timer" \
+  does_not_ship '/usr/lib/systemd/user/opencode-update.timer'
+check "the image ships no retired OpenCode update service" \
+  no_file_exists "$retired_opencode_update"
+check "the image ships no retired OpenCode update timer" \
+  no_file_exists "$retired_opencode_timer"
+check "the image writes no wants link for the OpenCode update timer" \
+  lacks 'timers.target.wants/opencode-update.timer' "$agent_tmpfiles"
 check "the runtime image update runs podman auto-update" \
   grep -qx 'ExecStart=/usr/bin/podman auto-update' "$image_update"
 check "the runtime image update timer is weekly" \
@@ -56,17 +59,14 @@ check "the runtime image update pins the agent" \
 # --- the payload and its enablement ------------------------------------------
 
 missing=
-for unit in opencode-update.service opencode-update.timer \
-  agent-image-update.service agent-image-update.timer; do
+for unit in agent-image-update.service agent-image-update.timer; do
   payload_ships "$sysext_manifest" "/usr/lib/systemd/user/$unit" || missing+="$unit "
 done
 if [[ -z $missing ]]; then
-  ok "the extension ships the OpenCode update units"
+  ok "the extension ships the agent runtime image update units"
 else
-  bad "the extension ships the OpenCode update units" "missing: $missing"
+  bad "the extension ships the agent runtime image update units" "missing: $missing"
 fi
-check "the image enables the OpenCode update timer" \
-  grep -qxF 'L /etc/systemd/user/timers.target.wants/opencode-update.timer - - - - /usr/lib/systemd/user/opencode-update.timer' "$agent_tmpfiles"
 check "the image enables the runtime image update timer" \
   grep -qxF 'L /etc/systemd/user/timers.target.wants/agent-image-update.timer - - - - /usr/lib/systemd/user/agent-image-update.timer' "$agent_tmpfiles"
 
@@ -133,5 +133,7 @@ check "the runbook does not call the owner's repos shared" \
   lacks 'shared `~/Repos`' "$opencode_runbook"
 check "the runbook records the old bridge retirement" \
   has 'The old `agent-opencode` container is still retired' "$opencode_runbook"
+check "the runbook names the mise-declared OpenCode update timer" \
+  has 'dev.mise.opencode-update-timer.timer' "$opencode_runbook"
 check "the runbook runs the boundary proof" \
   has 'sudo infra/scripts/check-agent-boundary.sh' "$opencode_runbook"

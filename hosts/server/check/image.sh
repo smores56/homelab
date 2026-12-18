@@ -101,11 +101,14 @@ check "the publish stages the release into the payload" \
   has 'infra/lib/sysext/zellij-payload.sh' .github/workflows/publish-sysext.yml
 check "the build no longer resolves zellij" lacks 'ZELLIJ_' infra/scripts/build-image.sh
 check "the Containerfile takes no zellij argument" lacks 'ZELLIJ_BUILD_TAG' hosts/server/Containerfile
-check "the payload carries the terminal user units" \
-  payload_ships hosts/server/sysext/payload.tsv /usr/lib/systemd/user/zellij-web.service
-check "the terminal wants links come from tmpfiles" \
-  has 'L /etc/systemd/user/default.target.wants/zellij-web.service' \
-  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+check "the payload carries no terminal user units" \
+  bash -c '! grep -qE "user/zellij-(main|web)\\." "$1"' _ hosts/server/sysext/payload.tsv
+check "the image ships no terminal user unit sources" \
+  bash -c 'for u in zellij-main.service zellij-main.timer zellij-web.service; do [ ! -e "$1/usr/lib/systemd/user/$u" ] || exit 1; done' \
+  _ hosts/server/rootfs
+check "the image writes no terminal wants links from tmpfiles" \
+  bash -c '! grep -qE "^L /etc/systemd/user/.*wants/zellij-" "$1"' \
+  _ hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the image enables no terminal unit at build time" \
   lacks 'systemctl --global enable zellij-' hosts/server/Containerfile
 # The image bakes its own SELinux store (SDLC #1374, T2): the local module and
@@ -148,26 +151,6 @@ check "the build verifies homelab at priority 400" \
   has "semodule -lfull | grep -E '^[[:space:]]*400[[:space:]]+homelab" hosts/server/Containerfile
 check "the build verifies both ports are http_port_t tcp" \
   has 'if (n == 8384) p8384 = 1; if (n == 8385) p8385 = 1' hosts/server/Containerfile
-# One session, two creators: the timer makes `smortress` and the web server makes one
-# when a browser asks for it, so both hand the session server an environment. A
-# pane execs the shell the owner's config names, resolved through PATH, and only
-# the shims directory has it -- a disagreement here is a blank pane and no error.
-session_path=$(grep -h '^Environment=PATH=' \
-  hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service)
-terminal_path=$(grep -h '^Environment=PATH=' \
-  hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service)
-if [[ -n $session_path && $session_path == "$terminal_path" ]]; then
-  ok "both zellij units give a session the same PATH"
-else
-  bad "both zellij units give a session the same PATH" \
-    "smortress: ${session_path:-none}
-web: ${terminal_path:-none}"
-fi
-# `attach --create-background` daemonizes the session server into the unit's own
-# cgroup and exits, so a oneshot that stops it with the default KillMode kills
-# the server it just made -- every run, silently, with the session gone again.
-check "the session unit leaves the server it creates running" \
-  has 'KillMode=process' hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service
 check "Containerfile masks the vendor bootc update timer" has 'bootc-fetch-apply-updates.timer' hosts/server/Containerfile
 check "Containerfile sets the default firewall zone to drop" has '--set-default-zone=drop' hosts/server/Containerfile
 

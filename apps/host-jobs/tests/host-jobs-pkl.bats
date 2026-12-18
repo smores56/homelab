@@ -66,11 +66,6 @@ component=$materia/components/host-jobs
     assert_failure
 }
 
-@test "the user OpenCode updater runs the Materia script" {
-    grep -qxF 'ExecStart=-/var/lib/materia/scripts/agent-opencode-update.sh %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container' \
-        "$repo_root/hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service"
-}
-
 @test "the static host-job and tailnet copies are retired" {
     for path in hosts/server/scripts/github-capture.sh \
         hosts/server/scripts/state-snapshot.sh \

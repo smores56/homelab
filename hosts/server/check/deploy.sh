@@ -187,47 +187,26 @@ fi
 check "the Serve unit is ordered after the wallpapers dataset is ready" \
   grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' apps/materia/components/host-jobs/tailscale-serve.service
 
-# The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
-# refuses a system service an exec into a home file, and every pane is the
-# owner's shell. The extension ships the binary and the units; the image writes
-# their wants links from tmpfiles and lingers the owner so the manager starts
-# with no login.
-zellij_unit=hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service
-check "the terminal unit execs the extension binary" \
-  grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
-check "the terminal pane finds the owner's shell through the shims" \
-  grep -q '%h/.local/share/mise/shims' "$zellij_unit"
-check "the terminal unit execs no home path" \
-  bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
-missing=''
-for unit in zellij-web.service zellij-main.service zellij-main.timer; do
-  payload_ships hosts/server/sysext/payload.tsv "/usr/lib/systemd/user/$unit" ||
-    missing+="$unit "
-done
-if [[ -z $missing ]]; then
-  ok "the extension ships the terminal user units"
-else
-  bad "the extension ships the terminal user units" "missing: $missing"
-fi
-missing=''
-for link in default.target.wants/zellij-web.service timers.target.wants/zellij-main.timer; do
-  grep -qF "L /etc/systemd/user/$link" \
-    hosts/server/rootfs/etc/tmpfiles.d/homelab.conf || missing+="$link "
-done
-if [[ -z $missing ]]; then
-  ok "the image writes the terminal wants links from tmpfiles"
-else
-  bad "the image writes the terminal wants links from tmpfiles" "missing: $missing"
-fi
+# The web terminal (#954, #1058) is still a user-resource rather than a system
+# service: SELinux refuses a system service an exec into a home file, and every
+# pane is the owner's shell. The extension ships the binary; the user units are
+# mise-declared dev.mise resources in the user domain, so the image no longer
+# ships them or writes their wants links. It still lingers the owner so the
+# manager starts with no login, and the port-based Serve route stays in place.
+check "the image ships no terminal user unit files" \
+  bash -c 'for u in zellij-main.service zellij-main.timer zellij-web.service; do [ ! -e "$1/usr/lib/systemd/user/$u" ] || exit 1; done' \
+  _ hosts/server/rootfs
+check "the extension ships no terminal user units" \
+  lacks '/usr/lib/systemd/user/zellij-' hosts/server/sysext/payload.tsv
+check "the image writes no terminal wants links from tmpfiles" \
+  bash -c '! grep -qE "^L /etc/systemd/user/.*wants/zellij-" "$1"' \
+  _ hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the image enables no terminal unit at build time" \
   bash -c '! grep -qE "systemctl --global enable zellij-" "$1"' _ hosts/server/Containerfile
-check "the terminal unit pins the owner" \
-  grep -qx 'ConditionUser=smores' "$zellij_unit"
-check "the pinned owner is the one the image lingers" \
-  bash -c 'u=$(sed -n "s/^ConditionUser=//p" "$1"); grep -qx "f /var/lib/systemd/linger/$u 0644 root root -" "$2"' \
-  _ "$zellij_unit" hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the image lingers the owner so the terminal starts at boot" \
   has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+check "the terminal route keeps its loopback port" \
+  grep -qF -- '--service=svc:terminal --https=443 http://127.0.0.1:8082' "$serve_script"
 if [[ -e hosts/server/units/systemd/zellij-web.service ]]; then
   bad "the terminal has no system unit"
 else
@@ -243,8 +222,6 @@ check "the agent socket publisher lives under the user runtime dir" \
 check "the agent socket publisher is handed the directory, not a home path" \
   grep -qx 'Environment=AGENT_DIR=%h/.ssh/agent' \
   hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.service
-check "the terminal pane gets the stable agent path" \
-  grep -qx 'Environment=SSH_AUTH_SOCK=%t/agent-forwarded' "$zellij_unit"
 check "the agent path unit watches the directory sshd fills" \
   grep -qx 'PathChanged=%h/.ssh/agent' \
   hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.path

@@ -185,7 +185,7 @@ for path in "$agent_home" "$agent_home/.config" "$agent_home/.config/opencode" \
     "$agent_home/.config/shell" "$agent_home/.config/shell/opencode" \
     "$agent_home/.config/containers" "$agent_home/.config/containers/systemd" \
     "$agent_home/.config/systemd" "$agent_home/.config/systemd/user" \
-    "$agent_home/.config/environment.d" "$agent_home/.local" \
+    "$agent_home/.config/mise" "$agent_home/.config/environment.d" "$agent_home/.local" \
     "$agent_home/.local/bin" "$agent_home/.local/share" \
     "$agent_home/.local/share/containers" "$agent_home/.local/share/systemd" \
     "$agent_home/.local/share/systemd/user" "$agent_home/.opencode" \
@@ -197,7 +197,8 @@ done
 # ownership stops new units, not the ones already there. Remove the unit trees,
 # the Quadlet tree and the manager's environment before recreating them.
 run rm -rf "$agent_home/.config/systemd" "$agent_home/.config/containers" \
-    "$agent_home/.config/environment.d" "$agent_home/.local/share/systemd"
+    "$agent_home/.config/mise" "$agent_home/.config/environment.d" \
+    "$agent_home/.local/share/systemd"
 
 run install -d -m 0700 -o agent -g "$agent_group" "$agent_home"
 run chown agent:"$agent_group" "$agent_home"
@@ -214,8 +215,14 @@ run install -d -m 0755 -o agent -g "$agent_group" "$agent_home/.local" \
     "$agent_home/.local/share" "$agent_home/.config/containers"
 run install -d -m 0755 -o root -g root "$agent_home/.config/systemd" \
     "$agent_home/.config/systemd/user" "$agent_home/.config/containers/systemd" \
-    "$agent_home/.config/environment.d" \
+    "$agent_home/.config/mise" "$agent_home/.config/environment.d" \
     "$agent_home/.local/share/systemd" "$agent_home/.local/share/systemd/user"
+
+# The agent's mise config is the one declaration source for the user units its
+# manager owns (the weekly OpenCode updater). It stays root-owned like the unit
+# directory its apply writes.
+run install -m 0644 -o root -g root "$repo_root/global/mise.agent.toml" \
+    "$agent_home/.config/mise/config.toml"
 
 # The old rootless store may hold image layers unpacked while the home ACL was
 # in place; an inherited default ACL strips execute bits from image files. Reset
@@ -592,6 +599,32 @@ if [ "$dry_run" = false ]; then
         --env HOME="$agent_home" \
         --env "PATH=$agent_local:$agent_home/.local/share/mise/shims:$agent_bin:/usr/local/bin:/usr/bin:/bin" \
         --entrypoint "$agent_bin/opencode" "$agent_image" --version
+fi
+# mise skips user units under sudo, so apply the agent's config as the agent.
+# The unit directory is root-owned after this run; it is writable only while
+# the manager loads the freshly written units, then restored to root:755.
+if [ "$dry_run" = true ]; then
+    printf 'would: apply the agent mise config as agent\n'
+else
+    chown -R -h agent:"$agent_group" "$agent_home/.config/systemd"
+    mise_status=0
+    runuser -u agent -- env -i \
+        HOME="$agent_home" \
+        LOGNAME=agent USER=agent \
+        PATH="$agent_local:/usr/local/bin:/usr/bin:/bin" \
+        XDG_RUNTIME_DIR="/run/user/$agent_uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$agent_uid/bus" \
+        MISE_YES=1 \
+        MISE_CONFIG_DIR="$agent_home/.config/mise" \
+        MISE_TRUSTED_CONFIG_PATHS="$agent_home/.config/mise" \
+        "$agent_local/mise" -C "$agent_home" bootstrap \
+        --only files,linux-systemd-units --yes \
+        || mise_status=$?
+    chown -R -h root:root "$agent_home/.config/systemd"
+    find "$agent_home/.config/systemd" -type d -exec chmod 0755 {} +
+    find "$agent_home/.config/systemd" -type f -exec chmod 0644 {} +
+    [ "$mise_status" -eq 0 ] ||
+        die "the agent mise config did not apply (exit $mise_status)"
 fi
 run systemctl --user --machine="agent@.host" daemon-reload
 run systemctl --user --machine="agent@.host" reset-failed agent-coding.service 2>/dev/null || true

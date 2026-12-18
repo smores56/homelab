@@ -26,9 +26,11 @@ desktop session.
   no machine file reads the tree. The old `~/Repos/github.com/smores56/dotfiles`
   path is a compatibility redirect to `user/` where a machine still has it.
 - The machine ships what it advertises. The terminal is upstream Zellij from
-  the runtime extension, checked against its published sha256 and started by a
-  machine-owned user unit; the laptop image ships a complete Umbriel session
-  whose fallback config names only applications that image installs.
+  the runtime extension, checked against its published sha256; its user units
+  are mise `dev.mise.*` declarations in `user/`, with the owner's linger in the
+  image so the manager starts without a login. The laptop image ships a
+  complete Umbriel session whose fallback config names only applications that
+  image installs.
 - `user/` layers the human environment on top: shell, editor, window manager,
   ssh-agent, fonts, wallpapers, tokens and keys produced for the user, and the
   rootless desktop Quadlets that belong to an interactive session. None of it
@@ -280,8 +282,13 @@ Six artifacts keep the runtime plane honest, one owner each:
   tmpfiles `L` line in `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf`, and a
   dangling link until the first merge is a unit systemd skips, not a failed boot;
   a Quadlet's symlink is its own generator's. A user unit is not PID 1's to
-  start, so it is named in `sysext-user-units.txt` instead: the updater's user
-  pass reloads each lingered manager and starts or restarts the list there.
+  start, so the remaining machine-shipped user units are named in
+  `sysext-user-units.txt` instead: the updater's user pass reloads each
+  lingered manager and starts or restarts the list there. User-session units
+  that belong to the owner or agent (the Zellij web terminal and its keepalive
+  timer, and the agent's OpenCode updater) are mise `dev.mise.*` declarations
+  in `user/` instead; `mise bootstrap` writes, enables and restarts them, and
+  lingering stays host bootstrap.
 - `infra/scripts/sysext-update.sh` validates and pages, and never rolls back. On the
   timer a listed unit that does not verify starts none of them; at boot every
   name is answered by `LoadState` (a Quadlet's unit has no file the analyzer can

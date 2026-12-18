@@ -4161,39 +4161,47 @@ remove a `tank@run-*` snapshot by wildcard.
 ### 7.1 The web terminal
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
-`zellij-web.service` is a machine-owned user unit: the extension ships both the
-unit and `/usr/bin/zellij`, the image's tmpfiles fragment writes the wants links,
-and linger starts the owner's manager at boot with no login. The updater's user
-pass reloads that manager and starts or restarts the units after a merge, so a
-release lands without a reboot. Serve terminates TLS for `svc:terminal`.
-This needs no bootstrap step and no `dotfiles` checkout.
+`dev.mise.zellij-web.service` and `dev.mise.zellij-main-timer.timer` are
+mise-managed user units declared in `user/global/mise.personal.toml`; the
+extension still ships `/usr/bin/zellij`, and the image's tmpfiles fragment
+lingers the owner so the manager starts at boot with no login. `mise bootstrap`
+writes the units under `~/.config/systemd/user` and owns their enablement,
+restarts, removal and drift status; the systemd directives the mise schema has
+no key for (`ConditionUser=smores`, `KillMode=process`, and the start-limit
+pair for the web unit) live in mise-managed drop-ins beside them. Serve
+terminates TLS for `svc:terminal` and forwards to `127.0.0.1:8082`, so the
+unit rename has no route impact.
 
 The owner's `smortress` session is not this unit's: a zellij session ends with its
 last pane or with a quit, and creating it only when the web server started left
 a box with nothing for a remote session manager to list — the pane shows
 sessions that exist, so an empty box has nothing to attach to.
-`zellij-main.timer` runs `zellij attach smortress --create-background` every
-30 seconds whether or not anything is attached, so `smortress` exists from boot and
-comes back after it is closed. Both units carry the same `Environment=PATH=`,
-because a session server inherits the environment of whatever created it and its
-panes exec the shell the owner's config names; a run of the timer on a live
-session is one IPC status query and exits. To make a deliberate
-`zellij kill-session smortress` stick instead of being undone a minute later,
-`systemctl --user stop zellij-main.timer` first.
+`dev.mise.zellij-main-timer.timer` runs `zellij attach smortress
+--create-background` every 30 seconds whether or not anything is attached, so
+`smortress` exists from boot and comes back after it is closed. Both units carry
+the same `Environment=PATH=` declaration, because a session server inherits the
+environment of whatever created it and its panes exec the shell the owner's
+config names; a run of the timer on a live session is one IPC status query and
+exits. To make a deliberate `zellij kill-session smortress` stick instead of
+being undone a minute later,
+`systemctl --user stop dev.mise.zellij-main-timer.timer` first.
 
-The global enable reaches every lingered account, and 127.0.0.1:8082 is
-arbitrated by whoever binds first, so the unit pins `ConditionUser=smores`.
-Without that pin the agent-runner accounts, which are lingered too, can win the
-race: their server holds the port, the owner's copy dies on "Address already in
-use" until `start-limit-hit`, and the terminal answers with *their* session tree
-and token DB. The symptom is a login that refuses every owner token with
-"Unauthorized or revoked login token", because the store follows `HOME`.
+The units stay pinned with `ConditionUser=smores` in their drop-ins. Were the
+declaration ever installed for every lingered account, 127.0.0.1:8082 would be
+arbitrated by whoever binds first; the agent-runner accounts are lingered too,
+so without that pin their server could hold the port, the owner's copy would
+die on "Address already in use" until `start-limit-hit`, and the terminal would
+answer with *their* session tree and token DB. The symptom is a login that
+refuses every owner token with "Unauthorized or revoked login token", because
+the store follows `HOME`.
 
 ```sh
+# as smores: the mise-declared units match their declarations and are active
+mise bootstrap linux systemd-units status --missing
 # active for the owner, in the owner's slice -- not uid 970/971/972
 ss -ltnpe | grep 8082
 sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  systemctl --user status zellij-web.service
+  systemctl --user status dev.mise.zellij-web.service
 ```
 
 **One read-write login token, printed once, is the whole credential: store it in
@@ -4218,7 +4226,7 @@ whether the server is running or not.
 
 ```sh
 sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  systemctl --user is-active zellij-web.service
+  systemctl --user is-active dev.mise.zellij-web.service
 curl -fsS http://127.0.0.1:8082/info/version
 sudo -u smores -H /usr/bin/zellij list-sessions    # smortress
 tailscale serve status --json | jq '.Services["svc:terminal:443"]'
@@ -4250,7 +4258,7 @@ dataset. `task:declare-home-state` declares both as `home_state` rows, and the
 
 **A restore recreates a session empty.** Only the saved layout returns: panes,
 the processes in them and their scrollback are gone, so every pane starts a new
-shell. `zellij-main.timer` brings `smortress` back either way.
+shell. `dev.mise.zellij-main-timer.timer` brings `smortress` back either way.
 
 The token store returns whatever tokens it held at capture, and a token does not
 expire; a revoked or lost one is re-minted by the documented command:
@@ -4288,14 +4296,14 @@ refusal line for the wrong reason. An empty `sudo_authorized_keys` in the image 
 
 #### The web terminal's panes
 
-A pane the machine-owned web terminal starts has no `ssh -A` session behind it,
+A pane the mise-declared web terminal starts has no `ssh -A` session behind it,
 so it carries no agent and sudo there falls straight to the password.
 `ssh-agent-sock.path` closes that: it watches `~/.ssh/agent` and, after
 every change, repoints `$XDG_RUNTIME_DIR/agent-forwarded` at the newest socket
 that answers `ssh-add -l`. Asking is the only reliable probe: sshd leaves dead
-socket files behind, and one of those can be the newest entry. The zellij
-service ships `Environment=SSH_AUTH_SOCK=%t/agent-forwarded`, panes inherit it,
-so a web pane gets the tap **while any `ssh -A` session is live**. With none
+socket files behind, and one of those can be the newest entry. The zellij unit
+declarations set `SSH_AUTH_SOCK=%t/agent-forwarded`, panes inherit it, so a web
+pane gets the tap **while any `ssh -A` session is live**. With none
 live the link is removed, `pam_rssh` returns `PAM_AUTHINFO_UNAVAIL` and the
 password is the fallback — the behaviour with no link at all.
 
@@ -4320,7 +4328,9 @@ coding server is not a reader of the personal data plane. The agent works in
 its own checkouts under its home. The old direct `opencode.service` is masked
 for the agent so it cannot start a second listener. The binary is the agent's
 own (`~/.opencode/bin/opencode`, installed with OpenCode's curl installer and
-refreshed weekly by `agent-opencode-update`); the wrapper proves the candidate
+refreshed weekly by the mise-declared `dev.mise.opencode-update-timer.timer` in
+the agent's manager, installed from `user/global/mise.agent.toml` by
+`install-agent-account.sh`); the wrapper proves the candidate
 inside the runtime image and restores `opencode.last-good` if it cannot run or
 serve. The Quadlet mounts the agent home into the generic runtime image, so the
 dynamically linked binary finds its libc. A second weekly timer runs

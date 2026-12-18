@@ -184,6 +184,7 @@ setup() {
     assert_output --partial 'would: setfacl'
     assert_output --partial 'agent-coding.container'
     assert_output --partial 'would: mask opencode.service'
+    assert_output --partial 'would: apply the agent mise config as agent'
 }
 
 @test "only smortress provisions the browser CDP gateway" {
@@ -197,4 +198,17 @@ setup() {
     assert_output --partial 'browser-cdp-proxy.socket'
     assert_output --partial 'browser-cdp-proxy.service'
     assert_output --partial 'start browser-cdp-proxy.socket'
+}
+
+@test "the account setup installs and applies the agent mise config" {
+    run grep -qF 'global/mise.agent.toml' "$script"
+    assert_success
+    run grep -qF '"$agent_home/.config/mise/config.toml"' "$script"
+    assert_success
+    run grep -qF 'MISE_CONFIG_DIR="$agent_home/.config/mise"' "$script"
+    assert_success
+    run grep -qF -- '--only files,linux-systemd-units --yes' "$script"
+    assert_success
+    run grep -qF 'chown -R -h root:root "$agent_home/.config/systemd"' "$script"
+    assert_success
 }

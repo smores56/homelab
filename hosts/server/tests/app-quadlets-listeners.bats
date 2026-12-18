@@ -49,7 +49,7 @@ serve_route_ports() {
 
 # The targets of the named routes. A listener can be fronted without a host port
 # (`--service=svc:sync --https=443 http://127.0.0.1:8385`), and those targets are
-# not all Quadlet listeners: the zellij terminal is a machine-owned user unit, so
+# not all Quadlet listeners: the zellij terminal is a mise-declared user unit, so
 # this set is read only when asking whether a *listener* has a route, never the
 # reverse.
 serve_service_ports() {
