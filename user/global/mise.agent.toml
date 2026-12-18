@@ -1,0 +1,44 @@
+# The coding agent account's own mise config: install-agent-account.sh installs
+# this as ~agent/.config/mise/config.toml and applies it, so the weekly OpenCode
+# updater is a dev.mise unit in the agent's manager. The owner's config does not
+# load it: a ConditionUser=agent unit in the owner's manager would never run.
+
+min_version = "2026.12.6"
+
+[bootstrap.linux.systemd.units.opencode-update]
+description = "Update the agent's OpenCode installation"
+type = "oneshot"
+exec_start = "-/var/lib/materia/scripts/agent-opencode-update.sh %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container"
+timeout_start_sec = "600"
+environment = { PATH = "%h/.local/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin" }
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.opencode-update-timer]
+description = "Update OpenCode weekly"
+on_calendar = "Sun *-*-* 04:00:00"
+randomized_delay_sec = "1h"
+accuracy_sec = "1m"
+persistent = false
+unit = "opencode-update"
+
+[bootstrap.directories."~/.config/systemd/user/dev.mise.opencode-update.service.d"]
+os = "linux"
+[bootstrap.files."~/.config/systemd/user/dev.mise.opencode-update.service.d/policy.conf"]
+os = "linux"
+content = '''
+[Unit]
+ConditionUser=agent
+ConditionPathExists=%h/.opencode/bin/opencode
+StartLimitIntervalSec=300
+StartLimitBurst=3
+'''
+
+[bootstrap.directories."~/.config/systemd/user/dev.mise.opencode-update-timer.timer.d"]
+os = "linux"
+[bootstrap.files."~/.config/systemd/user/dev.mise.opencode-update-timer.timer.d/policy.conf"]
+os = "linux"
+content = '''
+[Unit]
+ConditionUser=agent
+'''
