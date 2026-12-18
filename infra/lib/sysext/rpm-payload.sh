@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
 # Extract a signed RPM's /usr and /opt trees into a sysext payload directory.
 #
-#   infra/lib/sysext/rpm-payload.sh --rpm <file> --sha256 <hex> --out <dir> [--exclude <path>]...
-#   infra/lib/sysext/rpm-payload.sh --url <url> --sha256 <hex> --out <dir> [--exclude <path>]...
+#   infra/lib/sysext/rpm-payload.sh --rpm <file> --sha256 <hex> --out <dir> [--key <file>] [--exclude <path>]...
+#   infra/lib/sysext/rpm-payload.sh --url <url> --sha256 <hex> --out <dir> [--key <file>] [--exclude <path>]...
 #
 # A sysext merges /usr and /opt only, so /opt is a sysext hierarchy too: a
 # package's /etc, /var or /run files are dropped rather than silently lost at
 # merge time. The sha256 and the RPM signature are checked before anything is
 # extracted, and rpm2cpio/cpio is the extractor because it preserves modes and
 # symlinks; `install -D`, which the repository-row stager uses, would
-# dereference them.
+# dereference them. `--key` imports a vendor public key into a private rpmdb
+# first, so a package from outside the host's repository keys verifies without
+# touching the build environment's keyring.
 #
 # The caller composes the rest of the payload (the repository's fallback config
 # overlays an RPM's own copy) and the DDI build labels the resulting tree.
 set -euo pipefail
 
 usage() {
-  printf 'usage: %s (--rpm <file> | --url <url>) --sha256 <hex> --out <dir> [--exclude <path>]...\n' \
+  printf 'usage: %s (--rpm <file> | --url <url>) --sha256 <hex> --out <dir> [--key <file>] [--exclude <path>]...\n' \
     "${0##*/}" >&2
 }
 
@@ -25,7 +27,7 @@ die() {
   exit 2
 }
 
-rpm='' url='' sha='' out=''
+rpm='' url='' sha='' out='' key=''
 excludes=()
 while (($#)); do
   case $1 in
@@ -43,6 +45,10 @@ while (($#)); do
       ;;
     --out)
       out=${2:-}
+      shift 2
+      ;;
+    --key)
+      key=${2:-}
       shift 2
       ;;
     --exclude)
@@ -66,6 +72,7 @@ done
 }
 [[ -z $rpm || -z $url ]] || die '--rpm and --url are one at a time'
 [[ $sha =~ ^[0-9a-f]{64}$ ]] || die "not a sha256: $sha"
+[[ -z $key || -r $key ]] || die "cannot read key: $key"
 out=${out%/}
 for exclude in "${excludes[@]}"; do
   [[ $exclude == /usr/* || $exclude == /opt/* ]] ||
@@ -89,7 +96,14 @@ actual=$(sha256sum -- "$rpm" | cut -d' ' -f1)
 
 # rpmkeys reports "digests signatures OK" only when a trusted key verified the
 # signature; "digests OK" is an unsigned package, and a missing key says so.
-signature=$(rpmkeys --checksig "$rpm" 2>&1 || true)
+if [[ -n $key ]]; then
+  install -d "$work/rpmdb"
+  rpmkeys --dbpath "$work/rpmdb" --import "$key" >/dev/null ||
+    die "cannot import key: $key"
+  signature=$(rpmkeys --dbpath "$work/rpmdb" --checksig "$rpm" 2>&1 || true)
+else
+  signature=$(rpmkeys --checksig "$rpm" 2>&1 || true)
+fi
 [[ $signature == *'signatures OK'* ]] || die "not signed (or no trusted key): $signature"
 
 root=$work/root

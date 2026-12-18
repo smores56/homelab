@@ -116,6 +116,30 @@ EOF
     assert_output --partial 'exclude'
 }
 
+@test "imports a supplied key into a private rpmdb before the signature check" {
+    local key=$BATS_TEST_TMPDIR/key.asc log=$BATS_TEST_TMPDIR/rpmkeys.log
+    printf 'dummy key\n' >"$key"
+    cat >"$stub/rpmkeys" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$log"
+printf 'digests signatures OK\n'
+EOF
+    chmod +x "$stub/rpmkeys"
+    run "$payload" --rpm "$rpm" --key "$key" --sha256 "$sha" \
+        --out "$BATS_TEST_TMPDIR/out"
+    assert_success
+    grep -qF -- '--dbpath' "$log"
+    grep -qF -- "rpmdb --import $key" "$log"
+    grep -qF -- "rpmdb --checksig $rpm" "$log"
+}
+
+@test "refuses a supplied key that cannot be read" {
+    run "$payload" --rpm "$rpm" --key "$BATS_TEST_TMPDIR/absent" \
+        --sha256 "$sha" --out "$BATS_TEST_TMPDIR/out"
+    assert_failure 2
+    assert_output --partial 'cannot read key'
+}
+
 @test "refuses a package with no /usr or /opt tree" {
     (cd "$BATS_TEST_TMPDIR" && install -d empty && cd empty &&
         find . | cpio -o -H newc --quiet) >"$BATS_TEST_TMPDIR/empty.cpio"

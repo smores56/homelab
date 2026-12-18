@@ -209,6 +209,20 @@ recipe=infra/lib/sysext/build.sh
     assert_success
 }
 
+# The 1Password app is the extension's pinned vendor RPM, not image content: the
+# publish stages it into the same payload tree with the fixed helper groups the
+# image's sysusers.d declares.
+@test "the publish stages the pinned 1Password RPM into the payload" {
+    grep -qF "hashFiles(format('hosts/{0}/sysext/1password.env', inputs.host))" "$workflow"
+    grep -qF 'infra/lib/sysext/onepassword-payload.sh' "$workflow"
+    grep -qF -- '--config "/repo/hosts/$HOST/sysext/1password.env"' "$workflow"
+    grep -qF 'groupadd --gid 1500 onepassword' "$workflow"
+    grep -qF 'groupadd --gid 1501 onepassword-mcp' "$workflow"
+    grep -qF 'chrome-sandbox")" = 4755' "$workflow"
+    run test -s hosts/laptop/sysext/1password.env
+    assert_success
+}
+
 # The deep image (a publish per commit) is over Docker's 125-layer import cap,
 # so no `docker pull` of it completes on a runner (2026-12-11). The check reads
 # the image's files without importing it: skopeo copies it to a dir and the

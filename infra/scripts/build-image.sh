@@ -94,10 +94,11 @@ case $host in
     # NymVPN ships no Fedora RPM, so the release tarball is vendored and the
     # build verifies it against the two per-architecture hashes
     # infra/scripts/refresh-pins.sh --write derives from the release's checksums.txt.
-    # 1Password and Waterfox are the other two downloaded artifacts: the vendor
-    # RPM and Waterfox's self-contained tarball, both hash-pinned in pins.env.
+    # Waterfox is the other downloaded artifact: its self-contained tarball is
+    # hash-pinned in pins.env. 1Password's vendor RPM is pinned by the runtime
+    # extension (hosts/laptop/sysext/1password.env), not an image build arg.
     pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 TAILSCALE_VERSION TAILSCALE_SHA256_AMD64
-      ONEPASSWORD_VERSION ONEPASSWORD_SHA256_AMD64 WATERFOX_VERSION WATERFOX_SHA256_AMD64)
+      WATERFOX_VERSION WATERFOX_SHA256_AMD64)
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;
   tang)

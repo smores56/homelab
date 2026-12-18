@@ -16,7 +16,8 @@ ghostty-terminfo
 # the image carries its dependency closure. adw-gtk3-theme is the GTK3 dark base
 # the native GTK3 apps select; the desktop-linux mise profile also declares the
 # Flatpak GTK3 extension. The GUI apps Flathub ships are user Flatpaks there;
-# 1Password and Waterfox stay image packages until native-1password-unlock
-# moves them into this same extension.
+# 1Password rides this extension as the pinned vendor RPM in 1password.env, and
+# Waterfox stays an image package until native-1password-unlock moves it into
+# the same extension.
 luciole
 adw-gtk3-theme

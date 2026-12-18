@@ -14,6 +14,8 @@
 # package names live in packages.txt, the publish resolves Terra's current signed
 # packages and extracts them with infra/lib/sysext/rpm-payload.sh, and these rows are
 # layered over that tree afterwards -- so the config above wins over the RPM's
-# own copy.
+# own copy. The pinned 1Password vendor RPM is another package layer staged from
+# 1password.env by infra/lib/sysext/onepassword-payload.sh into the same tree
+# (its app under /opt and its desktop/icons under /usr) before these rows land.
 hosts/laptop/sysext/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml
 hosts/laptop/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules	/usr/lib/udev/rules.d/90-hide-loop-volumes.rules

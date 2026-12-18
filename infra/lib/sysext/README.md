@@ -32,7 +32,15 @@ dropping `/etc`, `/var` and `/run`. `stage.sh` layers the repository's `/usr`-
 only rows over that tree, so an authored file wins over the RPM's copy while the
 `/opt` hierarchy keeps the package's modes and symlinks. A pinned release outside
 an RPM, such as the upstream Zellij terminal, is staged by
-`infra/lib/sysext/zellij-payload.sh` from the host's `sysext/zellij.env`.
+`infra/lib/sysext/zellij-payload.sh` from the host's `sysext/zellij.env`. A
+pinned vendor RPM outside the package table, such as the laptop's 1Password app,
+is staged by `infra/lib/sysext/onepassword-payload.sh` from the host's
+`sysext/1password.env`: it verifies the URL, sha256 and RPM signature, extracts
+`/usr` and `/opt` through `rpm-payload.sh`, adds the `/usr/bin` symlinks and
+reproduces the RPM `%post`'s setuid `chrome-sandbox` and setgid helper groups,
+which a sysext build never runs. The app's PAM/polkit/sysusers/allowlist contract
+stays in the image, and the vendor auto-update repo the `%post` writes is never
+shipped.
 
 The staged tree names what it ships, because `systemctl daemon-reload` after a
 merge makes a new unit visible and starts nothing:
@@ -94,12 +102,14 @@ to Materia and has no extension caller. It:
 
 1. validates the host and runs `infra/lib/sysext/check-boundary.sh`;
 2. resolves the package set and compares the `<host>.nevra` line and the
-   `infra/lib/sysext/payload-inputs.sh` digest with the published release, so a night
-   nothing moved publishes nothing;
-3. proves every executable in a package payload (`/usr` and `/opt`) resolves its
+   `infra/lib/sysext/payload-inputs.sh` digest (which covers every file under
+   `hosts/<host>/sysext/`, including the pinned payload env files) with the
+   published release, so a night nothing moved publishes nothing;
+3. stages any pinned RPM or release payload into the same tree;
+4. proves every executable in a package payload (`/usr` and `/opt`) resolves its
    libraries against the host image's rootfs;
-4. takes `file_contexts` from the Fedora release the host runs;
-5. stages, labels and builds the DDI in a privileged step, then signs with
+5. takes `file_contexts` from the Fedora release the host runs;
+6. stages, labels and builds the DDI in a privileged step, then signs with
    `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` from the `server-image`
    environment.
 
