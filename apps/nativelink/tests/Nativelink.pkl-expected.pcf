@@ -520,8 +520,7 @@ examples {
     ContainerName=nativelink-worker
     Network=nativelink.network
     Exec=/etc/nativelink/worker.json5
-    PodmanArgs=--cpus=4 --memory=8g
-    Privileged=true
+    PodmanArgs=--cpus=4 --memory=8g --privileged
     Volume=/var/lib/restic/ssd/nativelink/worker:/var/lib/nativelink/worker:z
     Volume=/var/lib/materia/components/nativelink/worker.json5:/etc/nativelink/worker.json5:ro
     ReadOnly=true

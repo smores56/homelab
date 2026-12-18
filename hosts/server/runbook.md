@@ -3759,7 +3759,7 @@ health listeners stay on port 50061 and the worker's private health listener
 stays on port 50062; both stay on the component network and are never
 published. The worker container is bounded to 4 CPUs and 8 GiB RAM, runs one
 action at a time with `use_namespaces` and `use_mount_namespace` (hence
-`Privileged=true` on Podman), and mounts only its scratch directory and the
+`PodmanArgs=--privileged` on Podman), and mounts only its scratch directory and the
 read-only `worker.json5` -- no step-ca state, Podman socket, host secret or
 other sensitive path. Remote execution is enabled for same-repository account
 PRs and direct main pushes through the public `builder.sammohr.dev` endpoint and

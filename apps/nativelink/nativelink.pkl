@@ -617,8 +617,7 @@ class Catalog {
     ContainerName=\(workerContainerName)
     Network=\(networkName).network
     Exec=/etc/nativelink/worker.json5
-    PodmanArgs=--cpus=\(workerCpus) --memory=\(workerMemoryGiB)g
-    Privileged=true
+    PodmanArgs=--cpus=\(workerCpus) --memory=\(workerMemoryGiB)g --privileged
     Volume=\(workerScratchPath):\(workerScratchContainerPath):z
     Volume=/var/lib/materia/components/nativelink/worker.json5:/etc/nativelink/worker.json5:ro
     ReadOnly=true

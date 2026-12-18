@@ -31,7 +31,7 @@ facts {
     nativelink.catalog.schedulerContainer().contains("NoNewPrivileges=true")
     nativelink.catalog.casContainer().contains("DropCapability=ALL")
     nativelink.catalog.schedulerContainer().contains("DropCapability=ALL")
-    nativelink.catalog.workerContainer().contains("Privileged=true")
+    nativelink.catalog.workerContainer().contains("PodmanArgs=--cpus=4 --memory=8g --privileged")
   }
 
   ["CAS content is verified by size and hash and evicts at 50 GiB"] {
@@ -83,7 +83,7 @@ facts {
     nativelink.catalog.workerConfig().contains("\"upload_ac_results_strategy\": \"never\"")
     nativelink.catalog.workerConfig().contains("\"socket_address\": \"0.0.0.0:50062\"")
     nativelink.catalog.workerConfig().contains("\"health\": {}")
-    nativelink.catalog.workerContainer().contains("PodmanArgs=--cpus=4 --memory=8g")
+    nativelink.catalog.workerContainer().contains("PodmanArgs=--cpus=4 --memory=8g --privileged")
     nativelink.catalog.workerContainer().contains("Requires=var-lib-restic-ssd.mount")
     nativelink.catalog.workerContainer().contains(
       "Volume=/var/lib/restic/ssd/nativelink/worker:/var/lib/nativelink/worker:z"

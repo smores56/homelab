@@ -225,8 +225,7 @@ component=$materia/components/nativelink
             .platform_properties.OSFamily.values == ["linux"] and
             .platform_properties["container-image"].values == [""])' "$config"
     assert_success
-    grep -qxF 'PodmanArgs=--cpus=4 --memory=8g' "$container"
-    grep -qxF 'Privileged=true' "$container"
+    grep -qxF 'PodmanArgs=--cpus=4 --memory=8g --privileged' "$container"
     grep -qxF 'ReadOnly=true' "$container"
     grep -qxF 'Requires=var-lib-restic-ssd.mount' "$container"
     grep -qxF 'After=network-online.target nativelink-cas.service nativelink-scheduler.service var-lib-restic-ssd.mount' "$container"
