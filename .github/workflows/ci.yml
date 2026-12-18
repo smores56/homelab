@@ -283,13 +283,14 @@ jobs:
           fi
           unshare --map-root-user true
 
-      # Pants reads the same tests/tags.tsv as tags.sh, through a graph this
-      # step regenerates. A diff can only cost the bats runner time if both
-      # readers name the same suites first. A run with no diff (the nightly, a
-      # dispatch) is the opposite: Pants executes the full suite, which is how
-      # the graph itself is verified instead of only compared. A generator or
-      # Pants failure fails the one required check; an empty selection succeeds
-      # because both readers agree there is no work.
+      # Pants reads the same tests/tags.tsv as tags.sh, through the checked-in
+      # non-host targets and the root graph this step regenerates. A diff can
+      # only cost the bats runner time if both readers name the same suites
+      # first. A run with no diff (the nightly, a dispatch) is the opposite:
+      # Pants executes the full suite, which is how the graph itself is verified
+      # instead of only compared. A generator or Pants failure fails the one
+      # required check; an empty selection succeeds because both readers agree
+      # there is no work.
       - name: pants
         env:
           BASE: ${{ steps.select.outputs.base }}

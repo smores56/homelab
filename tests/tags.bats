@@ -165,14 +165,14 @@ suites() {  # every machine suite path, one per line
 }
 
 @test "all holds the files that decide what runs" {
-    # The selector, the helper every suite loads, the Pants graph and its
-    # configuration, the target wrapper, the vendored assertion libraries, and
-    # the hook change which suites run, so a change to them has to run
-    # everything once. Exact list: `tags.tsv` and `tags.bats` assert the table
-    # instead, and the ratchet below covers them, so dropping a harness file is
-    # a deliberate edit here.
+    # The selector, the helper every suite loads, the Pants graph generators
+    # and their configuration, the target wrapper and skip budget, the vendored
+    # assertion libraries, the Python requirements/locks, and the hook change
+    # which suites run, so a change to them has to run everything once. Exact
+    # list: `tags.tsv` and `tags.bats` assert the table instead, and the ratchet
+    # below covers them, so dropping a harness file is a deliberate edit here.
     all=$(awk -F'\t' '$1 == "all" { print $2 }' "$tags_file")
-    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py tests/bats-target.sh tests/vendor/*"
+    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py infra/scripts/pants-bats-targets.py tests/bats-target.sh tests/skips.sh tests/skips.tsv tests/vendor/* 3rdparty/python/BUILD 3rdparty/python/default.lock pyproject.toml uv.lock .python-version infra/lib/python/recovery/requirements.lock"
 }
 
 @test "the Pants graph is generated from the table" {
