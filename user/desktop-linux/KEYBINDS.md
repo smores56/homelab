@@ -165,9 +165,9 @@ current browser, launches the browser, Zellij and OpenCode Dev if needed, puts
 the browser on the left half, and tabs Zellij in front of OpenCode on the right
 half of the workspace it was invoked from.
 
-`Mod+Shift+Space` opens the native 1Password app's Quick Access through its
-`--quick-access` flag. It deliberately overrides Umbriel's packaged
-`window-move-to-scratchpad` default on this chord.
+`Mod+Shift+Space` opens the native 1Password app's Quick Access with
+`/usr/bin/1password --quick-access`. It deliberately overrides Umbriel's
+packaged `window-move-to-scratchpad` default on this chord.
 
 `Mod+Ctrl`: `R` previous width preset, `F` expand column, `V` floating/tiling
 focus, `C` center column, `Up`/`Down` row-only focus. Bare `Mod+R` is the next

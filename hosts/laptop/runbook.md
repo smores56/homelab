@@ -524,11 +524,12 @@ system-unlock secret is memory-only and is discarded when the app quits, so
 without the tray the lock action exits 1Password and the next unlock falls back
 to the account password (the app log says `Sys auth status NotReady`). With the
 tray on, the app stays running while locked, reports `Sys auth status Ready`,
-and the key touch works. Turn on **Start 1Password at login** as well if Quick
-Access and the browser link should be available without launching the app by
-hand. The prompt is the same `/etc/pam.d/polkit-1` stack sudo uses: a tap on a
-key in `/etc/u2f_mappings` succeeds, and the account password remains the
-fallback.
+and the key touch works. Umbriel's `[general] autostart` starts
+`/usr/bin/1password --silent` with the session, so the app's own **Start
+1Password at login** XDG autostart is not relied on; `Mod+Shift+Space` runs
+`/usr/bin/1password --quick-access`. The prompt is the same
+`/etc/pam.d/polkit-1` stack sudo uses: a tap on a key in `/etc/u2f_mappings`
+succeeds, and the account password remains the fallback.
 The FIDO2 PIN is deliberately not requested on this path, so a prompt triggered
 by any process running as smores cannot spend the PIN budget the disk keyslot
 shares. The first unlock after a restart, an app update or 1Password's
@@ -538,6 +539,14 @@ that is 1Password's design, not a broken key.
 Because the key sits in polkit's PAM service, every polkit action that asks for
 authentication can accept the tap, not only 1Password. The password is always
 behind it.
+
+The lock screen's fingerprint option follows the YubiKey. With the dotfiles
+applied, `dev.mise.yubikey-fingerprint.service` runs
+`~/.local/bin/yubikey-fingerprint-policy`, which polls the world-readable
+`HID_ID=0003:00001050:` line in the HID uevent files under
+`/sys/bus/hid/devices` and sets Noctalia's `lockscreen.fingerprint` to `false`
+while the key is present and `true` when it is absent. Inserting the key while
+the lock screen is already showing may not take effect until the next lock.
 
 ### Waterfox
 

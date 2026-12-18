@@ -17,7 +17,9 @@
 # IPC below, and niri's screenshot-path moves to its [shell.screenshot] block.
 
 [general]
-autostart = ["noctalia"]
+# The native app starts in silent mode with the session; its own XDG autostart
+# is not relied on.
+autostart = ["noctalia", "/usr/bin/1password --silent"]
 mod_key = "Super"
 # Without this, X11 clients see the panel at its logical 1440x960 and Umbriel
 # upscales their windows, which looks soft. Native resolution shows them the
@@ -215,10 +217,10 @@ lid_open = "umbriel msg output-enable eDP-1"
 "Mod+Comma" = "spawn noctalia msg settings-toggle"
 "Mod+V" = "spawn noctalia msg panel-toggle clipboard"
 "Mod+Alt+C" = "spawn noctalia msg panel-toggle control-center"
-# Quick Access opens on Wayland through the CLI flag; the app's own global
-# shortcut cannot reach it. This deliberately overrides the packaged
+# Quick Access opens on Wayland through the native CLI flag; the app's own
+# global shortcut cannot reach it. This deliberately overrides the packaged
 # window-move-to-scratchpad default on this chord.
-"Mod+Shift+Space" = { action = "spawn 1password --quick-access", repeat = false }
+"Mod+Shift+Space" = { action = "spawn /usr/bin/1password --quick-access", repeat = false }
 "Mod+Escape" = "spawn noctalia msg panel-toggle session"
 "Mod+L" = "spawn noctalia msg session lock"
 "Mod+Alt+S" = "spawn pkill orca || exec orca"

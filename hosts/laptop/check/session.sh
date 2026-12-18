@@ -20,10 +20,10 @@ else
   bad "the Umbriel config is the extension's; the login contract is the image's"
 fi
 
-if grep -q '^autostart = \["noctalia"\]' sysext/usr/share/umbriel/config.toml 2>/dev/null; then
-  ok "the fallback Umbriel config starts Noctalia"
+if grep -q '^autostart = \["noctalia", "/usr/bin/1password --silent"\]' sysext/usr/share/umbriel/config.toml 2>/dev/null; then
+  ok "the fallback Umbriel config starts Noctalia and 1Password"
 else
-  bad "the fallback Umbriel config starts Noctalia"
+  bad "the fallback Umbriel config starts Noctalia and 1Password"
 fi
 
 # greetd starts start-session directly, so mise's [env] does not reach the

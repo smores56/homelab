@@ -59,6 +59,7 @@ opencode-dev	tests/opencode-dev.bats desktop-linux/.local/bin/opencode-dev deskt
 theme	common/.local/bin/theme tests/theme.bats
 zellij-terminal	common/.local/bin/zellij-terminal desktop-linux/.local/share/applications/dev.zellij.Zellij.desktop.tera tests/zellij-terminal.bats
 wallpapers	desktop-linux/.local/bin/wallpapers desktop-linux/.config/noctalia/config.toml tests/wallpapers.bats
+yubikey-fingerprint-policy	desktop-linux/.local/bin/yubikey-fingerprint-policy tests/yubikey-fingerprint-policy.bats
 umbriel-layout	desktop-linux/.local/bin/umbriel-layout tests/umbriel-layout.bats desktop-linux/.config/umbriel/config.toml.tera
 umbriel-move	desktop-linux/.local/bin/umbriel-move tests/umbriel-move.bats desktop-linux/.config/umbriel/config.toml.tera
 umbriel-focus-or-tab	scripts/umbriel-focus-or-tab.cpp scripts/build-umbriel-focus-or-tab.sh tests/umbriel-focus-or-tab.bats desktop-linux/.config/umbriel/config.toml.tera desktop-linux/KEYBINDS.md

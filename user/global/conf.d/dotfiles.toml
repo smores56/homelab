@@ -98,6 +98,7 @@ exclude = ["/*"]
 
 [dotfile_groups.desktop-linux.entries]
 "~/.local/bin/wallpapers" = { variants = [{ os = "linux" }] }
+"~/.local/bin/yubikey-fingerprint-policy" = { variants = [{ os = "linux" }] }
 # Installed copies with fixed modes; a link would keep the owner's checkout live.
 "~/.local/bin/umbriel-move" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
 "~/.local/bin/umbriel-layout" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
