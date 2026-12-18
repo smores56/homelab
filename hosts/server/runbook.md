@@ -162,14 +162,20 @@ Expect both markers and `disabled` twice. `infra/scripts/verify-image.sh` must p
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
 tag.
 
-**The image ships no runtime plane.** The collectors, the generated backup
-services, the tailnet Serve reconciler, the Immich dump, the GitHub capture and
-the pre-update snapshot all arrive with the first `sysext-first-boot.service` fetch
-(§5.17), not with the image. The image's units are exactly
-`hosts/server/boot-units.list` — storage, the decrypted secrets, the tailnet,
-greenboot and the update units; everything else in
-`hosts/server/sysext/payload.tsv` is the extension's. Prove it after the first
-boot with the check in §5.17.
+**The image ships its runtime plane directly.** The collectors, the generated
+backup services, the tailnet Serve reconciler, the Immich dump, the GitHub
+capture, the pre-update snapshot, storage, the decrypted secrets, the tailnet,
+greenboot and the update units are all image content. The image ships no runtime
+extension and no first-boot fetch; the legacy extension is retired once per old
+host in §5.16. Prove the plane after the first boot:
+
+```sh
+systemctl list-timers 'agent-collect-*' --all --no-pager
+systemctl is-active tailscale-serve.service
+```
+
+`list-timers` naming the three collector timers proves the units the image
+carries are live.
 
 ### 1.6 Add the offline recovery passphrases
 
@@ -393,9 +399,8 @@ deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
 holds one dangling symlink per unit the new image no longer ships -- a renamed
 unit under `multi-user.target.wants/`, a retired timer under
 `timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
-nothing starts twice. The updater sweeps them: `hosts/server/sysext/retire.list`
-names each one, and the next run stops, disables and unlinks it. The same window
-can still sweep by hand, for a name the list does not carry yet:
+nothing starts twice. The one-time legacy extension retirement (§5.16) sweeps
+the links the old extension units left; the same window can also sweep by hand:
 
 ```sh
 sudo find /etc/systemd/system -xtype l -delete
@@ -1303,8 +1308,8 @@ by publishing a new image, and the rollback only puts the previous one back.
 ### 4.7 A restored or rebuilt host
 
 There is no deploy record to seed: `bootc status` is the image the host runs, and
-the image update and the runtime extension are pull-only, so a restored host
-reaches the same state on its next window and merge.
+the image update is pull-only, so a restored host reaches the same state on its
+next window.
 
 ```sh
 sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
@@ -1583,29 +1588,23 @@ passes (5.12).
 
 ### 5.2 Deploy a Quadlet change
 
-The application Quadlets are payload rows (SDLC #1286): the image ships none, so
-a change is an extension release and the 04:00 timer merges it, or the operator
-runs the updater by hand. Nothing here is a `bootc switch`, and the live apply
-recreates the units whose files changed. The first landing after this move
-merges the extension before the image switches: an image that switched first
-would boot with no application Quadlet in either artifact until the extension
-landed. The direct-app-images cutover is the exception: the server image carries
-the exact-repository policy and `registries.conf`, so it must boot before the
-sysext that names upstream references. Publish both from the same commit, switch
-the image first, then merge the extension. On the host:
+The server image ships the application Quadlets under
+`/usr/share/containers/systemd`; they are image content, not a runtime payload.
+A Quadlet change therefore lands with the server image: publish it, let the
+03:00 window stage it (or run `sudo systemctl start image-update.service`), and
+reboot into the deployment. On the host:
 
 ```sh
-sudo systemctl start sysext-update.service   # fetch, verify, merge, apply
 sudo systemctl start image-update.service    # run the update window now
 sudo systemctl reboot
 ```
 
-The apply pass names what it recreated; a changed `.network` is stopped with its
-containers, removed and recreated. Read the generator and the containers:
+The boot recreates the units whose files changed; a changed `.network` is
+stopped with its containers, removed and recreated. Read the generator and the
+containers:
 
 ```sh
 journalctl -b | grep -i quadlet-generator
-journalctl -u sysext-update.service -n 20
 systemctl list-units --all 'immich-*' 'opdshelf*' 'syncthing*' 'navidrome*'
 sudo podman ps --format '{{.Names}} {{.Status}}'
 ```
@@ -1617,10 +1616,10 @@ is dropped with `requested Quadlet unit <name>.network was not found`.
 `Up`.
 
 `/etc/containers/systemd` is mutable and survives a `bootc` update, and Quadlet
-reads it before `/usr/share/containers/systemd`; the extension ships every
+reads it before `/usr/share/containers/systemd`; the image ships every
 application Quadlet in `/usr/share`. Never leave a whole `.container` in `/etc`
-for a name the extension ships: the generator reads `/etc` first, so a stale copy
-shadows the payload's unit without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
+for a name the image ships: the generator reads `/etc` first, so a stale copy
+shadows the image's unit without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
 backup snapshot until its first run:
 
 ```sh
@@ -1898,9 +1897,8 @@ session and nothing in the tree references it any more.
 sudo rm -rf /var/lib/state/agent/local/quarantine/waterfox-profile \
   /var/lib/state/agent/local/quarantine/waterfox
 sudo rm -f /var/lib/state/agent/local/quarantine/waterfox-seed.tar.gz
-# The units are gone from the tree and hosts/server/sysext/retire.list names them:
-# the updater stops, disables and unlinks each one on its next run. Until that run
-# a host can drop the links by hand.
+# The retired agent-waterfox units are gone from the tree; drop any leftover
+# links by hand.
 sudo find /etc/systemd/system -maxdepth 2 -name '*waterfox*' -print -delete
 sudo podman rm -f agent-waterfox 2>/dev/null || true
 ```
@@ -2298,322 +2296,148 @@ If the boot fails, restore the pre-window `immich-postgres` snapshot and
 `immich.dump`, move `admin/*` back under `library/`, move the media trees back
 into `/srv/photos`, and start the previous image.
 
-### 5.16 Stage the sysext verity key
+### 5.16 Retire the legacy server runtime extension
 
-`publish-sysext.yml` signs with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in
-the `server-image` environment. Generate the pair once, stage both, and keep the
-private half in the recovery kit:
+The server image now ships its runtime plane directly: the workload units,
+Quadlets, programs, configs, the Zellij binary and the browser's CJK font are
+all image content, and the old `sysext-update.timer`, `systemd-sysext` merge
+and trust anchor are gone from the server image. The laptop remains the only
+host with a runtime extension; its key staging and operation are
+`hosts/laptop/runbook.md`, "Stage the sysext verity key" and "The compositor's
+extension" (the server keeps the §5.17 pointer).
 
+An older smortress still carries the legacy extension at
+`/var/lib/extensions/server.sysext.raw`, the old `sysext-update.timer`, and its
+units and `/etc` wants links. Run this one-time migration only after the image
+that carries the retirement (`publish-server-image` on the merge commit) is
+published, and do not refresh the merged view before the reboot: the old
+deployment keeps serving what it merged until then. First back up the extension
+tree and quarantine the active file so the new image's `/usr` cannot be
+overlaid by the old payload:
+
+<!-- names:legacy -->
 ```sh
-openssl req -x509 -newkey rsa:4096 -keyout sysext-key.pem -out sysext-cert.pem \
-  -days 3650 -nodes -subj '/CN=homelab sysext'
-gh secret set SYSEXT_VERITY_KEY --env server-image < sysext-key.pem
-gh secret set SYSEXT_VERITY_CERT --env server-image < sysext-cert.pem
-```
-
-The certificate's public half ships in the image's verity trust store (T3);
-rotating it is a bootc change, not a sysext change.
-
-### 5.17 Operate the runtime extension
-
-Everything this host may change without a reboot rides one signed image under
-`/var/lib/extensions`: the workload units, the Quadlets, the programs they run and
-their configs. The line, the artifact list and the trust rule are
-`docs/conventions.md`; the recipe, the labels and the publish job are
-`infra/lib/sysext/README.md`; §5.16 staged the key, and §4.6/§4.10 remain the boot
-verdict and its drill. What follows is the plane's own operator surface.
-
-```sh
+backup=/root/server-sysext-retire-$(date -u +%Y%m%dT%H%M%SZ)
+sudo install -d -m 0700 "$backup"
+sudo tar -C /var/lib/extensions -czf "$backup/extensions.tgz" .
+sudo sha256sum "$backup/extensions.tgz" | sudo tee "$backup/extensions.tgz.sha256"
 sudo systemd-sysext status
-systemctl list-timers sysext-update.timer
-sudo journalctl -u sysext-update -b --no-pager | tail -30
+sudo ls -l /var/lib/extensions/server.sysext.raw*
+sudo sh -c '[ ! -e /var/lib/extensions/server.sysext.raw ] ||
+  mv -f /var/lib/extensions/server.sysext.raw /var/lib/extensions/server.sysext.raw.legacy'
+sudo test ! -e /var/lib/extensions/server.sysext.raw && echo legacy-extension-quarantined
+sudo ls -l /var/lib/extensions/
 ```
 
-`status` names each merged file under `EXTENSIONS` and the moment it merged under
-`SINCE`; a `-` under `/usr` is a host running the image alone, which is what a
-host looks like before its first landing — `sysext-first-boot.service`
-pulls that landing in on the first boot that finds no local file, and the timer is
-the steady state afterwards. The release file states what the merged image was
-built for (the host id and the Fedora release its `os-release` has to match):
+Leave `server.sysext.raw.prev` where it is. Stop and mask the old updater
+timer before the switch so a rollback cannot re-run it, and leave it masked:
 
+<!-- names:legacy -->
 ```sh
-cat /usr/lib/extension-release.d/extension-release.server
+sudo systemctl stop sysext-update.timer
+sudo systemctl mask sysext-update.timer
+systemctl is-enabled sysext-update.timer
 ```
 
-`systemd-sysext` merges an extension only for the release it declares, so a
-reviewed mismatch here is a merge that refuses the image rather than a plane that
-lands on the wrong host.
+Expected: `masked`. The mask points at `/dev/null`, so it survives the `/etc`
+link sweep below and keeps the old deployment's extension timer off.
 
-The updater now makes that refusal itself, before it replaces anything: it reads
-the downloaded image's `extension-release.<name>` and compares its `ID` and
-`VERSION_ID` to `/etc/os-release`. A mismatch exits with `release-moved` and
-leaves the installed plane and its `.prev` exactly as they were — systemd only
-logs an ignored extension at `log_debug`, so the pre-check is what turns that
-silence into a page. The page names the two releases. Fix the side that moved -- usually the
-publish (the base the extension derives from), but when the base stream itself
-moved ahead of this host, the host takes the new base instead -- then start the
-unit once with `sudo systemctl start sysext-update.service`. No reboot is needed
-to recover: the previous plane is still merged.
-
-After a merge the run reads the merged release file back
-(`/usr/lib/extension-release.d/extension-release.server`) and fails when it is
-missing or a different version from the one it installed. That is the only
-signal that a `systemd-sysext` which reported success did not actually move the
-plane. The failure pages, and the image this run installed is now the live file
-with the previous one at `.prev`: re-running alone re-fetches the same asset and
-reports `already at`, so the fix is the image (republish, or take a working
-base), then `sudo systemctl start sysext-update.service`. The boot path probes
-only when it actually merged something; a host with no file and no baseline has
-no plane to read back and is not a failure.
-
-A fresh install has no runtime plane until that landing. The image's units are
-exactly `hosts/server/boot-units.list` — storage, the decrypted secrets, the
-tailnet, greenboot and the update units; everything else
-(`hosts/server/sysext/payload.tsv`) is the extension's: the collector timers and
-their template, the backup services, the tailnet Serve reconciler, the Immich dump,
-the GitHub capture, the pre-update snapshot and the retired-name list. The first
-boot with a network runs
-`sysext-first-boot.service` — the same fetch the timer would do, bounded at five
-minutes — and installs the release; a boot with no network leaves the host on the
-image alone until a boot with one. That is the accepted gap: none of the missing
-set is boot contract, and the install itself is on-network (the tailnet join is
-what the rest of the procedure needs). Prove the plane arrived:
+Switch to the published server image and take a full reboot:
 
 ```sh
-systemctl status sysext-first-boot.service --no-pager | grep -E 'Active: active \(exited\)'
-sudo sha256sum /var/lib/extensions/server.sysext.raw
-systemctl list-timers 'agent-collect-*' --all --no-pager
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab/server:latest
+sudo bootc status
+sudo systemctl reboot
 ```
 
-`list-timers` naming the three collector timers is the live check: those units
-are the extension's, so they can only answer once the release merged. A host that
-answers `not found` is a host before that landing, not a broken one.
-
-`/usr/share/homelab/sysext-units.txt` is the extension's own unit list, the
-payload rows read back by the stager: one bare name per line. A Quadlet is
-listed as the unit its generator writes (`foo.container` is `foo.service`) and
-is also named in `sysext-quadlets.txt`, the subset `systemd-analyze` cannot
-read. A user unit is named in `sysext-user-units.txt` instead, because PID 1
-cannot start it. The updater reads them and that is the whole start procedure —
-on a timer run every system unit is verified before any of them runs and the
-generated ones are not, since `systemd-analyze` answers `Unit ... not found` for
-a name that exists only after a generator run; at boot every name is asked of
-PID 1 instead (`LoadState`), which answers for both kinds — then the ones
-`systemctl is-enabled` reports enabled are started, generated units included. A
-template unit file (`foo@.service`) is never listed: nothing starts one by its
-own name, and `systemctl start` on it answers `missing the instance name`, so
-only an instance starts it. The user list gets its own pass: for each lingered
-account whose manager is running, the updater reloads it and starts each
-inactive unit, or restarts it when the merge replaced the running plane; a
-manager that is not up is left to the tmpfiles wants link.
-Read this file, not the manifest, when a unit the extension ships does not come up:
-a name that is not listed was never shipped -- or is a template, which is started
-through an instance -- and a name that is listed but inactive is a start that
-failed with its reason in the updater's journal.
-
-A listed unit that is enabled and inactive does not need a reboot.
-`sysext-boot.service` is the boot half of the same updater: it runs it
-with `--boot`, which merges the extension the timer already installed
-(`systemd-sysext refresh`, same image policy) and then reloads, verifies and
-starts as the timer's run does, except that a name it cannot use is counted and
-paged while the rest start — and it is ordered after
-`systemd-sysext.service` and `systemd-tmpfiles-setup.service` and before
-`timers.target` and `multi-user.target`. The ordering is the point: a
-`daemon-reload` after `timers.target` has been reached pulls no newly enabled
-timer in, so a unit the merge enables has to be started by something that runs
-before the target does. The boot path fetches nothing — that is the timer's job —
-so a boot with no network still starts the plane the host already has. The
-timer's own run does the same pass inside its window, which is why nothing waits
-for the next reboot: the run that merges is the run that starts.
-
-Prove a merged unit runs. `FragmentPath` is the fastest answer, because the image
-no longer ships these names — `infra/lib/sysext/prune-image.sh` took them out — so a
-merged path with an `active` state can only have come from the extension:
+After the reboot, confirm the new deployment and a green greenboot verdict
+before deleting anything:
 
 ```sh
-systemctl --user show -p FragmentPath zellij-main.timer
-systemctl --user is-active zellij-main.timer
-journalctl --user -u zellij-main.timer -n 20 --no-pager
+sudo bootc status
+systemctl list-timers image-update.timer
+sudo systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
 ```
 
-Rolling back is two files and three commands, and it is the operator's: the
-updater validates and pages, it never rolls back, because the plane has no runtime
-probe and a half-swapped host is worse than a host whose timer went red.
+Once green, remove the legacy extension copies and sweep the `/etc` links the
+old extension units left behind:
+
+<!-- names:legacy -->
+```sh
+sudo rm -f /var/lib/extensions/server.sysext.raw*
+sudo find /etc/systemd/system -xtype l -delete
+sudo systemctl daemon-reload
+sudo test ! -e /var/lib/extensions/server.sysext.raw &&
+  sudo test ! -e /var/lib/extensions/server.sysext.raw.prev &&
+  echo legacy-extension-removed
+sudo find /etc/systemd/system -xtype l     # no output
+systemctl is-enabled sysext-update.timer  # masked
+```
+
+Keep the root backup until the first scheduled 03:00 update window after the
+retirement has been green. That window is the proof the new image update path
+works:
 
 ```sh
-sudo cp -a /var/lib/extensions/server.sysext.raw.prev /var/lib/extensions/server.sysext.raw
+journalctl -u image-update.service --no-pager -n 80
+sudo bootc upgrade --check
+```
+
+#### Rollback
+
+**Automatic, before cleanup.** A red greenboot check boots the previous
+deployment. The previous image still expects its extension, which is quarantined
+at `server.sysext.raw.legacy`; restore it and merge the old plane, then reload
+units. The masked timer stays masked if the old deployment is only a stopgap:
+
+<!-- names:legacy -->
+```sh
+sudo cp -f /var/lib/extensions/server.sysext.raw.legacy /var/lib/extensions/server.sysext.raw
 sudo systemd-sysext refresh --image-policy=root=signed
 sudo systemctl daemon-reload
 ```
 
-`.prev` is one generation deep: the next landing copies the live file over it, so
-a rollback target that matters is copied out of `/var/lib/extensions` before the
-timer runs again. `bootc rollback` does not cover this: `/usr` comes from the image
-and the extension merges above it, so the bootc deployment and the extension are
-reverted separately. Neither covers `/var` or the datasets.
+**Manual, before cleanup.** Stage the rollback, reboot, and restore the
+extension on the previous deployment:
 
-The merge policy is the gate, not the presence of a policy. It is `root=signed`
-since SDLC #1344; the string before it, `root=verity+signed`, parsed with `verity`
-in the mask, so a signature that did not verify fell back to the root hash and
-the merge exited 0 — smortress logged `Required key not available` and then
-`Merged` on 2026-12-05. `signed` carries no verity-only alternative: an image
-with no signature partition fails the policy, and a foreign key or a bad
-signature fails when the volume is activated (`do_crypt_activate_verity()`),
-both before `/usr` moves — `refresh` dissects every image in a private namespace
-and only swaps the overlay once all of them succeed. An image that is not an
-extension tree is counted among the ignored ones instead.
-
-The policy only holds because the anchor is
-`/usr/lib/verity.d/homelab-sysext.crt`. The kernel keyring never holds this key
-for a runtime extension — dm-verity activation answers `Required key not
-available` on every merge — so systemd verifies in userspace, and that validator
-enumerates only `*.crt` (`validate_signature_userspace()` in
-`src/shared/dissect-image.c`). An anchor named `.pem` is skipped without a word,
-which is the state this change was made against: verification was never
-attempted, and only the root hash gated the merge.
-
-The verdict depends on three things, each of which fails closed into an unmerged
-`/usr` at boot: a systemd built with OpenSSL, the validator's allow switches on
-(`DISSECT_IMAGE_ALLOW_USERSPACE_VERITY` is set by `systemd-sysext`;
-`$SYSTEMD_ALLOW_USERSPACE_VERITY` and `systemd.allow_userspace_verity=` default
-to on), and an extensions directory whose every image the anchor covers — a
-leftover throwaway DDI refuses the whole refresh, so prune `/var/lib/extensions`
-before the boot that carries `.crt`. The store is a directory search as well:
-`/etc/verity.d`, `/run/verity.d` and `/usr/local/lib/verity.d` are read with the
-same `.crt` suffix, and an empty same-named file there masks the image's anchor.
-
-Rehearse the refusal on a copy of the live image with one base64 character of its
-signature changed. Flip the second-to-last character: the DER ends in the
-signer's signature OCTET STRING, so whatever the key type and certificate size,
-the change lands inside the signature, the envelope still parses, the JSON and
-the root hash still match, and the signature is the only input that fails. A
-midpoint flip lands in the embedded certificate, which `PKCS7_NOINTERN` ignores —
-the anchor is what OpenSSL is given — so that copy verifies and merges. Zeroing
-the partition fails while the metadata is read, before the policy is consulted,
-and a flip on a length byte leaves the envelope unparseable, which fails under
-both policies. The timer stops for the length of the rehearsal: a run that finds
-the changed file re-downloads the release and copies the bad image into `.prev`,
-which is the rollback.
-
-A host whose booted image still carries the anchor as `.pem` can run the whole
-rehearsal now: `/etc/verity.d` is searched before the image's, so the certificate
-is staged there, proven, and removed again. The first `refresh` after staging is
-the "correct key still merges" half.
-
+<!-- names:legacy -->
 ```sh
-image=/var/lib/extensions/server.sysext.raw   # laptop.sysext.raw on the laptop
-read -r start size < <(sfdisk -d "$image" | awk -F'[=, ]+' '$0 ~ /verity-sig/ {
-    for (i = 1; i <= NF; i++) { if ($i == "start") s = $(i + 1); if ($i == "size") n = $(i + 1) } }
-  END { print s, n }')
-
-sudo systemctl stop sysext-update.timer
-sudo install -D -m 0644 /usr/lib/verity.d/homelab-sysext.pem /etc/verity.d/homelab-sysext.crt
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # 0
-
-sudo cp -a "$image" /tmp/server.sysext.raw.good
-sudo cp -a "$image" /tmp/server.sysext.raw.bad
-sudo dd if=/tmp/server.sysext.raw.bad of=/tmp/sig.json bs=512 skip="$start" count="$size" status=none
-sudo python3 - /tmp/sig.json <<'PY'
-import re, sys
-b = open(sys.argv[1], 'rb').read()
-m = re.search(rb'"signature"\s*:\s*"([A-Za-z0-9+/=]+)"', b)
-i = m.start(1) + len(m.group(1).rstrip(b'=')) - 2
-b = bytearray(b)
-b[i] = ord('A') if b[i] != ord('A') else ord('B')
-open(sys.argv[1], 'wb').write(bytes(b))
-PY
-sudo dd if=/tmp/sig.json of=/tmp/server.sysext.raw.bad bs=512 seek="$start" conv=notrunc status=none
-sudo mv /tmp/server.sysext.raw.bad "$image"
-
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # nonzero
-sudo systemd-sysext status                            # still merged: the plane never moved
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed; echo "rc=$?"   # 0
-
-sudo cp -a /tmp/server.sysext.raw.good "$image"
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # 0
-sudo rm -f /tmp/server.sysext.raw.good /tmp/sig.json
-sudo rm -f /etc/verity.d/homelab-sysext.crt
-sudo rmdir --ignore-fail-on-non-empty /etc/verity.d
-sudo systemctl start sysext-update.timer
+sudo bootc rollback
+sudo systemctl reboot
+# after the previous deployment is running:
+sudo cp -f /var/lib/extensions/server.sysext.raw.legacy /var/lib/extensions/server.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=signed
+sudo systemctl daemon-reload
 ```
 
-The four `rc`s are 0, nonzero, 0, 0: the signed image merges, the tampered copy is
-refused under `root=signed` and merged under the old string, and the restored file
-merges again. If the tampered `refresh` is zero the signature still verified, and
-if both of its calls fail the envelope no longer parses; restore and retry in
-either case. A timer run that
-merges a refused image exits through `OnFailure=deploy-page@sysext-update.service`.
-The restore is part of the drill — `sysext-boot.service` merges the same file at
-the next boot. The drill runs after a boot whose image carries the `.crt` anchor;
-with the anchor still named `.pem` the first `refresh` refuses for want of a
-certificate instead.
+`bootc rollback` reverts `/usr` only. The old extension is the part it does not
+restore, and `systemd-sysext refresh` is what merges it back.
 
-A verify failure is not a rollback either. `does not verify` in the updater's
-journal means the merged tree asks for something this host cannot run — an
-`ExecStart=` path nothing ships, an ordering cycle, a name the image and the
-extension both own — so a timer run starts none of the listed units, exits
-nonzero into the `OnFailure=` page, and leaves the merge and `.prev` exactly as
-they are. The boot unit is the other case: nothing is running yet and its job is
-to fill the machine, so it asks PID 1 for every name (`LoadState` — a Quadlet's
-unit has no file for the analyzer to read), starts the loadable set in one
-transaction, and counts the names it could not load or verify. Those count as a
-page, not a degraded boot: on the server greenboot's verdict is
-`deploy-units.txt`, which names no runtime unit. The edge's verdict probes the
-services its payload carries, so a failed edge runtime unit is a boot failure as
-well.
-Read the failure and decide: the live plane is what a host has to run, and `.prev`
-is the rollback for a plane that merged and then misbehaved, not for one that
-never started. A boot that pages for one unusable runtime unit leaves the rest of
-the plane up and repeats the page on every boot: `sysext-boot.service` is
-`RemainAfterExit=yes` and runs each boot, and the nightly run does not clear it —
-for a shipped `unit` row that does not verify the timer path starts none of the
-listed units — so fix the name or the unit file and publish. A start that fails
-is the same shape — named in the journal, counted, nonzero exit, no revert.
+**After cleanup.** The extension copies and old `/etc` links are gone, so
+restore the backup first, then roll back:
 
-To add a row, five edits and the checkers that hold them:
+<!-- names:legacy -->
+```sh
+backup=$(sudo ls -d /root/server-sysext-retire-* | tail -1)
+sudo tar -C /var/lib/extensions -xzf "$backup/extensions.tgz"
+sudo bootc rollback
+sudo systemctl reboot
+```
 
-1. Add `<source from the repository root>` and `<destination under /usr>`,
-   tab-separated, to `hosts/server/sysext/payload.tsv`. A destination ending in
-   `/` keeps the source's basename.
-2. If the source is a unit, delete its line from `hosts/server/boot-units.list`,
-   which is the image's half of the same decision. A unit under
-   `hosts/server/units/systemd/` has exactly one owner: the image ships it (a line
-   in that list) or the extension does (a row here). `infra/lib/sysext/check-boundary.sh`
-   and `infra/scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
-   neither, so a unit added to `units/systemd` and left unclassified, or a moved
-   unit whose old line stays, fails the gate.
-3. Take the name out of `hosts/server/Containerfile`: the whole-directory copies
-   are pruned by `infra/lib/sysext/prune-image.sh` from the same table, but a name the
-   Containerfile still mentions is refused by `infra/lib/sysext/check-boundary.sh`, and
-   so is a name in `deploy-units.txt` — a unit greenboot requires cannot ride a
-   plane the updater replaces.
-4. If it is a unit with an `[Install]` section, add the tmpfiles `L` line under
-   `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf` pointing at the `/usr` path
-   the merge installs. The image cannot enable a unit it does not ship; the link is
-   allowed to dangle until the first merge, which systemd reads as a unit to skip,
-   and the run that merges starts it — a reboot is not the step that makes a new
-   row live.
-   A Quadlet needs no line — its generator writes the symlink from the file's own
-   `[Install]`.
-5. Nothing else: every caller delegates its trigger to
-   `.github/workflows/classify-push.yml`, which classifies the push's paths with
-   `infra/scripts/check/publish-scope.sh`. The manifest row is the routing statement;
-   there is no second routing list to edit.
+The archive carries `server.sysext.raw` as it was before the quarantine, so the
+old deployment boots with its own extension. Unmask `sysext-update.timer` only
+if the old deployment should fetch extensions again; keep it masked after any
+rollback until a replacement image is published, because unmasking lets the old
+deployment's timer merge the retired plane back onto a fixed image.
 
-A unit that leaves the tree -- a rename, a deleted collector -- is not finished
-by deleting its file: its `/etc/systemd/system` link outlives the unit, and the
-image's enable list is additive, so nothing else removes it. Add the old name to
-`hosts/server/sysext/retire.list` — one name, a tab and the date it left, per
-line; the list ships inside the extension at
-`/usr/share/homelab/sysext-retire.txt`, so a new name lands on the next merge and
-not on the next image boot. The next updater run stops, disables and unlinks it
-and pages if one refuses, and `infra/lib/sysext/check-boundary.sh` refuses a retired
-name the tree still ships. The live check is `systemctl is-enabled <name>`, which
-must answer `not-found` after that run.
+### 5.17 The laptop's runtime extension
 
-`bats infra/lib/sysext/tests/sysext-boundary.bats` holds the boundary, and
-`hosts/server/check.sh` holds the symlink and the timer's home. Watch the next
-run with the three commands at the top.
+The server has no runtime extension after §5.16. The only signed runtime
+extension left is the laptop's: its key staging is `hosts/laptop/runbook.md`,
+"Stage the sysext verity key", and its operator surface, verification, migration
+and rollback are that runbook's "7. The compositor's extension". The general
+design is `docs/conventions.md` and `infra/lib/sysext/README.md`.
 
 ### 5.18 Move mail and calendar pages into their raw datasets (#1267)
 
@@ -2623,10 +2447,8 @@ calendar pages to `/srv/calendar`, and keep only ledgers in
 or the first pass refuses every ledger whose page file is not in the page tree.
 
 The units are the image's: `Containerfile` copies `hosts/server/units/` and the
-quadlets, and no row of `hosts/server/sysext/payload.tsv` names them. So
-`image-update.service` is what lands them, and it reboots; a sysext
-run updates none of them. Deploy first, then run this before the collectors'
-next pass:
+quadlets, and `image-update.service` is what lands them, and it reboots.
+Deploy first, then run this before the collectors' next pass:
 
 ```sh
 repo=$HOME/Repos/github.com/smores56/homelab
@@ -2735,7 +2557,7 @@ only record of what the old provider served; they age out under retention.
 **Nothing is left to clean up.** The bridge's units, secret, images and volume,
 the set-aside page trees and ledgers, the quarantine directories, the
 `/root/tuta-baseline` restore point and the retired `tmail` key in the old agents
-bundle were all removed when the swap completed, and the payload ships neither the
+bundle were all removed when the swap completed, and the image ships neither the
 bridge nor the old calendar client.
 
 **Verification, any time:**
@@ -3203,9 +3025,8 @@ step to completion.
 2. Apply the tailnet policy (`gh workflow run tofu-apply.yml` or `tofu apply`)
    so `svc:agent` exists and `svc:assistant` keeps its grants.
 
-3. Land the server image that carries `opencode.json`, `AGENTS.md` and the new
-   seed, publish the assistant image, and merge the sysext with the units, pin
-   and Serve script. Then deploy all three:
+3. Land the server image that carries `opencode.json`, `AGENTS.md`, the units,
+   pin and Serve script, and publish the assistant image. Then deploy all three:
 
    ```sh
    sudo bootc upgrade
@@ -3222,7 +3043,7 @@ step to completion.
    sudo systemctl restart tailscale-serve.service
    ```
 
-   `tailscale-serve` is an active oneshot; the sysext merge does not re-run it.
+   `tailscale-serve` is an active oneshot; the upgrade does not re-run it.
 
 4. Fetch the Qwen4 shards and measure the primary shape (§5.9), then start the
    model and the assistant:
@@ -3282,12 +3103,12 @@ from `apps/opdshelf/opdshelf.pkl`, and the host reads that generated tree over
 Git. The design and
 the generated files' contract are in `apps/opdshelf/README.md`; these are the
 live steps. The controller is part of the image, so it lands with an ordinary
-image update; after that, application and network changes need no bootc or
-extension build.
+image update; after that, application and network changes need no bootc
+image build or reboot.
 
 ```sh
 sudo systemctl status materia-update.timer
-# The extension's old network predated NetworkDeleteOnStop and had no NetworkName,
+# The old static network predated NetworkDeleteOnStop and had no NetworkName,
 # so its bridge was systemd-opdshelf; the generated network names it opdshelf.
 # The first apply removed the old consumer and bridge; the generated files own
 # both from then on.
@@ -3307,8 +3128,8 @@ sudo journalctl -u materia-update.service -b --no-pager
 sudo systemctl status opdshelf.service opdshelf-network.service
 ```
 
-Materia installs `/etc/containers/systemd/opdshelf/`. The extension's static
-`opdshelf.container` and `opdshelf.network` and their payload rows are retired,
+Materia installs `/etc/containers/systemd/opdshelf/`. The old static
+`opdshelf.container` and `opdshelf.network` and their rows are retired,
 so the component is the only source; removing it cannot re-expose the old unit.
 
 Prove a network recreate on a scratch bridge before touching the real one:
@@ -3362,10 +3183,9 @@ row in the storage table. This is the boot-plane landing; the hub and agent
 components are the next subsections.
 
 Wait for the host-plane pull request to be green and for
-`publish-server-image` and `publish-server-sysext` to finish, then:
+`publish-server-image` to finish, then:
 
 ```sh
-sudo systemctl start sysext-update.service
 sudo systemctl start image-update.service
 sudo systemctl reboot
 ```
@@ -3446,11 +3266,10 @@ git commit -m "feat(beszel): add the agent key and token"
 git push
 ```
 
-After the pull request is green and `publish-server-image` and
-`publish-server-sysext` have finished, on the host:
+After the pull request is green and `publish-server-image` has finished, on the
+host:
 
 ```sh
-sudo systemctl start sysext-update.service
 sudo systemctl start image-update.service
 sudo systemctl reboot
 ```
@@ -3514,12 +3333,12 @@ dashboard proof is in task:operator-runtime-validation.
 
 ### 5.26 Apply Navidrome as a Materia component
 
-Navidrome is the last stateless application off the extension's static
-Quadlets. Its model is `apps/navidrome/navidrome.pkl`; the generated repository
-now assigns `opdshelf`, `beszel`, and `navidrome` to smortress. The image and
-the backup plane are unchanged: the `music` unit still snapshots `/raw/music`
-and `/state/navidrome`, and `AutoUpdate=registry` still moves the upstream tag.
-The OPDShelf static rows retire in the same change, so no payload copy can
+Navidrome is the last stateless application off the image's static Quadlets.
+Its model is `apps/navidrome/navidrome.pkl`; the generated repository now
+assigns `opdshelf`, `beszel`, and `navidrome` to smortress. The image and the
+backup plane are unchanged: the `music` unit still snapshots `/raw/music` and
+`/state/navidrome`, and `AutoUpdate=registry` still moves the upstream tag.
+The OPDShelf static units retire in the same change, so no image copy can
 re-expose an app whose component is removed.
 
 The old static network set no `NetworkName`, so its bridge is `systemd-navidrome`;
@@ -3537,9 +3356,9 @@ sudo journalctl -u materia-update.service -b --no-pager | tail -80
 systemctl status navidrome.service navidrome-network.service --no-pager
 ```
 
-Apply the image and sysext that carry the retirement (`publish-server-image` and
-`publish-server-sysext` on the merge commit) before the pruning proof, so the
-old `/usr/share/containers/systemd/navidrome.*` copies are gone as well.
+Apply the image that carries the retirement (`publish-server-image` on the merge
+commit) before the pruning proof, so the old
+`/usr/share/containers/systemd/navidrome.*` copies are gone as well.
 
 Prove the app and the unrelated apps:
 
@@ -3574,18 +3393,18 @@ component and re-apply to finish.
 
 ### 5.27 Retire the Syncthing and Immich static units
 
-The config-only releases put both components beside the static payload. This
-build removes the static Syncthing container, host-check and GUI proxy units,
-the Immich network and the four Immich containers. The Immich dump script,
-service and timer stay host-owned; `agent-media` remains a second consumer of
-`immich.network`.
+The config-only releases put both components beside the static image units.
+This build removes the static Syncthing container, host-check and GUI proxy
+units, the Immich network and the four Immich containers from the server image.
+The Immich dump script, service and timer stay host-owned; `agent-media` remains
+a second consumer of `immich.network`.
 
-Apply the image and sysext that carry the retirement (`publish-server-image` and
-`publish-server-sysext` on the merge commit). The boot removes the payload
-copies; the next `materia-update.service` run installs the component copies at
+Apply the image that carries the retirement (`publish-server-image` on the merge
+commit). The boot removes the image copies; the next `materia-update.service`
+run installs the component copies at
 `/etc/containers/systemd/{syncthing,immich}/`.
 
-The running image created an enablement link for the retired payload proxy with
+The running image created an enablement link for the retired proxy with
 tmpfiles; an upgrade does not remove it. Drop it and let Materia enable the
 component copy:
 
@@ -4598,9 +4417,10 @@ jobs.
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
 `dev.mise.zellij-web.service` and `dev.mise.zellij-main-timer.timer` are
-mise-managed user units declared in `user/global/mise.personal.toml`; the
-extension still ships `/usr/bin/zellij`, and the image's tmpfiles fragment
-lingers the owner so the manager starts at boot with no login. `mise bootstrap`
+mise-managed user units declared in `user/global/mise.personal.toml`; the server
+image ships `/usr/bin/zellij`, pinned in `infra/lib/pins.env` and checked
+against the binary's published sha256 at build time, and the image's tmpfiles
+fragment lingers the owner so the manager starts at boot with no login. `mise bootstrap`
 writes the units under `~/.config/systemd/user` and owns their enablement,
 restarts, removal and drift status; the systemd directives the mise schema has
 no key for (`ConditionUser=smores`, `KillMode=process`, and the start-limit

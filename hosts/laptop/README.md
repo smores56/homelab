@@ -191,10 +191,11 @@ bound -- starts `start-session`, which runs `/bin/sh -l` as `smores`, and the
 04:00 timer tries again; nothing needs a hand. There is no baseline copy in the
 image: the fetch is the acquisition.
 
-**Apply.** `SYSEXT_APPLY=0`: nothing in the payload is a file a running service
-has already read. The nightly merge replaces `/usr` under a live session, the
-session keeps the compositor it started with, and the next login runs the new
-one. `systemctl restart greetd` applies it immediately, from a TTY.
+**Apply.** There is no apply hook and no unit list: the payload is files and
+binaries under `/usr` and `/opt`, not units to start. The nightly merge replaces
+`/usr` under a live session, the session keeps the compositor it started with,
+and the next login runs the new one. `systemctl restart greetd` applies it
+immediately, from a TTY.
 
 **Recovery.** The merge verifies the DDI's verity signature against the trust
 anchor the image ships, so a bad or unsigned DDI does not merge and the shell

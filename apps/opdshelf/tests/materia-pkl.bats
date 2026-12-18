@@ -94,18 +94,12 @@ materia=$repo_root/apps/materia
     done
 }
 
-# The extension's static copies are retired, so the component is the only
-# source. Leaving a payload row behind would re-expose the old unit when the
-# component is removed: the /etc copy only shadows /usr by basename.
+# The static copies are retired, so the component is the only source. A leftover
+# static copy would be re-exposed when the component is removed: the /etc copy
+# only shadows /usr by basename.
 @test "the static copy is retired and the component is the only source" {
     refute [ -e "$repo_root/hosts/server/units/quadlet/opdshelf.container" ]
     refute [ -e "$repo_root/hosts/server/units/quadlet/opdshelf.network" ]
-    run grep -qF 'hosts/server/units/quadlet/opdshelf.container' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
-    run grep -qF 'hosts/server/units/quadlet/opdshelf.network' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
     for name in opdshelf.container opdshelf.network; do
         assert [ -f "$materia/components/opdshelf/$name" ]
         # The basename is the Quadlet unit name, not the path it came from.
@@ -148,8 +142,6 @@ materia=$repo_root/apps/materia
     timer=$repo_root/hosts/server/units/systemd/materia-update.timer
     assert [ -f "$timer" ]
     grep -qF 'Persistent=true' "$timer"
-    grep -qE '^materia-update\.timer[[:space:]]+#' \
-        "$repo_root/hosts/server/boot-units.list"
     grep -qF 'materia-update.timer' "$repo_root/hosts/server/Containerfile"
     # It is not a greenboot prerequisite: a failed first sync must page, not
     # roll the boot digest back.

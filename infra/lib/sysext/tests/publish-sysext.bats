@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # bats file_tags=image
-# The sysext publish pipeline (T2): one reusable, per-host workflow that builds
-# the DDI from the host's /usr tree, signs it with the verity key, and publishes
-# a fixed release asset the host's updater can fetch.
+# The laptop sysext publish pipeline (T2): one reusable definition builds the
+# DDI from the host's /usr tree, signs it with the verity key, and publishes a
+# fixed release asset the host's updater can fetch.
 #
 #   bats infra/lib/sysext/tests/publish-sysext.bats
 load ../../../../tests/helpers
@@ -10,12 +10,15 @@ load ../../../../tests/helpers
 workflow=.github/workflows/publish-sysext.yml
 recipe=infra/lib/sysext/build.sh
 
-@test "the workflow publishes a host's manifest, never a named tree" {
+@test "the laptop workflow publishes the manifest, never a named tree" {
     grep -qF 'workflow_call:' "$workflow"
     grep -qF 'host:' "$workflow"
+    grep -qF 'options: [laptop]' "$workflow"
+    grep -qF 'laptop) ;;' "$workflow"
     grep -qF 'hosts/$HOST/sysext/payload.tsv' "$workflow"
     grep -qF 'infra/lib/sysext/stage.sh --host "$HOST"' "$workflow"
     grep -qF 'infra/lib/sysext/check-boundary.sh' "$workflow"
+    grep -qF 'hosts/laptop/runbook.md, Stage the sysext verity key' "$workflow"
     ! grep -qF 'inputs.source' "$workflow"
 }
 
@@ -42,56 +45,42 @@ recipe=infra/lib/sysext/build.sh
     ! grep -qF 'pull_request' "$workflow"
 }
 
-@test "the trigger is the host's caller, not the shared definition" {
+@test "the trigger is the laptop caller, not the shared definition" {
     # A `workflow_call` definition cannot own a trigger, and `inputs.host` is
-    # unset on a push, so the paths live in the caller that names the payload:
-    # publish-server-sysext.yml for the server. The definition stays callable and
-    # trigger-free (SDLC #1234, T8).
-    caller=.github/workflows/publish-server-sysext.yml
+    # unset on a push, so the paths live in the caller that names the payload.
+    # The definition stays callable and trigger-free (SDLC #1234, T8).
+    caller=.github/workflows/publish-laptop-sysext.yml
     grep -qF 'workflow_call:' "$workflow"
     if grep -qF '  push:' "$workflow"; then
         fail "the definition owns a push trigger: inputs.host is unset on a push"
     fi
     run test -s "$caller"
     assert_success
-    grep -qF 'host: server' "$caller"
+    grep -qF 'host: laptop' "$caller"
     grep -qF 'uses: ./.github/workflows/publish-sysext.yml' "$caller"
     grep -qF 'uses: ./.github/workflows/classify-push.yml' "$caller"
     grep -qF 'artifact: sysext' "$caller"
-    # What the classifier routes to the caller is the manifest's left column and
-    # the recipe, held there by the publish split's checker: a payload row
-    # without a runtime path is a change that publishes nothing.
-    run infra/scripts/check/publish-scope.sh --sets --host server
+    run infra/scripts/check/publish-scope.sh --sets --host laptop
     assert_success
-    assert_output --partial "runtime"$'\t'"hosts/server/sysext/**"
+    assert_output --partial "runtime"$'\t'"hosts/laptop/sysext/**"
     assert_output --partial "runtime"$'\t'"infra/lib/sysext/build.sh"
     assert_output --partial "runtime"$'\t'".github/workflows/publish-sysext.yml"
-    run infra/scripts/check/publish-scope.sh --check --host server
+    run infra/scripts/check/publish-scope.sh --check --host laptop
     assert_success
 }
 
-# Every host with a payload publishes through its own caller, and the caller is
-# the one that names the host: the shared definition cannot (SDLC #1234). The
-# edge moved to Materia and has no extension caller.
-@test "every host with a payload has a caller that names it" {
-    local host
-    for host in server laptop; do
-        run test -s ".github/workflows/publish-$host-sysext.yml"
+@test "the laptop is the only host with a payload caller" {
+    for host in server edge tang; do
+        run test -e ".github/workflows/publish-$host-sysext.yml"
+        assert_failure
+        run test -e "hosts/$host/sysext/payload.tsv"
+        assert_failure
+        run infra/scripts/check/publish-scope.sh --check --host "$host"
         assert_success
-        grep -qF "host: $host" ".github/workflows/publish-$host-sysext.yml"
-        grep -qF 'uses: ./.github/workflows/classify-push.yml' \
-            ".github/workflows/publish-$host-sysext.yml"
-        grep -qF 'artifact: sysext' ".github/workflows/publish-$host-sysext.yml"
-        grep -qF 'uses: ./.github/workflows/publish-sysext.yml' \
-            ".github/workflows/publish-$host-sysext.yml"
-        run infra/scripts/check/publish-scope.sh --sets --host "$host"
-        assert_success
-        assert_output --partial "runtime"$'\t'"hosts/$host/sysext/**"
+        assert_output --partial ', 0 runtime, 0 both, '
     done
-    run test -e .github/workflows/publish-edge-sysext.yml
-    assert_failure
-    run test -e hosts/edge/sysext/payload.tsv
-    assert_failure
+    run test -s hosts/laptop/sysext/payload.tsv
+    assert_success
     run infra/scripts/check/publish-scope.sh --check
     assert_success
 }
@@ -111,21 +100,19 @@ recipe=infra/lib/sysext/build.sh
     run grep -rqF 'SYSEXT_VERSION_ID' infra/lib/hosts.d
     assert_failure
     grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml
-    # The image workflow no longer builds a baseline DDI for the edge.
+    # The image workflow no longer builds a baseline DDI for any host.
     run grep -qF 'baseline.sh' .github/workflows/publish-bootc.yml
     assert_failure
 }
 
-@test "both images trust the certificate the publish signs with" {
-    local host
-    for host in server laptop; do
-        # `.crt`, not `.pem`: systemd's userspace verifier enumerates only *.crt,
-        # and no cert for a runtime extension is in the kernel keyring, so a
-        # policy of `root=signed` can only hold if this name is the one it reads.
-        grep -qF 'infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' \
-            "hosts/$host/Containerfile"
-    done
-    # A PEM, and the same one in both images: the trust anchor is one key.
+@test "the laptop image trusts the certificate the publish signs with" {
+    # `.crt`, not `.pem`: systemd's userspace verifier enumerates only *.crt,
+    # and no cert for a runtime extension is in the kernel keyring, so a policy
+    # of `root=signed` can only hold if this name is the one it reads.
+    grep -qF 'infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' \
+        hosts/laptop/Containerfile
+    run grep -qF 'sysext-verity.pem' hosts/server/Containerfile
+    assert_failure
     grep -qF -- 'BEGIN CERTIFICATE' infra/lib/containers/sysext-verity.pem
 }
 
@@ -140,7 +127,7 @@ recipe=infra/lib/sysext/build.sh
     grep -qF 'changed=false' "$workflow"
     # The compared line is the pair *and* the inputs the DDI is made of: a row, a
     # recipe fix or a host-fact edit that reaches only the extension has to move
-    # it, or the image's pruned rows would never ship (SDLC #1265).
+    # it (SDLC #1265).
     grep -qF 'infra/lib/sysext/payload-inputs.sh --host "$HOST"' "$workflow"
     grep -qF "printf ' inputs=%s" "$workflow"
     # The build is the publish job's, and it does not start for a night the pair
@@ -197,16 +184,17 @@ recipe=infra/lib/sysext/build.sh
     grep -qF 'dry_run: ${{ inputs.dry_run || false }}' "$caller"
 }
 
-# The terminal is the extension's, not the image's: the host's pin is staged into
-# the same payload the rows are layered over, and the image installs none.
-@test "the publish stages the pinned zellij release into the payload" {
+# The laptop terminal is the extension's, not the image's: the host's pin is
+# staged into the same payload the rows are layered over, and the image installs
+# none.
+@test "the publish stages the laptop's pinned zellij release into the payload" {
     grep -qF "hashFiles(format('hosts/{0}/sysext/zellij.env', inputs.host))" "$workflow"
     grep -qF 'infra/lib/sysext/zellij-payload.sh' "$workflow"
     grep -qF -- '--config "hosts/$HOST/sysext/zellij.env"' "$workflow"
-    run test -s hosts/server/sysext/zellij.env
-    assert_success
     run test -s hosts/laptop/sysext/zellij.env
     assert_success
+    run test -e hosts/server/sysext/zellij.env
+    assert_failure
 }
 
 # The 1Password app is the extension's pinned vendor RPM, not image content: the
@@ -232,8 +220,6 @@ recipe=infra/lib/sysext/build.sh
     grep -qF -- '--config "hosts/$HOST/sysext/waterfox.env"' "$workflow"
     run test -s hosts/laptop/sysext/waterfox.env
     assert_success
-    run test -e hosts/server/sysext/waterfox.env
-    assert_failure
     local waterfox_line ldd_line
     waterfox_line=$(grep -n 'waterfox-payload.sh' "$workflow" | head -n1 | cut -d: -f1)
     ldd_line=$(grep -n "roots=(\"\$payload/usr\")" "$workflow" | head -n1 | cut -d: -f1)
@@ -255,21 +241,17 @@ recipe=infra/lib/sysext/build.sh
     assert_failure
 }
 
-# A bind of one file under /usr/share is fatal to the container when the path is
-# absent (Podman refuses the mount), and the font payload is optional to the
-# unit: a host whose extension predates it must still start the browser. The
-# RPM's own fontconfig snippets do the aliasing, so no file bind is needed.
-@test "the browser mounts only the font directory the extension guarantees" {
+# The server image installs the CJK font package and the browser component
+# mounts that font directory, so CJK pages render instead of tofu.
+@test "the browser mounts the font directory the server image installs" {
     local quadlet=apps/materia/components/agent/browser.container
     run grep -E '^Volume=/usr/share/' "$quadlet"
     assert_success
     assert_output "Volume=/usr/share/fonts/google-noto-sans-cjk-vf-fonts:/usr/share/fonts/google-noto-sans-cjk-vf-fonts:ro"
-    run test -e hosts/server/rootfs/usr/share/fontconfig/conf.avail/60-browser-cjk.conf
-    assert_failure
+    grep -qF 'google-noto-sans-cjk-vf-fonts' hosts/server/Containerfile
 }
 
-# A Quadlet is authored under units/ and reaches /usr through a payload row, so
-# the manifest's source files are inputs to the extension too: without them a
+# A manifest row's source file is an input to the extension too: without it a
 # unit fix hashes equal to the release already published and the build never
 # starts (2026-12-11).
 @test "the input digest covers the files the manifest's rows name" {
@@ -280,25 +262,22 @@ recipe=infra/lib/sysext/build.sh
     assert_success
     run grep -qF 'source infra/lib/shell/payload.bash' "$script"
     assert_success
-    # A host whose manifest names a file is a host whose digest changes with it:
-    # the authored unit is a real row, so the script must read it.
     local repo
     repo=$(mktemp -d)
     mkdir -p "$repo/infra/lib/sysext" "$repo/infra/lib/shell" "$repo/infra/lib/hosts.d" \
-        "$repo/hosts/server/sysext" "$repo/hosts/server/units/quadlet" \
-        "$repo/.github/workflows"
+        "$repo/hosts/laptop/sysext" "$repo/.github/workflows"
     cp infra/lib/shell/*.bash "$repo/infra/lib/shell/"
     cp "$script" "$repo/infra/lib/sysext/"
-    printf 'x\n' >"$repo/infra/lib/hosts.d/server.env"
+    printf 'x\n' >"$repo/infra/lib/hosts.d/laptop.env"
     : >"$repo/.github/workflows/publish-sysext.yml"
-    : >"$repo/.github/workflows/publish-server-sysext.yml"
-    printf '# a\n' >"$repo/hosts/server/units/quadlet/browser.container"
-    printf 'hosts/server/units/quadlet/browser.container\t/usr/share/containers/systemd/browser.container\n' \
-        >"$repo/hosts/server/sysext/payload.tsv"
+    : >"$repo/.github/workflows/publish-laptop-sysext.yml"
+    printf '# a\n' >"$repo/hosts/laptop/sysext/extra.container"
+    printf 'hosts/laptop/sysext/extra.container\t/usr/share/containers/systemd/extra.container\n' \
+        >"$repo/hosts/laptop/sysext/payload.tsv"
     local first
-    first=$(cd "$repo" && bash infra/lib/sysext/payload-inputs.sh --host server)
-    printf '# b\n' >"$repo/hosts/server/units/quadlet/browser.container"
-    run bash -c "cd '$repo' && bash infra/lib/sysext/payload-inputs.sh --host server"
+    first=$(cd "$repo" && bash infra/lib/sysext/payload-inputs.sh --host laptop)
+    printf '# b\n' >"$repo/hosts/laptop/sysext/extra.container"
+    run bash -c "cd '$repo' && bash infra/lib/sysext/payload-inputs.sh --host laptop"
     assert_success
     [ "$output" != "$first" ]
     rm -rf "$repo"

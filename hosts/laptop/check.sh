@@ -61,9 +61,9 @@ for file in "${sections[@]}"; do
 done
 
 # The publish trigger is derived, not trusted (SDLC #1234, T9):
-# infra/scripts/check/publish-scope.sh reads this host's Containerfile, the payload
-# table that prunes rows back out and the definitions that build and sign, and
-# fails when the caller does not delegate its trigger to classify-push.yml.
+# infra/scripts/check/publish-scope.sh reads this host's Containerfile, its
+# payload table and the definitions that build and sign, and fails when the
+# caller does not delegate its trigger to classify-push.yml.
 # The derivation reads git's index, so a fixture copy of the tree --
 # what the mutation suite builds -- is not a checkout it can speak for, and says
 # so rather than reporting a verdict it cannot mean.

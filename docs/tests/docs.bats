@@ -31,19 +31,21 @@ load ../../tests/helpers
     assert grep -qF 'grub2-editenv /boot/grub2/grubenv list' "$runbook"
 }
 
-# The runtime plane is the half of the delivery line an operator runs without a
-# reboot, and its recovery is three commands that nothing else states. The
-# assertions are the names that would go wrong first: the manifest a row is added
-# to, the unit list the updater starts from, and the policy the merge verifies
-# with. A renamed artifact fails here with the runbook that still names the old
-# one, which is the same reason the drill above has its own test.
-@test "the server runbook holds the runtime extension and its rollback" {
+# The server runtime plane is the image now, and the old extension is retired
+# once by hand. The one-time migration is asserted with the operators it needs:
+# quarantining the active file, stopping and masking its old timer, deleting the
+# extension copies, sweeping the /etc links and the rollback route. The server
+# runbook points at the laptop runbook for the one extension that remains.
+@test "the server runbook retires the legacy extension and points to the laptop surface" {
     runbook=hosts/server/runbook.md
-    assert grep -qF '5.17 Operate the runtime extension' "$runbook"
-    assert grep -qF 'hosts/server/sysext/payload.tsv' "$runbook"
-    assert grep -qF '/usr/share/homelab/sysext-units.txt' "$runbook"
+    assert grep -qF '5.16 Retire the legacy server runtime extension' "$runbook"
+    assert grep -qF '/var/lib/extensions/server.sysext.raw*' "$runbook"
+    assert grep -qF 'sudo systemctl stop sysext-update.timer' "$runbook"
+    assert grep -qF 'sudo systemctl mask sysext-update.timer' "$runbook"
+    assert grep -qF 'sudo find /etc/systemd/system -xtype l -delete' "$runbook"
     assert grep -qF 'systemd-sysext refresh --image-policy=root=signed' "$runbook"
-    assert grep -qF 'server.sysext.raw.prev' "$runbook"
+    assert grep -qF '5.17 The laptop' "$runbook"
+    assert grep -qF 'hosts/laptop/runbook.md' "$runbook"
 }
 
 # `/var/home` is outside every dataset, so the web terminal's token store and
@@ -62,20 +64,13 @@ load ../../tests/helpers
     assert grep -qF 'task:capture-home-state' <<<"$section"
 }
 
-# Verity has no revocation list, so the kit item and the retirement order are the
-# whole recovery for a leaked signing key. Both halves are checked: the private
-# key's two homes, and the anchor path the image installs it as.
-# SDLC #1335, T7: the install procedure says what a fresh boot lacks until the
-# first fetch, because the image ships no runtime plane, and it carries the check
-# that proves the plane arrived. Without both, a new host looks broken for as long
-# as the fetch is late.
-@test "the install runbook names the pre-fetch gap and its live check" {
+@test "the install runbook says the image ships its runtime plane directly" {
     runbook=hosts/server/runbook.md
-    assert grep -qF 'The image ships no runtime plane' "$runbook"
-    assert grep -qF 'sysext-first-boot.service' "$runbook"
-    assert grep -qF "systemctl list-timers 'agent-collect-*'" "$runbook"
-    assert grep -qF 'agent-collect-sync.timer' "$runbook"
-    assert grep -qF 'hosts/server/boot-units.list' "$runbook"
+    assert grep -qF 'The image ships its runtime plane directly' "$runbook"
+    assert grep -qF "systemctl list-timers 'agent-collect-*' --all --no-pager" "$runbook"
+    assert grep -qF 'systemctl is-active tailscale-serve.service' "$runbook"
+    refute grep -qF 'sysext-first-boot.service' "$runbook"
+    refute grep -qF 'hosts/server/boot-units.list' "$runbook"
 }
 
 # A placeholder in a procedure is a step nobody can run. The rule is repo-wide
@@ -154,6 +149,16 @@ load ../../tests/helpers
     assert grep -qF "The runtime extension's key" "$kit"
     assert grep -qF 'SYSEXT_VERITY_KEY' "$kit"
     assert grep -qF 'infra/lib/containers/sysext-verity.pem' "$kit"
+    assert grep -qF -- '--host laptop --source hosts/laptop/sysext' "$kit"
+    assert grep -qF 'hosts/laptop/runbook.md' "$kit"
+}
+
+@test "the laptop runbook stages the extension key and holds its rollback" {
+    runbook=hosts/laptop/runbook.md
+    assert grep -qF '#### Stage the sysext verity key' "$runbook"
+    assert grep -qF 'SYSEXT_VERITY_KEY --env server-image' "$runbook"
+    assert grep -qF 'laptop.sysext.raw.prev' "$runbook"
+    assert grep -qF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=signed' "$runbook"
 }
 
 # The soft reboot is the update path's new half, and an operator needs three
@@ -394,7 +399,8 @@ PY
         assert grep -qF "$root" <<<"$section"
     done
     assert grep -qF 'host_write_roots' <<<"$section"
-    assert grep -qF 'control, repository, cache and sysext' <<<"$section"
+    assert grep -qF 'control, repository and cache' <<<"$section"
+    refute grep -qF 'cache and sysext' <<<"$section"
     assert grep -qF 'enumeration, not protection' <<<"$section"
     assert grep -qF 'one restore table' "$page"
     assert grep -qF '`service_paths`' "$page"

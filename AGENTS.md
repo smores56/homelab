@@ -36,22 +36,22 @@
   exception.
 - One immutable uCore bootc host, configured by this repository alone: `hosts/server/`
   builds it, `hosts/server/units/` and `hosts/server/rootfs/` are what boots (`hosts/server/runbook.md`).
-  There is no configuration-management layer beside the image: the two signed
-  artifacts below are declarative, and nothing writes a host by hand.
-- Podman Quadlets are the only container control plane. The line between the two
-  artifacts is the boot contract: a change to what must exist before `/var`, the
-  decrypted secrets and the network is an image change and a maintenance-window
-  reboot (`hosts/server/Containerfile`), and greenboot's list is the objective
-  test (`hosts/server/rootfs/usr/share/homelab/deploy-units.txt`). Everything
-  else the host's payload manifest declares — workload units, Quadlets, user
-  units, programs, configs under `/usr` — ships in its signed `systemd-sysext`
-  plane and lands live: `sysext-update.timer` fetches it, merges it,
-  reloads PID 1, verifies what it brought and pages on a failure
-  (`hosts/server/sysext/payload.tsv`). `/etc` is never overlaid, so runtime
-  config lives under `/usr/share` and an image-shipped symlink is how `/etc`
-  points at it. `infra/scripts/check/publish-scope.sh` decides which side a path is,
-  and the two publish triggers follow it. A hold names its reason beside the pin
-  it keeps; everything else floats on `:latest` behind the pre-update snapshot.
+  There is no configuration-management layer beside the image: the server, edge
+  and tang images are declarative, and nothing writes a host by hand.
+- Podman Quadlets are the only container control plane. The boot contract is
+  what must exist before `/var`, the decrypted secrets and the network: a change
+  to it is an image change and a maintenance-window reboot
+  (`hosts/server/Containerfile`), and greenboot's list is the objective test
+  (`hosts/server/rootfs/usr/share/homelab/deploy-units.txt`). The server image
+  ships its workload units, Quadlets, user units, programs and configs directly;
+  the laptop is the one host that also carries a signed `systemd-sysext` runtime
+  plane for its compositor stack (`hosts/laptop/sysext/payload.tsv`), which
+  `sysext-update.timer` fetches, merges, verifies and pages on failure. `/etc`
+  is never overlaid, so runtime config lives under `/usr/share` and an
+  image-shipped symlink is how `/etc` points at it.
+  `infra/scripts/check/publish-scope.sh` decides which side a path is, and the
+  publish triggers follow it. A hold names its reason beside the pin it keeps;
+  everything else floats on `:latest` behind the pre-update snapshot.
 - Data lives on ZFS recovery datasets under `/var/srv` and `/var/lib`, each with
   a readiness unit that proves the mount. Backup is the generated resticprofile
   plane — three independent repositories, one profile per service per
@@ -66,8 +66,8 @@
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
 - `apps/` holds the source and unit tests of the image packages. Deploys are
   pull-only and timer-triggered: `image-update.timer` runs `bootc upgrade` for
-  the boot plane, and `sysext-update.timer` merges the signed runtime plane.
-  greenboot owns the boot verdict.
+  the boot plane, and on the laptop `sysext-update.timer` merges its signed
+  runtime extension. greenboot owns the boot verdict.
 
 ## Before you commit
 

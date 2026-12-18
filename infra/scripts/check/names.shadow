@@ -29,8 +29,8 @@ agents-mcp.service
 agents-session.service
 
 # Upstream units whose names this tree already relies on. The edge extends
-# `caddy.service` and requires `tailscaled.service` and `firewalld.service`, three
-# trees extend `systemd-sysext.service`, the server extends
+# `caddy.service` and requires `tailscaled.service` and `firewalld.service`, the
+# laptop extends `systemd-sysext.service`, the server extends
 # `greenboot-healthcheck.service`, and the laptop extends `greetd.service` and
 # `plymouth-quit.service` and reads `ostree-finalize-staged.service`. A drop-in
 # beside one of them is the host image saying what it adds to that unit; a host

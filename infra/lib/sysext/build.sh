@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Build a signed system-extension DDI from a host's /usr and optional /opt payload.
 #
-#   infra/lib/sysext/build.sh --host <server|laptop> --source <dir> \
+#   infra/lib/sysext/build.sh --host laptop --source <dir> \
 #     --out <dir> --key <pem> --cert <pem> --release-image <ref>
 #
-# (The edge moved to Materia and no longer has a runtime extension.)
+# Only the laptop still carries a runtime extension; the server and edge have
+# none.
 #
 # <source> is a /usr tree (it must contain usr/) and may also carry opt/, which
 # the recipe copies and labels with the rest of the stage. It adds
@@ -17,7 +18,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 
 usage() {
-  printf 'usage: %s --host <server|laptop> --source <dir> --out <dir> --key <pem> --cert <pem> --release-image <ref> [--file-contexts <path>]\n' "${0##*/}" >&2
+  printf 'usage: %s --host laptop --source <dir> --out <dir> --key <pem> --cert <pem> --release-image <ref> [--file-contexts <path>]\n' "${0##*/}" >&2
 }
 
 die() {
@@ -69,7 +70,7 @@ done
 }
 
 case $host in
-  server | edge | laptop) ;;
+  laptop) ;;
   *) die "unknown host: $host" ;;
 esac
 [[ -d $source/usr ]] || die "source is not a /usr tree: $source"

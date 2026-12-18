@@ -94,8 +94,6 @@ registered "the agent component ships the gate" image_installs agent-egress-prox
 
 @test "the collector network ships in the agent component" {
   assert [ -f apps/materia/components/agent/agent-collect.network ]
-  run grep -qF 'hosts/server/units/quadlet/agent-collect.network' hosts/server/sysext/payload.tsv
-  assert_failure
   grep -qF 'Service = "agent-collect-network.service"' apps/materia/components/agent/MANIFEST.toml
 }
 

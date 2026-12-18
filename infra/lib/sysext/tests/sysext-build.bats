@@ -21,7 +21,7 @@ build=infra/lib/sysext/build.sh
 }
 
 @test "the recipe refuses a source that is not a /usr tree" {
-    run "$build" --host server --source "$BATS_TEST_TMPDIR" \
+    run "$build" --host laptop --source "$BATS_TEST_TMPDIR" \
         --out "$BATS_TEST_TMPDIR" --key /dev/null --cert /dev/null \
         --release-image quay.io/fedora/fedora-bootc:45
     assert_failure 2
@@ -32,7 +32,7 @@ build=infra/lib/sysext/build.sh
     install -d "$BATS_TEST_TMPDIR/src/usr" "$BATS_TEST_TMPDIR/pair"
     printf 'x\n' >"$BATS_TEST_TMPDIR/pair/key.pem"
     printf 'x\n' >"$BATS_TEST_TMPDIR/pair/cert.pem"
-    run "$build" --host server --source "$BATS_TEST_TMPDIR/src" \
+    run "$build" --host laptop --source "$BATS_TEST_TMPDIR/src" \
         --out "$BATS_TEST_TMPDIR" --key "$BATS_TEST_TMPDIR/pair/key.pem" \
         --cert "$BATS_TEST_TMPDIR/pair/cert.pem" \
         --release-image quay.io/fedora/fedora-bootc:latest
@@ -41,13 +41,13 @@ build=infra/lib/sysext/build.sh
 }
 
 @test "the recipe requires the release image" {
-    run "$build" --host server --source "$BATS_TEST_TMPDIR" \
+    run "$build" --host laptop --source "$BATS_TEST_TMPDIR" \
         --out "$BATS_TEST_TMPDIR" --key /dev/null --cert /dev/null
     assert_failure 2
     assert_output --partial 'usage:'
 }
 
-@test "the recipe builds a signed sysext for a host" {
+@test "the recipe builds a signed sysext for the laptop" {
     command -v mkfs.erofs >/dev/null ||
         skip "mkfs.erofs (erofs-utils) is absent; CI installs it"
     { command -v systemd-repart >/dev/null ||
@@ -70,11 +70,11 @@ EOF
     local key=$BATS_TEST_TMPDIR/key.pem cert=$BATS_TEST_TMPDIR/cert.pem
     openssl req -x509 -newkey rsa:2048 -keyout "$key" -out "$cert" \
         -days 1 -nodes -subj '/CN=sysext-test' >/dev/null 2>&1
-    run "$build" --host server --source "$src" --out "$BATS_TEST_TMPDIR/out" \
+    run "$build" --host laptop --source "$src" --out "$BATS_TEST_TMPDIR/out" \
         --key "$key" --cert "$cert" \
         --release-image quay.io/fedora/fedora-bootc:45
     assert_success
-    local raw=$BATS_TEST_TMPDIR/out/server.sysext.raw
+    local raw=$BATS_TEST_TMPDIR/out/laptop.sysext.raw
     assert [ -s "$raw" ]
     run sfdisk -d "$raw"
     assert_success
@@ -85,7 +85,7 @@ EOF
     start=$(sfdisk -d "$raw" |
         awk -F'start=[ ]*' '/start=/{split($2, a, ","); print a[1]; exit}')
     run dump.erofs --offset=$((start * 512)) \
-        --path=/usr/lib/extension-release.d/extension-release.server "$raw"
+        --path=/usr/lib/extension-release.d/extension-release.laptop "$raw"
     assert_success
     assert_output --partial 'ID=fedora'
     assert_output --partial 'VERSION_ID=45'
@@ -116,11 +116,11 @@ EOF
         -days 1 -nodes -subj '/CN=sysext-signature-test' >/dev/null 2>&1
     openssl req -x509 -newkey rsa:2048 -keyout "$BATS_TEST_TMPDIR/other.key" \
         -out "$other" -days 1 -nodes -subj '/CN=another-key' >/dev/null 2>&1
-    run "$build" --host server --source "$src" --out "$BATS_TEST_TMPDIR/out" \
+    run "$build" --host laptop --source "$src" --out "$BATS_TEST_TMPDIR/out" \
         --key "$key" --cert "$cert" \
         --release-image quay.io/fedora/fedora-bootc:45
     assert_success
-    local raw=$BATS_TEST_TMPDIR/out/server.sysext.raw
+    local raw=$BATS_TEST_TMPDIR/out/laptop.sysext.raw
 
     # The record the merge reads, out of the signature partition.
     local start size
@@ -272,12 +272,12 @@ EOF
     local key=$BATS_TEST_TMPDIR/key.pem cert=$BATS_TEST_TMPDIR/cert.pem
     openssl req -x509 -newkey rsa:2048 -keyout "$key" -out "$cert" \
         -days 1 -nodes -subj '/CN=sysext-opt-fixture' >/dev/null 2>&1
-    run "$build" --host server --source "$payload" --out "$BATS_TEST_TMPDIR/out" \
+    run "$build" --host laptop --source "$payload" --out "$BATS_TEST_TMPDIR/out" \
         --key "$key" --cert "$cert" --file-contexts "$BATS_TEST_TMPDIR/fc" \
         --release-image quay.io/fedora/fedora-bootc:45
     assert_success
 
-    local raw=$BATS_TEST_TMPDIR/out/server.sysext.raw start
+    local raw=$BATS_TEST_TMPDIR/out/laptop.sysext.raw start
     start=$(sfdisk -d "$raw" |
         awk -F'start=[ ]*' '/start=/{split($2, a, ","); print a[1]; exit}')
     run dump.erofs --offset=$((start * 512)) \
@@ -305,118 +305,18 @@ EOF
 }
 
 # The publish compares this digest beside the pair, so it has to be stable (the
-# same tree answers the same thing) and per host (one host's row is not another's
-# input). SDLC #1265.
-@test "the payload inputs digest is stable and per host" {
+# same tree answers the same thing) and laptop-only. SDLC #1265.
+@test "the payload inputs digest is stable and laptop-only" {
     local first
     first=$(infra/lib/sysext/payload-inputs.sh --host laptop)
     [[ $first =~ ^[0-9a-f]{64}$ ]]
     assert_equal "$(infra/lib/sysext/payload-inputs.sh --host laptop)" "$first"
-    [ "$first" != "$(infra/lib/sysext/payload-inputs.sh --host server)" ] ||
-        fail "two hosts answered one digest"
-    run infra/lib/sysext/payload-inputs.sh --host tang
-    assert_failure 2
-}
-# A changed Quadlet must restart exactly the units whose files changed, so the
-# staged tree carries a digest per Quadlet row (path and sha256) beside the two
-# unit lists. It is the release's baseline: the updater compares the installed
-# copy against it after a merge (SDLC #1286, T1).
-@test "the stager writes a digest for every quadlet row" {
-    local container=$BATS_TEST_TMPDIR/work.container
-    local network=$BATS_TEST_TMPDIR/work.network
-    printf '[Container]\nImage=scratch\n' >"$container"
-    printf '[Network]\nNetworkName=work\n' >"$network"
-    {
-        printf '%s\t/usr/share/containers/systemd/work.network\n' "$network"
-        printf '%s\t/usr/share/containers/systemd/work.container\n' "$container"
-    } >"$BATS_TEST_TMPDIR/payload.tsv"
-    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
-        --out "$BATS_TEST_TMPDIR/out"
-    assert_success
-    local csum nsum
-    csum=$(sha256sum "$container" | cut -d' ' -f1)
-    nsum=$(sha256sum "$network" | cut -d' ' -f1)
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt"
-    assert_output "$(printf '/usr/share/containers/systemd/work.container\t%s\n/usr/share/containers/systemd/work.network\t%s' "$csum" "$nsum")"
-}
-
-# Two rows for one path would file two hashes for one file; the diff would depend
-# on the sort order, so the stager refuses the manifest instead.
-@test "the stager refuses two rows for one quadlet path" {
-    local first=$BATS_TEST_TMPDIR/first.container
-    local second=$BATS_TEST_TMPDIR/second.container
-    printf '[Container]\nImage=scratch\n' >"$first"
-    printf '[Container]\nImage=other\n' >"$second"
-    {
-        printf '%s\t/usr/share/containers/systemd/work.container\n' "$first"
-        printf '%s\t/usr/share/containers/systemd/work.container\n' "$second"
-    } >"$BATS_TEST_TMPDIR/payload.tsv"
-
-    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
-        --out "$BATS_TEST_TMPDIR/out"
-    assert_failure 2
-    assert_output --partial 'duplicate payload row'
-}
-
-# A tab in the destination would split one path into two fields for a reader of
-# the digest, which would then hash a different file. The reader's exact arity
-# refuses the row -- the tab is a third field -- so the stager never sees it.
-@test "the stager refuses a destination with a tab" {
-    printf 'hosts/server/units/quadlet/a.container\t/usr/share/containers/systemd/a.container\tb.container\n' \
-        >"$BATS_TEST_TMPDIR/payload.tsv"
-
-    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
-        --out "$BATS_TEST_TMPDIR/out"
-    assert_failure 2
-    assert_output --partial 'malformed manifest'
-    assert_output --partial '3 fields, expected 2'
-}
-
-# A row the generator turns into no unit has nothing to restart, so it is not in
-# the digest even though it sits in the Quadlet directory.
-@test "the quadlet digest carries only rows the generator turns into units" {
-    local file=$BATS_TEST_TMPDIR/work.conf
-    printf '[Container]\nImage=scratch\n' >"$file"
-    printf '%s\t/usr/share/containers/systemd/work.conf\n' "$file" \
-        >"$BATS_TEST_TMPDIR/payload.tsv"
-    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
-        --out "$BATS_TEST_TMPDIR/out"
-    assert_success
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt"
-    assert_output ''
-}
-
-# The digest is replaced atomically: a reader after an interrupted merge sees the
-# previous manifest, never a truncated one.
-@test "the quadlet digest is replaced, not truncated in place" {
-    local quadlet=$BATS_TEST_TMPDIR/work.container
-    printf '[Container]\nImage=scratch\n' >"$quadlet"
-    printf '%s\t/usr/share/containers/systemd/work.container\n' "$quadlet" \
-        >"$BATS_TEST_TMPDIR/payload.tsv"
-    local digests=$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt
-    install -d "$(dirname "$digests")"
-    printf 'stale\n' >"$digests"
-    local before
-    before=$(stat -c %i "$digests")
-
-    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
-        --out "$BATS_TEST_TMPDIR/out"
-    assert_success
-    [[ $(stat -c %i "$digests") != "$before" ]] || fail "the digest was rewritten in place"
-    run head -n1 "$digests"
-    assert_output --regexp '^/usr/share/containers/systemd/work\.container	[0-9a-f]{64}$'
-}
-
-# A host with no Quadlet rows still ships the file, so the updater reads an empty
-# baseline rather than a missing one.
-@test "an extension with no quadlet row writes an empty quadlet digest" {
-    : >"$BATS_TEST_TMPDIR/payload.tsv"
-    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
-        --out "$BATS_TEST_TMPDIR/out"
-    assert_success
-    local digests=$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt
-    assert [ -f "$digests" ]
-    assert_equal "$(wc -c <"$digests")" 0
+    # No other host has a payload tree, so no other host answers a digest.
+    for host in server edge tang; do
+        run infra/lib/sysext/payload-inputs.sh --host "$host"
+        assert_failure 2
+        assert_output --partial 'no payload tree'
+    done
 }
 
 # The terminal is another repository's release, staged before the rows. The host
@@ -424,18 +324,15 @@ EOF
 # the fetch verifies the release's own checksum before installing.
 zellij_payload=infra/lib/sysext/zellij-payload.sh
 
-@test "each host's zellij release config is valid" {
-    local host
-    for host in server laptop; do
-        run "$zellij_payload" --config "hosts/$host/sysext/zellij.env" \
-            --payload "$BATS_TEST_TMPDIR" --check
-        assert_success
-    done
+@test "the laptop zellij release config is valid" {
+    run "$zellij_payload" --config hosts/laptop/sysext/zellij.env \
+        --payload "$BATS_TEST_TMPDIR" --check
+    assert_success
 }
 
 @test "the zellij stager refuses a tag no release minted" {
     sed 's/^ZELLIJ_TAG=.*/ZELLIJ_TAG=not-a-release/' \
-        hosts/server/sysext/zellij.env >"$BATS_TEST_TMPDIR/zellij.env"
+        hosts/laptop/sysext/zellij.env >"$BATS_TEST_TMPDIR/zellij.env"
     run "$zellij_payload" --config "$BATS_TEST_TMPDIR/zellij.env" \
         --payload "$BATS_TEST_TMPDIR" --check
     assert_failure 2
@@ -443,27 +340,27 @@ zellij_payload=infra/lib/sysext/zellij-payload.sh
 }
 
 @test "the zellij stager verifies the checksum and installs the binary" {
-    local base=$BATS_TEST_TMPDIR/release asset=zellij-x86_64-unknown-linux-musl
+    local base=$BATS_TEST_TMPDIR/release asset=zellij-x86_64-unknown-linux-gnu
     install -d "$base" "$BATS_TEST_TMPDIR/payload"
     printf '#!/bin/sh\n' >"$BATS_TEST_TMPDIR/zellij"
     tar -czf "$base/$asset.tar.gz" -C "$BATS_TEST_TMPDIR" zellij
     (cd "$base" && sha256sum "$asset.tar.gz" >"$asset.sha256sum")
 
-    run "$zellij_payload" --config hosts/server/sysext/zellij.env \
+    run "$zellij_payload" --config hosts/laptop/sysext/zellij.env \
         --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
     assert_success
     assert [ -x "$BATS_TEST_TMPDIR/payload/usr/bin/zellij" ]
 }
 
 @test "the zellij stager refuses a tarball its checksum does not match" {
-    local base=$BATS_TEST_TMPDIR/release asset=zellij-x86_64-unknown-linux-musl
+    local base=$BATS_TEST_TMPDIR/release asset=zellij-x86_64-unknown-linux-gnu
     install -d "$base" "$BATS_TEST_TMPDIR/payload"
     printf '#!/bin/sh\n' >"$BATS_TEST_TMPDIR/zellij"
     tar -czf "$base/$asset.tar.gz" -C "$BATS_TEST_TMPDIR" zellij
     (cd "$base" && sha256sum "$asset.tar.gz" >"$asset.sha256sum")
     printf 'tampered\n' >>"$base/$asset.tar.gz"
 
-    run "$zellij_payload" --config hosts/server/sysext/zellij.env \
+    run "$zellij_payload" --config hosts/laptop/sysext/zellij.env \
         --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
     assert_failure
 }
@@ -514,6 +411,9 @@ EOF
 @test "the waterfox stager verifies the checksum and stages /opt and /usr" {
     local base=$BATS_TEST_TMPDIR/release dir=$BATS_TEST_TMPDIR/config
     install -d "$base" "$BATS_TEST_TMPDIR/payload"
+    # The publish runs under an arbitrary umask; staged modes come from the
+    # archive, never the caller.
+    umask 077
     make_waterfox_tarball "$base/$waterfox_asset"
     local sha
     sha=$(sha256sum "$base/$waterfox_asset" | cut -d' ' -f1)
@@ -573,24 +473,4 @@ EOF
         --payload "$BATS_TEST_TMPDIR" --check
     assert_failure 2
     assert_output --partial 'not an https tarball URL'
-}
-
-# A user unit is the owner's manager's, not PID 1's: it gets its own list so the
-# updater can reload and start it as that user.
-@test "the stager lists user units apart from the system units" {
-    local user=$BATS_TEST_TMPDIR/user.service
-    local template=$BATS_TEST_TMPDIR/tmpl@.service
-    printf '[Unit]\nDescription=user\n' >"$user"
-    printf '[Unit]\nDescription=template\n' >"$template"
-    {
-        printf '%s\t/usr/lib/systemd/user/user.service\n' "$user"
-        printf '%s\t/usr/lib/systemd/user/tmpl@.service\n' "$template"
-    } >"$BATS_TEST_TMPDIR/payload.tsv"
-    run infra/lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
-        --out "$BATS_TEST_TMPDIR/out"
-    assert_success
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-user-units.txt"
-    assert_output 'user.service'
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
-    assert_output ''
 }

@@ -81,7 +81,4 @@ component=$materia/components/host-jobs
         hosts/server/units/systemd/tailscale-serve.service; do
         refute [ -e "$repo_root/$path" ]
     done
-    run grep -qE 'github-capture|state-snapshot|home-state-snapshot|tailscale-serve|tailscale-cli' \
-        "$repo_root/hosts/server/sysext/payload.tsv"
-    assert_failure
 }

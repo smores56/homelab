@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
 # bats file_tags=core
 # The local Zot cache: the config that preserves upstream digests, the
-# loopback-only Quadlet, the sysext delivery, the cache dataset, the exact
-# policy entries, and the payload delivery every Quadlet depends on.
+# loopback-only Quadlet, the cache dataset, and the exact policy entries.
 #
 #   bats hosts/server/tests/app-quadlets-registry.bats
 load ../../../tests/helpers
@@ -79,11 +78,8 @@ setup() { aq_setup; }
   assert [ -f apps/materia/components/zot/config.json ]
   grep -qF 'Volume=/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro' \
     apps/materia/components/zot/zot.container
-  run grep -qF '/usr/share/containers/systemd/zot.container' \
-    hosts/server/sysext/payload.tsv
-  assert_failure
-  run grep -qF '/usr/share/zot/config.json' hosts/server/sysext/payload.tsv
-  assert_failure
+  refute [ -e hosts/server/units/quadlet/zot.container ]
+  refute [ -e hosts/server/zot/config.json ]
 }
 
 @test "tmpfiles creates the Zot cache directory" {
@@ -191,18 +187,3 @@ EOS
     <<<"$policy"
   assert_success
 }
-
-# Every unit the generator has to convert is delivered. A network file left out
-# of the Containerfile makes the generator drop the container that requests it,
-# and opdshelf.network did exactly that on the first T5 boot. The delivery is
-# either this image's COPY or a payload row (SDLC #1241), never both: the
-# extension merges above the image, so a file in both is the extension winning.
-# This assertion moved here when the mirror suite retired.
-for _u in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
-  _unit=${_u#hosts/server/units/quadlet/}
-  if [[ $_unit == pattern.container ]]; then
-    continue
-  fi
-  registered "the extension ships $_unit" image_installs "$_unit"
-done
-unset _u _unit

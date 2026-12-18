@@ -10,23 +10,20 @@
 #
 #   boot     what the image is built from: every source its Containerfile copies
 #            (a COPY glob such as `infra/lib/systemd/units/sysext-*.in` expands to the
-#            files it names), minus the rows the payload manifest prunes back out
-#            (the image does not ship those), plus the pins, programs and
-#            definitions the build reads. The manifest is itself a build input:
-#            prune-image.sh reads it during the build, so a row added or removed
-#            changes which files the image ships.
+#            files it names), plus the pins, programs and definitions the build
+#            reads.
 #   runtime  what the extension is built from: the manifest's own source rows,
 #            the sysext recipe in infra/lib/sysext/, the host facts the recipe renders
 #            the release file from, the manifest tree, and the publish
-#            definitions. A host with no extension -- tang and the edge ship no
-#            payload and have no sysext caller -- has no runtime set at all, and
-#            every path the extension is built from is neither for it.
+#            definitions. Only the laptop still carries an extension; the
+#            server, the edge and tang have no payload and no sysext caller, so
+#            their runtime set is empty.
 #
 # A path in both sets is an input to both builds and republishes both -- today
-# the manifest and prune-image.sh, each compiled into the image and read by the
-# extension's build. A path in neither publishes nothing: CI-only scripts, tests,
-# docs, the data-plane libraries, application sources and every secret the image
-# does not bake.
+# the laptop's host facts, rendered into its image and read by its extension
+# build. A path in neither publishes nothing: CI-only scripts, tests, docs, the
+# data-plane libraries, application sources and every secret the image does not
+# bake.
 #
 # usage:
 #   infra/scripts/check/publish-scope.sh [--host <host>] [<path>...]   # classify paths
@@ -38,7 +35,8 @@
 # its trigger to neither the classifier nor a path list.
 #
 # --image-workflow and --sysext-workflow point the trigger check at other files,
-# so the suite can run the refusal against fixtures rather than the tree.
+# so the suite can run the refusal against fixtures rather than the tree. A host
+# with no extension ignores --sysext-workflow because it has no runtime set.
 #
 # A pattern is matched as a bash glob, where `*` and `**` both cross a `/`.
 set -uo pipefail
@@ -152,23 +150,22 @@ image_definition=.github/workflows/publish-$host-image.yml
 sysext_caller=.github/workflows/publish-$host-sysext.yml
 : "${image_workflow:=$image_definition}"
 : "${sysext_workflow:=$sysext_caller}"
-# The shared definition both hosts' callers invoke: a fix to the build, the
-# signature or the release step republishes the extension the same way it
-# republishes an image.
+# The shared definition the laptop caller invokes: a fix to the build, the
+# signature or the release step republishes its extension the same way it
+# republishes the image.
 sysext_shared=.github/workflows/publish-sysext.yml
 containerfile=hosts/$host/Containerfile
 manifest=hosts/$host/sysext/payload.tsv
-# One malformed row must fail the classifier, not empty the payload sets the
-# process substitutions below read. The validated rows are kept once, so the
-# owner loop reads the same parse rather than the manifest a second time.
-if [[ -r $manifest ]]; then
-  manifest_rows=$(payload_rows "$manifest") || die "malformed payload manifest: $manifest"
-fi
 for file in "$containerfile" "$image_workflow"; do
   [[ -r $file ]] || die "cannot read $file"
 done
-# The extension is a per-host artifact too, and tang and the edge have none:
-# no payload, no sysext caller. The absence is read from the tree rather than
+# One malformed row must fail the classifier, not empty the runtime set the
+# process substitution below reads.
+if [[ -r $manifest ]]; then
+  payload_rows "$manifest" >/dev/null || die "malformed payload manifest: $manifest"
+fi
+# The extension is a per-host artifact too, and only the laptop has one: no
+# payload, no sysext caller. The absence is read from the tree rather than
 # declared, so the empty runtime set below is the tree's answer, not a host
 # name in this file.
 has_extension=false
@@ -201,14 +198,6 @@ copy_sources() {
   ' "$1"
 }
 
-declare -A payload_source=()
-if $has_extension; then
-  while IFS= read -r source; do
-    [[ -n $source ]] || continue
-    payload_source[$source]=1
-  done < <(payload_sources "$manifest")
-fi
-
 # The two sets. The image filter is one entry per COPY source at the precision
 # the COPY has: a directory source becomes `dir/**`, a file source stays itself.
 #
@@ -239,9 +228,6 @@ while IFS= read -r token; do
   [[ $token == */ ]] && directory=true
   while IFS= read -r source; do
     [[ -n $source ]] || continue
-    # A payload row is pruned back out of the image after the copy, so the image
-    # does not ship it and a change to it is the extension's alone.
-    [[ -n ${payload_source[$source]:-} ]] && continue
     source=${source%/}
     if $directory || [[ -d $source ]]; then
       boot_patterns+=("$source/**")
@@ -273,16 +259,6 @@ boot_patterns+=(
 if [[ -r hosts/$host/pins.env ]]; then
   boot_patterns+=("hosts/$host/pins.env")
 fi
-# The exclusions come last, because a manifest row sits under a directory the
-# COPY reads whole and the build prunes it back out: the image does not ship it,
-# so the image must not rebuild for it.
-if $has_extension; then
-  while IFS= read -r source; do
-    [[ -n $source ]] || continue
-    boot_patterns+=("!$source")
-  done < <(payload_sources "$manifest")
-fi
-
 runtime_patterns=()
 if $has_extension; then
   runtime_patterns+=(
@@ -433,40 +409,6 @@ if ((${#paths[@]})); then
     printf '%s\t%s\n' "$(scope_of "$path")" "$path"
   done
   exit "$status"
-fi
-
-# Every unit the host authors has exactly one owner (SDLC #1335, T4): the image
-# ships it (a line in boot-units.list) or the extension does (a payload row). A
-# unit in both is the overwrite the merge wins; a unit in neither is a file no
-# artifact ships, and a push that changes it publishes nothing. A host without an
-# allowlist -- the edge and the laptop ship no units of this shape -- is not
-# judged.
-if [[ -r hosts/$host/boot-units.list && -d hosts/$host/units/systemd ]]; then
-  declare -A unit_owned=() unit_row=()
-  while IFS= read -r unit; do
-    [[ -n $unit ]] && unit_owned[$unit]=1
-  done < <(awk '{ sub(/#.*/, ""); gsub(/[[:space:]]+$/, ""); if ($0 != "") print }' \
-    "hosts/$host/boot-units.list")
-  if $has_extension; then
-    while IFS=$'\t' read -r _source dest; do
-      # payload_rows already resolved a trailing-slash destination to the source
-      # basename, so this is the file the row installs.
-      [[ $dest == /usr/lib/systemd/system/* ]] || continue
-      unit_row[${dest##*/}]=1
-    done <<<"$manifest_rows"
-  fi
-  while IFS= read -r file; do
-    unit=${file##*/}
-    if [[ -n ${unit_owned[$unit]:-} && -n ${unit_row[$unit]:-} ]]; then
-      complain "$unit is in hosts/$host/boot-units.list and a payload row: give it one owner"
-    elif [[ -z ${unit_owned[$unit]:-} && -z ${unit_row[$unit]:-} ]]; then
-      complain "$unit is neither in hosts/$host/boot-units.list nor a payload row: classify it"
-    fi
-  done < <(find "hosts/$host/units/systemd" -maxdepth 1 -type f | LC_ALL=C sort)
-  for unit in "${!unit_owned[@]}"; do
-    [[ -f hosts/$host/units/systemd/$unit ]] ||
-      complain "hosts/$host/boot-units.list lists $unit, which the host does not ship"
-  done
 fi
 
 # --check with no path is the tree's whole tracked set, counted by artifact, plus

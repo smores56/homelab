@@ -105,13 +105,11 @@ refute_grep() {
   refute_grep -qE 'iifname|oifname|agent-browser|agent-local' "$renderer"
 }
 
-@test "the policy and renderer are installed by the agent component, not a payload row" {
+@test "the policy and renderer are installed by the agent component" {
   [ -f "$policy" ]
   [ -f "$renderer" ]
   grep -qF 'Scripts = ["agent-egress.sh"' apps/materia/components/agent/MANIFEST.toml
   grep -qF '/var/lib/materia/components/agent/agent-egress.nft' "$renderer"
-  refute_grep -qF 'agent-egress.nft' hosts/server/sysext/payload.tsv
-  refute_grep -qF '/usr/libexec/agent-egress' hosts/server/sysext/payload.tsv
 }
 
 @test "apply renders the bridge's allocated subnet and gateway" {

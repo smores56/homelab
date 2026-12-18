@@ -9,9 +9,8 @@
 # argv: no container, no image, no entrypoint, arguments verbatim, stdout/stderr
 # and exit status unchanged.
 #
-# Both programs and the unit that runs them ride the extension (SDLC #1241), so
-# what the Containerfile installs is not what a boot runs: the delivery test below
-# reads the payload table, and the image's own copies are pruned back out.
+# The programs and the unit that runs them are host-jobs component resources
+# (SDLC #1241), so the bootc image keeps no copy of them.
 #
 #   bats hosts/server/tests/tailscale-cli.bats
 load ../../../tests/helpers
@@ -102,7 +101,7 @@ STUB
 }
 
 # The host-jobs component installs the wrapper, the reconciler and the unit as
-# Materia resources; the old extension payload rows and tmpfiles link are gone.
+# Materia resources; the old static copies and tmpfiles link are gone.
 @test "the host-jobs component ships the wrapper, the reconciler and their unit" {
     local file
     for file in tailscale-cli.sh tailscale-serve.sh tailscale-serve.service; do
@@ -117,11 +116,6 @@ STUB
     grep -qxF 'ExecStart=/var/lib/materia/scripts/tailscale-serve.sh' \
         apps/materia/components/host-jobs/tailscale-serve.service
 
-    for dest in /usr/libexec/tailscale-cli /usr/libexec/tailscale-serve \
-        /usr/lib/systemd/system/tailscale-serve.service; do
-        run grep -qF -- "$dest" hosts/server/sysext/payload.tsv
-        assert_failure
-    done
     for source in hosts/server/scripts/tailscale-cli.sh hosts/server/scripts/tailscale-serve.sh; do
         run grep -qF "$source" hosts/server/Containerfile
         assert_failure

@@ -18,13 +18,6 @@ Type=oneshot
 # and a check nobody declared is what the notify check refuses.
 Environment=SYSEXT_NAME={{SYSEXT_NAME}}
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}
-# A payload can carry a config a running service has already read, and a merge
-# replaces it under a live process. A host that has one names the program that
-# validates, loads and proves its own plane; hosts with none set the fact to 0,
-# so this block is dropped at render time.
-{{#if SYSEXT_APPLY}}
-Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}
-{{/if}}
 {{#if PLANE_PAGE}}
 Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
 Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}

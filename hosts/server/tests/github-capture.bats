@@ -442,7 +442,7 @@ EOF
 }
 
 # The unit is the other half of the contract the script relies on: the credential
-# name it reads, the program the extension installs and the image it runs in are
+# name it reads, the program the component installs and the image it runs in are
 # all names, not paths the script can discover.
 @test "the host-jobs unit runs the component script and brokers the Podman secret" {
     unit=apps/materia/components/host-jobs/github-capture.service
@@ -467,13 +467,6 @@ EOF
         apps/materia/components/host-jobs/MANIFEST.toml
     grep -qF 'Service = "github-capture.service"' apps/materia/components/host-jobs/MANIFEST.toml
     grep -qF 'Service = "github-capture.timer"' apps/materia/components/host-jobs/MANIFEST.toml
-    manifest=hosts/server/sysext/payload.tsv
-    for old in \
-        $'hosts/server/scripts/github-capture.sh\t/usr/libexec/github-capture' \
-        $'hosts/server/units/systemd/github-capture.service\t/usr/lib/systemd/system/github-capture.service' \
-        $'hosts/server/units/systemd/github-capture.timer\t/usr/lib/systemd/system/github-capture.timer'; do
-        refute grep -qF "$old" "$manifest"
-    done
     refute grep -qF 'github-capture.timer' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
     # The boundary check's rule, from this side: a name the image still mentions
     # is a name it still installs, and the component would then be the copy that

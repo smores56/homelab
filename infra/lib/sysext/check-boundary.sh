@@ -11,27 +11,20 @@
 #     points at.
 #   * a name in the host's deploy-units.txt, the units greenboot requires before
 #     it marks a boot good. Those are the boot contract; they cannot live in a
-#     plane the updater replaces at runtime.
+#     plane the updater replaces.
 #   * an image Quadlet that is not the boot contract, and a payload Quadlet whose
 #     generated unit the image ships. A Quadlet is a unit by another name
 #     (`foo.container` generates `foo.service`), and the generator's output in
 #     /run/systemd/generator outranks /usr/lib, so the file name is not the
 #     collision to look for. The installed set is derived from the image's
 #     final stage with directory COPYs expanded, not from its text (SDLC #1286).
-#   * a unit under the host's units/systemd that has no single owner. Every unit
-#     file there is the image's (a line in boot-units.list beside the manifest)
-#     or the payload's (a row), never both and never neither: both is the
-#     overwrite above, neither is a file nobody ships and a start nobody
-#     performs (SDLC #1335, T4). The host directory is read from the manifest
-#     path, so a host with no allowlist is not judged.
 #
 # The image's comment lines are prose, not instructions: they explain a file the
 # payload owns without installing it, so only an instruction line that names the
 # row is a duplicate.
 #
-#   infra/lib/sysext/check-boundary.sh --manifest hosts/server/sysext/payload.tsv \
-#     --image hosts/server/Containerfile \
-#     --boundary hosts/server/rootfs/usr/share/homelab/deploy-units.txt
+#   infra/lib/sysext/check-boundary.sh --manifest hosts/laptop/sysext/payload.tsv \
+#     --image hosts/laptop/Containerfile
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -82,9 +75,10 @@ done
 [[ -z $boundary || -r $boundary ]] || die "no boundary list: $boundary"
 
 quadlets=/usr/share/containers/systemd
-# The podman rule is infra/lib/sysext/stage.sh's generated_unit: the file name is not
-# the unit, and a kind added there has to be added here. A test in
-# infra/lib/sysext/tests/sysext-boundary.bats holds the three copies together.
+# Podman's naming rule: foo.container becomes foo.service, and every other kind
+# inserts itself -- foo.network becomes foo-network.service, foo.volume
+# foo-volume.service, and so on. Anything else under the directory generates
+# nothing.
 generated_unit() {
   local stem=${1%.*} kind=${1##*.}
   case $kind in
@@ -190,7 +184,13 @@ done < <(installed_paths)
 manifest_rows=$(payload_rows "$manifest") || die "malformed manifest: $manifest"
 while IFS=$'\t' read -r source dest; do
   [[ -n $source ]] || continue
-  name=$(basename -- "$(normpath "${dest%/}")")
+  # A destination ending in `/` keeps the source's basename, as the stager
+  # installs it.
+  if [[ $dest == */ ]]; then
+    dest=$(normpath "${dest%/}")/$(basename -- "$source")
+  fi
+  dest=$(normpath "$dest")
+  name=$(basename -- "$dest")
   # The image's instructions, not its prose: a comment installs nothing, and a
   # host's build explains the config it no longer ships by naming it. A name on
   # an instruction line is still refused -- that is a file in both planes.
@@ -225,66 +225,5 @@ while IFS=$'\t' read -r source dest; do
     fi
   fi
 done <<<"$manifest_rows"
-
-# Every unit the host authors has exactly one owner (SDLC #1335, T4). The host
-# directory comes from the manifest path, so the edge and the laptop -- which
-# carry no allowlist -- are not judged by this rule.
-host_dir=$(dirname -- "$(dirname -- "$(normpath "$manifest")")")
-unit_dir=$host_dir/units/systemd
-boot_list=$host_dir/boot-units.list
-retire_list=$host_dir/sysext/retire.list
-
-# The payload's unit rows by the file name they install: a template, a timer and
-# a drop-in's fragment are each a name a unit file has.
-declare -A row_unit=()
-while IFS=$'\t' read -r _source dest; do
-  [[ -n $_source ]] || continue
-  [[ $(normpath "$dest") == /usr/lib/systemd/system/* ]] || continue
-  row_unit[${dest##*/}]=1
-done <<<"$manifest_rows"
-
-if [[ -r $boot_list && -d $unit_dir ]]; then
-  declare -A owned=()
-  # A line is a unit name optionally followed by `#` and its reason.
-  while IFS= read -r unit; do
-    [[ -n $unit ]] && owned[$unit]=1
-  done < <(awk '{ sub(/#.*/, ""); gsub(/[[:space:]]+$/, ""); if ($0 != "") print }' "$boot_list")
-  # A line no file backs is the stale half of a move: the allowlist would claim
-  # a unit the image no longer ships.
-  for unit in "${!owned[@]}"; do
-    [[ -f $unit_dir/$unit ]] || {
-      printf 'sysext-boundary: %s lists %s, which the host does not ship\n' "$boot_list" "$unit" >&2
-      status=1
-    }
-  done
-  while IFS= read -r file; do
-    unit=${file##*/}
-    if [[ -n ${owned[$unit]:-} && -n ${row_unit[$unit]:-} ]]; then
-      printf 'sysext-boundary: %s is in %s and a payload row: give it one owner\n' \
-        "$unit" "$boot_list" >&2
-      status=1
-    elif [[ -z ${owned[$unit]:-} && -z ${row_unit[$unit]:-} ]]; then
-      printf 'sysext-boundary: %s is neither in %s nor a payload row: classify it\n' \
-        "$unit" "$boot_list" >&2
-      status=1
-    fi
-  done < <(find "$unit_dir" -maxdepth 1 -type f | LC_ALL=C sort)
-fi
-
-# A retired name is no unit file in the tree and no payload row (SDLC #1335, §4):
-# it is a link the host still carries for a unit no artifact ships. A name that
-# comes back is a rename that did not finish, or a retired unit revived by
-# accident.
-if [[ -r $retire_list ]]; then
-  retire_rows=$(tsv_rows "$retire_list" 2 2) || die "malformed retire list: $retire_list"
-  while IFS=$'\t' read -r retired _since; do
-    [[ -n $retired ]] || continue
-    if [[ -f $unit_dir/$retired || -n ${row_unit[$retired]:-} ]]; then
-      printf 'sysext-boundary: %s is retired and still shipped: %s\n' \
-        "$retired" "$retire_list" >&2
-      status=1
-    fi
-  done <<<"$retire_rows"
-fi
 
 exit "$status"

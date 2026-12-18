@@ -19,8 +19,6 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 # mountpoint is in the table, and the readiness instance is derived from it.
 # shellcheck source=/dev/null
 source "$repo/hosts/server/scripts/storage-layout.sh"
-# shellcheck source=/dev/null
-source "$repo/infra/lib/shell/payload.bash"
 declare -A mount_to_instance=()
 for _key in "${dataset_order[@]}"; do
   for _alias in $(mountpoint_aliases "$_key"); do
@@ -61,14 +59,6 @@ lacks() { ! grep -rqF -- "$1" "$2"; }
 # `zfs-ready@state-immich-media.service`) would read as the unit it is not.
 lacks_line() { ! grep -qxF -- "$1" "$2"; }
 count() { grep -cF -- "$1" "$2" || true; }
-# The runtime extension's payload is the other half of the image's file list
-# (SDLC #1234, #1239): a unit or program there is shipped by infra/lib/sysext/stage.sh
-# instead of this image, and infra/lib/sysext/prune-image.sh takes the image's copy
-# back out. Every section that asks where a name comes from reads the same table,
-# and the destination may end in `/` to keep the source's basename, exactly as
-# the stager reads it.
-sysext_manifest=hosts/server/sysext/payload.tsv
-sysext_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 probe() {
   local name=$1
   shift

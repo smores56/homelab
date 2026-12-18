@@ -87,11 +87,10 @@ root, not a backup root. The scheduler holds only in-memory queues, so CAS loss
 means a cold rebuild and nothing in this tree is restored.
 
 The declared non-dataset write locations are `host_write_roots` in the same
-table: control, repository, cache and sysext -- `/var/lib/homelab`,
-`/var/lib/restic`, `/var/cache/restic` and `/var/lib/extensions`. That inventory
-is enumeration, not protection: it names the paths a unit or a script may write
-that are neither a dataset nor a restore unit, and a path the walk cannot see is
-not therefore refused.
+table: control, repository and cache -- `/var/lib/homelab`, `/var/lib/restic`
+and `/var/cache/restic`. That inventory is enumeration, not protection: it
+names the paths a unit or a script may write that are neither a dataset nor a
+restore unit, and a path the walk cannot see is not therefore refused.
 
 ## Enforcement
 

@@ -220,9 +220,10 @@ $prune_ok || fail "Serve could not reconcile a retired route"
 
 # The zellij web terminal (#954, #1058), declared last of every route: `fail()`
 # aborts the script, so a terminal the tailnet will not take must not cost a
-# route declared after it. The extension ships the binary and the unit; zellij
-# binds loopback itself and Serve terminates TLS for the Service name, so this
-# adds no host port and no certificate of our own.
+# route declared after it. The server image ships the binary and the unit is a
+# mise declaration in the user domain; zellij binds loopback itself and Serve
+# terminates TLS for the Service name, so this adds no host port and no
+# certificate of our own.
 if ! "$tailscale_bin" serve --bg --service=svc:terminal --https=443 http://127.0.0.1:8082; then
   fail "could not advertise the zellij web terminal on svc:terminal https/443"
 fi

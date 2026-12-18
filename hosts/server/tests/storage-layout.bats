@@ -1142,8 +1142,7 @@ STUB
     [[ $hook == /var/lib/materia/scripts/immich-dump.sh ]]
     grep -qF 'Scripts = ["immich-dump.sh"]' apps/materia/components/immich/MANIFEST.toml
     grep -qF 'ExecStart=/var/lib/materia/scripts/immich-dump.sh' apps/materia/components/immich/immich-dump.service
-    run grep -qF 'hosts/server/scripts/immich-dump.sh' hosts/server/sysext/payload.tsv
-    assert_failure
+    refute [ -e hosts/server/scripts/immich-dump.sh ]
 }
 
 @test "the service plan is stable and names every service once" {

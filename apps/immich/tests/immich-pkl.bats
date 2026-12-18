@@ -5,9 +5,9 @@
 # Pkl tests, prove the committed Materia repository is its output, and hand the
 # generated units to the tools the host would use.
 #
-# The component is the only source: the static payload rows and unit files are
-# retired. The database dump script and units are component resources too, and
-# agent-media keeps only the shared network trigger.
+# The component is the only source: the static unit files are retired. The
+# database dump script and units are component resources too, and agent-media
+# keeps only the shared network trigger.
 #
 #   bats apps/immich/tests/immich-pkl.bats
 #
@@ -105,12 +105,10 @@ materia=$repo_root/apps/materia
     done
 }
 
-@test "the static payload no longer ships the component" {
+@test "the static component files are retired" {
     for name in immich-server.container immich-postgres.container \
         immich-valkey.container immich-machine-learning.container immich.network; do
-        run grep -qF "hosts/server/units/quadlet/$name" \
-            "$repo_root/hosts/server/sysext/payload.tsv"
-        assert_failure
+        refute [ -e "$repo_root/hosts/server/units/quadlet/$name" ]
     done
 }
 

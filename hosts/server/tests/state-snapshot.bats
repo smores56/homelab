@@ -239,11 +239,6 @@ nights() { # the distinct dates the pool still holds
         apps/materia/components/host-jobs/MANIFEST.toml
     grep -qF 'Service = "state-snapshot.service"' apps/materia/components/host-jobs/MANIFEST.toml
     grep -qF 'Service = "state-snapshot.timer"' apps/materia/components/host-jobs/MANIFEST.toml
-    for dest in /var/lib/materia/scripts/state-snapshot.sh /etc/systemd/system/state-snapshot.service \
-        /etc/systemd/system/state-snapshot.timer; do
-        run grep -qF "$dest" hosts/server/sysext/payload.tsv
-        assert_failure
-    done
     refute [ -e hosts/server/scripts/state-snapshot.sh ]
     run grep -qF 'L /etc/systemd/system/timers.target.wants/state-snapshot.timer' \
         hosts/server/rootfs/etc/tmpfiles.d/homelab.conf

@@ -1,7 +1,7 @@
 # Secrets: one table for every credential and who can read it
 
 Every credential this repository or one of its hosts holds, one row each. The
-boot plane and the runtime plane have separate authoritative declarations:
+boot plane and the application runtime secrets have separate authoritative declarations:
 `secrets/index.json` maps a boot output to its bundle, key, owner, mode and
 consumer, and the component manifests under `apps/materia/components/*/`
 declare the runtime secrets their owner consumes from the Materia SOPS vault

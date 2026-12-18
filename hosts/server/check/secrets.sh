@@ -73,22 +73,23 @@ else
   ok "no wildcard listener address in units or rootfs"
 fi
 
-# Applications (T5). Every Quadlet the server runs is a payload row (SDLC
-# #1286): the image ships none, the generator reads the merged
-# /usr/share/containers/systemd after boot, and a fix is a release of the
-# extension rather than a `bootc switch` and a reboot. Every application image
-# must be a table reference: the default-reject policy has no other path to a
-# running container. The list is derived, not written out: a
-# network file left out of the delivery makes the generator drop the container
-# that requests it, which is how opdshelf.network reached the first T5 boot
-# missing.
+# Applications (T5). Every application Quadlet the server runs is a Materia
+# component under apps/materia/components (SDLC #1286): the controller installs
+# its generated files, so neither the image nor the host tree carries a static
+# copy. Every application image must be a table reference: the default-reject
+# policy has no other path to a running container.
 shopt -s nullglob
+static_quadlets=()
 for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
   unit=${q#hosts/server/units/quadlet/}
   [[ $unit == pattern.container ]] && continue
-  check "the extension ships hosts/server/units/quadlet/$unit" \
-    payload_ships "$sysext_manifest" "/usr/share/containers/systemd/$unit"
+  static_quadlets+=("$unit")
 done
+if ((${#static_quadlets[@]} == 0)); then
+  ok "the application Quadlets are all Materia components"
+else
+  bad "the application Quadlets are all Materia components" "static: ${static_quadlets[*]}"
+fi
 # crun 1.31 stopped creating the mount point of a mounted secret when the
 # container root filesystem is read-only (podman #30301), so every delivery that
 # mounts one names the secrets directory as a tmpfs first: a Quadlet with
@@ -107,13 +108,7 @@ check "the image copies no quadlet" lacks 'hosts/server/units/quadlet/' hosts/se
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
 unit=boot-counter-arm.service
-# A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
-# the image cannot enable a unit it no longer has (SDLC #1239, #1241).
-if payload_ships "$sysext_manifest" "/usr/lib/systemd/system/$unit"; then
-  ok "the extension ships $unit"
-else
-  check "image enables $unit" has "$unit" hosts/server/Containerfile
-fi
+check "image enables $unit" has "$unit" hosts/server/Containerfile
 
 # Deploy plane (#798, #1010). A image deploy ends in a reboot, so the pieces
 # that decide whether the new deployment stays are asserted here: the daily
@@ -136,12 +131,9 @@ check "the counter arm clears the GRUB default" \
 # the image, and the set is derived rather than listed: the build's libexec loop
 # installs only what its COPY line names and strips the `.sh`, so a helper written
 # but never listed is a path the image does not have. A program is installed by one
-# of the three image deliveries -- the rootfs copy, an explicit `/usr/libexec/<name>`
-# destination, or the `.sh` loop -- or by the payload table, which is a fourth and
-# a different one: infra/lib/sysext/prune-image.sh takes those programs out of the image
-# (SDLC #1239), so the extension's row is not a second copy of an image file but
-# the only delivery. The branches are tried in that order, so a program the image
-# still installs is judged as an image program and the payload cannot excuse it.
+# of the image deliveries: the rootfs copy, an explicit `/usr/libexec/<name>`
+# destination, the `.sh` loop, the host tree, or the runtime image. The branches
+# are tried in order and a name no delivery installs fails here.
 # The operator CLI is staged under the name the runbook uses.
 # A comment that names a retired helper is not a dependency on it; a directive or
 # a command that names one is. The derivation is a function so the fixture check
@@ -180,8 +172,6 @@ for program in $(libexec_programs hosts/server/units hosts/server/rootfs infra/s
     ok "the runtime image installs /usr/libexec/$program"
   elif grep -qF "hosts/server/scripts/$program.sh" hosts/server/Containerfile; then
     ok "the image installs /usr/libexec/$program from the host tree"
-  elif payload_ships "$sysext_manifest" "/usr/libexec/$program"; then
-    ok "the extension ships /usr/libexec/$program ($sysext_manifest)"
   else
     check "the image installs /usr/libexec/$program" has "infra/scripts/$program.sh" hosts/server/Containerfile
   fi
@@ -378,21 +368,15 @@ local_unit_file() { # <unit>
 # nobody reads is how an exemption turns permanent (the loop below fails a stale
 # key), and a pattern would read as a decision while hiding the next instance.
 #
-# The agent plane follows the same move (SDLC #1241): a unit of it that becomes a
-# Quadlet the extension ships is not a unit this image enables any more, so its
-# key goes with the move rather than staying here as a decision nothing reads.
-#
-# The candidate set is the units the Containerfile enables (SDLC #1335): a payload
-# unit is never among them, because the image ships no unit to enable, and a key
-# for one would be the stale exemption the loop below refuses.
+# The candidate set is the units the Containerfile enables (SDLC #1335): a key
+# for a unit the enable block no longer names is the stale exemption the loop
+# below refuses.
 declare -A unlisted_why=(
   ["cryptsetup-hdd.service"]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
   ["tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
   ["nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
   ["selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
   ["selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
-  ["sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
-  ["sysext-boot.service"]='applies the extension already on disk before timers.target, and pages through OnFailure when it cannot: an extension-plane fault belongs to the operator, and a rolled-back image would not have merged it either'
   # The boot counter's two units are boot plumbing, not serving signals: a host
   # that cannot write /boot has no counter, and greenboot journals that, but
   # rolling the image back would not create a writable mount or a GRUB snippet.
@@ -408,9 +392,6 @@ declare -A unlisted_why=(
   # cannot run, so a missing disk must not roll the boot digest back.
   ["var-lib-restic-ssd.mount"]='the SSD Restic repository: nofail by design, and every backup service requiring it pages through deploy-page when it is not mounted, so a missing backup disk must not roll the boot digest back'
   ["var-lib-restic-hdd.mount"]='the HDD Restic repository: nofail by design, and every backup service requiring it pages through deploy-page when it is unmounted, so an unplugged or unpowered backup disk must not roll the boot digest back'
-  # The plane's other units are not enabled by the image any more (SDLC #1239):
-  # the extension ships them, so they are no candidate here -- a key for one would
-  # be a stale exemption, and this table judges only what the image starts.
   # The readiness instances are one mount probe per dataset: a dataset that is
   # not mounted is a storage-plane fault no image rollback can fix.
   ["zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the boot digest back'

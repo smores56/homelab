@@ -7,7 +7,7 @@
 # the release tag, the asset and the destination, so a bump is one line and a
 # runtime publish, never an image rebuild.
 #
-#   infra/lib/sysext/zellij-payload.sh --config hosts/server/sysext/zellij.env \
+#   infra/lib/sysext/zellij-payload.sh --config hosts/laptop/sysext/zellij.env \
 #     --payload <dir> [--base <url>] [--check]
 #
 # `--check` validates the config without fetching, which is what a pull request

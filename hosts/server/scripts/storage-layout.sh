@@ -535,10 +535,6 @@ declare -A host_write_roots=(
   # resticprofile's scratch cache, declared with CacheDirectory=. It is rebuildable, so
   # it is neither a dataset nor something a restore unit would recover.
   ["/var/cache/restic"]=cache
-  # systemd-sysext's extension store, declared with StateDirectory=extensions.
-  # The runtime plane owns it; it is not application data and has no restore
-  # unit.
-  ["/var/lib/extensions"]=sysext
   # Materia's runtime state: the source clone and last-applied revision, the
   # config directory, the Quadlet and unit trees it writes, and the two host
   # control sockets it talks to. None is application data a restore unit walks.

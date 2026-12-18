@@ -8,10 +8,10 @@
 load ../../../tests/helpers
 
 # render_host <host> <outdir>: the templates that host's Containerfile copies,
-# rendered with that host's facts. The set is the host's -- the servers render the
-# whole plane, the laptop the sysext units and the update pair it stages, tang the
-# update pair, the join and the bind unit -- so a suite that rendered everything
-# for every host would assert on units no image ships.
+# rendered with that host's facts. The set is the host's -- the server and edge
+# render the boot plane, the laptop the sysext units and the update pair it
+# stages, tang the update pair, the join and the bind unit -- so a suite that
+# rendered everything for every host would assert on units no image ships.
 render_host() {
 	local host=$1 out=$2 templates=$BATS_TEST_TMPDIR/units-$1
 	mkdir -p "$templates" "$out"
@@ -296,9 +296,9 @@ tailscale-up.service"
 # unit passed (2026-12-03, `systemd-sysext status` still naming the boot merge).
 # These are the directives that create one; the units carry none of them.
 @test "the sysext units merge in the host's mount namespace" {
-	python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/edge.env \
-		--templates infra/lib/systemd/units --out "$BATS_TEST_TMPDIR/units"
+	render_host laptop "$BATS_TEST_TMPDIR/units"
 	for unit in sysext-update.service sysext-boot.service; do
+		assert [ -f "$BATS_TEST_TMPDIR/units/$unit" ]
 		run grep -E '^(PrivateTmp|PrivateDevices|PrivateMounts|PrivateUsers|Protect[A-Z][A-Za-z]*|ReadWritePaths|ReadOnlyPaths|InaccessiblePaths|BindPaths|BindReadOnlyPaths|TemporaryFileSystem|RootDirectory|RootImage|MountFlags)=' \
 			"$BATS_TEST_TMPDIR/units/$unit"
 		assert_failure || fail "$unit runs in a private mount namespace, so its merge is discarded"

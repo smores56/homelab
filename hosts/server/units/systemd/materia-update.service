@@ -1,12 +1,12 @@
 # Materia applies the runtime state committed at apps/materia. The source is
 # this repository over HTTPS with source_subpath, so a change lands by merging
-# it: no bootc build and no extension build for application or network config.
+# it: no bootc build and no application stack rebuild for application or network
+# config.
 #
 # The last applied commit lives in /var/lib/materia, and rollback.kind=service
 # makes Materia check out the previous revision and re-apply it when a service
-# it changed fails. The /etc/containers/systemd copy shadows the extension's
-# /usr/share/containers/systemd copy by unit basename, so the first apply does
-# not need the old Quadlets removed.
+# it changed fails. Materia owns the component Quadlets and units it installs
+# under /etc, so no static copy in the image shadows them.
 #
 # It is a plain service, not a Quadlet: it is a oneshot controller, not a
 # workload that stays active, and the image's Quadlet boundary is for workloads.

@@ -34,10 +34,11 @@ pages. Nesting is not supported.
 
 A host that runs part of the plane names the part: `PLANE_TEMPLATES` is a
 space-separated list of the template basenames it renders, globs allowed, and a
-template it does not match is written nowhere -- the server runs every unit,
-while the edge and the Pi share the tailnet join, the bind unit and the update
-pair and nothing else. The key is optional: a host that omits it renders every
-template it was given.
+template it does not match is written nowhere -- the server renders its boot
+plane without the sysext units, the laptop renders the sysext units and update
+pair, while the edge and the Pi share the tailnet join, the bind unit and the
+update pair and nothing else. The key is optional: a host that omits it renders
+every template it was given.
 """
 
 import argparse
