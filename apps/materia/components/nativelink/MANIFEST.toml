@@ -9,5 +9,9 @@ Service = "nativelink-scheduler.service"
 RestartedBy = ["nativelink-scheduler.container", "scheduler.json5", "nativelink.network"]
 
 [[Services]]
+Service = "nativelink-worker.service"
+RestartedBy = ["nativelink-worker.container", "worker.json5", "nativelink.network"]
+
+[[Services]]
 Service = "nativelink-network.service"
 RestartedBy = ["nativelink.network"]

@@ -35,7 +35,9 @@
           "disk_kb": "minimum",
           "OSFamily": "exact",
           "container-image": "priority"
-        }
+        },
+        "no_worker_action_timeout_s": 60,
+        "unsatisfiable_action_timeout_s": 60
       }
     }
   ],
@@ -61,9 +63,19 @@
             "read_only": true
           }
         ],
+        "execution": [
+          {
+            "instance_name": "pr",
+            "cas_store": "GRPC_CAS_STORE",
+            "scheduler": "MAIN_SCHEDULER"
+          }
+        ],
         "capabilities": [
           {
-            "instance_name": "pr"
+            "instance_name": "pr",
+            "remote_execution": {
+              "scheduler": "MAIN_SCHEDULER"
+            }
           }
         ]
       }
@@ -88,9 +100,19 @@
             "ac_store": "GRPC_AC_STORE"
           }
         ],
+        "execution": [
+          {
+            "instance_name": "main",
+            "cas_store": "GRPC_CAS_STORE",
+            "scheduler": "MAIN_SCHEDULER"
+          }
+        ],
         "capabilities": [
           {
-            "instance_name": "main"
+            "instance_name": "main",
+            "remote_execution": {
+              "scheduler": "MAIN_SCHEDULER"
+            }
           }
         ]
       }

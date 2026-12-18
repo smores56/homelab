@@ -11,6 +11,7 @@ none	.gitignore CODEOWNERS
 # is a domain row, not a suite path, so the selector prints nothing for it.
 user	user/*
 ci-guard	infra/scripts/tests/ci-guard.bats infra/scripts/check/ci-owner-guard.sh tests/tags.sh tests/tags.tsv
+remote-pants	infra/scripts/tests/remote-pants.bats infra/scripts/remote-pants.sh .github/workflows/ci.yml .github/workflows/nightly.yml
 materia/opdshelf-pkl	apps/opdshelf/tests/materia-pkl.bats apps/opdshelf/* apps/lib/* apps/materia.pkl apps/render.sh apps/PklProject apps/tests/* apps/materia/* tests/helpers.bash infra/scripts/install-ci-tools.sh infra/lib/pins.env mise.toml hosts/server/units/systemd/materia-update.service hosts/server/units/systemd/materia-update.timer hosts/server/boot-units.list hosts/server/Containerfile infra/lib/containers/policy.d/server.json
 materia/beszel-pkl	apps/beszel/tests/beszel-pkl.bats apps/beszel/* apps/lib/* apps/materia.pkl apps/render.sh apps/PklProject apps/tests/* apps/materia/* tests/helpers.bash infra/scripts/install-ci-tools.sh infra/lib/pins.env mise.toml infra/scripts/quadlet-images.sh infra/lib/containers/policy.d/server.json
 materia/nativelink-pkl	apps/nativelink/tests/nativelink-pkl.bats apps/nativelink/* apps/beszel/* apps/lib/* apps/materia.pkl apps/render.sh apps/PklProject apps/tests/* apps/materia/* tests/helpers.bash infra/scripts/install-ci-tools.sh infra/lib/pins.env mise.toml infra/scripts/quadlet-images.sh infra/lib/containers/policy.d/server.json hosts/server/rootfs/etc/tmpfiles.d/homelab.conf hosts/server/scripts/storage-layout.sh

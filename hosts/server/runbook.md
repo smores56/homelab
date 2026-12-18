@@ -3507,8 +3507,9 @@ The dashboard shows the ZFS pools, the NVMe SMART data, and the container
 stats. The agent also mounts the host's system D-Bus socket with
 `SERVICE_PATTERNS=*.service` and `/var/lib/restic/ssd/nativelink` at
 `/extra-filesystems/nativelink`, so it reports systemd unit health --
-including `nativelink-cas.service` and `nativelink-scheduler.service` -- and
-NativeLink's cache filesystem usage and I/O on the Samsung 970 SSD. The live
+including `nativelink-cas.service`, `nativelink-scheduler.service` and
+`nativelink-worker.service` -- and NativeLink's cache filesystem usage and I/O
+on the Samsung 970 SSD. The live
 dashboard proof is in task:operator-runtime-validation.
 
 ### 5.26 Apply Navidrome as a Materia component
@@ -3739,23 +3740,30 @@ sudo podman ps --format '{{.Names}} {{.Status}}'
 systemctl is-active "$unit" $consumers
 ```
 
-### 5.29 Deploy NativeLink CAS and scheduler
+### 5.29 Deploy NativeLink CAS, scheduler and worker
 
 The NativeLink component state is `apps/nativelink/nativelink.pkl`; the
 generated repository assigns `nativelink` to smortress and runs
-`nativelink-cas` and `nativelink-scheduler` on the `nativelink` network. The CAS
-and Action Cache data live on the Samsung 970 ext4 SSD at
-`/var/lib/restic/ssd/nativelink`, a sibling of the Restic repository subtree at
-`/var/lib/restic/ssd/restic`. tmpfiles creates the root-owned cache directories
-and the CAS unit requires `var-lib-restic-ssd.mount`; no Restic profile names
-the cache and the scheduler has no writable volume. CAS keeps an internal plain
+`nativelink-cas`, `nativelink-scheduler` and `nativelink-worker` on the
+`nativelink` network. The CAS and Action Cache data and the worker's 50 GiB
+scratch live on the Samsung 970 ext4 SSD at `/var/lib/restic/ssd/nativelink`, a
+sibling of the Restic repository subtree at `/var/lib/restic/ssd/restic`.
+tmpfiles creates the root-owned cache and worker directories; the CAS and
+worker units require `var-lib-restic-ssd.mount`, no Restic profile names the
+cache, and the scheduler has no writable volume. CAS keeps an internal plain
 client listener on 50051 for the scheduler's gRPC stores. The PR and main mTLS
 listeners are published on loopback only (`127.0.0.1:50053` and `50054` on CAS,
 `127.0.0.1:50055` and `50056` on the scheduler) for the raw TCP Tailscale
-Services the public edge reads. The private health, worker API and admin
-listeners stay on port 50061 on the component network and are never published.
-Remote execution stays disabled until task:remote-execution; the public
-`builder.sammohr.dev` endpoint and its step-ca CAs are in §5.30.
+Services the public edge reads. The scheduler's private worker API, admin and
+health listeners stay on port 50061 and the worker's private health listener
+stays on port 50062; both stay on the component network and are never
+published. The worker container is bounded to 4 CPUs and 8 GiB RAM, runs one
+action at a time with `use_namespaces` and `use_mount_namespace` (hence
+`PodmanArgs=--privileged` on Podman), and mounts only its scratch directory and the
+read-only `worker.json5` -- no step-ca state, Podman socket, host secret or
+other sensitive path. Remote execution is enabled for same-repository account
+PRs and direct main pushes through the public `builder.sammohr.dev` endpoint and
+step-ca CAs in §5.30; forks and other events stay local.
 
 Apply the component and confirm the units:
 
@@ -3763,10 +3771,11 @@ Apply the component and confirm the units:
 sudo systemctl start materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager | tail -80
 systemctl status nativelink-network.service nativelink-cas.service \
-  nativelink-scheduler.service --no-pager
+  nativelink-scheduler.service nativelink-worker.service --no-pager
 systemctl is-active nativelink-network.service nativelink-cas.service \
-  nativelink-scheduler.service
-sudo journalctl -u nativelink-cas.service -u nativelink-scheduler.service -b --no-pager | tail -60
+  nativelink-scheduler.service nativelink-worker.service
+sudo journalctl -u nativelink-cas.service -u nativelink-scheduler.service \
+  -u nativelink-worker.service -b --no-pager | tail -60
 ```
 
 Prove the storage, network and private listeners:
@@ -3780,25 +3789,30 @@ sudo stat -c '%U:%G %a %n' /var/lib/restic/ssd/nativelink \
 sudo podman network inspect nativelink --format '{{.Name}} {{.Options}}'
 sudo podman ps --filter name=nativelink --format '{{.Names}}\t{{.Status}}'
 sudo podman port nativelink-cas nativelink-scheduler  # 127.0.0.1:50053-50056 only
+test -z "$(sudo podman port nativelink-worker)"      # worker publishes nothing
+sudo podman inspect nativelink-worker --format '{{.HostConfig.Privileged}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}'  # true true 8589934592 4000000000
+sudo podman inspect nativelink-worker --format '{{range .Mounts}}{{.Source}}:{{.Destination}} {{end}}'  # scratch and worker.json5 only
 sudo ss -ltnp | grep -E ':(50053|50054|50055|50056)\b'
-sudo ss -ltnp | grep -E ':(50051|50052|50061)\b' || echo no-private-host-listener
+sudo ss -ltnp | grep -E ':(50051|50052|50061|50062)\b' || echo no-private-host-listener
 test ! -e /var/lib/materia/components/nativelink/profiles.toml
 ( source hosts/server/scripts/storage-layout.sh; path_backed_up /var/lib/restic/ssd/nativelink; echo "exit $?" )  # 1
 ```
 
 The cache directories are `root:root 0750` on the ext4 SSD; the CAS store is
-bounded to 50 GiB and the Action Cache to 5 GiB, with worker scratch declared at
-50 GiB beside them. The Beszel agent reports the two NativeLink services over
-systemd and the cache filesystem as `/extra-filesystems/nativelink`. Live warm
-hit, cold-cache local fallback and dashboard proofs, and the public builder's
-OIDC/mTLS/build and reachability proofs, are in
+bounded to 50 GiB and the Action Cache to 5 GiB, and the worker scratch is
+bounded to 50 GiB beside them. The Beszel agent reports the three NativeLink
+services (`nativelink-cas.service`, `nativelink-scheduler.service` and
+`nativelink-worker.service`) over systemd and the cache filesystem as
+`/extra-filesystems/nativelink`. Live warm hit, cold-cache local fallback,
+worker execution, stress limits, sensitive-path isolation and dashboard proofs,
+and the public builder's OIDC/mTLS/build and reachability proofs, are in
 task:operator-runtime-validation; worker, admin and health APIs stay private
 and are never routed through `builder.sammohr.dev`.
 
 If the `nativelink` bridge is missing, follow the shared-network recovery
 procedure above with `unit=nativelink-network.service` and
-`consumers="nativelink-cas.service nativelink-scheduler.service"`; the bridge
-name is `nativelink`.
+`consumers="nativelink-cas.service nativelink-scheduler.service nativelink-worker.service"`;
+the bridge name is `nativelink`.
 
 ### 5.30 Deploy the public builder and step-ca
 
@@ -3830,9 +3844,12 @@ for `builder.sammohr.dev`, verifies a client certificate with `verify_if_given`
 against the two roots, exposes `/ca/pr/*` and `/ca/main/*` without a client
 certificate, selects PR or main gRPC handlers by the verified client issuer,
 and re-originates mTLS to the matching NativeLink listener with that tier's
-bridge certificate. Worker, admin and health APIs stay on NativeLink's private
-port 50061, are never published, and are never proxied on
-`builder.sammohr.dev`.
+bridge certificate. `Execution`, `Capabilities` and
+`/google.longrunning.Operations/` route to the tier's scheduler execution
+listener, while CAS, Action Cache and ByteStream route to its cache listener.
+The scheduler's worker API, admin and health APIs on port 50061 and the worker's
+health API on port 50062 stay private, are never published, and are never
+proxied on `builder.sammohr.dev`.
 
 #### Prepare the builder CAs on smortress
 
@@ -4049,13 +4066,16 @@ sudo podman pull docker.io/smallstep/step-ca:0.31.0
 sudo systemctl start materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager | tail -80
 systemctl status builder-network.service step-ca-pr.service step-ca-main.service \
-  nativelink-network.service nativelink-cas.service nativelink-scheduler.service --no-pager
+  nativelink-network.service nativelink-cas.service nativelink-scheduler.service \
+  nativelink-worker.service --no-pager
 systemctl is-active builder-network.service step-ca-pr.service step-ca-main.service \
-  nativelink-network.service nativelink-cas.service nativelink-scheduler.service
+  nativelink-network.service nativelink-cas.service nativelink-scheduler.service \
+  nativelink-worker.service
 sudo podman port step-ca-pr step-ca-main        # 127.0.0.1:9001 and 127.0.0.1:9002 only
 sudo podman port nativelink-cas nativelink-scheduler  # 127.0.0.1:50053-50056 only
-sudo ss -ltnp | grep -E ':(9001|9002|50053|50054|50055|50056)\\b'
-sudo ss -ltnp | grep -E ':(50051|50052|50061)\\b' || echo no-private-host-listener
+test -z "$(sudo podman port nativelink-worker)"      # worker publishes nothing
+sudo ss -ltnp | grep -E ':(9001|9002|50053|50054|50055|50056)\b'
+sudo ss -ltnp | grep -E ':(50051|50052|50061|50062)\b' || echo no-private-host-listener
 jq -e 'has("db") | not' \
   /var/lib/materia/components/builder/nativelink-pr-ca.json \
   /var/lib/materia/components/builder/nativelink-main-ca.json
@@ -4064,18 +4084,19 @@ sudo grep -F 'repository_id' \
   /var/lib/materia/components/builder/nativelink-main.tpl
 ```
 
-Expected: both CAs are active; the only host publishes are loopback
-`127.0.0.1:9001`, `127.0.0.1:9002` and `127.0.0.1:50053`-`50056`; 50051 is
-internal to the `nativelink` component network, 50052 is not used, and the
-worker API, admin and health listener on 50061 has no host publish; both JSON
-configs print `true` for `has("db") | not`; both templates print their
+Expected: both CAs are active and all three NativeLink services are active;
+the only host publishes are loopback `127.0.0.1:9001`, `127.0.0.1:9002` and
+`127.0.0.1:50053`-`50056`; 50051 is internal to the `nativelink` component
+network, 50052 is not used, the scheduler's worker API, admin and health
+listener on 50061 and the worker health listener on 50062 have no host publish;
+both JSON configs print `true` for `has("db") | not`; both templates print their
 `repository_id` guard.
 
 Prove the public edge half from a checkout once the builder Caddyfile and
 `/etc/caddy/site.env` are installed (and `caddy-apply` has restarted Caddy):
 
 ```sh
-curl -sS -o /dev/null -w '%{http_code}\\n' https://builder.sammohr.dev/
+curl -sS -o /dev/null -w '%{http_code}\n' https://builder.sammohr.dev/
 curl -fsS https://builder.sammohr.dev/ca/pr/roots.pem | openssl x509 -noout -subject
 curl -fsS https://builder.sammohr.dev/ca/main/roots.pem | openssl x509 -noout -subject
 ```
@@ -4104,12 +4125,12 @@ For the PR tier:
 # NativeLink's server certificate.
 curl -fsS https://builder.sammohr.dev/ca/pr/roots.pem -o pr-root.crt
 cat /etc/ssl/certs/ca-certificates.crt pr-root.crt > builder-roots.pem
-oidc=$(curl -fsS \\
-  -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
+oidc=$(curl -fsS \
+  -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
   "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=nativelink-pr" | jq -r .value)
-step ca certificate builder.sammohr.dev client.crt client.key \\
-  --ca-url https://builder.sammohr.dev/ca/pr \\
-  --root builder-roots.pem \\
+step ca certificate builder.sammohr.dev client.crt client.key \
+  --ca-url https://builder.sammohr.dev/ca/pr \
+  --root builder-roots.pem \
   --token "$oidc"
 ```
 
@@ -4120,6 +4141,53 @@ the same way. The issued certificate is a one-hour `clientAuth` certificate
 whose issuer is that tier's intermediate; `openssl x509 -in client.crt -noout
 -dates -issuer` shows it. A certificate from the PR root is rejected by the main
 handlers and vice versa; never commit a client certificate or key.
+
+#### CI remote execution and local fallback
+
+CI calls Pants through `infra/scripts/remote-pants.sh`; the `check` job has
+`permissions: id-token: write` and passes `github.event.pull_request.head.repo.full_name`
+as `PR_HEAD_REPO`. A same-repository pull request selects the `pr` instance and
+reads the cache without writing it; a direct push to `refs/heads/main` selects
+`main` and may write the cache. Forks (including a missing head repository),
+dispatches, schedules and every other event run Pants locally with remote
+execution and remote caches disabled and never request an OIDC token. Before
+enabling remote execution the helper checks
+`https://builder.sammohr.dev/ca/<tier>/health`, fetches the tier root, mints the
+one-hour client certificate with the `step` CLI, and requires the tier's
+`Capabilities/GetCapabilities` response to advertise `exec_enabled`. Any auth,
+health or remote Pants failure retries the same command locally with remote
+execution and remote caches disabled; remote execution is an accelerator, never
+a build requirement. The scheduler fails an action that no worker can take after
+60 seconds and the helper bounds each Pants remote request at 300 seconds, so an
+absent or wedged worker reaches that retry instead of hanging the job. On a
+normal pull request diff the selector and the local bats/pytest steps remain the
+baseline and the hermetic `hosts/server/tests:state-snapshot` Pants target is
+the representative remote action; with no diff (nightly/dispatch) the full
+`test ::` graph runs through the same helper.
+
+Prove the wiring from a checkout without touching the builder:
+
+```sh
+bats infra/scripts/tests/remote-pants.bats
+python3 infra/scripts/pants-build.py
+pants --remote-execution=false --remote-cache-read=false --remote-cache-write=false list \
+  hosts/server/tests:state-snapshot
+grep -F 'infra/scripts/remote-pants.sh' .github/workflows/ci.yml
+grep -F 'id-token: write' .github/workflows/ci.yml
+```
+
+Prove the public builder health endpoints from anywhere (an unauthenticated 200
+only proves the step-ca health route; it is not the mTLS executable proof):
+
+```sh
+curl -fsS https://builder.sammohr.dev/ca/pr/health
+curl -fsS https://builder.sammohr.dev/ca/main/health
+```
+
+Live same-repo OIDC issuance, worker execution, fork-local builds, worker
+stress/isolation limits and an execution-service outage retry are proved in
+task:operator-runtime-validation; do not treat these static checks or the
+unauthenticated health answer as that proof.
 
 #### Static-certificate fallback (90-day rotation)
 

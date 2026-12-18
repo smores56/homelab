@@ -1,0 +1,99 @@
+{
+  "stores": [
+    {
+      "name": "GRPC_CAS_STORE",
+      "grpc": {
+        "instance_name": "main",
+        "endpoints": [
+          {
+            "address": "grpc://nativelink-cas:50051"
+          }
+        ],
+        "store_type": "cas"
+      }
+    },
+    {
+      "name": "WORKER_FAST_SLOW_STORE",
+      "fast_slow": {
+        "fast": {
+          "filesystem": {
+            "content_path": "/var/lib/nativelink/worker/cas/content",
+            "temp_path": "/var/lib/nativelink/worker/cas/tmp",
+            "eviction_policy": {
+              "max_bytes": 53687091200
+            }
+          }
+        },
+        "fast_direction": "get",
+        "slow": {
+          "ref_store": {
+            "name": "GRPC_CAS_STORE"
+          }
+        }
+      }
+    }
+  ],
+  "workers": [
+    {
+      "local": {
+        "name": "HOMELAB_WORKER",
+        "worker_api_endpoint": {
+          "uri": "grpc://nativelink-scheduler:50061"
+        },
+        "cas_fast_slow_store": "WORKER_FAST_SLOW_STORE",
+        "upload_action_result": {
+          "upload_ac_results_strategy": "never"
+        },
+        "work_directory": "/var/lib/nativelink/worker/work",
+        "max_inflight_tasks": 1,
+        "use_namespaces": true,
+        "use_mount_namespace": true,
+        "platform_properties": {
+          "cpu_count": {
+            "values": [
+              "4"
+            ]
+          },
+          "memory_kb": {
+            "values": [
+              "8388608"
+            ]
+          },
+          "disk_kb": {
+            "values": [
+              "52428800"
+            ]
+          },
+          "OSFamily": {
+            "values": [
+              "linux"
+            ]
+          },
+          "container-image": {
+            "values": [
+              ""
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "servers": [
+    {
+      "name": "worker-health",
+      "listener": {
+        "http": {
+          "socket_address": "0.0.0.0:50062"
+        }
+      },
+      "services": {
+        "health": {}
+      }
+    }
+  ],
+  "global": {
+    "max_open_files": 24576,
+    "default_digest_hash_function": "sha256",
+    "default_digest_size_health_check": 65536
+  }
+}

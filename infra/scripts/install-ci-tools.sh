@@ -166,12 +166,21 @@ fetch "https://github.com/creativeprojects/resticprofile/releases/download/v${RE
 tar -xzf "$tmp/resticprofile.tar.gz" -C "$tmp" resticprofile
 install -m 0755 "$tmp/resticprofile" "$dest/resticprofile"
 
-# NativeLink's release binary validates the generated CAS and scheduler configs
-# in CI, so `nativelink --check` runs against every config instead of skipping.
+# NativeLink's release binary validates the generated CAS, scheduler and worker
+# configs in CI, so `nativelink --check` runs against every config instead of
+# skipping.
 fetch "https://github.com/TraceMachina/nativelink/releases/download/v${NATIVELINK_VERSION}/nativelink-${NATIVELINK_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
   nativelink.tar.gz "$NATIVELINK_SHA256"
 tar -xzf "$tmp/nativelink.tar.gz" -C "$tmp" nativelink
 install -m 0755 "$tmp/nativelink" "$dest/nativelink"
+
+# The step CLI mints the builder's one-hour mTLS client certificate from the
+# GitHub OIDC token in the remote-execution helper. The tarball's binary lives
+# under step_<version>/bin/step.
+fetch "https://github.com/smallstep/cli/releases/download/v${STEP_VERSION}/step_linux_${STEP_VERSION}_amd64.tar.gz" \
+  step.tar.gz "$STEP_SHA256"
+tar -xzf "$tmp/step.tar.gz" -C "$tmp" "step_${STEP_VERSION}/bin/step"
+install -m 0755 "$tmp/step_${STEP_VERSION}/bin/step" "$dest/step"
 
 if [[ ${INSTALL_PANTS:-0} == 1 ]]; then
   fetch "https://github.com/pantsbuild/pants/releases/download/release_${PANTS_VERSION}/pants.${PANTS_VERSION}-cp314-linux_x86_64" \
@@ -228,3 +237,4 @@ install_lib bats-assert "$BATS_ASSERT_VERSION" "$BATS_ASSERT_SHA256"
 "$dest/pkl" --version
 "$dest/resticprofile" version
 "$dest/nativelink" --version
+"$dest/step" version

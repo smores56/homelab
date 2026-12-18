@@ -67,8 +67,9 @@ examples {
     Volume=/var/lib/cache/beszel-socket:/beszel_socket:z
     Volume=/var/lib/cache/beszel-agent:/var/lib/beszel-agent:z
     # The system D-Bus socket reports systemd unit health, including
-    # nativelink-cas.service and nativelink-scheduler.service. No :z on the
-    # bus socket: relabelling the host's bus would break every system client.
+    # nativelink-cas.service, nativelink-scheduler.service and
+    # nativelink-worker.service. No :z on the bus socket: relabelling the host's
+    # bus would break every system client.
     Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
     # A folder on the Samsung 970 cache filesystem under /extra-filesystems makes
     # Beszel chart NativeLink's cache disk usage and I/O. Only the cache root is

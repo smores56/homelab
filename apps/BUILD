@@ -10,6 +10,7 @@ python_test_utils(
 )
 python_tests(
     name="agent-egress-tests",
+    environment="remote_hermetic",
     sources=["agent_egress/tests/test_*.py"],
 )
 
@@ -23,6 +24,7 @@ python_test_utils(
 )
 python_tests(
     name="agent-media-tests",
+    environment="remote_hermetic",
     sources=["agent_media/tests/test_*.py"],
     overrides={
         "agent_media/tests/test_mail_corpus.py": {
@@ -41,6 +43,7 @@ python_test_utils(
 )
 python_tests(
     name="shared-tests",
+    environment="remote_hermetic",
     sources=["_shared/tests/test_*.py"],
 )
 
@@ -54,5 +57,6 @@ python_test_utils(
 )
 python_tests(
     name="tinyfish-proxy-tests",
+    environment="remote_hermetic",
     sources=["tinyfish_proxy/tests/test_*.py"],
 )

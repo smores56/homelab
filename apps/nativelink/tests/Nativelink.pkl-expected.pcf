@@ -203,7 +203,9 @@ examples {
               "disk_kb": "minimum",
               "OSFamily": "exact",
               "container-image": "priority"
-            }
+            },
+            "no_worker_action_timeout_s": 60,
+            "unsatisfiable_action_timeout_s": 60
           }
         }
       ],
@@ -229,9 +231,19 @@ examples {
                 "read_only": true
               }
             ],
+            "execution": [
+              {
+                "instance_name": "pr",
+                "cas_store": "GRPC_CAS_STORE",
+                "scheduler": "MAIN_SCHEDULER"
+              }
+            ],
             "capabilities": [
               {
-                "instance_name": "pr"
+                "instance_name": "pr",
+                "remote_execution": {
+                  "scheduler": "MAIN_SCHEDULER"
+                }
               }
             ]
           }
@@ -256,9 +268,19 @@ examples {
                 "ac_store": "GRPC_AC_STORE"
               }
             ],
+            "execution": [
+              {
+                "instance_name": "main",
+                "cas_store": "GRPC_CAS_STORE",
+                "scheduler": "MAIN_SCHEDULER"
+              }
+            ],
             "capabilities": [
               {
-                "instance_name": "main"
+                "instance_name": "main",
+                "remote_execution": {
+                  "scheduler": "MAIN_SCHEDULER"
+                }
               }
             ]
           }
@@ -275,6 +297,110 @@ examples {
               "scheduler": "MAIN_SCHEDULER"
             },
             "admin": {},
+            "health": {}
+          }
+        }
+      ],
+      "global": {
+        "max_open_files": 24576,
+        "default_digest_hash_function": "sha256",
+        "default_digest_size_health_check": 65536
+      }
+    }
+
+    """
+  }
+  ["worker.json5"] {
+    """
+    {
+      "stores": [
+        {
+          "name": "GRPC_CAS_STORE",
+          "grpc": {
+            "instance_name": "main",
+            "endpoints": [
+              {
+                "address": "grpc://nativelink-cas:50051"
+              }
+            ],
+            "store_type": "cas"
+          }
+        },
+        {
+          "name": "WORKER_FAST_SLOW_STORE",
+          "fast_slow": {
+            "fast": {
+              "filesystem": {
+                "content_path": "/var/lib/nativelink/worker/cas/content",
+                "temp_path": "/var/lib/nativelink/worker/cas/tmp",
+                "eviction_policy": {
+                  "max_bytes": 53687091200
+                }
+              }
+            },
+            "fast_direction": "get",
+            "slow": {
+              "ref_store": {
+                "name": "GRPC_CAS_STORE"
+              }
+            }
+          }
+        }
+      ],
+      "workers": [
+        {
+          "local": {
+            "name": "HOMELAB_WORKER",
+            "worker_api_endpoint": {
+              "uri": "grpc://nativelink-scheduler:50061"
+            },
+            "cas_fast_slow_store": "WORKER_FAST_SLOW_STORE",
+            "upload_action_result": {
+              "upload_ac_results_strategy": "never"
+            },
+            "work_directory": "/var/lib/nativelink/worker/work",
+            "max_inflight_tasks": 1,
+            "use_namespaces": true,
+            "use_mount_namespace": true,
+            "platform_properties": {
+              "cpu_count": {
+                "values": [
+                  "4"
+                ]
+              },
+              "memory_kb": {
+                "values": [
+                  "8388608"
+                ]
+              },
+              "disk_kb": {
+                "values": [
+                  "52428800"
+                ]
+              },
+              "OSFamily": {
+                "values": [
+                  "linux"
+                ]
+              },
+              "container-image": {
+                "values": [
+                  ""
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "servers": [
+        {
+          "name": "worker-health",
+          "listener": {
+            "http": {
+              "socket_address": "0.0.0.0:50062"
+            }
+          },
+          "services": {
             "health": {}
           }
         }
@@ -373,12 +499,49 @@ examples {
 
     """
   }
+  ["nativelink-worker.container"] {
+    """
+    # The NativeLink execution worker. Actions run in per-action namespaces
+    # inside this dedicated, privileged container (use_namespaces and
+    # use_mount_namespace require privileges on Podman), bounded to 4 CPUs and
+    # 8 GiB of RAM with one in-flight action. It has no step-ca state, Podman
+    # socket, host secret or other sensitive mount: only its 50 GiB scratch
+    # directory and the read-only worker config are mounted, and its private
+    # health listener stays on the component network.
+    [Unit]
+    Description=NativeLink execution worker
+    Requires=var-lib-restic-ssd.mount
+    After=network-online.target nativelink-cas.service nativelink-scheduler.service var-lib-restic-ssd.mount
+    Wants=network-online.target nativelink-cas.service nativelink-scheduler.service
+
+    [Container]
+    Image=ghcr.io/tracemachina/nativelink:v1.10.2
+    AutoUpdate=registry
+    ContainerName=nativelink-worker
+    Network=nativelink.network
+    Exec=/etc/nativelink/worker.json5
+    PodmanArgs=--cpus=4 --memory=8g --privileged
+    Volume=/var/lib/restic/ssd/nativelink/worker:/var/lib/nativelink/worker:z
+    Volume=/var/lib/materia/components/nativelink/worker.json5:/etc/nativelink/worker.json5:ro
+    ReadOnly=true
+    Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=256m
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=600
+
+    [Install]
+    WantedBy=multi-user.target
+
+    """
+  }
   ["nativelink.network"] {
     """
-    # NativeLink's own network. CAS and scheduler talk over it; a later worker
-    # joins it too. Only loopback publishes leave it (the PR/main mTLS client
-    # listeners), so the private worker API, admin and health endpoints stay off
-    # the host and tailnet.
+    # NativeLink's own private network. CAS, scheduler and worker talk over it.
+    # Only loopback publishes leave it (the PR/main mTLS client listeners), so
+    # the worker API, admin and health endpoints stay off the host and tailnet.
     [Unit]
     Description=Smortress NativeLink network
 
@@ -399,6 +562,10 @@ examples {
     [[Services]]
     Service = "nativelink-scheduler.service"
     RestartedBy = ["nativelink-scheduler.container", "scheduler.json5", "nativelink.network"]
+
+    [[Services]]
+    Service = "nativelink-worker.service"
+    RestartedBy = ["nativelink-worker.container", "worker.json5", "nativelink.network"]
 
     [[Services]]
     Service = "nativelink-network.service"

@@ -138,7 +138,7 @@ main pr 9002
 EOS
 }
 
-@test "NativeLink's mTLS listeners trust the separate PR and main roots and --check accepts both configs" {
+@test "NativeLink's mTLS listeners trust the separate PR and main roots and --check accepts every config" {
     run jq -e '
         [.servers[] | select(.name == "cas-pr" or .name == "cas-main" or .name == "cas-client") | .name] ==
             ["cas-client", "cas-pr", "cas-main"] and
@@ -162,6 +162,12 @@ EOS
             "/var/lib/step-ca/pr/certs/root_ca.crt" and
         (.servers[] | select(.name == "scheduler-main") | .listener.http.tls.client_ca_file) ==
             "/var/lib/step-ca/main/certs/root_ca.crt" and
+        (.servers[] | select(.name == "scheduler-pr") |
+            .services.execution[0].instance_name == "pr" and
+            .services.capabilities[0].remote_execution.scheduler == "MAIN_SCHEDULER") and
+        (.servers[] | select(.name == "scheduler-main") |
+            .services.execution[0].instance_name == "main" and
+            .services.capabilities[0].remote_execution.scheduler == "MAIN_SCHEDULER") and
         (.servers[] | select(.name == "scheduler-private") |
             .services | has("worker_api") and has("admin") and has("health"))' \
         "$nativelink_component/scheduler.json5"
@@ -179,7 +185,7 @@ EOS
         run nativelink --check "$config"
         assert_success
     done
-    assert_equal "$count" 2
+    assert_equal "$count" 3
 }
 
 @test "the builder image is a table reference, policy admits it and Zot caches it" {
