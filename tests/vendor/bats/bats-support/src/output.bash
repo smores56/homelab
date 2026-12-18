@@ -1,3 +1,4 @@
+# shellcheck disable=SC2004,SC2046
 #
 # bats-support - Supporting library for Bats test helpers
 #
