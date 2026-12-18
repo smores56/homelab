@@ -18,9 +18,9 @@
 #   runtime  what the extension is built from: the manifest's own source rows,
 #            the sysext recipe in infra/lib/sysext/, the host facts the recipe renders
 #            the release file from, the manifest tree, and the publish
-#            definitions. A host with no extension -- tang ships no payload and
-#            has no sysext caller -- has no runtime set at all, and every path
-#            the extension is built from is neither for it.
+#            definitions. A host with no extension -- tang and the edge ship no
+#            payload and have no sysext caller -- has no runtime set at all, and
+#            every path the extension is built from is neither for it.
 #
 # A path in both sets is an input to both builds and republishes both -- today
 # the manifest and prune-image.sh, each compiled into the image and read by the
@@ -167,10 +167,10 @@ fi
 for file in "$containerfile" "$image_workflow"; do
   [[ -r $file ]] || die "cannot read $file"
 done
-# The extension is a per-host artifact too, and tang has none: no payload, no
-# sysext caller. The absence is read from the tree rather than declared, so the
-# empty runtime set below is the tang tree's answer, not a host name in this
-# file.
+# The extension is a per-host artifact too, and tang and the edge have none:
+# no payload, no sysext caller. The absence is read from the tree rather than
+# declared, so the empty runtime set below is the tree's answer, not a host
+# name in this file.
 has_extension=false
 if [[ -r $manifest ]]; then
   for file in "$sysext_workflow" "$sysext_shared"; do
@@ -234,9 +234,7 @@ expand_source() {
 boot_patterns=("$containerfile")
 while IFS= read -r token; do
   [[ -n $token ]] || continue
-  # A trailing slash is the COPY's own statement that the source is a directory,
-  # which is what a build-time one -- CI's build/baseline, made after checkout --
-  # can only say here.
+  # A trailing slash is the COPY's own statement that the source is a directory.
   directory=false
   [[ $token == */ ]] && directory=true
   while IFS= read -r source; do
@@ -274,14 +272,6 @@ boot_patterns+=(
 # file: publishing on infra/lib/pins.env alone would ship the old base.
 if [[ -r hosts/$host/pins.env ]]; then
   boot_patterns+=("hosts/$host/pins.env")
-fi
-# A Containerfile that copies `build/baseline` ships the signed extension CI
-# builds for it, and that build is infra/lib/sysext/baseline.sh reading this host's
-# payload through the stage and label programs: they are inputs to this image
-# exactly as the files they compile are.
-if grep -qE '^COPY build/' "$containerfile"; then
-  boot_patterns+=(infra/lib/sysext/baseline.sh infra/lib/sysext/check-boundary.sh
-    infra/lib/sysext/stage.sh infra/lib/sysext/build.sh infra/lib/sysext/label.sh)
 fi
 # The exclusions come last, because a manifest row sits under a directory the
 # COPY reads whole and the build prunes it back out: the image does not ship it,

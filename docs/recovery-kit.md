@@ -112,13 +112,14 @@ them any more, and their kit rows stay until they are retired.
 
 The runtime plane is a signed `systemd-sysext` DDI, and verity has no revocation
 list: what makes an extension trustworthy is the certificate baked into the image
-it merges onto. Three items, three homes, and no private key in this repository:
+it merges onto. The edge has no runtime extension: its Caddy configuration, static
+site and application units come from Materia. Three items, three homes, and no private key in this repository:
 
 | Item | Where it lives | What it does |
 | --- | --- | --- |
 | Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a DDI; `publish-sysext.yml` is the routine user |
 | Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate a host checks a DDI's signature against |
-| Trust anchor | `infra/lib/containers/sysext-verity.pem`, which every host's Containerfile installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
+| Trust anchor | `infra/lib/containers/sysext-verity.pem`, which each image that carries an extension (server and laptop) installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
 
 It is not the cosign key and cannot be: bootc cannot verify a verity signature and
 `systemd-sysext` cannot verify cosign, so one key per artifact class is the only
@@ -146,11 +147,11 @@ to `.prev` first if the hand landing is meant to be revertible — the updater d
 that on every run, and a hand install that skips it costs the plane its rollback
 target.
 
-**Retire the key.** A leaked private key signs a DDI every host will merge, so the
+**Retire the key.** A leaked private key signs a DDI every host with an extension will merge, so the
 answer is a new pair in this order:
 
 1. Replace `infra/lib/containers/sysext-verity.pem` with the new certificate and rebuild
-   both images. The anchor is image content, so a host trusts the new key only
+   both images. The anchor is image content, so a host with an extension trusts the new key only
    after its own bootc reboot (`hosts/server/runbook.md` §4.5).
 2. Set `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in `server-image` to the new
    pair and republish the sysext releases, so the assets are signed by the key the

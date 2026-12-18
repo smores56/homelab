@@ -18,10 +18,10 @@ Type=oneshot
 # and a check nobody declared is what the notify check refuses.
 Environment=SYSEXT_NAME={{SYSEXT_NAME}}
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}
-# A payload can carry a config a running service has already read -- the edge's
-# Caddyfile is the one (SDLC #1244) -- and a merge replaces it under a live
-# process. The host names the program that validates, loads and proves its own
-# plane; the other hosts name none, so this line is theirs alone.
+# A payload can carry a config a running service has already read, and a merge
+# replaces it under a live process. A host that has one names the program that
+# validates, loads and proves its own plane; hosts with none set the fact to 0,
+# so this block is dropped at render time.
 {{#if SYSEXT_APPLY}}
 Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}
 {{/if}}

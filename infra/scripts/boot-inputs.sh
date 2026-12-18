@@ -69,13 +69,6 @@ while IFS=$'\t' read -r scope path; do
 done < <(git -C "$repo" ls-files | LC_ALL=C sort |
   "$repo/infra/scripts/check/publish-scope.sh" --host "$host" --paths -)
 
-# The edge copies a baseline DDI the publish job builds before the image; it is
-# an input like any other, and it is not tracked, so it is added by path when
-# the run produced one.
-if [[ -f $repo/build/baseline/$host.sysext.raw ]]; then
-  files+=("build/baseline/$host.sysext.raw")
-fi
-
 ((${#files[@]})) || {
   printf 'boot-inputs: the classifier calls no tracked path boot for %s\n' "$host" >&2
   exit 2

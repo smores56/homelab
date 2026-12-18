@@ -22,9 +22,9 @@
 # not a reason to leave the plane unapplied. `daemon-reload` makes a unit visible
 # and starts nothing, so the units the extension ships and the image's tmpfiles
 # enabled are still started here on a night when the digest did not move. A host
-# whose payload carries a config a running service has already read names the
-# program that applies it (SYSEXT_APPLY_HOOK) and it runs after that pass, on a
-# night the merge replaced the image.
+# host whose payload carries a config a running service has already read names
+# the program that applies it (SYSEXT_APPLY_HOOK) and it runs after that pass,
+# on a night the merge replaced the image. No host names one today.
 #
 # A merge deletes unit files under a live PID 1, so a renamed or dropped unit is
 # stopped by the same run that drops it: the payload's lists are read before the
@@ -63,10 +63,11 @@ installed=$dir/$asset
 # unit lists, and the merge replaces the copy this run has to diff against.
 quadlet_digests_file=${SYSEXT_QUADLET_DIGESTS_FILE:-/usr/share/homelab/sysext-quadlet-digests.txt}
 base=https://github.com/$repo/releases/download/sysext-$name-latest
-# The signed copy of this host's payload the image ships. A host that boots with
-# no extension has a day to wait for the timer and may have no network at all, so
-# the boot path installs this one before anything that reads the plane starts;
-# the timer replaces it with the release on its first night.
+# An optional signed copy of this host's payload an image may ship. No image in
+# this repository ships one today: the server fetches its extension at first boot
+# and the edge's runtime comes from Materia. The boot path still installs and
+# merges one when present, and the timer replaces it with the release on its
+# first night.
 baseline=${SYSEXT_BASELINE:-/usr/share/sysext-baseline.raw}
 # What the merged plane's own release file is read as, for the post-merge probe.
 # Empty is the host's /usr; the suite points it at a fixture.
@@ -231,15 +232,15 @@ if ((boot)); then
   # installed, and the merge still verifies its signature against the image's
   # trust store -- that is the check this path needs.
   #
-  # A host with no file at all installs the baseline the image ships, which took
-  # the same checks at image build: a first boot without the network still has
-  # its plane before the session or the timers start. No `.prev`: there is
-  # nothing it replaces, and the timer's first install creates one. Written
-  # beside the live file and renamed, as the fetch path does.
+  # A host with no file at all installs the baseline when its image provides
+  # one, which took the same checks at image build: a first boot without the
+  # network still has its plane before the session or the timers start. No
+  # `.prev`: there is nothing it replaces, and the timer's first install creates
+  # one. Written beside the live file and renamed, as the fetch path does.
   baseline_installed=0
   # Nothing merged is not a plane that failed to land: a host with no file and
-  # no baseline (the laptop's and a local edge build's normal first state) has
-  # nothing to probe, and demanding a release there would page every boot.
+  # no baseline (the laptop's normal first state) has nothing to probe, and
+  # demanding a release there would page every boot.
   probe=0
   [[ -f $installed ]] && probe=1
   if [[ ! -f $installed && -s $baseline ]]; then

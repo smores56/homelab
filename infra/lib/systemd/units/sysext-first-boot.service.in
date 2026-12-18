@@ -51,9 +51,9 @@ TimeoutStartSec=360
 ExecStartPost=/usr/bin/test -e {{SYSEXT_REQUIRED}}
 Environment=SYSEXT_NAME={{SYSEXT_NAME}}
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}
-# A payload can carry a config a running service has already read -- the edge's
-# Caddyfile is the one (SDLC #1244) -- and this fetch is a merge like the timer's,
-# so the host's apply program runs here too.
+# A payload can carry a config a running service has already read, and this fetch
+# is a merge like the timer's, so a host that names an apply program runs it here
+# too.
 {{#if SYSEXT_APPLY}}
 Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}
 {{/if}}

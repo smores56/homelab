@@ -46,7 +46,7 @@
 # to exist, or the hardening silently buys nothing. Environment is not here: its
 # value is as often a setting as a path, and the producer of a secret the page
 # reads is infra/scripts/check/plane-graph.sh's claim rather than this table's.
-path_keys='ReadWritePaths|ReadOnlyPaths|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
+path_keys='ReadWritePaths|ReadOnlyPaths|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|ConfigurationDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
 
 # fail <path> <why>: one problem, counted against the row that owns it.
 fail() {
@@ -56,37 +56,45 @@ fail() {
 
 # unit_paths: every path the units and their drop-ins name, one per line.
 unit_paths() {
-  local file line key value word
-  while IFS= read -r file; do
-    while IFS= read -r line; do
-      [[ $line =~ ^($path_keys)=(.*)$ ]] || continue
-      key=${BASH_REMATCH[1]}
-      value=${BASH_REMATCH[2]}
-      # systemd takes a space-separated list for all of these.
-      # shellcheck disable=SC2086 # word splitting is the assignment's own
-      for word in $value; do
-        # LoadCredential=<id>:<path>; a bare id names a tmpfs file, not a path.
-        if [[ $key == LoadCredential ]]; then word=${word#*:}; fi
-        word=${word#-}
-        # The directory keys take a name relative to a fixed root as well as an
-        # absolute path, and systemd ignores the absolute form: CacheDirectory=recovery
-        # is what a unit can actually write. Expand it so the row that owns the
-        # directory is still the one that has to exist.
-        if [[ $word != /* ]]; then
-          case $key in
-            RuntimeDirectory) word=/run/$word ;;
-            CacheDirectory) word=/var/cache/$word ;;
-            StateDirectory) word=/var/lib/$word ;;
-            LogsDirectory) word=/var/log/$word ;;
-            *) continue ;;
-          esac
-        fi
-        printf '%s\n' "${word%/}"
-      done
-    done <"$file"
-  done < <(find "$units" ${plane_render:+"$plane_render"} -type f \
-    \( -name '*.service' -o -name '*.path' -o -name '*.timer' -o -name '*.socket' \
-    -o -name '*.mount' -o -name '*.target' -o -name '*.conf' \) | sort)
+  local file line key value word dir
+  local -a dirs=("$units")
+  [[ -n ${plane_render:-} ]] && dirs+=("$plane_render")
+  for dir in "$repo/hosts/edge/units/systemd" "$repo/apps/materia/components/gateway"; do
+    [[ -d $dir ]] && dirs+=("$dir")
+  done
+  for dir in "${dirs[@]}"; do
+    while IFS= read -r file; do
+      while IFS= read -r line; do
+        [[ $line =~ ^($path_keys)=(.*)$ ]] || continue
+        key=${BASH_REMATCH[1]}
+        value=${BASH_REMATCH[2]}
+        # systemd takes a space-separated list for all of these.
+        # shellcheck disable=SC2086 # word splitting is the assignment's own
+        for word in $value; do
+          # LoadCredential=<id>:<path>; a bare id names a tmpfs file, not a path.
+          if [[ $key == LoadCredential ]]; then word=${word#*:}; fi
+          word=${word#-}
+          # The directory keys take a name relative to a fixed root as well as an
+          # absolute path, and systemd ignores the absolute form: CacheDirectory=recovery
+          # is what a unit can actually write. Expand it so the row that owns the
+          # directory is still the one that has to exist.
+          if [[ $word != /* ]]; then
+            case $key in
+              RuntimeDirectory) word=/run/$word ;;
+              CacheDirectory) word=/var/cache/$word ;;
+              StateDirectory) word=/var/lib/$word ;;
+              LogsDirectory) word=/var/log/$word ;;
+              ConfigurationDirectory) word=/etc/$word ;;
+              *) continue ;;
+            esac
+          fi
+          printf '%s\n' "${word%/}"
+        done
+      done <"$file"
+    done < <(find "$dir" -type f \
+      \( -name '*.service' -o -name '*.path' -o -name '*.timer' -o -name '*.socket' \
+      -o -name '*.mount' -o -name '*.target' -o -name '*.conf' \) | sort)
+  done
 }
 
 # tmpfiles_creates <path>: a shipped fragment makes it. Only the line types that

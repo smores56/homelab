@@ -6,6 +6,8 @@ examples {
     [Hosts]
     [Hosts.smortress]
     Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs"]
+    [Hosts.smoresnet]
+    Components = ["gateway"]
 
     """
   }

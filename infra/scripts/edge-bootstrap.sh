@@ -6,7 +6,7 @@
 # image may not carry: the operator's Caddy values, the tenant join key, the kit's
 # SSH host key, the tailnet node identity and the first deploy record.
 # The rest of what a hand bootstrap used to do -- packages, firewall, sshd policy,
-# the Caddyfile, the units -- is image content (hosts/edge/), and
+# the Caddyfile and units are generated Materia component content (apps/gateway/), and
 # hosts/edge/check.sh is what asserts it.
 #
 # The secrets arrive on stdin, never in argv: an argument is in
@@ -89,7 +89,7 @@ ssh_keygen_bin=${SSH_KEYGEN_BIN:-ssh-keygen}
 secrets_dir=${DEPLOY_SECRETS_DIR:-/etc/homelab}
 state_dir=${EDGE_STATE_DIR:-/var/lib/homelab}
 caddy_dir=${EDGE_CADDY_DIR:-/etc/caddy}
-caddy_config=${EDGE_CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
+caddy_config=${EDGE_CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}
 # caddy.service runs as User=caddy and reads the environment file it is given, so
 # that file is root:caddy and nothing else may read it.
 caddy_group=${EDGE_CADDY_GROUP:-caddy}

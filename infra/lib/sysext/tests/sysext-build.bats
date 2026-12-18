@@ -182,7 +182,7 @@ PY
     first=$(infra/lib/sysext/payload-inputs.sh --host laptop)
     [[ $first =~ ^[0-9a-f]{64}$ ]]
     assert_equal "$(infra/lib/sysext/payload-inputs.sh --host laptop)" "$first"
-    [ "$first" != "$(infra/lib/sysext/payload-inputs.sh --host edge)" ] ||
+    [ "$first" != "$(infra/lib/sysext/payload-inputs.sh --host server)" ] ||
         fail "two hosts answered one digest"
     run infra/lib/sysext/payload-inputs.sh --host tang
     assert_failure 2

@@ -74,17 +74,19 @@ infra/lib/sysext/build.sh --host server --source hosts/server/sysext \
 `<host>.sysext.raw`. The verity signature is inside the DDI, so the release
 asset is transport only; the host's merge verifies authorship.
 
-`infra/lib/sysext/baseline.sh` builds the same DDI for the image itself. A fresh boot
-may have no network and the timer is a day away, so the image ships a signed
-baseline at `/usr/share/sysext-baseline.raw`; `sysext-update --boot` installs and
-merges it before anything that reads the plane starts.
+No host image in this repository ships a signed baseline DDI: the edge's runtime
+is generated Materia state applied on its first sync (network-first bootstrap),
+and the server and laptop fetch their extension at first boot through
+`sysext-first-boot.service`. `sysext-update --boot` still installs an optional
+`/usr/share/sysext-baseline.raw` when an image provides one, then merges the
+extension already on disk without fetching.
 
 ## Publish
 
 `.github/workflows/publish-sysext.yml` is the reusable definition, called by
-`publish-server-sysext.yml`, `publish-edge-sysext.yml` and
-`publish-laptop-sysext.yml` when `infra/scripts/check/publish-scope.sh` says their
-payload changed. It:
+`publish-server-sysext.yml` and `publish-laptop-sysext.yml` when
+`infra/scripts/check/publish-scope.sh` says their payload changed. The edge moved
+to Materia and has no extension caller. It:
 
 1. validates the host and runs `infra/lib/sysext/check-boundary.sh`;
 2. resolves the package set and compares the `<host>.nevra` line and the
@@ -115,12 +117,13 @@ write is a push-path action.
 - `daemon-reload`, then start every enabled unit in the payload's lists that is
   not active, recreating the Quadlets whose digests moved and stopping the units
   `retire.list` names;
-- run the host's `SYSEXT_APPLY_HOOK` after a replaced merge (the edge's
-  `caddy-apply`).
+- run the host's `SYSEXT_APPLY_HOOK` after a replaced merge when the host names
+  one; no host names one today (the edge's `caddy-apply` moved to Materia).
 
-`sysext-boot.service` runs the same program with `--boot`: it merges the
-baseline or the image already on disk and applies it, fetching nothing, so a
-host whose first boot had no network is prepared before the session starts.
+`sysext-boot.service` runs the same program with `--boot`: it merges the image
+already on disk (or a baseline an image provides) and applies it, fetching
+nothing before the session starts. A host whose image carries no baseline
+fetches its extension at first boot through `sysext-first-boot.service`.
 
 Before anything is started, every name in `sysext-units.txt` is checked with
 `systemd-analyze verify` against the host as merged. On the timer path a unit

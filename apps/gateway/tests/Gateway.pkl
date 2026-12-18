@@ -1,0 +1,33 @@
+amends "pkl:test"
+
+import "../gateway.pkl" as gateway
+
+facts {
+  ["the gateway component owns the runtime files"] {
+    local component = gateway.catalog.component()
+    component.name == "gateway"
+    component.files.keys.toList().contains("Caddyfile")
+    component.files.keys.toList().contains("caddy-apply.sh")
+    component.files.keys.toList().contains("caddy-apply.service")
+    component.files.keys.toList().contains("copyparty.service")
+    component.files.keys.toList().contains("recovery.service")
+    component.files["Caddyfile"].contains("/var/lib/materia/components/gateway/site")
+    component.binaryFiles.keys.toList().contains("site/favicon.ico")
+    component.binaryFiles.keys.toList().contains("site/collage.jpg")
+    component.binaryFiles.keys.toList().contains("site/collage-small.jpg")
+    component.binaryFiles.keys.toList().contains("site/fonts/work-sans-latin.woff2")
+    component.binaryFiles["site/favicon.ico"].length > 0
+  }
+
+  ["the gateway manifest installs caddy-apply as a script and owns the units"] {
+    local component = gateway.catalog.component()
+    component.scripts == List("caddy-apply.sh")
+    component.manifest().contains("Scripts = [\"caddy-apply.sh\"]")
+    component.manifest().contains("Service = \"copyparty.service\"")
+    component.manifest().contains("Service = \"recovery.service\"")
+    component.manifest().contains("Service = \"caddy-apply.service\"")
+    component.manifest().contains("Type = \"unit\"\nState = \"lazy\"\nDisabled = true\nOneshot = true")
+    component.manifest().contains("\"Caddyfile\"")
+    component.manifest().contains("\"site/fonts/work-sans-latin.woff2\"")
+  }
+}

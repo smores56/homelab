@@ -1,22 +1,45 @@
-# What "this deployment works" means on the edge, for greenboot (SDLC #939).
+# What "this deployment works" means on the edge (SDLC #939, Materia-first).
 #
 # The check that runs this file is infra/lib/greenboot/required.d/10-health.sh; the
 # image installs it as /etc/greenboot/assertions.d/10-health.sh. Everything that
 # differs between hosts is here — the name the verdict carries, the budget, and
 # what is probed — so the shared check has no host in it.
 #
+# The edge no longer ships a baseline sysext: its Caddy configuration, static
+# site, caddy-apply, copyparty and recovery units come from Materia on the first
+# successful sync. The controller's ExecStartPost writes the marker named below,
+# greenboot-healthcheck.service is ordered after the controller, and the boot
+# verdict waits for the marker before probing the names this deployment owns.
+# A pending sync is therefore never a rollback trigger; a failed sync pages via
+# OnFailure, and a synced edge whose routes or services are wrong still fails.
+#
 # The assertions are deliberately about the edge's own job and nothing else:
-# Caddy serving the names whose bytes or redirects this deployment owns, and the
-# tailnet joined. The names Caddy proxies to smortress are probed once and
-# reported as advisory, never required: their status is the upstream's, and a
-# check that fails for a reason the image cannot fix only buys a rollback loop.
+# Caddy and the local recovery services running, the names whose bytes or
+# redirects this deployment owns, and the tailnet joined. The names Caddy
+# proxies to smortress are probed once and reported as advisory, never required:
+# their status is the upstream's, and a check that fails for a reason the image
+# cannot fix only buys a rollback loop.
 check_name=10-edge-health
-# greenboot's unit is a oneshot with systemd's 90 s default, so a budget past
-# that would be killed mid-wait and read as a failure — a rollback loop on a
-# slow boot. The edge installs no timeout drop-in; the number is the contract.
-budget=${GREENBOOT_EDGE_BUDGET:-60}
+# greenboot-healthcheck.service carries TimeoutStartSec=600 through its
+# 10-materia.conf drop-in; the budget stays well inside that bound and leaves
+# room for the probe overshoot.
+budget=${GREENBOOT_EDGE_BUDGET:-120}
+sync_marker=${GREENBOOT_EDGE_SYNC_MARKER:-/var/lib/materia/first-sync.complete}
 
 assertions() {
+  # Wait for the first successful Materia sync before probing. The healthcheck
+  # is ordered after gateway-update.service, so normally the marker is already
+  # there; the loop keeps a slow/restarted controller from racing the verdict
+  # within the one budget.
+  while :; do
+    [[ -f $sync_marker ]] && break
+    if expired; then
+      report materia "first sync not complete within ${budget}s"
+      return
+    fi
+    wait_step
+  done
+
   # Caddy reloads certificates and tailscaled joins after the network is up, so
   # every probe is retried inside the one budget rather than failed on first look.
   #
@@ -51,8 +74,8 @@ assertions() {
   # The names Caddy proxies to smortress. One request each, reported with the
   # status it returned, and never counted as a failure: a sleeping Immich or a
   # migration still running at boot is the server's business, and rolling the
-  # edge back cannot fix it. 3 s each: 70 s of overshoot plus 3 x 3 s stays
-  # inside the 90 s unit timeout.
+  # edge back cannot fix it. 3 s each: the budget overshoot plus 3 x 3 s stays
+  # inside the healthcheck timeout.
   probe_advisory() {
     local name=$1 status
     status=$(curl --silent --show-error --max-time 3 --output /dev/null \
@@ -64,8 +87,17 @@ assertions() {
   probe_advisory opds.sammohr.dev
   probe_advisory recovery.sammohr.dev
 
+  # The application services the Materia component owns must be active before
+  # the routes can be believed; caddy is the image's package unit with the
+  # component-pointing drop-in, recovery and copyparty come from the sync.
   if ! systemctl is-active --quiet caddy; then
     report caddy "not active"
+  fi
+  if ! systemctl is-active --quiet recovery; then
+    report recovery "not active"
+  fi
+  if ! systemctl is-active --quiet copyparty; then
+    report copyparty "not active"
   fi
 
   # The tailnet is how the operator reaches this box at all: sshd listens there

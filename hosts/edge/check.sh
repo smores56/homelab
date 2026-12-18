@@ -78,8 +78,11 @@ doctrine=false
 if [[ -f $repo/hosts/edge/Containerfile ]]; then doctrine=true; fi
 
 # The paths every assertion below names, so a moved file fails here once instead
-# of at boot on a box whose console is a provider's VNC page.
-caddyfile=$root/usr/share/homelab/Caddyfile
+# of at boot on a box whose console is a provider's VNC page. The Caddyfile,
+# site, apply program and the file server/reader units are generated Materia
+# component content under apps/materia/components/gateway, not image files.
+component=$repo/apps/materia/components/gateway
+caddyfile=$component/Caddyfile
 caddy_unit=$root/usr/lib/systemd/system/caddy.service.d/10-homelab.conf
 zones=$root/usr/share/homelab/firewalld/zones
 public_zone=$zones/public.xml
@@ -140,14 +143,18 @@ fi
 # the unit validates the same file it runs, and the build validates it before it
 # is in an image.
 caddyfile_validated() {
-  grep -qE '^ExecStartPre=/usr/bin/caddy validate --config /usr/share/homelab/Caddyfile' \
+  grep -qE '^ExecStartPre=/usr/bin/caddy validate --config /var/lib/materia/components/gateway/Caddyfile' \
+    "$caddy_unit" || return 1
+  grep -qE '^ExecStart=/usr/bin/caddy run --environ --config /var/lib/materia/components/gateway/Caddyfile' \
     "$caddy_unit" || return 1
   $doctrine || return 0
-  # The config is a payload row (SDLC #1244), so the image does not ship the file
-  # the unit validates: the build stages this host's payload and parses the file
-  # out of that, and the runtime validates it again before caddy loads it.
-  grep -qF 'stage.sh --manifest /run/build/payload.abs.tsv' "$containerfile" || return 1
-  grep -qF 'caddy validate --config "$config" --adapter caddyfile' "$containerfile"
+  # The runtime config is generated Materia content, validated by caddy-apply
+  # before each load and by the drop-in's ExecStartPre before every start.
+  grep -qF "config=\${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}" "$component/caddy-apply.sh" || return 1
+  grep -qF '"$caddy" validate --config "$config" --adapter caddyfile' "$component/caddy-apply.sh" || return 1
+  grep -qF 'ExecStart=/var/lib/materia/scripts/caddy-apply.sh' "$component/caddy-apply.service" || return 1
+  grep -qF 'ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete' \
+    "$repo/hosts/edge/units/systemd/gateway-update.service"
 }
 
 # Exactly one ACME issuer per public name, and each of them refuses HTTP-01: the
@@ -208,14 +215,16 @@ operator_env_file() {
 # A Caddyfile under /etc/caddy would be frozen at the install's version: bootc
 # merges /etc once and keeps it, so no deploy could ever change a route.
 caddyfile_outside_etc() {
+  $doctrine || return 0
   [[ -f $caddyfile ]] || return 1
   [[ ! -e $root/etc/caddy/Caddyfile ]] || return 1
-  grep -qF -- '--config /usr/share/homelab/Caddyfile' "$caddy_unit" || return 1
+  grep -qF -- '--config /var/lib/materia/components/gateway/Caddyfile' "$caddy_unit" || return 1
   # Both packaged Exec lines are reset, or the unit validates one file and runs
   # another.
   grep -qE '^ExecStartPre=$' "$caddy_unit" || return 1
   grep -qE '^ExecStart=$' "$caddy_unit" || return 1
-  $doctrine || return 0
+  # The image does not ship the component config; it comes from the sync.
+  ! grep -qE '^COPY .*apps/materia|^COPY .*Caddyfile' "$containerfile" || return 1
   grep -qF 'rm -rf /etc/caddy' "$containerfile"
 }
 
@@ -321,10 +330,13 @@ units_enabled() {
     [[ -f $plane_units/$unit.service ]] || return 1
   done
   $doctrine || return 0
-  for unit in caddy firewalld tailscaled firewall-zones \
-    firewall-public firewall-tailscale tailscale-up; do
-    grep -qF -- "$unit.service" "$containerfile" || return 1
+  for unit in caddy.service firewalld.service tailscaled.service firewall-zones.service \
+    firewall-public.service firewall-tailscale.service tailscale-up.service \
+    gateway-update.service gateway-update.timer podman.socket; do
+    grep -qE "^[[:space:]]+${unit//./\\.}([[:space:];]|$)" "$containerfile" || return 1
   done
+  [[ -f $repo/hosts/edge/units/systemd/gateway-update.service ]] || return 1
+  [[ -f $repo/hosts/edge/units/systemd/gateway-update.timer ]] || return 1
   return 0
 }
 
@@ -349,8 +361,9 @@ run_chains_intact() {
 # all missing, and nothing in the logs says so. Measured live on the edge, so the
 # spelling that caused it is checked out of the reader.
 reader_mounts_on_the_host() {
+  $doctrine || return 0
   ! grep -qE '^(ProtectSystem|ProtectHome|PrivateTmp|PrivateMounts|PrivateDevices|PrivateUsers|ProtectClock|MountFlags|ReadWritePaths|ProtectKernelTunables|ProtectKernelModules|ProtectControlGroups)=' \
-    "$root/usr/lib/systemd/system/recovery.service"
+    "$component/recovery.service"
 }
 
 # systemd keys are case-sensitive and an unknown one is only a journal line:
@@ -358,7 +371,9 @@ reader_mounts_on_the_host() {
 # not -- measured on the live edge. The units are held to the spelling systemd
 # reads, and the image's own grep names it.
 unit_limits_spelled_right() {
-  ! grep -qE '^LimitCore=' "$root"/usr/lib/systemd/system/*.service
+  ! grep -qE '^LimitCore=' "$root"/usr/lib/systemd/system/*.service || return 1
+  $doctrine || return 0
+  ! grep -qE '^LimitCore=' "$component"/*.service
 }
 
 # --- the image itself: no secret, and a base that can be rebuilt --------------
@@ -422,7 +437,7 @@ pull_request_runs_this_checker() {
     filters=$(workflow_filters "$workflow")
     [[ -n $filters ]] || return 0
     covered=1
-    for path in hosts/edge/Containerfile hosts/edge/rootfs/usr/share/homelab/Caddyfile infra/lib/pins.env; do
+    for path in hosts/edge/Containerfile apps/gateway/Caddyfile apps/materia/components/gateway/Caddyfile infra/lib/pins.env; do
       hit=0
       while IFS= read -r filter; do
         # shellcheck disable=SC2254 # the filter is a glob by design
@@ -504,7 +519,7 @@ image_update_ships() {
 
 # --- the file server (T12) ----------------------------------------------------
 
-copyparty_service=$root/usr/lib/systemd/system/copyparty.service
+copyparty_service=$component/copyparty.service
 
 # The unit's command line is the whole of the file server's safety: `:r` is the
 # only authorisation it has, `--no-bauth` stops Caddy's forwarded Authorization
@@ -585,76 +600,94 @@ copyparty_smoke_at_build() {
   [[ $block == *'volume.before'* ]] && [[ $block == *'volume.after'* ]]
 }
 
-# --- the runtime plane (SDLC #1244) -------------------------------------------
+# --- the generated Materia gateway component and the absent sysext ------------------
 
-# The Caddy runtime is the extension's: its config, the reader and file server
-# that serve it, and the program the updater runs after a merge. The image keeps
-# the boot contract -- firewalld, the tailnet join, the boot counter, sshd and the
-# reader's own program and blob -- and stops shipping these rows with
-# infra/lib/sysext/prune-image.sh, so no file is in two planes at once.
-payload=$repo/hosts/edge/sysext/payload.tsv
-# The two rows that read the table go through the one reader, which lives in the
-# checkout; inside the image there is nothing to source and check_build skips
-# them.
-if $doctrine; then
-  # shellcheck source=/dev/null
-  source "$repo/infra/lib/shell/payload.bash"
-fi
-
-payload_ships_the_caddy_runtime() {
-  local row source dest tab=$'\t'
-  for row in \
-    "hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service${tab}/usr/lib/systemd/system/copyparty.service" \
-    "hosts/edge/rootfs/usr/lib/systemd/system/recovery.service${tab}/usr/lib/systemd/system/recovery.service" \
-    "hosts/edge/rootfs/usr/share/homelab/Caddyfile${tab}/usr/share/homelab/Caddyfile" \
-    "hosts/edge/rootfs/usr/libexec/caddy-apply${tab}/usr/libexec/caddy-apply"; do
-    IFS=$tab read -r source dest <<<"$row"
-    payload_has_row "$payload" "$source" "$dest" || return 1
+# The edge runtime is generated Materia state, not an extension: the Caddy
+# config, static site, apply program and the file server/reader units are owned
+# by apps/gateway/gateway.pkl and installed by the controller. The edge sysext and its
+# baseline DDI are gone, so this section also holds that absence.
+materia_owns_edge_runtime() {
+  local file
+  for file in Caddyfile caddy-apply.sh caddy-apply.service copyparty.service recovery.service \
+    site/index.html site/style.css site/favicon.ico site/collage.jpg site/collage-small.jpg \
+    site/fonts/work-sans-latin.woff2 MANIFEST.toml; do
+    [[ -f $component/$file ]] || return 1
   done
+  grep -qF 'Scripts = ["caddy-apply.sh"]' "$component/MANIFEST.toml" || return 1
+  for service in copyparty.service recovery.service caddy-apply.service; do
+    grep -qF "Service = \"$service\"" "$component/MANIFEST.toml" || return 1
+  done
+  grep -qF 'State = "lazy"' "$component/MANIFEST.toml" || return 1
+  grep -qF 'Oneshot = true' "$component/MANIFEST.toml" || return 1
+  grep -qF 'ExecStart=/var/lib/materia/scripts/caddy-apply.sh' "$component/caddy-apply.service" || return 1
+  [[ -f $repo/apps/gateway/gateway.pkl ]] || return 1
+  # The component is delivered by Materia, never copied into the boot image.
+  ! grep -qE '^COPY .*apps/materia|^COPY .*apps/gateway' "$containerfile" || return 1
 }
 
-# The blob is the one file the extension must never carry: the DDI is a public
-# release asset, and a secret inside it lands at a /usr path the policy has no
-# rule for, merged as usr_t and readable by anything with files_read_usr_files.
-# The reader's program and its blob stay in the image with the boot contract, and
-# the config is all the extension ships of the recovery plane.
-payload_never_carries_the_recovery_blob() {
-  # The comment above explains the blob by name; only a row ships it.
-  # payload_rows refuses a malformed table, and a refused read is not a clean
-  # bill: a row that cannot be parsed fails here instead of reading as "no blob".
-  local rows
-  rows=$(payload_rows "$payload") || return 1
-  ! grep -qF 'recovery.secret' <<<"$rows" &&
-    [[ -f $root/usr/share/homelab/recovery.secret ]]
+edge_sysext_absent() {
+  [[ ! -e $repo/hosts/edge/sysext/payload.tsv ]] || return 1
+  [[ ! -e $repo/.github/workflows/publish-edge-sysext.yml ]] || return 1
+  [[ ! -e $repo/hosts/edge/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf ]] || return 1
+  ! grep -RqF 'edge.sysext.raw' "$containerfile" "$publish_workflow" || return 1
+  ! grep -qF 'COPY build/baseline' "$containerfile" || return 1
+  ! grep -qF 'sysext-baseline' "$containerfile" || return 1
+  ! grep -qF 'sysext-update.timer' "$containerfile" || return 1
+  ! grep -qF 'sysext-boot.service' "$containerfile" || return 1
+  ! grep -qF 'sysext-first-boot.service' "$containerfile" || return 1
+  ! grep -qF 'sysext-update' "$containerfile" || return 1
+  ! grep -qF 'sysext-verity' "$containerfile" || return 1
+  ! grep -qF 'payload.abs.tsv' "$containerfile" || return 1
+  ! grep -qF 'prune-image.sh' "$containerfile" || return 1
+  ! grep -qE '^SYSEXT_' "$repo/infra/lib/hosts.d/edge.env" || return 1
+  ! grep -qF 'infra/lib/sysext/baseline.sh' "$publish_workflow" || return 1
+  ! grep -qF "inputs.image == 'edge'" "$publish_workflow" || return 1
+  return 0
 }
 
-# A boot needs firewalld, the tailnet join, the counter and sshd before the
-# extension has ever merged; the two units the payload ships cannot be enabled by
-# an image that does not ship them, and the prune step is what removes them.
+# The boot contract and the controller remain image content. The component units
+# are owned by Materia, so the image enables neither copyparty nor recovery.
 image_keeps_the_boot_contract() {
   local enabled unit
-  # The instructions, not the prose: a comment naming a unit enables nothing, and
-  # a pipe into `grep -q` would die of SIGPIPE under pipefail once the match is
-  # found (the hazard check.sh's own note names).
   enabled=$(grep -vE '^[[:space:]]*#' "$containerfile")
-  for unit in caddy firewalld tailscaled tailscale-up firewall-zones \
-    boot-counter boot-counter-arm boot-rw; do
-    grep -qE "^[[:space:]]+$unit\.service" <<<"$enabled" || return 1
+  for unit in caddy.service firewalld.service tailscaled.service tailscale-up.service \
+    firewall-zones.service firewall-public.service firewall-prejoin.service \
+    firewall-tailscale.service boot-counter.service boot-counter-arm.service \
+    boot-rw.service greenboot-healthcheck.service gateway-update.service \
+    gateway-update.timer podman.socket; do
+    grep -qE "^[[:space:]]+${unit//./\\.}([[:space:];]|$)" <<<"$enabled" || return 1
   done
-  ! grep -qE "^[[:space:]]+(copyparty|recovery)\.service" <<<"$enabled" ||
-    return 1
-  grep -qF 'prune-image.sh --manifest /run/build/payload.tsv' "$containerfile"
+  ! grep -qE '^[[:space:]]+copyparty\.service' <<<"$enabled" || return 1
+  ! grep -qE '^[[:space:]]+recovery\.service' <<<"$enabled" || return 1
+  [[ -f $root/usr/share/homelab/recovery.secret ]] || return 1
+  [[ -f $repo/hosts/edge/units/systemd/gateway-update.service ]] || return 1
+  [[ -f $repo/hosts/edge/units/systemd/gateway-update.timer ]] || return 1
+  grep -qF "MATERIA_HOSTNAME=smoresnet" "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
+  grep -qF 'OnFailure=deploy-page@%n.service' "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
+  grep -qF 'Requires=podman.socket' "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
+  grep -qF 'MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts' "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
+  grep -qF '[Install]' "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
+  grep -qF 'WantedBy=multi-user.target' "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
+  grep -qF 'OnFailure=' "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
+  grep -qF 'TimeoutStartSec=900' "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
 }
 
-# A wants symlink at the /usr path the merge installs is how a payload unit starts
-# on the first boot with no extension as well: the link dangles, systemd skips it,
-# and the first merge fills it in.
-payload_units_start_from_tmpfiles() {
-  local fragment=$root/etc/tmpfiles.d/homelab.conf unit
-  for unit in copyparty.service recovery.service; do
-    grep -qxF "L /etc/systemd/system/multi-user.target.wants/$unit - - - - /usr/lib/systemd/system/$unit" \
-      "$fragment" || return 1
-  done
+greenboot_waits_for_sync() {
+  local dropin=$root/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf
+  grep -qxF 'Wants=gateway-update.service' "$dropin" || return 1
+  grep -qxF 'After=gateway-update.service' "$dropin" || return 1
+  grep -qxF 'TimeoutStartSec=600' "$dropin" || return 1
+  grep -qF 'ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete' \
+    "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
+  grep -qF 'first-sync.complete' "$repo/infra/lib/greenboot/assertions.d/edge/10-health.sh" || return 1
+}
+
+materia_units_start_from_component() {
+  local fragment=$root/etc/tmpfiles.d/homelab.conf
+  ! grep -qE '^L /etc/systemd/system/multi-user.target.wants/(copyparty|recovery)\.service' "$fragment" || return 1
+  grep -qxF 'd /var/lib/materia 0755 root root -' "$fragment" || return 1
+  grep -qxF 'd /var/lib/materia/scripts 0755 root root -' "$fragment" || return 1
+  grep -qxF 'Z /var/lib/materia/scripts - - - -' "$fragment"
 }
 
 # --- run ----------------------------------------------------------------------
@@ -668,7 +701,7 @@ payload_units_start_from_tmpfiles() {
 # gate is the one `forward_auth` above it.
 recovery_block() {
   awk '/^recovery\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/homelab/Caddyfile"
+    "$caddyfile"
 }
 
 local_recovery() {
@@ -691,41 +724,42 @@ local_recovery() {
 
 personal_site_block() {
   awk '/^sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/homelab/Caddyfile"
+    "$caddyfile"
 }
 
 # The apex is the one public name with no upstream: its bytes are the extension's,
 # served from the directory the payload rows install. The three headers are the
 # values the retired personal-site image's Caddyfile carried.
 personal_site_serves() {
-  local block served file rel site=hosts/edge/personal-site
+  local block served file
+  $doctrine || return 0
   block=$(personal_site_block) || return 1
   [[ -n $block ]] || return 1
   served=$(sed -nE 's#^[[:space:]]*root \* (/[^[:space:]]+)[[:space:]]*$#\1#p' <<<"$block")
-  [[ $served == /usr/share/personal-site ]] || return 1
+  [[ $served == /var/lib/materia/components/gateway/site ]] || return 1
   grep -qE '^[[:space:]]*file_server$' <<<"$block" || return 1
   grep -qF 'Content-Security-Policy "default-src '\''self'\''; img-src '\''self'\'' data:; style-src '\''self'\''; base-uri '\''none'\''; form-action '\''none'\''; frame-ancestors '\''none'\''"' <<<"$block" || return 1
   grep -qF 'Referrer-Policy "strict-origin-when-cross-origin"' <<<"$block" || return 1
   grep -qF 'X-Content-Type-Options "nosniff"' <<<"$block" || return 1
   ! grep -qF 'reverse_proxy' <<<"$block" || return 1
-  # The served directory is the extension's, so every byte under it is a payload
-  # row at the path Caddy reads. A root the manifest does not back would serve an
-  # empty page on a box whose image no longer carries the site.
-  $doctrine || return 0
-  # Those rows sit outside rootfs/, and stage.sh resolves them against /run/build,
-  # so the build must copy this tree in beside the rootfs. Without it the build
-  # fails at "missing source" before the payload ever reaches an image.
-  grep -qF "COPY $site/ /run/build/site/" "$containerfile" || return 1
-  while IFS= read -r file; do
-    rel=${file#"$repo/$site/"}
-    payload_has_row "$payload" "$site/$rel" "$served/$rel" || return 1
-  done < <(find "$repo/$site" -type f)
+  # The component carries the site files under site/ and is generated from
+  # apps/gateway/site; a missing file would serve an empty page after a sync.
+  for file in index.html style.css favicon.ico collage.jpg collage-small.jpg fonts/work-sans-latin.woff2; do
+    [[ -f $component/site/$file ]] || return 1
+    [[ -f $repo/apps/gateway/site/$file ]] || return 1
+  done
+  for file in index.html style.css; do
+    cmp -s "$component/site/$file" "$repo/apps/gateway/site/$file" || return 1
+  done
+  for file in favicon.ico collage.jpg collage-small.jpg fonts/work-sans-latin.woff2; do
+    cmp -s "$component/site/$file" "$repo/apps/gateway/site/$file" || return 1
+  done
 }
 
 resume_redirect() {
   local block
   block=$(awk '/^resume\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/homelab/Caddyfile") || return 1
+    "$caddyfile") || return 1
   [[ -n $block ]] || return 1
   grep -qF 'header X-Robots-Tag noindex' <<<"$block" || return 1
   grep -qE '^[[:space:]]*redir https://github\.com/smores56/resume/releases/latest/download/samuel-mohr-resume\.pdf 302$' <<<"$block"
@@ -734,7 +768,7 @@ resume_redirect() {
 keyboards_redirect() {
   local block
   block=$(awk '/^keyboards\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/homelab/Caddyfile") || return 1
+    "$caddyfile") || return 1
   [[ -n $block ]] || return 1
   grep -qF 'header X-Robots-Tag noindex' <<<"$block" || return 1
   grep -qE '^[[:space:]]*redir https://github\.com/smores56/keyboards 301$' <<<"$block"
@@ -743,7 +777,7 @@ keyboards_redirect() {
 www_redirect() {
   local block
   block=$(awk '/^www\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/homelab/Caddyfile") || return 1
+    "$caddyfile") || return 1
   [[ -n $block ]] || return 1
   grep -qF 'header X-Robots-Tag noindex' <<<"$block" || return 1
   grep -qE '^[[:space:]]*redir https://sammohr\.dev\{uri\} 301$' <<<"$block"
@@ -751,7 +785,7 @@ www_redirect() {
 
 mta_sts_block() {
   awk '/^mta-sts\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/homelab/Caddyfile"
+    "$caddyfile"
 }
 
 # The heredoc's body, from its first line to the marker: the marker line is where
@@ -759,7 +793,7 @@ mta_sts_block() {
 mta_sts_document() {
   awk '/^[[:space:]]*respond \/\.well-known\/mta-sts\.txt <<POLICY$/ { f = 1; next }
        f && /^POLICY$/ { exit }
-       f { print }' "$root/usr/share/homelab/Caddyfile"
+       f { print }' "$caddyfile"
 }
 
 # Fastmail's setup flow stops at MX, DKIM and SPF, so the name a sender fetches
@@ -792,7 +826,7 @@ mx: us2-smtp.messagingengine.com' ]] || return 1
 # P-384/TLS-floor shape because Caddy still terminates TLS on this name.
 bootstrap_block() {
   awk '/^bootstrap\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/homelab/Caddyfile"
+    "$caddyfile"
 }
 
 bootstrap_redirect() {
@@ -809,47 +843,47 @@ recovery_blob() {
 
 # CNSA 2.0 does not approve P-256 leaves; every public name must ask for P-384.
 pq_certificates() {
-  local file=$root/usr/share/homelab/Caddyfile
+  local file=$caddyfile
   [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 9 ] || return 1
   [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 9 ] || return 1
   [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 9 ]
 }
 
-check 'the Caddyfile validates at build and before every start' caddyfile_validated
-check 'every public name requests a P-384 certificate' pq_certificates
-check 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
-check 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
-check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
-check 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
-check 'the bootstrap name redirects to the user bootstrap script' bootstrap_redirect
-check 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
-check 'Caddy serves sammohr.dev' serves sammohr.dev
-check 'the apex serves the personal-site bytes' personal_site_serves
-check 'Caddy serves resume.sammohr.dev' serves resume.sammohr.dev
-check 'the resume name redirects to the release asset' resume_redirect
-check 'Caddy serves keyboards.sammohr.dev' serves keyboards.sammohr.dev
-check 'the keyboards name redirects to the repository' keyboards_redirect
-check 'Caddy serves www.sammohr.dev' serves www.sammohr.dev
-check 'the www name redirects to the apex, path preserved' www_redirect
+check_build 'the Caddyfile validates at build and before every start' caddyfile_validated
+check_build 'every public name requests a P-384 certificate' pq_certificates
+check_build 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
+check_build 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
+check_build 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
+check_build 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
+check_build 'the bootstrap name redirects to the user bootstrap script' bootstrap_redirect
+check_build 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
+check_build 'Caddy serves sammohr.dev' serves sammohr.dev
+check_build 'the apex serves the personal-site bytes' personal_site_serves
+check_build 'Caddy serves resume.sammohr.dev' serves resume.sammohr.dev
+check_build 'the resume name redirects to the release asset' resume_redirect
+check_build 'Caddy serves keyboards.sammohr.dev' serves keyboards.sammohr.dev
+check_build 'the keyboards name redirects to the repository' keyboards_redirect
+check_build 'Caddy serves www.sammohr.dev' serves www.sammohr.dev
+check_build 'the www name redirects to the apex, path preserved' www_redirect
 check 'the recovery blob is present and is ciphertext only' recovery_blob
-check 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
-check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
-check 'Caddy serves the recovery view from the local file server' local_recovery
-check 'the copyparty unit serves the view read-only from loopback' copyparty_unit
+check_build 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
+check_build 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
+check_build 'Caddy serves the recovery view from the local file server' local_recovery
+check_build 'the copyparty unit serves the view read-only from loopback' copyparty_unit
 check_build 'the build proves the shipped copyparty serves the view' copyparty_smoke_at_build
 check_build 'the Containerfile RUN chains are intact' run_chains_intact
-check 'the core limit is spelled the way systemd reads it' unit_limits_spelled_right
-check 'the reader mounts the view where the file server can see it' reader_mounts_on_the_host
-check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
-check 'Caddy has no admin API' admin_off
-check 'the MTA-STS name serves the edge policy and nothing else' mta_sts_policy
-check 'Caddy serves exactly the nine public names' exactly_nine_names
-check 'no site proxies 443' no_site_proxies_443
-check 'no site answers plain HTTP' no_plain_http_site
-check 'Caddy never binds port 80' no_port_80
+check_build 'the core limit is spelled the way systemd reads it' unit_limits_spelled_right
+check_build 'the reader mounts the view where the file server can see it' reader_mounts_on_the_host
+check_build 'Caddy never answers the HTTP-01 challenge' http01_never_answered
+check_build 'Caddy has no admin API' admin_off
+check_build 'the MTA-STS name serves the edge policy and nothing else' mta_sts_policy
+check_build 'Caddy serves exactly the nine public names' exactly_nine_names
+check_build 'no site proxies 443' no_site_proxies_443
+check_build 'no site answers plain HTTP' no_plain_http_site
+check_build 'Caddy never binds port 80' no_port_80
 check "the Caddy environment file is the operator's, at /etc/caddy/site.env" operator_env_file
-check 'the Caddyfile ships outside /etc' caddyfile_outside_etc
-check 'the default firewalld zone is drop' default_zone_drop
+check_build 'the Caddyfile ships outside /etc' caddyfile_outside_etc
+check_build 'the default firewalld zone is drop' default_zone_drop
 check 'the public zone carries no service' public_zone_carries_no_service
 check '443 is the only public service' public_zone_ports_are_the_reviewed_two
 check '41641/udp is open for a direct WireGuard path' direct_wireguard_open
@@ -859,47 +893,17 @@ check 'the public zone accepts ICMP echo, by block inversion' public_zone_accept
 check_build 'the shipped zones are parsed by firewalld at build' zones_parse_at_build
 check 'sshd refuses passwords' sshd_refuses_passwords
 check 'sshd refuses a root password login' sshd_refuses_a_root_password
-check 'every unit the edge needs is enabled' units_enabled
+check_build 'every unit the edge needs is enabled' units_enabled
 check_build 'no secret, key or operator file is in the image' no_secret_in_the_image
 check_build 'the base is a stream tag and the build records its digest' base_is_a_stream_tag
 check_build 'a pull_request workflow runs this checker on the edge tree' pull_request_runs_this_checker
-check 'the daily image update ships' image_update_ships
+check_build 'the daily image update ships' image_update_ships
 check_build 'every path the units name is created before boot' unit_paths_check
-# A boot with no network still needs the Caddy runtime: the reader, the file
-# server and the config all ride the extension, so the image carries this host's
-# payload signed and a local build stages nothing. The shared build signs it
-# before the image (publish-bootc.yml), and the boot path installs it before the
-# units that read the plane start.
-# The extension's release is the release image's tag, not a host fact (SDLC
-# #1389): every caller passes the image its payload came from, and systemd's
-# silent log_debug mismatch has nothing left to disagree with.
-sysext_release_derived() {
-  grep -qF -- '--release-image' infra/lib/sysext/build.sh || return 1
-  # shellcheck disable=SC2016 # the literal $host is build.sh's own parameter
-  grep -qF 'extension-release.$host' infra/lib/sysext/build.sh || return 1
-  ! grep -rqF 'SYSEXT_VERSION_ID' infra/lib/hosts.d || return 1
-  grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml || return 1
-  grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-bootc.yml
-}
-
-signed_baseline_at_build() {
-  grep -qxF 'COPY build/baseline/ /run/build/baseline/' "$containerfile" || return 1
-  grep -qF 'if [ -s /run/build/baseline/edge.sysext.raw ]' "$containerfile" || return 1
-  grep -qF 'install -D -m 0644 /run/build/baseline/edge.sysext.raw /usr/share/sysext-baseline.raw' \
-    "$containerfile" || return 1
-  grep -qF "inputs.image == 'edge'" "$publish_workflow" || return 1
-  grep -qF 'infra/lib/sysext/baseline.sh --host "$IMAGE"' "$publish_workflow"
-}
-
-check_build 'the extension ships the Caddy runtime' payload_ships_the_caddy_runtime
-check_build 'the image ships the baseline CI signs for it' signed_baseline_at_build
-check_build 'the extension release is derived from the payload release image' \
-  sysext_release_derived
-check_build 'the extension never ships the recovery blob' payload_never_carries_the_recovery_blob
-check_build 'the image keeps the boot contract and drops what the extension ships' \
-  image_keeps_the_boot_contract
-check 'the file server and the reader start from the wants symlinks' \
-  payload_units_start_from_tmpfiles
+check_build 'the generated gateway component owns the runtime state' materia_owns_edge_runtime
+check_build 'the edge sysext and its baseline DDI are absent' edge_sysext_absent
+check_build 'the image keeps the boot contract and delegates component units' image_keeps_the_boot_contract
+check_build 'greenboot waits for the first successful Materia sync' greenboot_waits_for_sync
+check 'the file server and reader units start from the Materia component' materia_units_start_from_component
 
 # --- the publish trigger (SDLC #1234, T9) ------------------------------------
 

@@ -71,10 +71,11 @@ recipe=infra/lib/sysext/build.sh
 }
 
 # Every host with a payload publishes through its own caller, and the caller is
-# the one that names the host: the shared definition cannot (SDLC #1234, #1244).
+# the one that names the host: the shared definition cannot (SDLC #1234). The
+# edge moved to Materia and has no extension caller.
 @test "every host with a payload has a caller that names it" {
     local host
-    for host in server edge laptop; do
+    for host in server laptop; do
         run test -s ".github/workflows/publish-$host-sysext.yml"
         assert_success
         grep -qF "host: $host" ".github/workflows/publish-$host-sysext.yml"
@@ -87,6 +88,10 @@ recipe=infra/lib/sysext/build.sh
         assert_success
         assert_output --partial "runtime"$'\t'"hosts/$host/sysext/**"
     done
+    run test -e .github/workflows/publish-edge-sysext.yml
+    assert_failure
+    run test -e hosts/edge/sysext/payload.tsv
+    assert_failure
     run infra/scripts/check/publish-scope.sh --check
     assert_success
 }
@@ -106,12 +111,14 @@ recipe=infra/lib/sysext/build.sh
     run grep -rqF 'SYSEXT_VERSION_ID' infra/lib/hosts.d
     assert_failure
     grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml
-    grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-bootc.yml
+    # The image workflow no longer builds a baseline DDI for the edge.
+    run grep -qF 'baseline.sh' .github/workflows/publish-bootc.yml
+    assert_failure
 }
 
 @test "both images trust the certificate the publish signs with" {
     local host
-    for host in server edge; do
+    for host in server laptop; do
         # `.crt`, not `.pem`: systemd's userspace verifier enumerates only *.crt,
         # and no cert for a runtime extension is in the kernel keyring, so a
         # policy of `root=signed` can only hold if this name is the one it reads.

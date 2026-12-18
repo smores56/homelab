@@ -153,15 +153,14 @@ fixture() {
 }
 
 # A host that runs part of the plane names the part, and a template it does not
-# name is written nowhere: the server renders every unit it runs, and the bind
-# unit -- the edge's and the Pi's -- must not reach it, because the image installs
-# no helper for it. A host with no PLANE_TEMPLATES still renders everything it was
-# given, which is what the edge's copy of the whole set states.
+# name is written nowhere: a host stating only the update pair and the join
+# renders no boot counter, firewall or page unit, even though the templates sit
+# beside it.
 @test "a host renders the part of the plane its facts name" {
 	tmp=$BATS_TEST_TMPDIR/partial
 	mkdir -p "$tmp/units"
 	cp infra/lib/systemd/units/*.in "$tmp/units/"
-	sed 's/^PLANE=1$/PLANE=1\nPLANE_TEMPLATES=image-update*.in tailscale-up.service.in/' \
+	sed 's/^PLANE_TEMPLATES=.*/PLANE_TEMPLATES=image-update*.in tailscale-up.service.in/' \
 		infra/lib/hosts.d/edge.env >"$tmp/edge.env"
 	run python3 infra/lib/systemd/render-units.py --facts "$tmp/edge.env" \
 		--templates "$tmp/units" --out "$tmp/out"
@@ -233,7 +232,7 @@ tailscale-up.service"
 @test "a host that pages keeps the page hook" {
 	python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/edge.env \
 		--templates infra/lib/systemd/units --out "$BATS_TEST_TMPDIR/paged"
-	unit=$BATS_TEST_TMPDIR/paged/sysext-update.service
+	unit=$BATS_TEST_TMPDIR/paged/image-update.service
 	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$unit"
 	assert grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' "$unit"
 	assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$unit"

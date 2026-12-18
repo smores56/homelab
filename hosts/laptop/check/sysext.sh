@@ -52,17 +52,17 @@ else
   bad "the boot fetch is gated on the compositor and ordered before greetd"
 fi
 
-# The image ships no baseline: the extension is the compositor, the boot fetch is
-# what a boot without it already does, and a signed copy in the image would be a
-# second DDI build on every image rebuild. The edge keeps its own, because its
-# units have no session to wait behind a fetch.
+# No host image ships a baseline DDI: the edge moved to Materia's network-first
+# first sync, and CI builds no baseline for any bootc image. The laptop's boot
+# fetch is what a boot without the compositor already does, and a signed copy in
+# the image would be a second DDI build on every image rebuild.
 if ! grep -qF 'build/baseline' Containerfile &&
-  grep -qF "if: inputs.image == 'edge'" "$bootc_workflow" &&
-  ! grep -qF "inputs.image == 'laptop' || inputs.image == 'edge'" "$bootc_workflow"; then
-  ok "the image ships no baseline and CI signs none for it"
+  ! grep -qF 'build/baseline' "$bootc_workflow" &&
+  ! grep -qF 'baseline.sh' "$bootc_workflow" &&
+  ! grep -qF "inputs.image == 'edge'" "$bootc_workflow"; then
+  ok "no image ships a baseline and CI signs none"
 else
-  bad "the image ships no baseline and CI signs none for it" \
-    "publish-bootc.yml must build the baseline for the edge alone, and the Containerfile must not COPY one"
+  bad "no image ships a baseline and CI signs none"
 fi
 
 # An image that did not install the updater could not merge the extension the

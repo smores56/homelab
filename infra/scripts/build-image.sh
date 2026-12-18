@@ -82,6 +82,8 @@ case $host in
     containerfile=hosts/edge/Containerfile
     # Caddy and the Python/FUSE packages come from Fedora's repository; restic
     # is the server's hash-pinned release tarball and is the reader's one tool.
+    # The edge has no runtime sysext or baseline DDI: its runtime comes from the
+    # generated Materia gateway component on the first sync.
     pins=(RESTIC_VERSION RESTIC_SHA256)
     next="the host tracks :latest, so the edge install names that tag"
     ;;
@@ -115,12 +117,6 @@ esac
 base_image=${!base_var}
 # The build context is the repository root, never a host tree.
 context=$repo
-# The baseline extension CI builds lands here for the Containerfile to copy
-# (publish-bootc.yml). A local build has no signing key, so the directory exists
-# and is empty: the image ships no baseline and the first boot fetches one.
-install -d "$context/build/baseline"
-: >"$context/build/baseline/.keep"
-
 engine=${ENGINE:-podman}
 if ! command -v "$engine" >/dev/null 2>&1; then
   echo "build-image: $engine is not installed; install it or set ENGINE" >&2
