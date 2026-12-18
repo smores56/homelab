@@ -178,11 +178,11 @@ admin_off() { grep -qE '^[[:space:]]*admin off[[:space:]]*$' "$caddyfile"; }
 # Every positive grep above still passes with one more site appended, and one
 # more site is a name published by accident. The list is the whole public set,
 # so adding a name is a change here and in the runbook together.
-exactly_nine_names() {
+exactly_ten_names() {
   local names
   names=$(grep -E '^[a-z0-9.-]+[[:space:]]*\{' "$caddyfile" |
     sed 's/[[:space:]]*{$//' | sort | tr '\n' ' ')
-  [[ $names == 'bootstrap.sammohr.dev keyboards.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev resume.sammohr.dev sammohr.dev www.sammohr.dev ' ]]
+  [[ $names == 'bootstrap.sammohr.dev builder.sammohr.dev keyboards.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev resume.sammohr.dev sammohr.dev www.sammohr.dev ' ]]
 }
 
 # 443 on the host's own name carries the agent gateway APIs and /wallpapers/, so
@@ -844,9 +844,80 @@ recovery_blob() {
 # CNSA 2.0 does not approve P-256 leaves; every public name must ask for P-384.
 pq_certificates() {
   local file=$caddyfile
-  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 9 ] || return 1
-  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 9 ] || return 1
-  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 9 ]
+  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 10 ] || return 1
+  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 10 ] || return 1
+  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 10 ]
+}
+
+# The builder endpoint's whole contract: public ACME TLS, client certificates
+# verified against the two separate step-ca roots, CA APIs reachable without a
+# certificate, gRPC routes selected by the verified client issuer and
+# re-originated with that CA's bridge certificate to the separate PR/main
+# NativeLink listeners, and no worker/admin/health route anywhere on the public
+# name. A missing one of these is a public builder that either leaks a tier or
+# never reaches it.
+builder_endpoint() {
+  local block code
+  block=$(awk '/^builder\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' "$caddyfile") || return 1
+  [[ -n $block ]] || return 1
+  grep -qF 'client_auth {' <<<"$block" || return 1
+  grep -qF 'mode verify_if_given' <<<"$block" || return 1
+  grep -qF 'pem_file /etc/caddy/builder/pr-root.crt' <<<"$block" || return 1
+  grep -qF 'pem_file /etc/caddy/builder/main-root.crt' <<<"$block" || return 1
+  grep -qF 'handle_path /ca/pr/*' <<<"$block" || return 1
+  grep -qF 'reverse_proxy {$BUILDER_PR_CA_UPSTREAM}' <<<"$block" || return 1
+  grep -qF 'handle_path /ca/main/*' <<<"$block" || return 1
+  grep -qF 'reverse_proxy {$BUILDER_MAIN_CA_UPSTREAM}' <<<"$block" || return 1
+  grep -qF '@builder_pr expression' <<<"$block" || return 1
+  grep -qF '@builder_main expression' <<<"$block" || return 1
+  grep -qF 'CN=Nativelink PR Intermediate CA' <<<"$block" || return 1
+  grep -qF 'CN=Nativelink Main Intermediate CA' <<<"$block" || return 1
+  grep -qF '@pr_execution path /build.bazel.remote.execution.v2.Execution/*' <<<"$block" || return 1
+  grep -qF '@main_execution path /build.bazel.remote.execution.v2.Execution/*' <<<"$block" || return 1
+  grep -qF 'reverse_proxy {$BUILDER_PR_CACHE_UPSTREAM}' <<<"$block" || return 1
+  grep -qF 'reverse_proxy {$BUILDER_MAIN_CACHE_UPSTREAM}' <<<"$block" || return 1
+  grep -qF 'reverse_proxy {$BUILDER_PR_EXEC_UPSTREAM}' <<<"$block" || return 1
+  grep -qF 'reverse_proxy {$BUILDER_MAIN_EXEC_UPSTREAM}' <<<"$block" || return 1
+  grep -qF 'tls_client_auth /etc/caddy/builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.key' <<<"$block" || return 1
+  grep -qF 'tls_client_auth /etc/caddy/builder/main-bridge.crt /etc/caddy/builder/main-bridge.key' <<<"$block" || return 1
+  grep -qF 'respond 403' <<<"$block" || return 1
+  code=$(grep -vE '^[[:space:]]*#' <<<"$block")
+  ! grep -qE '50061|worker_api|/admin|/health' <<<"$code" || return 1
+  # Each CA path is reachable without a client certificate and trusts only its
+  # own root; each bridge certificate is paired with the root of its own CA,
+  # never the other tier's root, and the CA paths run before the client-gated
+  # gRPC handlers.
+  local pr_block main_block pr_ca_block main_ca_block
+  local pr_ca_line main_ca_line pr_handle_line main_handle_line
+  pr_block=$(awk '/handle @builder_pr \{/ { f = 1 } f { print } f && /^\t\t\}$/ { exit }' <<<"$block")
+  main_block=$(awk '/handle @builder_main \{/ { f = 1 } f { print } f && /^\t\t\}$/ { exit }' <<<"$block")
+  pr_ca_block=$(awk '/handle_path \/ca\/pr\/\*/ { f = 1 } f { print } f && /^\t\t\}$/ { exit }' <<<"$block")
+  main_ca_block=$(awk '/handle_path \/ca\/main\/\*/ { f = 1 } f { print } f && /^\t\t\}$/ { exit }' <<<"$block")
+  [[ -n $pr_block && -n $main_block && -n $pr_ca_block && -n $main_ca_block ]] || return 1
+  grep -qF 'pr-root.crt' <<<"$pr_block" || return 1
+  ! grep -qF 'main-root.crt' <<<"$pr_block" || return 1
+  grep -qF 'BUILDER_PR_CACHE_UPSTREAM' <<<"$pr_block" || return 1
+  grep -qF 'BUILDER_PR_EXEC_UPSTREAM' <<<"$pr_block" || return 1
+  grep -qF 'tls_client_auth /etc/caddy/builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.key' <<<"$pr_block" || return 1
+  ! grep -qF 'main-bridge' <<<"$pr_block" || return 1
+  grep -qF 'main-root.crt' <<<"$main_block" || return 1
+  ! grep -qF 'pr-root.crt' <<<"$main_block" || return 1
+  grep -qF 'BUILDER_MAIN_CACHE_UPSTREAM' <<<"$main_block" || return 1
+  grep -qF 'BUILDER_MAIN_EXEC_UPSTREAM' <<<"$main_block" || return 1
+  grep -qF 'tls_client_auth /etc/caddy/builder/main-bridge.crt /etc/caddy/builder/main-bridge.key' <<<"$main_block" || return 1
+  ! grep -qF 'pr-bridge' <<<"$main_block" || return 1
+  grep -qF 'reverse_proxy {$BUILDER_PR_CA_UPSTREAM}' <<<"$pr_ca_block" || return 1
+  grep -qF 'pem_file /etc/caddy/builder/pr-root.crt' <<<"$pr_ca_block" || return 1
+  ! grep -qF 'main-root.crt' <<<"$pr_ca_block" || return 1
+  grep -qF 'reverse_proxy {$BUILDER_MAIN_CA_UPSTREAM}' <<<"$main_ca_block" || return 1
+  grep -qF 'pem_file /etc/caddy/builder/main-root.crt' <<<"$main_ca_block" || return 1
+  ! grep -qF 'pr-root.crt' <<<"$main_ca_block" || return 1
+  pr_ca_line=$(grep -nF 'handle_path /ca/pr/*' <<<"$block" | cut -d: -f1 | head -n1)
+  main_ca_line=$(grep -nF 'handle_path /ca/main/*' <<<"$block" | cut -d: -f1 | head -n1)
+  pr_handle_line=$(grep -nF 'handle @builder_pr {' <<<"$block" | cut -d: -f1 | head -n1)
+  main_handle_line=$(grep -nF 'handle @builder_main {' <<<"$block" | cut -d: -f1 | head -n1)
+  [[ -n $pr_ca_line && -n $main_ca_line && -n $pr_handle_line && -n $main_handle_line ]] || return 1
+  ((pr_ca_line < pr_handle_line && main_ca_line < main_handle_line))
 }
 
 check_build 'the Caddyfile validates at build and before every start' caddyfile_validated
@@ -854,6 +925,7 @@ check_build 'every public name requests a P-384 certificate' pq_certificates
 check_build 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
 check_build 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
 check_build 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
+check_build 'Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API' builder_endpoint
 check_build 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
 check_build 'the bootstrap name redirects to the user bootstrap script' bootstrap_redirect
 check_build 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
@@ -877,7 +949,7 @@ check_build 'the reader mounts the view where the file server can see it' reader
 check_build 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check_build 'Caddy has no admin API' admin_off
 check_build 'the MTA-STS name serves the edge policy and nothing else' mta_sts_policy
-check_build 'Caddy serves exactly the nine public names' exactly_nine_names
+check_build 'Caddy serves exactly the ten public names' exactly_ten_names
 check_build 'no site proxies 443' no_site_proxies_443
 check_build 'no site answers plain HTTP' no_plain_http_site
 check_build 'Caddy never binds port 80' no_port_80

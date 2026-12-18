@@ -381,7 +381,11 @@ done
 }
 
 @test "a test proves a tagged device reaches none of them" {
-    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443"]'
+    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:builder-pr-ca:443", "svc:builder-main-ca:443", "svc:builder-pr-cache:443", "svc:builder-main-cache:443", "svc:builder-pr-exec:443", "svc:builder-main-exec:443"\]'
+}
+
+@test "the edge is admitted to the six builder Services" {
+    has 'accept[[:space:]]*=[[:space:]]*\["svc:opds:443", "svc:immich:443", "svc:builder-pr-ca:443", "svc:builder-main-ca:443", "svc:builder-pr-cache:443", "svc:builder-main-cache:443", "svc:builder-pr-exec:443", "svc:builder-main-exec:443"\]'
 }
 
 # The Tang Pi (hosts/tang/runbook.md §9): the owner reaches its sshd and nothing

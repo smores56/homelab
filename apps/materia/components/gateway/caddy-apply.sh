@@ -36,7 +36,7 @@ curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
-names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev)
+names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev builder.sammohr.dev)
 
 # The operator's file carries the ACME address and the Service upstreams, so it
 # is part of whether the config parses at all. Without it caddy.service is
@@ -160,6 +160,11 @@ expect_redirect www.sammohr.dev 301 'https://sammohr.dev/' 'answers the apex red
 # here the name only has to answer the installer redirect rather than a page.
 expect_status bootstrap.sammohr.dev 302 'answers the installer redirect'
 expect_status mta-sts.sammohr.dev 200 'serves the MTA-STS policy' /.well-known/mta-sts.txt
+# The builder name's root is guarded by mTLS: without a client certificate the
+# edge must refuse it itself with 403, before any upstream is contacted. The
+# CA paths and the client-certified gRPC routes are proved by the operator's
+# live token and Pants validation, not by this unauthenticated probe.
+expect_status builder.sammohr.dev 403 'refuses an unauthenticated builder request'
 
 # The names Caddy proxies to smortress: one request each, reported with the
 # answer it gave, and never counted as a failure. The status is the upstream's,

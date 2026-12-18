@@ -69,6 +69,11 @@
             "type": "insecureAcceptAnything"
         }
     ],
+    "docker.io/smallstep/step-ca": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
     "docker.io/creativeprojects/resticprofile": [
         {
             "type": "insecureAcceptAnything"

@@ -111,6 +111,22 @@ facts {
     !files["wallpapers-backup-ssd.service"].contains("--volume /var/lib/restic/hdd")
     !files["wallpapers-backup-r2.service"].contains("--volume /var/lib/restic")
   }
+
+  ["the builder's six raw TCP Services are advertised and pruned as declared"] {
+    local script = hostjobs.catalog.tailscaleServeScript()
+    script.contains("--service=svc:builder-pr-ca --tcp=443 tcp://127.0.0.1:9001")
+    script.contains("--service=svc:builder-main-ca --tcp=443 tcp://127.0.0.1:9002")
+    script.contains("--service=svc:builder-pr-cache --tcp=443 tcp://127.0.0.1:50053")
+    script.contains("--service=svc:builder-main-cache --tcp=443 tcp://127.0.0.1:50054")
+    script.contains("--service=svc:builder-pr-exec --tcp=443 tcp://127.0.0.1:50055")
+    script.contains("--service=svc:builder-main-exec --tcp=443 tcp://127.0.0.1:50056")
+    script.contains(
+      "declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:dashboard svc:terminal svc:builder-pr-ca svc:builder-main-ca svc:builder-pr-cache svc:builder-main-cache svc:builder-pr-exec svc:builder-main-exec)"
+    )
+    !script.contains("50061")
+    !script.contains("50051")
+    !script.contains("50052")
+  }
 }
 
 examples {

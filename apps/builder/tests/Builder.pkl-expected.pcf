@@ -1,0 +1,250 @@
+examples {
+  ["nativelink-pr-ca.json"] {
+    """
+    {
+      "root": "/var/lib/step-ca/pr/certs/root_ca.crt",
+      "crt": "/var/lib/step-ca/pr/certs/intermediate_ca.crt",
+      "key": "/var/lib/step-ca/pr/secrets/intermediate_ca_key",
+      "address": "0.0.0.0:9001",
+      "dnsNames": [
+        "builder.sammohr.dev"
+      ],
+      "logger": {
+        "format": "text"
+      },
+      "authority": {
+        "provisioners": [
+          {
+            "type": "OIDC",
+            "name": "nativelink-pr",
+            "clientID": "nativelink-pr",
+            "clientSecret": "",
+            "configurationEndpoint": "https://token.actions.githubusercontent.com/.well-known/openid-configuration",
+            "claims": {
+              "minTLSCertDuration": "1h",
+              "defaultTLSCertDuration": "1h",
+              "maxTLSCertDuration": "1h",
+              "disableRenewal": true
+            },
+            "options": {
+              "x509": {
+                "templateFile": "/etc/step-ca/nativelink-pr.tpl"
+              }
+            }
+          }
+        ]
+      },
+      "tls": {
+        "minVersion": 1.2,
+        "maxVersion": 1.3
+      }
+    }
+
+    """
+  }
+  ["nativelink-main-ca.json"] {
+    """
+    {
+      "root": "/var/lib/step-ca/main/certs/root_ca.crt",
+      "crt": "/var/lib/step-ca/main/certs/intermediate_ca.crt",
+      "key": "/var/lib/step-ca/main/secrets/intermediate_ca_key",
+      "address": "0.0.0.0:9002",
+      "dnsNames": [
+        "builder.sammohr.dev"
+      ],
+      "logger": {
+        "format": "text"
+      },
+      "authority": {
+        "provisioners": [
+          {
+            "type": "OIDC",
+            "name": "nativelink-main",
+            "clientID": "nativelink-main",
+            "clientSecret": "",
+            "configurationEndpoint": "https://token.actions.githubusercontent.com/.well-known/openid-configuration",
+            "claims": {
+              "minTLSCertDuration": "1h",
+              "defaultTLSCertDuration": "1h",
+              "maxTLSCertDuration": "1h",
+              "disableRenewal": true
+            },
+            "options": {
+              "x509": {
+                "templateFile": "/etc/step-ca/nativelink-main.tpl"
+              }
+            }
+          }
+        ]
+      },
+      "tls": {
+        "minVersion": 1.2,
+        "maxVersion": 1.3
+      }
+    }
+
+    """
+  }
+  ["nativelink-pr.tpl"] {
+    """
+    {{- $repositoryID := printf "%v" .Token.repository_id -}}
+    {{- if ne $repositoryID "1453945519" -}}
+    {{- fail (printf "repository_id %s is not smores56/homelab (1453945519)" $repositoryID) -}}
+    {{- end -}}
+    {{- $eventName := printf "%v" .Token.event_name -}}
+    {{- if ne $eventName "pull_request" -}}
+    {{- fail (printf "event_name %s is not pull_request" $eventName) -}}
+    {{- end -}}
+    {{- $ref := printf "%v" .Token.ref -}}
+    {{- if not (regexMatch "^refs/pull/[0-9]+/merge$" $ref) -}}
+    {{- fail (printf "ref %s is not a pull request merge ref" $ref) -}}
+    {{- end -}}
+    {
+      "subject": {{ toJson .Subject }},
+      "sans": {{ toJson .SANs }},
+      "keyUsage": ["digitalSignature"],
+      "extKeyUsage": ["clientAuth"]
+    }
+
+    """
+  }
+  ["nativelink-main.tpl"] {
+    """
+    {{- $repositoryID := printf "%v" .Token.repository_id -}}
+    {{- if ne $repositoryID "1453945519" -}}
+    {{- fail (printf "repository_id %s is not smores56/homelab (1453945519)" $repositoryID) -}}
+    {{- end -}}
+    {{- $eventName := printf "%v" .Token.event_name -}}
+    {{- if ne $eventName "push" -}}
+    {{- fail (printf "event_name %s is not push" $eventName) -}}
+    {{- end -}}
+    {{- $ref := printf "%v" .Token.ref -}}
+    {{- if ne $ref "refs/heads/main" -}}
+    {{- fail (printf "ref %s is not refs/heads/main" $ref) -}}
+    {{- end -}}
+    {
+      "subject": {{ toJson .Subject }},
+      "sans": {{ toJson .SANs }},
+      "keyUsage": ["digitalSignature"],
+      "extKeyUsage": ["clientAuth"]
+    }
+
+    """
+  }
+  ["step-ca-pr.container"] {
+    """
+    # The step-ca PR builder CA. It runs
+    # statelessly (initialized with `step ca init --no-db`, so ca.json has no db
+    # stanza), signs one-hour client certificates for GitHub OIDC tokens whose
+    # repository_id, event_name and ref match the template, and reads its own
+    # root, intermediate key and password from the root-only operator state.
+    # The CA API is published on loopback only; the public edge reaches it
+    # through the raw TCP Tailscale Service.
+    [Unit]
+    Description=step-ca PR builder CA (stateless)
+    After=network-online.target
+    Wants=network-online.target
+
+    [Container]
+    Image=docker.io/smallstep/step-ca:0.31.0
+    AutoUpdate=registry
+    ContainerName=step-ca-pr
+    Network=builder.network
+    Entrypoint=/usr/local/bin/step-ca
+    Exec=--password-file /var/lib/step-ca/pr/secrets/password /etc/step-ca/ca.json
+    User=0
+    PublishPort=127.0.0.1:9001:9001
+    Volume=/var/lib/step-ca/pr:/var/lib/step-ca/pr:ro,z
+    Volume=/var/lib/materia/components/builder/nativelink-pr-ca.json:/etc/step-ca/ca.json:ro
+    Volume=/var/lib/materia/components/builder/nativelink-pr.tpl:/etc/step-ca/nativelink-pr.tpl:ro
+    ReadOnly=true
+    Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=600
+
+    [Install]
+    WantedBy=multi-user.target
+
+    """
+  }
+  ["step-ca-main.container"] {
+    """
+    # The step-ca main builder CA. It runs
+    # statelessly (initialized with `step ca init --no-db`, so ca.json has no db
+    # stanza), signs one-hour client certificates for GitHub OIDC tokens whose
+    # repository_id, event_name and ref match the template, and reads its own
+    # root, intermediate key and password from the root-only operator state.
+    # The CA API is published on loopback only; the public edge reaches it
+    # through the raw TCP Tailscale Service.
+    [Unit]
+    Description=step-ca main builder CA (stateless)
+    After=network-online.target
+    Wants=network-online.target
+
+    [Container]
+    Image=docker.io/smallstep/step-ca:0.31.0
+    AutoUpdate=registry
+    ContainerName=step-ca-main
+    Network=builder.network
+    Entrypoint=/usr/local/bin/step-ca
+    Exec=--password-file /var/lib/step-ca/main/secrets/password /etc/step-ca/ca.json
+    User=0
+    PublishPort=127.0.0.1:9002:9002
+    Volume=/var/lib/step-ca/main:/var/lib/step-ca/main:ro,z
+    Volume=/var/lib/materia/components/builder/nativelink-main-ca.json:/etc/step-ca/ca.json:ro
+    Volume=/var/lib/materia/components/builder/nativelink-main.tpl:/etc/step-ca/nativelink-main.tpl:ro
+    ReadOnly=true
+    Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=600
+
+    [Install]
+    WantedBy=multi-user.target
+
+    """
+  }
+  ["builder.network"] {
+    """
+    # The builder CAs' own network. The two stateless step-ca containers talk
+    # over it; no port is published from the network, and the loopback
+    # PublishPorts are the only host surface.
+    [Unit]
+    Description=Smortress builder CA network
+
+    [Network]
+    NetworkName=builder
+    NetworkDeleteOnStop=true
+
+    """
+  }
+  ["component-MANIFEST.toml"] {
+    """
+    # Generated by apps/materia.pkl from apps/builder/builder.pkl; edit the
+    # component model and run `mise run materia-render`.
+    [[Services]]
+    Service = "builder-network.service"
+    RestartedBy = ["builder.network"]
+
+    [[Services]]
+    Service = "step-ca-pr.service"
+    RestartedBy = ["step-ca-pr.container", "nativelink-pr-ca.json", "nativelink-pr.tpl", "builder.network"]
+
+    [[Services]]
+    Service = "step-ca-main.service"
+    RestartedBy = ["step-ca-main.container", "nativelink-main-ca.json", "nativelink-main.tpl", "builder.network"]
+
+    """
+  }
+}

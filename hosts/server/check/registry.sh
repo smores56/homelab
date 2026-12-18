@@ -105,6 +105,7 @@ for _prefix in \
   /navidrome/navidrome \
   /creativeprojects/resticprofile \
   /chromedp/headless-shell \
+  /smallstep/step-ca \
   /immich-app/immich-server \
   /immich-app/immich-machine-learning \
   /immich-app/postgres \
@@ -156,6 +157,7 @@ docker.io/syncthing/syncthing
 docker.io/navidrome/navidrome
 docker.io/creativeprojects/resticprofile
 docker.io/chromedp/headless-shell
+docker.io/smallstep/step-ca
 ghcr.io/immich-app/immich-server
 ghcr.io/immich-app/immich-machine-learning
 ghcr.io/immich-app/postgres

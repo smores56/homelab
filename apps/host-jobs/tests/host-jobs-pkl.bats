@@ -39,7 +39,7 @@ component=$materia/components/host-jobs
     grep -qF 'Secrets = ["agent-github-token"]' "$component/MANIFEST.toml"
     grep -qF 'Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' \
         "$component/MANIFEST.toml"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink"]' \
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' \
         "$materia/MANIFEST.toml"
 }
 

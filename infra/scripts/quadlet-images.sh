@@ -48,6 +48,11 @@ app_images=(
   # publishes no moving `latest` tag, so v1.10.2 is the hold and a bump is a
   # reviewed commit that re-runs `nativelink --check` over the generated configs.
   'nativelink|ghcr.io/tracemachina/nativelink:v1.10.2'
+  # The two stateless builder CAs (task:builder-auth) share the official step-ca
+  # image. The config and OIDC template schema are validated against 0.31.0, so
+  # the tag is the hold and a bump is a reviewed commit that re-runs the builder
+  # facts and the live token spike.
+  'step-ca|docker.io/smallstep/step-ca:0.31.0'
   'syncthing|docker.io/syncthing/syncthing:latest'
   # The music server (SDLC #835). The library is mounted read-only; the database
   # is a state dataset in the music restore unit, not a second one.

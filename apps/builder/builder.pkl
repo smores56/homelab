@@ -1,0 +1,279 @@
+/// The public builder's two stateless step-ca instances as code: the PR and main
+/// certificate authorities, their OIDC claim templates, containers and private
+/// network are declared here and nowhere else. The NativeLink PR/main mTLS
+/// listeners live in `apps/nativelink/nativelink.pkl`; the public edge's
+/// `builder.sammohr.dev` block lives in `apps/gateway/Caddyfile`.
+///
+/// `apps/render.sh` writes the aggregate `apps/materia.pkl` to `apps/materia`,
+/// the Materia repository the host reads over Git with
+/// `source_subpath = apps/materia`. The generated tree is committed because the
+/// host has no Pkl: CI proves it still matches this component, and
+/// `mise run materia-render` is how a change is made. Operator key generation,
+/// edge staging and the static-certificate fallback are in
+/// `hosts/server/runbook.md`.
+module Builder
+
+import "../lib/materia.pkl" as materia
+
+class Catalog {
+  /// The upstream step-ca image. The tag is the hold: the CA config and OIDC
+  /// template schema are validated against 0.31.0, and a bump is a reviewed
+  /// commit that re-runs the builder facts and the live spike.
+  image: String
+  imageTag: String
+
+  prContainerName: String
+  mainContainerName: String
+  networkName: String
+
+  prPort: Int
+  mainPort: Int
+
+  /// The repository the OIDC templates admit and the two client audiences the
+  /// step-ca OIDC provisioners require.
+  repositoryId: String
+  prAudience: String
+  mainAudience: String
+  certDuration: String
+  oidcConfigurationEndpoint: String
+
+  /// Host-only operator state: each CA has its own root, intermediate, keys and
+  /// password under its own root-only directory. Nothing here is a secret in git;
+  /// the paths are what the container mounts and the configs name.
+  stateRoot: String
+  prStateDir: String
+  mainStateDir: String
+
+  /// The stateless CA config: no `db` stanza, one-hour client certificates, the
+  /// GitHub OIDC discovery provisioner and the claim-checking template.
+  function caConfig(stateDir: String, audience: String, port: Int, templateFile: String): String =
+    """
+    {
+      "root": "\(stateDir)/certs/root_ca.crt",
+      "crt": "\(stateDir)/certs/intermediate_ca.crt",
+      "key": "\(stateDir)/secrets/intermediate_ca_key",
+      "address": "0.0.0.0:\(port)",
+      "dnsNames": [
+        "builder.sammohr.dev"
+      ],
+      "logger": {
+        "format": "text"
+      },
+      "authority": {
+        "provisioners": [
+          {
+            "type": "OIDC",
+            "name": "\(audience)",
+            "clientID": "\(audience)",
+            "clientSecret": "",
+            "configurationEndpoint": "\(oidcConfigurationEndpoint)",
+            "claims": {
+              "minTLSCertDuration": "\(certDuration)",
+              "defaultTLSCertDuration": "\(certDuration)",
+              "maxTLSCertDuration": "\(certDuration)",
+              "disableRenewal": true
+            },
+            "options": {
+              "x509": {
+                "templateFile": "\(templateFile)"
+              }
+            }
+          }
+        ]
+      },
+      "tls": {
+        "minVersion": 1.2,
+        "maxVersion": 1.3
+      }
+    }
+    """ + "\n"
+
+  function prCaConfig(): String =
+    caConfig(prStateDir, prAudience, prPort, "/etc/step-ca/\(prAudience).tpl")
+
+  function mainCaConfig(): String =
+    caConfig(mainStateDir, mainAudience, mainPort, "/etc/step-ca/\(mainAudience).tpl")
+
+  /// The PR OIDC template rejects a token whose repository_id, event_name or
+  /// ref is not a same-repository pull request merge ref. The printf probes the
+  /// claim map with no missing-key leniency, so an absent claim fails closed.
+  function prTemplate(): String =
+    """
+    {{- $repositoryID := printf "%v" .Token.repository_id -}}
+    {{- if ne $repositoryID "\(repositoryId)" -}}
+    {{- fail (printf "repository_id %s is not smores56/homelab (\(repositoryId))" $repositoryID) -}}
+    {{- end -}}
+    {{- $eventName := printf "%v" .Token.event_name -}}
+    {{- if ne $eventName "pull_request" -}}
+    {{- fail (printf "event_name %s is not pull_request" $eventName) -}}
+    {{- end -}}
+    {{- $ref := printf "%v" .Token.ref -}}
+    {{- if not (regexMatch "^refs/pull/[0-9]+/merge$" $ref) -}}
+    {{- fail (printf "ref %s is not a pull request merge ref" $ref) -}}
+    {{- end -}}
+    {
+      "subject": {{ toJson .Subject }},
+      "sans": {{ toJson .SANs }},
+      "keyUsage": ["digitalSignature"],
+      "extKeyUsage": ["clientAuth"]
+    }
+    """ + "\n"
+
+  /// The main OIDC template is the PR template's stricter sibling: only a push
+  /// to refs/heads/main is admitted, so a branch push or a PR cannot obtain a
+  /// main certificate.
+  function mainTemplate(): String =
+    """
+    {{- $repositoryID := printf "%v" .Token.repository_id -}}
+    {{- if ne $repositoryID "\(repositoryId)" -}}
+    {{- fail (printf "repository_id %s is not smores56/homelab (\(repositoryId))" $repositoryID) -}}
+    {{- end -}}
+    {{- $eventName := printf "%v" .Token.event_name -}}
+    {{- if ne $eventName "push" -}}
+    {{- fail (printf "event_name %s is not push" $eventName) -}}
+    {{- end -}}
+    {{- $ref := printf "%v" .Token.ref -}}
+    {{- if ne $ref "refs/heads/main" -}}
+    {{- fail (printf "ref %s is not refs/heads/main" $ref) -}}
+    {{- end -}}
+    {
+      "subject": {{ toJson .Subject }},
+      "sans": {{ toJson .SANs }},
+      "keyUsage": ["digitalSignature"],
+      "extKeyUsage": ["clientAuth"]
+    }
+    """ + "\n"
+
+  /// One stateless step-ca container. The official image contains both step-ca
+  /// and the step CLI; the entrypoint runs step-ca directly rather than the
+  /// image's init wrapper, because the CA config is component content and the
+  /// operator owns the keys under the read-only state directory. The listener is
+  /// published on loopback only, where Tailscale Serve forwards the edge's raw
+  /// TCP Service to it.
+  function stepCaContainer(name: String, stateDir: String, configFile: String, templateFile: String, port: Int): String =
+    """
+    # The step-ca \((if (name == "step-ca-pr") "PR" else "main")) builder CA. It runs
+    # statelessly (initialized with `step ca init --no-db`, so ca.json has no db
+    # stanza), signs one-hour client certificates for GitHub OIDC tokens whose
+    # repository_id, event_name and ref match the template, and reads its own
+    # root, intermediate key and password from the root-only operator state.
+    # The CA API is published on loopback only; the public edge reaches it
+    # through the raw TCP Tailscale Service.
+    [Unit]
+    Description=step-ca \((if (name == "step-ca-pr") "PR" else "main")) builder CA (stateless)
+    After=network-online.target
+    Wants=network-online.target
+
+    [Container]
+    Image=\(image):\(imageTag)
+    AutoUpdate=registry
+    ContainerName=\(name)
+    Network=\(networkName).network
+    Entrypoint=/usr/local/bin/step-ca
+    Exec=--password-file \(stateDir)/secrets/password /etc/step-ca/ca.json
+    User=0
+    PublishPort=127.0.0.1:\(port):\(port)
+    Volume=\(stateDir):\(stateDir):ro,z
+    Volume=/var/lib/materia/components/builder/\(configFile):/etc/step-ca/ca.json:ro
+    Volume=/var/lib/materia/components/builder/\(templateFile):/etc/step-ca/\(templateFile):ro
+    ReadOnly=true
+    Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m
+    NoNewPrivileges=true
+    DropCapability=ALL
+
+    [Service]
+    # 143 is SIGTERM, which a deliberate stop sends: not a failure.
+    SuccessExitStatus=143
+    Restart=on-failure
+    TimeoutStartSec=600
+
+    [Install]
+    WantedBy=multi-user.target
+    """ + "\n"
+
+  function prContainer(): String =
+    stepCaContainer(prContainerName, prStateDir, "nativelink-pr-ca.json", "nativelink-pr.tpl", prPort)
+
+  function mainContainer(): String =
+    stepCaContainer(mainContainerName, mainStateDir, "nativelink-main-ca.json", "nativelink-main.tpl", mainPort)
+
+  /// The component's private network. The containers join it only; the host
+  /// loopback publishes are the one reachable surface and nothing else.
+  function network(): String =
+    """
+    # The builder CAs' own network. The two stateless step-ca containers talk
+    # over it; no port is published from the network, and the loopback
+    # PublishPorts are the only host surface.
+    [Unit]
+    Description=Smortress builder CA network
+
+    [Network]
+    NetworkName=\(networkName)
+    NetworkDeleteOnStop=true
+    """ + "\n"
+
+  /// The builder slice of the Materia repository. CA keys and certificates are
+  /// operator state outside Materia, so the component has no vault secret and no
+  /// backup profile.
+  function component(): materia.Component =
+    new materia.Component {
+      name = "builder"
+      header = """
+      # Generated by apps/materia.pkl from apps/builder/builder.pkl; edit the
+      # component model and run `mise run materia-render`.
+      """
+      services = List(
+        new materia.Service {
+          name = "builder-network.service"
+          restartedBy = List("builder.network")
+        },
+        new materia.Service {
+          name = "step-ca-pr.service"
+          restartedBy = List(
+            "step-ca-pr.container",
+            "nativelink-pr-ca.json",
+            "nativelink-pr.tpl",
+            "builder.network"
+          )
+        },
+        new materia.Service {
+          name = "step-ca-main.service"
+          restartedBy = List(
+            "step-ca-main.container",
+            "nativelink-main-ca.json",
+            "nativelink-main.tpl",
+            "builder.network"
+          )
+        }
+      )
+      files = new {
+        ["nativelink-pr-ca.json"] = prCaConfig()
+        ["nativelink-main-ca.json"] = mainCaConfig()
+        ["nativelink-pr.tpl"] = prTemplate()
+        ["nativelink-main.tpl"] = mainTemplate()
+        ["step-ca-pr.container"] = prContainer()
+        ["step-ca-main.container"] = mainContainer()
+        ["builder.network"] = network()
+      }
+    }
+
+  function componentManifest(): String = component().manifest()
+}
+
+catalog: Catalog = new {
+  image = "docker.io/smallstep/step-ca"
+  imageTag = "0.31.0"
+  prContainerName = "step-ca-pr"
+  mainContainerName = "step-ca-main"
+  networkName = "builder"
+  prPort = 9001
+  mainPort = 9002
+  repositoryId = "1453945519"
+  prAudience = "nativelink-pr"
+  mainAudience = "nativelink-main"
+  certDuration = "1h"
+  oidcConfigurationEndpoint = "https://token.actions.githubusercontent.com/.well-known/openid-configuration"
+  stateRoot = "/var/lib/step-ca"
+  prStateDir = "/var/lib/step-ca/pr"
+  mainStateDir = "/var/lib/step-ca/main"
+}

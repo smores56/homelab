@@ -1,7 +1,9 @@
 # The NativeLink scheduler. Its state is the in-memory simple scheduler, so
 # the container has no writable volume and a restart discards queues; CAS
-# and AC are reached over the component network. The worker API, admin and
-# health listener stays on the private listener and is never published.
+# and AC are reached over the component network. The PR and main mTLS
+# client listeners are published on loopback only for Tailscale Serve; the
+# worker API, admin and health listener stays on the private listener and is
+# never published.
 [Unit]
 Description=NativeLink scheduler (in-memory queues)
 After=network-online.target nativelink-cas.service
@@ -13,6 +15,10 @@ AutoUpdate=registry
 ContainerName=nativelink-scheduler
 Network=nativelink.network
 Exec=/etc/nativelink/scheduler.json5
+PublishPort=127.0.0.1:50055:50055
+PublishPort=127.0.0.1:50056:50056
+Volume=/var/lib/step-ca/pr:/var/lib/step-ca/pr:ro,z
+Volume=/var/lib/step-ca/main:/var/lib/step-ca/main:ro,z
 Volume=/var/lib/materia/components/nativelink/scheduler.json5:/etc/nativelink/scheduler.json5:ro
 ReadOnly=true
 Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m

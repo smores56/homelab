@@ -127,6 +127,33 @@ if ! "$tailscale_bin" serve --bg --service=svc:dashboard --https=443 http://127.
   fail "could not advertise the Beszel dashboard on svc:dashboard https/443"
 fi
 
+# The public builder (task:builder-auth): six raw TCP Services carry the
+# public edge's TLS straight through to smortress. Tailscale forwards the
+# bytes unchanged, so the step-ca APIs and NativeLink's PR/main mTLS
+# listeners terminate their own TLS and verify their own roots; no Tailscale
+# certificate sits in front of them. Each Service is one loopback target,
+# and the edge selects PR or main from the client certificate, never from a
+# path on this host. Worker, admin and health stay on the private port and
+# get no Service here.
+if ! "$tailscale_bin" serve --bg --service=svc:builder-pr-ca --tcp=443 tcp://127.0.0.1:9001; then
+  fail "could not advertise the PR step-ca on svc:builder-pr-ca tcp/443"
+fi
+if ! "$tailscale_bin" serve --bg --service=svc:builder-main-ca --tcp=443 tcp://127.0.0.1:9002; then
+  fail "could not advertise the main step-ca on svc:builder-main-ca tcp/443"
+fi
+if ! "$tailscale_bin" serve --bg --service=svc:builder-pr-cache --tcp=443 tcp://127.0.0.1:50053; then
+  fail "could not advertise NativeLink PR cache mTLS on svc:builder-pr-cache tcp/443"
+fi
+if ! "$tailscale_bin" serve --bg --service=svc:builder-main-cache --tcp=443 tcp://127.0.0.1:50054; then
+  fail "could not advertise NativeLink main cache mTLS on svc:builder-main-cache tcp/443"
+fi
+if ! "$tailscale_bin" serve --bg --service=svc:builder-pr-exec --tcp=443 tcp://127.0.0.1:50055; then
+  fail "could not advertise NativeLink PR execution mTLS on svc:builder-pr-exec tcp/443"
+fi
+if ! "$tailscale_bin" serve --bg --service=svc:builder-main-exec --tcp=443 tcp://127.0.0.1:50056; then
+  fail "could not advertise NativeLink main execution mTLS on svc:builder-main-exec tcp/443"
+fi
+
 # The status is only needed to prune retired routes; if it cannot be read,
 # declare the core routes anyway and leave the pruning to a later run.
 status=$("$tailscale_bin" serve status --json) || {
@@ -176,7 +203,7 @@ done < <(
 # `svc:assistant` and other recordings of it `svc:assistant:443`, so a key is
 # reduced to the name it holds before it is compared. Only `Services` is read here -- the host
 # ports are the loop above.
-declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:dashboard svc:terminal)
+declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:dashboard svc:terminal svc:builder-pr-ca svc:builder-main-ca svc:builder-pr-cache svc:builder-main-cache svc:builder-pr-exec svc:builder-main-exec)
 while IFS= read -r name; do
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue

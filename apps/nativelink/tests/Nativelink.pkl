@@ -80,7 +80,12 @@ facts {
     nativelink.catalog.schedulerContainer().contains(
       "Volume=/var/lib/materia/components/nativelink/scheduler.json5:/etc/nativelink/scheduler.json5:ro"
     )
-    !nativelink.catalog.schedulerContainer().contains(":z")
+    nativelink.catalog.schedulerContainer().contains(
+      "Volume=/var/lib/step-ca/pr:/var/lib/step-ca/pr:ro,z"
+    )
+    nativelink.catalog.schedulerContainer().contains(
+      "Volume=/var/lib/step-ca/main:/var/lib/step-ca/main:ro,z"
+    )
     !nativelink.catalog.schedulerContainer().contains("/var/lib/restic")
   }
 
@@ -125,13 +130,95 @@ facts {
     )
   }
 
-  ["no port is published and the network is private"] {
+  ["the CAS has an internal client and separate PR/main mTLS listeners"] {
+    local config = nativelink.catalog.casConfig()
+    config.contains("\"name\": \"cas-client\"")
+    config.contains("\"socket_address\": \"0.0.0.0:50051\"")
+    config.contains("\"name\": \"cas-pr\"")
+    config.contains("\"name\": \"cas-main\"")
+    config.contains("\"socket_address\": \"0.0.0.0:50053\"")
+    config.contains("\"socket_address\": \"0.0.0.0:50054\"")
+    config.contains(
+      "\"cert_file\": \"/var/lib/step-ca/pr/tls/serving.crt\""
+    )
+    config.contains(
+      "\"key_file\": \"/var/lib/step-ca/pr/tls/serving.key\""
+    )
+    config.contains(
+      "\"client_ca_file\": \"/var/lib/step-ca/pr/certs/root_ca.crt\""
+    )
+    config.contains(
+      "\"client_crl_file\": \"/var/lib/step-ca/pr/tls/crl.pem\""
+    )
+    config.contains(
+      "\"cert_file\": \"/var/lib/step-ca/main/tls/serving.crt\""
+    )
+    config.contains(
+      "\"key_file\": \"/var/lib/step-ca/main/tls/serving.key\""
+    )
+    config.contains(
+      "\"client_ca_file\": \"/var/lib/step-ca/main/certs/root_ca.crt\""
+    )
+    config.contains(
+      "\"client_crl_file\": \"/var/lib/step-ca/main/tls/crl.pem\""
+    )
+  }
+
+  ["the scheduler exposes PR/main mTLS listeners and no plain client listener"] {
+    local config = nativelink.catalog.schedulerConfig()
+    !config.contains("\"name\": \"scheduler-client\"")
+    config.contains("\"name\": \"scheduler-pr\"")
+    config.contains("\"name\": \"scheduler-main\"")
+    config.contains("\"socket_address\": \"0.0.0.0:50055\"")
+    config.contains("\"socket_address\": \"0.0.0.0:50056\"")
+    config.contains(
+      "\"cert_file\": \"/var/lib/step-ca/pr/tls/serving.crt\""
+    )
+    config.contains(
+      "\"client_ca_file\": \"/var/lib/step-ca/pr/certs/root_ca.crt\""
+    )
+    config.contains(
+      "\"client_crl_file\": \"/var/lib/step-ca/pr/tls/crl.pem\""
+    )
+    config.contains(
+      "\"cert_file\": \"/var/lib/step-ca/main/tls/serving.crt\""
+    )
+    config.contains(
+      "\"client_ca_file\": \"/var/lib/step-ca/main/certs/root_ca.crt\""
+    )
+    config.contains(
+      "\"client_crl_file\": \"/var/lib/step-ca/main/tls/crl.pem\""
+    )
+  }
+
+  ["PR instances expose separate names and a read-only Action Cache"] {
+    local cas = nativelink.catalog.casConfig()
+    cas.contains("\"instance_name\": \"pr\"")
+    cas.contains("\"instance_name\": \"main\"")
+    cas.contains("\"read_only\": true")
+    local scheduler = nativelink.catalog.schedulerConfig()
+    scheduler.contains("\"read_only\": true")
+    !scheduler.contains("\"execution\":")
+  }
+
+  ["only the PR/main mTLS listeners are published on loopback"] {
     nativelink.catalog.network().contains("NetworkName=nativelink")
     nativelink.catalog.network().contains("NetworkDeleteOnStop=true")
     nativelink.catalog.casContainer().contains("Network=nativelink.network")
     nativelink.catalog.schedulerContainer().contains("Network=nativelink.network")
-    !nativelink.catalog.casContainer().contains("PublishPort=")
-    !nativelink.catalog.schedulerContainer().contains("PublishPort=")
+    nativelink.catalog.casContainer().contains("PublishPort=127.0.0.1:50053:50053")
+    nativelink.catalog.casContainer().contains("PublishPort=127.0.0.1:50054:50054")
+    nativelink.catalog.schedulerContainer().contains("PublishPort=127.0.0.1:50055:50055")
+    nativelink.catalog.schedulerContainer().contains("PublishPort=127.0.0.1:50056:50056")
+    !nativelink.catalog.casContainer().contains("50051")
+    !nativelink.catalog.casContainer().contains("50061")
+    !nativelink.catalog.schedulerContainer().contains("50061")
+    nativelink.catalog.casContainer().contains(
+      "Volume=/var/lib/step-ca/pr:/var/lib/step-ca/pr:ro,z"
+    )
+    nativelink.catalog.casContainer().contains(
+      "Volume=/var/lib/step-ca/main:/var/lib/step-ca/main:ro,z"
+    )
   }
 
   ["the component has no backup profile for cache data"] {

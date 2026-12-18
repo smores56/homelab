@@ -97,10 +97,12 @@ locals {
     # A Service VIP is an address the tailnet owns rather than one a device
     # holds, so it cannot be named as an `acl` destination: that form is a host's
     # port, and the VIP is no host. A grant names the service instead, and the
-    # owner reaches all nine Services (design #834, plus the reader's own path
-    # back below). The CI names probe (#848) holds a second grant on each of the
-    # six it reads, which is worth nothing unless the prober is not the owner; the
-    # public edge (#725, #953) holds the only grant on the three it proxies.
+    # owner reaches the eight application Services (design #834, plus the
+    # reader's own path back below). The CI names probe (#848) holds a second
+    # grant on each of the six it reads, which is worth nothing unless the
+    # prober is not the owner; the public edge (#725, #953) holds the only grant
+    # on the three it proxies, and on the six raw TCP builder Services added by
+    # task:builder-auth.
     #
     # One grant per application instead of one fronting all of them is the
     # narrower surface, not the wider one: each granted VIP is a Service that
@@ -214,6 +216,40 @@ locals {
         dst = ["svc:opds"]
         ip  = ["443"]
       },
+      # The builder Services (task:builder-auth): six raw TCP 443 Services the
+      # edge reads as the two step-ca APIs and NativeLink's PR/main cache and
+      # execution listeners. The edge is the only client: GitHub Actions reaches
+      # builder.sammohr.dev through Caddy, never the tailnet Services directly.
+      {
+        src = ["tag:vps"]
+        dst = ["svc:builder-pr-ca"]
+        ip  = ["443"]
+      },
+      {
+        src = ["tag:vps"]
+        dst = ["svc:builder-main-ca"]
+        ip  = ["443"]
+      },
+      {
+        src = ["tag:vps"]
+        dst = ["svc:builder-pr-cache"]
+        ip  = ["443"]
+      },
+      {
+        src = ["tag:vps"]
+        dst = ["svc:builder-main-cache"]
+        ip  = ["443"]
+      },
+      {
+        src = ["tag:vps"]
+        dst = ["svc:builder-pr-exec"]
+        ip  = ["443"]
+      },
+      {
+        src = ["tag:vps"]
+        dst = ["svc:builder-main-exec"]
+        ip  = ["443"]
+      },
     ]
 
     # The advertisement is the host's own, so it approves itself: without an
@@ -221,14 +257,20 @@ locals {
     # and the VIP stays dark until someone notices.
     autoApprovers = {
       services = {
-        "svc:opds"      = ["tag:smortress"]
-        "svc:immich"    = ["tag:smortress"]
-        "svc:navidrome" = ["tag:smortress"]
-        "svc:assistant" = ["tag:smortress"]
-        "svc:sync"      = ["tag:smortress"]
-        "svc:agent"     = ["tag:smortress"]
-        "svc:terminal"  = ["tag:smortress"]
-        "svc:dashboard" = ["tag:smortress"]
+        "svc:opds"               = ["tag:smortress"]
+        "svc:immich"             = ["tag:smortress"]
+        "svc:navidrome"          = ["tag:smortress"]
+        "svc:assistant"          = ["tag:smortress"]
+        "svc:sync"               = ["tag:smortress"]
+        "svc:agent"              = ["tag:smortress"]
+        "svc:terminal"           = ["tag:smortress"]
+        "svc:dashboard"          = ["tag:smortress"]
+        "svc:builder-pr-ca"      = ["tag:smortress"]
+        "svc:builder-main-ca"    = ["tag:smortress"]
+        "svc:builder-pr-cache"   = ["tag:smortress"]
+        "svc:builder-main-cache" = ["tag:smortress"]
+        "svc:builder-pr-exec"    = ["tag:smortress"]
+        "svc:builder-main-exec"  = ["tag:smortress"]
       }
     }
 
@@ -275,7 +317,7 @@ locals {
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:builder-pr-ca:443", "svc:builder-main-ca:443", "svc:builder-pr-cache:443", "svc:builder-main-cache:443", "svc:builder-pr-exec:443", "svc:builder-main-exec:443"]
       },
       {
         # The edge reaches no host port at all. Its destinations are Service names
@@ -291,7 +333,7 @@ locals {
         # The edge's admitted set, one Service per grant; a grant added above
         # without a line here fails the policy save.
         src    = "tag:vps"
-        accept = ["svc:opds:443", "svc:immich:443"]
+        accept = ["svc:opds:443", "svc:immich:443", "svc:builder-pr-ca:443", "svc:builder-main-ca:443", "svc:builder-pr-cache:443", "svc:builder-main-cache:443", "svc:builder-pr-exec:443", "svc:builder-main-exec:443"]
       },
       {
         # The names probe reaches, through the grants above, one port on each of
@@ -337,7 +379,7 @@ resource "tailscale_acl" "this" {
   # names a tag no device carries and a service the tailnet does not have, and
   # the validator refuses it: the route would close in the same apply that opens
   # it.
-  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.sync, tailscale_service.terminal, tailscale_service.agent, tailscale_service.dashboard]
+  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.sync, tailscale_service.terminal, tailscale_service.agent, tailscale_service.dashboard, tailscale_service.builder-pr-ca, tailscale_service.builder-main-ca, tailscale_service.builder-pr-cache, tailscale_service.builder-main-cache, tailscale_service.builder-pr-exec, tailscale_service.builder-main-exec]
 
   # This resource is the whole policy, not a patch: the provider refuses to
   # replace a policy it did not write unless that is said out loud, and the
@@ -435,5 +477,52 @@ resource "tailscale_service" "dashboard" {
   count = var.tailnet == "" ? 0 : 1
 
   name  = "svc:dashboard"
+  ports = ["tcp:443"]
+}
+
+# The public builder's six Services (task:builder-auth). Each is a raw TCP 443
+# endpoint the edge reads directly: the two stateless step-ca APIs and
+# NativeLink's PR/main cache and execution mTLS listeners. Tailscale forwards
+# the bytes unchanged, so the CA roots and client certificates terminate in the
+# services themselves. Only tag:vps holds a grant on them.
+resource "tailscale_service" "builder-pr-ca" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:builder-pr-ca"
+  ports = ["tcp:443"]
+}
+
+resource "tailscale_service" "builder-main-ca" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:builder-main-ca"
+  ports = ["tcp:443"]
+}
+
+resource "tailscale_service" "builder-pr-cache" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:builder-pr-cache"
+  ports = ["tcp:443"]
+}
+
+resource "tailscale_service" "builder-main-cache" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:builder-main-cache"
+  ports = ["tcp:443"]
+}
+
+resource "tailscale_service" "builder-pr-exec" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:builder-pr-exec"
+  ports = ["tcp:443"]
+}
+
+resource "tailscale_service" "builder-main-exec" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:builder-main-exec"
   ports = ["tcp:443"]
 }

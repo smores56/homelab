@@ -3748,8 +3748,14 @@ and Action Cache data live on the Samsung 970 ext4 SSD at
 `/var/lib/restic/ssd/nativelink`, a sibling of the Restic repository subtree at
 `/var/lib/restic/ssd/restic`. tmpfiles creates the root-owned cache directories
 and the CAS unit requires `var-lib-restic-ssd.mount`; no Restic profile names
-the cache and the scheduler has no writable volume. Neither container publishes
-a port, and remote execution stays disabled until task:remote-execution.
+the cache and the scheduler has no writable volume. CAS keeps an internal plain
+client listener on 50051 for the scheduler's gRPC stores. The PR and main mTLS
+listeners are published on loopback only (`127.0.0.1:50053` and `50054` on CAS,
+`127.0.0.1:50055` and `50056` on the scheduler) for the raw TCP Tailscale
+Services the public edge reads. The private health, worker API and admin
+listeners stay on port 50061 on the component network and are never published.
+Remote execution stays disabled until task:remote-execution; the public
+`builder.sammohr.dev` endpoint and its step-ca CAs are in §5.30.
 
 Apply the component and confirm the units:
 
@@ -3773,8 +3779,9 @@ sudo stat -c '%U:%G %a %n' /var/lib/restic/ssd/nativelink \
   /var/lib/restic/ssd/nativelink/worker
 sudo podman network inspect nativelink --format '{{.Name}} {{.Options}}'
 sudo podman ps --filter name=nativelink --format '{{.Names}}\t{{.Status}}'
-sudo podman port nativelink-cas nativelink-scheduler  # no output: no published port
-sudo ss -ltnp | grep -E ':(50051|50052|50061)\b' || echo no-host-listener
+sudo podman port nativelink-cas nativelink-scheduler  # 127.0.0.1:50053-50056 only
+sudo ss -ltnp | grep -E ':(50053|50054|50055|50056)\b'
+sudo ss -ltnp | grep -E ':(50051|50052|50061)\b' || echo no-private-host-listener
 test ! -e /var/lib/materia/components/nativelink/profiles.toml
 ( source hosts/server/scripts/storage-layout.sh; path_backed_up /var/lib/restic/ssd/nativelink; echo "exit $?" )  # 1
 ```
@@ -3783,14 +3790,382 @@ The cache directories are `root:root 0750` on the ext4 SSD; the CAS store is
 bounded to 50 GiB and the Action Cache to 5 GiB, with worker scratch declared at
 50 GiB beside them. The Beszel agent reports the two NativeLink services over
 systemd and the cache filesystem as `/extra-filesystems/nativelink`. Live warm
-hit, cold-cache local fallback and dashboard proofs, and the public endpoint in
-task:builder-auth, are in task:operator-runtime-validation; do not expose
-`nativelink`'s API before those proofs.
+hit, cold-cache local fallback and dashboard proofs, and the public builder's
+OIDC/mTLS/build and reachability proofs, are in
+task:operator-runtime-validation; worker, admin and health APIs stay private
+and are never routed through `builder.sammohr.dev`.
 
 If the `nativelink` bridge is missing, follow the shared-network recovery
 procedure above with `unit=nativelink-network.service` and
 `consumers="nativelink-cas.service nativelink-scheduler.service"`; the bridge
 name is `nativelink`.
+
+### 5.30 Deploy the public builder and step-ca
+
+`builder.sammohr.dev` is the public gRPC endpoint in front of NativeLink and the
+two stateless step-ca APIs. The declarative state is `apps/builder/builder.pkl`
+for the CAs and their claim templates, `apps/nativelink/nativelink.pkl` for the
+PR/main mTLS listeners, `apps/gateway/Caddyfile` for the public edge block,
+`apps/host-jobs/host-jobs.pkl` and `infra/tofu/tailscale.tf` for the six raw TCP
+Services, and `infra/scripts/edge-bootstrap.sh` for the eight Service upstreams
+Caddy substitutes. `apps/render.sh` writes the component files under
+`apps/materia/components/builder/` and updates the NativeLink, host-jobs and
+gateway components.
+
+The two step-ca instances are stateless: each is initialized with
+`step ca init --no-db`, its committed configuration has no `db` stanza, every
+client certificate lasts one hour (`minTLSCertDuration`,
+`defaultTLSCertDuration` and `maxTLSCertDuration` are `1h`, with
+`disableRenewal: true`), and each has an OIDC provisioner pointed at
+`https://token.actions.githubusercontent.com/.well-known/openid-configuration`.
+The PR audience is `nativelink-pr` (port 9001, template `nativelink-pr.tpl`) and
+the main audience is `nativelink-main` (port 9002, template
+`nativelink-main.tpl`). Both templates require `repository_id` `1453945519` and
+check `event_name` and `ref`: PR requires `event_name` `pull_request` with a
+`^refs/pull/[0-9]+/merge$` ref, while main requires `event_name` `push` and
+`ref` `refs/heads/main`. The PR and main roots and intermediates are separate
+files under `/var/lib/step-ca/pr` and `/var/lib/step-ca/main`; no listener trusts
+the other tier's root. The public name uses the normal ACME public certificate
+for `builder.sammohr.dev`, verifies a client certificate with `verify_if_given`
+against the two roots, exposes `/ca/pr/*` and `/ca/main/*` without a client
+certificate, selects PR or main gRPC handlers by the verified client issuer,
+and re-originates mTLS to the matching NativeLink listener with that tier's
+bridge certificate. Worker, admin and health APIs stay on NativeLink's private
+port 50061, are never published, and are never proxied on
+`builder.sammohr.dev`.
+
+#### Prepare the builder CAs on smortress
+
+The CA keys, passwords, serving certificates, bridge certificates, CRL and
+optional static fallback certificates are host-only operator state under
+`/var/lib/step-ca/{pr,main}`. They are not in git, not in SOPS, not in the
+Materia vault, and **Vault is not used**. The Mode 0700 directories are created
+by `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf` at boot; create them now
+before the first start and generate one random password per CA without printing
+it:
+
+```sh
+sudo install -d -m 0700 /var/lib/step-ca \
+  /var/lib/step-ca/pr /var/lib/step-ca/pr/secrets \
+  /var/lib/step-ca/main /var/lib/step-ca/main/secrets
+sudo sh -c 'umask 077; for tier in pr main; do
+  [ -s "/var/lib/step-ca/$tier/secrets/password" ] ||
+    openssl rand -base64 32 > "/var/lib/step-ca/$tier/secrets/password"
+done'
+```
+
+Initialize each CA once inside the official `smallstep/step-ca:0.31.0` image.
+The image carries both `step-ca` and the `step` CLI; `step ca init --no-db`
+writes the root and intermediate certificates, the encrypted keys and a
+generated configuration. The generated `config/` directory is removed after
+initialization because the runtime configuration is the component's
+`nativelink-pr-ca.json` or `nativelink-main-ca.json`, mounted at
+`/etc/step-ca/ca.json`; that removes the unused JWK provisioner and leaves only
+the separate PR/main roots and keys in operator state.
+
+```sh
+step_image=docker.io/smallstep/step-ca:0.31.0
+step_init() {
+  local tier=$1 name=$2 port=$3 provisioner=$4
+  sudo podman run --rm --user 0 \
+    --env STEPPATH="/var/lib/step-ca/$tier" \
+    --volume /var/lib/step-ca:/var/lib/step-ca:z \
+    --entrypoint /usr/local/bin/step "$step_image" \
+    ca init --no-db --name "$name" --dns builder.sammohr.dev \
+      --address "0.0.0.0:$port" --provisioner "$provisioner" \
+      --provisioner-password-file "/var/lib/step-ca/$tier/secrets/password" \
+      --password-file "/var/lib/step-ca/$tier/secrets/password"
+}
+step_init pr "Nativelink PR" 9001 nativelink-pr
+step_init main "Nativelink Main" 9002 nativelink-main
+sudo rm -rf /var/lib/step-ca/pr/config /var/lib/step-ca/main/config
+```
+
+Prove the two intermediates have the separate subjects the edge's issuer
+expressions and the templates expect:
+
+```sh
+for tier in pr main; do
+  sudo openssl x509 -in "/var/lib/step-ca/$tier/certs/intermediate_ca.crt" \
+    -noout -subject
+done
+```
+
+Expected: `subject=O=Nativelink PR, CN=Nativelink PR Intermediate CA` and
+`subject=O=Nativelink Main, CN=Nativelink Main Intermediate CA`.
+
+Generate each tier's NativeLink serving certificate (`CN` and SAN
+`builder.sammohr.dev`), its edge bridge client certificate, and an empty signed
+CRL with the same intermediate. Both certificate bundles include the
+intermediate chain and are valid for 8760h; re-run the certificate commands
+before they expire with `--force`, copy the new bridge files to the edge, and
+restart NativeLink and Caddy. The `--no-db` CA has no revocation database and
+its CRL endpoint is not implemented, so the CRL file NativeLink reads is signed
+directly by the intermediate with OpenSSL. Short certificate TTL is the primary
+revocation mechanism; **CRL changes require a NativeLink restart**.
+
+```sh
+step_image=docker.io/smallstep/step-ca:0.31.0
+step_cli() {
+  sudo podman run --rm --user 0 \
+    --volume /var/lib/step-ca:/var/lib/step-ca:z \
+    --entrypoint /usr/local/bin/step "$step_image" "$@"
+}
+for tier in pr main; do
+  dir=/var/lib/step-ca/$tier
+  sudo install -d -m 0700 "$dir/tls" "$dir/crl"
+  step_cli certificate create builder.sammohr.dev \
+    "$dir/tls/serving.crt" "$dir/tls/serving.key" \
+    --san builder.sammohr.dev --profile leaf --not-after 8760h \
+    --bundle --force --no-password --insecure \
+    --ca "$dir/certs/intermediate_ca.crt" \
+    --ca-key "$dir/secrets/intermediate_ca_key" \
+    --ca-password-file "$dir/secrets/password"
+  step_cli certificate create bridge-client \
+    "$dir/tls/bridge.crt" "$dir/tls/bridge.key" \
+    --profile leaf --not-after 8760h \
+    --bundle --force --no-password --insecure \
+    --ca "$dir/certs/intermediate_ca.crt" \
+    --ca-key "$dir/secrets/intermediate_ca_key" \
+    --ca-password-file "$dir/secrets/password"
+  step_cli crypto key format --pem --pkcs8 \
+    --password-file "$dir/secrets/password" --no-password --insecure \
+    --out "$dir/crl/intermediate_ca_key.pem" \
+    "$dir/secrets/intermediate_ca_key"
+  sudo install -d -m 0700 "$dir/crl"
+  sudo sh -c 'test -e "$1/crl/index.txt" || : > "$1/crl/index.txt"; \
+    test -e "$1/crl/crlnumber" || printf "01\n" > "$1/crl/crlnumber"' _ "$dir"
+  sudo tee "$dir/crl/openssl.cnf" >/dev/null <<EOF
+[ ca ]
+default_ca = nativelink_ca
+
+[ nativelink_ca ]
+database = $dir/crl/index.txt
+crlnumber = $dir/crl/crlnumber
+default_crl_days = 3650
+default_md = sha256
+certificate = $dir/certs/intermediate_ca.crt
+private_key = $dir/crl/intermediate_ca_key.pem
+
+[ req ]
+distinguished_name = dn
+
+[ dn ]
+EOF
+  sudo openssl ca -batch -config "$dir/crl/openssl.cnf" -gencrl \
+    -cert "$dir/certs/intermediate_ca.crt" \
+    -keyfile "$dir/crl/intermediate_ca_key.pem" \
+    -out "$dir/tls/crl.pem"
+  sudo chmod 0644 "$dir/tls/crl.pem"
+  sudo rm -f "$dir/crl/intermediate_ca_key.pem"
+done
+for tier in pr main; do
+  dir=/var/lib/step-ca/$tier
+  sudo openssl verify -CAfile "$dir/certs/root_ca.crt" \
+    -untrusted "$dir/certs/intermediate_ca.crt" "$dir/tls/serving.crt"
+  sudo openssl verify -CAfile "$dir/certs/root_ca.crt" \
+    -untrusted "$dir/certs/intermediate_ca.crt" "$dir/tls/bridge.crt"
+  sudo openssl x509 -in "$dir/tls/serving.crt" -noout -issuer -ext subjectAltName
+  sudo openssl crl -in "$dir/tls/crl.pem" -noout -issuer -nextupdate
+done
+```
+
+Expected: both `verify` commands print `OK`; the serving certificate's issuer is
+the matching intermediate and its SAN is `DNS:builder.sammohr.dev`; the CRL's
+issuer is the matching intermediate and its `nextUpdate` is in the future.
+NativeLink reads `certs/root_ca.crt`, `tls/serving.crt`, `tls/serving.key` and
+`tls/crl.pem` from the read-only `/var/lib/step-ca/<tier>` mount of both its CAS
+and scheduler containers.
+
+#### Stage the edge trust roots and bridge certificates
+
+The edge needs the two roots and the two bridge pairs before it can validate
+and load the builder Caddyfile. Build the six-file bundle on smortress, copy it
+over the tailnet (or to the public address before a fresh edge joins), and
+install it `root:caddy 0640` under `/etc/caddy/builder`; never leave the private
+keys world-readable or in a repository.
+
+```sh
+sudo install -d -m 0700 /root/edge-builder
+sudo install -m 0600 /var/lib/step-ca/pr/certs/root_ca.crt /root/edge-builder/pr-root.crt
+sudo install -m 0600 /var/lib/step-ca/main/certs/root_ca.crt /root/edge-builder/main-root.crt
+sudo install -m 0600 /var/lib/step-ca/pr/tls/bridge.crt /root/edge-builder/pr-bridge.crt
+sudo install -m 0600 /var/lib/step-ca/pr/tls/bridge.key /root/edge-builder/pr-bridge.key
+sudo install -m 0600 /var/lib/step-ca/main/tls/bridge.crt /root/edge-builder/main-bridge.crt
+sudo install -m 0600 /var/lib/step-ca/main/tls/bridge.key /root/edge-builder/main-bridge.key
+```
+
+From the operator workstation, copy the bundle to the edge (on a running edge
+use `root@smoresnet.stonecat-jazz.ts.net` instead of the public address):
+
+```sh
+scp -rp root@smortress.stonecat-jazz.ts.net:/root/edge-builder/. \
+  root@192.236.188.99:/root/edge-builder/
+```
+
+On the edge, install the files before bootstrap (or re-run
+`edge-bootstrap.sh` with empty stdin before the builder Caddyfile is merged):
+
+```sh
+sudo install -d -m 0750 -o root -g caddy /etc/caddy/builder
+sudo install -m 0640 -o root -g caddy /root/edge-builder/pr-root.crt /etc/caddy/builder/pr-root.crt
+sudo install -m 0640 -o root -g caddy /root/edge-builder/main-root.crt /etc/caddy/builder/main-root.crt
+sudo install -m 0640 -o root -g caddy /root/edge-builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.crt
+sudo install -m 0640 -o root -g caddy /root/edge-builder/pr-bridge.key /etc/caddy/builder/pr-bridge.key
+sudo install -m 0640 -o root -g caddy /root/edge-builder/main-bridge.crt /etc/caddy/builder/main-bridge.crt
+sudo install -m 0640 -o root -g caddy /root/edge-builder/main-bridge.key /etc/caddy/builder/main-bridge.key
+sudo rm -rf /root/edge-builder
+```
+
+The edge bootstrap writes `/etc/caddy/site.env` with the six builder upstreams
+(`BUILDER_PR_CA_UPSTREAM`, `BUILDER_MAIN_CA_UPSTREAM`,
+`BUILDER_PR_CACHE_UPSTREAM`, `BUILDER_MAIN_CACHE_UPSTREAM`,
+`BUILDER_PR_EXEC_UPSTREAM` and `BUILDER_MAIN_EXEC_UPSTREAM`) in addition to
+`SMORTRESS_FQDN`, `EDGE_ACME_EMAIL`, `IMMICH_UPSTREAM` and `OPDS_UPSTREAM`.
+The Caddyfile refuses to validate if the builder files or those variables are
+missing.
+
+#### Apply the tailnet, host and edge changes
+
+After the pull request merges, `tofu-apply` creates the `builder.sammohr.dev`
+A record and the six `tailscale_service` resources with their edge grants, and
+publishes the updated host-jobs Serve script. Confirm the tailnet Services and
+restart the reconciler on smortress:
+
+```sh
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -80
+sudo systemctl restart tailscale-serve.service
+tailscale serve status | grep -E 'svc:builder-(pr|main)-(ca|cache|exec)'
+```
+
+Expected: six `svc:builder-*` Services, each advertised on `tcp/443` to the
+matching loopback port (9001/9002 for the CAs, 50053-50056 for NativeLink).
+Then apply the builder component and confirm both CAs and the NativeLink mTLS
+listeners are running:
+
+```sh
+sudo podman pull docker.io/smallstep/step-ca:0.31.0
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -80
+systemctl status builder-network.service step-ca-pr.service step-ca-main.service \
+  nativelink-network.service nativelink-cas.service nativelink-scheduler.service --no-pager
+systemctl is-active builder-network.service step-ca-pr.service step-ca-main.service \
+  nativelink-network.service nativelink-cas.service nativelink-scheduler.service
+sudo podman port step-ca-pr step-ca-main        # 127.0.0.1:9001 and 127.0.0.1:9002 only
+sudo podman port nativelink-cas nativelink-scheduler  # 127.0.0.1:50053-50056 only
+sudo ss -ltnp | grep -E ':(9001|9002|50053|50054|50055|50056)\\b'
+sudo ss -ltnp | grep -E ':(50051|50052|50061)\\b' || echo no-private-host-listener
+jq -e 'has("db") | not' \
+  /var/lib/materia/components/builder/nativelink-pr-ca.json \
+  /var/lib/materia/components/builder/nativelink-main-ca.json
+sudo grep -F 'repository_id' \
+  /var/lib/materia/components/builder/nativelink-pr.tpl \
+  /var/lib/materia/components/builder/nativelink-main.tpl
+```
+
+Expected: both CAs are active; the only host publishes are loopback
+`127.0.0.1:9001`, `127.0.0.1:9002` and `127.0.0.1:50053`-`50056`; 50051 is
+internal to the `nativelink` component network, 50052 is not used, and the
+worker API, admin and health listener on 50061 has no host publish; both JSON
+configs print `true` for `has("db") | not`; both templates print their
+`repository_id` guard.
+
+Prove the public edge half from a checkout once the builder Caddyfile and
+`/etc/caddy/site.env` are installed (and `caddy-apply` has restarted Caddy):
+
+```sh
+curl -sS -o /dev/null -w '%{http_code}\\n' https://builder.sammohr.dev/
+curl -fsS https://builder.sammohr.dev/ca/pr/roots.pem | openssl x509 -noout -subject
+curl -fsS https://builder.sammohr.dev/ca/main/roots.pem | openssl x509 -noout -subject
+```
+
+Expected: `403` for the root without a client certificate, and the two root
+subjects `O=Nativelink PR, CN=Nativelink PR Root CA` and
+`O=Nativelink Main, CN=Nativelink Main Root CA`. Live OIDC token issuance and
+rejection, mTLS connections, builds, fork-local behavior and full public API
+reachability are proved in task:operator-runtime-validation; do not treat the
+unauthenticated `403` as that proof.
+
+#### OIDC token exchange and client commands
+
+A GitHub Actions job with `permissions: id-token: write` requests an OIDC token
+for the tier's audience and exchanges it through the matching public CA path.
+The job never holds a CA key; the token's `repository_id`, `event_name` and
+`ref` claims are what the template checks, and a wrong repository, audience,
+event or ref makes step-ca reject the request without issuing a certificate.
+For the PR tier:
+
+```sh
+# builder.sammohr.dev terminates public TLS at the edge with a public ACME
+# certificate; step CLI uses --root for that HTTPS transport. Combine the
+# runner's public roots with the tier root, which the CA publishes at
+# /ca/pr/roots.pem, and keep pr-root.crt as the root the client trusts for
+# NativeLink's server certificate.
+curl -fsS https://builder.sammohr.dev/ca/pr/roots.pem -o pr-root.crt
+cat /etc/ssl/certs/ca-certificates.crt pr-root.crt > builder-roots.pem
+oidc=$(curl -fsS \\
+  -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
+  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=nativelink-pr" | jq -r .value)
+step ca certificate builder.sammohr.dev client.crt client.key \\
+  --ca-url https://builder.sammohr.dev/ca/pr \\
+  --root builder-roots.pem \\
+  --token "$oidc"
+```
+
+For the main tier the audience is `nativelink-main`, the CA URL is
+`https://builder.sammohr.dev/ca/main`, and the tier root is fetched from
+`/ca/main/roots.pem` into `main-root.crt` and combined into `builder-roots.pem`
+the same way. The issued certificate is a one-hour `clientAuth` certificate
+whose issuer is that tier's intermediate; `openssl x509 -in client.crt -noout
+-dates -issuer` shows it. A certificate from the PR root is rejected by the main
+handlers and vice versa; never commit a client certificate or key.
+
+#### Static-certificate fallback (90-day rotation)
+
+If the real-token step-ca spike fails, the operator can issue static client
+certificates signed by the same PR/main intermediates and rotate them every 90
+days. **Vault is not used**: the static pairs live only in root-only
+`/var/lib/step-ca/{pr,main}/static` and the CI secret store, never in git, SOPS,
+the Materia vault or a container image. Generate one pair per tier for 90 days
+(`--not-after 2160h` is 2160 hours, or 90 days):
+
+```sh
+step_image=docker.io/smallstep/step-ca:0.31.0
+step_cli() {
+  sudo podman run --rm --user 0 \
+    --volume /var/lib/step-ca:/var/lib/step-ca:z \
+    --entrypoint /usr/local/bin/step "$step_image" "$@"
+}
+for tier in pr main; do
+  dir=/var/lib/step-ca/$tier
+  sudo install -d -m 0700 "$dir/static"
+  step_cli certificate create "github-actions-$tier" \
+    "$dir/static/client.crt" "$dir/static/client.key" \
+    --profile leaf --not-after 2160h --bundle --force \
+    --no-password --insecure \
+    --ca "$dir/certs/intermediate_ca.crt" \
+    --ca-key "$dir/secrets/intermediate_ca_key" \
+    --ca-password-file "$dir/secrets/password"
+done
+for tier in pr main; do
+  dir=/var/lib/step-ca/$tier
+  sudo openssl verify -CAfile "$dir/certs/root_ca.crt" \
+    -untrusted "$dir/certs/intermediate_ca.crt" "$dir/static/client.crt"
+  sudo openssl x509 -in "$dir/static/client.crt" -noout -enddate -issuer
+done
+```
+
+Expected: both `verify` commands print `OK`, the issuer is the matching
+intermediate, and `notAfter` is 90 days out. Stage each pair into the CI secret
+store under the PR or main names and point the workflow at the matching CA URL
+and root. Rotate before day 90 by re-running the generation loop with `--force`,
+staging the new pair, and retiring the old secret; the old pair expires on its
+own one-hour-to-90-day schedule. If a static key is exposed, regenerate and
+stage the pair immediately. The stateless CA has no revocation database, so the
+old certificate is bounded by its 90-day expiry unless you add its serial to the
+CRL and restart NativeLink; the short-lived OIDC path remains the preferred
+design, and this fallback keeps `Vault is not used`.
 
 ## 6. Recover
 

@@ -37,7 +37,7 @@ component=$materia/components/nativelink
         nativelink-cas.container nativelink-scheduler.container nativelink.network; do
         assert [ -f "$component/$file" ]
     done
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink"]' \
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' \
         "$materia/MANIFEST.toml"
     refute [ -e "$component/profiles.toml" ]
     run grep -qE 'backup|profiles' "$component/MANIFEST.toml"
@@ -120,40 +120,102 @@ component=$materia/components/nativelink
     run grep -qE 'redis|persistence|"execution"|remote_execution' \
         "$component/scheduler.json5"
     assert_failure
-    assert_equal "$(grep -c '^Volume=' "$component/nativelink-scheduler.container")" 1
+    assert_equal "$(grep -c '^Volume=' "$component/nativelink-scheduler.container")" 3
     grep -qxF 'Volume=/var/lib/materia/components/nativelink/scheduler.json5:/etc/nativelink/scheduler.json5:ro' \
         "$component/nativelink-scheduler.container"
+    grep -qxF 'Volume=/var/lib/step-ca/pr:/var/lib/step-ca/pr:ro,z' \
+        "$component/nativelink-scheduler.container"
+    grep -qxF 'Volume=/var/lib/step-ca/main:/var/lib/step-ca/main:ro,z' \
+        "$component/nativelink-scheduler.container"
+    run grep -qF '/var/lib/restic' "$component/nativelink-scheduler.container"
+    assert_failure
     grep -qxF 'After=network-online.target nativelink-cas.service' \
         "$component/nativelink-scheduler.container"
 }
 
-@test "no port is published and the worker, admin and health APIs stay private" {
+@test "the PR/main mTLS listeners are loopback-only and the worker, admin and health APIs stay private" {
     local file
     for file in nativelink-cas.container nativelink-scheduler.container; do
-        run grep -qE '^PublishPort=' "$component/$file"
+        run grep -qE '^PublishPort=0\.0\.0\.0|^PublishPort=127\.0\.0\.1:(50051|50052|50061):' \
+            "$component/$file"
         assert_failure
         grep -qxF 'Network=nativelink.network' "$component/$file"
     done
+    grep -qxF 'PublishPort=127.0.0.1:50053:50053' "$component/nativelink-cas.container"
+    grep -qxF 'PublishPort=127.0.0.1:50054:50054' "$component/nativelink-cas.container"
+    assert_equal "$(grep -c '^PublishPort=' "$component/nativelink-cas.container")" 2
+    grep -qxF 'PublishPort=127.0.0.1:50055:50055' "$component/nativelink-scheduler.container"
+    grep -qxF 'PublishPort=127.0.0.1:50056:50056' "$component/nativelink-scheduler.container"
+    assert_equal "$(grep -c '^PublishPort=' "$component/nativelink-scheduler.container")" 2
     grep -qxF 'NetworkName=nativelink' "$component/nativelink.network"
     grep -qxF 'NetworkDeleteOnStop=true' "$component/nativelink.network"
     run jq -e '[.servers[].listener.http.socket_address] ==
-        ["0.0.0.0:50051", "0.0.0.0:50061"]' "$component/cas.json5"
+        ["0.0.0.0:50051", "0.0.0.0:50053", "0.0.0.0:50054", "0.0.0.0:50061"]' \
+        "$component/cas.json5"
     assert_success
     run jq -e '[.servers[].listener.http.socket_address] ==
-        ["0.0.0.0:50052", "0.0.0.0:50061"]' "$component/scheduler.json5"
+        ["0.0.0.0:50055", "0.0.0.0:50056", "0.0.0.0:50061"]' \
+        "$component/scheduler.json5"
     assert_success
     run jq -e '.servers[] | select(.name == "scheduler-private") |
         .services | has("worker_api") and has("admin") and has("health")' \
         "$component/scheduler.json5"
     assert_success
+    run jq -e '[.servers[] | select(.name == "cas-private" or .name == "cas-pr" or .name == "cas-main") |
+        (.services | keys)] | all(. == ["health"] or
+        (index("cas") != null and index("ac") != null and index("bytestream") != null and index("capabilities") != null))' \
+        "$component/cas.json5"
+    assert_success
+    run jq -e '[.servers[] | select(.name == "scheduler-pr" or .name == "scheduler-main") |
+        (.services | has("worker_api") or has("admin") or has("health"))] | any' \
+        "$component/scheduler.json5"
+    assert_failure
     run jq -e '.servers[] | select(.name == "cas-client") |
         .services.capabilities[0] | has("remote_execution") | not' \
         "$component/cas.json5"
     assert_success
-    run jq -e '.servers[] | select(.name == "scheduler-client") |
-        .services.capabilities[0] | has("remote_execution") | not' \
-        "$component/scheduler.json5"
+}
+
+@test "the PR and main listeners trust separate roots and one-hour OIDC instances" {
+    local tier other
+    while IFS=' ' read -r tier other; do
+        run jq -e --arg tier "$tier" --arg other "$other" '
+            .servers[] | select(.name == "cas-\($tier)") |
+            (.listener.http.tls.cert_file == "/var/lib/step-ca/\($tier)/tls/serving.crt") and
+            (.listener.http.tls.key_file == "/var/lib/step-ca/\($tier)/tls/serving.key") and
+            (.listener.http.tls.client_ca_file == "/var/lib/step-ca/\($tier)/certs/root_ca.crt") and
+            (.listener.http.tls.client_crl_file == "/var/lib/step-ca/\($tier)/tls/crl.pem") and
+            (.listener.http.tls.client_ca_file | contains($other) | not) and
+            (.services.ac[0].instance_name == $tier) and
+            (.services.capabilities[0].instance_name == $tier)' \
+            "$component/cas.json5"
+        assert_success
+        run jq -e --arg tier "$tier" --arg other "$other" '
+            .servers[] | select(.name == "scheduler-\($tier)") |
+            (.listener.http.tls.cert_file == "/var/lib/step-ca/\($tier)/tls/serving.crt") and
+            (.listener.http.tls.client_ca_file == "/var/lib/step-ca/\($tier)/certs/root_ca.crt") and
+            (.listener.http.tls.client_ca_file | contains($other) | not) and
+            (.services.ac[0].instance_name == $tier) and
+            (.services.capabilities[0].instance_name == $tier)' \
+            "$component/scheduler.json5"
+        assert_success
+        grep -qxF "Volume=/var/lib/step-ca/$tier:/var/lib/step-ca/$tier:ro,z" \
+            "$component/nativelink-cas.container"
+        grep -qxF "Volume=/var/lib/step-ca/$tier:/var/lib/step-ca/$tier:ro,z" \
+            "$component/nativelink-scheduler.container"
+    done <<'EOS'
+pr main
+main pr
+EOS
+    run jq -e '.servers[] | select(.name == "cas-pr") |
+        .services.ac[0].read_only == true' "$component/cas.json5"
     assert_success
+    run jq -e '.servers[] | select(.name == "scheduler-pr") |
+        .services.ac[0].read_only == true' "$component/scheduler.json5"
+    assert_success
+    run jq -e '.servers[] | select(.name == "scheduler-client")' \
+        "$component/scheduler.json5"
+    assert_failure
 }
 
 @test "the images are table references, policy admits the repository and the tag matches the CI pin" {

@@ -186,6 +186,16 @@ tailnet_domain=${SMORTRESS_FQDN#*.}
   die "SMORTRESS_FQDN '$SMORTRESS_FQDN' has no tailnet domain (want smortress.<tailnet>.ts.net)"
 IMMICH_UPSTREAM=https://immich.$tailnet_domain
 OPDS_UPSTREAM=https://opds.$tailnet_domain
+# The public builder's six raw TCP Services (task:builder-auth): the two
+# stateless step-ca APIs and NativeLink's PR/main cache and execution mTLS
+# listeners. The edge reaches each Service VIP directly; Tailscale does not
+# terminate these TLS connections, so the upstreams keep their own certificates.
+BUILDER_PR_CA_UPSTREAM=https://builder-pr-ca.$tailnet_domain
+BUILDER_MAIN_CA_UPSTREAM=https://builder-main-ca.$tailnet_domain
+BUILDER_PR_CACHE_UPSTREAM=https://builder-pr-cache.$tailnet_domain
+BUILDER_MAIN_CACHE_UPSTREAM=https://builder-main-cache.$tailnet_domain
+BUILDER_PR_EXEC_UPSTREAM=https://builder-pr-exec.$tailnet_domain
+BUILDER_MAIN_EXEC_UPSTREAM=https://builder-main-exec.$tailnet_domain
 
 # read_document: the secret document off stdin, into $offered.
 #
@@ -283,12 +293,15 @@ write_secrets() {
 
 # caddy_validate runs the unit's own ExecStartPre with the values about to be
 # installed, before the file they belong to is replaced: a bad environment must
-# never take down a proxy that is serving two public names. Caddy substitutes
+# never take down a proxy that is serving the public names. Caddy substitutes
 # the environment at parse time, so an exported value and the file it will read
 # are the same input.
 caddy_validate() {
   (
-    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM
+    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM \
+      BUILDER_PR_CA_UPSTREAM BUILDER_MAIN_CA_UPSTREAM \
+      BUILDER_PR_CACHE_UPSTREAM BUILDER_MAIN_CACHE_UPSTREAM \
+      BUILDER_PR_EXEC_UPSTREAM BUILDER_MAIN_EXEC_UPSTREAM
     "$caddy_bin" validate --config "$caddy_config" --adapter caddyfile >/dev/null
   ) || die "$caddy_bin refused $caddy_config with these values; $site_env is unchanged"
 }
@@ -305,6 +318,12 @@ write_site_env() {
     printf 'EDGE_ACME_EMAIL=%s\n' "$EDGE_ACME_EMAIL"
     printf 'IMMICH_UPSTREAM=%s\n' "$IMMICH_UPSTREAM"
     printf 'OPDS_UPSTREAM=%s\n' "$OPDS_UPSTREAM"
+    printf 'BUILDER_PR_CA_UPSTREAM=%s\n' "$BUILDER_PR_CA_UPSTREAM"
+    printf 'BUILDER_MAIN_CA_UPSTREAM=%s\n' "$BUILDER_MAIN_CA_UPSTREAM"
+    printf 'BUILDER_PR_CACHE_UPSTREAM=%s\n' "$BUILDER_PR_CACHE_UPSTREAM"
+    printf 'BUILDER_MAIN_CACHE_UPSTREAM=%s\n' "$BUILDER_MAIN_CACHE_UPSTREAM"
+    printf 'BUILDER_PR_EXEC_UPSTREAM=%s\n' "$BUILDER_PR_EXEC_UPSTREAM"
+    printf 'BUILDER_MAIN_EXEC_UPSTREAM=%s\n' "$BUILDER_MAIN_EXEC_UPSTREAM"
   } >"$tmp" || {
     rm -f -- "$tmp"
     die "cannot write $tmp"
@@ -452,7 +471,7 @@ install_host_key
 pin_node_id
 
 say "bootstrap complete; this box now holds"
-note "  $site_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the three Service upstreams"
+note "  $site_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the eight Service upstreams"
 note "  $secrets_dir  the tailscale auth key"
 if [[ -n $host_key ]]; then
   note "  $ssh_dir/ssh_host_ed25519_key  the host key you named, installed for sshd"

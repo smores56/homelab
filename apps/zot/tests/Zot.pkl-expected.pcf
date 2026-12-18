@@ -119,6 +119,10 @@ examples {
                 {
                   "prefix": "/chromedp/headless-shell",
                   "destination": "/docker-images"
+                },
+                {
+                  "prefix": "/smallstep/step-ca",
+                  "destination": "/docker-images"
                 }
               ]
             },

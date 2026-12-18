@@ -52,7 +52,7 @@ materia=$repo_root/apps/materia
         "$materia/components/immich/immich-machine-learning.container"
     grep -qF 'PublishPort=127.0.0.1:2283:2283' \
         "$materia/components/immich/immich-server.container"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink"]' \
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' \
         "$materia/MANIFEST.toml"
 }
 
