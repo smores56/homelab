@@ -50,7 +50,8 @@ other file and directory.
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - A tool-defined filename keeps the tool's spelling: `Containerfile`,
-  `README.md`, Materia's `MANIFEST.toml`, and Pkl's `PklProject`.
+  `README.md`, Materia's `MANIFEST.toml`, Pkl's `PklProject`, and Pants's
+  `BUILD`.
 - An application's deployed name is kebab; its Python import name is snake.
   `apps/<snake>/image/` may declare the image name, and every image has an
   owner.

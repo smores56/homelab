@@ -211,10 +211,16 @@ suites() {  # every machine suite path, one per line
     assert_output --partial ":f_$(target tests/harness.sh)"
     assert_output --partial ":f_$(target orphan.txt)"
 
-    run sed -n '/name="pytest"/,/^)/p' "$build"
+    # Python files belong to checked-in Python targets, not the generated root
+    # BUILD; the generator drops its old monolithic pytest target too.
+    run grep -F 'name="pytest"' "$build"
+    assert_failure
+    run grep -F "apps/demo/main.py" "$build"
+    assert_failure
+    run grep -F "apps/demo/tests/test_demo.py" "$build"
+    assert_failure
+    run grep -F "pyproject.toml" "$build"
     assert_success
-    assert_output --partial ":f_$(target apps/demo/main.py)"
-    assert_output --partial ":f_$(target pyproject.toml)"
 
     run grep -F "//:bats-demo	demo/tests/a.bats" "$fixture/.pants-suites.tsv"
     assert_success

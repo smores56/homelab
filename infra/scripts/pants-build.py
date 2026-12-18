@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Generate the Pants BUILD graph from the suite table.
+"""Generate the Pants shell/bats BUILD graph from the suite table.
 
 `tests/tags.tsv` is the one selector: a row names the paths a suite reads. Pants
 needs that relation as a target graph, so one `files` target owns each machine
-file and each row becomes a workspace `test_shell_command` whose dependencies
-are the row's files. Workspace execution is deliberate: the suites read the
-checkout and `.git`, so a sandboxed target could not see them, and a cached
-result for such a test could not be trusted.
+file the table can name and each row becomes a workspace `test_shell_command`
+whose dependencies are the row's files. Workspace execution is deliberate: the
+suites read the checkout and `.git`, so a sandboxed target could not see them,
+and a cached result for such a test could not be trusted.
 
-A file no row claims is a dependency of every target, so an unowned path makes
-Pants select the full suite -- the same fail-open as `tests/tags.sh` -- instead
-of falling through to a green run that tested nothing.
+Python files under apps/ and infra/lib/python/ are not owned here: the checked-in
+`apps/BUILD` and `infra/lib/python/BUILD` targets own them, and a row that names
+one depends on the file-level target Pants generates for it. The checked-in
+`files` target for the IMAP corpus works the same way.
+
+A machine file no row claims is a dependency of every target, so an unowned path
+makes Pants select the full suite -- the same fail-open as `tests/tags.sh` --
+instead of falling through to a green run that tested nothing.
 
 CI generates this file before it asks Pants what a diff selects, and compares
 that answer with `tests/tags.sh`; the nightly executes `pants test ::` instead
@@ -26,7 +31,7 @@ import hashlib
 import json
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # The one tracked file Pants cannot scan: an absolute symlink to
 # /usr/share/umbriel/config.toml. A change to it selects nothing in Pants, so
@@ -37,22 +42,58 @@ ALWAYS = "all"
 DOMAINS = ("user",)
 META = ("none",)
 
-# pytest may import any Python file, and the selector runs every pytest
-# directory when a path is outside the known package roots. The target is
-# therefore conservative: any app tree, library tree, Python file, or pytest
-# config selects it.
-PY_PATTERNS = (
-    "*.py",
-    "apps/*",
-    "infra/lib/python/*",
-    "tests/fixtures/*",
-    "pyproject.toml",
-    "uv.lock",
-    ".python-version",
-    "pytest.ini",
-    "tox.ini",
-    "setup.cfg",
-)
+# Python files under these roots are owned by the checked-in Python BUILD files;
+# the generated root graph maps a row's path to the checked-in file target.
+PYTHON_ROOTS = ("apps/", "infra/lib/python/")
+
+# Checked-in non-Python inputs and the address of the target that owns them.
+CHECKED_IN = {
+    "tests/fixtures/imap/corpus.json": "tests/fixtures/imap/corpus.json:imap-corpus",
+}
+
+# Which checked-in Python target generator owns each package: package directory
+# -> (BUILD directory, source target, test target, test-utils targets by name).
+PYTHON_PACKAGES: dict[str, tuple[str, str, str, dict[str, str]]] = {
+    "apps/agent_egress": (
+        "apps",
+        "agent-egress",
+        "agent-egress-tests",
+        {"agent_egress_fixtures.py": "agent-egress-utils"},
+    ),
+    "apps/agent_media": (
+        "apps",
+        "agent-media",
+        "agent-media-tests",
+        {
+            "sidecar_fixture.py": "agent-media-utils",
+            "fake_immich.py": "agent-media-utils",
+        },
+    ),
+    "apps/_shared": (
+        "apps",
+        "shared",
+        "shared-tests",
+        {"__init__.py": "shared-utils", "proxy_contract.py": "shared-utils"},
+    ),
+    "apps/tinyfish_proxy": (
+        "apps",
+        "tinyfish-proxy",
+        "tinyfish-proxy-tests",
+        {"__init__.py": "tinyfish-proxy-utils"},
+    ),
+    "infra/lib/python/data_plane": (
+        "infra/lib/python",
+        "data-plane",
+        "data-plane-tests",
+        {"conftest.py": "data-plane-conftest", "caldav_fake.py": "data-plane-caldav-fake"},
+    ),
+    "infra/lib/python/recovery": (
+        "infra/lib/python",
+        "recovery",
+        "recovery-tests",
+        {},
+    ),
+}
 
 
 def git_paths(root: Path) -> list[str]:
@@ -81,10 +122,33 @@ def files_target(path: str) -> str:
     return "f_" + hashlib.sha1(path.encode()).hexdigest()[:12]
 
 
+def python_target(path: str) -> str | None:
+    """The generated file-level address of a checked-in Python target's file."""
+    if not path.endswith(".py"):
+        return None
+    for prefix, (build_dir, source_target, test_target, utils) in PYTHON_PACKAGES.items():
+        if not path.startswith(prefix + "/"):
+            continue
+        rel = path[len(prefix) + 1 :]
+        if rel.startswith("tests/"):
+            name = rel[len("tests/") :]
+            if name in utils:
+                target = utils[name]
+            elif name.startswith("test_"):
+                target = test_target
+            else:
+                return None
+        else:
+            target = source_target
+        depth = len(PurePosixPath(path).parent.relative_to(build_dir).parts)
+        return f"{path}:{'../' * depth}{target}"
+    return None
+
+
 def build_test(
     name: str, command: str, deps: list[str], timeout: int, tools: list[str]
 ) -> list[str]:
-    dep_text = "".join(f'        ":{dep}",\n' for dep in deps)
+    dep_text = "".join(f'        "{dep}",\n' for dep in deps)
     return [
         "test_shell_command(",
         f"    name={quoted(name)},",
@@ -125,8 +189,16 @@ def main() -> int:
         for p in all_paths
         if not p.startswith(tuple(f"{d}/" for d in DOMAINS))
         and p != SPECIAL
+        and p not in CHECKED_IN
+        and not (p.startswith(PYTHON_ROOTS) and p.endswith(".py"))
         and (root / p).is_file()
     ]
+    python_paths = [
+        p
+        for p in all_paths
+        if p.startswith(PYTHON_ROOTS) and p.endswith(".py") and (root / p).is_file()
+    ]
+    checked_in = {p: target for p, target in CHECKED_IN.items() if (root / p).is_file()}
 
     rows: list[tuple[str, list[str]]] = []
     all_patterns: list[str] = []
@@ -146,14 +218,25 @@ def main() -> int:
     if not all_patterns:
         raise SystemExit("tags: the table has no all row")
 
-    claimed = [p for p in machine if any(matches(p, pats) for _, pats in claimed_patterns)]
-    unowned = [p for p in machine if p not in claimed]
+    owned = machine + python_paths + list(checked_in)
+    claimed = [p for p in owned if any(matches(p, pats) for _, pats in claimed_patterns)]
+    unowned = [p for p in machine + list(checked_in) if p not in claimed]
     for path in unowned:
         print(f"pants-build: unowned path selects every suite: {path}", file=sys.stderr)
 
     by_path = {path: files_target(path) for path in machine}
     if len(set(by_path.values())) != len(by_path):
         raise SystemExit("pants-build: file target name collision")
+
+    def dependency(path: str) -> str:
+        if path in by_path:
+            return ":" + by_path[path]
+        if path in checked_in:
+            return "//" + checked_in[path]
+        target = python_target(path)
+        if target is None:
+            raise SystemExit(f"pants-build: no checked-in Pants target owns {path}")
+        return "//" + target
 
     lines = [
         'experimental_workspace_environment(name="workspace")',
@@ -183,21 +266,19 @@ def main() -> int:
         if name in seen_targets:
             raise SystemExit(f"pants-build: target named twice: {name}")
         seen_targets.add(name)
-        deps = [by_path[p] for p in machine if matches(p, tuple(patterns) + tuple(all_patterns))]
-        deps += [by_path[p] for p in unowned]
+        selected = tuple(patterns) + tuple(all_patterns)
+        deps: list[str] = []
+        for path in owned:
+            if matches(path, selected):
+                dep = dependency(path)
+                if dep not in deps:
+                    deps.append(dep)
+        for path in unowned:
+            dep = dependency(path)
+            if dep not in deps:
+                deps.append(dep)
         lines.extend(build_test(name, suite_command(suite), deps, 1200, ["bats"]))
         suites_map.append((f"//:{name}", suite))
-
-    py_deps = [by_path[p] for p in machine if matches(p, PY_PATTERNS)]
-    lines.extend(
-        build_test(
-            "pytest",
-            'for d in $(tests/pytest-dirs.sh --all); do uv run --frozen python -m pytest -q "$d" || exit 1; done',
-            py_deps,
-            1800,
-            ["uv"],
-        )
-    )
 
     (root / "BUILD").write_text("\n".join(lines).rstrip("\n") + "\n")
     (root / ".pants-suites.tsv").write_text(
