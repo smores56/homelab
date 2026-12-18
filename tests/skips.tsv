@@ -12,7 +12,7 @@ infra/tests/actionlint.bats	1	actionlint is absent on this host; CI installs it
 infra/scripts/tests/agent-drill.bats	2	the suite is running as root
 hosts/server/tests/agent-recovery.bats	0	recovery tools are absent
 hosts/server/tests/immich-dump.bats	0	immich tools are absent
-hosts/server/tests/app-quadlets-generator.bats	28	podman is absent; one skip per quadlet file
+hosts/server/tests/app-quadlets-generator.bats	31	podman is absent; one skip per quadlet file
 infra/scripts/tests/sysext-update.bats	0	sysext tools are absent
 infra/tofu/tests/tofu-fmt.bats	1	tofu is absent; CI installs it for this group
 apps/opdshelf/tests/materia-pkl.bats	4	pkl, resticprofile, restic or systemd-analyze is absent; CI installs all
@@ -23,3 +23,4 @@ apps/immich/tests/immich-pkl.bats	4	pkl, resticprofile, restic or systemd-analyz
 apps/agent/tests/agent-pkl.bats	2	pkl is absent; CI installs the pinned binary
 apps/host-jobs/tests/host-jobs-pkl.bats	2	pkl is absent; CI installs the pinned binary
 apps/zot/tests/zot-pkl.bats	2	pkl is absent; CI installs the pinned binary
+apps/nativelink/tests/nativelink-pkl.bats	3	pkl or nativelink is absent; CI installs both pinned binaries

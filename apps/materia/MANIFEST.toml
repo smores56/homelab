@@ -2,6 +2,6 @@
 # models and run `mise run materia-render`.
 [Hosts]
 [Hosts.smortress]
-Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs"]
+Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink"]
 [Hosts.smoresnet]
 Components = ["gateway"]

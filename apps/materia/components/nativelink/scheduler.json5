@@ -1,0 +1,85 @@
+{
+  "stores": [
+    {
+      "name": "GRPC_CAS_STORE",
+      "grpc": {
+        "instance_name": "main",
+        "endpoints": [
+          {
+            "address": "grpc://nativelink-cas:50051"
+          }
+        ],
+        "store_type": "cas"
+      }
+    },
+    {
+      "name": "GRPC_AC_STORE",
+      "grpc": {
+        "instance_name": "main",
+        "endpoints": [
+          {
+            "address": "grpc://nativelink-cas:50051"
+          }
+        ],
+        "store_type": "ac"
+      }
+    }
+  ],
+  "schedulers": [
+    {
+      "name": "MAIN_SCHEDULER",
+      "simple": {
+        "supported_platform_properties": {
+          "cpu_count": "minimum",
+          "memory_kb": "minimum",
+          "disk_kb": "minimum",
+          "OSFamily": "exact",
+          "container-image": "priority"
+        }
+      }
+    }
+  ],
+  "servers": [
+    {
+      "name": "scheduler-client",
+      "listener": {
+        "http": {
+          "socket_address": "0.0.0.0:50052"
+        }
+      },
+      "services": {
+        "ac": [
+          {
+            "instance_name": "main",
+            "ac_store": "GRPC_AC_STORE"
+          }
+        ],
+        "capabilities": [
+          {
+            "instance_name": "main"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scheduler-private",
+      "listener": {
+        "http": {
+          "socket_address": "0.0.0.0:50061"
+        }
+      },
+      "services": {
+        "worker_api": {
+          "scheduler": "MAIN_SCHEDULER"
+        },
+        "admin": {},
+        "health": {}
+      }
+    }
+  ],
+  "global": {
+    "max_open_files": 24576,
+    "default_digest_hash_function": "sha256",
+    "default_digest_size_health_check": 65536
+  }
+}

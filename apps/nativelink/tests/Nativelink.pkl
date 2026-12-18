@@ -1,0 +1,150 @@
+amends "pkl:test"
+
+import "../nativelink.pkl" as nativelink
+
+facts {
+  ["the CAS and scheduler run the upstream release image"] {
+    nativelink.catalog.image == "ghcr.io/tracemachina/nativelink"
+    nativelink.catalog.imageTag == "v1.10.2"
+    nativelink.catalog.casContainer().contains(
+      "Image=ghcr.io/tracemachina/nativelink:v1.10.2"
+    )
+    nativelink.catalog.schedulerContainer().contains(
+      "Image=ghcr.io/tracemachina/nativelink:v1.10.2"
+    )
+    nativelink.catalog.casContainer().contains("AutoUpdate=registry")
+    nativelink.catalog.schedulerContainer().contains("AutoUpdate=registry")
+  }
+
+  ["Exec passes the NativeLink config to the image entrypoint"] {
+    nativelink.catalog.casContainer().contains("Exec=/etc/nativelink/cas.json5")
+    nativelink.catalog.schedulerContainer().contains("Exec=/etc/nativelink/scheduler.json5")
+    nativelink.catalog.casContainer().contains("ReadOnly=true")
+    nativelink.catalog.schedulerContainer().contains("ReadOnly=true")
+    nativelink.catalog.casContainer().contains("NoNewPrivileges=true")
+    nativelink.catalog.schedulerContainer().contains("NoNewPrivileges=true")
+    nativelink.catalog.casContainer().contains("DropCapability=ALL")
+    nativelink.catalog.schedulerContainer().contains("DropCapability=ALL")
+  }
+
+  ["CAS content is verified by size and hash and evicts at 50 GiB"] {
+    nativelink.catalog.casMaxBytes == 50 * 1024 * 1024 * 1024
+    nativelink.catalog.casConfig().contains("\"verify_size\": true")
+    nativelink.catalog.casConfig().contains("\"verify_hash\": true")
+    nativelink.catalog.casConfig().contains("\"max_bytes\": 53687091200")
+    nativelink.catalog.casConfig().contains(
+      "\"content_path\": \"/var/lib/nativelink/cas/content\""
+    )
+    nativelink.catalog.casConfig().contains(
+      "\"temp_path\": \"/var/lib/nativelink/cas/tmp\""
+    )
+  }
+
+  ["the Action Cache evicts at 5 GiB"] {
+    nativelink.catalog.acMaxBytes == 5 * 1024 * 1024 * 1024
+    nativelink.catalog.casConfig().contains(
+      "\"content_path\": \"/var/lib/nativelink/ac/content\""
+    )
+    nativelink.catalog.casConfig().contains(
+      "\"temp_path\": \"/var/lib/nativelink/ac/tmp\""
+    )
+    nativelink.catalog.casConfig().contains("\"max_bytes\": 5368709120")
+  }
+
+  ["the worker shape stays within 4 CPUs, 8 GiB and 50 GiB scratch"] {
+    nativelink.catalog.workerCpus == 4
+    nativelink.catalog.workerMemoryBytes == 8 * 1024 * 1024 * 1024
+    nativelink.catalog.workerScratchMaxBytes == 50 * 1024 * 1024 * 1024
+    nativelink.catalog.workerScratchPath == "/var/lib/restic/ssd/nativelink/worker"
+    nativelink.catalog.workerScratchContainerPath == "/var/lib/nativelink/worker"
+  }
+
+  ["the cache directory is a sibling of the restic repository on the SSD"] {
+    nativelink.catalog.resticMountUnit == "var-lib-restic-ssd.mount"
+    nativelink.catalog.cacheRoot == "/var/lib/restic/ssd/nativelink"
+    nativelink.catalog.resticRepositoryPath == "/var/lib/restic/ssd/restic"
+    nativelink.catalog.casContainer().contains("Requires=var-lib-restic-ssd.mount")
+    nativelink.catalog.casContainer().contains(
+      "After=network-online.target var-lib-restic-ssd.mount"
+    )
+    nativelink.catalog.casContainer().contains(
+      "Volume=/var/lib/restic/ssd/nativelink:/var/lib/nativelink:z"
+    )
+  }
+
+  ["the scheduler keeps its state in memory and mounts no writable volume"] {
+    nativelink.catalog.schedulerConfig().contains("\"simple\": {")
+    nativelink.catalog.schedulerConfig().contains("\"supported_platform_properties\": {")
+    !nativelink.catalog.schedulerConfig().contains("redis")
+    !nativelink.catalog.schedulerConfig().contains("persistence")
+    nativelink.catalog.schedulerContainer().contains(
+      "Volume=/var/lib/materia/components/nativelink/scheduler.json5:/etc/nativelink/scheduler.json5:ro"
+    )
+    !nativelink.catalog.schedulerContainer().contains(":z")
+    !nativelink.catalog.schedulerContainer().contains("/var/lib/restic")
+  }
+
+  ["remote execution is not enabled and no worker is deployed"] {
+    !nativelink.catalog.schedulerConfig().contains("\"execution\"")
+    !nativelink.catalog.schedulerConfig().contains("\"workers\"")
+    !nativelink.catalog.schedulerConfig().contains("remote_execution")
+    !nativelink.catalog.componentManifest().contains("worker")
+    nativelink.catalog.componentManifest().contains("Service = \"nativelink-cas.service\"")
+    nativelink.catalog.componentManifest().contains(
+      "Service = \"nativelink-scheduler.service\""
+    )
+    nativelink.catalog.componentManifest().contains(
+      "Service = \"nativelink-network.service\""
+    )
+    nativelink.catalog.componentManifest().contains(
+      "RestartedBy = [\"nativelink-cas.container\", \"cas.json5\", \"nativelink.network\"]"
+    )
+    nativelink.catalog.componentManifest().contains(
+      "RestartedBy = [\"nativelink-scheduler.container\", \"scheduler.json5\", \"nativelink.network\"]"
+    )
+    nativelink.catalog.componentManifest().contains(
+      "RestartedBy = [\"nativelink.network\"]"
+    )
+  }
+
+  ["the scheduler is ordered after CAS and the private API has health"] {
+    nativelink.catalog.schedulerContainer().contains(
+      "After=network-online.target nativelink-cas.service"
+    )
+    nativelink.catalog.schedulerConfig().contains("\"worker_api\": {")
+    nativelink.catalog.schedulerConfig().contains("\"admin\": {}")
+    nativelink.catalog.schedulerConfig().contains("\"health\": {}")
+    nativelink.catalog.schedulerConfig().contains(
+      "\"address\": \"grpc://nativelink-cas:50051\""
+    )
+    nativelink.catalog.schedulerConfig().contains(
+      "\"socket_address\": \"0.0.0.0:50061\""
+    )
+    nativelink.catalog.casConfig().contains(
+      "\"socket_address\": \"0.0.0.0:50061\""
+    )
+  }
+
+  ["no port is published and the network is private"] {
+    nativelink.catalog.network().contains("NetworkName=nativelink")
+    nativelink.catalog.network().contains("NetworkDeleteOnStop=true")
+    nativelink.catalog.casContainer().contains("Network=nativelink.network")
+    nativelink.catalog.schedulerContainer().contains("Network=nativelink.network")
+    !nativelink.catalog.casContainer().contains("PublishPort=")
+    !nativelink.catalog.schedulerContainer().contains("PublishPort=")
+  }
+
+  ["the component has no backup profile for cache data"] {
+    !nativelink.catalog.componentManifest().contains("backup")
+    !nativelink.catalog.componentManifest().contains("profiles.toml")
+  }
+}
+
+examples {
+  ["cas.json5"] { nativelink.catalog.casConfig() }
+  ["scheduler.json5"] { nativelink.catalog.schedulerConfig() }
+  ["nativelink-cas.container"] { nativelink.catalog.casContainer() }
+  ["nativelink-scheduler.container"] { nativelink.catalog.schedulerContainer() }
+  ["nativelink.network"] { nativelink.catalog.network() }
+  ["component-MANIFEST.toml"] { nativelink.catalog.componentManifest() }
+}

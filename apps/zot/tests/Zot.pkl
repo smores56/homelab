@@ -24,6 +24,7 @@ facts {
     zot.catalog.config().contains("\"prefix\": \"/valkey/valkey\"")
     zot.catalog.config().contains("\"prefix\": \"/immich-app/immich-server\"")
     zot.catalog.config().contains("\"prefix\": \"/ggml-org/llama.cpp\"")
+    zot.catalog.config().contains("\"prefix\": \"/tracemachina/nativelink\"")
     !zot.catalog.config().contains("ghcr.io/smores56/homelab")
   }
 

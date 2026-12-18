@@ -6,6 +6,7 @@ tests {
   ...import*("gateway/tests/**.pkl").keys
   ...import*("host-jobs/tests/**.pkl").keys
   ...import*("immich/tests/**.pkl").keys
+  ...import*("nativelink/tests/**.pkl").keys
   ...import*("navidrome/tests/**.pkl").keys
   ...import*("opdshelf/tests/**.pkl").keys
   ...import*("syncthing/tests/**.pkl").keys

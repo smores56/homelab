@@ -14,6 +14,7 @@ import "host-jobs/host-jobs.pkl" as hostjobs
 import "immich/immich.pkl" as immich
 import "lib/materia.pkl" as shared
 import "navidrome/navidrome.pkl" as navidrome
+import "nativelink/nativelink.pkl" as nativelink
 import "opdshelf/opdshelf.pkl" as opdshelf
 import "syncthing/syncthing.pkl" as syncthing
 import "zot/zot.pkl" as zot
@@ -35,7 +36,8 @@ repository: shared.Repository = new {
         "immich",
         "agent",
         "zot",
-        "host-jobs"
+        "host-jobs",
+        "nativelink"
       )
     },
     new shared.HostAssignment {
@@ -53,6 +55,7 @@ repository: shared.Repository = new {
     agent.catalog.component(),
     zot.catalog.component(),
     hostjobs.catalog.component(),
+    nativelink.catalog.component(),
     gateway.catalog.component()
   )
 }

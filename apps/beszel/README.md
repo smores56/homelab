@@ -44,9 +44,15 @@ rebuildable and excluded from every backup and snapshot.
 The agent is rootful only because its measurements need it: the Alpine image
 carries `smartctl` and the ZFS tools, host networking gives the interface
 counters, the rootful Podman socket gives the container stats, and `/dev/zfs`
-plus the NVMe controller and namespace give the pool and SMART data. The one
-SELinux exception is deliberate: `container_runtime_t` is what lets the agent
-connect to the runtime's own socket; the image's `homelab.cil` adds the single
+plus the NVMe controller and namespace give the pool and SMART data. The host's
+system D-Bus socket is mounted read-only and `SERVICE_PATTERNS=*.service` makes
+the agent report systemd unit health, including `nativelink-cas.service` and
+`nativelink-scheduler.service`. A read-only, relabelled bind of
+`/var/lib/restic/ssd/nativelink` at `/extra-filesystems/nativelink` puts the
+NativeLink cache filesystem on the Samsung 970 SSD in the disk charts; the
+sibling Restic repository is not mounted. The one SELinux exception is
+deliberate: `container_runtime_t` is what lets the agent connect to the
+runtime's own socket; the image's `homelab.cil` adds the single
 `container_t -> container_runtime_t` `connectto` allow the hub needs. The agent
 runs at MCS `s0` so the hub's categories dominate the socket, and the socket
 mount is not relabelled.

@@ -5,7 +5,7 @@ import "../lib/materia.pkl" as shared
 
 facts {
   ["the repository assigns every component to its host"] {
-    materia.repository.manifest().contains("[Hosts.smortress]\nComponents = [\"opdshelf\", \"beszel\", \"navidrome\", \"syncthing\", \"immich\", \"agent\", \"zot\", \"host-jobs\"]")
+    materia.repository.manifest().contains("[Hosts.smortress]\nComponents = [\"opdshelf\", \"beszel\", \"navidrome\", \"syncthing\", \"immich\", \"agent\", \"zot\", \"host-jobs\", \"nativelink\"]")
     materia.repository.manifest().contains("[Hosts.smoresnet]\nComponents = [\"gateway\"]")
   }
 
@@ -16,6 +16,7 @@ facts {
     names.contains("syncthing")
     names.contains("immich")
     names.contains("navidrome")
+    names.contains("nativelink")
     names.contains("gateway")
   }
 

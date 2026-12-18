@@ -79,6 +79,24 @@ facts {
     )
   }
 
+  ["the agent reads systemd service health over the host D-Bus socket"] {
+    beszel.catalog.agentContainer().contains(
+      "Environment=SERVICE_PATTERNS=*.service"
+    )
+    beszel.catalog.agentContainer().contains(
+      "Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro"
+    )
+  }
+
+  ["the agent reports NativeLink's cache filesystem from the Samsung sibling directory"] {
+    beszel.catalog.agentContainer().contains(
+      "Volume=/var/lib/restic/ssd/nativelink:/extra-filesystems/nativelink:ro,z"
+    )
+    !beszel.catalog.agentContainer().contains(
+      "Volume=/var/lib/restic/ssd/restic:"
+    )
+  }
+
   ["the agent's fingerprint is cache, not state"] {
     beszel.catalog.agentContainer().contains(
       "Volume=/var/lib/cache/beszel-agent:/var/lib/beszel-agent:z"

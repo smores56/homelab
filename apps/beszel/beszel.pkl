@@ -11,6 +11,7 @@
 module Beszel
 
 import "../lib/materia.pkl" as materia
+import "../nativelink/nativelink.pkl" as nativelink
 
 class Catalog {
   /// The upstream image and its moving tag. The image is not built here.
@@ -44,6 +45,11 @@ class Catalog {
   agentContainerName: String
   agentDataPath: String
   agentDataMount: String
+
+  /// The host's system D-Bus socket lets the agent ask systemd for the health
+  /// of NativeLink's services (and the host's other units) over SERVICE_PATTERNS.
+  systemdBusSocket: String
+  servicePatterns: String
 
   /// The two values the hub mints. Podman secrets are mounted as files and the
   /// agent reads them through KEY_FILE and TOKEN_FILE, so neither reaches the
@@ -120,14 +126,15 @@ class Catalog {
     """ + "\n"
 
   /// The agent reads the host, not a workload: host network for the interface
-  /// counters, the rootful Podman socket for container stats, the ZFS control
-  /// device, and the NVMe controller and namespace for SMART. The socket
-  /// directory is shared with the hub; because the agent runs as
-  /// container_runtime_t for the Podman socket, the image's homelab policy
-  /// carries the one connectto allow the hub needs, and the agent runs at MCS
-  /// s0 so the hub's categories dominate the socket. The unit joins the
-  /// component manifest only after the runbook's manual start has proved the
-  /// key and token.
+  /// counters, the rootful Podman socket for container stats, the system D-Bus
+  /// socket for systemd service health, a folder from the NativeLink cache
+  /// filesystem for disk health, the ZFS control device, and the NVMe
+  /// controller and namespace for SMART. The socket directory is shared with
+  /// the hub; because the agent runs as container_runtime_t for the Podman
+  /// socket, the image's homelab policy carries the one connectto allow the hub
+  /// needs, and the agent runs at MCS s0 so the hub's categories dominate the
+  /// socket. The unit joins the component manifest only after the runbook's
+  /// manual start has proved the key and token.
   function agentContainer(): String =
     """
     # The Beszel agent: host metrics over the shared unix socket. It is
@@ -151,10 +158,19 @@ class Catalog {
     Environment=KEY_FILE=/run/secrets/\(agentKeySecret)
     Environment=TOKEN_FILE=/run/secrets/\(agentTokenSecret)
     Environment=DOCKER_HOST=unix:///run/podman/podman.sock
+    Environment=SERVICE_PATTERNS=\(servicePatterns)
     Secret=materia-\(agentKeySecret),type=mount,target=/run/secrets/\(agentKeySecret),uid=0,gid=0,mode=0400
     Secret=materia-\(agentTokenSecret),type=mount,target=/run/secrets/\(agentTokenSecret),uid=0,gid=0,mode=0400
     Volume=\(socketPath):\(socketMount):z
     Volume=\(agentDataPath):\(agentDataMount):z
+    # The system D-Bus socket reports systemd unit health, including
+    # nativelink-cas.service and nativelink-scheduler.service. No :z on the
+    # bus socket: relabelling the host's bus would break every system client.
+    Volume=\(systemdBusSocket):\(systemdBusSocket):ro
+    # A folder on the Samsung 970 cache filesystem under /extra-filesystems makes
+    # Beszel chart NativeLink's cache disk usage and I/O. Only the cache root is
+    # mounted read-only and relabelled, not the sibling Restic repository subtree.
+    Volume=\(nativelink.catalog.cacheRoot):/extra-filesystems/nativelink:ro,z
     # No :z on the Podman socket: relabelling the runtime's own socket would
     # break every other container that connects to it.
     Volume=/run/podman/podman.sock:/run/podman/podman.sock:ro
@@ -309,6 +325,8 @@ catalog: Catalog = new {
   agentContainerName = "beszel-agent"
   agentDataPath = "/var/lib/cache/beszel-agent"
   agentDataMount = "/var/lib/beszel-agent"
+  systemdBusSocket = "/run/dbus/system_bus_socket"
+  servicePatterns = "*.service"
   agentKeySecret = "beszel-agent-key"
   agentTokenSecret = "beszel-agent-token"
   resticPasswordFile = "/run/homelab/secrets/restic-password.yaml"

@@ -953,6 +953,18 @@ SH
     assert_failure
 }
 
+@test "NativeLink's cache is a declared write root and never a backup path" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(host_write_root_for /var/lib/restic/ssd/nativelink)" repository
+    run path_backed_up /var/lib/restic/ssd/nativelink
+    assert_failure
+    run path_backed_up /var/lib/restic/ssd/nativelink/cas
+    assert_failure
+    run path_backed_up /var/lib/restic/ssd/nativelink/worker
+    assert_failure
+}
+
 @test "a service path translates to its live backup path" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh

@@ -47,7 +47,7 @@ module=$repo_root/apps/beszel
     grep -qF 'Environment=APP_URL=https://dashboard.stonecat-jazz.ts.net' \
         "$materia/components/beszel/beszel.container"
     grep -qF 'NetworkName=beszel' "$materia/components/beszel/beszel.network"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs"]' "$materia/MANIFEST.toml"
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink"]' "$materia/MANIFEST.toml"
 }
 
 @test "the rendered repository starts the agent" {
@@ -105,6 +105,13 @@ module=$repo_root/apps/beszel
     run bash -c 'source "$1"; app_image_matches "$2"' _ \
         "$repo_root/infra/scripts/quadlet-images.sh" "$image"
     assert_success
+}
+
+@test "the agent configures NativeLink service and cache health" {
+    agent=$materia/components/beszel/beszel-agent.container
+    grep -qF 'Environment=SERVICE_PATTERNS=*.service' "$agent"
+    grep -qF 'Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro' "$agent"
+    grep -qF 'Volume=/var/lib/restic/ssd/nativelink:/extra-filesystems/nativelink:ro,z' "$agent"
 }
 
 @test "the agent secrets are component-scoped Materia vault secrets" {
