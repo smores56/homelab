@@ -1,17 +1,17 @@
 #!/usr/bin/env bats
 # bats file_tags=materia
-# apps/builder/builder.pkl is the one source for the public builder's two
-# stateless step-ca instances: their OIDC provisioners, one-hour client
-# certificate lifetimes, claim-enforcing templates, separate PR/main roots and
-# loopback-only APIs. These run the Pkl tests, prove the committed Materia
-# repository is its output, check every generated config and template, hand the
-# NativeLink listener configs to NativeLink's parser, and hold the operator
-# runbook and static-certificate fallback in the docs.
+# apps/materia/components/builder is the hand-maintained native Materia source
+# for the public builder's two stateless step-ca instances: their OIDC
+# provisioners, one-hour client certificate lifetimes, claim-enforcing
+# templates, separate PR/main roots and loopback-only APIs. These check every
+# component config and template, hand the NativeLink listener configs to
+# NativeLink's parser, and hold the operator runbook and static-certificate
+# fallback in the docs.
 #
 #   bats apps/builder/tests/builder-pkl.bats
 #
-# pkl and nativelink are not host tools; a host without one reports a skip that
-# names it, and CI installs both pinned binaries.
+# nativelink is not a host tool; a host without one reports a skip that names
+# it, and CI installs the pinned binary.
 load ../../../tests/helpers
 
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded
@@ -19,23 +19,7 @@ materia=$repo_root/apps/materia
 component=$materia/components/builder
 nativelink_component=$materia/components/nativelink
 
-@test "the Pkl model passes its facts and pinned examples" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run bash -c 'cd "$1" && pkl test' _ "$repo_root/apps"
-    assert_success
-    assert_output --partial "100.0% tests pass"
-}
-
-@test "the committed Materia repository is the rendered tree" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run "$repo_root/apps/render.sh" --check
-    assert_success
-    assert_output --partial "matches apps/materia.pkl"
-}
-
-@test "the rendered repository has the builder component assigned to smortress" {
+@test "the builder component has its resources and is assigned to smortress" {
     for file in MANIFEST.toml nativelink-pr-ca.json nativelink-main-ca.json \
         nativelink-pr.tpl nativelink-main.tpl step-ca-pr.container \
         step-ca-main.container builder.network; do

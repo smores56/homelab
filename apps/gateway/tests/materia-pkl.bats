@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # bats file_tags=materia
-# apps/gateway/gateway.pkl is the one source for the edge's generated Materia
-# component: the Caddyfile, static site, caddy-apply program and the copyparty
-# and recovery units. These run the Pkl tests, prove the committed repository at
-# apps/materia is its output, and assert the component the controller ships.
+# apps/materia/components/gateway is the hand-maintained native Materia source
+# for the edge's component: the Caddyfile, static site, caddy-apply program and
+# the copyparty and recovery units. These assert the committed component the
+# controller ships.
 #
 #   bats apps/gateway/tests/materia-pkl.bats
 load ../../../tests/helpers
@@ -11,23 +11,7 @@ load ../../../tests/helpers
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded
 materia=$repo_root/apps/materia
 
-@test "the Pkl model passes its facts and pinned examples" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run bash -c 'cd "$1" && pkl test' _ "$repo_root/apps"
-    assert_success
-    assert_output --partial "100.0% tests pass"
-}
-
-@test "the committed Materia repository is the rendered tree" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run "$repo_root/apps/render.sh" --check
-    assert_success
-    assert_output --partial "matches apps/materia.pkl"
-}
-
-@test "the rendered repository has the gateway component and assigns it to smoresnet" {
+@test "the gateway component has its resources and is assigned to smoresnet" {
     assert [ -f "$materia/components/gateway/MANIFEST.toml" ]
     assert [ -f "$materia/components/gateway/Caddyfile" ]
     assert [ -f "$materia/components/gateway/caddy-apply.sh" ]
