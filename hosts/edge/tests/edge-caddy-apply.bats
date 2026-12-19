@@ -96,7 +96,7 @@ all_names_answer() {
     answer recovery.sammohr.dev 401 'WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"'
     answer bootstrap.sammohr.dev 302
     answer mta-sts.sammohr.dev 200
-    answer builder.sammohr.dev 403
+    answer cache.sammohr.dev 200
     answer sammohr.dev 200
     answer resume.sammohr.dev 302 \
         'Location: https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf'
@@ -119,14 +119,16 @@ all_names_answer() {
         -lt "$(grep -n '^curl ' "$log" | head -n1 | cut -d: -f1)" ]
     # Every probe is the box's own 443, so the answer is the handler a stranger
     # reaches and not a DNS or hairpin detour.
-    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev builder.sammohr.dev photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev; do
+    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev cache.sammohr.dev photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev; do
         grep -qF -- "--resolve $name:443:127.0.0.1" "$log"
     done
     # The policy is the one endpoint the name answers; its root is a 404.
     grep -qF 'https://mta-sts.sammohr.dev/.well-known/mta-sts.txt' "$log"
+    # The cache is owned through mbx-cache's unauthenticated readiness endpoint.
+    grep -qF 'https://cache.sammohr.dev/v1/status' "$log"
     assert_output --partial '7 owned names answered'
     assert_output --partial 'photos.sammohr.dev 200'
-    assert_output --partial 'builder.sammohr.dev refuses an unauthenticated builder request (403)'
+    assert_output --partial 'cache.sammohr.dev answers the cache health probe (200)'
 }
 
 @test "a config that does not parse never replaces the running one" {
@@ -162,8 +164,8 @@ all_names_answer() {
     assert_output --partial '1 of 7 owned names'
 }
 
-# The names Caddy proxies to smortress are advisory: their status is the
-# upstream's, so one request each is reported and never fails the apply.
+# The application names Caddy proxies to smortress are advisory: their status is
+# the upstream's, so one request each is reported and never fails the apply.
 @test "the smortress upstreams are advisory: 502 is reported, never fatal" {
     all_names_answer
     answer photos.sammohr.dev 502
@@ -266,26 +268,28 @@ EOF
     assert_output --partial 'www.sammohr.dev'
 }
 
-@test "the owned set contains no smortress-proxied name" {
-    # photos, opds and recovery proxy to smortress. An owned probe of one would
-    # put an upstream's status back into the apply verdict.
+@test "the owned set contains no advisory smortress-proxied name" {
+    # photos, opds and recovery proxy to smortress and stay advisory: an owned
+    # probe of one would put an upstream's status back into the apply verdict.
+    # cache.sammohr.dev is the deliberate exception, owned through mbx-cache's
+    # unauthenticated /v1/status readiness probe.
     for name in photos opds recovery; do
         refute grep -qE "^[[:space:]]*(expect_status|expect_redirect) $name\.sammohr\.dev " "$apply"
         assert grep -qF "probe_advisory $name.sammohr.dev" "$apply"
     done
-    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev builder.sammohr.dev; do
+    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev cache.sammohr.dev; do
         assert grep -qE "^[[:space:]]*expect_(status|redirect) $name " "$apply"
     done
 }
 
-@test "an unauthenticated builder answer other than 403 fails the run" {
+@test "a cache health probe answer other than 200 fails the run" {
     all_names_answer
-    answer builder.sammohr.dev 200
+    answer cache.sammohr.dev 503
 
     run bash "$apply"
     assert_failure
-    assert_output --partial 'builder.sammohr.dev'
-    assert_output --partial "got '200', expected 403"
+    assert_output --partial 'cache.sammohr.dev'
+    assert_output --partial "got '503', expected 200"
 }
 
 @test "a box with no operator environment has nothing to apply" {

@@ -55,9 +55,8 @@ service_block() { # <resource-name>: one tailscale_service body
 
 # The Service set, reviewed: the tailnet name, the loopback port behind it and
 # the Serve transport. Every one is advertised on its own name rather than on a
-# host port; the application Services answer over https/443, and the six raw
-# TCP builder Services forward the edge's TLS unchanged to the step-ca APIs and
-# NativeLink's PR/main mTLS listeners.
+# host port, over https/443; the cache is mbx-cache's loopback 18080, which the
+# public edge proxies as cache.sammohr.dev.
 expect_services() { # "name backend transport", one Service per line
     cat <<'EOF'
 svc:opds 8083 https
@@ -67,13 +66,8 @@ svc:assistant 49376 https
 svc:sync 8385 https
 svc:agent 49374 https
 svc:dashboard 8090 https
+svc:cache 18080 https
 svc:terminal 8082 https
-svc:builder-pr-ca 9001 tcp
-svc:builder-main-ca 9002 tcp
-svc:builder-pr-cache 50053 tcp
-svc:builder-main-cache 50054 tcp
-svc:builder-pr-exec 50055 tcp
-svc:builder-main-exec 50056 tcp
 EOF
 }
 

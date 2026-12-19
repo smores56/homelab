@@ -27,8 +27,8 @@
 }
 
 # The public names. Each proxies to its own Tailscale Service on smortress
-# (`svc:immich`, `svc:opds`), never to the host's own name or 443: there, 443
-# also carries the agent gateway APIs and /wallpapers, and none of these names
+# (`svc:immich`, `svc:opds`, `svc:cache`), never to the host's own name or 443:
+# there, 443 also carries the agent gateway APIs and /wallpapers, and none of these names
 # may publish them. A Service answers on `<service>.<tailnet>.ts.net` with a
 # Let's Encrypt certificate of that name, so Caddy verifies it against the same
 # public roots and relays bytes; it terminates nothing for the host. The names
@@ -60,113 +60,25 @@ opds.sammohr.dev {
 	reverse_proxy {$OPDS_UPSTREAM}
 }
 
-# The public builder endpoint (task:builder-auth). TLS uses the normal ACME
-# P-384 public path; client authorization uses mTLS with the separate PR and
-# main step-ca roots. The two CA APIs are reachable without a client
-# certificate so a GitHub Actions job can exchange its OIDC token for a
-# one-hour certificate, while every gRPC path below requires a verified client
-# certificate whose issuer matches that instance. The edge chooses the upstream
-# from the verified issuer and re-originates mTLS to NativeLink with the bridge
-# certificate issued by that CA; NativeLink verifies it against its own PR or
-# main root and CRL on the separate listeners. Execution, Capabilities and
-# Operations route to the scheduler execution listeners so Pants discovers
-# remote execution; CAS, Action Cache and ByteStream traffic routes to the cache
-# listeners. Worker, admin and health APIs are never proxied here: the CA paths
-# are the only unauthenticated routes.
-builder.sammohr.dev {
+# The mise remote build cache. Caddy terminates the public ACME P-384
+# certificate and proxies every path, method and body unchanged to mbx-cache's
+# own Tailscale Service on smortress. The cache server enforces GitHub OIDC
+# bearer authentication and the protected-branch write rule itself, so this
+# site keeps Authorization intact and adds no auth gate, client certificate or
+# route split; there is no encoding layer, so blob uploads and downloads stay
+# byte-exact and stream under Caddy's default unbounded timeouts. `/v1/status`
+# is the server's unauthenticated readiness endpoint and the one probe
+# caddy-apply asks for.
+cache.sammohr.dev {
 	tls {
 		key_type p384
 		protocols tls1.2 tls1.3
 		issuer acme {
 			disable_http_challenge
 		}
-		client_auth {
-			mode verify_if_given
-			trust_pool file {
-				pem_file /etc/caddy/builder/pr-root.crt
-				pem_file /etc/caddy/builder/main-root.crt
-			}
-		}
 	}
-	@builder_pr expression `{http.request.tls.client.issuer}.contains("CN=Nativelink PR Intermediate CA")`
-	@builder_main expression `{http.request.tls.client.issuer}.contains("CN=Nativelink Main Intermediate CA")`
-	@pr_execution path /build.bazel.remote.execution.v2.Execution/* /build.bazel.remote.execution.v2.Capabilities/* /google.longrunning.Operations/*
-	@main_execution path /build.bazel.remote.execution.v2.Execution/* /build.bazel.remote.execution.v2.Capabilities/* /google.longrunning.Operations/*
-	route {
-		handle_path /ca/pr/* {
-			reverse_proxy {$BUILDER_PR_CA_UPSTREAM} {
-				transport http {
-					tls_server_name builder.sammohr.dev
-					tls_trust_pool file {
-						pem_file /etc/caddy/builder/pr-root.crt
-					}
-				}
-			}
-		}
-		handle_path /ca/main/* {
-			reverse_proxy {$BUILDER_MAIN_CA_UPSTREAM} {
-				transport http {
-					tls_server_name builder.sammohr.dev
-					tls_trust_pool file {
-						pem_file /etc/caddy/builder/main-root.crt
-					}
-				}
-			}
-		}
-		handle @builder_pr {
-			handle @pr_execution {
-				reverse_proxy {$BUILDER_PR_EXEC_UPSTREAM} {
-					transport http {
-						versions 2
-						tls_server_name builder.sammohr.dev
-						tls_trust_pool file {
-							pem_file /etc/caddy/builder/pr-root.crt
-						}
-						tls_client_auth /etc/caddy/builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.key
-					}
-				}
-			}
-			handle {
-				reverse_proxy {$BUILDER_PR_CACHE_UPSTREAM} {
-					transport http {
-						versions 2
-						tls_server_name builder.sammohr.dev
-						tls_trust_pool file {
-							pem_file /etc/caddy/builder/pr-root.crt
-						}
-						tls_client_auth /etc/caddy/builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.key
-					}
-				}
-			}
-		}
-		handle @builder_main {
-			handle @main_execution {
-				reverse_proxy {$BUILDER_MAIN_EXEC_UPSTREAM} {
-					transport http {
-						versions 2
-						tls_server_name builder.sammohr.dev
-						tls_trust_pool file {
-							pem_file /etc/caddy/builder/main-root.crt
-						}
-						tls_client_auth /etc/caddy/builder/main-bridge.crt /etc/caddy/builder/main-bridge.key
-					}
-				}
-			}
-			handle {
-				reverse_proxy {$BUILDER_MAIN_CACHE_UPSTREAM} {
-					transport http {
-						versions 2
-						tls_server_name builder.sammohr.dev
-						tls_trust_pool file {
-							pem_file /etc/caddy/builder/main-root.crt
-						}
-						tls_client_auth /etc/caddy/builder/main-bridge.crt /etc/caddy/builder/main-bridge.key
-					}
-				}
-			}
-		}
-		respond 403 "builder client certificate required\n"
-	}
+	header X-Robots-Tag noindex
+	reverse_proxy {$CACHE_UPSTREAM}
 }
 
 # The recovery reader (SDLC #1134, T13). Every hop on this name is loopback:

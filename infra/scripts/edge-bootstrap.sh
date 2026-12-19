@@ -174,11 +174,12 @@ if [[ -n $commit_override && ! $commit_override =~ ^[0-9a-f]{40}$ ]]; then
 fi
 
 # Each proxied application answers on a Tailscale Service of its own
-# (`svc:immich`, `svc:opds`), so the upstream is `<service>.<tailnet>.ts.net` and
-# never the host's own name: the host's 443 also carries the agent gateway APIs
-# and /wallpapers, and a Service publishes one application with no path prefix.
-# The tailnet domain is derived, not hardcoded: the first label of SMORTRESS_FQDN
-# is the host and the rest is the tailnet.
+# (`svc:immich`, `svc:opds`, `svc:cache`), so the upstream is
+# `<service>.<tailnet>.ts.net` and never the host's own name: the host's 443
+# also carries the agent gateway APIs and /wallpapers, and a Service publishes
+# one application with no path prefix. The tailnet domain is derived, not
+# hardcoded: the first label of SMORTRESS_FQDN is the host and the rest is the
+# tailnet.
 tailnet_domain=${SMORTRESS_FQDN#*.}
 # A suffix with no dot is not a tailnet name, and an upstream built from it would
 # be a 502 that looks like the application is down.
@@ -186,16 +187,7 @@ tailnet_domain=${SMORTRESS_FQDN#*.}
   die "SMORTRESS_FQDN '$SMORTRESS_FQDN' has no tailnet domain (want smortress.<tailnet>.ts.net)"
 IMMICH_UPSTREAM=https://immich.$tailnet_domain
 OPDS_UPSTREAM=https://opds.$tailnet_domain
-# The public builder's six raw TCP Services (task:builder-auth): the two
-# stateless step-ca APIs and NativeLink's PR/main cache and execution mTLS
-# listeners. The edge reaches each Service VIP directly; Tailscale does not
-# terminate these TLS connections, so the upstreams keep their own certificates.
-BUILDER_PR_CA_UPSTREAM=https://builder-pr-ca.$tailnet_domain
-BUILDER_MAIN_CA_UPSTREAM=https://builder-main-ca.$tailnet_domain
-BUILDER_PR_CACHE_UPSTREAM=https://builder-pr-cache.$tailnet_domain
-BUILDER_MAIN_CACHE_UPSTREAM=https://builder-main-cache.$tailnet_domain
-BUILDER_PR_EXEC_UPSTREAM=https://builder-pr-exec.$tailnet_domain
-BUILDER_MAIN_EXEC_UPSTREAM=https://builder-main-exec.$tailnet_domain
+CACHE_UPSTREAM=https://cache.$tailnet_domain
 
 # read_document: the secret document off stdin, into $offered.
 #
@@ -298,10 +290,7 @@ write_secrets() {
 # are the same input.
 caddy_validate() {
   (
-    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM \
-      BUILDER_PR_CA_UPSTREAM BUILDER_MAIN_CA_UPSTREAM \
-      BUILDER_PR_CACHE_UPSTREAM BUILDER_MAIN_CACHE_UPSTREAM \
-      BUILDER_PR_EXEC_UPSTREAM BUILDER_MAIN_EXEC_UPSTREAM
+    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM CACHE_UPSTREAM
     "$caddy_bin" validate --config "$caddy_config" --adapter caddyfile >/dev/null
   ) || die "$caddy_bin refused $caddy_config with these values; $site_env is unchanged"
 }
@@ -318,12 +307,7 @@ write_site_env() {
     printf 'EDGE_ACME_EMAIL=%s\n' "$EDGE_ACME_EMAIL"
     printf 'IMMICH_UPSTREAM=%s\n' "$IMMICH_UPSTREAM"
     printf 'OPDS_UPSTREAM=%s\n' "$OPDS_UPSTREAM"
-    printf 'BUILDER_PR_CA_UPSTREAM=%s\n' "$BUILDER_PR_CA_UPSTREAM"
-    printf 'BUILDER_MAIN_CA_UPSTREAM=%s\n' "$BUILDER_MAIN_CA_UPSTREAM"
-    printf 'BUILDER_PR_CACHE_UPSTREAM=%s\n' "$BUILDER_PR_CACHE_UPSTREAM"
-    printf 'BUILDER_MAIN_CACHE_UPSTREAM=%s\n' "$BUILDER_MAIN_CACHE_UPSTREAM"
-    printf 'BUILDER_PR_EXEC_UPSTREAM=%s\n' "$BUILDER_PR_EXEC_UPSTREAM"
-    printf 'BUILDER_MAIN_EXEC_UPSTREAM=%s\n' "$BUILDER_MAIN_EXEC_UPSTREAM"
+    printf 'CACHE_UPSTREAM=%s\n' "$CACHE_UPSTREAM"
   } >"$tmp" || {
     rm -f -- "$tmp"
     die "cannot write $tmp"
@@ -471,7 +455,7 @@ install_host_key
 pin_node_id
 
 say "bootstrap complete; this box now holds"
-note "  $site_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the eight Service upstreams"
+note "  $site_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the three Service upstreams"
 note "  $secrets_dir  the tailscale auth key"
 if [[ -n $host_key ]]; then
   note "  $ssh_dir/ssh_host_ed25519_key  the host key you named, installed for sshd"
