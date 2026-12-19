@@ -27,8 +27,7 @@ __pycache__/
 
 # A root-level unit is never repository content: the templates live under
 # infra/lib/systemd/units/ and render-units.py writes the text into the image or a
-# scratch dir, so a file here is a stray render. It also selects nothing in
-# tests/tags.tsv, and an unclaimed path makes the gate run every suite.
+# scratch dir, so a file here is a stray render and would be unowned by Pants.
 /*.service
 /*.timer
 
@@ -46,12 +45,8 @@ hosts/tang/ignition/*.ign
 # Task worktrees live inside the repo (worktrees new).
 .worktrees/
 
-# Pants: BUILD and the two tables beside it are generated from tests/tags.tsv
-# before every run, so they are never repository content. pants.toml re-includes
-# BUILD for Pants itself, which ignores a build file its gitignore rules drop.
-/BUILD
-/.pants-suites.tsv
-/.pants-invisible.tsv
+# Pants runtime state. Checked-in BUILD files are repository content; only the
+# local Pants work directory is ignored.
 /.pants.d/
 
 # npm installs, so a checkout that ran one never stages a tree of packages.

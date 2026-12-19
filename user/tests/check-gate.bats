@@ -14,11 +14,18 @@ setup() {
     cp "$helper" "$repo/scripts/check-gate.sh"
     cp "$hook" "$repo/.githooks/pre-push"
     cp "$dotfiles_root/tests/hook-env-lib.bash" "$repo/tests/"
-    # The hook's suite run is observed, not executed: this suite owns the
-    # stamp, not tags.sh.
-    printf '#!/bin/sh\n: > "$PWD/../ran"\n' >"$repo/tests/tags.sh"
+    # The hook's Pants run is observed, not executed: this suite owns the
+    # stamp, not Pants.
+    cat >"$stub/pants" <<'EOF'
+#!/bin/sh
+case " $* " in
+    *" list "*) printf 'user/tests:bats-statics-demo\n' ;;
+    *" test "*) : >"$PWD/../ran" ;;
+esac
+exit 0
+EOF
     printf '#!/bin/sh\n: > "$PWD/../drift"\n' >"$stub/mise"
-    chmod +x "$repo/tests/tags.sh" "$stub/mise"
+    chmod +x "$stub/pants" "$stub/mise"
     printf 'one\n' >"$repo/file"
     git -C "$repo" init -q
     git -C "$repo" config user.name t

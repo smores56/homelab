@@ -1,9 +1,13 @@
 name: nightly
 
-# The whole gate, once a night. `ci.yml` decides which suites a diff selects and
-# falls open to every suite when there is no diff, which is exactly what a
-# scheduled run is: this calls it rather than copying it, so the gate has one
-# definition and `check` is the verdict either way.
+# The whole machine gate, once a night. `ci.yml` decides which Pants targets a
+# diff selects and runs the full machine graph (`hosts:: apps:: infra:: tests::
+# docs::`) when there is no diff, which is exactly what a scheduled run is: this
+# calls it rather than copying it, so the gate has one definition and `check`
+# is the verdict either way. The full run is scoped to the machine roots rather
+# than `pants test ::`: `user::` needs its desktop toolchain (fish, zsh, fd, fzf
+# and friends) and owns `.github/workflows/user.yml`, which installs it and runs
+# `user::` on its own schedule.
 #
 # A red cron run notifies nobody: GitHub reports the workflow, not the owner. So
 # this job turns the run's verdict into one open `nightly gate red` issue,

@@ -11,12 +11,12 @@ import sys, tomllib
 tasks = tomllib.load(open(sys.argv[1], "rb"))["tasks"]
 check = tasks["check"]["run"]
 full = tasks["check:all"]["run"]
-assert "tests/tags.sh --changed" in check, check
-assert "--run" in check, check
+assert "gate_pants_changed origin/main" in check, check
+assert "gate_pants_full" in full, full
+assert "tests/tags" not in check, check
+assert "tests/tags" not in full, full
 assert "bats --jobs" not in check, check
-assert "bats --jobs" in full, full
-assert "-r tests/" in full, full
-assert "tests/tags.sh" not in full, full
+assert "bats --jobs" not in full, full
 assert "gate_stamp_write" in check, check
 assert "gate_stamp_write" in full, full
 assert "gate_lock" in full, full

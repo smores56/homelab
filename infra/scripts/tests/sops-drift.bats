@@ -98,9 +98,9 @@ fixture() {
     assert_output --partial 'infra/scripts/check/lib-drift.sh'
 }
 
-@test "the drift comparison selects its own suite" {
-    run sh tests/tags.sh infra/scripts/check/sops-drift.sh
-    assert_output --partial 'infra/scripts/tests/sops-drift.bats'
+@test "the drift comparison has a checked-in Pants suite target" {
+    run grep -qF 'command="tests/bats-target.sh infra/scripts/tests/sops-drift.bats"' infra/BUILD
+    assert_success
 }
 
 # mutation_fails <fragment> <command...>: copy the fixture, run <command>, and

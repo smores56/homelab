@@ -151,8 +151,8 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 
 # --- the tracked corpus ------------------------------------------------------
 # The fixtures above prove the checker's rules against shapes built here; these
-# read the checkout, which is the coverage tests/tags.tsv already claims. All of
-# it is keyless: `sops filestatus` and the checker parse metadata, never a value.
+# read the checkout, which the checked-in Pants suite targets already cover. All
+# of it is keyless: `sops filestatus` and the checker parse metadata, never a value.
 
 # ciphertexts: every tracked file the encryption rule must encrypt. Derived from
 # the tree rather than listed here, so a bundle added by a later commit is

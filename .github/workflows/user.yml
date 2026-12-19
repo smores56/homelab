@@ -4,6 +4,8 @@ name: user
 # ci.yml: a change under user/ runs this, a machine change runs that, and a pull
 # request that touches both runs both. The job decides inside itself whether the
 # diff touches user/; a paths: filter would leave a required check pending.
+# The check job selects and runs the checked-in `user::` Pants targets with the
+# user toolchain; schedule/dispatch runs the full `user::` graph.
 on:
   pull_request:
   push:
@@ -81,8 +83,27 @@ jobs:
           cd user
           mise install "aqua:bats-core/bats-core" "conda:parallel"
           sh scripts/install-bats-libs.sh
+      - uses: ./.github/actions/install-ci-tools
+        with:
+          tools: pants
       - name: run the user gate
-        run: cd user && bats --jobs "$(nproc)" -r tests/
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          . user/scripts/check-gate.sh
+          if [[ $EVENT == schedule || $EVENT == workflow_dispatch ]]; then
+            gate_pants_full
+            exit 0
+          fi
+          base=${BASE_SHA:-$BEFORE}
+          if [[ -z $base || $base =~ ^0+$ ]]; then
+            gate_pants_full
+          else
+            gate_pants_changed "$base"
+          fi
 
   locked:
     name: locked

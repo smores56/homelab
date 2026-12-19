@@ -3,27 +3,28 @@
 # smorespro desktop-linux,personal, smoreswork desktop-macos,work.
 min_version = "2026.12.6"
 
-# The obvious gate is the narrow one: the suites the changed paths select, plus
-# the statics tags.sh --run always appends, so an inner loop pays only for what
-# it touched. `check:changed` stays an alias for the docs and hooks that name it.
+# The obvious gate is the narrow one: the checked-in `user::` Pants targets the
+# changed paths select, plus the always-run statics targets, so an inner loop
+# pays only for what it touched. `check:changed` stays an alias for the docs and
+# hooks that name it.
 [tasks.check]
 description = "Run the suites the changed paths select against origin/main"
 alias = "check:changed"
-# A selection can be every suite (a tags.tsv or harness change), which is the
-# same load as check:all, so this task takes the same lock. A narrow selection
-# waits at most one gate behind and never fights one for the disk.
+# A selection can be the whole user graph (a harness change), which is the same
+# load as check:all, so this task takes the same lock. A narrow selection waits
+# at most one gate behind and never fights one for the disk.
 run = '''. ./scripts/check-gate.sh &&
 gate_lock "${XDG_RUNTIME_DIR:-/var/tmp}/dotfiles-gate-all.lock" &&
-sh tests/tags.sh --changed --base origin/main --run &&
+gate_pants_changed origin/main &&
 { gate_stamp_write || :; }'''
 
 # The full suite, explicitly: CI runs it directly, and a merge to main runs it
 # through this task.
 [tasks."check:all"]
 description = "Run the gate: every suite and static check, in parallel"
-# One path with -r: a directory argument is not recursive on its own, and a suite
-# in a subdirectory must not need a second argument here to be gated.
-# TMPDIR=/var/tmp here, in `test`, and in tags.sh: /tmp is a tmpfs the parallel
+# gate_pants_full hands the whole user domain graph (`user::`) to Pants, which
+# schedules every checked-in suite target under the session workspace.
+# TMPDIR=/var/tmp here and in the gate functions: /tmp is a tmpfs the parallel
 # fixtures fill (ENOSPC mid-run), while /var/tmp stays short enough for a fixture
 # HOME's agent socket to fit under the 104-byte AF_UNIX path limit.
 # A green run stamps the exact tree/base so the pre-push hook skips what it just
@@ -33,7 +34,7 @@ description = "Run the gate: every suite and static check, in parallel"
 # The wait is bounded so a leaked lock fails loudly instead of stalling forever.
 run = '''. ./scripts/check-gate.sh &&
 gate_lock "${XDG_RUNTIME_DIR:-/var/tmp}/dotfiles-gate-all.lock" &&
-TMPDIR=/var/tmp bats --jobs "$(getconf _NPROCESSORS_ONLN)" -r tests/ &&
+gate_pants_full &&
 { gate_stamp_write || :; }'''
 
 # mise appends the arguments to the script as words, so the selection has to run

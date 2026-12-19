@@ -66,9 +66,9 @@ fixture() {
     refute_output --regexp '^hosts/'
 }
 
-@test "the drift comparison selects its own suite" {
-    run sh tests/tags.sh infra/lib/containers/policy.d/server.json
-    assert_output --partial 'infra/lib/tests/lib-drift.bats'
+@test "the drift comparison has a checked-in Pants suite target" {
+    run grep -qF 'command="tests/bats-target.sh infra/lib/tests/lib-drift.bats"' infra/BUILD
+    assert_success
 }
 
 # mutation_fails <fragment> <command...>: copy the fixture, run <command>, and

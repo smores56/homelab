@@ -6,7 +6,7 @@
 # base, the vendored Tailscale pin, the two Tang listeners' allowlists, the LAN
 # and tailnet firewalld zones, the stage-only update window, the greenboot
 # assertion and the signature policy the host trusts its own updates with. The
-# suite is selected through tests/tags.tsv, so the one `check` job of
+# suite is a checked-in Pants target, so the one `check` job of
 # .github/workflows/ci.yml runs it on every pull request that touches the tree.
 #
 # A check that cannot fail for the reason it exists is worse than no check, so
@@ -20,15 +20,14 @@ load ../../../tests/helpers-assert
 checker=hosts/tang/check.sh
 
 # fixture <dir>: the tree the checker derives from its own location -- the host
-# tree, the lib halves it renders the policy from, the tags selector and the two
-# workflows -- and nothing else.
+# tree, the lib halves it renders the policy from and the two workflows -- and
+# nothing else.
 fixture() {
     local dir=$1
     mkdir -p "$dir/hosts"
     cp -a hosts/tang "$dir/hosts/tang"
-    mkdir -p "$dir/infra/lib" "$dir/infra/scripts" "$dir/tests" "$dir/.github/workflows"
+    mkdir -p "$dir/infra/lib" "$dir/infra/scripts" "$dir/.github/workflows"
     cp -a infra/lib/containers infra/lib/hosts.d infra/lib/greenboot infra/lib/systemd "$dir/infra/lib/"
-    cp -a tests/tags.sh tests/tags.tsv "$dir/tests/"
     cp -a .github/workflows/publish-tang-image.yml .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
     cp -a infra/scripts/build-image.sh "$dir/infra/scripts/"
 }
@@ -81,13 +80,11 @@ EOF
     done < <(mutations)
 }
 
-@test "the checker is selected by the tags table for the tang tree" {
-    run sh tests/tags.sh hosts/tang/Containerfile
+@test "the checker is selected by the checked-in Pants target graph" {
+    run grep -qF 'name="bats-image-tang-image"' hosts/tang/tests/BUILD
     assert_success
-    assert_output --partial "hosts/tang/tests/tang-image.bats"
-    run sh tests/tags.sh hosts/tang/pins.env
+    run grep -qF 'command="tests/bats-target.sh hosts/tang/tests/tang-image.bats"' hosts/tang/tests/BUILD
     assert_success
-    assert_output --partial "hosts/tang/tests/tang-image.bats"
 }
 
 @test "the build script knows the tang host and its arm64 base" {

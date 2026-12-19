@@ -40,8 +40,27 @@ jobs:
           ln -s "$PWD/global" "$HOME/.config/mise"
           mise install "aqua:bats-core/bats-core" "conda:parallel"
           sh scripts/install-bats-libs.sh
+      - uses: ./.github/actions/install-ci-tools
+        with:
+          tools: pants
       - name: Run the checks
-        run: bats --jobs "$(nproc)" -r tests/
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          . user/scripts/check-gate.sh
+          if [[ $EVENT == schedule || $EVENT == workflow_dispatch ]]; then
+            gate_pants_full
+            exit 0
+          fi
+          base=${BASE_SHA:-$BEFORE}
+          if [[ -z $base || $base =~ ^0+$ ]]; then
+            gate_pants_full
+          else
+            gate_pants_changed "$base"
+          fi
 
   # Every pinned tool must install from the lockfiles on each platform a machine runs.
   locked:

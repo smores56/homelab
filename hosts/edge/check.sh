@@ -414,26 +414,17 @@ base_is_a_stream_tag() {
 workflow_filters() { sed -n '/^ *paths:/,/^ *[a-z-]*:$/p' "$1" | sed -n 's/^ *- "\(.*\)"$/\1/p'; }
 
 # The checker is only as good as the CI that runs it. The suite that carries this
-# file is hosts/edge/tests/edge-image.bats, selected through tests/tags.tsv: a
-# pull_request workflow runs tests/tags.sh over the diff and executes exactly the
-# suites it names. So the row has to select that suite for the edge tree, and the
-# workflow that runs the selector must not filter the paths it runs on -- a filter
-# that skips the job leaves the required check Pending rather than failed.
-# tests/tags.bats holds every pull-request workflow to "no paths filter" and the
-# table to the tree. A mutation fixture carries the workflow but not the table,
-# so the table half runs only where the selector is there to read.
+# file is hosts/edge/tests/edge-image.bats, a checked-in Pants target: a
+# pull_request workflow asks Pants which targets the diff selects and executes
+# exactly those. The workflow that runs the selector must not filter the paths
+# it runs on -- a filter that skips the job leaves the required check Pending
+# rather than failed.
 pull_request_runs_this_checker() {
-  local workflow filter filters path hit covered selected
-  if [[ -f $repo/tests/tags.sh ]]; then
-    # Command substitution, not a pipe into `grep -q`: pipefail (set above) makes
-    # a producer that dies of SIGPIPE after grep's early exit fail the check.
-    selected=$(sh "$repo/tests/tags.sh" hosts/edge/Containerfile)
-    grep -qxF hosts/edge/tests/edge-image.bats <<<"$selected" || return 1
-  fi
+  local workflow filter filters path hit covered
   for workflow in "$repo"/.github/workflows/*.yml; do
     [[ -e $workflow ]] || continue
     grep -qE '^  pull_request:' "$workflow" || continue
-    grep -qF 'tests/tags.sh --changed' "$workflow" || continue
+    grep -qF 'pants --changed-since=' "$workflow" || continue
     filters=$(workflow_filters "$workflow")
     [[ -n $filters ]] || return 0
     covered=1

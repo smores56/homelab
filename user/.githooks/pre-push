@@ -1,6 +1,6 @@
 #!/bin/sh
-# The gate before any push: the suites the changed paths select, plus the static
-# checks, which always run. CI runs every suite with --jobs.
+# The gate before any push: the checked-in user:: Pants targets the changed
+# paths select, plus the always-run statics targets.
 # `git config core.hooksPath .githooks` (mise run hooks) enables it.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -12,6 +12,6 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 . "$root/scripts/check-gate.sh"
 cd "$root"
 if ! gate_stamp_match; then
-    sh "$root/tests/tags.sh" --changed --base origin/main --run
-    gate_stamp_write || :
+	gate_pants_changed origin/main
+	gate_stamp_write || :
 fi
