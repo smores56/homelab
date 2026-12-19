@@ -345,11 +345,11 @@ contains() {
 }
 
 # The daily update is enabled like every other unit in the image, and it reads the
-# shared state library and the output helpers the Containerfile copies in.
+# shared state library and the Python tooling source the Containerfile copies in.
 @test "the edge image enables the daily image update and ships what it reads" {
 	contains '      image-update.timer \' "$edge_containerfile"
-	contains 'COPY infra/scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
-	contains 'COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
+	contains 'COPY units/tooling/src/ /usr/lib/homelab/tooling-src/' "$edge_containerfile"
+	contains 'COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
 	local out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
 	contains 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$out/image-update.service"

@@ -133,7 +133,7 @@ jobs:
             exit 2
           fi
           git diff --name-only "$base" HEAD >"$changed"
-          if ! infra/scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
+          if ! mise exec -- uv run --locked --all-packages homelab-tooling check-ci-owner-guard "$ACTOR" "$OWNER" <"$changed"; then
             printf '::error::the diff edits the code that decides this check, and %s is not %s\n' \
               "$ACTOR" "$OWNER"
             printf '::error::the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
@@ -141,7 +141,7 @@ jobs:
             exit 1
           fi
           drift=false
-          if grep -qE '^(\.sops\.yaml|infra/lib/|units/platform/|hosts/|infra/scripts/check/(sops-drift|plane-graph)\.sh|infra/scripts/sops-policy\.py|units/secrets/state/)' "$changed"; then
+          if grep -qE '^(\.sops\.yaml|infra/lib/|units/platform/|hosts/|infra/scripts/check/sops-drift\.sh|infra/scripts/sops-policy\.py|units/secrets/state/|units/tooling/)' "$changed"; then
             drift=true
           fi
           printf 'base=%s\ndrift=%s\n' "$base" "$drift" >>"$GITHUB_OUTPUT"
@@ -164,7 +164,7 @@ jobs:
         if: steps.select.outputs.drift == 'true'
         run: |
           mise exec -- infra/scripts/check/sops-drift.sh
-          mise exec -- infra/scripts/check/plane-graph.sh
+          mise exec -- uv run --locked --all-packages homelab-tooling check-plane-graph
 
       # The plan's verdict reaches the one required check here. A skip is the
       # plan saying there was nothing to plan (no units/tofu/state/ change) or no fork

@@ -185,8 +185,8 @@ done
 check "the loop installs every staged helper 0755" \
   has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' hosts/server/Containerfile
 # The deploy's own program: every shell helper goes through the `.sh` loop.
-check "the image installs infra/scripts/deploy-page.sh" \
-  has 'infra/scripts/deploy-page.sh' hosts/server/Containerfile
+check "the image installs units/tooling/shims/deploy-page.sh" \
+  has 'units/tooling/shims/deploy-page.sh' hosts/server/Containerfile
 
 # The units the image starts at boot: the counter arm unit and the daily update
 # timer.

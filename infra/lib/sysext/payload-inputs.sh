@@ -56,7 +56,7 @@ done
 [[ -r $repo/units/platform/state/hosts.d/$host.env ]] || die "no host facts: units/platform/state/hosts.d/$host.env"
 
 cd "$repo"
-# shellcheck source=../shell/payload.bash
+# shellcheck disable=SC1091
 source units/platform/state/shell/payload.bash
 {
   sha256sum infra/lib/sysext/*.sh "units/platform/state/hosts.d/$host.env" \

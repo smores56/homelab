@@ -45,7 +45,8 @@
 # ReadOnlyPaths is ReadWritePaths' mirror: a path a unit only reads still has
 # to exist, or the hardening silently buys nothing. Environment is not here: its
 # value is as often a setting as a path, and the producer of a secret the page
-# reads is infra/scripts/check/plane-graph.sh's claim rather than this table's.
+# reads is the homelab-tooling check-plane-graph command's claim rather than this
+# table's.
 path_keys='ReadWritePaths|ReadOnlyPaths|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|ConfigurationDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
 
 # fail <path> <why>: one problem, counted against the row that owns it.

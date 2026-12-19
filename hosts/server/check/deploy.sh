@@ -90,7 +90,9 @@ fi
 # because the image is the only delivery for it.
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
-  printf '%s\n' infra/scripts/deploy-*.sh \
+  printf '%s\n' units/tooling/shims/deploy-page.sh \
+    units/tooling/src/homelab/tooling/deploy_page.py \
+    units/tooling/src/homelab/tooling/notify.py \
     hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
     units/platform/state/systemd/units/image-update.service.in units/platform/state/systemd/units/image-update.timer.in \
     units/platform/state/systemd/units/boot-counter-arm.service.in units/platform/state/systemd/units/boot-counter.service.in \
@@ -119,7 +121,8 @@ fi
 
 # Every timer this tree ships must be started, or it silently never fires. The
 # boot plane's timer is rendered at build time and is not in this glob:
-# infra/scripts/check/plane-graph.sh holds it against the enable list instead.
+# the homelab-tooling check-plane-graph command holds it against the enable list
+# instead.
 for timer in hosts/server/units/systemd/*.timer; do
   unit=${timer#hosts/server/units/systemd/}
   pattern="^[[:space:]]*${unit//./\\.}([[:space:]]|;)"
@@ -411,8 +414,10 @@ check "every COPY source in the server Containerfile exists" copy_sources_exist 
 check "every COPY source in the edge Containerfile exists" copy_sources_exist hosts/edge/Containerfile
 
 # Repository-wide CI rules that new files must not evade.
-probe "workflow actions are SHA-pinned" infra/scripts/check/action-pins.sh
-probe "PR workflows hold no secrets" infra/scripts/check/pr-secret-boundary.sh
+probe "workflow actions are SHA-pinned" env PYTHONPATH="$repo/units/tooling/src" \
+  python3 -m homelab.tooling.cli check-action-pins
+probe "PR workflows hold no secrets" env PYTHONPATH="$repo/units/tooling/src" \
+  python3 -m homelab.tooling.cli check-pr-secret-boundary
 # The boot verdict is its own list (SDLC #1378, T3). greenboot-units.txt names
 # only the image-owned units: a data fault must not spend the boot counter,
 # because a rollback boots into the same LUKS or pool failure until the counter

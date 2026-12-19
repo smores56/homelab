@@ -76,11 +76,11 @@ contains() {
     # sudoers gate live in units/platform/state/ (SDLC #1024).
     contains 'units/platform/state/containers/cosign.pub' "$bootc"
 
-    # The updater the boot unit runs, and the library it sources.
+    # The updater the boot unit runs, and the Python tooling source it uses.
     run infra/scripts/check/publish-scope.sh --sets --host laptop
     assert_success
     assert_output --partial "boot"$'\t'"infra/scripts/sysext-update.sh"
-    assert_output --partial "boot"$'\t'"infra/scripts/lib/**"
+    assert_output --partial "boot"$'\t'"units/tooling/src/**"
 }
 
 # The repository CI pushes to is the laptop's own fact, like every other host's.

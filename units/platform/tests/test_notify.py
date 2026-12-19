@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
-CHECKER = Path("infra/scripts/check/notify.sh")
 DECLARATION = Path("units/platform/state/notify/checks.tsv")
-DATA_HEALTH = Path("hosts/server/scripts/data-health.sh")
+DATA_HEALTH = Path("units/tooling/src/homelab/tooling/data_health.py")
 EDGE_ENV = Path("units/platform/state/hosts.d/edge.env")
 VERIFY_FLEET = Path(".github/workflows/verify-fleet.yml")
 MANIFEST = Path("hosts/server/rootfs/usr/share/homelab/secrets.manifest")
@@ -20,7 +20,14 @@ def combined(proc: subprocess.CompletedProcess[str]) -> str:
 
 def run_checker(repo_root: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", str(repo_root / CHECKER)],
+        [
+            sys.executable,
+            "-m",
+            "homelab.tooling.cli",
+            "check-notify",
+            "--repo",
+            str(repo_root),
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -32,10 +39,7 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     for directory in (
         "units/platform/state/notify",
         "units/platform/state/hosts.d",
-        "units/platform/state/shell",
-        "infra/scripts/lib",
-        "infra/scripts/check",
-        "hosts/server/scripts",
+        "units/tooling/src/homelab/tooling",
         "hosts/server/rootfs/usr/share/homelab",
         "hosts/edge",
         "units/secrets/state",
@@ -44,15 +48,8 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     ):
         (tree / directory).mkdir(parents=True)
     shutil.copy2(repo_root / DECLARATION, tree / DECLARATION)
-    shutil.copy2(
-        repo_root / "units/platform/state/shell/tsv.bash",
-        tree / "units/platform/state/shell/tsv.bash",
-    )
     for env_file in (repo_root / "units/platform/state/hosts.d").glob("*.env"):
         shutil.copy2(env_file, tree / "units/platform/state/hosts.d" / env_file.name)
-    shutil.copy2(repo_root / "infra/scripts/lib/notify.sh", tree / "infra/scripts/lib/notify.sh")
-    shutil.copy2(repo_root / CHECKER, tree / CHECKER)
-    shutil.copy2(repo_root / "infra/scripts/check/lib.sh", tree / "infra/scripts/check/lib.sh")
     shutil.copy2(repo_root / DATA_HEALTH, tree / DATA_HEALTH)
     shutil.copy2(repo_root / MANIFEST, tree / MANIFEST)
     shutil.copy2(repo_root / VERIFY_FLEET, tree / VERIFY_FLEET)
@@ -99,7 +96,7 @@ def test_call_site_naming_undeclared_check_fails(repo_root: Path, tmp_path: Path
     data_health = tree / DATA_HEALTH
     data_health.write_text(
         data_health.read_text().replace(
-            "notify_ping smortress-data success", "notify_ping ghost-check success"
+            'notify_ping("smortress-data"', 'notify_ping("ghost-check"', 1
         )
     )
     mutation_fails(tree, "every pinger names a declared check")
@@ -123,7 +120,7 @@ def test_declaration_whose_pinger_never_names_it_fails(repo_root: Path, tmp_path
     declaration = tree / DECLARATION
     declaration.write_text(
         declaration.read_text()
-        + "smortress-ghost\t1h\t45m\tpushover:high,email\thosts/server/scripts/data-health.sh\n"
+        + f"smortress-ghost\t1h\t45m\tpushover:high,email\t{DATA_HEALTH.as_posix()}\n"
     )
     mutation_fails(tree, "every declared check has a pinger")
 
@@ -139,9 +136,7 @@ def test_pinger_mentioning_check_only_in_comment_fails(repo_root: Path, tmp_path
     data_health = tree / DATA_HEALTH
     data_health.write_text(
         "\n".join(
-            line.replace("notify_ping smortress-data", "# notify_ping smortress-data", 1)
-            if line.strip().startswith("notify_ping smortress-data")
-            else line
+            "# " + line if 'notify_ping("smortress-data"' in line else line
             for line in data_health.read_text().splitlines()
         )
         + "\n"

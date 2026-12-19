@@ -44,16 +44,17 @@ name: tofu-plan-pr
 # providers in the committed lock file may be declared and no `module` may name
 # a remote source.
 #
-# infra/scripts/check/pr-secret-boundary.sh asserts these guards statically, and
-# the pytest suite in units/tofu/tests asserts the credential split.
+# The homelab-tooling check-pr-secret-boundary command asserts these guards
+# statically, and the pytest suite in units/tofu/tests asserts the credential split.
 #
 # The plan is `ci.yml`'s `plan` job, and `ci.yml` holds the pull request trigger:
 # `check` is the one required check and needs this job, so the plan's verdict
 # reaches it through `needs` rather than sitting beside it as a second required
 # check. The job's own guard is what makes a docs-only pull request cheap: no
 # units/tofu/state/ change means no plan and no credential.
-# infra/scripts/check/pr-secret-boundary.sh follows a caller into this file, so the
-# secret rule still polices it even though nothing here says `pull_request`.
+# The homelab-tooling check-pr-secret-boundary command follows a caller into this
+# file, so the secret rule still polices it even though nothing here says
+# `pull_request`.
 on:
   workflow_call:
 

@@ -126,20 +126,21 @@ run = "actionlint"
 description = "Check shell formatting and lint with shfmt and shellcheck"
 run = '''
 set -eu
-files=$(git ls-files '*.sh' 'units/platform/state/shell/*.bash' ':(exclude)user/**')
+files=$(git ls-files '*.sh' '*.bash' ':(exclude)user/**')
 if [ -n "$files" ]; then
   # shellcheck disable=SC2086
   shfmt -d $files
+  # shellcheck disable=SC2086
+  shellcheck $files
 fi
-shellcheck infra/scripts/*.sh infra/scripts/lib/*.sh infra/scripts/check/*.sh units/platform/state/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh apps/materia/components/*/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash' ':(exclude)user/**')
 '''
 
 [tasks.guards]
 description = "Run retained security and drift guards"
 run = '''
 set -eu
-infra/scripts/check/action-pins.sh
-infra/scripts/check/pr-secret-boundary.sh
+uv run --locked --all-packages homelab-tooling check-action-pins
+uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
 infra/scripts/check/sops-drift.sh
-infra/scripts/check/plane-graph.sh
+uv run --locked --all-packages homelab-tooling check-plane-graph
 '''

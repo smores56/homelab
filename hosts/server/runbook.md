@@ -1186,9 +1186,10 @@ arm unit proving it ran, which is the half a red boot cannot show.
 ### 4.11 Notifications
 
 One plane, declared in `units/platform/state/notify/checks.tsv` and gated by
-`infra/scripts/check/notify.sh`: every ping goes through `infra/scripts/lib/notify.sh`, and a
-check's name is its key in the `notifications` document, its row in that file, and
-its name in the account. A pinger that dies fails the pull request instead of
+`uv run --locked --all-packages homelab-tooling check-notify`: every ping goes
+through the `homelab.tooling.notify` helper, and a check's name is its key in the
+`notifications` document, its row in that file, and its name in the account. A
+pinger that dies fails the pull request instead of
 aging red in the dashboard — the failure that left two retired checks and `apps`
 red for hours (`#1220`).
 
@@ -1201,7 +1202,8 @@ red for hours (`#1220`).
 
 All four checks live in one project (the assert reads that project with one
 key), and they are declared with exactly the slugs, periods and graces in the
-table above — `infra/scripts/notify-sync.sh --assert` compares them.
+table above — `uv run --locked --all-packages homelab-tooling notify-sync --assert`
+compares them.
 
 Two Pushover integrations, created once in the project with **no checks
 selected** so they apply to all four, then toggled per check: `pushover` (priority
@@ -1221,7 +1223,7 @@ printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
 # a READ-ONLY project key: the assert can read every check and change none
 GH_TOKEN="$OWNER" gh secret set HEALTHCHECKS_READ_KEY --env deploy-notify \
   --repo smores56/homelab
-infra/scripts/notify-sync.sh --assert     # HEALTHCHECKS_API_KEY in the environment
+uv run --locked --all-packages homelab-tooling notify-sync --assert     # HEALTHCHECKS_API_KEY in the environment
 ```
 
 `--assert` fails on a declared check the account lacks, and on a period or grace

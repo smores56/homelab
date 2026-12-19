@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2329
 # What "this host works" means, for greenboot — the half every host shares.
 #
 # greenboot runs every executable in check/required.d after boot and rolls the

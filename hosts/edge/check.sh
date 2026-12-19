@@ -480,7 +480,7 @@ image_update_ships() {
     # the unit only fails in the publish job: the tree check names the same
     # pieces the build greps for.
     grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto'" "$containerfile" || return 1
-    grep -qF 'COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
+    grep -qF 'COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
     grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi
   grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$update_timer" || return 1

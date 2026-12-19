@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034
 # What "this deployment works" means on the edge (SDLC #939, Materia-first).
 #
 # The check that runs this file is units/platform/state/greenboot/required.d/10-health.sh; the

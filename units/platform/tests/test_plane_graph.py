@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
-
-CHECKER = Path("infra/scripts/check/plane-graph.sh")
 
 
 def combined(proc: subprocess.CompletedProcess[str]) -> str:
@@ -20,7 +19,15 @@ def combined(proc: subprocess.CompletedProcess[str]) -> str:
 
 def run_checker(repo_root: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", str(repo_root / CHECKER)],
+        [
+            sys.executable,
+            "-m",
+            "homelab.tooling.cli",
+            "check-plane-graph",
+            "--repo",
+            str(repo_root),
+        ],
+        cwd=repo_root,
         capture_output=True,
         text=True,
         check=False,
@@ -30,7 +37,6 @@ def run_checker(repo_root: Path) -> subprocess.CompletedProcess[str]:
 # fixture makes a private tree holding exactly the files the checker reads.
 def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     tree = tmp_path / "repo"
-    (tree / "infra/scripts/check").mkdir(parents=True)
     (tree / "hosts/server/rootfs/usr/share/homelab").mkdir(parents=True)
     (tree / "hosts/edge").mkdir(parents=True)
     shutil.copytree(
@@ -45,8 +51,6 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
         repo_root / "units/platform/src/homelab/platform/render_units.py",
         renderer_target / "render_units.py",
     )
-    shutil.copy2(repo_root / CHECKER, tree / CHECKER)
-    shutil.copy2(repo_root / "infra/scripts/check/lib.sh", tree / "infra/scripts/check/lib.sh")
     shutil.copy2(repo_root / "hosts/server/Containerfile", tree / "hosts/server/Containerfile")
     shutil.copy2(repo_root / "hosts/edge/Containerfile", tree / "hosts/edge/Containerfile")
     shutil.copy2(
@@ -63,14 +67,6 @@ def test_plane_graph_passes_on_tree_as_committed(repo_root: Path):
     assert proc.returncode == 0, combined(proc)
     assert "FAIL" not in combined(proc)
     assert "checks, 0 problems" in combined(proc)
-
-    mode = subprocess.run(
-        ["git", "-C", str(repo_root), "ls-files", "-s", str(CHECKER)],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert "100755" in mode
 
 
 def test_fixture_passes(repo_root: Path, tmp_path: Path):

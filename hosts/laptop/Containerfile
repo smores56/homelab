@@ -350,9 +350,8 @@ RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
 # one it has. There is no baseline copy here -- the extension is the compositor,
 # a boot without it is what that fetch is for, and greetd is ordered behind the
 # fetch rather than behind a second artifact.
-# The updater sources log.sh from this directory; without it the program exits at
-# its first source line, which is every boot and every night.
-COPY infra/scripts/lib/ /usr/libexec/lib/
+# The Python tooling source carries the host helpers converted from shell scripts.
+COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update
 RUN chmod 0755 /usr/libexec/sysext-update
@@ -443,7 +442,7 @@ RUN set -eux; \
       /usr/lib/systemd/system/sysext-boot.service; \
     test -x /usr/libexec/sysext-update; \
     test -x /usr/bin/systemd-dissect; \
-    test -r /usr/libexec/lib/log.sh; \
+    test -r /usr/lib/homelab/tooling-src/homelab/tooling/cli.py || { echo "the Python tooling source is missing: converted host helpers would fail to import their CLI" >&2; exit 1; }; \
     test -e /usr/lib/verity.d/homelab-sysext.crt; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/image-update.service; \
