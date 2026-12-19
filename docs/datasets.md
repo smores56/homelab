@@ -69,22 +69,31 @@ where this table says so.
 roots, after `tank/raw` at `/var/srv` and `tank/state` at `/var/lib/state`. It
 holds only rebuildable data: the pinned model blob at
 `/var/lib/cache/agent/model`, Immich's derived media and machine-learning cache
-at `/var/lib/cache/immich/media` and `/var/lib/cache/immich/ml-cache`, and
-Valkey's append-only queue at `/var/lib/cache/immich/valkey`. Each is a
+at `/var/lib/cache/immich/media` and `/var/lib/cache/immich/ml-cache`,
+Valkey's append-only queue at `/var/lib/cache/immich/valkey`, and the local
+mise `mbx-cache` filesystem store at `/var/lib/cache/mbx-cache`. Each is a
 directory inside the root, not a dataset row. It is a lifecycle root and never a
 backup root, so no Restic repository walks it. The paths are bounded by ZFS
 project quotas from `storage-layout.sh`, applied by `cache-quota.service`, and
 the demand is regenerated rather than restored.
 
-NativeLink's CAS and Action Cache tree is the one rebuildable cache outside the
-ZFS pool: it lives on the Samsung 970 ext4 SSD at
-`/var/lib/restic/ssd/nativelink`, a sibling of the Restic repository subtree
-`/var/lib/restic/ssd/restic`, never inside it. NativeLink's filesystem stores
-evict CAS at 50 GiB and the Action Cache at 5 GiB, and the worker scratch
-budget beside them is 50 GiB; no Restic profile names the tree, and
-`path_backed_up` refuses it because `/var/lib/restic` is a declared host write
-root, not a backup root. The scheduler holds only in-memory queues, so CAS loss
-means a cold rebuild and nothing in this tree is restored.
+`mbx-cache` runs with `--storage filesystem` and keeps its data in the
+container's `/var/lib/mbx-cache`, backed by `/var/lib/cache/mbx-cache` on
+`tank/cache`. The host directory is owned by the image's nonroot uid/gid
+`65532:65532` with mode `0750`, and its blobs follow
+`blobs/<algorithm>/<hash[..2]>/<hash>/<size>`. The directory carries a hard 50G
+ZFS project quota (project id `7003`) with no reservation; a full quota rejects
+new uploads and regenerates content rather than threatening the pool. Because
+the pool root disables atime, `init-zpool` turns `atime=on` back on for
+`tank/cache`, so blob reads update last access. The `homelab.conf` tmpfiles rule
+for `/var/lib/cache/mbx-cache/blobs` uses the age-by selector `aA:30d`: files
+and directories age by atime only, so `systemd-tmpfiles --clean` culls blobs and
+stale empty hash directories older than 30 days while keeping fresh files and
+anything inside a non-empty directory. The upstream
+`--sweep-metadata-older-than-days` timer runs at 35 days (N+5) daily at 04:30
+after blob cleanup and ages metadata rows by `created_at`, not
+`last_accessed_at`; a missing blob whose row remains is a cache miss that
+self-heals on the next lookup.
 
 The declared non-dataset write locations are `host_write_roots` in the same
 table: control, repository and cache -- `/var/lib/homelab`, `/var/lib/restic`

@@ -44,11 +44,12 @@ done
 unset _row _name _upstream _digest _registry _registries
 
 # 9. The state directories the containers mount outside a recovery group are
-#    created by tmpfiles, and every container runs as uid 1000. An entry naming
-#    a login the image never creates is dropped ("Failed to resolve user
-#    'smores': Unknown user") and podman then fails the unit with
-#    "statfs <path>: no such file or directory", which is how the second T5 boot
-#    lost immich-machine-learning and syncthing.
+#    created by tmpfiles; the shared containers run as uid 1000 and the
+#    mbx-cache container runs as its image's nonroot uid/gid 65532. An entry
+#    naming a login the image never creates is dropped ("Failed to resolve
+#    user 'smores': Unknown user") and podman then fails the unit with
+#    "statfs <path>: no such file or directory", which is how the second T5
+#    boot lost immich-machine-learning and syncthing.
 
 tmpfiles_creates_for_uid_1000() { # dir
   local line mode owner group
@@ -64,8 +65,20 @@ for _dir in /var/lib/cache/agent/model /var/lib/cache/immich/media \
 done
 unset _dir
 
+tmpfiles_creates_for_uid_65532() { # dir
+  local line mode owner group
+  line=$(grep -E "^d[[:space:]]+$1[[:space:]]" "$tmpfiles" || true)
+  read -r _kind _path mode owner group _rest <<<"$line"
+  assert_equal "$mode/$owner/$group" "0750/65532/65532"
+}
+
+for _dir in /var/lib/cache/mbx-cache /var/lib/cache/mbx-cache/blobs; do
+  registered "tmpfiles creates $_dir for uid 65532" tmpfiles_creates_for_uid_65532 "$_dir"
+done
+unset _dir
+
 known_tmpfiles_owners() {
-  printf '%s\n' root 0 1000
+  printf '%s\n' root 0 1000 65532
   local conf
   for conf in hosts/server/rootfs/etc/sysusers.d/*.conf; do
     if [[ ! -f $conf ]]; then
