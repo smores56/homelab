@@ -10,7 +10,7 @@
 # row covers; these cases drive that check, not the helpers alone.
 load ../../../tests/helpers
 
-checker=hosts/server/check.sh
+checker=hosts/server/check/home-state.sh
 
 # assert_check_finding <needle>: the check's output carries the finding. The
 # failure names the path that went unreported, which is the defect this class
