@@ -10,16 +10,6 @@ files(
 )
 
 files(
-    name="f_1423196a9679",
-    sources=["BUILD"],
-)
-
-files(
-    name="f_1423196a9679",
-    sources=["BUILD"],
-)
-
-files(
     name="f_2e375db7248c",
     sources=["add-sudo-credential.bats"],
 )
@@ -32,16 +22,6 @@ files(
 files(
     name="f_59c9c4c7a5d7",
     sources=["app-action.bats"],
-)
-
-shell_source(
-    name="f_f0593ee85628",
-    source="apply-lane.sh",
-)
-
-shell_source(
-    name="f_f0593ee85628",
-    source="apply-lane.sh",
 )
 
 shell_source(

@@ -34,16 +34,6 @@ files(
 )
 
 files(
-    name="f_4c5a862bd251",
-    sources=["BUILD"],
-)
-
-files(
-    name="f_4c5a862bd251",
-    sources=["BUILD"],
-)
-
-files(
     name="f_1a168b428967",
     sources=["README.md"],
 )
@@ -136,16 +126,6 @@ files(
 files(
     name="f_a48f53d91c13",
     sources=["common/.config/opencode/AGENTS.md"],
-)
-
-files(
-    name="f_7103ed43ce4e",
-    sources=["common/.config/opencode/cli.json"],
-)
-
-files(
-    name="f_7103ed43ce4e",
-    sources=["common/.config/opencode/cli.json"],
 )
 
 files(
@@ -444,16 +424,6 @@ files(
 files(
     name="f_e8433f7b22ed",
     sources=["global/conf.d/bootstrap.toml"],
-)
-
-files(
-    name="f_4581b81bf25a",
-    sources=["global/conf.d/dotfiles.toml"],
-)
-
-files(
-    name="f_4581b81bf25a",
-    sources=["global/conf.d/dotfiles.toml"],
 )
 
 files(
