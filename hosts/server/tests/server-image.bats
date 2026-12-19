@@ -5,9 +5,9 @@
 # The group was a chain of commands; the first is the image's own driver:
 #
 #   hosts/server/check.sh
-#   infra/scripts/render-ignition.sh --synthetic --check
+#   PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --synthetic --check
 #   tests/core/ignition-boundary.sh            -> hosts/server/tests/ignition-boundary.bats
-#   infra/scripts/render-ignition.sh --synthetic --stock --check
+#   PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --synthetic --stock --check
 #
 # The Ignition boundary suite is its own file; this one holds the two commands
 # that are assertions by exiting 0. The server driver prints its own ~770
@@ -29,7 +29,10 @@ load ../../../tests/helpers
 
 load ../../../tests/helpers-systemd
 static_checks=hosts/server/check.sh
-renderer=infra/scripts/render-ignition.sh
+renderer_cli() {
+	env PYTHONPATH="$BATS_TEST_DIRNAME/../../../units/tooling/src" \
+		python3 -m homelab.tooling.cli render-ignition "$@"
+}
 server_containerfile=hosts/server/Containerfile
 runtime_containerfile=apps/images/agent-runtime/Containerfile
 edge_containerfile=hosts/edge/Containerfile
@@ -55,9 +58,9 @@ contains() {
 # --check only validates the Butane source with the pinned binary; the two forms
 # differ in whether the autorebase units survive, so both are the group's claim.
 @test "the synthetic render passes --check, stock and FCOS media" {
-	run "$renderer" --synthetic --check
+	run renderer_cli --synthetic --check
 	assert_success
-	run "$renderer" --synthetic --stock --check
+	run renderer_cli --synthetic --stock --check
 	assert_success
 }
 

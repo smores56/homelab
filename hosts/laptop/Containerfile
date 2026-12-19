@@ -353,7 +353,9 @@ RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
 # The Python tooling source carries the host helpers converted from shell scripts.
 COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
-COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update
+# The updater is Python tooling: the image's pinned python3 runs it through a
+# thin shim at the path the sysext units invoke.
+COPY hosts/laptop/scripts/sysext-update.sh /usr/libexec/sysext-update
 RUN chmod 0755 /usr/libexec/sysext-update
 
 # The containers signature policy is one contract with one per-host table, and

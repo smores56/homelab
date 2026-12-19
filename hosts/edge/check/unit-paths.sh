@@ -23,7 +23,7 @@
 #
 #   image-dir  the directory is in hosts/edge/rootfs/ itself
 #   tmpfiles   a fragment under etc/tmpfiles.d or usr/lib/tmpfiles.d creates it
-#   bootstrap  infra/scripts/edge-bootstrap.sh creates it with install -d / mkdir -p
+#   bootstrap  the edge-bootstrap tooling command creates it (units/tooling)
 #   operator   a person makes it before the box is useful, and the row's reason
 #              names the step in hosts/edge/runbook.md
 #   system     the OS owns it, so nothing has to create it
@@ -115,46 +115,31 @@ tmpfiles_creates() {
   return 1
 }
 
-# bootstrap_dirs: the directories edge-bootstrap.sh creates, resolved through the
-# variable each one is passed as. Matching the variable and not the string is
-# what keeps a path the script only explains in a comment ("/var/lib/caddy,
-# which the package expects to exist") from counting as a creator.
+# bootstrap_dirs: the directories edge-bootstrap creates, resolved through the
+# variable each one is passed as. The Python module names each directory's
+# default from its environment knob; reading the variable, not every string,
+# keeps a path the module only explains in a comment from counting as a
+# creator.
 bootstrap_dirs() {
-  local line name value dir arg
-  local i
-  local -a argv
+  local line name dir
+  local assign_re='^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*env_default\("[A-Za-z0-9_]+",[[:space:]]*"([^"]+)"\)'
+  local creator_re='^[[:space:]]*(ensure_dir|Path)\(([A-Za-z_][A-Za-z0-9_]*)[,)]'
   local -A assigned=()
   while IFS= read -r line; do
-    [[ $line =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
-    name=${BASH_REMATCH[1]}
-    value=${BASH_REMATCH[2]}
-    if [[ $value =~ ^\$\{[A-Za-z_][A-Za-z0-9_]*:?-([^}]*)\}$ ]]; then
-      assigned[$name]=${BASH_REMATCH[1]}
-    elif [[ $value == /* ]]; then
-      assigned[$name]=$value
+    if [[ $line =~ $assign_re ]]; then
+      assigned[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
     fi
   done <"$bootstrap"
   while IFS= read -r line; do
-    [[ $line =~ ^[[:space:]]*(install[[:space:]]+-d|mkdir[[:space:]]+-p)([[:space:]].*)?$ ]] || continue
-    argv=()
-    read -ra argv <<<"${BASH_REMATCH[2]}"
-    i=0
-    while ((i < ${#argv[@]})); do
-      arg=${argv[i]}
-      case $arg in
-        -o | --owner | -g | --group | -m | --mode | -Z | --context) ((i += 2)) ;;
-        -*) ((i += 1)) ;;
-        *)
-          dir=${arg//\"/}
-          dir=${dir//\'/}
-          if [[ $dir =~ ^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$ ]]; then
-            dir=${assigned[${BASH_REMATCH[1]}]:-}
-          fi
-          if [[ $dir == /* ]]; then printf '%s\n' "${dir%/}"; fi
-          ((i += 1))
-          ;;
-      esac
-    done
+    if [[ $line =~ $creator_re ]]; then
+      name=${BASH_REMATCH[2]}
+      dir=${assigned[$name]:-}
+      if [[ $dir == /* ]]; then printf '%s\n' "${dir%/}"; fi
+    elif [[ $line =~ ^[[:space:]]*Path\(([A-Za-z_][A-Za-z0-9_]*)\)\.mkdir\( ]]; then
+      name=${BASH_REMATCH[1]}
+      dir=${assigned[$name]:-}
+      if [[ $dir == /* ]]; then printf '%s\n' "${dir%/}"; fi
+    fi
   done <"$bootstrap"
 }
 
@@ -192,7 +177,7 @@ claim_denied() {
       case $'\n'$created_dirs$'\n' in
         *$'\n'"$path"$'\n'*) return 0 ;;
       esac
-      printf 'infra/scripts/edge-bootstrap.sh installs no directory there'
+      printf 'units/tooling/src/homelab/tooling/edge_bootstrap.py installs no directory there'
       ;;
     operator)
       if [[ $reason =~ runbook\.md#([a-z0-9-]+) ]]; then
@@ -214,7 +199,7 @@ unit_paths_check() {
   local rootfs=$repo/hosts/edge/rootfs
   local units=$rootfs/usr/lib/systemd/system
   local tsv=$repo/hosts/edge/unit-paths.tsv
-  local bootstrap=$repo/infra/scripts/edge-bootstrap.sh
+  local bootstrap=$repo/units/tooling/src/homelab/tooling/edge_bootstrap.py
   local steps=$repo/hosts/edge/runbook.md
   local required
   for required in "$units" "$tsv" "$bootstrap" "$steps"; do

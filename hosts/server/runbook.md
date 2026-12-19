@@ -108,8 +108,8 @@ operator file: it ships as ciphertext, minted by 3.3.
 
 ```sh
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
-infra/scripts/render-ignition.sh --check    # prints: render-ignition: butane accepted
-infra/scripts/render-ignition.sh            # prints the install command to run
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --check    # prints: render-ignition: butane accepted
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition            # prints the install command to run
 stat -c '%a %n' hosts/server/ignition/smortress.ign
 jq -r '.storage.luks | map(.name) | join(",")' hosts/server/ignition/smortress.ign
 jq -r '.storage.luks | map(has("keyFile")) | join(",")' hosts/server/ignition/smortress.ign
@@ -791,7 +791,7 @@ uv run --locked --all-packages homelab-tooling secrets-operator verify
 
 ### 4.1 Create the fleet check
 
-One check covers the public edge and the tailnet names: `infra/scripts/verify-fleet.sh`
+One check covers the public edge and the tailnet names: `homelab.tooling.cli verify-fleet`
 iterates both classes and prints one verdict, and
 `.github/workflows/verify-fleet.yml` runs it daily. It reads its ping URL from the
 `deploy-notify` Environment; give that environment the `main`-only branch policy
@@ -825,18 +825,18 @@ GH_TOKEN="$OWNER" gh workflow run verify-fleet.yml --repo smores56/homelab
 GH_TOKEN="$OWNER" gh run watch --repo smores56/homelab
 ```
 
-The script needs a tailnet node for the names class and DNS plus TLS for the edge
+The check needs a tailnet node for the names class and DNS plus TLS for the edge
 class, so it is also the operator's tool during an outage; `--dry-run` prints the
 plan without contacting anything:
 
 ```sh
-infra/scripts/verify-fleet.sh --dry-run                     # the nine entries and the CAA row
-infra/scripts/verify-fleet.sh                               # one verdict
-FLEET_CERT_MIN_DAYS=100000 infra/scripts/verify-fleet.sh     # every certificate leg, red
-CAA_ZONE=example.com infra/scripts/verify-caa.sh            # a zone with no CAA, a notice
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet --dry-run                     # the nine entries and the CAA row
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet                               # one verdict
+FLEET_CERT_MIN_DAYS=100000 PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet     # every certificate leg, red
+CAA_ZONE=example.com PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-caa            # a zone with no CAA, a notice
 ```
 
-`verify-caa.sh` prints a `note` and exits 0 until the zone's `CAA` records exist;
+`verify-caa` prints a `note` and exits 0 until the zone's `CAA` records exist;
 its exit status folds into the fleet verdict.
 
 ### 4.3 Create the deploy plane's check
@@ -1740,14 +1740,14 @@ sudo rm /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 ### 5.10 Run the agent runtime drill
 
 ```sh
-infra/scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli agent-runtime-drill --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop agent-collect-finance.timer \
   agent-collect-calendar.timer agent-collect-sync.timer
 sudo systemctl stop agent-mail-stream.service syncthing.service
 sudo systemctl stop agent-local.service
-sudo infra/scripts/agent-runtime-drill.sh mounts
-sudo infra/scripts/agent-runtime-drill.sh credentials
-sudo infra/scripts/agent-runtime-drill.sh restore agent-local --backend all
+sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill mounts
+sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill credentials
+sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill restore agent-local --backend all
 ```
 
 `present and listable` or `readable` on any line is the finding: a container that

@@ -49,7 +49,7 @@ server	boot	infra/scripts/build-image.sh
 server	boot	.github/workflows/publish-bootc.yml
 server	boot	units/platform/state/pins.env
 server	neither	apps/materia/components/agent/agent-media.container
-server	neither	infra/scripts/sysext-update.sh
+server	neither	units/tooling/src/homelab/tooling/sysext_update.py
 server	neither	infra/lib/sysext/build.sh
 server	neither	.github/workflows/publish-sysext.yml
 server	neither	hosts/server/sysext/payload.tsv
@@ -62,7 +62,7 @@ server	neither	units/secrets/state/cloudflare.json
 server	neither	infra/scripts/tests/publish-scope.bats
 laptop	boot	hosts/laptop/Containerfile
 laptop	boot	hosts/laptop/rootfs/etc/profile
-laptop	boot	infra/scripts/sysext-update.sh
+laptop	boot	units/tooling/src/homelab/tooling/sysext_update.py
 laptop	runtime	infra/lib/sysext/build.sh
 laptop	runtime	infra/lib/sysext/stage.sh
 laptop	runtime	hosts/laptop/sysext/payload.tsv

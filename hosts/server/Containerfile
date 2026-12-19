@@ -158,12 +158,14 @@ RUN set -eux; \
     semanage fcontext -l | awk '$1 == "/var/lib/materia/scripts(/.*)?" && $NF ~ /:bin_t:/ { found = 1 } END { exit !found }' || { echo "the Materia scripts directory is not labelled bin_t in the image store (SDLC #1374)" >&2; exit 1; }
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
+# The shared boot helpers are Python tooling: ship the modules and a thin shim
+# at each path systemd runs.
 COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
-COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
+COPY hosts/server/scripts/boot-counter.sh /usr/libexec/boot-counter
 COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
 COPY units/tooling/shims/data-health.sh /usr/libexec/data-health
-COPY infra/scripts/access-bootstrap.sh infra/scripts/update-restart.sh /run/build/libexec/
+COPY hosts/server/scripts/access-bootstrap.sh hosts/server/scripts/update-restart.sh /run/build/libexec/
 # The storage table and the pool/dataset, cache-quota and LUKS helpers are
 # Python modules in units/tooling. /usr/libexec keeps their historical command
 # names as tiny shims so the systemd units and Materia host-jobs scripts keep

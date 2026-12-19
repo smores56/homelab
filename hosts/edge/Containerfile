@@ -140,7 +140,14 @@ COPY units/platform/state/greenboot/assertions.d/edge/10-health.sh \
 # host helpers converted from shell scripts, including the failure page.
 COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
-COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
+# The shared boot helpers are Python tooling: ship the modules and a thin shim
+# at each path systemd runs.
+COPY units/tooling/src/homelab/tooling/__init__.py \
+     units/tooling/src/homelab/tooling/cli.py \
+     units/tooling/src/homelab/tooling/boot_counter_install.py \
+     units/tooling/src/homelab/tooling/update_restart.py \
+     /usr/lib/homelab/tooling-src/homelab/tooling/
+COPY hosts/edge/scripts/boot-counter.sh /usr/libexec/boot-counter
 # The daily update program and its pre-switch hooks. The deploy-update role is the only
 # edge deploy path: it switches the published edge reference and greenboot judges
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
@@ -148,7 +155,7 @@ COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
 # The update window records whether its restart was a soft reboot, so the reboot
 # report can name it: a soft reboot keeps the kernel, so nothing in the journal
 # separates the two afterwards.
-COPY infra/scripts/update-restart.sh /usr/libexec/update-restart
+COPY hosts/edge/scripts/update-restart.sh /usr/libexec/update-restart
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by
 # its unversioned name; Fedora's fuse3 package supplies fusermount3 only.

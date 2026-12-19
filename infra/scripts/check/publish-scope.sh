@@ -246,7 +246,7 @@ boot_patterns+=(
   .containerignore
   units/platform/state/pins.env
   infra/scripts/build-image.sh
-  infra/scripts/render-ignition.sh
+  units/tooling/src/homelab/tooling/render_ignition.py
   .github/workflows/publish-bootc.yml
   # The action both bootc and the app publish sign through: a fix there must
   # republish, or every image stays signed the broken way.

@@ -7,7 +7,7 @@ runs the repository's own signed image and terminates TLS for `sammohr.dev`,
 `keyboards`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
-only way back, so anything stateful that the image and `edge-bootstrap.sh` do not
+only way back, so anything stateful that the image and `edge-bootstrap` do not
 recreate must be a recovery-kit item or must not exist.
 
 ## Render and commit the edge Ignition
@@ -22,8 +22,8 @@ gh workflow run publish-edge-image.yml
 gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 read -r EDGE_REF                     # paste the `pin: ` line: .../edge:latest
 export EDGE_REF
-infra/scripts/render-ignition.sh --no-account --check          # prints: butane accepted
-infra/scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --no-account --check          # prints: butane accepted
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --no-account                  # writes hosts/edge/ignition/edge.json, 0644
 jq -r '.passwd.users[] | has("passwordHash")' hosts/edge/ignition/edge.json   # expect: false
 jq -r '.storage.files[].path' hosts/edge/ignition/edge.json         # exactly four public paths
 grep -c 'homelab/edge:latest' hosts/edge/ignition/edge.json   # expect: 2, both autorebase units
@@ -63,7 +63,7 @@ recovery codes the box never rejoins.
 
 ## Bootstrap the fresh edge
 
-`infra/scripts/edge-bootstrap.sh` runs on the box as root, refuses a bad value before it
+`homelab.tooling.cli edge-bootstrap` runs on the box as root, refuses a bad value before it
 writes anything, and is idempotent. Have the values at hand before it: the
 preauthorized `tag:vps` auth key, the `SMORTRESS_FQDN` and the ACME address, plus
 Caddy's data directory from the recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
@@ -74,14 +74,14 @@ Ignition document and nothing else, and firewalld publishes 22 until
 `tailscale-up.service` has joined the tailnet.
 
 ```sh
-# The script needs no sibling file: the libraries it sources are the image's own,
-# at the paths the image's programs use.
-scp infra/scripts/edge-bootstrap.sh root@192.236.188.99:/root/          # the box's address
+# The CLI is stdlib-only; copy the tooling package to the fresh box because
+# there is no checkout on the live ISO yet.
+scp -r units/tooling/src root@192.236.188.99:/root/tooling-src          # the box's address
 scp <kit>/ssh_host_ed25519_key <kit>/ssh_host_ed25519_key.pub \
   root@192.236.188.99:/root/kit/
 ssh root@192.236.188.99
-SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net EDGE_ACME_EMAIL=you@example.com \
-  /root/edge-bootstrap.sh <<'EOF'
+PYTHONPATH=/root/tooling-src SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net EDGE_ACME_EMAIL=you@example.com \
+  python3 -m homelab.tooling.cli edge-bootstrap <<'EOF'
 TS_AUTHKEY=tskey-auth-…
 EOF
 ```
@@ -129,7 +129,7 @@ not the one committed in `units/tofu/state/terraform.tfvars`, update `edge_ipv4`
 **before** the probe, or the probe measures the old box:
 
 ```sh
-infra/scripts/verify-fleet.sh
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet
 ```
 
 **Issuance needs the public name**: ACME resolves a name before it can validate it,
@@ -387,7 +387,7 @@ the site files, the script and the unit in its `RestartedBy` trigger, so Materia
 restarts it only when one of those resources changes. The apply program:
 
 1. exits 0 without starting Caddy while `/etc/caddy/site.env` is absent (a fresh
-   sync before `edge-bootstrap.sh` is a step not taken yet, not a fault);
+   sync before `edge-bootstrap` is a step not taken yet, not a fault);
 2. runs `caddy validate` on `/var/lib/materia/components/gateway/Caddyfile` with
    `/etc/caddy/site.env`, so a parse error leaves the running configuration in
    service and fails the run into `OnFailure=deploy-page@%n.service`;

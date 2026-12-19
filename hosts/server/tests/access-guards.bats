@@ -27,6 +27,7 @@ layout() {
 setup() {
     work=$BATS_TEST_TMPDIR
     mkdir -p "$work/bin"
+    export PYTHONPATH="$BATS_TEST_DIRNAME/../../../units/tooling/src${PYTHONPATH:+:$PYTHONPATH}"
     export STUB_LOG=$work/log
     : >"$STUB_LOG"
 
@@ -90,7 +91,7 @@ guard_run() {
 }
 
 @test "the bootstrap script puts the wired zone on the connection and says so" {
-    guard_run bash infra/scripts/access-bootstrap.sh
+    guard_run python3 -m homelab.tooling.cli access-bootstrap
     assert_success
     assert_output 'access-bootstrap: wired interfaces in the bootstrap zone until enrollment'
     run cat "$STUB_LOG"
@@ -103,7 +104,7 @@ guard_run() {
 
 @test "a refused zone change keeps the bootstrap window unclaimed" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=modify bash infra/scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=modify python3 -m homelab.tooling.cli access-bootstrap
     assert_failure 4
     refute_output --partial 'access-bootstrap:'
     run cat "$STUB_LOG"
@@ -112,7 +113,7 @@ guard_run() {
 
 @test "a refused reload keeps the bootstrap window unclaimed" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_FIREWALL_FAIL=1 bash infra/scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_FIREWALL_FAIL=1 python3 -m homelab.tooling.cli access-bootstrap
     assert_failure 1
     refute_output --partial 'access-bootstrap:'
 }
@@ -188,7 +189,7 @@ guard_run() {
 
 @test "a failed reapply does not stop the bootstrap window opening" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=reapply bash infra/scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=reapply python3 -m homelab.tooling.cli access-bootstrap
     assert_success
     assert_output 'access-bootstrap: wired interfaces in the bootstrap zone until enrollment'
     run cat "$STUB_LOG"

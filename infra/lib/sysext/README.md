@@ -104,7 +104,8 @@ pull request: the key is a secret and the release write is a push-path action.
 
 ## Apply
 
-`sysext-update.timer` runs `infra/scripts/sysext-update.sh` for the laptop's
+`sysext-update.timer` runs the `sysext-update` command
+(`units/tooling/src/homelab/tooling/sysext_update.py`) for the laptop's
 `SYSEXT_ONCALENDAR`:
 
 - fetch the release, check the published sha256, and leave the installed image

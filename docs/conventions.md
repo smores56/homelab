@@ -49,7 +49,7 @@ other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
   (`infra/lib/python/<package>/`, `apps/<package>/tests/`).
-- Executable programs in any language: kebab (`infra/scripts/verify-fleet.sh`).
+- Executable programs in any language: kebab (`infra/scripts/cloudflare-derive.sh`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - A tool-defined filename keeps the tool's spelling: `Containerfile`,
@@ -297,7 +297,7 @@ Four artifacts keep the runtime plane honest, one owner each:
   set), or an image Quadlet whose unit is not the boot path is refused. There is
   no image payload pruning step and no per-host ownership list: the image owns
   every unit it ships, and the laptop manifest owns what rides the extension.
-- `infra/scripts/sysext-update.sh` validates and pages, and never rolls back. On
+- `homelab.tooling.cli sysext-update` (`units/tooling/src/homelab/tooling/sysext_update.py`) validates and pages, and never rolls back. On
   the timer it fetches the release and published sha256, refuses a release whose
   extension-release does not match `/etc/os-release`, keeps the previous file at
   `.prev` before replacing the live one, merges with

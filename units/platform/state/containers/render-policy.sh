@@ -18,8 +18,8 @@
 # docker repository map that is that role's.
 #
 # Nothing carries a rendered copy: each Containerfile renders at build time,
-# infra/scripts/render-ignition.sh renders the document the installer writes, and
-# the publish job renders the one entry it pulls with. A second copy of the
+# the render-ignition tooling command renders the document the installer writes,
+# and the publish job renders the one entry it pulls with. A second copy of the
 # finished document is the thing this file exists to make impossible.
 #
 # jq is the renderer because every consumer already has it: each image runs it at
