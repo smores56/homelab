@@ -53,13 +53,6 @@ SHFMT_SHA256=76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf
 ACTIONLINT_VERSION=1.7.12
 ACTIONLINT_SHA256=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
 
-# Pants is opt-in: the native binary is 134 MB and only the required `check`
-# job runs it, so no other job pays the download. The asset embeds its own
-# Python 3.14; the release publishes no checksum, so the pin is the digest of
-# that immutable asset.
-PANTS_VERSION=2.32.2
-PANTS_SHA256=9d6a81a66861e0a9bf5695300d2c70e4d195400fae777e3699db4771c27983e5
-
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -98,21 +91,11 @@ install_cosign() {
   install -m 0755 "$tmp/cosign" "$dest/cosign"
 }
 
-install_pants() {
-  fetch "https://github.com/pantsbuild/pants/releases/download/release_${PANTS_VERSION}/pants.${PANTS_VERSION}-cp314-linux_x86_64" \
-    pants "$PANTS_SHA256"
-  install -m 0755 "$tmp/pants" "$dest/pants"
-}
-
 case ${INSTALL_TOOLS:-all} in
   all) ;;
   cosign)
     install_cosign
     "$dest/cosign" version
-    exit 0
-    ;;
-  pants)
-    install_pants
     exit 0
     ;;
   *)
@@ -169,26 +152,6 @@ fetch "https://github.com/creativeprojects/resticprofile/releases/download/v${RE
 tar -xzf "$tmp/resticprofile.tar.gz" -C "$tmp" resticprofile
 install -m 0755 "$tmp/resticprofile" "$dest/resticprofile"
 
-# NativeLink's release binary validates the generated CAS, scheduler and worker
-# configs in CI, so `nativelink --check` runs against every config instead of
-# skipping.
-fetch "https://github.com/TraceMachina/nativelink/releases/download/v${NATIVELINK_VERSION}/nativelink-${NATIVELINK_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-  nativelink.tar.gz "$NATIVELINK_SHA256"
-tar -xzf "$tmp/nativelink.tar.gz" -C "$tmp" nativelink
-install -m 0755 "$tmp/nativelink" "$dest/nativelink"
-
-# The step CLI mints the builder's one-hour mTLS client certificate from the
-# GitHub OIDC token in the remote-execution helper. The tarball's binary lives
-# under step_<version>/bin/step.
-fetch "https://github.com/smallstep/cli/releases/download/v${STEP_VERSION}/step_linux_${STEP_VERSION}_amd64.tar.gz" \
-  step.tar.gz "$STEP_SHA256"
-tar -xzf "$tmp/step.tar.gz" -C "$tmp" "step_${STEP_VERSION}/bin/step"
-install -m 0755 "$tmp/step_${STEP_VERSION}/bin/step" "$dest/step"
-
-if [[ ${INSTALL_PANTS:-0} == 1 ]]; then
-  install_pants
-fi
-
 # bats installs bin/ libexec/ and infra/lib/ under a prefix, so dest must be its bin.
 fetch "https://github.com/bats-core/bats-core/archive/refs/tags/v${BATS_VERSION}.tar.gz" \
   bats.tar.gz "$BATS_SHA256"
@@ -234,5 +197,3 @@ install_lib bats-assert "$BATS_ASSERT_VERSION" "$BATS_ASSERT_SHA256"
 "$dest/shfmt" --version
 "$dest/actionlint" --version
 "$dest/resticprofile" version
-"$dest/nativelink" --version
-"$dest/step" version

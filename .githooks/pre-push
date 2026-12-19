@@ -1,6 +1,7 @@
 #!/bin/sh
-# The local gate before any push: tests/gate.sh decides the plan and runs it.
-# `git config core.hooksPath .githooks` enables it.
+# The local gate before any push: `mise run check` runs the affected workspace
+# tests and the focused lint/format/guard tasks. `git config core.hooksPath
+# .githooks` enables it.
 #
 # The refs git hands us on stdin decide the plan. A push that updates `main`
 # runs everything, because that is the tree the next reader starts from; a
@@ -29,7 +30,11 @@ done
 
 $updates || exit 0
 
-set -- run --base origin/main
-[ "$full" = 1 ] && set -- "$@" --full
-# The gate is the only judge: whatever it returns is the push's verdict.
-exec tests/gate.sh "$@"
+base=${MISE_AFFECTED_BASE:-origin/main}
+if compare=$(git merge-base "$base" HEAD 2>/dev/null); then
+    base=$compare
+fi
+export CHECK_FULL="$full"
+export MISE_AFFECTED_BASE="$base"
+export MISE_AFFECTED_HEAD="${MISE_AFFECTED_HEAD:-HEAD}"
+exec mise run check
