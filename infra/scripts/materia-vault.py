@@ -332,7 +332,7 @@ def check(repo: Path) -> int:
                 bad(f"{rel} still names the pre-Materia Podman secret {name}")
     for rel in (
         Path("hosts/server/rootfs/usr/share/homelab/secrets.manifest"),
-        Path("secrets/index.json"),
+        Path("units/secrets/state/index.json"),
     ):
         path = repo / rel
         if path.exists():
@@ -340,7 +340,12 @@ def check(repo: Path) -> int:
             for name in RETIRED_SECRET_NAMES:
                 if f"{name}.yaml" in text:
                     bad(f"{rel} still names retired app secret {name}.yaml")
-    for old in ("secrets/apps.json", "secrets/agents.json"):
+    for old in (
+        "secrets/apps.json",
+        "secrets/agents.json",
+        "units/secrets/state/apps.json",
+        "units/secrets/state/agents.json",
+    ):
         if (repo / old).exists():
             bad(f"{old} is retired; its values live in {VAULT}")
 

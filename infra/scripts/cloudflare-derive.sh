@@ -3,8 +3,9 @@
 #
 #   infra/scripts/cloudflare-derive.sh
 #
-# secrets/cloudflare.json is the only place a Cloudflare token is authored, and
-# one output of secrets/boot.json is a copy of it: `r2`, from
+# units/secrets/state/cloudflare.json is the only place a Cloudflare token is
+# authored, and one output of units/secrets/state/boot.json is a copy of it:
+# `r2`, from
 # `restic-backup-rw-*`, for the host's restic reader (`r2.r2_access_key_id` /
 # `r2_secret_access_key`).
 # This rewrites that object and preserves every other key in the bundle.
@@ -25,8 +26,8 @@ root=$(cd -- "$here/../.." && pwd)
 # shellcheck source=/dev/null
 source "$here/lib/log.sh"
 
-src=${CLOUDFLARE_SECRETS_FILE:-$root/secrets/cloudflare.json}
-boot=${SMORTRESS_BOOT_BUNDLE:-$root/secrets/boot.json}
+src=${CLOUDFLARE_SECRETS_FILE:-$root/units/secrets/state/cloudflare.json}
+boot=${SMORTRESS_BOOT_BUNDLE:-$root/units/secrets/state/boot.json}
 config=${SMORTRESS_SOPS_CONFIG:-$root/.sops.yaml}
 sops_bin=${SOPS_BIN:-sops}
 jq_bin=${JQ_BIN:-jq}

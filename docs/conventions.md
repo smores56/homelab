@@ -112,7 +112,7 @@ one root for real application source. Each resource has one owner:
 | Standalone image build context with no application source | `apps/images/<name>/` |
 | Human-interactive dotfiles, mise environments and user units | `user/` |
 | Flat topic pages and the canonical component notes | `docs/` |
-| Boot/operator SOPS ciphertext and index | `secrets/` |
+| Boot/operator SOPS ciphertext and index | `units/secrets/state/` |
 | Shared test fixtures | `tests/fixtures/` |
 | Runtime component secrets | `apps/materia/secrets/vault.yml` |
 
@@ -123,7 +123,7 @@ hosts/
     check.sh  check/  scripts/ (where present)  tests/  runbook.md
 apps/
   materia/      hand-maintained native Materia repository:
-                MANIFEST.toml, components/<name>/, secrets/vault.yml, tests/
+                MANIFEST.toml, components/<name>/, apps/materia/secrets/vault.yml, tests/
   <pkg>/        application source, tests, and image/ when it builds an image
   images/       standalone image build contexts with no application source
   _shared/      shared application Python with its tests
@@ -150,7 +150,7 @@ infra/
   tests/        repo-wide lint contracts
 tests/          shared test fixtures
 docs/           flat topic pages, runbooks live beside each host
-secrets/        SOPS ciphertext and its index
+units/secrets/state/  SOPS ciphertext and its index
 ```
 
 A suite lives beside the package it owns: `hosts/<host>/tests/`,
@@ -335,20 +335,20 @@ consumer's mount mode is checked against.
 
 ## Secrets
 
-Boot and operator SOPS ciphertext is JSON under `secrets/`; the runtime secrets
-vault is component-scoped YAML at `apps/materia/secrets/vault.yml`, tracked as
-SOPS ciphertext and encrypted by the same policy. Each domain has one registry
-of what it holds.
+Boot and operator SOPS ciphertext is JSON under `units/secrets/state/`; the
+runtime secrets vault is component-scoped YAML at
+`apps/materia/secrets/vault.yml`, tracked as SOPS ciphertext and encrypted by
+the same policy. Each domain has one registry of what it holds.
 
-- Machine boot and operator: `secrets/boot.json`, `secrets/cloudflare.json`.
-  `user/` holds one file for its own domain (`user/secrets/dotfiles.json`), and
-  both use the same layout.
+- Machine boot and operator: `units/secrets/state/boot.json`,
+  `units/secrets/state/cloudflare.json`. `user/` holds one file for its own
+  domain (`user/secrets/dotfiles.json`), and both use the same layout.
 - Runtime secrets live under `components.<component>` in the Materia vault and
   each component manifest's `Secrets = [...]` declares its consumers.
   `infra/scripts/materia-vault.py check` proves declarations and Podman secret
   reads stay inside the owning component; boot secrets and the machine age
   identity stay outside Materia.
-- `secrets/index.json` is the owner and consumer registry for boot outputs:
+- `units/secrets/state/index.json` is the owner and consumer registry for boot outputs:
   every output names its bundle, key, consumer, owner, group, mode, and output
   shape. The rendered manifest is never hand-edited.
 - `.sops.yaml` and the `user/` SOPS config are generated policy, never

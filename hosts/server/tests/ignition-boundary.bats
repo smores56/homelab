@@ -87,7 +87,7 @@ done
     local sops_calls
     sops_calls=$(grep -c '"\$sops_bin" --decrypt' "$renderer")
     assert_equal "$sops_calls" 1
-    grep -qF 'secrets/boot.json' "$renderer"
+    grep -qF 'units/secrets/state/boot.json' "$renderer"
 }
 
 # The edge document (design #939, T9) has no account at all, so it must not have

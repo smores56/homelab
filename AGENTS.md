@@ -29,7 +29,7 @@ not add a second ownership table for the new units.
   `.github/` or `infra/scripts/` plans only when the actor is the owner; that review
   is the gate.
 - No secrets in git, in manifests, or in workflow files. Boot and operator
-  secrets are SOPS+age ciphertext under `secrets/`, decrypted at boot or by the
+  secrets are SOPS+age ciphertext under `units/secrets/state/`, decrypted at boot or by the
   operator; runtime component secrets are the SOPS YAML vault at
   `apps/materia/secrets/vault.yml`. CI references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails

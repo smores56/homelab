@@ -23,7 +23,7 @@ rm -f /tmp/tang-adv.json                            # both thumbprints must be i
 ls -l /dev/tpmrm0                                   # P2: TPM2 present and healthy
 cat /sys/class/tpm/tpm0/tpm_version_major
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt    # P3: the kit decrypts (expect $6$)
-sops --decrypt --extract '["smores"]["password_hash"]' secrets/boot.json | cut -c1-3
+sops --decrypt --extract '["smores"]["password_hash"]' units/secrets/state/boot.json | cut -c1-3
 disk=$(cat hosts/server/ignition/operator/disk)                  # P4: the disk is the 980
 lsblk -dno MODEL,SIZE,TRAN "$disk"
 lsblk -bno SIZE "$disk"
@@ -101,7 +101,7 @@ shred -u /tmp/homelab-kit/root-recovery-passphrase \
 rmdir /tmp/homelab-kit
 ```
 
-The account hash (`["smores"]["password_hash"]` in `secrets/boot.json`) is not an
+The account hash (`["smores"]["password_hash"]` in `units/secrets/state/boot.json`) is not an
 operator file: it ships as ciphertext, minted by 3.3.
 
 ### 1.4 Render Ignition and install
@@ -666,7 +666,7 @@ restarts.
 The R2 pair is authored only in the Cloudflare bundle, then derived:
 
 ```sh
-sops secrets/cloudflare.json          # the R2 token pair
+sops units/secrets/state/cloudflare.json          # the R2 token pair
 infra/scripts/cloudflare-derive.sh
 infra/scripts/secrets-operator.sh stage r2-credentials.yaml
 infra/scripts/secrets-operator.sh verify
@@ -843,13 +843,13 @@ its exit status folds into the fleet verdict.
 
 One dead-man check covers the deploy plane: a clean image update pings it, and
 a run of a deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
-`notifications` in `secrets/boot.json`, which the decrypt unit writes to
+`notifications` in `units/secrets/state/boot.json`, which the decrypt unit writes to
 `/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads that key
 from there. Give the check a period and grace that outlast
 one update window, and seed the secret the way 3.2 seeds any other:
 
 ```sh
-sops secrets/boot.json                     # notifications: smortress-deploy: <ping url>
+sops units/secrets/state/boot.json                     # notifications: smortress-deploy: <ping url>
 infra/scripts/secrets-operator.sh stage notifications.yaml
 sudo systemctl restart sops-decrypt.service
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
@@ -1231,7 +1231,7 @@ workflow runs it beside the fleet probe, and an assert failure pings
 `smoresnet-fleet`'s `/fail` so the assertion pages rather than only reddening a run.
 
 Rotating anything here is one edit plus one stage: the check urls are
-`notifications` in `secrets/boot.json` (§3.2), the edge's copy is staged by hand
+`notifications` in `units/secrets/state/boot.json` (§3.2), the edge's copy is staged by hand
 and must carry `smoresnet-boot:` (§ its own runbook), and the account is compared by
 `--assert`. Prove the plane once a host is deployed: stop a planned app and read
 the push inside five minutes (§4.3 does exactly that), then start a backup

@@ -152,7 +152,7 @@ done < <(tracked | xargs -r grep -nHE "$retired" 2>/dev/null | sed -E "s#^$repo/
 
 # --- the document is declared everywhere a secret is declared ---------------
 before=$problems
-for file in secrets/index.json \
+for file in units/secrets/state/index.json \
   hosts/server/rootfs/usr/share/homelab/secrets.manifest docs/secrets.md; do
   if [[ ! -e $repo/$file ]]; then
     fail "the document is declared" "$file does not exist"

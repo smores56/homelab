@@ -169,7 +169,7 @@ check "the image enables no tunnel connector" lacks 'cloudflared' hosts/server/C
 check "no release pin installs a tunnel connector" lacks 'CLOUDFLARED' units/platform/state/pins.env
 check "the build fetches no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
 check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' infra/scripts/build-image.sh
-check "no tunnel ciphertext ships" test ! -e secrets/cloudflared-tunnel.yaml
+check "no tunnel ciphertext ships" test ! -e units/secrets/state/cloudflared-tunnel.yaml
 check "the decrypt manifest lists no tunnel ciphertext" \
   test -z "$(grep -E '^cloudflared-tunnel\.yaml[[:space:]]' hosts/server/rootfs/usr/share/homelab/secrets.manifest)"
 check "no tofu object plans an ssh tunnel" lacks 'ssh_tunnel' units/tofu/state

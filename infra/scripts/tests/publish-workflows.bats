@@ -284,7 +284,7 @@ inputs_of() {
 }
 
 @test "a path input outside the checkout is refused" {
-    for dockerfile in '/etc/passwd' '../secrets/boot.json' 'apps/images/$(id)/Containerfile'; do
+    for dockerfile in '/etc/passwd' '../units/secrets/state/boot.json' 'apps/images/$(id)/Containerfile'; do
         run env NAME=agent-media DOCKERFILE="$dockerfile" CONTEXT=. \
             PIN_PREFIX=apps/agent_media/image/Containerfile bash "$checker"
         assert_failure

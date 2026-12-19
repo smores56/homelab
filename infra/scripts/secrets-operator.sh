@@ -17,7 +17,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$here/lib/log.sh"
 
 root=$(cd -- "$here/../.." && pwd)
-index=${SMORTRESS_SECRETS_INDEX:-$root/secrets/index.json}
+index=${SMORTRESS_SECRETS_INDEX:-$root/units/secrets/state/index.json}
 index_bin=$here/secrets-index.py
 sops_bin=${SOPS_BIN:-sops}
 stage_dst=${SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets}
@@ -47,8 +47,8 @@ bundle_of() {
 path_of() {
   local bundle
   bundle=$(bundle_of "$1")
-  if [[ -f $root/secrets/$bundle ]]; then
-    printf '%s\n' "$root/secrets/$bundle"
+  if [[ -f $root/units/secrets/state/$bundle ]]; then
+    printf '%s\n' "$root/units/secrets/state/$bundle"
     return 0
   fi
   die "ciphertext for $bundle is missing"

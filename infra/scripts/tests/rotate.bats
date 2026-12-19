@@ -40,7 +40,7 @@ SH
     run env PATH="$BATS_TEST_TMPDIR/bin:$PATH" SOPS_LOG="$BATS_TEST_TMPDIR/sops.args" \
         SOPS_BIN=sops "$cli" edit restic-password.yaml
     assert_success
-    run grep -q 'secrets/boot.json' "$BATS_TEST_TMPDIR/sops.args"
+    run grep -q 'units/secrets/state/boot.json' "$BATS_TEST_TMPDIR/sops.args"
     assert_success
 }
 

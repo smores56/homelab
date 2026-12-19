@@ -45,11 +45,13 @@ greenboot, host facts, notify table, SSH keys, sudoers, systemd templates,
 shared pins, the shared shell table readers and the boot-plane renderer.
 `units/python-base` is the shared base-image skeleton for the pinned
 uv-managed Python and uv runtime. `units/tofu` owns the Cloudflare OpenTofu
-configuration under `state/` and its pytest suite under `tests/`.
-The legacy domains (`hosts/`, `apps/`, `infra/`, `user/`, `tests/`, `secrets/`)
-keep their existing layout and migrate in later tasks; meanwhile run
-`uv sync --all-packages` and `uv run pytest` for the workspace tests, or
-`mise run check` for affected unit tests plus the focused lint and guard tasks.
+configuration under `state/` and its pytest suite under `tests/`, and
+`units/secrets` carries the machine SOPS+age ciphertext and index state under
+`units/secrets/state/`. The legacy domains (`hosts/`, `apps/`, `infra/`,
+`user/`, `tests/`) keep their existing layout and migrate in later tasks;
+meanwhile run `uv sync --all-packages` and `uv run pytest` for the workspace
+tests, or `mise run check` for affected unit tests plus the focused lint and
+guard tasks.
 
 ## Layout
 
@@ -60,7 +62,7 @@ keep their existing layout and migrate in later tasks; meanwhile run
 | `infra/` | Legacy shared infrastructure still migrating into units: `infra/lib/` holds the installable Python libraries (`python/data_plane`, `python/recovery`) and the sysext recipe (`sysext/`); `infra/scripts/` holds CI, deploy, operator scripts and repo-wide checkers with their tests; `infra/tests/` is the repo-wide lint contract. |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`). |
 | `docs/` | Seven flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader and secrets (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
-| `secrets/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `apps/materia/secrets/vault.yml`, beside its component source. |
+| `units/secrets/state/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `apps/materia/secrets/vault.yml`, beside its component source. |
 | `tests/` | Shared test fixtures only. Suites live beside the package they own. |
 
 ## Where do I edit?

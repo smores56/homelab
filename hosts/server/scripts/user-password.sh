@@ -6,7 +6,7 @@
 # it at install (infra/scripts/render-ignition.sh), this unit re-applies it at every
 # boot, and the operator changes it by minting a new ciphertext
 # (hosts/server/runbook.md, "Rotate the smores account password"). The ciphertext is
-# secrets/boot.json (smores.password_hash), decrypted into /run by
+# units/secrets/state/boot.json (smores.password_hash), decrypted into /run by
 # sops-decrypt.service; `value` in the manifest is what makes the file the bare
 # hash.
 #

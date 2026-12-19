@@ -394,8 +394,8 @@ check "stage 1 runs only before the marker" has 'ConditionPathExists=!/etc/ucore
 check "stage 2 runs only after stage 1" has 'ConditionPathExists=/etc/ucore-autorebase/unverified' hosts/server/ignition/smortress.bu
 check "ignition has no git pull" lacks 'git pull' hosts/server/ignition/smortress.bu
 
-operators=$(python3 -c 'import json; print("\n".join(json.load(open("secrets/index.json")).get("operator", [])))' 2>/dev/null || true)
-for cipher in secrets/*.yaml secrets/*.json; do
+operators=$(python3 -c 'import json; print("\n".join(json.load(open("units/secrets/state/index.json")).get("operator", [])))' 2>/dev/null || true)
+for cipher in units/secrets/state/*.yaml units/secrets/state/*.json; do
   [[ -f $cipher ]] || continue
   name=$(basename "$cipher")
   case $name in index.json | index.bundles.json) continue ;; esac
@@ -415,7 +415,7 @@ done
 # the first manifest entry without its ciphertext, and every unit that requires
 # sops-decrypt goes down with it.
 while read -r name bundle; do
-  check "$name has committed ciphertext" test -s "secrets/$bundle"
+  check "$name has committed ciphertext" test -s "units/secrets/state/$bundle"
 done < <(awk '!/^[[:space:]]*(#|$)/ && NF >= 7 { print $1, $2 }' hosts/server/rootfs/usr/share/homelab/secrets.manifest)
 
 # The ciphertext moved from the image to /var: a rotation is an operator write and

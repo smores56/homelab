@@ -37,16 +37,17 @@ ANCHORS = ["admin", "machine", "yk1", "yk2", "yk3"]
 DIGEST = hashlib.sha256(("\n".join(RECIPIENTS) + "\n").encode()).hexdigest()[:16]
 
 # A rule is matched by sops against the ABSOLUTE path of the file it is editing,
-# so an anchored `^secrets/` can never match and `sops secrets/x.json` dies with
-# "no matching creation rules found". The rules below are the same pattern with
-# the anchor that cannot hold left off; `must` is matched by this script against
-# repository-relative paths, so it keeps its anchor.
+# so an anchored `^units/secrets/state/` can never match and `sops
+# units/secrets/state/x.json` dies with "no matching creation rules found". The
+# rules below are the same pattern with the anchor that cannot hold left off;
+# `must` is matched by this script against repository-relative paths, so it
+# keeps its anchor.
 PROFILES = {
     "platform": {
-        "rule": r"(secrets/.*\.json$|apps/materia/secrets/.*\.yml$)",
+        "rule": r"(units/secrets/state/.*\.json$|user/secrets/.*\.json$|apps/materia/secrets/.*\.yml$)",
         "config": ".sops.yaml",
-        "must": r"^(secrets/.*\.json$|apps/materia/secrets/.*\.yml$)",
-        "exclude": r"^secrets/index(\.bundles)?\.json$",
+        "must": r"^(units/secrets/state/.*\.json$|apps/materia/secrets/.*\.yml$)",
+        "exclude": r"^units/secrets/state/index(\.bundles)?\.json$",
     },
     "apps": {
         "rule": r"secrets/.*\.json$",

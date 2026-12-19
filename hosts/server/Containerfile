@@ -176,8 +176,8 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
 # the controller installs each component's generated Quadlets under
 # /etc/containers/systemd, so the image ships none and a Quadlet fix is a
 # Materia update rather than a `bootc switch` and a reboot.
-COPY secrets/boot.json /etc/homelab/secrets/
-COPY secrets/index.json /usr/share/homelab/secrets.index.json
+COPY units/secrets/state/boot.json /etc/homelab/secrets/
+COPY units/secrets/state/index.json /usr/share/homelab/secrets.index.json
 COPY units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub
 
 # The containers signature policy is one contract with one per-host table, and

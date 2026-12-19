@@ -11,7 +11,7 @@ check "the account hash is a manifest value" \
   grep -qE '^smores-password-hash\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
   hosts/server/rootfs/usr/share/homelab/secrets.manifest
 check "the renderer reads the hash from ciphertext" \
-  has 'secrets/boot.json' infra/scripts/render-ignition.sh
+  has 'units/secrets/state/boot.json' infra/scripts/render-ignition.sh
 if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
   scripts hosts/server image docs ignition >/dev/null 2>&1; then
   bad "the operator hash file is required nowhere"

@@ -137,9 +137,9 @@ The renderer reads three operator files from `hosts/tang/ignition/operator/`
 write it. The PIV 9a public keys are the ones that open smores and can be
 re-derived from the YubiKeys. The WiFi PSK and the `smores` account hash cannot:
 the PSK is the SmoresNet one, and the hash is `["smores"]["password_hash"]` in
-`secrets/boot.json`. Attach both files to the **homelab core recovery** item now,
+`units/secrets/state/boot.json`. Attach both files to the **homelab core recovery** item now,
 names unchanged, so the rebuild path in §11 does not depend on a working
-`secrets/` checkout:
+`units/secrets/state/` checkout:
 
 ```sh
 # on the operator machine, in the repository
@@ -309,7 +309,7 @@ Stage the operator inputs the renderer reads -- gitignored, and read from
 first install they are the files §1 escrowed. The PIV 9a public keys are the same
 ones that open smores, the PSK is the SmoresNet one, and the hash is the `smores`
 account's sha512crypt hash (the value `smores.password_hash` holds in
-`secrets/boot.json`):
+`units/secrets/state/boot.json`):
 
 ```sh
 # on the operator machine, in the repository

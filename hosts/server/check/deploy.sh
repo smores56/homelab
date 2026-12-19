@@ -96,7 +96,7 @@ while IFS= read -r file; do deploy_files+=("$file"); done < <(
     units/platform/state/systemd/units/boot-counter-arm.service.in units/platform/state/systemd/units/boot-counter.service.in \
     units/platform/state/systemd/units/boot-rw.service.in \
     units/platform/state/systemd/units/deploy-page@.service.in units/platform/state/hosts.d/server.env \
-    secrets/boot.json
+    units/secrets/state/boot.json
 )
 present=()
 unpublished=

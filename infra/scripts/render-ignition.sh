@@ -15,7 +15,8 @@
 # Every value the smortress template needs comes from a file under
 # hosts/server/ignition/operator/ (gitignored) except the public cosign key, the Tang URL
 # default and the smores account password hash. The hash is image ciphertext
-# (secrets/boot.json, key smores.password_hash): the same value is re-applied at boot
+# (units/secrets/state/boot.json, key smores.password_hash): the same value is
+# re-applied at boot
 # by hosts/server/units/systemd/user-password.service, so a reinstall must not need an
 # operator file. Nothing here reads a private key and nothing here reads a
 # recovery passphrase: no secret enters Ignition or the installer media (design
@@ -91,7 +92,7 @@ if ! command -v "$butane" >/dev/null 2>&1; then
   exit 1
 fi
 sops_bin=${SOPS_BIN:-sops}
-hash_ciphertext=$repo/secrets/boot.json
+hash_ciphertext=$repo/units/secrets/state/boot.json
 
 die() {
   echo "render-ignition: $*" >&2
