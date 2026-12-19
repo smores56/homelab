@@ -40,7 +40,6 @@ fails while the two disagree.
 <!-- BEGIN GENERATED: secrets table (infra/scripts/secrets-index.py table) -->
 | Secret | Where it lives | Installed as | Read by |
 | --- | --- | --- | --- |
-| `canary.yaml` | `secrets/boot.json` key `canary`, document | `root:root` `0400` | `hosts/server/units/quadlet/pattern.container` |
 | `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
 | `r2-credentials.yaml` | `secrets/boot.json` key `r2`, env | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
 | `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `infra/lib/systemd/units/tailscale-up.service.in` |
@@ -188,7 +187,7 @@ bundles the committed manifest names.
 
 | Setting | Where it is set | Who applies it | Verify |
 | --- | --- | --- | --- |
-| `main` protection: PR with CODEOWNERS review and one approval, strict required checks, linear history, no force-push, no deletion, conversation resolution, `enforce_admins` false so the owner can bootstrap while the machine user and every other account stay bound | the GitHub API, `PUT /repos/smores56/homelab/branches/main/protection` | the owner with an admin token: the machine user and the owner's fine-grained token carry no Administration, and the recorded call answers `403 Resource not accessible by personal access token` | `GET` the same path |
+| `main` protection: PR with owner review and one approval, strict required checks, linear history, no force-push, no deletion, conversation resolution, `enforce_admins` false so the owner can bootstrap while the machine user and every other account stay bound | the GitHub API, `PUT /repos/smores56/homelab/branches/main/protection` | the owner with an admin token: the machine user and the owner's fine-grained token carry no Administration, and the recorded call answers `403 Resource not accessible by personal access token` | `GET` the same path |
 | Actions: GitHub-owned and verified actions only, SHA pinning required, default `GITHUB_TOKEN` read-only and unable to approve reviews, every fork PR waits for owner approval | `/repos/smores56/homelab/actions/permissions`, `.../permissions/workflow`, `.../permissions/fork-pr-contributor-approval` | same, and the same recorded `403` | `GET` the three paths |
 | Private vulnerability reporting on | `/repos/smores56/homelab/private-vulnerability-reporting` | same | the response is `{"enabled":true}` |
 | `ghcr.io/smores56/homelab/laptop` is pullable | the package settings | the owner | the first push creates the package **private**: make it public, or `sudo podman login ghcr.io -u smores56` with a token that has `read:packages` (bootc pulls as root) |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The images this host runs (SDLC #708 T5; #1282 T10; direct-app-images).
+# The images this host runs (SDLC #708 T5; #1282 T10).
 #
 # Sourced by the application Quadlet suite under tests/core/app-quadlets-*.bats,
 # whose register loops enumerate this table; never run on its own. The table is
@@ -50,7 +50,7 @@ app_images=(
   'immich-valkey|docker.io/valkey/valkey:latest'
   'opdshelf|docker.io/koalilla/opds-server:latest'
   # The Beszel hub is the observability dashboard and the agent is its host
-  # metrics collector (runbook §5.23–§5.25).
+  # metrics collector (runbook §5.22–§5.25).
   'beszel|docker.io/henrygd/beszel:latest'
   'beszel-agent|docker.io/henrygd/beszel-agent:alpine'
   'syncthing|docker.io/syncthing/syncthing:latest'

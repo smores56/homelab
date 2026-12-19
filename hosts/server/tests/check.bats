@@ -9,8 +9,7 @@
 #
 # The harnesses the shell suite chained inline -- the backup plane, the progress
 # command, agent-recovery, the Quadlet suites and the agent shell dispatcher --
-# are separate suites the runner runs on their own; operator-access was the one
-# this task converted. This file keeps only the static assertions.
+# are separate suites. This file keeps only the static assertions.
 #
 #   bats hosts/server/tests/check.bats
 load ../../../tests/helpers

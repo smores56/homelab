@@ -266,9 +266,8 @@ RUN set -eux; \
 # handshake, and Fedora 45 ships 1.102.5. The package stays for the unit it
 # installs -- the tarball carries none, and that unit's firewall-mode default is
 # what this host runs -- and the pinned binaries replace the package's in
-# /usr/bin. A tree unit of the same name is what the naming policy refuses:
-# `tailscaled.service` is tang's deliberate replacement, and a second body for
-# one name is exactly the ambiguity infra/scripts/check/names.shadow exists to stop.
+# /usr/bin. A tree unit of the same name is a second body for one name:
+# `tailscaled.service` is tang's deliberate replacement.
 # This RUN must follow the package step, and check/tailscale.sh holds that order.
 RUN set -eux; \
     case "$(uname -m)" in \

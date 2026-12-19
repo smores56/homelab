@@ -6,10 +6,10 @@
 #   MISE_ENV=macos,desktop-macos,work mise lock --global --platform macos-arm64
 # git is the host's: it bootstraps mise.
 # auto_env (miserc.toml) decides whether the platform files load (mise
-# 2026.12.0), and the gate's `tasks validate` is 2026.12.6; a bootstrap's tool
-# step reads no other floor, so pin the higher here rather than only in the
-# repo's own mise.toml.
-min_version = "2026.12.6"
+# 2026.12.0), and the gate's `tasks validate` and `^glob` sources need
+# 2026.12.13; a bootstrap's tool step reads no other floor, so pin the higher
+# here rather than only in the repo's own mise.toml.
+min_version = "2026.12.13"
 
 [settings]
 locked = true
@@ -63,8 +63,8 @@ shellcheck = "0.12.0"
 "conda:parallel" = "20260922"
 "github:Gobidev/pfetch-rs" = "3.1.1"
 "aqua:junegunn/fzf" = "0.75.0"
-# Mitos is Helix's selection-first successor; no aqua entry, so its GitHub
-# release assets are the source. The binary is `ms`.
+# Mitos is the selection-first editor; no aqua entry, so its GitHub release
+# assets are the source. The binary is `ms`.
 "github:mitos-editor/mitos" = "0.3.0"
 "aqua:jesseduffield/lazygit" = "0.67.0"
 "aqua:sxyazi/yazi" = "26.9.1"
@@ -75,8 +75,8 @@ shellcheck = "0.12.0"
 # `op run` and `op item`. aqua's http entry resolves the same cache.agilebits.com
 # zip for linux and darwin, so the work Mac needs no .pkg.
 "aqua:1password/cli" = "2.43.0"
-# Helix language servers. No npm servers: a mise node would shadow the work
-# Mac's nvm node. No mdformat: its plugins cannot be dependency-locked.
+# Language servers. No npm servers: a mise node would shadow the work Mac's nvm
+# node. No mdformat: its plugins cannot be dependency-locked.
 "aqua:astral-sh/ruff" = "0.17.7"
 "github:Feel-ix-343/markdown-oxide" = "0.25.12"
 "github:Automattic/harper" = { version = "3.4.0", bin = "harper-ls" }

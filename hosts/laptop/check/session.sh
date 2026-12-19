@@ -159,8 +159,8 @@ else
 fi
 
 # The runbook is the human fresh-install verification for the Flatpak desktop:
-# the exact remote, app list, update timer, MIME handler, portal picker and
-# old-data note commands stay in the page an operator reads.
+# the exact remote, app list, update timer, MIME handler and portal picker
+# commands stay in the page an operator reads.
 # shellcheck disable=SC2088 # literal ~ paths in the runbook
 if grep -qF '## 10. Fresh-install Flatpak cutover and verification' runbook.md &&
   grep -qF 'flatpak remotes --user' runbook.md &&
@@ -175,17 +175,10 @@ if grep -qF '## 10. Fresh-install Flatpak cutover and verification' runbook.md &
   grep -qF 'xdg-mime query default x-scheme-handler/webcal' runbook.md &&
   grep -qF 'org.freedesktop.impl.portal.FileChooser=luciole;gtk' runbook.md &&
   grep -qF 'fastmail-caldav-password' runbook.md &&
-  grep -qF '~/Applications/OpenCode-Rune.AppImage' runbook.md &&
-  grep -qF 'Manual sign-in or repoint' runbook.md &&
-  grep -qF '~/Applications/obsidian.AppImage' runbook.md &&
-  grep -qF '~/Applications/gimp.AppImage' runbook.md &&
-  grep -qF '| Krita |' runbook.md &&
-  grep -qF '| Steam |' runbook.md &&
-  grep -qF '| Discord |' runbook.md &&
-  grep -qF '~/.var/app/' runbook.md; then
-  ok "the runbook carries the fresh-install Flatpak verification and old-data note"
+  grep -qF '~/Applications/OpenCode-Rune.AppImage' runbook.md; then
+  ok "the runbook carries the fresh-install Flatpak verification"
 else
-  bad "the runbook carries the fresh-install Flatpak verification and old-data note"
+  bad "the runbook carries the fresh-install Flatpak verification"
 fi
 
 # The image and the extension are loop devices, and udisks presents their

@@ -2301,29 +2301,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/fish-shell/fish-shell/releases/download/4.9.3/fish-4.9.3.pkg"
 url_api = "https://api.github.com/repos/fish-shell/fish-shell/releases/assets/551147059"
 
-[[tools."aqua:helix-editor/helix"]]
-version = "25.07.1"
-backend = "aqua:helix-editor/helix"
-specifiers = ["25.07.1"]
-
-[tools."aqua:helix-editor/helix"."platforms.linux-arm64"]
-checksum = "sha256:ce23fa8d395e633e3e54c052012f11965d91d8d5c2bfa659685f50430b4f8175"
-checksum_source = "mise-versions"
-url = "https://github.com/helix-editor/helix/releases/download/25.07.1/helix-25.07.1-aarch64-linux.tar.xz"
-url_api = "https://api.github.com/repos/helix-editor/helix/releases/assets/274144408"
-
-[tools."aqua:helix-editor/helix"."platforms.linux-x64"]
-checksum = "sha256:3f08e63ecd388fff657ad39722f88bb03dcf326f1f2da2700d99e1dc40ab2e8b"
-checksum_source = "mise-versions"
-url = "https://github.com/helix-editor/helix/releases/download/25.07.1/helix-25.07.1-x86_64-linux.tar.xz"
-url_api = "https://api.github.com/repos/helix-editor/helix/releases/assets/274144380"
-
-[tools."aqua:helix-editor/helix"."platforms.macos-arm64"]
-checksum = "sha256:00b1651b4fdbbe0a2ae981c8e76b858bd26a7c33f5b3583f3b6bb9137d54f1ff"
-checksum_source = "mise-versions"
-url = "https://github.com/helix-editor/helix/releases/download/25.07.1/helix-25.07.1-aarch64-macos.tar.xz"
-url_api = "https://api.github.com/repos/helix-editor/helix/releases/assets/274144403"
-
 [[tools."aqua:jesseduffield/lazygit"]]
 version = "0.67.0"
 backend = "aqua:jesseduffield/lazygit"

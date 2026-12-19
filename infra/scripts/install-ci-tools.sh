@@ -22,14 +22,14 @@ root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 TOFU_VERSION=1.13.9
 TOFU_SHA256=bc44eb6b06446ba83bd4072114891987f590f66cca712737a7f1147c50c539ce
 
-# The gate's test runner, and the job queue `bats --jobs` shells out to. GNU
-# parallel publishes no prebuilt binary; its tarball ships the script.
+# The legacy suites' test runner, and the job queue `bats --jobs` shells out
+# to. GNU parallel publishes no prebuilt binary; its tarball ships the script.
 BATS_VERSION=1.14.0
 BATS_SHA256=bb537b70b15b732f6d8827dd6578e3d8ce166636ce1f18ea9a074184fcce9177
 PARALLEL_VERSION=20261122
 PARALLEL_SHA256=95d3f68a482561c68fbc1a136b7e10098b7068493451b53380b322388403aa6f
 # bats searches only $BATS_LIB_PATH, whose default is /usr/lib/bats;
-# tests/helpers.bash points it here, so no root and one path on every host.
+# the suites' helpers point it here, so no root and one path on every host.
 BATS_SUPPORT_VERSION=0.3.0
 BATS_SUPPORT_SHA256=7815237aafeb42ddcc1b8c698fc5808026d33317d8701d5ec2396e9634e2918f
 BATS_ASSERT_VERSION=2.2.4

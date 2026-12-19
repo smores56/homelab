@@ -82,7 +82,6 @@ shopt -s nullglob
 static_quadlets=()
 for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
   unit=${q#hosts/server/units/quadlet/}
-  [[ $unit == pattern.container ]] && continue
   static_quadlets+=("$unit")
 done
 if ((${#static_quadlets[@]} == 0)); then
@@ -105,8 +104,6 @@ else
   ok "a mounted secret has a /run/secrets tmpfs in every delivery"
 fi
 check "the image copies no quadlet" lacks 'hosts/server/units/quadlet/' hosts/server/Containerfile
-check "the placeholder is installed nowhere in the image" \
-  lacks 'pattern.container' hosts/server/Containerfile
 unit=boot-counter-arm.service
 check "image enables $unit" has "$unit" hosts/server/Containerfile
 

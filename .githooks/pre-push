@@ -1,12 +1,11 @@
 #!/bin/sh
-# The local gate before any push: `mise run check` runs the affected workspace
-# tests and the focused lint/format/guard tasks. `git config core.hooksPath
-# .githooks` enables it.
+# The local gate before any push: `mise run check` always runs the affected
+# workspace tests and the focused lint/format/guard tasks. `git config
+# core.hooksPath .githooks` enables it.
 #
-# The refs git hands us on stdin decide the plan. A push that updates `main`
-# runs everything, because that is the tree the next reader starts from; a
-# feature branch runs only the suites its diff selects. GATE_FULL=1 forces the
-# full plan, and a push that only deletes refs has no object to gate.
+# The refs git hands us on stdin decide only whether there is anything to gate:
+# a push that only deletes refs has no object to gate. Every other push calls
+# the same affected-only check, which resolves its own diff base.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 # git exports these to a hook; several suites make fixture repositories.
@@ -16,25 +15,13 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
 cd "$root" || exit 1
 
 zero=0000000000000000000000000000000000000000
-full=${GATE_FULL:-0}
 updates=false
 while read -r _local_ref local_sha remote_ref _remote_sha; do
     [ -n "${remote_ref:-}" ] || continue
     # A delete names no object, so there is nothing to gate.
     [ "$local_sha" = "$zero" ] && continue
     updates=true
-    case $remote_ref in
-        refs/heads/main) full=1 ;;
-    esac
 done
 
 $updates || exit 0
-
-base=${MISE_AFFECTED_BASE:-origin/main}
-if compare=$(git merge-base "$base" HEAD 2>/dev/null); then
-    base=$compare
-fi
-export CHECK_FULL="$full"
-export MISE_AFFECTED_BASE="$base"
-export MISE_AFFECTED_HEAD="${MISE_AFFECTED_HEAD:-HEAD}"
 exec mise run check

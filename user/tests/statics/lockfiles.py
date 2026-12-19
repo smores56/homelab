@@ -1,7 +1,7 @@
 """The lock-pair rule the two lock suites share.
 
 A config that pins tools is paired with the lock beside it: mise.<env>.lock for
-mise.<env>.toml, mise.lock for the bare config. conventions.bats asks whether
+mise.<env>.toml, mise.lock for the bare config. lockfiles.bats asks whether
 the pair exists at the checkout root, lockfiles.bats whether the global lock
 covers each pinned tool on the platforms it runs on; both read the pairing here
 so the naming lives once.

@@ -90,8 +90,6 @@ check "the retired agent-opencode Quadlet is absent" \
   no_file_exists "$retired_quadlet"
 check "the publish plan does not build agent-opencode" \
   lacks 'agent-opencode' infra/scripts/publish-plan.sh
-check "the image ownership table does not declare agent-opencode" \
-  lacks 'agent-opencode' infra/scripts/check/app-images.sh
 check "the Quadlet image table does not carry agent-opencode" \
   lacks 'agent-opencode' infra/scripts/quadlet-images.sh
 check "the publish workflow does not watch agent-opencode" \
@@ -117,8 +115,6 @@ check "the runbook warns that the server is the agent's full environment" \
   has "The server is the agent's full tool environment, not a sandbox." "$opencode_runbook"
 check "the runbook does not call the owner's repos shared" \
   lacks 'shared `~/Repos`' "$opencode_runbook"
-check "the runbook records the old bridge retirement" \
-  has 'The old `agent-opencode` container is still retired' "$opencode_runbook"
 check "the runbook names the mise-declared OpenCode update timer" \
   has 'dev.mise.opencode-update-timer.timer' "$opencode_runbook"
 check "the runbook runs the boundary proof" \

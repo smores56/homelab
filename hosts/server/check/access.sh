@@ -118,7 +118,7 @@ fi
 # The policy is two halves in infra/lib/containers and the image renders them, so the
 # probes read what a host would: the document the renderer produces from the
 # contract and this host's registry table. A stale copy in the host tree has
-# nowhere to be, which is what infra/scripts/check/lib-drift.sh holds.
+# nowhere to be.
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
 ./infra/lib/containers/render-policy.sh server >"$policy"

@@ -37,10 +37,6 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 
 # --- the assistant server ---------------------------------------------------
 
-@test "the assistant migration script is executable" {
-  test -x hosts/server/scripts/migrate-agent-home-isolation.sh
-}
-
 @test "the assistant runs as its own principal" {
   grep -qxF 'User=967:967' "$agent_local"
   grep -qF 'u assistant 967:967' hosts/server/rootfs/etc/sysusers.d/assistant.conf

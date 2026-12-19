@@ -411,33 +411,17 @@ base_is_a_stream_tag() {
   grep -qF 'BASE_DIGEST' "$publish_workflow"
 }
 
-# The quoted filters of a workflow's `paths:` blocks.
-workflow_filters() { sed -n '/^ *paths:/,/^ *[a-z-]*:$/p' "$1" | sed -n 's/^ *- "\(.*\)"$/\1/p'; }
-
 # The checker is only as good as the CI that runs it. The suite that carries this
-# file is hosts/edge/tests/edge-image.bats, a checked-in Pants target: a
-# pull_request workflow asks Pants which targets the diff selects and executes
-# exactly those. The workflow that runs the selector must not filter the paths
-# it runs on -- a filter that skips the job leaves the required check Pending
-# rather than failed.
+# file is hosts/edge/tests/edge-image.bats; a pull_request workflow runs the thin
+# `mise run check`, which selects the affected workspace unit tests. The workflow
+# that runs the check must not filter the paths it runs on -- a filter that skips
+# the job leaves the required check Pending rather than failed.
 pull_request_runs_this_checker() {
-  local workflow filter filters path hit covered
+  local workflow
   for workflow in "$repo"/.github/workflows/*.yml; do
     [[ -e $workflow ]] || continue
     grep -qE '^  pull_request:' "$workflow" || continue
-    grep -qF 'pants --changed-since=' "$workflow" || continue
-    filters=$(workflow_filters "$workflow")
-    [[ -n $filters ]] || return 0
-    covered=1
-    for path in hosts/edge/Containerfile apps/materia/components/gateway/Caddyfile infra/lib/pins.env; do
-      hit=0
-      while IFS= read -r filter; do
-        # shellcheck disable=SC2254 # the filter is a glob by design
-        case $path in $filter) hit=1 ;; esac
-      done <<<"$filters"
-      [[ $hit -eq 1 ]] || covered=0
-    done
-    [[ $covered -eq 1 ]] && return 0
+    grep -qF 'mise run check' "$workflow" && return 0
   done
   return 1
 }

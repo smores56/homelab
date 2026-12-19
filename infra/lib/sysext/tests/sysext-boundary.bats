@@ -149,7 +149,7 @@ image=hosts/laptop/Containerfile
     : >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
-COPY hosts/server/units/quadlet/pattern.container /usr/share/containers/systemd/foo.container
+COPY apps/materia/components/agent/agent-local.container /usr/share/containers/systemd/foo.container
 IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
@@ -162,7 +162,7 @@ IMG
     printf 'foo.service\n' >"$BATS_TEST_TMPDIR/boundary"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
-COPY hosts/server/units/quadlet/pattern.container /usr/share/containers/systemd/foo.container
+COPY apps/materia/components/agent/agent-local.container /usr/share/containers/systemd/foo.container
 IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image" --boundary "$BATS_TEST_TMPDIR/boundary"
@@ -206,7 +206,7 @@ IMG
     : >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
-COPY hosts/server/units/quadlet/pattern.container "/usr/share/containers/systemd/foo.container"
+COPY apps/materia/components/agent/agent-local.container "/usr/share/containers/systemd/foo.container"
 IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
@@ -218,7 +218,7 @@ IMG
 # and a service the image installs (through a directory COPY here) is shadowed
 # by /run/systemd/generator. The file-name comparison cannot see that.
 @test "the boundary refuses a payload Quadlet whose generated unit the image installs" {
-    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/user-password.container\n' \
+    printf 'apps/materia/components/agent/agent-local.container\t/usr/share/containers/systemd/user-password.container\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch

@@ -101,10 +101,8 @@ PY
         "$state_component/agent-media.container"
 }
 
-@test "the runbook holds the migration and both recovery procedures" {
-    section=$(sed -n '/^### 5\.28 Runtime secrets vault and shared-network recovery/,/^## 6\. Recover/p' "$runbook")
-    grep -qF 'infra/scripts/materia-vault.py migrate' <<<"$section"
-    grep -qF 'infra/scripts/materia-vault.py check' <<<"$section"
+@test "the runbook holds both recovery procedures" {
+    section=$(sed -n '/^### 5\.28 Shared-network recovery/,/^## 6\. Recover/p' "$runbook")
     for net in agent-local agent-collect agent-egress agent-ffs immich; do
         grep -qF "\`$net.network\`" <<<"$section"
     done

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # The global and build lockfiles cover every pinned tool on every platform it
 # runs on. The pairing rule is tests/statics/lockfiles.py, shared with
-# conventions.bats.
+# the lock checks below.
 load ../helpers
 
 @test "the global lockfiles cover every pinned tool on its platforms" {

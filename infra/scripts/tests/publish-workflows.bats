@@ -210,7 +210,7 @@ inputs_of() {
 @test "the plan is the tree's list of application images" {
     # An app-owned context builds from the whole application tree, a standalone
     # one from its own; the row's name is not derivable from either path, which
-    # is why the plan declares the pair and infra/scripts/check/app-images.sh holds the
+    # is why the plan declares the pair and the publish workflow carries the
     # declaration to the tree's ownership table.
     rows=()
     while IFS= read -r dockerfile; do
@@ -429,7 +429,7 @@ inputs_of() {
     # The paths that used to rebuild everything through the union filter, and
     # still start a run when every app pipeline changes at once.
     for path in docs/conventions.md infra/scripts/tests/publish-workflows.bats \
-        infra/scripts/check/names.sh apps/agent_profile/README.md; do
+        docs/secrets.md apps/agent_profile/README.md; do
         run "$plan" --path "$path"
         assert_success
         assert_equal "$output" ""

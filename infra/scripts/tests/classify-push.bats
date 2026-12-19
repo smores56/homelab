@@ -81,7 +81,7 @@ classifier=$repo_root/infra/scripts/classify-push.sh
 setup() {
 	fix=$BATS_TEST_TMPDIR/repo
 	mkdir -p "$fix/hosts/laptop/rootfs/etc" "$fix/hosts/laptop/sysext/units" \
-		"$fix/.github/workflows" "$fix/tests"
+		"$fix/.github/workflows" "$fix/docs"
 	printf 'FROM scratch\nCOPY hosts/laptop/rootfs/ /\nCOPY hosts/laptop/sysext/packages.txt /run/build/packages.txt\n' \
 		>"$fix/hosts/laptop/Containerfile"
 	printf '# fixture payload\nhosts/laptop/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n' \
@@ -95,7 +95,7 @@ setup() {
 	printf 'base\n' >"$fix/hosts/laptop/rootfs/etc/profile"
 	printf 'base\n' >"$fix/hosts/laptop/sysext/units/x.container"
 	printf 'base\n' >"$fix/hosts/laptop/sysext/packages.txt"
-	printf 'base\n' >"$fix/tests/gate.sh"
+	printf 'base\n' >"$fix/docs/note.md"
 	git -C "$fix" init -q -b main
 	git -C "$fix" add -A
 	commit 'base'
@@ -106,7 +106,7 @@ setup() {
 	printf 'runtime\n' >>"$fix/hosts/laptop/sysext/units/x.container"
 	commit 'runtime'
 	runtime_sha=$(git -C "$fix" rev-parse HEAD)
-	printf 'docs\n' >>"$fix/tests/gate.sh"
+	printf 'docs\n' >>"$fix/docs/note.md"
 	commit 'docs'
 	docs_sha=$(git -C "$fix" rev-parse HEAD)
 	git -C "$fix" mv hosts/laptop/rootfs/etc/profile tests/profile

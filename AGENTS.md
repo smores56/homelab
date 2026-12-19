@@ -39,9 +39,6 @@ not add a second ownership table for the new units.
   exception: read-only plan credentials only, with the guard markers
   `infra/scripts/check/pr-secret-boundary.sh` requires. Never use
   `pull_request_target` (blocked by default in public repos from 2026-12-02).
-- `*.tf`, `.github/`, `infra/lib/` and `hosts/` are Kanbei-critical
-  (`docs/kanbei-critical.md`). Keep `CODEOWNERS`, that document, and
-  `infra/scripts/check/codeowners.sh` in sync.
 - Anything an operator must do by hand goes in the runbook beside the code it
   operates (`hosts/server/runbook.md`, `hosts/edge/runbook.md`,
   `hosts/laptop/runbook.md`, `hosts/tang/runbook.md`) with the exact commands;
@@ -72,8 +69,8 @@ not add a second ownership table for the new units.
     package builds an image; `apps/images/` holds standalone image-only build
     contexts; `infra/lib/` owns genuinely shared policy, boot unit templates and
     host facts, shared libraries, keys and pins; `docs/` owns flat topic pages;
-    `tests/` is the gate harness only. Every suite lives beside the package it
-    owns.
+    `tests/` holds shared test fixtures only. Every suite lives beside the
+    package it owns.
 - Podman Quadlets are the only container control plane. `/etc` is never
   overlaid: runtime config lives under `/usr/share` via an image-shipped symlink,
   or under the component tree Materia installs into `/etc`.
@@ -123,28 +120,30 @@ not add a second ownership table for the new units.
 ```sh
 mise install --locked --monorepo   # install pinned tools from mise.lock
 mise run check                     # affected workspace tests + lint/format/guards
-CHECK_FULL=1 mise run check        # full workspace unit suite
 ```
 
 `mise run check` is the one gate used locally, by pre-push and by CI. Root
 `mise.toml` carries the monorepo task defaults, the locked
 `uv run --locked --all-packages pytest tests` test task and tools pinned in
 `mise.lock`; the root uv workspace (`pyproject.toml`, `uv.lock`) owns the
-code-bearing units under `units/*`. `mise run --affected test` selects only
-changed units and their dependents; CI passes the PR/push diff base and HEAD,
-and schedule/dispatch or a no-diff run sets `CHECK_FULL=1`. The check also runs
+code-bearing units under `units/*`. Shared test sources cover the canonical
+unit-local slots and the upstream `^glob` inputs, excluding unit docs and
+upstream test modules; root `README.md`, `AGENTS.md` and `docs/**` are in
+`affected_ignore`, while `.github/**` stays selectable for guard tests. The
+gate always runs affected selection: its diff base is an explicit/CI base, then
+the merge-base with `origin/main`, then `HEAD~1`, and it fails closed when none
+exists. There is no full or scheduled mode. The check also runs
 `ruff format --check`, `ruff check`, `ty check`, `actionlint`, shfmt/shellcheck
 for the shell tree, and the retained security/drift guards under
 `infra/scripts/check/`.
 
-`git config core.hooksPath .githooks` installs the pre-push hook, which runs
-`mise run check` against `origin/main`. A push that updates `main` runs the full
-plan; a feature branch runs the affected unit tests; a push that only deletes
-refs runs nothing; `GATE_FULL=1` forces the full plan.
+`git config core.hooksPath .githooks` installs the pre-push hook, which calls
+`mise run check` for every push that updates a ref; a push that only deletes
+refs runs nothing. The same affected-only check runs in CI.
 
-The legacy `.bats` suites and `tests/gate.sh` harness remain until their
-migration/prune tasks; they are not selected by the new gate. New tests are
-pytest suites under `units/*/tests/`, run by `uv run pytest` from the root
-after `uv sync --all-packages`. `infra/scripts/install-ci-tools.sh` still
-installs the legacy bats tooling and helper binaries for those ports; the
-Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock` and mise.
+The legacy `.bats` suites remain until their migration/prune tasks; they are
+not selected by the new gate. New tests are pytest suites under
+`units/*/tests/`, run by `uv run pytest` from the root after
+`uv sync --all-packages`. `infra/scripts/install-ci-tools.sh` still installs
+the legacy bats tooling and helper binaries for those ports; the Python tools
+(`pytest`, `ruff`, `ty`) come from `uv.lock` and mise.

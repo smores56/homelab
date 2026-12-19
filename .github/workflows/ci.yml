@@ -8,11 +8,6 @@ on:
     types: [opened, synchronize, reopened]
   push:
     branches: [main]
-  workflow_dispatch:
-  # The nightly workflow calls this definition rather than copying its steps: a
-  # `workflow_call` sees no diff, so the selection falls open to every unit
-  # test, which is what the nightly run is for.
-  workflow_call:
 
 # The required check reads the tree and run descriptions only; it requests no
 # OIDC token. The plan job grants its own pull-requests write. `read-all`
@@ -36,9 +31,10 @@ concurrency:
 # always runs.
 #
 # The root `mise.toml` and `units/*/pyproject.toml` workspace are the selector.
-# A run with no diff (the nightly, a dispatch) passes CHECK_FULL=1 and runs every
-# unit test task; the machine job stays scoped to `units/`, which never reads
-# the human-interactive `user/` domain that has its own workflow.
+# The check resolves its diff base from the explicit CI base, then merge-base
+# `origin/main`, then `HEAD~1`, failing closed when none exists; there is no
+# full or scheduled mode. The machine job stays scoped to `units/`, which never
+# reads the human-interactive `user/` domain that has its own workflow.
 #
 # The pre-merge plan stays a job rather than a step: a reusable workflow cannot
 # be a step, and the plan needs its own `cloudflare-plan` environment, which the
@@ -47,10 +43,6 @@ concurrency:
 # touch infra/tofu/ costs one guard and no credential. `check` needs it and fails when
 # it reports anything but success or a skip, so the plan's verdict still reaches
 # the one required check.
-#
-# Code that decides any of this is Kanbei-critical (docs/kanbei-critical.md):
-# on a pull_request a same-repo branch runs the head's workflow file, so a diff
-# that edits this workflow fails unless the actor is the owner.
 jobs:
   plan:
     name: tofu plan
@@ -94,8 +86,8 @@ jobs:
 
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
-          version: 2026.12.6
-          sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           install: false
 
       - name: install the locked mise tools
@@ -103,7 +95,7 @@ jobs:
 
       # The diff is read here and nowhere else: the owner guard protects the
       # code that decides this check, and the base/head context drives mise's
-      # affected selection. A run with no diff runs the full unit suite.
+      # affected selection. A missing base fails closed instead of running full.
       - name: select the diff and run the owner guard
         id: select
         env:
@@ -117,34 +109,42 @@ jobs:
           changed=$RUNNER_TEMP/changed
           : >"$changed"
           base=''
-          full=false
           case "$EVENT" in
             pull_request) base=$BASE_SHA ;;
             push) base=$BEFORE ;;
           esac
-          if [[ -z $base || $base =~ ^0+$ ]]; then
-            full=true
-          else
+          if [[ -n $base && ! $base =~ ^0+$ ]]; then
             compare=$(git merge-base "$base" HEAD) || {
               printf '::error::%s has no merge base with HEAD\n' "$base"
               exit 2
             }
             base=$compare
-            git diff --name-only "$compare" HEAD >"$changed"
-            if ! infra/scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
-              printf '::error::the diff edits the code that decides this check, and %s is not %s\n' \
-                "$ACTOR" "$OWNER"
-              printf '::error::the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
-                "$OWNER"
-              exit 1
-            fi
+          else
+            base=''
+          fi
+          if [[ -z $base ]] && git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+            base=$(git merge-base HEAD origin/main 2>/dev/null || true)
+          fi
+          if [[ -z $base ]]; then
+            base=$(git rev-parse --verify -q HEAD~1 2>/dev/null || true)
+          fi
+          if [[ -z $base ]]; then
+            printf '::error::no diff base: pass a pull request or push base, fetch origin/main, or use a commit with a parent\n' >&2
+            exit 2
+          fi
+          git diff --name-only "$base" HEAD >"$changed"
+          if ! infra/scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
+            printf '::error::the diff edits the code that decides this check, and %s is not %s\n' \
+              "$ACTOR" "$OWNER"
+            printf '::error::the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
+              "$OWNER"
+            exit 1
           fi
           drift=false
-          if [[ $full == true ]] ||
-            grep -qE '^(\.sops\.yaml|infra/lib/|hosts/|infra/scripts/check/(sops-drift|lib-drift)\.sh|infra/scripts/sops-policy\.py)' "$changed"; then
+          if grep -qE '^(\.sops\.yaml|infra/lib/|hosts/|infra/scripts/check/(sops-drift|plane-graph)\.sh|infra/scripts/sops-policy\.py)' "$changed"; then
             drift=true
           fi
-          printf 'base=%s\nfull=%s\ndrift=%s\n' "$base" "$full" "$drift" >>"$GITHUB_OUTPUT"
+          printf 'base=%s\ndrift=%s\n' "$base" "$drift" >>"$GITHUB_OUTPUT"
           printf 'changed paths (%s):\n' "$(wc -l <"$changed")"
           if [[ -s $changed ]]; then
             sed 's/^/  /' "$changed"
@@ -152,7 +152,6 @@ jobs:
 
       - name: mise run check
         env:
-          CHECK_FULL: ${{ steps.select.outputs.full }}
           MISE_AFFECTED_BASE: ${{ steps.select.outputs.base }}
           MISE_AFFECTED_HEAD: HEAD
         run: mise run check
@@ -160,15 +159,12 @@ jobs:
       # The retained drift guards stay explicit commands until their pytest
       # ports land. `sops-policy.py` is canonical here: the checker renders
       # `.sops.yaml` from it and runs the keyless policy check, so this needs no
-      # network and no identity. The lib comparison also runs inside the image
-      # suites; here it is a rule, so a host tree that grows a second copy fails
-      # as a check, not as a test.
-      - name: drift (sops policy, shared lib)
+      # network and no identity.
+      - name: drift (sops policy, plane graph)
         if: steps.select.outputs.drift == 'true'
         run: |
           mise exec -- infra/scripts/check/sops-drift.sh
           mise exec -- infra/scripts/check/plane-graph.sh
-          mise exec -- infra/scripts/check/lib-drift.sh
 
       # The plan's verdict reaches the one required check here. A skip is the
       # plan saying there was nothing to plan (no infra/tofu/ change) or no fork

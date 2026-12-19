@@ -112,8 +112,7 @@ fi
 # This host authors no unit for the tailnet, the bind or the update: all three are
 # the plane's, rendered at build time from infra/lib/systemd/units/ and this host's
 # facts, so the check renders the set the Containerfile copies and judges that
-# text. A committed copy is what lib-drift.sh fails; a host whose facts stopped
-# rendering one is what this catches.
+# text. A host whose facts stopped rendering one is what this catches.
 plane=$(mktemp -d)
 templates=$(mktemp -d)
 cp "$repo"/infra/lib/systemd/units/image-update*.in \
@@ -211,18 +210,6 @@ else
 fi
 
 # --- the CI that runs this checker ---------------------------------------------
-
-# The suite that carries this file is a checked-in Pants target whose BUILD
-# entry names this suite; an unowned path would fail the gate closed instead of
-# running nothing, but a target that names the wrong command is worse than none.
-if [[ -f $repo/hosts/tang/tests/BUILD ]]; then
-  if grep -qF 'command="tests/bats-target.sh hosts/tang/tests/tang-image.bats"' \
-    "$repo/hosts/tang/tests/BUILD"; then
-    ok "a changed tang path selects the tang suite"
-  else
-    bad "a changed tang path selects the tang suite" "tang suite target missing"
-  fi
-fi
 
 if [[ -f $publish_workflow ]]; then
   if grep -qE '^\s+image: tang$' "$publish_workflow" &&

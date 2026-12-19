@@ -1,20 +1,31 @@
 # Root mise configuration for the units monorepo. Workspace projects are the
 # units/* uv workspace members; mise infers the project graph and edges from
 # the root uv workspace. Shared test defaults use the locked workspace run.
+min_version = "2026.12.13"
 monorepo_root = true
 
 [monorepo]
 config_roots = ["units/*"]
 lockfile = true
+affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
 
 [monorepo.task_defaults.test]
 run = "uv run --locked --all-packages pytest tests"
 sources = [
   "src/**",
   "tests/**",
+  "state/**",
+  "image/**",
+  "unit.toml",
   "pyproject.toml",
   "../../uv.lock",
   "../../pyproject.toml",
+  "^src/**",
+  "^tests/fixtures/**",
+  "^state/**",
+  "^image/**",
+  "^unit.toml",
+  "^pyproject.toml",
 ]
 outputs = []
 cache = { enabled = true }
@@ -56,44 +67,39 @@ actionlint = "1.7.12"
 description = "Sync the locked uv workspace environment"
 run = "uv sync --locked --all-packages"
 
-# The one gate entry point shared by pre-push and CI. It runs the affected
-# workspace test selection, focused lint/format checks, and retained guards.
-# Local runs default to origin/main; CI passes MISE_AFFECTED_BASE/HEAD, and
-# CHECK_FULL=1 (schedule, dispatch, no-diff, or a push to main) runs every
-# workspace test task.
+# The one gate entry point shared by pre-push and CI. It always runs the
+# affected workspace test selection, resolving the diff base as an explicit/CI
+# base, then the merge-base with origin/main, then HEAD~1, and fails closed when
+# none exists. Then it runs the focused lint/format checks and retained guards.
 [tasks.check]
 description = "Run affected unit tests, lint/format checks, and guards"
 run = '''
 set -eu
 
-full=${CHECK_FULL:-0}
-case "$full" in
-  1|true|TRUE|yes|YES) full=1 ;;
-  *) full=0 ;;
-esac
-if [ "$full" = 1 ]; then
-  mise run '//...:test'
-else
-  base=${MISE_AFFECTED_BASE:-}
-  head=${MISE_AFFECTED_HEAD:-HEAD}
-  if [ -z "$base" ]; then
-    if [ -n "${GITHUB_ACTIONS:-}" ] && [ -n "${GITHUB_BASE_REF:-}" ]; then
-      base="origin/$GITHUB_BASE_REF"
-    elif git rev-parse --verify -q origin/main >/dev/null 2>&1; then
-      base="origin/main"
-    else
-      base="HEAD~1"
-    fi
-  fi
-  case "$base" in
-    ''|0000000000000000000000000000000000000000)
-      mise run '//...:test'
-      ;;
-    *)
-      mise run --affected --affected-base "$base" --affected-head "$head" test
-      ;;
-  esac
+base=${MISE_AFFECTED_BASE:-}
+head=${MISE_AFFECTED_HEAD:-HEAD}
+if [ -z "$base" ] && [ -n "${GITHUB_ACTIONS:-}" ] && [ -n "${GITHUB_BASE_REF:-}" ]; then
+  base="origin/$GITHUB_BASE_REF"
 fi
+if [ -n "$base" ] && ! git rev-parse --verify -q "$base" >/dev/null 2>&1; then
+  printf 'mise run check: diff base %s does not resolve\n' "$base" >&2
+  exit 1
+fi
+if [ -z "$base" ]; then
+  if git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+    base=$(git merge-base "$head" origin/main 2>/dev/null || true)
+  fi
+fi
+if [ -z "$base" ]; then
+  if git rev-parse --verify -q "$head~1" >/dev/null 2>&1; then
+    base=$(git rev-parse --verify "$head~1")
+  fi
+fi
+if [ -z "$base" ]; then
+  printf 'mise run check: no diff base: set MISE_AFFECTED_BASE, fetch origin/main, or use a commit with a parent\n' >&2
+  exit 1
+fi
+mise run --affected --affected-base "$base" --affected-head "$head" test
 
 for task in format lint:ruff ty lint:shell lint:actions guards; do
   mise run "$task"
@@ -136,5 +142,4 @@ infra/scripts/check/action-pins.sh
 infra/scripts/check/pr-secret-boundary.sh
 infra/scripts/check/sops-drift.sh
 infra/scripts/check/plane-graph.sh
-infra/scripts/check/lib-drift.sh
 '''

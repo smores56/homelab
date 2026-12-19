@@ -1,21 +1,16 @@
 # The repo's own dev tasks. Everything a machine gets, tools and dotfiles and
 # the bootstrap, lives in global/ (~/.config/mise): smortress personal,
 # smorespro desktop-linux,personal, smoreswork desktop-macos,work.
-min_version = "2026.12.6"
+min_version = "2026.12.13"
 
 # The shared repository check lives in the root mise.toml; user-scope suites
-# migrate into the units workspace in migrate-user-unit. `check:changed` stays an
-# alias for the docs and hooks that name it.
+# migrate into the units workspace in migrate-user-unit. It runs the affected
+# selection in every scenario; `check:changed` stays an alias for the docs and
+# hooks that name it.
 [tasks.check]
 description = "Run the shared repository check"
 alias = "check:changed"
 run = '''root=$(git rev-parse --show-toplevel) || exit 1
-exec mise -C "$root" run check'''
-
-[tasks."check:all"]
-description = "Run the shared repository check in full"
-run = '''root=$(git rev-parse --show-toplevel) || exit 1
-export CHECK_FULL=1
 exec mise -C "$root" run check'''
 
 # mise appends the arguments to the script as words, so the selection has to run

@@ -27,7 +27,7 @@ __pycache__/
 
 # A root-level unit is never repository content: the templates live under
 # infra/lib/systemd/units/ and render-units.py writes the text into the image or a
-# scratch dir, so a file here is a stray render and would be unowned by Pants.
+# scratch dir, so a file here is a stray render.
 /*.service
 /*.timer
 
@@ -44,10 +44,6 @@ hosts/tang/ignition/*.ign
 
 # Task worktrees live inside the repo (worktrees new).
 .worktrees/
-
-# Pants runtime state. Checked-in BUILD files are repository content; only the
-# local Pants work directory is ignored.
-/.pants.d/
 
 # npm installs, so a checkout that ran one never stages a tree of packages.
 node_modules/
