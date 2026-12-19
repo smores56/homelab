@@ -1,5 +1,5 @@
 # The recovery view's file server (#1134, T12): loopback only, read-only, no
-# accounts. Fedora packages copyparty (1.20.x) with no unit of its own, so the generated
+# accounts. Fedora packages copyparty (1.20.x) with no unit of its own, so the
 # gateway component carries one -- one command line, no config file and no drop-in to drift
 # from it. Caddy gates and proxies; this unit only lists, streams and speaks
 # WebDAV. Never started before the reader: it serves an empty directory until

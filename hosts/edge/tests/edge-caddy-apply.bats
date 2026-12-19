@@ -307,7 +307,7 @@ EOF
     grep -qF 'Service = "caddy-apply.service"' apps/materia/components/gateway/MANIFEST.toml
     grep -qF 'ExecStart=/var/lib/materia/scripts/caddy-apply.sh' \
         apps/materia/components/gateway/caddy-apply.service
-    run test -x apps/gateway/caddy-apply.sh
+    run test -x apps/materia/components/gateway/caddy-apply.sh
     assert_success
     refute grep -qE '^SYSEXT_' infra/lib/hosts.d/edge.env
     refute test -e hosts/edge/sysext/payload.tsv

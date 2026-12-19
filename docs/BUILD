@@ -189,12 +189,6 @@ test_shell_command(
         "//:f_37dd68363fc1",  # AGENTS.md
         "//:f_8ec9a00bfd09",  # README.md
         "//apps:f_21a0df7c3d92",  # apps/agent_media/README.md
-        "//apps:f_79d8b620b220",  # apps/beszel/README.md
-        "//apps:f_c474b1e46d08",  # apps/immich/README.md
-        "//apps:f_67a1d3d13bb6",  # apps/nativelink/README.md
-        "//apps:f_2a6c0cf2944c",  # apps/navidrome/README.md
-        "//apps:f_f4ed4d80d429",  # apps/opdshelf/README.md
-        "//apps:f_acad81d60ddd",  # apps/syncthing/README.md
         "//apps:f_be49f7e22345",  # apps/tinyfish_proxy/README.md
         "//docs:f_fd1d40b775d8",  # docs/BUILD
         "//docs:f_9f7cbce127b9",  # docs/README.md

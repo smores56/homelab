@@ -125,11 +125,6 @@ files(
 )
 
 files(
-    name="f_50c02ccb5320",
-    sources=["agent/tests/agent-pkl.bats"],
-)
-
-files(
     name="f_5f80b7fdd095",
     sources=["agent_egress/image/Containerfile"],
 )
@@ -147,86 +142,6 @@ files(
 files(
     name="f_ef9baffafb2c",
     sources=["agent_media/image/Containerfile"],
-)
-
-files(
-    name="f_79d8b620b220",
-    sources=["beszel/README.md"],
-)
-
-files(
-    name="f_f105b0c96df9",
-    sources=["beszel/tests/beszel-pkl.bats"],
-)
-
-files(
-    name="f_c81a85a85bad",
-    sources=["builder/tests/builder-pkl.bats"],
-)
-
-files(
-    name="f_88adbcbefd60",
-    sources=["gateway/Caddyfile"],
-)
-
-files(
-    name="f_e66fdbb1003d",
-    sources=["gateway/caddy-apply.service"],
-)
-
-shell_source(
-    name="f_c69bd9da5a18",
-    source="gateway/caddy-apply.sh",
-)
-
-files(
-    name="f_121f5d1fe494",
-    sources=["gateway/copyparty.service"],
-)
-
-files(
-    name="f_7c479ae511ca",
-    sources=["gateway/recovery.service"],
-)
-
-files(
-    name="f_dbd9a5ab1d9b",
-    sources=["gateway/site/collage-small.jpg"],
-)
-
-files(
-    name="f_d08c4b0f2f7c",
-    sources=["gateway/site/collage.jpg"],
-)
-
-files(
-    name="f_51fba5c0d61b",
-    sources=["gateway/site/favicon.ico"],
-)
-
-files(
-    name="f_d8aa29879513",
-    sources=["gateway/site/fonts/work-sans-latin.woff2"],
-)
-
-files(
-    name="f_469af56ba806",
-    sources=["gateway/site/index.html"],
-)
-
-files(
-    name="f_90881b8ddb06",
-    sources=["gateway/site/style.css"],
-)
-
-files(
-    name="f_274ed93c47fd",
-    sources=["gateway/tests/materia-pkl.bats"],
-)
-
-files(
-    name="f_56145ea58ac2",
-    sources=["host-jobs/tests/host-jobs-pkl.bats"],
 )
 
 files(
@@ -252,16 +167,6 @@ files(
 shell_source(
     name="f_5d995f58ce97",
     source="images/assistant/entrypoint.sh",
-)
-
-files(
-    name="f_c474b1e46d08",
-    sources=["immich/README.md"],
-)
-
-files(
-    name="f_10bc7cba440e",
-    sources=["immich/tests/immich-pkl.bats"],
 )
 
 files(
@@ -1108,48 +1013,63 @@ files(
 )
 
 files(
-    name="f_67a1d3d13bb6",
-    sources=["nativelink/README.md"],
+    name="f_a7cb4ed3b67e",
+    sources=["materia/tests/agent-materia.bats"],
 )
 
 files(
-    name="f_8fec890fe4bf",
-    sources=["nativelink/tests/nativelink-pkl.bats"],
+    name="f_a0f68d1836fb",
+    sources=["materia/tests/beszel-materia.bats"],
 )
 
 files(
-    name="f_2a6c0cf2944c",
-    sources=["navidrome/README.md"],
+    name="f_ccf5b46a7e00",
+    sources=["materia/tests/builder-materia.bats"],
 )
 
 files(
-    name="f_a82345689d49",
-    sources=["navidrome/tests/navidrome-pkl.bats"],
+    name="f_9e0c06f792d2",
+    sources=["materia/tests/gateway-materia.bats"],
 )
 
 files(
-    name="f_f4ed4d80d429",
-    sources=["opdshelf/README.md"],
+    name="f_f824e7fb3e3c",
+    sources=["materia/tests/host-jobs-materia.bats"],
 )
 
 files(
-    name="f_447d9a95351f",
-    sources=["opdshelf/tests/materia-pkl.bats"],
+    name="f_f2cf12683dca",
+    sources=["materia/tests/immich-materia.bats"],
+)
+
+files(
+    name="f_87b1c26cdad8",
+    sources=["materia/tests/nativelink-materia.bats"],
+)
+
+files(
+    name="f_739638db729f",
+    sources=["materia/tests/navidrome-materia.bats"],
+)
+
+files(
+    name="f_cdec8dc1dbda",
+    sources=["materia/tests/opdshelf-materia.bats"],
+)
+
+files(
+    name="f_115db971568f",
+    sources=["materia/tests/syncthing-materia.bats"],
+)
+
+files(
+    name="f_894c93fedf05",
+    sources=["materia/tests/zot-materia.bats"],
 )
 
 files(
     name="f_427c085cadf9",
     sources=["ruff.toml"],
-)
-
-files(
-    name="f_acad81d60ddd",
-    sources=["syncthing/README.md"],
-)
-
-files(
-    name="f_42b7278e5f81",
-    sources=["syncthing/tests/syncthing-pkl.bats"],
 )
 
 files(
@@ -1162,15 +1082,10 @@ files(
     sources=["tinyfish_proxy/image/Containerfile"],
 )
 
-files(
-    name="f_842f967bc158",
-    sources=["zot/tests/zot-pkl.bats"],
-)
-
-# materia/opdshelf-pkl: apps/opdshelf/tests/materia-pkl.bats
+# materia/opdshelf-materia: apps/materia/tests/opdshelf-materia.bats
 test_shell_command(
-    name="bats-materia-opdshelf-pkl",
-    command="tests/bats-target.sh apps/opdshelf/tests/materia-pkl.bats",
+    name="bats-materia-opdshelf-materia",
+    command="tests/bats-target.sh apps/materia/tests/opdshelf-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -1284,7 +1199,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_447d9a95351f",  # apps/opdshelf/tests/materia-pkl.bats
+        "//apps:f_cdec8dc1dbda",  # apps/materia/tests/opdshelf-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -1301,148 +1216,6 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
         "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
         "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
         "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
@@ -1453,42 +1226,23 @@ test_shell_command(
         "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
         "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
         "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_f4ed4d80d429",  # apps/opdshelf/README.md
         "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_c6abd4e9bbe0",  # hosts/server/rootfs/usr/share/homelab/deploy-units.txt
         "//hosts:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
         "//hosts:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/beszel-pkl: apps/beszel/tests/beszel-pkl.bats
+# materia/beszel-materia: apps/materia/tests/beszel-materia.bats
 test_shell_command(
-    name="bats-materia-beszel-pkl",
-    command="tests/bats-target.sh apps/beszel/tests/beszel-pkl.bats",
+    name="bats-materia-beszel-materia",
+    command="tests/bats-target.sh apps/materia/tests/beszel-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -1602,7 +1356,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_f105b0c96df9",  # apps/beszel/tests/beszel-pkl.bats
+        "//apps:f_a0f68d1836fb",  # apps/materia/tests/beszel-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -1618,53 +1372,7 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_79d8b620b220",  # apps/beszel/README.md
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
         "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
         "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
         "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
@@ -1676,135 +1384,21 @@ test_shell_command(
         "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
         "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
         "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/nativelink-pkl: apps/nativelink/tests/nativelink-pkl.bats
+# materia/nativelink-materia: apps/materia/tests/nativelink-materia.bats
 test_shell_command(
-    name="bats-materia-nativelink-pkl",
-    command="tests/bats-target.sh apps/nativelink/tests/nativelink-pkl.bats",
+    name="bats-materia-nativelink-materia",
+    command="tests/bats-target.sh apps/materia/tests/nativelink-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -1918,7 +1512,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_8fec890fe4bf",  # apps/nativelink/tests/nativelink-pkl.bats
+        "//apps:f_87b1c26cdad8",  # apps/materia/tests/nativelink-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -1934,132 +1528,11 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_79d8b620b220",  # apps/beszel/README.md
-        "//apps:f_f105b0c96df9",  # apps/beszel/tests/beszel-pkl.bats
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
         "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
         "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
         "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
         "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
         "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
         "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
         "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
@@ -2069,42 +1542,9 @@ test_shell_command(
         "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
         "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
         "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
         "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
         "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
         "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_67a1d3d13bb6",  # apps/nativelink/README.md
         "//hosts:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
@@ -2113,16 +1553,15 @@ test_shell_command(
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/builder-pkl: apps/builder/tests/builder-pkl.bats
+# materia/builder-materia: apps/materia/tests/builder-materia.bats
 test_shell_command(
-    name="bats-materia-builder-pkl",
-    command="tests/bats-target.sh apps/builder/tests/builder-pkl.bats",
+    name="bats-materia-builder-materia",
+    command="tests/bats-target.sh apps/materia/tests/builder-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -2236,7 +1675,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_c81a85a85bad",  # apps/builder/tests/builder-pkl.bats
+        "//apps:f_ccf5b46a7e00",  # apps/materia/tests/builder-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -2253,62 +1692,6 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
         "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
         "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
         "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
@@ -2317,134 +1700,29 @@ test_shell_command(
         "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
         "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
         "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
         "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
         "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
         "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
         "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
         "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_67a1d3d13bb6",  # apps/nativelink/README.md
-        "//apps:f_8fec890fe4bf",  # apps/nativelink/tests/nativelink-pkl.bats
         "//docs:f_fe0b2f2f514f",  # docs/secrets.md
-        "//hosts:f_3d4a83735d4d",  # hosts/edge/check.sh
-        "//hosts:f_f8c8febb7f38",  # hosts/edge/check/unit-paths.sh
         "//hosts:f_d94c07b25e99",  # hosts/edge/runbook.md
         "//hosts:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
         "//hosts:f_70b06a0234ae",  # hosts/server/runbook.md
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/navidrome-pkl: apps/navidrome/tests/navidrome-pkl.bats
+# materia/navidrome-materia: apps/materia/tests/navidrome-materia.bats
 test_shell_command(
-    name="bats-materia-navidrome-pkl",
-    command="tests/bats-target.sh apps/navidrome/tests/navidrome-pkl.bats",
+    name="bats-materia-navidrome-materia",
+    command="tests/bats-target.sh apps/materia/tests/navidrome-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -2558,7 +1836,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_a82345689d49",  # apps/navidrome/tests/navidrome-pkl.bats
+        "//apps:f_739638db729f",  # apps/materia/tests/navidrome-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -2575,138 +1853,6 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
         "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
         "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
         "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
@@ -2717,50 +1863,20 @@ test_shell_command(
         "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
         "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
         "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_2a6c0cf2944c",  # apps/navidrome/README.md
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/syncthing-pkl: apps/syncthing/tests/syncthing-pkl.bats
+# materia/syncthing-materia: apps/materia/tests/syncthing-materia.bats
 test_shell_command(
-    name="bats-materia-syncthing-pkl",
-    command="tests/bats-target.sh apps/syncthing/tests/syncthing-pkl.bats",
+    name="bats-materia-syncthing-materia",
+    command="tests/bats-target.sh apps/materia/tests/syncthing-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -2874,7 +1990,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_42b7278e5f81",  # apps/syncthing/tests/syncthing-pkl.bats
+        "//apps:f_115db971568f",  # apps/materia/tests/syncthing-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -2891,158 +2007,6 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
         "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
         "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
         "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
@@ -3054,29 +2018,20 @@ test_shell_command(
         "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
         "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
         "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_acad81d60ddd",  # apps/syncthing/README.md
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/immich-pkl: apps/immich/tests/immich-pkl.bats
+# materia/immich-materia: apps/materia/tests/immich-materia.bats
 test_shell_command(
-    name="bats-materia-immich-pkl",
-    command="tests/bats-target.sh apps/immich/tests/immich-pkl.bats",
+    name="bats-materia-immich-materia",
+    command="tests/bats-target.sh apps/materia/tests/immich-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -3190,7 +2145,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_10bc7cba440e",  # apps/immich/tests/immich-pkl.bats
+        "//apps:f_f2cf12683dca",  # apps/materia/tests/immich-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -3206,116 +2161,8 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_c474b1e46d08",  # apps/immich/README.md
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
         "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
         "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
         "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
         "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
@@ -3332,67 +2179,20 @@ test_shell_command(
         "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
         "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
         "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/agent-pkl: apps/agent/tests/agent-pkl.bats
+# materia/agent-materia: apps/materia/tests/agent-materia.bats
 test_shell_command(
-    name="bats-materia-agent-pkl",
-    command="tests/bats-target.sh apps/agent/tests/agent-pkl.bats",
+    name="bats-materia-agent-materia",
+    command="tests/bats-target.sh apps/materia/tests/agent-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -3506,7 +2306,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_50c02ccb5320",  # apps/agent/tests/agent-pkl.bats
+        "//apps:f_a7cb4ed3b67e",  # apps/materia/tests/agent-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -3568,148 +2368,20 @@ test_shell_command(
         "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
         "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
         "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//hosts:f_d97e948144e1",  # hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
         "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//hosts/server/tests:f_505acf60a375",  # hosts/server/tests/agent-egress.bats
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
-        "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/host-jobs-pkl: apps/host-jobs/tests/host-jobs-pkl.bats
+# materia/host-jobs-materia: apps/materia/tests/host-jobs-materia.bats
 test_shell_command(
-    name="bats-materia-host-jobs-pkl",
-    command="tests/bats-target.sh apps/host-jobs/tests/host-jobs-pkl.bats",
+    name="bats-materia-host-jobs-materia",
+    command="tests/bats-target.sh apps/materia/tests/host-jobs-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -3823,7 +2495,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_56145ea58ac2",  # apps/host-jobs/tests/host-jobs-pkl.bats
+        "//apps:f_f824e7fb3e3c",  # apps/materia/tests/host-jobs-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -3840,82 +2512,6 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
         "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
         "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
         "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
@@ -3948,81 +2544,18 @@ test_shell_command(
         "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
         "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
         "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
         "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/zot-pkl: apps/zot/tests/zot-pkl.bats
+# materia/zot-materia: apps/materia/tests/zot-materia.bats
 test_shell_command(
-    name="bats-materia-zot-pkl",
-    command="tests/bats-target.sh apps/zot/tests/zot-pkl.bats",
+    name="bats-materia-zot-materia",
+    command="tests/bats-target.sh apps/materia/tests/zot-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -4136,7 +2669,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_842f967bc158",  # apps/zot/tests/zot-pkl.bats
+        "//apps:f_894c93fedf05",  # apps/materia/tests/zot-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -4153,191 +2686,21 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
-        "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
-        "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
-        "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
-        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
-        "//apps:f_7281162f62cf",  # apps/materia/components/gateway/copyparty.service
-        "//apps:f_a40fa2aeb673",  # apps/materia/components/gateway/recovery.service
-        "//apps:f_27371aa3cf2b",  # apps/materia/components/gateway/site/collage-small.jpg
-        "//apps:f_dd2372640aef",  # apps/materia/components/gateway/site/collage.jpg
-        "//apps:f_10498a85975e",  # apps/materia/components/gateway/site/favicon.ico
-        "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
-        "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
         "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
-        "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
 
-# materia/gateway-pkl: apps/gateway/tests/materia-pkl.bats
+# materia/gateway-materia: apps/materia/tests/gateway-materia.bats
 test_shell_command(
-    name="bats-materia-gateway-pkl",
-    command="tests/bats-target.sh apps/gateway/tests/materia-pkl.bats",
+    name="bats-materia-gateway-materia",
+    command="tests/bats-target.sh apps/materia/tests/gateway-materia.bats",
     environment="workspace",
     cache_scope="session",
     workdir="/",
@@ -4451,7 +2814,7 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
-        "//apps:f_274ed93c47fd",  # apps/gateway/tests/materia-pkl.bats
+        "//apps:f_9e0c06f792d2",  # apps/materia/tests/gateway-materia.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_bb2f48346923",  # 3rdparty/python/BUILD
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
@@ -4467,82 +2830,7 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_88adbcbefd60",  # apps/gateway/Caddyfile
-        "//apps:f_e66fdbb1003d",  # apps/gateway/caddy-apply.service
-        "//apps:f_c69bd9da5a18",  # apps/gateway/caddy-apply.sh
-        "//apps:f_121f5d1fe494",  # apps/gateway/copyparty.service
-        "//apps:f_7c479ae511ca",  # apps/gateway/recovery.service
-        "//apps:f_dbd9a5ab1d9b",  # apps/gateway/site/collage-small.jpg
-        "//apps:f_d08c4b0f2f7c",  # apps/gateway/site/collage.jpg
-        "//apps:f_51fba5c0d61b",  # apps/gateway/site/favicon.ico
-        "//apps:f_d8aa29879513",  # apps/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_469af56ba806",  # apps/gateway/site/index.html
-        "//apps:f_90881b8ddb06",  # apps/gateway/site/style.css
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
-        "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
-        "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
-        "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
-        "//apps:f_945033dfa474",  # apps/materia/components/agent/agent-collect-finance.service
-        "//apps:f_2fc1edc632fe",  # apps/materia/components/agent/agent-collect-finance.timer
-        "//apps:f_26fc151939e3",  # apps/materia/components/agent/agent-collect-sync.service
-        "//apps:f_9a167c19fbbd",  # apps/materia/components/agent/agent-collect-sync.timer
-        "//apps:f_70d151af83b6",  # apps/materia/components/agent/agent-collect.network
-        "//apps:f_c96e4d817547",  # apps/materia/components/agent/agent-config.container
-        "//apps:f_f49141e88b1a",  # apps/materia/components/agent/agent-egress-proxy.container
-        "//apps:f_34607c221a4a",  # apps/materia/components/agent/agent-egress.network
-        "//apps:f_7ee78c8f0c57",  # apps/materia/components/agent/agent-egress.nft
-        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
-        "//apps:f_d1a38ee367da",  # apps/materia/components/agent/agent-ffs.network
-        "//apps:f_d098c49d4a91",  # apps/materia/components/agent/agent-local-backup-hdd.service
-        "//apps:f_d6e3d06cfed5",  # apps/materia/components/agent/agent-local-backup-hdd.timer
-        "//apps:f_831df7a0c0a6",  # apps/materia/components/agent/agent-local-backup-r2.service
-        "//apps:f_21df66ca301c",  # apps/materia/components/agent/agent-local-backup-r2.timer
-        "//apps:f_be4ce65cc944",  # apps/materia/components/agent/agent-local-backup-ssd.service
-        "//apps:f_35a6b3e2da1c",  # apps/materia/components/agent/agent-local-backup-ssd.timer
-        "//apps:f_70e4ba5c7c4c",  # apps/materia/components/agent/agent-local.container
-        "//apps:f_11243700b2a0",  # apps/materia/components/agent/agent-local.network
-        "//apps:f_50a2f889ef95",  # apps/materia/components/agent/agent-mail-stream.service
-        "//apps:f_5c679a2c55a8",  # apps/materia/components/agent/agent-media-backup-hdd.service
-        "//apps:f_344e6c2e7d8c",  # apps/materia/components/agent/agent-media-backup-hdd.timer
-        "//apps:f_6a95dddc2e05",  # apps/materia/components/agent/agent-media-backup-r2.service
-        "//apps:f_d91c36c67f32",  # apps/materia/components/agent/agent-media-backup-r2.timer
-        "//apps:f_7bbfd1288685",  # apps/materia/components/agent/agent-media-backup-ssd.service
-        "//apps:f_cc9fd37fe637",  # apps/materia/components/agent/agent-media-backup-ssd.timer
-        "//apps:f_2398cb5182e6",  # apps/materia/components/agent/agent-media.container
-        "//apps:f_e1a53bea0da0",  # apps/materia/components/agent/agent-model.container
-        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
-        "//apps:f_022561193235",  # apps/materia/components/agent/assistant-opencode-update.service
-        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
-        "//apps:f_457e19b4a742",  # apps/materia/components/agent/assistant-opencode-update.timer
-        "//apps:f_be25e62e9e1d",  # apps/materia/components/agent/browser.container
-        "//apps:f_147d47756390",  # apps/materia/components/agent/feeds-backup-hdd.service
-        "//apps:f_04429ad72fcd",  # apps/materia/components/agent/feeds-backup-hdd.timer
-        "//apps:f_503085cc6129",  # apps/materia/components/agent/feeds-backup-r2.service
-        "//apps:f_27704f161fd5",  # apps/materia/components/agent/feeds-backup-r2.timer
-        "//apps:f_75b7965cf843",  # apps/materia/components/agent/feeds-backup-ssd.service
-        "//apps:f_d68cade138c2",  # apps/materia/components/agent/feeds-backup-ssd.timer
-        "//apps:f_1027f0976103",  # apps/materia/components/agent/profiles.toml
-        "//apps:f_06bc19478917",  # apps/materia/components/agent/source-watch.container
-        "//apps:f_d5a033d34891",  # apps/materia/components/agent/tinyfish-proxy.container
-        "//apps:f_716599f2b0b3",  # apps/materia/components/beszel/MANIFEST.toml
-        "//apps:f_e273db040d26",  # apps/materia/components/beszel/beszel-agent.container
-        "//apps:f_cb1a423f32ea",  # apps/materia/components/beszel/beszel-backup-hdd.service
-        "//apps:f_0bb3c7a8e09c",  # apps/materia/components/beszel/beszel-backup-hdd.timer
-        "//apps:f_fa9235d411b7",  # apps/materia/components/beszel/beszel-backup-r2.service
-        "//apps:f_4e21abefa851",  # apps/materia/components/beszel/beszel-backup-r2.timer
-        "//apps:f_c0c2fc820c62",  # apps/materia/components/beszel/beszel-backup-ssd.service
-        "//apps:f_50d4d18c7a62",  # apps/materia/components/beszel/beszel-backup-ssd.timer
-        "//apps:f_6c678f5b7546",  # apps/materia/components/beszel/beszel.container
-        "//apps:f_0de5ed737db7",  # apps/materia/components/beszel/beszel.network
-        "//apps:f_72883f20114e",  # apps/materia/components/beszel/profiles.toml
-        "//apps:f_82138bb6a66a",  # apps/materia/components/builder/MANIFEST.toml
-        "//apps:f_8863873e3c11",  # apps/materia/components/builder/builder.network
-        "//apps:f_0e468eb41419",  # apps/materia/components/builder/nativelink-main-ca.json
-        "//apps:f_2726275f836c",  # apps/materia/components/builder/nativelink-main.tpl
-        "//apps:f_046b9d6af4db",  # apps/materia/components/builder/nativelink-pr-ca.json
-        "//apps:f_76b998c589c5",  # apps/materia/components/builder/nativelink-pr.tpl
-        "//apps:f_1c91f851fa56",  # apps/materia/components/builder/step-ca-main.container
-        "//apps:f_0e576bc0c479",  # apps/materia/components/builder/step-ca-pr.container
         "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
         "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
         "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
@@ -4555,103 +2843,8 @@ test_shell_command(
         "//apps:f_91707f5ee739",  # apps/materia/components/gateway/site/fonts/work-sans-latin.woff2
         "//apps:f_613a38733f4b",  # apps/materia/components/gateway/site/index.html
         "//apps:f_1bdf4163ff10",  # apps/materia/components/gateway/site/style.css
-        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
-        "//apps:f_47b473a9fa8d",  # apps/materia/components/host-jobs/github-backup-hdd.service
-        "//apps:f_31152c26b581",  # apps/materia/components/host-jobs/github-backup-hdd.timer
-        "//apps:f_211b5e7cfcf3",  # apps/materia/components/host-jobs/github-backup-r2.service
-        "//apps:f_5180c4a5ce70",  # apps/materia/components/host-jobs/github-backup-r2.timer
-        "//apps:f_5fc2d38e2703",  # apps/materia/components/host-jobs/github-backup-ssd.service
-        "//apps:f_d948eed9f45e",  # apps/materia/components/host-jobs/github-backup-ssd.timer
-        "//apps:f_dd42a23ee19d",  # apps/materia/components/host-jobs/github-capture.service
-        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
-        "//apps:f_860df19f3ba7",  # apps/materia/components/host-jobs/github-capture.timer
-        "//apps:f_27298327ab5c",  # apps/materia/components/host-jobs/home-backup-hdd.service
-        "//apps:f_5afd3b785854",  # apps/materia/components/host-jobs/home-backup-hdd.timer
-        "//apps:f_ea3b09e0394c",  # apps/materia/components/host-jobs/home-backup-r2.service
-        "//apps:f_d1acdbb60b0b",  # apps/materia/components/host-jobs/home-backup-r2.timer
-        "//apps:f_bc28500ea371",  # apps/materia/components/host-jobs/home-backup-ssd.service
-        "//apps:f_ea8993d5b4ca",  # apps/materia/components/host-jobs/home-backup-ssd.timer
-        "//apps:f_2f3a201b569b",  # apps/materia/components/host-jobs/home-state-snapshot.service
-        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
-        "//apps:f_54fa43fda437",  # apps/materia/components/host-jobs/home-state-snapshot.timer
-        "//apps:f_d93b1c200403",  # apps/materia/components/host-jobs/profiles.toml
-        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
-        "//apps:f_0369b7a6e4c0",  # apps/materia/components/host-jobs/tailscale-serve.service
-        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
-        "//apps:f_60c4ee0ce54b",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.service
-        "//apps:f_861c1a8eddfc",  # apps/materia/components/host-jobs/wallpapers-backup-hdd.timer
-        "//apps:f_611d1dcea31d",  # apps/materia/components/host-jobs/wallpapers-backup-r2.service
-        "//apps:f_e92d92cb2770",  # apps/materia/components/host-jobs/wallpapers-backup-r2.timer
-        "//apps:f_68e790679a04",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.service
-        "//apps:f_f38e1f267b73",  # apps/materia/components/host-jobs/wallpapers-backup-ssd.timer
-        "//apps:f_6df3c9226c3f",  # apps/materia/components/immich/MANIFEST.toml
-        "//apps:f_ccfa4d80d3c8",  # apps/materia/components/immich/immich-dump.service
-        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
-        "//apps:f_3f425266776d",  # apps/materia/components/immich/immich-dump.timer
-        "//apps:f_699cbe339487",  # apps/materia/components/immich/immich-machine-learning.container
-        "//apps:f_6e1ad5cf56e6",  # apps/materia/components/immich/immich-postgres.container
-        "//apps:f_e9eea77b07af",  # apps/materia/components/immich/immich-server.container
-        "//apps:f_41b62ff2f1e2",  # apps/materia/components/immich/immich-valkey.container
-        "//apps:f_c4b0ee9143f0",  # apps/materia/components/immich/immich.network
-        "//apps:f_310bf55f5330",  # apps/materia/components/immich/photos-backup-hdd.service
-        "//apps:f_57f1d933d1b4",  # apps/materia/components/immich/photos-backup-hdd.timer
-        "//apps:f_b776355c07a8",  # apps/materia/components/immich/photos-backup-r2.service
-        "//apps:f_65378b0e9b1f",  # apps/materia/components/immich/photos-backup-r2.timer
-        "//apps:f_fcb9b2dd3574",  # apps/materia/components/immich/photos-backup-ssd.service
-        "//apps:f_d640bf4c9c8f",  # apps/materia/components/immich/photos-backup-ssd.timer
-        "//apps:f_12d624393250",  # apps/materia/components/immich/profiles.toml
-        "//apps:f_0cd8924aa257",  # apps/materia/components/nativelink/MANIFEST.toml
-        "//apps:f_416bbff4a402",  # apps/materia/components/nativelink/cas.json5
-        "//apps:f_d36343012318",  # apps/materia/components/nativelink/nativelink-cas.container
-        "//apps:f_2a982b297e1b",  # apps/materia/components/nativelink/nativelink-scheduler.container
-        "//apps:f_e4be47389a02",  # apps/materia/components/nativelink/nativelink-worker.container
-        "//apps:f_1ad3f6a092ac",  # apps/materia/components/nativelink/nativelink.network
-        "//apps:f_753e1c163493",  # apps/materia/components/nativelink/scheduler.json5
-        "//apps:f_1209dff7d6d1",  # apps/materia/components/nativelink/worker.json5
-        "//apps:f_b19ad3681b77",  # apps/materia/components/navidrome/MANIFEST.toml
-        "//apps:f_19a8c1abb3c6",  # apps/materia/components/navidrome/music-backup-hdd.service
-        "//apps:f_b6b2a99352c2",  # apps/materia/components/navidrome/music-backup-hdd.timer
-        "//apps:f_a859a3dd8190",  # apps/materia/components/navidrome/music-backup-r2.service
-        "//apps:f_04376e74e7b4",  # apps/materia/components/navidrome/music-backup-r2.timer
-        "//apps:f_02f975f76df3",  # apps/materia/components/navidrome/music-backup-ssd.service
-        "//apps:f_3ee454419c2d",  # apps/materia/components/navidrome/music-backup-ssd.timer
-        "//apps:f_bdaa77d26293",  # apps/materia/components/navidrome/navidrome.container
-        "//apps:f_5bec77f22f2f",  # apps/materia/components/navidrome/navidrome.network
-        "//apps:f_5846fc224f8c",  # apps/materia/components/navidrome/profiles.toml
-        "//apps:f_d3c2046de36b",  # apps/materia/components/opdshelf/MANIFEST.toml
-        "//apps:f_e1e41a8e6200",  # apps/materia/components/opdshelf/books-backup-hdd.service
-        "//apps:f_a3e29ce8a623",  # apps/materia/components/opdshelf/books-backup-hdd.timer
-        "//apps:f_d2c8bc51ff03",  # apps/materia/components/opdshelf/books-backup-r2.service
-        "//apps:f_74e329fd7d64",  # apps/materia/components/opdshelf/books-backup-r2.timer
-        "//apps:f_a46c3a8f36b3",  # apps/materia/components/opdshelf/books-backup-ssd.service
-        "//apps:f_edd2411a88d6",  # apps/materia/components/opdshelf/books-backup-ssd.timer
-        "//apps:f_ca054c924558",  # apps/materia/components/opdshelf/opdshelf.container
-        "//apps:f_fdd905749596",  # apps/materia/components/opdshelf/opdshelf.network
-        "//apps:f_82865177cfac",  # apps/materia/components/opdshelf/profiles.toml
-        "//apps:f_04025c5c4a88",  # apps/materia/components/syncthing/MANIFEST.toml
-        "//apps:f_18a6822cc59e",  # apps/materia/components/syncthing/files-backup-hdd.service
-        "//apps:f_d813ef9e8bcf",  # apps/materia/components/syncthing/files-backup-hdd.timer
-        "//apps:f_144c034a11aa",  # apps/materia/components/syncthing/files-backup-r2.service
-        "//apps:f_15ae265d7562",  # apps/materia/components/syncthing/files-backup-r2.timer
-        "//apps:f_3171a1a4f1a4",  # apps/materia/components/syncthing/files-backup-ssd.service
-        "//apps:f_06e815ac4dc7",  # apps/materia/components/syncthing/files-backup-ssd.timer
-        "//apps:f_5731a113212d",  # apps/materia/components/syncthing/profiles.toml
-        "//apps:f_aa9a71706e0d",  # apps/materia/components/syncthing/syncthing-gui-proxy.service
-        "//apps:f_c0bee70abb15",  # apps/materia/components/syncthing/syncthing-hostcheck.container
-        "//apps:f_7de21deb191a",  # apps/materia/components/syncthing/syncthing.container
-        "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
-        "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
-        "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
-        "//infra:f_07fb201ef570",  # infra/lib/pins.env
-        "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
-        "//:f_d397dc3c914f",  # mise.toml
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],

@@ -1,9 +1,9 @@
-# The edge's Caddyfile (design #939, T4), now owned by the generated Materia
+# The edge's Caddyfile (design #939, T4), owned by the hand-maintained Materia
 # gateway component and installed at /var/lib/materia/components/gateway/Caddyfile.
 # caddy.service is told the path through
 # /usr/lib/systemd/system/caddy.service.d/10-homelab.conf: bootc merges a
-# host's /etc once and keeps what it finds there, while the generated component
-# is delivered by Materia on every sync. The environment values it
+# host's /etc once and keeps what it finds there, while the component is
+# delivered by Materia on every sync. The environment values it
 # substitutes are the operator's, in /etc/caddy/site.env (0640 root:caddy,
 # written by edge-bootstrap), and the unit that runs this file is skipped while
 # that file is absent.
@@ -238,11 +238,11 @@ POLICY
 	respond 404
 }
 
-# The personal site. Unlike the proxied names above, its bytes are generated
-# Materia component content: the gateway component installs apps/gateway/site/ under
-# /var/lib/materia/components/gateway/site/ and this block serves that directory
-# directly. The site is static, so it needs no Service and no upstream; a
-# change to the bytes is a Materia sync, not a reboot. The CSP, Referrer-Policy
+# The personal site. Unlike the proxied names above, its bytes are hand-maintained
+# Materia component content: the gateway component's source carries site/ and
+# Materia installs it under /var/lib/materia/components/gateway/site/; this block
+# serves that directory directly. The site is static, so it needs no Service and
+# no upstream; a change to the bytes is a Materia sync, not a reboot. The CSP, Referrer-Policy
 # and X-Content-Type-Options values are the ones the retired personal-site
 # image's Caddyfile carried.
 sammohr.dev {

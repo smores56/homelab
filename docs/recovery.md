@@ -30,9 +30,8 @@ family browser / Cyberduck / Android file manager
 
 ## Caddy
 
-`apps/materia/components/gateway/Caddyfile` (generated from `apps/gateway/Caddyfile`) serves
-the name from loopback
-and nothing else on it:
+`apps/materia/components/gateway/Caddyfile` serves the name from loopback and
+nothing else on it:
 
 - `forward_auth 127.0.0.1:9898` with `uri /auth` on **every** request, so a
   browser that bookmarks a deep path still meets the login.
@@ -187,7 +186,7 @@ rather than serving empty folders.
 
 ## The file server
 
-`copyparty` is the Fedora package, run by the generated gateway component's unit
+`copyparty` is the Fedora package, run by the gateway component's unit
 `apps/materia/components/gateway/copyparty.service` as
 `User=caddy` -- the user that mounted the view. A non-root FUSE mount is visible
 only to its mounting user, so the same user is what avoids `allow_other` and the
@@ -416,9 +415,9 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | `hosts/edge/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
 | `infra/lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
 | `hosts/edge/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
-| `apps/materia/components/gateway/recovery.service` | the reader unit, generated from `apps/gateway/recovery.service` |
-| `apps/materia/components/gateway/copyparty.service` | the file server unit, generated from `apps/gateway/copyparty.service` |
-| `apps/materia/components/gateway/Caddyfile` | the name's route: gate, `/lock`, file server, generated from `apps/gateway/Caddyfile` |
+| `apps/materia/components/gateway/recovery.service` | the reader unit, in the gateway component |
+| `apps/materia/components/gateway/copyparty.service` | the file server unit, in the gateway component |
+| `apps/materia/components/gateway/Caddyfile` | the name's route: gate, `/lock`, file server, in the gateway component |
 | `hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
 | `infra/scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
 

@@ -7,7 +7,7 @@
 # assert the committed component and hand every config to the real NativeLink
 # parser.
 #
-#   bats apps/nativelink/tests/nativelink-pkl.bats
+#   bats apps/materia/tests/nativelink-materia.bats
 #
 # nativelink is not a host tool; a host without one reports a skip that names
 # it, and CI installs the pinned release binary.

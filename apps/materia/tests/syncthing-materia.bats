@@ -8,7 +8,7 @@
 # The component is the only source: the static unit files are retired, and the
 # tests below refuse to let them return.
 #
-#   bats apps/syncthing/tests/syncthing-pkl.bats
+#   bats apps/materia/tests/syncthing-materia.bats
 #
 # resticprofile and systemd-analyze are not host tools; a host without one
 # reports a skip that names it, and CI installs both.

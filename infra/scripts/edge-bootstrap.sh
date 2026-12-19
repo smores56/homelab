@@ -6,8 +6,8 @@
 # image may not carry: the operator's Caddy values, the tenant join key, the kit's
 # SSH host key, the tailnet node identity and the first deploy record.
 # The rest of what a hand bootstrap used to do -- packages, firewall, sshd policy,
-# the Caddyfile and units are generated Materia component content (apps/gateway/), and
-# hosts/edge/check.sh is what asserts it.
+# the Caddyfile and units are Materia component content
+# (apps/materia/components/gateway/), and hosts/edge/check.sh is what asserts it.
 #
 # The secrets arrive on stdin, never in argv: an argument is in
 # /proc/<pid>/cmdline for every user on the box and in the shell's history, and a

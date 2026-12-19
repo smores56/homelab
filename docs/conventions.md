@@ -148,11 +148,11 @@ subject suite, only the harness every suite loads.
   exist: each has folded into `infra/lib/` or into its host root.
 - The host trees are not one template. `server/` is the only host with a unit
   tree: `units/systemd/` ships directly in its image beside its `Containerfile`,
-  with `infra/scripts/` and `check/`, and its application Quadlets are generated
-  Materia component state under `apps/materia/components/`. `edge/` keeps its
+  with `infra/scripts/` and `check/`, and its application Quadlets are Materia
+  component state under `apps/materia/components/`. `edge/` keeps its
   image-owned controller units in `units/systemd/` and the boot-plane drop-ins in
-  `rootfs/usr/lib/systemd/system/`; its runtime units are generated Materia component
-  state under `apps/gateway/`. `laptop/` has the same shape as the others
+  `rootfs/usr/lib/systemd/system/`; its runtime units are Materia component
+  state under `apps/materia/components/gateway/`. `laptop/` has the same shape as the others
   and adds a `pins.env` of its own for the versions it moves alone, plus
   `README.md` and `switch.md`. `tang/` is the same shape for a Fedora IoT host:
   its `pins.env` holds the arm64 base and its one vendored tarball, and its
@@ -197,8 +197,8 @@ Two signed artifacts, one line: the boot contract and the laptop's runtime plane
   never over `/etc`, so the boot writers keep owning `/etc`. The server and edge
   carry no runtime extension: the server image ships everything directly, and
   the edge's Caddy configuration, static site and application units are
-  generated Materia component state applied by `gateway-update.service` on first
-  sync and on its timer.
+  Materia component state applied by `gateway-update.service` on first sync and
+  on its timer.
 - `infra/scripts/check/publish-scope.sh` derives the image and extension sets
   from the tree and holds the publish triggers to them: a change that can affect
   one artifact republishes that artifact alone, and a change that can affect

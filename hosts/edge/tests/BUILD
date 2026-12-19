@@ -314,18 +314,6 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//apps:f_88adbcbefd60",  # apps/gateway/Caddyfile
-        "//apps:f_e66fdbb1003d",  # apps/gateway/caddy-apply.service
-        "//apps:f_c69bd9da5a18",  # apps/gateway/caddy-apply.sh
-        "//apps:f_121f5d1fe494",  # apps/gateway/copyparty.service
-        "//apps:f_7c479ae511ca",  # apps/gateway/recovery.service
-        "//apps:f_dbd9a5ab1d9b",  # apps/gateway/site/collage-small.jpg
-        "//apps:f_d08c4b0f2f7c",  # apps/gateway/site/collage.jpg
-        "//apps:f_51fba5c0d61b",  # apps/gateway/site/favicon.ico
-        "//apps:f_d8aa29879513",  # apps/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_469af56ba806",  # apps/gateway/site/index.html
-        "//apps:f_90881b8ddb06",  # apps/gateway/site/style.css
-        "//apps:f_274ed93c47fd",  # apps/gateway/tests/materia-pkl.bats
         "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
         "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
         "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
@@ -930,18 +918,6 @@ test_shell_command(
         "//:f_899ce9c202bf",  # .github/workflows/ci.yml
         "//:f_e6a916948e42",  # .github/workflows/publish-bootc.yml
         "//:f_09ac6db8997d",  # .github/workflows/publish-edge-image.yml
-        "//apps:f_88adbcbefd60",  # apps/gateway/Caddyfile
-        "//apps:f_e66fdbb1003d",  # apps/gateway/caddy-apply.service
-        "//apps:f_c69bd9da5a18",  # apps/gateway/caddy-apply.sh
-        "//apps:f_121f5d1fe494",  # apps/gateway/copyparty.service
-        "//apps:f_7c479ae511ca",  # apps/gateway/recovery.service
-        "//apps:f_dbd9a5ab1d9b",  # apps/gateway/site/collage-small.jpg
-        "//apps:f_d08c4b0f2f7c",  # apps/gateway/site/collage.jpg
-        "//apps:f_51fba5c0d61b",  # apps/gateway/site/favicon.ico
-        "//apps:f_d8aa29879513",  # apps/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_469af56ba806",  # apps/gateway/site/index.html
-        "//apps:f_90881b8ddb06",  # apps/gateway/site/style.css
-        "//apps:f_274ed93c47fd",  # apps/gateway/tests/materia-pkl.bats
         "//apps:f_7026cbef7e98",  # apps/materia/components/gateway/Caddyfile
         "//apps:f_9e617d1a292b",  # apps/materia/components/gateway/MANIFEST.toml
         "//apps:f_6aea2e28d307",  # apps/materia/components/gateway/caddy-apply.service
