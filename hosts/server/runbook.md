@@ -3982,7 +3982,8 @@ absent or wedged worker reaches that retry instead of hanging the job. On a
 normal pull request diff the selector and the local bats/pytest steps remain the
 baseline and the hermetic `hosts/server/tests:state-snapshot` Pants target is
 the representative remote action; with no diff (nightly/dispatch) the full
-`test ::` graph runs through the same helper.
+machine graph (`test hosts:: apps:: infra:: tests:: docs::`) runs through the
+same helper, scoped away from the user domain.
 
 Prove the wiring from a checkout without touching the builder:
 

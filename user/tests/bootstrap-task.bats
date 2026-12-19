@@ -2,6 +2,7 @@
 # Applies each environment into a throwaway HOME; no real $HOME is touched and
 # no network is used.
 load helpers
+load checkout-lib
 
 mise_bin=${MISE_BIN:-$(command -v mise || true)}
 git_bin=$(command -v git)

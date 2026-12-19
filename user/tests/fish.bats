@@ -5,6 +5,7 @@
 # fixtures here, and what the real plugin code does in fish is checked by
 # tests/apply-lane.sh, which bootstraps a machine for real.
 load helpers
+load checkout-lib
 
 mise_bin=${MISE_BIN:-$(command -v mise || true)}
 base_path=/usr/bin:/bin:/usr/sbin:/sbin

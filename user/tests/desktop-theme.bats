@@ -3,6 +3,7 @@
 # palette and the Noctalia-owned GTK3 wiring. Templates only: no packages, no
 # network.
 load helpers
+load checkout-lib
 
 mise_bin=${MISE_BIN:-$(command -v mise || true)}
 

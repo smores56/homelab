@@ -45,10 +45,12 @@ concurrency:
 #
 # Pants reads the same table as a generated target graph. `check` regenerates it
 # and, on a diff, refuses a run whose Pants targets and tags.sh suites disagree;
-# a run with no diff (the nightly, a dispatch) executes the full `pants test ::`
-# graph through `infra/scripts/remote-pants.sh` instead of the bats runner, so
-# the full suite proves the graph rather than only comparing it. Neither reader
-# can silently narrow the other.
+# a run with no diff (the nightly, a dispatch) executes the full machine Pants
+# graph (`hosts:: apps:: infra:: tests:: docs::`) through
+# `infra/scripts/remote-pants.sh` instead of the bats runner, so the full suite
+# proves the graph rather than only comparing it. The machine step stays scoped
+# away from `user/`, which owns its own gate and toolchain. Neither reader can
+# silently narrow the other.
 #
 # The pre-merge plan stays a job rather than a step: a reusable workflow cannot
 # be a step, and the plan needs its own `cloudflare-plan` environment, which the
@@ -314,22 +316,27 @@ jobs:
             # Pants builds its graph from the files that exist, so a deleted
             # machine file a row's glob still matches selects no target while
             # the selector does. Fall back to the full suite instead of
-            # comparing two lists that cannot agree. `user/` is outside the
-            # machine graph and owns its own gate, so its deletions stay out.
+            # comparing two lists that cannot agree. `user/` is scoped out of
+            # the machine roots and owns its own gate, so its deletions stay out.
             printf 'a changed path was deleted; running the full suite\n'
             full=true
           fi
           if [[ $full == true ]]; then
             # No diff (nightly, dispatch) or a Pants-invisible/deleted change:
-            # the full Pants suite. remote-pants.sh uses NativeLink only for a
-            # same-repo pull request or a direct main push; every other event
-            # and every fork runs locally without requesting a credential, and
-            # any remote failure retries the command locally.
-            infra/scripts/remote-pants.sh test ::
+            # the full machine Pants suite. remote-pants.sh uses NativeLink only
+            # for a same-repo pull request or a direct main push; every other
+            # event and every fork runs locally without requesting a credential,
+            # and any remote failure retries the command locally.
+            infra/scripts/remote-pants.sh test hosts:: apps:: infra:: tests:: docs::
             exit 0
           fi
+          # Pants 2.32 rejects target specs alongside --changed-since, so the
+          # changed-target list scopes the machine roots with an address filter
+          # instead of hosts:: apps:: infra:: tests:: docs::.
           pants --changed-since="$BASE" --changed-dependents=transitive list \
-            --filter-target-type=test_shell_command >"$RUNNER_TEMP/pants-targets"
+            --filter-target-type=test_shell_command \
+            --filter-address-regex='^(hosts|apps|infra|tests|docs)(/|:)' \
+            >"$RUNNER_TEMP/pants-targets"
           awk -F'\t' 'NR == FNR { suite[$1] = $2; next } ($0 in suite) { print suite[$0] }' \
             .pants-suites.tsv "$RUNNER_TEMP/pants-targets" | sort -u >"$RUNNER_TEMP/pants-suites"
           sort -u "$RUNNER_TEMP/suites" >"$RUNNER_TEMP/selector-suites"
