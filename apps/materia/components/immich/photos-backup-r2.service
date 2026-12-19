@@ -32,7 +32,7 @@ ExecStart=/usr/bin/env podman run --rm --pull=always \
   --volume /run/systemd/resolve/resolv.conf:/etc/resolv.conf:ro \
   --volume /var/srv/.zfs/snapshot/resticprofile-photos-r2/photos:/raw/photos:ro \
   --volume /var/lib/state/.zfs/snapshot/resticprofile-photos-r2/immich:/state/immich:ro \
-  docker.io/creativeprojects/resticprofile:latest \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
   --lock-wait 4h --config /etc/resticprofile/profiles.toml --name photos-r2 backup
 ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-photos-r2
 ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-photos-r2

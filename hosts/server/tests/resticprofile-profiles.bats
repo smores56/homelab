@@ -1,12 +1,17 @@
 #!/usr/bin/env bats
 # bats file_tags=materia
-# The rendered resticprofile plane: every service's independent ssd, hdd and
-# r2 profiles, the ZFS snapshot hook each generated oneshot brackets around its
+# The component resticprofile planes: every service's independent ssd, hdd and
+# r2 profiles, the ZFS snapshot hook each backup oneshot brackets around its
 # container run, and the absence of the retired host drivers, run lifecycle and
 # freshness verifier.
 #
 #   bats hosts/server/tests/resticprofile-profiles.bats
 load ../../../tests/helpers
+
+# shellcheck source=/dev/null
+source "$repo_root/infra/scripts/quadlet-images.sh"
+resticprofile_version=$(sed -n 's/^RESTICPROFILE_VERSION=//p' "$repo_root/infra/lib/pins.env")
+resticprofile_image=$(app_image_ref resticprofile)
 
 materia=$repo_root/apps/materia
 layout=hosts/server/scripts/storage-layout.sh
@@ -43,7 +48,7 @@ repository_for() { # target
 profile_config_for() { # service -> path to the component's profiles.toml
     local service=$1 target file dir='' files
     for target in "${targets[@]}"; do
-        mapfile -t files < <(grep -l -x -F "[$service-$target]" \
+        mapfile -t files < <(grep -l -x -F "[profiles.$service-$target]" \
             "$materia"/components/*/profiles.toml 2>/dev/null || true)
         ((${#files[@]} == 1)) || return 1
         if [[ -n $dir && ${files[0]%/*} != "$dir" ]]; then
@@ -109,11 +114,100 @@ refute_output() { # text label needle
     for service in $(layout_array services); do
         config=$(profile_config_for "$service") ||
             fail "$service does not have ssd, hdd and r2 profiles in one component"
-        expect_output "$(cat "$config")" "$config" "[$service-ssd]"
-        expect_output "$(cat "$config")" "$config" "[$service-hdd]"
-        expect_output "$(cat "$config")" "$config" "[$service-r2]"
+        expect_output "$(cat "$config")" "$config" "[profiles.$service-ssd]"
+        expect_output "$(cat "$config")" "$config" "[profiles.$service-hdd]"
+        expect_output "$(cat "$config")" "$config" "[profiles.$service-r2]"
         refute_output "$(cat "$config")" "$config" ".copy]"
     done
+}
+
+@test "all seven component profile files share v2 target mixins and 33 profiles" {
+    run python3 - "$materia" <<'PY'
+import sys
+import tomllib
+from pathlib import Path
+
+root = Path(sys.argv[1]) / "components"
+targets = ("ssd", "hdd", "r2")
+expected = {
+    "agent": {
+        "feeds": ["/raw/email", "/raw/calendar", "/state/agent/feeds"],
+        "agent-media": ["/state/agent/media"],
+        "agent-local": ["/state/agent/local"],
+    },
+    "beszel": {"beszel": ["/state/beszel"]},
+    "host-jobs": {
+        "wallpapers": ["/raw/wallpapers"],
+        "github": ["/raw/github"],
+        "home": ["/state/home"],
+    },
+    "immich": {"photos": ["/raw/photos", "/state/immich"]},
+    "navidrome": {"music": ["/raw/music", "/state/navidrome"]},
+    "opdshelf": {"books": ["/raw/books", "/state/opdshelf"]},
+    "syncthing": {"files": ["/raw/files", "/state/syncthing"]},
+}
+repositories = {
+    "ssd": "/var/lib/restic/ssd/restic",
+    "hdd": "/var/lib/restic/hdd/restic",
+    "r2": "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress",
+}
+
+
+def has_copy(value):
+    if isinstance(value, dict):
+        return "copy" in value or any(has_copy(v) for v in value.values())
+    if isinstance(value, list):
+        return any(has_copy(v) for v in value)
+    return False
+
+
+files = sorted(root.glob("*/profiles.toml"))
+assert [path.parent.name for path in files] == sorted(expected), files
+mixins_by_component = {}
+total = 0
+for path in files:
+    component = path.parent.name
+    data = tomllib.loads(path.read_text())
+    assert data.get("version") == "2", f"{path}: missing version = \"2\""
+    assert set(data) == {"version", "mixins", "profiles"}, f"{path}: unexpected keys {sorted(data)}"
+    assert not has_copy(data), f"{path}: contains a copy section"
+    mixins = data["mixins"]
+    assert set(mixins) == set(targets), f"{path}: mixins {sorted(mixins)}"
+    for target in targets:
+        assert mixins[target]["repository"] == repositories[target], (path, target)
+        assert ("env-file" in mixins[target]) == (target == "r2"), (path, target)
+    mixins_by_component[component] = mixins
+
+    profiles = data["profiles"]
+    want = {}
+    for service, sources in expected[component].items():
+        for target in targets:
+            want[f"{service}-{target}"] = (target, service, sources)
+    assert set(profiles) == set(want), f"{path}: profiles {sorted(profiles)}"
+    for name, (target, service, sources) in want.items():
+        profile = profiles[name]
+        assert set(profile) == {"use", "backup"}, (path, name, sorted(profile))
+        assert profile["use"] == [{"name": target, "UNIT": service}], (path, name, profile["use"])
+        assert profile["backup"] == {"source": sources}, (path, name, profile["backup"])
+        total += 1
+
+assert total == 33, total
+first = next(iter(mixins_by_component.values()))
+for component, mixins in mixins_by_component.items():
+    assert mixins == first, f"{component}: target mixins differ from the other components"
+PY
+    assert_success
+}
+
+@test "the backup runner image is held to the CI-tested resticprofile pin" {
+    assert_equal "$resticprofile_image" \
+        "docker.io/creativeprojects/resticprofile:$resticprofile_version"
+    [[ $resticprofile_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+        fail "resticprofile version is not a release tag: $resticprofile_version"
+    assert_equal "$(grep -l -F "$resticprofile_image" \
+        "$materia"/components/*/*-backup-*.service | wc -l)" 33
+    refute_output "$(cat "$materia"/components/*/*-backup-*.service)" \
+        "backup services" "docker.io/creativeprojects/resticprofile:latest"
 }
 
 @test "every profile passes resticprofile show with composed retention and check" {
@@ -220,7 +314,7 @@ refute_output() { # text label needle
     done
 }
 
-@test "each generated backup service brackets its container with a ZFS snapshot hook" {
+@test "each backup service brackets its container with a ZFS snapshot hook" {
     local service target component profile snap root repo mount_required
     local config service_unit timer_unit manifest joined roots requires path subdir
     local hook hook_line snapshot_line first_snapshot
@@ -324,8 +418,7 @@ refute_output() { # text label needle
                 "--volume /var/lib/materia/components/$component/profiles.toml:/etc/resticprofile/profiles.toml:ro"
             expect_output "$joined" "$profile podman" \
                 "--volume /var/cache/restic:/var/cache/restic:rw"
-            expect_output "$joined" "$profile podman" \
-                "docker.io/creativeprojects/resticprofile:latest"
+            expect_output "$joined" "$profile podman" "$resticprofile_image"
             expect_output "$joined" "$profile podman" \
                 "--lock-wait 4h --config /etc/resticprofile/profiles.toml --name $profile backup"
             while IFS= read -r path; do
@@ -376,15 +469,16 @@ refute_output() { # text label needle
 }
 
 @test "the three repositories are independent jobs and the retired plane is absent" {
-    local config service target repo count
+    local config target repo count configs=0
     for config in "$materia"/components/*/profiles.toml; do
+        configs=$((configs + 1))
         refute_output "$(cat "$config")" "$config" ".copy]"
         refute_output "$(cat "$config")" "$config" "copy ="
     done
     for target in "${targets[@]}"; do
         repo=$(repository_for "$target")
         count=$(grep -h -xF "repository = \"$repo\"" "$materia"/components/*/profiles.toml | wc -l)
-        assert_equal "$count" "$(layout_array services | wc -l)"
+        assert_equal "$count" "$configs"
     done
 
     # No old host driver, lifecycle unit, verifier, drill or documentation page

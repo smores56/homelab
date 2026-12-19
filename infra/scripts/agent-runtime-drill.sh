@@ -87,7 +87,7 @@ subcommands:
       The host copy must be staged root-only first, and that is checked.
 
   restore agent-local
-      Restore one agent dataset cold through the rendered resticprofile profile
+      Restore one agent dataset cold through the component resticprofile profile
       and its upstream container, then check the result: config.json with its
       WebUI password and provider, the workspace and session state, the
       collector quarantine and the derived index on the personal side, ownership
@@ -249,9 +249,9 @@ if ((EUID != 0)); then
   fi
 fi
 
-readonly resticprofile_image=docker.io/creativeprojects/resticprofile:latest
+readonly resticprofile_image=docker.io/creativeprojects/resticprofile:0.35.0
 
-# The component whose rendered profiles own a restore unit. The drill only
+# The component whose profiles own a restore unit. The drill only
 # restores the personal agent state, so the component is part of the allowlist.
 resticprofile_component_for() { # unit
   case $1 in
@@ -359,7 +359,7 @@ mounts_drill() {
 }
 
 # The three plane secrets, named by what they are and never by value. The paths
-# are the ones the real code reads: the generated profiles and services mount
+# are the ones the real code reads: the component profiles and services mount
 # the first two, and sops-decrypt's default age identity is the third.
 secrets=(
   'restic-password /run/homelab/secrets/restic-password.yaml'
@@ -718,7 +718,7 @@ restore_one() { # restore_one <backend>
     record FAIL "$b/$unit: restore target $tgt" 'resolves to the root filesystem'
     return 0
   fi
-  # The rendered profiles record the service's stable /state path. A snapshot
+  # The component profiles record the service's stable /state path. A snapshot
   # from before SDLC #1380 kept the stage path; fall back to that only when the
   # stable tree is absent.
   root=$tgt/$(service_snapshot_root "$unit")

@@ -59,10 +59,13 @@ app_images=(
   # is a state dataset in the music restore unit, not a second one.
   'navidrome|docker.io/navidrome/navidrome:latest'
   # The backup profiles' runner: the upstream resticprofile OCI image owns the
-  # profile composition, retention, pruning and checks. Materia generates one
-  # backup service per service and repository referencing this row's runtime
-  # reference on its podman command line.
-  'resticprofile|docker.io/creativeprojects/resticprofile:latest'
+  # profile composition, retention, pruning and checks. Each component's backup
+  # services reference this row's runtime reference on their podman command line.
+  # The tag is the hold: the v2 mixin profile format is in preview and is
+  # validated against this release, which CI pins as RESTICPROFILE_VERSION; a
+  # bump is a reviewed commit that re-runs profiles, show and dry-run over all
+  # seven component files.
+  'resticprofile|docker.io/creativeprojects/resticprofile:0.35.0'
   # Agent deployments (SDLC #711). agent-model is the local inference server;
   # `server-cuda` is the upstream moving tag for the CUDA server build.
   # agent-runtime is the generic Python 3.14 runtime with this repository's

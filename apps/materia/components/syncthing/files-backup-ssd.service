@@ -29,7 +29,7 @@ ExecStart=/usr/bin/env podman run --rm --pull=always \
   --volume /var/cache/restic:/var/cache/restic:rw \
   --volume /var/srv/.zfs/snapshot/resticprofile-files-ssd/files:/raw/files:ro \
   --volume /var/lib/state/.zfs/snapshot/resticprofile-files-ssd/syncthing:/state/syncthing:ro \
-  docker.io/creativeprojects/resticprofile:latest \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
   --lock-wait 4h --config /etc/resticprofile/profiles.toml --name files-ssd backup
 ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-files-ssd
 ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-files-ssd

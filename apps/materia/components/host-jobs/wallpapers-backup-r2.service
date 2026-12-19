@@ -28,7 +28,7 @@ ExecStart=/usr/bin/env podman run --rm --pull=always \
   --volume /var/cache/restic:/var/cache/restic:rw \
   --volume /run/systemd/resolve/resolv.conf:/etc/resolv.conf:ro \
   --volume /var/srv/.zfs/snapshot/resticprofile-wallpapers-r2/wallpapers:/raw/wallpapers:ro \
-  docker.io/creativeprojects/resticprofile:latest \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
   --lock-wait 4h --config /etc/resticprofile/profiles.toml --name wallpapers-r2 backup
 ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-wallpapers-r2
 TimeoutStartSec=50400

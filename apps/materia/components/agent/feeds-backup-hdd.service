@@ -30,7 +30,7 @@ ExecStart=/usr/bin/env podman run --rm --pull=always \
   --volume /var/srv/.zfs/snapshot/resticprofile-feeds-hdd/email:/raw/email:ro \
   --volume /var/srv/.zfs/snapshot/resticprofile-feeds-hdd/calendar:/raw/calendar:ro \
   --volume /var/lib/state/.zfs/snapshot/resticprofile-feeds-hdd/agent/feeds:/state/agent/feeds:ro \
-  docker.io/creativeprojects/resticprofile:latest \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
   --lock-wait 4h --config /etc/resticprofile/profiles.toml --name feeds-hdd backup
 ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-feeds-hdd
 ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-feeds-hdd

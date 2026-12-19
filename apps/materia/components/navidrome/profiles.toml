@@ -1,78 +1,104 @@
-[music-ssd]
+version = "2"
+
+[mixins.ssd]
 repository = "/var/lib/restic/ssd/restic"
 password-file = "/run/homelab/secrets/restic-password.yaml"
 cache-dir = "/var/cache/restic"
 initialize = true
 
-[music-ssd.backup]
-source = ["/raw/music", "/state/navidrome"]
+[mixins.ssd.default-vars]
+HOST = "smortress"
+
+[mixins.ssd.backup]
 one-file-system = true
-host = "smortress"
-tag = ["unit:music", "verified", "host:smortress"]
+host = "$HOST"
+tag = ["unit:$UNIT", "verified", "host:$HOST"]
 check-after = true
 
-[music-ssd.retention]
+[mixins.ssd.retention]
 after-backup = true
 prune = true
 path = []
 keep-daily = 14
 keep-weekly = 8
 keep-monthly = 12
-host = "smortress"
-tag = "unit:music,verified"
+host = "$HOST"
+tag = "unit:$UNIT,verified"
 
-[music-ssd.check]
+[mixins.ssd.check]
 read-data-subset = "1/30"
 
-[music-hdd]
+[mixins.hdd]
 repository = "/var/lib/restic/hdd/restic"
 password-file = "/run/homelab/secrets/restic-password.yaml"
 cache-dir = "/var/cache/restic"
 initialize = true
 
-[music-hdd.backup]
-source = ["/raw/music", "/state/navidrome"]
+[mixins.hdd.default-vars]
+HOST = "smortress"
+
+[mixins.hdd.backup]
 one-file-system = true
-host = "smortress"
-tag = ["unit:music", "verified", "host:smortress"]
+host = "$HOST"
+tag = ["unit:$UNIT", "verified", "host:$HOST"]
 check-after = true
 
-[music-hdd.retention]
+[mixins.hdd.retention]
 after-backup = true
 prune = true
 path = []
 keep-daily = 14
 keep-weekly = 8
 keep-monthly = 12
-host = "smortress"
-tag = "unit:music,verified"
+host = "$HOST"
+tag = "unit:$UNIT,verified"
 
-[music-hdd.check]
+[mixins.hdd.check]
 read-data-subset = "1/30"
 
-[music-r2]
+[mixins.r2]
 repository = "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
 password-file = "/run/homelab/secrets/restic-password.yaml"
 cache-dir = "/var/cache/restic"
 initialize = true
 env-file = "/run/homelab/secrets/r2-credentials.yaml"
 
-[music-r2.backup]
-source = ["/raw/music", "/state/navidrome"]
+[mixins.r2.default-vars]
+HOST = "smortress"
+
+[mixins.r2.backup]
 one-file-system = true
-host = "smortress"
-tag = ["unit:music", "verified", "host:smortress"]
+host = "$HOST"
+tag = ["unit:$UNIT", "verified", "host:$HOST"]
 check-after = true
 
-[music-r2.retention]
+[mixins.r2.retention]
 after-backup = true
 prune = true
 path = []
 keep-daily = 14
 keep-weekly = 8
 keep-monthly = 12
-host = "smortress"
-tag = "unit:music,verified"
+host = "$HOST"
+tag = "unit:$UNIT,verified"
 
-[music-r2.check]
+[mixins.r2.check]
 read-data-subset = "1/30"
+
+[profiles.music-ssd]
+use = [{ name = "ssd", UNIT = "music" }]
+
+[profiles.music-ssd.backup]
+source = ["/raw/music", "/state/navidrome"]
+
+[profiles.music-hdd]
+use = [{ name = "hdd", UNIT = "music" }]
+
+[profiles.music-hdd.backup]
+source = ["/raw/music", "/state/navidrome"]
+
+[profiles.music-r2]
+use = [{ name = "r2", UNIT = "music" }]
+
+[profiles.music-r2.backup]
+source = ["/raw/music", "/state/navidrome"]
