@@ -5442,7 +5442,16 @@ test_shell_command(
         "//apps:f_c1c5fca4637b",  # apps/images/agent-runtime/todo.cfg
         "//apps:f_506832c20903",  # apps/images/assistant/Containerfile
         "//apps:f_5d995f58ce97",  # apps/images/assistant/entrypoint.sh
+        "//apps:f_1c288703eb21",  # apps/materia/components/agent/agent-egress.sh
+        "//apps:f_ec237586161a",  # apps/materia/components/agent/agent-opencode-update.sh
+        "//apps:f_2082c8b15bca",  # apps/materia/components/agent/assistant-opencode-update.sh
+        "//apps:f_bd79825de10b",  # apps/materia/components/gateway/caddy-apply.sh
+        "//apps:f_b1f77f1f5d7a",  # apps/materia/components/host-jobs/github-capture.sh
+        "//apps:f_06cd6936ed45",  # apps/materia/components/host-jobs/home-state-snapshot.sh
+        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
+        "//apps:f_b24e05b5b372",  # apps/materia/components/host-jobs/tailscale-cli.sh
         "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
+        "//apps:f_0abb1244e795",  # apps/materia/components/immich/immich-dump.sh
         "//apps:f_427c085cadf9",  # apps/ruff.toml
         "//hosts:f_cada0aec947a",  # hosts/BUILD
         "//hosts:f_8d9a3e5111f4",  # hosts/edge/Containerfile
