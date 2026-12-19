@@ -38,7 +38,7 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
         "hosts/server/scripts",
         "hosts/server/rootfs/usr/share/homelab",
         "hosts/edge",
-        "secrets",
+        "units/secrets/state",
         "docs",
         ".github/workflows",
     ):
@@ -56,7 +56,10 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     shutil.copy2(repo_root / DATA_HEALTH, tree / DATA_HEALTH)
     shutil.copy2(repo_root / MANIFEST, tree / MANIFEST)
     shutil.copy2(repo_root / VERIFY_FLEET, tree / VERIFY_FLEET)
-    shutil.copy2(repo_root / "secrets/index.json", tree / "secrets/index.json")
+    shutil.copy2(
+        repo_root / "units/secrets/state/index.json",
+        tree / "units/secrets/state/index.json",
+    )
     shutil.copy2(repo_root / "docs/secrets.md", tree / "docs/secrets.md")
     return tree
 

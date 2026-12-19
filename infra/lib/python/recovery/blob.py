@@ -369,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
         "--repo-root",
         type=Path,
         default=Path("."),
-        help="where secrets/boot.json and secrets/cloudflare.json live",
+        help="where units/secrets/state/boot.json and cloudflare.json live",
     )
     args = parser.parse_args(argv)
 
@@ -378,9 +378,15 @@ def main(argv: list[str] | None = None) -> int:
         problem = password_strength_error(password)
         if problem is not None:
             raise BlobError(problem)
-        restic_password = read_sops(args.repo_root / "secrets/boot.json", RESTIC_EXTRACT)
-        access_key_id = read_sops(args.repo_root / "secrets/cloudflare.json", R2_ID_EXTRACT)
-        secret_access_key = read_sops(args.repo_root / "secrets/cloudflare.json", R2_SECRET_EXTRACT)
+        restic_password = read_sops(
+            args.repo_root / "units/secrets/state/boot.json", RESTIC_EXTRACT
+        )
+        access_key_id = read_sops(
+            args.repo_root / "units/secrets/state/cloudflare.json", R2_ID_EXTRACT
+        )
+        secret_access_key = read_sops(
+            args.repo_root / "units/secrets/state/cloudflare.json", R2_SECRET_EXTRACT
+        )
         plaintext = build_plaintext(restic_password, access_key_id, secret_access_key)
         write_blob(args.out, encrypt_blob(plaintext, password))
     except BlobError as exc:

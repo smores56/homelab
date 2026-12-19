@@ -12,8 +12,8 @@
 # Credentials come from the environment and are never authored here, and they
 # are not one credential everywhere (design #841). An apply holds the admin-only
 # client with the `policy_file` scope, which can rewrite the whole tailnet
-# (TAILSCALE_OAUTH_CLIENT_ID and TAILSCALE_OAUTH_CLIENT_SECRET, from
-# secrets/tailscale.yaml locally and the `cloudflare` environment in CI). The
+# (TAILSCALE_OAUTH_CLIENT_ID and TAILSCALE_OAUTH_CLIENT_SECRET, from the staged
+# `tailscale.yaml` locally and the `cloudflare` environment in CI). The
 # pre-merge plan holds a client that reads and cannot write, because on a
 # `pull_request` the workflow that runs is the PR head's; `scopes` below is
 # where the plan says what it asks that client for. A provider configures even
