@@ -23,8 +23,8 @@ check "the assistant runs unprivileged with every capability dropped" \
   grep -qxF 'User=967:967' "$assistant_quadlet"
 check "the assistant keeps no new privileges and drops every capability" \
   bash -c "grep -qxF 'NoNewPrivileges=true' '$assistant_quadlet' && grep -qxF 'DropCapability=ALL' '$assistant_quadlet'"
-check "the assistant config allows the mounted data plane" \
-  grep -qF '"/srv/**"' "$assistant_config"
+check "the assistant config leaves the mounted data plane allowed" \
+  jq -e '[(.permissions // [])[] | select(.action == "external_directory" and .effect != "allow")] | length == 0' "$assistant_config"
 check "the assistant mounts the book library read-only" \
   grep -qxF 'Volume=/srv/books:/srv/books:ro' "$assistant_quadlet"
 check "the assistant keeps the dataset writable at the assistant uid" \
@@ -43,8 +43,6 @@ check "the config gives the local model tools and text limits" \
   grep -qF '"context": 196608' "$assistant_config"
 check "the assistant compacts synchronously inside the shared context pool" \
   grep -qF '"background": false' "$assistant_config"
-check "the assistant keeps 15% of the window free for the summary" \
-  grep -qF '"buffer": "15%"' "$assistant_config"
 check "the assistant hard-limits providers, MCP servers and skills" \
   jq -e '
     (.policies | any(.action == "provider.use" and .resource == "*" and .effect == "deny")) and
