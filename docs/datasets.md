@@ -6,9 +6,9 @@ state) and `tank/cache` at `/var/lib/cache` (rebuildable data). A `raw/<group>`,
 `state/<service>` or `cache/<tree>` below one is a directory inside that root,
 not a dataset of its own; the pool name is not part of a dataset's identity.
 All raw content is in `tank/raw`; service state is in `tank/state`, one
-directory per service. `hosts/server/scripts/storage-layout.sh` is the single
-table that names every dataset and state path, its mountpoint, owner, mode,
-quota and restore unit. There is one restore table: `service_paths`, which names
+directory per service. `units/tooling/src/homelab/tooling/storage.py` is the
+single table that names every dataset and state path, its mountpoint, owner,
+mode, quota and restore unit. There is one restore table: `service_paths`, which names
 the stable snapshot paths (`/raw/...`, `/state/...`) each Restic service walks; a
 cache path can never enter it. This page states what a raw tree may contain and
 the one property a consumer's mount mode follows.
@@ -74,7 +74,7 @@ Valkey's append-only queue at `/var/lib/cache/immich/valkey`, and the local
 mise `mbx-cache` filesystem store at `/var/lib/cache/mbx-cache`. Each is a
 directory inside the root, not a dataset row. It is a lifecycle root and never a
 backup root, so no Restic repository walks it. The paths are bounded by ZFS
-project quotas from `storage-layout.sh`, applied by `cache-quota.service`, and
+project quotas from the storage table, applied by `cache-quota.service`, and
 the demand is regenerated rather than restored.
 
 `mbx-cache` runs with `--storage filesystem` and keeps its data in the
@@ -84,8 +84,8 @@ container's `/var/lib/mbx-cache`, backed by `/var/lib/cache/mbx-cache` on
 `blobs/<algorithm>/<hash[..2]>/<hash>/<size>`. The directory carries a hard 50G
 ZFS project quota (project id `7003`) with no reservation; a full quota rejects
 new uploads and regenerates content rather than threatening the pool. Because
-the pool root disables atime, `init-zpool` turns `atime=on` back on for
-`tank/cache`, so blob reads update last access. The `homelab.conf` tmpfiles rule
+the pool root disables atime, the `init-zpool` command turns `atime=on` back on
+for `tank/cache`, so blob reads update last access. The `homelab.conf` tmpfiles rule
 for `/var/lib/cache/mbx-cache/blobs` uses the age-by selector `aA:30d`: files
 and directories age by atime only, so `systemd-tmpfiles --clean` culls blobs and
 stale empty hash directories older than 30 days while keeping fresh files and
@@ -109,7 +109,7 @@ restore unit, and a path the walk cannot see is not therefore refused.
 mounts a `/srv` path no dataset row covers, that names an unclean source path,
 or that hides a volume in `PodmanArgs=`, where the table cannot see it.
 `dataset_mount_findings`, `dataset_volume_finding` and `dataset_for_path` in the
-table are the same rule the check calls, and `hosts/server/tests/storage-layout.bats`
+table are the same rule the check calls, and `units/tooling/tests/test_storage_checks.py`
 tests them directly with fixture Quadlets.
 
 A writable mount is an access proxy, not a proof of content: the layout column

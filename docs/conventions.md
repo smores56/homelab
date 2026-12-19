@@ -329,7 +329,7 @@ datasource tree), `tank/state` at `/var/lib/state` (service state) and
 dataset of its own. `/srv` holds only portable content -- original files, plain
 text and standard sidecars; every application keeps its state under
 `/var/lib/state`, and nothing in `tank/cache` is a backup root.
-`hosts/server/scripts/storage-layout.sh` is the single table;
+`units/tooling/src/homelab/tooling/storage.py` is the single table;
 `docs/datasets.md` states the rule, each tree's layout, and the mutability a
 consumer's mount mode is checked against.
 

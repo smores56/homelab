@@ -101,7 +101,7 @@ copyparty's; the reader never serves a file.
 Every service has one path. A snapshot records the service's raw trees at
 `/raw/<group>` (`/raw/photos`, `/raw/books`) and its service state at
 `/state/<path>` (`/state/opdshelf`, `/state/immich`), the stable names
-`hosts/server/scripts/storage-layout.sh` declares. The friendly view *is* that
+`units/tooling/src/homelab/tooling/storage.py` declares. The friendly view *is* that
 namespace and nothing is translated, so the services' snapshots union without a
 collision. What a raw tree may contain, and what must live in a state tree
 instead, is `docs/datasets.md`.

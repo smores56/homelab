@@ -163,16 +163,29 @@ COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
 COPY units/tooling/shims/data-health.sh /usr/libexec/data-health
-COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh hosts/server/scripts/sops-decrypt.sh \
-     hosts/server/scripts/secrets-seed.sh hosts/server/scripts/init-zpool.sh \
-     hosts/server/scripts/init-data-luks.sh \
-     hosts/server/scripts/open-hdd.sh infra/scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
-     hosts/server/scripts/fix-crypttab.sh \
-     hosts/server/scripts/apply-cache-quota.sh \
+COPY hosts/server/scripts/sops-decrypt.sh \
+     hosts/server/scripts/secrets-seed.sh \
+     infra/scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      infra/scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
      hosts/server/scripts/selinux-policy-converge.sh \
      /run/build/libexec/
+# The storage table and the pool/dataset, cache-quota and LUKS helpers are
+# Python modules in units/tooling. /usr/libexec keeps their historical command
+# names as tiny shims so the systemd units and Materia host-jobs scripts keep
+# their installed contracts (see hosts/server/runbook.md).
+RUN set -eux; \
+    for command in storage-layout init-zpool zfs-ready apply-cache-quota init-data-luks open-hdd fix-crypttab; do \
+      printf '#!/bin/sh\nPYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli %s "$@"\n' "$command" > "/usr/libexec/$command"; \
+      chmod 0755 "/usr/libexec/$command"; \
+    done; \
+    test -x /usr/libexec/storage-layout; \
+    test -x /usr/libexec/init-zpool; \
+    test -x /usr/libexec/zfs-ready; \
+    test -x /usr/libexec/apply-cache-quota; \
+    test -x /usr/libexec/init-data-luks; \
+    test -x /usr/libexec/open-hdd; \
+    test -x /usr/libexec/fix-crypttab
 # Application Quadlets are Materia component state (apps/materia/components):
 # the controller installs each component's generated Quadlets under
 # /etc/containers/systemd, so the image ships none and a Quadlet fix is a

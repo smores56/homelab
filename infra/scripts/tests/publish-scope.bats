@@ -54,7 +54,7 @@ server	neither	infra/lib/sysext/build.sh
 server	neither	.github/workflows/publish-sysext.yml
 server	neither	hosts/server/sysext/payload.tsv
 server	neither	hosts/server/check/deploy.sh
-server	neither	hosts/server/scripts/storage-layout.sh
+server	neither	units/tooling/tests/test_cli.py
 server	neither	infra/scripts/check/action-pins.sh
 server	neither	infra/lib/python/data_plane/collectors/raw/browsing_sync.py
 server	neither	apps/_shared/proxy_core.py

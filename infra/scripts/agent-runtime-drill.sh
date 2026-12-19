@@ -32,14 +32,15 @@
 # none, and it is the only mode that does not need root.
 #
 # Exit status: 0 when no check failed, 1 when any did, 2 on a usage error.
-# shellcheck disable=SC2154  # the dataset table comes from storage-layout, sourced on demand
 set -euo pipefail
 
 readonly SELF=${0##*/}
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd -- "$here/../.." && pwd)
-layout=$repo/hosts/server/scripts/storage-layout
-[[ -r $layout ]] || layout=$layout.sh
+layout_cli() {
+  env -u STORAGE_MOUNT_ROOT PYTHONPATH="$repo/units/tooling/src" \
+    python3 -m homelab.tooling.cli storage-layout "$@"
+}
 
 readonly backends=(ssd hdd r2)
 # A restore writes tens of GiB. The default parent is a data disk, never /var/tmp:
@@ -261,14 +262,9 @@ resticprofile_component_for() { # unit
 }
 
 service_snapshot_root() { # unit -> stable path relative to the restore target
-  (
-    unset STORAGE_MOUNT_ROOT
-    # shellcheck source=/dev/null
-    source "$layout"
-    local path
-    path=$(service_paths_for "$1" | grep '^/state/' | head -n 1)
-    printf '%s\n' "${path#/}"
-  )
+  local path
+  path=$(layout_cli service_paths_for "$1" | grep '^/state/' | head -n 1)
+  printf '%s\n' "${path#/}"
 }
 
 # The probe scripts are constants: the path travels as $1, so a path is data and
@@ -478,37 +474,23 @@ credentials_drill() {
 
 # -------------------------------------------------------------- the restore
 live_dataset_for() { # live_dataset_for <path> -> the dataset key whose mountpoint holds it
-  (
-    unset STORAGE_MOUNT_ROOT
-    # shellcheck source=/dev/null
-    source "$layout"
-    local key
-    for key in "${dataset_order[@]}"; do
-      if [[ $1 == "$(mountpoint_for "$key")" || $1 == "$(mountpoint_for "$key")"/* ]]; then
-        printf '%s\n' "$key"
-        return 0
-      fi
-    done
-    return 1
-  )
+  local key mount
+  while IFS= read -r key; do
+    mount=$(layout_cli mountpoint_for "$key") || continue
+    if [[ $1 == "$mount" || $1 == "$mount"/* ]]; then
+      printf '%s\n' "$key"
+      return 0
+    fi
+  done < <(layout_cli array dataset_order)
+  return 1
 }
 
 dataset_mountpoint() { # dataset_mountpoint <key>
-  (
-    unset STORAGE_MOUNT_ROOT
-    # shellcheck source=/dev/null
-    source "$layout"
-    mountpoint_for "$1"
-  )
+  layout_cli mountpoint_for "$1"
 }
 
 dataset_stage() { # dataset_stage <key>
-  (
-    unset STORAGE_MOUNT_ROOT
-    # shellcheck source=/dev/null
-    source "$layout"
-    dataset_stage_path "$1"
-  )
+  layout_cli dataset_stage_path "$1"
 }
 
 non_empty() { # non_empty <dir> -> 0 when it holds at least one entry

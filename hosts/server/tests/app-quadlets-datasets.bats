@@ -17,6 +17,10 @@ load ./app-quadlets-register-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
+layout() {
+  PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
+
 # 6. The logical Immich dump lands in the photos unit's dump dataset and
 #    completes before the daily offsite snapshot.
 @test "immich dump writes inside the photos unit" {
@@ -79,18 +83,15 @@ setup() { aq_setup; }
 #    it rather than restating dataset names, and a dataset root belongs to the uid
 #    the applications run as, which is what lets a restored tree be written
 #    without a manual chown.
-# The matched text is the source line, so $layout is deliberately literal.
-# shellcheck disable=SC2016
-@test "the pool and readiness scripts read the storage table" {
-  ! grep -q '^groups=(' hosts/server/scripts/init-zpool.sh &&
-    grep -q 'source "$layout"' hosts/server/scripts/init-zpool.sh &&
-    grep -q 'source "$layout"' hosts/server/scripts/zfs-ready.sh
+@test "the pool and readiness commands read the storage table" {
+  test -f units/tooling/src/homelab/tooling/storage_zfs.py
+  grep -q 'StorageTable.from_env()' units/tooling/src/homelab/tooling/storage_zfs.py &&
+    grep -q 'from .storage import' units/tooling/src/homelab/tooling/storage_zfs.py &&
+    grep -q 'units/tooling/src/ /usr/lib/homelab/tooling-src/' hosts/server/Containerfile
 }
 
-# The matched text is the source line, so $mountpoint is deliberately literal.
-# shellcheck disable=SC2016
 @test "the pool unit takes each dataset root owner from the table" {
-  grep -q 'chown "$(dataset_owner_for "$key")" "$mountpoint"' hosts/server/scripts/init-zpool.sh
+  grep -q 'table.dataset_owner_for(key)' units/tooling/src/homelab/tooling/storage_zfs.py
 }
 
 # Quadlet drops an empty Exec argument, so valkey's `--save ""` must stay inside
@@ -110,14 +111,13 @@ setup() { aq_setup; }
 # raw group rather than the raw root, because zfs-ready maps the group's
 # instance onto the merged `tank/raw` and the root's own instance is never used.
 instances=$( (
-  source hosts/server/scripts/storage-layout.sh
-  for key in "${dataset_roots[@]}"; do
+  for key in $(layout array dataset_roots); do
     if [[ $key == raw ]]; then
-      for group in "${dataset_order[@]}"; do
-        [[ $group == raw/* ]] && readiness_instance "$group"
+      for group in $(layout array dataset_order); do
+        [[ $group == raw/* ]] && layout readiness_instance "$group"
       done
     else
-      readiness_instance "$key"
+      layout readiness_instance "$key"
     fi
   done
 ) | sort -u)

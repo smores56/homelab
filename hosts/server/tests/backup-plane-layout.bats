@@ -8,35 +8,34 @@
 # declarations; the backup services snapshot each service
 # independently; T7 names the reader's view after the same services. This file
 # pins the declarations those branches and profiles rely on so a rebase cannot
-# drift one of them: it reads hosts/server/scripts/storage-layout.sh and asserts
+# drift one of them: it queries `homelab-tooling storage-layout` and asserts
 # the plan, never prose.
 #
 #   bats hosts/server/tests/backup-plane-layout.bats
 load ../../../tests/helpers
 
-layout=hosts/server/scripts/storage-layout.sh
+layout() {
+    PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
 
-# layout_fn <function> [args...]: call one declaration and print its result.
+# layout_fn <query> [args...]: call one declaration and print its result.
 layout_fn() {
-    bash -c 'set -euo pipefail; source "$1"; shift; "$@"' _ "$layout" "$@"
+    layout "$@"
 }
 
 # layout_array <name>: every element of a declared array, one per line.
 layout_array() {
-    bash -c 'set -euo pipefail; source "$1"; declare -n a="$2"; printf "%s\n" "${a[@]}"' \
-        _ "$layout" "$1"
+    layout array "$1"
 }
 
 # layout_keys <name>: every key of a declared associative array, one per line.
 layout_keys() {
-    bash -c 'set -euo pipefail; source "$1"; declare -n a="$2"; printf "%s\n" "${!a[@]}"' \
-        _ "$layout" "$1"
+    layout keys "$1"
 }
 
 # layout_assoc <name> <key>: one associative-array value.
 layout_assoc() {
-    bash -c 'set -euo pipefail; source "$1"; declare -n a="$2"; printf "%s" "${a[$3]}"' \
-        _ "$layout" "$1" "$2"
+    layout get "$1" "$2"
 }
 
 @test "the lifecycle plan is the three datasets T2, T3 and T4 migrate onto" {

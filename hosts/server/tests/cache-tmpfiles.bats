@@ -12,6 +12,10 @@ load ../../../tests/helpers
 
 tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
+layout() {
+    PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
+
 mbx_rule() { # path
     grep -E "^d[[:space:]]+$1[[:space:]]" "$tmpfiles" || true
 }
@@ -141,12 +145,10 @@ assert_fixture_result() { # root
 }
 
 @test "the storage table and tmpfiles agree on mbx-cache ownership and bound" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(path_owner_for /var/lib/cache/mbx-cache)" 65532:65532
-    assert_equal "$(path_mode_for /var/lib/cache/mbx-cache)" 0750
-    assert_equal "$(project_quota_for /var/lib/cache/mbx-cache)" 50G
-    assert_equal "$(project_id_for /var/lib/cache/mbx-cache)" 7003
+    assert_equal "$(layout path_owner_for /var/lib/cache/mbx-cache)" 65532:65532
+    assert_equal "$(layout path_mode_for /var/lib/cache/mbx-cache)" 0750
+    assert_equal "$(layout project_quota_for /var/lib/cache/mbx-cache)" 50G
+    assert_equal "$(layout project_id_for /var/lib/cache/mbx-cache)" 7003
 }
 
 @test "tmpfiles contains no retired SSD cache or CA directory rows" {

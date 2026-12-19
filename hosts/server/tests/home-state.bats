@@ -3,7 +3,7 @@
 # The operator's session state is a declared, bounded class (features/home-state).
 #
 # `/var/home` is a root-filesystem path: no dataset row covers it and no quota
-# bounds it, so `storage-layout.sh` names the two heaps nobody can reproduce --
+# bounds it, so the storage table names the two heaps nobody can reproduce --
 # zellij's resurrection cache and its web token store -- with the bound each one
 # must stay under and the capture directory under the pooled state root. The
 # access check measures the rows and reports a home path a unit declares that no
@@ -11,6 +11,10 @@
 load ../../../tests/helpers
 
 checker=hosts/server/check/home-state.sh
+
+layout() {
+    PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
 
 # assert_check_finding <needle>: the check's output carries the finding. The
 # failure names the path that went unreported, which is the defect this class
@@ -30,25 +34,21 @@ unit_dir() { # dir name environment
 }
 
 @test "the class names the two heaps with a bound and a capture directory" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(home_state_bound_for /var/home/smores/.cache/zellij)" 2G
-    assert_equal "$(home_state_capture_for /var/home/smores/.cache/zellij)" \
+    assert_equal "$(layout home_state_bound_for /var/home/smores/.cache/zellij)" 2G
+    assert_equal "$(layout home_state_capture_for /var/home/smores/.cache/zellij)" \
         /var/lib/state/home/zellij-cache
-    assert_equal "$(home_state_bound_for /var/home/smores/.local/share/zellij)" 256M
-    assert_equal "$(home_state_capture_for /var/home/smores/.local/share/zellij)" \
+    assert_equal "$(layout home_state_bound_for /var/home/smores/.local/share/zellij)" 256M
+    assert_equal "$(layout home_state_capture_for /var/home/smores/.local/share/zellij)" \
         /var/lib/state/home/zellij-tokens
 }
 
 @test "the class captures every row under the pooled state root" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    for path in "${!home_state[@]}"; do
-        case $(home_state_capture_for "$path") in
+    while IFS= read -r path; do
+        case $(layout home_state_capture_for "$path") in
             /var/lib/state/home/*) ;;
             *) printf '%s does not land under /var/lib/state/home\n' "$path" >&2; return 1 ;;
         esac
-    done
+    done < <(layout home_state_sources)
 }
 
 @test "the check reports an unlisted path and refuses the paths that stay out" {
@@ -80,17 +80,13 @@ unit_dir() { # dir name environment
 }
 
 @test "a listed path within its bound is allowed" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    run home_state_finding /var/home/smores/.cache/zellij 1G
+    run layout home_state_finding /var/home/smores/.cache/zellij 1G
     assert_success
     assert_output ""
 }
 
 @test "a path outside the operator home belongs to another class" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    run home_state_finding /var/lib/state/home/zellij-cache 1T
+    run layout home_state_finding /var/lib/state/home/zellij-cache 1T
     assert_success
     assert_output ""
 }
@@ -99,11 +95,9 @@ unit_dir() { # dir name environment
     # The runbook lane says ssh is neither captured nor restored. It is not a
     # refusal of state, so the class must not name it; the reason says which
     # decision owns it.
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    run home_state_row_for /var/home/smores/.ssh
+    run layout home_state_row_for /var/home/smores/.ssh
     assert_failure
-    run home_state_finding /var/home/smores/.ssh 1K
+    run layout home_state_finding /var/home/smores/.ssh 1K
     assert_success
     assert_output --partial "out of scope"
 }
@@ -117,7 +111,7 @@ unit_dir() { # dir name environment
     assert_failure
     run grep -nF '/var/lib/state/home/' "$program"
     assert_failure
-    assert grep -qF 'for source in "${!home_state[@]}"' "$program"
+    assert grep -qF 'home_state_sources' "$program"
     assert grep -qF 'home_state_capture_for' "$program"
 }
 
@@ -141,7 +135,7 @@ SH
     chmod +x "$bin/rsync"
 
     run env HOME_STATE_ROOT="$home" HOME_STATE_CAPTURE_ROOT="$capture" \
-        STORAGE_LAYOUT=hosts/server/scripts/storage-layout.sh RSYNC_BIN="$bin/rsync" bash apps/materia/components/host-jobs/home-state-snapshot.sh
+        RSYNC_BIN="$bin/rsync" bash apps/materia/components/host-jobs/home-state-snapshot.sh
     assert_success
     [ -f "$capture/zellij-cache/snapshot" ]
     [ -f "$capture/zellij-tokens/tokens.db" ]
@@ -150,7 +144,7 @@ SH
     rm "$home/.cache/zellij/snapshot"
     printf 'stale\n' >"$capture/zellij-cache/stale"
     run env HOME_STATE_ROOT="$home" HOME_STATE_CAPTURE_ROOT="$capture" \
-        STORAGE_LAYOUT=hosts/server/scripts/storage-layout.sh RSYNC_BIN="$bin/rsync" bash apps/materia/components/host-jobs/home-state-snapshot.sh
+        RSYNC_BIN="$bin/rsync" bash apps/materia/components/host-jobs/home-state-snapshot.sh
     assert_success
     [ ! -e "$capture/zellij-cache/stale" ]
     [ -f "$capture/zellij-tokens/tokens.db" ]

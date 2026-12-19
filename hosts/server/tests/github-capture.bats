@@ -504,9 +504,10 @@ EOF
 # time is the drift that shipped -- uid 1000 is the base image's `core`, not the
 # account Ignition creates.
 @test "the capture derives its account from the dataset and names none of its own" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for raw/github)" "smores:smores"
+    layout() {
+        PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+    }
+    assert_equal "$(layout dataset_owner_for raw/github)" "smores:smores"
     unit=apps/materia/components/host-jobs/github-capture.service
     script=apps/materia/components/host-jobs/github-capture.sh
     refute grep -qE '^(User|Group)=' "$unit"

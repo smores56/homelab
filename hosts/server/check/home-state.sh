@@ -16,29 +16,37 @@
 # Sourced by hosts/server/check.sh for the full server check; also runnable on
 # its own so hosts/server/tests/home-state.bats stays hermetic.
 
+storage_layout() {
+  local repo_root=${repo:-}
+  if [[ -z $repo_root ]]; then
+    repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+  fi
+  PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
+
 home_state_check() {
   local hpath hrefusal hbytes hfinding hunit hline hroot home_state_units_dir
   home_state_units_dir=${HOME_STATE_UNITS_DIR:-hosts/server/rootfs/usr/lib/systemd/user}
-  for hpath in "${!home_state[@]}"; do
-    hrefusal=$(home_state_refusal "$hpath")
+  while IFS= read -r hpath; do
+    hrefusal=$(storage_layout home_state_refusal "$hpath")
     if [[ -n $hrefusal ]]; then
       bad "home_state names $hpath, which is $hrefusal"
       continue
     fi
-    case $(home_state_capture_for "$hpath") in
+    case $(storage_layout home_state_capture_for "$hpath") in
       /var/lib/state/home/*) ok "home_state captures $hpath under the state root" ;;
       *) bad "home_state captures $hpath outside /var/lib/state/home" ;;
     esac
     [[ -e $hpath ]] || continue
     if hbytes=$(du -sb -- "$hpath" 2>/dev/null | cut -f1) && [[ -n $hbytes ]]; then
-      hfinding=$(home_state_finding "$hpath" "$hbytes")
+      hfinding=$(storage_layout home_state_finding "$hpath" "$hbytes")
       if [[ -n $hfinding ]]; then
         bad "$hfinding"
       else
-        ok "$hpath is within its $(home_state_bound_for "$hpath") bound"
+        ok "$hpath is within its $(storage_layout home_state_bound_for "$hpath") bound"
       fi
     fi
-  done
+  done < <(storage_layout home_state_sources)
 
   # Every user unit's XDG roots name the parent of the heap, so the row is beneath
   # the root rather than equal to it. A root with no row under it is the unlisted
@@ -49,10 +57,10 @@ home_state_check() {
       hroot=${hline#Environment=}
       hroot=${hroot#*=}
       hroot=${hroot//%h/$home_state_root}
-      if home_state_covered_by "$hroot"; then
+      if storage_layout home_state_covered_by "$hroot" >/dev/null; then
         ok "$hunit: $hroot has a declared home_state path"
       else
-        bad "$(home_state_finding "$hroot")"
+        bad "$(storage_layout home_state_finding "$hroot")"
       fi
     done < <(grep -E '^Environment=XDG_(CACHE|DATA)_HOME=' "$hunit" || true)
   done
@@ -62,8 +70,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   set -euo pipefail
   repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
   cd "$repo"
-  # shellcheck source=/dev/null
-  source "$repo/hosts/server/scripts/storage-layout.sh"
+  home_state_root=${HOME_STATE_ROOT:-/var/home/smores}
   fail=0
   ok() { printf 'ok   %s\n' "$1"; }
   bad() {

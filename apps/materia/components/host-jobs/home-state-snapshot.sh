@@ -8,20 +8,26 @@
 # reads the class rather than naming either path, copies each source with `rsync
 # -a` (the token store stays ciphertext on disk, never decrypted here) and
 # deletes only inside the target it owns.
-# shellcheck disable=SC2154  # the table and its helpers come from storage-layout.sh
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-layout=${STORAGE_LAYOUT:-$here/storage-layout}
-[[ -r $layout ]] || layout=$layout.sh
+repo=$(cd -- "$here/../../../.." && pwd)
 # The script may be installed by Materia under /var/lib/materia/scripts while
-# the shared table stays image-owned at /usr/libexec/storage-layout.
-[[ -r $layout ]] || layout=/usr/libexec/storage-layout
-# shellcheck source=/dev/null
-source "$layout"
+# the shared table stays image-owned at /usr/libexec/storage-layout, a shim to
+# `homelab-tooling storage-layout`. STORAGE_LAYOUT overrides the command path.
+layout=${STORAGE_LAYOUT:-}
+storage_layout() {
+  if [[ -n $layout ]]; then
+    "$layout" "$@"
+  elif [[ -x /usr/libexec/storage-layout ]]; then
+    /usr/libexec/storage-layout "$@"
+  else
+    PYTHONPATH="$repo/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+  fi
+}
 
 rsync_bin=${RSYNC_BIN:-rsync}
-home_root=$home_state_root
+home_root=$(storage_layout home_state_root)
 
 die() {
   printf 'home-state-snapshot: %s\n' "$*" >&2
@@ -44,13 +50,14 @@ if ((EUID == 0)); then
   rsync_args+=(--chown="$owner")
 fi
 
-for source in "${!home_state[@]}"; do
+while IFS= read -r source; do
   [[ -d $source ]] || continue
-  target=$(home_state_capture_for "$source")
+  target=$(storage_layout home_state_capture_for "$source") ||
+    die "no capture directory for $source"
   install -d -m 0700 "$target"
   if ((EUID == 0)); then
     chown "$owner" -- "$target"
   fi
   "$rsync_bin" "${rsync_args[@]}" "$source/" "$target/" ||
     die "cannot capture $source into $target"
-done
+done < <(storage_layout home_state_sources)

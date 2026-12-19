@@ -383,7 +383,7 @@ sudo systemctl start sops-decrypt.service
 sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
 ```
 
-**`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd.sh` reads
+**`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd` reads
 `/etc/homelab/hdd-device`, and a device file left behind leaves the HDD closed at
 every boot. The previous image's tmpfiles fragment is not the new image's, and
 bootc keeps an `/etc` file the image drops: left in place it makes the old decrypt
@@ -449,7 +449,7 @@ in this host's `/etc`. When a store is already missing a piece or still differs,
 The pool is named `tank` now. Datasets, mountpoints and every snapshot path stay
 exactly as they are, so nothing below the pool changes: `raw/*` and `state/*` keep
 their names and `/var/srv` and `/var/lib` keep their trees. The pool is the
-storage table's (`hosts/server/scripts/storage-layout.sh`), and the image's scrub
+storage table's (`units/tooling/src/homelab/tooling/storage.py`), and the image's scrub
 instance and the boot check are the only other places that spell it.
 
 Do the rename on the **current** image, in one window with nothing holding a
@@ -2285,8 +2285,8 @@ sudo ls -l /var/lib/cache/beszel-socket/beszel.sock
 sudo ss -ltnp | grep ':8090'          # only 127.0.0.1
 sudo ss -ltnp | grep ':45876'         # no listener: the agent is on a unix socket
 sudo podman port beszel beszel-agent  # only 127.0.0.1:8090
-( source hosts/server/scripts/storage-layout.sh; service_paths_for beszel )  # /state/beszel
-( source hosts/server/scripts/storage-layout.sh; path_backed_up /var/lib/cache/beszel-agent; echo "exit $?" )  # 1
+/usr/libexec/storage-layout service_paths_for beszel  # /state/beszel
+/usr/libexec/storage-layout path_backed_up /var/lib/cache/beszel-agent; echo "exit $?"  # 1
 ```
 
 The dashboard shows the ZFS pools, the NVMe SMART data, and the container
@@ -2442,8 +2442,8 @@ Prove the storage state after the image that carries these rules boots:
 sudo stat -c '%u:%g %a %n' /var/lib/cache/mbx-cache /var/lib/cache/mbx-cache/blobs
 sudo zfs get -H -o property,value atime tank/cache
 sudo systemd-tmpfiles --cat-config | grep -E '/var/lib/cache/mbx-cache'
-sudo hosts/server/scripts/apply-cache-quota.sh
-sudo hosts/server/scripts/apply-cache-quota.sh --check
+sudo /usr/libexec/apply-cache-quota
+sudo /usr/libexec/apply-cache-quota --check
 sudo zfs project -d /var/lib/cache/mbx-cache
 sudo zfs get -H -p -o property,value projectquota@7003 tank/cache
 ```
@@ -2456,6 +2456,14 @@ quota is `projectquota@7003 53687091200` bytes (50 GiB) with no reservation.
 On an older host before the new image boots, set access-time tracking once with
 `sudo zfs set atime=on tank/cache`; `init-zpool` reasserts it on every create
 and import.
+
+The storage helpers (`storage-layout`, `init-zpool`, `zfs-ready`,
+`apply-cache-quota`, `init-data-luks`, `open-hdd` and `fix-crypttab`) are
+`homelab-tooling` commands; the image installs the tooling source under
+`/usr/lib/homelab/tooling-src` and keeps each historical `/usr/libexec/<command>`
+path as a tiny shim that runs
+`PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli <command> "$@"`
+so existing systemd units and host-jobs scripts keep their contracts.
 
 Blob cleanup is the `blobs` tmpfiles rule: `systemd-tmpfiles-clean.timer` runs
 `systemd-tmpfiles --clean` daily, and the age-by selector `aA:30d` considers
@@ -2501,7 +2509,7 @@ the runbook's `--dry-run` command above is the on-host verification obligation:
 
 ```sh
 bats hosts/server/tests/cache-tmpfiles.bats
-bats hosts/server/tests/storage-layout.bats hosts/server/tests/cache-quota.bats
+uv run --locked --all-packages pytest units/tooling/tests/test_storage_*.py -q
 ```
 
 ## 6. Recover
@@ -2574,7 +2582,7 @@ copy `$drill` itself.
 `feeds` is its own restore unit (`/raw/email`, `/raw/calendar`,
 `/state/agent/feeds`), not part of a gateway's state: it is the only copy of the
 calendar, finance, browsing and mail sources, and
-`hosts/server/scripts/storage-layout.sh` says why. Those sources supply no
+`units/tooling/src/homelab/tooling/storage.py` says why. Those sources supply no
 tombstone, so a feed keeps a page the provider stopped listing and records when
 and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
 folder's ledger disagreeing with the mailbox document or with the page bytes in
@@ -2646,7 +2654,7 @@ hours before the R2 run, and writes `smores56`'s repositories, issues, pull
 requests, releases, discussions, wikis and gists into `/var/srv/github/github`.
 The dataset is the `github` restore unit, so its history is already in the
 three backup repositories. A capture runs as the dataset's owner -- `smores`, the account
-`hosts/server/scripts/storage-layout.sh` names and `init-zpool` applies -- reads
+`units/tooling/src/homelab/tooling/storage.py` names and `init-zpool` applies -- reads
 the PAT from the unit credential
 `github-token`, and never writes the token into the archive: `git` is given the
 clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
@@ -2698,7 +2706,7 @@ their work, and each keeps the previous manifest:
 
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G
-(`hosts/server/scripts/storage-layout.sh`). Watch the first run and correct the
+(`units/tooling/src/homelab/tooling/storage.py`). Watch the first run and correct the
 quota from `zfs list tank/raw/github` once it is done: the next run
 fetches deltas, so the first is also the widest R2 upload this unit will cause.
 
@@ -3096,7 +3104,7 @@ unit, so the script can stop the old units but not that process, and the
 Quadlet cannot publish `49374` while it holds the port. `ss -ltn | grep 49374`
 must print nothing first.
 
-`storage-layout.sh` declares the dataset owners and the assistant's read ACLs
+`units/tooling/src/homelab/tooling/storage.py` declares the dataset owners and the assistant's read ACLs
 and re-applies them at every boot. The boundary is the Unix user split, not a
 data UID.
 

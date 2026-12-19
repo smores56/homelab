@@ -96,8 +96,8 @@ fi
 # would make a reader believe a tenant still exists.
 check "no sysusers entry creates the retired tenant" \
   test ! -e hosts/server/rootfs/etc/sysusers.d/apps.conf
-check "the storage table names no tenant dataset" lacks 'state/apps' hosts/server/scripts/storage-layout.sh
-check "the storage table names no tenant owner" lacks 'apps:apps' hosts/server/scripts/storage-layout.sh
+check "the storage table names no tenant dataset" lacks 'state/apps' units/tooling/src/homelab/tooling/storage.py
+check "the storage table names no tenant owner" lacks 'apps:apps' units/tooling/src/homelab/tooling/storage.py
 check "the image enables no tenant readiness instance" lacks 'zfs-ready@state-apps' hosts/server/Containerfile
 check "the deploy wait list names no tenant readiness instance" \
   lacks 'zfs-ready@state-apps' hosts/server/rootfs/usr/share/homelab/deploy-units.txt
@@ -229,7 +229,7 @@ done
 while IFS= read -r finding; do
   bad "$finding"
 done < <(for dir in hosts/server/units/quadlet apps/materia/components/*; do
-  dataset_mount_findings "$dir"
+  storage_layout dataset_mount_findings "$dir"
 done)
 
 # The mount rule above reads only Quadlet Volume= lines. A systemd unit writes
@@ -240,10 +240,10 @@ done)
 # not protection -- a computed path stays invisible (features/write-path).
 while IFS= read -r finding; do
   bad "$finding"
-done < <(unit_write_findings hosts/server/units/quadlet hosts/server/units/systemd "$plane_units")
+done < <(storage_layout unit_write_findings hosts/server/units/quadlet hosts/server/units/systemd "$plane_units")
 while IFS= read -r finding; do
   bad "$finding"
-done < <(script_write_findings hosts/server/scripts)
+done < <(storage_layout script_write_findings hosts/server/scripts)
 
 check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/zfs-ready@.service'
 # T3 merged the state datasets into one root, so every state key shares the
@@ -251,12 +251,12 @@ check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/s
 # instance the table cannot produce, and the consumer fails to start. The volume
 # loop above reads only units/quadlet, so the system units get their own sweep.
 declare -A ready_instances=()
-for _key in "${dataset_order[@]}"; do
-  ready_instances[$(readiness_instance "$_key")]=1
-done
-for _key in "${lifecycle_ready[@]}"; do
+while IFS= read -r _key; do
+  ready_instances[$(storage_layout readiness_instance "$_key")]=1
+done < <(storage_layout array dataset_order)
+while IFS= read -r _key; do
   ready_instances[$_key]=1
-done
+done < <(storage_layout array lifecycle_ready)
 unset _key
 while IFS= read -r unit; do
   while IFS= read -r named; do
@@ -296,10 +296,10 @@ legacy_restic_paths=(
 for path in "${legacy_restic_paths[@]}"; do
   check "the retired restic plane is gone: $path" test ! -e "$path"
 done
-for key in "${dataset_order[@]}"; do
-  instance=$(readiness_instance "$key")
+while IFS= read -r key; do
+  instance=$(storage_layout readiness_instance "$key")
   check "image enables zfs-ready@$instance" has "zfs-ready@$instance.service" hosts/server/Containerfile
-done
+done < <(storage_layout array dataset_order)
 check "decrypt unit is ordered after local-fs" has 'After=local-fs.target' hosts/server/units/systemd/sops-decrypt.service
 # The pool name is the table's, and the image and the boot check each spell it a
 # second time: a rename that misses one leaves a scrub timer on a pool that no
@@ -311,12 +311,12 @@ check "zpool unit requires the data formatting oneshot" has 'Requires=data-init.
 check "the data formatting oneshot runs before the pool" has 'Before=zpool.service' hosts/server/units/systemd/data-init.service
 check "the data formatting oneshot is installed" has 'ExecStart=/usr/libexec/init-data-luks' hosts/server/units/systemd/data-init.service
 check "the image enables the data formatting oneshot" has 'data-init.service' hosts/server/Containerfile
-check "the image installs the data formatting helper" has 'hosts/server/scripts/init-data-luks.sh' hosts/server/Containerfile
-check "the data key is generated on the host" has 'head -c 64 /dev/urandom' hosts/server/scripts/init-data-luks.sh
-check "the data key is root-only" has 'chmod 0400 "$keyfile.new"' hosts/server/scripts/init-data-luks.sh
-check "the data partition is formatted by the oneshot" has 'cryptsetup luksFormat' hosts/server/scripts/init-data-luks.sh
-check "the data crypttab entry stays out of the initramfs" lacks 'x-initrd.attach' hosts/server/scripts/init-data-luks.sh
-check "the data crypttab entry cannot block boot" has 'luks,discard,nofail' hosts/server/scripts/init-data-luks.sh
+check "the image installs the data formatting helper" has 'units/tooling/src/ /usr/lib/homelab/tooling-src/' hosts/server/Containerfile
+check "the data key is generated on the host" has 'os.urandom(64)' units/tooling/src/homelab/tooling/storage_luks.py
+check "the data key is root-only" has '"chmod", "0400"' units/tooling/src/homelab/tooling/storage_luks.py
+check "the data partition is formatted by the oneshot" has '"luksFormat"' units/tooling/src/homelab/tooling/storage_luks.py
+check "the data crypttab entry stays out of the initramfs" lacks 'x-initrd.attach' units/tooling/src/homelab/tooling/storage_luks.py
+check "the data crypttab entry cannot block boot" has 'luks,discard,nofail' units/tooling/src/homelab/tooling/storage_luks.py
 check "HDD unlock cannot block boot" has 'ExecStart=-/usr/libexec/open-hdd' hosts/server/units/systemd/cryptsetup-hdd.service
 
 # Repository mount units stay image-owned storage; nofail keeps a missing
