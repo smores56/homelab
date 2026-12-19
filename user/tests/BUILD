@@ -10,6 +10,16 @@ files(
 )
 
 files(
+    name="f_1423196a9679",
+    sources=["BUILD"],
+)
+
+files(
+    name="f_1423196a9679",
+    sources=["BUILD"],
+)
+
+files(
     name="f_2e375db7248c",
     sources=["add-sudo-credential.bats"],
 )
@@ -22,6 +32,16 @@ files(
 files(
     name="f_59c9c4c7a5d7",
     sources=["app-action.bats"],
+)
+
+shell_source(
+    name="f_f0593ee85628",
+    source="apply-lane.sh",
+)
+
+shell_source(
+    name="f_f0593ee85628",
+    source="apply-lane.sh",
 )
 
 shell_source(
@@ -458,6 +478,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -593,6 +614,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -731,6 +753,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -865,6 +888,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -1002,6 +1026,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -1138,6 +1163,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -1275,6 +1301,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -1412,6 +1439,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -1550,6 +1578,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -1687,6 +1716,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -1837,6 +1867,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -1973,6 +2004,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -2109,6 +2141,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -2245,6 +2278,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -2381,6 +2415,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -2517,6 +2552,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -2653,6 +2689,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -2791,6 +2828,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -2928,6 +2966,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -3072,6 +3111,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -3208,6 +3248,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -3345,6 +3386,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -3482,6 +3524,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -3618,6 +3661,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -3755,6 +3799,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -3892,6 +3937,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -4031,6 +4077,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -4169,6 +4216,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -4319,6 +4367,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -4455,6 +4504,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -4591,6 +4641,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -4729,6 +4780,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -4976,6 +5028,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -5112,6 +5165,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -5248,6 +5302,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -5385,6 +5440,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -5531,6 +5587,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -5668,6 +5725,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -5804,6 +5862,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -5940,6 +5999,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -6077,6 +6137,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -6213,6 +6274,7 @@ test_shell_command(
         "//user:f_b1362b02761a",  # user/common/.config/git/delta.inc.tera
         "//user:f_251e957856c1",  # user/common/.config/mitos/themes/active.toml
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user/tests:f_1423196a9679",  # user/tests/BUILD
         "//user/tests:f_f0593ee85628",  # user/tests/apply-lane.sh
         "//user/tests:f_eb2a625345e4",  # user/tests/statics/lockfiles.py
@@ -6365,6 +6427,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -6721,6 +6784,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -7077,6 +7141,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -7433,6 +7498,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -7789,6 +7855,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -8145,6 +8212,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -8501,6 +8569,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -8857,6 +8926,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -9213,6 +9283,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -9569,6 +9640,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -9925,6 +9997,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -10281,6 +10354,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh
@@ -10637,6 +10711,7 @@ test_shell_command(
         "//user:f_a48f53d91c13",  # user/common/.config/opencode/AGENTS.md
         "//user:f_7103ed43ce4e",  # user/common/.config/opencode/cli.json
         "//user:f_1f905fd300bb",  # user/common/.config/opencode/opencode.json
+        "//user:f_1924c8e2af6b",  # user/common/.config/opencode/plugins/idle-compact/index.ts
         "//user:f_af2785bdb576",  # user/common/.config/rumdl/rumdl.toml
         "//user:f_65a02ab7d74d",  # user/common/.config/shell/env.d/15-go.sh
         "//user:f_4bef929e1dac",  # user/common/.config/shell/env.sh

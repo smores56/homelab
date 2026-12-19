@@ -22,6 +22,10 @@ exclude = ["__pycache__", ".config/sops/**", ".agents/**"]
 "~/.config/opencode/opencode.json" = { mode = "copy", permissions = "0644" }
 "~/.config/opencode/cli.json" = { mode = "copy", permissions = "0644" }
 "~/.config/opencode/AGENTS.md" = { mode = "copy", permissions = "0644" }
+# OpenCode skips a symlinked plugin entrypoint, so each entrypoint is deployed
+# as a copy. A helper one imports needs its own copy entry; the rest of the
+# plugin tree stays linked.
+"~/.config/opencode/plugins/idle-compact/index.ts" = { mode = "copy", permissions = "0644" }
 # lazygit on macOS reads ~/Library/Application Support unless XDG_CONFIG_HOME is set.
 "~/.config/lazygit/config.yml" = { variants = [
   { os = "macos", target = "~/Library/Application Support/lazygit/config.yml" },

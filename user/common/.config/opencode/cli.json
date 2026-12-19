@@ -13,6 +13,9 @@
     "scope": "global",
     "layout": "vertical"
   },
+  "experimental": {
+    "compaction_fold": true
+  },
   "scroll": {
     "acceleration": true
   },

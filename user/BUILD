@@ -34,6 +34,16 @@ files(
 )
 
 files(
+    name="f_4c5a862bd251",
+    sources=["BUILD"],
+)
+
+files(
+    name="f_4c5a862bd251",
+    sources=["BUILD"],
+)
+
+files(
     name="f_1a168b428967",
     sources=["README.md"],
 )
@@ -134,8 +144,23 @@ files(
 )
 
 files(
+    name="f_7103ed43ce4e",
+    sources=["common/.config/opencode/cli.json"],
+)
+
+files(
+    name="f_7103ed43ce4e",
+    sources=["common/.config/opencode/cli.json"],
+)
+
+files(
     name="f_1f905fd300bb",
     sources=["common/.config/opencode/opencode.json"],
+)
+
+files(
+    name="f_1924c8e2af6b",
+    sources=["common/.config/opencode/plugins/idle-compact/index.ts"],
 )
 
 files(
@@ -419,6 +444,16 @@ files(
 files(
     name="f_e8433f7b22ed",
     sources=["global/conf.d/bootstrap.toml"],
+)
+
+files(
+    name="f_4581b81bf25a",
+    sources=["global/conf.d/dotfiles.toml"],
+)
+
+files(
+    name="f_4581b81bf25a",
+    sources=["global/conf.d/dotfiles.toml"],
 )
 
 files(
