@@ -79,7 +79,7 @@
               "destination": "/docker-images"
             },
             {
-              "prefix": "/smallstep/step-ca",
+              "prefix": "/library/postgres",
               "destination": "/docker-images"
             }
           ]
@@ -106,10 +106,6 @@
             },
             {
               "prefix": "/ggml-org/llama.cpp",
-              "destination": "/ghcr-images"
-            },
-            {
-              "prefix": "/tracemachina/nativelink",
               "destination": "/ghcr-images"
             }
           ]

@@ -31,7 +31,7 @@ materia=$repo_root/apps/materia
     grep -qF 'Requires=syncthing-hostcheck.service' \
         "$materia/components/syncthing/syncthing-gui-proxy.service"
     grep -qF 'Network=host' "$materia/components/syncthing/syncthing.container"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' \
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "build-cache"]' \
         "$materia/MANIFEST.toml"
 }
 

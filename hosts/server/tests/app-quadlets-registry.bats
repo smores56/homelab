@@ -41,12 +41,11 @@ setup() { aq_setup; }
     /navidrome/navidrome \
     /creativeprojects/resticprofile \
     /chromedp/headless-shell \
-    /smallstep/step-ca \
+    /library/postgres \
     /immich-app/immich-server \
     /immich-app/immich-machine-learning \
     /immich-app/postgres \
-    /ggml-org/llama.cpp \
-    /tracemachina/nativelink; do
+    /ggml-org/llama.cpp; do
     run jq -e --arg p "$prefix" \
       '[.extensions.sync.registries[].content[].prefix] | index($p)' \
       apps/materia/components/zot/config.json
@@ -125,7 +124,6 @@ PY
 docker.io|127.0.0.1:5000/docker-images
 ghcr.io/immich-app|127.0.0.1:5000/ghcr-images/immich-app
 ghcr.io/ggml-org|127.0.0.1:5000/ghcr-images/ggml-org
-ghcr.io/tracemachina|127.0.0.1:5000/ghcr-images/tracemachina
 EOS
 }
 
@@ -136,7 +134,7 @@ import sys, tomllib
 with open(sys.argv[1], "rb") as config:
     data = tomllib.load(config)
 registries = data.get("registry", [])
-if len(registries) != 4:
+if len(registries) != 3:
     sys.exit(1)
 for registry in registries:
     locations = [registry.get("prefix", ""), registry.get("location", "")]
@@ -169,12 +167,12 @@ docker.io/syncthing/syncthing
 docker.io/navidrome/navidrome
 docker.io/creativeprojects/resticprofile
 docker.io/chromedp/headless-shell
-docker.io/smallstep/step-ca
+docker.io/library/postgres
 ghcr.io/immich-app/immich-server
 ghcr.io/immich-app/immich-machine-learning
 ghcr.io/immich-app/postgres
 ghcr.io/ggml-org/llama.cpp
-ghcr.io/tracemachina/nativelink
+ghcr.io/jdx/mbx-cache
 EOS
 }
 

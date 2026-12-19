@@ -20,6 +20,7 @@ verify_systemd_units() {
 	rm -rf "$root"
 	mkdir -p "$root/etc/systemd/system"
 	for path in /usr/bin/caddy /usr/bin/copyparty /usr/bin/env /usr/bin/install /usr/bin/podman \
+		/usr/bin/systemd-tmpfiles \
 		/usr/libexec/recovery /usr/sbin/zfs \
 		/var/lib/materia/scripts/assistant-opencode-update.sh \
 		/var/lib/materia/scripts/caddy-apply.sh \

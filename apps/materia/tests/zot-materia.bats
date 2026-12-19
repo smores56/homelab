@@ -19,7 +19,7 @@ component=$materia/components/zot
     grep -qF 'PublishPort=127.0.0.1:5000:5000' "$component/zot.container"
     grep -qF 'Volume=/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro' \
         "$component/zot.container"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' \
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "build-cache"]' \
         "$materia/MANIFEST.toml"
 }
 
@@ -35,10 +35,7 @@ component=$materia/components/zot
     run jq -e '[.extensions.sync.registries[].content[].prefix] | index("/ggml-org/llama.cpp") != null' \
         "$component/config.json"
     assert_success
-    run jq -e '[.extensions.sync.registries[].content[].prefix] | index("/tracemachina/nativelink") != null' \
-        "$component/config.json"
-    assert_success
-    run jq -e '[.extensions.sync.registries[].content[].prefix] | index("/smallstep/step-ca") != null' \
+    run jq -e '[.extensions.sync.registries[].content[].prefix] | index("/library/postgres") != null' \
         "$component/config.json"
     assert_success
 }

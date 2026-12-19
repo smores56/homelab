@@ -1,9 +1,0 @@
-# NativeLink's own private network. CAS, scheduler and worker talk over it.
-# Only loopback publishes leave it (the PR/main mTLS client listeners), so
-# the worker API, admin and health endpoints stay off the host and tailnet.
-[Unit]
-Description=Smortress NativeLink network
-
-[Network]
-NetworkName=nativelink
-NetworkDeleteOnStop=true

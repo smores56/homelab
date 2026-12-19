@@ -28,8 +28,7 @@ Live apply, upgrade and proof steps stay in `hosts/server/runbook.md` and
 | `agent` | smortress | assistant, model, media, egress-proxy, browser, config and source-watch containers, shared networks, collectors, mail stream, assistant updater, agent/feeds/media backup services and `profiles.toml`, component `MANIFEST.toml` |
 | `host-jobs` | smortress | GitHub capture, state and home snapshots, wallpapers backup profile, tailnet Serve reconciler, component `MANIFEST.toml` |
 | `zot` | smortress | pull-through registry cache container and `config.json`, component `MANIFEST.toml` |
-| `nativelink` | smortress | CAS, scheduler and worker containers, network and JSON5 configs, component `MANIFEST.toml` |
-| `builder` | smortress | two stateless step-ca containers, network, CA configs and claim templates, component `MANIFEST.toml` |
+| `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `copyparty.service`, `recovery.service`, component `MANIFEST.toml` |
 
 `apps/materia/secrets/vault.yml` is the component-scoped SOPS vault; its
@@ -47,9 +46,8 @@ bats apps/materia/tests/
 `repository.bats` checks host assignments, component manifests, resource reverse
 completeness, component-scoped secrets and the `systemd-analyze` sweep. The
 component suites hand the committed units and profiles to the real parsers:
-`systemd-analyze verify`, `resticprofile profiles`/`show`/`--dry-run` and
-`nativelink --check`. A host without one of those tools skips with a named
-reason; CI installs them.
+`systemd-analyze verify` and `resticprofile profiles`/`show`/`--dry-run`. A host
+without one of those tools skips with a named reason; CI installs them.
 
 The component checks below compose and parse the committed files without
 contacting a repository. Live backup, restore, ZFS snapshot-hook and timer proofs
@@ -110,21 +108,20 @@ resticprofile --dry-run --config apps/materia/components/immich/profiles.toml \
   --name photos-ssd backup
 ```
 
-### nativelink
+### build-cache
 
 ```sh
-for config in apps/materia/components/nativelink/*.json5; do
-  nativelink --check "$config"
-done
-bats infra/scripts/tests/remote-pants.bats
+systemd-analyze verify --recursive-errors=no \
+  apps/materia/components/build-cache/*.service \
+  apps/materia/components/build-cache/*.timer
+systemd-analyze calendar '*-*-* 04:30:00'
+bats apps/materia/tests/build-cache-materia.bats
 ```
 
 ### Remaining components and packages
 
 - `gateway`: `bats apps/materia/tests/gateway-materia.bats` and
   `bats hosts/edge/tests/` cover the Caddyfile, apply program and edge units.
-- `builder`: `bats apps/materia/tests/builder-materia.bats` covers the CA
-  configs, claim templates and NativeLink listener parser checks.
 - `agent` and `host-jobs`: `bats apps/materia/tests/agent-materia.bats` and
   `bats apps/materia/tests/host-jobs-materia.bats`; the agent runtime drill and
   data-plane checks remain in the server tests.
@@ -171,10 +168,9 @@ The agent is rootful because its measurements need it: the Alpine image carries
 `smartctl` and the ZFS tools, host networking gives the interface counters, the
 rootful Podman socket gives the container stats, and `/dev/zfs` plus the NVMe
 controller and namespace give the pool and SMART data. It mounts the host's
-system D-Bus socket with `SERVICE_PATTERNS=*.service` and
-`/var/lib/restic/ssd/nativelink` at `/extra-filesystems/nativelink`, so the
-dashboard reports systemd unit health and NativeLink's cache filesystem usage
-and I/O. Live setup and proofs are `hosts/server/runbook.md` §5.22–§5.25.
+system D-Bus socket with `SERVICE_PATTERNS=*.service` so the dashboard reports
+systemd unit health. Live setup and proofs are `hosts/server/runbook.md`
+§5.22–§5.25.
 
 ### navidrome
 
@@ -240,34 +236,51 @@ and its listener is loopback only. It is a cache, not a registry of record: a
 failed Zot makes the next pull fall back to the primary registry, and losing the
 cache costs a slower pull, never a boot. It has no backup profile.
 
-### nativelink
+### build-cache
 
-The cache directories are `root:root 0750` on the ext4 SSD; the CAS store is
-bounded to 50 GiB and the Action Cache to 5 GiB, and the worker scratch is
-bounded to 50 GiB beside them. The Beszel agent reports the three NativeLink
-services (`nativelink-cas.service`, `nativelink-scheduler.service` and
-`nativelink-worker.service`) over systemd and the cache filesystem as
-`/extra-filesystems/nativelink`. Live warm hit, cold-cache local fallback,
-worker execution, stress limits, sensitive-path isolation and dashboard proofs,
-and the public builder's OIDC/mTLS/build and reachability proofs, are in
-`task:operator-runtime-validation`; worker, admin and health APIs stay private
-and are never routed through `builder.sammohr.dev`.
+The `build-cache` component is the local mise remote task cache on `smortress`.
+`mbx-cache` and its PostgreSQL metadata container run as nonroot `65532:65532`
+(matching the cache mount owner) on `build-cache.network`; the server listens on
+`0.0.0.0:8080`, and publishes only loopback `127.0.0.1:18080`; Tailscale Serve
+advertises `svc:cache` and the edge Caddy site terminates public HTTPS at
+`https://cache.sammohr.dev`, which is also the GitHub OIDC audience. The
+component's `oidc-providers.json` trusts GitHub Actions
+(`https://token.actions.githubusercontent.com`) for repository
+`smores56/homelab` and owner id `22140449`: PR/read tokens can read namespace
+`smores56/homelab`, and writes require `event_name=push`, `ref_type=branch` and
+`ref=refs/heads/main`. Server-side authorization is deny-by-default: no static
+token grants and no anonymous access are configured. The upstream image is
+distroless and consumes the provider JSON only through
+`MBX_CACHE_OIDC_PROVIDERS_JSON`, so the same document is mounted read-only and
+carried in the unit environment; the component test keeps them equal.
 
-There is no resticprofile profile or backup unit for this component: CAS loss
-is a cold rebuild, the scheduler holds no state, the worker scratch is
-disposable, and cache data is excluded from backup. Apply and probe steps are in
-`hosts/server/runbook.md` §5.29; shared-network recovery is §5.28.
+Image pins are
+`ghcr.io/jdx/mbx-cache@sha256:752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7`
+(upstream publishes no release tag; the digest is deliberate and the Quadlet
+omits `AutoUpdate=registry`) and `docker.io/library/postgres:17` for the
+dedicated metadata container (the major tag is the database-format hold and the
+minor updates float). The cache stores filesystem blobs at `/var/lib/mbx-cache`
+backed by `/var/lib/cache/mbx-cache` on `tank/cache`; PostgreSQL metadata lives
+in `pgdata` under the same cache tree. Host storage declares
+`/var/lib/cache/mbx-cache` owned `65532:65532` mode `0750`, `atime=on` for
+`tank/cache`, a hard `50G` ZFS project quota (project id `7003`) with no
+reservation, and 30d blob atime cleanup in tmpfiles for
+`/var/lib/cache/mbx-cache/blobs` (`aA:30d` last-access aging) that also removes
+stale empty hash directories. The
+daily `build-cache-sweep.timer` runs at 04:30 with persistence and a 15m
+randomized delay; `build-cache-sweep.service` first runs
+`systemd-tmpfiles --clean --prefix=/var/lib/cache/mbx-cache` and then the same
+digest-pinned image via `podman run --rm --network=build-cache` with
+`--sweep-metadata-older-than-days 35` (N+5 after 30-day blob expiry).
 
-### builder
-
-The `builder` component runs two stateless step-ca containers (`step-ca-pr` and
-`step-ca-main`) on `builder.network` with their CA configs and claim templates.
-Their root, intermediate, password and serving/bridge certificate state is
-operator-only under `/var/lib/step-ca/{pr,main}` (not SOPS and not in the
-vault); the offline kit copy is its only backup, described in
-`docs/secrets.md`. There is no resticprofile profile. Initialization, edge
-staging, OIDC/static certificate fallback and proofs are in
-`hosts/server/runbook.md` §5.30.
+The upstream sweep ages `namespace_blobs` rows by `created_at`, not last
+access: blob culling is last-access-based at 30 days while metadata keeps the
+longer 35-day creation-age bound. A hot metadata row older than 35 days is
+still dropped and rebuilds on the next lookup; a missing blob whose row remains
+is a cache miss that self-heals. All of `/var/lib/cache/mbx-cache` is
+rebuildable and has no resticprofile backup profile. Live cache hit/restore,
+expiry cleanup, quota, atime cleanup, metadata-sweep and missing-blob self-heal
+proofs belong to `task:operator-runtime-validation`.
 
 ### gateway
 

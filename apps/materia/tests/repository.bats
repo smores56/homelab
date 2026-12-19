@@ -39,8 +39,7 @@ EXPECTED_HOSTS = {
         "agent",
         "zot",
         "host-jobs",
-        "nativelink",
-        "builder",
+        "build-cache",
     ],
     "smoresnet": ["gateway"],
 }
@@ -204,8 +203,8 @@ def check_layout():
     for relative in stale_paths:
         if (REPO / relative).exists():
             errors.append(f"stale generated/Pkl path remains: {relative}")
-    for name in ("agent", "beszel", "builder", "gateway", "host-jobs", "immich",
-                 "nativelink", "navidrome", "opdshelf", "syncthing", "zot"):
+    for name in ("agent", "beszel", "build-cache", "gateway", "host-jobs", "immich",
+                 "navidrome", "opdshelf", "syncthing", "zot"):
         if (REPO / "apps" / name).exists():
             errors.append(f"stale model-only directory remains: apps/{name}")
     for path in sorted((REPO / "apps").rglob("*")):

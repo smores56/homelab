@@ -25,10 +25,10 @@ quadlet_images() { # quadlet
   sed -n 's/^Image=//p' "$1"
 }
 
-# 1. Every application image is exactly a table row's runtime reference, and the
-#    tag is the one `AutoUpdate=registry` re-resolves. A digest here is the pin
-#    this host retired: it cannot move, so a released image would never reach the
-#    host without a commit.
+# 1. Every application image is exactly a table row's runtime reference.
+#    Third-party rows float on tags and `AutoUpdate=registry`, except mbx-cache,
+#    whose upstream publishes no release tag and is deliberately pinned by
+#    digest; an off-table digest is still refused as the retired pin shape.
 declares_one_image() { # quadlet
   local images
   mapfile -t images < <(quadlet_images "$1")
@@ -81,7 +81,7 @@ table_refs() { # <file>...
   assert [ -n "$(grep -l '^Environment=[A-Z][A-Z0-9_]*_IMAGE=' hosts/server/units/systemd/*.service apps/materia/components/*/*.service)" ]
 }
 
-@test "a digest-pinned image is refused by the same scan" {
+@test "an off-table digest-pinned image is refused by the same scan" {
   # The negative fixture: this is the shape the host ran before SDLC #1282, and a
   # scan that accepted it would pass on the tree it was written to forbid.
   printf '[Container]\nImage=ghcr.io/smores56/homelab/immich-server@sha256:%s\n' \
@@ -110,6 +110,15 @@ table_refs() { # <file>...
   printf 'Image=ghcr.io/project-zot/zot:latest\n' \
     >>"$BATS_TEST_TMPDIR/upstream.container"
   run table_refs "$BATS_TEST_TMPDIR/upstream.container"
+  assert_success
+}
+
+@test "the deliberate mbx-cache digest row is accepted" {
+  local ref
+  ref=$(sed -n 's/^Image=//p' apps/materia/components/build-cache/build-cache.container)
+  assert_equal "$ref" \
+    "ghcr.io/jdx/mbx-cache@sha256:752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7"
+  run table_refs apps/materia/components/build-cache/build-cache.container
   assert_success
 }
 

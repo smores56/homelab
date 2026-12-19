@@ -17,11 +17,14 @@
 # database format, a provider's minimum client -- says why in the comment above
 # the row; the rest float.
 #
-# Every host-facing reference floats on a tag: Quadlets use
-# `AutoUpdate=registry` and the units that run podman themselves pass
-# `--pull=always`, so a long-lived tag is always re-resolved. The restore point
-# for a bad update is the pre-update ZFS snapshot plus the digest
-# `state-snapshot` recorded (hosts/server/runbook.md, "Roll back an app update").
+# Every host-facing reference floats on a tag except the digest-pinned
+# `mbx-cache` row, which upstream publishes without a release tag and whose
+# Quadlet deliberately omits `AutoUpdate=registry`; a bump is a reviewed digest
+# change. Tagged Quadlets use `AutoUpdate=registry` and the units that run
+# podman themselves pass `--pull=always`, so a long-lived tag is always
+# re-resolved. The restore point for a bad update is the pre-update ZFS snapshot
+# plus the digest `state-snapshot` recorded (hosts/server/runbook.md, "Roll back
+# an app update").
 #
 # shellcheck disable=SC2034  # sourced library: consumers use a subset
 
@@ -29,6 +32,12 @@ app_repo=ghcr.io/smores56/homelab
 
 # name|upstream reference
 app_images=(
+  # The local mise build cache server: upstream publishes no tagged release, so
+  # the digest is the pin deliberately and a bump is a reviewed digest change.
+  # Its dedicated PostgreSQL metadata image holds the major 17 tag because the
+  # database format is the hold; it floats its minor updates on `17`.
+  'mbx-cache|ghcr.io/jdx/mbx-cache@sha256:752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7'
+  'build-cache-db|docker.io/library/postgres:17'
   # The Immich release moves together: server and machine learning use the
   # upstream `release` tag, and the database image follows Immich's own
   # compatibility table. The old v3.0.3 tags stay published for the live
@@ -44,16 +53,6 @@ app_images=(
   # metrics collector (runbook §5.23–§5.25).
   'beszel|docker.io/henrygd/beszel:latest'
   'beszel-agent|docker.io/henrygd/beszel-agent:alpine'
-  # NativeLink's CAS, scheduler and worker share the upstream release image.
-  # Upstream publishes no moving `latest` tag, so v1.10.2 is the hold and a bump
-  # is a reviewed commit that re-runs `nativelink --check` over the generated
-  # configs.
-  'nativelink|ghcr.io/tracemachina/nativelink:v1.10.2'
-  # The two stateless builder CAs (task:builder-auth) share the official step-ca
-  # image. The config and OIDC template schema are validated against 0.31.0, so
-  # the tag is the hold and a bump is a reviewed commit that re-runs the builder
-  # facts and the live token spike.
-  'step-ca|docker.io/smallstep/step-ca:0.31.0'
   'syncthing|docker.io/syncthing/syncthing:latest'
   # The music server (SDLC #835). The library is mounted read-only; the database
   # is a state dataset in the music restore unit, not a second one.

@@ -29,7 +29,7 @@ materia=$repo_root/apps/materia
     grep -qF 'Environment=APP_URL=https://dashboard.stonecat-jazz.ts.net' \
         "$materia/components/beszel/beszel.container"
     grep -qF 'NetworkName=beszel' "$materia/components/beszel/beszel.network"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' "$materia/MANIFEST.toml"
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "build-cache"]' "$materia/MANIFEST.toml"
 }
 
 @test "the Beszel manifest starts the agent" {
@@ -90,11 +90,12 @@ materia=$repo_root/apps/materia
     assert_success
 }
 
-@test "the agent configures NativeLink service and cache health" {
+@test "the agent configures systemd service health" {
     agent=$materia/components/beszel/beszel-agent.container
     grep -qF 'Environment=SERVICE_PATTERNS=*.service' "$agent"
     grep -qF 'Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro' "$agent"
-    grep -qF 'Volume=/var/lib/restic/ssd/nativelink:/extra-filesystems/nativelink:ro,z' "$agent"
+    run grep -qF 'Volume=/var/lib/restic' "$agent"
+    assert_failure
 }
 
 @test "the agent secrets are component-scoped Materia vault secrets" {
