@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # bats file_tags=materia
-# apps/zot/zot.pkl is the one source for the local Zot pull-through cache: its
-# container and config. These run the Pkl tests, prove the committed Materia
-# repository is its output, and hold the retired static copies out of the tree.
+# apps/materia/components/zot is the hand-maintained native Materia source for
+# the local Zot pull-through cache: its container and config. These assert the
+# committed component and hold the retired static copies out of the tree.
 #
 #   bats apps/zot/tests/zot-pkl.bats
 load ../../../tests/helpers
@@ -11,23 +11,7 @@ load ../../../tests/helpers
 materia=$repo_root/apps/materia
 component=$materia/components/zot
 
-@test "the Pkl model passes its facts and pinned examples" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run bash -c 'cd "$1" && pkl test' _ "$repo_root/apps"
-    assert_success
-    assert_output --partial "100.0% tests pass"
-}
-
-@test "the committed Materia repository is the rendered tree" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run "$repo_root/apps/render.sh" --check
-    assert_success
-    assert_output --partial "matches apps/materia.pkl"
-}
-
-@test "the rendered repository has the Zot component" {
+@test "the Zot component has its resources" {
     assert [ -f "$component/MANIFEST.toml" ]
     assert [ -f "$component/zot.container" ]
     assert [ -f "$component/config.json" ]
@@ -39,7 +23,7 @@ component=$materia/components/zot
         "$materia/MANIFEST.toml"
 }
 
-@test "the rendered config is the pull-through cache" {
+@test "the Zot config is the pull-through cache" {
     run jq -e '.storage.rootDirectory == "/var/lib/zot"' "$component/config.json"
     assert_success
     run jq -e '[.extensions.sync.registries[].content[].prefix] | index("/valkey/valkey") != null' \

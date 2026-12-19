@@ -1,39 +1,23 @@
 #!/usr/bin/env bats
 # bats file_tags=materia
-# apps/nativelink/nativelink.pkl is the one source for NativeLink's CAS,
-# scheduler and worker: the upstream image, private network, bounded cache and
-# scratch stores, verified CAS content, disposable scheduler and bounded
-# namespace-isolated execution worker. These run the Pkl tests, prove the
-# committed Materia repository is its output, and hand every generated config
-# to the real NativeLink parser.
+# apps/materia/components/nativelink is the hand-maintained native Materia
+# source for NativeLink's CAS, scheduler and worker: the upstream image,
+# private network, bounded cache and scratch stores, verified CAS content,
+# disposable scheduler and bounded namespace-isolated execution worker. These
+# assert the committed component and hand every config to the real NativeLink
+# parser.
 #
 #   bats apps/nativelink/tests/nativelink-pkl.bats
 #
-# pkl and nativelink are not host tools; a host without one reports a skip that
-# names it, and CI installs both pinned binaries.
+# nativelink is not a host tool; a host without one reports a skip that names
+# it, and CI installs the pinned release binary.
 load ../../../tests/helpers
 
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded
 materia=$repo_root/apps/materia
 component=$materia/components/nativelink
 
-@test "the Pkl model passes its facts and pinned examples" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run bash -c 'cd "$1" && pkl test' _ "$repo_root/apps"
-    assert_success
-    assert_output --partial "100.0% tests pass"
-}
-
-@test "the committed Materia repository is the rendered tree" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run "$repo_root/apps/render.sh" --check
-    assert_success
-    assert_output --partial "matches apps/materia.pkl"
-}
-
-@test "the rendered repository has the NativeLink component" {
+@test "the NativeLink component has its resources" {
     for file in MANIFEST.toml cas.json5 scheduler.json5 worker.json5 \
         nativelink-cas.container nativelink-scheduler.container \
         nativelink-worker.container nativelink.network; do
@@ -80,10 +64,14 @@ component=$materia/components/nativelink
 }
 
 @test "the cache directory is the Samsung sibling and worker scratch stays within 50 GiB" {
-    grep -qF 'workerScratchPath = "/var/lib/restic/ssd/nativelink/worker"' \
-        "$repo_root/apps/nativelink/nativelink.pkl"
-    grep -qF 'workerScratchMaxBytes = 50 * 1024 * 1024 * 1024' \
-        "$repo_root/apps/nativelink/nativelink.pkl"
+    run jq -e '
+        .stores[] | select(.name == "WORKER_FAST_SLOW_STORE") |
+        .fast_slow.fast.filesystem |
+        (.eviction_policy.max_bytes == 53687091200) and
+        (.content_path == "/var/lib/nativelink/worker/cas/content") and
+        (.temp_path == "/var/lib/nativelink/worker/cas/tmp")' \
+        "$component/worker.json5"
+    assert_success
     grep -qxF 'Volume=/var/lib/restic/ssd/nativelink:/var/lib/nativelink:z' \
         "$component/nativelink-cas.container"
     grep -qxF 'Volume=/var/lib/restic/ssd/nativelink/worker:/var/lib/nativelink/worker:z' \

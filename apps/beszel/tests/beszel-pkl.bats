@@ -1,14 +1,13 @@
 #!/usr/bin/env bats
 # bats file_tags=materia
-# apps/beszel/beszel.pkl is the one source for the hub's image, network, port,
-# storage and backup metadata. These run the Pkl tests, prove the committed
-# Materia repository is its output, and hand the generated units to the tools
-# the host would use.
+# apps/materia/components/beszel is the hand-maintained native Materia source
+# for the hub's image, network, port, storage and backup metadata. These assert
+# the committed component and hand its units to the tools the host would use.
 #
 #   bats apps/beszel/tests/beszel-pkl.bats
 #
-# pkl, resticprofile and systemd-analyze are not host tools; a host without one
-# reports a skip that names it, and CI installs all three.
+# resticprofile and systemd-analyze are not host tools; a host without one
+# reports a skip that names it, and CI installs both.
 load ../../../tests/helpers
 
 load ../../../tests/helpers-systemd
@@ -17,23 +16,7 @@ materia=$repo_root/apps/materia
 # shellcheck disable=SC2154
 module=$repo_root/apps/beszel
 
-@test "the Pkl model passes its facts and pinned examples" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run bash -c 'cd "$1" && pkl test' _ "$repo_root/apps"
-    assert_success
-    assert_output --partial "100.0% tests pass"
-}
-
-@test "the committed Materia repository is the rendered tree" {
-    command -v pkl >/dev/null 2>&1 ||
-        skip "pkl is not on PATH (mise installs it; CI installs the pinned binary)"
-    run "$repo_root/apps/render.sh" --check
-    assert_success
-    assert_output --partial "matches apps/materia.pkl"
-}
-
-@test "the rendered repository has the Beszel component" {
+@test "the Beszel component has its resources" {
     assert [ -f "$materia/components/beszel/MANIFEST.toml" ]
     assert [ -f "$materia/components/beszel/beszel.container" ]
     assert [ -f "$materia/components/beszel/beszel-agent.container" ]
@@ -51,7 +34,7 @@ module=$repo_root/apps/beszel
     grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' "$materia/MANIFEST.toml"
 }
 
-@test "the rendered repository starts the agent" {
+@test "the Beszel manifest starts the agent" {
     grep -qF 'Service = "beszel-agent.service"' "$materia/components/beszel/MANIFEST.toml"
     grep -qF 'RestartedBy = ["beszel-agent.container"]' "$materia/components/beszel/MANIFEST.toml"
     grep -qF '[Install]' "$materia/components/beszel/beszel-agent.container"
