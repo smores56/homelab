@@ -94,13 +94,13 @@ table_refs() { # <file>...
 @test "an off-table or version-tagged image is refused by the same scan" {
   # An off-table upstream is not the exact reference the policy accepts, and a
   # version tag here is the hold this host no longer keeps in a Quadlet.
-  printf 'Environment=RESTICPROFILE_IMAGE=docker.io/creativeprojects/resticprofile:0.35.0\n' \
+  printf 'Environment=RESTICPROFILE_IMAGE=docker.io/creativeprojects/resticprofile:0.34.0\n' \
     >"$BATS_TEST_TMPDIR/off-table.service"
   printf 'Image=ghcr.io/smores56/homelab/navidrome:0.64.2\n' \
     >>"$BATS_TEST_TMPDIR/off-table.service"
   run table_refs "$BATS_TEST_TMPDIR/off-table.service"
   assert_failure
-  assert_output --partial "docker.io/creativeprojects/resticprofile:0.35.0"
+  assert_output --partial "docker.io/creativeprojects/resticprofile:0.34.0"
   assert_output --partial "navidrome:0.64.2"
 }
 

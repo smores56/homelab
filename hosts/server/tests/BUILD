@@ -6330,6 +6330,7 @@ test_shell_command(
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],

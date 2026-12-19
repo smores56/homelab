@@ -80,15 +80,17 @@ way, with the data key file as the existing key.
 
 Three independent destinations and nothing else: `ssd` and `hdd` are local
 repositories on their own disks (`/var/lib/restic/ssd`, `/var/lib/restic/hdd`)
-and `r2` is the bucket above. One password opens all three. Materia renders one
-resticprofile profile per service and repository (`<service>-ssd`,
-`<service>-hdd`, `<service>-r2`) from the component models, and each runs the
-upstream `docker.io/creativeprojects/resticprofile:latest` image. There is no
-`copy`: each target is its own job and timer, so R2 never depends on a local
-repository being mounted or current. Initialization, backup, retention/prune
-and a rotating check are composed inside each profile.
+and `r2` is the bucket above. One password opens all three. Each component
+ships one resticprofile profile per service and repository (`<service>-ssd`,
+`<service>-hdd`, `<service>-r2`) in its `profiles.toml`, using three target
+mixins, and each runs the upstream
+`docker.io/creativeprojects/resticprofile:0.35.0` image, held at the
+CI-tested release while the v2 mixin format is a preview. There is no `copy`:
+each target is its own job and timer, so R2 never depends on a local repository
+being mounted or current. Initialization, backup, retention/prune and a
+rotating check are composed inside each profile.
 
-Each generated backup service brackets its container with a per-profile ZFS
+Each backup service brackets its container with a per-profile ZFS
 snapshot: it snapshots the lifecycle roots its service paths live in before
 starting, mounts the `.zfs/snapshot/resticprofile-<service>-<target>` tree
 read-only at the stable `/raw/<group>` and `/state/<path>` paths, and destroys
@@ -100,7 +102,7 @@ Two couplings this plane does not have, and did not regain:
 
 - **No progress publisher or second verifier.** No unit, script or timer
   publishes backup progress anywhere, and no freshness verifier judges the
-  repositories. Every generated backup service pages `deploy-page@%n.service`
+  repositories. Every backup service pages `deploy-page@%n.service`
   through `OnFailure=` when it fails. What a person browses is the reader's view
   on the edge (`docs/recovery.md`).
 - **No boot involvement.** Both mount units carry `nofail`, so a missing or

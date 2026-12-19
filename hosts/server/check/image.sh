@@ -504,7 +504,7 @@ if app_image_refs_are_table_refs "$float_fixture/pinned.container"; then
 else
   ok "a digest-pinned application image is refused"
 fi
-printf 'Environment=RESTICPROFILE_IMAGE=docker.io/creativeprojects/resticprofile:0.35.0\n' \
+printf 'Environment=RESTICPROFILE_IMAGE=docker.io/creativeprojects/resticprofile:0.34.0\n' \
   >"$float_fixture/upstream.service"
 if app_image_refs_are_table_refs "$float_fixture/upstream.service"; then
   bad "an off-table application reference is refused"

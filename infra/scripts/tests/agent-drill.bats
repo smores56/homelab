@@ -204,7 +204,7 @@ done
 
 @test "dry-run restore plans the resticprofile restore container" {
     run_dry restore agent-local --backend all
-    grep -qF 'docker.io/creativeprojects/resticprofile:latest' <<<"$out"
+    grep -qF 'docker.io/creativeprojects/resticprofile:0.35.0' <<<"$out"
     grep -qF -- '--name agent-local-ssd' <<<"$out"
     grep -qF -- 'restore latest --tag unit:agent-local' <<<"$out"
 }
@@ -296,9 +296,9 @@ done
     grep -qF 'inside the live dataset' "$script"
 }
 
-@test "the drill restores through the rendered resticprofile profile, never host restic" {
+@test "the drill restores through the component resticprofile profile, never host restic" {
     assert_equal "$(grep -cE '[^_-]restic (restore|mount|snapshots|dump|stats|backup)' "$script")" 0
-    grep -qF 'docker.io/creativeprojects/resticprofile:latest' "$script"
+    grep -qF 'docker.io/creativeprojects/resticprofile:0.35.0' "$script"
     grep -qF -- '--name "$profile"' "$script"
 }
 

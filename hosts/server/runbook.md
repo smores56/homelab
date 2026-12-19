@@ -4433,7 +4433,7 @@ and that is a fault to report, not a rotation to do.
 
 ### 6.4 Inspect and clear a backup profile
 
-A generated backup service runs one resticprofile profile for one service and
+A backup service runs one resticprofile profile for one service and
 one repository. Before its container starts, `ExecStartPre` destroys any stale
 `tank/raw@resticprofile-<service>-<target>` or
 `tank/state@resticprofile-<service>-<target>` snapshot and creates fresh ones
@@ -4472,7 +4472,7 @@ freshness verifier exists beside it.
 
 ### 6.5 Back up, verify and retain the services
 
-Materia generates one oneshot and one daily timer per profile:
+Each component ships one oneshot and one daily timer per profile:
 `<service>-backup-<target>.service` and `.timer`, where `<target>` is `ssd`,
 `hdd` or `r2`. Each timer is `OnCalendar=daily`, `Persistent=true`, with
 `RandomizedDelaySec=900`; each service requires the readiness probes its
@@ -4508,10 +4508,10 @@ and a rotating data check. The retention and check sections are the policy, with
 no repository-wide schedule or verifier stamps to age:
 
 ```toml
-[photos-ssd.backup]
+[profiles.photos-ssd.backup]
 check-after = true
 
-[photos-ssd.retention]
+[profiles.photos-ssd.retention]
 after-backup = true
 prune = true
 keep-daily = 14
@@ -4520,7 +4520,7 @@ keep-monthly = 12
 host = "smortress"
 tag = "unit:photos,verified"
 
-[photos-ssd.check]
+[profiles.photos-ssd.check]
 read-data-subset = "1/30"
 ```
 

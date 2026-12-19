@@ -31,7 +31,7 @@ ExecStart=/usr/bin/env podman run --rm --pull=always \
   --volume /run/systemd/resolve/resolv.conf:/etc/resolv.conf:ro \
   --volume /var/srv/.zfs/snapshot/resticprofile-music-r2/music:/raw/music:ro \
   --volume /var/lib/state/.zfs/snapshot/resticprofile-music-r2/navidrome:/state/navidrome:ro \
-  docker.io/creativeprojects/resticprofile:latest \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
   --lock-wait 4h --config /etc/resticprofile/profiles.toml --name music-r2 backup
 ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-music-r2
 ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-music-r2
