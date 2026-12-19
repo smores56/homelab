@@ -12,6 +12,7 @@ import importlib
 import pkgutil
 import sys
 from collections.abc import Callable
+from typing import TextIO
 
 Command = Callable[[list[str]], int]
 PACKAGE = __package__ or "homelab.tooling"
@@ -31,7 +32,7 @@ def load_commands() -> dict[str, Command]:
     return commands
 
 
-def usage(commands: dict[str, Command], stream: object | None = None) -> None:
+def usage(commands: dict[str, Command], stream: TextIO | None = None) -> None:
     stream = sys.stdout if stream is None else stream
     print("usage: homelab-tooling <command> [args...]", file=stream)
     if commands:
