@@ -27,8 +27,8 @@ description = "Run the gate: every suite and static check, in parallel"
 # TMPDIR=/var/tmp here and in the gate functions: /tmp is a tmpfs the parallel
 # fixtures fill (ENOSPC mid-run), while /var/tmp stays short enough for a fixture
 # HOME's agent socket to fit under the 104-byte AF_UNIX path limit.
-# A green run stamps the exact tree/base so the pre-push hook skips what it just
-# ran; a dirty tree cannot stamp, so that stays a plain green gate.
+# A green run stamps the exact tree/base; a dirty tree cannot stamp, so that
+# stays a plain green gate.
 # One full gate at a time per machine: two of these at 16 jobs each leave a
 # deleted fixture HOME in uninterruptible I/O for minutes, which reads as a hang.
 # The wait is bounded so a leaked lock fails loudly instead of stalling forever.
@@ -55,16 +55,8 @@ podman run --rm -e HOME=/root -e TERM=dumb \
 '''
 
 [tasks.hooks]
-description = "Point git at the repo's hooks (the pre-push gate)"
-# In the monorepo the repository hook is the machine gate's; this directory's
-# .githooks is the user gate's, and installing it would replace the machine
-# hook. Only a standalone checkout still owns the repository hook.
-run = '''root=$(git rev-parse --show-toplevel)
-if [ "$root" = "$(pwd -P)" ]; then
-    git config core.hooksPath .githooks
-else
-    printf 'the repository hook is the machine gate; run mise run check for the user gate\\n'
-fi'''
+description = "Explain the repository's pre-push hook"
+run = '''printf 'run git config core.hooksPath .githooks from the homelab repository root; mise run check runs the user gate\n' '''
 
 [tasks."opencode:projects"]
 description = "Name each OpenCode server's home project and delete every other project"

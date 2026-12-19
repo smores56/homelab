@@ -7,7 +7,7 @@
 # plugin sits beside Zellij's builtin wasm files. The digest below is the pin;
 # the URL is only its address, so a moved tag or replaced asset fails here
 # instead of running. The stamp makes the bootstrap a no-op once the installed
-# file matches. Mirrors scripts/install-zellij-bar-controller.sh.
+# file matches. Mirrors user/scripts/install-zellij-bar-controller.sh.
 set -eu
 
 version=0.25.0

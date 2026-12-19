@@ -23,9 +23,9 @@ working. Because the controller is not a pane, closing the last terminal pane
 still closes its tab.
 
 `VERSION` is the release number, not the crate version. Pushing a change under
-`zellij-bar-controller/` makes `.github/workflows/bar-controller.yml` test and
-build the wasm and publish it as `bar-controller.wasm` under
-`bar-controller-v<VERSION>`. Bump `VERSION` when the built inputs change: the
-workflow refuses to overwrite an existing tag. The installer
-`scripts/install-zellij-bar-controller.sh` pins the release URL and the
-asset's sha256 and installs it into the Zellij plugin directory.
+`user/zellij-bar-controller/` makes the root
+`.github/workflows/bar-controller.yml` test and build the wasm and publish it as
+`bar-controller.wasm` under `bar-controller-v<VERSION>`. Bump `VERSION` when the
+built inputs change: the workflow refuses to overwrite an existing tag. The
+installer `user/scripts/install-zellij-bar-controller.sh` pins the release URL
+and the asset's sha256 and installs it into the Zellij plugin directory.

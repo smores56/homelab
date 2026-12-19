@@ -17,7 +17,7 @@ sha256=05abcebd45c61c34e2c0606b49686d78533b84122f4f60e06a87c6494a761c0a
 # Test seams: a local file:// release, its digest, the install target, and the
 # permission cache. The committed pin and platform paths stay the defaults, so
 # a run without them verifies the real asset.
-base=${ZELLIJ_BAR_CONTROLLER_BASE_URL:-https://github.com/smores56/dotfiles/releases/download/bar-controller-v$version}
+base=${ZELLIJ_BAR_CONTROLLER_BASE_URL:-https://github.com/smores56/homelab/releases/download/bar-controller-v$version}
 expected=${ZELLIJ_BAR_CONTROLLER_SHA256:-$sha256}
 # Zellij's ProjectDirs: Linux follows XDG, macOS uses Application Support.
 # On macOS Zellij 0.46+ uses org.Zellij-Contributors.Zellij (the app bundle

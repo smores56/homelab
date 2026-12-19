@@ -3153,6 +3153,7 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
+        "//:f_0d9c114aed30",  # .github/workflows/bar-controller.yml
         "//:f_899ce9c202bf",  # .github/workflows/ci.yml
         "//:f_ba8b096ea8da",  # .github/workflows/classify-push.yml
         "//:f_0d24233206fb",  # .github/workflows/nightly.yml
@@ -5246,6 +5247,7 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//:f_78888e4485f5",  # .github/actions/install-ci-tools/action.yml
         "//:f_4f5abc207083",  # .github/actions/sign-image/action.yml
+        "//:f_0d9c114aed30",  # .github/workflows/bar-controller.yml
         "//:f_899ce9c202bf",  # .github/workflows/ci.yml
         "//:f_ba8b096ea8da",  # .github/workflows/classify-push.yml
         "//:f_0d24233206fb",  # .github/workflows/nightly.yml
@@ -6035,6 +6037,7 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//:f_78888e4485f5",  # .github/actions/install-ci-tools/action.yml
         "//:f_4f5abc207083",  # .github/actions/sign-image/action.yml
+        "//:f_0d9c114aed30",  # .github/workflows/bar-controller.yml
         "//:f_899ce9c202bf",  # .github/workflows/ci.yml
         "//:f_ba8b096ea8da",  # .github/workflows/classify-push.yml
         "//:f_0d24233206fb",  # .github/workflows/nightly.yml

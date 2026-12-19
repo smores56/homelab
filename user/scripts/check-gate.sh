@@ -1,9 +1,9 @@
 # shellcheck shell=sh
 # The gate's pass stamp: one exact tree and base, written only by a clean run
-# whose suites and statics all passed. `mise run check`/`check:changed` write it
-# and .githooks/pre-push reads it, so commit-then-gate-then-push does not pay
-# for the same suites twice. A new commit, amend, rebase, or moved base changes
-# the key and misses; a dirty tree cannot stamp because it is not HEAD's tree.
+# whose suites and statics all passed. `mise run check`/`check:changed` and
+# `mise run check:all` write it; a new commit, amend, rebase, or moved base
+# changes the key and misses, and a dirty tree cannot stamp because it is not
+# HEAD's tree.
 #
 # Source this file. GATE_BASE names the base (default origin/main).
 #
