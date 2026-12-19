@@ -4667,9 +4667,9 @@ paired clients working; otherwise generate a password and update the dotfiles
 secret below. The dotfiles `install-agent-account.sh` is the normal path: it
 reads the owner's 600 `remote-password` and writes the agent's 600
 `service.json` without the value in argv. If the owner's `service.json` is
-absent, the installer warns and writes only the shell; run the two
-`service set env` commands below for the provider keys before pairing. Use the
-manual commands below only as a fallback.
+absent, the installer warns and writes only the shell; run the `service set
+env` command below for the provider key before pairing. Use the manual commands
+below only as a fallback.
 
 ```sh
 sudo -u agent -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
@@ -4677,14 +4677,13 @@ sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
   systemctl --user stop agent-coding.service
 sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set port 49374
 sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set password "$(openssl rand -hex 24)"
-sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set env NEURALWATT_API_KEY '<value>'
 sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set env TINYFISH_API_KEY '<value>'
 sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
   systemctl --user start agent-coding.service
 ```
 
-The two provider keys are the same pair the desktop's service carries; the
-values come from the password manager and never from this repository. The
+The provider key is the same one the desktop's service carries; its
+value comes from the password manager and never from this repository. The
 password is the second gate after the tailnet, and a paired app stays signed in
 until it changes, so store it in the password manager. The dotfiles shim reads
 the password from `~/.config/opencode/remote-password` on the laptops; after

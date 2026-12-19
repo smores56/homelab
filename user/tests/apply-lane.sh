@@ -101,7 +101,6 @@ mode_is() {
 mode_is "$HOME/.config/opencode/opencode.json" 644
 mode_is "$HOME/.config/opencode/cli.json" 644
 mode_is "$HOME/.config/opencode/AGENTS.md" 644
-mode_is "$HOME/.config/opencode/plugins/session-bridge/index.ts" 644
 
 link "$HOME/.config/fish/conf.d/90-config.fish"
 present "$HOME/.config/fish/config.fish"

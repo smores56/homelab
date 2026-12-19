@@ -1,6 +1,6 @@
 #!/bin/sh
 # Decrypt secrets/dotfiles.json once (one passphrase prompt) into the mode-600
-# files their consumers read: OpenCode's provider keys, a personal machine's
+# files their consumers read: OpenCode's web search key, a personal machine's
 # GitHub token, the smortress ssh key, the web terminal's login token, the
 # Noctalia CalDAV password and the two OpenCode server passwords. A work
 # machine installs none of them; its GitHub token is set by hand and never
@@ -12,9 +12,9 @@ cipher=${DOTFILES_SECRETS:-$root/secrets/dotfiles.json}
 config=${XDG_CONFIG_HOME:-$HOME/.config}
 state_dir=${XDG_STATE_HOME:-$HOME/.local/state}
 # shell/env.sh sources this for a shell, and the shared OpenCode service is given
-# the same two variables by hand (opencode service set env): it is a separate
-# process and never inherits a shell. Neuralwatt is a catalog provider and
-# TinyFish a websearch provider, so neither needs a providers block.
+# the same value by hand (opencode service set env): it is a separate process
+# and never inherits a shell. TinyFish is a web search provider, so it needs no
+# providers block.
 opencode_env=$config/opencode/.env
 # The remote shims authenticate as the owner against the coding server and the
 # assistant; each file is its own server's password.
@@ -121,7 +121,9 @@ if ! $prune && [ "$want" = "$have" ]; then
     esac
     opencode_ok=no
     case $opencode_marker in
-        yes) [ -s "$opencode_env" ] && { chmod 600 "$opencode_env"; opencode_ok=yes; } ;;
+        # The marker moved from yes so a machine with the old two-key .env
+        # decrypts once and rewrites it with only the TinyFish key.
+        tinyfish) [ -s "$opencode_env" ] && { chmod 600 "$opencode_env"; opencode_ok=yes; } ;;
     esac
     opencode_remote_ok=no
     case $opencode_remote_marker in
@@ -183,7 +185,6 @@ value_of() {
     printf '%s' "$v"
 }
 
-neuralwatt=$(value_of NEURALWATT_API_KEY)
 tinyfish=$(value_of TINYFISH_API_KEY)
 # sops writes a multi-line dotenv value on one double-quoted line with \n
 # escapes; ssh needs the real newlines back.
@@ -193,16 +194,10 @@ pat=$(value_of "$pat_name")
 opencode_password=$(value_of OPENCODE_SERVICE_PASSWORD)
 assistant_password=$(value_of OPENCODE_ASSISTANT_PASSWORD)
 
-if [ -z "$neuralwatt" ] || [ -z "$tinyfish" ] || [ -z "$ssh_key_value" ]; then
-    log "$cipher needs NEURALWATT_API_KEY, TINYFISH_API_KEY and SMORTRESS_SSH_KEY; leaving the secrets alone"
+if [ -z "$tinyfish" ] || [ -z "$ssh_key_value" ]; then
+    log "$cipher needs TINYFISH_API_KEY and SMORTRESS_SSH_KEY; leaving the secrets alone"
     exit 1
 fi
-# The auth file is JSON; anything outside a key's alphabet could inject fields.
-case $neuralwatt in
-    *[!A-Za-z0-9._-]*)
-        log "NEURALWATT_API_KEY has unexpected characters; leaving the secrets alone"
-        exit 1 ;;
-esac
 
 umask 077
 write_private() {  # write_private <path> <line>...: atomic, mode 600
@@ -214,10 +209,10 @@ write_private() {  # write_private <path> <line>...: atomic, mode 600
     chmod 600 "$f"
 }
 
-# OpenCode reads these as env vars: shell/env.sh exports them for a shell, and
-# the shared service gets them from `opencode service set env`.
-write_private "$opencode_env" "NEURALWATT_API_KEY=$neuralwatt" "TINYFISH_API_KEY=$tinyfish"
-opencode_marker=yes
+# OpenCode reads this as an env var: shell/env.sh exports it for a shell, and
+# the shared service gets it from `opencode service set env`.
+write_private "$opencode_env" "TINYFISH_API_KEY=$tinyfish"
+opencode_marker=tinyfish
 # The remote defaults authenticate as the owner; each wrapper reads its own file
 # and hands it to the CLI as OPENCODE_PASSWORD.
 opencode_remote_marker=none
@@ -279,4 +274,4 @@ mkdir -p "$(dirname "$state")"
 printf '%s %s %s %s %s %s %s %s\n' "$want" "$token_marker" "$ssh_key_marker" "$zellij_marker" \
     "$opencode_marker" "$opencode_remote_marker" "$opencode_assistant_marker" \
     "$caldav_marker" >"$state"
-log "wrote the OpenCode provider keys, the two server passwords and the desktop credentials"
+log "wrote the OpenCode search key, the two server passwords and the desktop credentials"

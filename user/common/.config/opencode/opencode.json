@@ -1,43 +1,13 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "shell": "{env:HOME}/.config/shell/opencode/bash",
-  "permissions": [
-    {
-      "action": "external_directory",
-      "resource": "~/.local/share/opencode/worktree/**",
-      "effect": "allow"
-    }
-  ],
   "websearch": {
     "provider": "tinyfish"
   },
-  "tool_output": {
-    "max_lines": 1000,
-    "max_bytes": 24576
-  },
   "compaction": {
-    "background": true,
     "buffer": "60%"
-  },
-  "agents": {
-    "title": {
-      "model": "neuralwatt/nw-small"
-    }
   },
   "experimental": {
     "home_memory": true
-  },
-  "plugins": [
-    "./plugins/session-bridge",
-    {
-      "package": "opencode-retitle",
-      "options": {
-        "turns": 5,
-        "onCompaction": true,
-        "onFork": true,
-        "model": "neuralwatt/nw-small"
-      }
-    },
-    "git+https://github.com/khatriafaz/opencode-scratchpad.git#v0.1.0"
-  ]
+  }
 }

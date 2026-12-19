@@ -139,11 +139,6 @@ files(
 )
 
 files(
-    name="f_336925461f47",
-    sources=["common/.config/opencode/plugins/session-bridge/index.ts"],
-)
-
-files(
     name="f_af2785bdb576",
     sources=["common/.config/rumdl/rumdl.toml"],
 )

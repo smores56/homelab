@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # scripts/decrypt-secrets.sh against a fake sops: one decrypt into the OpenCode
-# provider keys, the machine's GitHub token, and the ssh key.
+# search key, the machine's GitHub token, and the ssh key.
 load helpers
 
 setup() {
@@ -16,7 +16,6 @@ setup() {
     cat >"$bin/sops" <<'EOF'
 #!/bin/sh
 printf 'sops\n' >>"$SECRETS_LOG"
-printf 'NEURALWATT_API_KEY=%s\n' "$FAKE_NEURALWATT"
 printf 'TINYFISH_API_KEY=%s\n' "$FAKE_TINYFISH"
 [ -n "$FAKE_PAT" ] && printf 'GITHUB_PERSONAL_PAT=%s\n' "$FAKE_PAT"
 [ -n "$FAKE_WORK_PAT" ] && printf 'GITHUB_WORK_PAT=%s\n' "$FAKE_WORK_PAT"
@@ -56,7 +55,6 @@ EOF
     by_hand=
     fake_mise_env=
     fake_mise_fail=
-    fake_neuralwatt=nw-test
     fake_tinyfish=tf-test
     fake_pat=ghp_test
     fake_work_pat=ghp_work
@@ -87,7 +85,7 @@ secrets() {
     env -i HOME="$home" PATH="$bin:/usr/bin:/bin" SECRETS_LOG="$log" \
         ${mise[@]+"${mise[@]}"} \
         FAKE_MISE_ENV="$fake_mise_env" FAKE_MISE_FAIL="$fake_mise_fail" \
-        FAKE_NEURALWATT="$fake_neuralwatt" FAKE_TINYFISH="$fake_tinyfish" \
+        FAKE_TINYFISH="$fake_tinyfish" \
         FAKE_PAT="$fake_pat" FAKE_WORK_PAT="$fake_work_pat" \
         FAKE_SMORTRESS_SSH_KEY="$fake_key" FAKE_ZELLIJ_TOKEN="$fake_zellij" \
         FAKE_OPENCODE_PASSWORD="$fake_opencode_password" \
@@ -102,7 +100,7 @@ secrets() {
 # default cipher is what it reads.
 secrets_default() {
     env -i HOME="$home" PATH="$bin:/usr/bin:/bin" SECRETS_LOG="$log" \
-        FAKE_NEURALWATT="$fake_neuralwatt" FAKE_TINYFISH="$fake_tinyfish" \
+        FAKE_TINYFISH="$fake_tinyfish" \
         FAKE_PAT="$fake_pat" FAKE_WORK_PAT="$fake_work_pat" \
         FAKE_SMORTRESS_SSH_KEY="$fake_key" FAKE_ZELLIJ_TOKEN="$fake_zellij" \
         FAKE_OPENCODE_PASSWORD="$fake_opencode_password" \
@@ -119,12 +117,10 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 
 # --- the first decrypt on a personal machine
 
-@test "decrypt writes the OpenCode provider keys and the token, all mode 600" {
+@test "decrypt writes the OpenCode search key and the token, all mode 600" {
     run secrets
     assert_success
-    # Both OpenCode provider keys, in one mode-600 env file.
-    run grep -qx 'NEURALWATT_API_KEY=nw-test' "$opencode_env"
-    assert_success
+    # The OpenCode search key, in one mode-600 env file.
     run grep -qx 'TINYFISH_API_KEY=tf-test' "$opencode_env"
     assert_success
     assert_equal "$(mode_of "$opencode_env" 2>/dev/null)" 600
@@ -259,7 +255,7 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
     before=$(decrypts)
     run secrets
     assert_success
-    run grep -qx 'NEURALWATT_API_KEY=nw-test' "$opencode_env"
+    run grep -qx 'TINYFISH_API_KEY=tf-test' "$opencode_env"
     assert_success
     assert_equal "$(decrypts)" "$((before + 1))"
 }
@@ -423,17 +419,17 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
     assert_equal "$(decrypts)" 2
 }
 
-@test "missing provider keys fail" {
-    fake_neuralwatt=
+@test "a missing provider key fails" {
+    fake_tinyfish=
     run secrets
     assert_failure
 }
 
-@test "missing provider keys keep the existing file" {
+@test "a missing provider key keeps the existing file" {
     mkdir -p "$home/.config/opencode"
     printf 'old\n' >"$opencode_env"
     printf 'changed\n' >"$cipher"
-    fake_neuralwatt=
+    fake_tinyfish=
     run secrets
     assert_failure
     run grep -qx old "$opencode_env"
@@ -686,7 +682,5 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
     run decrypts
     assert_output 1
     run grep -qx 'TINYFISH_API_KEY=tf-test' "$opencode_env"
-    assert_success
-    run grep -qx 'NEURALWATT_API_KEY=nw-test' "$opencode_env"
     assert_success
 }
