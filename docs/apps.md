@@ -278,9 +278,21 @@ access: blob culling is last-access-based at 30 days while metadata keeps the
 longer 35-day creation-age bound. A hot metadata row older than 35 days is
 still dropped and rebuilds on the next lookup; a missing blob whose row remains
 is a cache miss that self-heals. All of `/var/lib/cache/mbx-cache` is
-rebuildable and has no resticprofile backup profile. Live cache hit/restore,
-expiry cleanup, quota, atime cleanup, metadata-sweep and missing-blob self-heal
-proofs belong to `task:operator-runtime-validation`.
+rebuildable and has no resticprofile backup profile.
+
+Local filesystem proof on 2026-12-19 with the extracted digest-pinned `mbx-cache`
+binary and a fresh PostgreSQL metadata database (mock GitHub OIDC issuer with
+production-equivalent claims): `GET /v1/status` returned `200`; OIDC server
+enforcement passed 14/14 (PR, `pull_request_target`, tag, non-main branch,
+other-repo, expired, wrong-audience and wrong-issuer writes rejected with 401/403
+and zero files or rows; protected `push`/`refs/heads/main` write accepted with
+201/204; PR read 200); mise cold-run upload, warm skip and clean-checkout
+read-only restore passed (restore in 58 ms with no local venv or writes); the
+35-day metadata sweep passed 15/15 against backdated rows; and deleting a fresh
+blob with its row still present returned 404, dropped the row and self-healed on
+re-upload (6/6). The deployed `smortress` host commands in the server and edge
+runbooks still confirm ZFS atime, tmpfiles cleanup, quota and HTTPS/OIDC on the
+real host during rollout.
 
 ### gateway
 
