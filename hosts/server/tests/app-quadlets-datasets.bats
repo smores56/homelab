@@ -36,10 +36,14 @@ setup() { aq_setup; }
 
 @test "the standalone dump timer still fires before the daily backup window" {
   grep -qxF 'OnCalendar=*-*-* 21:00:00' apps/materia/components/immich/immich-dump.timer
+  timer=apps/materia/components/immich/immich-backup@.timer
+  grep -qxF 'OnCalendar=daily' "$timer"
+  grep -qxF 'Persistent=true' "$timer"
+  grep -qxF 'RandomizedDelaySec=900' "$timer"
+  grep -qxF 'Unit=%i.service' "$timer"
   for target in ssd hdd r2; do
-    timer=apps/materia/components/immich/photos-backup-$target.timer
-    grep -qxF 'OnCalendar=daily' "$timer"
-    grep -qxF 'RandomizedDelaySec=900' "$timer"
+    grep -qF "Service = \"immich-backup@photos-backup-$target.timer\"" \
+      apps/materia/components/immich/MANIFEST.toml
   done
 }
 

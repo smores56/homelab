@@ -22,9 +22,9 @@ Oneshot = true
 RestartedBy = ["files-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "files-backup-ssd.timer"
+Service = "syncthing-backup@files-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["files-backup-ssd.timer"]
+RestartedBy = ["syncthing-backup@.timer"]
 
 [[Services]]
 Service = "files-backup-hdd.service"
@@ -35,9 +35,9 @@ Oneshot = true
 RestartedBy = ["files-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "files-backup-hdd.timer"
+Service = "syncthing-backup@files-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["files-backup-hdd.timer"]
+RestartedBy = ["syncthing-backup@.timer"]
 
 [[Services]]
 Service = "files-backup-r2.service"
@@ -48,6 +48,6 @@ Oneshot = true
 RestartedBy = ["files-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "files-backup-r2.timer"
+Service = "syncthing-backup@files-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["files-backup-r2.timer"]
+RestartedBy = ["syncthing-backup@.timer"]

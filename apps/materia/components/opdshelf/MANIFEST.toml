@@ -19,9 +19,9 @@ Oneshot = true
 RestartedBy = ["books-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "books-backup-ssd.timer"
+Service = "opdshelf-backup@books-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["books-backup-ssd.timer"]
+RestartedBy = ["opdshelf-backup@.timer"]
 
 [[Services]]
 Service = "books-backup-hdd.service"
@@ -32,9 +32,9 @@ Oneshot = true
 RestartedBy = ["books-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "books-backup-hdd.timer"
+Service = "opdshelf-backup@books-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["books-backup-hdd.timer"]
+RestartedBy = ["opdshelf-backup@.timer"]
 
 [[Services]]
 Service = "books-backup-r2.service"
@@ -45,6 +45,6 @@ Oneshot = true
 RestartedBy = ["books-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "books-backup-r2.timer"
+Service = "opdshelf-backup@books-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["books-backup-r2.timer"]
+RestartedBy = ["opdshelf-backup@.timer"]

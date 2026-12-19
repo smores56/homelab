@@ -40,6 +40,24 @@ setup() {
     assert [ ! -e "$MIGRATE_LEGACY_ROOT/photos" ]
 }
 
+@test "apply refuses while a backup timer instance is active" {
+    unset MIGRATE_ALLOW_ACTIVE
+    mkdir -p "$BATS_TEST_TMPDIR/bin"
+    cat >"$BATS_TEST_TMPDIR/bin/systemctl" <<'SH'
+#!/bin/sh
+for arg in "$@"; do
+    case $arg in
+        immich-backup@photos-backup-ssd.timer) exit 0 ;;
+    esac
+done
+exit 1
+SH
+    chmod 0755 "$BATS_TEST_TMPDIR/bin/systemctl"
+    run env PATH="$BATS_TEST_TMPDIR/bin:$PATH" bash "$script" --apply
+    assert_failure
+    assert_output --partial "immich-backup@photos-backup-ssd.timer"
+}
+
 @test "a second apply is a no-op" {
     run bash "$script" --apply
     assert_success

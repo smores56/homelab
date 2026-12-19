@@ -57,9 +57,9 @@ Oneshot = true
 RestartedBy = ["wallpapers-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "wallpapers-backup-ssd.timer"
+Service = "host-jobs-backup@wallpapers-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["wallpapers-backup-ssd.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]
 
 [[Services]]
 Service = "wallpapers-backup-hdd.service"
@@ -70,9 +70,9 @@ Oneshot = true
 RestartedBy = ["wallpapers-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "wallpapers-backup-hdd.timer"
+Service = "host-jobs-backup@wallpapers-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["wallpapers-backup-hdd.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]
 
 [[Services]]
 Service = "wallpapers-backup-r2.service"
@@ -83,9 +83,9 @@ Oneshot = true
 RestartedBy = ["wallpapers-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "wallpapers-backup-r2.timer"
+Service = "host-jobs-backup@wallpapers-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["wallpapers-backup-r2.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]
 
 [[Services]]
 Service = "github-backup-ssd.service"
@@ -96,9 +96,9 @@ Oneshot = true
 RestartedBy = ["github-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "github-backup-ssd.timer"
+Service = "host-jobs-backup@github-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["github-backup-ssd.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]
 
 [[Services]]
 Service = "github-backup-hdd.service"
@@ -109,9 +109,9 @@ Oneshot = true
 RestartedBy = ["github-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "github-backup-hdd.timer"
+Service = "host-jobs-backup@github-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["github-backup-hdd.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]
 
 [[Services]]
 Service = "github-backup-r2.service"
@@ -122,9 +122,9 @@ Oneshot = true
 RestartedBy = ["github-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "github-backup-r2.timer"
+Service = "host-jobs-backup@github-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["github-backup-r2.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]
 
 [[Services]]
 Service = "home-backup-ssd.service"
@@ -135,9 +135,9 @@ Oneshot = true
 RestartedBy = ["home-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "home-backup-ssd.timer"
+Service = "host-jobs-backup@home-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["home-backup-ssd.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]
 
 [[Services]]
 Service = "home-backup-hdd.service"
@@ -148,9 +148,9 @@ Oneshot = true
 RestartedBy = ["home-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "home-backup-hdd.timer"
+Service = "host-jobs-backup@home-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["home-backup-hdd.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]
 
 [[Services]]
 Service = "home-backup-r2.service"
@@ -161,6 +161,6 @@ Oneshot = true
 RestartedBy = ["home-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "home-backup-r2.timer"
+Service = "host-jobs-backup@home-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["home-backup-r2.timer"]
+RestartedBy = ["host-jobs-backup@.timer"]

@@ -23,9 +23,9 @@ Oneshot = true
 RestartedBy = ["beszel-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "beszel-backup-ssd.timer"
+Service = "beszel-backup@beszel-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["beszel-backup-ssd.timer"]
+RestartedBy = ["beszel-backup@.timer"]
 
 [[Services]]
 Service = "beszel-backup-hdd.service"
@@ -36,9 +36,9 @@ Oneshot = true
 RestartedBy = ["beszel-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "beszel-backup-hdd.timer"
+Service = "beszel-backup@beszel-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["beszel-backup-hdd.timer"]
+RestartedBy = ["beszel-backup@.timer"]
 
 [[Services]]
 Service = "beszel-backup-r2.service"
@@ -49,6 +49,6 @@ Oneshot = true
 RestartedBy = ["beszel-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "beszel-backup-r2.timer"
+Service = "beszel-backup@beszel-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["beszel-backup-r2.timer"]
+RestartedBy = ["beszel-backup@.timer"]
