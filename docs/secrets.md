@@ -42,7 +42,7 @@ fails while the two disagree.
 | --- | --- | --- | --- |
 | `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
 | `r2-credentials.yaml` | `secrets/boot.json` key `r2`, env | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
-| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `infra/lib/systemd/units/tailscale-up.service.in` |
+| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `units/platform/state/systemd/units/tailscale-up.service.in` |
 | `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `infra/scripts/render-ignition.sh` |
 | `notifications.yaml` | `secrets/boot.json` key `notifications`, document | `root:root` `0400` | `infra/scripts/lib/notify.sh` |
 <!-- END GENERATED: secrets table -->
@@ -56,7 +56,7 @@ Every boot row the list below does not name rotates with `edit + stage`.
   it from `restic-backup-rw-*`, then stage.
 - `tailscale.yaml`: mint a single-use pre-authorized key in the Tailscale
   console, then edit + stage. The document keeps the key under `authkey:`
-  because `infra/lib/systemd/units/tailscale-up.service.in` greps that
+  because `units/platform/state/systemd/units/tailscale-up.service.in` greps that
   field.
 - `smores-password-hash.yaml`: sha512crypt, since `chpasswd -e` takes the bare
   hash; read at install by `infra/scripts/render-ignition.sh` and at every boot by

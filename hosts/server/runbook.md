@@ -30,7 +30,7 @@ lsblk -bno SIZE "$disk"
 lsblk -rno MOUNTPOINTS "$disk" | grep -c .
 grep -qxF 'ghcr.io/smores56/homelab/server:latest' hosts/server/ignition/operator/derived-image \
   && echo tracking-latest                           # P5: the tag the host follows
-cosign verify --key infra/lib/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
+cosign verify --key units/platform/state/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
   && echo signature-verified                        # ... and the tag's image is signed
 ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
 ip -4 route get 10.0.0.193                          # wired UP, route, 200
@@ -55,7 +55,7 @@ the public key is committed.
 install -d -m 0700 "$HOME/.config/smortress"
 export COSIGN_PASSWORD="$(openssl rand -base64 32)"
 cosign generate-key-pair --output-key-prefix "$HOME/.config/smortress/cosign"
-install -m 0644 "$HOME/.config/smortress/cosign.pub" infra/lib/containers/cosign.pub
+install -m 0644 "$HOME/.config/smortress/cosign.pub" units/platform/state/containers/cosign.pub
 gh api -X PUT "repos/smores56/homelab/environments/server-image" \
   --input - <<<'{}' >/dev/null
 gh secret set COSIGN_PRIVATE_KEY --env server-image <"$HOME/.config/smortress/cosign.key"
@@ -70,7 +70,7 @@ read -r ref     # the `pin: ` line from the run summary: .../server:latest
 printf '%s\n' "$ref" >hosts/server/ignition/operator/derived-image
 ```
 
-**Replacing `infra/lib/containers/cosign.pub` without re-signing the running digest
+**Replacing `units/platform/state/containers/cosign.pub` without re-signing the running digest
 first makes `bootc` reject the next switch.**
 
 ### 1.3 Stage the operator values
@@ -121,7 +121,7 @@ means a secret or a weaker binding entered the config — stop, do not install.*
 file carries the account password hash: keep it `0600` and remove it afterwards.
 
 Write the live media (Fedora CoreOS `live` at the `VERSION_ID` of
-`infra/lib/pins.env`'s tag), verify the read-back hash, then install:
+`units/platform/state/pins.env`'s tag), verify the read-back hash, then install:
 
 ```sh
 iso=$(ls "$HOME"/Downloads/fedora-coreos-*-live.x86_64.iso | tail -n1)
@@ -1185,7 +1185,7 @@ arm unit proving it ran, which is the half a red boot cannot show.
 
 ### 4.11 Notifications
 
-One plane, declared in `infra/lib/notify/checks.tsv` and gated by
+One plane, declared in `units/platform/state/notify/checks.tsv` and gated by
 `infra/scripts/check/notify.sh`: every ping goes through `infra/scripts/lib/notify.sh`, and a
 check's name is its key in the `notifications` document, its row in that file, and
 its name in the account. A pinger that dies fails the pull request instead of
@@ -2874,7 +2874,7 @@ timer-template change; do not add a wrapper or helper script.
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
 `dev.mise.zellij-web.service` and `dev.mise.zellij-main-timer.timer` are
 mise-managed user units declared in `user/global/mise.personal.toml`; the server
-image ships `/usr/bin/zellij`, pinned in `infra/lib/pins.env` and checked
+image ships `/usr/bin/zellij`, pinned in `units/platform/state/pins.env` and checked
 against the binary's published sha256 at build time, and the image's tmpfiles
 fragment lingers the owner so the manager starts at boot with no login. `mise bootstrap`
 writes the units under `~/.config/systemd/user` and owns their enablement,
@@ -2995,7 +2995,7 @@ a `home` restore has nothing to return.
 `ssh -A smortress` forwards the client's agent, which holds the touch-required
 `sk-ssh-ed25519` credential; `/etc/pam.d/sudo` asks the client for one tap, and the
 account password sits behind it. **`Defaults env_keep += "SSH_AUTH_SOCK"`
-(`infra/lib/sudoers/11-agent-socket`) is what lets `pam_rssh` find the agent at all**:
+(`units/platform/state/sudoers/11-agent-socket`) is what lets `pam_rssh` find the agent at all**:
 sudo drops the variable before the PAM stack runs, and without the keep every
 escalation silently falls back to the password.
 

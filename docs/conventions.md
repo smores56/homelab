@@ -26,7 +26,7 @@ desktop session.
   no machine file reads the tree. The old `~/Repos/github.com/smores56/dotfiles`
   path is a compatibility redirect to `user/` where a machine still has it.
 - The machine ships what it advertises. The server image ships upstream Zellij
-  pinned in `infra/lib/pins.env`, checked against the binary's published sha256;
+  pinned in `units/platform/state/pins.env`, checked against the binary's published sha256;
   the laptop's runtime extension carries its own Zellij release, pinned in
   `hosts/laptop/sysext/zellij.env`. Their user units are mise `dev.mise.*`
   declarations in `user/`, with the owner's linger in the image so the manager
@@ -68,7 +68,7 @@ here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`)
   a container, a dataset or a repository.
 - **Role** — `server`, `edge`, `laptop`, `tang`. Used only for the artefact that
   must differ per host: `hosts/<role>/`, the bootc image repository, the sysext
-  asset and its release, the extension-release name, `infra/lib/hosts.d/<role>.env`,
+  asset and its release, the extension-release name, `units/platform/state/hosts.d/<role>.env`,
   `hosts.d`, `policy.d/<role>.json`, the greenboot assertion directory and the
   per-host OpenTofu values.
 - **Type** — everything inside an image: units, programs, Quadlet filenames,
@@ -81,9 +81,9 @@ here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`)
 
 Two rules make a bare unit name safe:
 
-- A unit that ships on more than one host comes from `infra/lib/systemd/units/*.in`,
-  rendered by `infra/lib/systemd/render-units.py` under the template's own basename,
-  with the differences in `infra/lib/hosts.d/<role>.env`. A host-only unit is an
+- A unit that ships on more than one host comes from `units/platform/state/systemd/units/*.in`,
+  rendered by `units/platform/src/homelab/platform/render_units.py` under the template's own basename,
+  with the differences in `units/platform/state/hosts.d/<role>.env`. A host-only unit is an
   authored file with no template: a template with one consumer is friction, and
   one body per name is what keeps two copies from drifting.
 - A unit name may not shadow an upstream unit or a `dotfiles` user unit. The
@@ -105,7 +105,8 @@ one root for real application source. Each resource has one owner:
 | --- | --- |
 | Runtime application workloads: Quadlets, component services and timers, component configs and scripts, backup services and `profiles.toml` | `apps/materia/components/<name>/`, declared by its `MANIFEST.toml` and the root `apps/materia/MANIFEST.toml` |
 | Boot contract: image, host-only boot units and configs, Ignition, host scripts, checks, tests and runbook | `hosts/<host>/` |
-| Shared policy, boot unit templates and host facts, shell and installable Python libraries, keys, pins and sysext recipe | `infra/lib/` |
+| Shared policy, boot unit templates and host facts, shell and installable Python helpers, keys and pins | `units/platform/` |
+| Legacy installable Python libraries and sysext recipe until their migration tasks | `infra/lib/` (`python/`, `sysext/`) |
 | Application source, its tests and its package-built image | `apps/<pkg>/` (image in `apps/<pkg>/image/`) |
 | Standalone image build context with no application source | `apps/images/<name>/` |
 | Human-interactive dotfiles, mise environments and user units | `user/` |
@@ -126,21 +127,24 @@ apps/
   images/       standalone image build contexts with no application source
   _shared/      shared application Python with its tests
 user/           human-interactive domain imported from dotfiles, own gate
+units/
+  platform/     shared cross-host policy and boot-plane helpers:
+    state/containers/ policy, policy.d/, registries.d/, cosign.pub,
+                      sysext-verity.pem, render-policy.sh
+    state/greenboot/  required checks, per-host assertions, non-fatal wanted checks
+    state/hosts.d/    <host>.env: what only that host decides
+    state/notify/     the notification check table
+    state/shell/      shared shell table readers
+    state/ssh/        authorized-keys.d/: the one key every host reads
+    state/sudoers/    the sudoers gate
+    state/systemd/units/ units/*.in: the boot plane's templates
+    state/pins.env    shared tool pins
+    src/homelab/platform/render_units.py  boot-plane renderer and CLI
+    tests/            renderer, graph, notify and table contracts
 infra/
-  lib/          shared policy and boot-template library:
-    containers/ policy, policy.d/, registries.d/, cosign.pub,
-                sysext-verity.pem, render-policy.sh
-    greenboot/  required checks, per-host assertions, non-fatal wanted checks
-    hosts.d/    <host>.env: what only that host decides
-    notify/     the notification check table
+  lib/          legacy shared library root still migrating:
     python/     data_plane/ and recovery/: installable, tests beside them
-    shell/      shared shell libraries
-    ssh/        authorized-keys.d/: the one key every host reads
-    sudoers/    the sudoers gate
     sysext/     the laptop runtime extension recipe and its boundary
-    systemd/    units/*.in: the boot plane's templates, and render-units.py
-    pins.env    shared tool pins
-    tests/      the library's renderer and plane contracts
   scripts/      shared CI, deploy, operator and checker scripts, with tests
   tofu/         the Cloudflare OpenTofu configuration and its tests
   tests/        repo-wide lint contracts
@@ -153,8 +157,9 @@ A suite lives beside the package it owns: `hosts/<host>/tests/`,
 `infra/.../tests/`, `apps/materia/tests/`, `apps/<pkg>/tests/`.
 `tests/` holds shared fixtures, not subject suites.
 
-- `libs/`, `bootc/`, a top-level `units/`, and a top-level `ignition/` do not
-  exist: each has folded into `infra/lib/` or into its host root.
+- `libs/`, `bootc/` and a top-level `ignition/` do not exist: each has folded
+  into a host root or the shared library; migrating shared policy lives under
+  `units/platform/`.
 - The host trees are not one template. `server/` ships its boot contract,
   controller units and image-shipped systemd units directly in
   `units/systemd/`, beside `rootfs/`, `ignition/`, `scripts/`, `check/`,
@@ -178,8 +183,8 @@ A suite lives beside the package it owns: `hosts/<host>/tests/`,
   `hosts/` because the controllers install them at runtime, and
   `apps/materia/tests/` holds the native contract and component suites.
 - The boot plane is the one parameterised body rather than a shared tree: one
-  authored unit per role in `infra/lib/systemd/units/*.in`, that host's values in
-  `infra/lib/hosts.d/<host>.env`, and `infra/lib/systemd/render-units.py` writing
+  authored unit per role in `units/platform/state/systemd/units/*.in`, that host's values in
+  `units/platform/state/hosts.d/<host>.env`, and `units/platform/src/homelab/platform/render_units.py` writing
   each template under its own basename into the image at build time. Nothing
   rendered is committed. The unit name is the behaviour, so the runbooks, the
   enablement and `journalctl -u` read the same on every host.
@@ -301,7 +306,7 @@ Four artifacts keep the runtime plane honest, one owner each:
   same policy and probes when an image is present. Every failure exits nonzero
   into the `OnFailure=` page while `.prev` stays beside the live file. Rolling
   back is the operator's call, in the runbook.
-- `infra/lib/containers/sysext-verity.pem` is the trust anchor: the laptop image
+- `units/platform/state/containers/sysext-verity.pem` is the trust anchor: the laptop image
   installs it as `/usr/lib/verity.d/homelab-sysext.crt` — systemd's userspace
   verifier enumerates only `*.crt`, and nothing puts this key in the kernel keyring
   at runtime, so the name is load-bearing — and every merge runs

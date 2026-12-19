@@ -114,23 +114,23 @@ RUN set -eux; \
 
 # Runtime helpers, units and ciphertext. The rootfs holds no signature material
 # and no sudoers drop-in any more: the policy, the key, registries.d and the gate
-# are the repository's, in infra/lib/, and are installed below with the image path this
+# are the repository's, in units/platform/state/, and are installed below with the image path this
 # host gives them (SDLC #1024).
 COPY hosts/server/rootfs/ /
 # The one key sshd reads (design #767) comes from the shared root, not this
 # host's: the edge's first-boot Ignition reads the same file before either image
-# exists, so `infra/lib/ssh` owns it and both consume it.
-COPY infra/lib/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores
+# exists, so `units/platform/state/ssh` owns it and both consume it.
+COPY units/platform/state/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores
 # The build-stage artifact: the PAM module the sudo stack loads.
 COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/security/libpam_rssh.so
 COPY hosts/server/units/systemd/ /usr/lib/systemd/system/
 # The boot plane is rendered, not copied: one authored body per role lives in
-# infra/lib/systemd/units/ with {{token}} where a host differs, and this host's values
-# in infra/lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
+# units/platform/state/systemd/units/ with {{token}} where a host differs, and this host's values
+# in units/platform/state/hosts.d/. Only {{token}} and the two block forms are substituted, so the
 # rest of the unit text carries through byte for byte.
-COPY infra/lib/systemd/render-units.py infra/lib/systemd/units/ /run/build/units/
-COPY infra/lib/hosts.d/server.env /run/build/host.env
-RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
+COPY units/platform/src/homelab/platform/render_units.py units/platform/state/systemd/units/ /run/build/units/
+COPY units/platform/state/hosts.d/server.env /run/build/host.env
+RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # The image's SELinux store is the single source of truth (SDLC #1374, T2).
 # Writing the module, the two port labels and the Materia scripts label here,
@@ -159,7 +159,7 @@ RUN set -eux; \
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
 COPY infra/scripts/lib/ /usr/libexec/lib/
-COPY infra/lib/shell/ /usr/libexec/lib/shell/
+COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh hosts/server/scripts/sops-decrypt.sh \
      hosts/server/scripts/secrets-seed.sh hosts/server/scripts/init-zpool.sh \
@@ -178,16 +178,16 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
 # Materia update rather than a `bootc switch` and a reboot.
 COPY secrets/boot.json /etc/homelab/secrets/
 COPY secrets/index.json /usr/share/homelab/secrets.index.json
-COPY infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub
+COPY units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub
 
 # The containers signature policy is one contract with one per-host table, and
-# this image is where the two meet: infra/lib/containers/policy.json is the half no
+# this image is where the two meet: units/platform/state/containers/policy.json is the half no
 # host may vary and policy.d/server.json is this host's registry trust. It is
 # rendered here so the image ships the document and never a second copy of it;
 # the same renderer is what the Ignition render and the publish job call.
-COPY infra/lib/containers/policy.json infra/lib/containers/render-policy.sh /tmp/containers/
-COPY infra/lib/containers/policy.d/server.json /tmp/containers/policy.d/
-COPY infra/lib/containers/registries.d/ghcr.io-homelab.yaml \
+COPY units/platform/state/containers/policy.json units/platform/state/containers/render-policy.sh /tmp/containers/
+COPY units/platform/state/containers/policy.d/server.json /tmp/containers/policy.d/
+COPY units/platform/state/containers/registries.d/ghcr.io-homelab.yaml \
      /etc/containers/registries.d/ghcr.io-homelab.yaml
 RUN set -eux; \
     mkdir -p /etc/containers; \
@@ -199,20 +199,20 @@ RUN set -eux; \
 # every host ships, 20-sops-env drops the identity sources at the sudo boundary,
 # and 11-agent-socket is the keep pam_rssh needs, which only this image's stack
 # has. Neither host carries a copy of the first two.
-COPY infra/lib/sudoers/10-human-gate infra/lib/sudoers/11-agent-socket infra/lib/sudoers/20-sops-env \
+COPY units/platform/state/sudoers/10-human-gate units/platform/state/sudoers/11-agent-socket units/platform/state/sudoers/20-sops-env \
      /etc/sudoers.d/
 
-# greenboot's required check is one program (infra/lib/greenboot/required.d) with this
-# host's assertions beside it (infra/lib/greenboot/assertions.d/server). greenboot runs
+# greenboot's required check is one program (units/platform/state/greenboot/required.d) with this
+# host's assertions beside it (units/platform/state/greenboot/assertions.d/server). greenboot runs
 # every executable in required.d, so only the check is executable there: the
 # assertion file lives outside the directory it would otherwise be run from.
-COPY infra/lib/greenboot/required.d/10-health.sh \
+COPY units/platform/state/greenboot/required.d/10-health.sh \
      /etc/greenboot/check/required.d/10-health.sh
-COPY infra/lib/greenboot/assertions.d/server/10-health.sh \
+COPY units/platform/state/greenboot/assertions.d/server/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 # The data units are asserted here, not in the required check: a wanted.d
 # failure is logged and does not spend the boot counter (SDLC #1378, T3).
-COPY infra/lib/greenboot/check/wanted.d/10-data.sh \
+COPY units/platform/state/greenboot/check/wanted.d/10-data.sh \
      /etc/greenboot/check/wanted.d/10-data.sh
 
 # The agent runtime's own programs -- the source facades, the collectors, the

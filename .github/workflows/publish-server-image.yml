@@ -1,7 +1,7 @@
 # Builds, pushes, signs and verifies the smortress derived bootc image.
 #
 # The signing key is an environment secret; the public half is committed at
-# infra/lib/containers/cosign.pub and baked into the image and its Ignition policy. This
+# units/platform/state/containers/cosign.pub and baked into the image and its Ignition policy. This
 # workflow is push/workflow_dispatch only: a pull_request run never sees it.
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the edge.

@@ -1,5 +1,5 @@
 # Units a healthy host must have active, read by greenboot's required check
-# (infra/lib/greenboot/required.d/10-health.sh) before it marks the boot good.
+# (units/platform/state/greenboot/required.d/10-health.sh) before it marks the boot good.
 # The check fails the boot if any line here is not active or is `failed`, so a
 # unit listed wrongly rolls back every deployment -- the list is what "serving"
 # means for this host, not every unit the image enables.

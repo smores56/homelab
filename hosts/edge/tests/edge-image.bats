@@ -31,15 +31,17 @@ checker=hosts/edge/check.sh
 # the last two are not part of the fixture.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/hosts/edge" "$dir/apps" "$dir/infra/lib" "$dir/infra/scripts" "$dir/infra/scripts/check" "$dir/docs" "$dir/.github/workflows"
+    mkdir -p "$dir/hosts/edge" "$dir/apps" "$dir/units/platform/state" "$dir/units/platform/src/homelab/platform" \
+        "$dir/infra/scripts" "$dir/infra/scripts/check" "$dir/docs" "$dir/.github/workflows"
     cp -a hosts/edge/. "$dir/hosts/edge/"
     cp -a apps/materia "$dir/apps/"
-    cp infra/lib/pins.env "$dir/infra/lib/"
+    cp units/platform/state/pins.env "$dir/units/platform/state/"
     # the plane is rendered from these at check time, so a mutation of either
     # has to reach the checker; the payload rows read the table through this
     # checkout's reader
-    cp -a infra/lib/hosts.d infra/lib/systemd infra/lib/shell "$dir/infra/lib/"
-    cp -a infra/lib/greenboot "$dir/infra/lib/"
+    cp -a units/platform/state/hosts.d units/platform/state/systemd units/platform/state/shell "$dir/units/platform/state/"
+    cp -a units/platform/state/greenboot "$dir/units/platform/state/"
+    cp units/platform/src/homelab/platform/render_units.py "$dir/units/platform/src/homelab/platform/"
     cp infra/scripts/build-image.sh infra/scripts/edge-bootstrap.sh "$dir/infra/scripts/"
     cp -a infra/scripts/check/. "$dir/infra/scripts/check/"
     cp infra/scripts/lib "$dir/infra/scripts/" 2>/dev/null || true
@@ -174,17 +176,17 @@ sshd accepts a password|sshd refuses passwords|hosts/edge/rootfs/etc/ssh/sshd_co
 root logs in with a password|sshd refuses a root password login|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PermitRootLogin prohibit-password#PermitRootLogin yes#
 a firewall unit is no longer enabled|every unit the edge needs is enabled|hosts/edge/Containerfile|sed|\#^[[:space:]]*firewall-public\.service#d
 an auth key enters the image|no secret, key or operator file is in the image|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|append|tskey-auth-k123CNTRL-0123456789abcdef
-the base becomes :latest|the base is a stream tag and the build records its digest|infra/lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
-the base becomes a pinned digest|the base is a stream tag and the build records its digest|infra/lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
+the base becomes :latest|the base is a stream tag and the build records its digest|units/platform/state/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
+the base becomes a pinned digest|the base is a stream tag and the build records its digest|units/platform/state/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
 the image update timer is no longer enabled|the daily image update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*image-update\.timer#d
-the image update timer goes back to a quarter-hour poll|the daily image update ships|infra/lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
-the edge stops applying its update|the daily image update ships|infra/lib/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply --soft-reboot=auto"#PLANE_UPGRADE_ARGS=""#
-the window demands a soft reboot it may not be able to take|the daily image update ships|infra/lib/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
-the expected restart is a failure again|the daily image update ships|infra/lib/systemd/units/image-update.service.in|sed|\#^SuccessExitStatus=SIGTERM#d
+the image update timer goes back to a quarter-hour poll|the daily image update ships|units/platform/state/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
+the edge stops applying its update|the daily image update ships|units/platform/state/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply --soft-reboot=auto"#PLANE_UPGRADE_ARGS=""#
+the window demands a soft reboot it may not be able to take|the daily image update ships|units/platform/state/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
+the expected restart is a failure again|the daily image update ships|units/platform/state/systemd/units/image-update.service.in|sed|\#^SuccessExitStatus=SIGTERM#d
 the vendor update timer is not masked|the daily image update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^d /var/lib/caddy #d
-a unit names a path nothing creates|every path the units name is created before boot|infra/lib/systemd/units/image-update.service.in|append|ReadWritePaths=/var/lib/nothere
+a unit names a path nothing creates|every path the units name is created before boot|units/platform/state/systemd/units/image-update.service.in|append|ReadWritePaths=/var/lib/nothere
 the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
 the recovery view is mounted writable|the copyparty unit serves the view read-only from loopback|apps/materia/components/gateway/copyparty.service|sed|s#/run/recovery/view::r#/run/recovery/view::rw#
 copyparty reads the forwarded credentials|the copyparty unit serves the view read-only from loopback|apps/materia/components/gateway/copyparty.service|sed|s# --no-bauth##
@@ -201,7 +203,7 @@ the component manifest drops a service|the generated gateway component owns the 
 the image copies the generated component|the generated gateway component owns the runtime state|hosts/edge/Containerfile|append|COPY apps/materia/components/gateway/ /usr/share/homelab/edge/
 the edge payload manifest comes back|the edge sysext and its baseline DDI are absent|hosts/edge/sysext/payload.tsv|touch|
 the edge sysext publish caller comes back|the edge sysext and its baseline DDI are absent|.github/workflows/publish-edge-sysext.yml|touch|
-the edge sysext facts come back|the edge sysext and its baseline DDI are absent|infra/lib/hosts.d/edge.env|append|SYSEXT_NAME=edge
+the edge sysext facts come back|the edge sysext and its baseline DDI are absent|units/platform/state/hosts.d/edge.env|append|SYSEXT_NAME=edge
 the signed-sysext drop-in comes back|the edge sysext and its baseline DDI are absent|hosts/edge/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf|touch|
 the boot image ships a baseline DDI|the edge sysext and its baseline DDI are absent|hosts/edge/Containerfile|append|COPY build/baseline/ /run/build/baseline/
 the controller stops touching the first-sync marker|greenboot waits for the first successful Materia sync|hosts/edge/units/systemd/gateway-update.service|sed|\#^ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete#d

@@ -2,9 +2,9 @@
 # the Containerfile and the pin directory; everything else is the same contract
 # every image pipeline must satisfy.
 #
-# It lives here rather than beside the other shared host artifacts in `infra/lib/`,
+# It lives here rather than beside the other shared host artifacts in `units/platform/state/`,
 # where the design would put it: GitHub resolves `uses:` only for a reusable
-# workflow inside this repository's `.github/workflows/`, so a copy under `infra/lib/`
+# workflow inside this repository's `.github/workflows/`, so a copy under a unit tree
 # could not be called at all.
 #
 # Nothing a caller supplies is ever interpolated into a `run:` block (design
@@ -92,9 +92,9 @@ jobs:
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
         run: |
           set -euo pipefail
-          test -s infra/lib/containers/cosign.pub
+          test -s units/platform/state/containers/cosign.pub
           cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
-          diff -u infra/lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
+          diff -u units/platform/state/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
       - name: build and push
         id: build
         env:
@@ -156,14 +156,14 @@ jobs:
           # skopeo predates the `keyPaths` key that the ublue entry uses
           # ("invalid policy ... Unknown key \"keyPaths\""), and no entry here
           # pulls anything but an application image.
-          sudo install -D -m 0644 infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub
+          sudo install -D -m 0644 units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub
           sudo install -D -m 0644 \
-            infra/lib/containers/registries.d/ghcr.io-homelab.yaml \
+            units/platform/state/containers/registries.d/ghcr.io-homelab.yaml \
             /etc/containers/registries.d/ghcr.io-homelab.yaml
-          # The policy is rendered from the two files in infra/lib/containers, which
+          # The policy is rendered from the two files in units/platform/state/containers, which
           # are the ones the image renders, so this step pulls against what a
           # host would read rather than against a copy of it.
-          infra/lib/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
+          units/platform/state/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
           jq '{"default": [{"type": "reject"}],
                "transports": {"docker": {"ghcr.io/smores56/homelab":
                  .transports.docker["ghcr.io/smores56/homelab"]}}}' \

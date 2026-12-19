@@ -25,7 +25,7 @@ fi
 # accept tailscale0, gated by the tailnet ACL, so no zone may bind that
 # interface.
 zone=rootfs/usr/share/homelab/firewalld/zones/public.xml
-unit=$repo/infra/lib/systemd/units/firewall-zones.service.in
+unit=$repo/units/platform/state/systemd/units/firewall-zones.service.in
 if grep -qF '<port port="22000" protocol="tcp"/>' "$zone" &&
   grep -qF '<port port="22000" protocol="udp"/>' "$zone" &&
   grep -qF '<service name="ssh"/>' "$zone" &&
@@ -40,7 +40,7 @@ if grep -qF 'install -D -m 0644 /usr/share/homelab/firewalld/zones/public.xml /e
   grep -qxF 'Before=firewalld.service' "$unit" &&
   grep -qxF 'WantedBy=firewalld.service' "$unit" &&
   grep -qxF 'ExecStart=/usr/libexec/firewall-zones' "$unit" &&
-  grep -qF 'infra/lib/systemd/units/firewall-zones.service.in' Containerfile &&
+  grep -qF 'units/platform/state/systemd/units/firewall-zones.service.in' Containerfile &&
   grep -qF 'firewall-zones.service' Containerfile; then
   ok "the zone is installed before firewalld starts, and the image enables that unit"
 else

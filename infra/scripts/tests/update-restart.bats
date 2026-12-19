@@ -106,12 +106,12 @@ stamp_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
 			fail "hosts/$host/Containerfile does not install the recorder"
 	done
 	grep -qF 'ExecStartPost=-/usr/libexec/update-restart after' \
-		infra/lib/systemd/units/image-update.service.in ||
+		units/platform/state/systemd/units/image-update.service.in ||
 		fail "the unit does not mark the window finished"
 	# The restart this recorder labels sends SIGTERM to a oneshot, which only
 	# counts as success because the unit names it.
 	grep -qxF 'SuccessExitStatus=SIGTERM' \
-		infra/lib/systemd/units/image-update.service.in ||
+		units/platform/state/systemd/units/image-update.service.in ||
 		fail "the expected restart would mark the unit failed"
 }
 

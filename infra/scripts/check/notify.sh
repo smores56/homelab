@@ -3,7 +3,7 @@
 #
 #   infra/scripts/check/notify.sh [--repo DIR]
 #
-# infra/lib/notify/checks.tsv says which checks this repository answers, how often, and
+# units/platform/state/notify/checks.tsv says which checks this repository answers, how often, and
 # who answers them. Nothing else in the tree proves that the declaration and the
 # code still describe each other: on 2026-12-01 two checks, `apps` among them,
 # had no program left behind them at all, and the only place that showed it
@@ -30,7 +30,7 @@ set -uo pipefail
 self=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/$(basename -- "${BASH_SOURCE[0]}")
 repo=$(cd -- "$(dirname -- "$self")/../../.." && pwd -P)
 # shellcheck source=/dev/null
-source "$repo/infra/lib/shell/tsv.bash"
+source "$repo/units/platform/state/shell/tsv.bash"
 while (($#)); do
   case $1 in
     --repo)
@@ -48,7 +48,7 @@ while (($#)); do
   esac
 done
 
-declaration=$repo/infra/lib/notify/checks.tsv
+declaration=$repo/units/platform/state/notify/checks.tsv
 document=notifications.yaml
 retired='deploy\.ping_url|deploy-ping-url\.yaml|healthchecks\.yaml|restic-ping-url|apps-ping-url|FLEET_PING_URL'
 
@@ -115,7 +115,7 @@ while IFS= read -r fact; do
   name=${fact#PLANE_PING_KEY=}
   [[ -n ${declared[$name]:-} ]] ||
     fail "every host pages a declared check" "PLANE_PING_KEY=$name, which $declaration does not declare"
-done < <(grep -hE '^PLANE_PING_KEY=' "$repo"/infra/lib/hosts.d/*.env 2>/dev/null)
+done < <(grep -hE '^PLANE_PING_KEY=' "$repo"/units/platform/state/hosts.d/*.env 2>/dev/null)
 ((problems == before)) && ok "every host pages a declared check"
 
 # --- a declaration cannot outlive its pinger --------------------------------
@@ -124,7 +124,7 @@ for name in "${!declared[@]}"; do
   for pinger in ${declared[$name]}; do
     if [[ ! -e $repo/$pinger ]]; then
       fail "every declared check has a pinger" "$name names $pinger, which does not exist"
-    elif [[ $pinger == infra/lib/hosts.d/*.env ]]; then
+    elif [[ $pinger == units/platform/state/hosts.d/*.env ]]; then
       # A host fact binds a shared unit to this check; the unit's own text then
       # says only {{PLANE_PING_KEY}}, so the fact is the pinger.
       grep -qxF "PLANE_PING_KEY=$name" "$repo/$pinger" ||

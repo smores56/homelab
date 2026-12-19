@@ -47,7 +47,7 @@ server	boot	hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
 server	boot	secrets/boot.json
 server	boot	infra/scripts/build-image.sh
 server	boot	.github/workflows/publish-bootc.yml
-server	boot	infra/lib/pins.env
+server	boot	units/platform/state/pins.env
 server	neither	apps/materia/components/agent/agent-media.container
 server	neither	infra/scripts/sysext-update.sh
 server	neither	infra/lib/sysext/build.sh

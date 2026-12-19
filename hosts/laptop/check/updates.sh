@@ -14,12 +14,12 @@
 # down in runbook.md.
 
 # The update path is this repository's, not the base's. The unit is rendered from
-# infra/lib/systemd/units/image-update.service.in, so the tree cannot read it: what
+# units/platform/state/systemd/units/image-update.service.in, so the tree cannot read it: what
 # the tree states is this host's facts, the build assertion that the render
 # carries them, and the mask that keeps the vendor updater out of the way. The
 # vendor timer is `bootc upgrade --apply` an hour after boot and every 8h with
 # jitter, which is a laptop rebooting mid-session into the disk's FIDO2 prompt.
-facts=$repo/infra/lib/hosts.d/laptop.env
+facts=$repo/units/platform/state/hosts.d/laptop.env
 if grep -qxF 'PLANE_UPGRADE_ARGS=""' "$facts" &&
   grep -qxF 'PLANE_ONCALENDAR="daily"' "$facts" &&
   grep -qxF 'PLANE_TIMER_PERSISTENT=true' "$facts" &&

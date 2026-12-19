@@ -3,7 +3,7 @@
 # .github/workflows/publish-edge-image.yml.
 #
 # The base doctrine is hosts/server/Containerfile's, unchanged: the base is the
-# uCore `stable` stream tag from infra/lib/pins.env, not a digest-pinned build.
+# uCore `stable` stream tag from units/platform/state/pins.env, not a digest-pinned build.
 # Upstream publishes new streams constantly and ghcr garbage-collects superseded
 # digests within hours, so a pinned digest rots into "manifest unknown" build
 # failures. The build resolves the tag and passes the digest as BASE_DIGEST,
@@ -115,24 +115,24 @@ COPY hosts/edge/rootfs/ /
 # rendered separately below.
 COPY hosts/edge/units/systemd/ /usr/lib/systemd/system/
 # The boot plane is rendered, not copied: one authored body per role lives in
-# infra/lib/systemd/units/ with {{token}} where a host differs, and this host's values
-# in infra/lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
+# units/platform/state/systemd/units/ with {{token}} where a host differs, and this host's values
+# in units/platform/state/hosts.d/. Only {{token}} and the two block forms are substituted, so the
 # rest of the unit text carries through byte for byte.
-COPY infra/lib/systemd/render-units.py infra/lib/systemd/units/ /run/build/units/
-COPY infra/lib/hosts.d/edge.env /run/build/host.env
-RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
+COPY units/platform/src/homelab/platform/render_units.py units/platform/state/systemd/units/ /run/build/units/
+COPY units/platform/state/hosts.d/edge.env /run/build/host.env
+RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 
 # greenboot's required check is one program shared with the server
-# (infra/lib/greenboot/required.d) with this host's assertions beside it
-# (infra/lib/greenboot/assertions.d/edge). greenboot runs every executable in
+# (units/platform/state/greenboot/required.d) with this host's assertions beside it
+# (units/platform/state/greenboot/assertions.d/edge). greenboot runs every executable in
 # required.d, so only the check is executable there: the assertion file lives
 # outside the directory it would otherwise be run from. The greenboot-healthcheck
 # drop-in raises the start timeout and orders the check after gateway-update.service,
 # so a first sync in progress is not mistaken for a failed deployment.
-COPY infra/lib/greenboot/required.d/10-health.sh \
+COPY units/platform/state/greenboot/required.d/10-health.sh \
      /etc/greenboot/check/required.d/10-health.sh
-COPY infra/lib/greenboot/assertions.d/edge/10-health.sh \
+COPY units/platform/state/greenboot/assertions.d/edge/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
 # The deploy state library is the lock and the tenant record; the daily update
@@ -140,7 +140,7 @@ COPY infra/lib/greenboot/assertions.d/edge/10-health.sh \
 # infra/scripts/ through the server's libexec loop; here it arrives under the name that
 # loop would give it.
 COPY infra/scripts/lib/ /usr/libexec/lib/
-COPY infra/lib/shell/ /usr/libexec/lib/shell/
+COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
 # The daily update program and its pre-switch hooks. The deploy-update role is the only
 # edge deploy path: it switches the published edge reference and greenboot judges

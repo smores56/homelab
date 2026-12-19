@@ -71,7 +71,7 @@ infra/lib/sysext/build.sh --host laptop --source build/sysext/payload \
 `--source` is a `/usr` tree (it must contain `usr/`); an optional `opt/` tree is
 copied with it and labeled with the rest of the stage. The recipe adds
 `usr/lib/extension-release.d/extension-release.laptop` from the host facts in
-`infra/lib/hosts.d/`, runs `systemd-repart --make-ddi=sysext`, and writes
+`units/platform/state/hosts.d/`, runs `systemd-repart --make-ddi=sysext`, and writes
 `laptop.sysext.raw`. The verity signature is inside the DDI, so the release
 asset is transport only; the host's merge verifies authorship.
 

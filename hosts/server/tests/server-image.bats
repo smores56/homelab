@@ -83,8 +83,8 @@ contains() {
 }
 
 @test "the edge base is a uCore stream tag and the image has its own repository" {
-	run bash -c '. infra/lib/pins.env
-        . infra/lib/hosts.d/edge.env
+	run bash -c '. units/platform/state/pins.env
+        . units/platform/state/hosts.d/edge.env
         printf "%s\n%s\n" "$EDGE_IMAGE" "$IMAGE_REPO"'
 	assert_success
 	assert_regex "${lines[0]}" '^ghcr\.io/ublue-os/ucore-minimal:[A-Za-z0-9._-]+$'
@@ -92,19 +92,19 @@ contains() {
 }
 
 # The repository a host publishes to is that host's own fact, not an external
-# reference. infra/lib/pins.env holds what the build consumes from outside, so the
+# reference. units/platform/state/pins.env holds what the build consumes from outside, so the
 # push target sat there under a header it contradicted and under a second name
 # for the edge. Each host now names it IMAGE_REPO in its own facts file, which
 # the builder, the publish workflow and the checker read as one source.
 @test "the published repository is a host fact, not a pin" {
-	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/server' infra/lib/hosts.d/server.env
-	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/edge' infra/lib/hosts.d/edge.env
-	refute grep -qE '^(EDGE_)?IMAGE_REPO=' infra/lib/pins.env
-	contains 'infra/lib/hosts.d/$host.env' infra/scripts/build-image.sh
-	contains 'infra/lib/hosts.d/edge.env' "$bootc_publish"
+	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/server' units/platform/state/hosts.d/server.env
+	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/edge' units/platform/state/hosts.d/edge.env
+	refute grep -qE '^(EDGE_)?IMAGE_REPO=' units/platform/state/pins.env
+	contains 'units/platform/state/hosts.d/$host.env' infra/scripts/build-image.sh
+	contains 'units/platform/state/hosts.d/edge.env' "$bootc_publish"
 	run infra/scripts/check/publish-scope.sh --sets --host edge
 	assert_success
-	assert_output --partial "boot"$'\t'"infra/lib/hosts.d/edge.env"
+	assert_output --partial "boot"$'\t'"units/platform/state/hosts.d/edge.env"
 }
 
 # build-image.sh takes the host as its argument, so one script builds every
@@ -141,7 +141,7 @@ contains() {
 	assert_failure 2
 	assert_output --partial '--check and --write are one at a time'
 	contains 'hosts/laptop/pins.env' infra/scripts/refresh-pins.sh
-	contains 'infra/lib/pins.env' infra/scripts/refresh-pins.sh
+	contains 'units/platform/state/pins.env' infra/scripts/refresh-pins.sh
 }
 
 # The publish side of the same doctrine, split across the two files the split now
@@ -156,7 +156,7 @@ contains() {
 	run infra/scripts/check/publish-scope.sh --sets --host edge
 	assert_success
 	assert_output --partial "boot"$'\t'"hosts/edge/rootfs/**"
-	assert_output --partial "boot"$'\t'"infra/lib/pins.env"
+	assert_output --partial "boot"$'\t'"units/platform/state/pins.env"
 	contains 'run: infra/scripts/build-image.sh "$IMAGE"' "$bootc_publish"
 	# One environment holds the signing key for every artifact in this
 	# repository, so the shared workflow names it rather than deriving an
@@ -165,7 +165,7 @@ contains() {
 	contains 'uses: ./.github/actions/sign-image' "$bootc_publish"
 	contains 'cosign sign --key env://COSIGN_PRIVATE_KEY --yes \' "$sign_action"
 	contains ':${digest/:/-}.sig' "$sign_action"
-	contains 'cosign verify --key infra/lib/containers/cosign.pub' "$sign_action"
+	contains 'cosign verify --key units/platform/state/containers/cosign.pub' "$sign_action"
 }
 
 # The Caddyfile is native Materia component state and the unit is told so. The
@@ -253,9 +253,9 @@ contains() {
 # for an interface that a box with no auth key never creates.
 @test "the edge firewall is reasserted by units, before firewalld and after tailscaled" {
 	contains 'Before=firewalld.service' \
-		infra/lib/systemd/units/firewall-zones.service.in
+		units/platform/state/systemd/units/firewall-zones.service.in
 	contains 'ExecStart=/usr/libexec/firewall-zones' \
-		infra/lib/systemd/units/firewall-zones.service.in
+		units/platform/state/systemd/units/firewall-zones.service.in
 	contains '/etc/firewalld/zones/' "$edge_rootfs/usr/libexec/firewall-zones"
 	contains 'DefaultZone=drop' "$edge_rootfs/usr/libexec/firewall-zones"
 	# NetworkManager re-asserts the zone it reads from the connection profile, so
@@ -264,12 +264,12 @@ contains() {
 	# smortress's first bring-up lost SSH.
 	contains 'connection.zone public' "$edge_rootfs/usr/libexec/firewall-bind"
 	contains 'nmcli device reapply' "$edge_rootfs/usr/libexec/firewall-bind"
-	# The bind unit is the plane's (infra/lib/systemd/units/firewall-tailscale.service.in)
+	# The bind unit is the plane's (units/platform/state/systemd/units/firewall-tailscale.service.in)
 	# because the Pi runs the same one, so the body the edge ships is the rendered
 	# text, not a file under the tree.
 	edge_plane=$BATS_TEST_TMPDIR/edge-plane
-	python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/edge.env \
-		--templates infra/lib/systemd/units --out "$edge_plane"
+	python3 units/platform/src/homelab/platform/render_units.py --facts units/platform/state/hosts.d/edge.env \
+		--templates units/platform/state/systemd/units --out "$edge_plane"
 	contains 'After=firewalld.service tailscaled.service tailscale-up.service' \
 		"$edge_plane/firewall-tailscale.service"
 	contains 'ConditionPathExists=/var/lib/homelab/tailscale-enrolled' \
@@ -381,7 +381,7 @@ contains() {
 	assert_success
 	assert_output --partial 'hosts/edge/Containerfile'
 	assert_output --partial 'hosts/edge/rootfs/'
-	assert_output --partial 'infra/lib/pins.env'
+	assert_output --partial 'units/platform/state/pins.env'
 }
 
 # The Syncthing GUI's route goes through a loopback proxy and nothing else (design

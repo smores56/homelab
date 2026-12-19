@@ -63,8 +63,8 @@ contains() {
     assert_output --partial "boot"$'\t'"hosts/laptop/rootfs/**"
     assert_output --partial "boot"$'\t'"infra/scripts/build-image.sh"
     assert_output --partial "boot"$'\t'".github/workflows/publish-bootc.yml"
-    assert_output --partial "boot"$'\t'"infra/lib/containers/policy.d/laptop.json"
-    assert_output --partial "boot"$'\t'"infra/lib/sudoers/10-human-gate"
+    assert_output --partial "boot"$'\t'"units/platform/state/containers/policy.d/laptop.json"
+    assert_output --partial "boot"$'\t'"units/platform/state/sudoers/10-human-gate"
     # Only main publishes and moves `latest`: a branch dispatch must not sign
     # with the production key.
     contains "if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'" "$workflow"
@@ -73,8 +73,8 @@ contains() {
     contains 'hosts/laptop/Containerfile' infra/scripts/build-image.sh
     contains '. hosts/laptop/pins.env' "$bootc"
     # The build context is the repository root: the key, the policy and the
-    # sudoers gate live in infra/lib/ (SDLC #1024).
-    contains 'infra/lib/containers/cosign.pub' "$bootc"
+    # sudoers gate live in units/platform/state/ (SDLC #1024).
+    contains 'units/platform/state/containers/cosign.pub' "$bootc"
 
     # The updater the boot unit runs, and the library it sources.
     run infra/scripts/check/publish-scope.sh --sets --host laptop
@@ -87,9 +87,9 @@ contains() {
 # It used to sit in hosts/laptop/pins.env, a file whose job is the versions that
 # move together, and it carried a second name for the same idea on the edge.
 @test "the laptop repository is a host fact, not a pin" {
-    contains 'IMAGE_REPO=ghcr.io/smores56/homelab/laptop' infra/lib/hosts.d/laptop.env
+    contains 'IMAGE_REPO=ghcr.io/smores56/homelab/laptop' units/platform/state/hosts.d/laptop.env
     refute grep -q '^IMAGE_REPO=' hosts/laptop/pins.env
-    contains '. infra/lib/hosts.d/laptop.env' "$bootc"
+    contains '. units/platform/state/hosts.d/laptop.env' "$bootc"
 }
 
 # Native Waterfox rides the runtime extension: the image carries no install, the

@@ -92,10 +92,10 @@ deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' infra/scripts/deploy-*.sh \
     hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
-    infra/lib/systemd/units/image-update.service.in infra/lib/systemd/units/image-update.timer.in \
-    infra/lib/systemd/units/boot-counter-arm.service.in infra/lib/systemd/units/boot-counter.service.in \
-    infra/lib/systemd/units/boot-rw.service.in \
-    infra/lib/systemd/units/deploy-page@.service.in infra/lib/hosts.d/server.env \
+    units/platform/state/systemd/units/image-update.service.in units/platform/state/systemd/units/image-update.timer.in \
+    units/platform/state/systemd/units/boot-counter-arm.service.in units/platform/state/systemd/units/boot-counter.service.in \
+    units/platform/state/systemd/units/boot-rw.service.in \
+    units/platform/state/systemd/units/deploy-page@.service.in units/platform/state/hosts.d/server.env \
     secrets/boot.json
 )
 present=()

@@ -405,9 +405,9 @@ uses, and copy it, the public key and the registries.d entry to the Pi:
 (
   set -euo pipefail
   tmp=$(mktemp -d)
-  infra/lib/containers/render-policy.sh tang >"$tmp/policy.json"
-  install -m 0644 infra/lib/containers/cosign.pub "$tmp/homelab.pub"
-  install -m 0644 infra/lib/containers/registries.d/ghcr.io-homelab.yaml "$tmp/ghcr.io-homelab.yaml"
+  units/platform/state/containers/render-policy.sh tang >"$tmp/policy.json"
+  install -m 0644 units/platform/state/containers/cosign.pub "$tmp/homelab.pub"
+  install -m 0644 units/platform/state/containers/registries.d/ghcr.io-homelab.yaml "$tmp/ghcr.io-homelab.yaml"
   # jq is installed by the derived image, not by stock IoT, so the policy is
   # proved here, on the machine that has it, and the Pi only compares bytes.
   jq -e '.default[0].type == "reject"' "$tmp/policy.json" >/dev/null

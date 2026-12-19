@@ -19,8 +19,8 @@
 set -uo pipefail
 
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)
-render=$repo/infra/lib/systemd/render-units.py
-templates=$repo/infra/lib/systemd/units
+render=$repo/units/platform/src/homelab/platform/render_units.py
+templates=$repo/units/platform/state/systemd/units
 
 # shellcheck source=infra/scripts/check/lib.sh
 . "$repo/infra/scripts/check/lib.sh"
@@ -89,10 +89,10 @@ installed() {
 }
 
 for host in server edge; do
-  facts=$repo/infra/lib/hosts.d/$host.env
+  facts=$repo/units/platform/state/hosts.d/$host.env
   containerfile=$(containerfile_of "$host")
   if ! grep -qxF 'PLANE=1' "$facts" 2>/dev/null; then
-    fail "$host runs a plane" "infra/lib/hosts.d/$host.env declares none"
+    fail "$host runs a plane" "units/platform/state/hosts.d/$host.env declares none"
     continue
   fi
 

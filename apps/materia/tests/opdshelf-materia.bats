@@ -62,7 +62,7 @@ materia=$repo_root/apps/materia
 @test "the controller and resticprofile backup images are allowed by the host policy" {
     for image in ghcr.io/stryan/materia docker.io/creativeprojects/resticprofile; do
         run jq -r --arg image "$image" '.[$image][0].type' \
-            "$repo_root/infra/lib/containers/policy.d/server.json"
+            "$repo_root/units/platform/state/containers/policy.d/server.json"
         assert_success
         assert_output "insecureAcceptAnything"
     done

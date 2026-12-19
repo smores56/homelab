@@ -7,16 +7,16 @@
 # that it does not fail on a merely slow boot -- a check that gives up early is a rollback
 # loop that punishes a healthy host.
 #
-# The check is the shared program (infra/lib/greenboot/required.d) and what it asserts
-# is the edge's file (infra/lib/greenboot/assertions.d/edge), which is the file the
+# The check is the shared program (units/platform/state/greenboot/required.d) and what it asserts
+# is the edge's file (units/platform/state/greenboot/assertions.d/edge), which is the file the
 # image installs into /etc/greenboot/assertions.d (SDLC #1024).
 #
 #   bats hosts/edge/tests/edge-health.bats
 load ../../../tests/helpers
 
 load ../../../tests/helpers-assert
-check=infra/lib/greenboot/required.d/10-health.sh
-assertions=infra/lib/greenboot/assertions.d/edge/10-health.sh
+check=units/platform/state/greenboot/required.d/10-health.sh
+assertions=units/platform/state/greenboot/assertions.d/edge/10-health.sh
 dropin=hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf
 controller=hosts/edge/units/systemd/gateway-update.service
 
@@ -25,7 +25,7 @@ setup() {
     rm -rf "$bin"
     mkdir -p "$bin"
     export GREENBOOT_EDGE_BUDGET=0
-    export GREENBOOT_ASSERTIONS_DIR=$repo_root/infra/lib/greenboot/assertions.d/edge
+    export GREENBOOT_ASSERTIONS_DIR=$repo_root/units/platform/state/greenboot/assertions.d/edge
     # The marker the controller's ExecStartPost writes after a successful first
     # sync. Tests that assert the wait remove it explicitly.
     export GREENBOOT_EDGE_SYNC_MARKER=$BATS_TEST_TMPDIR/first-sync.complete

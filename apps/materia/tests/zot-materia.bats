@@ -49,7 +49,7 @@ component=$materia/components/zot
     refute [ -e "$repo_root/hosts/server/units/quadlet/zot.container" ]
     refute [ -e "$repo_root/hosts/server/zot/config.json" ]
     run jq -r '.["ghcr.io/project-zot/zot"][0].type' \
-        "$repo_root/infra/lib/containers/policy.d/server.json"
+        "$repo_root/units/platform/state/containers/policy.d/server.json"
     assert_success
     assert_output "insecureAcceptAnything"
 }

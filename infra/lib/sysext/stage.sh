@@ -18,10 +18,9 @@
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo=$(cd -- "$self_dir/../../.." && pwd)
 # shellcheck source=/dev/null
-source "$self_dir/../shell/payload.bash"
-
-repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+source "$repo/units/platform/state/shell/payload.bash"
 
 usage() {
   printf 'usage: %s --host <host> --out <dir>\n       %s --manifest <path> --out <dir>\n' \

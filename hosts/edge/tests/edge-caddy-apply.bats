@@ -313,6 +313,6 @@ EOF
         apps/materia/components/gateway/caddy-apply.service
     run test -x apps/materia/components/gateway/caddy-apply.sh
     assert_success
-    refute grep -qE '^SYSEXT_' infra/lib/hosts.d/edge.env
+    refute grep -qE '^SYSEXT_' units/platform/state/hosts.d/edge.env
     refute test -e hosts/edge/sysext/payload.tsv
 }

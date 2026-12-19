@@ -56,7 +56,7 @@ materia=$repo_root/apps/materia
 
 @test "the host policy allows the Navidrome image" {
     run jq -r '.["docker.io/navidrome/navidrome"][0].type' \
-        "$repo_root/infra/lib/containers/policy.d/server.json"
+        "$repo_root/units/platform/state/containers/policy.d/server.json"
     assert_success
     assert_output "insecureAcceptAnything"
 }

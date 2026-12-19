@@ -84,7 +84,7 @@ else
 fi
 
 # The build context is the repository root (SDLC #1024): the Containerfile's
-# COPY sources are infra/lib/containers and infra/lib/sudoers, which are outside this tree, so
+# COPY sources are units/platform/state/containers and units/platform/state/sudoers, outside this tree, so
 # a host-tree context builds nothing. podman reports the missing src as a file it
 # cannot find long before any image is wrong, and the one build program is the
 # only place the context is chosen.
@@ -94,7 +94,7 @@ if grep -qF 'context=$repo' "$build_script" &&
   ok "the build program builds from the repository root"
 else
   bad "the build program builds from the repository root" \
-    "the build context is not \$repo, and the Containerfile copies infra/lib/, which is not under hosts/laptop"
+    "the build context is not \$repo, and the Containerfile copies units/platform/state/, which is not under hosts/laptop"
 fi
 
 ignore=$repo/.containerignore

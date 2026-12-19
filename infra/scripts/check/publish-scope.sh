@@ -9,7 +9,7 @@
 # nothing.
 #
 #   boot     what the image is built from: every source its Containerfile copies
-#            (a COPY glob such as `infra/lib/systemd/units/sysext-*.in` expands to the
+#            (a COPY glob such as `units/platform/state/systemd/units/sysext-*.in` expands to the
 #            files it names), plus the pins, programs and definitions the build
 #            reads.
 #   runtime  what the extension is built from: the manifest's own source rows,
@@ -140,9 +140,9 @@ repo=$(git rev-parse --show-toplevel) || die 'not a git checkout'
 cd "$repo" || die "cannot enter $repo"
 # shellcheck source=infra/scripts/check/lib.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
-# The shared reader travels with the checker, not with the tree it inspects.
+# The shared reader lives with the platform state it defines, outside the checker.
 # shellcheck source=/dev/null
-source "$(dirname -- "${BASH_SOURCE[0]}")/../../lib/shell/payload.bash"
+source "$repo/units/platform/state/shell/payload.bash"
 # The trigger's own definition is an input to its artifact, whichever file the
 # comparison happens to read: a fix to a workflow must republish what it builds,
 # or the last artifact built from the old definition stays current.
@@ -202,7 +202,7 @@ copy_sources() {
 # the COPY has: a directory source becomes `dir/**`, a file source stays itself.
 #
 # expand_source <token>: the repository paths a COPY token names. A token may be
-# a glob (`infra/lib/systemd/units/sysext-*.in`), and the filter is written as the
+# a glob (`units/platform/state/systemd/units/sysext-*.in`), and the filter is written as the
 # files it expands to: a pattern the filter carries has to be one GitHub reads,
 # and expanding here keeps the comparison to concrete paths. A token with no
 # match is kept as written, so a broken COPY is named rather than dropped.
@@ -244,7 +244,7 @@ boot_patterns+=(
   # The build context's exclusions: what the builder can see is part of what the
   # image is, and an edit here can silently drop a tree the Containerfile copies.
   .containerignore
-  infra/lib/pins.env
+  units/platform/state/pins.env
   infra/scripts/build-image.sh
   infra/scripts/render-ignition.sh
   .github/workflows/publish-bootc.yml
@@ -255,7 +255,7 @@ boot_patterns+=(
 )
 # A host that keeps pins of its own -- the laptop's Fedora release and the Pi's
 # IoT tag, plus the build arguments only that host takes -- is built from that
-# file: publishing on infra/lib/pins.env alone would ship the old base.
+# file: publishing on units/platform/state/pins.env alone would ship the old base.
 if [[ -r hosts/$host/pins.env ]]; then
   boot_patterns+=("hosts/$host/pins.env")
 fi
@@ -267,7 +267,7 @@ if $has_extension; then
     # a byte the DDI carries, and matching `infra/lib/sysext/**` republished every
     # host's extension when #371 edited `infra/lib/sysext/README.md`.
     infra/lib/sysext/*.sh
-    "infra/lib/hosts.d/$host.env"
+    "units/platform/state/hosts.d/$host.env"
     "$sysext_shared"
     "$sysext_caller"
   )

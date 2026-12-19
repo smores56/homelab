@@ -290,8 +290,8 @@ passes a policy flag: the policy is the check.
 **An update that fails pages.** The unit carries
 `OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
 page names the failed unit and carries the tail of its status. The page unit is
-rendered into the image from `infra/lib/systemd/units/deploy-page@.service.in`, the same body
-the server runs, with this host's values from `infra/lib/hosts.d/edge.env`. Its
+rendered into the image from `units/platform/state/systemd/units/deploy-page@.service.in`, the same body
+the server runs, with this host's values from `units/platform/state/hosts.d/edge.env`. Its
 dead-man URL is the operator's, staged on the box once and read from
 `/etc/homelab/notifications.yaml`:
 

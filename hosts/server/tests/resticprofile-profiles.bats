@@ -10,7 +10,7 @@ load ../../../tests/helpers
 
 # shellcheck source=/dev/null
 source "$repo_root/infra/scripts/quadlet-images.sh"
-resticprofile_version=$(sed -n 's/^RESTICPROFILE_VERSION=//p' "$repo_root/infra/lib/pins.env")
+resticprofile_version=$(sed -n 's/^RESTICPROFILE_VERSION=//p' "$repo_root/units/platform/state/pins.env")
 resticprofile_image=$(app_image_ref resticprofile)
 
 materia=$repo_root/apps/materia
@@ -521,5 +521,5 @@ PY
         hosts/server/rootfs/etc/tmpfiles.d/homelab.conf 2>/dev/null; then
         fail "a retired restic plane reference survives in the machine tree"
     fi
-    refute_output "$(cat "$repo_root/infra/lib/notify/checks.tsv")" "notify checks" "smortress-restic"
+    refute_output "$(cat "$repo_root/units/platform/state/notify/checks.tsv")" "notify checks" "smortress-restic"
 }

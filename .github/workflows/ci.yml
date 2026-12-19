@@ -141,7 +141,7 @@ jobs:
             exit 1
           fi
           drift=false
-          if grep -qE '^(\.sops\.yaml|infra/lib/|hosts/|infra/scripts/check/(sops-drift|plane-graph)\.sh|infra/scripts/sops-policy\.py)' "$changed"; then
+          if grep -qE '^(\.sops\.yaml|infra/lib/|units/platform/|hosts/|infra/scripts/check/(sops-drift|plane-graph)\.sh|infra/scripts/sops-policy\.py)' "$changed"; then
             drift=true
           fi
           printf 'base=%s\ndrift=%s\n' "$base" "$drift" >>"$GITHUB_OUTPUT"

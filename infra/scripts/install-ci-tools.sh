@@ -17,7 +17,7 @@ esac
 mkdir -p "$dest"
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 # shellcheck source=/dev/null
-. "$root/infra/lib/pins.env"
+. "$root/units/platform/state/pins.env"
 
 TOFU_VERSION=1.13.9
 TOFU_SHA256=bc44eb6b06446ba83bd4072114891987f590f66cca712737a7f1147c50c539ce
@@ -120,7 +120,7 @@ install -m 0755 "$tmp/age/age" "$tmp/age/age-keygen" "$dest/"
 
 install_cosign
 
-# restic is the version the image bakes, from the same infra/lib/pins.env row the
+# restic is the version the image bakes, from the same units/platform/state/pins.env row the
 # Containerfile verifies: the backup plane's suite runs the real binary instead
 # of a stub, so the runner and the host must not drift apart. The release ships
 # the binary alone inside a bzip2 stream, so the pin is that stream's digest.

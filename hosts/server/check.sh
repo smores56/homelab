@@ -27,19 +27,19 @@ for _key in "${dataset_order[@]}"; do
 done
 unset _key
 cd "$repo"
-# shellcheck source=../../infra/lib/pins.env disable=SC1091
-source infra/lib/pins.env
+# shellcheck source=../../units/platform/state/pins.env disable=SC1091
+source units/platform/state/pins.env
 # The repository this host publishes to is the host's own fact, not a pin.
-# shellcheck source=../../infra/lib/hosts.d/server.env disable=SC1091
-source infra/lib/hosts.d/server.env
+# shellcheck source=../../units/platform/state/hosts.d/server.env disable=SC1091
+source units/platform/state/hosts.d/server.env
 
 # The boot plane is rendered into the image at build time: the repository
 # holds the templates and this host's values, not the unit text. Render the set
 # the build would install, once, for every section that reads a unit.
 plane_units=$(mktemp -d)
 trap 'rm -rf "$plane_units"' EXIT
-python3 infra/lib/systemd/render-units.py --facts infra/lib/hosts.d/server.env \
-  --templates infra/lib/systemd/units --out "$plane_units"
+python3 units/platform/src/homelab/platform/render_units.py --facts units/platform/state/hosts.d/server.env \
+  --templates units/platform/state/systemd/units --out "$plane_units"
 
 fail=0
 ok() { printf 'ok   %s\n' "$1"; }

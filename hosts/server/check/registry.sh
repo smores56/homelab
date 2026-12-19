@@ -134,7 +134,7 @@ if [[ -n ${policy:-} && -s $policy ]]; then
 else
   zot_policy=$(mktemp)
   trap 'rm -f "$zot_policy"' EXIT
-  ./infra/lib/containers/render-policy.sh server >"$zot_policy"
+  ./units/platform/state/containers/render-policy.sh server >"$zot_policy"
 fi
 check "policy allows the exact Zot image" jq -e \
   '.transports.docker["ghcr.io/project-zot/zot"][0].type == "insecureAcceptAnything"' \

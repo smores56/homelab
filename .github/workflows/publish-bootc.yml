@@ -122,9 +122,9 @@ jobs:
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
         run: |
           set -euo pipefail
-          test -s infra/lib/containers/cosign.pub
+          test -s units/platform/state/containers/cosign.pub
           cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
-          diff -u infra/lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
+          diff -u units/platform/state/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
       - name: permit the base pull for the builder
         # The runtime policy is the one that matters and is baked into the image.
         # The builder has no uCore public key and the base is a uCore stream tag,
@@ -143,12 +143,12 @@ jobs:
           IMAGE: ${{ inputs.image }}
         run: |
           set -euo pipefail
-          . infra/lib/pins.env
+          . units/platform/state/pins.env
           case "$IMAGE" in
             server) base=$UCORE_IMAGE ;;
             edge) base=$EDGE_IMAGE ;;
             # The laptop's base is the Fedora release it runs, and its pins file
-            # is its own; it is sourced after infra/lib/pins.env so it wins there.
+            # is its own; it is sourced after units/platform/state/pins.env so it wins there.
             laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;
             tang) . hosts/tang/pins.env; base=$BASE_IMAGE ;;
           esac
@@ -193,10 +193,10 @@ jobs:
         run: |
           set -euo pipefail
           case "$IMAGE" in
-            server) . infra/lib/hosts.d/server.env ;;
-            edge) . infra/lib/hosts.d/edge.env ;;
-            laptop) . infra/lib/hosts.d/laptop.env ;;
-            tang) . infra/lib/hosts.d/tang.env ;;
+            server) . units/platform/state/hosts.d/server.env ;;
+            edge) . units/platform/state/hosts.d/edge.env ;;
+            laptop) . units/platform/state/hosts.d/laptop.env ;;
+            tang) . units/platform/state/hosts.d/tang.env ;;
           esac
           # Two tags. `latest` is each host's handle for an update: the server's
           # operator runs `bootc switch` and `bootc upgrade` against it, the edge
