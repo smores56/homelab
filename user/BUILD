@@ -139,6 +139,11 @@ files(
 )
 
 files(
+    name="f_1924c8e2af6b",
+    sources=["common/.config/opencode/plugins/idle-compact/index.ts"],
+)
+
+files(
     name="f_336925461f47",
     sources=["common/.config/opencode/plugins/session-bridge/index.ts"],
 )

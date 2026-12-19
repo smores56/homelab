@@ -20,6 +20,9 @@
   "debug": {
     "devtools": false
   },
+  "experimental": {
+    "compaction_fold": true
+  },
   "diffs": {
     "view": "auto",
     "wrap": "word"
