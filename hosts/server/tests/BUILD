@@ -4,9 +4,7 @@
 # run and send the same target to NativeLink when CI enables remote execution.
 # The target owns the suite file, declares every file the suite reads and the
 # skip check needs as execution_dependencies, and exposes only the declared
-# tools on PATH. The check-in replaces the generated root target for this suite
-# while the old tags.tsv selector remains authoritative;
-# infra/scripts/pants-build.py maps this target for parity.
+# tools on PATH.
 #
 # Contract reused by the full bats migration:
 #   workdir="/" puts the process at the sandbox root; CHROOT={chroot} tells
@@ -66,7 +64,7 @@ test_shell_command(
     execution_dependencies=[
         ":state-snapshot-suite",
         "//tests/vendor:bats-libs",
-        # tests/tags.tsv all row: the harness and Pants configuration.
+        # The harness and Pants configuration.
         "//tests:f_c489376ec66a",  # tests/helpers.bash
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//:f_548f9d78f916",  # pants.toml
@@ -81,7 +79,7 @@ test_shell_command(
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
         "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
-        # tests/tags.tsv core/state-snapshot row.
+        # The state-snapshot suite inputs.
         "//hosts/server/tests:f_9b055ca199d0",  # hosts/server/tests/BUILD
         "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
         "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
