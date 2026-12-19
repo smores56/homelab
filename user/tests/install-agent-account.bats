@@ -128,7 +128,7 @@ setup() {
 @test "the account setup keeps the container's bash shell and proves the image" {
     run grep -qF 'env["SHELL"] = "/bin/bash"' "$script"
     assert_success
-    run grep -qF 'has no provider keys' "$script"
+    run grep -qF 'has no provider key' "$script"
     assert_success
     run grep -qF 'case ${path##*/} in h?rmes)' "$script"
     assert_success

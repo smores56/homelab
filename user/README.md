@@ -154,7 +154,6 @@ them into mode-600 files that only their one consumer reads.
 
 | Key | What it is | Lands in |
 | --- | --- | --- |
-| `NEURALWATT_API_KEY` | from 1Password | `~/.config/opencode/.env` |
 | `TINYFISH_API_KEY` | from 1Password | `~/.config/opencode/.env` |
 | `GITHUB_PERSONAL_PAT` | fine-grained: Contents read/write on my repos, Issues read/write on `smores56/ai-sdlc-state` | `~/.config/gh/token` on personal machines |
 | `SMORTRESS_SSH_KEY` | one ECDSA P-384 private key for `ssh smortress` (the interim type until the fleet's sshd parses the ML-DSA hybrid); revoking a laptop is a tailnet change, rotating the key one sops edit | `~/.ssh/id_smortress`, mode 600 |
@@ -169,24 +168,24 @@ never attaches to the terminal. The two OpenCode passwords and the Fastmail
 CalDAV password are optional in the same way: a cipher without one leaves no
 file, and the matching consumer names the path it expected.
 
-On a personal machine, `NEURALWATT_API_KEY`, `TINYFISH_API_KEY` and
-`SMORTRESS_SSH_KEY` are required: a cipher without one of them fails the run
-and leaves the files alone. A work machine installs none of them, and
-`decrypt-secrets.sh` removes any copy an older run left behind.
+On a personal machine, `TINYFISH_API_KEY` and `SMORTRESS_SSH_KEY` are required:
+a cipher without one of them fails the run and leaves the files alone. A work
+machine installs none of them, and `decrypt-secrets.sh` removes any copy an
+older run left behind.
 
-OpenCode gets both keys twice over: `~/.config/opencode/.env` (mode 600) is read
-by `/shell/env.sh` for shells and one-off runs, and the shared background
-service, which never inherits a shell, is given the same pair with
-`opencode service set env` (see `opencode service get env`). Neuralwatt is a
-built-in model provider and TinyFish a built-in web search provider, so
-`common/.config/opencode/opencode.json` only names TinyFish as the search provider;
-it sets no model, so `/models` picks one per session. Its `shell` names
-`~/.config/shell/opencode/bash`, so the agent's non-interactive bash reads the
-shared environment and `GH_TOKEN` without a service env entry; a terminal tab
-still ends up in `$SHELL`. Setting or unsetting the service env stops the
-service, and its next start reads the new values. The TUI
-settings live in `common/.config/opencode/cli.json` (theme, permissions, tabs); the
-machine-private `service.json` and the decrypted `.env` sit beside it, unmanaged.
+OpenCode gets the TinyFish key twice over: `~/.config/opencode/.env` (mode 600)
+is read by `/shell/env.sh` for shells and one-off runs, and the shared
+background service, which never inherits a shell, is given the same key with
+`opencode service set env` (see `opencode service get env`). TinyFish is a
+built-in web search provider, so `common/.config/opencode/opencode.json` only
+names TinyFish as the search provider; it sets no model, so `/models` picks one
+per session. Its `shell` names `~/.config/shell/opencode/bash`, so the agent's
+non-interactive bash reads the shared environment and `GH_TOKEN` without a
+service env entry; a terminal tab still ends up in `$SHELL`. Setting or
+unsetting the service env stops the service, and its next start reads the new
+values. The TUI settings live in `common/.config/opencode/cli.json` (theme,
+permissions, tabs); the machine-private `service.json` and the decrypted `.env`
+sit beside it, unmanaged.
 The global rules are `common/.config/opencode/AGENTS.md`, copied 0444 as
 `~/.config/opencode/AGENTS.md` and restored at boot; `scripts/link-sdlc-skills.sh`
 merges the

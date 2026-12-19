@@ -179,8 +179,6 @@ ensure_subid /etc/subgid subgid
 # The agent may have left symlinks in its home from an earlier compromise. Check
 # every path root is about to create or own before touching it.
 for path in "$agent_home" "$agent_home/.config" "$agent_home/.config/opencode" \
-    "$agent_home/.config/opencode/plugins" \
-    "$agent_home/.config/opencode/plugins/session-bridge" \
     "$agent_home/.agent-browser" "$agent_home/.agent-browser/skill-data" \
     "$agent_home/.config/shell" "$agent_home/.config/shell/opencode" \
     "$agent_home/.config/containers" "$agent_home/.config/containers/systemd" \
@@ -354,36 +352,29 @@ fi
 
 # The agent's 600 service.json and the owner's 600 remote-password carry the
 # same coding-server password. The password goes through a 600 scratch file,
-# never argv; the owner's two provider keys are copied when a service.json
-# exists.
+# never argv; the owner's provider key is copied when a service.json exists.
 agent_config=$agent_home/.config/opencode
 owner_password=$owner_home/.config/opencode/remote-password
 owner_service=$owner_home/.config/opencode/service.json
 agent_service=$agent_config/service.json
 run install -d -m 0700 -o agent -g "$agent_group" "$agent_config"
 
-# The agent's OpenCode config is the dotfiles copy: the browser instructions,
-# the session-bridge plugin, and the shell wrapper that exports the CDP
-# endpoint. The dotfiles apply also deploys these; doing it here keeps a
-# rebuild self-contained.
+# The agent's OpenCode config is the dotfiles copy: the browser instructions
+# and the shell wrapper that exports the CDP endpoint. The dotfiles apply also
+# deploys these; doing it here keeps a rebuild self-contained.
 for source in \
     "$repo_root/common/.config/opencode/opencode.json" \
     "$repo_root/common/.config/opencode/AGENTS.md" \
-    "$repo_root/common/.config/opencode/plugins/session-bridge/index.ts" \
     "$repo_root/common/.config/shell/opencode/bash"; do
     [ -r "$source" ] || die "missing $source"
 done
 run install -d -m 0755 -o agent -g "$agent_group" \
-    "$agent_config/plugins" "$agent_config/plugins/session-bridge" \
     "$agent_home/.config/shell" "$agent_home/.config/shell/opencode"
 run install -m 0644 -o agent -g "$agent_group" \
     "$repo_root/common/.config/opencode/opencode.json" \
     "$agent_config/opencode.json"
 run install -m 0644 -o agent -g "$agent_group" \
     "$repo_root/common/.config/opencode/AGENTS.md" "$agent_config/AGENTS.md"
-run install -m 0644 -o agent -g "$agent_group" \
-    "$repo_root/common/.config/opencode/plugins/session-bridge/index.ts" \
-    "$agent_config/plugins/session-bridge/index.ts"
 run install -m 0755 -o agent -g "$agent_group" \
     "$repo_root/common/.config/shell/opencode/bash" \
     "$agent_home/.config/shell/opencode/bash"
@@ -409,7 +400,7 @@ with open(password_path, encoding="utf-8") as handle:
     password = handle.read().strip()
 if not password:
     raise SystemExit("empty coding-server password")
-# Copy only the provider keys the coding server needs; a future secret in the
+# Copy only the provider key the coding server needs; a future secret in the
 # owner's service environment must not follow the agent automatically.
 env = {"SHELL": "/bin/bash"}
 try:
@@ -417,10 +408,9 @@ try:
         owner_env = json.load(handle).get("env") or {}
 except (OSError, ValueError):
     owner_env = {}
-for key in ("NEURALWATT_API_KEY", "TINYFISH_API_KEY"):
-    value = owner_env.get(key)
-    if isinstance(value, str) and value:
-        env[key] = value
+value = owner_env.get("TINYFISH_API_KEY")
+if isinstance(value, str) and value:
+    env["TINYFISH_API_KEY"] = value
 # The owner's env carries the host's shell (a fish path inside the mise tree);
 # the container ships bash, so keep the shell the image can actually exec.
 env["SHELL"] = "/bin/bash"
@@ -444,9 +434,8 @@ except BaseException:
 PY
     rm -f "$password_file"
     trap - EXIT
-    if ! grep -q 'NEURALWATT_API_KEY' "$agent_service" ||
-        ! grep -q 'TINYFISH_API_KEY' "$agent_service"; then
-        printf 'install-agent-account: warning: %s has no provider keys; set them before pairing\n' \
+    if ! grep -q 'TINYFISH_API_KEY' "$agent_service"; then
+        printf 'install-agent-account: warning: %s has no provider key; set it before pairing\n' \
             "$agent_service" >&2
     fi
 fi

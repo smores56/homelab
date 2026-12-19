@@ -3,21 +3,6 @@
   "model": "local/local-agent",
   "default_agent": "assistant",
   "websearch": false,
-  "permissions": [
-    {
-      "action": "external_directory",
-      "resource": "/srv/**",
-      "effect": "allow"
-    }
-  ],
-  "compaction": {
-    "auto": true,
-    "background": false,
-    "buffer": "15%",
-    "keep": {
-      "tokens": 15000
-    }
-  },
   "policies": [
     {
       "action": "provider.use",
@@ -113,7 +98,6 @@
     },
     "assistant": {
       "description": "Personal assistant over the owner's data plane",
-      "mode": "primary",
       "model": "local/local-agent"
     },
     "title": {

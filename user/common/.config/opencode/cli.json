@@ -7,39 +7,23 @@
   "session": {
     "image_preview": true,
     "new_location": "inherit",
-    "permissions": "autoaccept",
-    "grouping": "auto",
-    "verbosity": "low"
+    "permissions": "autoaccept"
   },
   "tabs": {
-    "mode": "on",
     "scope": "global",
-    "layout": "vertical",
-    "indicators": "status"
-  },
-  "debug": {
-    "devtools": false
+    "layout": "vertical"
   },
   "experimental": {
     "compaction_fold": true
-  },
-  "diffs": {
-    "view": "auto",
-    "wrap": "word"
   },
   "scroll": {
     "acceleration": true
   },
   "prompt": {
-    "paste": "compact",
     "image_preview": true
   },
   "attention": {
     "notifications": true,
     "sound": true
-  },
-  "highlights": true,
-  "terminal": {
-    "copy": "select"
   }
 }
