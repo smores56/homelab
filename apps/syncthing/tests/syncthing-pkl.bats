@@ -14,6 +14,7 @@
 # reports a skip that names it, and CI installs all three.
 load ../../../tests/helpers
 
+load ../../../tests/helpers-systemd
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded
 materia=$repo_root/apps/materia
 

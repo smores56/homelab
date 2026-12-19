@@ -10,9 +10,10 @@ or across sessions. Checked-in hermetic targets (`apps/BUILD`,
 `infra/lib/python/BUILD` and the state-snapshot spike) use `remote_hermetic`,
 a remote environment whose local fallback is the default sandbox, so NativeLink
 can execute them when CI enables remote execution and the explicit retry runs
-them locally otherwise. The non-host bats suites live in the checked-in
-`infra/BUILD`, `apps/BUILD`, `docs/BUILD`, and `tests/BUILD` targets, whose file
-owners are parsed out of those BUILD files so they are excluded here.
+them locally otherwise. The non-host and host bats suites live in the checked-in
+`infra/BUILD`, `apps/BUILD`, `docs/BUILD`, `tests/BUILD`, `hosts/BUILD`, and
+`hosts/<host>/tests/BUILD` targets, whose file owners and suite targets are
+parsed out of those BUILD files so they are excluded here.
 
 Python files under apps/ and infra/lib/python/ are not owned here: the checked-in
 `apps/BUILD` and `infra/lib/python/BUILD` targets own them, and a row that names
@@ -24,9 +25,9 @@ makes Pants select the full suite -- the same fail-open as `tests/tags.sh` --
 instead of falling through to a green run that tested nothing.
 
 A checked-in suite target replaces its row's generated target while it coexists
-with this graph: `CHECKED_IN_SUITES` maps a checked-in suite under a domain
-BUILD file to its checked-in test target for `.pants-suites.tsv`, and the
-checked-in file targets are excluded here so no file has two owners.
+with this graph: the checked-in BUILD files' `test_shell_command` commands map
+each checked-in suite to its checked-in test target for `.pants-suites.tsv`, and
+the checked-in file targets are excluded here so no file has two owners.
 `CHECKED_IN_TREES` does the same for a tree of checked-in files such as the
 vendored bats assertion libraries.
 
@@ -70,22 +71,18 @@ CHECKED_IN_TREES = {
     "tests/vendor/bats/": "tests/vendor:bats-libs",
 }
 
-# The checked-in BUILD files for the non-host bats graph own their file targets
-# (including themselves); parsing them keeps the generated root graph's
-# dependency mapping and `.pants-suites.tsv` parity in sync with the committed
-# targets without a second path table.
+# The checked-in BUILD files for the non-host and host bats graphs own their
+# file targets (including themselves) and test targets; parsing them keeps the
+# generated root graph's dependency mapping and `.pants-suites.tsv` parity in
+# sync with the committed targets without a second path table.
 CHECKED_IN_DOMAINS = ("apps", "docs", "infra", "tests")
-
-# Suite path -> (checked-in test target address as `pants list` prints it, file
-# target owning the suite source). The suite is left out of the generated root
-# graph while the spike coexists; the mapping keeps CI's Pants-vs-tags parity
-# intact.
-CHECKED_IN_SUITES = {
-    "hosts/server/tests/state-snapshot.bats": (
-        "hosts/server/tests:state-snapshot",
-        "hosts/server/tests:state-snapshot-suite",
-    ),
-}
+CHECKED_IN_HOST_BUILDS = (
+    "hosts",
+    "hosts/server/tests",
+    "hosts/edge/tests",
+    "hosts/laptop/tests",
+    "hosts/tang/tests",
+)
 
 # Which checked-in Python target generator owns each package: package directory
 # -> (BUILD directory, source target, test target, test-utils targets by name).
@@ -158,11 +155,13 @@ def files_target(path: str) -> str:
     return "f_" + hashlib.sha1(path.encode()).hexdigest()[:12]
 
 
-def checked_in_domain_targets(root: Path) -> dict[str, str]:
-    """Map checked-in file owners in the four non-host domain BUILD files."""
+def checked_in_targets(root: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Map checked-in file owners and suite targets from the CHECKED-IN BUILD files."""
     owners: dict[str, str] = {}
-    for domain in CHECKED_IN_DOMAINS:
-        build_file = root / domain / "BUILD"
+    suites: dict[str, str] = {}
+    build_dirs = (*CHECKED_IN_DOMAINS, *CHECKED_IN_HOST_BUILDS)
+    for build_dir in build_dirs:
+        build_file = root / build_dir / "BUILD"
         if not build_file.is_file():
             continue
         tree = ast.parse(build_file.read_text(), filename=str(build_file))
@@ -172,31 +171,41 @@ def checked_in_domain_targets(root: Path) -> dict[str, str]:
             call = node.value
             if not isinstance(call.func, ast.Name):
                 continue
-            if call.func.id not in ("files", "shell_source"):
-                continue
             kwargs: dict[str, object] = {}
-            for keyword in call.keywords:
-                if keyword.arg in ("name", "sources", "source"):
-                    kwargs[keyword.arg] = ast.literal_eval(keyword.value)
-            name = kwargs.get("name")
-            if not isinstance(name, str):
-                continue
-            sources: list[str] = []
-            if call.func.id == "files":
-                value = kwargs.get("sources")
-                if isinstance(value, str):
-                    sources = [value]
-                elif isinstance(value, list):
-                    sources = [item for item in value if isinstance(item, str)]
-            else:
-                value = kwargs.get("source")
-                if isinstance(value, str):
-                    sources = [value]
-            for source in sources:
-                if any(ch in source for ch in "*?["):
+            if call.func.id in ("files", "shell_source"):
+                for keyword in call.keywords:
+                    if keyword.arg in ("name", "sources", "source", "command"):
+                        kwargs[keyword.arg] = ast.literal_eval(keyword.value)
+                name = kwargs.get("name")
+                if not isinstance(name, str):
                     continue
-                owners[(PurePosixPath(domain) / source).as_posix()] = f"{domain}:{name}"
-    return owners
+                sources: list[str] = []
+                if call.func.id == "files":
+                    value = kwargs.get("sources")
+                    if isinstance(value, str):
+                        sources = [value]
+                    elif isinstance(value, list):
+                        sources = [item for item in value if isinstance(item, str)]
+                else:
+                    value = kwargs.get("source")
+                    if isinstance(value, str):
+                        sources = [value]
+                for source in sources:
+                    if any(ch in source for ch in "*?["):
+                        continue
+                    owners[(PurePosixPath(build_dir) / source).as_posix()] = f"{build_dir}:{name}"
+            elif call.func.id == "test_shell_command":
+                for keyword in call.keywords:
+                    if keyword.arg in ("name", "command"):
+                        kwargs[keyword.arg] = ast.literal_eval(keyword.value)
+                name = kwargs.get("name")
+                command = kwargs.get("command")
+                if not isinstance(name, str) or not isinstance(command, str):
+                    continue
+                parts = command.split()
+                if len(parts) == 2 and parts[0] == "tests/bats-target.sh":
+                    suites[parts[1]] = f"{build_dir}:{name}"
+    return owners, suites
 
 
 def python_target(path: str) -> str | None:
@@ -282,10 +291,8 @@ def main() -> int:
         for path in all_paths:
             if path.startswith(prefix) and (root / path).is_file():
                 checked_in[path] = target
-    for path, (_, source_target) in CHECKED_IN_SUITES.items():
-        if (root / path).is_file():
-            checked_in[path] = source_target
-    for path, target in checked_in_domain_targets(root).items():
+    checked_in_owners, checked_in_suites = checked_in_targets(root)
+    for path, target in checked_in_owners.items():
         checked_in.setdefault(path, target)
     machine = [
         p
@@ -365,12 +372,11 @@ def main() -> int:
         suite = bats[0]
         if suite in seen_suites:
             raise SystemExit(f"pants-build: suite named twice: {suite}")
-        if suite in CHECKED_IN_SUITES:
+        if suite in checked_in_suites:
             if not (root / suite).is_file():
                 raise SystemExit(f"pants-build: row {tag} names an untracked suite: {suite}")
-            target, _ = CHECKED_IN_SUITES[suite]
             seen_suites.add(suite)
-            suites_map.append((target, suite))
+            suites_map.append((checked_in_suites[suite], suite))
             continue
         if suite in checked_in:
             domain = suite.split("/", 1)[0]

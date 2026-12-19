@@ -15,6 +15,7 @@
 # they report a skip, never a silent pass.
 load ../../../tests/helpers
 
+load ../../../tests/helpers-register
 policy=infra/scripts/sops-policy.py
 
 # scratch_repo <profile>: a git repository holding nothing but the policy

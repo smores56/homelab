@@ -14,6 +14,7 @@
 #   bats infra/scripts/tests/reboot-report.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 report=$repo_root/infra/scripts/reboot-report.sh
 
 @test "the publishes with no boot path are the ones that changed none" {

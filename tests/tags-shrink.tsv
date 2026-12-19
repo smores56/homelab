@@ -637,3 +637,20 @@ image/publish-scope	hosts/server/sysext/*	the server runtime sysext is retired; 
 source-watch/source-watch	hosts/server/sysext/payload.tsv	the server runtime sysext is retired; only the laptop carries one (retire-runtime-artifacts)
 core/syncthing-hostcheck	hosts/server/sysext/payload.tsv	the server runtime sysext is retired; only the laptop carries one (retire-runtime-artifacts)
 core/tsv	infra/lib/sysext/prune-image.sh	the server runtime sysext is retired; only the laptop carries one (retire-runtime-artifacts)
+core/app-quadlets-images	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-registry	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-readiness	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-secrets	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-listeners	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-datasets	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-host	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-agents	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-collectors	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-collections	hosts/server/*	host test helpers are split so host test files select only their own suites
+core/app-quadlets-egress	hosts/server/*	host test helpers are split so host test files select only their own suites
+image/edge-image	hosts/edge/*	host test helpers are split so host test files select only their own suites
+image/server-image	hosts/server/*	host test helpers are split so host test files select only their own suites
+image/server-image	hosts/edge/*	host test helpers are split so host test files select only their own suites
+image/laptop-image	hosts/laptop/*	host test helpers are split so host test files select only their own suites
+image/tang-image	hosts/tang/*	host test helpers are split so host test files select only their own suites
+image/lib-drift	hosts/tang/*	host test helpers are split so host test files select only their own suites

@@ -9,8 +9,12 @@
 #
 #   bats hosts/server/tests/app-quadlets-egress.bats
 load ../../../tests/helpers
+load ../../../tests/helpers-register
 load ./app-quadlets-lib
 
+load ./app-quadlets-register-lib
+load ./app-quadlets-checks-lib
+load ./app-quadlets-images-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 

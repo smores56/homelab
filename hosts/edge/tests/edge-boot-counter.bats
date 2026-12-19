@@ -14,6 +14,8 @@
 #   bats hosts/edge/tests/edge-boot-counter.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
+load ../../../tests/helpers-systemd
 counter=infra/scripts/boot-counter-install.sh
 
 # The snippet is greenboot's own at boot; here it only has to be a file whose

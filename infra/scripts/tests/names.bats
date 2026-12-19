@@ -225,6 +225,20 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     assert_output --partial '/usr/share/smoresnet'
 }
 
+# A checked-in Pants BUILD manifest repeats tracked source paths as target
+# inputs; it is not a path literal in a script or unit, so it is not judged.
+@test "a checked-in BUILD manifest naming a source path is not a path literal" {
+    dir=$BATS_TEST_TMPDIR/build
+    fixture "$dir"
+    mkdir -p "$dir/hosts"
+    printf 'files(name="f", sources=["server/rootfs/etc/sysctl.d/90-smortress.conf"])\n' \
+        >"$dir/hosts/BUILD"
+    track "$dir" build
+    run_check "$dir"
+    assert_success
+    assert_output --partial 'checks, 0 problems'
+}
+
 # The program root and the unit root are the same namespace as the four roots
 # above: an installed binary or unit named by the identity is the same debt.
 @test "a path literal under /usr/libexec or /usr/lib/systemd is judged" {

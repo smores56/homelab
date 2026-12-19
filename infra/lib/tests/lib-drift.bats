@@ -15,6 +15,7 @@
 #   bats infra/lib/tests/lib-drift.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 checker=infra/scripts/check/lib-drift.sh
 
 # fixture <dir>: the tree the checker derives from its own location, which is

@@ -14,8 +14,14 @@
 #
 #   bats hosts/server/tests/app-quadlets-collectors.bats
 load ../../../tests/helpers
+load ../../../tests/helpers-register
+load ../../../tests/helpers-assert
 load ./app-quadlets-lib
 
+load ./app-quadlets-register-lib
+load ./app-quadlets-checks-lib
+load ./app-quadlets-images-lib
+load ./app-quadlets-paths-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 

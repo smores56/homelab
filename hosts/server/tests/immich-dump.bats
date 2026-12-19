@@ -18,6 +18,7 @@
 #   bats hosts/server/tests/immich-dump.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 script=apps/materia/components/immich/immich-dump.sh
 unit=apps/materia/components/immich/immich-dump.service
 

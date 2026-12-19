@@ -228,7 +228,7 @@ shell_source(
     name="f_737a4fd1f6c8",
     source="lib/sysext/onepassword-payload.sh",
     dependencies=[
-        "//:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
+        "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
     ],
 )
 
@@ -292,7 +292,7 @@ shell_source(
     name="f_3f6639f3bd73",
     source="lib/sysext/waterfox-payload.sh",
     dependencies=[
-        "//:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
+        "//hosts:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
     ],
 )
 
@@ -300,7 +300,7 @@ shell_source(
     name="f_b0ad6e19f455",
     source="lib/sysext/zellij-payload.sh",
     dependencies=[
-        "//:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
+        "//hosts:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
     ],
 )
 
@@ -398,7 +398,7 @@ shell_source(
     name="f_aaabeca36a45",
     source="scripts/agent-runtime-drill.sh",
     dependencies=[
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
     ],
 )
 
@@ -424,8 +424,8 @@ shell_source(
     name="f_ef0cd7d9a925",
     source="scripts/build-image.sh",
     dependencies=[
-        "//:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
-        "//:f_64bbdab2647f",  # hosts/tang/pins.env
+        "//hosts:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
+        "//hosts:f_64bbdab2647f",  # hosts/tang/pins.env
         "//infra:f_caee24c40f90",  # infra/lib/hosts.d/edge.env
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
         "//infra:f_50674c280e81",  # infra/lib/hosts.d/server.env
@@ -653,7 +653,7 @@ shell_source(
     name="f_98e98067e8ba",
     source="scripts/refresh-pins.sh",
     dependencies=[
-        "//:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
+        "//hosts:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
     ],
 )
@@ -1354,13 +1354,14 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//docs:f_7aecb32e85d4",  # docs/recovery-kit.md
         "//docs:f_7593ae03e2df",  # docs/recovery.md
-        "//:f_d94c07b25e99",  # hosts/edge/runbook.md
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_d94c07b25e99",  # hosts/edge/runbook.md
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra/lib/python/recovery/core.py:../recovery",  # infra/lib/python/recovery/core.py
         "//infra/lib/python/recovery/snapshots.py:../recovery",  # infra/lib/python/recovery/snapshots.py
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -1497,11 +1498,12 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_70b06a0234ae",  # hosts/server/runbook.md
+        "//hosts:f_70b06a0234ae",  # hosts/server/runbook.md
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_3e38b00ff08f",  # infra/scripts/operator-access.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -1638,11 +1640,12 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_aaabeca36a45",  # infra/scripts/agent-runtime-drill.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//tests:f_71e2bff43785",  # tests/helpers-register.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -1779,8 +1782,8 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_a0cba390acf0",  # hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_a0cba390acf0",  # hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_5e6e8cd2ca58",  # infra/lib/systemd/units/image-update.service.in
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
@@ -1922,7 +1925,7 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_0679a1c00d2c",  # hosts/laptop/Containerfile
+        "//hosts:f_0679a1c00d2c",  # hosts/laptop/Containerfile
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_caee24c40f90",  # infra/lib/hosts.d/edge.env
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
@@ -2072,18 +2075,18 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
-        "//:f_8f86bf7e6c78",  # hosts/laptop/sysext/packages.txt
-        "//:f_2e908dff7cde",  # hosts/laptop/sysext/payload.tsv
-        "//:f_46cdb54d2281",  # hosts/laptop/sysext/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
-        "//:f_ebe7b90435fa",  # hosts/laptop/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
-        "//:f_8f915fbab43e",  # hosts/laptop/sysext/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json
-        "//:f_47c03a5bb9d0",  # hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
-        "//:f_25e3ea76a380",  # hosts/laptop/sysext/usr/share/applications/waterfox.desktop
-        "//:f_1a4e215b15ad",  # hosts/laptop/sysext/usr/share/umbriel/config.toml
-        "//:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
-        "//:f_4bb878893ad7",  # hosts/laptop/sysext/waterfox/distribution/policies.json
-        "//:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
+        "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
+        "//hosts:f_8f86bf7e6c78",  # hosts/laptop/sysext/packages.txt
+        "//hosts:f_2e908dff7cde",  # hosts/laptop/sysext/payload.tsv
+        "//hosts:f_46cdb54d2281",  # hosts/laptop/sysext/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_ebe7b90435fa",  # hosts/laptop/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
+        "//hosts:f_8f915fbab43e",  # hosts/laptop/sysext/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_47c03a5bb9d0",  # hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_25e3ea76a380",  # hosts/laptop/sysext/usr/share/applications/waterfox.desktop
+        "//hosts:f_1a4e215b15ad",  # hosts/laptop/sysext/usr/share/umbriel/config.toml
+        "//hosts:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
+        "//hosts:f_4bb878893ad7",  # hosts/laptop/sysext/waterfox/distribution/policies.json
+        "//hosts:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_caee24c40f90",  # infra/lib/hosts.d/edge.env
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
@@ -2245,12 +2248,12 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_8d9a3e5111f4",  # hosts/edge/Containerfile
-        "//:f_0679a1c00d2c",  # hosts/laptop/Containerfile
-        "//:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
-        "//:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
-        "//:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
-        "//:f_53fc4e62410e",  # hosts/server/Containerfile
+        "//hosts:f_8d9a3e5111f4",  # hosts/edge/Containerfile
+        "//hosts:f_0679a1c00d2c",  # hosts/laptop/Containerfile
+        "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
+        "//hosts:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
+        "//hosts:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
+        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
         "//infra:f_9a0e81379435",  # infra/lib/shell/payload.bash
@@ -2409,9 +2412,9 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
-        "//:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
-        "//:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
+        "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
+        "//hosts:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
+        "//hosts:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
         "//infra:f_9a0e81379435",  # infra/lib/shell/payload.bash
@@ -2710,7 +2713,7 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
+        "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_737a4fd1f6c8",  # infra/lib/sysext/onepassword-payload.sh
         "//infra:f_226df30c1136",  # infra/lib/sysext/rpm-payload.sh
@@ -2854,18 +2857,18 @@ test_shell_command(
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//:f_61980030f4fb",  # .github/workflows/publish-laptop-sysext.yml
         "//:f_e2f34fdeee94",  # .github/workflows/publish-sysext.yml
-        "//:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
-        "//:f_8f86bf7e6c78",  # hosts/laptop/sysext/packages.txt
-        "//:f_2e908dff7cde",  # hosts/laptop/sysext/payload.tsv
-        "//:f_46cdb54d2281",  # hosts/laptop/sysext/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
-        "//:f_ebe7b90435fa",  # hosts/laptop/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
-        "//:f_8f915fbab43e",  # hosts/laptop/sysext/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json
-        "//:f_47c03a5bb9d0",  # hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
-        "//:f_25e3ea76a380",  # hosts/laptop/sysext/usr/share/applications/waterfox.desktop
-        "//:f_1a4e215b15ad",  # hosts/laptop/sysext/usr/share/umbriel/config.toml
-        "//:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
-        "//:f_4bb878893ad7",  # hosts/laptop/sysext/waterfox/distribution/policies.json
-        "//:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
+        "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
+        "//hosts:f_8f86bf7e6c78",  # hosts/laptop/sysext/packages.txt
+        "//hosts:f_2e908dff7cde",  # hosts/laptop/sysext/payload.tsv
+        "//hosts:f_46cdb54d2281",  # hosts/laptop/sysext/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_ebe7b90435fa",  # hosts/laptop/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
+        "//hosts:f_8f915fbab43e",  # hosts/laptop/sysext/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_47c03a5bb9d0",  # hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_25e3ea76a380",  # hosts/laptop/sysext/usr/share/applications/waterfox.desktop
+        "//hosts:f_1a4e215b15ad",  # hosts/laptop/sysext/usr/share/umbriel/config.toml
+        "//hosts:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
+        "//hosts:f_4bb878893ad7",  # hosts/laptop/sysext/waterfox/distribution/policies.json
+        "//hosts:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
         "//infra:f_9a0e81379435",  # infra/lib/shell/payload.bash
@@ -3027,8 +3030,8 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//:f_e6a916948e42",  # .github/workflows/publish-bootc.yml
-        "//:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
-        "//:f_64bbdab2647f",  # hosts/tang/pins.env
+        "//hosts:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
+        "//hosts:f_64bbdab2647f",  # hosts/tang/pins.env
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_caee24c40f90",  # infra/lib/hosts.d/edge.env
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
@@ -3364,57 +3367,57 @@ test_shell_command(
         "//apps:f_f0ec55517a24",  # apps/materia/components/zot/MANIFEST.toml
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
-        "//:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
-        "//:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
-        "//:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
-        "//:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
-        "//:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//:f_1f3a5dcf59b1",  # hosts/server/scripts/access-lockdown.sh
-        "//:f_27bc525940df",  # hosts/server/scripts/agent-config-seed.sh
-        "//:f_dec54ad469ec",  # hosts/server/scripts/apply-cache-quota.sh
-        "//:f_3eb2c10f7f49",  # hosts/server/scripts/data-health.sh
-        "//:f_7ea124a7dad1",  # hosts/server/scripts/fix-crypttab.sh
-        "//:f_d340f7cd173d",  # hosts/server/scripts/github-backup/askpass.sh
-        "//:f_05f1cbdc4a22",  # hosts/server/scripts/github-backup/git.sh
-        "//:f_bea9a595a359",  # hosts/server/scripts/immich-media-split.sh
-        "//:f_01a7cd9e5cdb",  # hosts/server/scripts/init-data-luks.sh
-        "//:f_5962a91ef86a",  # hosts/server/scripts/init-zpool.sh
-        "//:f_33afa5e84448",  # hosts/server/scripts/migrate-agent-home-isolation.sh
-        "//:f_400905b784e2",  # hosts/server/scripts/migrate-agent-pages.sh
-        "//:f_73430602593a",  # hosts/server/scripts/migrate-apps-removal.sh
-        "//:f_d09a524bb0ab",  # hosts/server/scripts/migrate-cache.sh
-        "//:f_a4c643d7331c",  # hosts/server/scripts/migrate-raw-root.sh
-        "//:f_90710605f624",  # hosts/server/scripts/open-hdd.sh
-        "//:f_0061479f62ce",  # hosts/server/scripts/secrets-seed.sh
-        "//:f_6c40d96e80a7",  # hosts/server/scripts/selinux-policy-converge.sh
-        "//:f_86c24e5b2f79",  # hosts/server/scripts/sops-decrypt.sh
-        "//:f_19dbc471d6b3",  # hosts/server/scripts/source-watch.py
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
-        "//:f_32932d26fe93",  # hosts/server/scripts/syncthing-hostcheck.sh
-        "//:f_caf98a8c6e25",  # hosts/server/scripts/user-password.sh
-        "//:f_43d54cce47c7",  # hosts/server/scripts/zfs-ready.sh
-        "//:f_c4c51ec0118f",  # hosts/server/units/quadlet/pattern.container
-        "//:f_98b7e4780288",  # hosts/server/units/systemd/access-bootstrap.service
-        "//:f_3b44563f41e2",  # hosts/server/units/systemd/cache-quota.service
-        "//:f_b51d11fef042",  # hosts/server/units/systemd/cryptsetup-hdd.service
-        "//:f_b359d1c17545",  # hosts/server/units/systemd/crypttab-fix.service
-        "//:f_a8ea61721415",  # hosts/server/units/systemd/data-health.service
-        "//:f_a257ae4d32c1",  # hosts/server/units/systemd/data-health.timer
-        "//:f_1054d2c0b2e1",  # hosts/server/units/systemd/data-init.service
-        "//:f_6f2bed2e1c6e",  # hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
-        "//:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
-        "//:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
-        "//:f_57cbcd6be7f0",  # hosts/server/units/systemd/nvidia-cdi.service
-        "//:f_4d325d4b427c",  # hosts/server/units/systemd/selinux-caddy-proxy.service
-        "//:f_31788af3a446",  # hosts/server/units/systemd/selinux-nvidia-map.service
-        "//:f_ba14839a8dc6",  # hosts/server/units/systemd/sops-decrypt.service
-        "//:f_ea4ccbb36db8",  # hosts/server/units/systemd/tailscale-ssh-off.service
-        "//:f_40e844486ce4",  # hosts/server/units/systemd/user-password.service
-        "//:f_3cd3d5695371",  # hosts/server/units/systemd/var-lib-restic-hdd.mount
-        "//:f_0d18f455ecc6",  # hosts/server/units/systemd/var-lib-restic-ssd.mount
-        "//:f_797809cc89d3",  # hosts/server/units/systemd/zfs-ready@.service
-        "//:f_6cb5a8cef7ad",  # hosts/server/units/systemd/zpool.service
-        "//:f_64bbdab2647f",  # hosts/tang/pins.env
+        "//hosts:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
+        "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
+        "//hosts:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
+        "//hosts:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
+        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
+        "//hosts:f_1f3a5dcf59b1",  # hosts/server/scripts/access-lockdown.sh
+        "//hosts:f_27bc525940df",  # hosts/server/scripts/agent-config-seed.sh
+        "//hosts:f_dec54ad469ec",  # hosts/server/scripts/apply-cache-quota.sh
+        "//hosts:f_3eb2c10f7f49",  # hosts/server/scripts/data-health.sh
+        "//hosts:f_7ea124a7dad1",  # hosts/server/scripts/fix-crypttab.sh
+        "//hosts:f_d340f7cd173d",  # hosts/server/scripts/github-backup/askpass.sh
+        "//hosts:f_05f1cbdc4a22",  # hosts/server/scripts/github-backup/git.sh
+        "//hosts:f_bea9a595a359",  # hosts/server/scripts/immich-media-split.sh
+        "//hosts:f_01a7cd9e5cdb",  # hosts/server/scripts/init-data-luks.sh
+        "//hosts:f_5962a91ef86a",  # hosts/server/scripts/init-zpool.sh
+        "//hosts:f_33afa5e84448",  # hosts/server/scripts/migrate-agent-home-isolation.sh
+        "//hosts:f_400905b784e2",  # hosts/server/scripts/migrate-agent-pages.sh
+        "//hosts:f_73430602593a",  # hosts/server/scripts/migrate-apps-removal.sh
+        "//hosts:f_d09a524bb0ab",  # hosts/server/scripts/migrate-cache.sh
+        "//hosts:f_a4c643d7331c",  # hosts/server/scripts/migrate-raw-root.sh
+        "//hosts:f_90710605f624",  # hosts/server/scripts/open-hdd.sh
+        "//hosts:f_0061479f62ce",  # hosts/server/scripts/secrets-seed.sh
+        "//hosts:f_6c40d96e80a7",  # hosts/server/scripts/selinux-policy-converge.sh
+        "//hosts:f_86c24e5b2f79",  # hosts/server/scripts/sops-decrypt.sh
+        "//hosts:f_19dbc471d6b3",  # hosts/server/scripts/source-watch.py
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_32932d26fe93",  # hosts/server/scripts/syncthing-hostcheck.sh
+        "//hosts:f_caf98a8c6e25",  # hosts/server/scripts/user-password.sh
+        "//hosts:f_43d54cce47c7",  # hosts/server/scripts/zfs-ready.sh
+        "//hosts:f_c4c51ec0118f",  # hosts/server/units/quadlet/pattern.container
+        "//hosts:f_98b7e4780288",  # hosts/server/units/systemd/access-bootstrap.service
+        "//hosts:f_3b44563f41e2",  # hosts/server/units/systemd/cache-quota.service
+        "//hosts:f_b51d11fef042",  # hosts/server/units/systemd/cryptsetup-hdd.service
+        "//hosts:f_b359d1c17545",  # hosts/server/units/systemd/crypttab-fix.service
+        "//hosts:f_a8ea61721415",  # hosts/server/units/systemd/data-health.service
+        "//hosts:f_a257ae4d32c1",  # hosts/server/units/systemd/data-health.timer
+        "//hosts:f_1054d2c0b2e1",  # hosts/server/units/systemd/data-init.service
+        "//hosts:f_6f2bed2e1c6e",  # hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
+        "//hosts:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
+        "//hosts:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
+        "//hosts:f_57cbcd6be7f0",  # hosts/server/units/systemd/nvidia-cdi.service
+        "//hosts:f_4d325d4b427c",  # hosts/server/units/systemd/selinux-caddy-proxy.service
+        "//hosts:f_31788af3a446",  # hosts/server/units/systemd/selinux-nvidia-map.service
+        "//hosts:f_ba14839a8dc6",  # hosts/server/units/systemd/sops-decrypt.service
+        "//hosts:f_ea4ccbb36db8",  # hosts/server/units/systemd/tailscale-ssh-off.service
+        "//hosts:f_40e844486ce4",  # hosts/server/units/systemd/user-password.service
+        "//hosts:f_3cd3d5695371",  # hosts/server/units/systemd/var-lib-restic-hdd.mount
+        "//hosts:f_0d18f455ecc6",  # hosts/server/units/systemd/var-lib-restic-ssd.mount
+        "//hosts:f_797809cc89d3",  # hosts/server/units/systemd/zfs-ready@.service
+        "//hosts:f_6cb5a8cef7ad",  # hosts/server/units/systemd/zpool.service
+        "//hosts:f_64bbdab2647f",  # hosts/tang/pins.env
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_caee24c40f90",  # infra/lib/hosts.d/edge.env
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
@@ -3443,6 +3446,8 @@ test_shell_command(
         "//infra:f_ef0cd7d9a925",  # infra/scripts/build-image.sh
         "//infra:f_5146509a962f",  # infra/scripts/check/lib.sh
         "//infra:f_05991260ed14",  # infra/scripts/check/publish-scope.sh
+        "//infra:f_f2d6efdaa523",  # infra/scripts/lib/log.sh
+        "//infra:f_983e923523de",  # infra/scripts/lib/notify.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_3f9fbba595cf",  # infra/scripts/render-ignition.sh
@@ -3594,6 +3599,7 @@ test_shell_command(
         "//infra:f_108642ea77be",  # infra/scripts/classify-push.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -3739,6 +3745,7 @@ test_shell_command(
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_e0c5972a3a27",  # infra/scripts/reboot-report.sh
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -4020,7 +4027,7 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_86c24e5b2f79",  # hosts/server/scripts/sops-decrypt.sh
+        "//hosts:f_86c24e5b2f79",  # hosts/server/scripts/sops-decrypt.sh
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
@@ -4760,7 +4767,7 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//docs:f_fe0b2f2f514f",  # docs/secrets.md
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
@@ -4769,6 +4776,7 @@ test_shell_command(
         "//:f_3dc59f828db9",  # secrets/boot.json
         "//:f_3e8890291ea3",  # secrets/cloudflare.json
         "//:f_d7e43a5ca1b1",  # secrets/index.json
+        "//tests:f_71e2bff43785",  # tests/helpers-register.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -5073,9 +5081,9 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//docs:f_fe0b2f2f514f",  # docs/secrets.md
-        "//:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
-        "//:f_70b06a0234ae",  # hosts/server/runbook.md
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
+        "//hosts:f_70b06a0234ae",  # hosts/server/runbook.md
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_e3b40a7a881d",  # infra/scripts/materia-vault.py
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
@@ -5398,245 +5406,256 @@ test_shell_command(
         "//apps:f_c1c5fca4637b",  # apps/images/agent-runtime/todo.cfg
         "//apps:f_506832c20903",  # apps/images/assistant/Containerfile
         "//apps:f_5d995f58ce97",  # apps/images/assistant/entrypoint.sh
+        "//apps:f_bd6ee089b857",  # apps/materia/components/host-jobs/tailscale-serve.sh
         "//apps:f_427c085cadf9",  # apps/ruff.toml
-        "//:f_8d9a3e5111f4",  # hosts/edge/Containerfile
-        "//:f_3d4a83735d4d",  # hosts/edge/check.sh
-        "//:f_f8c8febb7f38",  # hosts/edge/check/unit-paths.sh
-        "//:f_9e9d3199fc79",  # hosts/edge/ignition/edge.bu
-        "//:f_3e9bb8d7567e",  # hosts/edge/ignition/edge.json
-        "//:f_0d6fb3b6cba1",  # hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf
-        "//:f_a0cba390acf0",  # hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_c49e5943252e",  # hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf
-        "//:f_c7fa29bed433",  # hosts/edge/rootfs/usr/lib/systemd/system/firewall-prejoin.service
-        "//:f_e3005edd8dbd",  # hosts/edge/rootfs/usr/lib/systemd/system/firewall-public.service
-        "//:f_f590a068d9de",  # hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf
-        "//:f_b21b153124f8",  # hosts/edge/rootfs/usr/libexec/firewall-bind
-        "//:f_124a98e094cb",  # hosts/edge/rootfs/usr/libexec/firewall-prejoin
-        "//:f_c01f7f1f1c02",  # hosts/edge/rootfs/usr/libexec/firewall-zones
-        "//:f_98ee9fefdbc6",  # hosts/edge/rootfs/usr/libexec/recovery
-        "//:f_a568cfe6dacf",  # hosts/edge/rootfs/usr/share/homelab/firewalld/zones/public.xml
-        "//:f_2a4a0f47d331",  # hosts/edge/rootfs/usr/share/homelab/firewalld/zones/tailscale.xml
-        "//:f_eaead61b10d5",  # hosts/edge/rootfs/usr/share/homelab/recovery.secret
-        "//:f_d94c07b25e99",  # hosts/edge/runbook.md
-        "//:f_db04bdf1c9af",  # hosts/edge/tests/edge-boot-counter.bats
-        "//:f_08d0bfdf7ee6",  # hosts/edge/tests/edge-bootstrap.bats
-        "//:f_619c0ce0e8c0",  # hosts/edge/tests/edge-caddy-apply.bats
-        "//:f_9d922e437bf1",  # hosts/edge/tests/edge-health.bats
-        "//:f_8eab63b726a3",  # hosts/edge/tests/edge-image.bats
-        "//:f_c49b7628abef",  # hosts/edge/tests/edge-triggers.bats
-        "//:f_7de4cbd25f49",  # hosts/edge/unit-paths.tsv
-        "//:f_011f87695cf8",  # hosts/edge/units/systemd/gateway-update.service
-        "//:f_aa9339b00614",  # hosts/edge/units/systemd/gateway-update.timer
-        "//:f_0679a1c00d2c",  # hosts/laptop/Containerfile
-        "//:f_f8df070fe8c2",  # hosts/laptop/README.md
-        "//:f_6c51346f5d7f",  # hosts/laptop/check.sh
-        "//:f_81bb6258d577",  # hosts/laptop/check/boot.sh
-        "//:f_2d33626678ea",  # hosts/laptop/check/containerfile.sh
-        "//:f_bd744a1c9b0a",  # hosts/laptop/check/display.sh
-        "//:f_ec37daa8d6af",  # hosts/laptop/check/escalation.sh
-        "//:f_4f4aa42e2551",  # hosts/laptop/check/nymvpn.sh
-        "//:f_1adc47a1d013",  # hosts/laptop/check/onepassword.sh
-        "//:f_bb9ad4152e8e",  # hosts/laptop/check/pins.sh
-        "//:f_9a6a35d0d243",  # hosts/laptop/check/services.sh
-        "//:f_df8f3f421098",  # hosts/laptop/check/session.sh
-        "//:f_12995ac53aeb",  # hosts/laptop/check/shell.sh
-        "//:f_29c52c74478e",  # hosts/laptop/check/signing.sh
-        "//:f_1bef6753c1a2",  # hosts/laptop/check/sysext.sh
-        "//:f_06ebef7482b1",  # hosts/laptop/check/tailscale.sh
-        "//:f_f63850db7423",  # hosts/laptop/check/unlock.sh
-        "//:f_1f4ee8a9a19d",  # hosts/laptop/check/updates.sh
-        "//:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
-        "//:f_2123ca9b42a2",  # hosts/laptop/rootfs/etc/1password/custom_allowed_browsers
-        "//:f_a43a52cbf0cb",  # hosts/laptop/rootfs/etc/greetd/config.toml
-        "//:f_3da780df1931",  # hosts/laptop/rootfs/etc/pam.d/login
-        "//:f_14f41cb7019d",  # hosts/laptop/rootfs/etc/pam.d/polkit-1
-        "//:f_be9e85c929dd",  # hosts/laptop/rootfs/etc/pam.d/sudo
-        "//:f_593febd4c165",  # hosts/laptop/rootfs/etc/u2f_mappings
-        "//:f_b8066908ff80",  # hosts/laptop/rootfs/usr/bin/start-session
-        "//:f_48087bdf6a2c",  # hosts/laptop/rootfs/usr/lib/bootc/kargs.d/10-plymouth.toml
-        "//:f_5b262fc14940",  # hosts/laptop/rootfs/usr/lib/systemd/system/dp-edid-reprobe.service
-        "//:f_6d586530969d",  # hosts/laptop/rootfs/usr/lib/systemd/system/greetd.service.d/10-dp-edid-reprobe.conf
-        "//:f_0e50436d651b",  # hosts/laptop/rootfs/usr/lib/systemd/system/nym-vpnd.service
-        "//:f_d65841db6cc9",  # hosts/laptop/rootfs/usr/lib/systemd/system/plymouth-quit.service.d/10-retain-splash.conf
-        "//:f_7f6804516300",  # hosts/laptop/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf
-        "//:f_39ece3ec09dc",  # hosts/laptop/rootfs/usr/lib/systemd/system/tailscale-operator.service
-        "//:f_1a00051cf128",  # hosts/laptop/rootfs/usr/lib/systemd/user/bootc-update-reminder.service
-        "//:f_02b9555d61da",  # hosts/laptop/rootfs/usr/lib/sysusers.d/onepassword.conf
-        "//:f_26c6ad3630c1",  # hosts/laptop/rootfs/usr/lib/tmpfiles.d/homelab.conf
-        "//:f_bba06686c63a",  # hosts/laptop/rootfs/usr/libexec/bootc-update-reminder
-        "//:f_4b27f72f3627",  # hosts/laptop/rootfs/usr/libexec/dp-edid-reprobe
-        "//:f_fc02115c3e22",  # hosts/laptop/rootfs/usr/libexec/firewall-zones
-        "//:f_dcb690bcee28",  # hosts/laptop/rootfs/usr/share/homelab/firewalld/zones/public.xml
-        "//:f_5e2d36b70875",  # hosts/laptop/rootfs/usr/share/homelab/grub/custom.cfg
-        "//:f_eb2c1dad3e6c",  # hosts/laptop/rootfs/usr/share/polkit-1/actions/com.1password.1Password.policy
-        "//:f_ef2354f87486",  # hosts/laptop/rootfs/usr/share/polkit-1/actions/com.nymvpn.vpnd.unix-access.policy
-        "//:f_ab370ddfebee",  # hosts/laptop/runbook.md
-        "//:f_27dff68decdb",  # hosts/laptop/switch.md
-        "//:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
-        "//:f_8f86bf7e6c78",  # hosts/laptop/sysext/packages.txt
-        "//:f_2e908dff7cde",  # hosts/laptop/sysext/payload.tsv
-        "//:f_46cdb54d2281",  # hosts/laptop/sysext/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
-        "//:f_ebe7b90435fa",  # hosts/laptop/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
-        "//:f_8f915fbab43e",  # hosts/laptop/sysext/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json
-        "//:f_47c03a5bb9d0",  # hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
-        "//:f_25e3ea76a380",  # hosts/laptop/sysext/usr/share/applications/waterfox.desktop
-        "//:f_1a4e215b15ad",  # hosts/laptop/sysext/usr/share/umbriel/config.toml
-        "//:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
-        "//:f_4bb878893ad7",  # hosts/laptop/sysext/waterfox/distribution/policies.json
-        "//:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
-        "//:f_a60a565f5d91",  # hosts/laptop/tests/laptop-image.bats
-        "//:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//:f_383a7ef6761f",  # hosts/server/check.sh
-        "//:f_4f397a1253ed",  # hosts/server/check/access.sh
-        "//:f_6ca1fc508510",  # hosts/server/check/agent-egress.sh
-        "//:f_4779a2d607b9",  # hosts/server/check/agent-opencode.sh
-        "//:f_310298de0c0d",  # hosts/server/check/assistant-image.sh
-        "//:f_96938ef4996b",  # hosts/server/check/assistant-server.sh
-        "//:f_b2e35a56d021",  # hosts/server/check/deploy.sh
-        "//:f_e37426993ec4",  # hosts/server/check/image.sh
-        "//:f_5d5cfe6cb86a",  # hosts/server/check/registry.sh
-        "//:f_d24fd0adcb58",  # hosts/server/check/secrets.sh
-        "//:f_3f7905da0145",
-        "//:f_e2a0ce2031ea",  # hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf
-        "//:f_1ea85ad0eda0",  # hosts/server/rootfs/etc/firewalld/zones/bootstrap.xml
-        "//:f_a0965ea22862",  # hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
-        "//:f_8c5b1ff496db",  # hosts/server/rootfs/etc/modules-load.d/zfs.conf
-        "//:f_2f0a0ad912b6",  # hosts/server/rootfs/etc/pam.d/sudo
-        "//:f_98a4582a4c00",  # hosts/server/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf
-        "//:f_1f6ba109630e",  # hosts/server/rootfs/etc/ssh/sudo_authorized_keys
-        "//:f_a46ae078e690",
-        "//:f_2126521a0697",  # hosts/server/rootfs/etc/systemd/system.conf.d/10-watchdog.conf
-        "//:f_d97e948144e1",  # hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
-        "//:f_41301cd961ad",  # hosts/server/rootfs/etc/sysusers.d/agent.conf
-        "//:f_55373d3138a3",  # hosts/server/rootfs/etc/sysusers.d/assistant.conf
-        "//:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_0c7b21b53caf",  # hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
-        "//:f_edceb3bce178",  # hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
-        "//:f_fe9caa7ba0e4",  # hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.path
-        "//:f_6302402bd7d4",  # hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.service
-        "//:f_e78bc149c624",  # hosts/server/rootfs/usr/libexec/ssh-agent-sock
-        "//:f_320c9e434dca",  # hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
-        "//:f_1374eb6ffc83",  # hosts/server/rootfs/usr/share/homelab/agent/egress-policy.json
-        "//:f_559d43c5ac51",  # hosts/server/rootfs/usr/share/homelab/agent/hledger-accounts.json
-        "//:f_0dc9d11e7237",  # hosts/server/rootfs/usr/share/homelab/agent/opencode.json
-        "//:f_d56ce32618c8",  # hosts/server/rootfs/usr/share/homelab/agent/watch-roots.json
-        "//:f_c6abd4e9bbe0",  # hosts/server/rootfs/usr/share/homelab/deploy-units.txt
-        "//:f_c6b83e0f79d1",  # hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
-        "//:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
-        "//:f_8fef6a23a5f4",  # hosts/server/rootfs/usr/share/homelab/syncthing-gui.Caddyfile
-        "//:f_a199cdb5eddf",  # hosts/server/rootfs/usr/share/selinux/homelab/homelab.cil
-        "//:f_70b06a0234ae",  # hosts/server/runbook.md
-        "//:f_1f3a5dcf59b1",  # hosts/server/scripts/access-lockdown.sh
-        "//:f_27bc525940df",  # hosts/server/scripts/agent-config-seed.sh
-        "//:f_dec54ad469ec",  # hosts/server/scripts/apply-cache-quota.sh
-        "//:f_3eb2c10f7f49",  # hosts/server/scripts/data-health.sh
-        "//:f_7ea124a7dad1",  # hosts/server/scripts/fix-crypttab.sh
-        "//:f_d340f7cd173d",  # hosts/server/scripts/github-backup/askpass.sh
-        "//:f_05f1cbdc4a22",  # hosts/server/scripts/github-backup/git.sh
-        "//:f_bea9a595a359",  # hosts/server/scripts/immich-media-split.sh
-        "//:f_01a7cd9e5cdb",  # hosts/server/scripts/init-data-luks.sh
-        "//:f_5962a91ef86a",  # hosts/server/scripts/init-zpool.sh
-        "//:f_33afa5e84448",  # hosts/server/scripts/migrate-agent-home-isolation.sh
-        "//:f_400905b784e2",  # hosts/server/scripts/migrate-agent-pages.sh
-        "//:f_73430602593a",  # hosts/server/scripts/migrate-apps-removal.sh
-        "//:f_d09a524bb0ab",  # hosts/server/scripts/migrate-cache.sh
-        "//:f_a4c643d7331c",  # hosts/server/scripts/migrate-raw-root.sh
-        "//:f_90710605f624",  # hosts/server/scripts/open-hdd.sh
-        "//:f_0061479f62ce",  # hosts/server/scripts/secrets-seed.sh
-        "//:f_6c40d96e80a7",  # hosts/server/scripts/selinux-policy-converge.sh
-        "//:f_86c24e5b2f79",  # hosts/server/scripts/sops-decrypt.sh
-        "//:f_19dbc471d6b3",  # hosts/server/scripts/source-watch.py
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
-        "//:f_32932d26fe93",  # hosts/server/scripts/syncthing-hostcheck.sh
-        "//:f_caf98a8c6e25",  # hosts/server/scripts/user-password.sh
-        "//:f_43d54cce47c7",  # hosts/server/scripts/zfs-ready.sh
-        "//:f_9b055ca199d0",  # hosts/server/tests/BUILD
-        "//:f_2dca1935c432",  # hosts/server/tests/access-guards.bats
-        "//:f_505acf60a375",  # hosts/server/tests/agent-egress.bats
-        "//:f_997a17c1a28e",  # hosts/server/tests/agent-pages-migration.bats
-        "//:f_2d757012828b",  # hosts/server/tests/agent-recovery.bats
-        "//:f_c2e41f8173e9",  # hosts/server/tests/app-quadlets-agents.bats
-        "//:f_141132817165",  # hosts/server/tests/app-quadlets-collections.bats
-        "//:f_949e38190607",  # hosts/server/tests/app-quadlets-collectors.bats
-        "//:f_1dc636749fef",  # hosts/server/tests/app-quadlets-datasets.bats
-        "//:f_121c23854a40",  # hosts/server/tests/app-quadlets-egress.bats
-        "//:f_69acbf938cc8",  # hosts/server/tests/app-quadlets-generator.bats
-        "//:f_aaac139b9958",  # hosts/server/tests/app-quadlets-host.bats
-        "//:f_4b9a7cd325df",  # hosts/server/tests/app-quadlets-images.bats
-        "//:f_8a33779d8f9c",  # hosts/server/tests/app-quadlets-lib.bash
-        "//:f_dba56a44e04e",  # hosts/server/tests/app-quadlets-listeners.bats
-        "//:f_cce690127dc3",  # hosts/server/tests/app-quadlets-readiness.bats
-        "//:f_4dd5d1d67c24",  # hosts/server/tests/app-quadlets-registry.bats
-        "//:f_a0a96a6d8b7e",  # hosts/server/tests/app-quadlets-secrets.bats
-        "//:f_b9d99ea60b48",  # hosts/server/tests/apps-removal.bats
-        "//:f_67bc8d706995",  # hosts/server/tests/backup-plane-layout.bats
-        "//:f_7c92d54dcd87",  # hosts/server/tests/boot-grub-snippet.bats
-        "//:f_6b6e169e6f7e",  # hosts/server/tests/cache-migration.bats
-        "//:f_36089f5dbec5",  # hosts/server/tests/cache-quota.bats
-        "//:f_be7e277a8598",  # hosts/server/tests/check.bats
-        "//:f_bbef91397b07",  # hosts/server/tests/decrypt.bats
-        "//:f_04114fb410a3",  # hosts/server/tests/github-capture.bats
-        "//:f_f2132604965c",  # hosts/server/tests/home-state.bats
-        "//:f_42688452261d",  # hosts/server/tests/ignition-boundary.bats
-        "//:f_ccf9e01e41db",  # hosts/server/tests/immich-dump.bats
-        "//:f_9091bd9dea4b",  # hosts/server/tests/immich-media-split.bats
-        "//:f_3445628f5bcb",  # hosts/server/tests/migration.bats
-        "//:f_64077b5970c8",  # hosts/server/tests/network-recovery.bats
-        "//:f_104907db6fea",  # hosts/server/tests/raw-root-migration.bats
-        "//:f_eed41682adf8",  # hosts/server/tests/resticprofile-profiles.bats
-        "//:f_000869d4777b",  # hosts/server/tests/selinux-policy.bats
-        "//:f_2cb133dc8306",  # hosts/server/tests/server-image.bats
-        "//:f_99cb6349ace0",
-        "//:f_59709a083000",  # hosts/server/tests/source-watch.bats
+        "//hosts:f_cada0aec947a",  # hosts/BUILD
+        "//hosts:f_8d9a3e5111f4",  # hosts/edge/Containerfile
+        "//hosts:f_3d4a83735d4d",  # hosts/edge/check.sh
+        "//hosts:f_f8c8febb7f38",  # hosts/edge/check/unit-paths.sh
+        "//hosts:f_9e9d3199fc79",  # hosts/edge/ignition/edge.bu
+        "//hosts:f_3e9bb8d7567e",  # hosts/edge/ignition/edge.json
+        "//hosts:f_0d6fb3b6cba1",  # hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf
+        "//hosts:f_a0cba390acf0",  # hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_c49e5943252e",  # hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf
+        "//hosts:f_c7fa29bed433",  # hosts/edge/rootfs/usr/lib/systemd/system/firewall-prejoin.service
+        "//hosts:f_e3005edd8dbd",  # hosts/edge/rootfs/usr/lib/systemd/system/firewall-public.service
+        "//hosts:f_f590a068d9de",  # hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf
+        "//hosts:f_b21b153124f8",  # hosts/edge/rootfs/usr/libexec/firewall-bind
+        "//hosts:f_124a98e094cb",  # hosts/edge/rootfs/usr/libexec/firewall-prejoin
+        "//hosts:f_c01f7f1f1c02",  # hosts/edge/rootfs/usr/libexec/firewall-zones
+        "//hosts:f_98ee9fefdbc6",  # hosts/edge/rootfs/usr/libexec/recovery
+        "//hosts:f_a568cfe6dacf",  # hosts/edge/rootfs/usr/share/homelab/firewalld/zones/public.xml
+        "//hosts:f_2a4a0f47d331",  # hosts/edge/rootfs/usr/share/homelab/firewalld/zones/tailscale.xml
+        "//hosts:f_eaead61b10d5",  # hosts/edge/rootfs/usr/share/homelab/recovery.secret
+        "//hosts:f_d94c07b25e99",  # hosts/edge/runbook.md
+        "//hosts/edge/tests:f_c68735089ed3",  # hosts/edge/tests/BUILD
+        "//hosts/edge/tests:f_db04bdf1c9af",  # hosts/edge/tests/edge-boot-counter.bats
+        "//hosts/edge/tests:f_08d0bfdf7ee6",  # hosts/edge/tests/edge-bootstrap.bats
+        "//hosts/edge/tests:f_619c0ce0e8c0",  # hosts/edge/tests/edge-caddy-apply.bats
+        "//hosts/edge/tests:f_9d922e437bf1",  # hosts/edge/tests/edge-health.bats
+        "//hosts/edge/tests:f_8eab63b726a3",  # hosts/edge/tests/edge-image.bats
+        "//hosts/edge/tests:f_c49b7628abef",  # hosts/edge/tests/edge-triggers.bats
+        "//hosts:f_7de4cbd25f49",  # hosts/edge/unit-paths.tsv
+        "//hosts:f_011f87695cf8",  # hosts/edge/units/systemd/gateway-update.service
+        "//hosts:f_aa9339b00614",  # hosts/edge/units/systemd/gateway-update.timer
+        "//hosts:f_0679a1c00d2c",  # hosts/laptop/Containerfile
+        "//hosts:f_f8df070fe8c2",  # hosts/laptop/README.md
+        "//hosts:f_6c51346f5d7f",  # hosts/laptop/check.sh
+        "//hosts:f_81bb6258d577",  # hosts/laptop/check/boot.sh
+        "//hosts:f_2d33626678ea",  # hosts/laptop/check/containerfile.sh
+        "//hosts:f_bd744a1c9b0a",  # hosts/laptop/check/display.sh
+        "//hosts:f_ec37daa8d6af",  # hosts/laptop/check/escalation.sh
+        "//hosts:f_4f4aa42e2551",  # hosts/laptop/check/nymvpn.sh
+        "//hosts:f_1adc47a1d013",  # hosts/laptop/check/onepassword.sh
+        "//hosts:f_bb9ad4152e8e",  # hosts/laptop/check/pins.sh
+        "//hosts:f_9a6a35d0d243",  # hosts/laptop/check/services.sh
+        "//hosts:f_df8f3f421098",  # hosts/laptop/check/session.sh
+        "//hosts:f_12995ac53aeb",  # hosts/laptop/check/shell.sh
+        "//hosts:f_29c52c74478e",  # hosts/laptop/check/signing.sh
+        "//hosts:f_1bef6753c1a2",  # hosts/laptop/check/sysext.sh
+        "//hosts:f_06ebef7482b1",  # hosts/laptop/check/tailscale.sh
+        "//hosts:f_f63850db7423",  # hosts/laptop/check/unlock.sh
+        "//hosts:f_1f4ee8a9a19d",  # hosts/laptop/check/updates.sh
+        "//hosts:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
+        "//hosts:f_2123ca9b42a2",  # hosts/laptop/rootfs/etc/1password/custom_allowed_browsers
+        "//hosts:f_a43a52cbf0cb",  # hosts/laptop/rootfs/etc/greetd/config.toml
+        "//hosts:f_3da780df1931",  # hosts/laptop/rootfs/etc/pam.d/login
+        "//hosts:f_14f41cb7019d",  # hosts/laptop/rootfs/etc/pam.d/polkit-1
+        "//hosts:f_be9e85c929dd",  # hosts/laptop/rootfs/etc/pam.d/sudo
+        "//hosts:f_593febd4c165",  # hosts/laptop/rootfs/etc/u2f_mappings
+        "//hosts:f_b8066908ff80",  # hosts/laptop/rootfs/usr/bin/start-session
+        "//hosts:f_48087bdf6a2c",  # hosts/laptop/rootfs/usr/lib/bootc/kargs.d/10-plymouth.toml
+        "//hosts:f_5b262fc14940",  # hosts/laptop/rootfs/usr/lib/systemd/system/dp-edid-reprobe.service
+        "//hosts:f_6d586530969d",  # hosts/laptop/rootfs/usr/lib/systemd/system/greetd.service.d/10-dp-edid-reprobe.conf
+        "//hosts:f_0e50436d651b",  # hosts/laptop/rootfs/usr/lib/systemd/system/nym-vpnd.service
+        "//hosts:f_d65841db6cc9",  # hosts/laptop/rootfs/usr/lib/systemd/system/plymouth-quit.service.d/10-retain-splash.conf
+        "//hosts:f_7f6804516300",  # hosts/laptop/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf
+        "//hosts:f_39ece3ec09dc",  # hosts/laptop/rootfs/usr/lib/systemd/system/tailscale-operator.service
+        "//hosts:f_1a00051cf128",  # hosts/laptop/rootfs/usr/lib/systemd/user/bootc-update-reminder.service
+        "//hosts:f_02b9555d61da",  # hosts/laptop/rootfs/usr/lib/sysusers.d/onepassword.conf
+        "//hosts:f_26c6ad3630c1",  # hosts/laptop/rootfs/usr/lib/tmpfiles.d/homelab.conf
+        "//hosts:f_bba06686c63a",  # hosts/laptop/rootfs/usr/libexec/bootc-update-reminder
+        "//hosts:f_4b27f72f3627",  # hosts/laptop/rootfs/usr/libexec/dp-edid-reprobe
+        "//hosts:f_fc02115c3e22",  # hosts/laptop/rootfs/usr/libexec/firewall-zones
+        "//hosts:f_dcb690bcee28",  # hosts/laptop/rootfs/usr/share/homelab/firewalld/zones/public.xml
+        "//hosts:f_5e2d36b70875",  # hosts/laptop/rootfs/usr/share/homelab/grub/custom.cfg
+        "//hosts:f_eb2c1dad3e6c",  # hosts/laptop/rootfs/usr/share/polkit-1/actions/com.1password.1Password.policy
+        "//hosts:f_ef2354f87486",  # hosts/laptop/rootfs/usr/share/polkit-1/actions/com.nymvpn.vpnd.unix-access.policy
+        "//hosts:f_ab370ddfebee",  # hosts/laptop/runbook.md
+        "//hosts:f_27dff68decdb",  # hosts/laptop/switch.md
+        "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
+        "//hosts:f_8f86bf7e6c78",  # hosts/laptop/sysext/packages.txt
+        "//hosts:f_2e908dff7cde",  # hosts/laptop/sysext/payload.tsv
+        "//hosts:f_46cdb54d2281",  # hosts/laptop/sysext/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_ebe7b90435fa",  # hosts/laptop/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
+        "//hosts:f_8f915fbab43e",  # hosts/laptop/sysext/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_47c03a5bb9d0",  # hosts/laptop/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
+        "//hosts:f_25e3ea76a380",  # hosts/laptop/sysext/usr/share/applications/waterfox.desktop
+        "//hosts:f_1a4e215b15ad",  # hosts/laptop/sysext/usr/share/umbriel/config.toml
+        "//hosts:f_707f93e97ef4",  # hosts/laptop/sysext/waterfox.env
+        "//hosts:f_4bb878893ad7",  # hosts/laptop/sysext/waterfox/distribution/policies.json
+        "//hosts:f_81cb0e4b9c54",  # hosts/laptop/sysext/zellij.env
+        "//hosts/laptop/tests:f_0039f8348184",  # hosts/laptop/tests/BUILD
+        "//hosts/laptop/tests:f_a60a565f5d91",  # hosts/laptop/tests/laptop-image.bats
+        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
+        "//hosts:f_383a7ef6761f",  # hosts/server/check.sh
+        "//hosts:f_4f397a1253ed",  # hosts/server/check/access.sh
+        "//hosts:f_6ca1fc508510",  # hosts/server/check/agent-egress.sh
+        "//hosts:f_4779a2d607b9",  # hosts/server/check/agent-opencode.sh
+        "//hosts:f_310298de0c0d",  # hosts/server/check/assistant-image.sh
+        "//hosts:f_96938ef4996b",  # hosts/server/check/assistant-server.sh
+        "//hosts:f_b2e35a56d021",  # hosts/server/check/deploy.sh
+        "//hosts:f_e37426993ec4",  # hosts/server/check/image.sh
+        "//hosts:f_5d5cfe6cb86a",  # hosts/server/check/registry.sh
+        "//hosts:f_d24fd0adcb58",  # hosts/server/check/secrets.sh
+        "//hosts:f_3f7905da0145",
+        "//hosts:f_e2a0ce2031ea",  # hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf
+        "//hosts:f_1ea85ad0eda0",  # hosts/server/rootfs/etc/firewalld/zones/bootstrap.xml
+        "//hosts:f_a0965ea22862",  # hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
+        "//hosts:f_8c5b1ff496db",  # hosts/server/rootfs/etc/modules-load.d/zfs.conf
+        "//hosts:f_2f0a0ad912b6",  # hosts/server/rootfs/etc/pam.d/sudo
+        "//hosts:f_98a4582a4c00",  # hosts/server/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf
+        "//hosts:f_1f6ba109630e",  # hosts/server/rootfs/etc/ssh/sudo_authorized_keys
+        "//hosts:f_a46ae078e690",
+        "//hosts:f_2126521a0697",  # hosts/server/rootfs/etc/systemd/system.conf.d/10-watchdog.conf
+        "//hosts:f_d97e948144e1",  # hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
+        "//hosts:f_41301cd961ad",  # hosts/server/rootfs/etc/sysusers.d/agent.conf
+        "//hosts:f_55373d3138a3",  # hosts/server/rootfs/etc/sysusers.d/assistant.conf
+        "//hosts:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_0c7b21b53caf",  # hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
+        "//hosts:f_edceb3bce178",  # hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
+        "//hosts:f_fe9caa7ba0e4",  # hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.path
+        "//hosts:f_6302402bd7d4",  # hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.service
+        "//hosts:f_e78bc149c624",  # hosts/server/rootfs/usr/libexec/ssh-agent-sock
+        "//hosts:f_320c9e434dca",  # hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
+        "//hosts:f_1374eb6ffc83",  # hosts/server/rootfs/usr/share/homelab/agent/egress-policy.json
+        "//hosts:f_559d43c5ac51",  # hosts/server/rootfs/usr/share/homelab/agent/hledger-accounts.json
+        "//hosts:f_0dc9d11e7237",  # hosts/server/rootfs/usr/share/homelab/agent/opencode.json
+        "//hosts:f_d56ce32618c8",  # hosts/server/rootfs/usr/share/homelab/agent/watch-roots.json
+        "//hosts:f_c6abd4e9bbe0",  # hosts/server/rootfs/usr/share/homelab/deploy-units.txt
+        "//hosts:f_c6b83e0f79d1",  # hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
+        "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
+        "//hosts:f_8fef6a23a5f4",  # hosts/server/rootfs/usr/share/homelab/syncthing-gui.Caddyfile
+        "//hosts:f_a199cdb5eddf",  # hosts/server/rootfs/usr/share/selinux/homelab/homelab.cil
+        "//hosts:f_70b06a0234ae",  # hosts/server/runbook.md
+        "//hosts:f_1f3a5dcf59b1",  # hosts/server/scripts/access-lockdown.sh
+        "//hosts:f_27bc525940df",  # hosts/server/scripts/agent-config-seed.sh
+        "//hosts:f_dec54ad469ec",  # hosts/server/scripts/apply-cache-quota.sh
+        "//hosts:f_3eb2c10f7f49",  # hosts/server/scripts/data-health.sh
+        "//hosts:f_7ea124a7dad1",  # hosts/server/scripts/fix-crypttab.sh
+        "//hosts:f_d340f7cd173d",  # hosts/server/scripts/github-backup/askpass.sh
+        "//hosts:f_05f1cbdc4a22",  # hosts/server/scripts/github-backup/git.sh
+        "//hosts:f_bea9a595a359",  # hosts/server/scripts/immich-media-split.sh
+        "//hosts:f_01a7cd9e5cdb",  # hosts/server/scripts/init-data-luks.sh
+        "//hosts:f_5962a91ef86a",  # hosts/server/scripts/init-zpool.sh
+        "//hosts:f_33afa5e84448",  # hosts/server/scripts/migrate-agent-home-isolation.sh
+        "//hosts:f_400905b784e2",  # hosts/server/scripts/migrate-agent-pages.sh
+        "//hosts:f_73430602593a",  # hosts/server/scripts/migrate-apps-removal.sh
+        "//hosts:f_d09a524bb0ab",  # hosts/server/scripts/migrate-cache.sh
+        "//hosts:f_a4c643d7331c",  # hosts/server/scripts/migrate-raw-root.sh
+        "//hosts:f_90710605f624",  # hosts/server/scripts/open-hdd.sh
+        "//hosts:f_0061479f62ce",  # hosts/server/scripts/secrets-seed.sh
+        "//hosts:f_6c40d96e80a7",  # hosts/server/scripts/selinux-policy-converge.sh
+        "//hosts:f_86c24e5b2f79",  # hosts/server/scripts/sops-decrypt.sh
+        "//hosts:f_19dbc471d6b3",  # hosts/server/scripts/source-watch.py
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_32932d26fe93",  # hosts/server/scripts/syncthing-hostcheck.sh
+        "//hosts:f_caf98a8c6e25",  # hosts/server/scripts/user-password.sh
+        "//hosts:f_43d54cce47c7",  # hosts/server/scripts/zfs-ready.sh
+        "//hosts/server/tests:f_9b055ca199d0",  # hosts/server/tests/BUILD
+        "//hosts/server/tests:f_2dca1935c432",  # hosts/server/tests/access-guards.bats
+        "//hosts/server/tests:f_505acf60a375",  # hosts/server/tests/agent-egress.bats
+        "//hosts/server/tests:f_997a17c1a28e",  # hosts/server/tests/agent-pages-migration.bats
+        "//hosts/server/tests:f_2d757012828b",  # hosts/server/tests/agent-recovery.bats
+        "//hosts/server/tests:f_626c3173be02",  # hosts/server/tests/app-quadlets-agents-lib.bash
+        "//hosts/server/tests:f_c2e41f8173e9",  # hosts/server/tests/app-quadlets-agents.bats
+        "//hosts/server/tests:f_ae6424d7088c",  # hosts/server/tests/app-quadlets-checks-lib.bash
+        "//hosts/server/tests:f_141132817165",  # hosts/server/tests/app-quadlets-collections.bats
+        "//hosts/server/tests:f_949e38190607",  # hosts/server/tests/app-quadlets-collectors.bats
+        "//hosts/server/tests:f_1dc636749fef",  # hosts/server/tests/app-quadlets-datasets.bats
+        "//hosts/server/tests:f_121c23854a40",  # hosts/server/tests/app-quadlets-egress.bats
+        "//hosts/server/tests:f_69acbf938cc8",  # hosts/server/tests/app-quadlets-generator.bats
+        "//hosts/server/tests:f_aaac139b9958",  # hosts/server/tests/app-quadlets-host.bats
+        "//hosts/server/tests:f_ffed5a800547",  # hosts/server/tests/app-quadlets-images-lib.bash
+        "//hosts/server/tests:f_4b9a7cd325df",  # hosts/server/tests/app-quadlets-images.bats
+        "//hosts/server/tests:f_8a33779d8f9c",  # hosts/server/tests/app-quadlets-lib.bash
+        "//hosts/server/tests:f_38ede05e5ac1",  # hosts/server/tests/app-quadlets-list-lib.bash
+        "//hosts/server/tests:f_dba56a44e04e",  # hosts/server/tests/app-quadlets-listeners.bats
+        "//hosts/server/tests:f_f7c6b121d00d",  # hosts/server/tests/app-quadlets-paths-lib.bash
+        "//hosts/server/tests:f_cce690127dc3",  # hosts/server/tests/app-quadlets-readiness.bats
+        "//hosts/server/tests:f_762996384531",  # hosts/server/tests/app-quadlets-register-lib.bash
+        "//hosts/server/tests:f_4dd5d1d67c24",  # hosts/server/tests/app-quadlets-registry.bats
+        "//hosts/server/tests:f_a0a96a6d8b7e",  # hosts/server/tests/app-quadlets-secrets.bats
+        "//hosts/server/tests:f_b9d99ea60b48",  # hosts/server/tests/apps-removal.bats
+        "//hosts/server/tests:f_67bc8d706995",  # hosts/server/tests/backup-plane-layout.bats
+        "//hosts/server/tests:f_7c92d54dcd87",  # hosts/server/tests/boot-grub-snippet.bats
+        "//hosts/server/tests:f_6b6e169e6f7e",  # hosts/server/tests/cache-migration.bats
+        "//hosts/server/tests:f_36089f5dbec5",  # hosts/server/tests/cache-quota.bats
+        "//hosts/server/tests:f_be7e277a8598",  # hosts/server/tests/check.bats
+        "//hosts/server/tests:f_bbef91397b07",  # hosts/server/tests/decrypt.bats
+        "//hosts/server/tests:f_04114fb410a3",  # hosts/server/tests/github-capture.bats
+        "//hosts/server/tests:f_f2132604965c",  # hosts/server/tests/home-state.bats
+        "//hosts/server/tests:f_42688452261d",  # hosts/server/tests/ignition-boundary.bats
+        "//hosts/server/tests:f_ccf9e01e41db",  # hosts/server/tests/immich-dump.bats
+        "//hosts/server/tests:f_9091bd9dea4b",  # hosts/server/tests/immich-media-split.bats
+        "//hosts/server/tests:f_3445628f5bcb",  # hosts/server/tests/migration.bats
+        "//hosts/server/tests:f_64077b5970c8",  # hosts/server/tests/network-recovery.bats
+        "//hosts/server/tests:f_104907db6fea",  # hosts/server/tests/raw-root-migration.bats
+        "//hosts/server/tests:f_eed41682adf8",  # hosts/server/tests/resticprofile-profiles.bats
+        "//hosts/server/tests:f_000869d4777b",  # hosts/server/tests/selinux-policy.bats
+        "//hosts/server/tests:f_2cb133dc8306",  # hosts/server/tests/server-image.bats
+        "//hosts/server/tests:f_99cb6349ace0",
+        "//hosts/server/tests:f_59709a083000",  # hosts/server/tests/source-watch.bats
         "//hosts/server/tests:state-snapshot-suite",  # hosts/server/tests/state-snapshot.bats
-        "//:f_a125f04da3f2",  # hosts/server/tests/storage-layout.bats
-        "//:f_0d0875c98d81",  # hosts/server/tests/syncthing-hostcheck.bats
-        "//:f_89f42594c6a6",  # hosts/server/tests/tailscale-cli.bats
-        "//:f_a57c4bcd66e1",  # hosts/server/tests/tailscale-serve-core-routes.bats
-        "//:f_8f2e7c423fb0",  # hosts/server/tests/tailscale-serve-lib.bash
-        "//:f_3ebc1d943396",  # hosts/server/tests/tailscale-serve-reconcile.bats
-        "//:f_c5a25efae077",  # hosts/server/tests/tailscale-serve-status.bats
-        "//:f_c4c51ec0118f",  # hosts/server/units/quadlet/pattern.container
-        "//:f_98b7e4780288",  # hosts/server/units/systemd/access-bootstrap.service
-        "//:f_3b44563f41e2",  # hosts/server/units/systemd/cache-quota.service
-        "//:f_b51d11fef042",  # hosts/server/units/systemd/cryptsetup-hdd.service
-        "//:f_b359d1c17545",  # hosts/server/units/systemd/crypttab-fix.service
-        "//:f_a8ea61721415",  # hosts/server/units/systemd/data-health.service
-        "//:f_a257ae4d32c1",  # hosts/server/units/systemd/data-health.timer
-        "//:f_1054d2c0b2e1",  # hosts/server/units/systemd/data-init.service
-        "//:f_6f2bed2e1c6e",  # hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
-        "//:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
-        "//:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
-        "//:f_57cbcd6be7f0",  # hosts/server/units/systemd/nvidia-cdi.service
-        "//:f_4d325d4b427c",  # hosts/server/units/systemd/selinux-caddy-proxy.service
-        "//:f_31788af3a446",  # hosts/server/units/systemd/selinux-nvidia-map.service
-        "//:f_ba14839a8dc6",  # hosts/server/units/systemd/sops-decrypt.service
-        "//:f_ea4ccbb36db8",  # hosts/server/units/systemd/tailscale-ssh-off.service
-        "//:f_40e844486ce4",  # hosts/server/units/systemd/user-password.service
-        "//:f_3cd3d5695371",  # hosts/server/units/systemd/var-lib-restic-hdd.mount
-        "//:f_0d18f455ecc6",  # hosts/server/units/systemd/var-lib-restic-ssd.mount
-        "//:f_797809cc89d3",  # hosts/server/units/systemd/zfs-ready@.service
-        "//:f_6cb5a8cef7ad",  # hosts/server/units/systemd/zpool.service
-        "//:f_561484240150",  # hosts/tang/Containerfile
-        "//:f_4afcb7bd8a85",  # hosts/tang/check.sh
-        "//:f_3bffad43d0c4",  # hosts/tang/check/image.sh
-        "//:f_7bd38a11abab",  # hosts/tang/ignition/tang.bu
-        "//:f_64bbdab2647f",  # hosts/tang/pins.env
-        "//:f_d01a061588d7",  # hosts/tang/rootfs/etc/firewalld/zones/lan.xml
-        "//:f_134f732dd35e",  # hosts/tang/rootfs/etc/firewalld/zones/tailscale.xml
-        "//:f_9b35aa30d40c",  # hosts/tang/rootfs/etc/hostname
-        "//:f_2681fea33b6a",  # hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf
-        "//:f_f8b98e3a603a",  # hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/10-port.conf
-        "//:f_db58de31a6ec",  # hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/20-allow.conf
-        "//:f_06225485ce56",  # hosts/tang/rootfs/etc/systemd/system/tangd@.service.d/20-allow.conf
-        "//:f_b37a5a899c30",  # hosts/tang/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_9d37ca7515d1",  # hosts/tang/rootfs/usr/lib/systemd/system/tailscaled.service
-        "//:f_05608d24b9b3",  # hosts/tang/rootfs/usr/libexec/firewall-bind
-        "//:f_f85a7432445f",  # hosts/tang/runbook.md
-        "//:f_0f135b71ff53",  # hosts/tang/scripts/expected-thumbprint.py
-        "//:f_d1ed1caa3a56",  # hosts/tang/scripts/provision-sd.sh
-        "//:f_4ddf4f7e3503",  # hosts/tang/scripts/render-ignition.sh
-        "//:f_71ead3a17cc7",  # hosts/tang/tests/tang-image.bats
+        "//hosts/server/tests:f_a125f04da3f2",  # hosts/server/tests/storage-layout.bats
+        "//hosts/server/tests:f_0d0875c98d81",  # hosts/server/tests/syncthing-hostcheck.bats
+        "//hosts/server/tests:f_89f42594c6a6",  # hosts/server/tests/tailscale-cli.bats
+        "//hosts/server/tests:f_a57c4bcd66e1",  # hosts/server/tests/tailscale-serve-core-routes.bats
+        "//hosts/server/tests:f_8f2e7c423fb0",  # hosts/server/tests/tailscale-serve-lib.bash
+        "//hosts/server/tests:f_3ebc1d943396",  # hosts/server/tests/tailscale-serve-reconcile.bats
+        "//hosts/server/tests:f_c5a25efae077",  # hosts/server/tests/tailscale-serve-status.bats
+        "//hosts:f_c4c51ec0118f",  # hosts/server/units/quadlet/pattern.container
+        "//hosts:f_98b7e4780288",  # hosts/server/units/systemd/access-bootstrap.service
+        "//hosts:f_3b44563f41e2",  # hosts/server/units/systemd/cache-quota.service
+        "//hosts:f_b51d11fef042",  # hosts/server/units/systemd/cryptsetup-hdd.service
+        "//hosts:f_b359d1c17545",  # hosts/server/units/systemd/crypttab-fix.service
+        "//hosts:f_a8ea61721415",  # hosts/server/units/systemd/data-health.service
+        "//hosts:f_a257ae4d32c1",  # hosts/server/units/systemd/data-health.timer
+        "//hosts:f_1054d2c0b2e1",  # hosts/server/units/systemd/data-init.service
+        "//hosts:f_6f2bed2e1c6e",  # hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
+        "//hosts:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
+        "//hosts:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
+        "//hosts:f_57cbcd6be7f0",  # hosts/server/units/systemd/nvidia-cdi.service
+        "//hosts:f_4d325d4b427c",  # hosts/server/units/systemd/selinux-caddy-proxy.service
+        "//hosts:f_31788af3a446",  # hosts/server/units/systemd/selinux-nvidia-map.service
+        "//hosts:f_ba14839a8dc6",  # hosts/server/units/systemd/sops-decrypt.service
+        "//hosts:f_ea4ccbb36db8",  # hosts/server/units/systemd/tailscale-ssh-off.service
+        "//hosts:f_40e844486ce4",  # hosts/server/units/systemd/user-password.service
+        "//hosts:f_3cd3d5695371",  # hosts/server/units/systemd/var-lib-restic-hdd.mount
+        "//hosts:f_0d18f455ecc6",  # hosts/server/units/systemd/var-lib-restic-ssd.mount
+        "//hosts:f_797809cc89d3",  # hosts/server/units/systemd/zfs-ready@.service
+        "//hosts:f_6cb5a8cef7ad",  # hosts/server/units/systemd/zpool.service
+        "//hosts:f_561484240150",  # hosts/tang/Containerfile
+        "//hosts:f_4afcb7bd8a85",  # hosts/tang/check.sh
+        "//hosts:f_3bffad43d0c4",  # hosts/tang/check/image.sh
+        "//hosts:f_7bd38a11abab",  # hosts/tang/ignition/tang.bu
+        "//hosts:f_64bbdab2647f",  # hosts/tang/pins.env
+        "//hosts:f_d01a061588d7",  # hosts/tang/rootfs/etc/firewalld/zones/lan.xml
+        "//hosts:f_134f732dd35e",  # hosts/tang/rootfs/etc/firewalld/zones/tailscale.xml
+        "//hosts:f_9b35aa30d40c",  # hosts/tang/rootfs/etc/hostname
+        "//hosts:f_2681fea33b6a",  # hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf
+        "//hosts:f_f8b98e3a603a",  # hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/10-port.conf
+        "//hosts:f_db58de31a6ec",  # hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/20-allow.conf
+        "//hosts:f_06225485ce56",  # hosts/tang/rootfs/etc/systemd/system/tangd@.service.d/20-allow.conf
+        "//hosts:f_b37a5a899c30",  # hosts/tang/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_9d37ca7515d1",  # hosts/tang/rootfs/usr/lib/systemd/system/tailscaled.service
+        "//hosts:f_05608d24b9b3",  # hosts/tang/rootfs/usr/libexec/firewall-bind
+        "//hosts:f_f85a7432445f",  # hosts/tang/runbook.md
+        "//hosts:f_0f135b71ff53",  # hosts/tang/scripts/expected-thumbprint.py
+        "//hosts:f_d1ed1caa3a56",  # hosts/tang/scripts/provision-sd.sh
+        "//hosts:f_4ddf4f7e3503",  # hosts/tang/scripts/render-ignition.sh
+        "//hosts/tang/tests:f_1edbdf8e5d1c",  # hosts/tang/tests/BUILD
+        "//hosts/tang/tests:f_71ead3a17cc7",  # hosts/tang/tests/tang-image.bats
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_322d09ad9e25",  # infra/lib/README.md
         "//infra:f_8284406ce94e",  # infra/lib/containers/cosign.pub
@@ -5843,6 +5862,11 @@ test_shell_command(
         "//tests:f_fca1f18d39c9",  # tests/fixtures/reboot-replay.tsv
         "//tests:f_0585d696bbb5",  # tests/gate.bats
         "//tests:f_1b9e9b6b50f0",  # tests/gate.sh
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
+        "//tests:f_fa22b0c3a301",  # tests/helpers-git.bash
+        "//tests:f_cd78d32d74e5",  # tests/helpers-podman.bash
+        "//tests:f_71e2bff43785",  # tests/helpers-register.bash
+        "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_177860fd3ff9",  # tests/pytest-dirs.sh
         "//tests:f_348d4f7b3f81",  # tests/skips.bats
         "//tests:f_a247697c5e49",  # tests/tags-shrink.tsv
@@ -6315,6 +6339,7 @@ test_shell_command(
         "//infra:f_9ec905096561",  # infra/tofu/tests/tofu-fmt.bats
         "//infra:f_ba6e4b27cec9",  # infra/tofu/variables.tf
         "//infra:f_877b8d6ae17c",  # infra/tofu/versions.tf
+        "//tests:f_71e2bff43785",  # tests/helpers-register.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -6452,48 +6477,48 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//docs:f_cc6ebf955975",  # docs/conventions.md
-        "//:f_8d9a3e5111f4",  # hosts/edge/Containerfile
-        "//:f_c49e5943252e",  # hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf
-        "//:f_c7fa29bed433",  # hosts/edge/rootfs/usr/lib/systemd/system/firewall-prejoin.service
-        "//:f_e3005edd8dbd",  # hosts/edge/rootfs/usr/lib/systemd/system/firewall-public.service
-        "//:f_f590a068d9de",  # hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf
-        "//:f_011f87695cf8",  # hosts/edge/units/systemd/gateway-update.service
-        "//:f_aa9339b00614",  # hosts/edge/units/systemd/gateway-update.timer
-        "//:f_0679a1c00d2c",  # hosts/laptop/Containerfile
-        "//:f_5b262fc14940",  # hosts/laptop/rootfs/usr/lib/systemd/system/dp-edid-reprobe.service
-        "//:f_6d586530969d",  # hosts/laptop/rootfs/usr/lib/systemd/system/greetd.service.d/10-dp-edid-reprobe.conf
-        "//:f_0e50436d651b",  # hosts/laptop/rootfs/usr/lib/systemd/system/nym-vpnd.service
-        "//:f_d65841db6cc9",  # hosts/laptop/rootfs/usr/lib/systemd/system/plymouth-quit.service.d/10-retain-splash.conf
-        "//:f_7f6804516300",  # hosts/laptop/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf
-        "//:f_39ece3ec09dc",  # hosts/laptop/rootfs/usr/lib/systemd/system/tailscale-operator.service
-        "//:f_1a00051cf128",  # hosts/laptop/rootfs/usr/lib/systemd/user/bootc-update-reminder.service
-        "//:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//:f_0c7b21b53caf",  # hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
-        "//:f_edceb3bce178",  # hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
-        "//:f_fe9caa7ba0e4",  # hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.path
-        "//:f_6302402bd7d4",  # hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.service
-        "//:f_98b7e4780288",  # hosts/server/units/systemd/access-bootstrap.service
-        "//:f_3b44563f41e2",  # hosts/server/units/systemd/cache-quota.service
-        "//:f_b51d11fef042",  # hosts/server/units/systemd/cryptsetup-hdd.service
-        "//:f_b359d1c17545",  # hosts/server/units/systemd/crypttab-fix.service
-        "//:f_a8ea61721415",  # hosts/server/units/systemd/data-health.service
-        "//:f_a257ae4d32c1",  # hosts/server/units/systemd/data-health.timer
-        "//:f_1054d2c0b2e1",  # hosts/server/units/systemd/data-init.service
-        "//:f_6f2bed2e1c6e",  # hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
-        "//:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
-        "//:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
-        "//:f_57cbcd6be7f0",  # hosts/server/units/systemd/nvidia-cdi.service
-        "//:f_4d325d4b427c",  # hosts/server/units/systemd/selinux-caddy-proxy.service
-        "//:f_31788af3a446",  # hosts/server/units/systemd/selinux-nvidia-map.service
-        "//:f_ba14839a8dc6",  # hosts/server/units/systemd/sops-decrypt.service
-        "//:f_ea4ccbb36db8",  # hosts/server/units/systemd/tailscale-ssh-off.service
-        "//:f_40e844486ce4",  # hosts/server/units/systemd/user-password.service
-        "//:f_3cd3d5695371",  # hosts/server/units/systemd/var-lib-restic-hdd.mount
-        "//:f_0d18f455ecc6",  # hosts/server/units/systemd/var-lib-restic-ssd.mount
-        "//:f_797809cc89d3",  # hosts/server/units/systemd/zfs-ready@.service
-        "//:f_6cb5a8cef7ad",  # hosts/server/units/systemd/zpool.service
-        "//:f_561484240150",  # hosts/tang/Containerfile
-        "//:f_9d37ca7515d1",  # hosts/tang/rootfs/usr/lib/systemd/system/tailscaled.service
+        "//hosts:f_8d9a3e5111f4",  # hosts/edge/Containerfile
+        "//hosts:f_c49e5943252e",  # hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf
+        "//hosts:f_c7fa29bed433",  # hosts/edge/rootfs/usr/lib/systemd/system/firewall-prejoin.service
+        "//hosts:f_e3005edd8dbd",  # hosts/edge/rootfs/usr/lib/systemd/system/firewall-public.service
+        "//hosts:f_f590a068d9de",  # hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf
+        "//hosts:f_011f87695cf8",  # hosts/edge/units/systemd/gateway-update.service
+        "//hosts:f_aa9339b00614",  # hosts/edge/units/systemd/gateway-update.timer
+        "//hosts:f_0679a1c00d2c",  # hosts/laptop/Containerfile
+        "//hosts:f_5b262fc14940",  # hosts/laptop/rootfs/usr/lib/systemd/system/dp-edid-reprobe.service
+        "//hosts:f_6d586530969d",  # hosts/laptop/rootfs/usr/lib/systemd/system/greetd.service.d/10-dp-edid-reprobe.conf
+        "//hosts:f_0e50436d651b",  # hosts/laptop/rootfs/usr/lib/systemd/system/nym-vpnd.service
+        "//hosts:f_d65841db6cc9",  # hosts/laptop/rootfs/usr/lib/systemd/system/plymouth-quit.service.d/10-retain-splash.conf
+        "//hosts:f_7f6804516300",  # hosts/laptop/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf
+        "//hosts:f_39ece3ec09dc",  # hosts/laptop/rootfs/usr/lib/systemd/system/tailscale-operator.service
+        "//hosts:f_1a00051cf128",  # hosts/laptop/rootfs/usr/lib/systemd/user/bootc-update-reminder.service
+        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
+        "//hosts:f_0c7b21b53caf",  # hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
+        "//hosts:f_edceb3bce178",  # hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
+        "//hosts:f_fe9caa7ba0e4",  # hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.path
+        "//hosts:f_6302402bd7d4",  # hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.service
+        "//hosts:f_98b7e4780288",  # hosts/server/units/systemd/access-bootstrap.service
+        "//hosts:f_3b44563f41e2",  # hosts/server/units/systemd/cache-quota.service
+        "//hosts:f_b51d11fef042",  # hosts/server/units/systemd/cryptsetup-hdd.service
+        "//hosts:f_b359d1c17545",  # hosts/server/units/systemd/crypttab-fix.service
+        "//hosts:f_a8ea61721415",  # hosts/server/units/systemd/data-health.service
+        "//hosts:f_a257ae4d32c1",  # hosts/server/units/systemd/data-health.timer
+        "//hosts:f_1054d2c0b2e1",  # hosts/server/units/systemd/data-init.service
+        "//hosts:f_6f2bed2e1c6e",  # hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
+        "//hosts:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
+        "//hosts:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
+        "//hosts:f_57cbcd6be7f0",  # hosts/server/units/systemd/nvidia-cdi.service
+        "//hosts:f_4d325d4b427c",  # hosts/server/units/systemd/selinux-caddy-proxy.service
+        "//hosts:f_31788af3a446",  # hosts/server/units/systemd/selinux-nvidia-map.service
+        "//hosts:f_ba14839a8dc6",  # hosts/server/units/systemd/sops-decrypt.service
+        "//hosts:f_ea4ccbb36db8",  # hosts/server/units/systemd/tailscale-ssh-off.service
+        "//hosts:f_40e844486ce4",  # hosts/server/units/systemd/user-password.service
+        "//hosts:f_3cd3d5695371",  # hosts/server/units/systemd/var-lib-restic-hdd.mount
+        "//hosts:f_0d18f455ecc6",  # hosts/server/units/systemd/var-lib-restic-ssd.mount
+        "//hosts:f_797809cc89d3",  # hosts/server/units/systemd/zfs-ready@.service
+        "//hosts:f_6cb5a8cef7ad",  # hosts/server/units/systemd/zpool.service
+        "//hosts:f_561484240150",  # hosts/tang/Containerfile
+        "//hosts:f_9d37ca7515d1",  # hosts/tang/rootfs/usr/lib/systemd/system/tailscaled.service
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_caee24c40f90",  # infra/lib/hosts.d/edge.env
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
@@ -6659,6 +6684,8 @@ test_shell_command(
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_9667dbed8ea4",  # infra/scripts/verify-caa.sh
         "//infra:f_e9b3699aaf99",  # infra/scripts/verify-fleet.sh
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
+        "//tests:f_71e2bff43785",  # tests/helpers-register.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -6802,6 +6829,7 @@ test_shell_command(
         "//infra/lib/python/data_plane/collectors/raw/finance.py:../../../data-plane",  # infra/lib/python/data_plane/collectors/raw/finance.py
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -7088,6 +7116,7 @@ test_shell_command(
         "//infra/lib/python/data_plane/collectors/stream/imap_wire.py:../../../data-plane",  # infra/lib/python/data_plane/collectors/stream/imap_wire.py
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -7415,79 +7444,79 @@ test_shell_command(
         "//:f_4c2352a1f616",  # .github/workflows/publish-server-image.yml
         "//:f_bca123bf01bb",  # .github/workflows/publish-tang-image.yml
         "//:f_8ec9a00bfd09",  # README.md
-        "//:f_8d9a3e5111f4",  # hosts/edge/Containerfile
-        "//:f_3d4a83735d4d",  # hosts/edge/check.sh
-        "//:f_f8c8febb7f38",  # hosts/edge/check/unit-paths.sh
-        "//:f_0d6fb3b6cba1",  # hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf
-        "//:f_a0cba390acf0",  # hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_0679a1c00d2c",  # hosts/laptop/Containerfile
-        "//:f_6c51346f5d7f",  # hosts/laptop/check.sh
-        "//:f_81bb6258d577",  # hosts/laptop/check/boot.sh
-        "//:f_2d33626678ea",  # hosts/laptop/check/containerfile.sh
-        "//:f_bd744a1c9b0a",  # hosts/laptop/check/display.sh
-        "//:f_ec37daa8d6af",  # hosts/laptop/check/escalation.sh
-        "//:f_4f4aa42e2551",  # hosts/laptop/check/nymvpn.sh
-        "//:f_1adc47a1d013",  # hosts/laptop/check/onepassword.sh
-        "//:f_bb9ad4152e8e",  # hosts/laptop/check/pins.sh
-        "//:f_9a6a35d0d243",  # hosts/laptop/check/services.sh
-        "//:f_df8f3f421098",  # hosts/laptop/check/session.sh
-        "//:f_12995ac53aeb",  # hosts/laptop/check/shell.sh
-        "//:f_29c52c74478e",  # hosts/laptop/check/signing.sh
-        "//:f_1bef6753c1a2",  # hosts/laptop/check/sysext.sh
-        "//:f_06ebef7482b1",  # hosts/laptop/check/tailscale.sh
-        "//:f_f63850db7423",  # hosts/laptop/check/unlock.sh
-        "//:f_1f4ee8a9a19d",  # hosts/laptop/check/updates.sh
-        "//:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
-        "//:f_2123ca9b42a2",  # hosts/laptop/rootfs/etc/1password/custom_allowed_browsers
-        "//:f_a43a52cbf0cb",  # hosts/laptop/rootfs/etc/greetd/config.toml
-        "//:f_3da780df1931",  # hosts/laptop/rootfs/etc/pam.d/login
-        "//:f_14f41cb7019d",  # hosts/laptop/rootfs/etc/pam.d/polkit-1
-        "//:f_be9e85c929dd",  # hosts/laptop/rootfs/etc/pam.d/sudo
-        "//:f_593febd4c165",  # hosts/laptop/rootfs/etc/u2f_mappings
-        "//:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//:f_383a7ef6761f",  # hosts/server/check.sh
-        "//:f_4f397a1253ed",  # hosts/server/check/access.sh
-        "//:f_6ca1fc508510",  # hosts/server/check/agent-egress.sh
-        "//:f_4779a2d607b9",  # hosts/server/check/agent-opencode.sh
-        "//:f_310298de0c0d",  # hosts/server/check/assistant-image.sh
-        "//:f_96938ef4996b",  # hosts/server/check/assistant-server.sh
-        "//:f_b2e35a56d021",  # hosts/server/check/deploy.sh
-        "//:f_e37426993ec4",  # hosts/server/check/image.sh
-        "//:f_5d5cfe6cb86a",  # hosts/server/check/registry.sh
-        "//:f_d24fd0adcb58",  # hosts/server/check/secrets.sh
-        "//:f_e2a0ce2031ea",  # hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf
-        "//:f_1ea85ad0eda0",  # hosts/server/rootfs/etc/firewalld/zones/bootstrap.xml
-        "//:f_a0965ea22862",  # hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
-        "//:f_8c5b1ff496db",  # hosts/server/rootfs/etc/modules-load.d/zfs.conf
-        "//:f_2f0a0ad912b6",  # hosts/server/rootfs/etc/pam.d/sudo
-        "//:f_98a4582a4c00",  # hosts/server/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf
-        "//:f_1f6ba109630e",  # hosts/server/rootfs/etc/ssh/sudo_authorized_keys
-        "//:f_a46ae078e690",
-        "//:f_2126521a0697",  # hosts/server/rootfs/etc/systemd/system.conf.d/10-watchdog.conf
-        "//:f_d97e948144e1",  # hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
-        "//:f_41301cd961ad",  # hosts/server/rootfs/etc/sysusers.d/agent.conf
-        "//:f_55373d3138a3",  # hosts/server/rootfs/etc/sysusers.d/assistant.conf
-        "//:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_561484240150",  # hosts/tang/Containerfile
-        "//:f_4afcb7bd8a85",  # hosts/tang/check.sh
-        "//:f_3bffad43d0c4",  # hosts/tang/check/image.sh
-        "//:f_7bd38a11abab",  # hosts/tang/ignition/tang.bu
-        "//:f_64bbdab2647f",  # hosts/tang/pins.env
-        "//:f_d01a061588d7",  # hosts/tang/rootfs/etc/firewalld/zones/lan.xml
-        "//:f_134f732dd35e",  # hosts/tang/rootfs/etc/firewalld/zones/tailscale.xml
-        "//:f_9b35aa30d40c",  # hosts/tang/rootfs/etc/hostname
-        "//:f_2681fea33b6a",  # hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf
-        "//:f_f8b98e3a603a",  # hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/10-port.conf
-        "//:f_db58de31a6ec",  # hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/20-allow.conf
-        "//:f_06225485ce56",  # hosts/tang/rootfs/etc/systemd/system/tangd@.service.d/20-allow.conf
-        "//:f_b37a5a899c30",  # hosts/tang/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_9d37ca7515d1",  # hosts/tang/rootfs/usr/lib/systemd/system/tailscaled.service
-        "//:f_05608d24b9b3",  # hosts/tang/rootfs/usr/libexec/firewall-bind
-        "//:f_f85a7432445f",  # hosts/tang/runbook.md
-        "//:f_0f135b71ff53",  # hosts/tang/scripts/expected-thumbprint.py
-        "//:f_d1ed1caa3a56",  # hosts/tang/scripts/provision-sd.sh
-        "//:f_4ddf4f7e3503",  # hosts/tang/scripts/render-ignition.sh
-        "//:f_71ead3a17cc7",  # hosts/tang/tests/tang-image.bats
+        "//hosts:f_8d9a3e5111f4",  # hosts/edge/Containerfile
+        "//hosts:f_3d4a83735d4d",  # hosts/edge/check.sh
+        "//hosts:f_f8c8febb7f38",  # hosts/edge/check/unit-paths.sh
+        "//hosts:f_0d6fb3b6cba1",  # hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf
+        "//hosts:f_a0cba390acf0",  # hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_0679a1c00d2c",  # hosts/laptop/Containerfile
+        "//hosts:f_6c51346f5d7f",  # hosts/laptop/check.sh
+        "//hosts:f_81bb6258d577",  # hosts/laptop/check/boot.sh
+        "//hosts:f_2d33626678ea",  # hosts/laptop/check/containerfile.sh
+        "//hosts:f_bd744a1c9b0a",  # hosts/laptop/check/display.sh
+        "//hosts:f_ec37daa8d6af",  # hosts/laptop/check/escalation.sh
+        "//hosts:f_4f4aa42e2551",  # hosts/laptop/check/nymvpn.sh
+        "//hosts:f_1adc47a1d013",  # hosts/laptop/check/onepassword.sh
+        "//hosts:f_bb9ad4152e8e",  # hosts/laptop/check/pins.sh
+        "//hosts:f_9a6a35d0d243",  # hosts/laptop/check/services.sh
+        "//hosts:f_df8f3f421098",  # hosts/laptop/check/session.sh
+        "//hosts:f_12995ac53aeb",  # hosts/laptop/check/shell.sh
+        "//hosts:f_29c52c74478e",  # hosts/laptop/check/signing.sh
+        "//hosts:f_1bef6753c1a2",  # hosts/laptop/check/sysext.sh
+        "//hosts:f_06ebef7482b1",  # hosts/laptop/check/tailscale.sh
+        "//hosts:f_f63850db7423",  # hosts/laptop/check/unlock.sh
+        "//hosts:f_1f4ee8a9a19d",  # hosts/laptop/check/updates.sh
+        "//hosts:f_f7f9c4ff5ec3",  # hosts/laptop/pins.env
+        "//hosts:f_2123ca9b42a2",  # hosts/laptop/rootfs/etc/1password/custom_allowed_browsers
+        "//hosts:f_a43a52cbf0cb",  # hosts/laptop/rootfs/etc/greetd/config.toml
+        "//hosts:f_3da780df1931",  # hosts/laptop/rootfs/etc/pam.d/login
+        "//hosts:f_14f41cb7019d",  # hosts/laptop/rootfs/etc/pam.d/polkit-1
+        "//hosts:f_be9e85c929dd",  # hosts/laptop/rootfs/etc/pam.d/sudo
+        "//hosts:f_593febd4c165",  # hosts/laptop/rootfs/etc/u2f_mappings
+        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
+        "//hosts:f_383a7ef6761f",  # hosts/server/check.sh
+        "//hosts:f_4f397a1253ed",  # hosts/server/check/access.sh
+        "//hosts:f_6ca1fc508510",  # hosts/server/check/agent-egress.sh
+        "//hosts:f_4779a2d607b9",  # hosts/server/check/agent-opencode.sh
+        "//hosts:f_310298de0c0d",  # hosts/server/check/assistant-image.sh
+        "//hosts:f_96938ef4996b",  # hosts/server/check/assistant-server.sh
+        "//hosts:f_b2e35a56d021",  # hosts/server/check/deploy.sh
+        "//hosts:f_e37426993ec4",  # hosts/server/check/image.sh
+        "//hosts:f_5d5cfe6cb86a",  # hosts/server/check/registry.sh
+        "//hosts:f_d24fd0adcb58",  # hosts/server/check/secrets.sh
+        "//hosts:f_e2a0ce2031ea",  # hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf
+        "//hosts:f_1ea85ad0eda0",  # hosts/server/rootfs/etc/firewalld/zones/bootstrap.xml
+        "//hosts:f_a0965ea22862",  # hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
+        "//hosts:f_8c5b1ff496db",  # hosts/server/rootfs/etc/modules-load.d/zfs.conf
+        "//hosts:f_2f0a0ad912b6",  # hosts/server/rootfs/etc/pam.d/sudo
+        "//hosts:f_98a4582a4c00",  # hosts/server/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf
+        "//hosts:f_1f6ba109630e",  # hosts/server/rootfs/etc/ssh/sudo_authorized_keys
+        "//hosts:f_a46ae078e690",
+        "//hosts:f_2126521a0697",  # hosts/server/rootfs/etc/systemd/system.conf.d/10-watchdog.conf
+        "//hosts:f_d97e948144e1",  # hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
+        "//hosts:f_41301cd961ad",  # hosts/server/rootfs/etc/sysusers.d/agent.conf
+        "//hosts:f_55373d3138a3",  # hosts/server/rootfs/etc/sysusers.d/assistant.conf
+        "//hosts:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_561484240150",  # hosts/tang/Containerfile
+        "//hosts:f_4afcb7bd8a85",  # hosts/tang/check.sh
+        "//hosts:f_3bffad43d0c4",  # hosts/tang/check/image.sh
+        "//hosts:f_7bd38a11abab",  # hosts/tang/ignition/tang.bu
+        "//hosts:f_64bbdab2647f",  # hosts/tang/pins.env
+        "//hosts:f_d01a061588d7",  # hosts/tang/rootfs/etc/firewalld/zones/lan.xml
+        "//hosts:f_134f732dd35e",  # hosts/tang/rootfs/etc/firewalld/zones/tailscale.xml
+        "//hosts:f_9b35aa30d40c",  # hosts/tang/rootfs/etc/hostname
+        "//hosts:f_2681fea33b6a",  # hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf
+        "//hosts:f_f8b98e3a603a",  # hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/10-port.conf
+        "//hosts:f_db58de31a6ec",  # hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/20-allow.conf
+        "//hosts:f_06225485ce56",  # hosts/tang/rootfs/etc/systemd/system/tangd@.service.d/20-allow.conf
+        "//hosts:f_b37a5a899c30",  # hosts/tang/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_9d37ca7515d1",  # hosts/tang/rootfs/usr/lib/systemd/system/tailscaled.service
+        "//hosts:f_05608d24b9b3",  # hosts/tang/rootfs/usr/libexec/firewall-bind
+        "//hosts:f_f85a7432445f",  # hosts/tang/runbook.md
+        "//hosts:f_0f135b71ff53",  # hosts/tang/scripts/expected-thumbprint.py
+        "//hosts:f_d1ed1caa3a56",  # hosts/tang/scripts/provision-sd.sh
+        "//hosts:f_4ddf4f7e3503",  # hosts/tang/scripts/render-ignition.sh
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_8284406ce94e",  # infra/lib/containers/cosign.pub
         "//infra:f_ab8742f96a7c",  # infra/lib/containers/policy.d/laptop.json
@@ -7529,7 +7558,9 @@ test_shell_command(
         "//infra:f_e10e6ceb1b5d",  # infra/scripts/check/plane-graph.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
         "//infra:f_3f9fbba595cf",  # infra/scripts/render-ignition.sh
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -7837,6 +7868,7 @@ test_shell_command(
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_0d5bc82eb234",  # infra/scripts/sops-policy.py
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -8413,13 +8445,13 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_8d9a3e5111f4",  # hosts/edge/Containerfile
-        "//:f_d94c07b25e99",  # hosts/edge/runbook.md
-        "//:f_7de4cbd25f49",  # hosts/edge/unit-paths.tsv
-        "//:f_0679a1c00d2c",  # hosts/laptop/Containerfile
-        "//:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
-        "//:f_561484240150",  # hosts/tang/Containerfile
+        "//hosts:f_8d9a3e5111f4",  # hosts/edge/Containerfile
+        "//hosts:f_d94c07b25e99",  # hosts/edge/runbook.md
+        "//hosts:f_7de4cbd25f49",  # hosts/edge/unit-paths.tsv
+        "//hosts:f_0679a1c00d2c",  # hosts/laptop/Containerfile
+        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
+        "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
+        "//hosts:f_561484240150",  # hosts/tang/Containerfile
         "//infra:f_99500502ab25",  # infra/BUILD
         "//infra:f_caee24c40f90",  # infra/lib/hosts.d/edge.env
         "//infra:f_4d74210b3d5f",  # infra/lib/hosts.d/laptop.env
@@ -8443,6 +8475,7 @@ test_shell_command(
         "//infra:f_e10e6ceb1b5d",  # infra/scripts/check/plane-graph.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -8579,9 +8612,20 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//:f_383a7ef6761f",  # hosts/server/check.sh
-        "//:f_b2e35a56d021",  # hosts/server/check/deploy.sh
+        "//hosts:f_383a7ef6761f",  # hosts/server/check.sh
+        "//hosts:f_4f397a1253ed",  # hosts/server/check/access.sh
+        "//hosts:f_6ca1fc508510",  # hosts/server/check/agent-egress.sh
+        "//hosts:f_4779a2d607b9",  # hosts/server/check/agent-opencode.sh
+        "//hosts:f_310298de0c0d",  # hosts/server/check/assistant-image.sh
+        "//hosts:f_96938ef4996b",  # hosts/server/check/assistant-server.sh
+        "//hosts:f_b2e35a56d021",  # hosts/server/check/deploy.sh
+        "//hosts:f_e37426993ec4",  # hosts/server/check/image.sh
+        "//hosts:f_5d5cfe6cb86a",  # hosts/server/check/registry.sh
+        "//hosts:f_d24fd0adcb58",  # hosts/server/check/secrets.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_99500502ab25",  # infra/BUILD
+        "//infra:f_50674c280e81",  # infra/lib/hosts.d/server.env
+        "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9a0e81379435",  # infra/lib/shell/payload.bash
         "//infra:f_41ff565b9eb2",  # infra/lib/shell/tsv.bash
         "//infra:f_ec026ec8f4d2",  # infra/lib/sysext/check-boundary.sh
@@ -8593,6 +8637,7 @@ test_shell_command(
         "//infra:f_fd4bc9e2638b",  # infra/scripts/notify-sync.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
         "//infra:f_c2a6ba5d31ed",  # infra/scripts/sysext-update.sh
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD

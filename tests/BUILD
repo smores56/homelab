@@ -35,6 +35,31 @@ shell_source(
 )
 
 shell_source(
+    name="f_812c692316ed",
+    source="helpers-assert.bash",
+)
+
+shell_source(
+    name="f_fa22b0c3a301",
+    source="helpers-git.bash",
+)
+
+shell_source(
+    name="f_cd78d32d74e5",
+    source="helpers-podman.bash",
+)
+
+shell_source(
+    name="f_71e2bff43785",
+    source="helpers-register.bash",
+)
+
+shell_source(
+    name="f_fefe6adc95e6",
+    source="helpers-systemd.bash",
+)
+
+shell_source(
     name="f_c489376ec66a",
     source="helpers.bash",
 )

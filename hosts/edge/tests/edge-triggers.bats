@@ -11,6 +11,7 @@
 #   bats hosts/edge/tests/edge-triggers.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-systemd
 rootfs=hosts/edge/rootfs
 units=$rootfs/usr/lib/systemd/system
 containerfile=hosts/edge/Containerfile

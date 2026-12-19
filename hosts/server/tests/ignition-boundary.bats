@@ -21,6 +21,7 @@
 # shellcheck disable=SC2016  # the renderer's source text is matched literally
 load ../../../tests/helpers
 
+load ../../../tests/helpers-register
 template=hosts/server/ignition/smortress.bu
 edge_template=hosts/edge/ignition/edge.bu
 renderer=infra/scripts/render-ignition.sh

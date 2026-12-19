@@ -7,6 +7,7 @@
 load ../../../tests/helpers
 load ./app-quadlets-lib
 
+load ./app-quadlets-paths-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 

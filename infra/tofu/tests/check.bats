@@ -18,6 +18,7 @@
 #   bats infra/tofu/tests/check.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-register
 backend=infra/tofu/backend.tf
 providers=infra/scripts/check/tofu-providers.py
 
@@ -110,7 +111,7 @@ caa_ttl() { grep -qE '^[[:space:]]*ttl[[:space:]]*=[[:space:]]*3600' <<<"$(caa_b
 caa_apex() { grep -qE '^[[:space:]]*name[[:space:]]*=[[:space:]]*var\.domain' <<<"$(caa_block "$1")"; }
 caa_unconditional() { ! grep -qE '^[[:space:]]*count[[:space:]]*=' <<<"$(caa_block "$1")"; }
 
-# `register` owns a global named `tag` (helpers.bash), so this loop borrows no
+# `register` owns a global named `tag` (helpers-register.bash), so this loop borrows no
 # such name.
 for caa_tag in issue issuewild; do
     registered "CAA $caa_tag record is declared" caa_declared "$caa_tag"

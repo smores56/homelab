@@ -10,8 +10,11 @@
 #
 #   bats hosts/server/tests/app-quadlets-readiness.bats
 load ../../../tests/helpers
+load ../../../tests/helpers-register
 load ./app-quadlets-lib
 
+load ./app-quadlets-register-lib
+load ./app-quadlets-list-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 

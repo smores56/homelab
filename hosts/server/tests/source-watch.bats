@@ -12,6 +12,7 @@
 # asserted here.
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 watcher=hosts/server/scripts/source-watch.py
 quadlet=apps/materia/components/agent/source-watch.container
 roots_config=hosts/server/rootfs/usr/share/homelab/agent/watch-roots.json

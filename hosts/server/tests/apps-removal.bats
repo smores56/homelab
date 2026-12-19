@@ -9,6 +9,7 @@
 #   bats hosts/server/tests/apps-removal.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 script=hosts/server/scripts/migrate-apps-removal.sh
 
 setup() {

@@ -284,7 +284,7 @@ jobs:
           unshare --map-root-user true
 
       # Pants reads the same tests/tags.tsv as tags.sh, through the checked-in
-      # non-host targets and the root graph this step regenerates. A diff can
+      # bats targets and the root graph this step regenerates. A diff can
       # only cost the bats runner time if both readers name the same suites
       # first. A run with no diff (the nightly, a dispatch) is the opposite:
       # Pants executes the full suite, which is how the graph itself is verified

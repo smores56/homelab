@@ -14,6 +14,7 @@
 #   bats infra/scripts/tests/agent-drill.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-register
 script=infra/scripts/agent-runtime-drill.sh
 
 # The shims a dry run must never reach, the record they write, and the script

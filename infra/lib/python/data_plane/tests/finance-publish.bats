@@ -10,6 +10,7 @@
 # so what it asserts here is what the unit runs against one SimpleFIN AccountSet.
 load ../../../../../tests/helpers
 
+load ../../../../../tests/helpers-assert
 #: 2025-11-19T00:00:00Z, the pass's own clock and what `--now` pins.
 NOW=1763510400
 CAPTURED=2025-11-19T00:00:00+00:00

@@ -19,6 +19,7 @@
 #   bats hosts/laptop/tests/laptop-image.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 checker=hosts/laptop/check.sh
 # The trigger is this host's file; the build is the one shared definition, as it
 # is for the server and the edge.

@@ -275,6 +275,10 @@ suites() {  # every machine suite path, one per line
     printf '%s\n' '@test "a" { true; }' >"$fixture/hosts/server/tests/state-snapshot.bats"
     printf '%s\n' '@test "a" { true; }' >"$fixture/hosts/server/tests/other.bats"
     printf '%s\n' 'value' >"$fixture/hosts/server/tests/data.txt"
+    printf '%s\n' \
+        'files(name="state-snapshot-suite", sources=["state-snapshot.bats"])' \
+        'test_shell_command(name="state-snapshot", command="tests/bats-target.sh hosts/server/tests/state-snapshot.bats")' \
+        >"$fixture/hosts/server/tests/BUILD"
     git -C "$fixture" add -A
 
     run python3 "$repo_root/infra/scripts/pants-build.py" --root "$fixture"

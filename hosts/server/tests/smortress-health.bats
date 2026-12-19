@@ -15,6 +15,8 @@
 #   bats hosts/server/tests/smortress-health.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
+load ../../../tests/helpers-systemd
 check=infra/lib/greenboot/required.d/10-health.sh
 assertions=infra/lib/greenboot/assertions.d/server/10-health.sh
 drop_in=hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
