@@ -67,12 +67,13 @@ actionlint = "1.7.12"
 description = "Sync the locked uv workspace environment"
 run = "uv sync --locked --all-packages"
 
-# The one gate entry point shared by pre-push and CI. It always runs the
+# The one gate entry point shared by pre-push and CI. It runs the focused
+# lint/format checks and retained guards first so they fail fast, then the
 # affected workspace test selection, resolving the diff base as an explicit/CI
 # base, then the merge-base with origin/main, then HEAD~1, and fails closed when
-# none exists. Then it runs the focused lint/format checks and retained guards.
+# none exists.
 [tasks.check]
-description = "Run affected unit tests, lint/format checks, and guards"
+description = "Run lint/format checks, guards, and affected unit tests"
 run = '''
 set -eu
 
@@ -99,11 +100,11 @@ if [ -z "$base" ]; then
   printf 'mise run check: no diff base: set MISE_AFFECTED_BASE, fetch origin/main, or use a commit with a parent\n' >&2
   exit 1
 fi
-mise run --affected --affected-base "$base" --affected-head "$head" test
-
 for task in format lint:ruff ty lint:shell lint:actions guards; do
   mise run "$task"
 done
+
+mise run --affected --affected-base "$base" --affected-head "$head" test
 '''
 
 [tasks.format]
