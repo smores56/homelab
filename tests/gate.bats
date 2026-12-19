@@ -85,7 +85,7 @@ pytest_dirs() {  # every tests directory pytest would collect, by its defaults
     # root and its declared vendored libraries instead of $HOME.
     sandbox=$BATS_TEST_TMPDIR/sandbox
     mkdir -p "$sandbox"
-    run env CHROOT="$sandbox" BATS_TEST_DIRNAME="$sandbox/tests" bash -c '
+    run env -u BATS_LIB_DEST CHROOT="$sandbox" BATS_TEST_DIRNAME="$sandbox/tests" bash -c '
         bats_load_library() { :; }
         source "$1"
         printf "%s\n%s\n" "$repo_root" "$BATS_LIB_PATH"

@@ -66,20 +66,28 @@ test_shell_command(
         ":state-snapshot-suite",
         "//tests/vendor:bats-libs",
         # tests/tags.tsv all row: the harness and Pants configuration.
-        "//:f_5ac932a0dbf6",  # tests/tags.sh
-        "//:f_c489376ec66a",  # tests/helpers.bash
+        "//tests:f_5ac932a0dbf6",  # tests/tags.sh
+        "//tests:f_c489376ec66a",  # tests/helpers.bash
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//:f_548f9d78f916",  # pants.toml
-        "//:f_0c8199e85735",  # infra/scripts/pants-build.py
-        "//:f_b446b58bc30c",  # tests/bats-target.sh
+        "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
+        "//tests:f_b446b58bc30c",  # tests/bats-target.sh
+        "//tests:f_0ebf7eb47efc",  # tests/skips.sh
+        "//tests:f_4e05d3e6a225",  # tests/skips.tsv
+        "//:f_b9b70bd709c6",  # tests/vendor/BUILD
+        "//:f_bb2f48346923",  # 3rdparty/python/BUILD
+        "//:f_4e888d97502d",  # 3rdparty/python/default.lock
+        "//:f_5d07e7d72637",  # pyproject.toml
+        "//:f_8356d81e4534",  # uv.lock
+        "//:f_7696e9a77582",  # .python-version
+        "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
         # tests/tags.tsv core/state-snapshot row.
-        "//:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
-        "//:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
-        "//:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
-        "//:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
+        "//:f_9b055ca199d0",  # hosts/server/tests/BUILD
+        "//apps:f_c533526753b7",  # apps/materia/components/host-jobs/state-snapshot.sh
+        "//apps:f_88dcda8902e9",  # apps/materia/components/host-jobs/state-snapshot.service
+        "//apps:f_a7a005809f3a",  # apps/materia/components/host-jobs/state-snapshot.timer
+        "//apps:f_ada6a3d95e66",  # apps/materia/components/host-jobs/MANIFEST.toml
         "//:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-        # The target wrapper's skip budget inputs.
-        "//:f_0ebf7eb47efc",  # tests/skips.sh
-        "//:f_4e05d3e6a225",  # tests/skips.tsv
     ],
 )
