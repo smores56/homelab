@@ -421,9 +421,12 @@ definition_drill() {
   for unit_path in "$repo"/apps/materia/components/agent/agent-*.container \
     "$repo"/apps/materia/components/agent/agent-*.service \
     "$repo"/apps/materia/components/host-jobs/*.service; do
-    # Generated backup services necessarily mount the restic password and R2
-    # dotenv; the audit covers the agent-facing containers and collection units.
-    case $unit_path in *-backup-*.service) continue ;; esac
+    # Backup services and their template timers necessarily mount or schedule
+    # the restic password and R2 dotenv; the audit covers the agent-facing
+    # containers and collection units. The timer template pattern matches both
+    # `<component>-backup@.timer` and concrete `@<service>-backup-<target>`
+    # instances if the audit ever takes timer resources as well.
+    case $unit_path in *-backup-*.service | *-backup@*.timer) continue ;; esac
     if [[ -r $unit_path ]]; then
       files+=("$unit_path")
     fi

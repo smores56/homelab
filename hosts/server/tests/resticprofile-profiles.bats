@@ -2,8 +2,8 @@
 # bats file_tags=materia
 # The component resticprofile planes: every service's independent ssd, hdd and
 # r2 profiles, the ZFS snapshot hook each backup oneshot brackets around its
-# container run, and the absence of the retired host drivers, run lifecycle and
-# freshness verifier.
+# container run, the per-component backup timer template instances, and the
+# absence of the retired host drivers, run lifecycle and freshness verifier.
 #
 #   bats hosts/server/tests/resticprofile-profiles.bats
 load ../../../tests/helpers
@@ -336,10 +336,12 @@ PY
             profile="$service-$target"
             snap="resticprofile-$profile"
             service_unit="$materia/components/$component/$service-backup-$target.service"
-            timer_unit="$materia/components/$component/$service-backup-$target.timer"
+            timer_unit="$materia/components/$component/$component-backup@.timer"
             manifest="$materia/components/$component/MANIFEST.toml"
             [[ -f $service_unit ]] || fail "missing $service_unit"
             [[ -f $timer_unit ]] || fail "missing $timer_unit"
+            [[ ! -e "$materia/components/$component/$service-backup-$target.timer" ]] ||
+                fail "old concrete timer $materia/components/$component/$service-backup-$target.timer remains"
 
             # The hook runs before the snapshot; the snapshot and its cleanup
             # bracket the resticprofile container.
@@ -449,21 +451,32 @@ PY
             expect_output "$(cat "$timer_unit")" "$profile timer" "OnCalendar=daily"
             expect_output "$(cat "$timer_unit")" "$profile timer" "Persistent=true"
             expect_output "$(cat "$timer_unit")" "$profile timer" "RandomizedDelaySec=900"
+            expect_output "$(cat "$timer_unit")" "$profile timer" "Unit=%i.service"
             expect_output "$(cat "$timer_unit")" "$profile timer" "WantedBy=timers.target"
 
-            local service_block timer_block
+            local service_block timer_block timer_instance
+            timer_instance="$component-backup@$service-backup-$target.timer"
             service_block=$(awk -v name="$service-backup-$target.service" \
                 'BEGIN { RS = "\n\n" } index($0, "Service = \"" name "\"") { print }' "$manifest")
-            timer_block=$(awk -v name="$service-backup-$target.timer" \
+            timer_block=$(awk -v name="$timer_instance" \
                 'BEGIN { RS = "\n\n" } index($0, "Service = \"" name "\"") { print }' "$manifest")
             expect_output "$service_block" "$profile manifest" 'Type = "unit"'
             expect_output "$service_block" "$profile manifest" 'State = "lazy"'
             expect_output "$service_block" "$profile manifest" 'Disabled = true'
             expect_output "$service_block" "$profile manifest" 'Oneshot = true'
+            expect_output "$service_block" "$profile manifest" \
+                "RestartedBy = [\"$service-backup-$target.service\", \"profiles.toml\"]"
             expect_output "$timer_block" "$profile manifest" 'Type = "unit"'
             expect_output "$timer_block" "$profile manifest" \
-                "RestartedBy = [\"$service-backup-$target.timer\"]"
+                "RestartedBy = [\"$component-backup@.timer\"]"
             refute_output "$timer_block" "$profile manifest" 'Disabled = true'
+            refute_output "$timer_block" "$profile manifest" 'State ='
+            refute_output "$timer_block" "$profile manifest" 'Oneshot = true'
+            refute_output "$timer_block" "$profile manifest" 'Timeout ='
+            refute_output "$(cat "$manifest")" "$profile manifest" \
+                "Service = \"$service-backup-$target.timer\""
+            refute_output "$(cat "$manifest")" "$profile manifest" \
+                "Service = \"$component-backup@.timer\""
         done
     done
 }

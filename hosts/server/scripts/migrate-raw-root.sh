@@ -144,6 +144,19 @@ ensure_target() { # key
   fi
 }
 
+backup_component_for() { # service
+  case $1 in
+    files) printf 'syncthing' ;;
+    photos) printf 'immich' ;;
+    books) printf 'opdshelf' ;;
+    beszel) printf 'beszel' ;;
+    music) printf 'navidrome' ;;
+    wallpapers | github | home) printf 'host-jobs' ;;
+    feeds | agent-media | agent-local) printf 'agent' ;;
+    *) return 1 ;;
+  esac
+}
+
 require_stopped() {
   if ((${allow_active:-0} == 1)); then
     return 0
@@ -158,11 +171,14 @@ require_stopped() {
     image-update.timer; do
     systemctl is-active --quiet "$unit" 2>/dev/null && bad="$bad $unit"
   done
-  local service target kind
+  local service target component
   for service in "${services[@]}"; do
+    component=$(backup_component_for "$service") ||
+      die "no Materia component owns backup service $service"
     for target in ssd hdd r2; do
-      for kind in service timer; do
-        unit="$service-backup-$target.$kind"
+      for unit in \
+        "$service-backup-$target.service" \
+        "$component-backup@$service-backup-$target.timer"; do
         systemctl is-active --quiet "$unit" 2>/dev/null && bad="$bad $unit"
       done
     done

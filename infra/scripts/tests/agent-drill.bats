@@ -337,3 +337,7 @@ done
         compgen -G "$glob" >/dev/null || fail "$glob matches no file"
     done
 }
+
+@test "the definition audit skips backup services and timer templates" {
+    grep -qF 'case $unit_path in *-backup-*.service | *-backup@*.timer) continue ;; esac' "$script"
+}

@@ -17,9 +17,9 @@ Oneshot = true
 RestartedBy = ["music-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "music-backup-ssd.timer"
+Service = "navidrome-backup@music-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["music-backup-ssd.timer"]
+RestartedBy = ["navidrome-backup@.timer"]
 
 [[Services]]
 Service = "music-backup-hdd.service"
@@ -30,9 +30,9 @@ Oneshot = true
 RestartedBy = ["music-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "music-backup-hdd.timer"
+Service = "navidrome-backup@music-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["music-backup-hdd.timer"]
+RestartedBy = ["navidrome-backup@.timer"]
 
 [[Services]]
 Service = "music-backup-r2.service"
@@ -43,6 +43,6 @@ Oneshot = true
 RestartedBy = ["music-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "music-backup-r2.timer"
+Service = "navidrome-backup@music-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["music-backup-r2.timer"]
+RestartedBy = ["navidrome-backup@.timer"]

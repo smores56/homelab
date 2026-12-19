@@ -3176,9 +3176,9 @@ Materia's hostname; the controller unit takes it from the host
 (`--env MATERIA_HOSTNAME=smortress`), so if the host's static hostname ever
 differs, the manifest is the side to change.
 
-The `books-backup-{ssd,hdd,r2}` services and timers are active component
-resources; each takes its own ZFS snapshot around one resticprofile run. Live
-backup, restore and ZFS snapshot-hook proofs belong to
+The `books-backup-{ssd,hdd,r2}` services and their `opdshelf-backup@` timer
+instances are active component resources; each takes its own ZFS snapshot around
+one resticprofile run. Live backup, restore and ZFS snapshot-hook proofs belong to
 `task:operator-runtime-validation`; the local checks only show and dry-run the
 profiles without contacting a repository:
 
@@ -3265,9 +3265,9 @@ The hub's PocketBase data is `/var/lib/state/beszel`, exposed in backups at
 and carry the `unit:beszel` and `verified` tags. The agent's fingerprint and
 unix socket live on the cache root (`/var/lib/cache/beszel-agent`,
 `/var/lib/cache/beszel-socket`), which is rebuildable and excluded from every
-backup and snapshot. The `beszel-backup-{ssd,hdd,r2}` services and timers are
-active component resources; each takes its own ZFS snapshot around one
-resticprofile run.
+backup and snapshot. The `beszel-backup-{ssd,hdd,r2}` services and their
+`beszel-backup@` timer instances are active component resources; each takes its
+own ZFS snapshot around one resticprofile run.
 
 The hub answers on loopback only. `ss` and `podman port` must show
 `127.0.0.1:8090`, and `tailscale serve status` must name `svc:dashboard`.
@@ -3439,8 +3439,9 @@ read-only; the database and plugins live at `/var/lib/state/navidrome`. The
 `music-{ssd,hdd,r2}` profiles name `/raw/music` and `/state/navidrome` with the
 `unit:music` and `verified` tags; the transcode and artwork caches are tmpfs, so
 a snapshot holds only the database and its plugins. The
-`music-backup-{ssd,hdd,r2}` services and timers are active component resources;
-each takes its own ZFS snapshot around one resticprofile run. The server talks to
+`music-backup-{ssd,hdd,r2}` services and their `navidrome-backup@` timer
+instances are active component resources; each takes its own ZFS snapshot around
+one resticprofile run. The server talks to
 no other container, so it gets its own bridge with `NetworkDeleteOnStop=true`,
 and Tailscale Serve fronts `127.0.0.1:4533` as `svc:navidrome`.
 
@@ -3518,9 +3519,10 @@ component-owned proxy and Tailscale Serve as `svc:sync`. The component installs
 and starts the proxy beside the host-check so a host-check restart cannot leave
 the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
 `/state/syncthing` with the `unit:files` and `verified` tags, and the
-`files-backup-{ssd,hdd,r2}` services and timers are active component resources
-that take their own ZFS snapshot around one resticprofile run. A restored
-identity must not be started as a second live Syncthing: restore it to a scratch
+`files-backup-{ssd,hdd,r2}` services and their `syncthing-backup@` timer
+instances are active component resources that take their own ZFS snapshot around
+one resticprofile run. A restored identity must not be started as a second live
+Syncthing: restore it to a scratch
 path, pause the peers, and designate a primary first (§6.1).
 
 Check both components locally:
@@ -4179,8 +4181,9 @@ design, and this fallback keeps `Vault is not used`.
 ### 6.1 Restore an application by hand
 
 Stop every writer of the unit's datasets first, including `immich-dump.timer`,
-and stop that service's three backup timers so no snapshot runs while you
-restore.
+and stop that service's three backup timer instances
+(`<component>-backup@<service>-backup-{ssd,hdd,r2}.timer`) so no snapshot runs
+while you restore.
 
 Each service has one resticprofile profile per repository, `<service>-ssd`,
 `<service>-hdd` and `<service>-r2`, all reading the same
@@ -4273,7 +4276,7 @@ run the same loop against the R2 repository URI. A `forget` takes an exclusive
 lock, so wait for a running backup to finish; add `--dry-run --no-lock` to the
 `forget` to preview the same set without taking it.
 
-The daily profile timers run every service on their own; use
+The daily backup timer instances run every service on their own; use
 `sudo systemctl start <service>-backup-<target>.service` when you need a
 new-family snapshot before the timer fires. There is no separate freshness
 verifier: a service that cannot reach its repository fails and pages through
@@ -4472,11 +4475,16 @@ freshness verifier exists beside it.
 
 ### 6.5 Back up, verify and retain the services
 
-Each component ships one oneshot and one daily timer per profile:
-`<service>-backup-<target>.service` and `.timer`, where `<target>` is `ssd`,
-`hdd` or `r2`. Each timer is `OnCalendar=daily`, `Persistent=true`, with
-`RandomizedDelaySec=900`; each service requires the readiness probes its
-snapshot paths need (`zfs-ready@raw-<group>.service` or
+Each component with backups owns one daily timer template,
+`<component>-backup@.timer` (seven components: `agent`, `host-jobs`, `beszel`,
+`immich`, `navidrome`, `opdshelf`, `syncthing`). The template sets
+`Unit=%i.service`, `OnCalendar=daily`, `Persistent=true`,
+`RandomizedDelaySec=900` and `WantedBy=timers.target`. Each profile still has
+its concrete oneshot service `<service>-backup-<target>.service` and a concrete
+timer instance `<component>-backup@<service>-backup-<target>.timer`, where
+`<target>` is `ssd`, `hdd` or `r2`; the instance activates the matching service
+through `Unit=%i.service` without renaming any service. Each service requires
+the readiness probes its snapshot paths need (`zfs-ready@raw-<group>.service` or
 `zfs-ready@state.service`), `sops-decrypt.service`, the local target mount for
 `ssd`/`hdd` and `immich-postgres.service` for `photos`. The service runs its
 snapshot hook before `ExecStart` (`/var/lib/materia/scripts/immich-dump.sh` for
@@ -4530,6 +4538,48 @@ behind, use the exact name in §6.4; never remove a `resticprofile-*` snapshot b
 wildcard. Independent repositories mean one failing destination never blocks
 another: `r2` does not `copy` from `ssd` or `hdd`, and the three are independent
 jobs.
+
+**Roll out the timer templates and prove them on the host.** After this change
+merges and `materia-update.service` has applied it, stop the old concrete timers
+(names without `@`) and remove their enabled `timers.target.wants` links, then
+prove the 33 new template instances are enabled and none of the old concrete
+timers remains:
+
+```sh
+sudo systemctl start materia-update.service
+sudo journalctl -u materia-update.service -b --no-pager | tail -60
+
+# Stop only the old concrete timers (exclude the new @ instances) and unlink them.
+systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' |
+  awk '$1 !~ /@/ {print $1}' | xargs -r sudo systemctl stop
+sudo find /etc/systemd/system/timers.target.wants -maxdepth 1 -type l \
+  -name '*-backup-*.timer' ! -name '*@*' -delete
+sudo systemctl daemon-reload
+
+systemctl list-timers --all --no-pager '*-backup@*.timer'
+systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
+  grep -c '@.*-backup-'   # 33
+systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
+  grep -oE '[a-z-]+-backup@[a-z-]+\.timer' | xargs -r systemctl is-enabled   # 33 enabled
+systemctl list-timers --all --no-pager '*-backup-*.timer' | grep -v '@'   # no output: old timers absent
+```
+
+`list-timers` must show 33 rows naming
+`<component>-backup@<service>-backup-<target>.timer`, each enabling its matching
+`<service>-backup-<target>.service` in the ACTIVATES column, with no old concrete
+timer loaded. At the next daily window, prove a
+sample instance fired its concrete service on time (a manual `systemctl start`
+is not this proof):
+
+```sh
+systemctl list-timers --all --no-pager 'immich-backup@photos-backup-ssd.timer'
+sudo journalctl -u photos-backup-ssd.service -b --no-pager | tail -40
+```
+
+The timer's LAST column must show the run within the daily window plus
+`RandomizedDelaySec=900`, and the service journal must show the resticprofile run
+it triggered. If the template instance does not trigger its service, revert the
+timer-template change; do not add a wrapper or helper script.
 
 ## 7. Tailnet and access
 

@@ -334,10 +334,11 @@ PY
     refute grep -qF '>/tmp/k' <<<"$rebind"
 }
 
-# Each service and repository is one resticprofile profile and one generated
-# service timer. The operator steps are the commands that run a profile, inspect
-# its snapshots, read its composed retention/check policy and page on failure;
-# the runbook must carry each line, because nothing else runs them by hand.
+# Each service and repository is one resticprofile profile and one instance of
+# its component's daily timer template. The operator steps are the commands that
+# run a profile, inspect its snapshots, read its composed retention/check policy
+# and page on failure; the runbook must carry each line, because nothing else
+# runs them by hand.
 @test "the server runbook holds the resticprofile backup and retention steps" {
     runbook=hosts/server/runbook.md
     assert grep -qF '6.5 Back up, verify and retain the services' "$runbook"
@@ -350,6 +351,14 @@ PY
     assert grep -qF 'read-data-subset = "1/30"' "$runbook"
     assert grep -qF 'OnFailure=deploy-page@%n.service' "$runbook" ||
         assert grep -qF 'deploy-page@%n.service' "$runbook"
+    assert grep -qF 'Unit=%i.service' "$runbook"
+    assert grep -qF 'immich-backup@photos-backup-ssd.timer' "$runbook"
+    assert grep -qF "systemctl list-timers --all --no-pager '*-backup@*.timer'" "$runbook"
+    assert grep -qF "grep -c '@.*-backup-'" "$runbook"
+    assert grep -qF "xargs -r systemctl is-enabled" "$runbook"
+    assert grep -qF "systemctl list-timers --all --no-pager '*-backup-*.timer' | grep -v '@'" "$runbook"
+    assert grep -qF "! -name '*@*'" "$runbook"
+    refute grep -qF '`<service>-backup-<target>.service` and `.timer`' "$runbook"
     refute grep -qF 'run-lifecycle' "$runbook"
     refute grep -qF 'restic-verify' "$runbook"
 }

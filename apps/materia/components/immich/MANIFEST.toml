@@ -51,9 +51,9 @@ Oneshot = true
 RestartedBy = ["photos-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "photos-backup-ssd.timer"
+Service = "immich-backup@photos-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["photos-backup-ssd.timer"]
+RestartedBy = ["immich-backup@.timer"]
 
 [[Services]]
 Service = "photos-backup-hdd.service"
@@ -64,9 +64,9 @@ Oneshot = true
 RestartedBy = ["photos-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "photos-backup-hdd.timer"
+Service = "immich-backup@photos-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["photos-backup-hdd.timer"]
+RestartedBy = ["immich-backup@.timer"]
 
 [[Services]]
 Service = "photos-backup-r2.service"
@@ -77,6 +77,6 @@ Oneshot = true
 RestartedBy = ["photos-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "photos-backup-r2.timer"
+Service = "immich-backup@photos-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["photos-backup-r2.timer"]
+RestartedBy = ["immich-backup@.timer"]

@@ -118,9 +118,9 @@ Oneshot = true
 RestartedBy = ["feeds-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "feeds-backup-ssd.timer"
+Service = "agent-backup@feeds-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["feeds-backup-ssd.timer"]
+RestartedBy = ["agent-backup@.timer"]
 
 [[Services]]
 Service = "feeds-backup-hdd.service"
@@ -131,9 +131,9 @@ Oneshot = true
 RestartedBy = ["feeds-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "feeds-backup-hdd.timer"
+Service = "agent-backup@feeds-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["feeds-backup-hdd.timer"]
+RestartedBy = ["agent-backup@.timer"]
 
 [[Services]]
 Service = "feeds-backup-r2.service"
@@ -144,9 +144,9 @@ Oneshot = true
 RestartedBy = ["feeds-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "feeds-backup-r2.timer"
+Service = "agent-backup@feeds-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["feeds-backup-r2.timer"]
+RestartedBy = ["agent-backup@.timer"]
 
 [[Services]]
 Service = "agent-media-backup-ssd.service"
@@ -157,9 +157,9 @@ Oneshot = true
 RestartedBy = ["agent-media-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "agent-media-backup-ssd.timer"
+Service = "agent-backup@agent-media-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["agent-media-backup-ssd.timer"]
+RestartedBy = ["agent-backup@.timer"]
 
 [[Services]]
 Service = "agent-media-backup-hdd.service"
@@ -170,9 +170,9 @@ Oneshot = true
 RestartedBy = ["agent-media-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "agent-media-backup-hdd.timer"
+Service = "agent-backup@agent-media-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["agent-media-backup-hdd.timer"]
+RestartedBy = ["agent-backup@.timer"]
 
 [[Services]]
 Service = "agent-media-backup-r2.service"
@@ -183,9 +183,9 @@ Oneshot = true
 RestartedBy = ["agent-media-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "agent-media-backup-r2.timer"
+Service = "agent-backup@agent-media-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["agent-media-backup-r2.timer"]
+RestartedBy = ["agent-backup@.timer"]
 
 [[Services]]
 Service = "agent-local-backup-ssd.service"
@@ -196,9 +196,9 @@ Oneshot = true
 RestartedBy = ["agent-local-backup-ssd.service", "profiles.toml"]
 
 [[Services]]
-Service = "agent-local-backup-ssd.timer"
+Service = "agent-backup@agent-local-backup-ssd.timer"
 Type = "unit"
-RestartedBy = ["agent-local-backup-ssd.timer"]
+RestartedBy = ["agent-backup@.timer"]
 
 [[Services]]
 Service = "agent-local-backup-hdd.service"
@@ -209,9 +209,9 @@ Oneshot = true
 RestartedBy = ["agent-local-backup-hdd.service", "profiles.toml"]
 
 [[Services]]
-Service = "agent-local-backup-hdd.timer"
+Service = "agent-backup@agent-local-backup-hdd.timer"
 Type = "unit"
-RestartedBy = ["agent-local-backup-hdd.timer"]
+RestartedBy = ["agent-backup@.timer"]
 
 [[Services]]
 Service = "agent-local-backup-r2.service"
@@ -222,6 +222,6 @@ Oneshot = true
 RestartedBy = ["agent-local-backup-r2.service", "profiles.toml"]
 
 [[Services]]
-Service = "agent-local-backup-r2.timer"
+Service = "agent-backup@agent-local-backup-r2.timer"
 Type = "unit"
-RestartedBy = ["agent-local-backup-r2.timer"]
+RestartedBy = ["agent-backup@.timer"]

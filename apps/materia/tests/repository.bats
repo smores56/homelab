@@ -456,6 +456,170 @@ def check_secrets():
     report(errors)
 
 
+BACKUP_SERVICES = {
+    "agent": ("feeds", "agent-media", "agent-local"),
+    "host-jobs": ("wallpapers", "github", "home"),
+    "beszel": ("beszel",),
+    "immich": ("photos",),
+    "navidrome": ("music",),
+    "opdshelf": ("books",),
+    "syncthing": ("files",),
+}
+BACKUP_TARGETS = ("ssd", "hdd", "r2")
+
+
+def check_backup_timers():
+    errors = []
+    expected_templates = {
+        f"{component}/{component}-backup@.timer" for component in BACKUP_SERVICES
+    }
+    backup_timers = sorted(
+        path.relative_to(COMPONENTS).as_posix()
+        for path in COMPONENTS.rglob("*.timer")
+        if "-backup" in path.name
+    )
+    expected_template_list = sorted(expected_templates)
+    if backup_timers != expected_template_list:
+        errors.append(
+            f"backup timer resources are {backup_timers}, expected {expected_template_list}"
+        )
+    old_timers = sorted(
+        path.relative_to(COMPONENTS).as_posix()
+        for path in COMPONENTS.rglob("*-backup-*.timer")
+    )
+    if old_timers:
+        errors.append(f"old concrete backup timers remain: {old_timers}")
+
+    total_instances = 0
+    for component in sorted(BACKUP_SERVICES):
+        template_rel = f"{component}/{component}-backup@.timer"
+        template = COMPONENTS / template_rel
+        if not template.is_file():
+            errors.append(f"missing backup timer template {template_rel}")
+        else:
+            lines = [
+                line.strip()
+                for line in template.read_text(encoding="utf-8").splitlines()
+            ]
+            for required in (
+                "OnCalendar=daily",
+                "Persistent=true",
+                "RandomizedDelaySec=900",
+                "Unit=%i.service",
+                "WantedBy=timers.target",
+            ):
+                if required not in lines:
+                    errors.append(f"{template_rel}: missing {required}")
+            if not any(
+                line.startswith("Description=") and line != "Description="
+                for line in lines
+            ):
+                errors.append(f"{template_rel}: missing Description")
+
+        manifest_path = COMPONENTS / component / "MANIFEST.toml"
+        if not manifest_path.is_file():
+            continue
+        data = parse(manifest_path)
+        services = [
+            entry
+            for entry in data.get("Services", [])
+            if isinstance(entry, dict)
+        ]
+        entries = {}
+        for entry in services:
+            name = entry.get("Service")
+            if isinstance(name, str):
+                entries.setdefault(name, []).append(entry)
+
+        timer_entries = {
+            name: rows
+            for name, rows in entries.items()
+            if name.endswith(".timer")
+            and (
+                "-backup@" in name
+                or re.search(r"-backup-(?:ssd|hdd|r2)\.timer$", name)
+            )
+        }
+        expected_instances = {}
+        for service in BACKUP_SERVICES[component]:
+            for target in BACKUP_TARGETS:
+                concrete_service = f"{service}-backup-{target}.service"
+                if not (COMPONENTS / component / concrete_service).is_file():
+                    errors.append(
+                        f"{component}: missing concrete backup service {concrete_service}"
+                    )
+                service_rows = entries.get(concrete_service, [])
+                if len(service_rows) != 1:
+                    errors.append(
+                        f"{component}: expected one manifest entry for "
+                        f"{concrete_service}, found {len(service_rows)}"
+                    )
+                else:
+                    row = service_rows[0]
+                    if row.get("Type") != "unit":
+                        errors.append(
+                            f"{component}/{concrete_service}: Type is not \"unit\""
+                        )
+                    if (
+                        row.get("State") != "lazy"
+                        or row.get("Disabled") is not True
+                        or row.get("Oneshot") is not True
+                    ):
+                        errors.append(
+                            f"{component}/{concrete_service}: expected State=lazy, "
+                            "Disabled=true and Oneshot=true"
+                        )
+                    expected_restarted_by = [concrete_service, "profiles.toml"]
+                    if row.get("RestartedBy") != expected_restarted_by:
+                        errors.append(
+                            f"{component}/{concrete_service}: RestartedBy is "
+                            f"{row.get('RestartedBy')!r}, expected {expected_restarted_by!r}"
+                        )
+                instance = f"{component}-backup@{service}-backup-{target}.timer"
+                expected_instances[instance] = concrete_service
+
+        if set(timer_entries) != set(expected_instances):
+            errors.append(
+                f"{component}: backup timer manifest entries are "
+                f"{sorted(timer_entries)}, expected {sorted(expected_instances)}"
+            )
+        if f"{component}-backup@.timer" in entries:
+            errors.append(
+                f"{component}: manifest has a bare template entry for "
+                f"{component}-backup@.timer"
+            )
+        expected_template = f"{component}-backup@.timer"
+        for instance in expected_instances:
+            rows = timer_entries.get(instance, [])
+            if len(rows) != 1:
+                errors.append(
+                    f"{component}: timer instance {instance} has {len(rows)} "
+                    "manifest entries"
+                )
+                continue
+            row = rows[0]
+            if set(row) != {"Service", "Type", "RestartedBy"}:
+                errors.append(
+                    f"{component}: timer instance {instance} fields are "
+                    f"{sorted(row)}, expected only Service, Type and RestartedBy"
+                )
+            if row.get("Type") != "unit":
+                errors.append(
+                    f"{component}: timer instance {instance} Type is not \"unit\""
+                )
+            if row.get("RestartedBy") != [expected_template]:
+                errors.append(
+                    f"{component}: timer instance {instance} RestartedBy is "
+                    f"{row.get('RestartedBy')!r}, expected {[expected_template]!r}"
+                )
+        total_instances += len(expected_instances)
+    if total_instances != 33:
+        errors.append(
+            f"backup timer template instances total {total_instances}, expected 33"
+        )
+    report(errors)
+
+
 if MODE == "layout":
     check_layout()
 elif MODE == "manifests":
@@ -464,6 +628,8 @@ elif MODE == "resources":
     check_resources()
 elif MODE == "secrets":
     check_secrets()
+elif MODE == "backup-timers":
+    check_backup_timers()
 else:
     raise SystemExit(f"repository: unknown mode {MODE}")
 PY
@@ -486,6 +652,11 @@ PY
 
 @test "declared secrets are consumed only inside their owning component" {
     run python3 "$BATS_FILE_TMPDIR/repository.py" "$repo_root" secrets
+    assert_success
+}
+
+@test "backup timers are seven component templates with 33 concrete instances" {
+    run python3 "$BATS_FILE_TMPDIR/repository.py" "$repo_root" backup-timers
     assert_success
 }
 
