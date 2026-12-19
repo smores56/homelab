@@ -8757,3 +8757,8 @@ test_shell_command(
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
+
+files(
+    name="f_f6d6e1b9cbc4",
+    sources=["scripts/check/pants-target-policy.py"],
+)

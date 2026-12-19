@@ -354,3 +354,8 @@ test_shell_command(
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
 )
+
+files(
+    name="f_84b37466a57c",
+    sources=["AGENTS.md"],
+)

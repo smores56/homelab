@@ -139,7 +139,10 @@ explicit timeout, `cache_scope="session"`, declared `execution_dependencies`,
 `tools`, and the managed vendored assertion libraries under `tests/vendor/bats`.
 Explicit `shell_source` targets declare variable-expanded source paths shell
 inference cannot see. Shared test helpers are split into focused files so a
-change selects the suites that load them. The hermetic spike in
+change selects the suites that load them. `tests/AGENTS.md` documents the workspace/sandbox target contract;
+`infra/scripts/check/pants-target-policy.py` enforces it in the gate and CI,
+failing a workspace target without `cache_scope="session"` or a hermetic target
+that opts out of the sandbox fallback. The hermetic spike in
 `hosts/server/tests/BUILD` runs `state-snapshot.bats` in the default sandbox
 instead, with `CHROOT={chroot}` root resolution in `tests/helpers.bash`, explicit
 dependencies and tools, a real timeout, and `tests/bats-target.sh` running

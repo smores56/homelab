@@ -192,10 +192,21 @@ join_reasons() {
   awk 'NF { if (n++) printf "; "; printf "%s", $0 } END { printf "\n" }'
 }
 
+run_target_policy() {
+  script=$root/infra/scripts/check/pants-target-policy.py
+  [ -f "$script" ] || return 0
+  if ! python3 "$script" --root "$root" >"$scratch/target-policy.log" 2>&1; then
+    cat "$scratch/target-policy.log" >&2
+    printf 'gate: Pants target policy check failed\n' >&2
+    return 1
+  fi
+}
+
 build_plan() {
   plan_targets=''
   plan_source=''
   plan_reason=''
+  run_target_policy || return 1
   if $full || [ "${GATE_FULL:-0}" = 1 ]; then
     plan_source=full
     plan_targets=$(list_full_targets) || return 1
