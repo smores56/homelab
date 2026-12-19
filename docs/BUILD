@@ -202,7 +202,6 @@ test_shell_command(
         "//hosts:f_d94c07b25e99",  # hosts/edge/runbook.md
         "//hosts:f_f8df070fe8c2",  # hosts/laptop/README.md
         "//hosts:f_ab370ddfebee",  # hosts/laptop/runbook.md
-        "//hosts:f_27dff68decdb",  # hosts/laptop/switch.md
         "//hosts:f_320c9e434dca",  # hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
         "//hosts:f_70b06a0234ae",  # hosts/server/runbook.md
         "//hosts:f_f85a7432445f",  # hosts/tang/runbook.md

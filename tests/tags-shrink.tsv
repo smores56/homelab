@@ -858,3 +858,4 @@ materia/gateway-pkl	apps/BUILD	component suite moved to apps/materia/tests besid
 materia/gateway-pkl	hosts/server/scripts/storage-layout.sh	component suite moved to apps/materia/tests beside the native tree
 deploy/edge-caddy-apply	apps/gateway/*	the duplicate apps/gateway source was retired; the gateway component is the only source
 image/edge-image	apps/gateway/*	the duplicate apps/gateway source was retired; the gateway component is the only source
+image/laptop-image	hosts/laptop/switch.md	the pre-bootc laptop switch runbook is retired; its live steps moved into hosts/laptop/runbook.md

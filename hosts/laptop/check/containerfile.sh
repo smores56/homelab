@@ -1,8 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
 #
-# containerfile: the derived image build, its digest wiring, its build context
-# and the switch runbook beside it.
+# containerfile: the derived image build, its digest wiring and its build context.
 
 # shellcheck disable=SC2016 # the literal ${BASE_IMAGE} is what must appear
 if grep -qx 'FROM ${BASE_IMAGE}' Containerfile; then
@@ -104,12 +103,6 @@ if [[ -f $ignore ]] && grep -qx 'infra/tofu/.terraform' "$ignore"; then
 else
   bad "the repository-root build context ignores infra/tofu/.terraform" \
     "$ignore is missing or does not exclude the tofu provider cache"
-fi
-
-if [[ -s $host/switch.md ]]; then
-  ok "the switch runbook lives beside the laptop image"
-else
-  bad "the switch runbook lives beside the laptop image"
 fi
 
 # The laptop's terminal is the upstream GNU build; the image installs none and

@@ -154,7 +154,7 @@ subject suite, only the harness every suite loads.
   `rootfs/usr/lib/systemd/system/`; its runtime units are Materia component
   state under `apps/materia/components/gateway/`. `laptop/` has the same shape as the others
   and adds a `pins.env` of its own for the versions it moves alone, plus
-  `README.md` and `switch.md`. `tang/` is the same shape for a Fedora IoT host:
+  `README.md`. `tang/` is the same shape for a Fedora IoT host:
   its `pins.env` holds the arm64 base and its one vendored tarball, and its
   `rootfs/` is the whole delivery because Fedora IoT ships the boot chain.
 - `apps/materia/` is the hand-maintained Materia repository the controller

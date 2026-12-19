@@ -310,8 +310,8 @@ cp -a ~/.ssh ~/.config/sops /media/<usb>/
 The credential-handle backup itself is the sequence in homelab's
 `docs/recovery-kit.md`; it needs the YubiKey that created the handle.
 
-Then install the OS ([the laptop image switch
-runbook](https://github.com/smores56/homelab/blob/main/hosts/laptop/switch.md)
+Then install the OS ([the laptop
+runbook](https://github.com/smores56/homelab/blob/main/hosts/laptop/runbook.md)
 for the desktop), restore those two directories, and run the setup above.
 
 On a new machine or after a YubiKey reset, add that key's block and re-encrypt.
