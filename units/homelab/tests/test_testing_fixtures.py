@@ -1,0 +1,18 @@
+"""The shared homelab.testing pytest plugin exposes real workspace fixtures."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+
+def test_repo_root_points_at_the_uv_workspace(repo_root: Path) -> None:
+    manifest = (repo_root / "pyproject.toml").read_text(encoding="utf-8")
+    assert "[tool.uv.workspace]" in manifest
+    assert (repo_root / "units/homelab/pyproject.toml").is_file()
+
+
+def test_workspace_pyproject_fixture_loads_the_root_manifest(
+    workspace_pyproject: dict,
+) -> None:
+    assert workspace_pyproject["tool"]["uv"]["workspace"]["members"] == ["units/*"]
+    assert workspace_pyproject["project"]["requires-python"] == ">=3.14"

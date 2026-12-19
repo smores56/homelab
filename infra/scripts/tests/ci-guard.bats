@@ -3,8 +3,8 @@
 # The owner guard for the code that decides what CI runs (infra/scripts/check/ci-owner-guard.sh).
 #
 # A same-repo pull request runs the head's copy of the workflow file, and the
-# workflow, the selector and the Pants graph decide which suites the one
-# required check runs, so a diff that edits any of them must come from the
+# workflow, the mise task config and the retained guards decide which checks the
+# one required check runs, so a diff that edits any of them must come from the
 # owner. The guard is a script and not a workflow step so this suite can hold it
 # to that.
 #
@@ -25,40 +25,46 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
         "$actor" "$owner" "$@"
 }
 
-@test "the owner may edit the Pants graph" {
-    guard_on "$owner" BUILD
+@test "the owner may edit the mise task graph" {
+    guard_on "$owner" mise.toml
+    assert_success
+    assert_output ''
+    guard_on "$owner" units/homelab/mise.toml
     assert_success
     assert_output ''
 }
 
-@test "another actor may not edit a checked-in BUILD target graph" {
-    guard_on someone BUILD
+@test "another actor may not edit a mise task config or lockfile" {
+    guard_on someone mise.toml
     assert_failure 1
-    assert_output --partial "BUILD decides this check"
-    guard_on someone hosts/server/tests/BUILD
+    assert_output --partial "mise.toml decides this check"
+    guard_on someone mise.lock
     assert_failure 1
-    assert_output --partial "hosts/server/tests/BUILD decides this check"
+    assert_output --partial "mise.lock decides this check"
+    guard_on someone units/homelab/mise.toml
+    assert_failure 1
+    assert_output --partial "units/homelab/mise.toml decides this check"
 }
 
-@test "another actor may not edit the ownership or policy guard" {
-    guard_on someone infra/scripts/check/pants-ownership.py
+@test "another actor may not edit the retained check guards" {
+    guard_on someone infra/scripts/check/action-pins.sh
     assert_failure 1
-    assert_output --partial "infra/scripts/check/pants-ownership.py decides this check"
-    guard_on someone infra/scripts/check/pants-target-policy.py
+    assert_output --partial "infra/scripts/check/action-pins.sh decides this check"
+    guard_on someone infra/scripts/check/pr-secret-boundary.sh
     assert_failure 1
-    assert_output --partial "infra/scripts/check/pants-target-policy.py decides this check"
+    assert_output --partial "infra/scripts/check/pr-secret-boundary.sh decides this check"
+    guard_on someone infra/scripts/check/sops-drift.sh
+    assert_failure 1
+    assert_output --partial "infra/scripts/check/sops-drift.sh decides this check"
 }
 
-@test "another actor may not edit a workflow" {
+@test "another actor may not edit a workflow or composite action" {
     guard_on someone .github/workflows/ci.yml
     assert_failure 1
     assert_output --partial ".github/workflows/ci.yml decides this check"
-}
-
-@test "another actor may not edit the Pants configuration" {
-    guard_on someone pants.toml
+    guard_on someone .github/actions/install-ci-tools/action.yml
     assert_failure 1
-    assert_output --partial "pants.toml decides this check"
+    assert_output --partial ".github/actions/install-ci-tools/action.yml decides this check"
 }
 
 @test "another actor may land a diff that touches none of the guarded paths" {
@@ -74,7 +80,7 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
 }
 
 @test "one guarded path among many fails the guard" {
-    guard_on someone docs/secrets.md pants.toml infra/scripts/deploy-update.sh
+    guard_on someone docs/secrets.md mise.toml infra/scripts/deploy-update.sh
     assert_failure 1
 }
 

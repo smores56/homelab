@@ -10,21 +10,16 @@ on:
     branches: [main]
   workflow_dispatch:
   # The nightly workflow calls this definition rather than copying its steps: a
-  # `workflow_call` sees no diff, so the selection falls open to every suite,
-  # which is what the nightly run is for.
+  # `workflow_call` sees no diff, so the selection falls open to every unit
+  # test, which is what the nightly run is for.
   workflow_call:
 
-# The required check reads the tree and requests an OIDC token only for the
-# remote-execution helper; the plan job grants its own pull-requests write.
-# `read-all` cannot be used here: a reusable workflow's scopes must all be
-# grantable by its caller, and `read-all` includes `id-token: read`, which
-# GitHub will not grant.
+# The required check reads the tree and run descriptions only; it requests no
+# OIDC token. The plan job grants its own pull-requests write. `read-all`
+# cannot be used here: a reusable workflow's scopes must all be grantable by its
+# caller, and `read-all` includes `id-token: read`, which GitHub will not grant.
 permissions:
   contents: read
-
-# No BATS_TEST_TIMEOUT: with --jobs, bats 1.14 leaves the watchdog's `sleep`
-# child behind and the run stops making progress. The job's timeout-minutes is
-# what bounds a hang here.
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -32,19 +27,18 @@ concurrency:
 
 # One job decides, and `check` is the only required check.
 #
-# `check` reads the diff, asks Pants which checked-in targets the changed paths
-# select (with transitive dependents), and runs exactly those targets -- never a
-# `paths:` filter. A path filter does not skip a required check, it leaves it
-# Pending, so the pull request waits on a report that never comes; a step whose
-# `if:` is false reports nothing to wait on because the job itself always runs.
+# `check` reads the diff, runs the owner guard for paths that decide this check,
+# and calls `mise run check`, which selects the affected workspace unit test
+# tasks (with dependent projects) through the root uv workspace and mise task
+# graph -- never a `paths:` filter. A path filter does not skip a required check,
+# it leaves it Pending, so the pull request waits on a report that never comes;
+# a step whose `if:` is false reports nothing to wait on because the job itself
+# always runs.
 #
-# The checked-in `BUILD` target graph is the only selector. The ownership guard
-# fails closed on an unowned existing changed path and reports deleted,
-# renamed-away and Pants-invisible paths as a full-suite fallback with a
-# recorded reason. A run with no diff (the nightly, a dispatch) executes the full
-# machine graph (`hosts:: apps:: infra:: tests:: docs::`) through
-# `infra/scripts/remote-pants.sh`; the machine job stays scoped away from
-# `user/`, which has its own workflow, gate and toolchain.
+# The root `mise.toml` and `units/*/pyproject.toml` workspace are the selector.
+# A run with no diff (the nightly, a dispatch) passes CHECK_FULL=1 and runs every
+# unit test task; the machine job stays scoped to `units/`, which never reads
+# the human-interactive `user/` domain that has its own workflow.
 #
 # The pre-merge plan stays a job rather than a step: a reusable workflow cannot
 # be a step, and the plan needs its own `cloudflare-plan` environment, which the
@@ -88,15 +82,9 @@ jobs:
     if: always()
     needs:
       - plan
-    # Wide enough for the whole tree in one process: a harness change selects
-    # every suite, which used to be nine jobs on nine runners.
     timeout-minutes: 60
-    # Federated identity for NativeLink's PR/main mTLS client certificate. The
-    # helper refuses forks and every other event before requesting an OIDC
-    # token, and falls back locally when the builder is unavailable.
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -104,36 +92,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The suites are written for 3.14 -- the except clauses use its parenless
-      # form -- and both the bats run and pytest execute repo Python, so the
-      # interpreter is on PATH for the whole job, not only when pytest is selected.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
-          python-version: "3.14"
+          version: 2026.12.6
+          sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
+          install: false
 
-      - name: install the sysext tools
-        # systemd-repart for the recipe, setfiles/matchpathcon/getfattr for the
-        # payload labeler (infra/lib/sysext/label.sh).
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr systemd
-          # systemd-repart is under PATH on some images and only under
-          # /usr/lib/systemd on others, and 26.04 ships neither; the recipe
-          # accepts both, and its suite says it skipped when there is no answer.
-          # The recipe itself still runs in publish-sysext.yml and
-          # publish-bootc.yml, on the pinned 24.04 that has the tool.
-          command -v systemd-repart >/dev/null ||
-            test -x /usr/lib/systemd/systemd-repart ||
-            echo '::warning::systemd-repart is absent from this runner; the sysext build suite will skip'
+      - name: install the locked mise tools
+        run: mise install --locked --monorepo
 
-      - uses: ./.github/actions/install-ci-tools
-        with:
-          pants: true
-
-      # The diff is read here and nowhere else: this step selects the Pants
-      # targets and labels the folded checks, and every later step gates on its
-      # answer.
-      - name: select the Pants targets this diff needs
+      # The diff is read here and nowhere else: the owner guard protects the
+      # code that decides this check, and the base/head context drives mise's
+      # affected selection. A run with no diff runs the full unit suite.
+      - name: select the diff and run the owner guard
         id: select
         env:
           EVENT: ${{ github.event_name }}
@@ -144,29 +115,21 @@ jobs:
         run: |
           set -euo pipefail
           changed=$RUNNER_TEMP/changed
-          targets=$RUNNER_TEMP/targets
           : >"$changed"
-          : >"$targets"
-          python3 infra/scripts/check/pants-target-policy.py
+          base=''
+          full=false
           case "$EVENT" in
             pull_request) base=$BASE_SHA ;;
             push) base=$BEFORE ;;
-            *) base='' ;;
           esac
-          full=false
-          nodiff=false
           if [[ -z $base || $base =~ ^0+$ ]]; then
-            # Nothing to compare against (a dispatch, a fresh branch): the full
-            # machine graph.
             full=true
-            nodiff=true
           else
             compare=$(git merge-base "$base" HEAD) || {
               printf '::error::%s has no merge base with HEAD\n' "$base"
               exit 2
             }
-            # CI checks out the commit under test, so the diff needs no
-            # untracked-file half.
+            base=$compare
             git diff --name-only "$compare" HEAD >"$changed"
             if ! infra/scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
               printf '::error::the diff edits the code that decides this check, and %s is not %s\n' \
@@ -175,139 +138,37 @@ jobs:
                 "$OWNER"
               exit 1
             fi
-            own_out=''
-            if ! own_out=$(python3 infra/scripts/check/pants-ownership.py \
-              --base "$base" --scope machine 2>&1); then
-              printf '%s\n' "$own_out" >&2
-              exit 1
-            fi
-            if grep -q '^fallback: ' <<<"$own_out"; then
-              printf '%s\n' "$own_out"
-              full=true
-            fi
-            if [[ $full != true ]]; then
-              # Pants 2.32 rejects target specs alongside --changed-since, so
-              # the changed-target list scopes the machine roots with an address
-              # filter instead of hosts:: apps:: infra:: tests:: docs::.
-              pants --changed-since="$compare" --changed-dependents=transitive list \
-                --filter-target-type=python_test,test_shell_command \
-                --filter-address-regex='^(hosts|apps|infra|tests|docs)(/|:)' \
-                | awk '$0 != "" && $0 ~ /^(hosts|apps|infra|tests|docs)(\/|:)/' \
-                >"$targets"
-            fi
           fi
-          ignition=false
-          if [[ $full == true ]]; then
-            ignition=true
-          elif grep -qE ':(bats-.*)?(ignition-boundary|server-image|tang-image)$|:bats-gate$' "$targets"; then
-            ignition=true
+          drift=false
+          if [[ $full == true ]] ||
+            grep -qE '^(\.sops\.yaml|infra/lib/|hosts/|infra/scripts/check/(sops-drift|lib-drift)\.sh|infra/scripts/sops-policy\.py)' "$changed"; then
+            drift=true
           fi
-          printf 'base=%s\nnodiff=%s\nfull=%s\nignition=%s\n' \
-            "$base" "$nodiff" "$full" "$ignition" >>"$GITHUB_OUTPUT"
-          # A diff wholly inside `user/` is the human-interactive domain's own
-          # gate; this job runs no machine Python check for it.
-          machine_diff=true
-          if [[ -s $changed ]] && ! grep -qvE '^user/' "$changed"; then
-            machine_diff=false
-          fi
-          # flag <name> <extended regex>: a folded check runs when the diff
-          # touches a path it reads, or when the selection is the full graph.
-          flag() {
-            local on=false
-            if [[ $full == true ]] || grep -qE -- "$2" "$changed"; then
-              on=true
-            fi
-            printf '%s=%s\n' "$1" "$on" >>"$GITHUB_OUTPUT"
-          }
-          if [[ $machine_diff == true ]]; then
-            # ty reads the same tree Pants' Python targets do, plus the lock and
-            # interpreter pin that decide which Python it resolves against.
-            flag ty '^(pyproject\.toml|uv\.lock|\.python-version)|\.py$'
-          else
-            printf 'ty=false\n' >>"$GITHUB_OUTPUT"
-          fi
-          # Both comparisons the deleted drift job ran.
-          flag drift '^(\.sops\.yaml|infra/lib/|hosts/|infra/scripts/check/(sops-drift|lib-drift)\.sh|infra/scripts/sops-policy\.py)'
-          printf 'Pants targets (%s):\n' "$(wc -l <"$targets")"
-          if [[ -s $targets ]]; then
-            sed 's/^/  /' "$targets"
-          fi
+          printf 'base=%s\nfull=%s\ndrift=%s\n' "$base" "$full" "$drift" >>"$GITHUB_OUTPUT"
+          printf 'changed paths (%s):\n' "$(wc -l <"$changed")"
           if [[ -s $changed ]]; then
-            printf 'changed paths:\n'
             sed 's/^/  /' "$changed"
           fi
 
-      - name: install pinned butane
-        # The image suites render the Ignition configs, and a render without
-        # butane is a failure: install it whenever one is selected or the full
-        # machine graph runs.
-        if: steps.select.outputs.ignition == 'true'
-        run: |
-          set -euo pipefail
-          . infra/lib/pins.env
-          mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSLo "$RUNNER_TEMP/bin/butane" \
-            "https://github.com/coreos/butane/releases/download/v${BUTANE_VERSION}/butane-x86_64-unknown-linux-gnu"
-          echo "${BUTANE_SHA256}  $RUNNER_TEMP/bin/butane" | sha256sum -c -
-          chmod 0755 "$RUNNER_TEMP/bin/butane"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
-
-      # Ubuntu 24.04+ ships kernel.apparmor_restrict_unprivileged_userns=1 and
-      # the runner image carries no AppArmor profile for `unshare`, so an
-      # unprivileged `unshare --map-root-user` stops at `write failed
-      # /proc/self/uid_map: Operation not permitted`. The Immich dump suite
-      # needs that user namespace for its mount namespace; without it the suite
-      # can only skip, and a skipped suite is not CI exercising the dump. The
-      # runner grants passwordless sudo, so the job gets the capability back
-      # rather than the suite losing the test. The last line is the assertion:
-      # whatever the image does, the capability the suites rely on is proven
-      # present before they run.
-      - name: allow unprivileged user namespaces
-        run: |
-          set -euo pipefail
-          knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
-          if [[ -e $knob ]] && [[ $(cat "$knob") == 1 ]]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-          unshare --map-root-user true
-
-      # The selected targets execute through Pants with the same wrappers and
-      # skip accounting as the local gate. remote-pants.sh uses NativeLink only
-      # for a same-repo pull request or a direct main push; every other event
-      # and every fork runs locally without requesting a credential, and any
-      # remote failure retries the command locally.
-      - name: pants
+      - name: mise run check
         env:
-          FULL: ${{ steps.select.outputs.full }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          set -euo pipefail
-          if [[ $FULL == true ]]; then
-            infra/scripts/remote-pants.sh test hosts:: apps:: infra:: tests:: docs::
-            exit 0
-          fi
-          if [[ ! -s $RUNNER_TEMP/targets ]]; then
-            printf 'no Pants target selected; nothing to run\n'
-            exit 0
-          fi
-          mapfile -t targets <"$RUNNER_TEMP/targets"
-          infra/scripts/remote-pants.sh test "${targets[@]}"
+          CHECK_FULL: ${{ steps.select.outputs.full }}
+          MISE_AFFECTED_BASE: ${{ steps.select.outputs.base }}
+          MISE_AFFECTED_HEAD: HEAD
+        run: mise run check
 
-      - name: ty
-        if: steps.select.outputs.ty == 'true'
-        run: uv run --frozen ty check
-
-      # infra/scripts/sops-policy.py is canonical here: the checker renders
-      # .sops.yaml from it and runs the keyless policy check, so this needs no
+      # The retained drift guards stay explicit commands until their pytest
+      # ports land. `sops-policy.py` is canonical here: the checker renders
+      # `.sops.yaml` from it and runs the keyless policy check, so this needs no
       # network and no identity. The lib comparison also runs inside the image
       # suites; here it is a rule, so a host tree that grows a second copy fails
       # as a check, not as a test.
       - name: drift (sops policy, shared lib)
         if: steps.select.outputs.drift == 'true'
         run: |
-          infra/scripts/check/sops-drift.sh
-          infra/scripts/check/plane-graph.sh
-          infra/scripts/check/lib-drift.sh
+          mise exec -- infra/scripts/check/sops-drift.sh
+          mise exec -- infra/scripts/check/plane-graph.sh
+          mise exec -- infra/scripts/check/lib-drift.sh
 
       # The plan's verdict reaches the one required check here. A skip is the
       # plan saying there was nothing to plan (no infra/tofu/ change) or no fork

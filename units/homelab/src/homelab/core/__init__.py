@@ -1,0 +1,1 @@
+"""Shared homelab primitives."""

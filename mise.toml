@@ -1,36 +1,49 @@
-# The repository gate's mise entry point. AGENTS.md names tests/gate.sh as the
-# gate; Pants selects the changed targets from the checked-in BUILD graph. This
-# task is just the stable `mise run check` spelling the delegation contract
-# calls. TMPDIR moves off the 12G user-quota /tmp tmpfs, which concurrent suite
-# fixtures can fill (EDQUOT).
-[tasks.check]
-description = "Run the repository gate against origin/main"
-run = "TMPDIR=/var/tmp tests/gate.sh run --base origin/main"
+# Root mise configuration for the units monorepo. Workspace projects are the
+# units/* uv workspace members; mise infers the project graph and edges from
+# the root uv workspace. Shared test defaults use the locked workspace run.
+monorepo_root = true
 
-# The type check on its own, for a fast inner loop. The gate runs the same
-# command through infra/tests/lint.bats, and CI runs it whenever Python changes.
-[tasks.ty]
-description = "Type-check the tree with ty"
-run = "uv run --frozen ty check"
+[monorepo]
+config_roots = ["units/*"]
+lockfile = true
 
-# The Pants lane over the checked-in BUILD graph. The native binary comes from
-# `INSTALL_PANTS=1 infra/scripts/install-ci-tools.sh` or the release itself;
-# `mise run pants -- test ::` runs the full graph (machine CI scopes itself to
-# `hosts:: apps:: infra:: tests:: docs::` so it never runs the user toolchain),
-# and `mise run pants -- --changed-since=origin/main --changed-dependents=transitive test`
-# runs what a diff selects.
-[tasks.pants]
-description = "Run Pants"
-run = '''
-set -eu
-export TMPDIR=${TMPDIR:-/var/tmp}
-exec pants "$@"
-'''
+[monorepo.task_defaults.test]
+run = "uv run --locked --all-packages pytest tests"
+sources = [
+  "src/**",
+  "tests/**",
+  "pyproject.toml",
+  "../../uv.lock",
+  "../../pyproject.toml",
+]
+outputs = []
+cache = { enabled = true }
 
-# The gate is written against the version infra/scripts/install-ci-tools.sh pins for
-# CI (3.14.1). 3.15 indents a `|| {` continuation differently, so lint.bats
-# would pass on a machine and fail on the runner.
+[settings]
+experimental = true
+
+[settings.task]
+source_freshness_hash_contents = true
+# Bound the local task-result cache (outputs=[] caches task status and logs).
+cache_max_size = "2GiB"
+cache_max_age = "14d"
+
+# Remote cache configuration. The build-cache endpoint is not live yet, so
+# remote_url stays unset and mise uses only the local cache. When the endpoint
+# lands, set it through the environment (or [settings.task.cache]):
+#   MISE_TASK_CACHE_REMOTE_URL=https://cache.example
+#   MISE_TASK_CACHE_REMOTE_NAMESPACE=smores56/homelab
+#   MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE=https://cache.example
+# mise only uploads from GitHub protected-branch pushes even in read-write mode;
+# pull requests and local runs are effectively read-only. Use `--task-cache
+# local-only` or `read-only` to disable remote access for one run.
+[settings.task.cache]
+remote_namespace = "smores56/homelab"
+remote_mode = "read-write"
+
 [tools]
+python = "3.14"
+uv = "0.13.8"
 shfmt = "3.14.1"
 # 0.12 adds SC2337 against pipelines this tree already guards, and CI's runner
 # shellcheck does not carry it; pin the version the lint suite passes with.
@@ -38,3 +51,90 @@ shellcheck = "0.11.0"
 # The actionlint suite skips without it; CI installs the same pin in
 # infra/scripts/install-ci-tools.sh, so a workflow edit is validated on both.
 actionlint = "1.7.12"
+
+[tasks.sync]
+description = "Sync the locked uv workspace environment"
+run = "uv sync --locked --all-packages"
+
+# The one gate entry point shared by pre-push and CI. It runs the affected
+# workspace test selection, focused lint/format checks, and retained guards.
+# Local runs default to origin/main; CI passes MISE_AFFECTED_BASE/HEAD, and
+# CHECK_FULL=1 (schedule, dispatch, no-diff, or a push to main) runs every
+# workspace test task.
+[tasks.check]
+description = "Run affected unit tests, lint/format checks, and guards"
+run = '''
+set -eu
+
+full=${CHECK_FULL:-0}
+case "$full" in
+  1|true|TRUE|yes|YES) full=1 ;;
+  *) full=0 ;;
+esac
+if [ "$full" = 1 ]; then
+  mise run '//...:test'
+else
+  base=${MISE_AFFECTED_BASE:-}
+  head=${MISE_AFFECTED_HEAD:-HEAD}
+  if [ -z "$base" ]; then
+    if [ -n "${GITHUB_ACTIONS:-}" ] && [ -n "${GITHUB_BASE_REF:-}" ]; then
+      base="origin/$GITHUB_BASE_REF"
+    elif git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+      base="origin/main"
+    else
+      base="HEAD~1"
+    fi
+  fi
+  case "$base" in
+    ''|0000000000000000000000000000000000000000)
+      mise run '//...:test'
+      ;;
+    *)
+      mise run --affected --affected-base "$base" --affected-head "$head" test
+      ;;
+  esac
+fi
+
+for task in format lint:ruff ty lint:shell lint:actions guards; do
+  mise run "$task"
+done
+'''
+
+[tasks.format]
+description = "Check Python formatting with ruff"
+run = "uv run --locked --all-packages ruff format --check ."
+
+[tasks."lint:ruff"]
+description = "Lint Python with ruff"
+run = "uv run --locked --all-packages ruff check ."
+
+[tasks.ty]
+description = "Type-check the tree with ty"
+run = "uv run --locked --all-packages ty check"
+
+[tasks."lint:actions"]
+description = "Lint GitHub workflows with actionlint"
+run = "actionlint"
+
+[tasks."lint:shell"]
+description = "Check shell formatting and lint with shfmt and shellcheck"
+run = '''
+set -eu
+files=$(git ls-files '*.sh' 'infra/lib/shell/*.bash' ':(exclude)user/**')
+if [ -n "$files" ]; then
+  # shellcheck disable=SC2086
+  shfmt -d $files
+fi
+shellcheck infra/scripts/*.sh infra/scripts/lib/*.sh infra/scripts/check/*.sh infra/lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh apps/materia/components/*/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash' ':(exclude)user/**')
+'''
+
+[tasks.guards]
+description = "Run retained security and drift guards"
+run = '''
+set -eu
+infra/scripts/check/action-pins.sh
+infra/scripts/check/pr-secret-boundary.sh
+infra/scripts/check/sops-drift.sh
+infra/scripts/check/plane-graph.sh
+infra/scripts/check/lib-drift.sh
+'''

@@ -4,8 +4,8 @@ name: user
 # ci.yml: a change under user/ runs this, a machine change runs that, and a pull
 # request that touches both runs both. The job decides inside itself whether the
 # diff touches user/; a paths: filter would leave a required check pending.
-# The check job selects and runs the checked-in `user::` Pants targets with the
-# user toolchain; schedule/dispatch runs the full `user::` graph.
+# The check job calls the shared `mise run check`; schedule/dispatch forces its
+# full run.
 on:
   pull_request:
   push:
@@ -66,41 +66,36 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: install check dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bash fd-find fish fzf git libnotify-bin python3 ripgrep shellcheck zsh
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
           version: 2026.12.6
           sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
           install: false
-      - name: link the global mise config
-        run: |
-          mkdir -p "$HOME/.config"
-          ln -s "$PWD/user/global" "$HOME/.config/mise"
-      - uses: ./.github/actions/install-ci-tools
-        with:
-          pants: true
-      - name: run the user gate
+      - name: install the locked mise tools
+        run: mise install --locked --monorepo
+      - name: run the shared check
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          python3 infra/scripts/check/pants-target-policy.py
-          . user/scripts/check-gate.sh
-          if [[ $EVENT == schedule || $EVENT == workflow_dispatch ]]; then
-            gate_pants_full
-            exit 0
-          fi
-          base=${BASE_SHA:-$BEFORE}
+          base=''
+          full=false
+          case "$EVENT" in
+            pull_request) base=$BASE_SHA ;;
+            push) base=$BEFORE ;;
+            *) full=true ;;
+          esac
           if [[ -z $base || $base =~ ^0+$ ]]; then
-            gate_pants_full
+            full=true
           else
-            gate_pants_changed "$base"
+            compare=$(git merge-base "$base" HEAD)
+            export MISE_AFFECTED_BASE=$compare
+            export MISE_AFFECTED_HEAD=HEAD
           fi
+          export CHECK_FULL=$full
+          mise run check
 
   locked:
     name: locked

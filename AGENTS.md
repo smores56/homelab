@@ -1,5 +1,25 @@
 # Agent rules for homelab
 
+## Units tree (in progress)
+
+The estate is migrating to one `units/<name>/` tree. Every unit has the same
+canonical anatomy: `unit.toml` with only non-inferable facts (required `kind`
+and `scope` of `machine` or `user`, optional `role`, `publish` or `hosts`
+metadata), optional `pyproject.toml` + `src/homelab/<module>/` + `tests/`,
+`state/` for engine-native declarative resources, `image/` for Containerfile
+build contexts, and `README.md`/`runbook.md` where operations exist.
+Engine-native trees keep their own layout inside `state/`.
+
+The root uv workspace (`pyproject.toml`, one `uv.lock`) owns the code-bearing
+units and pins Python `3.14` to match `.python-version`; shared primitives and
+the `homelab.testing` pytest plugin live in `units/homelab`, and
+`units/python-base` owns the pinned uv-managed Python/uv runtime shared by
+Python-bearing images. Root `mise.toml` carries the monorepo task defaults and
+tool pins; `mise run check` remains the gate entry point. Workspace tests run
+with `uv sync --all-packages` then `uv run pytest`. The legacy domains and
+their ownership notes below remain until their migration tasks move them; do
+not add a second ownership table for the new units.
+
 ## Hard rules
 
 - This repository is human-merge only. Machine changes arrive as pull requests
@@ -101,87 +121,30 @@
 ## Before you commit
 
 ```sh
-tests/gate.sh plan --base origin/main   # which targets would run, and why
-tests/gate.sh run --base origin/main    # run them
-tests/gate.sh status                    # last run, and the slowest targets
+mise install --locked --monorepo   # install pinned tools from mise.lock
+mise run check                     # affected workspace tests + lint/format/guards
+CHECK_FULL=1 mise run check        # full workspace unit suite
 ```
 
-`tests/gate.sh` selects and executes through Pants: a diff's targets come from
-`pants --changed-since=<merge-base> --changed-dependents=transitive list` scoped
-to `hosts:: apps:: infra:: tests:: docs::`, and `pants test` runs them. It keeps
-the worktree and machine admission locks, the per-target skip check, the
-machine-local timing ledger and result folding; `plan` reports the selection
-source (`affected`, `full`, or `fallback` when an unowned path falls open to
-everything).
-
-The checked-in Pants `BUILD` target graph is the only selector. A changed
-existing path with no owner fails closed through
-`infra/scripts/check/pants-ownership.py`; deleted, renamed-away and
-Pants-invisible paths fall back to the full suite with a recorded reason. File
-owners and suite targets live beside what they read: non-host file and suite
-targets in the domain `BUILD` files, host non-test file targets in
-`hosts/BUILD`, host test file and suite targets in
-`hosts/{server,edge,laptop,tang}/tests/BUILD`, user file targets in `user/BUILD`
-and user test file and suite targets in `user/tests/BUILD`. The checked-in root
-`BUILD` owns the root-level file targets, workspace and remote environments.
-When adding a file or suite, add its file owner and target dependencies to the
-BUILD file beside it. `mise run pants -- --changed-since=origin/main
---changed-dependents=transitive test` runs what a diff selects, and
-`mise run pants -- test ::` runs the full graph. CI selects the changed machine
-targets through Pants and runs them through `infra/scripts/remote-pants.sh`; a
-run with no diff executes the full machine graph (`hosts:: apps:: infra::
-tests:: docs::`). User selection stays in `user::` and never installs the user
-toolchain in machine jobs.
-
-Most bats suites read the checkout and `.git`, so they run in a Pants workspace
-environment and are never cached; their checked-in targets set `workdir="/"`, an
-explicit timeout, `cache_scope="session"`, declared `execution_dependencies`,
-`tools`, and the managed vendored assertion libraries under `tests/vendor/bats`.
-Explicit `shell_source` targets declare variable-expanded source paths shell
-inference cannot see. Shared test helpers are split into focused files so a
-change selects the suites that load them. `tests/AGENTS.md` documents the workspace/sandbox target contract;
-`infra/scripts/check/pants-target-policy.py` enforces it in the gate and CI,
-failing a workspace target without `cache_scope="session"` or a hermetic target
-that opts out of the sandbox fallback. The hermetic spike in
-`hosts/server/tests/BUILD` runs `state-snapshot.bats` in the default sandbox
-instead, with `CHROOT={chroot}` root resolution in `tests/helpers.bash`, explicit
-dependencies and tools, a real timeout, and `tests/bats-target.sh` running
-`tests/skips.sh` against the JUnit report before a success can be cached.
-Checked-in Python targets live in `apps/BUILD` and `infra/lib/python/BUILD`;
-remote Pants execution goes through `infra/scripts/remote-pants.sh` with local
-fallback. A skip is not a pass: every suite that skips needs a row in
-`tests/skips.tsv` (`suite<TAB>max<TAB>reason`), enforced by `tests/skips.sh`.
+`mise run check` is the one gate used locally, by pre-push and by CI. Root
+`mise.toml` carries the monorepo task defaults, the locked
+`uv run --locked --all-packages pytest tests` test task and tools pinned in
+`mise.lock`; the root uv workspace (`pyproject.toml`, `uv.lock`) owns the
+code-bearing units under `units/*`. `mise run --affected test` selects only
+changed units and their dependents; CI passes the PR/push diff base and HEAD,
+and schedule/dispatch or a no-diff run sets `CHECK_FULL=1`. The check also runs
+`ruff format --check`, `ruff check`, `ty check`, `actionlint`, shfmt/shellcheck
+for the shell tree, and the retained security/drift guards under
+`infra/scripts/check/`.
 
 `git config core.hooksPath .githooks` installs the pre-push hook, which runs
-`tests/gate.sh run --base origin/main`. A push that updates `main` runs the full
-plan; a feature branch runs the suites its diff selects; a push that only
-deletes refs runs nothing. `GATE_FULL=1` forces the full plan, `BATS_JOBS` sizes
-the Pants process pool, `GATE_SLOTS` (default 2) bounds concurrent gates on this
-machine, and `GATE_LOCK_TIMEOUT`/`GATE_ADMIT_TIMEOUT` bound the waits for the
-worktree and a slot.
+`mise run check` against `origin/main`. A push that updates `main` runs the full
+plan; a feature branch runs the affected unit tests; a push that only deletes
+refs runs nothing; `GATE_FULL=1` forces the full plan.
 
-`pytest -q` from the root runs the Python unit suites beside their packages
-(`infra/lib/python/data_plane/tests/`, `infra/lib/python/recovery/tests/`,
-`apps/<pkg>/tests/`), selected by `pyproject.toml`; the checked-in Pants Python
-targets own the same files, so the local gate and CI run the changed ones
-through Pants. `uv.lock` pins tools and test dependencies; its dev group mirrors
-`infra/lib/python/recovery/requirements.lock`, and the Python resolve's allowed
-tools live in `3rdparty/python/BUILD`.
-
-The suites need the tools CI installs: on a fresh host run
-`infra/scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
-`uv`; the Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock`, so run them
-as `uv run --frozen <tool>`. It also fills `$XDG_DATA_HOME/bats` with the
-assertion libraries the `.bats` suites load, installs `actionlint`, and
-`INSTALL_PANTS=1` adds Pants; `INSTALL_TOOLS=pants
-infra/scripts/install-ci-tools.sh ~/.local/bin` installs only the pinned Pants
-binary. The formatters and checkers are the tree's own:
-`uv run --frozen ruff format`, `uv run --frozen ruff check` (`pyproject.toml`),
-`uv run --frozen ty check`, `shfmt` with `.editorconfig`, and
-`tofu fmt -check -recursive infra/tofu`. `infra/tests/lint.bats` runs them; CI's
-`check` job runs them whenever a path they cover changes.
-
-Behavioural suites are `.bats` files run by bats; a new one needs a checked-in
-Pants `test_shell_command` target and its file owner in the BUILD file beside
-the suite. Suites live beside the package they own, not in `tests/`: that
-directory is the harness.
+The legacy `.bats` suites and `tests/gate.sh` harness remain until their
+migration/prune tasks; they are not selected by the new gate. New tests are
+pytest suites under `units/*/tests/`, run by `uv run pytest` from the root
+after `uv sync --all-packages`. `infra/scripts/install-ci-tools.sh` still
+installs the legacy bats tooling and helper binaries for those ports; the
+Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock` and mise.

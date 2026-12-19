@@ -24,6 +24,28 @@ and the ownership map the domains share.
 Agents propose machine changes by pull request; the owner merges. No PR workflow
 can read a secret.
 
+## Units tree (in progress)
+
+The estate is migrating to one `units/<name>/` tree. The root uv workspace
+(`pyproject.toml`, one `uv.lock`) owns the code-bearing units; new units follow
+the same canonical anatomy:
+
+- `unit.toml`: minimal manifest with only non-inferable facts -- required
+  `kind` and `scope` (`machine` or `user`), plus optional `role`, `publish` or
+  `hosts` metadata where a workflow needs it.
+- optional Python slots: `pyproject.toml`, `src/homelab/<module>/`, `tests/`.
+- `state/` for engine-native declarative resources, `image/` for Containerfile
+  build contexts, and `README.md`/`runbook.md` for unit operations.
+
+`units/homelab` is the first workspace member (`homelab-core`): shared
+primitives in `homelab.core` and the `homelab.testing` pytest plugin with the
+`repo_root` and `workspace_pyproject` fixtures. `units/python-base` is the
+shared base-image skeleton for the pinned uv-managed Python and uv runtime.
+The legacy domains (`hosts/`, `apps/`, `infra/`, `user/`, `tests/`, `secrets/`)
+keep their existing layout and migrate in later tasks; meanwhile run
+`uv sync --all-packages` and `uv run pytest` for the workspace tests, or
+`mise run check` for affected unit tests plus the focused lint and guard tasks.
+
 ## Layout
 
 | Domain | Contents |
@@ -53,19 +75,19 @@ can read a secret.
 ## Local checks
 
 ```sh
-infra/scripts/install-ci-tools.sh ~/.local/bin   # bats, the pinned tools and assertion libraries
-
-mise run check                                   # the local gate: Pants selection and execution
-tests/gate.sh plan --base origin/main            # which targets would run, and why
-tests/gate.sh run --base origin/main             # run them
-tests/gate.sh status                             # last run, and the slowest targets
+infra/scripts/install-ci-tools.sh ~/.local/bin   # legacy bats tools and helper binaries
+mise install --locked --monorepo                 # pinned Python, uv and lint tools
+mise run check                                   # affected unit tests, lint/format and guards
+CHECK_FULL=1 mise run check                      # full unit test run
+uv sync --all-packages && uv run pytest          # workspace unit tests directly
 bats docs/tests/docs.bats                        # documentation references and contract
 ```
 
-The checked-in Pants `BUILD` target graph is the only selector: it gives the
-local gate and CI their targets, and an unowned changed path fails closed.
-The pre-push hook installs with `git config core.hooksPath .githooks` and runs
-the gate against `origin/main`.
+The root `mise.toml` + root uv workspace are the selector: `mise run --affected
+test` selects only affected units and their dependents, and CI passes the diff
+base/head to the same `mise run check` command. The pre-push hook installs with
+`git config core.hooksPath .githooks` and runs `mise run check` against
+`origin/main`.
 `.github/workflows/tofu-plan-pr.yml` and `tofu-apply.yml` own the `cloudflare`
 environment: `tofu-plan` is a read-only drift check on pull requests, and
 `tofu-apply` is `workflow_dispatch` only and applies a reviewed plan (SDLC #622).
