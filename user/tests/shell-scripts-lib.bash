@@ -17,8 +17,7 @@ shell_scripts() {
             "$dotfiles_root"/desktop-macos/.config/shell/env.d/*.sh \
             "$dotfiles_root"/work/.local/share/gh/extensions/*/gh-* \
             "$dotfiles_root"/work/.local/bin/* "$dotfiles_root"/work/.claude/hooks/* \
-            "$dotfiles_root"/scripts/*.sh "$dotfiles_root"/tests/*.sh "$dotfiles_root"/tests/*.bash \
-            "$dotfiles_root"/.githooks/*; do
+            "$dotfiles_root"/scripts/*.sh "$dotfiles_root"/tests/*.sh "$dotfiles_root"/tests/*.bash; do
         [ -f "$script" ] || continue
         case $(head -n 1 "$script") in
             *python*) ;;

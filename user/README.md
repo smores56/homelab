@@ -388,8 +388,9 @@ them: `macos` loads `mise.macos.toml`, `desktop-macos` the GUI overlays, and
 MISE_ENV=macos,desktop-macos,work mise lock --global --platform macos-arm64
 ```
 
-Run the gate with `mise run check` (every suite in parallel); `mise run check:changed`
-narrows it to the suites the changed paths select, and `mise run test <suite>` runs one.
+Run the gate with `mise run check` (also aliased `check:changed`): the Pants
+selection runs the suites the changed paths select plus the always-run statics.
+`mise run check:all` runs every suite, and `mise run test <suite>` runs one.
 
 Flatpak apps keep their live data under `~/.var/app`; old native app data and
 AppImages are left in place until a person verifies the Flatpak replacements

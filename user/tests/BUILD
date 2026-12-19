@@ -700,7 +700,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
         "//user:f_448165f71fea",  # user/mise.toml
         "//user:f_511e810ff0b5",  # user/scripts/check-gate.sh
         "//user/tests:f_e2fcb285a5b1",  # user/tests/shell-scripts-lib.bash
@@ -5320,12 +5319,12 @@ test_shell_command(
     ],
     extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
     execution_dependencies=[
+        "//:f_0d9c114aed30",  # .github/workflows/bar-controller.yml
         "//user/tests:f_3d7869392e9b",  # user/tests/zellij-bar.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
         "//user:f_10e9a7e57f37",  # user/common/.config/zellij/config.kdl.tera
         "//user:f_1840b2067acb",  # user/common/.config/zellij/layouts/minimal.kdl
         "//user:f_e8433f7b22ed",  # user/global/conf.d/bootstrap.toml
@@ -6147,9 +6146,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -6502,9 +6498,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -6857,9 +6850,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -7209,12 +7199,11 @@ test_shell_command(
     execution_dependencies=[
         "//user/tests:f_e513fb49e7a2",  # user/tests/statics/gate-tasks.bats
         "//tests/vendor:bats-libs",  # managed bats assertion libraries
+        "//:f_0d9c114aed30",  # .github/workflows/bar-controller.yml
+        "//:f_85f0b39a96d3",  # .github/workflows/user.yml
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -7567,9 +7556,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -7922,9 +7908,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -8277,9 +8260,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -8632,9 +8612,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -8987,9 +8964,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -9342,9 +9316,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -9697,9 +9668,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -10052,9 +10020,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md
@@ -10407,9 +10372,6 @@ test_shell_command(
         "//:f_548f9d78f916",  # pants.toml
         "//user/tests:f_56680310c453",  # user/tests/helpers.bash
         "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_3b44fd2bf10e",  # user/.githooks/pre-push
-        "//user:f_252e3ea572f7",  # user/.github/workflows/bar-controller.yml
-        "//user:f_3ea9a0bf168a",  # user/.github/workflows/check.yml
         "//user:f_6fcb016c0458",  # user/.gitignore
         "//user:f_4c5a862bd251",  # user/BUILD
         "//user:f_1a168b428967",  # user/README.md

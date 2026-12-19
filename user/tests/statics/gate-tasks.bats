@@ -25,3 +25,28 @@ assert tasks["check"].get("alias") == "check:changed", tasks["check"]
 ' "$dotfiles_root/mise.toml"
     assert_success
 }
+
+@test "the root workflow and user mise gate are the only user gate" {
+    root=$(dirname "$dotfiles_root")
+    run test ! -e "$dotfiles_root/.github"
+    assert_success
+    run test ! -e "$dotfiles_root/.githooks"
+    assert_success
+    run grep -qF 'gate_pants_changed' "$root/.github/workflows/user.yml"
+    assert_success
+    run grep -qF 'gate_pants_full' "$root/.github/workflows/user.yml"
+    assert_success
+    run grep -qF "run = '''. ./scripts/check-gate.sh" "$dotfiles_root/mise.toml"
+    assert_success
+}
+
+@test "the bar controller workflow lives at the root beside its installer" {
+    root=$(dirname "$dotfiles_root")
+    run test -f "$root/.github/workflows/bar-controller.yml"
+    assert_success
+    run grep -qF 'working-directory: user/zellij-bar-controller' "$root/.github/workflows/bar-controller.yml"
+    assert_success
+    run grep -qF 'https://github.com/smores56/homelab/releases/download/bar-controller-v$version' \
+        "$dotfiles_root/scripts/install-zellij-bar-controller.sh"
+    assert_success
+}

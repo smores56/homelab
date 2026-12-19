@@ -1,31 +1,33 @@
 #!/usr/bin/env bats
-# scripts/check-gate.sh owns the pass stamp shared by `mise run check` and the
-# pre-push hook: a stamp names one HEAD tree and one merge-base with the base,
-# so only a clean run on that exact pair can skip the suites.
+# scripts/check-gate.sh owns the user gate's Pants selection and pass stamp: a
+# stamp names one HEAD tree and one merge-base with the base, so only a clean
+# run on that exact pair can be recorded. The gate itself is `mise run check` /
+# `mise run check:all`; there is no nested user pre-push hook.
 load helpers
 
 helper=$dotfiles_root/scripts/check-gate.sh
-hook=$dotfiles_root/.githooks/pre-push
 
 setup() {
     repo=$BATS_TEST_TMPDIR/repo
     stub=$BATS_TEST_TMPDIR/bin
-    mkdir -p "$repo/.githooks" "$repo/scripts" "$repo/tests" "$stub"
+    mkdir -p "$repo/scripts" "$stub"
     cp "$helper" "$repo/scripts/check-gate.sh"
-    cp "$hook" "$repo/.githooks/pre-push"
-    cp "$dotfiles_root/tests/hook-env-lib.bash" "$repo/tests/"
-    # The hook's Pants run is observed, not executed: this suite owns the
-    # stamp, not Pants.
-    cat >"$stub/pants" <<'EOF'
+    # The gate's Pants run is observed, not executed: this suite owns the
+    # selection and stamp, not Pants.
+    cat >"$stub/pants" <<'PANTS'
 #!/bin/sh
 case " $* " in
-    *" list "*) printf 'user/tests:bats-statics-demo\n' ;;
-    *" test "*) : >"$PWD/../ran" ;;
+    *" list "*)
+        case " $* " in
+            *--changed-since=*) printf 'user/tests:bats-affected-demo\n' ;;
+            *) printf 'user/tests:bats-statics-demo\n' ;;
+        esac
+        ;;
+    *" test "*) printf '%s\n' "$*" >"$PWD/../ran" ;;
 esac
 exit 0
-EOF
-    printf '#!/bin/sh\n: > "$PWD/../drift"\n' >"$stub/mise"
-    chmod +x "$stub/pants" "$stub/mise"
+PANTS
+    chmod +x "$stub/pants"
     printf 'one\n' >"$repo/file"
     git -C "$repo" init -q
     git -C "$repo" config user.name t
@@ -78,20 +80,22 @@ gate() {
     assert_failure
 }
 
-@test "the hook skips the suites on a matching stamp and runs them on a miss" {
-    run gate gate_stamp_write
+@test "the changed gate runs affected Pants targets plus the always-run statics" {
+    PATH="$stub:$PATH"
+    export PATH
+    run gate gate_pants_changed origin/main
     assert_success
-    run env PATH="$stub:$PATH" sh "$repo/.githooks/pre-push"
-    assert_success
-    refute [ -e "$BATS_TEST_TMPDIR/ran" ]
+    run cat "$BATS_TEST_TMPDIR/ran"
+    assert_output "test user/tests:bats-affected-demo user/tests:bats-statics-demo"
+}
 
-    printf 'two\n' >>"$repo/file"
-    git -C "$repo" commit -qam two
-    run env PATH="$stub:$PATH" sh "$repo/.githooks/pre-push"
+@test "the full gate runs the whole user:: graph" {
+    PATH="$stub:$PATH"
+    export PATH
+    run gate gate_pants_full
     assert_success
-    assert [ -e "$BATS_TEST_TMPDIR/ran" ]
-    run gate gate_stamp_match
-    assert_success
+    run cat "$BATS_TEST_TMPDIR/ran"
+    assert_output "test user::"
 }
 
 @test "gate_lock takes a free lock and releases it when the shell exits" {

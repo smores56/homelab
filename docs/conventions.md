@@ -125,7 +125,7 @@ one root for real application source. Each resource has one owner:
 | Human-interactive dotfiles, mise environments and user units | `user/` |
 | Flat topic pages and the canonical component notes | `docs/` |
 | Boot/operator SOPS ciphertext and index | `secrets/` |
-| Gate harness: selector table, skip budgets, fixtures and helpers | `tests/` |
+| Gate harness: Pants gate runner, skip budgets, fixtures and helpers | `tests/` |
 | Runtime component secrets | `apps/materia/secrets/vault.yml` |
 
 ```
@@ -158,7 +158,7 @@ infra/
   scripts/      shared CI, deploy, operator and checker scripts, with tests
   tofu/         the Cloudflare OpenTofu configuration and its tests
   tests/        repo-wide lint contracts
-tests/          the gate harness: selector table, skip budgets, fixtures, helpers
+tests/          the gate harness: Pants gate runner, skip budgets, fixtures, helpers
 docs/           flat topic pages, runbooks live beside each host
 secrets/        SOPS ciphertext and its index
 3rdparty/       Pants lock metadata

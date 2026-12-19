@@ -10,11 +10,11 @@ on:
   push:
     branches: ["**"]
     paths:
-      - zellij-bar-controller/src/**
-      - zellij-bar-controller/Cargo.toml
-      - zellij-bar-controller/Cargo.lock
-      - zellij-bar-controller/rust-toolchain.toml
-      - zellij-bar-controller/VERSION
+      - user/zellij-bar-controller/src/**
+      - user/zellij-bar-controller/Cargo.toml
+      - user/zellij-bar-controller/Cargo.lock
+      - user/zellij-bar-controller/rust-toolchain.toml
+      - user/zellij-bar-controller/VERSION
       - .github/workflows/bar-controller.yml
   workflow_dispatch:
 
@@ -29,16 +29,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the pinned plugin toolchain
-        working-directory: zellij-bar-controller
+        working-directory: user/zellij-bar-controller
         run: rustup target add wasm32-wasip1
       - name: Test
-        working-directory: zellij-bar-controller
+        working-directory: user/zellij-bar-controller
         run: cargo test --locked
       - name: Build
-        working-directory: zellij-bar-controller
+        working-directory: user/zellij-bar-controller
         run: cargo build --locked --release --target wasm32-wasip1
       - name: Package
-        working-directory: zellij-bar-controller
+        working-directory: user/zellij-bar-controller
         run: |
           mkdir -p dist
           cp target/wasm32-wasip1/release/zellij-bar-controller.wasm dist/bar-controller.wasm
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: bar-controller
-          path: zellij-bar-controller/dist/*
+          path: user/zellij-bar-controller/dist/*
           if-no-files-found: error
 
   release:
@@ -71,21 +71,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(cat zellij-bar-controller/VERSION)
+          version=$(cat user/zellij-bar-controller/VERSION)
           if [[ ! $version =~ ^[1-9][0-9]*$ ]]; then
-            echo "zellij-bar-controller/VERSION must be a positive integer, got '$version'" >&2
+            echo "user/zellij-bar-controller/VERSION must be a positive integer, got '$version'" >&2
             exit 1
           fi
           tag="bar-controller-v$version"
-          built=(zellij-bar-controller/src zellij-bar-controller/Cargo.toml zellij-bar-controller/Cargo.lock zellij-bar-controller/rust-toolchain.toml)
+          built=(
+            user/zellij-bar-controller/src
+            user/zellij-bar-controller/Cargo.toml
+            user/zellij-bar-controller/Cargo.lock
+            user/zellij-bar-controller/rust-toolchain.toml
+          )
           if gh release view "$tag" >/dev/null 2>&1; then
             if [[ ! $BEFORE =~ ^0+$ ]] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "${built[@]}"; then
               echo "no built input changed; $tag stays as published"
               exit 0
             fi
-            echo "release $tag already exists; bump zellij-bar-controller/VERSION instead" >&2
+            echo "release $tag already exists; bump user/zellij-bar-controller/VERSION instead" >&2
             exit 1
           fi
           gh release create "$tag" dist/* --target "$GITHUB_SHA" \
             --title "bar-controller v$version" \
-            --notes "Zellij bar controller built from zellij-bar-controller/ at $(git rev-parse --short HEAD)."
+            --notes "Zellij bar controller built from user/zellij-bar-controller/ at $(git rev-parse --short HEAD)."

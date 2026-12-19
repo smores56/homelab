@@ -3,25 +3,6 @@
 
 # User bats targets
 
-shell_source(
-    name="f_3b44fd2bf10e",
-    source=".githooks/pre-push",
-    dependencies=[
-        "//user/tests:f_638233cbc7c3",  # user/tests/hook-env-lib.bash
-        "//user:f_511e810ff0b5",  # user/scripts/check-gate.sh
-    ],
-)
-
-files(
-    name="f_252e3ea572f7",
-    sources=[".github/workflows/bar-controller.yml"],
-)
-
-files(
-    name="f_3ea9a0bf168a",
-    sources=[".github/workflows/check.yml"],
-)
-
 files(
     name="f_6fcb016c0458",
     sources=[".gitignore"],
