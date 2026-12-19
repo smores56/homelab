@@ -62,9 +62,8 @@ RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # greenboot's boot verdict: the one runner it executes in check/required.d, plus
 # this host's assertion beside it, from infra/lib/ because a host tree holds no copy of
-# what infra/lib/ authors (infra/scripts/check/lib-drift.sh fails one that does). The check
-# passes before the keys are copied and proves the advert carries the staged
-# thumbprint once they are.
+# what infra/lib/ authors. The check passes before the keys are copied and
+# proves the advert carries the staged thumbprint once they are.
 COPY infra/lib/greenboot/required.d/10-health.sh \
      /etc/greenboot/check/required.d/10-health.sh
 COPY infra/lib/greenboot/assertions.d/tang/10-health.sh \
@@ -74,8 +73,7 @@ COPY infra/lib/greenboot/assertions.d/tang/10-health.sh \
 # host may vary (reject by default) and infra/lib/containers/policy.d/tang.json is
 # this host's registry trust, which is the homelab repository under the
 # repository's single cosign key. Rendering here is what makes the table and the
-# key path in the image one statement; the same composition is asserted from the
-# tree by infra/scripts/check/lib-drift.sh.
+# key path in the image one statement.
 COPY infra/lib/containers/policy.json infra/lib/containers/render-policy.sh /tmp/containers/
 COPY infra/lib/containers/policy.d/tang.json /tmp/containers/policy.d/
 COPY infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub

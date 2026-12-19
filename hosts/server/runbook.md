@@ -169,8 +169,7 @@ runtime workloads — the collectors, backup services and timers, the tailnet
 Serve reconciler, the Immich dump, the GitHub capture, the pre-update snapshot
 and every workload Quadlet and component config — are native Materia component
 state under `apps/materia/`, applied by `materia-update.service`. The image ships
-no runtime extension and no first-boot fetch; the legacy extension is retired
-once per old host in §5.16. Prove the plane after the first boot:
+no runtime extension and no first-boot fetch. Prove the plane after the first boot:
 
 ```sh
 systemctl list-timers 'agent-collect-*' --all --no-pager
@@ -221,7 +220,7 @@ sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
 sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
   /var/lib/homelab/age/keys.txt
 sudo systemctl restart sops-decrypt.service
-sudo cat /run/homelab/secrets/canary.yaml     # canary: sops-decrypt-ok
+sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
 ```
 
 The file must be the unwrapped `AGE-SECRET-KEY-…` identity, not the kit container:
@@ -355,11 +354,6 @@ To read the tag without staging anything, `sudo bootc upgrade --check`. The pull
 is verified by the signature policy on the running host, so an unsigned build of
 the repository never lands.
 
-A deployment pinned to a digest does not move that way: `bootc upgrade` against a
-digest re-resolves the same digest forever. Move it onto the tag once with
-`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab/server:latest`
-(§4.5).
-
 **A hand switch by tag stages whatever the tag points at**, verified only by the
 signature policy: nothing compares the image the tag moved to with the one the host
 ran. **`bootc rollback` reverts the deployment only** — `/var`, the ZFS datasets
@@ -375,7 +369,6 @@ the operator's files under `/etc` are state, and the image reads them at the new
 from its first boot. Move them in the same window as the switch, then prove the
 decrypt:
 
-<!-- names:legacy -->
 ```sh
 sudo systemctl stop sops-decrypt.service
 sudo install -d -m 0700 /var/lib/homelab/secrets
@@ -387,7 +380,7 @@ sudo mv /etc/smortress/. /etc/homelab/        # secrets/*.json, secrets.manifest
 sudo rmdir /etc/smortress                     # fails if a file was left behind: read `ls -A`
 sudo rm -f /etc/tmpfiles.d/smortress.conf
 sudo systemctl start sops-decrypt.service
-sudo cat /run/homelab/secrets/canary.yaml     # canary: sops-decrypt-ok
+sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
 ```
 
 **`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd.sh` reads
@@ -402,8 +395,7 @@ deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
 holds one dangling symlink per unit the new image no longer ships -- a renamed
 unit under `multi-user.target.wants/`, a retired timer under
 `timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
-nothing starts twice. The one-time legacy extension retirement (§5.16) sweeps
-the links the old extension units left; the same window can also sweep by hand:
+nothing starts twice. Sweep them by hand:
 
 ```sh
 sudo find /etc/systemd/system -xtype l -delete
@@ -466,7 +458,6 @@ imports only `tank` and refuses to create over a labelled device, so a host that
 skipped the import fails the pool unit and the greenboot check instead of coming
 up on an empty pool.
 
-<!-- names:legacy -->
 ```sh
 # Quiesce the writers: zpool export refuses a busy dataset by name.
 sudo systemctl stop github-capture.timer immich-dump.timer \
@@ -488,7 +479,6 @@ sudo zfs list -H -o name -r tank        # every dataset the table names
 Then boot the image that names the pool: `sudo bootc upgrade --apply` (§1.12),
 and after the reboot prove the pool and the scrub timer the new image enables:
 
-<!-- names:legacy -->
 ```sh
 zpool list -H -o name                   # tank
 sudo systemctl list-timers 'zfs-scrub-weekly@*'   # zfs-scrub-weekly@tank.timer
@@ -524,237 +514,6 @@ compared path here when the drill is run. If the rename itself has to be undone
 before the new image boots, export `tank` and import it back under its old name; after
 the new image boots, the way back is the pre-rename snapshot, which is what the
 drill above proves.
-
-### 1.15 Migrate the state root (completed 2026-12-09 — cannot be re-run)
-
-**This was the state window (SDLC #1380 T3), completed on 2026-12-09. It cannot
-be re-run: `tank/state` is the mounted state root and the copy script is gone
-(`fdbcdbaa`).** It folded the per-service state datasets into one `tank/state`
-dataset at `/var/lib/state`. The old datasets and their snapshots stayed in
-place until the restore drill in §6.1, so the window was reversible. The
-cache-bound trees (Immich derived media and the model blob) were T2's window and
-were not touched here.
-
-The steps below are the record of what was performed on the old-layout image,
-with every writer stopped. The new image's units read the new paths, so the copy
-happened before the switch and nothing started between the two. Steps that no
-longer apply are marked.
-
-```sh
-# 1. Quiesce every writer. Every state service is stopped.
-sudo systemctl stop \
-  immich-dump.timer immich-server.service immich-postgres.service \
-  immich-valkey.service immich-machine-learning.service syncthing.service \
-  navidrome.service opdshelf.service agent-config.service source-watch.service \
-  agent-egress-proxy.service \
-  agent-local.service agent-media.service agent-model.service \
-  agent-collect-sync.timer agent-collect-calendar.timer agent-collect-finance.timer \
-  agent-mail-stream.service state-snapshot.timer github-capture.timer \
-  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
-
-# 2. The restore point. Every old state child is in the recursive snapshot.
-sudo zfs snapshot -r tank@pre-state-root
-
-# 3. Make tank/state the mounted state root. It was a namespace dataset.
-#    A host on this image already has it mounted: read the pair, skip on yes.
-sudo zfs get -H -o value mountpoint,mounted tank/state
-sudo zfs set mountpoint=/var/lib/state tank/state
-sudo zfs set canmount=on tank/state
-sudo zfs mount tank/state
-
-# 4. No longer applies. `state/apps` was the retired tenant's own dataset and is
-#    absent from every table; nothing moved under the root here. Skip the step.
-```
-
-Step 3 is for the pre-T3 layout only, where `tank/state` was a namespace dataset
-(`canmount=off`). On a host already running this image the dataset is already mounted
-at `/var/lib/state`, so `zfs set mountpoint` refuses with `cannot unmount
-'/var/lib/state': pool or dataset is busy`; skip the step rather than retrying
-it, and carry on from step 4, because everything after it works on a mounted root.
-
-Step 5 was the copy: `migrate-state-root.sh --apply` copied each service's
-contents into its directory under the root, and `--verify` proved the result.
-The script was deleted in `fdbcdbaa` with no remaining caller, so the step
-cannot be run again; the probes below are what it checked.
-
-```sh
-sudo test -s /var/lib/state/immich/postgres/PG_VERSION   # a cluster, not an empty directory
-sudo find /var/lib/state -mindepth 1 -maxdepth 2 -type d | sort
-```
-
-Now retire the old datasets so the next boot cannot mount them over the new
-tree. Their data and snapshots remain for the rollback:
-
-```sh
-for ds in immich-postgres immich-dumps syncthing-config opdshelf navidrome \
-  agent-local agent-feeds agent-media; do
-  sudo zfs unmount "tank/state/$ds" 2>/dev/null || true
-  sudo zfs set canmount=off "tank/state/$ds"
-done
-```
-
-Disable the per-service readiness instances the old image enabled. The template
-stays, but the new image enables only `zfs-ready@state`:
-
-```sh
-sudo systemctl disable --now zfs-ready@state-immich-postgres.service \
-  zfs-ready@state-immich-dumps.service zfs-ready@state-syncthing-config.service \
-  zfs-ready@state-opdshelf.service zfs-ready@state-navidrome.service \
-  zfs-ready@state-agent-local.service \
-  zfs-ready@state-agent-feeds.service zfs-ready@state-agent-media.service
-```
-
-Stage the image that names the state root and reboot (§1.12):
-
-```sh
-sudo bootc upgrade --apply
-sudo systemctl reboot
-```
-
-After the boot, `zfs-ready@state.service` is active, every state service keeps
-its directory under `/var/lib/state`, the cache-bound writers mount under
-`/var/lib/cache`, and `state-snapshot.timer` snapshots the one recursive state
-tree. Roll back the window if the boot is bad: the copied source datasets are
-still whole.
-
-```sh
-# Rollback, in this order. Stop the new units first.
-# The proxies write the moved state tree, so stop them before the services they front.
-sudo systemctl stop immich-dump.timer immich-server.service immich-postgres.service \
-  immich-valkey.service immich-machine-learning.service syncthing.service \
-  navidrome.service opdshelf.service agent-config.service source-watch.service \
-  agent-egress-proxy.service \
-  agent-local.service agent-media.service agent-model.service
-# `state/apps` was the tenant's dataset and is retired (§5.24); it is not part of
-# this rollback.
-for ds in immich-postgres immich-dumps syncthing-config opdshelf navidrome \
-  agent-local agent-feeds agent-media; do
-  sudo zfs set canmount=on "tank/state/$ds"
-  sudo zfs mount "tank/state/$ds"
-done
-# The old image's per-service readiness instances were disabled in step 7.
-sudo systemctl enable zfs-ready@state-immich-postgres.service \
-  zfs-ready@state-immich-dumps.service zfs-ready@state-syncthing-config.service \
-  zfs-ready@state-opdshelf.service zfs-ready@state-navidrome.service \
-  zfs-ready@state-agent-local.service \
-  zfs-ready@state-agent-feeds.service zfs-ready@state-agent-media.service
-sudo bootc rollback
-sudo systemctl reboot
-```
-
-The copied directories under `/var/lib/state` stay on the pool for a retry; the
-old datasets are the live tree again after the rollback boot.
-
-### 1.16 Move the operator repos out of /srv (2026-12-11)
-
-The general agent is retired, so `/srv/git` has no consumer. Move the operator's
-clones to `~/Repos` before the image that removes the dataset, then leave the
-whole `/srv` tree root-only.
-
-First prove no worktree has uncommitted work; the copy excludes `.worktrees`,
-whose gitdir files name the old path:
-
-```sh
-dirty=0
-for w in /srv/git/*/*/*/.worktrees/*; do
-  [ -d "$w" ] || continue
-  if [ -n "$(git -C "$w" status --porcelain)" ]; then
-    git -C "$w" status --porcelain | sed "s|^|$w: |"
-    dirty=1
-  fi
-done
-[ "$dirty" -eq 0 ] || echo "STOP: commit or stash the worktrees above before continuing"
-```
-
-Stop the general units while they still exist:
-
-```sh
-sudo systemctl stop agent-general.service agent-proxy.service
-```
-
-`/srv/git/.ssh` is `core:core 0700`: it is the retired agent's key material, not
-an operator credential, and the copy skips it. Read it with `sudo` first only if
-you recognise a key you still need; otherwise it goes with the dataset.
-
-Copy as the operator (the tree is still readable at this point), then swap the
-link for the real directory:
-
-```sh
-# Some tracked ai-sdlc-state files are core-owned and unreadable to smores.
-sudo rsync -a --delete --no-owner --no-group --exclude '.worktrees' --exclude '.ssh' \
-  /srv/git/ "$HOME/Repos.new/"
-sudo chown -R smores:smores "$HOME/Repos.new"
-rm "$HOME/Repos"
-mv "$HOME/Repos.new" "$HOME/Repos"
-for r in "$HOME/Repos"/github.com/*/*; do
-  [ -d "$r/.git" ] || continue
-  git -C "$r" worktree repair >/dev/null 2>&1 || true
-  git -C "$r" worktree prune
-done
-git config --file "$HOME/.config/git/local.inc" --remove-section maintenance 2>/dev/null || true
-git config --file "$HOME/.config/git/local.inc" maintenance.prefetch.enabled false
-cd "$HOME/Repos/github.com/smores56/dotfiles"
-git fetch origin && git checkout main && git pull --ff-only
-sh infra/scripts/install-mise.sh
-```
-
-Deploy the image that removes the general units and the `raw/git` row. Destroy
-the two datasets only after the copy is verified; `-r` takes their snapshots too:
-
-```sh
-if zfs list -H -o name tank/raw/git >/dev/null 2>&1; then
-  sudo zfs destroy -r tank/raw/git
-else
-  sudo rm -rf /var/srv/git
-fi
-if zfs list -H -o name tank/state/agent-general >/dev/null 2>&1; then
-  sudo zfs destroy -r tank/state/agent-general
-else
-  sudo rm -rf /var/lib/state/agent/general
-fi
-```
-
-A T3/T4 host keeps both paths as directories inside the one `tank/raw` and
-`tank/state` dataset, which is why the fallback removes the directory. Parent
-snapshots can still hold the old tree: `sudo zfs list -t snapshot -r tank/raw
-tank/state | grep -E 'git|general'` names any to destroy by hand.
-
-Forget the retired Restic units, one backend at a time, with the host's restic
-binary. The two units are queried separately: `--tag` filters on every name it
-is given, so one call would find nothing. R2 reads the dotenv output as
-environment variables.
-
-```sh
-sudo bash -c '
-  password=/run/homelab/secrets/restic-password.yaml
-  for backend in ssd hdd r2; do
-    if [[ $backend == r2 ]]; then
-      set -a
-      . /run/homelab/secrets/r2-credentials.yaml
-      set +a
-      repo="s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
-    else
-      repo="/var/lib/restic/$backend/restic"
-    fi
-    for unit in git agent-general; do
-      ids=$(restic -r "$repo" --password-file "$password" snapshots --json --no-lock \
-        --host smortress --tag "unit:$unit" | jq -r ".[] | .id")
-      [[ -z $ids ]] || restic -r "$repo" --password-file "$password" forget $ids
-    done
-    restic -r "$repo" --password-file "$password" prune
-  done'
-```
-
-Gate the tree and drop the server's file-plane link:
-
-```sh
-sudo chown root:root /var/srv
-sudo chmod 0700 /var/srv
-rm -f "$HOME/Sync"
-```
-
-Verify: `~/Repos` is not a link, `~/Sync` is absent, `sudo -u smores ls /srv`
-fails, and `systemctl status agent-general.service` says the unit is not found.
 
 ## 2. GitHub: identity, environments, and tokens
 
@@ -830,26 +589,6 @@ for e in cloudflare cloudflare-plan server-image; do
 done
 # expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main
 ```
-
-### 2.4 The general agent's machine identity is retired
-
-The general agent, its hosted-model proxy and the `smores56-agent` machine user
-were retired. The only GitHub credential on the host is
-`agent-github-token.yaml`, the operator's own PAT read by `github-capture.service`
-(§3.4); nothing mounts a machine token and no image ships an `sdlc` wrapper.
-The operator's `sdlc` is the dotfiles CLI, run from `~/Repos`. Revoke the
-machine user's PAT, remove it as a collaborator and delete the account; revoke
-the 1Password service account. Remove the old Podman secrets on the host:
-
-```sh
-sudo podman secret rm agent-hosted-key agent-machine-github-token \
-  agent-1password-service-account agent-ui-general-password 2>/dev/null || true
-```
-
-The retired runtime bundles (secrets/apps.json and secrets/agents.json) moved to
-the component-scoped Materia SOPS vault. The operator runs the one-time
-migration with an explicit identity before the next deploy (§5.28, `docs/secrets.md`);
-no boot-plane consumer reads those bundles.
 
 ### 2.5 The coding agent's token and the deploy gate
 
@@ -1100,46 +839,6 @@ CAA_ZONE=example.com infra/scripts/verify-caa.sh            # a zone with no CAA
 `verify-caa.sh` prints a `note` and exits 0 until the zone's `CAA` records exist;
 its exit status folds into the fleet verdict.
 
-### 4.2 T5: the owner's first run
-
-One sitting, in this order — step 1 can block everything after it.
-
-1. **Apply the CAA records**: `tofu -chdir=infra/tofu apply -no-color` from a clean
-   checkout of `main`.
-2. **Read the zone back**: `dig +short CAA sammohr.dev` must print **both**
-   `0 issue "letsencrypt.org"` and `0 issuewild "letsencrypt.org"` **plus**
-   Cloudflare's appended set (`pki.goog`, `sectigo.com`, DigiCert, `ssl.com`).
-   Anything short of the two declared values: `git revert` the commit and
-   re-apply; never edit the zone by hand.
-3. **Force the renewal** on the VPS. **`rm -rf` on the wrong path takes every
-   name's certificate with it**: list first, copy the path into the delete.
-
-   ```sh
-   ssh root@smoresnet
-   ls -d /var/lib/caddy/.local/share/caddy/certificates/*/photos.sammohr.dev
-   rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/photos.sammohr.dev
-   systemctl restart caddy
-   openssl s_client -connect photos.sammohr.dev:443 -servername photos.sammohr.dev \
-     </dev/null 2>/dev/null | openssl x509 -noout -subject -dates
-   ```
-
-   `subject` must be `photos.sammohr.dev` and `notAfter` the new window. If
-   finalize fails with `urn:ietf:params:acme:error:unauthorized - authorizations
-   for these identifiers not found`, stop Caddy, move
-   `/var/lib/caddy/.local/share/caddy/acme` aside, start Caddy so it registers a
-   fresh account, and let it obtain. The issuer must be `acme-v02`, not
-   `acme-staging-v02`.
-4. **Kanbei's Universal SSL re-validation**: SSL/TLS → Edge Certificates must show
-   `kanbei.sammohr.dev` (and the zone's wildcard) active, not pending or expired.
-5. **Create the Healthchecks check and `NOTIFICATIONS`**: `1 day` period, `6 hour`
-   grace, then the `gh secret set` above.
-6. **One green dispatch**: `gh workflow run verify-fleet.yml`, then read the
-   `ok`/`note` lines.
-7. **One deliberate failure**: from a scratch branch, point one probe in
-   `infra/scripts/verify-fleet.sh` at a host that cannot answer, run
-   `gh workflow run verify-fleet.yml --ref <branch>`, and watch the run go
-   red and the page arrive. Delete the branch.
-
 ### 4.3 Create the deploy plane's check
 
 One dead-man check covers the deploy plane: a clean image update pings it, and
@@ -1205,27 +904,6 @@ The signature is checked on that pull, every time. bootc pulls through
 `/etc/containers/policy.json`, whose default rule is `reject`, so an image the
 repository's cosign key did not sign fails the run instead of booting; the unit
 passes no policy flag because the policy is the check.
-
-**One-time: move a digest-pinned deployment onto the tag.** A host installed
-before this rule runs `server@sha256:…`, or the mixed form
-`server:latest@sha256:…` that a digest switch leaves behind. bootc follows
-neither: a digest re-resolves the same image forever, and the mixed form fails
-the pull outright with `Docker references with both a tag and digest are
-currently not supported`. Move it once, by hand:
-
-```sh
-sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab/server:latest
-sudo bootc status               # the deployment now names server:latest
-```
-
-- [ ] **Not yet proved on a host (spike):** `bootc upgrade --check` follows the
-      published tag and reports an update after a publish, and an unsigned build
-      of the repository is refused by the policy on the same pull. Until that line
-      is ticked, the fallback is the digest-resolved switch this runbook used to
-      describe. One host has run the mixed form: the probe refused it with the
-      tag-and-digest error above, before any pull, which is why the switch is a
-      step and not a note.
 
 `state-snapshot.timer` fires at 02:30 America/New_York, after the 21:00 Immich
 dump and the midnight R2 backup and before the 03:00 bootc window. It takes the
@@ -1647,31 +1325,6 @@ leaves the previous one in place** and fails the photos backup before its
 snapshot, so a red dump unit means the repositories carry a stale database; the
 dump is root-only and is in no other copy.
 
-### 5.3 Navidrome's first boot and the one-time path cleanup
-
-Navidrome has been a Materia component since §5.26; this section is the original
-first boot and the one-time path cleanup. The publish run above must show
-`navidrome` at its digest and green before the reboot that ships the unit, or
-the first pull fails under the default-reject policy. The first visit to
-`https://navidrome.<tailnet>.ts.net/` shows Navidrome's "Create Admin" screen:
-create the one admin user here. `/ping` proves the process is up:
-
-```sh
-curl -fsS https://navidrome.<tailnet>.ts.net/ping
-```
-
-`state/navidrome` changed the `music` service's path list, so the first backup
-after this deploy reads the whole library again and starts a new host/path
-family. Run `sudo systemctl start music-backup-{ssd,hdd,r2}.service` once, or
-let the daily timers take it; there is no separate freshness verifier to turn
-red.
-
-Retire the old path family per §6.1a, which covers every service: `music` is one
-of the `services` it walks (`hosts/server/scripts/storage-layout.sh`).
-
-**There is no routine `unlock`**: an exit 11 is a retried failure, and a stale lock
-goes by hand only after the holder is confirmed gone, never from a timer.
-
 ### 5.4 Verify the applications and the closed LAN
 
 ```sh
@@ -1819,8 +1472,7 @@ session, created once inside a container because its reader has no UI. **The
 SimpleFIN access URL embeds the account credentials**: never paste it into a
 shell that logs. The mail and calendar collectors hold no session at all: both
 read Thundermail with an app password that the `agent` component's Materia
-secret mounts deliver, and the one-time procedure that moved their feeds off the
-bridge is §5.20.
+secret mounts deliver.
 
 **Every collector is personal-only**: the personal deployment is the only one,
 and no collector runs anywhere else. `uidvalidity changed` or `folders
@@ -1965,8 +1617,7 @@ sudo stat -c '%u:%g %a' /var/lib/state/agent/local/.config/opencode/service.json
 From a tailnet device open `https://assistant.<tailnet>.ts.net/` and sign in with
 the password in `agent-ui-assistant-password.yaml`.
 
-The egress probe in `infra/scripts/assistant-proof.sh` exits non-zero: the personal
-side has no default route.
+The personal side has no default route.
 The workspace is `/opt/data/workspace`, deliberately: it keeps sessions and the
 assistant's scratch files out of the trees the collector owns. The data plane is
 mounted, not a project folder: `/srv/files` read-only with `todos/` and `notes/`
@@ -1977,7 +1628,7 @@ own workspace, and a Syncthing folder is the operator's tree.
 
 The model is in no backup: it is a blob a checksum re-derives. Fetch it once
 into the cache root, `tank/cache` at `/var/lib/cache`, which the pool unit and
-`zfs-ready@cache.service` must have mounted (the T2 migration creates it; §5.22).
+`zfs-ready@cache.service` must have mounted.
 
 The artifact is `SC117/Qwen4-35B-A3B-abliterated-UD-GGUF`, quant `UD-IQ4_XS`,
 two shards. The second shard is shared with the fallback quant, so a fallback
@@ -2236,265 +1887,13 @@ sudo podman exec agent-local python3 -c \
 `/opt/data/watch/changes.jsonl` covers edits to `/srv/files` and never a feed: a
 silent watcher says nothing about a collector, which is why every feed carries its
 own `state.json`.
-### 5.14 Split Immich's media location (#1213)
-
-Immich's media location moves from `/srv/photos` (the whole tree) to
-`/var/lib/immich/media` (derived only), with `/srv/photos` mounted at
-`/data/library`. Immich rewrites its own database paths on the first boot with
-`IMMICH_MEDIA_LOCATION=/data`. Do not run `immich-admin change-media-location`:
-it does not update the saved value, and the next boot would rewrite every path a
-second time.
-
-The storage template must be enabled before the window: it is what moves an
-upload from the media dataset into the raw library, and without it every new
-original stays under `state/immich-media/upload`. Enable it in Administration >
-Settings > Storage Template with `{{y}}/{{y}}-{{MM}}-{{dd}}/{{filename}}`
-(Immich's default) and run the Storage Template Migration job once, so uploads
-already staged become library files. The preflight and `--verify` both refuse a
-disabled template. A restore of a pre-window `immich-postgres` snapshot brings
-back the disabled setting, so enable the template again after a restore.
-
-Hold the deploy before the unit change reaches `main`, because the poll applies
-an image whenever it lands:
-
-```sh
-sudo systemctl stop image-update.timer
-```
-
-Take a rollback point and stop the application:
-
-```sh
-sudo systemctl start photos-backup-ssd.service photos-backup-hdd.service \
-  photos-backup-r2.service   # wait for each service to finish
-sudo systemctl stop immich-server.service immich-machine-learning.service \
-  immich-postgres.service immich-valkey.service
-```
-
-Confirm the saved media location is the old root; the script refuses otherwise,
-because Immich would skip its rewrite:
-
-```sh
-sudo podman exec immich-postgres psql -U immich -d immich -tAc \
-  "select value->>'location' from system_metadata where key='MediaLocation'"   # /data/library
-```
-
-Run the plan, then the move:
-
-```sh
-sudo hosts/server/scripts/immich-media-split.sh --dry-run
-sudo hosts/server/scripts/immich-media-split.sh --apply
-```
-
-Release the deploy and let the new image boot; Immich writes its `.immich`
-markers, rewrites the paths and logs `Media location changed
-(from=/data/library, to=/data)`. Then verify:
-
-```sh
-sudo journalctl -u immich-server.service -b | grep 'Media location changed'
-sudo hosts/server/scripts/immich-media-split.sh --verify
-sudo podman exec immich-postgres psql -U immich -d immich -tAc \
-  "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
-sudo systemctl start image-update.timer
-```
-
-Expect 17,630 assets, 37 albums and 583 people, no derived directory under
-`/srv/photos`, and a new upload under `/srv/photos/admin/<YYYY>/<YYYY-MM-DD>/`.
-`--verify` fails when the boot did not rewrite the saved media location or when a
-path lost its `library/` level (`/data/admin/...`, the signature of a second
-rewrite). It also reports rows whose `originalPath` already named a derived tree
-before the split: the first window had 211 (`127 encoded-video`, `84 upload`),
-all of which were under `/data/library/` in the pre-window dump, so the split
-moved their bytes without inventing them (SDLC #1219).
-If the boot fails, restore the pre-window `immich-postgres` snapshot and
-`immich.dump`, move `admin/*` back under `library/`, move the media trees back
-into `/srv/photos`, and start the previous image.
-
-### 5.16 Retire the legacy server runtime extension
-
-The server image now ships its runtime plane directly: the workload units,
-Quadlets, programs, configs, the Zellij binary and the browser's CJK font are
-all image content, and the old `sysext-update.timer`, `systemd-sysext` merge
-and trust anchor are gone from the server image. The laptop remains the only
-host with a runtime extension; its key staging and operation are
-`hosts/laptop/runbook.md`, "Stage the sysext verity key" and "The compositor's
-extension" (the server keeps the §5.17 pointer).
-
-An older smortress still carries the legacy extension at
-`/var/lib/extensions/server.sysext.raw`, the old `sysext-update.timer`, and its
-units and `/etc` wants links. Run this one-time migration only after the image
-that carries the retirement (`publish-server-image` on the merge commit) is
-published, and do not refresh the merged view before the reboot: the old
-deployment keeps serving what it merged until then. First back up the extension
-tree and quarantine the active file so the new image's `/usr` cannot be
-overlaid by the old payload:
-
-<!-- names:legacy -->
-```sh
-backup=/root/server-sysext-retire-$(date -u +%Y%m%dT%H%M%SZ)
-sudo install -d -m 0700 "$backup"
-sudo tar -C /var/lib/extensions -czf "$backup/extensions.tgz" .
-sudo sha256sum "$backup/extensions.tgz" | sudo tee "$backup/extensions.tgz.sha256"
-sudo systemd-sysext status
-sudo ls -l /var/lib/extensions/server.sysext.raw*
-sudo sh -c '[ ! -e /var/lib/extensions/server.sysext.raw ] ||
-  mv -f /var/lib/extensions/server.sysext.raw /var/lib/extensions/server.sysext.raw.legacy'
-sudo test ! -e /var/lib/extensions/server.sysext.raw && echo legacy-extension-quarantined
-sudo ls -l /var/lib/extensions/
-```
-
-Leave `server.sysext.raw.prev` where it is. Stop and mask the old updater
-timer before the switch so a rollback cannot re-run it, and leave it masked:
-
-<!-- names:legacy -->
-```sh
-sudo systemctl stop sysext-update.timer
-sudo systemctl mask sysext-update.timer
-systemctl is-enabled sysext-update.timer
-```
-
-Expected: `masked`. The mask points at `/dev/null`, so it survives the `/etc`
-link sweep below and keeps the old deployment's extension timer off.
-
-Switch to the published server image and take a full reboot:
-
-```sh
-sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab/server:latest
-sudo bootc status
-sudo systemctl reboot
-```
-
-After the reboot, confirm the new deployment and a green greenboot verdict
-before deleting anything:
-
-```sh
-sudo bootc status
-systemctl list-timers image-update.timer
-sudo systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
-```
-
-Once green, remove the legacy extension copies and sweep the `/etc` links the
-old extension units left behind:
-
-<!-- names:legacy -->
-```sh
-sudo rm -f /var/lib/extensions/server.sysext.raw*
-sudo find /etc/systemd/system -xtype l -delete
-sudo systemctl daemon-reload
-sudo test ! -e /var/lib/extensions/server.sysext.raw &&
-  sudo test ! -e /var/lib/extensions/server.sysext.raw.prev &&
-  echo legacy-extension-removed
-sudo find /etc/systemd/system -xtype l     # no output
-systemctl is-enabled sysext-update.timer  # masked
-```
-
-Keep the root backup until the first scheduled 03:00 update window after the
-retirement has been green. That window is the proof the new image update path
-works:
-
-```sh
-journalctl -u image-update.service --no-pager -n 80
-sudo bootc upgrade --check
-```
-
-#### Rollback
-
-**Automatic, before cleanup.** A red greenboot check boots the previous
-deployment. The previous image still expects its extension, which is quarantined
-at `server.sysext.raw.legacy`; restore it and merge the old plane, then reload
-units. The masked timer stays masked if the old deployment is only a stopgap:
-
-<!-- names:legacy -->
-```sh
-sudo cp -f /var/lib/extensions/server.sysext.raw.legacy /var/lib/extensions/server.sysext.raw
-sudo systemd-sysext refresh --image-policy=root=signed
-sudo systemctl daemon-reload
-```
-
-**Manual, before cleanup.** Stage the rollback, reboot, and restore the
-extension on the previous deployment:
-
-<!-- names:legacy -->
-```sh
-sudo bootc rollback
-sudo systemctl reboot
-# after the previous deployment is running:
-sudo cp -f /var/lib/extensions/server.sysext.raw.legacy /var/lib/extensions/server.sysext.raw
-sudo systemd-sysext refresh --image-policy=root=signed
-sudo systemctl daemon-reload
-```
-
-`bootc rollback` reverts `/usr` only. The old extension is the part it does not
-restore, and `systemd-sysext refresh` is what merges it back.
-
-**After cleanup.** The extension copies and old `/etc` links are gone, so
-restore the backup first, then roll back:
-
-<!-- names:legacy -->
-```sh
-backup=$(sudo ls -d /root/server-sysext-retire-* | tail -1)
-sudo tar -C /var/lib/extensions -xzf "$backup/extensions.tgz"
-sudo bootc rollback
-sudo systemctl reboot
-```
-
-The archive carries `server.sysext.raw` as it was before the quarantine, so the
-old deployment boots with its own extension. Unmask `sysext-update.timer` only
-if the old deployment should fetch extensions again; keep it masked after any
-rollback until a replacement image is published, because unmasking lets the old
-deployment's timer merge the retired plane back onto a fixed image.
-
 ### 5.17 The laptop's runtime extension
 
-The server has no runtime extension after §5.16. The only signed runtime
+The server has no runtime extension. The only signed runtime
 extension left is the laptop's: its key staging is `hosts/laptop/runbook.md`,
 "Stage the sysext verity key", and its operator surface, verification, migration
 and rollback are that runbook's "7. The compositor's extension". The general
 design is `docs/conventions.md` and `infra/lib/sysext/README.md`.
-
-### 5.18 Move mail and calendar pages into their raw datasets (#1267)
-
-The image ships the split: the collectors write mail pages to `/srv/email` and
-calendar pages to `/srv/calendar`, and keep only ledgers in
-`/var/lib/state/agent/feeds`. The existing pages must move before the new units start,
-or the first pass refuses every ledger whose page file is not in the page tree.
-
-The units are the image's: `Containerfile` copies `hosts/server/units/` and the
-quadlets, and `image-update.service` is what lands them, and it reboots.
-Deploy first, then run this before the collectors' next pass:
-
-```sh
-repo=$HOME/Repos/github.com/smores56/homelab
-git -C "$repo" pull --ff-only
-sudo systemctl stop agent-mail-stream.service
-sudo systemctl stop agent-collect-calendar.timer
-sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh"          # plan
-sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh" --apply  # move
-sudo systemctl restart agent-local.service                        # new mounts
-sudo systemctl start agent-mail-stream.service
-sudo systemctl start agent-collect-calendar.timer
-```
-
-The plan names the counts. A destination that already holds different bytes is
-refused, and nothing is overwritten; a second run is a no-op. The state files
-(`state.json`, `recent.jsonl`, the per-folder ledgers) never move. If the move is
-aborted, run the same command again: it finishes the remaining pages.
-
-Verify:
-
-```sh
-sudo find /srv/email -name '*.eml' | wc -l
-sudo find /srv/calendar -name '*.ics' | wc -l
-sudo jq -r '.run_at' /var/lib/state/agent/feeds/mail/state.json
-sudo journalctl -u agent-mail-stream -b --no-pager | tail -20
-```
-
-The first pass reconciles the ledgers against the moved pages and writes nothing
-for a page both already hold. `/srv/calendar/events` rolls back as a move,
-back to `/var/lib/state/agent/feeds/calendar/events`. The mail pages do not: they are
-year directories named by each message's own date and bytes, so rolling back to a
-deployment that predates that layout is the `feeds` snapshot from §5.20 plus a
-`git revert` of the deployment, never a `mv`.
 
 ### 5.19 Provision the agent's Sieve scripts (#1266)
 
@@ -2533,59 +1932,6 @@ sudo ls -l /var/lib/state/agent/media/sieve /var/lib/state/agent/media/audit.jso
 `main` is trusted to keep its includes: the agent owns that script, and a
 rewrite that drops them turns the owner's rules off without an error.
 
-### 5.20 The Thundermail swap: completed (#1324)
-
-The Tuta-to-Thundermail migration is done, and the one-time procedure it needed
-went with the host state it ran against. Both collectors read Thundermail
-directly:
-
-- `agent-mail-stream.service` streams the mailbox's own IMAPS into `/srv/email`,
-  with its ledger at `/var/lib/state/agent/feeds/mail`.
-- `agent-collect@calendar.service` reads the same account's CalDAV into
-  `/srv/calendar`, with its ledger at `/var/lib/state/agent/feeds/calendar`.
-
-**What proved the mailbox moved whole.** The staged pass finished at 74,330 pages
-across 6 folders and was promoted on its `ok` ledger and page count; the export's
-set difference was then closed against the live ledger: 74,316 distinct feed IDs
-against 74,256 distinct export IDs, and every one of the 14 unmatched export
-entries was a malformed extraction -- nine `...cid....@chat.expedia.com>` with a
-stray trailing `>`, five tails of a `Received:` header ending
-`...@content.travelers.com> by mail.us-east-1...`. Each was matched to its page by
-the clean ID (nine) or the unique `smtpplusmessageinspector.NNN` token in the 2021
-pages (five), so no message the export carried is missing from the feed. The live
-feed then reported `written: 13` (mail that arrived after staging), `objects:
-74343`, `deleted: 0`, and no absent folders.
-
-**The backup covers the post-swap layout.** The first backup after the swap
-wrote verified snapshot `09be84aa` (2026-12-06 03:11:53), and its drill restored
-74,671 files (7.381 GiB) into `/email`, `/calendar` and
-`/lib/state/agent/feeds`. A restored page hashed identically to its
-live copy, and the restored mailbox document read 74,343 objects with `ok=true`
-against 74,343 live pages and 93 calendar pages.
-
-**There is no rename back.** The old pages and both ledgers were deleted with the
-rest of the leftovers, so the `feeds` snapshots taken for the migration are the
-only record of what the old provider served; they age out under retention.
-
-**Nothing is left to clean up.** The bridge's units, secret, images and volume,
-the set-aside page trees and ledgers, the quarantine directories, the
-`/root/tuta-baseline` restore point and the retired `tmail` key in the old agents
-bundle were all removed when the swap completed, and the image ships neither the
-bridge nor the old calendar client.
-
-**Verification, any time:**
-
-```sh
-# 1. The mailbox total, from the document the live feed writes.
-sudo jq -r '"\( [.folders[].objects] | add ) messages in \(.folders | length) folders, ok=\(.ok)"' \
-  /var/lib/state/agent/feeds/mail/state.json
-# 2. A message that has to be there, by its subject, in the newest 5000.
-sudo grep -c '<the subject of a message you know>' /var/lib/state/agent/feeds/mail/recent.jsonl
-# 3. The calendar's collections, and a page for every object.
-sudo jq -r '"\(.watermark.collections) collections, \(.counts.objects) objects"' \
-  /var/lib/state/agent/feeds/calendar/state.json
-sudo find /srv/calendar -name '*.ics' | wc -l
-```
 ### 5.21 Soft reboot: what it resets, and forcing a full one
 
 The update window runs `bootc upgrade --apply --soft-reboot=auto` (§4.5). bootc
@@ -2719,396 +2065,6 @@ This is the OSTree backend's behaviour, and it is what the box reports today:
 backend `--soft-reboot=auto` leaves the deployment staged *without* a restart, so
 switching to it would require this section to change rather than the window
 quietly becoming a no-op.
-
-### 5.22 Move rebuildable data onto the cache root (#1380 T2)
-
-The cache root is `tank/cache` at `/var/lib/cache`. It holds the model blob,
-Immich's derived media, Valkey's append-only queue and Immich's machine-learning
-cache. Everything in it is rebuilt or re-fetched, never restored: no backup profile
-walks `/var/lib/cache`, and the per-service project quotas are what
-keep a writer from filling the pool. The migration moves four trees in this
-order: model, Immich derived media, Valkey, ML cache. A tree whose source is
-already empty is a previous run, not an error; a tree whose source and
-destination both hold bytes stops the script for a human to choose.
-
-The old datasets `state/agent-model` and `state/immich-media` were left mounted
-and empty as this window's drain targets and dropped from every table in
-`fdbcdbaa`; `snapshots.py`'s `LEGACY_LIVE_PATHS` keeps pre-fold snapshots
-readable until retention has cycled past 2026-12-09. Cache is not a rollback
-point: the way back is to move the trees again (below) or, for the model and
-container images, to re-fetch and re-pull.
-
-The new image must be published and signed before the window. Hold the machine
-update so a deploy does not land between the move and the reboot:
-
-```sh
-sudo systemctl stop image-update.timer
-sudo bootc status                    # the staged deployment names the branch image
-```
-
-Stop every writer. The model and the local gateway are stopped together:
-
-```sh
-sudo systemctl stop immich-server.service immich-machine-learning.service \
-  immich-valkey.service agent-model.service agent-local.service
-```
-
-Confirm nothing still writes the old trees:
-
-```sh
-sudo podman ps --format '{{.Names}}'          # immich and agent containers are gone
-```
-
-Read the plan before it changes anything. It names every source and destination
-in the order the script applies:
-
-```sh
-sudo hosts/server/scripts/migrate-cache.sh --dry-run
-```
-
-Apply the move. The script creates `tank/cache` at `/var/lib/cache` when it is
-absent, mounts it, and moves each tree's entries, leaving a source mountpoint in
-place and empty:
-
-```sh
-sudo hosts/server/scripts/migrate-cache.sh --apply
-```
-
-Apply the project quotas from the storage table. `immich/media` is bounded at
-100G under project 7001 and the mise `mbx-cache` tree at 50G under project 7003
-on the `tank/cache` dataset:
-
-```sh
-sudo hosts/server/scripts/apply-cache-quota.sh
-sudo hosts/server/scripts/apply-cache-quota.sh --check
-```
-
-Boot the image that ships the cache units. The data is already in place, so the
-new Quadlets start against it rather than against an empty mount:
-
-```sh
-sudo bootc upgrade --apply
-sudo systemctl reboot
-```
-
-After the reboot, prove the mount, the readiness unit and the quotas before
-starting anything:
-
-```sh
-sudo zfs list -H -o name,mountpoint,quota -r tank/cache
-sudo systemctl status zfs-ready@cache.service cache-quota.service --no-pager
-sudo zfs get -H -o property,value all tank/cache | grep projectquota
-sudo hosts/server/scripts/migrate-cache.sh --verify
-```
-
-The readiness unit must be `active (exited)` and every `projectquota@` value must
-be non-zero. The verify run fails if any source still holds data or a destination
-is missing.
-
-Then start the application units and release the update timer:
-
-```sh
-sudo systemctl start immich-valkey.service immich-postgres.service \
-  immich-server.service immich-machine-learning.service
-sudo systemctl start agent-local.service agent-model.service
-sudo systemctl start image-update.timer
-```
-
-Prove the applications and one new upload, then record the result here:
-
-```sh
-sudo podman ps --format '{{.Names}} {{.Status}}'
-curl -fsS http://127.0.0.1:2283/server-info/ping
-sudo journalctl -u immich-server.service -b --no-pager | grep 'Media location'
-```
-
-**Rollback.** Stop the new image's writers first, then move every tree back. The
-cache dataset and its quotas are left in place because the previous image does
-not read them:
-
-```sh
-sudo systemctl stop image-update.timer
-sudo systemctl stop immich-server.service immich-machine-learning.service \
-  immich-valkey.service agent-model.service agent-local.service
-sudo hosts/server/scripts/migrate-cache.sh --rollback
-sudo bootc rollback
-sudo systemctl reboot
-```
-
-After the reboot the previous image's services read the old paths. If `bootc
-rollback` is unavailable, the same result is the reverse move plus the previous
-image's units; the model is re-fetched (§5.9) because cache is rebuildable,
-never restored.
-
-### 5.23 Merge the raw groups into `tank/raw` (SDLC #1380 T4)
-
-`tank/raw` is the one dataset behind `/var/srv` now, and every raw group is a
-directory inside it. The migration copies each group from a recursive snapshot
-into the parent, verifies the copy, and then sets the legacy per-group dataset
-`canmount=off`. It moves the smallest group first and the largest last, measured
-from the live `used`: `music` is next-to-last and the photo library, `photos`, is
-the final move. A legacy dataset is never destroyed here; it and its snapshot are
-the rollback until the restore drill in T9 passes.
-
-**Precondition.** The booted image is the one with this section's table
-(`sudo bootc status` names the deployment), and the service-based backup units
-(SDLC #1380 T5/T6) are deployed. The old per-group driver stages
-`<mountpoint>/.zfs/snapshot`, which a merged group no longer has; a backup
-between this move and T6 fails that group rather than reading the wrong tree.
-Hold the deploy so the image cannot move under the window:
-
-```sh
-sudo systemctl stop image-update.timer
-```
-
-Stop every writer and reader of the raw tree. The migration script refuses to
-run while any of these is active, and the list is the same list:
-
-```sh
-sudo systemctl stop \
-  immich-server.service immich-machine-learning.service immich-postgres.service \
-  immich-valkey.service navidrome.service opdshelf.service pattern.service \
-  syncthing.service agent-local.service agent-config.service \
-  source-watch.service github-capture.service tailscale-serve.service \
-  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
-```
-
-Prove the copy has room before it starts. The target lives in the same pool as
-the source, so the pool must hold the live bytes while both copies exist; the
-script repeats this check and refuses a pool that is too full:
-
-```sh
-sudo zfs list -H -o name,used,avail -r tank/raw
-sudo zfs get -H -o value available tank
-```
-
-Read the measured order and the plan. Nothing is created or moved by this step:
-
-```sh
-repo=$HOME/Repos/github.com/smores56/homelab
-git -C "$repo" pull --ff-only
-sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --plan
-```
-
-Apply it. The script takes `tank/raw@pre-t4-merge` once, copies from each group's
-snapshot, verifies names, types and sizes, and turns the legacy dataset off:
-
-```sh
-repo=$HOME/Repos/github.com/smores56/homelab
-sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --apply
-```
-
-Verify the result, then prove it from the host's own tools:
-
-```sh
-repo=$HOME/Repos/github.com/smores56/homelab
-sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --verify
-sudo zfs list -H -o name,canmount,mountpoint -r tank/raw | sort
-findmnt -T /var/srv -o TARGET,SOURCE,FSTYPE
-sudo find /srv/photos -mindepth 1 -maxdepth 1 | head
-sudo zfs project -d /srv/github
-sudo zfs get -H -p -o value projectquota@7010 tank/raw
-```
-
-`findmnt` must name `tank/raw` at `/var/srv`; every legacy dataset must read
-`canmount=off`; each group directory must hold its files; and the archive's project quota must be
-`53687091200` bytes (50 GiB). A failure here is the stop point: run the rollback
-below, re-enable `image-update.timer`, and report the failing command with its
-output. Do not delete a legacy dataset to make a check pass.
-
-Start the writers again, in dependency order, and re-enable the deploy:
-
-```sh
-sudo systemctl start \
-  agent-config.service agent-local.service source-watch.service \
-  syncthing.service opdshelf.service pattern.service navidrome.service \
-  immich-postgres.service immich-valkey.service immich-machine-learning.service \
-  immich-server.service tailscale-serve.service \
-  github-capture.timer \
-  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
-sudo systemctl start image-update.timer
-sudo systemctl status immich-server.service navidrome.service syncthing.service --no-pager
-```
-
-**Rollback.** The legacy datasets still hold the originals. Stop the same writers,
-turn them back on, and start the writers again; the copied directories stay in
-place, hidden under the remounted trees, because a later forward run resumes from
-the same snapshot rather than guessing which copy won:
-
-```sh
-sudo systemctl stop image-update.timer
-sudo systemctl stop \
-  immich-server.service immich-machine-learning.service immich-postgres.service \
-  immich-valkey.service navidrome.service opdshelf.service pattern.service \
-  syncthing.service agent-local.service agent-config.service \
-  source-watch.service github-capture.service tailscale-serve.service \
-  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
-repo=$HOME/Repos/github.com/smores56/homelab
-sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --rollback
-findmnt -T /srv/photos -o TARGET,SOURCE,FSTYPE
-sudo systemctl start \
-  agent-config.service agent-local.service source-watch.service \
-  syncthing.service opdshelf.service pattern.service navidrome.service \
-  immich-postgres.service immich-valkey.service immich-machine-learning.service \
-  immich-server.service tailscale-serve.service \
-  github-capture.timer \
-  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
-sudo systemctl start image-update.timer
-```
-
-`findmnt -T /srv/photos` must name `tank/raw/photos` again. The rollback loses
-writes made into the merged directories after the forward move; the legacy
-datasets are the previous image's state, which is what a rollback restores.
-
-### 5.24 Retire the apps account and its datasets
-
-Only a host installed before 2026-12-07 has the tenant account. A fresh install
-has none of it, and the migration verifies clean without changing anything. The
-account, the `state/apps` dataset and the tenant's cache tree are all that
-remained of the retired tenant plane; the image no longer creates or enables
-any of them, and `systemd-sysusers` never removes an account by itself. The old
-image's sysusers unit survives in `/etc/sysusers.d`, which bootc never overlays,
-and it recreates the account at the next boot unless the retirement removes it
-too.
-
-Stop the update timers and every application writer first. The migration refuses
-to run while a process is still using the account, so stop it before the plan:
-
-```sh
-sudo systemctl stop image-update.timer \
-  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
-```
-
-Then stop the tenant's own user manager, which nothing above touches. Linger
-keeps `user@<uid>.service` running around a lone systemd and dbus with no login
-behind it, the migration refuses while it is active, and only disabling linger
-keeps it down after the reboot. The uid is the account's own, `id -u apps`
-(972 on the live host):
-
-```sh
-sudo loginctl disable-linger apps
-sudo systemctl stop user@972.service
-```
-
-Read the plan. It names the account, its sysusers unit, both trees and the
-stale readiness instance:
-
-```sh
-sudo hosts/server/scripts/migrate-apps-removal.sh
-```
-
-Apply it. The default deletes the two trees; `--reown` keeps the bytes and hands
-them to root instead. Both remove the account and its sysusers unit, disable the
-retired readiness instance and never reuse the uid:
-
-```sh
-sudo hosts/server/scripts/migrate-apps-removal.sh --apply
-sudo hosts/server/scripts/migrate-apps-removal.sh --verify
-```
-
-The verify run fails unless the account is gone, the tenant's sysusers unit under
-`/etc/sysusers.d` and its `.bak-*` backups are gone, the readiness instance is disabled, and
-`tank/state/apps` and `/var/lib/cache/apps` are absent (or root-owned after
-`--reown`). Record the result here and restart the timers:
-
-```sh
-sudo systemctl start image-update.timer \
-  $(systemctl list-units --type=timer --all --plain --no-legend '*-backup-*.timer' | awk '{print $1}')
-```
-
-### 5.25 Cut over to the OpenCode assistant
-
-The order matters: the secret exists before any unit that reads it, the bootc
-image carries the templates and the new seed, the tailnet policy before the Serve
-reconciler, and the model files before `agent-model` starts. Run one numbered
-step to completion.
-
-1. Author `components.agent.agent-ui-assistant-password` in the runtime vault
-   and add the matching `OPENCODE_ASSISTANT_PASSWORD` to the dotfiles cipher.
-   Commit both ciphers on their own branches in the same step; both must decrypt
-   to the same value (the values are never printed):
-
-   ```sh
-   sops --config .sops.yaml apps/materia/secrets/vault.yml
-   python3 infra/scripts/materia-vault.py check
-   git add apps/materia/secrets/vault.yml
-   git commit -m 'feat(agent): add the assistant password to the runtime vault'
-   git push
-   ```
-
-2. Apply the tailnet policy (`gh workflow run tofu-apply.yml` or `tofu apply`)
-   so `svc:agent` exists and `svc:assistant` keeps its grants.
-
-3. Land the server image that carries `opencode.json`, `AGENTS.md`, the units,
-   pin and Serve script, and publish the assistant image. Then deploy all three:
-
-   ```sh
-   sudo bootc upgrade
-   sudo podman pull ghcr.io/smores56/homelab/assistant:latest
-   sudo podman pull ghcr.io/smores56/homelab/agent-runtime:latest
-   sudo systemd-tmpfiles --create /etc/tmpfiles.d/homelab.conf
-   ```
-
-   Reboot into the staged bootc image, then restart the seed and the routes:
-
-   ```sh
-   sudo systemctl restart sops-decrypt.service agent-config.service
-   sudo systemctl restart agent-local.service
-   sudo systemctl restart tailscale-serve.service
-   ```
-
-   `tailscale-serve` is an active oneshot; the upgrade does not re-run it.
-
-4. Fetch the Qwen4 shards and measure the primary shape (§5.9), then start the
-   model and the assistant:
-
-   ```sh
-   sudo systemctl start agent-model.service
-   sudo systemctl start agent-local.service
-   ```
-
-5. Confirm the assistant answers on 49376 and the model is loaded, then delete
-   only the retired children and the old image. **Do not remove the dataset
-   root**: `watch/`, `quarantine/`, `index/` and the assistant's
-   `.config/opencode/` are live.
-
-   ```sh
-   sudo rm -f /var/lib/state/agent/local/config.json
-   sudo rm -rf /var/lib/state/agent/local/.nanobot
-   sudo podman rmi ghcr.io/smores56/homelab/nanobot:latest
-   ```
-
-6. On the laptop and on smortress, pull and apply the dotfiles, then run the
-   secret decrypt step so each machine has the assistant client and its own
-   password file. The host advertises the Services but is not one of their
-   clients, so its own Service names do not resolve; prove those from the
-   laptop:
-
-   ```sh
-   getent hosts assistant.<tailnet>.ts.net agent.<tailnet>.ts.net
-   curl -fsS -o /dev/null -w 'assistant %{http_code}\n' https://assistant.<tailnet>.ts.net/
-   curl -fsS -o /dev/null -w 'agent %{http_code}\n' https://agent.<tailnet>.ts.net/
-   ! getent hosts opencode.<tailnet>.ts.net
-   ```
-
-   Expect two Service VIPs, `200` from both URLs, and no `opencode` name. Then
-   run the host and boundary proof on smortress:
-
-   ```sh
-   sudo infra/scripts/assistant-proof.sh
-   ```
-
-7. Record the human sign-off below: lock/unlock, the data-plane read and write,
-   and the phone pairing.
-
-Human sign-off (2026-12-11, Sam Mohr, passed):
-
-- [x] `assistant.<tailnet>.ts.net` opens the assistant and `/api/info` authenticates.
-- [x] `agent.<tailnet>.ts.net` opens the coding server; `opencode.<tailnet>` is gone.
-- [x] The assistant offers `local/local-agent`; the vault refused a write and `todos` accepted one.
-- [x] The laptop's tailnet legs answer 200; `sudo infra/scripts/assistant-proof.sh`
-      exits 0 and no nanobot container or image remains.
-- [x] The phone paired with `assistant.<tailnet>.ts.net` and the desktop lists both servers.
 
 ### 5.21 Apply the OPDShelf state with Materia
 
@@ -3396,102 +2352,7 @@ Materia stops the services and removes the files it installed; the state dataset
 stays for a restore, and the other applications are untouched. Restore the
 component and re-apply to finish.
 
-### 5.27 Retire the Syncthing and Immich static units
-
-The config-only releases put both components beside the static image units.
-This build removes the static Syncthing container, host-check and GUI proxy
-units, the Immich network and the four Immich containers from the server image.
-The Immich dump script, service and timer are component resources too;
-`agent-media` remains a second consumer of `immich.network`.
-
-Apply the image that carries the retirement (`publish-server-image` on the merge
-commit). The boot removes the image copies; the next `materia-update.service`
-run installs the component copies at
-`/etc/containers/systemd/{syncthing,immich}/`.
-
-The running image created an enablement link for the retired proxy with
-tmpfiles; an upgrade does not remove it. Drop it and let Materia enable the
-component copy:
-
-```sh
-sudo rm -f /etc/systemd/system/multi-user.target.wants/syncthing-gui-proxy.service
-sudo systemctl daemon-reload
-sudo systemctl start materia-update.service
-sudo journalctl -u materia-update.service -b --no-pager | tail -40
-```
-
-Prove the component is the only source:
-
-```sh
-test ! -e /usr/share/containers/systemd/syncthing.container
-test ! -e /usr/share/containers/systemd/syncthing-hostcheck.container
-test ! -e /usr/lib/systemd/system/syncthing-gui-proxy.service
-test ! -e /usr/share/containers/systemd/immich-server.container
-test ! -e /usr/share/containers/systemd/immich.network
-ls /etc/containers/systemd/syncthing/ /etc/containers/systemd/immich/
-systemctl is-enabled syncthing-gui-proxy.service
-systemctl is-active syncthing.service syncthing-hostcheck.service \
-  syncthing-gui-proxy.service immich-server.service immich-postgres.service \
-  immich-valkey.service immich-machine-learning.service agent-media.service
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2283/api/server/ping
-```
-
-The proxy must be `enabled`, the seven services active and ping `200`.
-
-### 5.27a Prove the raw groups after the staging fix
-
-The backup profiles snapshot the lifecycle roots, so a raw child dataset is
-inside the snapshot. Run the photos backup services and prove a raw group is in
-the snapshot:
-
-```sh
-sudo systemctl start photos-backup-ssd.service photos-backup-hdd.service
-sudo journalctl -u photos-backup-ssd.service -b --no-pager | tail -60
-```
-
-The profiles bracket each run with a `tank/raw@resticprofile-photos-<target>`
-snapshot. Restore the latest verified `photos` snapshot and count the library:
-
-```sh
-sudo restic -r /var/lib/restic/ssd/restic \
-  --password-file /run/homelab/secrets/restic-password.yaml \
-  restore latest --host smortress --tag unit:photos,verified \
-  --target /var/lib/restic/ssd/drill/photos
-sudo find /var/lib/restic/ssd/drill/photos/raw/photos -type f | wc -l
-sudo du -sh /var/lib/restic/ssd/drill/photos/raw/photos
-```
-
-The count must be nonzero and close to `/srv/photos`; an empty tree means the
-build did not carry the staging fix. Then compare one file byte-for-byte,
-restore the dump with `pg_restore` into a scratch database, and remove the
-drill tree.
-
-### 5.28 Runtime secrets vault and shared-network recovery
-
-#### Migrate the runtime secrets into the component vault
-
-Runtime application and agent secrets left the boot bundle with the agent-plane
-migration. Run this once as the operator, from a checkout or history that still
-has the retired bundles, before the first deploy of the new component state:
-
-```sh
-export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
-python3 infra/scripts/materia-vault.py migrate --rev <commit-with-retired-bundles>
-python3 infra/scripts/materia-vault.py check
-git add apps/materia/secrets/vault.yml
-git commit -m 'chore(secrets): migrate runtime secrets to the Materia vault'
-```
-
-`migrate` decrypts in a private temporary directory, writes the vault encrypted
-to the canonical recipients, and verifies the round-trip without printing a
-value. Never paste a secret value into chat, a unit file or a command line.
-After the ciphertext merges, apply it and prove the component Podman secrets:
-
-```sh
-sudo systemctl start materia-update.service
-sudo journalctl -u materia-update.service -b --no-pager | tail -60
-sudo podman secret ls | grep '^materia-'
-```
+### 5.28 Shared-network recovery
 
 #### Recovery matrix for the shared networks
 
@@ -3705,48 +2566,6 @@ Every recorded path belongs to a live mountpoint named by the storage table: for
 `books` the two restored trees are `$drill/books/raw/books` and
 `$drill/books/state/opdshelf`, so copy each tree over its live mountpoint; never
 copy `$drill` itself.
-
-### 6.1a Retire the old snapshot path family
-
-Before SDLC #1380 moved the trees onto `/raw` and `/state`, a snapshot recorded
-raw groups at `/<group>` and service state at `/lib/<path>` — the real
-mountpoint with `/var/srv` or `/var` dropped (`/var/srv/photos` -> `/photos`,
-`/var/lib/state/immich/postgres` -> `/lib/immich/postgres`). Before 2026-11-30 a
-snapshot recorded `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is
-immutable, so both families coexist and the reader selects the newest
-`verified` one. After the first new-family snapshot is `verified` for a service
-in a backend, drop exactly the old family with the host's restic binary:
-
-```sh
-sudo bash -c '
-  password=/run/homelab/secrets/restic-password.yaml
-  units="files photos books beszel music wallpapers github feeds agent-media agent-local home"
-  for backend in ssd hdd; do
-    repo="/var/lib/restic/$backend/restic"
-    for unit in $units; do
-      ids=$(restic -r "$repo" --password-file "$password" snapshots --json --no-lock \
-        --host smortress --tag "unit:$unit,verified" \
-        | jq -r --arg b "$backend" \
-            ".[] | select((.paths|length) > 0)
-             | select([.paths[] | endswith(\"/.zfs/snapshot/\" + \$b)] | all)
-             | .id")
-      [[ -z $ids ]] || restic -r "$repo" --password-file "$password" forget $ids
-    done
-    restic -r "$repo" --password-file "$password" prune
-  done'
-```
-
-For `r2`, export `/run/homelab/secrets/r2-credentials.yaml` with `set -a` and
-run the same loop against the R2 repository URI. A `forget` takes an exclusive
-lock, so wait for a running backup to finish; add `--dry-run --no-lock` to the
-`forget` to preview the same set without taking it.
-
-The daily backup timer instances run every service on their own; use
-`sudo systemctl start <service>-backup-<target>.service` when you need a
-new-family snapshot before the timer fires. There is no separate freshness
-verifier: a service that cannot reach its repository fails and pages through
-`OnFailure=deploy-page@%n.service`, and the reader serves the newest verified
-snapshot it finds.
 
 ### 6.1b Prove a restore keeps the feeds absence markers
 
@@ -4275,22 +3094,9 @@ unit, so the script can stop the old units but not that process, and the
 Quadlet cannot publish `49374` while it holds the port. `ss -ltn | grep 49374`
 must print nothing first.
 
-`/srv` is `smores`-owned again; `storage-layout.sh` declares the dataset owners
-and the assistant's read ACLs, and `migrate-agent-home-isolation.sh` does the
-one-time recursive chown before the assistant's next boot.
-Review the scripts first: they live in the owner's dotfiles checkout, which
-the agent cannot write. The boundary is the Unix user split, not a data UID.
-
-The assistant's move to uid 967 is a one-time ownership migration. The script
-stops the assistant, Syncthing, the application containers and the collector
-writers itself, then starts them again after the ACL pass:
-
-```sh
-sudo hosts/server/scripts/migrate-agent-home-isolation.sh --dry-run
-sudo hosts/server/scripts/migrate-agent-home-isolation.sh
-```
-
-The storage layout re-applies the same owners and ACLs at every boot.
+`storage-layout.sh` declares the dataset owners and the assistant's read ACLs
+and re-applies them at every boot. The boundary is the Unix user split, not a
+data UID.
 
 
 Install and configure it as the agent, not root: the binary, the service config
@@ -4387,15 +3193,6 @@ The coding agent has no `/srv` ACL. The assistant is its own `assistant` user,
 and it cannot read the owner's or agent's home. Syncthing stays on the shared
 application uid and gets its file-plane access from the same ACL.
 
-The old `agent-opencode` container is still retired; the new Quadlet is
-`agent-coding`, not that bridge. If a host still carries the old unit, stop it
-before the merge removes the Quadlet:
-
-```sh
-sudo systemctl stop agent-opencode.service
-sudo systemctl disable agent-opencode.service 2>/dev/null || true
-```
-
 After the account installer has run, the only listener is the new container and
 the old direct unit is masked for the agent:
 
@@ -4416,59 +3213,4 @@ deploy ref:
 ```sh
 cd ~/Repos/github.com/smores56/dotfiles
 sudo infra/scripts/check-agent-boundary.sh
-```
-
-## 8. Decommission evidence
-
-### 8.1 Retire the Cloudflare SSH route
-
-SSH is tailnet-only, so the Cloudflare route is deleted and not replaced.
-
-```sh
-./infra/scripts/tofu-cloudflare.sh plan -no-color     # expect: 5 to destroy, 0 to add, 0 to change
-gh workflow run tofu-apply.yml                  # re-run the merge's plan-and-apply without a merge
-./infra/scripts/tofu-cloudflare.sh state list | grep ssh || echo "no ssh objects in state"
-```
-
-**A replace or a destroy anywhere else means the state and the config disagree:
-stop and compare.** The two tunnel objects were never in `infra/tofu/` state, so the
-account is the only place to prove they are gone:
-
-```sh
-account=$(awk -F'"' '/^account_id/ { print $2 }' infra/tofu/terraform.tfvars)
-export CLOUDFLARE_API_TOKEN=$(sops -d --extract '["platform-zone-rw-api-token"]' secrets/cloudflare.json)
-curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-  "https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel?is_deleted=false" |
-  jq -r '.result[] | "\(.id)  \(.name)  \(.status)"'
-# expect: no output — the account holds no live tunnel, so nothing is left to join
-curl -sS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-  "https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel/<tunnel-id>"  # only for an id listed above
-```
-
-An empty listing, an empty Access → Applications list and a `tofu` plan with no
-destroy left are the three proofs.
-
-### 8.2 Remove the reader's Access gate
-
-```sh
-./infra/scripts/tofu-cloudflare.sh plan -no-color     # expect: destroys only, or no changes once applied
-gh workflow run tofu-apply.yml                  # re-run the merge's plan-and-apply without a merge
-curl -sS -o /dev/null -D - https://recovery.sammohr.dev/ | head -3
-```
-
-The probe must show the reader's own Basic challenge -- `401` with
-`WWW-Authenticate: Basic realm="Smores recovery"` -- never a redirect to
-`*.cloudflareaccess.com`: an Access redirect means something recreated an
-application on the name. `infra/scripts/verify-fleet.sh` asserts the same thing from
-outside.
-
-### 8.3 Remove the stale `~/.cloudflared` caches
-
-**Clean every operator machine and root account**: a connector left behind keeps
-retrying a tunnel that no longer exists.
-
-```sh
-rm -rf ~/.cloudflared                      # per operator machine and per root account
-ls ~/.cloudflared 2>/dev/null || echo "no connector cache"
-systemctl --user list-units 'cloudflared*'  # a unit left behind keeps retrying
 ```

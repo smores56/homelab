@@ -123,7 +123,7 @@ load ../../../tests/helpers
     assert_success
     run dataset_volume_allowed 'Volume=/srv/files/todos:/workspace/todos:rw'
     assert_success
-    run dataset_volume_allowed 'Volume=/var/lib/immich/ml-cache:/cache:z'
+    run dataset_volume_allowed 'Volume=/var/lib/cache/immich/ml-cache:/cache:z'
     assert_success
     # A state dataset is application state by definition, so it is writable.
     run dataset_volume_allowed 'Volume=/var/lib/state/agent/local:/opt/data:z'
@@ -165,7 +165,7 @@ EOF
 Volume=/srv/music:/music:ro,z
 Volume=/srv/photos:/data/library:z
 Volume=/srv/files/todos:/workspace/todos:rw
-Volume=/var/lib/immich/ml-cache:/cache:z
+Volume=/var/lib/cache/immich/ml-cache:/cache:z
 PodmanArgs=--memory=640m
 EOF
     run dataset_mount_findings "$dir"
@@ -1041,21 +1041,6 @@ SH
     done
 }
 
-@test "the cache move table covers every tree the design names" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "${cache_move_order[*]}" "model immich-media valkey ml-cache"
-    bad=''
-    for key in "${cache_move_order[@]}"; do
-        [[ -n ${cache_source_path[$key]:-} ]] || bad="$bad $key(no source)"
-        [[ -n ${cache_target_path[$key]:-} ]] || bad="$bad $key(no target)"
-        [[ $(path_class_for "$(cache_target_for "$key")") == cache ]] ||
-            bad="$bad $key(not cache)"
-    done
-    [[ -z $bad ]] || printf 'bad cache move:%s\n' "$bad" >&2
-    assert_equal "$bad" ""
-}
-
 @test "the cache root is traversable" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
@@ -1134,6 +1119,10 @@ STUB
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(cache_target_for model)" /var/lib/cache/agent/model
     assert_equal "$(cache_target_for immich-media)" /var/lib/cache/immich/media
+    for key in "${!cache_target_path[@]}"; do
+        [[ $(path_class_for "$(cache_target_for "$key")") == cache ]] ||
+            fail "$key target is not a cache path"
+    done
 }
 
 @test "the service table replaces the restore units one for one" {

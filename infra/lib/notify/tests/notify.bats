@@ -26,7 +26,6 @@ fixture() { # <dir>
 	cp "$repo_root/infra/lib/shell/tsv.bash" "$dir/infra/lib/shell/"
 	cp "$repo_root/infra/lib/hosts.d/"*.env "$dir/infra/lib/hosts.d/"
 	cp "$repo_root/infra/scripts/lib/notify.sh" "$dir/infra/scripts/lib/"
-	cp "$repo_root/infra/scripts/secrets-bundles.json" "$dir/infra/scripts/"
 	cp "$repo_root/infra/scripts/check/notify.sh" "$repo_root/infra/scripts/check/lib.sh" "$dir/infra/scripts/check/"
 	cp "$repo_root/hosts/server/scripts/data-health.sh" "$dir/hosts/server/scripts/"
 	cp "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest" \

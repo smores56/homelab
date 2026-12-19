@@ -1,6 +1,6 @@
 # Documentation
 
-Eight pages. Anything else belongs in the code it describes, in `git log`, or in
+Seven pages. Anything else belongs in the code it describes, in `git log`, or in
 the runbook for the host it operates on.
 
 | Document | What it is |
@@ -12,13 +12,12 @@ the runbook for the host it operates on.
 | `agent-data-plane.md` | What an agent reads: per feed, the mount it is read at, what a feed's `state.json` means, and how a folder name is encoded on disk. |
 | `recovery.md` | The reader on the edge: the one login, the view, what resumes, and the at-rest guarantees. |
 | `secrets.md` | One row per credential: where it lives, who reads it, how it rotates. |
-| `kanbei-critical.md` | Which paths need owner review before they land. |
 
 Operator steps live beside the code they operate:
 
 | Runbook | Host |
 | --- | --- |
 | `hosts/server/runbook.md` | smortress: install, secrets, deploy, applications, recovery. |
-| `hosts/laptop/runbook.md` | smorespro: disk unlock, sudo, the tailnet widget, Syncthing, a staged update, and the fresh-install Flatpak verification and manual app repoint. |
+| `hosts/laptop/runbook.md` | smorespro: disk unlock, sudo, the tailnet widget, Syncthing, a staged update, and the fresh-install Flatpak verification. |
 | `hosts/edge/runbook.md` | smoresnet: Ignition, install, bootstrap, release. |
 | `hosts/tang/runbook.md` | smorespi: the Tang server's key copy, cutover, rollback and staged update. |

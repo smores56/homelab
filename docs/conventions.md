@@ -49,14 +49,13 @@ other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
   (`infra/lib/python/<package>/`, `apps/<package>/tests/`).
-- Executable programs in any language: kebab (`infra/scripts/check/doc-refs.py`).
+- Executable programs in any language: kebab (`infra/scripts/verify-fleet.sh`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - A tool-defined filename keeps the tool's spelling: `Containerfile`,
-  `README.md`, Materia's `MANIFEST.toml`, and Pants's `BUILD`.
+  `README.md`, and Materia's `MANIFEST.toml`.
 - An application's deployed name is kebab; its Python import name is snake.
-  `apps/<snake>/image/` may declare the image name, and every image has an
-  owner.
+  `apps/<snake>/image/` may declare the image name.
 
 A name is decided by who reads it, and there are four buckets. A token from one
 belongs only where that bucket says, so a reader can answer "may this appear
@@ -91,24 +90,11 @@ Two rules make a bare unit name safe:
   laptop runs both layers, and which of the two a shadowed name starts is not
   something the name says.
 
-`infra/scripts/check/names.sh` holds the four buckets over the tree. No name that
-predates the rule is left, so `infra/scripts/check/names.allowlist` is gone: a missing
-file is zero legacy names, and the row mechanism it held stays for a later rename
-to ratchet with.
-
-Two shapes are deliberately outside the rules:
-
-- **A runbook's migration step is history.** The commands an operator runs to move
-  a host off the previous image quote the names that image used, and those are
-  instructions about old state rather than a live name. A line
-  `<!-- names:legacy -->` exempts the fenced block that follows it, and only that
-  block: a step written as prose outside one is still judged. Mark the block,
-  never the file.
-- **The role bucket owns the sysext asset.** `<role>.sysext.raw`, the
-  `<role>.sysext.raw.prev` copy the updater keeps as its rollback and the
-  `sysext-<role>-latest` release it downloads from are the artefact that must
-  differ per host, so their role prefix is the bucket and not a name inside an
-  image.
+**The role bucket owns the sysext asset.** `<role>.sysext.raw`, the
+`<role>.sysext.raw.prev` copy the updater keeps as its rollback and the
+`sysext-<role>-latest` release it downloads from are the artefact that must
+differ per host, so their role prefix is the bucket and not a name inside an
+image.
 
 ## Layout
 
@@ -125,7 +111,7 @@ one root for real application source. Each resource has one owner:
 | Human-interactive dotfiles, mise environments and user units | `user/` |
 | Flat topic pages and the canonical component notes | `docs/` |
 | Boot/operator SOPS ciphertext and index | `secrets/` |
-| Gate harness: Pants gate runner, skip budgets, fixtures and helpers | `tests/` |
+| Shared test fixtures | `tests/fixtures/` |
 | Runtime component secrets | `apps/materia/secrets/vault.yml` |
 
 ```
@@ -154,19 +140,18 @@ infra/
     sysext/     the laptop runtime extension recipe and its boundary
     systemd/    units/*.in: the boot plane's templates, and render-units.py
     pins.env    shared tool pins
-    tests/      the library's own drift, renderer and plane contracts
+    tests/      the library's renderer and plane contracts
   scripts/      shared CI, deploy, operator and checker scripts, with tests
   tofu/         the Cloudflare OpenTofu configuration and its tests
   tests/        repo-wide lint contracts
-tests/          the gate harness: Pants gate runner, skip budgets, fixtures, helpers
+tests/          shared test fixtures
 docs/           flat topic pages, runbooks live beside each host
 secrets/        SOPS ciphertext and its index
-3rdparty/       Pants lock metadata
 ```
 
 A suite lives beside the package it owns: `hosts/<host>/tests/`,
-`infra/.../tests/`, `apps/materia/tests/`, `apps/<pkg>/tests/`, `docs/tests/`.
-`tests/` holds no subject suite, only the harness every suite loads.
+`infra/.../tests/`, `apps/materia/tests/`, `apps/<pkg>/tests/`.
+`tests/` holds shared fixtures, not subject suites.
 
 - `libs/`, `bootc/`, a top-level `units/`, and a top-level `ignition/` do not
   exist: each has folded into `infra/lib/` or into its host root.
@@ -196,9 +181,8 @@ A suite lives beside the package it owns: `hosts/<host>/tests/`,
   authored unit per role in `infra/lib/systemd/units/*.in`, that host's values in
   `infra/lib/hosts.d/<host>.env`, and `infra/lib/systemd/render-units.py` writing
   each template under its own basename into the image at build time. Nothing
-  rendered is committed, and a host tree holding one is
-  `infra/scripts/check/lib-drift.sh` failing. The unit name is the behaviour, so
-  the runbooks, the enablement and `journalctl -u` read the same on every host.
+  rendered is committed. The unit name is the behaviour, so the runbooks, the
+  enablement and `journalctl -u` read the same on every host.
 - Units, programs and Quadlet filenames are named by type, with no fleet token
   (see [Naming](#naming)); `ContainerName=` follows the filename. A unit whose
   name systemd derives from a path keeps that name and carries a `Description=`
@@ -374,9 +358,7 @@ of what it holds.
 
 ## Enforcement
 
-[`infra/scripts/check/doc-refs.py`](../infra/scripts/check/doc-refs.py) holds references to
-live paths, `docs/kanbei-critical.md` names the paths that need owner review,
-and `tests/gate.sh` is the check every change runs. Each rule above gains a
+`mise run check` is the check every change runs. Each rule above gains a
 mechanical check where the tree can express it: ruff and pytest for Python,
-shellcheck and shfmt for shell, and the repo-wide convention and orphan
-checkers.
+shellcheck and shfmt for shell, and the retained security and drift guards under
+`infra/scripts/check/`.

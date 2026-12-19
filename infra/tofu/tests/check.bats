@@ -12,9 +12,8 @@
 # without the environment's credentials is a skip, not a pass), so the
 # configuration's own validity is that job's; the retired objects and the workflow
 # shapes those assertions used to pin were prose about history.
-# infra/tests/lint.bats runs the PR secret boundary, the checked-in Pants BUILD
-# target graph holds the selector, and infra/scripts/tests/check.bats resolves
-# the names live.
+# The retained guards run from `mise run check`, and
+# infra/scripts/tests/check.bats resolves the names live.
 #
 #   bats infra/tofu/tests/check.bats
 load ../../../tests/helpers

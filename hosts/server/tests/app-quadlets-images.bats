@@ -3,7 +3,7 @@
 # Every image reference is a row in infra/scripts/quadlet-images.sh: a third-party row
 # names its exact upstream reference, a built row names this repository's signed
 # `:latest`, and the Zot cache mirrors third-party pulls transparently (SDLC
-# #1282; direct-app-images).
+# #1282).
 #
 # One file of the suite that was tests/core/app-quadlets.bats, split so bats can
 # run the sections as parallel files (a file is one job). The tables, the
@@ -53,9 +53,6 @@ unset _q
 # 2. The rule across the whole host tree, not only the list above: every `Image=`
 #    in the Quadlet directory and every `Environment=<NAME>_IMAGE=` in the system
 #    units is exactly a table row's runtime reference.
-#    `pattern.container` is in the directory and names a real table row too -- it
-#    is the file a new application is copied from, so a placeholder that disagreed
-#    with the table would be the template teaching the retired pin.
 table_refs() { # <file>...
   # shellcheck source=/dev/null
   source infra/scripts/quadlet-images.sh

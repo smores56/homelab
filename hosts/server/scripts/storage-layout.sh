@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # The one storage table for smortress (SDLC #701, T6 of the data plane).
 #
-# Sourced by init-zpool, zfs-ready, the migration scripts and the backup
-# profile renderer; never run on its
-# own. The per-dataset rows below describe the host that boots today: data is
+# Sourced by init-zpool, zfs-ready, apply-cache-quota and the checks;
+# never run on its own. The per-dataset rows below describe the host that boots today: data is
 # laid out by kind, `raw/<group>` datasets hold the files the system exists to
 # serve, `state/<app>` datasets hold the service state that cannot be rebuilt
 # from them, and everything else under /var/lib is rebuildable. They stay
@@ -823,13 +822,6 @@ units=(files photos books beszel music wallpapers github feeds agent-media agent
 #: originals, so backing either up would add no restore value.
 dataset_unrestored=(state)
 
-#: Directories outside the state root that the cache rollback drains into. The
-#: state root is a dataset now, so its children need no host-side parent; these
-#: two are the targets `migrate-cache.sh` moves the T2 trees back to (runbook
-#: §5.22). Keep them until the cache rollback window has closed (2026-12-09):
-#: removing them would turn that rollback into a 15 GiB write onto `/`.
-state_parents=(/var/lib/immich /var/lib/agent)
-
 #: Plain directories inside the state root, re-created by init-zpool after the
 #: dataset is mounted: tmpfiles runs before the pool in the boot transaction, so
 #: an entry there would land on the root filesystem and be hidden by the mount.
@@ -1133,24 +1125,13 @@ declare -A project_id=(
 )
 project_id_for() { printf '%s\n' "${project_id[$(path_canonical "$1")]:-}"; }
 
-#: The rebuildable trees the cache migration (SDLC #1380 T2) fills, keyed by
-#: the tree it moves. Sources are the live paths the previous layout uses; the
-#: targets are the cache paths the new units mount.
-declare -A cache_source_path=(
-  [model]=/var/lib/agent/model
-  ["immich-media"]=/var/lib/immich/media
-  [valkey]=/var/lib/immich/valkey
-  ["ml-cache"]=/var/lib/immich/ml-cache
-)
+#: The rebuildable cache trees the new units mount, keyed by tree name.
 declare -A cache_target_path=(
   [model]=/var/lib/cache/agent/model
   ["immich-media"]=/var/lib/cache/immich/media
   [valkey]=/var/lib/cache/immich/valkey
   ["ml-cache"]=/var/lib/cache/immich/ml-cache
 )
-#: The documented move order: the model and Immich's derived trees, largest last.
-cache_move_order=(model immich-media valkey ml-cache)
-cache_source_for() { printf '%s\n' "${cache_source_path[$1]:?unknown cache source: $1}"; }
 cache_target_for() { printf '%s\n' "${cache_target_path[$1]:?unknown cache target: $1}"; }
 
 #: Where each operative dataset's contents land. This is the migration map: it

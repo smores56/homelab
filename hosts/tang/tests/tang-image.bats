@@ -6,8 +6,8 @@
 # base, the vendored Tailscale pin, the two Tang listeners' allowlists, the LAN
 # and tailnet firewalld zones, the stage-only update window, the greenboot
 # assertion and the signature policy the host trusts its own updates with. The
-# suite is a checked-in Pants target, so the one `check` job of
-# .github/workflows/ci.yml runs it on every pull request that touches the tree.
+# thin `check` job of .github/workflows/ci.yml runs the shared gate on every
+# pull request that touches the tree.
 #
 # A check that cannot fail for the reason it exists is worse than no check, so
 # the invariants a wrong edit would break are each reverted here and the run must
@@ -78,13 +78,6 @@ EOF
             return 1
         fi
     done < <(mutations)
-}
-
-@test "the checker is selected by the checked-in Pants target graph" {
-    run grep -qF 'name="bats-image-tang-image"' hosts/tang/tests/BUILD
-    assert_success
-    run grep -qF 'command="tests/bats-target.sh hosts/tang/tests/tang-image.bats"' hosts/tang/tests/BUILD
-    assert_success
 }
 
 @test "the build script knows the tang host and its arm64 base" {

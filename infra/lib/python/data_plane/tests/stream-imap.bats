@@ -868,7 +868,7 @@ try:
     imap.collect_mailbox(Stub(["1"]), root, "2026-11-28T00:00:00+00:00")
 except PublishError as error:
     assert "written before pages were stored by content" in str(error), error
-    assert "§5.20" in str(error), error
+    assert "re-staged" in str(error), error
 else:
     raise AssertionError("an old-layout ledger was accepted")
 print("refused")

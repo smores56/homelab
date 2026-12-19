@@ -307,119 +307,7 @@ rpm-ostree status                             # that version is now booted
 
 This host stages and a person reboots, which is the one update rule the fleet
 shares: the laptop's rendered `image-update.service` passes no argument while
-the servers pass `--apply`. A deployment pinned to a digest does not move on its
-own -- `bootc upgrade` re-resolves the digest forever -- so a laptop installed
-before the rule takes the one-time switch below.
-
-### Switch a host that still tracks a digest
-
-Run this on the laptop only: every host trusts its own repository under the one
-fleet key, so running the policy edit elsewhere changes that host's trust.
-
-```sh
-[ "$(hostname)" = smorespro ] || { echo "wrong host: $(hostname)"; exit 1; }
-```
-
-The GHCR package is readable. If it is private, log root in first, because
-`bootc` pulls with root's auth:
-
-```sh
-sudo podman login ghcr.io -u smores56
-```
-
-`bootc switch` always pulls under the running host's `/etc/containers/policy.json`.
-A plain Fedora Atomic host has none, so containers/image's built-in default
-accepts the pull; a host already on the old image does have one, and it names
-only the old repository -- the switch would be rejected. Open the running
-policy first:
-
-```sh
-# Only when this host already runs the old image and has a policy file.
-sudo cp /etc/containers/policy.json /etc/containers/policy.json.pre-rename
-sudo jq --arg k /etc/pki/containers/homelab.pub \
-  '.transports.docker["ghcr.io/smores56/homelab/laptop"] = [{"type":"sigstoreSigned","keyPath":$k,"signedIdentity":{"type":"matchRepository"}}]' \
-  /etc/containers/policy.json >/tmp/policy.json
-sudo mv /tmp/policy.json /etc/containers/policy.json
-```
-
-The running host also needs the registries.d entry for the new namespace:
-without `use-sigstore-attachments`, containers/image never looks at the `.sig`
-tag and the policy answers "a signature was required, but no signature
-exists". The new image ships this file, but the switch's pull uses the running
-host's copy.
-
-```sh
-sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-homelab.yaml \
-  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/registries.d/ghcr.io-homelab.yaml
-```
-
-Then verify the pull before switching: the policy below is the one the image
-ships, and the switch names the published tag under that policy, so the image it
-pulls is the one that was just verified. The deployment tracks the tag from the
-first boot onward, and the image's own policy enforces every upgrade after it.
-
-```sh
-# Stage the shipped policy against the committed key and pull in a scratch dir.
-tmp=$(mktemp -d)
-mkdir -p "$tmp/registries.d"
-# The policy is two halves, exactly as infra/lib/containers/render-policy.sh renders
-# them: policy.json is the base every host shares, policy.d/laptop.json is
-# this host's registry map.
-curl -fsSLo "$tmp/cosign.pub" \
-  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/cosign.pub
-curl -fsSLo "$tmp/policy.json" \
-  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/policy.json
-curl -fsSLo "$tmp/policy.d.laptop.json" \
-  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/policy.d/laptop.json
-jq --slurpfile table "$tmp/policy.d.laptop.json" \
-  '.transports = ({docker: $table[0]} + .transports)' \
-  "$tmp/policy.json" >"$tmp/policy.rendered.json"
-jq --arg k "$tmp/cosign.pub" \
-  '.transports.docker["ghcr.io/smores56/homelab/laptop"][0].keyPath=$k' \
-  "$tmp/policy.rendered.json" >"$tmp/policy.local.json"
-curl -fsSLo "$tmp/registries.d/laptop.yaml" \
-  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/registries.d/ghcr.io-homelab.yaml
-# As root: bootc pulls with root's auth, and a private package needs it.
-sudo skopeo copy --policy "$tmp/policy.local.json" --registries.d "$tmp/registries.d" \
-  docker://ghcr.io/smores56/homelab/laptop:latest "dir:$tmp/out"
-sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab/laptop:latest
-# note the digest: it is what the tag named when you verified it
-```
-
-A failure here means the signature or the key does not match; stop.
-
-Then drop the layered packages. `bootc` refuses to touch a deployment with
-local rpm-ostree modifications.
-
-```sh
-sudo rpm-ostree reset
-sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab/laptop:latest
-sudo systemctl reboot
-```
-
-If `bootc switch` reports that this host is not bootc-managed, the equivalent
-ostree-native command is:
-
-```sh
-sudo rpm-ostree rebase "ostree-unverified-image:registry:ghcr.io/smores56/homelab/laptop:latest"
-```
-
-The reset drops the layered packages from the booted deployment. `/etc`
-three-way merges, `/var` and the LUKS/btrfs layout are untouched.
-
-"The update landed" and "the laptop did not reboot itself" are two different
-facts, and the second is what this image exists for. After a publish, leave the
-laptop up across the window -- a day, or resume it after a missed one -- and
-check that the deployment staged while the session kept running:
-
-```sh
-rpm-ostree status   # "Staged: yes", and the booted deployment unchanged
-uptime -s           # the session that started before the window
-```
-
-`sudo bootc rollback` reverts a deployment that booted badly; it does not revert
-`/var`.
+the servers pass `--apply`.
 
 ## 7. The compositor's extension
 
@@ -825,12 +713,10 @@ republish the extension.
 ## 10. Fresh-install Flatpak cutover and verification
 
 The desktop GUI apps are user Flatpaks installed by the `desktop-linux` mise
-profile, so this is a fresh start rather than an automatic migration. The old
-native app data and AppImage files named below stay in place until a person
-confirms each replacement, and nothing in the repository or bootstrap deletes
-them. The dotfiles apply removes the retired mail client's old dotfile-managed
-config and desktop entries through its absent entries, while any old mail
-profile directory outside the dotfiles is left untouched.
+profile, so this is a fresh start rather than an automatic migration. The
+dotfiles apply removes the retired mail client's old dotfile-managed config and
+desktop entries through its absent entries, while any old mail profile
+directory outside the dotfiles is left untouched.
 
 After the image and extension are current and `d` (or
 `mise bootstrap --prune-dotfiles --yes`) has applied the dotfiles, run these
@@ -893,25 +779,3 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   ls -l ~/Applications/OpenCode-Rune.AppImage
   opencode-rune   # or Mod+A; the Rune window opens
   ```
-
-### Old native data left in place
-
-These old locations and AppImages are deliberately left untouched until the
-replacement Flatpaks are verified; delete them by hand only after confirming
-each app, never from a bootstrap or script. Flatpak apps keep their fresh data
-under `~/.var/app`.
-
-| App | Old native location / AppImage left in place | Flatpak location after confirmation | Manual sign-in or repoint |
-| --- | --- | --- | --- |
-| Obsidian | `~/Applications/obsidian.AppImage`, `~/.config/obsidian`, `~/.cache/obsidian`; vault folders stay where they are | `~/.var/app/md.obsidian.Obsidian/config/obsidian` | Launch the Flatpak, sign in if needed, and add existing vault folders with Open folder as vault without moving them. |
-| GIMP | `~/Applications/gimp.AppImage`, `~/.config/GIMP`, `~/.cache/gimp` | `~/.var/app/org.gimp.GIMP/config/GIMP` | Launch the Flatpak; after confirming, copy or recreate settings under the Flatpak profile and open existing images through Luciole. |
-| Krita | `~/.config/kritarc`, `~/.local/share/krita`, `~/.cache/krita` | `~/.var/app/org.kde.krita/config`, `~/.var/app/org.kde.krita/data/krita` | Launch the Flatpak; after confirming, copy settings/resources into the Flatpak profile or reconfigure, then open existing `.kra` files through Luciole. |
-| Steam | `~/.local/share/Steam`, `~/.steam` | `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`, `~/.var/app/com.valvesoftware.Steam/.steam` | Launch the Flatpak and sign in manually; add the old library folder in Settings > Storage only if wanted. |
-| Discord | `~/.config/discord` | `~/.var/app/com.discordapp.Discord/config/discord` | Launch the Flatpak and sign in manually. |
-| VLC | `~/.config/vlc` | `~/.var/app/org.videolan.VLC/config/vlc` | Launch the Flatpak and reconfigure or copy preferences after confirming. |
-| Transmission | `~/.config/transmission` | `~/.var/app/com.transmissionbt.Transmission/config/transmission` | Launch the Flatpak and re-add torrents/settings after confirming. |
-
-The moved GUI apps' native packages are gone from the image and extension; the
-static checks keep the retired file manager and mail stack from returning. The
-server-side mail/calendar feed remains on its current provider; moving that feed
-to Fastmail is a separate feature.

@@ -2,10 +2,9 @@
 # bats file_tags=image
 # The plane's references, and the mutations they must refuse (SDLC #1173).
 #
-# lib-drift proves each unit exists once and composes from its host's facts. This
-# proves the units point at things that exist: an OnFailure target the image
-# ships, a helper the build installs, a timer the image enables, and a secret
-# path a documented step produces.
+# This proves the plane's units point at things that exist: an OnFailure target
+# the image ships, a helper the build installs, a timer the image enables, and a
+# secret path a documented step produces.
 #
 # The class is the one no other gate sees. On 2026-12-01 the edge named
 # OnFailure=deploy-page@%n.service and the image shipped no such unit, so a

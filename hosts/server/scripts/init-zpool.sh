@@ -57,9 +57,8 @@ zpool set cachefile=none "$pool"
 # above, a pool imported from disk does not. Children inherit either way.
 zfs set "aclmode=$dataset_acl_mode" "$pool"
 
-# Parents of state datasets that are plain directories: a cache or a version
-# history is rebuilt, not restored, so it gets no dataset and no snapshot.
-install -d -m 0755 /var/srv "${state_parents[@]}"
+# The raw root mountpoint and the state plain directories are host directories.
+install -d -m 0755 /var/srv
 
 # A namespace parent has no mountpoint of its own. A parent that is also a
 # dataset root is skipped here and created by the loop below, so the real

@@ -2,9 +2,9 @@
 # Assert that the certificate the public edge serves is one the zone's own CAA
 # policy admits (design #842). The probe reads a name the edge actually serves
 # (`photos.sammohr.dev`, Let's Encrypt) so a `CAA` record that forbids the
-# issuing CA stops renewal weeks before anyone notices. `kanbei.sammohr.dev` used
-# to be the proxied probe; #833 retired it with the wildcard record. The issuer organization is what maps to a CA
-# domain, not the CN, because the CA rotates WE1/WE2/E1 between certificates.
+# issuing CA stops renewal weeks before anyone notices. The issuer organization
+# is what maps to a CA domain, not the CN, because the CA rotates WE1/WE2/E1
+# between certificates.
 #
 # An empty CAA set is a notice, not a failure: with no record there is nothing to
 # assert, and a check that is red because of a missing record teaches the

@@ -493,7 +493,7 @@ app_image_refs_are_table_refs() { # <file>...
   ((! bad))
 }
 check "every image reference the host runs is in the table" \
-  app_image_refs_are_table_refs hosts/server/units/quadlet/*.container \
+  app_image_refs_are_table_refs \
   apps/materia/components/*/*.container apps/materia/components/*/*.service \
   hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
 float_fixture=$(mktemp -d)

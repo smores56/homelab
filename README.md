@@ -54,9 +54,9 @@ keep their existing layout and migrate in later tasks; meanwhile run
 | `apps/` | `apps/materia/` is the hand-maintained native Materia repository the controllers read (`MATERIA_SOURCE_SUBPATH=apps/materia`): `MANIFEST.toml`, `components/<name>/`, `apps/materia/secrets/vault.yml` and `tests/`. Application packages (`<pkg>/`) hold source, tests and `image/` when the package builds an image. `apps/images/` holds standalone image-only build contexts (`agent-runtime`, `assistant`), and `apps/_shared/` holds shared application Python. |
 | `infra/` | Shared infrastructure: `infra/lib/` is the library every host or publisher consumes (container policy and `registries.d`, cosign key, greenboot check and per-host assertions, boot unit templates and host facts, sudoers, ssh keys, shell and installable Python libraries, notify table, sysext recipe, pins); `infra/scripts/` holds CI, deploy, operator scripts and repo-wide checkers with their tests; `infra/tofu/` is the Cloudflare OpenTofu configuration and its tests; `infra/tests/` is the repo-wide lint contract. |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`). |
-| `docs/` | Eight flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader, secrets and Kanbei-critical (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
+| `docs/` | Seven flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader and secrets (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
 | `secrets/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `apps/materia/secrets/vault.yml`, beside its component source. |
-| `tests/` | The gate harness only: skip budgets, fixtures and shared helpers. Suites live beside the package they own. |
+| `tests/` | Shared test fixtures only. Suites live beside the package they own. |
 
 ## Where do I edit?
 
@@ -78,24 +78,17 @@ keep their existing layout and migrate in later tasks; meanwhile run
 infra/scripts/install-ci-tools.sh ~/.local/bin   # legacy bats tools and helper binaries
 mise install --locked --monorepo                 # pinned Python, uv and lint tools
 mise run check                                   # affected unit tests, lint/format and guards
-CHECK_FULL=1 mise run check                      # full unit test run
 uv sync --all-packages && uv run pytest          # workspace unit tests directly
-bats docs/tests/docs.bats                        # documentation references and contract
 ```
 
-The root `mise.toml` + root uv workspace are the selector: `mise run --affected
-test` selects only affected units and their dependents, and CI passes the diff
-base/head to the same `mise run check` command. The pre-push hook installs with
-`git config core.hooksPath .githooks` and runs `mise run check` against
-`origin/main`.
+The root `mise.toml` + root uv workspace are the selector: `mise run check`
+always runs affected selection, with canonical unit-local and upstream `^glob`
+sources, unit docs opt-in and root cross-cutting docs in `affected_ignore`
+(`.github/**` stays selectable). The diff base resolves as an explicit/CI base,
+then merge-base `origin/main`, then `HEAD~1`, failing closed when none exists;
+there is no full or scheduled mode. The pre-push hook installs with
+`git config core.hooksPath .githooks` and runs the same `mise run check`; CI
+passes its computed base/head to it.
 `.github/workflows/tofu-plan-pr.yml` and `tofu-apply.yml` own the `cloudflare`
 environment: `tofu-plan` is a read-only drift check on pull requests, and
 `tofu-apply` is `workflow_dispatch` only and applies a reviewed plan (SDLC #622).
-
-## Ownership
-
-Every path is owned by `@smores56`. `*.tf`, `.github/`, `infra/lib/` and `hosts/`
-are Kanbei-critical: a change there can publish a name in the zone, expose the
-Cloudflare token, ship in the OS on a host, or narrow the one required check
-(`check`, the job in `.github/workflows/ci.yml`) that lets all of it through.
-See `CODEOWNERS` and `docs/kanbei-critical.md`.

@@ -19,7 +19,7 @@
 #      creation rule, and every path the policy says must be encrypted is.
 #
 # Exit 0 when both hold; otherwise one `FAIL <what>: <why>` line per problem and
-# `N checks, N problems`, in the style of infra/scripts/check/lib-drift.sh.
+# `N checks, N problems`.
 set -uo pipefail
 
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)

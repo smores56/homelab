@@ -20,8 +20,8 @@
 #   - every declared check has a pinger, and that file names the check, so a
 #     declaration cannot outlive the program behind it;
 #   - no retired identifier survives anywhere in the tree;
-#   - the document is declared in the bundle spec, the index, the decrypt
-#     manifest and the secrets documentation.
+#   - the document is declared in the index, the decrypt manifest and the
+#     secrets documentation.
 #
 # Exit 0 when every rule holds; otherwise one `FAIL <rule>: <why>` line per
 # problem and `N checks, N problems`.
@@ -152,7 +152,7 @@ done < <(tracked | xargs -r grep -nHE "$retired" 2>/dev/null | sed -E "s#^$repo/
 
 # --- the document is declared everywhere a secret is declared ---------------
 before=$problems
-for file in infra/scripts/secrets-bundles.json secrets/index.json \
+for file in secrets/index.json \
   hosts/server/rootfs/usr/share/homelab/secrets.manifest docs/secrets.md; do
   if [[ ! -e $repo/$file ]]; then
     fail "the document is declared" "$file does not exist"

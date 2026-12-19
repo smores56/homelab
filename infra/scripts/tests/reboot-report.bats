@@ -157,7 +157,7 @@ setup() {
 make_repo() {
 	n=0
 	mkdir -p "$repo/hosts/laptop/rootfs/etc" "$repo/hosts/laptop/sysext/units" \
-		"$repo/.github/workflows" "$repo/tests"
+		"$repo/.github/workflows" "$repo/docs"
 	printf 'FROM scratch\nCOPY hosts/laptop/rootfs/ /\n' \
 		>"$repo/hosts/laptop/Containerfile"
 	printf '# fixture payload\nhosts/laptop/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n' \
@@ -173,13 +173,13 @@ make_repo() {
 	printf 'name: publish-bootc\non:\n  workflow_call:\njobs:\n  publish:\n    name: build, push, sign, verify\n' \
 		>"$repo/.github/workflows/publish-bootc.yml"
 	for file in hosts/laptop/rootfs/etc/profile \
-		hosts/laptop/sysext/units/x.container tests/gate.sh; do
+		hosts/laptop/sysext/units/x.container docs/note.md; do
 		printf 'base\n' >"$repo/$file"
 	done
 	git -C "$repo" init -q -b main
 	git -C "$repo" add -A
 	git -C "$repo" -c user.email=a@b -c user.name=t commit -qm base
-	neither_sha=$(commit_change tests/gate.sh)
+	neither_sha=$(commit_change docs/note.md)
 	boot_sha=$(commit_change hosts/laptop/rootfs/etc/profile)
 	runtime_sha=$(commit_change hosts/laptop/sysext/units/x.container)
 	both_sha=$(commit_change hosts/laptop/rootfs/etc/profile \

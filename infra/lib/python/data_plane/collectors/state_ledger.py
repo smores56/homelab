@@ -321,7 +321,7 @@ class Ledger(_FeedBase):
                 raise PublishError(
                     f"{self.path} names {stale[0]!r} without an address: this ledger was "
                     "written before pages were stored by content, and the feed has to be "
-                    "re-staged by hosts/server/runbook.md §5.20"
+                    "re-staged with the current collector"
                 )
         return document
 

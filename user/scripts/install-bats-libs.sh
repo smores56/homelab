@@ -2,6 +2,7 @@
 # Install the bats assertion libraries the suites load. bats searches
 # $BATS_LIB_PATH, whose default is /usr/lib/bats, so tests/helpers.bash points
 # it here instead: no root, and one path on Linux and macOS.
+# (user/tests/helpers.bash sets that path.)
 #
 # The digest is the pin, not the tag: a mismatched download is discarded and
 # the installed copy is left alone. The swap in happens only once a verified

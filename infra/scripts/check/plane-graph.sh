@@ -3,10 +3,9 @@
 #
 #   infra/scripts/check/plane-graph.sh
 #
-# lib-drift.sh proves a unit exists once and that its per-host halves compose.
-# This proves the units point at things that exist: an OnFailure= target that the
-# image ships, a helper under /usr/libexec the build installs, a timer the image
-# enables, and a secret path some step actually produces.
+# This proves the rendered units point at things that exist: an OnFailure=
+# target that the image ships, a helper under /usr/libexec the build installs, a
+# timer the image enables, and a secret path some step actually produces.
 #
 # The class this exists for is the one no other gate sees. On 2026-12-01 the
 # edge's image-update.service named OnFailure=deploy-page@%n.service and the

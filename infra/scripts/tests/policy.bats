@@ -151,8 +151,8 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 
 # --- the tracked corpus ------------------------------------------------------
 # The fixtures above prove the checker's rules against shapes built here; these
-# read the checkout, which the checked-in Pants suite targets already cover. All
-# of it is keyless: `sops filestatus` and the checker parse metadata, never a value.
+# read the checkout itself. All of it is keyless: `sops filestatus` and the
+# checker parse metadata, never a value.
 
 # ciphertexts: every tracked file the encryption rule must encrypt. Derived from
 # the tree rather than listed here, so a bundle added by a later commit is
@@ -337,7 +337,7 @@ corpus_decrypts() {
         SMORTRESS_SECRETS_DST="$run_dir" HOMELAB_SECRETS_MANIFEST="$copied" \
         hosts/server/scripts/sops-decrypt.sh
     assert_success
-    for name in canary.yaml restic-password.yaml r2-credentials.yaml; do
+    for name in restic-password.yaml r2-credentials.yaml notifications.yaml; do
         assert [ -s "$run_dir/$name" ]
     done
     # The R2 credential is a dotenv output, never the raw SOPS document: only the

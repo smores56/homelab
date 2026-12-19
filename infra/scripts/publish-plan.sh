@@ -20,8 +20,8 @@
 #
 # The rows are declared below, in the order the pipeline builds them, because a
 # matrix computed at run time cannot also be written in the caller: the caller's
-# `strategy.matrix` is this program's answer. infra/scripts/check/app-images.sh holds
-# the same names against its ownership table, so the two lists cannot drift.
+# `strategy.matrix` is this program's answer. A row here must name an existing
+# Containerfile, checked below.
 #
 # usage:
 #   infra/scripts/publish-plan.sh --all                       # every row (workflow_dispatch)
@@ -139,8 +139,7 @@ shared_inputs=(
 )
 
 # name|dockerfile, one row per image the pipeline builds. A row here that names
-# no Containerfile fails below; a Containerfile no row names fails
-# infra/scripts/check/app-images.sh.
+# no Containerfile fails below.
 rows=(
   'agent-egress|apps/agent_egress/image/Containerfile'
   'agent-media|apps/agent_media/image/Containerfile'

@@ -87,7 +87,7 @@ fixture() {
 
 # The comparison has to run in CI, so a job that does not run it is the drift
 # this half of the task exists to prevent: green CI, nobody comparing.
-@test "the CI check job runs both comparisons" {
+@test "the CI check job runs the drift guards" {
     check_job() {
         awk '/^  check:/{found=1} found && /^  [a-z-]+:/ && !/^  check:/{exit} found' \
             .github/workflows/ci.yml
@@ -95,12 +95,7 @@ fixture() {
     run check_job
     assert_success
     assert_output --partial 'infra/scripts/check/sops-drift.sh'
-    assert_output --partial 'infra/scripts/check/lib-drift.sh'
-}
-
-@test "the drift comparison has a checked-in Pants suite target" {
-    run grep -qF 'command="tests/bats-target.sh infra/scripts/tests/sops-drift.bats"' infra/BUILD
-    assert_success
+    assert_output --partial 'infra/scripts/check/plane-graph.sh'
 }
 
 # mutation_fails <fragment> <command...>: copy the fixture, run <command>, and

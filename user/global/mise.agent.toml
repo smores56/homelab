@@ -3,7 +3,7 @@
 # updater is a dev.mise unit in the agent's manager. The owner's config does not
 # load it: a ConditionUser=agent unit in the owner's manager would never run.
 
-min_version = "2026.12.6"
+min_version = "2026.12.13"
 
 [bootstrap.linux.systemd.units.opencode-update]
 description = "Update the agent's OpenCode installation"

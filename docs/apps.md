@@ -200,7 +200,7 @@ profiles name `/raw/photos` and `/state/immich` with the `unit:photos` and
 four containers join `immich.network`; the network deliberately sets no
 `NetworkName`, so the bridge stays `systemd-immich`, and `agent-media` is a
 second consumer, so never add `NetworkDeleteOnStop` without a multi-consumer
-audit. Live station proofs are in `hosts/server/runbook.md` §5.27.
+audit. Live station proofs are in `hosts/server/runbook.md` §5.4 and §5.12.
 
 ### syncthing
 
@@ -216,7 +216,7 @@ the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
 instances are active component resources that take their own ZFS snapshot around
 one resticprofile run. A restored identity must not be started as a second live Syncthing: restore it to a scratch
 path, pause the peers, and designate a primary first (`hosts/server/runbook.md`
-§6.1). Live station proofs are in `hosts/server/runbook.md` §5.27.
+§6.1). Live station proofs are in `hosts/server/runbook.md` §5.4 and §5.12.
 
 ### agent and host-jobs
 
@@ -225,7 +225,7 @@ and proxy, collectors, mail stream, assistant updater and the agent, feeds and
 media backup profiles; the `host-jobs` component carries the GitHub capture,
 state and home snapshots, wallpapers backup profile and the tailnet Serve
 reconciler. Live sign-in, WebUI, model, runtime drill, data-plane, backup and
-home-restore steps stay in `hosts/server/runbook.md` (§5.4–§5.14, §6.3, §6.5,
+home-restore steps stay in `hosts/server/runbook.md` (§5.4–§5.13, §6.3, §6.5,
 §7.1); the agent's read paths are in `docs/agent-data-plane.md`.
 
 ### zot
