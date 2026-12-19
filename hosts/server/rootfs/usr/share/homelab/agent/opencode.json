@@ -3,9 +3,6 @@
   "model": "local/local-agent",
   "default_agent": "assistant",
   "websearch": false,
-  "compaction": {
-    "background": false
-  },
   "policies": [
     {
       "action": "provider.use",

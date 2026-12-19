@@ -41,8 +41,6 @@ check "the config points the local provider at the model container" \
   grep -qF '"baseURL": "http://agent-model:8080/v1"' "$assistant_config"
 check "the config gives the local model tools and text limits" \
   grep -qF '"context": 196608' "$assistant_config"
-check "the assistant compacts synchronously inside the shared context pool" \
-  grep -qF '"background": false' "$assistant_config"
 check "the assistant hard-limits providers, MCP servers and skills" \
   jq -e '
     (.policies | any(.action == "provider.use" and .resource == "*" and .effect == "deny")) and
