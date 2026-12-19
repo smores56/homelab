@@ -155,10 +155,8 @@ def test_the_ci_check_job_runs_the_drift_guards(repo_root: Path) -> None:
     match = re.search(r"(?ms)^  check:\n.*?(?=^  [a-z-]+:\n|\Z)", workflow)
     assert match is not None
     job = match.group(0)
-    # The CI tooling lane updates ci.yml to the tooling command; the guard
-    # name stays `check-sops-drift` across that parallel change.
-    assert "sops-drift" in job
-    assert "infra/scripts/check/plane-graph.sh" in job
+    assert "check-sops-drift" in job
+    assert "check-plane-graph" in job
 
 
 def test_a_config_with_an_edited_recipient_fails(drift_fixture: Path) -> None:

@@ -43,8 +43,8 @@ The table is rendered from `units/secrets/state/index.json` by
 | `restic-password.yaml` | `units/secrets/state/boot.json` key `restic.password`, value | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
 | `r2-credentials.yaml` | `units/secrets/state/boot.json` key `r2`, env | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
 | `tailscale.yaml` | `units/secrets/state/boot.json` key `tailscale`, document | `root:root` `0400` | `units/platform/state/systemd/units/tailscale-up.service.in` |
-| `smores-password-hash.yaml` | `units/secrets/state/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `infra/scripts/render-ignition.sh` |
-| `notifications.yaml` | `units/secrets/state/boot.json` key `notifications`, document | `root:root` `0400` | `infra/scripts/lib/notify.sh` |
+| `smores-password-hash.yaml` | `units/secrets/state/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `units/tooling/src/homelab/tooling/render_ignition.py` |
+| `notifications.yaml` | `units/secrets/state/boot.json` key `notifications`, document | `root:root` `0400` | `units/tooling/src/homelab/tooling/notify.py` |
 <!-- END GENERATED: secrets table -->
 
 ### Rotating what `edit + stage` does not cover
@@ -59,7 +59,7 @@ Every boot row the list below does not name rotates with `edit + stage`.
   because `units/platform/state/systemd/units/tailscale-up.service.in` greps that
   field.
 - `smores-password-hash.yaml`: sha512crypt, since `chpasswd -e` takes the bare
-  hash; read at install by `infra/scripts/render-ignition.sh` and at every boot by
+  hash; read at install by `homelab-tooling render-ignition` and at every boot by
   `hosts/server/units/systemd/user-password.service`. Rotate per
   `hosts/server/runbook.md`, "3.3 Rotate the smores account password": the
   password itself is a kit item and is not in git.

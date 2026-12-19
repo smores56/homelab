@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ._common import CliExit, bash_quote, env_default, last_line, repo_root
+from .storage import StorageTable
 
 PROG = "agent-runtime-drill"
 RESTICPROFILE_IMAGE = "docker.io/creativeprojects/resticprofile:0.35.0"
@@ -90,90 +91,33 @@ Environment:
 
 
 class Layout:
+    """Read the authoritative storage table from the tooling unit."""
+
     def __init__(self) -> None:
-        repo = repo_root()
-        path = repo / "hosts/server/scripts/storage-layout"
-        if not path.is_file():
-            path = repo / "hosts/server/scripts/storage-layout.sh"
-        text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        self.dataset_mount = self._map_block(text, "dataset_mount")
-        self.service_paths = {
-            key: value.split() for key, value in self._map_block(text, "service_paths").items()
-        }
-        self.dataset_order = self._list_block(text, "dataset_order")
-        roots_match = re.search(r"snapshot_roots=\(([^)]*)\)", text)
-        self.snapshot_roots: list[tuple[str, str]] = []
-        if roots_match:
-            for entry in re.findall(r'"([^"]+)"', roots_match.group(1)):
-                if ":" in entry:
-                    real, snapshot = entry.split(":", 1)
-                    self.snapshot_roots.append((real, snapshot))
-
-    @staticmethod
-    def _array_lines(text: str, name: str) -> list[str]:
-        match = re.search(rf"(?:declare\s+-\w+\s+)?{re.escape(name)}=\(([^)]*)\)", text, re.S)
-        if match is not None:
-            return match.group(1).splitlines()
-        start = re.search(rf"declare\s+-\w+\s+{re.escape(name)}=\(\n", text)
-        if start is None:
-            return []
-        lines: list[str] = []
-        for line in text[start.end() :].splitlines():
-            if line.strip() == ")":
-                break
-            lines.append(line)
-        return lines
-
-    def _map_block(self, text: str, name: str) -> dict[str, str]:
-        values: dict[str, str] = {}
-        for line in self._array_lines(text, name):
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            match = re.match(r'\["?([^"\]]+)"?\]=(.*)$', stripped)
-            if match is None:
-                continue
-            key, value = match.groups()
-            value = value.strip().split("#", 1)[0].strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
-                value = value[1:-1]
-            values[key] = value
-        return values
-
-    def _list_block(self, text: str, name: str) -> list[str]:
-        match = re.search(rf"{re.escape(name)}=\((.*?)\)", text, re.S)
-        if match is None:
-            return []
-        tokens: list[str] = []
-        for line in match.group(1).splitlines():
-            line = line.split("#", 1)[0]
-            tokens.extend(line.split())
-        return tokens
+        self.table = StorageTable()
 
     def snapshot_root(self, unit: str) -> str:
-        for path in self.service_paths.get(unit, []):
+        try:
+            paths = self.table.service_paths_for(unit)
+        except KeyError:
+            paths = ()
+        for path in paths:
             if path.startswith("/state/"):
                 return path[1:]
         raise ValueError(f"unknown restore unit {unit}")
 
     def live_dataset_for(self, path: str) -> str:
-        for key in self.dataset_order:
-            mountpoint = self.dataset_mount.get(key)
-            if mountpoint is None:
+        for key in self.table.dataset_order:
+            try:
+                mountpoint = self.table.mountpoint_real(key)
+            except KeyError:
                 continue
             if path == mountpoint or path.startswith(mountpoint + "/"):
                 return key
         return ""
 
     def dataset_stage(self, key: str) -> str:
-        mountpoint = self.dataset_mount.get(key)
-        if mountpoint is None:
-            return ""
-        for real, snapshot in self.snapshot_roots:
-            if mountpoint == real or mountpoint.startswith(real + "/"):
-                rest = mountpoint[len(real) + 1 :] if mountpoint != real else ""
-                return snapshot.rstrip("/") + "/" + rest
-        return ""
+        return self.table.dataset_stage_path(key) or ""
 
 
 class Drill:

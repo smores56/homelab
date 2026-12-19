@@ -33,7 +33,6 @@ def test_tooling_exposes_every_service_and_tang_command() -> None:
         "tang-render-ignition",
     }
     assert expected <= set(commands)
-    assert "render-ignition" not in commands
 
 
 def test_server_and_runtime_images_install_tooling_shims() -> None:

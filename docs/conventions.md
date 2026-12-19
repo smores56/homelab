@@ -49,7 +49,7 @@ other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
   (`infra/lib/python/<package>/`, `apps/<package>/tests/`).
-- Executable programs in any language: kebab (`infra/scripts/cloudflare-derive.sh`).
+- Executable programs in any language: kebab (`homelab-tooling cloudflare-derive`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - A tool-defined filename keeps the tool's spelling: `Containerfile`,

@@ -66,6 +66,10 @@ def _installed(repo: Path, containerfile: str, binary: str) -> bool:
         numbered = f"{lineno}:{line}"
         if EXCLUDED_INSTALL.search(numbered) is None:
             return True
+    # Only the server's libexec loop derives the installed name from a source
+    # script's basename; the edge and laptop name every destination explicitly.
+    if containerfile != "hosts/server/Containerfile":
+        return False
     if f"scripts/{name}.sh" in text:
         return True
     if not any(

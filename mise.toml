@@ -59,8 +59,8 @@ shfmt = "3.14.1"
 # 0.12 adds SC2337 against pipelines this tree already guards, and CI's runner
 # shellcheck does not carry it; pin the version the lint suite passes with.
 shellcheck = "0.11.0"
-# The actionlint suite skips without it; CI installs the same pin in
-# infra/scripts/install-ci-tools.sh, so a workflow edit is validated on both.
+# The actionlint suite skips without it; CI installs the same pin through
+# homelab-tooling install-ci-tools, so a workflow edit is validated on both.
 actionlint = "1.7.12"
 
 [tasks.sync]
@@ -141,6 +141,6 @@ run = '''
 set -eu
 uv run --locked --all-packages homelab-tooling check-action-pins
 uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
-infra/scripts/check/sops-drift.sh
+uv run --locked --all-packages homelab-tooling check-sops-drift
 uv run --locked --all-packages homelab-tooling check-plane-graph
 '''

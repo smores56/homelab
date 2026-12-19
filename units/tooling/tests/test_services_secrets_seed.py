@@ -97,7 +97,7 @@ def make_seed_fixture(tmp_path: Path) -> dict[str, Path]:
     index_bin = bin_dir / "secrets-index"
     write_stub(
         index_bin,
-        f"#!/bin/sh\nexec '{sys.executable}' '{REPO / 'infra' / 'scripts' / 'secrets-index.py'}' \"$@\"\n",
+        f"#!/bin/sh\nexec '{sys.executable}' '{REPO / 'units' / 'tooling' / 'src' / 'homelab' / 'tooling' / 'secrets.py'}' \"$@\"\n",
     )
     return {
         "baked": baked,

@@ -57,7 +57,9 @@ def test_plan_selects_rows_from_copy_sources() -> None:
     assert proc.returncode == 0
     assert proc.stdout == "agent-egress\tapps/agent_egress/image/Containerfile\n"
 
-    proc = run_cli(["publish-plan", "--path", "hosts/server/scripts/agent-config-seed.sh"])
+    proc = run_cli(
+        ["publish-plan", "--path", "units/tooling/src/homelab/tooling/server_services.py"]
+    )
     assert proc.returncode == 0
     assert "agent-runtime\tapps/images/agent-runtime/Containerfile" in proc.stdout
     assert "assistant\tapps/images/assistant/Containerfile" in proc.stdout

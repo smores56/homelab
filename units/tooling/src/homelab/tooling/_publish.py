@@ -214,7 +214,7 @@ def derive_scope(
             "units/tooling/src/homelab/tooling/_publish.py",
             "units/tooling/src/homelab/tooling/_core.py",
             "units/tooling/src/homelab/tooling/cli.py",
-            "infra/scripts/render-ignition.sh",
+            "units/tooling/src/homelab/tooling/render_ignition.py",
             ".github/workflows/publish-bootc.yml",
             ".github/actions/sign-image/**",
             image_definition,

@@ -33,11 +33,11 @@ not add a second ownership table for the new units.
   operator; runtime component secrets are the SOPS YAML vault at
   `apps/materia/secrets/vault.yml`. CI references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails
-  otherwise (`infra/scripts/check/action-pins.sh`).
+  otherwise (`homelab-tooling check-action-pins`).
 - A workflow triggered by `pull_request` must not reference `secrets.*` other
   than `secrets.GITHUB_TOKEN`. `tofu-plan-pr.yml` is the single, checked
   exception: read-only plan credentials only, with the guard markers
-  `infra/scripts/check/pr-secret-boundary.sh` requires. Never use
+  `homelab-tooling check-pr-secret-boundary` requires. Never use
   `pull_request_target` (blocked by default in public repos from 2026-12-02).
 - Anything an operator must do by hand goes in the runbook beside the code it
   operates (`hosts/server/runbook.md`, `hosts/edge/runbook.md`,
