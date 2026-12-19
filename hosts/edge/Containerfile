@@ -1,5 +1,5 @@
 # Derived uCore bootc image for the public edge (design #939, task T4). Built by
-# infra/scripts/build-image.sh edge and published by
+# homelab-tooling build-image edge and published by
 # .github/workflows/publish-edge-image.yml.
 #
 # The base doctrine is hosts/server/Containerfile's, unchanged: the base is the
@@ -29,7 +29,7 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
-# The digest the tag resolved to at build time, passed by infra/scripts/build-image.sh
+# The digest the tag resolved to at build time, passed by homelab-tooling build-image
 # and the publish workflow. The image asserts nothing about its value; it is
 # recorded so a built image still names the exact base it was built on.
 ARG BASE_DIGEST

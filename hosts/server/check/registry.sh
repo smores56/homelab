@@ -7,14 +7,12 @@
 #
 # The check reads the committed config, not a running service. The live proof
 # is the cutover task; this section keeps the cache's contract in the tree.
-# shellcheck source=../../infra/scripts/quadlet-images.sh disable=SC1091
-source "$repo/infra/scripts/quadlet-images.sh"
 
 zot_config=apps/materia/components/zot/config.json
 zot_quadlet=apps/materia/components/zot/zot.container
 zot_registries=hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf
 zot_cache=/var/lib/cache/zot
-zot_ref=$(app_image_ref zot)
+zot_ref=$(tooling quadlet-images app-image-ref zot)
 
 check "the Zot config is tracked" test -s "$zot_config"
 check "the Zot Quadlet is tracked" test -s "$zot_quadlet"

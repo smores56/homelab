@@ -108,7 +108,7 @@ not add a second ownership table for the new units.
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
   Cloudflare OpenTofu (`units/tofu/state/`) owns the zone, and the edge runs this
   repository's own signed image (`hosts/edge/`). The signature policy is checked
-  on every bootc pull, and a hold in `infra/scripts/quadlet-images.sh` names its
+  on every bootc pull, and a hold in the image catalog in `units/tooling/src/homelab/tooling/_catalog.py` names its
   reason beside the pin it keeps; everything else floats on `:latest` behind the
   pre-update snapshot.
 - Deploys are pull-only and timer-triggered: `image-update.timer` runs
@@ -145,6 +145,6 @@ refs runs nothing. The same affected-only check runs in CI.
 The legacy `.bats` suites remain until their migration/prune tasks; they are
 not selected by the new gate. New tests are pytest suites under
 `units/*/tests/`, run by `uv run pytest` from the root after
-`uv sync --all-packages`. `infra/scripts/install-ci-tools.sh` still installs
+`uv sync --all-packages`. `homelab-tooling install-ci-tools` still installs
 the legacy bats tooling and helper binaries for those ports; the Python tools
 (`pytest`, `ruff`, `ty`) come from `uv.lock` and mise.

@@ -1,4 +1,4 @@
-# Derived uCore bootc image for smortress. Built by infra/scripts/build-image.sh server
+# Derived uCore bootc image for smortress. Built by homelab-tooling build-image server
 # and published by .github/workflows/publish-server-image.yml.
 #
 # The base is the uCore stable-nvidia stream tag, not a digest-pinned build:
@@ -59,7 +59,7 @@ RUN set -eux; \
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
-# The digest the tag resolved to at build time, passed by infra/scripts/build-image.sh
+# The digest the tag resolved to at build time, passed by homelab-tooling build-image
 # and the publish workflow. The image asserts nothing about its value; it is
 # recorded so a built image still names the exact base it was built on.
 ARG BASE_DIGEST
@@ -238,7 +238,7 @@ COPY units/platform/state/greenboot/check/wanted.d/10-data.sh \
 # The agent runtime's own programs -- the source facades, the collectors, the
 # source watcher, the Syncthing GUI host check and the agent config seeder -- are
 # not here. They are built into `agent-runtime` by
-# apps/images/agent-runtime/Containerfile and pinned by infra/scripts/quadlet-images.sh, so a
+# apps/images/agent-runtime/Containerfile and pinned in the tooling image catalog, so a
 # change to them rebuilds that container image instead of this one. Every Quadlet
 # that runs them is a Materia component under apps/materia/components
 # (SDLC #1241).

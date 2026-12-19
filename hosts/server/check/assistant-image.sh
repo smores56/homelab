@@ -25,6 +25,8 @@ check "the assistant entrypoint keeps a last-good fallback" \
 check "the assistant entrypoint falls back to the image bootstrap" \
   grep -qF '/opt/opencode/bootstrap/opencode' "$assistant_entrypoint"
 check "the assistant image is in the publish plan" \
-  grep -qF "'assistant|apps/images/assistant/Containerfile'" infra/scripts/publish-plan.sh
+  grep -qF '"assistant|built:apps/images/assistant/Containerfile"' \
+  units/tooling/src/homelab/tooling/_catalog.py
 check "the assistant image derives from the agent-runtime tag" \
-  grep -qF 'derives_from["apps/images/assistant/Containerfile"]=apps/images/agent-runtime/Containerfile' infra/scripts/publish-plan.sh
+  grep -qF '"assistant": "agent-runtime"' \
+  units/tooling/src/homelab/tooling/_catalog.py

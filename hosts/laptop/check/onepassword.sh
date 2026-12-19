@@ -10,7 +10,7 @@ pins=$host/pins.env
 op=$host/sysext/1password.env
 if [[ -s $op ]] &&
   ! grep -q '^ONEPASSWORD_' "$pins" &&
-  ! grep -q 'ONEPASSWORD_' "$repo/infra/scripts/build-image.sh" &&
+  ! grep -q 'ONEPASSWORD_' "$repo/units/tooling/src/homelab/tooling/images.py" &&
   grep -qE '^ONEPASSWORD_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' "$op" &&
   grep -qE '^ONEPASSWORD_RPM_URL=https://downloads\.1password\.com/linux/rpm/stable/x86_64/1password-[0-9]+\.[0-9]+\.[0-9]+\.x86_64\.rpm$' "$op" &&
   grep -qE '^ONEPASSWORD_SHA256_AMD64=[0-9a-f]{64}$' "$op" &&
@@ -129,7 +129,7 @@ fi
 
 if ! grep -vE '^[[:space:]]*#' Containerfile |
   grep -qE 'WATERFOX_|cdn\.waterfox\.com|/opt/waterfox|/usr/bin/waterfox' &&
-  ! grep -q '^WATERFOX_' "$repo/infra/scripts/build-image.sh"; then
+  ! grep -q '^WATERFOX_' "$repo/units/tooling/src/homelab/tooling/images.py"; then
   ok "the image carries no Waterfox tarball install"
 else
   bad "the image carries no Waterfox tarball install" \
@@ -207,7 +207,7 @@ else
   bad "the Waterfox force-install policy names the 1Password extension"
 fi
 
-if ! grep -qE 'ONEPASSWORD_|WATERFOX_' "$repo/infra/scripts/build-image.sh"; then
+if ! grep -qE 'ONEPASSWORD_|WATERFOX_' "$repo/units/tooling/src/homelab/tooling/images.py"; then
   ok "the one build program carries only image pins, not the sysext app pins"
 else
   bad "the one build program carries only image pins, not the sysext app pins"

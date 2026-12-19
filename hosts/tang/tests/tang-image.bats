@@ -32,7 +32,8 @@ fixture() {
         units/platform/state/systemd "$dir/units/platform/state/"
     cp -a units/platform/src/homelab/platform/render_units.py "$dir/units/platform/src/homelab/platform/"
     cp -a .github/workflows/publish-tang-image.yml .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
-    cp -a infra/scripts/build-image.sh "$dir/infra/scripts/"
+    mkdir -p "$dir/units/tooling"
+    cp -a units/tooling/src "$dir/units/tooling/"
 }
 
 @test "the tang checker passes on the tree" {
@@ -83,14 +84,14 @@ EOF
     done < <(mutations)
 }
 
-@test "the build script knows the tang host and its arm64 base" {
-    run grep -c 'tang) pins_file=$repo/hosts/$host/pins.env ;;' infra/scripts/build-image.sh
+@test "the build program knows the tang host and its arm64 base" {
+    run grep -c 'pins_files=("hosts/tang/pins.env",)' units/tooling/src/homelab/tooling/images.py
     assert_output "1"
-    run grep -q 'platform=linux/arm64' infra/scripts/build-image.sh
+    run grep -q 'platform="linux/arm64"' units/tooling/src/homelab/tooling/images.py
     assert_success
-    run grep -q -- '--platform "$platform"' infra/scripts/build-image.sh
+    run grep -q -- '"--platform"' units/tooling/src/homelab/tooling/images.py
     assert_success
-    run grep -q 'fedora-iot:\[0-9\]+-aarch64' infra/scripts/build-image.sh
+    run grep -q 'fedora-iot:\[0-9\]+-aarch64' units/tooling/src/homelab/tooling/images.py
     assert_success
 }
 

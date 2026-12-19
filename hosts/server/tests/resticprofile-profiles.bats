@@ -8,10 +8,8 @@
 #   bats hosts/server/tests/resticprofile-profiles.bats
 load ../../../tests/helpers
 
-# shellcheck source=/dev/null
-source "$repo_root/infra/scripts/quadlet-images.sh"
 resticprofile_version=$(sed -n 's/^RESTICPROFILE_VERSION=//p' "$repo_root/units/platform/state/pins.env")
-resticprofile_image=$(app_image_ref resticprofile)
+resticprofile_image=$(PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli quadlet-images app-image-ref resticprofile)
 
 materia=$repo_root/apps/materia
 restic_password=/run/homelab/secrets/restic-password.yaml

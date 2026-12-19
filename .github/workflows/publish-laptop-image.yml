@@ -11,7 +11,7 @@ on:
   push:
     branches: [main]
     # Every path this image is built from, and nothing else. The set is derived,
-    # not written. infra/scripts/check/publish-scope.sh reads the COPY sources of
+    # not written. homelab-tooling publish-scope reads the COPY sources of
     # hosts/laptop/Containerfile -- the session rootfs, the plane templates the
     # renderer installs, the policy tables and anchors -- and adds the pins (its
     # own and the shared ones) and the definitions that build and sign.

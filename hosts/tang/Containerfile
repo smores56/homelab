@@ -1,5 +1,5 @@
 # Derived Fedora IoT bootc image for smorespi: the estate's Tang server. Built
-# by infra/scripts/build-image.sh tang and published by
+# by homelab-tooling build-image tang and published by
 # .github/workflows/publish-tang-image.yml, with the repository root as the
 # build context: the signature policy, its registry table and the public key
 # the host verifies its own updates against live in units/platform/state/, and no host tree

@@ -83,7 +83,7 @@ extension already on disk without fetching.
 
 `.github/workflows/publish-sysext.yml` is the reusable laptop-only definition,
 called by `publish-laptop-sysext.yml` when
-`infra/scripts/check/publish-scope.sh` says the laptop payload changed. It:
+`homelab-tooling publish-scope` says the laptop payload changed. It:
 
 1. validates the host and runs `infra/lib/sysext/check-boundary.sh`;
 2. resolves the package set and compares the `laptop.nevra` line and the

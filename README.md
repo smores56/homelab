@@ -82,7 +82,7 @@ guard tasks.
 ## Local checks
 
 ```sh
-infra/scripts/install-ci-tools.sh ~/.local/bin   # legacy bats tools and helper binaries
+uv run --locked --all-packages homelab-tooling install-ci-tools ~/.local/bin   # legacy bats tools and helper binaries
 mise install --locked --monorepo                 # pinned Python, uv and lint tools
 mise run check                                   # affected unit tests, lint/format and guards
 uv sync --all-packages && uv run pytest          # workspace unit tests directly

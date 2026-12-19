@@ -73,10 +73,10 @@ rm -rf "$stage_fixture"
 
 # The publish split (SDLC #1234, T8): only the laptop still carries a runtime
 # extension, so the server's runtime set is empty and every server path is the
-# image's or neither. infra/scripts/check/publish-scope.sh is the one place that
+# image's or neither. homelab-tooling publish-scope is the one place that
 # decides which a path is, and this section asks it rather than re-deriving the
 # globs here.
-if out=$(infra/scripts/check/publish-scope.sh --host server --check 2>&1); then
+if out=$(tooling publish-scope --host server --check 2>&1); then
   ok "the publish filters are the tree's boot contract and runtime plane"
 else
   bad "the publish filters are the tree's boot contract and runtime plane"
@@ -112,7 +112,7 @@ while IFS=$'\t' read -r scope file; do
     boot | both) ;;
     *) unpublished+="$file " ;;
   esac
-done < <(infra/scripts/check/publish-scope.sh --host server "${present[@]}" 2>/dev/null || true)
+done < <(tooling publish-scope --host server "${present[@]}" 2>/dev/null || true)
 if [[ -n $unpublished ]]; then
   bad "every file the deploy plane ships is boot contract: $unpublished"
 else
@@ -199,8 +199,6 @@ check "the agent path unit watches the directory sshd fills" \
 check "the agent path unit is enabled globally" \
   grep -q 'systemctl --global enable ssh-agent-sock.path' hosts/server/Containerfile
 
-# shellcheck source=quadlet-images.sh disable=SC1091
-source infra/scripts/quadlet-images.sh
 # A table entry is used either as a Quadlet's Image= or as an argument of a
 # hand-written unit that runs podman itself (the collectors), and both name the
 # row's floating reference, never a digest (SDLC #1282). The run that picks a
@@ -216,8 +214,8 @@ source infra/scripts/quadlet-images.sh
 # tree's units, not the image's installed tree, so the host's own unit files and
 # a Materia component's container or backup service are read the same way:
 # their source file is still where the reference is named.
-for name in $(app_image_names); do
-  ref=$(app_image_ref "$name")
+for name in $(tooling quadlet-images app-image-names); do
+  ref=$(tooling quadlet-images app-image-ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\./\\./g')[[:space:]]+\\\\$"
   defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\./\\./g')$"
   if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container \
@@ -237,7 +235,7 @@ quadlet_autoupdates() { # quadlet
 }
 for quadlet in hosts/server/units/quadlet/*.container; do
   ref=$(sed -n 's/^Image=//p' "$quadlet" | head -n 1)
-  if ! app_image_matches "${ref:-}"; then
+  if ! tooling quadlet-images app-image-matches "${ref:-}"; then
     bad "$quadlet names a table image reference"
     continue
   fi
@@ -385,7 +383,7 @@ check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts
 check "the cache quota finishes before a user manager can start" \
   grep -q '^Before=.*systemd-logind.service' hosts/server/units/systemd/cache-quota.service
 
-# The COPY-coverage half of the publish split is infra/scripts/check/publish-scope.sh's
+# The COPY-coverage half of the publish split is homelab-tooling publish-scope's
 # above: it derives the image's set from these same COPY lines and fails in both
 # directions -- a tree the Containerfile copies and the filter does not name (the
 # data plane was absent once, and a collector fix merged without ever being

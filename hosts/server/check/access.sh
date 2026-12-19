@@ -161,8 +161,6 @@ fi
 # Quadlets: table image references, loopback-only publication, dependency
 # wiring. The table is the one place a reference is decided, including the
 # infrastructure row. `AutoUpdate=registry` is what moves a tag (SDLC #1282).
-# shellcheck source=../../infra/scripts/quadlet-images.sh disable=SC1091
-source "$repo/infra/scripts/quadlet-images.sh"
 shopt -s nullglob
 quadlets=(hosts/server/units/quadlet/*.container apps/materia/components/*/*.container)
 if ((${#quadlets[@]} == 0)); then
@@ -171,7 +169,7 @@ fi
 for q in "${quadlets[@]}"; do
   while IFS= read -r line; do
     ref=${line#Image=}
-    if app_image_matches "$ref"; then
+    if tooling quadlet-images app-image-matches "$ref"; then
       ok "$q image is a table reference"
     else
       bad "$q image is a table reference: $ref"

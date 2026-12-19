@@ -40,14 +40,14 @@ fi
 # not install, and nothing else compares the two. The publish workflow takes
 # cosign from the shared action and nowhere else, so the script it runs is the
 # whole chain from the pin to the installed binary.
-installer=infra/scripts/install-ci-tools.sh
+installer=units/tooling/src/homelab/tooling/ci_tools.py
 if ! grep -q '^COSIGN_' pins.env &&
   grep -q '^COSIGN_SHA256=' "$repo/units/platform/state/pins.env" &&
   grep -q '^COSIGN_ARM64_SHA256=' "$repo/units/platform/state/pins.env" &&
   grep -qF 'uses: ./.github/actions/install-ci-tools' "$bootc_workflow" &&
-  grep -qF '. "$root/units/platform/state/pins.env"' "$repo/$installer" &&
-  grep -qF 'sha256=$COSIGN_SHA256' "$repo/$installer" &&
-  grep -qF 'sha256=$COSIGN_ARM64_SHA256' "$repo/$installer"; then
+  grep -qF 'units/platform/state/pins.env' "$repo/$installer" &&
+  grep -qF '_need_pin(pins, "COSIGN_SHA256")' "$repo/$installer" &&
+  grep -qF '_need_pin(pins, "COSIGN_ARM64_SHA256")' "$repo/$installer"; then
   ok "the CI-only pins come from units/platform/state/pins.env"
 else
   bad "the CI-only pins come from units/platform/state/pins.env" \
@@ -59,15 +59,14 @@ fi
 # it, while units/platform/state/pins.env holds the server image's musl binary pin. The
 # build script must take units/platform/state/pins.env before the laptop file, or the
 # server's IMAGE_REPO wins and the image is tagged into the server repo.
-lib_source=$(grep -n '^  source "\$repo/units/platform/state/pins.env"$' "$repo/infra/scripts/build-image.sh" | cut -d: -f1)
-own_source=$(grep -n '^source "\$pins_file"$' "$repo/infra/scripts/build-image.sh" | cut -d: -f1)
+build_program=$repo/units/tooling/src/homelab/tooling/images.py
 if ! grep -q '^ZELLIJ_' pins.env &&
   grep -q '^ZELLIJ_TAG=v' sysext/zellij.env &&
-  [[ -n $lib_source && -n $own_source && $lib_source -lt $own_source ]]; then
-  ok "the terminal release is the extension's pin and build-image.sh sources units/platform/state/pins.env first"
+  grep -qF 'pins_files=("units/platform/state/pins.env", "hosts/laptop/pins.env")' "$build_program"; then
+  ok "the terminal release is the extension's pin and images.py loads units/platform/state/pins.env first"
 else
-  bad "the terminal release is the extension's pin and build-image.sh sources units/platform/state/pins.env first" \
-    "hosts/laptop/pins.env names a ZELLIJ_ variable, the extension pin is missing, or build-image.sh no longer sources units/platform/state/pins.env first"
+  bad "the terminal release is the extension's pin and images.py loads units/platform/state/pins.env first" \
+    "hosts/laptop/pins.env names a ZELLIJ_ variable, the extension pin is missing, or images.py no longer loads units/platform/state/pins.env first"
 fi
 
 # units/platform/state/pins.env is sourced first for the shared pins, so the laptop's own base

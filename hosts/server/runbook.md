@@ -155,10 +155,10 @@ sudo bootc status                          # the deployment names server:latest
 sudo bootc upgrade --check                 # nothing to stage until the tag moves
 ls /etc/ucore-autorebase                   # signed, unverified
 systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
-infra/scripts/verify-image.sh "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
+uv run --locked --all-packages homelab-tooling verify-image "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
 ```
 
-Expect both markers and `disabled` twice. `infra/scripts/verify-image.sh` must print
+Expect both markers and `disabled` twice. `homelab-tooling verify-image` must print
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
 tag.
 
@@ -1257,7 +1257,7 @@ gh workflow run publish-images.yml --repo smores56/homelab
 gh run watch --repo smores56/homelab
 ```
 
-A green run prints each built image's row for `infra/scripts/quadlet-images.sh`.
+A green run prints each built image's row for `homelab-tooling quadlet-images`.
 **Make each GHCR package public and confirm the unauthenticated inspect answers
 before the host image that names it is deployed**: a private package is a failed
 pull on the first boot.
@@ -1834,13 +1834,13 @@ taking the restore point out from under a rollback. `state-snapshot.sh` only eve
 releases its own tag on snapshots older than the three it keeps.
 
 A rollback that works is then a fix, not a state to live in: correct the row in
-`infra/scripts/quadlet-images.sh`. A built row needs `publish-images.yml`; a
+`homelab-tooling quadlet-images`. A built row needs `publish-images.yml`; a
 third-party row moves on the next pull through Zot. If the image must stay where
 it is, put the version in the row beside the reason -- that is what a hold is
 for:
 
 ```sh
-# infra/scripts/quadlet-images.sh
+# homelab-tooling quadlet-images
 # The extension set is the database format: vchord 1.5.0 is what the current
 # Immich release requires, and an older image cannot read its data.
 'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord1.5.0'
@@ -2018,7 +2018,7 @@ SoftRebootsCount` counts userspace restarts, and `/proc/sys/kernel/random/boot_i
 moves only on a full reboot, so each window writes `soft`, `full` or `none` for
 the previous one to `/var/lib/homelab/update/restarts.tsv` (§4.5's timer, one
 window behind). The weekly report reads it when it is handed the file --
-`infra/scripts/reboot-report.sh --since <date> --host server --restarts <dump>` with
+`uv run --locked --all-packages homelab-tooling reboot-report --since <date> --host server --restarts <dump>` with
 that host's `/var/lib/homelab/update/restarts.tsv` copied off the box. The CI
 run cannot reach a host, so its issues say `unknown` rather than guess.
 

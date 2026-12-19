@@ -43,8 +43,7 @@ fixture() {
     cp -a units/platform/state/hosts.d units/platform/state/systemd units/platform/state/shell "$dir/units/platform/state/"
     cp -a units/platform/state/greenboot "$dir/units/platform/state/"
     cp units/platform/src/homelab/platform/render_units.py "$dir/units/platform/src/homelab/platform/"
-    cp units/tooling/src/homelab/tooling/edge_bootstrap.py "$dir/units/tooling/src/homelab/tooling/"
-    cp infra/scripts/build-image.sh "$dir/infra/scripts/"
+    cp -a units/tooling/src "$dir/units/tooling/"
     cp -a infra/scripts/check/. "$dir/infra/scripts/check/"
     cp infra/scripts/lib "$dir/infra/scripts/" 2>/dev/null || true
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"

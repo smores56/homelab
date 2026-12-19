@@ -509,7 +509,7 @@ The window records which happened in `/var/lib/homelab/update/restarts.tsv`
 (`soft`, `full` or `none`, one window behind; `systemctl show -p
 SoftRebootsCount` and `/proc/sys/kernel/random/boot_id` are the evidence), and
 the weekly report reads the same file when it is given it
-(`infra/scripts/reboot-report.sh --host edge --restarts <dump>`); CI cannot reach the
+(`uv run --locked --all-packages homelab-tooling reboot-report --host edge --restarts <dump>`); CI cannot reach the
 box, so an issue with no dump says `unknown`.
 
 To force a full reboot once bootc has staged `/run/nextroot`:

@@ -2,14 +2,17 @@
 # file-scope sources the register loops enumerate and the setup wrappers every
 # section file calls. Focused helpers live in the sibling app-quadlets-*-lib
 # files; sourced with `load ./app-quadlets-lib`.
-# `repo_root` comes from tests/helpers.bash; the image table comes from
-# infra/scripts/quadlet-images.sh, sourced here at file scope because a register
-# loop enumerates it before any setup runs, and the storage queries go through
-# `homelab-tooling storage-layout`.
+# `repo_root` comes from tests/helpers.bash; the image table comes from the
+# tooling unit's `quadlet-images` command and the storage queries go through
+# `homelab-tooling storage-layout`. Both are loaded here at file scope because
+# a register loop enumerates them before any setup runs.
 # shellcheck disable=SC2154,SC2034
 
-# shellcheck source=../infra/scripts/quadlet-images.sh disable=SC1091
-source infra/scripts/quadlet-images.sh
+# The image table lives in the tooling unit; enumerate it once through the CLI.
+quadlet_tooling() {
+	PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli quadlet-images "$@"
+}
+mapfile -t app_images < <(quadlet_tooling app-images)
 
 layout() {
 	PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
@@ -19,7 +22,9 @@ layout() {
 # a section that lost either table would register nothing and report green, so
 # the wrappers every section file calls prove the tables are loaded first.
 aq_setup_file() {
-	declare -F app_image_matches >/dev/null
+	declare -F quadlet_tooling >/dev/null
+	[[ ${#app_images[@]} -gt 0 ]]
+	declare -F layout >/dev/null
 	layout array dataset_order >/dev/null
 }
 

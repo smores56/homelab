@@ -15,6 +15,8 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+# The publish/image checks call the unit CLI from this checkout.
+tooling() { PYTHONPATH="$repo/units/tooling/src" python3 -m homelab.tooling.cli "$@"; }
 # The storage table is the only list of datasets: a volume is a dataset iff its
 # mountpoint is in the table, and the readiness instance is derived from it.
 storage_layout() {

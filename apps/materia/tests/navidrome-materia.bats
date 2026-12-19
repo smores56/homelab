@@ -64,8 +64,7 @@ materia=$repo_root/apps/materia
 @test "the generated image is a table reference" {
     image=$(sed -n 's/^Image=//p' "$materia/components/navidrome/navidrome.container")
     assert_equal "$image" "docker.io/navidrome/navidrome:latest"
-    run bash -c 'source "$1"; app_image_matches "$2"' _ \
-        "$repo_root/infra/scripts/quadlet-images.sh" "$image"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli quadlet-images app-image-matches "$image"
     assert_success
 }
 

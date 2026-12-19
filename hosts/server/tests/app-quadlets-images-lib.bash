@@ -9,9 +9,7 @@ readonly baked_containerfiles=(
 )
 
 image_is_pinned_in_the_table() { # image reference
-	# shellcheck source=/dev/null
-	source infra/scripts/quadlet-images.sh
-	if ! app_image_matches "$1"; then
+	if ! quadlet_tooling app-image-matches "$1"; then
 		printf '%s\n' "$1" >&2
 		return 1
 	fi

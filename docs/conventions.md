@@ -221,7 +221,7 @@ Two signed artifacts, one line: the boot contract and the laptop's runtime plane
   Materia component state, and the edge's Caddy configuration, static site and
   application units are the `gateway` Materia component applied by
   `gateway-update.service` on first sync and on its timer.
-- `infra/scripts/check/publish-scope.sh` derives the image and extension sets
+- `homelab-tooling publish-scope` derives the image and extension sets
   from the tree and holds the publish triggers to them: a change that can affect
   one artifact republishes that artifact alone, and a change that can affect
   neither -- a CI-only script, a test, a document, a secret the image does not
@@ -273,7 +273,7 @@ A change lands through its own artifact, never by an operator's hand:
   safe is the restore point in front of it: `state-snapshot.timer` snapshots
   every `state/*` dataset at 02:30, holds three nights and then runs
   `podman auto-update` (`hosts/server/runbook.md`, "Roll back an app update"). A
-  hold names its reason beside the pin it keeps in `infra/scripts/quadlet-images.sh` --
+  hold names its reason beside the pin it keeps in the image catalog (`units/tooling/src/homelab/tooling/_catalog.py`) --
   the Immich Postgres extension set is the hold today -- and everything else
   floats.
 - `/etc` is never overlaid, by extension or by a converge.

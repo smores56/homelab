@@ -1,0 +1,158 @@
+"""The one table of images this repository runs or builds.
+
+The application Quadlet table, the publish planner's rows, and the built-image
+helpers all read this declaration. A built row's runtime reference is
+`ghcr.io/smores56/homelab/<name>:latest`; a third-party row names its exact
+upstream reference, with a version tag as the deliberate hold.
+"""
+
+from __future__ import annotations
+
+APP_REPO = "ghcr.io/smores56/homelab"
+
+# name|upstream reference, in table order.
+APP_IMAGES: tuple[str, ...] = (
+    # The local mise build cache server: upstream publishes no tagged release, so
+    # the digest is the pin deliberately and a bump is a reviewed digest change.
+    # Its dedicated PostgreSQL metadata image holds the major 17 tag because the
+    # database format is the hold; it floats its minor updates on `17`.
+    "mbx-cache|ghcr.io/jdx/mbx-cache@sha256:752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7",
+    "build-cache-db|docker.io/library/postgres:17",
+    # The Immich release moves together: server and machine learning use the
+    # upstream `release` tag, and the database image follows Immich's own
+    # compatibility table. The old v3.0.3 tags stay published for the live
+    # cutover's rollback.
+    "immich-server|ghcr.io/immich-app/immich-server:release",
+    "immich-machine-learning|ghcr.io/immich-app/immich-machine-learning:release",
+    # The Postgres tag is the hold: the extension set is the database format, and
+    # the current Immich release requires vchord 1.5.0.
+    "immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord1.5.0",
+    "immich-valkey|docker.io/valkey/valkey:latest",
+    "opdshelf|docker.io/koalilla/opds-server:latest",
+    # The Beszel hub is the observability dashboard and the agent is its host
+    # metrics collector (runbook §5.22–§5.25).
+    "beszel|docker.io/henrygd/beszel:latest",
+    "beszel-agent|docker.io/henrygd/beszel-agent:alpine",
+    "syncthing|docker.io/syncthing/syncthing:latest",
+    # The music server (SDLC #835). The library is mounted read-only; the database
+    # is a state dataset in the music restore unit, not a second one.
+    "navidrome|docker.io/navidrome/navidrome:latest",
+    # The backup profiles' runner: the upstream resticprofile OCI image owns the
+    # profile composition, retention, pruning and checks. Each component's backup
+    # services reference this row's runtime reference on their podman command line.
+    # The tag is the hold: the v2 mixin profile format is in preview and is
+    # validated against this release, which CI pins as RESTICPROFILE_VERSION; a
+    # bump is a reviewed commit that re-runs profiles, show and dry-run over all
+    # seven component files.
+    "resticprofile|docker.io/creativeprojects/resticprofile:0.35.0",
+    # Agent deployments (SDLC #711). agent-model is the local inference server;
+    # `server-cuda` is the upstream moving tag for the CUDA server build.
+    # agent-runtime is the generic Python 3.14 runtime with this repository's
+    # collector code baked in: those programs used to ride the bootc image and be
+    # bind-mounted in, which made an agent change an OS rebuild and a reboot.
+    # b12602 is the first build carrying the merged Inkling 2 loop architecture
+    # (llama.cpp PR #32694, merged 2026-11-20): the previous pin, b12464 of
+    # 2026-11-17, cannot load an `inkling2_loop` GGUF at all.
+    "agent-model|ghcr.io/ggml-org/llama.cpp:server-cuda",
+    # 7246da also carries the calendar feed (SDLC #983, #1207): the collector
+    # writes `feeds/calendar` itself, and the mail stream reports a successful
+    # republish instead of only a refusal. The package path inside the image is
+    # now `/usr/lib/data-plane`, the facade name having outlived the facade. The
+    # f243233 build adds todo.txt-cli 2.14.0 and the `/usr/local/bin/todo`
+    # wrapper (SDLC #1000). The d1ebfd1 build carries `infra/lib/python/data_plane` at
+    # `/usr/lib/data-plane/python`, the path the collector units name.
+    # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
+    # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
+    "agent-runtime|built:apps/images/agent-runtime/Containerfile",
+    # The personal assistant's OpenCode runtime: the agent-runtime toolchain plus
+    # a pinned OpenCode bootstrap and the volume-resident current/last-good
+    # entrypoint. Built here so a release bump is a signed image, not a runtime
+    # download.
+    "assistant|built:apps/images/assistant/Containerfile",
+    # The TinyFish MCP proxy (the search-key boundary). Built here.
+    "tinyfish-proxy|built:apps/tinyfish_proxy/image/Containerfile",
+    # The agent-media MCP sidecar (SDLC #1266, T1): the process that will hold
+    # the Immich API key and the Thundermail app password. Its Quadlet joins the local,
+    # Immich and collector networks.
+    "agent-media|built:apps/agent_media/image/Containerfile",
+    # The collector egress gate (apps/agent_egress): an allowlist proxy, the only
+    # peer a browsing collector may reach. Built here because the policy and the
+    # checks that enforce it are ours.
+    "agent-egress|built:apps/agent_egress/image/Containerfile",
+    # The disposable browser agents drive (hosts/server/units/quadlet/browser.container):
+    # upstream headless Chromium with a CDP socket, through the Zot cache like
+    # every other third-party row.
+    "browser|docker.io/chromedp/headless-shell:latest",
+)
+
+INFRA_IMAGES: tuple[str, ...] = ("zot|ghcr.io/project-zot/zot:latest",)
+
+# The publish pipeline builds rows in this order; each is a built catalog row.
+PUBLISH_PLAN_ORDER: tuple[str, ...] = (
+    "agent-egress",
+    "agent-media",
+    "agent-runtime",
+    "assistant",
+    "tinyfish-proxy",
+)
+
+# A derived image builds FROM its base row's tag, so the base row's inputs are
+# the derived row's inputs too, and the caller builds base rows first.
+DERIVES_FROM: dict[str, str] = {
+    "assistant": "agent-runtime",
+}
+
+
+def image_rows() -> tuple[str, ...]:
+    return APP_IMAGES + INFRA_IMAGES
+
+
+def _rows(rows: tuple[str, ...]) -> list[tuple[str, str]]:
+    parsed: list[tuple[str, str]] = []
+    for row in rows:
+        name, _, upstream = row.partition("|")
+        if name:
+            parsed.append((name, upstream))
+    return parsed
+
+
+def app_image_names() -> list[str]:
+    return [name for name, _ in _rows(APP_IMAGES)]
+
+
+def image_names() -> list[str]:
+    return [name for name, _ in _rows(image_rows())]
+
+
+def app_image_upstream(name: str) -> str | None:
+    for row_name, upstream in _rows(image_rows()):
+        if row_name == name:
+            return upstream
+    return None
+
+
+def app_image_ref(name: str) -> str | None:
+    upstream = app_image_upstream(name)
+    if upstream is None:
+        return None
+    if upstream.startswith("built:"):
+        return f"{APP_REPO}/{name}:latest"
+    return upstream
+
+
+def app_image_built(name: str) -> str | None:
+    upstream = app_image_upstream(name)
+    if upstream is None or not upstream.startswith("built:"):
+        return None
+    return upstream.removeprefix("built:")
+
+
+def app_image_matches(ref: str) -> bool:
+    return any(app_image_ref(name) == ref for name in image_names())
+
+
+def built_dockerfile(name: str) -> str:
+    built = app_image_built(name)
+    if built is None:
+        raise KeyError(name)
+    return built

@@ -59,13 +59,13 @@ else
   bad "the build refuses a base digest and a latest tag"
 fi
 
-# One program builds every host (infra/scripts/build-image.sh with the host named), so
+# One program builds every host (homelab-tooling build-image with the host named), so
 # the local build and the publish workflow both read this one: it resolves the
 # tag and passes the digest along, and a caller that already resolved it hands it
 # over in BASE_DIGEST.
-build_script=$repo/infra/scripts/build-image.sh
-if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base_image\"" "$build_script" &&
-  grep -qF -- '--build-arg "BASE_DIGEST=' "$build_script"; then
+build_program=$repo/units/tooling/src/homelab/tooling/images.py
+if grep -qF 'f"docker://{base_image}"' "$build_program" &&
+  grep -qF -- '"--build-arg", f"BASE_DIGEST={base_digest}"' "$build_program"; then
   ok "the build program resolves the base digest and passes it"
 else
   bad "the build program resolves the base digest and passes it"
@@ -74,7 +74,7 @@ fi
 if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base\"" "$bootc_workflow" &&
   grep -qF 'echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"' "$bootc_workflow" &&
   grep -qF 'laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;' "$bootc_workflow" &&
-  grep -qF 'run: infra/scripts/build-image.sh "$IMAGE"' "$bootc_workflow" &&
+  grep -qF 'run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE"' "$bootc_workflow" &&
   grep -qF 'uses: ./.github/workflows/publish-bootc.yml' "$publish_workflow" &&
   grep -qF 'image: laptop' "$publish_workflow"; then
   ok "the laptop's caller triggers the shared definition, which builds through it"
@@ -88,9 +88,9 @@ fi
 # a host-tree context builds nothing. podman reports the missing src as a file it
 # cannot find long before any image is wrong, and the one build program is the
 # only place the context is chosen.
-if grep -qF 'context=$repo' "$build_script" &&
-  grep -qF -- '-f "$context/$containerfile"' "$build_script" &&
-  grep -qxF -- '  "$context"' "$build_script"; then
+if grep -qF 'context = repo' "$build_program" &&
+  grep -qF 'f"{context}/{config.containerfile}"' "$build_program" &&
+  grep -qF 'str(context)' "$build_program"; then
   ok "the build program builds from the repository root"
 else
   bad "the build program builds from the repository root" \
