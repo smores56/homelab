@@ -9,7 +9,7 @@
 #
 # The join is a probe, not a deploy identity: `tag:probe`, the tag #848's client
 # mints, which the policy grants the six Service ports on and nothing else
-# (`infra/tofu/tailscale.tf`). It kept the retired deploy tag for a while after #1018
+# (`units/tofu/state/tailscale.tf`). It kept the retired deploy tag for a while after #1018
 # deleted that grant, which no policy admits any more, so the daily run could not
 # join at all. CI is also the only place a genuine non-owner client exists, so
 # the run proves the names work for a node that is not the owner's laptop.

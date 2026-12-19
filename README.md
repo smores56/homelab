@@ -44,7 +44,8 @@ cross-host policy and boot-plane unit (`homelab-platform`): container policy,
 greenboot, host facts, notify table, SSH keys, sudoers, systemd templates,
 shared pins, the shared shell table readers and the boot-plane renderer.
 `units/python-base` is the shared base-image skeleton for the pinned
-uv-managed Python and uv runtime.
+uv-managed Python and uv runtime. `units/tofu` owns the Cloudflare OpenTofu
+configuration under `state/` and its pytest suite under `tests/`.
 The legacy domains (`hosts/`, `apps/`, `infra/`, `user/`, `tests/`, `secrets/`)
 keep their existing layout and migrate in later tasks; meanwhile run
 `uv sync --all-packages` and `uv run pytest` for the workspace tests, or
@@ -56,7 +57,7 @@ keep their existing layout and migrate in later tasks; meanwhile run
 | --- | --- |
 | `hosts/` | The boot contract for each host: `hosts/<host>/` carries its `Containerfile`, `rootfs/`, host `units/systemd/` where it has one, `ignition/` and scripts where it has them, its check(s), tests and `runbook.md`. Hosts own host-only boot files. The server image ships no application Quadlets; edge runtime units are the `gateway` component. |
 | `apps/` | `apps/materia/` is the hand-maintained native Materia repository the controllers read (`MATERIA_SOURCE_SUBPATH=apps/materia`): `MANIFEST.toml`, `components/<name>/`, `apps/materia/secrets/vault.yml` and `tests/`. Application packages (`<pkg>/`) hold source, tests and `image/` when the package builds an image. `apps/images/` holds standalone image-only build contexts (`agent-runtime`, `assistant`), and `apps/_shared/` holds shared application Python. |
-| `infra/` | Legacy shared infrastructure still migrating into units: `infra/lib/` holds the installable Python libraries (`python/data_plane`, `python/recovery`) and the sysext recipe (`sysext/`); `infra/scripts/` holds CI, deploy, operator scripts and repo-wide checkers with their tests; `infra/tofu/` is the Cloudflare OpenTofu configuration and its tests; `infra/tests/` is the repo-wide lint contract. |
+| `infra/` | Legacy shared infrastructure still migrating into units: `infra/lib/` holds the installable Python libraries (`python/data_plane`, `python/recovery`) and the sysext recipe (`sysext/`); `infra/scripts/` holds CI, deploy, operator scripts and repo-wide checkers with their tests; `infra/tests/` is the repo-wide lint contract. |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`). |
 | `docs/` | Seven flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader and secrets (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
 | `secrets/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `apps/materia/secrets/vault.yml`, beside its component source. |
@@ -72,7 +73,7 @@ keep their existing layout and migrate in later tasks; meanwhile run
 | App-only image with no application source | `apps/images/<name>/` |
 | Shared policy, boot unit template or host facts, shared library and tool pin | `units/platform/` |
 | CI, deploy or operator script, repo-wide checker | `infra/scripts/` |
-| Cloudflare DNS, CAA or tailnet policy | `infra/tofu/` |
+| Cloudflare DNS, CAA or tailnet policy | `units/tofu/state/` |
 | Human dotfile, mise environment or user unit | `user/` |
 | Topic document, canonical component checks and app notes | `docs/`, with app notes in `docs/apps.md` |
 

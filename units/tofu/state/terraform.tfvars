@@ -17,6 +17,6 @@ tailscale_login = "smores56@github"
 edge_ipv4 = "192.236.188.99"
 
 # The tailnet's name: the label before `.ts.net` MagicDNS names everything on
-# it. Naming it is what creates the ACL in infra/tofu/tailscale.tf; an empty value
+# it. Naming it is what creates the ACL in units/tofu/state/tailscale.tf; an empty value
 # plans nothing about the tailnet.
 tailnet = "stonecat-jazz"

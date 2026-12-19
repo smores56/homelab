@@ -106,7 +106,7 @@ not add a second ownership table for the new units.
   reader and how a folder name is encoded on disk are written once in
   [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
-  Cloudflare OpenTofu (`infra/tofu/`) owns the zone, and the edge runs this
+  Cloudflare OpenTofu (`units/tofu/state/`) owns the zone, and the edge runs this
   repository's own signed image (`hosts/edge/`). The signature policy is checked
   on every bootc pull, and a hold in `infra/scripts/quadlet-images.sh` names its
   reason beside the pin it keeps; everything else floats on `:latest` behind the

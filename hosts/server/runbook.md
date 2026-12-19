@@ -3080,7 +3080,7 @@ a file; there is no 1Password dependency. The assistant server is the separate
 `assistant` principal on smortress (uid 967), not the shared application uid
 1000.
 
-The Service is declared in `infra/tofu/tailscale.tf`; apply the tailnet policy before
+The Service is declared in `units/tofu/state/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 

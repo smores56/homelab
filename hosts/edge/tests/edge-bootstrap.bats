@@ -409,7 +409,7 @@ wrote_nothing() {
 @test "the summary names the probe and the tofu ordering" {
     run_ok "$(standard_document)" --host-key "$kit_key"
     assert_contains "$out" "infra/scripts/verify-fleet.sh"
-    assert_contains "$out" "infra/tofu/terraform.tfvars"
+    assert_contains "$out" "units/tofu/state/terraform.tfvars"
 }
 
 @test "Caddy's home exists before the service is restarted" {

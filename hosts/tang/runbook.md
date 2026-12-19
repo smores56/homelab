@@ -648,7 +648,7 @@ inputs, and the repository holds the image.
 ## 8. The tailnet
 
 Management only; Tang never listens there. The key is minted for `tag:pi`
-(`infra/tofu/tailscale.tf`), which admits `22` for the owner and nothing else.
+(`units/tofu/state/tailscale.tf`), which admits `22` for the owner and nothing else.
 
 ```sh
 # on the Pi

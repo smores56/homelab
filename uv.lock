@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 members = [
     "homelab-core",
     "homelab-platform",
+    "homelab-tofu",
     "homelab-workspace",
 ]
 
@@ -149,6 +150,21 @@ source = { editable = "units/homelab" }
 name = "homelab-platform"
 version = "0.0.1"
 source = { editable = "units/platform" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-core" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "homelab-core", editable = "units/homelab" }]
+
+[[package]]
+name = "homelab-tofu"
+version = "0.0.1"
+source = { editable = "units/tofu" }
 
 [package.dev-dependencies]
 dev = [

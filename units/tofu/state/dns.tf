@@ -7,7 +7,7 @@
 # Cloudflare does not proxy.
 #
 # The set is empty until `edge_ipv4` is set, so this resource is declared now
-# and applied at the cutover (infra/tofu/cluster.tf, `edge_dns_hosts`). The proxied
+# and applied at the cutover (units/tofu/state/cluster.tf, `edge_dns_hosts`). The proxied
 # CNAMEs these names held on the cluster tunnel are retired (SDLC #833), so no
 # name is written by two records and no apply has to order a destroy first.
 #

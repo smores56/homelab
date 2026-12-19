@@ -105,8 +105,9 @@ one root for real application source. Each resource has one owner:
 | --- | --- |
 | Runtime application workloads: Quadlets, component services and timers, component configs and scripts, backup services and `profiles.toml` | `apps/materia/components/<name>/`, declared by its `MANIFEST.toml` and the root `apps/materia/MANIFEST.toml` |
 | Boot contract: image, host-only boot units and configs, Ignition, host scripts, checks, tests and runbook | `hosts/<host>/` |
-| Shared policy, boot unit templates and host facts, shell and installable Python helpers, keys and pins | `units/platform/` |
+| Shared policy, boot unit templates and host facts, shell table readers, keys and pins | `units/platform/` |
 | Legacy installable Python libraries and sysext recipe until their migration tasks | `infra/lib/` (`python/`, `sysext/`) |
+| Cloudflare zone, DNS and tailnet policy | `units/tofu/state/` (`units/tofu/README.md`) |
 | Application source, its tests and its package-built image | `apps/<pkg>/` (image in `apps/<pkg>/image/`) |
 | Standalone image build context with no application source | `apps/images/<name>/` |
 | Human-interactive dotfiles, mise environments and user units | `user/` |
@@ -146,7 +147,6 @@ infra/
     python/     data_plane/ and recovery/: installable, tests beside them
     sysext/     the laptop runtime extension recipe and its boundary
   scripts/      shared CI, deploy, operator and checker scripts, with tests
-  tofu/         the Cloudflare OpenTofu configuration and its tests
   tests/        repo-wide lint contracts
 tests/          shared test fixtures
 docs/           flat topic pages, runbooks live beside each host

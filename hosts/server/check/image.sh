@@ -172,10 +172,10 @@ check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' infr
 check "no tunnel ciphertext ships" test ! -e secrets/cloudflared-tunnel.yaml
 check "the decrypt manifest lists no tunnel ciphertext" \
   test -z "$(grep -E '^cloudflared-tunnel\.yaml[[:space:]]' hosts/server/rootfs/usr/share/homelab/secrets.manifest)"
-check "no tofu object plans an ssh tunnel" lacks 'ssh_tunnel' infra/tofu
+check "no tofu object plans an ssh tunnel" lacks 'ssh_tunnel' units/tofu/state
 check "no tofu object routes an ssh hostname" \
-  test -z "$(grep -rE 'uri[[:space:]]*=[[:space:]]*"ssh\.\$\{var\.domain\}"' infra/tofu)"
-check "no ssh service token is authored" lacks '"cloudflare_zero_trust_access_service_token" "ssh"' infra/tofu
+  test -z "$(grep -rE 'uri[[:space:]]*=[[:space:]]*"ssh\.\$\{var\.domain\}"' units/tofu/state)"
+check "no ssh service token is authored" lacks '"cloudflare_zero_trust_access_service_token" "ssh"' units/tofu/state
 
 # sshd (design #767). The tailnet is the only route in and the firewall is the
 # filter, so the drop-in carries no ListenAddress at all: sshd listens on every

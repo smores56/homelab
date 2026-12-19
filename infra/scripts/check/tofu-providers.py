@@ -9,12 +9,13 @@ code no review in this repository saw.
 
 The allowlist is the committed lock file. A provider named in
 `.terraform.lock.hcl` is one the repository fetched and hashed on purpose, and
-`infra/tofu/tests/check.bats` pins both of them, so the lock file is the reviewed set.
+the pytest suite in `units/tofu/tests` pins both of them, so the lock file is the
+reviewed set.
 Every `module` source must be a local path: there are none today, and a remote
 module is code from outside the repository.
 
 usage:
-  infra/scripts/check/tofu-providers.py [DIR]    # DIR defaults to infra/tofu
+  infra/scripts/check/tofu-providers.py [DIR]    # DIR defaults to units/tofu/state
 """
 
 from __future__ import annotations
@@ -157,7 +158,7 @@ def provider_entries(body: list[tuple[int, str]]):
 def main(argv: list[str]) -> int:
     if len(argv) > 2:
         sys.exit("usage: infra/scripts/check/tofu-providers.py [DIR]")
-    config = Path(argv[1] if len(argv) == 2 else "infra/tofu")
+    config = Path(argv[1] if len(argv) == 2 else "units/tofu/state")
     if not config.is_dir():
         sys.exit(f"FAIL {config} is not a directory")
 

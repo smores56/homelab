@@ -10,6 +10,6 @@ docs
 tests
 **/__pycache__
 **/*.pyc
-infra/tofu/.terraform
-infra/tofu/.terraform.lock.hcl
+units/tofu/state/.terraform
+units/tofu/state/.terraform.lock.hcl
 user
