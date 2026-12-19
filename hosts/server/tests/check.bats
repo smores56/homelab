@@ -15,6 +15,7 @@
 #   bats hosts/server/tests/check.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-register
 runbook=hosts/server/runbook.md
 
 @test "every secret the deploy path reads has a manifest line and a runbook step" {

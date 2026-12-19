@@ -12,6 +12,7 @@
 # unquoted command substitutions perform is the behaviour under test.
 load ../../tests/helpers
 
+load ../../tests/helpers-git
 @test "the tracked yaml passes yamllint" {
     # shellcheck disable=SC2046
     run yamllint -c .yamllint.yaml $(machine_files '*.yaml' '*.yml')

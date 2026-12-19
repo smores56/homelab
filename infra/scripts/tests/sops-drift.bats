@@ -16,6 +16,7 @@
 #   bats infra/scripts/tests/sops-drift.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 checker=infra/scripts/check/sops-drift.sh
 
 # fixture <dir>: a small git checkout the checker derives from its own location.

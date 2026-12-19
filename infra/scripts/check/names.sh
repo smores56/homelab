@@ -44,7 +44,8 @@
 # name is *absent* -- `lib-drift.bats` writes a retired health-check path to
 # prove a stale path fails -- so allowlisting one would pin a name the tree is
 # trying to lose, and the check that name belongs to already fails the day the
-# artifact comes back.
+# artifact comes back. Checked-in Pants `BUILD` manifests repeat tracked source
+# paths as target inputs, so they are not judged for a path literal either.
 #
 # A runbook's maintenance step is an instruction about the state a *previous*
 # image left on a host, so the names it quotes are history rather than a live
@@ -336,7 +337,7 @@ fi
 # token is the role bucket where only the artefact that differs per host may.
 sources=()
 for path in "${judged[@]}"; do
-  case $path in tests/* | */tests/*) continue ;; esac
+  case $path in tests/* | */tests/* | BUILD | */BUILD) continue ;; esac
   sources+=("$path")
 done
 mapfile -t literals_found < <(git grep -nE "($alts)|/($role_alts)([^a-z0-9]|\$)" -- "${sources[@]}" |

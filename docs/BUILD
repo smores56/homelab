@@ -204,13 +204,13 @@ test_shell_command(
         "//docs:f_7aecb32e85d4",  # docs/recovery-kit.md
         "//docs:f_7593ae03e2df",  # docs/recovery.md
         "//docs:f_fe0b2f2f514f",  # docs/secrets.md
-        "//:f_d94c07b25e99",  # hosts/edge/runbook.md
-        "//:f_f8df070fe8c2",  # hosts/laptop/README.md
-        "//:f_ab370ddfebee",  # hosts/laptop/runbook.md
-        "//:f_27dff68decdb",  # hosts/laptop/switch.md
-        "//:f_320c9e434dca",  # hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
-        "//:f_70b06a0234ae",  # hosts/server/runbook.md
-        "//:f_f85a7432445f",  # hosts/tang/runbook.md
+        "//hosts:f_d94c07b25e99",  # hosts/edge/runbook.md
+        "//hosts:f_f8df070fe8c2",  # hosts/laptop/README.md
+        "//hosts:f_ab370ddfebee",  # hosts/laptop/runbook.md
+        "//hosts:f_27dff68decdb",  # hosts/laptop/switch.md
+        "//hosts:f_320c9e434dca",  # hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
+        "//hosts:f_70b06a0234ae",  # hosts/server/runbook.md
+        "//hosts:f_f85a7432445f",  # hosts/tang/runbook.md
         "//infra:f_322d09ad9e25",  # infra/lib/README.md
         "//infra:f_867486abd24b",  # infra/lib/python/data_plane/README.md
         "//infra:f_d4761fef32f6",  # infra/lib/sysext/README.md
@@ -218,6 +218,8 @@ test_shell_command(
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_315ca24f4106",  # infra/tofu/README.md
+        "//tests:f_812c692316ed",  # tests/helpers-assert.bash
+        "//tests:f_fa22b0c3a301",  # tests/helpers-git.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],

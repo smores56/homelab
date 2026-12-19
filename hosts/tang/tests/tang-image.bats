@@ -16,6 +16,7 @@
 #   bats hosts/tang/tests/tang-image.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 checker=hosts/tang/check.sh
 
 # fixture <dir>: the tree the checker derives from its own location -- the host

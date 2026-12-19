@@ -9,6 +9,7 @@
 #
 #   bats infra/scripts/tests/classify-push.bats
 load ../../../tests/helpers
+load ../../../tests/helpers-assert
 bats_require_minimum_version 1.5.0
 
 classifier=$repo_root/infra/scripts/classify-push.sh

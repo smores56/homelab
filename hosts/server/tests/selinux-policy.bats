@@ -12,6 +12,7 @@
 #   bats hosts/server/tests/selinux-policy.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 script=hosts/server/scripts/selinux-policy-converge.sh
 
 setup() {

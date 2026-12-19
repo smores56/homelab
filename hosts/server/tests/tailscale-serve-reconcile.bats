@@ -14,6 +14,7 @@
 #
 #   bats hosts/server/tests/tailscale-serve-reconcile.bats
 load ../../../tests/helpers
+load ../../../tests/helpers-assert
 load ./tailscale-serve-lib
 
 setup_file() { ts_setup_file; }

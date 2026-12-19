@@ -8,6 +8,8 @@
 # reason the group would, and the checker's own output is the failure text.
 load ../../tests/helpers
 
+load ../../tests/helpers-assert
+load ../../tests/helpers-git
 @test "every documentation reference resolves" {
     run python3 infra/scripts/check/doc-refs.py
     assert_success

@@ -14,6 +14,7 @@
 #   bats hosts/edge/tests/edge-health.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 check=infra/lib/greenboot/required.d/10-health.sh
 assertions=infra/lib/greenboot/assertions.d/edge/10-health.sh
 dropin=hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf

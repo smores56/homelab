@@ -16,6 +16,8 @@
 # `-e` flags the driver passes are applied to it the way podman applies them.
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
+load ../../../tests/helpers-podman
 image=example.invalid/smores56/homelab/agent-runtime@sha256:1d3c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8
 token=ghp_testtoken
 shim_src=hosts/server/scripts/github-backup

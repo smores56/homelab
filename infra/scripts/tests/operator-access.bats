@@ -11,6 +11,7 @@
 # grant to the wrong uid.
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 script=infra/scripts/operator-access.sh
 
 # Both stubs and the scratch tree are per test: each @test runs in its own

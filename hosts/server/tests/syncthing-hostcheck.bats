@@ -12,6 +12,7 @@
 #   bats hosts/server/tests/syncthing-hostcheck.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 script=hosts/server/scripts/syncthing-hostcheck.sh
 quadlet=apps/materia/components/syncthing/syncthing-hostcheck.container
 

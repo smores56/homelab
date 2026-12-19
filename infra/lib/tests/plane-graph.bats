@@ -15,6 +15,7 @@
 #   bats infra/lib/tests/plane-graph.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 checker=infra/scripts/check/plane-graph.sh
 
 # fixture <dir>: what the checker reads -- the plane's templates, facts and

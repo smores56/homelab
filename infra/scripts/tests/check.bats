@@ -24,6 +24,8 @@
 # test with its own scratch directory under $BATS_TEST_TMPDIR.
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
+load ../../../tests/helpers-register
 script=infra/scripts/verify-fleet.sh
 caa_script=infra/scripts/verify-caa.sh
 

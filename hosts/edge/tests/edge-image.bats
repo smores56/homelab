@@ -19,6 +19,8 @@
 #   bats hosts/edge/tests/edge-image.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-register
+load ../../../tests/helpers-systemd
 checker=hosts/edge/check.sh
 
 # fixture <dir>: the tree the checker derives from its own location (repo,

@@ -782,7 +782,7 @@ shell_source(
     name="f_06cd6936ed45",
     source="materia/components/host-jobs/home-state-snapshot.sh",
     dependencies=[
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
     ],
 )
 
@@ -1611,16 +1611,17 @@ test_shell_command(
         "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
-        "//:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
-        "//:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
+        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
+        "//hosts:f_fb7885661c53",  # hosts/server/units/systemd/materia-update.timer
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//:f_d397dc3c914f",  # mise.toml
+        "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -1936,7 +1937,7 @@ test_shell_command(
         "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
@@ -1944,6 +1945,7 @@ test_shell_command(
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
         "//:f_d397dc3c914f",  # mise.toml
+        "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -2264,8 +2266,8 @@ test_shell_command(
         "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
@@ -2593,11 +2595,12 @@ test_shell_command(
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//docs:f_fe0b2f2f514f",  # docs/secrets.md
-        "//:f_3d4a83735d4d",  # hosts/edge/check.sh
-        "//:f_d94c07b25e99",  # hosts/edge/runbook.md
-        "//:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-        "//:f_70b06a0234ae",  # hosts/server/runbook.md
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_3d4a83735d4d",  # hosts/edge/check.sh
+        "//hosts:f_f8c8febb7f38",  # hosts/edge/check/unit-paths.sh
+        "//hosts:f_d94c07b25e99",  # hosts/edge/runbook.md
+        "//hosts:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+        "//hosts:f_70b06a0234ae",  # hosts/server/runbook.md
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
@@ -2920,7 +2923,7 @@ test_shell_command(
         "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
@@ -2928,6 +2931,7 @@ test_shell_command(
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
         "//:f_d397dc3c914f",  # mise.toml
+        "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -3243,7 +3247,7 @@ test_shell_command(
         "//apps:f_a710e1893b89",  # apps/syncthing/tests/Syncthing.pkl-expected.pcf
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
@@ -3251,6 +3255,7 @@ test_shell_command(
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
         "//:f_d397dc3c914f",  # mise.toml
+        "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -3566,7 +3571,7 @@ test_shell_command(
         "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
@@ -3574,6 +3579,7 @@ test_shell_command(
         "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
         "//:f_d397dc3c914f",  # mise.toml
+        "//tests:f_fefe6adc95e6",  # tests/helpers-systemd.bash
         "//tests:f_5ac932a0dbf6",  # tests/tags.sh
         "//:f_b9b70bd709c6",  # tests/vendor/BUILD
     ],
@@ -3888,10 +3894,10 @@ test_shell_command(
         "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_d97e948144e1",  # hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
-        "//:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
-        "//:f_505acf60a375",  # hosts/server/tests/agent-egress.bats
+        "//hosts:f_d97e948144e1",  # hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
+        "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts/server/tests:f_505acf60a375",  # hosts/server/tests/agent-egress.bats
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
@@ -4213,8 +4219,8 @@ test_shell_command(
         "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
@@ -4534,8 +4540,8 @@ test_shell_command(
         "//apps:f_59516a934e90",  # apps/zot/tests/Zot.pkl
         "//apps:f_613c05df0583",  # apps/zot/tests/Zot.pkl-expected.pcf
         "//apps:f_b5bb07305270",  # apps/zot/zot.pkl
-        "//:f_53fc4e62410e",  # hosts/server/Containerfile
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
@@ -4867,7 +4873,7 @@ test_shell_command(
         "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
         "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh
         "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py

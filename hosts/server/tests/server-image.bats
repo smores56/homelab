@@ -27,6 +27,7 @@
 #   bats hosts/server/tests/server-image.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-systemd
 static_checks=hosts/server/check.sh
 renderer=infra/scripts/render-ignition.sh
 server_containerfile=hosts/server/Containerfile

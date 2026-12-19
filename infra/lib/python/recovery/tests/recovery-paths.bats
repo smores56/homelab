@@ -10,6 +10,8 @@
 
 load ../../../../../tests/helpers
 
+
+load ../../../../../tests/helpers-assert
 document=docs/recovery.md
 kit=docs/recovery-kit.md
 

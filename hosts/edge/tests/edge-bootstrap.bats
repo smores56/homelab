@@ -12,6 +12,7 @@
 #   bats hosts/edge/tests/edge-bootstrap.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-assert
 script=infra/scripts/edge-bootstrap.sh
 commit=0123456789abcdef0123456789abcdef01234567
 other_commit=89abcdef0123456789abcdef0123456789abcdef

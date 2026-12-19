@@ -11,6 +11,8 @@
 load ../../../tests/helpers
 load ./app-quadlets-lib
 
+load ./app-quadlets-paths-lib
+load ./app-quadlets-agents-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 

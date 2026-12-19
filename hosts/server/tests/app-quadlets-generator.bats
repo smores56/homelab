@@ -18,6 +18,7 @@
 #   bats hosts/server/tests/app-quadlets-generator.bats
 load ../../../tests/helpers
 
+load ../../../tests/helpers-register
 quadlet_dir=hosts/server/units/quadlet
 component_dir=apps/materia/components
 shopt -s nullglob

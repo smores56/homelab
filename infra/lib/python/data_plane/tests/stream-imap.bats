@@ -16,6 +16,8 @@
 
 load ../../../../../tests/helpers
 
+
+load ../../../../../tests/helpers-assert
 setup() {
     export PYTHONPATH="$repo_root/infra/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
