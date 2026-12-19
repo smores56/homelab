@@ -122,4 +122,4 @@ check "the runbook records the old bridge retirement" \
 check "the runbook names the mise-declared OpenCode update timer" \
   has 'dev.mise.opencode-update-timer.timer' "$opencode_runbook"
 check "the runbook runs the boundary proof" \
-  has 'sudo infra/scripts/check-agent-boundary.sh' "$opencode_runbook"
+  has 'sudo user/scripts/check-agent-boundary.sh' "$opencode_runbook"
