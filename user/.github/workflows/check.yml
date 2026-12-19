@@ -33,17 +33,13 @@ jobs:
           version: 2026.12.6
           sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
           install: false
-      - name: Install the test runner and its assertion libraries
-        env:
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+      - name: link the global mise config
         run: |
           mkdir -p "$HOME/.config"
           ln -s "$PWD/global" "$HOME/.config/mise"
-          mise install "aqua:bats-core/bats-core" "conda:parallel"
-          sh scripts/install-bats-libs.sh
       - uses: ./.github/actions/install-ci-tools
         with:
-          tools: pants
+          pants: true
       - name: Run the checks
         env:
           EVENT: ${{ github.event_name }}
