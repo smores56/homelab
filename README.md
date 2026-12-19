@@ -30,7 +30,7 @@ can read a secret.
 | `infra/lib/python/data_plane/` | The portable data-plane library the collectors run: provider bytes into one feed per source (`infra/lib/python/data_plane/README.md`) |
 | `infra/lib/python/recovery/` | The recovery reader on the edge: the blob generator, the mount and the view, its HTTP surface (`docs/recovery.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
-| `apps/<pkg>/` | Application packages and the Materia component models whose rendered repository the host reads (`apps/materia.pkl`) |
+| `apps/<pkg>/` | Application packages beside the native Materia component resources the host reads (`apps/materia/`) |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`) |
 | `apps/images/` | Container image sources with no application source: the agent runtime and the assistant |
 | `infra/tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`hosts/edge/runbook.md`), tailnet policy |

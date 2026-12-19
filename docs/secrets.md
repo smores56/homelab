@@ -42,8 +42,8 @@ fails while the two disagree.
 | Secret | Where it lives | Installed as | Read by |
 | --- | --- | --- | --- |
 | `canary.yaml` | `secrets/boot.json` key `canary`, document | `root:root` `0400` | `hosts/server/units/quadlet/pattern.container` |
-| `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `apps/lib/materia.pkl` |
-| `r2-credentials.yaml` | `secrets/boot.json` key `r2`, env | `root:root` `0400` | `apps/lib/materia.pkl` |
+| `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
+| `r2-credentials.yaml` | `secrets/boot.json` key `r2`, env | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
 | `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `infra/lib/systemd/units/tailscale-up.service.in` |
 | `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `infra/scripts/render-ignition.sh` |
 | `notifications.yaml` | `secrets/boot.json` key `notifications`, document | `root:root` `0400` | `infra/scripts/lib/notify.sh` |

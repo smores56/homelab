@@ -125,26 +125,6 @@ files(
 )
 
 files(
-    name="f_d10a70e6be7f",
-    sources=["PklProject"],
-)
-
-files(
-    name="f_70935f7bda49",
-    sources=["agent/agent.pkl"],
-)
-
-files(
-    name="f_446f726c2d8e",
-    sources=["agent/tests/Agent.pkl"],
-)
-
-files(
-    name="f_c42e56fbf734",
-    sources=["agent/tests/Agent.pkl-expected.pcf"],
-)
-
-files(
     name="f_50c02ccb5320",
     sources=["agent/tests/agent-pkl.bats"],
 )
@@ -175,38 +155,8 @@ files(
 )
 
 files(
-    name="f_62b43615c878",
-    sources=["beszel/beszel.pkl"],
-)
-
-files(
-    name="f_5b5d9e852508",
-    sources=["beszel/tests/Beszel.pkl"],
-)
-
-files(
-    name="f_86d18a4d27dc",
-    sources=["beszel/tests/Beszel.pkl-expected.pcf"],
-)
-
-files(
     name="f_f105b0c96df9",
     sources=["beszel/tests/beszel-pkl.bats"],
-)
-
-files(
-    name="f_d09393db3e6d",
-    sources=["builder/builder.pkl"],
-)
-
-files(
-    name="f_d1d0ce04358c",
-    sources=["builder/tests/Builder.pkl"],
-)
-
-files(
-    name="f_74c5142ffb34",
-    sources=["builder/tests/Builder.pkl-expected.pcf"],
 )
 
 files(
@@ -232,11 +182,6 @@ shell_source(
 files(
     name="f_121f5d1fe494",
     sources=["gateway/copyparty.service"],
-)
-
-files(
-    name="f_f8ffca4ffbbf",
-    sources=["gateway/gateway.pkl"],
 )
 
 files(
@@ -275,28 +220,8 @@ files(
 )
 
 files(
-    name="f_f8e8815ead10",
-    sources=["gateway/tests/Gateway.pkl"],
-)
-
-files(
     name="f_274ed93c47fd",
     sources=["gateway/tests/materia-pkl.bats"],
-)
-
-files(
-    name="f_d9352a7721e6",
-    sources=["host-jobs/host-jobs.pkl"],
-)
-
-files(
-    name="f_4aa2ae18c767",
-    sources=["host-jobs/tests/HostJobs.pkl"],
-)
-
-files(
-    name="f_8aea1f6d2466",
-    sources=["host-jobs/tests/HostJobs.pkl-expected.pcf"],
 )
 
 files(
@@ -335,33 +260,8 @@ files(
 )
 
 files(
-    name="f_bb50da9b350e",
-    sources=["immich/immich.pkl"],
-)
-
-files(
-    name="f_0f5d56f52f0c",
-    sources=["immich/tests/Immich.pkl"],
-)
-
-files(
-    name="f_d98251784dc4",
-    sources=["immich/tests/Immich.pkl-expected.pcf"],
-)
-
-files(
     name="f_10bc7cba440e",
     sources=["immich/tests/immich-pkl.bats"],
-)
-
-files(
-    name="f_ab15d9ea2f37",
-    sources=["lib/materia.pkl"],
-)
-
-files(
-    name="f_4e0353753099",
-    sources=["materia.pkl"],
 )
 
 files(
@@ -1213,21 +1113,6 @@ files(
 )
 
 files(
-    name="f_37e9ad4ab3ef",
-    sources=["nativelink/nativelink.pkl"],
-)
-
-files(
-    name="f_ae3f2845c3e9",
-    sources=["nativelink/tests/Nativelink.pkl"],
-)
-
-files(
-    name="f_e68eabc4fe38",
-    sources=["nativelink/tests/Nativelink.pkl-expected.pcf"],
-)
-
-files(
     name="f_8fec890fe4bf",
     sources=["nativelink/tests/nativelink-pkl.bats"],
 )
@@ -1235,21 +1120,6 @@ files(
 files(
     name="f_2a6c0cf2944c",
     sources=["navidrome/README.md"],
-)
-
-files(
-    name="f_ec732c169d83",
-    sources=["navidrome/navidrome.pkl"],
-)
-
-files(
-    name="f_4889483f6f3f",
-    sources=["navidrome/tests/Navidrome.pkl"],
-)
-
-files(
-    name="f_1670a3b3965a",
-    sources=["navidrome/tests/Navidrome.pkl-expected.pcf"],
 )
 
 files(
@@ -1263,28 +1133,8 @@ files(
 )
 
 files(
-    name="f_ffd6f35859e0",
-    sources=["opdshelf/opdshelf.pkl"],
-)
-
-files(
-    name="f_c7a97f307d3c",
-    sources=["opdshelf/tests/Opdshelf.pkl"],
-)
-
-files(
-    name="f_309713cb51a8",
-    sources=["opdshelf/tests/Opdshelf.pkl-expected.pcf"],
-)
-
-files(
     name="f_447d9a95351f",
     sources=["opdshelf/tests/materia-pkl.bats"],
-)
-
-shell_source(
-    name="f_38e21dbae2a9",
-    source="render.sh",
 )
 
 files(
@@ -1298,33 +1148,8 @@ files(
 )
 
 files(
-    name="f_c4a9c5dd7a68",
-    sources=["syncthing/syncthing.pkl"],
-)
-
-files(
-    name="f_b13b6ff0c271",
-    sources=["syncthing/tests/Syncthing.pkl"],
-)
-
-files(
-    name="f_a710e1893b89",
-    sources=["syncthing/tests/Syncthing.pkl-expected.pcf"],
-)
-
-files(
     name="f_42b7278e5f81",
     sources=["syncthing/tests/syncthing-pkl.bats"],
-)
-
-files(
-    name="f_490b1a512c43",
-    sources=["tests/Materia.pkl"],
-)
-
-files(
-    name="f_72eb07681317",
-    sources=["tests/Materia.pkl-expected.pcf"],
 )
 
 files(
@@ -1338,23 +1163,8 @@ files(
 )
 
 files(
-    name="f_59516a934e90",
-    sources=["zot/tests/Zot.pkl"],
-)
-
-files(
-    name="f_613c05df0583",
-    sources=["zot/tests/Zot.pkl-expected.pcf"],
-)
-
-files(
     name="f_842f967bc158",
     sources=["zot/tests/zot-pkl.bats"],
-)
-
-files(
-    name="f_b5bb07305270",
-    sources=["zot/zot.pkl"],
 )
 
 # materia/opdshelf-pkl: apps/opdshelf/tests/materia-pkl.bats
@@ -1427,7 +1237,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -1491,9 +1300,6 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -1663,12 +1469,6 @@ test_shell_command(
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
         "//apps:f_f4ed4d80d429",  # apps/opdshelf/README.md
-        "//apps:f_ffd6f35859e0",  # apps/opdshelf/opdshelf.pkl
-        "//apps:f_c7a97f307d3c",  # apps/opdshelf/tests/Opdshelf.pkl
-        "//apps:f_309713cb51a8",  # apps/opdshelf/tests/Opdshelf.pkl-expected.pcf
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//hosts:f_a6f1061e2bc0",  # hosts/server/units/systemd/materia-update.service
@@ -1755,7 +1555,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -1819,13 +1618,7 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
         "//apps:f_79d8b620b220",  # apps/beszel/README.md
-        "//apps:f_62b43615c878",  # apps/beszel/beszel.pkl
-        "//apps:f_5b5d9e852508",  # apps/beszel/tests/Beszel.pkl
-        "//apps:f_86d18a4d27dc",  # apps/beszel/tests/Beszel.pkl-expected.pcf
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -1994,9 +1787,6 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
@@ -2081,7 +1871,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -2145,14 +1934,8 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
         "//apps:f_79d8b620b220",  # apps/beszel/README.md
-        "//apps:f_62b43615c878",  # apps/beszel/beszel.pkl
-        "//apps:f_5b5d9e852508",  # apps/beszel/tests/Beszel.pkl
-        "//apps:f_86d18a4d27dc",  # apps/beszel/tests/Beszel.pkl-expected.pcf
         "//apps:f_f105b0c96df9",  # apps/beszel/tests/beszel-pkl.bats
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -2322,12 +2105,6 @@ test_shell_command(
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
         "//apps:f_67a1d3d13bb6",  # apps/nativelink/README.md
-        "//apps:f_37e9ad4ab3ef",  # apps/nativelink/nativelink.pkl
-        "//apps:f_ae3f2845c3e9",  # apps/nativelink/tests/Nativelink.pkl
-        "//apps:f_e68eabc4fe38",  # apps/nativelink/tests/Nativelink.pkl-expected.pcf
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_ecbb9c72c417",  # hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
@@ -2412,7 +2189,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -2476,12 +2252,6 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
-        "//apps:f_d09393db3e6d",  # apps/builder/builder.pkl
-        "//apps:f_d1d0ce04358c",  # apps/builder/tests/Builder.pkl
-        "//apps:f_74c5142ffb34",  # apps/builder/tests/Builder.pkl-expected.pcf
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -2651,13 +2421,7 @@ test_shell_command(
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
         "//apps:f_67a1d3d13bb6",  # apps/nativelink/README.md
-        "//apps:f_37e9ad4ab3ef",  # apps/nativelink/nativelink.pkl
-        "//apps:f_ae3f2845c3e9",  # apps/nativelink/tests/Nativelink.pkl
-        "//apps:f_e68eabc4fe38",  # apps/nativelink/tests/Nativelink.pkl-expected.pcf
         "//apps:f_8fec890fe4bf",  # apps/nativelink/tests/nativelink-pkl.bats
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//docs:f_fe0b2f2f514f",  # docs/secrets.md
         "//hosts:f_3d4a83735d4d",  # hosts/edge/check.sh
         "//hosts:f_f8c8febb7f38",  # hosts/edge/check/unit-paths.sh
@@ -2747,7 +2511,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -2811,9 +2574,6 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -2983,12 +2743,6 @@ test_shell_command(
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
         "//apps:f_2a6c0cf2944c",  # apps/navidrome/README.md
-        "//apps:f_ec732c169d83",  # apps/navidrome/navidrome.pkl
-        "//apps:f_4889483f6f3f",  # apps/navidrome/tests/Navidrome.pkl
-        "//apps:f_1670a3b3965a",  # apps/navidrome/tests/Navidrome.pkl-expected.pcf
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
@@ -3073,7 +2827,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -3137,9 +2890,6 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -3308,13 +3058,7 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_acad81d60ddd",  # apps/syncthing/README.md
-        "//apps:f_c4a9c5dd7a68",  # apps/syncthing/syncthing.pkl
-        "//apps:f_b13b6ff0c271",  # apps/syncthing/tests/Syncthing.pkl
-        "//apps:f_a710e1893b89",  # apps/syncthing/tests/Syncthing.pkl-expected.pcf
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
@@ -3399,7 +3143,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -3463,13 +3206,7 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
         "//apps:f_c474b1e46d08",  # apps/immich/README.md
-        "//apps:f_bb50da9b350e",  # apps/immich/immich.pkl
-        "//apps:f_0f5d56f52f0c",  # apps/immich/tests/Immich.pkl
-        "//apps:f_d98251784dc4",  # apps/immich/tests/Immich.pkl-expected.pcf
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -3638,9 +3375,6 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
@@ -3725,7 +3459,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -3789,12 +3522,6 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
-        "//apps:f_70935f7bda49",  # apps/agent/agent.pkl
-        "//apps:f_446f726c2d8e",  # apps/agent/tests/Agent.pkl
-        "//apps:f_c42e56fbf734",  # apps/agent/tests/Agent.pkl-expected.pcf
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -3963,9 +3690,6 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_d97e948144e1",  # hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
         "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
@@ -4052,7 +3776,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -4116,12 +3839,6 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
-        "//apps:f_d9352a7721e6",  # apps/host-jobs/host-jobs.pkl
-        "//apps:f_4aa2ae18c767",  # apps/host-jobs/tests/HostJobs.pkl
-        "//apps:f_8aea1f6d2466",  # apps/host-jobs/tests/HostJobs.pkl-expected.pcf
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -4290,9 +4007,6 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_8f60b4e4727c",  # hosts/server/rootfs/usr/share/homelab/secrets.manifest
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
@@ -4375,7 +4089,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -4439,9 +4152,6 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -4610,12 +4320,6 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
-        "//apps:f_59516a934e90",  # apps/zot/tests/Zot.pkl
-        "//apps:f_613c05df0583",  # apps/zot/tests/Zot.pkl-expected.pcf
-        "//apps:f_b5bb07305270",  # apps/zot/zot.pkl
         "//hosts:f_53fc4e62410e",  # hosts/server/Containerfile
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_09090c9950b8",  # infra/lib/containers/policy.d/server.json
@@ -4700,7 +4404,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -4764,12 +4467,10 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
         "//apps:f_88adbcbefd60",  # apps/gateway/Caddyfile
         "//apps:f_e66fdbb1003d",  # apps/gateway/caddy-apply.service
         "//apps:f_c69bd9da5a18",  # apps/gateway/caddy-apply.sh
         "//apps:f_121f5d1fe494",  # apps/gateway/copyparty.service
-        "//apps:f_f8ffca4ffbbf",  # apps/gateway/gateway.pkl
         "//apps:f_7c479ae511ca",  # apps/gateway/recovery.service
         "//apps:f_dbd9a5ab1d9b",  # apps/gateway/site/collage-small.jpg
         "//apps:f_d08c4b0f2f7c",  # apps/gateway/site/collage.jpg
@@ -4777,9 +4478,6 @@ test_shell_command(
         "//apps:f_d8aa29879513",  # apps/gateway/site/fonts/work-sans-latin.woff2
         "//apps:f_469af56ba806",  # apps/gateway/site/index.html
         "//apps:f_90881b8ddb06",  # apps/gateway/site/style.css
-        "//apps:f_f8e8815ead10",  # apps/gateway/tests/Gateway.pkl
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -4948,9 +4646,6 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_9f569f3ca2a6",  # infra/scripts/install-ci-tools.sh

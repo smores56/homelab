@@ -124,7 +124,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",

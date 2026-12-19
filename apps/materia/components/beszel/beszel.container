@@ -2,8 +2,8 @@
 # the state dataset; the agent's fingerprint and socket live on the cache
 # root in the second container.
 #
-# Image, port, storage and backup metadata are generated from
-# apps/beszel/beszel.pkl; edit that, not this file.
+# Image, port, storage and backup metadata are hand-maintained in this file;
+# edit it directly.
 [Unit]
 Description=Beszel hub (observability dashboard)
 Requires=zfs-ready@state.service zfs-ready@cache.service

@@ -173,14 +173,14 @@ stays up — the same allowance is why this box advertises no exit node.
 
 ## The personal site on the apex
 
-`sammohr.dev` is the personal site, and its bytes are generated Materia edge
-component content: `apps/gateway/gateway.pkl` reads `apps/gateway/site/` into
-`apps/materia/components/gateway/site/`, Materia installs it under
-`/var/lib/materia/components/gateway/site/`, and the component's Caddyfile apex
-block serves that directory with `file_server` and the CSP, Referrer-Policy and
-X-Content-Type-Options headers the retired personal-site image carried. There is
-no Service, no upstream and no runtime config: changing the site is an edit to
-`apps/gateway/site/`, `mise run materia-render`, and a merge; the next
+`sammohr.dev` is the personal site, and its bytes are Materia edge component
+content: `apps/materia/components/gateway/site/` holds the site assets, Materia
+installs it under `/var/lib/materia/components/gateway/site/`, and the
+component's Caddyfile apex block serves that directory with `file_server` and
+the CSP, Referrer-Policy and X-Content-Type-Options headers the retired
+personal-site image carried. There is no Service, no upstream and no runtime
+config: changing the site is an edit to
+`apps/materia/components/gateway/site/` and a merge; the next
 `gateway-update.service` run restarts `caddy-apply.service` through the
 component's `RestartedBy` trigger, with no image rebuild and no reboot.
 
@@ -407,9 +407,8 @@ new one: there is nothing to unblock on the box.
 ### The Caddy runtime comes from Materia
 
 The Caddy configuration, static site, `caddy-apply` program and the
-copyparty/recovery units are generated Materia component state, not image content
-and not a sysext. `apps/gateway/gateway.pkl` assembles them into the `gateway` component;
-`mise run materia-render` writes `apps/materia/components/gateway/`, and
+copyparty/recovery units are Materia component state, not image content and not a
+sysext. `apps/materia/components/gateway/` is the `gateway` component, and
 `gateway-update.service` installs that repository tree from
 `https://github.com/smores56/homelab` at subpath `apps/materia` for `smoresnet`.
 The image keeps the boot contract: firewalld, the tailnet join, the boot

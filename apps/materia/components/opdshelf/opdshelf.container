@@ -6,8 +6,8 @@
 # WATCH=false is deliberate: inotify is unreliable over a bind-mounted
 # dataset, and a request-time rescan is cheap for a tree this size.
 #
-# Image, network, port, storage and backup metadata are generated from
-# apps/opdshelf/opdshelf.pkl; edit that, not this file.
+# Image, network, port, storage and backup metadata are hand-maintained in
+# this file; edit it directly.
 [Unit]
 Description=OPDShelf catalog (books recovery group)
 Requires=zfs-ready@raw-books.service zfs-ready@state.service

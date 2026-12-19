@@ -2,8 +2,8 @@
 # rootful only because ZFS, SMART and the rootful Podman socket require it.
 #
 # The key and token are mounted from the secret plane as files; neither is
-# an environment value. Image and device metadata are generated from
-# apps/beszel/beszel.pkl; edit that, not this file.
+# an environment value. Image and device metadata are hand-maintained in this
+# file; edit it directly.
 [Unit]
 Description=Beszel agent (host metrics)
 Requires=podman.socket zfs-ready@cache.service
