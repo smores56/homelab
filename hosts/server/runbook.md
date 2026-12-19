@@ -3099,11 +3099,9 @@ Human sign-off (2026-12-11, Sam Mohr, passed):
 
 OPDShelf is the Materia pilot: the hand-maintained component under
 `apps/materia/components/opdshelf/` is the source, and the host reads the
-`apps/materia` repository tree over Git. The component's contract is in
-`apps/opdshelf/README.md`; these are the live steps. The controller is part of
-the image, so it lands with an ordinary
-image update; after that, application and network changes need no bootc
-image build or reboot.
+`apps/materia` repository tree over Git. These are the live steps. The controller
+is part of the image, so it lands with an ordinary image update; after that,
+application and network changes need no bootc image build or reboot.
 
 ```sh
 sudo systemctl status materia-update.timer
@@ -3173,6 +3171,27 @@ re-applies it. For a bad commit that still reports healthy, revert it in Git,
 merge, and start the unit again. Do not delete `/var/lib/materia/source`; it
 holds the revision rollback returns to.
 
+The host key in `apps/materia/MANIFEST.toml` (`[Hosts.smortress]`) must match
+Materia's hostname; the controller unit takes it from the host
+(`--env MATERIA_HOSTNAME=smortress`), so if the host's static hostname ever
+differs, the manifest is the side to change.
+
+The `books-backup-{ssd,hdd,r2}` services and timers are active component
+resources; each takes its own ZFS snapshot around one resticprofile run. Live
+backup, restore and ZFS snapshot-hook proofs belong to
+`task:operator-runtime-validation`; the local checks only show and dry-run the
+profiles without contacting a repository:
+
+```sh
+systemd-analyze verify --recursive-errors=no \
+  apps/materia/components/opdshelf/*.service \
+  apps/materia/components/opdshelf/*.timer
+resticprofile --config apps/materia/components/opdshelf/profiles.toml \
+  --name books-ssd show
+resticprofile --dry-run --config apps/materia/components/opdshelf/profiles.toml \
+  --name books-ssd backup
+```
+
 ### 5.22 Prepare the Beszel host plane
 
 Beszel is the next Materia component. The hub needs the exact-repository policy
@@ -3241,12 +3260,29 @@ The first boot is interactive:
    (name it `smortress`). Neither value goes into Git or chat.
 4. Leave the system pending until the agent's secret plane lands (§5.24).
 
-The hub's PocketBase data is `/var/lib/state/beszel`, in the `beszel` restore
-unit. The generated `beszel-{ssd,hdd,r2}` profiles are staged, not started; the
-agent's cache and socket paths are not in them.
+The hub's PocketBase data is `/var/lib/state/beszel`, exposed in backups at
+`/state/beszel`; the `beszel-{ssd,hdd,r2}` profiles name only that stable path
+and carry the `unit:beszel` and `verified` tags. The agent's fingerprint and
+unix socket live on the cache root (`/var/lib/cache/beszel-agent`,
+`/var/lib/cache/beszel-socket`), which is rebuildable and excluded from every
+backup and snapshot. The `beszel-backup-{ssd,hdd,r2}` services and timers are
+active component resources; each takes its own ZFS snapshot around one
+resticprofile run.
 
 The hub answers on loopback only. `ss` and `podman port` must show
 `127.0.0.1:8090`, and `tailscale serve status` must name `svc:dashboard`.
+
+Check the component locally:
+
+```sh
+systemd-analyze verify --recursive-errors=no \
+  apps/materia/components/beszel/*.service \
+  apps/materia/components/beszel/*.timer
+resticprofile --config apps/materia/components/beszel/profiles.toml \
+  --name beszel-ssd show
+resticprofile --dry-run --config apps/materia/components/beszel/profiles.toml \
+  --name beszel-ssd backup
+```
 
 ### 5.24 Add the Beszel agent's secrets
 
@@ -3307,6 +3343,11 @@ sudo systemctl start materia-update.service
 systemctl is-active beszel beszel-agent
 sudo journalctl -u beszel-agent.service -b --no-pager | tail -60
 ```
+
+The agent is rootful because its measurements need it: the Alpine image
+carries `smartctl` and the ZFS tools, host networking gives the interface
+counters, the rootful Podman socket gives the container stats, and `/dev/zfs`
+plus the NVMe controller and namespace give the pool and SMART data.
 
 Prove the metrics and the boundaries:
 
@@ -3391,13 +3432,37 @@ Materia stops the services and removes the files it installed; the state dataset
 stays for a restore, and the other applications are untouched. Restore the
 component and re-apply to finish.
 
+The server runs as `1000:1000` with `ND_ENFORCENONROOTUSER=true`: the image
+would otherwise run as root, and a dropped `User=` must fail instead of writing
+root-owned files into a uid-1000 dataset. The library at `/srv/music` is mounted
+read-only; the database and plugins live at `/var/lib/state/navidrome`. The
+`music-{ssd,hdd,r2}` profiles name `/raw/music` and `/state/navidrome` with the
+`unit:music` and `verified` tags; the transcode and artwork caches are tmpfs, so
+a snapshot holds only the database and its plugins. The
+`music-backup-{ssd,hdd,r2}` services and timers are active component resources;
+each takes its own ZFS snapshot around one resticprofile run. The server talks to
+no other container, so it gets its own bridge with `NetworkDeleteOnStop=true`,
+and Tailscale Serve fronts `127.0.0.1:4533` as `svc:navidrome`.
+
+Check the component locally:
+
+```sh
+systemd-analyze verify --recursive-errors=no \
+  apps/materia/components/navidrome/*.service \
+  apps/materia/components/navidrome/*.timer
+resticprofile --config apps/materia/components/navidrome/profiles.toml \
+  --name music-ssd show
+resticprofile --dry-run --config apps/materia/components/navidrome/profiles.toml \
+  --name music-ssd backup
+```
+
 ### 5.27 Retire the Syncthing and Immich static units
 
 The config-only releases put both components beside the static image units.
 This build removes the static Syncthing container, host-check and GUI proxy
 units, the Immich network and the four Immich containers from the server image.
-The Immich dump script, service and timer stay host-owned; `agent-media` remains
-a second consumer of `immich.network`.
+The Immich dump script, service and timer are component resources too;
+`agent-media` remains a second consumer of `immich.network`.
 
 Apply the image that carries the retirement (`publish-server-image` on the merge
 commit). The boot removes the image copies; the next `materia-update.service`
@@ -3432,6 +3497,50 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2283/api/server/ping
 ```
 
 The proxy must be `enabled`, the seven services active and ping `200`.
+
+The Immich library is `/srv/photos`; PostgreSQL data is
+`/var/lib/state/immich/postgres`; the logical dump is under
+`/var/lib/state/immich/dumps`; the Valkey and model caches under
+`/var/lib/cache/immich` are never recovery points. The `photos-{ssd,hdd,r2}`
+profiles name `/raw/photos` and `/state/immich` with the `unit:photos` and
+`verified` tags, and each `photos-backup-{ssd,hdd,r2}` service runs
+`immich-dump.sh` first, takes its own ZFS snapshot and runs resticprofile. All
+four containers join `immich.network`; the network deliberately sets no
+`NetworkName`, so the bridge stays `systemd-immich`, and `agent-media` is a
+second consumer, so never add `NetworkDeleteOnStop` without a multi-consumer
+audit.
+
+The Syncthing vault is `/srv/files`; identity and configuration are
+`/var/lib/state/syncthing/config`, and version history is
+`/var/lib/state/syncthing/versions`. Syncthing runs on the host network because
+sync is not HTTP; the GUI listens only on `127.0.0.1:8384` and is fronted by the
+component-owned proxy and Tailscale Serve as `svc:sync`. The component installs
+and starts the proxy beside the host-check so a host-check restart cannot leave
+the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
+`/state/syncthing` with the `unit:files` and `verified` tags, and the
+`files-backup-{ssd,hdd,r2}` services and timers are active component resources
+that take their own ZFS snapshot around one resticprofile run. A restored
+identity must not be started as a second live Syncthing: restore it to a scratch
+path, pause the peers, and designate a primary first (§6.1).
+
+Check both components locally:
+
+```sh
+systemd-analyze verify --recursive-errors=no \
+  apps/materia/components/syncthing/*.service \
+  apps/materia/components/syncthing/*.timer
+resticprofile --config apps/materia/components/syncthing/profiles.toml \
+  --name files-ssd show
+resticprofile --dry-run --config apps/materia/components/syncthing/profiles.toml \
+  --name files-ssd backup
+systemd-analyze verify --recursive-errors=no \
+  apps/materia/components/immich/photos-backup-*.service \
+  apps/materia/components/immich/*.timer
+resticprofile --config apps/materia/components/immich/profiles.toml \
+  --name photos-ssd show
+resticprofile --dry-run --config apps/materia/components/immich/profiles.toml \
+  --name photos-ssd backup
+```
 
 ### 5.27a Prove the raw groups after the staging fix
 
@@ -3628,6 +3737,17 @@ and the public builder's OIDC/mTLS/build and reachability proofs, are in
 task:operator-runtime-validation; worker, admin and health APIs stay private
 and are never routed through `builder.sammohr.dev`.
 
+There is no resticprofile profile or backup unit for this component: CAS loss
+is a cold rebuild, the scheduler holds no state, the worker scratch is
+disposable, and cache data is excluded from backup. Check the component locally:
+
+```sh
+for config in apps/materia/components/nativelink/*.json5; do
+  nativelink --check "$config"
+done
+bats infra/scripts/tests/remote-pants.bats
+```
+
 If the `nativelink` bridge is missing, follow the shared-network recovery
 procedure above with `unit=nativelink-network.service` and
 `consumers="nativelink-cas.service nativelink-scheduler.service nativelink-worker.service"`;
@@ -3639,7 +3759,7 @@ the bridge name is `nativelink`.
 two stateless step-ca APIs. The declarative state is
 `apps/materia/components/builder/` for the CAs and their claim templates,
 `apps/materia/components/nativelink/` for the PR/main mTLS listeners,
-`apps/gateway/Caddyfile` for the public edge block,
+`apps/materia/components/gateway/Caddyfile` for the public edge block,
 `apps/materia/components/host-jobs/` and `infra/tofu/tailscale.tf` for the six
 raw TCP Services, and `infra/scripts/edge-bootstrap.sh` for the eight Service
 upstreams Caddy substitutes.

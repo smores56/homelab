@@ -16,7 +16,7 @@
 # counter, the recovery reader program/blob, the Materia controller and the
 # greenboot ordering that waits for the first sync. The Caddy configuration,
 # static site, caddy-apply program and the copyparty/recovery units are owned by
-# the generated Materia gateway component (apps/gateway, apps/materia), so a route or
+# the Materia gateway component (apps/materia/components/gateway/), so a route or
 # unit change is a Materia sync and not a reboot/image rebuild. There is no edge
 # runtime sysext and no baseline DDI. Everything the image ships is
 # configuration under /usr and one sshd drop-in; no secret, signing key, age
@@ -60,8 +60,8 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
 # copyparty is the recovery view's file server (#1134, T12): Fedora packages it
 # (1.20.x on f43+), so the version and its patch path are the RPM's and the
 # image rebuild, not a second tarball pin. The package ships no systemd unit, so
-# the generated Materia gateway component carries one beside it (apps/gateway,
-# apps/materia) -- that unit's comments hold the flag contract that makes the
+# the Materia gateway component carries one beside it
+# (apps/materia/components/gateway/) -- that unit's comments hold the flag contract that makes the
 # volume read-only. policycoreutils supplies semanage so the image can label the
 # Materia scripts directory bin_t, which systemd needs for scripts it executes.
 #
@@ -210,11 +210,11 @@ RUN set -eux; \
     firewall-offline-cmd --check-config; \
     rm -f /etc/firewalld/zones/public.xml /etc/firewalld/zones/tailscale.xml
 
-# The Caddy runtime is generated Materia component content now (apps/gateway and
-# apps/materia): the image validates the drop-in's path and the runtime apply
-# program, while caddy-apply and the drop-in's ExecStartPre validate the file on
-# the edge before Caddy loads it. The payload staging, prune step and baseline
-# DDI this image used to build are gone with the edge sysext.
+# The Caddy runtime is Materia component content now
+# (apps/materia/components/gateway/): the image validates the drop-in's path and
+# the runtime apply program, while caddy-apply and the drop-in's ExecStartPre
+# validate the file on the edge before Caddy loads it. The payload staging,
+# prune step and baseline DDI this image used to build are gone with the edge sysext.
 #
 # sshd's policy is the only route into this box, so a drop-in it refuses to parse
 # would take the host off the network with no recovery but the provider's VNC

@@ -4,7 +4,7 @@
 # the local Zot pull-through cache: its container and config. These assert the
 # committed component and hold the retired static copies out of the tree.
 #
-#   bats apps/zot/tests/zot-pkl.bats
+#   bats apps/materia/tests/zot-materia.bats
 load ../../../tests/helpers
 
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded

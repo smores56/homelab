@@ -5,7 +5,7 @@
 # the copyparty and recovery units. These assert the committed component the
 # controller ships.
 #
-#   bats apps/gateway/tests/materia-pkl.bats
+#   bats apps/materia/tests/gateway-materia.bats
 load ../../../tests/helpers
 
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded

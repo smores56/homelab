@@ -33,7 +33,7 @@ fixture() {
     local dir=$1
     mkdir -p "$dir/hosts/edge" "$dir/apps" "$dir/infra/lib" "$dir/infra/scripts" "$dir/infra/scripts/check" "$dir/docs" "$dir/.github/workflows"
     cp -a hosts/edge/. "$dir/hosts/edge/"
-    cp -a apps/gateway apps/materia "$dir/apps/"
+    cp -a apps/materia "$dir/apps/"
     cp infra/lib/pins.env "$dir/infra/lib/"
     # the plane is rendered from these at check time, so a mutation of either
     # has to reach the checker; the payload rows read the table through this

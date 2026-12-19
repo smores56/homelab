@@ -9,7 +9,7 @@
 # database dump script and units are component resources too, and agent-media
 # keeps only the shared network trigger.
 #
-#   bats apps/immich/tests/immich-pkl.bats
+#   bats apps/materia/tests/immich-materia.bats
 #
 # resticprofile and systemd-analyze are not host tools; a host without one
 # reports a skip that names it, and CI installs both.

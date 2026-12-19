@@ -79,8 +79,8 @@ if [[ -f $repo/hosts/edge/Containerfile ]]; then doctrine=true; fi
 
 # The paths every assertion below names, so a moved file fails here once instead
 # of at boot on a box whose console is a provider's VNC page. The Caddyfile,
-# site, apply program and the file server/reader units are generated Materia
-# component content under apps/materia/components/gateway, not image files.
+# site, apply program and the file server/reader units are Materia component
+# content under apps/materia/components/gateway, not image files.
 component=$repo/apps/materia/components/gateway
 caddyfile=$component/Caddyfile
 caddy_unit=$root/usr/lib/systemd/system/caddy.service.d/10-homelab.conf
@@ -437,7 +437,7 @@ pull_request_runs_this_checker() {
     filters=$(workflow_filters "$workflow")
     [[ -n $filters ]] || return 0
     covered=1
-    for path in hosts/edge/Containerfile apps/gateway/Caddyfile apps/materia/components/gateway/Caddyfile infra/lib/pins.env; do
+    for path in hosts/edge/Containerfile apps/materia/components/gateway/Caddyfile infra/lib/pins.env; do
       hit=0
       while IFS= read -r filter; do
         # shellcheck disable=SC2254 # the filter is a glob by design
@@ -621,7 +621,7 @@ materia_owns_edge_runtime() {
   grep -qF 'Oneshot = true' "$component/MANIFEST.toml" || return 1
   grep -qF 'ExecStart=/var/lib/materia/scripts/caddy-apply.sh' "$component/caddy-apply.service" || return 1
   # The component is delivered by Materia, never copied into the boot image.
-  ! grep -qE '^COPY .*apps/materia|^COPY .*apps/gateway' "$containerfile" || return 1
+  ! grep -qE '^COPY .*apps/materia' "$containerfile" || return 1
 }
 
 edge_sysext_absent() {
@@ -741,17 +741,10 @@ personal_site_serves() {
   grep -qF 'Referrer-Policy "strict-origin-when-cross-origin"' <<<"$block" || return 1
   grep -qF 'X-Content-Type-Options "nosniff"' <<<"$block" || return 1
   ! grep -qF 'reverse_proxy' <<<"$block" || return 1
-  # The component carries the site files under site/ and is generated from
-  # apps/gateway/site; a missing file would serve an empty page after a sync.
+  # The component carries the site files under site/; a missing file would
+  # serve an empty page after a sync.
   for file in index.html style.css favicon.ico collage.jpg collage-small.jpg fonts/work-sans-latin.woff2; do
     [[ -f $component/site/$file ]] || return 1
-    [[ -f $repo/apps/gateway/site/$file ]] || return 1
-  done
-  for file in index.html style.css; do
-    cmp -s "$component/site/$file" "$repo/apps/gateway/site/$file" || return 1
-  done
-  for file in favicon.ico collage.jpg collage-small.jpg fonts/work-sans-latin.woff2; do
-    cmp -s "$component/site/$file" "$repo/apps/gateway/site/$file" || return 1
   done
 }
 

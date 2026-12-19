@@ -8,7 +8,7 @@
 # NativeLink's parser, and hold the operator runbook and static-certificate
 # fallback in the docs.
 #
-#   bats apps/builder/tests/builder-pkl.bats
+#   bats apps/materia/tests/builder-materia.bats
 #
 # nativelink is not a host tool; a host without one reports a skip that names
 # it, and CI installs the pinned binary.

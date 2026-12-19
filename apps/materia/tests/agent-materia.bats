@@ -6,7 +6,7 @@
 # the committed component resources and hold the retired static copies out of
 # the tree.
 #
-#   bats apps/agent/tests/agent-pkl.bats
+#   bats apps/materia/tests/agent-materia.bats
 load ../../../tests/helpers
 
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded

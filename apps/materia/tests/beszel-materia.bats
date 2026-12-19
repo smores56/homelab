@@ -4,7 +4,7 @@
 # for the hub's image, network, port, storage and backup metadata. These assert
 # the committed component and hand its units to the tools the host would use.
 #
-#   bats apps/beszel/tests/beszel-pkl.bats
+#   bats apps/materia/tests/beszel-materia.bats
 #
 # resticprofile and systemd-analyze are not host tools; a host without one
 # reports a skip that names it, and CI installs both.
@@ -13,8 +13,6 @@ load ../../../tests/helpers
 load ../../../tests/helpers-systemd
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded
 materia=$repo_root/apps/materia
-# shellcheck disable=SC2154
-module=$repo_root/apps/beszel
 
 @test "the Beszel component has its resources" {
     assert [ -f "$materia/components/beszel/MANIFEST.toml" ]

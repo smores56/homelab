@@ -5,7 +5,7 @@
 # metadata. These assert the committed component and hand its units to the
 # tools the host would use.
 #
-#   bats apps/navidrome/tests/navidrome-pkl.bats
+#   bats apps/materia/tests/navidrome-materia.bats
 #
 # resticprofile and systemd-analyze are not host tools; a host without one
 # reports a skip that names it, and CI installs both.

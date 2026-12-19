@@ -121,8 +121,8 @@ unit re-runs on every boot until the node has enrolled.
 
 **A fresh or reinstalled edge boots degraded until Materia's first remote sync**:
 its Caddyfile, static site, `caddy-apply` program and copyparty/recovery units
-are generated Materia component state, so before the controller syncs them there
-are no routes and no recovery services. `gateway-update.service` runs at boot
+are Materia component state, so before the controller syncs them there are no
+routes and no recovery services. `gateway-update.service` runs at boot
 with the published repository over HTTPS and writes
 `/var/lib/materia/first-sync.complete` only after a successful sync;
 `greenboot-healthcheck.service` is ordered after the controller and waits for
@@ -701,7 +701,7 @@ step 1.
 #### 3. Quarantine the legacy extension
 
 The current image has no edge sysext and no baseline DDI: its runtime comes from
-the generated Materia component. The old image used
+the Materia component. The old image used
 `/var/lib/extensions/edge.sysext.raw`, so an old payload left at the active path
 would be a stray extension to the new deployment and a rollback target to keep
 intact. Preserve it as the extension half of the rollback and make the active

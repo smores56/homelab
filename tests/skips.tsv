@@ -14,11 +14,11 @@ hosts/server/tests/immich-dump.bats	0	immich tools are absent
 hosts/server/tests/app-quadlets-generator.bats	35	podman is absent; one skip per quadlet file
 infra/scripts/tests/sysext-update.bats	0	sysext tools are absent
 infra/tofu/tests/tofu-fmt.bats	1	tofu is absent; CI installs it for this group
-apps/opdshelf/tests/materia-pkl.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
-apps/beszel/tests/beszel-pkl.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
-apps/navidrome/tests/navidrome-pkl.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
-apps/syncthing/tests/syncthing-pkl.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
-apps/immich/tests/immich-pkl.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
-apps/nativelink/tests/nativelink-pkl.bats	1	nativelink is absent; CI installs the pinned release binary
+apps/materia/tests/opdshelf-materia.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
+apps/materia/tests/beszel-materia.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
+apps/materia/tests/navidrome-materia.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
+apps/materia/tests/syncthing-materia.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
+apps/materia/tests/immich-materia.bats	2	resticprofile, restic or systemd-analyze is absent; CI installs them
+apps/materia/tests/nativelink-materia.bats	1	nativelink is absent; CI installs the pinned release binary
 hosts/server/tests/resticprofile-profiles.bats	3	resticprofile or restic is absent; CI installs them
-apps/builder/tests/builder-pkl.bats	1	nativelink is absent; CI installs the pinned release binary
+apps/materia/tests/builder-materia.bats	1	nativelink is absent; CI installs the pinned release binary

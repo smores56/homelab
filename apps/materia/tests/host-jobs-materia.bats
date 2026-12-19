@@ -5,7 +5,7 @@
 # state and home snapshots, the Serve reconciler and CLI wrapper. These assert
 # the committed component and hold the retired static copies out of the tree.
 #
-#   bats apps/host-jobs/tests/host-jobs-pkl.bats
+#   bats apps/materia/tests/host-jobs-materia.bats
 load ../../../tests/helpers
 
 # shellcheck disable=SC2154 # helpers.bash assigns repo_root when it is loaded

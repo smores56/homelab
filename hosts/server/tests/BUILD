@@ -6099,7 +6099,6 @@ test_shell_command(
         "//apps/_shared/tests/__init__.py:../../shared-utils",  # apps/_shared/tests/__init__.py
         "//apps/_shared/tests/proxy_contract.py:../../shared-utils",  # apps/_shared/tests/proxy_contract.py
         "//apps/_shared/tests/test_proxy_core.py:../../shared-tests",  # apps/_shared/tests/test_proxy_core.py
-        "//apps:f_50c02ccb5320",  # apps/agent/tests/agent-pkl.bats
         "//apps/agent_egress/__init__.py:../agent-egress",  # apps/agent_egress/__init__.py
         "//apps/agent_egress/__main__.py:../agent-egress",  # apps/agent_egress/__main__.py
         "//apps:f_5f80b7fdd095",  # apps/agent_egress/image/Containerfile
@@ -6132,29 +6131,11 @@ test_shell_command(
         "//apps/agent_media/tests/test_server.py:../../agent-media-tests",  # apps/agent_media/tests/test_server.py
         "//apps/agent_media/tests/test_sieve_tools.py:../../agent-media-tests",  # apps/agent_media/tests/test_sieve_tools.py
         "//apps/agent_media/tools.py:../agent-media",  # apps/agent_media/tools.py
-        "//apps:f_79d8b620b220",  # apps/beszel/README.md
-        "//apps:f_f105b0c96df9",  # apps/beszel/tests/beszel-pkl.bats
-        "//apps:f_c81a85a85bad",  # apps/builder/tests/builder-pkl.bats
-        "//apps:f_88adbcbefd60",  # apps/gateway/Caddyfile
-        "//apps:f_e66fdbb1003d",  # apps/gateway/caddy-apply.service
-        "//apps:f_c69bd9da5a18",  # apps/gateway/caddy-apply.sh
-        "//apps:f_121f5d1fe494",  # apps/gateway/copyparty.service
-        "//apps:f_7c479ae511ca",  # apps/gateway/recovery.service
-        "//apps:f_dbd9a5ab1d9b",  # apps/gateway/site/collage-small.jpg
-        "//apps:f_d08c4b0f2f7c",  # apps/gateway/site/collage.jpg
-        "//apps:f_51fba5c0d61b",  # apps/gateway/site/favicon.ico
-        "//apps:f_d8aa29879513",  # apps/gateway/site/fonts/work-sans-latin.woff2
-        "//apps:f_469af56ba806",  # apps/gateway/site/index.html
-        "//apps:f_90881b8ddb06",  # apps/gateway/site/style.css
-        "//apps:f_274ed93c47fd",  # apps/gateway/tests/materia-pkl.bats
-        "//apps:f_56145ea58ac2",  # apps/host-jobs/tests/host-jobs-pkl.bats
         "//apps:f_bf41d455bf04",  # apps/images/agent-runtime/Containerfile
         "//apps:f_669b94e241a9",  # apps/images/agent-runtime/todo
         "//apps:f_c1c5fca4637b",  # apps/images/agent-runtime/todo.cfg
         "//apps:f_506832c20903",  # apps/images/assistant/Containerfile
         "//apps:f_5d995f58ce97",  # apps/images/assistant/entrypoint.sh
-        "//apps:f_c474b1e46d08",  # apps/immich/README.md
-        "//apps:f_10bc7cba440e",  # apps/immich/tests/immich-pkl.bats
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -6323,21 +6304,23 @@ test_shell_command(
         "//apps:f_27d62ec27c72",  # apps/materia/components/zot/config.json
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
-        "//apps:f_67a1d3d13bb6",  # apps/nativelink/README.md
-        "//apps:f_8fec890fe4bf",  # apps/nativelink/tests/nativelink-pkl.bats
-        "//apps:f_2a6c0cf2944c",  # apps/navidrome/README.md
-        "//apps:f_a82345689d49",  # apps/navidrome/tests/navidrome-pkl.bats
-        "//apps:f_f4ed4d80d429",  # apps/opdshelf/README.md
-        "//apps:f_447d9a95351f",  # apps/opdshelf/tests/materia-pkl.bats
+        "//apps:f_a7cb4ed3b67e",  # apps/materia/tests/agent-materia.bats
+        "//apps:f_a0f68d1836fb",  # apps/materia/tests/beszel-materia.bats
+        "//apps:f_ccf5b46a7e00",  # apps/materia/tests/builder-materia.bats
+        "//apps:f_9e0c06f792d2",  # apps/materia/tests/gateway-materia.bats
+        "//apps:f_f824e7fb3e3c",  # apps/materia/tests/host-jobs-materia.bats
+        "//apps:f_f2cf12683dca",  # apps/materia/tests/immich-materia.bats
+        "//apps:f_87b1c26cdad8",  # apps/materia/tests/nativelink-materia.bats
+        "//apps:f_739638db729f",  # apps/materia/tests/navidrome-materia.bats
+        "//apps:f_cdec8dc1dbda",  # apps/materia/tests/opdshelf-materia.bats
+        "//apps:f_115db971568f",  # apps/materia/tests/syncthing-materia.bats
+        "//apps:f_894c93fedf05",  # apps/materia/tests/zot-materia.bats
         "//apps:f_427c085cadf9",  # apps/ruff.toml
-        "//apps:f_acad81d60ddd",  # apps/syncthing/README.md
-        "//apps:f_42b7278e5f81",  # apps/syncthing/tests/syncthing-pkl.bats
         "//apps:f_be49f7e22345",  # apps/tinyfish_proxy/README.md
         "//apps:f_ef141625ab8b",  # apps/tinyfish_proxy/image/Containerfile
         "//apps/tinyfish_proxy/proxy.py:../tinyfish-proxy",  # apps/tinyfish_proxy/proxy.py
         "//apps/tinyfish_proxy/tests/__init__.py:../../tinyfish-proxy-utils",  # apps/tinyfish_proxy/tests/__init__.py
         "//apps/tinyfish_proxy/tests/test_proxy.py:../../tinyfish-proxy-tests",  # apps/tinyfish_proxy/tests/test_proxy.py
-        "//apps:f_842f967bc158",  # apps/zot/tests/zot-pkl.bats
         "//docs:f_9f7cbce127b9",  # docs/README.md
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//hosts/server/tests:f_9b055ca199d0",  # hosts/server/tests/BUILD
