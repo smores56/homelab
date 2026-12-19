@@ -106,7 +106,7 @@ if [[ -x $waterfox_payload ]] &&
   grep -qF 'WATERFOX_URL' "$waterfox_payload" &&
   grep -qF 'WATERFOX_SHA256_AMD64' "$waterfox_payload" &&
   grep -qF 'sha256sum' "$waterfox_payload" &&
-  grep -qF 'tar -xjf' "$waterfox_payload" &&
+  grep -qF 'tar -xjpf' "$waterfox_payload" &&
   grep -qF 'payload/opt/waterfox' "$waterfox_payload" &&
   grep -qF 'ln -sfn /opt/waterfox/waterfox' "$waterfox_payload" &&
   grep -qF 'for size in 16 22 24 32 48 64 128 256' "$waterfox_payload" &&
