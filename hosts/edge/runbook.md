@@ -279,9 +279,11 @@ whole `ExecStart` is `bootc upgrade --apply --soft-reboot=auto`: the deployment
 tracks the published tag (`edge:latest`), so the pull follows it, stages what it
 finds, and `--apply` takes the restart only when the run staged something -- a
 soft reboot when the new deployment allows one, a full reboot when it does not
-(§Soft reboot, below). Nothing on the box polls GitHub
-or a release feed; the timer is the only trigger, and the published tag is the
-reference. 03:30 is when the box moves, and greenboot judges that boot.
+(§Soft reboot, below). The image path does not poll a release feed:
+`bootc` resolves the published tag when the timer runs. The gateway component
+has its own `gateway-update.timer` at 04:30 for its Materia sync (§The Caddy
+runtime comes from Materia), separate from the image window. 03:30 is when the
+image moves, and greenboot judges that boot.
 
 To move the box before its window, start that unit; it is the only lever:
 

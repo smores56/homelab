@@ -4,8 +4,8 @@
 # agent-egress).
 #
 # What this proves is one network-wide rule set, not a per-container one: the
-# policy file and its renderer ride the image, the bridge's generated network
-# unit loads the table after `podman network create` and before any container
+# policy file and its renderer ride the image, the bridge's network unit loads
+# the table after `podman network create` and before any container
 # that joins the bridge, the bridge's own subnet and DNS are allowed, the
 # proxy keeps working, public egress keeps working, and the tailnet, RFC1918,
 # link-local and loopback destinations are dropped. This section holds the tree

@@ -125,7 +125,7 @@ come from Materia. Three items, three homes, and no private key in this reposito
 
 | Item | Where it lives | What it does |
 | --- | --- | --- |
-| Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a DDI; `publish-sysext.yml` is the routine user |
+| Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a DDI; `publish-laptop-sysext.yml` reaches the reusable `publish-sysext.yml` definition as the routine user |
 | Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate the laptop checks a DDI's signature against |
 | Trust anchor | `infra/lib/containers/sysext-verity.pem`, which the laptop image installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
 

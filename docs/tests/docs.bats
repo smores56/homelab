@@ -143,7 +143,7 @@ load ../../tests/helpers-git
     for page in $tracked; do
         assert grep -qF "\`${page#docs/}\`" docs/README.md
     done
-    assert grep -qF 'Seven pages.' docs/README.md
+    assert grep -qF 'Eight pages.' docs/README.md
 }
 
 @test "the recovery kit holds the extension key and how to retire it" {

@@ -12,7 +12,7 @@
 # the greenboot assertions wait for.
 [Unit]
 Description=Materia: apply the edge runtime state repository
-Documentation=https://github.com/smores56/homelab/tree/main/hosts/edge
+Documentation=https://github.com/smores56/homelab/blob/main/hosts/edge/runbook.md
 # A failed sync or a failed rollback is a runtime fault the owner must see; it
 # pages rather than silently leaving the edge without its runtime.
 OnFailure=deploy-page@%n.service

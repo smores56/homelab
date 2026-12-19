@@ -1,6 +1,6 @@
 [Unit]
 Description=Update the personal assistant's OpenCode binary
-Documentation=https://github.com/smores56/homelab-platform/blob/main/hosts/server/runbook.md
+Documentation=https://github.com/smores56/homelab/blob/main/hosts/server/runbook.md
 After=network-online.target zfs-ready@state.service
 Wants=network-online.target
 Requires=zfs-ready@state.service

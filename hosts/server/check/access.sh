@@ -326,7 +326,7 @@ check "image enables the cache quota unit" has 'cache-quota.service' hosts/serve
 check "no unit runs from /usr/local" lacks '/usr/local/libexec' hosts/server/units/systemd/
 
 # The backup plane is resticprofile composed into one profile per service and
-# repository, run by generated Materia services whose ZFS snapshot hook brackets
+# repository, run by Materia component backup services whose ZFS snapshot hook brackets
 # each container run. The old host drivers, run lifecycle and verifier are gone.
 legacy_restic_paths=(
   hosts/server/scripts/restic-backup.sh

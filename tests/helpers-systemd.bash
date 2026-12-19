@@ -10,11 +10,10 @@ render_plane() {
 }
 
 # verify_systemd_units <unit>...: run systemd-analyze verify in a private root.
-# The generated backup oneshots name host-only commands such as /usr/sbin/zfs,
-# and newer systemd-analyze checks every Exec path against the host root, so CI
-# would fail for a package it does not install. The root holds stubs for the
-# host commands the generated units are allowed to name; any other path still
-# fails.
+# The backup oneshots name host-only commands such as /usr/sbin/zfs, and newer
+# systemd-analyze checks every Exec path against the host root, so CI would
+# fail for a package it does not install. The root holds stubs for the host
+# commands the component units are allowed to name; any other path still fails.
 verify_systemd_units() {
 	local root=$BATS_TEST_TMPDIR/systemd-verify path unit
 	local -a units=()

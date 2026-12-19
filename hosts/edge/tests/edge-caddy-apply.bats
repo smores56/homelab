@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=deploy
-# The Caddy configuration is generated Materia gateway component state.
+# The Caddy configuration is native Materia gateway component state.
 #
 # The Caddyfile and static site are installed by Materia, so a sync replaces a
 # file caddy.service is already running: nothing re-reads it until the
@@ -297,7 +297,7 @@ EOF
     assert_output --partial 'nothing to apply'
 }
 
-# The program belongs to the generated Materia gateway component: its manifest
+# The program belongs to the native Materia gateway component: its manifest
 # installs the script under /var/lib/materia/scripts and wires the lazy
 # oneshot service that runs it when a resource changes. No host fact or
 # sysext payload names it any more, and the source has to be executable in the

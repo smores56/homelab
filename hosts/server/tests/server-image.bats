@@ -168,12 +168,12 @@ contains() {
 	contains 'cosign verify --key infra/lib/containers/cosign.pub' "$sign_action"
 }
 
-# The Caddyfile is generated Materia component state and the unit is told so. The
+# The Caddyfile is native Materia component state and the unit is told so. The
 # rule it encodes is the one that bites on a bootc host: /etc is merged once from
 # the image and then kept, so a Caddyfile under /etc/caddy would be frozen at the
 # install's version and no deploy could change a route. `--config` on the unit is
 # what makes the component's copy the one Caddy reads.
-@test "the edge Caddyfile is generated Materia component state outside /etc" {
+@test "the edge Caddyfile is native Materia component state outside /etc" {
 	run test -s apps/materia/components/gateway/Caddyfile
 	assert_success
 	contains '--config /var/lib/materia/components/gateway/Caddyfile' \

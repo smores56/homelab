@@ -205,14 +205,14 @@ source infra/scripts/quadlet-images.sh
 # podman command line -- without one of those the tag is resolved once and a
 # released image never reaches this host.
 #
-# A hand-written or generated unit names its image one of two ways: on its own
+# A hand-written or Quadlet unit names its image one of two ways: on its own
 # continuation line of a `podman run`, or once, in an `Environment=<NAME>_IMAGE=...`
 # the program behind the unit then names as a variable -- the collectors since
 # SDLC #1021. Both are anchored matches: a comment that mentions the reference is
 # not a run, and a variable is not a digest nobody defined. The search reads the
 # tree's units, not the image's installed tree, so the host's own unit files and
-# a Materia component's generated container or backup service are read the same
-# way: their source file is still where the reference is named.
+# a Materia component's container or backup service are read the same way:
+# their source file is still where the reference is named.
 for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\./\\./g')[[:space:]]+\\\\$"

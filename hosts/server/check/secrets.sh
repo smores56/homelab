@@ -75,7 +75,7 @@ fi
 
 # Applications (T5). Every application Quadlet the server runs is a Materia
 # component under apps/materia/components (SDLC #1286): the controller installs
-# its generated files, so neither the image nor the host tree carries a static
+# its component files, so neither the image nor the host tree carries a static
 # copy. Every application image must be a table reference: the default-reject
 # policy has no other path to a running container.
 shopt -s nullglob

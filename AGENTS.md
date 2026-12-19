@@ -8,9 +8,10 @@
   `cloudflare` environment remains on `main`. A pull request that changes
   `.github/` or `infra/scripts/` plans only when the actor is the owner; that review
   is the gate.
-- No secrets in git, in manifests, or in workflow files. Secrets are SOPS+age
-  ciphertext under `secrets/` and are decrypted at boot or by the operator; CI
-  references none.
+- No secrets in git, in manifests, or in workflow files. Boot and operator
+  secrets are SOPS+age ciphertext under `secrets/`, decrypted at boot or by the
+  operator; runtime component secrets are the SOPS YAML vault at
+  `apps/materia/secrets/vault.yml`. CI references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails
   otherwise (`infra/scripts/check/action-pins.sh`).
 - A workflow triggered by `pull_request` must not reference `secrets.*` other
@@ -22,154 +23,163 @@
   (`docs/kanbei-critical.md`). Keep `CODEOWNERS`, that document, and
   `infra/scripts/check/codeowners.sh` in sync.
 - Anything an operator must do by hand goes in the runbook beside the code it
-  operates (`hosts/server/runbook.md`, `hosts/laptop/runbook.md`,
-  `hosts/edge/runbook.md`) with the exact commands; no TODO/TBD placeholders.
+  operates (`hosts/server/runbook.md`, `hosts/edge/runbook.md`,
+  `hosts/laptop/runbook.md`, `hosts/tang/runbook.md`) with the exact commands;
+  no TODO/TBD placeholders.
 
-## Machine conventions
+## Ownership and invariants
 
 - The machine is self-contained ([`docs/conventions.md`](docs/conventions.md)):
   no unit, script, image build, or check reads the `user/` domain or a `$HOME`
   path. `user/` is the human-interactive environment layered on top, imported
   from `dotfiles` with history, never a build or boot prerequisite. The
-  boundary, the naming rule, the layout, and the secrets rule are written once
-  in that page; the public `bootstrap` name's redirect is its one documented
-  exception.
-- One immutable uCore bootc host, configured by this repository alone: `hosts/server/`
-  builds it, `hosts/server/units/` and `hosts/server/rootfs/` are what boots (`hosts/server/runbook.md`).
-  There is no configuration-management layer beside the image: the server, edge
-  and tang images are declarative, and nothing writes a host by hand.
-- Podman Quadlets are the only container control plane. The boot contract is
-  what must exist before `/var`, the decrypted secrets and the network: a change
-  to it is an image change and a maintenance-window reboot
-  (`hosts/server/Containerfile`), and greenboot's list is the objective test
-  (`hosts/server/rootfs/usr/share/homelab/deploy-units.txt`). The server image
-  ships its workload units, Quadlets, user units, programs and configs directly;
-  the laptop is the one host that also carries a signed `systemd-sysext` runtime
-  plane for its compositor stack (`hosts/laptop/sysext/payload.tsv`), which
-  `sysext-update.timer` fetches, merges, verifies and pages on failure. `/etc`
-  is never overlaid, so runtime config lives under `/usr/share` and an
-  image-shipped symlink is how `/etc` points at it.
-  `infra/scripts/check/publish-scope.sh` decides which side a path is, and the
-  publish triggers follow it. A hold names its reason beside the pin it keeps;
-  everything else floats on `:latest` behind the pre-update snapshot.
-- Data lives on ZFS recovery datasets under `/var/srv` and `/var/lib`, each with
-  a readiness unit that proves the mount. Backup is the generated resticprofile
-  plane — three independent repositories, one profile per service per
-  destination (`hosts/server/runbook.md`).
+  boundary, the naming rule, the layout, the owner table and the secrets rule
+  are written once there; the public `bootstrap` name's redirect is the one
+  documented exception.
+- One owner per resource:
+  - `apps/materia/` is the hand-maintained native Materia source the controllers
+    read over Git with `MATERIA_SOURCE_SUBPATH=apps/materia`: root
+    `MANIFEST.toml`, `components/<name>/` (static Quadlets, services, timers,
+    component configs and scripts, `profiles.toml`, and each component's
+    `MANIFEST.toml`), `apps/materia/secrets/vault.yml` and `tests/`. There is no renderer,
+    generator or committed mirror beside the tree; runtime components are edited
+    there directly.
+  - `hosts/<host>/` owns the boot contract: the image, host-only boot units and
+    configs, Ignition, host scripts, checks, tests and runbook. The server image
+    ships its boot contract, host units, programs and configs directly; its
+    application workloads are native Materia components, not image content.
+  - `apps/<pkg>/` owns application source, its tests and `image/` when the
+    package builds an image; `apps/images/` holds standalone image-only build
+    contexts; `infra/lib/` owns genuinely shared policy, boot unit templates and
+    host facts, shared libraries, keys and pins; `docs/` owns flat topic pages;
+    `tests/` is the gate harness only. Every suite lives beside the package it
+    owns.
+- Podman Quadlets are the only container control plane. `/etc` is never
+  overlaid: runtime config lives under `/usr/share` via an image-shipped symlink,
+  or under the component tree Materia installs into `/etc`.
+- The boot contract is what must exist before `/var`, the decrypted secrets and
+  the network. Greenboot's required check reads
+  `hosts/server/rootfs/usr/share/homelab/greenboot-units.txt` (the image-owned
+  subset that must stay active for a green boot), not
+  `hosts/server/rootfs/usr/share/homelab/deploy-units.txt`; the latter is the
+  deploy ordering and wait list and also names data units, whose faults are
+  non-fatal and never spend the boot counter. A boot-contract change is an image
+  change and a maintenance-window reboot (`hosts/server/Containerfile`).
+- The server and edge run the image's Materia controller units
+  (`materia-update.service` on smortress, `gateway-update.service` on
+  smoresnet). Edge owns no separate Caddyfile or gateway unit source:
+  `apps/materia/components/gateway/` is the sole source for the Caddyfile,
+  personal site, `caddy-apply` program, `copyparty.service` and
+  `recovery.service`. A fresh or reinstalled edge boots degraded until the first
+  controller sync writes `/var/lib/materia/first-sync.complete`; greenboot waits
+  for that marker, and `gateway-update.timer` retries at 04:30.
+- The laptop is the one host with a signed `systemd-sysext` runtime extension
+  (`hosts/laptop/sysext/payload.tsv`), fetched, verified and merged by
+  `sysext-update.timer` and paged on failure. Neither the server nor the edge
+  carries a runtime extension.
+- Data lives on `tank/raw`, `tank/state` and `tank/cache` under `/var/srv`,
+  `/var/lib/state` and `/var/lib/cache`; each backup service's profile is the
+  native resticprofile v2 configuration in its component's `profiles.toml` with
+  three independent destinations (`ssd`, `hdd`, `r2`). There is no rendered
+  backup plane beside the component profiles.
 - An agent's data plane is mounted, not replicated: the libraries at their own
   paths and the four API sources as feeds under `/opt/data/feeds` in the personal
-  deployment. Which tree an agent reads, what a feed's
-  `state.json` says to a reader and how a folder name is encoded on disk are
-  written once in [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
+  deployment. Which tree an agent reads, what a feed's `state.json` says to a
+  reader and how a folder name is encoded on disk are written once in
+  [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
-  Cloudflare OpenTofu (`infra/tofu/`) owns the zone, and the VPS runs this
-  repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
-- `apps/` holds the source and unit tests of the image packages. Deploys are
-  pull-only and timer-triggered: `image-update.timer` runs `bootc upgrade` for
-  the boot plane, and on the laptop `sysext-update.timer` merges its signed
-  runtime extension. greenboot owns the boot verdict.
+  Cloudflare OpenTofu (`infra/tofu/`) owns the zone, and the edge runs this
+  repository's own signed image (`hosts/edge/`). The signature policy is checked
+  on every bootc pull, and a hold in `infra/scripts/quadlet-images.sh` names its
+  reason beside the pin it keeps; everything else floats on `:latest` behind the
+  pre-update snapshot.
+- Deploys are pull-only and timer-triggered: `image-update.timer` runs
+  `bootc upgrade` (server and edge apply, the laptop and tang stage for a
+  person), `sysext-update.timer` merges the laptop extension, and the Materia
+  timers sync component state. Greenboot owns the boot verdict.
 
 ## Before you commit
 
 ```sh
-tests/gate.sh plan --base origin/main   # which suites would run, and why
+tests/gate.sh plan --base origin/main   # which targets would run, and why
 tests/gate.sh run --base origin/main    # run them
-tests/gate.sh status                    # last run, and the slowest suites
+tests/gate.sh status                    # last run, and the slowest targets
 ```
 
-`run` orders the suites longest-first from a per-machine ledger
-(`${XDG_CACHE_HOME:-$HOME/.cache}/homelab-gate/<repo>/timings.json`, never
-committed), executes them in one bats process with junit output in a fresh
-directory, and folds the times back. Nothing is cached and nothing is skipped:
-every suite the plan prints executes. `plan` also says where the selection came
-from — `affected`, `full`, or `fallback` when a changed path no row claims and
-the table's safety net ran everything.
+`tests/gate.sh` selects and executes through Pants: a diff's targets come from
+`pants --changed-since=<merge-base> --changed-dependents=transitive list` scoped
+to `hosts:: apps:: infra:: tests:: docs::`, and `pants test` runs them. It keeps
+the worktree and machine admission locks, the per-target skip check, the
+machine-local timing ledger and result folding; `plan` reports the selection
+source (`affected`, `full`, or `fallback` when an unowned path falls open to
+everything).
 
-`pytest -q` from the root runs the unit suites that live beside their packages
-(`infra/lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
-`pyproject.toml`; CI's one `check` job runs them when the diff touches a path
-pytest reads — `pyproject.toml`, anything under a `testpaths` root (`infra/lib/python/`,
-`apps/`), or a pytest config file — and the local gate runs the same
-`tests/pytest-dirs.sh` selection through a cached uv environment. `uv.lock`
-pins the tools and the test dependencies; its dev group mirrors
-`infra/lib/python/recovery/requirements.lock`, which the operator blob still reads.
-A skip is not a pass: every suite that skips
-needs a row in `tests/skips.tsv` (`suite<TAB>max<TAB>reason`), and
-`tests/skips.sh` fails a run that skips without one or over its budget.
+`tests/tags.tsv` remains the source table: each row maps changed paths to suites
+and inputs, and `tests/tags.sh` remains CI's selector plus the parity reader
+until the later selector-retirement work lands. `pants.toml` and
+`infra/scripts/pants-build.py` generate the root Pants graph from the same table,
+and `infra/scripts/pants-bats-targets.py` generates the checked-in targets: the
+non-host domain `BUILD` files for `apps/`, `docs/`, `infra/`, `tests/` and the
+host targets in `hosts/BUILD` and `hosts/<host>/tests/BUILD`, plus `user/BUILD`
+and `user/tests/BUILD` from `user/tests/tags.tsv`. The root `BUILD` stays
+gitignored and generated. Run both generators after changing the table or moved
+targets (`python3 infra/scripts/pants-build.py`,
+`python3 infra/scripts/pants-bats-targets.py`) before a direct `pants`
+invocation. `mise run pants -- --changed-since=origin/main
+--changed-dependents=transitive test` runs what a diff selects, and
+`mise run pants -- test ::` runs the full graph. CI regenerates the root graph,
+runs its selected suites through `tests/tags.sh`, and refuses a diff whose Pants
+targets and `tests/tags.sh` suites disagree; a run with no diff executes the
+full machine graph (`hosts:: apps:: infra:: tests:: docs::`) through
+`infra/scripts/remote-pants.sh` instead of the bats runner. Neither reader can
+narrow the other silently. User selection stays in `user::` and never installs
+the user toolchain in machine jobs.
+
+Most bats suites read the checkout and `.git`, so they run in a Pants workspace
+environment and are never cached; their checked-in targets set `workdir="/"`, an
+explicit timeout, `cache_scope="session"`, declared `execution_dependencies`,
+`tools`, and the managed vendored assertion libraries under `tests/vendor/bats`.
+Explicit `shell_source` targets declare variable-expanded source paths shell
+inference cannot see. Shared test helpers are split into focused files so a
+change selects the suites that load them, and each suite's own `BUILD` file is
+named in its `tests/tags.tsv` row for parity. The hermetic spike in
+`hosts/server/tests/BUILD` runs `state-snapshot.bats` in the default sandbox
+instead, with `CHROOT={chroot}` root resolution in `tests/helpers.bash`, explicit
+dependencies and tools, a real timeout, and `tests/bats-target.sh` running
+`tests/skips.sh` against the JUnit report before a success can be cached.
+Checked-in Python targets live in `apps/BUILD` and `infra/lib/python/BUILD`;
+remote Pants execution goes through `infra/scripts/remote-pants.sh` with local
+fallback. A skip is not a pass: every suite that skips needs a row in
+`tests/skips.tsv` (`suite<TAB>max<TAB>reason`), enforced by `tests/skips.sh`.
 
 `git config core.hooksPath .githooks` installs the pre-push hook, which runs
-`tests/gate.sh run --base origin/main`. A push that updates `main` runs the
-full plan, because that is the tree the next reader starts from; a feature
-branch runs the suites its diff selects; a push that only deletes refs runs
-nothing. `GATE_FULL=1` forces the full plan, `BATS_JOBS` sizes the bats pool,
-`GATE_SLOTS` (default 2) bounds concurrent gates on this machine, and
-`GATE_LOCK_TIMEOUT`/`GATE_ADMIT_TIMEOUT` bound the waits for the worktree and
-a slot. A table edit that drops a row token is a deliberate coverage loss:
-`tests/tags.bats` rejects it unless `tests/tags-shrink.tsv` names the vanished
-`tag<TAB>pattern`; an ack added by the change must name a current drop or it
-fails as stale, while an inherited ack stays durable.
+`tests/gate.sh run --base origin/main`. A push that updates `main` runs the full
+plan; a feature branch runs the suites its diff selects; a push that only
+deletes refs runs nothing. `GATE_FULL=1` forces the full plan, `BATS_JOBS` sizes
+the Pants process pool, `GATE_SLOTS` (default 2) bounds concurrent gates on this
+machine, and `GATE_LOCK_TIMEOUT`/`GATE_ADMIT_TIMEOUT` bound the waits for the
+worktree and a slot. A table edit that drops a row token is a deliberate
+coverage loss: `tests/tags.bats` rejects it unless `tests/tags-shrink.tsv` names
+the vanished `tag<TAB>pattern`; an ack added by the change must name a current
+drop or it fails as stale.
 
-`tests/tags.tsv` maps changed paths to suites and is the only selector: a path
-no row claims selects every suite, so a new file cannot fall through to a green
-run that tested nothing. `tests/tags.bats` holds the table to the tree, so a
-suite without a row fails instead of running nowhere. CI reads the same table
-through `tests/tags.sh`: one `check` job selects the suites a diff needs and
-runs exactly those files, so there is no per-area job list to keep in sync.
-
-`pants.toml` and `infra/scripts/pants-build.py` turn the same table into a Pants
-target graph. The checked-in bats targets and their file owners under `apps/`,
-`docs/`, `infra/`, `tests/`, `hosts/`, and `user/` are generated by
-`infra/scripts/pants-bats-targets.py`: non-host file and suite targets live in
-the domain `BUILD` files, host non-test file targets live in `hosts/BUILD`, and
-host test file and suite targets live in
-`hosts/{server,edge,laptop,tang}/tests/BUILD`; user file targets live in
-`user/BUILD` and user test file and suite targets live in `user/tests/BUILD`,
-generated from `user/tests/tags.tsv`. The root
-`BUILD` stays generated and gitignored for the remaining root-level file
-targets and out-of-domain graph. `mise run
-pants -- --changed-since=origin/main --changed-dependents=transitive test` runs
-what a diff selects, and `mise run pants -- test ::` runs the full suite. Machine
-CI scopes its Pants invocations to `hosts:: apps:: infra:: tests:: docs::` so it
-never runs or installs the user toolchain, while user selection uses `user::`.
-Run the generators (`python3 infra/scripts/pants-build.py` and, after changing
-the table, `python3 infra/scripts/pants-bats-targets.py`) before a direct
-`pants` invocation rather than reading a stale graph. CI's `check` regenerates
-the root graph and refuses a diff whose Pants targets and `tests/tags.sh`
-suites disagree, so neither reader can narrow the other silently; a run with no
-diff (the nightly, a dispatch) executes the full machine graph
-(`test hosts:: apps:: infra:: tests:: docs::`) instead of the bats runner.
-Most bats suites still read the checkout and `.git`, so they run in a Pants
-workspace environment and are never cached; their checked-in targets set
-`workdir="/"`, an explicit timeout, `cache_scope="session"`, declared
-`execution_dependencies`, `tools`, and the managed vendored assertion libraries
-under `tests/vendor/bats`. Explicit `shell_source` targets also declare the
-variable-expanded source paths shell inference cannot see. Shared test helpers
-are split into focused files so a change selects the suites that load them, and
-each suite's own checked-in `BUILD` file is named in its `tests/tags.tsv` row
-for parity. The hermetic spike
-in `hosts/server/tests/BUILD` runs `state-snapshot.bats` in the default sandbox
-instead: `workdir="/"`, `CHROOT={chroot}` root resolution in
-`tests/helpers.bash`, explicit `execution_dependencies` and `tools` (including
-the vendored assertion libraries under `tests/vendor/bats`), a real timeout,
-and `tests/bats-target.sh` running `tests/skips.sh` against the JUnit report
-before a success can be cached. Its row is left out of the generated host graph
-while the checked-in target replaces it for selection parity. NativeLink tasks
-add broader caching for hermetic build actions later.
+`pytest -q` from the root runs the Python unit suites beside their packages
+(`infra/lib/python/data_plane/tests/`, `infra/lib/python/recovery/tests/`,
+`apps/<pkg>/tests/`), selected by `pyproject.toml`; CI runs them when the diff
+touches a path pytest reads, and the local gate runs the same selection through
+a cached uv environment. `uv.lock` pins tools and test dependencies; its dev
+group mirrors `infra/lib/python/recovery/requirements.lock`.
 
 The suites need the tools CI installs: on a fresh host run
 `infra/scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
-`uv`; the Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock`, so run
-them as `uv run --frozen <tool>`. It also fills `$XDG_DATA_HOME/bats` with the
-assertion libraries the `.bats` suites load, and installs `actionlint`, so the
-workflow-lint suite runs instead of skipping. `INSTALL_PANTS=1` adds Pants; only
-the required check's full run needs it.
-
-The formatters and checker are the tree's own: `uv run --frozen ruff format`
-and `uv run --frozen ruff check` for Python (`pyproject.toml`),
-`uv run --frozen ty check` for types, `shfmt` for shell with the style
-`.editorconfig` gives it, and `tofu fmt -check -recursive infra/tofu`.
-`infra/tests/lint.bats` runs them; `mise run ty` runs the type check alone, and CI's
-`check` job runs both whenever a path they cover changes.
+`uv`; the Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock`, so run them
+as `uv run --frozen <tool>`. It also fills `$XDG_DATA_HOME/bats` with the
+assertion libraries the `.bats` suites load, installs `actionlint`, and
+`INSTALL_PANTS=1` adds Pants. The formatters and checkers are the tree's own:
+`uv run --frozen ruff format`, `uv run --frozen ruff check` (`pyproject.toml`),
+`uv run --frozen ty check`, `shfmt` with `.editorconfig`, and
+`tofu fmt -check -recursive infra/tofu`. `infra/tests/lint.bats` runs them; CI's
+`check` job runs them whenever a path they cover changes.
 
 Behavioural suites are `.bats` files run by bats; a new one needs a row in
 `tests/tags.tsv` (a logical tag, with the suite path as its `.bats` token),

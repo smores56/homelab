@@ -112,63 +112,93 @@ Two shapes are deliberately outside the rules:
 
 ## Layout
 
-One shared-library root, one root per host, one root per application.
+One shared-library root, one root per host, one native Materia repository, and
+one root for real application source. Each resource has one owner:
+
+| Resource | Owner |
+| --- | --- |
+| Runtime application workloads: Quadlets, component services and timers, component configs and scripts, backup services and `profiles.toml` | `apps/materia/components/<name>/`, declared by its `MANIFEST.toml` and the root `apps/materia/MANIFEST.toml` |
+| Boot contract: image, host-only boot units and configs, Ignition, host scripts, checks, tests and runbook | `hosts/<host>/` |
+| Shared policy, boot unit templates and host facts, shell and installable Python libraries, keys, pins and sysext recipe | `infra/lib/` |
+| Application source, its tests and its package-built image | `apps/<pkg>/` (image in `apps/<pkg>/image/`) |
+| Standalone image build context with no application source | `apps/images/<name>/` |
+| Human-interactive dotfiles, mise environments and user units | `user/` |
+| Flat topic pages and the canonical component notes | `docs/` |
+| Boot/operator SOPS ciphertext and index | `secrets/` |
+| Gate harness: selector table, skip budgets, fixtures and helpers | `tests/` |
+| Runtime component secrets | `apps/materia/secrets/vault.yml` |
 
 ```
-infra/lib/
-  containers/   policy, registries.d, cosign.pub
-  greenboot/    required checks
-  hosts.d/      <host>.env: what only that host decides
-  systemd/      units/: the boot plane's templates, and the renderer
-  ssh/          authorized-keys.d/: the one key every host reads
-  sudoers/      the sudoers gate
-  pins.env      shared tool pins
-  python/       <package>/  installable, with tests beside it
 hosts/
   <host>/
-    Containerfile  ignition/  rootfs/
-    check.sh  check/  runbook.md
+    Containerfile  rootfs/  ignition/  units/systemd/ (where present)
+    check.sh  check/  scripts/ (where present)  tests/  runbook.md
 apps/
-  <name>/       source, tests, and image/ when it builds a container
-apps/images/         only images with no application source
+  materia/      hand-maintained native Materia repository:
+                MANIFEST.toml, components/<name>/, secrets/vault.yml, tests/
+  <pkg>/        application source, tests, and image/ when it builds an image
+  images/       standalone image build contexts with no application source
+  _shared/      shared application Python with its tests
 user/           human-interactive domain imported from dotfiles, own gate
-infra/scripts/        shared CI, deploy, and operator scripts
-infra/scripts/check/  the repo-wide checkers, one file per subject
-infra/tofu/           the Cloudflare OpenTofu config
+infra/
+  lib/          shared policy and boot-template library:
+    containers/ policy, policy.d/, registries.d/, cosign.pub,
+                sysext-verity.pem, render-policy.sh
+    greenboot/  required checks, per-host assertions, non-fatal wanted checks
+    hosts.d/    <host>.env: what only that host decides
+    notify/     the notification check table
+    python/     data_plane/ and recovery/: installable, tests beside them
+    shell/      shared shell libraries
+    ssh/        authorized-keys.d/: the one key every host reads
+    sudoers/    the sudoers gate
+    sysext/     the laptop runtime extension recipe and its boundary
+    systemd/    units/*.in: the boot plane's templates, and render-units.py
+    pins.env    shared tool pins
+    tests/      the library's own drift, renderer and plane contracts
+  scripts/      shared CI, deploy, operator and checker scripts, with tests
+  tofu/         the Cloudflare OpenTofu configuration and its tests
+  tests/        repo-wide lint contracts
+tests/          the gate harness: selector table, skip budgets, fixtures, helpers
+docs/           flat topic pages, runbooks live beside each host
 secrets/        SOPS ciphertext and its index
-tests/          the gate harness: selector, skip budgets, fixtures, helpers
-docs/           flat topic pages
+3rdparty/       Pants lock metadata
 ```
 
 A suite lives beside the package it owns: `hosts/<host>/tests/`,
-`infra/.../tests/`, `apps/<name>/tests/`, `docs/tests/`. `tests/` holds no
-subject suite, only the harness every suite loads.
+`infra/.../tests/`, `apps/materia/tests/`, `apps/<pkg>/tests/`, `docs/tests/`.
+`tests/` holds no subject suite, only the harness every suite loads.
 
 - `libs/`, `bootc/`, a top-level `units/`, and a top-level `ignition/` do not
   exist: each has folded into `infra/lib/` or into its host root.
-- The host trees are not one template. `server/` is the only host with a unit
-  tree: `units/systemd/` ships directly in its image beside its `Containerfile`,
-  with `infra/scripts/` and `check/`, and its application Quadlets are Materia
-  component state under `apps/materia/components/`. `edge/` keeps its
-  image-owned controller units in `units/systemd/` and the boot-plane drop-ins in
-  `rootfs/usr/lib/systemd/system/`; its runtime units are Materia component
-  state under `apps/materia/components/gateway/`. `laptop/` has the same shape as the others
-  and adds a `pins.env` of its own for the versions it moves alone, plus
-  `README.md`. `tang/` is the same shape for a Fedora IoT host:
-  its `pins.env` holds the arm64 base and its one vendored tarball, and its
-  `rootfs/` is the whole delivery because Fedora IoT ships the boot chain.
-- `apps/materia/` is the hand-maintained Materia repository the controller
-  reads over Git. Its `MANIFEST.toml` files and `components/<name>/` resources
-  are tool-shaped, and the `.service`/`.timer` resources are the one unit
-  location outside `hosts/` because the controller installs them at runtime.
-- The boot plane is the one exception, and it is a parameterised body rather
-  than a shared tree: one authored unit per role in `infra/lib/systemd/units/*.in`,
-  that host's values in `infra/lib/hosts.d/<host>.env`, and
-  `infra/lib/systemd/render-units.py` writing each template under its own basename
-  into the image at build time. Nothing rendered is committed, and a host tree
-  holding one is `infra/scripts/check/lib-drift.sh` failing. The unit name is the
-  behaviour, so the runbooks, the enablement and `journalctl -u` read the same
-  on every host.
+- The host trees are not one template. `server/` ships its boot contract,
+  controller units and image-shipped systemd units directly in
+  `units/systemd/`, beside `rootfs/`, `ignition/`, `scripts/`, `check/`,
+  `tests/` and `runbook.md`; its application workloads are Materia component
+  state under `apps/materia/components/`, not image content. `edge/` keeps its
+  image-owned controller units (`gateway-update.service` and `.timer`) in
+  `units/systemd/` and the boot-plane drop-ins in
+  `rootfs/usr/lib/systemd/system/`, and owns no separate Caddyfile or gateway
+  unit source: `apps/materia/components/gateway/` is the sole source for those.
+  `laptop/` carries `pins.env` for the versions it moves alone, `sysext/` for
+  its signed runtime extension, `README.md`, `check/`, `tests/` and
+  `runbook.md`. `tang/` carries its own `pins.env`, `ignition/`, `scripts/`,
+  `rootfs/` (the whole delivery, because Fedora IoT ships the boot chain),
+  `check/`, `tests/` and `runbook.md`.
+- `apps/materia/` is the hand-maintained native Materia repository the
+  controllers read over Git with `MATERIA_SOURCE_SUBPATH=apps/materia`. The root
+  `MANIFEST.toml` assigns components to hosts, and each component's
+  `MANIFEST.toml` and `components/<name>/` resources are tool-shaped static
+  files. There is no renderer, generator or committed mirror beside the tree.
+  Component `.service`/`.timer` resources are the one unit location outside
+  `hosts/` because the controllers install them at runtime, and
+  `apps/materia/tests/` holds the native contract and component suites.
+- The boot plane is the one parameterised body rather than a shared tree: one
+  authored unit per role in `infra/lib/systemd/units/*.in`, that host's values in
+  `infra/lib/hosts.d/<host>.env`, and `infra/lib/systemd/render-units.py` writing
+  each template under its own basename into the image at build time. Nothing
+  rendered is committed, and a host tree holding one is
+  `infra/scripts/check/lib-drift.sh` failing. The unit name is the behaviour, so
+  the runbooks, the enablement and `journalctl -u` read the same on every host.
 - Units, programs and Quadlet filenames are named by type, with no fleet token
   (see [Naming](#naming)); `ContainerName=` follows the filename. A unit whose
   name systemd derives from a path keeps that name and carries a `Description=`
@@ -176,17 +206,20 @@ subject suite, only the harness every suite loads.
 - Checkers have two homes by scope: repo-wide assertions under
   `infra/scripts/check/<subject>`, and image assertions under
   `hosts/<host>/check.sh` plus its `check/` sections.
-- Documentation is flat under `docs/`, one page per topic; runbooks live in the
-  host they operate, and an application's document lives with the application.
+- Documentation is flat under `docs/`, one page per topic, indexed by
+  `docs/README.md`; `docs/apps.md` is the canonical page for component local
+  checks and per-app state/backup notes. Runbooks live in the host they operate.
 
 ## Delivery
 
 Two signed artifacts, one line: the boot contract and the laptop's runtime plane.
 
 - The bootc image is the boot contract -- what must exist before `/var`, the
-  decrypted secrets and the network are usable. Every server, edge and tang
-  image carries its own units, Quadlets, programs and configs directly. The
-  laptop image keeps the login contract and the mechanism for its one runtime
+  decrypted secrets and the network are usable. Every host image carries its
+  boot contract directly: the server image ships its boot contract, host units,
+  programs and configs (its application workloads are native Materia component
+  state), and the edge image ships its boot contract and controller. The laptop
+  image keeps the login contract and the mechanism for its one runtime
   extension. A change to the image is an image change and a maintenance-window
   reboot.
 - The runtime system extension is the laptop's alone. Its payload manifest
@@ -195,10 +228,10 @@ Two signed artifacts, one line: the boot contract and the laptop's runtime plane
   resolved at publish time; the payload's recipes add the `/opt` trees and
   binaries. It merges live under `/usr` and an RPM payload's `/opt` tree, and
   never over `/etc`, so the boot writers keep owning `/etc`. The server and edge
-  carry no runtime extension: the server image ships everything directly, and
-  the edge's Caddy configuration, static site and application units are
-  Materia component state applied by `gateway-update.service` on first sync and
-  on its timer.
+  carry no runtime extension: the server's runtime is image content or native
+  Materia component state, and the edge's Caddy configuration, static site and
+  application units are the `gateway` Materia component applied by
+  `gateway-update.service` on first sync and on its timer.
 - `infra/scripts/check/publish-scope.sh` derives the image and extension sets
   from the tree and holds the publish triggers to them: a change that can affect
   one artifact republishes that artifact alone, and a change that can affect
@@ -206,13 +239,15 @@ Two signed artifacts, one line: the boot contract and the laptop's runtime plane
   bake -- publishes nothing.
 
 The objective test is the boot verdict rather than a judgement call: a unit in
-`hosts/server/rootfs/usr/share/homelab/deploy-units.txt` has to stay active for
-greenboot to mark a boot good, so it stays in the image, and
+`hosts/server/rootfs/usr/share/homelab/greenboot-units.txt` has to stay active
+for greenboot to mark a boot good, so it stays in the image.
+`deploy-units.txt` is the deploy ordering and wait list and also names data
+units, whose faults are asserted non-fatally and cannot be fixed by a rollback.
 `infra/lib/sysext/check-boundary.sh` refuses a laptop payload row the laptop
-image also installs or that greenboot requires. A name in both planes is a
-shadowing bug -- the extension merges above `/usr` and `/opt`, so it would
-silently win while the image's `/etc` symlink outlives a rollback that removes
-what it points at.
+image also installs or that appears in the host's boot wait list. A name in
+both planes is a shadowing bug -- the extension merges above `/usr` and `/opt`,
+so it would silently win while the image's `/etc` symlink outlives a rollback
+that removes what it points at.
 
 A change lands through its own artifact, never by an operator's hand:
 
@@ -265,14 +300,14 @@ Four artifacts keep the runtime plane honest, one owner each:
   `<source> <destination>` per row, tab-separated, assembled by
   `infra/lib/sysext/stage.sh` under `/usr`. The package payload, pinned recipes
   and `/opt` trees come from the laptop's `sysext/` inputs at publish time. The
-  server and edge have no manifest: their runtime is image content or generated
+  server and edge have no manifest: their runtime is image content or native
   Materia component state.
 - `infra/lib/sysext/check-boundary.sh` holds the manifest to the image boundary:
-  a row the laptop image also installs, a row or generated Quadlet unit in
-  `deploy-units.txt`, or an image Quadlet whose generated unit is not the boot
-  path is refused. There is no image payload pruning step and no per-host
-  ownership list: the image owns every unit it ships, and the laptop manifest
-  owns what rides the extension.
+  a row the laptop image also installs, a row or Quadlet unit in the host's
+  deploy wait list (`deploy-units.txt`, which carries greenboot's required
+  set), or an image Quadlet whose unit is not the boot path is refused. There is
+  no image payload pruning step and no per-host ownership list: the image owns
+  every unit it ships, and the laptop manifest owns what rides the extension.
 - `infra/scripts/sysext-update.sh` validates and pages, and never rolls back. On
   the timer it fetches the release and published sha256, refuses a release whose
   extension-release does not match `/etc/os-release`, keeps the previous file at
@@ -298,20 +333,23 @@ this page states the line they serve.
 
 ## Datasets
 
-`/srv` is the datasource tree and `/var/lib/state` is the service-state tree. The
-one `tank/raw` dataset behind `/srv` holds only portable content -- original
-files, plain text and standard sidecars -- with each `raw/<group>` a directory
-inside it; every application keeps its state in a directory under the one
-`state` dataset.
-`hosts/server/scripts/storage-layout.sh` is the single
-table; `docs/datasets.md` states the rule, each tree's layout, and the mutability
-a consumer's mount mode is checked against.
+The pool `tank` has three lifecycle roots: `tank/raw` at `/var/srv` (the
+datasource tree), `tank/state` at `/var/lib/state` (service state) and
+`tank/cache` at `/var/lib/cache` (rebuildable data). Each `raw/<group>`,
+`state/<service>` or `cache/<tree>` is a directory inside its root, not a
+dataset of its own. `/srv` holds only portable content -- original files, plain
+text and standard sidecars; every application keeps its state under
+`/var/lib/state`, and nothing in `tank/cache` is a backup root.
+`hosts/server/scripts/storage-layout.sh` is the single table;
+`docs/datasets.md` states the rule, each tree's layout, and the mutability a
+consumer's mount mode is checked against.
 
 ## Secrets
 
 Boot and operator SOPS ciphertext is JSON under `secrets/`; the runtime secrets
-vault is component-scoped YAML under apps/materia/secrets/ (operator-created),
-encrypted by the same policy. Each domain has one registry of what it holds.
+vault is component-scoped YAML at `apps/materia/secrets/vault.yml`, tracked as
+SOPS ciphertext and encrypted by the same policy. Each domain has one registry
+of what it holds.
 
 - Machine boot and operator: `secrets/boot.json`, `secrets/cloudflare.json`.
   `user/` holds one file for its own domain (`user/secrets/dotfiles.json`), and

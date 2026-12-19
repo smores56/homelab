@@ -123,7 +123,8 @@ image=hosts/laptop/Containerfile
 }
 
 # The server and the edge have no routine runtime extension: the server image
-# ships its own files, the edge's runtime is generated Materia component state.
+# ships its boot contract and host files, and the edge's runtime is native
+# Materia component state.
 @test "the server and the edge have no runtime sysext to stage or publish" {
     for host in server edge; do
         refute [ -e "hosts/$host/sysext/payload.tsv" ]
