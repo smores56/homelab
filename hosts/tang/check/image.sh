@@ -212,16 +212,15 @@ fi
 
 # --- the CI that runs this checker ---------------------------------------------
 
-# The suite that carries this file is selected through tests/tags.tsv, and a
-# pull_request workflow runs the selector over the diff. A path no row claims
-# runs every suite, so the row is a speed fact, not a coverage one -- but a row
-# that names the wrong suite is worse than none.
-if [[ -f $repo/tests/tags.sh ]]; then
-  selected=$(sh "$repo/tests/tags.sh" hosts/tang/Containerfile 2>/dev/null) || selected=''
-  if grep -qxF hosts/tang/tests/tang-image.bats <<<"$selected"; then
+# The suite that carries this file is a checked-in Pants target whose BUILD
+# entry names this suite; an unowned path would fail the gate closed instead of
+# running nothing, but a target that names the wrong command is worse than none.
+if [[ -f $repo/hosts/tang/tests/BUILD ]]; then
+  if grep -qF 'command="tests/bats-target.sh hosts/tang/tests/tang-image.bats"' \
+    "$repo/hosts/tang/tests/BUILD"; then
     ok "a changed tang path selects the tang suite"
   else
-    bad "a changed tang path selects the tang suite" "$selected"
+    bad "a changed tang path selects the tang suite" "tang suite target missing"
   fi
 fi
 

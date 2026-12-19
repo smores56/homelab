@@ -34,7 +34,7 @@ can read a secret.
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`). |
 | `docs/` | Eight flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader, secrets and Kanbei-critical (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
 | `secrets/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `apps/materia/secrets/vault.yml`, beside its component source. |
-| `tests/` | The gate harness only: the selector table, skip budgets, fixtures and shared helpers. Suites live beside the package they own. |
+| `tests/` | The gate harness only: skip budgets, fixtures and shared helpers. Suites live beside the package they own. |
 
 ## Where do I edit?
 
@@ -62,11 +62,10 @@ tests/gate.sh status                             # last run, and the slowest tar
 bats docs/tests/docs.bats                        # documentation references and contract
 ```
 
-`tests/tags.tsv` remains the source table for suite paths and their inputs;
-`pants.toml`, `infra/scripts/pants-build.py` and the checked-in
-`infra/scripts/pants-bats-targets.py` targets give the local gate and CI's Pants
-parity a target graph from that table. The pre-push hook installs with
-`git config core.hooksPath .githooks` and runs the gate against `origin/main`.
+The checked-in Pants `BUILD` target graph is the only selector: it gives the
+local gate and CI their targets, and an unowned changed path fails closed.
+The pre-push hook installs with `git config core.hooksPath .githooks` and runs
+the gate against `origin/main`.
 `.github/workflows/tofu-plan-pr.yml` and `tofu-apply.yml` own the `cloudflare`
 environment: `tofu-plan` is a read-only drift check on pull requests, and
 `tofu-apply` is `workflow_dispatch` only and applies a reviewed plan (SDLC #622).

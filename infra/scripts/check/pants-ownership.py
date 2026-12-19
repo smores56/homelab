@@ -189,24 +189,6 @@ def explicit_changed(root: Path, paths: list[str], scope: str) -> tuple[list[str
     return classify_existing(root, candidates, fallback, scope)
 
 
-def ensure_build(root: Path) -> None:
-    if (root / "BUILD").is_file():
-        return
-    generator = root / "infra/scripts/pants-build.py"
-    tags = root / "tests/tags.tsv"
-    if not (generator.is_file() and tags.is_file()):
-        return
-    result = subprocess.run(
-        [sys.executable, str(generator), "--root", str(root)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        print(result.stderr, file=sys.stderr, end="")
-        raise SystemExit(1)
-
-
 def parse_peek(stdout: str) -> list[dict[str, object]]:
     text = stdout.strip()
     if not text:
@@ -259,7 +241,6 @@ def resolve_owners(
     visible: list[str],
 ) -> tuple[set[str], list[str]]:
     """Resolve owned paths through `pants peek`; return sources and invisible paths."""
-    ensure_build(root)
     sources: set[str] = set()
     invisible: list[str] = []
     for start in range(0, len(visible), BATCH_SIZE):

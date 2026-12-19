@@ -92,20 +92,7 @@ machine_roots='hosts:: apps:: infra:: tests:: docs::'
 machine_regex='^(hosts|apps|infra|tests|docs)(/|:)'
 test_types='python_test,test_shell_command'
 
-graph_ready=0
-ensure_graph() {
-  [ "$graph_ready" -eq 1 ] && return 0
-  if ! python3 "$root/infra/scripts/pants-build.py" --root "$root" \
-    >"$scratch/pants-build.log" 2>&1; then
-    cat "$scratch/pants-build.log" >&2
-    printf 'gate: could not generate the Pants graph\n' >&2
-    return 1
-  fi
-  graph_ready=1
-}
-
 pants_query() {
-  ensure_graph || return 1
   out=$(pants "$@" 2>"$scratch/pants-query.err")
   status=$?
   if [ "$status" -ne 0 ]; then
@@ -124,6 +111,12 @@ list_full_targets() {
   # away from `user::` even if a root ever expands across domains.
   # shellcheck disable=SC2086  # machine_roots is a list of root target specs
   pants_query list --filter-target-type="$test_types" \
+    --filter-address-regex="$machine_regex" $machine_roots | filter_machine
+}
+
+list_full_shell_targets() {
+  # shellcheck disable=SC2086  # machine_roots is a list of root target specs
+  pants_query list --filter-target-type=test_shell_command \
     --filter-address-regex="$machine_regex" $machine_roots | filter_machine
 }
 
@@ -149,14 +142,32 @@ list_dependents_targets() { # <paths-file>
     "$scratch/dependents" "$scratch/all-targets" | filter_machine
 }
 
+suite_map=''
+suite_map_ready=0
+load_suite_map() {
+  [ "$suite_map_ready" -eq 1 ] && return 0
+  suite_map=$scratch/suite-map.tsv
+  : >"$suite_map"
+  shell_targets=$(list_full_shell_targets) || return 1
+  if [ -n "$shell_targets" ]; then
+    # shellcheck disable=SC2086  # one target address per line
+    peek=$(pants_query peek $shell_targets) || return 1
+    printf '%s\n' "$peek" | jq -r '
+      .[] | select(.target_type == "test_shell_command") |
+      .address as $a | (.command // "") as $c |
+      select($c | startswith("tests/bats-target.sh ")) |
+      [$a, ($c | split(" ")[1])] | @tsv
+    ' >"$suite_map" || return 1
+  fi
+  suite_map_ready=1
+}
+
 target_suite() {
-  awk -F '\t' -v t="$1" '$1 == t { print $2; exit }' \
-    "$root/.pants-suites.tsv" 2>/dev/null
+  awk -F '\t' -v t="$1" '$1 == t { print $2; exit }' "$suite_map"
 }
 
 suite_target() {
-  awk -F '\t' -v s="$1" '$2 == s { print $1; exit }' \
-    "$root/.pants-suites.tsv" 2>/dev/null
+  awk -F '\t' -v s="$1" '$2 == s { print $1; exit }' "$suite_map"
 }
 
 plan_targets=''
@@ -185,7 +196,6 @@ build_plan() {
   plan_targets=''
   plan_source=''
   plan_reason=''
-  ensure_graph || return 1
   if $full || [ "${GATE_FULL:-0}" = 1 ]; then
     plan_source=full
     plan_targets=$(list_full_targets) || return 1
@@ -194,6 +204,9 @@ build_plan() {
   if [ -n "$override" ]; then
     plan_source=explicit
     resolved=''
+    if printf '%s' "$override" | grep -q '^[^:]*$'; then
+      load_suite_map || return 1
+    fi
     while IFS= read -r arg; do
       [ -n "$arg" ] || continue
       case $arg in
@@ -328,6 +341,7 @@ parse_results() { # <pants log> <results tsv>
 }
 
 write_result_maps() { # selected targets -> result address, expected address
+  load_suite_map || return 1
   : >"$scratch/result-map.tsv"
   : >"$scratch/expected-results.tsv"
   : >"$scratch/non-suite-targets"
@@ -511,10 +525,8 @@ build_run_json() {
 }
 
 build_live_json() {
-  : >"$scratch/suite-targets"
-  if [ -f "$root/.pants-suites.tsv" ]; then
-    cut -f1 "$root/.pants-suites.tsv" | sed '/^$/d' >"$scratch/suite-targets"
-  fi
+  load_suite_map || return 1
+  cut -f1 "$suite_map" | sed '/^$/d' >"$scratch/suite-targets"
   : >"$scratch/live-keys"
   cat "$scratch/suite-targets" >>"$scratch/live-keys"
   printf '%s\n' "$plan_targets" | sed '/^$/d' >>"$scratch/live-keys"
@@ -526,7 +538,7 @@ build_live_json() {
       [ -n "$key" ] || continue
       case $key in
         *:*)
-          # Live shell targets are already listed from .pants-suites.tsv; a
+          # Live shell targets come from the checked-in Pants target graph; a
           # stale one is dropped instead of carried forward. Non-shell Pants
           # targets stay while the tree's Python graph owns them.
           [ "$kind" = shell ] || printf '%s\n' "$key" >>"$scratch/live-keys"

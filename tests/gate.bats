@@ -22,7 +22,6 @@ setup() {
     mkdir -p "$fixture/tests" "$fixture/infra/scripts/check" "$fixture/infra/tests" \
         "$fixture/hosts/server/tests" "$bin"
     cp "$repo_root/tests/gate.sh" "$fixture/tests/gate.sh"
-    cp "$repo_root/infra/scripts/pants-build.py" "$fixture/infra/scripts/pants-build.py"
     cp "$repo_root/infra/scripts/check/pants-ownership.py" \
         "$fixture/infra/scripts/check/pants-ownership.py"
     cat >"$fixture/infra/BUILD" <<'BUILD'
@@ -41,16 +40,7 @@ BUILD
     printf '@test "snapshot" { true; }\n' >"$fixture/hosts/server/tests/state-snapshot.bats"
     printf 'helpers\n' >"$fixture/tests/helpers.bash"
     printf '# ignore\n' >"$fixture/.gitignore"
-    cat >"$fixture/tests/tags.tsv" <<'TSV'
-all	tests/helpers.bash
-demo	infra/tests/demo.bats
-core/state-snapshot	hosts/server/tests/state-snapshot.bats
-none	.gitignore
-TSV
     cat >>"$fixture/.gitignore" <<'IGNORE'
-/BUILD
-/.pants-suites.tsv
-/.pants-invisible.tsv
 /.pants.d/
 IGNORE
     git -C "$fixture" init -q
@@ -119,6 +109,16 @@ peek)
             continue
             ;;
         esac
+        case $path in
+        infra:bats-demo)
+            emit '{"address":"infra:bats-demo","target_type":"test_shell_command","command":"tests/bats-target.sh infra/tests/demo.bats","sources":["infra/tests/demo.bats"]}'
+            continue
+            ;;
+        hosts/server/tests:state-snapshot)
+            emit '{"address":"hosts/server/tests:state-snapshot","target_type":"test_shell_command","command":"tests/bats-target.sh hosts/server/tests/state-snapshot.bats","sources":["hosts/server/tests/state-snapshot.bats"]}'
+            continue
+            ;;
+        esac
         while IFS=$'\t' read -r owned address; do
             [[ -n $owned && $owned == "$path" ]] || continue
             emit "{\"address\":\"$address\",\"sources\":[\"$owned\"]}"
@@ -176,8 +176,11 @@ test)
             done
             continue
         fi
-        suite=$(awk -F'\t' -v t="$target" '$1 == t { print $2; exit }' \
-            "$PWD/.pants-suites.tsv" 2>/dev/null || true)
+        suite=''
+        case $target in
+            infra:bats-demo) suite=infra/tests/demo.bats ;;
+            hosts/server/tests:state-snapshot) suite=hosts/server/tests/state-snapshot.bats ;;
+        esac
         fail=0
         case ",${FAKE_PANTS_FAIL:-}," in *",$target,"*) fail=1 ;; esac
         memo=0
@@ -345,14 +348,14 @@ planned() { # planned: the targets a plan printed, in order
     assert_line "source: explicit"
     assert_line "targets: 1"
     assert_line "infra:bats-demo"
-    run grep -qF "peek" "$FAKE_PANTS_LOG"
-    assert_failure
+    grep -qF "peek" "$FAKE_PANTS_LOG"
 
     : >"$FAKE_PANTS_LOG"
     gate_run plan --suite apps:fake-tests
     assert_success
-    assert_line "source: explicit"
     assert_line "apps:fake-tests"
+    run grep -qF "peek" "$FAKE_PANTS_LOG"
+    assert_failure
 }
 
 @test "plan works from a subdirectory of the checkout" {

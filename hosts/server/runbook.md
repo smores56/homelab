@@ -3975,17 +3975,17 @@ execution and remote caches disabled; remote execution is an accelerator, never
 a build requirement. The scheduler fails an action that no worker can take after
 60 seconds and the helper bounds each Pants remote request at 300 seconds, so an
 absent or wedged worker reaches that retry instead of hanging the job. On a
-normal pull request diff the selector and the local bats/pytest steps remain the
-baseline and the hermetic `hosts/server/tests:state-snapshot` Pants target is
-the representative remote action; with no diff (nightly/dispatch) the full
-machine graph (`test hosts:: apps:: infra:: tests:: docs::`) runs through the
-same helper, scoped away from the user domain.
+normal pull request diff Pants runs the changed machine targets selected from
+the checked-in `BUILD` graph through the same helper; with no diff
+(nightly/dispatch) the full machine graph (`test hosts:: apps:: infra:: tests::
+docs::`) runs, scoped away from the user domain. The workspace bats targets
+still run locally because they read the checkout and `.git`; the hermetic
+`hosts/server/tests:state-snapshot` target is the representative remote action.
 
 Prove the wiring from a checkout without touching the builder:
 
 ```sh
 bats infra/scripts/tests/remote-pants.bats
-python3 infra/scripts/pants-build.py
 pants --remote-execution=false --remote-cache-read=false --remote-cache-write=false list \
   hosts/server/tests:state-snapshot
 grep -F 'infra/scripts/remote-pants.sh' .github/workflows/ci.yml

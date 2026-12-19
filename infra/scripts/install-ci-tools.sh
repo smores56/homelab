@@ -98,11 +98,21 @@ install_cosign() {
   install -m 0755 "$tmp/cosign" "$dest/cosign"
 }
 
+install_pants() {
+  fetch "https://github.com/pantsbuild/pants/releases/download/release_${PANTS_VERSION}/pants.${PANTS_VERSION}-cp314-linux_x86_64" \
+    pants "$PANTS_SHA256"
+  install -m 0755 "$tmp/pants" "$dest/pants"
+}
+
 case ${INSTALL_TOOLS:-all} in
   all) ;;
   cosign)
     install_cosign
     "$dest/cosign" version
+    exit 0
+    ;;
+  pants)
+    install_pants
     exit 0
     ;;
   *)
@@ -176,11 +186,7 @@ tar -xzf "$tmp/step.tar.gz" -C "$tmp" "step_${STEP_VERSION}/bin/step"
 install -m 0755 "$tmp/step_${STEP_VERSION}/bin/step" "$dest/step"
 
 if [[ ${INSTALL_PANTS:-0} == 1 ]]; then
-  fetch "https://github.com/pantsbuild/pants/releases/download/release_${PANTS_VERSION}/pants.${PANTS_VERSION}-cp314-linux_x86_64" \
-    pants "$PANTS_SHA256"
-  install -m 0755 "$tmp/pants" "$dest/pants"
-  # `pants --version` refuses to run without a BUILD file in the build root, and
-  # BUILD is generated per invocation; the digest in fetch() is the pin.
+  install_pants
 fi
 
 # bats installs bin/ libexec/ and infra/lib/ under a prefix, so dest must be its bin.

@@ -21,6 +21,7 @@ jobs:
       - &checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Install check dependencies
         run: |
@@ -32,16 +33,31 @@ jobs:
           version: 2026.12.6
           sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
           install: false
-      - name: Install the test runner and its assertion libraries
-        env:
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+      - name: link the global mise config
         run: |
           mkdir -p "$HOME/.config"
           ln -s "$PWD/global" "$HOME/.config/mise"
-          mise install "aqua:bats-core/bats-core" "conda:parallel"
-          sh scripts/install-bats-libs.sh
+      - uses: ./.github/actions/install-ci-tools
+        with:
+          pants: true
       - name: Run the checks
-        run: bats --jobs "$(nproc)" -r tests/
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          . user/scripts/check-gate.sh
+          if [[ $EVENT == schedule || $EVENT == workflow_dispatch ]]; then
+            gate_pants_full
+            exit 0
+          fi
+          base=${BASE_SHA:-$BEFORE}
+          if [[ -z $base || $base =~ ^0+$ ]]; then
+            gate_pants_full
+          else
+            gate_pants_changed "$base"
+          fi
 
   # Every pinned tool must install from the lockfiles on each platform a machine runs.
   locked:

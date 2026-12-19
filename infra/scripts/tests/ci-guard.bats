@@ -25,34 +25,31 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
         "$actor" "$owner" "$@"
 }
 
-@test "the owner may edit the selector" {
-    guard_on "$owner" tests/tags.sh
+@test "the owner may edit the Pants graph" {
+    guard_on "$owner" BUILD
     assert_success
     assert_output ''
 }
 
-@test "another actor may not edit the selector" {
-    guard_on someone tests/tags.sh
+@test "another actor may not edit a checked-in BUILD target graph" {
+    guard_on someone BUILD
     assert_failure 1
-    assert_output --partial "tests/tags.sh decides this check"
+    assert_output --partial "BUILD decides this check"
+    guard_on someone hosts/server/tests/BUILD
+    assert_failure 1
+    assert_output --partial "hosts/server/tests/BUILD decides this check"
 }
 
-@test "another actor may not edit the selector's table" {
-    guard_on someone tests/tags.tsv
+@test "another actor may not edit the ownership guard" {
+    guard_on someone infra/scripts/check/pants-ownership.py
     assert_failure 1
-    assert_output --partial "tests/tags.tsv decides this check"
+    assert_output --partial "infra/scripts/check/pants-ownership.py decides this check"
 }
 
 @test "another actor may not edit a workflow" {
     guard_on someone .github/workflows/ci.yml
     assert_failure 1
     assert_output --partial ".github/workflows/ci.yml decides this check"
-}
-
-@test "another actor may not edit the Pants graph" {
-    guard_on someone infra/scripts/pants-build.py
-    assert_failure 1
-    assert_output --partial "infra/scripts/pants-build.py decides this check"
 }
 
 @test "another actor may not edit the Pants configuration" {
@@ -74,7 +71,7 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
 }
 
 @test "one guarded path among many fails the guard" {
-    guard_on someone docs/secrets.md tests/tags.tsv infra/scripts/deploy-update.sh
+    guard_on someone docs/secrets.md pants.toml infra/scripts/deploy-update.sh
     assert_failure 1
 }
 

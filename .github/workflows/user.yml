@@ -4,6 +4,8 @@ name: user
 # ci.yml: a change under user/ runs this, a machine change runs that, and a pull
 # request that touches both runs both. The job decides inside itself whether the
 # diff touches user/; a paths: filter would leave a required check pending.
+# The check job selects and runs the checked-in `user::` Pants targets with the
+# user toolchain; schedule/dispatch runs the full `user::` graph.
 on:
   pull_request:
   push:
@@ -62,6 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: install check dependencies
         run: |
@@ -72,17 +75,31 @@ jobs:
           version: 2026.12.6
           sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
           install: false
-      - name: install the test runner and its assertion libraries
-        env:
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/user
+      - name: link the global mise config
         run: |
           mkdir -p "$HOME/.config"
           ln -s "$PWD/user/global" "$HOME/.config/mise"
-          cd user
-          mise install "aqua:bats-core/bats-core" "conda:parallel"
-          sh scripts/install-bats-libs.sh
+      - uses: ./.github/actions/install-ci-tools
+        with:
+          pants: true
       - name: run the user gate
-        run: cd user && bats --jobs "$(nproc)" -r tests/
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          . user/scripts/check-gate.sh
+          if [[ $EVENT == schedule || $EVENT == workflow_dispatch ]]; then
+            gate_pants_full
+            exit 0
+          fi
+          base=${BASE_SHA:-$BEFORE}
+          if [[ -z $base || $base =~ ^0+$ ]]; then
+            gate_pants_full
+          else
+            gate_pants_changed "$base"
+          fi
 
   locked:
     name: locked

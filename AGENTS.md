@@ -114,26 +114,24 @@ machine-local timing ledger and result folding; `plan` reports the selection
 source (`affected`, `full`, or `fallback` when an unowned path falls open to
 everything).
 
-`tests/tags.tsv` remains the source table: each row maps changed paths to suites
-and inputs, and `tests/tags.sh` remains CI's selector plus the parity reader
-until the later selector-retirement work lands. `pants.toml` and
-`infra/scripts/pants-build.py` generate the root Pants graph from the same table,
-and `infra/scripts/pants-bats-targets.py` generates the checked-in targets: the
-non-host domain `BUILD` files for `apps/`, `docs/`, `infra/`, `tests/` and the
-host targets in `hosts/BUILD` and `hosts/<host>/tests/BUILD`, plus `user/BUILD`
-and `user/tests/BUILD` from `user/tests/tags.tsv`. The root `BUILD` stays
-gitignored and generated. Run both generators after changing the table or moved
-targets (`python3 infra/scripts/pants-build.py`,
-`python3 infra/scripts/pants-bats-targets.py`) before a direct `pants`
-invocation. `mise run pants -- --changed-since=origin/main
+The checked-in Pants `BUILD` target graph is the only selector. A changed
+existing path with no owner fails closed through
+`infra/scripts/check/pants-ownership.py`; deleted, renamed-away and
+Pants-invisible paths fall back to the full suite with a recorded reason. File
+owners and suite targets live beside what they read: non-host file and suite
+targets in the domain `BUILD` files, host non-test file targets in
+`hosts/BUILD`, host test file and suite targets in
+`hosts/{server,edge,laptop,tang}/tests/BUILD`, user file targets in `user/BUILD`
+and user test file and suite targets in `user/tests/BUILD`. The checked-in root
+`BUILD` owns the root-level file targets, workspace and remote environments.
+When adding a file or suite, add its file owner and target dependencies to the
+BUILD file beside it. `mise run pants -- --changed-since=origin/main
 --changed-dependents=transitive test` runs what a diff selects, and
-`mise run pants -- test ::` runs the full graph. CI regenerates the root graph,
-runs its selected suites through `tests/tags.sh`, and refuses a diff whose Pants
-targets and `tests/tags.sh` suites disagree; a run with no diff executes the
-full machine graph (`hosts:: apps:: infra:: tests:: docs::`) through
-`infra/scripts/remote-pants.sh` instead of the bats runner. Neither reader can
-narrow the other silently. User selection stays in `user::` and never installs
-the user toolchain in machine jobs.
+`mise run pants -- test ::` runs the full graph. CI selects the changed machine
+targets through Pants and runs them through `infra/scripts/remote-pants.sh`; a
+run with no diff executes the full machine graph (`hosts:: apps:: infra::
+tests:: docs::`). User selection stays in `user::` and never installs the user
+toolchain in machine jobs.
 
 Most bats suites read the checkout and `.git`, so they run in a Pants workspace
 environment and are never cached; their checked-in targets set `workdir="/"`, an
@@ -141,8 +139,7 @@ explicit timeout, `cache_scope="session"`, declared `execution_dependencies`,
 `tools`, and the managed vendored assertion libraries under `tests/vendor/bats`.
 Explicit `shell_source` targets declare variable-expanded source paths shell
 inference cannot see. Shared test helpers are split into focused files so a
-change selects the suites that load them, and each suite's own `BUILD` file is
-named in its `tests/tags.tsv` row for parity. The hermetic spike in
+change selects the suites that load them. The hermetic spike in
 `hosts/server/tests/BUILD` runs `state-snapshot.bats` in the default sandbox
 instead, with `CHROOT={chroot}` root resolution in `tests/helpers.bash`, explicit
 dependencies and tools, a real timeout, and `tests/bats-target.sh` running
@@ -158,30 +155,30 @@ plan; a feature branch runs the suites its diff selects; a push that only
 deletes refs runs nothing. `GATE_FULL=1` forces the full plan, `BATS_JOBS` sizes
 the Pants process pool, `GATE_SLOTS` (default 2) bounds concurrent gates on this
 machine, and `GATE_LOCK_TIMEOUT`/`GATE_ADMIT_TIMEOUT` bound the waits for the
-worktree and a slot. A table edit that drops a row token is a deliberate
-coverage loss: `tests/tags.bats` rejects it unless `tests/tags-shrink.tsv` names
-the vanished `tag<TAB>pattern`; an ack added by the change must name a current
-drop or it fails as stale.
+worktree and a slot.
 
 `pytest -q` from the root runs the Python unit suites beside their packages
 (`infra/lib/python/data_plane/tests/`, `infra/lib/python/recovery/tests/`,
-`apps/<pkg>/tests/`), selected by `pyproject.toml`; CI runs them when the diff
-touches a path pytest reads, and the local gate runs the same selection through
-a cached uv environment. `uv.lock` pins tools and test dependencies; its dev
-group mirrors `infra/lib/python/recovery/requirements.lock`.
+`apps/<pkg>/tests/`), selected by `pyproject.toml`; the checked-in Pants Python
+targets own the same files, so the local gate and CI run the changed ones
+through Pants. `uv.lock` pins tools and test dependencies; its dev group mirrors
+`infra/lib/python/recovery/requirements.lock`, and the Python resolve's allowed
+tools live in `3rdparty/python/BUILD`.
 
 The suites need the tools CI installs: on a fresh host run
 `infra/scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
 `uv`; the Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock`, so run them
 as `uv run --frozen <tool>`. It also fills `$XDG_DATA_HOME/bats` with the
 assertion libraries the `.bats` suites load, installs `actionlint`, and
-`INSTALL_PANTS=1` adds Pants. The formatters and checkers are the tree's own:
+`INSTALL_PANTS=1` adds Pants; `INSTALL_TOOLS=pants
+infra/scripts/install-ci-tools.sh ~/.local/bin` installs only the pinned Pants
+binary. The formatters and checkers are the tree's own:
 `uv run --frozen ruff format`, `uv run --frozen ruff check` (`pyproject.toml`),
 `uv run --frozen ty check`, `shfmt` with `.editorconfig`, and
 `tofu fmt -check -recursive infra/tofu`. `infra/tests/lint.bats` runs them; CI's
 `check` job runs them whenever a path they cover changes.
 
-Behavioural suites are `.bats` files run by bats; a new one needs a row in
-`tests/tags.tsv` (a logical tag, with the suite path as its `.bats` token),
-which `tests/tags.bats` holds to the tree. Suites live beside the package they
-own, not in `tests/`: that directory is the harness.
+Behavioural suites are `.bats` files run by bats; a new one needs a checked-in
+Pants `test_shell_command` target and its file owner in the BUILD file beside
+the suite. Suites live beside the package they own, not in `tests/`: that
+directory is the harness.
