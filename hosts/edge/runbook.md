@@ -125,7 +125,7 @@ carrying whitespace, and `caddy validate` on the values about to be installed.
 A re-run converges the derived files and leaves every secret already written alone;
 a value for a file that holds a different one is refused, and `--force` is what
 rotates it. Then prove the box from a checkout — and if this box's public IPv4 is
-not the one committed in `infra/tofu/terraform.tfvars`, update `edge_ipv4` and apply
+not the one committed in `units/tofu/state/terraform.tfvars`, update `edge_ipv4` and apply
 **before** the probe, or the probe measures the old box:
 
 ```sh
@@ -290,8 +290,8 @@ passes a policy flag: the policy is the check.
 **An update that fails pages.** The unit carries
 `OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
 page names the failed unit and carries the tail of its status. The page unit is
-rendered into the image from `infra/lib/systemd/units/deploy-page@.service.in`, the same body
-the server runs, with this host's values from `infra/lib/hosts.d/edge.env`. Its
+rendered into the image from `units/platform/state/systemd/units/deploy-page@.service.in`, the same body
+the server runs, with this host's values from `units/platform/state/hosts.d/edge.env`. Its
 dead-man URL is the operator's, staged on the box once and read from
 `/etc/homelab/notifications.yaml`:
 
@@ -537,7 +537,7 @@ Applied from the smortress checkout; what a wrong apply takes down is on this bo
 - **Never `init` against an empty or partial state**: the first plan then proposes
   creating every object that already exists. A leftover `/var/lib/cloudflare-tofu`
   plans a whole-zone create the API rejects object by object, and a stale
-  `infra/tofu/terraform.tfstate` in a checkout is an orphan a later `init` offers to copy
+  `units/tofu/state/terraform.tfstate` in a checkout is an orphan a later `init` offers to copy
   back.
 - The zone allows exactly one `http_ratelimit` rule, and a second fails the apply.
 - **Do not pin the ACME account in `CAA`**: a rebuild registers a new account, so an
@@ -601,7 +601,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X GET \
 
 `bootstrap.sammohr.dev` is the stable URL a fresh personal machine reads:
 `curl -fsSL https://bootstrap.sammohr.dev | sh`. Like the other public names it
-is a grey-cloud A record at this box (`infra/tofu/cluster.tf`, `edge_hosts`), and Caddy
+is a grey-cloud A record at this box (`units/tofu/state/cluster.tf`, `edge_hosts`), and Caddy
 answers it with a 302 to
 `https://raw.githubusercontent.com/smores56/homelab/main/user/scripts/bootstrap.sh`.
 The script lives in this repository's `user/` domain, so this name redirects
@@ -637,7 +637,7 @@ under `set -o pipefail` (or `curl -fsSO` first) when the exit status matters.
 
 ## Mail for the apex and subdomains
 
-`sammohr.dev` takes its mail from Fastmail, and `infra/tofu/mail.tf` is the whole
+`sammohr.dev` takes its mail from Fastmail, and `units/tofu/state/mail.tf` is the whole
 delivery path: the apex and `*.sammohr.dev` MX pairs, SPF, DKIM selectors, TLS
 reports, DMARC and the SRV autoconfig set. The wildcard pair is what makes
 Fastmail's subdomain addressing turn `anything@sam.sammohr.dev` into
@@ -706,7 +706,7 @@ plan is green. Apply, then read the zone back.
    dkim=pass dmarc=pass`. Delivery alone proves nothing — `p=none` lets a
    DKIM-less message through.
 
-DMARC is `p=none` for the first week. The `rua` in `infra/tofu/mail.tf` is what makes
+DMARC is `p=none` for the first week. The `rua` in `units/tofu/state/mail.tf` is what makes
 that checkable: once the aggregate reports and the `_smtp._tls` reports show no
 legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
 adkim=s` and merge — the plan is an in-place update.

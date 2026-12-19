@@ -110,15 +110,15 @@ fi
 # --- the rendered plane -------------------------------------------------------
 
 # This host authors no unit for the tailnet, the bind or the update: all three are
-# the plane's, rendered at build time from infra/lib/systemd/units/ and this host's
+# the plane's, rendered at build time from units/platform/state/systemd/units/ and this host's
 # facts, so the check renders the set the Containerfile copies and judges that
 # text. A host whose facts stopped rendering one is what this catches.
 plane=$(mktemp -d)
 templates=$(mktemp -d)
-cp "$repo"/infra/lib/systemd/units/image-update*.in \
-  "$repo"/infra/lib/systemd/units/tailscale-up.service.in \
-  "$repo"/infra/lib/systemd/units/firewall-tailscale.service.in "$templates"/
-if python3 "$repo/infra/lib/systemd/render-units.py" --facts "$repo/infra/lib/hosts.d/tang.env" \
+cp "$repo"/units/platform/state/systemd/units/image-update*.in \
+  "$repo"/units/platform/state/systemd/units/tailscale-up.service.in \
+  "$repo"/units/platform/state/systemd/units/firewall-tailscale.service.in "$templates"/
+if python3 "$repo/units/platform/src/homelab/platform/render_units.py" --facts "$repo/units/platform/state/hosts.d/tang.env" \
   --templates "$templates" --out "$plane" 2>/dev/null; then
   ok "the plane renders this host's set"
 else
@@ -172,7 +172,7 @@ rm -rf "$plane" "$templates"
 
 # --- greenboot ----------------------------------------------------------------
 
-gb=$repo/infra/lib/greenboot/assertions.d/tang/10-health.sh
+gb=$repo/units/platform/state/greenboot/assertions.d/tang/10-health.sh
 if [[ -f $gb ]] &&
   grep -qE '^assertions\(\)' "$gb" &&
   grep -qE '^check_name=' "$gb" &&
@@ -187,7 +187,7 @@ fi
 
 # The runner is the program greenboot executes; installing only the assertion
 # leaves it outside required.d, so the boot would be judged by nothing.
-if grep -qF 'infra/lib/greenboot/required.d/10-health.sh' Containerfile &&
+if grep -qF 'units/platform/state/greenboot/required.d/10-health.sh' Containerfile &&
   grep -qF '/etc/greenboot/check/required.d/10-health.sh' Containerfile; then
   ok "the Containerfile installs the greenboot runner at /etc/greenboot/check/required.d/10-health.sh"
 else
@@ -196,8 +196,8 @@ fi
 
 # --- the policy the host trusts its own updates with ---------------------------
 
-table="$repo/infra/lib/containers/policy.d/tang.json"
-rendered=$("$repo/infra/lib/containers/render-policy.sh" tang 2>/dev/null) || rendered=''
+table="$repo/units/platform/state/containers/policy.d/tang.json"
+rendered=$("$repo/units/platform/state/containers/render-policy.sh" tang 2>/dev/null) || rendered=''
 if [[ $(jq -r '."ghcr.io/smores56/homelab"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/homelab.pub ]] &&
   [[ $(jq -r '."ghcr.io/smores56/homelab-platform"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/homelab.pub ]] &&
   [[ $(jq -r '.default[0].type' <<<"$rendered" 2>/dev/null) == reject ]] &&

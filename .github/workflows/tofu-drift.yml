@@ -57,10 +57,10 @@ jobs:
             fi
           done
           export AWS_DEFAULT_REGION=auto
-          tofu -chdir=infra/tofu init -input=false -no-color
+          tofu -chdir=units/tofu/state init -input=false -no-color
           status=0
           # -lock=false: a read must never block an operator's apply.
-          tofu -chdir=infra/tofu plan -input=false -lock=false -no-color \
+          tofu -chdir=units/tofu/state plan -input=false -lock=false -no-color \
             -detailed-exitcode -parallelism=3 2>&1 | tee plan.txt || status=$?
           case "$status" in
             0) echo "drift=false" >>"$GITHUB_OUTPUT" ;;
@@ -97,7 +97,7 @@ jobs:
             tail -n 150 plan.txt
             echo '```'
             echo
-            echo "Either make the change in \`infra/tofu/\` (a merge then applies it) or revert it in the dashboard."
+            echo "Either make the change in \`units/tofu/state/\` (a merge then applies it) or revert it in the dashboard."
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } >issue.md
           if [[ -n $number ]]; then

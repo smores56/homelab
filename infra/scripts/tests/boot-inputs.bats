@@ -37,7 +37,7 @@ checker=infra/scripts/boot-inputs.sh
 	assert_success
 	assert_output --partial 'hosts/server/Containerfile'
 	assert_output --partial 'hosts/server/units/systemd/sops-decrypt.service'
-	assert_output --partial 'infra/lib/pins.env'
+	assert_output --partial 'units/platform/state/pins.env'
 	refute_output --partial 'infra/lib/python/'
 	# The set is the classifier's answer, not a matcher of this program's own:
 	# a path it calls neither is absent from the hash.

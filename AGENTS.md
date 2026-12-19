@@ -29,7 +29,7 @@ not add a second ownership table for the new units.
   `.github/` or `infra/scripts/` plans only when the actor is the owner; that review
   is the gate.
 - No secrets in git, in manifests, or in workflow files. Boot and operator
-  secrets are SOPS+age ciphertext under `secrets/`, decrypted at boot or by the
+  secrets are SOPS+age ciphertext under `units/secrets/state/`, decrypted at boot or by the
   operator; runtime component secrets are the SOPS YAML vault at
   `apps/materia/secrets/vault.yml`. CI references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails
@@ -67,10 +67,11 @@ not add a second ownership table for the new units.
     application workloads are native Materia components, not image content.
   - `apps/<pkg>/` owns application source, its tests and `image/` when the
     package builds an image; `apps/images/` holds standalone image-only build
-    contexts; `infra/lib/` owns genuinely shared policy, boot unit templates and
-    host facts, shared libraries, keys and pins; `docs/` owns flat topic pages;
-    `tests/` holds shared test fixtures only. Every suite lives beside the
-    package it owns.
+    contexts; `units/platform/` owns genuinely shared policy, boot unit
+    templates and host facts, shared libraries, keys and pins; the remaining
+    `infra/lib/` trees (`python/`, `sysext/`) migrate in later tasks; `docs/`
+    owns flat topic pages; `tests/` holds shared test fixtures only. Every
+    suite lives beside the package it owns.
 - Podman Quadlets are the only container control plane. `/etc` is never
   overlaid: runtime config lives under `/usr/share` via an image-shipped symlink,
   or under the component tree Materia installs into `/etc`.
@@ -105,7 +106,7 @@ not add a second ownership table for the new units.
   reader and how a folder name is encoded on disk are written once in
   [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
-  Cloudflare OpenTofu (`infra/tofu/`) owns the zone, and the edge runs this
+  Cloudflare OpenTofu (`units/tofu/state/`) owns the zone, and the edge runs this
   repository's own signed image (`hosts/edge/`). The signature policy is checked
   on every bootc pull, and a hold in `infra/scripts/quadlet-images.sh` names its
   reason beside the pin it keeps; everything else floats on `:latest` behind the

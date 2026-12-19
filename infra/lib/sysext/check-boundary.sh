@@ -29,9 +29,9 @@ set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
-source "$self_dir/../shell/tsv.bash"
+source "$self_dir/../../../units/platform/state/shell/tsv.bash"
 # shellcheck source=/dev/null
-source "$self_dir/../shell/payload.bash"
+source "$self_dir/../../../units/platform/state/shell/payload.bash"
 
 usage() {
   printf 'usage: %s --manifest <path> --image <path> [--boundary <path>]\n' "${0##*/}" >&2

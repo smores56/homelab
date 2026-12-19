@@ -50,7 +50,7 @@ declared_services_index() { # the prune index: declared_services=(...)
 }
 
 service_block() { # <resource-name>: one tailscale_service body
-    sed -n "/^resource \"tailscale_service\" \"$1\" {/,/^}/p" infra/tofu/tailscale.tf
+    sed -n "/^resource \"tailscale_service\" \"$1\" {/,/^}/p" units/tofu/state/tailscale.tf
 }
 
 # The Service set, reviewed: the tailnet name, the loopback port behind it and
@@ -228,14 +228,14 @@ core_ingress_holds() {
     while IFS=' ' read -r name _; do
         [[ -n $name ]] || continue
         pinned=${name//./\\.}
-        grep -qE "\"$pinned\"[[:space:]]*=[[:space:]]*\[\"tag:smortress\"\]" infra/tofu/tailscale.tf ||
+        grep -qE "\"$pinned\"[[:space:]]*=[[:space:]]*\[\"tag:smortress\"\]" units/tofu/state/tailscale.tf ||
             bad+=("$name is not auto-approved for tag:smortress")
     done < <(declared_service_pairs)
     report_bad
 }
 
 @test "no public DNS record answers from a tailnet Service VIP" {
-    found=$(grep -nE 'content[[:space:]]*=.*tailscale_service' infra/tofu/*.tf || true)
+    found=$(grep -nE 'content[[:space:]]*=.*tailscale_service' units/tofu/state/*.tf || true)
     [[ -z $found ]] || {
         printf 'a public record resolves to a Service VIP:\n%s\n' "$found" >&2
         return 1

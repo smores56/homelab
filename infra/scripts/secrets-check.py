@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate secrets/index.json against the ciphertext, the manifest, and consumers.
+"""Validate units/secrets/state/index.json against the ciphertext, the manifest, and consumers.
 
 The index is the single declaration of a secret output. This checker proves the
 three copies of that fact agree: the ciphertext exists and has the named key,
@@ -20,9 +20,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-INDEX = ROOT / "secrets" / "index.json"
+INDEX = ROOT / "units" / "secrets" / "state" / "index.json"
 MANIFEST = ROOT / "hosts" / "server" / "rootfs" / "usr" / "share" / "homelab" / "secrets.manifest"
-SECRETS = ROOT / "secrets"
+SECRETS = ROOT / "units" / "secrets" / "state"
 RUN_REF = re.compile(r"/run/homelab/secrets/([A-Za-z0-9._-]+\.yaml)")
 UNIT_REF = re.compile(r"^Secret=([A-Za-z0-9._-]+)(?:,|$)", re.MULTILINE)
 KEY = re.compile(r"^([A-Za-z0-9_.-]+):", re.MULTILINE)
@@ -111,7 +111,7 @@ def main() -> int:
             bad(f"{name}: unknown output {fmt!r}")
         bundle = bundle_path(output.get("bundle", ""))
         if bundle is None:
-            bad(f"{name}: bundle {output.get('bundle')!r} is missing under secrets/")
+            bad(f"{name}: bundle {output.get('bundle')!r} is missing under units/secrets/state/")
             continue
         keys = top_keys(bundle)
         key = output.get("key", "")

@@ -33,7 +33,7 @@ dev = [
 # importable while the old domains migrate.
 [tool.pytest.ini_options]
 testpaths = ["units"]
-addopts = "-q"
+addopts = "-q --import-mode=importlib"
 pythonpath = [".", "infra/lib/python"]
 
 [tool.ruff]

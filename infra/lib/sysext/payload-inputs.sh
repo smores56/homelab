@@ -16,7 +16,7 @@
 #   * every file the manifest's rows name as their source -- the Quadlets,
 #     units and scripts the extension ships;
 #   * infra/lib/sysext/*.sh -- the stager, the resolver, the builder and the labeler;
-#   * infra/lib/hosts.d/<host>.env -- the release file's ID, version and the
+#   * units/platform/state/hosts.d/<host>.env -- the release file's ID, version and the
 #     capability the boot fetch waits for;
 #   * the two definitions that build and publish it.
 #
@@ -53,13 +53,13 @@ done
   exit 2
 }
 [[ -d $repo/hosts/$host/sysext ]] || die "no payload tree: hosts/$host/sysext"
-[[ -r $repo/infra/lib/hosts.d/$host.env ]] || die "no host facts: infra/lib/hosts.d/$host.env"
+[[ -r $repo/units/platform/state/hosts.d/$host.env ]] || die "no host facts: units/platform/state/hosts.d/$host.env"
 
 cd "$repo"
 # shellcheck source=../shell/payload.bash
-source infra/lib/shell/payload.bash
+source units/platform/state/shell/payload.bash
 {
-  sha256sum infra/lib/sysext/*.sh "infra/lib/hosts.d/$host.env" \
+  sha256sum infra/lib/sysext/*.sh "units/platform/state/hosts.d/$host.env" \
     .github/workflows/publish-sysext.yml \
     ".github/workflows/publish-$host-sysext.yml"
   find "hosts/$host/sysext" -type f -exec sha256sum {} +

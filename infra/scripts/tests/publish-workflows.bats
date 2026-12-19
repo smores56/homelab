@@ -162,7 +162,7 @@ inputs_of() {
     # from its own pins file, its repository from the host facts, and its own
     # checker runs before the build.
     contains 'laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;' "$bootc"
-    contains 'laptop) . infra/lib/hosts.d/laptop.env ;;' "$bootc"
+    contains 'laptop) . units/platform/state/hosts.d/laptop.env ;;' "$bootc"
     contains "if: inputs.image == 'laptop'" "$bootc"
     contains './hosts/laptop/check.sh' "$bootc"
     assert_equal "$output" "$bootc"
@@ -181,7 +181,7 @@ inputs_of() {
     contains './hosts/tang/check.sh' "$bootc"
     # Its base comes from its own pins file and its repository from the host facts.
     contains 'tang) . hosts/tang/pins.env; base=$BASE_IMAGE ;;' "$bootc"
-    contains 'tang) . infra/lib/hosts.d/tang.env ;;' "$bootc"
+    contains 'tang) . units/platform/state/hosts.d/tang.env ;;' "$bootc"
 }
 
 @test "the reusable workflow whitelists the image name before anything uses it" {
@@ -284,7 +284,7 @@ inputs_of() {
 }
 
 @test "a path input outside the checkout is refused" {
-    for dockerfile in '/etc/passwd' '../secrets/boot.json' 'apps/images/$(id)/Containerfile'; do
+    for dockerfile in '/etc/passwd' '../units/secrets/state/boot.json' 'apps/images/$(id)/Containerfile'; do
         run env NAME=agent-media DOCKERFILE="$dockerfile" CONTEXT=. \
             PIN_PREFIX=apps/agent_media/image/Containerfile bash "$checker"
         assert_failure

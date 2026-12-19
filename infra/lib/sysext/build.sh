@@ -10,7 +10,7 @@
 # <source> is a /usr tree (it must contain usr/) and may also carry opt/, which
 # the recipe copies and labels with the rest of the stage. It adds
 # usr/lib/extension-release.d/extension-release.<host> from the host id in
-# infra/lib/hosts.d and the release image's tag, and runs systemd-repart
+# units/platform/state/hosts.d and the release image's tag, and runs systemd-repart
 # --make-ddi=sysext. The DDI carries its verity signature; the caller publishes
 # it and the host's merge verifies it.
 set -euo pipefail
@@ -96,7 +96,7 @@ else
 fi
 command -v mkfs.erofs >/dev/null || die 'mkfs.erofs is missing; install erofs-utils'
 
-facts=$repo/infra/lib/hosts.d/$host.env
+facts=$repo/units/platform/state/hosts.d/$host.env
 [[ -r $facts ]] || die "no host facts: $facts"
 # shellcheck source=/dev/null
 source "$facts"

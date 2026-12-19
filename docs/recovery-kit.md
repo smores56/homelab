@@ -127,7 +127,7 @@ come from Materia. Three items, three homes, and no private key in this reposito
 | --- | --- | --- |
 | Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a DDI; `publish-laptop-sysext.yml` reaches the reusable `publish-sysext.yml` definition as the routine user |
 | Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate the laptop checks a DDI's signature against |
-| Trust anchor | `infra/lib/containers/sysext-verity.pem`, which the laptop image installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
+| Trust anchor | `units/platform/state/containers/sysext-verity.pem`, which the laptop image installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
 
 Staging the pair in the `server-image` environment is
 `hosts/laptop/runbook.md`, "Stage the sysext verity key".
@@ -161,7 +161,7 @@ target.
 **Retire the key.** A leaked private key signs a DDI the laptop will merge, so the
 answer is a new pair in this order:
 
-1. Replace `infra/lib/containers/sysext-verity.pem` with the new certificate and rebuild
+1. Replace `units/platform/state/containers/sysext-verity.pem` with the new certificate and rebuild
    the laptop image. The anchor is image content, so the laptop trusts the new key only
    after its own bootc reboot (`hosts/laptop/runbook.md` §6).
 2. Set `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in `server-image` to the new

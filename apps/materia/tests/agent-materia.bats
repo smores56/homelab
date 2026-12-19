@@ -95,7 +95,7 @@ component=$materia/components/agent
 
 @test "the host allows the browser image and the egress policy allows and drops" {
     run jq -r '.["docker.io/chromedp/headless-shell"][0].type' \
-        "$repo_root/infra/lib/containers/policy.d/server.json"
+        "$repo_root/units/platform/state/containers/policy.d/server.json"
     assert_success
     assert_output "insecureAcceptAnything"
     grep -qF 'accept comment "bridge peers"' "$component/agent-egress.nft"

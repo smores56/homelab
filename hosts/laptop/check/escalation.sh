@@ -162,7 +162,7 @@ Defaults timestamp_type=tty
 Defaults log_subcmds
 EOT
 )
-if [[ $(directives "$repo/infra/lib/sudoers/10-human-gate" 2>/dev/null) == "$expected" ]]; then
+if [[ $(directives "$repo/units/platform/state/sudoers/10-human-gate" 2>/dev/null) == "$expected" ]]; then
   ok "the shipped sudoers drop-in is the design's directives"
 else
   bad "the shipped sudoers drop-in is the design's directives"
@@ -223,7 +223,7 @@ else
 fi
 
 if grep -q 'chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/20-sops-env' Containerfile &&
-  grep -q '^Defaults env_delete += ' "$repo/infra/lib/sudoers/20-sops-env"; then
+  grep -q '^Defaults env_delete += ' "$repo/units/platform/state/sudoers/20-sops-env"; then
   ok "the sops env drop-in is installed and drops every identity source"
 else
   bad "the sops env drop-in is installed and drops every identity source"

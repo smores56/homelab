@@ -143,8 +143,8 @@ containerfile=hosts/edge/Containerfile
 }
 
 @test "no ACL grant gives a tagged node a port on either host" {
-	refute grep -qF ':8484' infra/tofu/tailscale.tf
-	refute grep -qF 'tag:deploy' infra/tofu/tailscale.tf
+	refute grep -qF ':8484' units/tofu/state/tailscale.tf
+	refute grep -qF 'tag:deploy' units/tofu/state/tailscale.tf
 }
 
 @test "no workflow still joins as the retired deploy tag" {
@@ -152,7 +152,7 @@ containerfile=hosts/edge/Containerfile
 	# policy admits any more, so the daily run could not mint it and failed
 	# without ever reaching a host. A workflow is the one place the policy cannot
 	# refuse the name at apply time, so the tree is what has to forbid it.
-	run git grep -n 'tag:deploy' -- .github tofu
+	run git grep -n 'tag:deploy' -- .github units/tofu/state
 	assert_failure
 }
 

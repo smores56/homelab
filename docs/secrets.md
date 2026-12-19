@@ -2,12 +2,12 @@
 
 Every credential this repository or one of its hosts holds, one row each. The
 boot plane and application runtime secrets have separate authoritative
-declarations: `secrets/index.json` maps a boot output to its bundle, key, owner,
+declarations: `units/secrets/state/index.json` maps a boot output to its bundle, key, owner,
 mode and consumer, and the component manifests under `apps/materia/components/*/`
 declare the runtime secrets their owner consumes from the Materia SOPS vault
 (each component states its key set in `Secrets = [...]`). The boot manifest
 `hosts/server/rootfs/usr/share/homelab/secrets.manifest` is rendered from
-`secrets/index.json` (`infra/scripts/secrets-check.py --shadow` is the
+`units/secrets/state/index.json` (`infra/scripts/secrets-check.py --shadow` is the
 comparison).
 
 The runtime vault is `apps/materia/secrets/vault.yml`: one tracked SOPS YAML
@@ -27,24 +27,24 @@ those two steps, with a new value from the provider first.
 
 ## The host's boot ciphertext
 
-Each `secrets/*.json` boot row is ciphertext for five recipients — the machine
+Each `units/secrets/state/*.json` boot row is ciphertext for five recipients — the machine
 age identity (the unattended reader, staged root-only at
 `/var/lib/homelab/age/keys.txt` from the kit), the admin identity and the three
 YubiKeys. All five decrypt every row below; a decrypted value lands
 `root:root 0400` under `/run/homelab/secrets`.
 
-The table is rendered from `secrets/index.json` by `infra/scripts/secrets-index.py
-table`: edit the index, never the table, and `infra/scripts/tests/policy.bats`
-fails while the two disagree.
+The table is rendered from `units/secrets/state/index.json` by
+`infra/scripts/secrets-index.py table`: edit the index, never the table, and
+`uv run pytest units/secrets/tests` fails while the two disagree.
 
 <!-- BEGIN GENERATED: secrets table (infra/scripts/secrets-index.py table) -->
 | Secret | Where it lives | Installed as | Read by |
 | --- | --- | --- | --- |
-| `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
-| `r2-credentials.yaml` | `secrets/boot.json` key `r2`, env | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
-| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `infra/lib/systemd/units/tailscale-up.service.in` |
-| `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `infra/scripts/render-ignition.sh` |
-| `notifications.yaml` | `secrets/boot.json` key `notifications`, document | `root:root` `0400` | `infra/scripts/lib/notify.sh` |
+| `restic-password.yaml` | `units/secrets/state/boot.json` key `restic.password`, value | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
+| `r2-credentials.yaml` | `units/secrets/state/boot.json` key `r2`, env | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
+| `tailscale.yaml` | `units/secrets/state/boot.json` key `tailscale`, document | `root:root` `0400` | `units/platform/state/systemd/units/tailscale-up.service.in` |
+| `smores-password-hash.yaml` | `units/secrets/state/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `infra/scripts/render-ignition.sh` |
+| `notifications.yaml` | `units/secrets/state/boot.json` key `notifications`, document | `root:root` `0400` | `infra/scripts/lib/notify.sh` |
 <!-- END GENERATED: secrets table -->
 
 ### Rotating what `edit + stage` does not cover
@@ -56,7 +56,7 @@ Every boot row the list below does not name rotates with `edit + stage`.
   it from `restic-backup-rw-*`, then stage.
 - `tailscale.yaml`: mint a single-use pre-authorized key in the Tailscale
   console, then edit + stage. The document keeps the key under `authkey:`
-  because `infra/lib/systemd/units/tailscale-up.service.in` greps that
+  because `units/platform/state/systemd/units/tailscale-up.service.in` greps that
   field.
 - `smores-password-hash.yaml`: sha512crypt, since `chpasswd -e` takes the bare
   hash; read at install by `infra/scripts/render-ignition.sh` and at every boot by
@@ -69,8 +69,8 @@ Every boot row the list below does not name rotates with `edit + stage`.
 ## The runtime vault
 
 Runtime application and agent credentials live in the component-scoped vault,
-not in `secrets/boot.json` and not in the image. The retired secrets/apps.json
-and secrets/agents.json bundles are gone; their values are migrated once by
+not in `units/secrets/state/boot.json` and not in the image. The retired
+`apps.json` and `agents.json` bundles are gone; their values are migrated once by
 the operator, with an explicit identity, before the first deploy:
 
 ```sh
@@ -142,35 +142,36 @@ Per-secret notes:
 
 ## The operator store
 
-`secrets/cloudflare.json` is the operator-side ciphertext for the Cloudflare
+`units/secrets/state/cloudflare.json` is the operator-side ciphertext for the Cloudflare
 credentials, so the operator can edit a value without touching a host. GitHub
 environments, the host and the edge are sinks, never sources: this file is where
 a value is authored.
 
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
-| `platform-zone-rw-api-token` | `secrets/cloudflare.json`, and the `cloudflare` Actions environment secret `CLOUDFLARE_API_TOKEN` | the operator; `infra/scripts/tofu-cloudflare.sh`; workflows in the `cloudflare` environment, which allows `main` only | re-issue in the Cloudflare dashboard, `sops secrets/cloudflare.json`, `gh secret set --env cloudflare` |
-| `platform-zone-ro-api-token` | `secrets/cloudflare.json`, and `cloudflare-plan` as `CLOUDFLARE_PLAN_API_TOKEN` | read-only; workflows in `cloudflare-plan`, which allows any branch | same, into `cloudflare-plan` |
-| `homelab-tofu-state-rw-*` (access-key id + secret) | `secrets/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
-| `homelab-tofu-state-ro-*` | `secrets/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
-| `restic-backup-rw-*` | `secrets/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `infra/scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
-| `restic-backup-ro-*` | `secrets/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/homelab/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
+| `platform-zone-rw-api-token` | `units/secrets/state/cloudflare.json`, and the `cloudflare` Actions environment secret `CLOUDFLARE_API_TOKEN` | the operator; `infra/scripts/tofu-cloudflare.sh`; workflows in the `cloudflare` environment, which allows `main` only | re-issue in the Cloudflare dashboard, `sops units/secrets/state/cloudflare.json`, `gh secret set --env cloudflare` |
+| `platform-zone-ro-api-token` | `units/secrets/state/cloudflare.json`, and `cloudflare-plan` as `CLOUDFLARE_PLAN_API_TOKEN` | read-only; workflows in `cloudflare-plan`, which allows any branch | same, into `cloudflare-plan` |
+| `homelab-tofu-state-rw-*` (access-key id + secret) | `units/secrets/state/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
+| `homelab-tofu-state-ro-*` | `units/secrets/state/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
+| `restic-backup-rw-*` | `units/secrets/state/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `infra/scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
+| `restic-backup-ro-*` | `units/secrets/state/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/homelab/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
 
 ## Identities and keys
 
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
-| Admin age identity | a passphrase-wrapped copy per machine, and a kit item; first recipient in `.sops.yaml` | the operator, for every `secrets/*` file and the Materia vault | `infra/scripts/secrets-operator.sh rekey --rotate` after the recipient list changes; re-encrypt the vault too |
+| Admin age identity | a passphrase-wrapped copy per machine, and a kit item; first recipient in `.sops.yaml` | the operator, for every `units/secrets/state/*` file and the Materia vault | `infra/scripts/secrets-operator.sh rekey --rotate` after the recipient list changes; re-encrypt the vault too |
 | Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit | root on the host; the unattended reader of `sops-decrypt.service` and `materia-update.service` | same |
 | Three YubiKey age recipients | the physical keys | their holder | `infra/scripts/secrets-operator.sh rekey --rotate` with the new recipients |
 | `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `hosts/server/runbook.md`, "3.3 Rotate the smores account password" |
 | `luks-root` passphrase | a key slot on the OS disk, and the kit | the operator; Clevis (Tang + TPM2, threshold 2) is the unattended path | `cryptsetup luksAddKey` the new one, then remove the old slot |
 
-What a checkout without a key proves: `bats infra/scripts/tests/policy.bats` reads the
-tracked ciphertext corpus and fails on drift. Every file must report encrypted,
+What a checkout without a key proves: `uv run pytest units/secrets/tests`
+reads the tracked ciphertext corpus and fails on drift. Every file must report
+encrypted,
 carry a complete `sops:` block — an armored age payload per recipient, `mac`,
 `version`, `lastmodified` — hold no plaintext leaf outside that block, and every
-`secrets/index.json` output must name a key its bundle holds. The same run puts
+`units/secrets/state/index.json` output must name a key its bundle holds. The same run puts
 `infra/scripts/sops-policy.py check` against the real tree, so a recipient
 `.sops.yaml` does not name, a dropped block, or a per-host rotation that drops
 the machine identity fails locally with no key. The host static gate also runs
@@ -194,7 +195,7 @@ bundles the committed manifest names.
 
 ## Rules an operator cannot infer
 
-- The manifest and the bundle set land together: a boot output the manifest does not name is never extracted, and a bundle `secrets/index.json` does not name fails the decrypt's set comparison, takes every consumer down and rolls the deployment back.
+- The manifest and the bundle set land together: a boot output the manifest does not name is never extracted, and a bundle `units/secrets/state/index.json` does not name fails the decrypt's set comparison, takes every consumer down and rolls the deployment back.
 - `/etc/homelab/secrets.manifest` is a copy — do not hand-edit it. Adding a boot secret is one commit: an index entry, its key in a bundle, and the consumer that reads it. Adding a runtime secret is one commit: the key under its component in the vault, the `Secrets = [...]` declaration, and the consuming resource inside that component.
 - The ciphertext the image carries under `/etc/homelab/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
 - `boot.json["r2"]` is generated. A hand edit survives until the next `infra/scripts/cloudflare-derive.sh` run.
@@ -203,4 +204,4 @@ bundles the committed manifest names.
 - The agent may restart its runtime; it may not re-pin it. Bumping `agent-runtime` or the server image is a pull request to this repository, and the required approving review makes that your merge.
 - The image signature policy on the laptop is the machine-local `/etc/containers/policy.json`: emptying it disables verification until the backup is restored, and it is the escape hatch of last resort.
 - `luks-root` keeps a passphrase key slot beside Clevis and FIDO2. That slot is the kit's way in; a lost token must cost a passphrase, not the volume.
-- Internal addresses, hostnames, account tags and recipients are configuration, not secrets: they live in `infra/tofu/terraform.tfvars`, `docs/` or the manifests. Do not seal a value a manifest already publishes in the clear.
+- Internal addresses, hostnames, account tags and recipients are configuration, not secrets: they live in `units/tofu/state/terraform.tfvars`, `docs/` or the manifests. Do not seal a value a manifest already publishes in the clear.

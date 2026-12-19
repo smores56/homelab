@@ -32,7 +32,7 @@ butane=${BUTANE:-butane}
 # reference with neither is refused.
 edge_image="ghcr.io/smores56/homelab/edge:latest"
 edge_digest="ghcr.io/smores56/homelab/edge@sha256:$(printf '%064d' 0)"
-edge_key=infra/lib/ssh/authorized-keys.d/smores
+edge_key=units/platform/state/ssh/authorized-keys.d/smores
 
 # render_synthetic: write the rendered config under this test's own directory and
 # print its path. Every render test renders its own copy; a config shared by
@@ -87,7 +87,7 @@ done
     local sops_calls
     sops_calls=$(grep -c '"\$sops_bin" --decrypt' "$renderer")
     assert_equal "$sops_calls" 1
-    grep -qF 'secrets/boot.json' "$renderer"
+    grep -qF 'units/secrets/state/boot.json' "$renderer"
 }
 
 # The edge document (design #939, T9) has no account at all, so it must not have
@@ -122,7 +122,7 @@ done
 # key it names and the sigstore-attachment switch before bootc took over.
 @test "the edge template installs the policy, the key and registries.d" {
     grep -qF '/etc/containers/policy.json' "$edge_template"
-    grep -qF 'infra/lib/containers/cosign.pub' "$edge_template"
+    grep -qF 'units/platform/state/containers/cosign.pub' "$edge_template"
     grep -qF '/etc/containers/registries.d/ghcr.io-homelab.yaml' "$edge_template"
     grep -qF '/etc/pki/containers/homelab.pub' "$edge_template"
 }
@@ -324,16 +324,16 @@ import base64, gzip, json, subprocess, sys, urllib.parse
 
 # The public files the document writes, and the tracked file each must equal.
 sources = {
-    "/etc/pki/containers/homelab.pub": "infra/lib/containers/cosign.pub",
+    "/etc/pki/containers/homelab.pub": "units/platform/state/containers/cosign.pub",
     "/etc/containers/registries.d/ghcr.io-homelab.yaml":
-        "infra/lib/containers/registries.d/ghcr.io-homelab.yaml",
+        "units/platform/state/containers/registries.d/ghcr.io-homelab.yaml",
 }
 # The one file with no tracked copy: the policy is rendered from the shared
 # contract and this host's registry table, so the document is compared with what
 # the renderer produces rather than with a second copy of the finished file.
 policy = "/etc/containers/policy.json"
-renderer = "infra/lib/containers/render-policy.sh"
-key_file = "infra/lib/ssh/authorized-keys.d/smores"
+renderer = "units/platform/state/containers/render-policy.sh"
+key_file = "units/platform/state/ssh/authorized-keys.d/smores"
 hostname = "smoresnet"
 autorebase_dir = "/etc/ucore-autorebase"
 
@@ -456,7 +456,7 @@ PY
 # fine, because ignition had copied this document onto the host.
 @test "every policy transport is a repository map, not an array" {
     local rendered=$BATS_TEST_TMPDIR/policy.json
-    "$BATS_TEST_DIRNAME/../../../infra/lib/containers/render-policy.sh" server >"$rendered"
+    "$BATS_TEST_DIRNAME/../../../units/platform/state/containers/render-policy.sh" server >"$rendered"
     run jq -e '[.transports[] | type] | all(. == "object")' "$rendered"
     assert_success
 }

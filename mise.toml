@@ -126,12 +126,12 @@ run = "actionlint"
 description = "Check shell formatting and lint with shfmt and shellcheck"
 run = '''
 set -eu
-files=$(git ls-files '*.sh' 'infra/lib/shell/*.bash' ':(exclude)user/**')
+files=$(git ls-files '*.sh' 'units/platform/state/shell/*.bash' ':(exclude)user/**')
 if [ -n "$files" ]; then
   # shellcheck disable=SC2086
   shfmt -d $files
 fi
-shellcheck infra/scripts/*.sh infra/scripts/lib/*.sh infra/scripts/check/*.sh infra/lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh apps/materia/components/*/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash' ':(exclude)user/**')
+shellcheck infra/scripts/*.sh infra/scripts/lib/*.sh infra/scripts/check/*.sh units/platform/state/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh apps/materia/components/*/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash' ':(exclude)user/**')
 '''
 
 [tasks.guards]

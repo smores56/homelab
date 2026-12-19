@@ -44,7 +44,7 @@ passwd:
       # reachable on the public interface only until the tailnet join unit closes
       # it.
       ssh_authorized_keys_local:
-        - infra/lib/ssh/authorized-keys.d/smores
+        - units/platform/state/ssh/authorized-keys.d/smores
 
 storage:
   # The autorebase units touch a marker in this directory, so Ignition creates it
@@ -66,17 +66,17 @@ storage:
       mode: 0644
       overwrite: true
       contents:
-        local: infra/lib/containers/cosign.pub
+        local: units/platform/state/containers/cosign.pub
     - path: /etc/containers/policy.json
       mode: 0644
       overwrite: true
       contents:
-        local: infra/lib/containers/policy.json
+        local: units/platform/state/containers/policy.json
     - path: /etc/containers/registries.d/ghcr.io-homelab.yaml
       mode: 0644
       overwrite: true
       contents:
-        local: infra/lib/containers/registries.d/ghcr.io-homelab.yaml
+        local: units/platform/state/containers/registries.d/ghcr.io-homelab.yaml
 
 systemd:
   units:

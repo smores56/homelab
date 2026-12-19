@@ -93,7 +93,7 @@ fi
 # the catalogue's: Serve terminates TLS and Tailscale issues and renews the
 # certificate for each service name. A Service that is a few minutes old prints
 # "approval from an admin is required" and answers nothing until the tailnet's
-# auto-approver (infra/tofu/tailscale.tf) has taken it, so a pending advertisement is
+# auto-approver (units/tofu/state/tailscale.tf) has taken it, so a pending advertisement is
 # not a failed one. Syncthing's GUI is advertised as a Service below, through the
 # loopback proxy that rewrites the Host Serve forwards unchanged (design #897,
 # T1/T2), and it has no host route: 10000 was retired with the bypass.
@@ -131,7 +131,7 @@ fi
 # The mise remote build cache. The build-cache component publishes mbx-cache on
 # loopback 18080, and Serve terminates TLS for the Service name so the public
 # edge can proxy cache.sammohr.dev to it. Only tag:vps holds a grant on this
-# Service (infra/tofu/tailscale.tf): mbx-cache enforces GitHub OIDC bearer auth
+# Service (units/tofu/state/tailscale.tf): mbx-cache enforces GitHub OIDC bearer auth
 # and the protected-branch write rule itself, so the tailnet grant is just the
 # edge's path to the cache.
 if ! "$tailscale_bin" serve --bg --service=svc:cache --https=443 http://127.0.0.1:18080; then

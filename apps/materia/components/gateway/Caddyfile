@@ -120,8 +120,8 @@ recovery.sammohr.dev {
 # MTA-STS. Fastmail's setup flow asks for MX, DKIM and SPF only and does not
 # publish a custom-domain MTA-STS policy: the name a sending MTA fetches is
 # `mta-sts.<domain>`, so answering it with a certificate for that name is this
-# box's job. The document names the same two MX hosts as `infra/tofu/mail.tf`; the id
-# in the `_mta-sts` TXT (infra/tofu/mail.tf) is ours, and both change together —
+# box's job. The document names the same two MX hosts as `units/tofu/state/mail.tf`; the id
+# in the `_mta-sts` TXT (units/tofu/state/mail.tf) is ours, and both change together —
 # that is what makes a sender holding a cached policy re-fetch. The name carries
 # `respond` and not a root: one path answers, everything else is a 404, so there
 # is no directory to browse and no second URL under a name a sender fetches

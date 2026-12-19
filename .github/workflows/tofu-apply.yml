@@ -26,7 +26,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "infra/tofu/**"
+      - "units/tofu/state/**"
       - ".github/workflows/tofu-apply.yml"
   workflow_dispatch:
     inputs:
@@ -87,7 +87,7 @@ jobs:
             fi
           done
           export AWS_DEFAULT_REGION=auto
-          tofu -chdir=infra/tofu init -input=false -no-color
+          tofu -chdir=units/tofu/state init -input=false -no-color
 
       - name: plan (-detailed-exitcode)
         id: plan
@@ -109,7 +109,7 @@ jobs:
           # case below sees an empty string and reports a successful plan as an
           # error ("tofu plan failed (exit )").
           status=0
-          tofu -chdir=infra/tofu plan -input=false -lock=false -no-color \
+          tofu -chdir=units/tofu/state plan -input=false -lock=false -no-color \
             -detailed-exitcode -out=tfplan -parallelism=3 | tee plan.txt || status=$?
           {
             echo '## plan'
@@ -139,7 +139,7 @@ jobs:
         # same state, so what ran above is what applies. Never auto-approve.
         run: |
           export AWS_DEFAULT_REGION=auto
-          tofu -chdir=infra/tofu apply -input=false -no-color tfplan
+          tofu -chdir=units/tofu/state apply -input=false -no-color tfplan
 
       - name: explain a skipped apply
         if: steps.plan.outputs.changes == 'true' && github.event_name == 'workflow_dispatch' && inputs.plan_only == true

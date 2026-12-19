@@ -75,7 +75,7 @@ materia=$repo_root/apps/materia
         ghcr.io/immich-app/immich-machine-learning \
         ghcr.io/immich-app/postgres docker.io/valkey/valkey; do
         run jq -r --arg image "$image" '.[$image][0].type' \
-            "$repo_root/infra/lib/containers/policy.d/server.json"
+            "$repo_root/units/platform/state/containers/policy.d/server.json"
         assert_success
         assert_output "insecureAcceptAnything"
     done

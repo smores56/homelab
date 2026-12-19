@@ -97,7 +97,7 @@ recipe=infra/lib/sysext/build.sh
 @test "the recipe derives the release from the payload release image" {
     grep -qF -- '--release-image' "$recipe"
     grep -qF 'release_version=${release_name##*:}' "$recipe"
-    run grep -rqF 'SYSEXT_VERSION_ID' infra/lib/hosts.d
+    run grep -rqF 'SYSEXT_VERSION_ID' units/platform/state/hosts.d
     assert_failure
     grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml
     # The image workflow no longer builds a baseline DDI for any host.
@@ -109,11 +109,11 @@ recipe=infra/lib/sysext/build.sh
     # `.crt`, not `.pem`: systemd's userspace verifier enumerates only *.crt,
     # and no cert for a runtime extension is in the kernel keyring, so a policy
     # of `root=signed` can only hold if this name is the one it reads.
-    grep -qF 'infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' \
+    grep -qF 'units/platform/state/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' \
         hosts/laptop/Containerfile
     run grep -qF 'sysext-verity.pem' hosts/server/Containerfile
     assert_failure
-    grep -qF -- 'BEGIN CERTIFICATE' infra/lib/containers/sysext-verity.pem
+    grep -qF -- 'BEGIN CERTIFICATE' units/platform/state/containers/sysext-verity.pem
 }
 
 # A host whose extension carries a third-party nightly declares it by package
@@ -260,15 +260,15 @@ recipe=infra/lib/sysext/build.sh
     assert_success
     run grep -qF 'payload_rows "hosts/$host/sysext/payload.tsv"' "$script"
     assert_success
-    run grep -qF 'source infra/lib/shell/payload.bash' "$script"
+    run grep -qF 'source units/platform/state/shell/payload.bash' "$script"
     assert_success
     local repo
     repo=$(mktemp -d)
-    mkdir -p "$repo/infra/lib/sysext" "$repo/infra/lib/shell" "$repo/infra/lib/hosts.d" \
+    mkdir -p "$repo/infra/lib/sysext" "$repo/units/platform/state/shell" "$repo/units/platform/state/hosts.d" \
         "$repo/hosts/laptop/sysext" "$repo/.github/workflows"
-    cp infra/lib/shell/*.bash "$repo/infra/lib/shell/"
+    cp units/platform/state/shell/*.bash "$repo/units/platform/state/shell/"
     cp "$script" "$repo/infra/lib/sysext/"
-    printf 'x\n' >"$repo/infra/lib/hosts.d/laptop.env"
+    printf 'x\n' >"$repo/units/platform/state/hosts.d/laptop.env"
     : >"$repo/.github/workflows/publish-sysext.yml"
     : >"$repo/.github/workflows/publish-laptop-sysext.yml"
     printf '# a\n' >"$repo/hosts/laptop/sysext/extra.container"

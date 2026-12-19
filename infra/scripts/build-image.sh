@@ -5,10 +5,10 @@
 #
 # One program builds every artifact and the host argument selects which: the
 # build context is always the repository root, because the signature policy, its
-# registry table, the public key and the sudoers gate live in infra/lib/ and no host
+# registry table, the public key and the sudoers gate live in units/platform/state/ and no host
 # tree contains them (SDLC #1024).
 #
-# Each artifact's base tracks a stream tag -- a uCore stream in infra/lib/pins.env, the
+# Each artifact's base tracks a stream tag -- a uCore stream in units/platform/state/pins.env, the
 # Fedora release in hosts/laptop/pins.env -- and this script resolves that tag's
 # digest and passes it as BASE_DIGEST, so a local build records the same
 # org.opencontainers.image.base.digest label a CI build does. The build fails
@@ -34,21 +34,21 @@ case ${1:-} in
 esac
 
 # Which pins file holds the base and the build arguments. The server and the
-# edge share infra/lib/pins.env; the laptop keeps its own, because its base is the
+# edge share units/platform/state/pins.env; the laptop keeps its own, because its base is the
 # Fedora release it runs and its NymVPN pin is nobody else's. The laptop also
-# takes the shared pins from infra/lib/pins.env; its own file is sourced second so it
+# takes the shared pins from units/platform/state/pins.env; its own file is sourced second so it
 # wins wherever both name a variable.
 case $host in
-  server | edge) pins_file=$repo/infra/lib/pins.env ;;
+  server | edge) pins_file=$repo/units/platform/state/pins.env ;;
   laptop | tang) pins_file=$repo/hosts/$host/pins.env ;;
 esac
 pins_name=${pins_file#"$repo"/}
 if [[ $host == laptop ]]; then
-  # The CI-only pins are infra/lib/pins.env's one copy; the laptop file is sourced
+  # The CI-only pins are units/platform/state/pins.env's one copy; the laptop file is sourced
   # second so it wins for its own variables.
-  pins_name="infra/lib/pins.env and $pins_name"
+  pins_name="units/platform/state/pins.env and $pins_name"
   # shellcheck source=/dev/null
-  source "$repo/infra/lib/pins.env"
+  source "$repo/units/platform/state/pins.env"
 fi
 # shellcheck source=/dev/null
 source "$pins_file"
@@ -56,12 +56,12 @@ source "$pins_file"
 # The repository this host publishes to is the host's own fact, not a pin: it is
 # a push target, and every host names it IMAGE_REPO so the edge needs no second
 # key. A host that keeps no facts file yet still names it in its pins file.
-facts_file=$repo/infra/lib/hosts.d/$host.env
+facts_file=$repo/units/platform/state/hosts.d/$host.env
 if [[ -r $facts_file ]]; then
   # shellcheck source=/dev/null
   source "$facts_file"
 fi
-: "${IMAGE_REPO:?infra/lib/pins.env or the host facts must name IMAGE_REPO}"
+: "${IMAGE_REPO:?units/platform/state/pins.env or the host facts must name IMAGE_REPO}"
 
 # Everything that differs between the artifacts is named here: the pin that
 # holds the base, the repository the image is tagged for, the Containerfile, the
@@ -97,7 +97,7 @@ case $host in
     # 1Password's vendor RPM and Waterfox's tarball are pinned by the runtime
     # extension (hosts/laptop/sysext/1password.env and waterfox.env), not image
     # build args. The terminal is the extension's GNU Zellij build; the server's
-    # ZELLIJ pins in infra/lib/pins.env are not this image's.
+    # ZELLIJ pins in units/platform/state/pins.env are not this image's.
     pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 TAILSCALE_VERSION TAILSCALE_SHA256_AMD64)
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;
@@ -173,12 +173,12 @@ fi
 boot_inputs=$("$repo/infra/scripts/boot-inputs.sh" --host "$host" --base "$BASE_DIGEST")
 # The signing key is the repository's single one, shared by every artifact, and
 # the publish workflow proves the Environment's private half matches it.
-if [[ ! -s $repo/infra/lib/containers/cosign.pub ]]; then
-  echo "build-image: infra/lib/containers/cosign.pub is missing. Run hosts/server/runbook.md, "Sign and publish the image"." >&2
+if [[ ! -s $repo/units/platform/state/containers/cosign.pub ]]; then
+  echo "build-image: units/platform/state/containers/cosign.pub is missing. Run hosts/server/runbook.md, "Sign and publish the image"." >&2
   exit 1
 fi
-if ! grep -q 'BEGIN PUBLIC KEY' "$repo/infra/lib/containers/cosign.pub"; then
-  echo "build-image: infra/lib/containers/cosign.pub is not a PEM public key" >&2
+if ! grep -q 'BEGIN PUBLIC KEY' "$repo/units/platform/state/containers/cosign.pub"; then
+  echo "build-image: units/platform/state/containers/cosign.pub is not a PEM public key" >&2
   exit 1
 fi
 for var in "${pins[@]}"; do

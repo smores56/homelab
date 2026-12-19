@@ -15,7 +15,8 @@
 # Every value the smortress template needs comes from a file under
 # hosts/server/ignition/operator/ (gitignored) except the public cosign key, the Tang URL
 # default and the smores account password hash. The hash is image ciphertext
-# (secrets/boot.json, key smores.password_hash): the same value is re-applied at boot
+# (units/secrets/state/boot.json, key smores.password_hash): the same value is
+# re-applied at boot
 # by hosts/server/units/systemd/user-password.service, so a reinstall must not need an
 # operator file. Nothing here reads a private key and nothing here reads a
 # recovery passphrase: no secret enters Ignition or the installer media (design
@@ -26,12 +27,12 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-# shellcheck source=../infra/lib/pins.env disable=SC1091
-source "$repo/infra/lib/pins.env"
+# shellcheck source=../units/platform/state/pins.env disable=SC1091
+source "$repo/units/platform/state/pins.env"
 # The derived image's repository is the server's own fact, not a pin: it is the
 # push target the ignition pins, and it lives beside the host's other facts.
-# shellcheck source=../infra/lib/hosts.d/server.env disable=SC1091
-source "$repo/infra/lib/hosts.d/server.env"
+# shellcheck source=../units/platform/state/hosts.d/server.env disable=SC1091
+source "$repo/units/platform/state/hosts.d/server.env"
 
 synthetic=false
 no_account=false
@@ -91,7 +92,7 @@ if ! command -v "$butane" >/dev/null 2>&1; then
   exit 1
 fi
 sops_bin=${SOPS_BIN:-sops}
-hash_ciphertext=$repo/secrets/boot.json
+hash_ciphertext=$repo/units/secrets/state/boot.json
 
 die() {
   echo "render-ignition: $*" >&2
@@ -147,8 +148,8 @@ if $no_account; then
   # is refused here rather than rendered.
   template=$repo/hosts/edge/ignition/edge.bu
   require_file "$template"
-  [[ -s $repo/infra/lib/containers/cosign.pub ]] ||
-    die "infra/lib/containers/cosign.pub is missing; the document installs it as the key its policy trusts"
+  [[ -s $repo/units/platform/state/containers/cosign.pub ]] ||
+    die "units/platform/state/containers/cosign.pub is missing; the document installs it as the key its policy trusts"
   derived_image=${EDGE_REF:-}
   [[ -n $derived_image ]] ||
     die "--no-account needs EDGE_REF=<registry>/<repo>:<tag>: the published edge reference, \`:latest\` after the signature verifies"
@@ -165,7 +166,7 @@ elif $synthetic; then
   tang_url='http://10.0.0.193:7654'
   tang_thumbprint=$(printf 'A%.0s' {1..43})
 else
-  require_file "$repo/infra/lib/containers/cosign.pub"
+  require_file "$repo/units/platform/state/containers/cosign.pub"
   for f in derived-image disk tang-thumbprint ssh_authorized_keys; do
     require_file "$repo/hosts/server/ignition/operator/$f"
   done
@@ -236,27 +237,27 @@ fi
 
 # Every file a template names as `contents.local:` is resolved under --files-dir,
 # and the containers policy is not one of them: it is rendered from the shared
-# contract and this host's registry table (infra/lib/containers), so no tracked file
+# contract and this host's registry table (units/platform/state/containers), so no tracked file
 # holds the finished document. The render therefore stages its own files dir in
 # every mode -- real, --check and --synthetic -- at the relative paths the
 # templates name, so all three read one shape and the document the installer
 # writes is the one the image renders.
 files_dir=$tmp/files
-mkdir -p "$files_dir/infra/lib/containers/registries.d" "$files_dir/infra/lib/ssh/authorized-keys.d" \
+mkdir -p "$files_dir/units/platform/state/containers/registries.d" "$files_dir/units/platform/state/ssh/authorized-keys.d" \
   "$files_dir/hosts/server/ignition/operator"
-"$repo/infra/lib/containers/render-policy.sh" server >"$files_dir/infra/lib/containers/policy.json"
-cp "$repo/infra/lib/containers/registries.d/ghcr.io-homelab.yaml" \
-  "$files_dir/infra/lib/containers/registries.d/ghcr.io-homelab.yaml"
-cp "$repo/infra/lib/ssh/authorized-keys.d/smores" \
-  "$files_dir/infra/lib/ssh/authorized-keys.d/smores"
+"$repo/units/platform/state/containers/render-policy.sh" server >"$files_dir/units/platform/state/containers/policy.json"
+cp "$repo/units/platform/state/containers/registries.d/ghcr.io-homelab.yaml" \
+  "$files_dir/units/platform/state/containers/registries.d/ghcr.io-homelab.yaml"
+cp "$repo/units/platform/state/ssh/authorized-keys.d/smores" \
+  "$files_dir/units/platform/state/ssh/authorized-keys.d/smores"
 # A synthetic render must not be mistakable for a real one, so it carries the
 # fixture key rather than the operator's public one.
 if $synthetic; then
-  cp "$repo/tests/fixtures/cosign.pub" "$files_dir/infra/lib/containers/cosign.pub"
+  cp "$repo/tests/fixtures/cosign.pub" "$files_dir/units/platform/state/containers/cosign.pub"
   printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation homelab-fixture' \
     >"$files_dir/hosts/server/ignition/operator/ssh_authorized_keys"
 else
-  cp "$repo/infra/lib/containers/cosign.pub" "$files_dir/infra/lib/containers/cosign.pub"
+  cp "$repo/units/platform/state/containers/cosign.pub" "$files_dir/units/platform/state/containers/cosign.pub"
   if ! $no_account; then
     cp "$repo/hosts/server/ignition/operator/ssh_authorized_keys" "$files_dir/hosts/server/ignition/operator/ssh_authorized_keys"
   fi

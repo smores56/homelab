@@ -2,7 +2,7 @@
 # Umbriel session. Built by infra/scripts/build-image.sh laptop and published by
 # .github/workflows/publish-laptop-image.yml, with the repository root as the
 # build context: the signature policy, the public key and the sudoers gate this
-# image shares with the other hosts live in infra/lib/, which no host tree contains.
+# image shares with the other hosts live in units/platform/state/, which no host tree contains.
 # This host's own tree is hosts/laptop/.
 #
 # The base is the moving fedora-bootc release tag, resolved to a digest at build
@@ -336,14 +336,14 @@ RUN set -eux; \
 # vendor updater the base ships is masked in the enable block below.
 # The trust anchor is .crt: the userspace validator enumerates only *.crt, and
 # the kernel keyring has no cert for a runtime extension (SDLC #1344).
-COPY infra/lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
-COPY infra/lib/systemd/render-units.py infra/lib/systemd/units/sysext-*.in infra/lib/systemd/units/image-update*.in /run/build/units/
-# The zone installer is the tree's one shared firewall unit (infra/lib/systemd/units/
+COPY units/platform/state/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
+COPY units/platform/src/homelab/platform/render_units.py units/platform/state/systemd/units/sysext-*.in units/platform/state/systemd/units/image-update*.in /run/build/units/
+# The zone installer is the tree's one shared firewall unit (units/platform/state/systemd/units/
 # firewall-zones.service.in); it is copied beside the update pair so this host
 # renders it rather than shipping a second body of the same name.
-COPY infra/lib/systemd/units/firewall-zones.service.in /run/build/units/
-COPY infra/lib/hosts.d/laptop.env /run/build/host.env
-RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
+COPY units/platform/state/systemd/units/firewall-zones.service.in /run/build/units/
+COPY units/platform/state/hosts.d/laptop.env /run/build/host.env
+RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # The updater program: it fetches the compositor's extension at boot when the
 # merged tree does not carry it (SDLC #1265), and the nightly timer refreshes the
@@ -353,20 +353,20 @@ RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
 # The updater sources log.sh from this directory; without it the program exits at
 # its first source line, which is every boot and every night.
 COPY infra/scripts/lib/ /usr/libexec/lib/
-COPY infra/lib/shell/ /usr/libexec/lib/shell/
+COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update
 RUN chmod 0755 /usr/libexec/sysext-update
 
 # The containers signature policy is one contract with one per-host table, and
-# this image is where the two meet: infra/lib/containers/policy.json is the half no
+# this image is where the two meet: units/platform/state/containers/policy.json is the half no
 # host may vary and policy.d/laptop.json is this host's registry trust. It is
 # rendered here so the image ships the document and never a second copy of it;
 # the same renderer is what the Ignition render and the publish job call.
-COPY infra/lib/containers/policy.json infra/lib/containers/render-policy.sh /tmp/containers/
-COPY infra/lib/containers/policy.d/laptop.json /tmp/containers/policy.d/
-COPY infra/lib/containers/registries.d/ghcr.io-homelab.yaml \
+COPY units/platform/state/containers/policy.json units/platform/state/containers/render-policy.sh /tmp/containers/
+COPY units/platform/state/containers/policy.d/laptop.json /tmp/containers/policy.d/
+COPY units/platform/state/containers/registries.d/ghcr.io-homelab.yaml \
      /etc/containers/registries.d/ghcr.io-homelab.yaml
-COPY infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub
+COPY units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub
 RUN set -eux; \
     mkdir -p /etc/containers; \
     /tmp/containers/render-policy.sh laptop >/etc/containers/policy.json; \
@@ -375,7 +375,7 @@ RUN set -eux; \
 
 # The sudoers gate is the pair every host shares; this image's touch factor is
 # pam_u2f over HID, so it installs no agent-socket keep beside it.
-COPY infra/lib/sudoers/10-human-gate infra/lib/sudoers/20-sops-env /etc/sudoers.d/
+COPY units/platform/state/sudoers/10-human-gate units/platform/state/sudoers/20-sops-env /etc/sudoers.d/
 
 # The escalation stack in /etc/pam.d/sudo is a touch on a key listed in the
 # shipped /etc/u2f_mappings, with the account password behind it. git stores

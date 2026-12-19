@@ -283,7 +283,7 @@ jobs:
         run: |
           set -euo pipefail
           # shellcheck disable=SC1090  # the path is the host input
-          . "infra/lib/hosts.d/$HOST.env"
+          . "units/platform/state/hosts.d/$HOST.env"
           rootfs=$RUNNER_TEMP/host-rootfs
           mkdir -p "$rootfs"
           skopeo copy --retry-times 2 "docker://$IMAGE_REPO:latest" "dir:$RUNNER_TEMP/host-image"

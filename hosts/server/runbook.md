@@ -23,14 +23,14 @@ rm -f /tmp/tang-adv.json                            # both thumbprints must be i
 ls -l /dev/tpmrm0                                   # P2: TPM2 present and healthy
 cat /sys/class/tpm/tpm0/tpm_version_major
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt    # P3: the kit decrypts (expect $6$)
-sops --decrypt --extract '["smores"]["password_hash"]' secrets/boot.json | cut -c1-3
+sops --decrypt --extract '["smores"]["password_hash"]' units/secrets/state/boot.json | cut -c1-3
 disk=$(cat hosts/server/ignition/operator/disk)                  # P4: the disk is the 980
 lsblk -dno MODEL,SIZE,TRAN "$disk"
 lsblk -bno SIZE "$disk"
 lsblk -rno MOUNTPOINTS "$disk" | grep -c .
 grep -qxF 'ghcr.io/smores56/homelab/server:latest' hosts/server/ignition/operator/derived-image \
   && echo tracking-latest                           # P5: the tag the host follows
-cosign verify --key infra/lib/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
+cosign verify --key units/platform/state/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
   && echo signature-verified                        # ... and the tag's image is signed
 ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
 ip -4 route get 10.0.0.193                          # wired UP, route, 200
@@ -55,7 +55,7 @@ the public key is committed.
 install -d -m 0700 "$HOME/.config/smortress"
 export COSIGN_PASSWORD="$(openssl rand -base64 32)"
 cosign generate-key-pair --output-key-prefix "$HOME/.config/smortress/cosign"
-install -m 0644 "$HOME/.config/smortress/cosign.pub" infra/lib/containers/cosign.pub
+install -m 0644 "$HOME/.config/smortress/cosign.pub" units/platform/state/containers/cosign.pub
 gh api -X PUT "repos/smores56/homelab/environments/server-image" \
   --input - <<<'{}' >/dev/null
 gh secret set COSIGN_PRIVATE_KEY --env server-image <"$HOME/.config/smortress/cosign.key"
@@ -70,7 +70,7 @@ read -r ref     # the `pin: ` line from the run summary: .../server:latest
 printf '%s\n' "$ref" >hosts/server/ignition/operator/derived-image
 ```
 
-**Replacing `infra/lib/containers/cosign.pub` without re-signing the running digest
+**Replacing `units/platform/state/containers/cosign.pub` without re-signing the running digest
 first makes `bootc` reject the next switch.**
 
 ### 1.3 Stage the operator values
@@ -101,7 +101,7 @@ shred -u /tmp/homelab-kit/root-recovery-passphrase \
 rmdir /tmp/homelab-kit
 ```
 
-The account hash (`["smores"]["password_hash"]` in `secrets/boot.json`) is not an
+The account hash (`["smores"]["password_hash"]` in `units/secrets/state/boot.json`) is not an
 operator file: it ships as ciphertext, minted by 3.3.
 
 ### 1.4 Render Ignition and install
@@ -121,7 +121,7 @@ means a secret or a weaker binding entered the config — stop, do not install.*
 file carries the account password hash: keep it `0600` and remove it afterwards.
 
 Write the live media (Fedora CoreOS `live` at the `VERSION_ID` of
-`infra/lib/pins.env`'s tag), verify the read-back hash, then install:
+`units/platform/state/pins.env`'s tag), verify the read-back hash, then install:
 
 ```sh
 iso=$(ls "$HOME"/Downloads/fedora-coreos-*-live.x86_64.iso | tail -n1)
@@ -666,7 +666,7 @@ restarts.
 The R2 pair is authored only in the Cloudflare bundle, then derived:
 
 ```sh
-sops secrets/cloudflare.json          # the R2 token pair
+sops units/secrets/state/cloudflare.json          # the R2 token pair
 infra/scripts/cloudflare-derive.sh
 infra/scripts/secrets-operator.sh stage r2-credentials.yaml
 infra/scripts/secrets-operator.sh verify
@@ -843,13 +843,13 @@ its exit status folds into the fleet verdict.
 
 One dead-man check covers the deploy plane: a clean image update pings it, and
 a run of a deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
-`notifications` in `secrets/boot.json`, which the decrypt unit writes to
+`notifications` in `units/secrets/state/boot.json`, which the decrypt unit writes to
 `/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads that key
 from there. Give the check a period and grace that outlast
 one update window, and seed the secret the way 3.2 seeds any other:
 
 ```sh
-sops secrets/boot.json                     # notifications: smortress-deploy: <ping url>
+sops units/secrets/state/boot.json                     # notifications: smortress-deploy: <ping url>
 infra/scripts/secrets-operator.sh stage notifications.yaml
 sudo systemctl restart sops-decrypt.service
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
@@ -1185,7 +1185,7 @@ arm unit proving it ran, which is the half a red boot cannot show.
 
 ### 4.11 Notifications
 
-One plane, declared in `infra/lib/notify/checks.tsv` and gated by
+One plane, declared in `units/platform/state/notify/checks.tsv` and gated by
 `infra/scripts/check/notify.sh`: every ping goes through `infra/scripts/lib/notify.sh`, and a
 check's name is its key in the `notifications` document, its row in that file, and
 its name in the account. A pinger that dies fails the pull request instead of
@@ -1231,7 +1231,7 @@ workflow runs it beside the fleet probe, and an assert failure pings
 `smoresnet-fleet`'s `/fail` so the assertion pages rather than only reddening a run.
 
 Rotating anything here is one edit plus one stage: the check urls are
-`notifications` in `secrets/boot.json` (§3.2), the edge's copy is staged by hand
+`notifications` in `units/secrets/state/boot.json` (§3.2), the edge's copy is staged by hand
 and must carry `smoresnet-boot:` (§ its own runbook), and the account is compared by
 `--assert`. Prove the plane once a host is deployed: stop a planned app and read
 the push inside five minutes (§4.3 does exactly that), then start a backup
@@ -2874,7 +2874,7 @@ timer-template change; do not add a wrapper or helper script.
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
 `dev.mise.zellij-web.service` and `dev.mise.zellij-main-timer.timer` are
 mise-managed user units declared in `user/global/mise.personal.toml`; the server
-image ships `/usr/bin/zellij`, pinned in `infra/lib/pins.env` and checked
+image ships `/usr/bin/zellij`, pinned in `units/platform/state/pins.env` and checked
 against the binary's published sha256 at build time, and the image's tmpfiles
 fragment lingers the owner so the manager starts at boot with no login. `mise bootstrap`
 writes the units under `~/.config/systemd/user` and owns their enablement,
@@ -2995,7 +2995,7 @@ a `home` restore has nothing to return.
 `ssh -A smortress` forwards the client's agent, which holds the touch-required
 `sk-ssh-ed25519` credential; `/etc/pam.d/sudo` asks the client for one tap, and the
 account password sits behind it. **`Defaults env_keep += "SSH_AUTH_SOCK"`
-(`infra/lib/sudoers/11-agent-socket`) is what lets `pam_rssh` find the agent at all**:
+(`units/platform/state/sudoers/11-agent-socket`) is what lets `pam_rssh` find the agent at all**:
 sudo drops the variable before the PAM stack runs, and without the keep every
 escalation silently falls back to the password.
 
@@ -3080,7 +3080,7 @@ a file; there is no 1Password dependency. The assistant server is the separate
 `assistant` principal on smortress (uid 967), not the shared application uid
 1000.
 
-The Service is declared in `infra/tofu/tailscale.tf`; apply the tailnet policy before
+The Service is declared in `units/tofu/state/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 

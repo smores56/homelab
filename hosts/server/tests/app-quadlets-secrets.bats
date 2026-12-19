@@ -68,6 +68,6 @@ setup() { aq_setup; }
 @test "the retired boot-side Podman secret plane is gone" {
   refute [ -e hosts/server/scripts/quadlet-secrets.sh ]
   refute [ -e hosts/server/units/systemd/quadlet-secrets.service ]
-  refute [ -e secrets/apps.json ]
-  refute [ -e secrets/agents.json ]
+  refute [ -e units/secrets/state/apps.json ]
+  refute [ -e units/secrets/state/agents.json ]
 }

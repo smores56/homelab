@@ -40,7 +40,7 @@ else
 
   if [[ ! -f $config ]]; then
     fail "the committed config is the canonical render" \
-      '.sops.yaml is missing; every secrets/ ciphertext is keyed by it'
+      '.sops.yaml is missing; every units/secrets/state/ ciphertext is keyed by it'
   elif python3 "$policy" render --profile "$profile" >"$tmp/rendered" 2>"$tmp/render.err"; then
     if cmp -s "$config" "$tmp/rendered"; then
       ok "the committed config is the canonical render"

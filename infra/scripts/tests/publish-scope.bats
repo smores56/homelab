@@ -44,10 +44,10 @@ server	boot	hosts/server/rootfs/etc/pam.d/sudo
 server	boot	hosts/server/units/systemd/sops-decrypt.service
 server	boot	hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
 server	boot	hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
-server	boot	secrets/boot.json
+server	boot	units/secrets/state/boot.json
 server	boot	infra/scripts/build-image.sh
 server	boot	.github/workflows/publish-bootc.yml
-server	boot	infra/lib/pins.env
+server	boot	units/platform/state/pins.env
 server	neither	apps/materia/components/agent/agent-media.container
 server	neither	infra/scripts/sysext-update.sh
 server	neither	infra/lib/sysext/build.sh
@@ -58,7 +58,7 @@ server	neither	hosts/server/scripts/storage-layout.sh
 server	neither	infra/scripts/check/action-pins.sh
 server	neither	infra/lib/python/data_plane/collectors/raw/browsing_sync.py
 server	neither	apps/_shared/proxy_core.py
-server	neither	secrets/cloudflare.json
+server	neither	units/secrets/state/cloudflare.json
 server	neither	infra/scripts/tests/publish-scope.bats
 laptop	boot	hosts/laptop/Containerfile
 laptop	boot	hosts/laptop/rootfs/etc/profile

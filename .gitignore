@@ -26,7 +26,7 @@ __pycache__/
 /image/
 
 # A root-level unit is never repository content: the templates live under
-# infra/lib/systemd/units/ and render-units.py writes the text into the image or a
+# units/platform/state/systemd/units/ and render_units.py writes the text into the image or a
 # scratch dir, so a file here is a stray render.
 /*.service
 /*.timer

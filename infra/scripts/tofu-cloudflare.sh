@@ -5,20 +5,21 @@
 #   ./infra/scripts/tofu-cloudflare.sh plan
 #   ./infra/scripts/tofu-cloudflare.sh apply
 #
-# Every zone identifier comes from infra/tofu/terraform.tfvars. Two credentials are
+# Every zone identifier comes from units/tofu/state/terraform.tfvars. Two credentials are
 # environment-provided and this script is the only place that fetches them:
 # the provider token (CLOUDFLARE_API_TOKEN) and the R2 pair for the state
 # backend (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY).
 #
-# They come from this repository's operator store (`secrets/cloudflare.json`,
-# docs/secrets.md), never from the host's nix-config store: the tofu concern
+# They come from this repository's operator store
+# (`units/secrets/state/cloudflare.json`, docs/secrets.md), never from the
+# host's nix-config store: the tofu concern
 # belongs here, and a host identity has no business decrypting the zone token.
 # Override the file with CLOUDFLARE_SECRETS_FILE, or export the values yourself
 # to skip SOPS.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
-secrets_file=${CLOUDFLARE_SECRETS_FILE:-$root/secrets/cloudflare.json}
+secrets_file=${CLOUDFLARE_SECRETS_FILE:-$root/units/secrets/state/cloudflare.json}
 
 # The repo state is authoritative. A state directory left over from the old
 # `just cloudflare-apply` flow leaves tofu with no state, which plans a
@@ -61,4 +62,4 @@ fi
 # R2 has no region; the backend and the SDK still want one.
 export AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-auto}
 
-exec tofu -chdir="$root/infra/tofu" "$@"
+exec tofu -chdir="$root/units/tofu/state" "$@"

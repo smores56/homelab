@@ -90,7 +90,7 @@ tailscale_zone=$zones/tailscale.xml
 zones_helper=$root/usr/libexec/firewall-zones
 sshd_dropin=$root/etc/ssh/sshd_config.d/05-edge-hardening.conf
 containerfile=$repo/hosts/edge/Containerfile
-pins=$repo/infra/lib/pins.env
+pins=$repo/units/platform/state/pins.env
 build_script=$repo/infra/scripts/build-image.sh
 # The definition the caller invokes, not the caller: the digest resolution and the
 # `.sig` assertion live there since both hosts share them, and the caller holds
@@ -324,7 +324,7 @@ units_enabled() {
   local unit
   [[ -f $root/usr/lib/systemd/system/firewall-public.service ]] || return 1
   # The zone installer, the join and the bind unit are rendered
-  # (infra/lib/systemd/units/ firewall-zones.service.in, tailscale-up.service.in,
+  # (units/platform/state/systemd/units/ firewall-zones.service.in, tailscale-up.service.in,
   # firewall-tailscale.service.in), so they arrive with the plane rather than
   # with this tree.
   for unit in firewall-zones tailscale-up firewall-tailscale; do
@@ -452,9 +452,9 @@ plane_render=
 if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
   [[ ! -f $plane_units/image-update.service ]]; then
   plane_render=$(mktemp -d)
-  if python3 "$repo/infra/lib/systemd/render-units.py" \
-    --facts "$repo/infra/lib/hosts.d/edge.env" \
-    --templates "$repo/infra/lib/systemd/units" --out "$plane_render"; then
+  if python3 "$repo/units/platform/src/homelab/platform/render_units.py" \
+    --facts "$repo/units/platform/state/hosts.d/edge.env" \
+    --templates "$repo/units/platform/state/systemd/units" --out "$plane_render"; then
     plane_units=$plane_render
   else
     bad "the boot plane renders"
@@ -614,7 +614,7 @@ edge_sysext_absent() {
   ! grep -qF 'sysext-verity' "$containerfile" || return 1
   ! grep -qF 'payload.abs.tsv' "$containerfile" || return 1
   ! grep -qF 'prune-image.sh' "$containerfile" || return 1
-  ! grep -qE '^SYSEXT_' "$repo/infra/lib/hosts.d/edge.env" || return 1
+  ! grep -qE '^SYSEXT_' "$repo/units/platform/state/hosts.d/edge.env" || return 1
   ! grep -qF 'infra/lib/sysext/baseline.sh' "$publish_workflow" || return 1
   ! grep -qF "inputs.image == 'edge'" "$publish_workflow" || return 1
   return 0
@@ -654,7 +654,7 @@ greenboot_waits_for_sync() {
   grep -qxF 'TimeoutStartSec=600' "$dropin" || return 1
   grep -qF 'ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete' \
     "$repo/hosts/edge/units/systemd/gateway-update.service" || return 1
-  grep -qF 'first-sync.complete' "$repo/infra/lib/greenboot/assertions.d/edge/10-health.sh" || return 1
+  grep -qF 'first-sync.complete' "$repo/units/platform/state/greenboot/assertions.d/edge/10-health.sh" || return 1
 }
 
 materia_units_start_from_component() {

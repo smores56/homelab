@@ -6,7 +6,7 @@
 # that has none; see hosts/server/scripts/secrets-seed.sh.) No plaintext is written
 # outside /run.
 #
-# The manifest is rendered from secrets/index.json by the seed. It has seven
+# The manifest is rendered from units/secrets/state/index.json by the seed. It has seven
 # columns: name bundle key uid gid mode [output]. A five-column line from an
 # older image or a fixture is still accepted: bundle = name and key = *.
 # `output` is `document` (the default; the extracted document is written verbatim),

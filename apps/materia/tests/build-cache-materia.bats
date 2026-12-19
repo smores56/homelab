@@ -153,7 +153,7 @@ PY
     done
     for repo in ghcr.io/jdx/mbx-cache docker.io/library/postgres; do
         run jq -r --arg repo "$repo" '.[$repo][0].type' \
-            "$repo_root/infra/lib/containers/policy.d/server.json"
+            "$repo_root/units/platform/state/containers/policy.d/server.json"
         assert_success
         assert_output insecureAcceptAnything
     done

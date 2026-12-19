@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the boot manifest and bundle list from secrets/index.json.
+"""Render the boot manifest and bundle list from units/secrets/state/index.json.
 
 The seed runs this on the image copy and replaces /etc/homelab/secrets.manifest
 from it, so the index is the only host-owned declaration. It is a separate
@@ -32,7 +32,7 @@ def output_shape(output: dict) -> str:
 
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-DEFAULT_INDEX = ROOT / "secrets" / "index.json"
+DEFAULT_INDEX = ROOT / "units" / "secrets" / "state" / "index.json"
 DEFAULT_DOC = ROOT / "docs" / "secrets.md"
 BEGIN = "<!-- BEGIN GENERATED: secrets table (infra/scripts/secrets-index.py table) -->"
 END = "<!-- END GENERATED: secrets table -->"
@@ -54,7 +54,7 @@ def render_table(index: dict) -> str:
         else:
             reader = f"`{consumer}`" if consumer else "none"
         lines.append(
-            f"| `{output['name']}` | `secrets/{output['bundle']}` key "
+            f"| `{output['name']}` | `units/secrets/state/{output['bundle']}` key "
             f"`{output['key']}`, {output_shape(output)} "
             f"| `{output['uid']}:{output['gid']}` `{output['mode']}` | {reader} |"
         )

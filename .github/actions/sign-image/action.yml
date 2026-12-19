@@ -56,4 +56,4 @@ runs:
         # the format is a load-bearing choice, not an accident. cosign 2.6.1's
         # verify reads the same legacy tag. A cosign v3 bump flips the verify
         # default too, so the bump must set it — this comment is the reminder.
-        cosign verify --key infra/lib/containers/cosign.pub "$REF"
+        cosign verify --key units/platform/state/containers/cosign.pub "$REF"

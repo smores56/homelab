@@ -324,9 +324,9 @@ anyone logged in is the gate missing.
 ## Rotation
 
 The blob is produced by one program, `python3 -m recovery.blob` from a checkout
-with `secrets/` present: it prompts for the family password (twice), reads the
-restic password from `secrets/boot.json` and the read-only R2 key pair from
-`secrets/cloudflare.json`, and writes
+with `units/secrets/state/` present: it prompts for the family password
+(twice), reads the restic password from `units/secrets/state/boot.json` and the
+read-only R2 key pair from `units/secrets/state/cloudflare.json`, and writes
 `hosts/edge/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
 password and never writes the password or the plaintext anywhere.
 

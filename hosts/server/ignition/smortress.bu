@@ -101,17 +101,17 @@ storage:
       mode: 0644
       overwrite: true
       contents:
-        local: infra/lib/containers/cosign.pub
+        local: units/platform/state/containers/cosign.pub
     - path: /etc/containers/policy.json
       mode: 0644
       overwrite: true
       contents:
-        local: infra/lib/containers/policy.json
+        local: units/platform/state/containers/policy.json
     - path: /etc/containers/registries.d/ghcr.io-homelab.yaml
       mode: 0644
       overwrite: true
       contents:
-        local: infra/lib/containers/registries.d/ghcr.io-homelab.yaml
+        local: units/platform/state/containers/registries.d/ghcr.io-homelab.yaml
 
 systemd:
   units:
