@@ -150,15 +150,11 @@ the /tar handler comes back|Caddy serves the recovery view from the local file s
 the recovery name is indexable again|Caddy serves the recovery view from the local file server|apps/materia/components/gateway/Caddyfile|sed|\#X-Robots-Tag noindex#d
 the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|apps/materia/components/gateway/Caddyfile|sed|\#disable_http_challenge#d
 the admin API comes back|Caddy has no admin API|apps/materia/components/gateway/Caddyfile|sed|\#admin off#d
-the builder name is renamed|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|s#^builder\.sammohr\.dev#builder.example.dev#
-the builder stops allowing CA requests without a client certificate|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|s#mode verify_if_given#mode require_and_verify#
-the builder trusts the PR root for both tiers|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|s#pem_file /etc/caddy/builder/main-root\.crt#pem_file /etc/caddy/builder/pr-root.crt#g
-the builder stops re-originating the PR bridge certificate|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|\#tls_client_auth /etc/caddy/builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.key#d
-the builder CA path stops stripping its prefix|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|s#handle_path /ca/pr/\*#handle /ca/pr/*#
-the builder exposes the private health API|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|s#respond 403#reverse_proxy 127.0.0.1:50061#
-the builder sends PR execution to the cache upstream|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|s#reverse_proxy \{\$BUILDER_PR_EXEC_UPSTREAM\}#reverse_proxy {$BUILDER_PR_CACHE_UPSTREAM}#
-the builder stops routing PR capabilities to the execution listener|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|s# /build\.bazel\.remote\.execution\.v2\.Capabilities/\*##g
-the builder stops routing main operations to the execution listener|Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API|apps/materia/components/gateway/Caddyfile|sed|s# /google\.longrunning\.Operations/\*##g
+the cache name is renamed|Caddy serves cache.sammohr.dev|apps/materia/components/gateway/Caddyfile|sed|s#^cache\.sammohr\.dev#cache.example.dev#
+the cache proxies the host instead of its Service|Caddy proxies the remote cache to the Service upstream|apps/materia/components/gateway/Caddyfile|sed|s#reverse_proxy \{\$CACHE_UPSTREAM\}#reverse_proxy https://smortress.example#
+the cache adds an auth gate in front of the server|Caddy proxies the remote cache to the Service upstream|apps/materia/components/gateway/Caddyfile|sed|s#reverse_proxy \{\$CACHE_UPSTREAM\}#forward_auth 127.0.0.1:9898\n\treverse_proxy {$CACHE_UPSTREAM}#
+the cache strips the Authorization header|Caddy proxies the remote cache to the Service upstream|apps/materia/components/gateway/Caddyfile|sed|s#header X-Robots-Tag noindex#header X-Robots-Tag noindex\n\theader_up -Authorization#
+the cache compresses blob traffic|Caddy proxies the remote cache to the Service upstream|apps/materia/components/gateway/Caddyfile|sed|s#header X-Robots-Tag noindex#header X-Robots-Tag noindex\n\tencode zstd gzip#
 an eleventh public name is added|Caddy serves exactly the ten public names|apps/materia/components/gateway/Caddyfile|append|extra.sammohr.dev {
 a site proxies 443|no site proxies 443|apps/materia/components/gateway/Caddyfile|append|:443 {
 a site answers plain HTTP|no site answers plain HTTP|apps/materia/components/gateway/Caddyfile|append|http://photos.sammohr.dev {

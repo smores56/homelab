@@ -64,17 +64,17 @@
             "type": "insecureAcceptAnything"
         }
     ],
-    "ghcr.io/tracemachina/nativelink": [
-        {
-            "type": "insecureAcceptAnything"
-        }
-    ],
-    "docker.io/smallstep/step-ca": [
-        {
-            "type": "insecureAcceptAnything"
-        }
-    ],
     "docker.io/creativeprojects/resticprofile": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "docker.io/library/postgres": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "ghcr.io/jdx/mbx-cache": [
         {
             "type": "insecureAcceptAnything"
         }

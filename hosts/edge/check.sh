@@ -182,11 +182,11 @@ exactly_ten_names() {
   local names
   names=$(grep -E '^[a-z0-9.-]+[[:space:]]*\{' "$caddyfile" |
     sed 's/[[:space:]]*{$//' | sort | tr '\n' ' ')
-  [[ $names == 'bootstrap.sammohr.dev builder.sammohr.dev keyboards.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev resume.sammohr.dev sammohr.dev www.sammohr.dev ' ]]
+  [[ $names == 'bootstrap.sammohr.dev cache.sammohr.dev keyboards.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev resume.sammohr.dev sammohr.dev www.sammohr.dev ' ]]
 }
 
 # 443 on the host's own name carries the agent gateway APIs and /wallpapers/, so
-# no name may proxy there; the two public names go to their own Services.
+# no name may proxy there; the public proxied names go to their own Services.
 no_site_proxies_443() { ! grep -qF ':443' "$caddyfile"; }
 
 # Anchored: an `http://` upstream inside a TLS site is expected (the recovery
@@ -202,8 +202,9 @@ no_port_80() {
 }
 
 # The retired on-box verify proved the file is 0640 on the box; in the image the
-# invariant is that it is absent. The ACME address and the two Service names are derived from the
-# tailnet domain, so they are the operator's and can never be image content.
+# invariant is that it is absent. The ACME address and the Service upstream names
+# are derived from the tailnet domain, so they are the operator's and can never
+# be image content.
 operator_env_file() {
   grep -qE '^EnvironmentFile=/etc/caddy/site.env$' "$caddy_unit" || return 1
   [[ ! -e $root/etc/caddy/site.env ]] || return 1
@@ -832,84 +833,25 @@ pq_certificates() {
   [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 10 ]
 }
 
-# The builder endpoint's whole contract: public ACME TLS, client certificates
-# verified against the two separate step-ca roots, CA APIs reachable without a
-# certificate, gRPC routes selected by the verified client issuer (Execution,
-# Capabilities and Operations to the scheduler execution listener; CAS, Action
-# Cache and ByteStream to the cache listener) and re-originated with that CA's
-# bridge certificate to the separate PR/main NativeLink listeners, and no
-# worker/admin/health route anywhere on the public name. A missing one of these
-# is a public builder that either leaks a tier or never reaches it.
-builder_endpoint() {
+# The remote cache endpoint's whole contract: public ACME TLS, the mbx-cache
+# Service upstream, no edge-side auth gate or Authorization stripping (the
+# server enforces bearer/OIDC itself), and no encoding layer over blob traffic.
+cache_endpoint() {
   local block code
-  block=$(awk '/^builder\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' "$caddyfile") || return 1
+  block=$(awk '/^cache\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' "$caddyfile") || return 1
   [[ -n $block ]] || return 1
-  grep -qF 'client_auth {' <<<"$block" || return 1
-  grep -qF 'mode verify_if_given' <<<"$block" || return 1
-  grep -qF 'pem_file /etc/caddy/builder/pr-root.crt' <<<"$block" || return 1
-  grep -qF 'pem_file /etc/caddy/builder/main-root.crt' <<<"$block" || return 1
-  grep -qF 'handle_path /ca/pr/*' <<<"$block" || return 1
-  grep -qF 'reverse_proxy {$BUILDER_PR_CA_UPSTREAM}' <<<"$block" || return 1
-  grep -qF 'handle_path /ca/main/*' <<<"$block" || return 1
-  grep -qF 'reverse_proxy {$BUILDER_MAIN_CA_UPSTREAM}' <<<"$block" || return 1
-  grep -qF '@builder_pr expression' <<<"$block" || return 1
-  grep -qF '@builder_main expression' <<<"$block" || return 1
-  grep -qF 'CN=Nativelink PR Intermediate CA' <<<"$block" || return 1
-  grep -qF 'CN=Nativelink Main Intermediate CA' <<<"$block" || return 1
-  grep -qF '@pr_execution path /build.bazel.remote.execution.v2.Execution/* /build.bazel.remote.execution.v2.Capabilities/* /google.longrunning.Operations/*' <<<"$block" || return 1
-  grep -qF '@main_execution path /build.bazel.remote.execution.v2.Execution/* /build.bazel.remote.execution.v2.Capabilities/* /google.longrunning.Operations/*' <<<"$block" || return 1
-  grep -qF 'reverse_proxy {$BUILDER_PR_CACHE_UPSTREAM}' <<<"$block" || return 1
-  grep -qF 'reverse_proxy {$BUILDER_MAIN_CACHE_UPSTREAM}' <<<"$block" || return 1
-  grep -qF 'reverse_proxy {$BUILDER_PR_EXEC_UPSTREAM}' <<<"$block" || return 1
-  grep -qF 'reverse_proxy {$BUILDER_MAIN_EXEC_UPSTREAM}' <<<"$block" || return 1
-  grep -qF 'tls_client_auth /etc/caddy/builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.key' <<<"$block" || return 1
-  grep -qF 'tls_client_auth /etc/caddy/builder/main-bridge.crt /etc/caddy/builder/main-bridge.key' <<<"$block" || return 1
-  grep -qF 'respond 403' <<<"$block" || return 1
+  grep -qF 'reverse_proxy {$CACHE_UPSTREAM}' <<<"$block" || return 1
+  grep -qF 'header X-Robots-Tag noindex' <<<"$block" || return 1
   code=$(grep -vE '^[[:space:]]*#' <<<"$block")
-  ! grep -qE '50061|worker_api|/admin|/health' <<<"$code" || return 1
-  # Each CA path is reachable without a client certificate and trusts only its
-  # own root; each bridge certificate is paired with the root of its own CA,
-  # never the other tier's root, and the CA paths run before the client-gated
-  # gRPC handlers.
-  local pr_block main_block pr_ca_block main_ca_block
-  local pr_ca_line main_ca_line pr_handle_line main_handle_line
-  pr_block=$(awk '/handle @builder_pr \{/ { f = 1 } f { print } f && /^\t\t\}$/ { exit }' <<<"$block")
-  main_block=$(awk '/handle @builder_main \{/ { f = 1 } f { print } f && /^\t\t\}$/ { exit }' <<<"$block")
-  pr_ca_block=$(awk '/handle_path \/ca\/pr\/\*/ { f = 1 } f { print } f && /^\t\t\}$/ { exit }' <<<"$block")
-  main_ca_block=$(awk '/handle_path \/ca\/main\/\*/ { f = 1 } f { print } f && /^\t\t\}$/ { exit }' <<<"$block")
-  [[ -n $pr_block && -n $main_block && -n $pr_ca_block && -n $main_ca_block ]] || return 1
-  grep -qF 'pr-root.crt' <<<"$pr_block" || return 1
-  ! grep -qF 'main-root.crt' <<<"$pr_block" || return 1
-  grep -qF 'BUILDER_PR_CACHE_UPSTREAM' <<<"$pr_block" || return 1
-  grep -qF 'BUILDER_PR_EXEC_UPSTREAM' <<<"$pr_block" || return 1
-  grep -qF 'tls_client_auth /etc/caddy/builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.key' <<<"$pr_block" || return 1
-  ! grep -qF 'main-bridge' <<<"$pr_block" || return 1
-  grep -qF 'main-root.crt' <<<"$main_block" || return 1
-  ! grep -qF 'pr-root.crt' <<<"$main_block" || return 1
-  grep -qF 'BUILDER_MAIN_CACHE_UPSTREAM' <<<"$main_block" || return 1
-  grep -qF 'BUILDER_MAIN_EXEC_UPSTREAM' <<<"$main_block" || return 1
-  grep -qF 'tls_client_auth /etc/caddy/builder/main-bridge.crt /etc/caddy/builder/main-bridge.key' <<<"$main_block" || return 1
-  ! grep -qF 'pr-bridge' <<<"$main_block" || return 1
-  grep -qF 'reverse_proxy {$BUILDER_PR_CA_UPSTREAM}' <<<"$pr_ca_block" || return 1
-  grep -qF 'pem_file /etc/caddy/builder/pr-root.crt' <<<"$pr_ca_block" || return 1
-  ! grep -qF 'main-root.crt' <<<"$pr_ca_block" || return 1
-  grep -qF 'reverse_proxy {$BUILDER_MAIN_CA_UPSTREAM}' <<<"$main_ca_block" || return 1
-  grep -qF 'pem_file /etc/caddy/builder/main-root.crt' <<<"$main_ca_block" || return 1
-  ! grep -qF 'pr-root.crt' <<<"$main_ca_block" || return 1
-  pr_ca_line=$(grep -nF 'handle_path /ca/pr/*' <<<"$block" | cut -d: -f1 | head -n1)
-  main_ca_line=$(grep -nF 'handle_path /ca/main/*' <<<"$block" | cut -d: -f1 | head -n1)
-  pr_handle_line=$(grep -nF 'handle @builder_pr {' <<<"$block" | cut -d: -f1 | head -n1)
-  main_handle_line=$(grep -nF 'handle @builder_main {' <<<"$block" | cut -d: -f1 | head -n1)
-  [[ -n $pr_ca_line && -n $main_ca_line && -n $pr_handle_line && -n $main_handle_line ]] || return 1
-  ((pr_ca_line < pr_handle_line && main_ca_line < main_handle_line))
+  ! grep -qE 'forward_auth|client_auth|basicauth|header_up -Authorization|encode ' <<<"$code"
 }
 
 check_build 'the Caddyfile validates at build and before every start' caddyfile_validated
 check_build 'every public name requests a P-384 certificate' pq_certificates
 check_build 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
 check_build 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
+check_build 'Caddy serves cache.sammohr.dev' serves cache.sammohr.dev
 check_build 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
-check_build 'Caddy serves builder.sammohr.dev with separate PR/main mTLS and no private API' builder_endpoint
 check_build 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
 check_build 'the bootstrap name redirects to the user bootstrap script' bootstrap_redirect
 check_build 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
@@ -924,6 +866,7 @@ check_build 'the www name redirects to the apex, path preserved' www_redirect
 check 'the recovery blob is present and is ciphertext only' recovery_blob
 check_build 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
 check_build 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
+check_build 'Caddy proxies the remote cache to the Service upstream' cache_endpoint
 check_build 'Caddy serves the recovery view from the local file server' local_recovery
 check_build 'the copyparty unit serves the view read-only from loopback' copyparty_unit
 check_build 'the build proves the shipped copyparty serves the view' copyparty_smoke_at_build

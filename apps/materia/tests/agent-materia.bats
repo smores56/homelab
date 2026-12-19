@@ -29,7 +29,7 @@ component=$materia/components/agent
     done
     grep -qF 'Image=ghcr.io/smores56/homelab/assistant:latest' "$component/agent-local.container"
     grep -qF 'Image=docker.io/chromedp/headless-shell:latest' "$component/browser.container"
-    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "nativelink", "builder"]' \
+    grep -qF 'Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "build-cache"]' \
         "$materia/MANIFEST.toml"
 }
 

@@ -49,9 +49,10 @@ command -v jq >/dev/null 2>&1 || fail "jq is missing"
 # applications served the owner's tailnet clients while the `svc:` names were the
 # interface, and task #1030 retired them: every one of those applications answers
 # on its Service now, and the reconcile below turns a port a box still carries
-# off. The public edge never read them; it proxies `svc:immich` and `svc:opds`
-# instead (design #725), because the edge may not use 443, which also carries the
-# wallpaper tree, and a port-scoped tailnet rule cannot express a path. The
+# off. The public edge never read them; it proxies `svc:immich`, `svc:opds`
+# and `svc:cache` instead (design #725), because the edge may not use 443,
+# which also carries the wallpaper tree, and a port-scoped tailnet rule cannot
+# express a path. The
 # Syncthing GUI has no host port either: since #897 T2 its only route is the
 # `svc:sync` Service below. The wallpaper library is absent here: it is a
 # directory published as static files under a path on 443, not a loopback port
@@ -127,31 +128,14 @@ if ! "$tailscale_bin" serve --bg --service=svc:dashboard --https=443 http://127.
   fail "could not advertise the Beszel dashboard on svc:dashboard https/443"
 fi
 
-# The public builder (task:builder-auth): six raw TCP Services carry the
-# public edge's TLS straight through to smortress. Tailscale forwards the
-# bytes unchanged, so the step-ca APIs and NativeLink's PR/main mTLS
-# listeners terminate their own TLS and verify their own roots; no Tailscale
-# certificate sits in front of them. Each Service is one loopback target,
-# and the edge selects PR or main from the client certificate, never from a
-# path on this host. Worker, admin and health stay on the private port and
-# get no Service here.
-if ! "$tailscale_bin" serve --bg --service=svc:builder-pr-ca --tcp=443 tcp://127.0.0.1:9001; then
-  fail "could not advertise the PR step-ca on svc:builder-pr-ca tcp/443"
-fi
-if ! "$tailscale_bin" serve --bg --service=svc:builder-main-ca --tcp=443 tcp://127.0.0.1:9002; then
-  fail "could not advertise the main step-ca on svc:builder-main-ca tcp/443"
-fi
-if ! "$tailscale_bin" serve --bg --service=svc:builder-pr-cache --tcp=443 tcp://127.0.0.1:50053; then
-  fail "could not advertise NativeLink PR cache mTLS on svc:builder-pr-cache tcp/443"
-fi
-if ! "$tailscale_bin" serve --bg --service=svc:builder-main-cache --tcp=443 tcp://127.0.0.1:50054; then
-  fail "could not advertise NativeLink main cache mTLS on svc:builder-main-cache tcp/443"
-fi
-if ! "$tailscale_bin" serve --bg --service=svc:builder-pr-exec --tcp=443 tcp://127.0.0.1:50055; then
-  fail "could not advertise NativeLink PR execution mTLS on svc:builder-pr-exec tcp/443"
-fi
-if ! "$tailscale_bin" serve --bg --service=svc:builder-main-exec --tcp=443 tcp://127.0.0.1:50056; then
-  fail "could not advertise NativeLink main execution mTLS on svc:builder-main-exec tcp/443"
+# The mise remote build cache. The build-cache component publishes mbx-cache on
+# loopback 18080, and Serve terminates TLS for the Service name so the public
+# edge can proxy cache.sammohr.dev to it. Only tag:vps holds a grant on this
+# Service (infra/tofu/tailscale.tf): mbx-cache enforces GitHub OIDC bearer auth
+# and the protected-branch write rule itself, so the tailnet grant is just the
+# edge's path to the cache.
+if ! "$tailscale_bin" serve --bg --service=svc:cache --https=443 http://127.0.0.1:18080; then
+  fail "could not advertise the remote build cache on svc:cache https/443"
 fi
 
 # The status is only needed to prune retired routes; if it cannot be read,
@@ -203,7 +187,7 @@ done < <(
 # `svc:assistant` and other recordings of it `svc:assistant:443`, so a key is
 # reduced to the name it holds before it is compared. Only `Services` is read here -- the host
 # ports are the loop above.
-declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:dashboard svc:terminal svc:builder-pr-ca svc:builder-main-ca svc:builder-pr-cache svc:builder-main-cache svc:builder-pr-exec svc:builder-main-exec)
+declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:dashboard svc:cache svc:terminal)
 while IFS= read -r name; do
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue

@@ -1094,12 +1094,16 @@ declare -A path_owner=(
   ["/var/lib/cache"]=root:root
   ["/var/lib/cache/agent"]=root:root
   ["/var/lib/cache/immich"]=root:root
+  # The local mise build cache's blobs belong to the mbx-cache container's
+  # nonroot uid/gid 65532, which has no host login and is numeric here.
+  ["/var/lib/cache/mbx-cache"]=65532:65532
 )
 declare -A path_mode=(
   ["/var/srv"]=0751
   ["/var/lib/cache"]=0755
   ["/var/lib/cache/agent"]=0755
   ["/var/lib/cache/immich"]=0755
+  ["/var/lib/cache/mbx-cache"]=0750
 )
 : "${path_owner_default:=1000:1000}"
 : "${path_mode_default:=0750}"
@@ -1111,14 +1115,20 @@ path_mode_for() { printf '%s\n' "${path_mode[$(path_canonical "$1")]:-$path_mode
 declare -A project_quota=(
   ["/var/srv/github"]=50G
   ["/var/lib/cache/immich/media"]=100G
+  # The local mise build cache's blobs: a hard cap, never a reservation, so a
+  # rebuildable upload cannot fill the pool.
+  ["/var/lib/cache/mbx-cache"]=50G
 )
 project_quota_for() { printf '%s\n' "${project_quota[$(path_canonical "$1")]:-}"; }
 
 #: Stable ZFS project ids for the directories that carry a project quota. They
 #: are per dataset and outside every service's own range; every cache path is
 #: under the one `tank/cache` dataset, and the raw archive lives under `tank/raw`.
+#: 7002 stays retired with the removed apps tenant so its one-time clearance
+#: script cannot clear the live cache quota.
 declare -A project_id=(
   ["/var/lib/cache/immich/media"]=7001
+  ["/var/lib/cache/mbx-cache"]=7003
   ["/var/srv/github"]=7010
 )
 project_id_for() { printf '%s\n' "${project_id[$(path_canonical "$1")]:-}"; }

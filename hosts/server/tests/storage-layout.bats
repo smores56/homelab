@@ -590,7 +590,7 @@ EOF
     assert_failure
 }
 
-@test "init-zpool creates the cache lifecycle root" {
+@test "init-zpool creates the cache lifecycle root with atime tracking on" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     mkdir -p "$BATS_TEST_TMPDIR/bin"
@@ -620,8 +620,40 @@ SH
     run env STUB_LOG="$BATS_TEST_TMPDIR/log" PATH="$BATS_TEST_TMPDIR/bin:$PATH" \
         ZPOOL_DEVICE="$BATS_TEST_TMPDIR/device" hosts/server/scripts/init-zpool.sh
     assert_success
-    run grep -F 'zfs create -o canmount=on -o mountpoint=/var/lib/cache tank/cache' "$BATS_TEST_TMPDIR/log"
+    run grep -F 'zfs create -o canmount=on -o mountpoint=/var/lib/cache -o atime=on tank/cache' "$BATS_TEST_TMPDIR/log"
     assert_success
+    run grep -F 'zfs set atime=on tank/cache' "$BATS_TEST_TMPDIR/log"
+    assert_success
+}
+
+@test "init-zpool reasserts atime on an existing cache dataset" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    mkdir -p "$BATS_TEST_TMPDIR/bin"
+    touch "$BATS_TEST_TMPDIR/device"
+    cat >"$BATS_TEST_TMPDIR/bin/zfs" <<'SH'
+#!/bin/sh
+echo "zfs $*" >>"$STUB_LOG"
+exit 0
+SH
+    cat >"$BATS_TEST_TMPDIR/bin/zpool" <<'SH'
+#!/bin/sh
+echo "zpool $*" >>"$STUB_LOG"
+exit 0
+SH
+    for bin in blkid install chown chmod setfacl; do
+        printf '#!/bin/sh\nexit 0\n' >"$BATS_TEST_TMPDIR/bin/$bin"
+    done
+    printf '#!/bin/sh\nexit 0\n' >"$BATS_TEST_TMPDIR/bin/mountpoint"
+    chmod 0755 "$BATS_TEST_TMPDIR/bin"/*
+
+    run env STUB_LOG="$BATS_TEST_TMPDIR/log" PATH="$BATS_TEST_TMPDIR/bin:$PATH" \
+        ZPOOL_DEVICE="$BATS_TEST_TMPDIR/device" hosts/server/scripts/init-zpool.sh
+    assert_success
+    run grep -F 'zfs set atime=on tank/cache' "$BATS_TEST_TMPDIR/log"
+    assert_success
+    run grep -F 'zfs create' "$BATS_TEST_TMPDIR/log"
+    assert_failure
 }
 
 # The four cache writers mount rebuildable paths. They pass because cache is
@@ -630,7 +662,7 @@ SH
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     for path in /var/lib/cache/agent/model /var/lib/cache/immich/ml-cache \
-        /var/lib/cache/immich/media /var/lib/cache/immich/valkey; do
+        /var/lib/cache/immich/media /var/lib/cache/immich/valkey /var/lib/cache/mbx-cache; do
         run dataset_volume_allowed "Volume=$path:/data:z"
         assert_success
     done
@@ -896,6 +928,38 @@ SH
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(project_quota_for /var/srv/github)" 50G
     assert_equal "$(project_quota_for /var/lib/cache/immich/media)" 100G
+    assert_equal "$(project_quota_for /var/lib/cache/mbx-cache)" 50G
+}
+
+@test "the mbx-cache tree is owned by uid 65532 and carries its own hard quota" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_class_for /var/lib/cache/mbx-cache)" cache
+    assert_equal "$(path_mutability_for /var/lib/cache/mbx-cache)" rebuildable
+    assert_equal "$(path_owner_for /var/lib/cache/mbx-cache)" 65532:65532
+    assert_equal "$(path_mode_for /var/lib/cache/mbx-cache)" 0750
+    assert_equal "$(project_quota_for /var/lib/cache/mbx-cache)" 50G
+    assert_equal "$(project_id_for /var/lib/cache/mbx-cache)" 7003
+    run path_backed_up /var/lib/cache/mbx-cache
+    assert_failure
+}
+
+@test "every project id is unique and paired with a quota" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    declare -A seen=()
+    bad=''
+    for path in "${!project_quota[@]}"; do
+        id=$(project_id_for "$path")
+        [[ $id =~ ^[0-9]+$ ]] || bad="$bad $path(no id)"
+        [[ -z ${seen[$id]:-} ]] || bad="$bad $path(duplicate id $id)"
+        seen[$id]=$path
+    done
+    for path in "${!project_id[@]}"; do
+        [[ -n ${project_quota[$path]:-} ]] || bad="$bad $path(no quota)"
+    done
+    [[ -z $bad ]] || printf 'bad project id:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
 }
 
 @test "every operative dataset has one target path and class" {
@@ -953,15 +1017,13 @@ SH
     assert_failure
 }
 
-@test "NativeLink's cache is a declared write root and never a backup path" {
+@test "the restic repository mount is a declared write root and never a backup path" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(host_write_root_for /var/lib/restic/ssd/nativelink)" repository
-    run path_backed_up /var/lib/restic/ssd/nativelink
+    assert_equal "$(host_write_root_for /var/lib/restic/ssd/restic)" repository
+    run path_backed_up /var/lib/restic/ssd/restic
     assert_failure
-    run path_backed_up /var/lib/restic/ssd/nativelink/cas
-    assert_failure
-    run path_backed_up /var/lib/restic/ssd/nativelink/worker
+    run path_backed_up /var/lib/restic/ssd/restic/data
     assert_failure
 }
 
@@ -1018,6 +1080,7 @@ SH
     [[ -z $bad ]] || printf 'bad cache project:%s\n' "$bad" >&2
     assert_equal "$bad" ""
     assert_equal "$(project_id_for /var/lib/cache/immich/media)" 7001
+    assert_equal "$(project_id_for /var/lib/cache/mbx-cache)" 7003
 }
 
 @test "the cache readiness instance is the lifecycle root" {

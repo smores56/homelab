@@ -16,9 +16,11 @@
 #      its Exec lines, and a reload would be a success that changed nothing.
 #   3. probe -- the names this deployment owns answer with the answer each one
 #      owns, on the box's own 443, through the same handler a stranger reaches.
-#      A name that does not answer fails the run. The names proxied to smortress
-#      are probed once and reported as advisory: their status is the upstream's,
-#      and a sleeping server is not this config's fault.
+#      A name that does not answer fails the run. The application names proxied
+#      to smortress are probed once and reported as advisory: their status is
+#      the upstream's, and a sleeping server is not this config's fault. The
+#      cache name is owned through mbx-cache's unauthenticated `/v1/status`
+#      readiness endpoint, so its probe fails the apply when the route is wrong.
 #
 # The operator's bootstrap validates and restarts Caddy for the first install;
 # afterwards a resource change in the gateway component makes Materia restart the
@@ -36,7 +38,7 @@ curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
-names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev builder.sammohr.dev)
+names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev cache.sammohr.dev)
 
 # The operator's file carries the ACME address and the Service upstreams, so it
 # is part of whether the config parses at all. Without it caddy.service is
@@ -146,8 +148,9 @@ expect_redirect() {
 }
 
 # The names this deployment owns: its static apex, its redirects including the
-# www name, the bootstrap installer and the MTA-STS policy. A wrong status or
-# target here is this repository's fault, so it fails the apply.
+# www name, the bootstrap installer, the MTA-STS policy and the cache readiness
+# probe. A wrong status or target here is this repository's fault, so it fails
+# the apply.
 expect_status sammohr.dev 200 'serves the personal site'
 expect_redirect resume.sammohr.dev 302 \
   'https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf' \
@@ -160,17 +163,16 @@ expect_redirect www.sammohr.dev 301 'https://sammohr.dev/' 'answers the apex red
 # here the name only has to answer the installer redirect rather than a page.
 expect_status bootstrap.sammohr.dev 302 'answers the installer redirect'
 expect_status mta-sts.sammohr.dev 200 'serves the MTA-STS policy' /.well-known/mta-sts.txt
-# The builder name's root is guarded by mTLS: without a client certificate the
-# edge must refuse it itself with 403, before any upstream is contacted. The
-# CA paths and the client-certified gRPC routes are proved by the operator's
-# live token and Pants validation, not by this unauthenticated probe.
-expect_status builder.sammohr.dev 403 'refuses an unauthenticated builder request'
+# mbx-cache answers `/v1/status` without a bearer token as its readiness
+# endpoint ({"status":"ok",...}); the protected cache API itself stays behind
+# GitHub OIDC and is exercised by mise/CI, not by this unauthenticated probe.
+expect_status cache.sammohr.dev 200 'answers the cache health probe' /v1/status
 
-# The names Caddy proxies to smortress: one request each, reported with the
-# answer it gave, and never counted as a failure. The status is the upstream's,
-# and a sleeping Immich or a migration still running cannot be fixed by rolling
-# the edge back. An upstream's answer is diagnostic only, so it gets a short
-# timeout of its own rather than paying an owned name's --max-time.
+# The application names Caddy proxies to smortress: one request each, reported
+# with the answer it gave, and never counted as a failure. The status is the
+# upstream's, and a sleeping Immich or a migration still running cannot be
+# fixed by rolling the edge back. An upstream's answer is diagnostic only, so it
+# gets a short timeout of its own rather than paying an owned name's --max-time.
 advisory=()
 advisory_timeout=3
 probe_advisory() {

@@ -80,10 +80,21 @@ for key in "${dataset_roots[@]}"; do
   dataset=$(dataset_name "$key")
   mountpoint=$(dataset_root_mountpoint "$key")
   if ! zfs list -H -o name "$dataset" >/dev/null 2>&1; then
-    zfs create -o canmount=on -o mountpoint="$mountpoint" "$dataset"
+    if [[ $key == cache ]]; then
+      # Cache holds content-addressed blobs whose last access drives
+      # systemd-tmpfiles cleanup; the pool root is created with atime=off, so
+      # turn access-time tracking back on for this dataset.
+      zfs create -o canmount=on -o mountpoint="$mountpoint" -o atime=on "$dataset"
+    else
+      zfs create -o canmount=on -o mountpoint="$mountpoint" "$dataset"
+    fi
   else
     zfs set canmount=on "$dataset"
     zfs set mountpoint="$mountpoint" "$dataset"
+  fi
+  if [[ $key == cache ]]; then
+    # Re-assert on an imported pool too, before the mount serves blob reads.
+    zfs set atime=on "$dataset"
   fi
   zfs mount "$dataset" 2>/dev/null || true
   # An unmounted dataset leaves an empty directory on the root filesystem; give

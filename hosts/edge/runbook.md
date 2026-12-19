@@ -3,7 +3,7 @@
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
 runs the repository's own signed image and terminates TLS for `sammohr.dev`,
-`bootstrap`, `mta-sts`, `photos`, `opds`, `recovery`, `builder`, `resume` and
+`bootstrap`, `mta-sts`, `photos`, `opds`, `cache`, `recovery`, `resume` and
 `keyboards`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
@@ -68,33 +68,6 @@ writes anything, and is idempotent. Have the values at hand before it: the
 preauthorized `tag:vps` auth key, the `SMORTRESS_FQDN` and the ACME address, plus
 Caddy's data directory from the recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
 presents a new one.
-
-Before the builder-aware Caddyfile is installed, stage the public builder's two
-trust roots and two bridge client certificates under `/etc/caddy/builder`. They
-come from the step-ca operator state on smortress (`hosts/server/runbook.md`,
-"5.30 Deploy the public builder and step-ca"): copy the six files in
-`/root/edge-builder/` to `/root/edge-builder/` on this box, then install them
-`root:caddy 0640` in the directory Caddy reads:
-
-```sh
-sudo install -d -m 0750 -o root -g caddy /etc/caddy/builder
-sudo install -m 0640 -o root -g caddy /root/edge-builder/pr-root.crt /etc/caddy/builder/pr-root.crt
-sudo install -m 0640 -o root -g caddy /root/edge-builder/main-root.crt /etc/caddy/builder/main-root.crt
-sudo install -m 0640 -o root -g caddy /root/edge-builder/pr-bridge.crt /etc/caddy/builder/pr-bridge.crt
-sudo install -m 0640 -o root -g caddy /root/edge-builder/pr-bridge.key /etc/caddy/builder/pr-bridge.key
-sudo install -m 0640 -o root -g caddy /root/edge-builder/main-bridge.crt /etc/caddy/builder/main-bridge.crt
-sudo install -m 0640 -o root -g caddy /root/edge-builder/main-bridge.key /etc/caddy/builder/main-bridge.key
-sudo rm -rf /root/edge-builder
-```
-
-The roots and bridge certificates are what make `builder.sammohr.dev` verify a
-PR or main client certificate, strip `/ca/pr/` or `/ca/main/` to the matching
-step-ca API, and re-originate mTLS to NativeLink's separate PR/main loopback
-listeners; without them `caddy validate` refuses the config. On an existing
-edge, stage the files and re-run `edge-bootstrap.sh` (with empty stdin, keeping
-the stored auth key) **before** the builder Caddyfile is merged, so
-`/etc/caddy/site.env` gains the six builder Service upstreams first. On a fresh
-edge, stage them before the bootstrap below.
 
 The first session is the only one on the public side: sshd accepts the key from the
 Ignition document and nothing else, and firewalld publishes 22 until
@@ -441,11 +414,10 @@ restarts it only when one of those resources changes. The apply program:
 3. restarts `caddy.service` (the unit clears `ExecReload`, the file sets
    `admin off`, so a restart is the only load); and
 4. asks every owned name for the status and redirect target it owns, failing if
-   one is wrong, and probes `photos`, `opds` and `recovery` once as advisory
-   lines because their status is smortress's. `builder.sammohr.dev` is an owned
-   name: without a client certificate it must answer `403`, the CA paths stay
-   reachable without one, and the client-certified gRPC routes are proved by the
-   builder's live checks, never by the unauthenticated probe.
+   one is wrong: `cache.sammohr.dev` is an owned name that must answer `200` on
+   mbx-cache's unauthenticated `/v1/status` readiness endpoint, while `photos`,
+   `opds` and `recovery` are probed once as advisory lines because their status
+   is smortress's.
 
 Prove the controller and its component state from the box:
 
@@ -970,7 +942,7 @@ floor. Caddy keeps an existing certificate until it renews, so a merge that
 changes the key type does not reissue immediately. Force it once:
 
 ```sh
-for name in bootstrap photos opds recovery builder mta-sts resume keyboards sammohr; do
+for name in bootstrap photos opds cache recovery mta-sts resume keyboards sammohr; do
   sudo rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/"$name.sammohr.dev"
 done
 sudo systemctl restart caddy.service
@@ -979,7 +951,7 @@ sudo systemctl restart caddy.service
 Prove the leaf is P-384 and the handshake is TLS 1.3:
 
 ```sh
-for name in bootstrap photos opds recovery builder mta-sts resume keyboards sammohr; do
+for name in bootstrap photos opds cache recovery mta-sts resume keyboards sammohr; do
   echo | openssl s_client -connect "$name.sammohr.dev:443" -servername "$name.sammohr.dev" 2>/dev/null \
     | openssl x509 -noout -text | grep -E 'Public-Key|Signature Algorithm' | head -2
 done
@@ -988,40 +960,28 @@ done
 `caddy-apply` validates the installed Caddyfile before it restarts, so a parse
 error keeps the previous certificate and configuration in service.
 
-## The public builder on this box
+## The remote build cache on this box
 
-`builder.sammohr.dev` is the public gRPC endpoint in front of NativeLink and
-the two stateless step-ca APIs. Caddy uses the normal public ACME P-384
-certificate for the name and asks for a client certificate with
-`verify_if_given`, trusting only `/etc/caddy/builder/pr-root.crt` and
-`/etc/caddy/builder/main-root.crt`. The CA routes `/ca/pr/*` and `/ca/main/*`
-are reachable without a client certificate so a GitHub Actions job can exchange
-its OIDC token for a one-hour certificate; every gRPC route requires a client
-certificate whose issuer is the matching PR or main intermediate, and Caddy
-re-originates the connection with that tier's bridge certificate to NativeLink.
-`Execution`, `Capabilities` and `/google.longrunning.Operations/` go to the tier's
-scheduler execution listener, while CAS, Action Cache and ByteStream go to its
-cache listener. The worker, admin and health APIs on smortress are never proxied
-here.
-
-The six Service upstreams in `/etc/caddy/site.env` are raw TCP
-`https://builder-pr-ca.<tailnet>.ts.net` and siblings, each backed by a
-loopback publish on smortress through Tailscale Serve. The CA files, their
-operator generation, the CRL and NativeLink restart contract, and the 90-day
-static-certificate fallback are in `hosts/server/runbook.md`, "5.30 Deploy the
-public builder and step-ca"; Vault is not used.
+`cache.sammohr.dev` is the public HTTPS endpoint in front of the mise remote
+build cache (`mbx-cache` on smortress). Caddy uses the normal public ACME P-384
+certificate for the name and proxies every path, method and body unchanged to
+the `svc:cache` Service on smortress, whose `/etc/caddy/site.env` upstream is
+`https://cache.<tailnet>.ts.net`. mbx-cache enforces GitHub OIDC bearer
+authentication and the protected-branch write rule itself, so the edge adds no
+auth gate, client certificate, Authorization stripping or compression layer;
+blob uploads and downloads stream byte-exact. The server's `/v1/status`
+readiness endpoint is unauthenticated and answers `200`; the protected cache API
+answers `401` without a bearer token. The build-cache component on smortress,
+its storage age/quota policy and its GitHub OIDC configuration are recorded in
+the smortress runbook and the component docs.
 
 Prove the public half once the Caddyfile and `site.env` are installed:
 
 ```sh
-curl -sS -o /dev/null -w '%{http_code}\n' https://builder.sammohr.dev/   # 403 without a client certificate
-curl -fsS https://builder.sammohr.dev/ca/pr/roots.pem | openssl x509 -noout -subject
-curl -fsS https://builder.sammohr.dev/ca/main/roots.pem | openssl x509 -noout -subject
+curl -fsS https://cache.sammohr.dev/v1/status
+curl -sS -o /dev/null -w '%{http_code}\n' -X GET \
+  https://cache.sammohr.dev/v1/blobs/blake3/0000000000000000000000000000000000000000000000000000000000000000/0   # 401 without a bearer token
 ```
-
-The subjects are `O=Nativelink PR, CN=Nativelink PR Root CA` and
-`O=Nativelink Main, CN=Nativelink Main Root CA`; a client certificate from the
-PR root cannot reach the main handlers, and the issuer mismatch is a `403`.
 
 ## The bootstrap installer name
 

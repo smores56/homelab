@@ -91,26 +91,38 @@ quota_run() {
 quota_of() { cat "$state/quota/tank_cache.projectquota@$1" 2>/dev/null; }
 project_of() { cat "$state/project/$1" 2>/dev/null; }
 
-@test "apply creates the cache directory private to its owner" {
+@test "apply creates the cache directories private to their owners" {
     quota_run || { cat "$work/stderr" >&2; return 1; }
     [ -d "$cache/immich/media" ]
+    [ -d "$cache/mbx-cache" ]
     [ ! -e "$cache/apps" ]
     assert_equal "$(stat -c %a "$cache/immich/media")" 750
+    assert_equal "$(stat -c %a "$cache/mbx-cache")" 750
 }
 
 @test "apply stamps a stable project id with the inherit flag" {
     quota_run
     assert_equal "$(project_of media)" '7001 P'
+    assert_equal "$(project_of mbx-cache)" '7003 P'
 }
 
-@test "apply sets the quota in exact bytes on the cache dataset" {
+@test "apply sets the quotas in exact bytes on the cache dataset" {
     quota_run
     assert_equal "$(quota_of 7001)" $((100 * 1024 ** 3))
+    assert_equal "$(quota_of 7003)" $((50 * 1024 ** 3))
+}
+
+@test "the mbx-cache bound is a 50G project quota without a reservation" {
+    quota_run
+    assert_equal "$(quota_of 7003)" 53687091200
+    run grep -q 'reservation' "$log"
+    assert_failure
 }
 
 @test "the project command is recursive" {
     quota_run
     grep -q -- '-p 7001 -r -s' "$log"
+    grep -q -- '-p 7003 -r -s' "$log"
 }
 
 @test "a second apply is a no-op" {
@@ -127,7 +139,7 @@ project_of() { cat "$state/project/$1" 2>/dev/null; }
     quota_run
     run quota_run --check
     assert_success
-    grep -q 'all 1 cache paths match' "$work/stdout"
+    grep -q 'all 2 cache paths match' "$work/stdout"
 }
 
 @test "check reports a wrong quota" {
@@ -136,6 +148,11 @@ project_of() { cat "$state/project/$1" 2>/dev/null; }
     run quota_run --check
     assert_failure
     grep -q 'project quota is 1' "$work/stderr"
+    printf '%s\n' $((100 * 1024 ** 3)) >"$state/quota/tank_cache.projectquota@7001"
+    printf '1\n' >"$state/quota/tank_cache.projectquota@7003"
+    run quota_run --check
+    assert_failure
+    grep -q 'mbx-cache: project quota is 1' "$work/stderr"
 }
 
 @test "check reports a missing directory without creating it" {
@@ -143,4 +160,5 @@ project_of() { cat "$state/project/$1" 2>/dev/null; }
     assert_failure
     grep -q 'directory is missing' "$work/stderr"
     [ ! -e "$cache/immich/media" ]
+    [ ! -e "$cache/mbx-cache" ]
 }

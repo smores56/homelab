@@ -1,0 +1,29 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+Secrets = ["build-cache-db-password", "build-cache-database-url"]
+Scripts = []
+
+[[Services]]
+Service = "build-cache-network.service"
+RestartedBy = ["build-cache.network"]
+
+[[Services]]
+Service = "build-cache-db.service"
+RestartedBy = ["build-cache-db.container", "build-cache.network"]
+
+[[Services]]
+Service = "build-cache.service"
+RestartedBy = ["build-cache.container", "build-cache.network", "oidc-providers.json"]
+
+[[Services]]
+Service = "build-cache-sweep.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["build-cache-sweep.service"]
+
+[[Services]]
+Service = "build-cache-sweep.timer"
+Type = "unit"
+RestartedBy = ["build-cache-sweep.timer"]

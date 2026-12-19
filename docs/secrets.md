@@ -95,6 +95,7 @@ remains. The same check is part of the host static gate.
 | `beszel` | `beszel-agent-key`, `beszel-agent-token` | `beszel-agent` |
 | `agent` | `agent-immich-api-key`, `agent-thundermail-app-password`, `agent-ui-assistant-password`, `simplefin-access-url`, `tinyfish-api-key` | `agent-media`, `source-watch`, `agent-config-seed`, `agent-collect-*`, `tinyfish-proxy` |
 | `host-jobs` | `agent-github-token` | `github-capture` |
+| `build-cache` | `build-cache-db-password`, `build-cache-database-url` | `build-cache-db`, `build-cache`, `build-cache-sweep` |
 
 Rotate a runtime secret by editing the vault as the operator and committing the
 new ciphertext; the host applies it on the next `materia-update.service` run and
@@ -131,6 +132,14 @@ Per-secret notes:
   Add the Beszel agent's secrets").
 - `opdshelf-admin-password`: after the rollout, set the same password on the
   application's own admin user.
+- `build-cache` `build-cache-db-password` and `build-cache-database-url`: the URL
+  must embed the same password and target role `mbx`, database `mbx_cache`, host
+  `build-cache-db:5432`. The database container mounts the password as
+  `POSTGRES_PASSWORD_FILE`; the server and sweep receive the URL only through
+  the `materia-build-cache-database-url` Podman secret environment variable. To
+  rotate, run `ALTER USER mbx WITH PASSWORD ...`, write the matching password
+  and URL to the vault, then restart `build-cache-db` and `build-cache`; the
+  next sweep reads the new secret.
 
 ## The operator store
 
@@ -174,40 +183,6 @@ decrypts needs `SOPS_AGE_KEY_FILE` set to an identity that is a recipient — th
 admin identity, staged by the operator — and reports a skip when it is unset or
 unreadable, never a pass. With one, it runs `hosts/server/scripts/sops-decrypt.sh` over the
 bundles the committed manifest names.
-
-## The public builder's CA state
-
-The public builder's two stateless step-ca instances are operator-only PKI
-state, not SOPS ciphertext and not part of the runtime vault. Everything lives
-root-only under `/var/lib/step-ca/pr` and `/var/lib/step-ca/main` (directories
-`root:root 0700`, created by `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf`)
-and is never committed, sealed in SOPS, placed in `apps/materia/secrets/vault.yml`
-or shipped by a container image. **Vault is not used**: the two CA passwords,
-encrypted intermediate keys, serving certificates, edge bridge certificates,
-CRL and optional static client certificates are host-only operator files, and
-the offline kit copy of `/var/lib/step-ca` is their only backup.
-
-| File under `/var/lib/step-ca/<tier>` | Valid for | Who can read it | How it rotates |
-| --- | --- | --- | --- |
-| `secrets/password` | until changed | root | random 32-byte value generated once with `openssl rand`; changing it requires re-encrypting the intermediate key or re-initializing that tier |
-| `certs/root_ca.crt` | 10 years | public; copied to `/etc/caddy/builder/<tier>-root.crt` (`root:caddy 0640`) and to CI as the client trust root | replace only by re-initializing the tier; both CAs are independent, never share one root |
-| `secrets/root_ca_key` | 10 years | root; the key stays encrypted at rest, recoverable only from the operator copy | re-initialize the tier; without it the root cannot sign a replacement intermediate |
-| `certs/intermediate_ca.crt`, `secrets/intermediate_ca_key` | 10 years | root; the key stays encrypted at rest | re-initialize the tier or issue a new intermediate and roll the trust roots and NativeLink mounts together |
-| `tls/serving.crt`, `tls/serving.key` | 8760h (1 year) | root; NativeLink reads the read-only mount | re-issue with `step certificate create --not-after 8760h --force` before expiry and restart NativeLink |
-| `tls/bridge.crt`, `tls/bridge.key` | 8760h (1 year) | root; copied to `/etc/caddy/builder/<tier>-bridge.crt/.key` (`root:caddy 0640`) | re-issue before expiry, copy to the edge, restart Caddy |
-| `tls/crl.pem` | 3650 days | public; NativeLink reads it read-only | re-sign with the intermediate and restart NativeLink; the `--no-db` CA has no CRL endpoint and CRL changes require a **NativeLink restart** |
-| `static/client.crt`, `static/client.key` | 2160h (90 days) | root; the pair is staged into the CI secret store | re-issue every 90 days (`--not-after 2160h --force`), replace the CI secret, retire the old pair |
-
-OIDC certificates are the preferred path: step-ca issues `clientAuth`
-certificates with a one-hour lifetime (`minTLSCertDuration`,
-`defaultTLSCertDuration` and `maxTLSCertDuration` are `1h`, `disableRenewal:
-true`) only when the GitHub OIDC token matches the tier's audience, repository,
-event and ref template. The 90-day static-certificate fallback signs client
-certificates with the same tier intermediate and rotates them every 90 days; it
-is documented in `hosts/server/runbook.md`, "5.30 Deploy the public builder and
-step-ca", and is the only case where a client pair leaves the host for the CI
-secret store. Live token exchange, mTLS and build proofs are in
-`task:operator-runtime-validation`.
 
 ## GitHub settings no token here can set
 
