@@ -40,10 +40,13 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
     assert_output --partial "hosts/server/tests/BUILD decides this check"
 }
 
-@test "another actor may not edit the ownership guard" {
+@test "another actor may not edit the ownership or policy guard" {
     guard_on someone infra/scripts/check/pants-ownership.py
     assert_failure 1
     assert_output --partial "infra/scripts/check/pants-ownership.py decides this check"
+    guard_on someone infra/scripts/check/pants-target-policy.py
+    assert_failure 1
+    assert_output --partial "infra/scripts/check/pants-target-policy.py decides this check"
 }
 
 @test "another actor may not edit a workflow" {

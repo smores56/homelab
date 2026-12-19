@@ -147,6 +147,7 @@ jobs:
           targets=$RUNNER_TEMP/targets
           : >"$changed"
           : >"$targets"
+          python3 infra/scripts/check/pants-target-policy.py
           case "$EVENT" in
             pull_request) base=$BASE_SHA ;;
             push) base=$BEFORE ;;

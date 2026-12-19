@@ -61,3 +61,18 @@ python_tests(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
     ],
 )
+
+python_tests(
+    name="tooling-tests",
+    environment="remote_hermetic",
+    sources=["tooling/tests/test_*.py"],
+    dependencies=[
+        "//:f_bb2f48346923",  # 3rdparty/python/BUILD
+        "//:f_4e888d97502d",  # 3rdparty/python/default.lock
+        "//:f_7696e9a77582",  # .python-version
+        "//:f_548f9d78f916",  # pants.toml
+        "//:f_5d07e7d72637",  # pyproject.toml
+        "//:f_8356d81e4534",  # uv.lock
+        "//infra:f_f6d6e1b9cbc4",  # infra/scripts/check/pants-target-policy.py
+    ],
+)

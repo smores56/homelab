@@ -89,6 +89,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          python3 infra/scripts/check/pants-target-policy.py
           . user/scripts/check-gate.sh
           if [[ $EVENT == schedule || $EVENT == workflow_dispatch ]]; then
             gate_pants_full

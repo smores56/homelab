@@ -5,8 +5,9 @@
 #
 # `.github/workflows/` decides which jobs run, `pants.toml` and the checked-in
 # `BUILD` target graph decide which Pants targets the one required `check` job
-# runs, and `infra/scripts/check/pants-ownership.py` keeps an unowned changed
-# path from silently selecting nothing. A same-repo pull request runs the head's
+# runs, `infra/scripts/check/pants-ownership.py` keeps an unowned changed path
+# from silently selecting nothing, and `pants-target-policy.py` keeps the
+# sandbox/workspace boundary enforced. A same-repo pull request runs the head's
 # copy of the workflow file, so a diff that edits any of them is judged by the
 # code it ships; only the repository owner may edit them
 # (docs/kanbei-critical.md). The guard reads the diff, not the selection: a
@@ -28,7 +29,7 @@ status=0
 while IFS= read -r path; do
   [[ -n $path ]] || continue
   case $path in
-    .github/workflows/* | pants.toml | */BUILD | BUILD | infra/scripts/check/pants-ownership.py) ;;
+    .github/workflows/* | pants.toml | */BUILD | BUILD | infra/scripts/check/pants-ownership.py | infra/scripts/check/pants-target-policy.py) ;;
     *) continue ;;
   esac
   if [[ $actor != "$owner" ]]; then
