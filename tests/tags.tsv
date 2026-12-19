@@ -3,7 +3,7 @@
 # `all` runs every suite and `none` runs none; a path no row claims is `all`.
 #
 # The harness decides what runs, so a change to it changes any result: `all`.
-all	tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py infra/scripts/pants-bats-targets.py tests/bats-target.sh tests/skips.sh tests/skips.tsv tests/vendor/* 3rdparty/python/BUILD 3rdparty/python/default.lock pyproject.toml uv.lock .python-version infra/lib/python/recovery/requirements.lock
+all	tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py infra/scripts/pants-bats-targets.py infra/scripts/check/pants-ownership.py tests/bats-target.sh tests/skips.sh tests/skips.tsv tests/vendor/* 3rdparty/python/BUILD 3rdparty/python/default.lock pyproject.toml uv.lock .python-version infra/lib/python/recovery/requirements.lock
 none	.gitignore CODEOWNERS
 # `user/` is the human-interactive domain imported from dotfiles. Its gate is
 # the dotfiles gate run from that directory (`mise run check`), and its CI is
@@ -99,7 +99,8 @@ tofu-fmt	infra/tofu/tests/tofu-fmt.bats infra/tofu/* infra/BUILD
 actionlint	infra/tests/actionlint.bats .github/* infra/BUILD
 tofu/check	infra/tofu/tests/check.bats tests/helpers.bash infra/tofu/* infra/scripts/check/tofu-providers.py infra/BUILD tests/helpers-register.bash
 tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv pants.toml infra/scripts/pants-build.py tests/BUILD
-gate	tests/gate.bats tests/gate.sh tests/pytest-dirs.sh tests/skips.sh tests/skips.tsv mise.toml mise.lock tests/BUILD
+gate	tests/gate.bats tests/gate.sh tests/pytest-dirs.sh tests/skips.sh tests/skips.tsv mise.toml mise.lock tests/BUILD infra/scripts/check/pants-ownership.py
+pants-ownership	infra/scripts/tests/pants-ownership.bats infra/scripts/check/pants-ownership.py
 skips	tests/skips.bats tests/skips.sh tests/skips.tsv tests/BUILD
 core/agent-recovery	hosts/server/tests/agent-recovery.bats tests/helpers.bash hosts/server/scripts/storage-layout.sh apps/materia/components/agent/* hosts/server/tests/BUILD
 core/network-recovery	hosts/server/tests/network-recovery.bats tests/helpers.bash apps/materia/components/agent/* apps/materia/components/immich/* apps/materia.pkl apps/lib/* hosts/server/runbook.md hosts/server/tests/BUILD

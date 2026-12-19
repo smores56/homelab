@@ -510,6 +510,11 @@ files(
     sources=["scripts/check/orphans.py"],
 )
 
+files(
+    name="f_1054936ba086",
+    sources=["scripts/check/pants-ownership.py"],
+)
+
 shell_source(
     name="f_e10e6ceb1b5d",
     source="scripts/check/plane-graph.sh",
@@ -779,6 +784,11 @@ files(
 )
 
 files(
+    name="f_219405bec959",
+    sources=["scripts/tests/pants-ownership.bats"],
+)
+
+files(
     name="f_94f2b7958ff6",
     sources=["scripts/tests/policy.bats"],
 )
@@ -946,6 +956,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -1061,6 +1072,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -1087,6 +1099,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -1202,6 +1215,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -1229,6 +1243,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -1344,6 +1359,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -1375,6 +1391,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -1490,6 +1507,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -1517,6 +1535,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -1632,6 +1651,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -1659,6 +1679,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -1774,6 +1795,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -1802,6 +1824,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -1917,6 +1940,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -1952,6 +1976,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -2067,6 +2092,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -2125,6 +2151,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -2240,6 +2267,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -2289,6 +2317,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -2404,6 +2433,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -2450,6 +2480,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -2565,6 +2596,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -2590,6 +2622,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -2705,6 +2738,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -2732,6 +2766,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -2847,6 +2882,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -2906,6 +2942,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -3021,6 +3058,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -3059,6 +3097,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -3174,6 +3213,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -3467,6 +3507,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -3582,6 +3623,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -3613,6 +3655,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -3728,6 +3771,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -3759,6 +3803,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -3874,6 +3919,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -3904,6 +3950,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -4019,6 +4066,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -4046,6 +4094,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -4161,6 +4210,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -4187,6 +4237,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -4302,6 +4353,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -4337,6 +4389,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -4452,6 +4505,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -4476,6 +4530,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -4591,6 +4646,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -4790,6 +4846,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -4905,6 +4962,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -5103,6 +5161,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -5218,6 +5277,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -5249,6 +5309,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -5364,6 +5425,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -5840,6 +5902,7 @@ test_shell_command(
         "//infra:f_3c8734fd9523",  # infra/scripts/tests/notify.bats
         "//infra:f_3d2a8d9327e2",  # infra/scripts/tests/operator-access.bats
         "//infra:f_50ae3cc6dc14",  # infra/scripts/tests/page.bats
+        "//infra:f_219405bec959",  # infra/scripts/tests/pants-ownership.bats
         "//infra:f_94f2b7958ff6",  # infra/scripts/tests/policy.bats
         "//infra:f_abf891d1f684",  # infra/scripts/tests/publish-scope.bats
         "//infra:f_aa156105974c",  # infra/scripts/tests/publish-workflows.bats
@@ -5885,6 +5948,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -6000,6 +6064,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -6038,6 +6103,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -6153,6 +6219,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -6198,6 +6265,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -6313,6 +6381,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -6345,6 +6414,146 @@ test_shell_command(
     ],
 )
 
+# pants-ownership: infra/scripts/tests/pants-ownership.bats
+test_shell_command(
+    name="bats-pants-ownership",
+    command="tests/bats-target.sh infra/scripts/tests/pants-ownership.bats",
+    environment="workspace",
+    cache_scope="session",
+    workdir="/",
+    timeout=1200,
+    path_env_modify="append",
+    tools=[
+        "actionlint",
+        "age",
+        "age-keygen",
+        "awk",
+        "base64",
+        "bash",
+        "basename",
+        "bats",
+        "butane",
+        "bzip2",
+        "cat",
+        "chgrp",
+        "chmod",
+        "chown",
+        "cksum",
+        "cmp",
+        "comm",
+        "cosign",
+        "cp",
+        "cpio",
+        "curl",
+        "cut",
+        "date",
+        "dd",
+        "diff",
+        "dirname",
+        "du",
+        "echo",
+        "env",
+        "expr",
+        "file",
+        "find",
+        "findmnt",
+        "flock",
+        "fold",
+        "getent",
+        "git",
+        "grep",
+        "gzip",
+        "head",
+        "hostname",
+        "id",
+        "install",
+        "join",
+        "jq",
+        "kill",
+        "ln",
+        "ls",
+        "mkdir",
+        "mktemp",
+        "mountpoint",
+        "mv",
+        "nativelink",
+        "nl",
+        "nproc",
+        "od",
+        "openssl",
+        "parallel",
+        "paste",
+        "perl",
+        "pkl",
+        "ps",
+        "pwd",
+        "python3",
+        "readlink",
+        "realpath",
+        "restic",
+        "resticprofile",
+        "rev",
+        "rm",
+        "rmdir",
+        "sed",
+        "seq",
+        "sh",
+        "sha1sum",
+        "sha256sum",
+        "sha512sum",
+        "shasum",
+        "shellcheck",
+        "shfmt",
+        "sleep",
+        "sops",
+        "sort",
+        "stat",
+        "step",
+        "sync",
+        "systemd-analyze",
+        "tar",
+        "tee",
+        "test",
+        "timeout",
+        "tofu",
+        "touch",
+        "tr",
+        "true",
+        "umount",
+        "uname",
+        "uniq",
+        "unshare",
+        "unzip",
+        "uv",
+        "wc",
+        "xargs",
+        "xz",
+        "yamllint",
+    ],
+    extra_env_vars=["PATH", "HOME", "TMPDIR", "BATS_LIB_DEST={chroot}/tests/vendor/bats"],
+    execution_dependencies=[
+        "//infra:f_219405bec959",  # infra/scripts/tests/pants-ownership.bats
+        "//tests/vendor:bats-libs",  # managed bats assertion libraries
+        "//:f_bb2f48346923",  # 3rdparty/python/BUILD
+        "//:f_4e888d97502d",  # 3rdparty/python/default.lock
+        "//:f_7696e9a77582",  # .python-version
+        "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
+        "//:f_548f9d78f916",  # pants.toml
+        "//:f_5d07e7d72637",  # pyproject.toml
+        "//tests:f_b446b58bc30c",  # tests/bats-target.sh
+        "//tests:f_c489376ec66a",  # tests/helpers.bash
+        "//tests:f_0ebf7eb47efc",  # tests/skips.sh
+        "//tests:f_4e05d3e6a225",  # tests/skips.tsv
+        "//:f_8356d81e4534",  # uv.lock
+        "//:f_b84333b3f528",  # .githooks/pre-push
+        "//infra:f_4e472b365093",  # infra/scripts/pants-bats-targets.py
+        "//infra:f_0c8199e85735",  # infra/scripts/pants-build.py
+        "//tests:f_5ac932a0dbf6",  # tests/tags.sh
+        "//:f_b9b70bd709c6",  # tests/vendor/BUILD
+    ],
+)
+
 # fleet/names: infra/scripts/tests/names.bats
 test_shell_command(
     name="bats-fleet-names",
@@ -6353,6 +6562,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -6468,6 +6678,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -6556,6 +6767,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -6671,6 +6883,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -6699,6 +6912,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -6814,6 +7028,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -6843,6 +7058,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -6958,6 +7174,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -6983,6 +7200,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -7098,6 +7316,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -7130,6 +7349,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -7245,6 +7465,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -7314,6 +7535,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -7429,6 +7651,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -7574,6 +7797,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -7689,6 +7913,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -7737,6 +7962,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -7852,6 +8078,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -7882,6 +8109,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -7997,6 +8225,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -8024,6 +8253,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -8139,6 +8369,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -8165,6 +8396,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -8280,6 +8512,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -8322,6 +8555,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -8437,6 +8671,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -8489,6 +8724,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -8604,6 +8840,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh
@@ -8652,6 +8889,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -8767,6 +9005,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh

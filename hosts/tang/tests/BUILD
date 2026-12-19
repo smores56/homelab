@@ -22,6 +22,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "actionlint",
         "age",
@@ -137,6 +138,7 @@ test_shell_command(
         "//:f_4e888d97502d",  # 3rdparty/python/default.lock
         "//:f_7696e9a77582",  # .python-version
         "//infra:f_30cee0e10b26",  # infra/lib/python/recovery/requirements.lock
+        "//infra:f_1054936ba086",  # infra/scripts/check/pants-ownership.py
         "//:f_548f9d78f916",  # pants.toml
         "//:f_5d07e7d72637",  # pyproject.toml
         "//tests:f_b446b58bc30c",  # tests/bats-target.sh

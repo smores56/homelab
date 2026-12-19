@@ -102,4 +102,32 @@ target_root() { # the smallest checkout tests/bats-target.sh needs for a suite
     run env -u SKIPS_TSV CHROOT="$target" "$target/tests/bats-target.sh" suite/demo.bats
     assert_success
     assert_output --partial "skips: suite/demo.bats has 1/1"
+    jq -e '.suite == "suite/demo.bats" and .skipped == 1 and .exit == 0 and
+        (.seconds | type) == "number" and (.finished_at | type) == "number"' \
+        "$target/gate-artifact.json"
+}
+
+@test "the target wrapper writes a failing artifact when the skip budget fails" {
+    target_root
+    : >"$target/tests/skips.tsv"
+    run env -u SKIPS_TSV CHROOT="$target" "$target/tests/bats-target.sh" suite/demo.bats
+    assert_failure
+    assert_output --partial "no budget row"
+    jq -e '.suite == "suite/demo.bats" and .skipped == 1 and .exit != 0' \
+        "$target/gate-artifact.json"
+}
+
+@test "the workspace target writes its artifact through the gate scratch directory" {
+    target_root
+    scratch=$BATS_TEST_TMPDIR/scratch
+    scratch_artifacts=$scratch/artifacts
+    mkdir -p "$target/.pants.d" "$scratch_artifacts"
+    ln -s "$scratch_artifacts" "$target/.pants.d/gate-artifacts"
+    printf 'suite/demo.bats\t1\tthe tool is absent here\n' >"$target/tests/skips.tsv"
+    run env -u SKIPS_TSV -u CHROOT "$target/tests/bats-target.sh" suite/demo.bats
+    assert_success
+    count=$(find "$scratch_artifacts" -maxdepth 1 -type f -name '*.json' | wc -l | tr -d ' ')
+    assert_equal "$count" 1
+    artifact=$(find "$scratch_artifacts" -maxdepth 1 -type f -name '*.json')
+    jq -e '.suite == "suite/demo.bats" and .skipped == 1 and .exit == 0' "$artifact"
 }

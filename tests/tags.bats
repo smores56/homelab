@@ -172,7 +172,7 @@ suites() {  # every machine suite path, one per line
     # list: `tags.tsv` and `tags.bats` assert the table instead, and the ratchet
     # below covers them, so dropping a harness file is a deliberate edit here.
     all=$(awk -F'\t' '$1 == "all" { print $2 }' "$tags_file")
-    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py infra/scripts/pants-bats-targets.py tests/bats-target.sh tests/skips.sh tests/skips.tsv tests/vendor/* 3rdparty/python/BUILD 3rdparty/python/default.lock pyproject.toml uv.lock .python-version infra/lib/python/recovery/requirements.lock"
+    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py infra/scripts/pants-bats-targets.py infra/scripts/check/pants-ownership.py tests/bats-target.sh tests/skips.sh tests/skips.tsv tests/vendor/* 3rdparty/python/BUILD 3rdparty/python/default.lock pyproject.toml uv.lock .python-version infra/lib/python/recovery/requirements.lock"
 }
 
 @test "the Pants graph is generated from the table" {
@@ -187,7 +187,7 @@ suites() {  # every machine suite path, one per line
     printf '%s\n' \
         'all	tests/harness.sh' \
         'demo	demo/tests/a.bats demo/config.ini' \
-        'none	.gitignore' \
+        'none	.gitignore CODEOWNERS' \
         >"$fixture/tests/tags.tsv"
     printf '%s\n' '#!/bin/sh' >"$fixture/tests/harness.sh"
     printf '%s\n' '@test "a" { true; }' >"$fixture/demo/tests/a.bats"
@@ -196,6 +196,8 @@ suites() {  # every machine suite path, one per line
     printf '%s\n' 'value' >"$fixture/pyproject.toml"
     printf '%s\n' 'x = 1' >"$fixture/apps/demo/main.py"
     printf '%s\n' 'def test_x(): pass' >"$fixture/apps/demo/tests/test_demo.py"
+    printf '%s\n' '# ignore' >"$fixture/.gitignore"
+    printf '%s\n' '* @smores56' >"$fixture/CODEOWNERS"
     git -C "$fixture" add -A
 
     target() { printf '%s' "$1" | sha1sum | cut -c1-12; }
@@ -234,6 +236,18 @@ suites() {  # every machine suite path, one per line
     assert_failure
     run grep -F "pyproject.toml" "$build"
     assert_success
+
+    # Metadata files are owners in the root graph: a changed .gitignore or
+    # CODEOWNERS is owned by a target without becoming a dependency of every
+    # suite unless a table row names it.
+    run grep -F "files(name=\"f_$(target .gitignore)\", sources=[\".gitignore\"])" "$build"
+    assert_success
+    run grep -F "files(name=\"f_$(target CODEOWNERS)\", sources=[\"CODEOWNERS\"])" "$build"
+    assert_success
+    run sed -n '/name="bats-demo"/,/^)/p' "$build"
+    assert_success
+    refute_output --partial ".gitignore"
+    refute_output --partial "CODEOWNERS"
 
     run grep -F "//:bats-demo	demo/tests/a.bats" "$fixture/.pants-suites.tsv"
     assert_success

@@ -1,34 +1,32 @@
 #!/bin/sh
-# tests/gate.sh: the local gate's entry point -- which suites run, in what
-# order, and what they cost last time.
+# tests/gate.sh: the local gate's entry point -- which Pants targets run, in
+# what order Pants schedules them, and what they cost last time.
 #
-# Selection stays in tests/tags.sh for bats and tests/pytest-dirs.sh for pytest;
-# this adds three things they do not: a plan you can print before running it,
-# length-first ordering from a machine-local ledger of what each suite cost, and
-# admission so two gates on this machine do not fight over the same cores or
-# worktree.
+# Selection and execution are Pants's: a diff's selected targets come from
+# `pants --changed-since=<merge-base> --changed-dependents=transitive list`
+# scoped to the machine roots, and the gate runs those targets through
+# `pants test`. The ownership guard fails closed on an unowned existing path
+# and reports deleted, renamed-away and Pants-invisible paths as a full-suite
+# fallback with a recorded reason. The gate still owns the worktree and machine
+# admission locks, per-target skip verification (through the target wrapper),
+# the machine-local timing ledger, and result folding; Pants's scheduler
+# replaces longest-first ordering.
 #
-# There is no skip path and no cache of results: every suite a plan prints is
-# executed, and a plan that fell open (a changed path no row claims) says so.
-#
-# usage: tests/gate.sh plan [--base REF] [--full] [--suite FILE]... [<path>...]
-#        tests/gate.sh run  [--base REF] [--full] [--suite FILE]... [<path>...]
+# usage: tests/gate.sh plan [--base REF] [--full] [--suite FILE|TARGET]... [<path>...]
+#        tests/gate.sh run  [--base REF] [--full] [--suite FILE|TARGET]... [<path>...]
 #        tests/gate.sh status
 #
-# GATE_FULL=1        behave as --full (every suite)
-# BATS_JOBS=N        the pool bats sizes itself to (default nproc)
+# GATE_FULL=1        behave as --full (every machine target)
+# BATS_JOBS=N        Pants local process parallelism (default from pants.toml)
 # GATE_SLOTS=N       machine-wide concurrent gates allowed (default 2)
 # GATE_LOCK_DIR=DIR  where the admission locks live (default below)
 # GATE_LOCK_TIMEOUT  seconds to wait for the worktree lock (default 900)
 # GATE_ADMIT_TIMEOUT seconds to wait for a machine slot (default 1800)
-# GATE_CACHE=DIR     where the ledger, run output and pytest venv live (default below)
-# GATE_PYTEST_PYTHON python that runs pytest (default: the cached uv venv)
-# GATE_PYTEST_VENV   explicit pytest venv to use
+# GATE_CACHE=DIR     where the ledger and run output live (default below)
 set -u
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root" || exit 1
-tab=$(printf '\t')
 # The ledger is machine-local and per checkout, never committed: it records
 # this box's timings, not a fact about the tree. Worktrees share it, because
 # they share the cores -- so every write to it is serialized below.
@@ -42,12 +40,22 @@ cache=${GATE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/homelab-gate/$repo_id}
 ledger=$cache/timings.json
 # Everything one invocation writes besides the ledger lives here: two gates run
 # at once by design, so fixed names in the shared cache would hand one plan to
-# the other's bats.
+# the other's run. The Pants output dir and the workspace artifact symlink use
+# fixed gitignored paths so a fresh run's scratch path never enters a cache key.
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/gate.XXXXXX") || exit 1
-trap 'rm -rf -- "$scratch"' EXIT HUP INT TERM
+artifact_link=$root/.pants.d/gate-artifacts
+dist_rel=.pants.d/gate-dist
+dist_dir=$root/$dist_rel
+PANTS_DISTDIR=$dist_rel
+export PANTS_DISTDIR
+cleanup() {
+  rm -rf -- "$scratch"
+  if [ -L "$artifact_link" ]; then rm -f -- "$artifact_link"; fi
+}
+trap cleanup EXIT HUP INT TERM
 
 usage() {
-  printf 'usage: %s plan|run|status [--base REF] [--full] [--suite FILE] [<path>...]\n' "$0" >&2
+  printf 'usage: %s plan|run|status [--base REF] [--full] [--suite FILE|TARGET] [<path>...]\n' "$0" >&2
   exit 2
 }
 
@@ -80,115 +88,169 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-all_suites() { # every suite in the worktree, the set AGENTS.md names
-  # A staged deletion still sits in the index, and bats aborts the whole run
-  # on one missing file, so the index alone is not the answer.
-  git ls-files --cached --others --exclude-standard |
-    awk '/\.bats$/ && $0 !~ /^user\// { print }' |
-    while IFS= read -r file; do
-      [ -f "$root/$file" ] && printf '%s\n' "$file"
-    done
+machine_roots='hosts:: apps:: infra:: tests:: docs::'
+machine_regex='^(hosts|apps|infra|tests|docs)(/|:)'
+test_types='python_test,test_shell_command'
+
+graph_ready=0
+ensure_graph() {
+  [ "$graph_ready" -eq 1 ] && return 0
+  if ! python3 "$root/infra/scripts/pants-build.py" --root "$root" \
+    >"$scratch/pants-build.log" 2>&1; then
+    cat "$scratch/pants-build.log" >&2
+    printf 'gate: could not generate the Pants graph\n' >&2
+    return 1
+  fi
+  graph_ready=1
 }
 
-all_patterns=$(awk -F'\t' '$1 == "all" { print $2 }' "$root/tests/tags.tsv")
-
-path_in_all() {
-  for pattern in $all_patterns; do
-    # shellcheck disable=SC2254  # the pattern is data from tags.tsv
-    case $1 in $pattern) return 0 ;; esac
-  done
-  return 1
+pants_query() {
+  ensure_graph || return 1
+  out=$(pants "$@" 2>"$scratch/pants-query.err")
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    cat "$scratch/pants-query.err" >&2
+    return "$status"
+  fi
+  printf '%s\n' "$out"
 }
 
-changed_paths() {
-  merge=$(git -C "$root" merge-base "$base" HEAD 2>/dev/null) || return 1
-  git -C "$root" diff --name-only "$merge"
-  git -C "$root" ls-files --others --exclude-standard
+filter_machine() {
+  awk -v re="$machine_regex" '$0 != "" && $0 ~ re { print }'
 }
 
-plan_suites=''
-plan_pytest=''
+list_full_targets() {
+  # Machine roots are explicit here, and the address filter keeps the scope
+  # away from `user::` even if a root ever expands across domains.
+  # shellcheck disable=SC2086  # machine_roots is a list of root target specs
+  pants_query list --filter-target-type="$test_types" \
+    --filter-address-regex="$machine_regex" $machine_roots | filter_machine
+}
+
+list_changed_targets() { # <merge-base>
+  pants_query --changed-since="$1" --changed-dependents=transitive list \
+    --filter-target-type="$test_types" \
+    --filter-address-regex="$machine_regex" | filter_machine
+}
+
+list_dependents_targets() { # <paths-file>
+  paths_file=$1
+  all_targets=$(list_full_targets) || return 1
+  printf '%s\n' "$all_targets" >"$scratch/all-targets"
+  set --
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    set -- "$@" "$path"
+  done <"$paths_file"
+  [ "$#" -gt 0 ] || return 0
+  deps=$(pants_query --dependents-transitive dependents "$@") || return 1
+  printf '%s\n' "$deps" >"$scratch/dependents"
+  awk 'NR == FNR { wanted[$1] = 1; next } ($1 in wanted) { print }' \
+    "$scratch/dependents" "$scratch/all-targets" | filter_machine
+}
+
+target_suite() {
+  awk -F '\t' -v t="$1" '$1 == t { print $2; exit }' \
+    "$root/.pants-suites.tsv" 2>/dev/null
+}
+
+suite_target() {
+  awk -F '\t' -v s="$1" '$2 == s { print $1; exit }' \
+    "$root/.pants-suites.tsv" 2>/dev/null
+}
+
+plan_targets=''
 plan_source=''
+plan_reason=''
+ownership_fallback=''
 
-# unclaimed <path>: does this one path select every suite without the `all` row?
-# That is the table's fail-open, and it is the thing the plan must label.
-unclaimed() {
-  count=$(printf '%s\n' "$1" | tests/tags.sh | wc -l)
-  [ "$count" -eq "$all_count" ] && ! path_in_all "$1"
+run_ownership() {
+  ownership_fallback=''
+  own_out=$(python3 "$root/infra/scripts/check/pants-ownership.py" \
+    --root "$root" --scope machine "$@" 2>&1)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$own_out" >&2
+    return "$rc"
+  fi
+  ownership_fallback=$(printf '%s\n' "$own_out" | sed -n 's/^fallback: //p' | sed '/^$/d')
+  return 0
+}
+
+join_reasons() {
+  awk 'NF { if (n++) printf "; "; printf "%s", $0 } END { printf "\n" }'
 }
 
 build_plan() {
-  all_count=$(all_suites | wc -l)
-  plan_pytest=''
+  plan_targets=''
+  plan_source=''
+  plan_reason=''
+  ensure_graph || return 1
   if $full || [ "${GATE_FULL:-0}" = 1 ]; then
-    plan_suites=$(all_suites)
-    plan_pytest=$(tests/pytest-dirs.sh --all)
     plan_source=full
+    plan_targets=$(list_full_targets) || return 1
     return 0
   fi
   if [ -n "$override" ]; then
-    plan_suites=$(printf '%s' "$override" | sed '/^$/d')
-    plan_pytest=''
     plan_source=explicit
+    resolved=''
+    while IFS= read -r arg; do
+      [ -n "$arg" ] || continue
+      case $arg in
+        *:*) target=$arg ;;
+        *) target=$(suite_target "$arg") ;;
+      esac
+      if [ -z "$target" ]; then
+        printf 'gate: no Pants target for suite: %s\n' "$arg" >&2
+        return 1
+      fi
+      resolved="$resolved$target
+"
+    done <<EOF
+$override
+EOF
+    plan_targets=$(printf '%s' "$resolved" | sed '/^$/d')
     return 0
   fi
   if [ -n "$paths" ]; then
-    changed=$paths
-  elif ! changed=$(changed_paths); then
+    printf '%s' "$paths" >"$scratch/paths"
+    run_ownership --paths-file "$scratch/paths" || return 1
+    if [ -n "$ownership_fallback" ]; then
+      plan_source=fallback
+      plan_reason=$(printf '%s\n' "$ownership_fallback" | join_reasons)
+      plan_targets=$(list_full_targets) || return 1
+      return 0
+    fi
+    plan_source=affected
+    plan_targets=$(list_dependents_targets "$scratch/paths") || return 1
+    return 0
+  fi
+  merge=$(git -C "$root" merge-base "$base" HEAD 2>/dev/null)
+  if [ -z "$merge" ]; then
     printf 'gate: %s is not a ref with a merge base; running everything\n' "$base" >&2
-    plan_suites=$(all_suites)
-    plan_pytest=$(tests/pytest-dirs.sh --all)
     plan_source=fallback
+    plan_reason="no merge base with $base"
+    plan_targets=$(list_full_targets) || return 1
     return 0
   fi
-  changed=$(printf '%s\n' "$changed" | sed '/^$/d')
+  run_ownership --base "$base" || return 1
+  if [ -n "$ownership_fallback" ]; then
+    plan_source=fallback
+    plan_reason=$(printf '%s\n' "$ownership_fallback" | join_reasons)
+    plan_targets=$(list_full_targets) || return 1
+    return 0
+  fi
   plan_source=affected
-  if [ -z "$changed" ]; then
-    plan_suites=''
-    plan_pytest=''
-    return 0
-  fi
-  plan_suites=$(printf '%s\n' "$changed" | tests/tags.sh)
-  plan_pytest=$(printf '%s\n' "$changed" | tests/pytest-dirs.sh)
-  if [ -n "$plan_suites" ] &&
-    [ "$(printf '%s\n' "$plan_suites" | wc -l)" -eq "$all_count" ]; then
-    while IFS= read -r path; do
-      [ -n "$path" ] || continue
-      unclaimed "$path" && {
-        plan_source=fallback
-        plan_pytest=$(tests/pytest-dirs.sh --all)
-        break
-      }
-    done <<EOF
-$changed
-EOF
-  fi
+  plan_targets=$(list_changed_targets "$merge") || return 1
+  return 0
 }
 
-order_suites() { # suites on stdin -> slowest first, unknown suites last
-  mkdir -p "$cache" || exit 1
-  work=$scratch/order
-  cat >"$work.suites" || exit 1
-  if [ -s "$ledger" ]; then
-    jq -r '.suites | to_entries[] | "\(.key)\t\(.value.seconds // 0)"' "$ledger" \
-      >"$work.known" 2>/dev/null || : >"$work.known"
-  else
-    : >"$work.known"
-  fi
-  # An empty first file defeats awk's NR == FNR join: a placeholder keeps the
-  # two-pass rule honest.
-  [ -s "$work.known" ] || printf '__none__\t0\n' >"$work.known"
-  awk -F'\t' 'NR == FNR { sec[$1] = $2; next }
-        { printf "%s\t%s\n", ($1 in sec ? sec[$1] : 0), $1 }' "$work.known" "$work.suites" |
-    sort -t"$tab" -k1,1gr -k2,2 | cut -f2-
-}
-
-serial_seconds() { # suites on stdin -> sum of their last recorded seconds
+serial_seconds() { # targets on stdin -> sum of their last recorded seconds
   mkdir -p "$cache" || exit 1
   work=$scratch/serial
-  cat >"$work.suites" || exit 1
+  cat >"$work.targets" || exit 1
   if [ -s "$ledger" ]; then
-    jq -r '.suites | to_entries[] | "\(.key)\t\(.value.seconds // 0)"' "$ledger" \
+    jq -r '.suites // {} | to_entries[] | "\(.key)\t\(.value.seconds // 0)"' "$ledger" \
       >"$work.known" 2>/dev/null || : >"$work.known"
   else
     : >"$work.known"
@@ -196,7 +258,7 @@ serial_seconds() { # suites on stdin -> sum of their last recorded seconds
   [ -s "$work.known" ] || printf '__none__\t0\n' >"$work.known"
   awk -F'\t' 'NR == FNR { sec[$1] = $2; next }
         { total += ($1 in sec ? sec[$1] : 0) } END { printf "%d", total }' \
-    "$work.known" "$work.suites"
+    "$work.known" "$work.targets"
 }
 
 lock_dir() {
@@ -243,29 +305,252 @@ admit() {
   exit 4
 }
 
-fold_ledger() { # <junit xml> <wall> <exit> <suites>
-  xml=$1
-  wall=$2
-  rc=$3
-  first=$(printf '%s\n' "$4" | head -n1)
-  first_dir=$(dirname -- "$first")
-  mkdir -p "$cache" || exit 1
-  # testsuite attributes are name, tests, failures, errors, skipped, time: the
-  # failure counts are what tell a cost from the seconds a red suite reached.
-  sed -n 's/.*<testsuite name="\([^"]*\)"[^>]*failures="\([0-9]*\)"[^>]*errors="\([0-9]*\)"[^>]*skipped="\([0-9]*\)"[^>]*time="\([0-9.]*\)".*/\1\t\2\t\3\t\4\t\5/p' \
-    "$xml" >"$scratch/xml" 2>/dev/null || : >"$scratch/xml"
-  # bats' junit formatter emits names relative to the first suite's directory
-  # and absolute paths for anything outside it.
-  awk -F'\t' -v dir="$first_dir" -v root="$root" '{
-            path = ($1 ~ /^\//) ? $1 : dir "/" $1
-            if (index(path, root "/") == 1) path = substr(path, length(root) + 2)
-            print path "\t" $5 "\t" (($2 + $3) > 0 ? "1" : "0") "\t" $4
-        }' "$scratch/xml" >"$scratch/mapped"
-  run_json=$(jq -R -s '
-        split("\n") | map(select(length > 0) | split("\t") |
-            {(.[0]): {seconds: (.[1] | tonumber), failed: (.[2] == "1"),
-                       skipped: (.[3] | tonumber)}}) |
-            add // {}' <"$scratch/mapped")
+parse_results() { # <pants log> <results tsv>
+  LC_ALL=C awk '
+    {
+      line = $0
+      gsub(/\033\[[0-9;]*m/, "", line)
+      sub(/^[ \t]+/, "", line)
+      n = split(line, f, /[ \t]+/)
+      for (i = 2; i <= n; i++) {
+        if ((f[i] == "succeeded" || f[i] == "failed") && f[i + 1] == "in" && f[i + 2] ~ /^[0-9.]+s/) {
+          addr = f[i - 1]
+          status = f[i]
+          time = f[i + 2]
+          sub(/s.*/, "", time)
+          cached = (index(line, "(memoized") > 0 || index(line, "(cached") > 0) ? 1 : 0
+          print addr "\t" status "\t" time "\t" cached
+          break
+        }
+      }
+    }
+  ' "$1" >"$2"
+}
+
+write_result_maps() { # selected targets -> result address, expected address
+  : >"$scratch/result-map.tsv"
+  : >"$scratch/expected-results.tsv"
+  : >"$scratch/non-suite-targets"
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    if [ -n "$(target_suite "$target")" ]; then
+      printf '%s\t%s\n' "$target" "$target" >>"$scratch/result-map.tsv"
+      printf '%s\t%s\n' "$target" "$target" >>"$scratch/expected-results.tsv"
+    else
+      printf '%s\n' "$target" >>"$scratch/non-suite-targets"
+    fi
+  done <<EOF
+$plan_targets
+EOF
+  [ -s "$scratch/non-suite-targets" ] || return 0
+
+  # A test target generator (python_tests) expands into one generated test
+  # target per source file. Normal selection already gets generated targets
+  # from Pants; an explicit generator address (--suite apps:foo-tests) is
+  # expanded here so its ledger entry still covers every generated test.
+  set --
+  while IFS= read -r target; do
+    [ -n "$target" ] && set -- "$@" "$target"
+  done <"$scratch/non-suite-targets"
+  peek=$(pants_query peek "$@") || return 1
+  printf '%s\n' "$peek" >"$scratch/peek-targets.json"
+  jq -r '.[] | select(.target_type == "python_tests") | .address' \
+    "$scratch/peek-targets.json" >"$scratch/generator-targets" || return 1
+  jq -r '.[] | .address as $a | (.sources // [])[] | "\($a)\t\(.)"' \
+    "$scratch/peek-targets.json" >"$scratch/target-sources.tsv" || return 1
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    if ! grep -qxF -- "$target" "$scratch/generator-targets"; then
+      printf '%s\t%s\n' "$target" "$target" >>"$scratch/result-map.tsv"
+      printf '%s\t%s\n' "$target" "$target" >>"$scratch/expected-results.tsv"
+    fi
+  done <"$scratch/non-suite-targets"
+  if [ -s "$scratch/generator-targets" ]; then
+    awk -F'\t' 'NR == FNR { gen[$1] = 1; next }
+      ($1 in gen) { print }' "$scratch/generator-targets" \
+      "$scratch/target-sources.tsv" >"$scratch/generator-sources.tsv"
+    cut -f2 "$scratch/generator-sources.tsv" | sort -u >"$scratch/source-files"
+  else
+    : >"$scratch/source-files"
+  fi
+  if [ -s "$scratch/source-files" ]; then
+    set --
+    while IFS= read -r source; do
+      [ -n "$source" ] && set -- "$@" "$source"
+    done <"$scratch/source-files"
+    generated=$(pants_query peek "$@") || return 1
+    printf '%s\n' "$generated" >"$scratch/peek-sources.json"
+    jq -r '.[] | .address as $a | (.sources // [])[] | "\($a)\t\(.)"' \
+      "$scratch/peek-sources.json" >"$scratch/generated-sources.tsv" || return 1
+    awk -F'\t' 'NR == FNR { owner[$2] = $1; next }
+      ($2 in owner) { print $1 "\t" owner[$2] }' \
+      "$scratch/generator-sources.tsv" "$scratch/generated-sources.tsv" \
+      >>"$scratch/result-map.tsv"
+    awk -F'\t' 'NR == FNR { owner[$2] = $1; next }
+      ($2 in owner) { print owner[$2] "\t" $1 }' \
+      "$scratch/generator-sources.tsv" "$scratch/generated-sources.tsv" \
+      >>"$scratch/expected-results.tsv"
+    while IFS= read -r target; do
+      [ -n "$target" ] || continue
+      if ! cut -f2 "$scratch/result-map.tsv" | grep -qxF -- "$target"; then
+        printf '%s\t%s\n' "$target" "$target" >>"$scratch/result-map.tsv"
+        printf '%s\t%s\n' "$target" "$target" >>"$scratch/expected-results.tsv"
+      fi
+    done <"$scratch/generator-targets"
+  elif [ -s "$scratch/generator-targets" ]; then
+    while IFS= read -r target; do
+      [ -n "$target" ] || continue
+      printf '%s\t%s\n' "$target" "$target" >>"$scratch/result-map.tsv"
+      printf '%s\t%s\n' "$target" "$target" >>"$scratch/expected-results.tsv"
+    done <"$scratch/generator-targets"
+  fi
+  sort -u -o "$scratch/result-map.tsv" "$scratch/result-map.tsv"
+  sort -u -o "$scratch/expected-results.tsv" "$scratch/expected-results.tsv"
+}
+
+aggregate_results() { # Pants summary lines -> one result row per selected target
+  awk -F'\t' '
+    NR == FNR { map[$1] = $2; next }
+    {
+      target = ($1 in map) ? map[$1] : $1
+      print target "\t" $1 "\t" $2 "\t" $3 "\t" $4
+    }
+  ' "$scratch/result-map.tsv" "$scratch/results" >"$scratch/mapped-results.tsv"
+  awk -F'\t' '
+    FNR == NR {
+      if (!($1 in seen)) {
+        seen[$1] = 1
+        order[++n] = $1
+      }
+      if ($1 in expected) {
+        expected[$1] = expected[$1] "\n" $2
+      } else {
+        expected[$1] = $2
+      }
+      next
+    }
+    {
+      res_status[$2] = $3
+      res_seconds[$2] = $4
+      res_cached[$2] = $5
+    }
+    END {
+      for (i = 1; i <= n; i++) {
+        target = order[i]
+        complete = 1
+        failed = 0
+        all_cached = 1
+        total = 0
+        rows = 0
+        status = ""
+        count = split(expected[target], addrs, "\n")
+        for (j = 1; j <= count; j++) {
+          addr = addrs[j]
+          if (!(addr in res_status)) {
+            complete = 0
+            continue
+          }
+          rows++
+          total += res_seconds[addr]
+          if (res_status[addr] != "succeeded") {
+            failed = 1
+            status = res_status[addr]
+          }
+          if (res_cached[addr] != "1") all_cached = 0
+        }
+        if (failed) {
+          if (status == "") status = "failed"
+        } else if (rows > 0) {
+          status = "succeeded"
+        } else {
+          complete = 0
+        }
+        cached = (status == "succeeded" && complete && all_cached) ? 1 : 0
+        printf "%s\t%s\t%.3f\t%s\t%s\t%s\n", target, status, total, cached,
+          complete, rows
+      }
+    }
+  ' "$scratch/expected-results.tsv" "$scratch/mapped-results.tsv" \
+    >"$scratch/target-results.tsv"
+}
+
+collect_artifacts() {
+  : >"$scratch/artifact-files"
+  if [ -d "$scratch/artifacts" ]; then
+    find "$scratch/artifacts" -maxdepth 1 -type f -name '*.json' \
+      >>"$scratch/artifact-files" 2>/dev/null || :
+  fi
+  if [ -d "$dist_dir" ]; then
+    find "$dist_dir" -type f -name 'gate-artifact.json' \
+      >>"$scratch/artifact-files" 2>/dev/null || :
+  fi
+  : >"$scratch/artifact-map"
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    if jq -e 'type == "object" and (.suite | type == "string") and
+        (.seconds | type == "number") and (.skipped | type == "number")' \
+      "$file" >/dev/null 2>&1; then
+      jq -r '[.suite, (.seconds | tostring), (.skipped | tostring), ((.exit // 0) | tostring)] | @tsv' \
+        "$file" >>"$scratch/artifact-map"
+    else
+      printf '__invalid__\t%s\n' "$file" >>"$scratch/artifact-map"
+    fi
+  done <"$scratch/artifact-files"
+}
+
+build_run_json() {
+  jq -R -s '
+    split("\n") | map(select(length > 0) | split("\t") |
+      {key: .[0], seconds: (.[1] | tonumber), failed: (.[2] == "1"),
+       skipped: (.[3] | tonumber), cached: (.[4] == "1"),
+       kind: .[5], suite: .[6]})
+    | reduce .[] as $e ({}; .[$e.key] = {
+        seconds: $e.seconds, failed: $e.failed, skipped: $e.skipped,
+        cached: $e.cached, kind: $e.kind, suite: $e.suite})
+  ' <"$scratch/run.tsv"
+}
+
+build_live_json() {
+  : >"$scratch/suite-targets"
+  if [ -f "$root/.pants-suites.tsv" ]; then
+    cut -f1 "$root/.pants-suites.tsv" | sed '/^$/d' >"$scratch/suite-targets"
+  fi
+  : >"$scratch/live-keys"
+  cat "$scratch/suite-targets" >>"$scratch/live-keys"
+  printf '%s\n' "$plan_targets" | sed '/^$/d' >>"$scratch/live-keys"
+  if [ -s "$ledger" ]; then
+    tab=$(printf '\t')
+    jq -r '.suites // {} | to_entries[] | [.key, (.value.kind // "")] | @tsv' \
+      "$ledger" >"$scratch/old-keys" 2>/dev/null || : >"$scratch/old-keys"
+    while IFS=$tab read -r key kind; do
+      [ -n "$key" ] || continue
+      case $key in
+        *:*)
+          # Live shell targets are already listed from .pants-suites.tsv; a
+          # stale one is dropped instead of carried forward. Non-shell Pants
+          # targets stay while the tree's Python graph owns them.
+          [ "$kind" = shell ] || printf '%s\n' "$key" >>"$scratch/live-keys"
+          ;;
+        *)
+          if [ -f "$root/$key" ]; then
+            printf '%s\n' "$key" >>"$scratch/live-keys"
+          fi
+          ;;
+      esac
+    done <"$scratch/old-keys"
+    unset tab
+  fi
+  sort -u "$scratch/live-keys" | jq -R -s 'split("\n") | map(select(length > 0))'
+}
+
+fold_ledger() { # <wall> <exit> <count> <serial>
+  wall=$1
+  rc=$2
+  count=$3
+  serial=$4
+  mkdir -p "$cache" || return 1
+  run_json=$(build_run_json) || return 1
+  live_json=$(build_live_json) || return 1
   now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   head=$(git -C "$root" rev-parse HEAD)
   dirty=$(git -C "$root" status --porcelain | cksum | cut -d' ' -f1)
@@ -274,316 +559,219 @@ fold_ledger() { # <junit xml> <wall> <exit> <suites>
   exec 7>"$cache/ledger.lock" || return 1
   flock -w 30 7 || {
     printf 'gate: could not lock the ledger; this run is not recorded\n' >&2
+    exec 7>&-
     return 1
   }
   [ -s "$ledger" ] || printf '{"version":1,"suites":{}}\n' >"$ledger"
-  # The ledger is machine-local and nothing ever pruned it: it held 179 entries
-  # for 81 suites, every one of them for a file that no longer exists. An entry
-  # is kept only while its suite is still on disk — a renamed or deleted suite
-  # left its cost behind, and the plan then ordered by suites that run nothing.
-  jq -r '.suites | keys[]' "$ledger" >"$scratch/keys" 2>/dev/null || : >"$scratch/keys"
-  : >"$scratch/live"
-  while IFS= read -r suite; do
-    case $suite in
-      /*) [ -f "$suite" ] && printf '%s\n' "$suite" >>"$scratch/live" ;;
-      *) [ -f "$root/$suite" ] && printf '%s\n' "$suite" >>"$scratch/live" ;;
-    esac
-  done <"$scratch/keys"
-  live_json=$(jq -R -s 'split("\n") | map(select(length > 0))' <"$scratch/live")
-  jq --argjson run "$run_json" --arg at "$now" --argjson wall "$wall" \
-    --argjson exit "$rc" --arg source "$plan_source" --argjson count "$count" \
+  jq --argjson run "$run_json" --argjson live "$live_json" \
+    --arg at "$now" --argjson wall "$wall" --argjson exit "$rc" \
+    --arg source "$plan_source" --argjson count "$count" \
     --argjson serial "$serial" --arg head "$head" --arg dirty "$dirty" \
-    --argjson live "$live_json" '
-            .version = 1
-            | .suites = ((.suites // {})
-                | with_entries(select(.key as $k | ($live | index($k)) != null))
-                | reduce ($run | to_entries[]) as $e (.;
-                    # A red suite records the junit time of the tests bats
-                    # reached, and one that dies early records ~0.06s. That is
-                    # not the cost of the suite, so a failure keeps the number
-                    # the last pass recorded and says the run was red.
-                    if $e.value.failed and ((.[$e.key].seconds) != null)
-                    then .[$e.key] = {seconds: .[$e.key].seconds,
-                                      at: $at, failed: true,
-                                      skipped: $e.value.skipped}
-                    else .[$e.key] = {seconds: $e.value.seconds,
-                                      at: $at, failed: $e.value.failed,
-                                      skipped: $e.value.skipped}
-                    end))
-            | .last = {at: $at, source: $source, suites: $count, serial: $serial,
-                       wall: $wall, exit: $exit, head: $head, dirty: $dirty,
-                       skipped: ([$run[] | .skipped] | add // 0)}
-            | .last.pytest_seconds = null
-            | .last.pytest_dirs = 0
-            | .last.pytest_exit = null' \
-    "$ledger" >"$scratch/ledger.tmp" &&
+    --arg reason "$plan_reason" '
+      .version = 1
+      | (.suites // {}) as $old
+      | (reduce ($run | to_entries[]) as $e ({};
+          if $e.value.cached then
+            .[$e.key] = {
+              seconds: ($old[$e.key].seconds // 0),
+              at: $at,
+              failed: false,
+              skipped: (if (($old[$e.key] // {}).failed // false) then 0 else ($old[$e.key].skipped // 0) end),
+              cached: true,
+              kind: $e.value.kind,
+              suite: $e.value.suite
+            }
+          elif $e.value.failed then
+            .[$e.key] = {
+              seconds: (if (($old[$e.key] // {}).seconds) != null then $old[$e.key].seconds else $e.value.seconds end),
+              at: $at,
+              failed: true,
+              skipped: $e.value.skipped,
+              cached: false,
+              kind: $e.value.kind,
+              suite: $e.value.suite
+            }
+          else
+            .[$e.key] = {
+              seconds: $e.value.seconds,
+              at: $at,
+              failed: false,
+              skipped: $e.value.skipped,
+              cached: false,
+              kind: $e.value.kind,
+              suite: $e.value.suite
+            }
+          end)) as $updated
+      | .suites = (($old | with_entries(select(.key as $k | ($live | index($k)) != null))) + $updated)
+      | .last = {
+          at: $at,
+          source: $source,
+          suites: $count,
+          targets: $count,
+          serial: $serial,
+          wall: $wall,
+          exit: $exit,
+          head: $head,
+          dirty: $dirty,
+          skipped: ([$updated | to_entries[] | .value.skipped // 0] | add // 0),
+          cached: ([$updated | to_entries[] | select(.value.cached)] | length),
+          fallback_reason: (if $reason == "" then null else $reason end)
+        }
+      | del(.pytest)
+    ' "$ledger" >"$scratch/ledger.tmp" &&
     mv "$scratch/ledger.tmp" "$ledger"
   rc_fold=$?
   exec 7>&-
   return "$rc_fold"
 }
 
-print_pytest_plan() {
-  if [ -z "$(printf '%s' "$plan_pytest" | tr -d '[:space:]')" ]; then
-    printf 'pytest: none\n'
-    return 0
-  fi
-  n=$(printf '%s\n' "$plan_pytest" | sed '/^$/d' | wc -l)
-  if [ "$n" -eq 1 ]; then
-    printf 'pytest: 1 directory\n'
-  else
-    printf 'pytest: %s directories\n' "$n"
-  fi
-  printf '%s\n' "$plan_pytest"
-}
-
 print_plan() {
   printf 'source: %s\n' "$plan_source"
-  # Before "suites:" so the existing plan parser still reads exactly the bats
-  # list that follows it.
-  print_pytest_plan
-  printf 'suites: %s\n' "$(printf '%s\n' "$ordered" | wc -l)"
-  printf '%s\n' "$ordered"
+  if [ -n "$plan_reason" ]; then
+    printf 'reason: %s\n' "$plan_reason"
+  fi
+  count=$(printf '%s\n' "$plan_targets" | sed '/^$/d' | wc -l | tr -d ' ')
+  # Keep the historical count label beside the Pants-target view so callers
+  # that read `suites:` still get the planned count.
+  printf 'targets: %s\n' "$count"
+  printf 'suites: %s\n' "$count"
+  if [ "$count" -gt 0 ]; then
+    printf '%s\n' "$plan_targets" | sed '/^$/d'
+  fi
 }
 
 do_plan() {
-  build_plan
-  if [ -z "$(printf '%s' "$plan_suites" | tr -d '[:space:]')" ] &&
-    [ -z "$(printf '%s' "$plan_pytest" | tr -d '[:space:]')" ]; then
-    printf 'source: %s\npytest: none\nsuites: 0\n' "$plan_source"
-    return 0
-  fi
-  ordered=''
-  if [ -n "$(printf '%s' "$plan_suites" | tr -d '[:space:]')" ]; then
-    ordered=$(printf '%s\n' "$plan_suites" | order_suites)
-  fi
+  build_plan || return $?
   print_plan
 }
 
-pytest_venv_usable() { # <venv>: the interpreter exists and can import pytest
-  [ -x "$1/bin/python" ] &&
-    "$1/bin/python" -c 'import pytest' >/dev/null 2>&1
-}
-
-ensure_pytest() { # print the python that runs pytest, preparing the venv once
-  if [ -n "${GATE_PYTEST_PYTHON:-}" ]; then
-    if [ -x "$GATE_PYTEST_PYTHON" ]; then
-      printf '%s\n' "$GATE_PYTEST_PYTHON"
-      return 0
-    fi
-    printf 'gate: GATE_PYTEST_PYTHON is not executable: %s\n' "$GATE_PYTEST_PYTHON" >&2
-    return 1
+pants_test_command() { # <targets-file>
+  targets_file=$1
+  set --
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    set -- "$@" "$target"
+  done <"$targets_file"
+  if [ -n "${BATS_JOBS:-}" ]; then
+    pants --pants-distdir="$dist_rel" \
+      --process-execution-local-parallelism="$BATS_JOBS" test "$@"
+  else
+    pants --pants-distdir="$dist_rel" test "$@"
   fi
-  venv=${GATE_PYTEST_VENV:-$cache/pytest-venv}
-  # An explicit venv is an operator override: a usable one is trusted as is.
-  if [ -n "${GATE_PYTEST_VENV:-}" ] && pytest_venv_usable "$venv"; then
-    printf '%s\n' "$venv/bin/python"
-    return 0
-  fi
-  stamp=$venv/.homelab-requirements
-  # The lock file is the package set. Stamp the interpreter target with it so a
-  # requirements bump rebuilds the venv instead of running a stale package set
-  # the local gate would call green.
-  want=$(
-    {
-      sha256sum "$root/infra/lib/python/recovery/requirements.lock" || exit 1
-      printf 'python-3.14\n'
-    } | sha256sum | cut -d' ' -f1
-  ) || return 1
-  if pytest_venv_usable "$venv" && [ "$(cat "$stamp" 2>/dev/null)" = "$want" ]; then
-    printf '%s\n' "$venv/bin/python"
-    return 0
-  fi
-  if ! command -v uv >/dev/null 2>&1; then
-    if python3 -m pytest --version >/dev/null 2>&1; then
-      printf 'python3\n'
-      return 0
-    fi
-    printf 'gate: pytest is unavailable; install uv or pytest\n' >&2
-    return 1
-  fi
-  mkdir -p "$cache" || return 1
-  exec 6>"$cache/pytest-venv.lock" || return 1
-  if ! flock -w 600 6; then
-    printf 'gate: timed out waiting for the pytest environment lock\n' >&2
-    exec 6>&-
-    return 1
-  fi
-  if ! pytest_venv_usable "$venv" || [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
-    printf 'gate: preparing the pytest environment in %s\n' "$venv" >&2
-    # A rebuild without a stamp is never trusted, even if --clear leaves a
-    # dotfile behind.
-    rm -f "$stamp"
-    # 3.14, as ci.yml's setup-python: the tree's except clauses use its grammar.
-    if [ -d "$venv" ]; then
-      if ! uv venv --clear "$venv" --python 3.14 >/dev/null; then
-        exec 6>&-
-        return 1
-      fi
-    else
-      if ! uv venv "$venv" --python 3.14 >/dev/null; then
-        exec 6>&-
-        return 1
-      fi
-    fi
-    if ! uv pip install --python "$venv/bin/python" pytest \
-      -r "$root/infra/lib/python/recovery/requirements.lock" >/dev/null; then
-      exec 6>&-
-      return 1
-    fi
-    # Written only after a full install: a partial venv has no stamp and is
-    # rebuilt on the next run rather than reported as ready.
-    if ! printf '%s\n' "$want" >"$stamp"; then
-      exec 6>&-
-      return 1
-    fi
-  fi
-  exec 6>&-
-  printf '%s\n' "$venv/bin/python"
-}
-
-run_pytest() { # <python> <directories>
-  pytest_python=$1
-  pytest_dirs=$2
-  pytest_rc=0
-  for dir in $pytest_dirs; do
-    # One invocation per tests directory, like CI: two apps ship a tests/
-    # test_proxy.py, and a multi-directory invocation maps both to the same
-    # module name.
-    printf 'gate: pytest %s\n' "$dir" >&2
-    "$pytest_python" -m pytest -q "$dir" || pytest_rc=1
-  done
-  return "$pytest_rc"
-}
-
-fold_pytest() { # <seconds> <exit> <directories> <total wall>
-  py_seconds=$1
-  py_exit=$2
-  py_dirs=$3
-  total_wall=$4
-  mkdir -p "$cache" || return 1
-  exec 7>"$cache/ledger.lock" || return 1
-  if ! flock -w 30 7; then
-    printf 'gate: could not lock the ledger; the pytest run is not recorded\n' >&2
-    exec 7>&-
-    return 1
-  fi
-  [ -s "$ledger" ] || printf '{"version":1,"suites":{}}\n' >"$ledger"
-  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  head=$(git -C "$root" rev-parse HEAD)
-  dirty=$(git -C "$root" status --porcelain | cksum | cut -d' ' -f1)
-  dirs_json=$(printf '%s\n' "$py_dirs" | sed '/^$/d' |
-    jq -R -s 'split("\n") | map(select(length > 0))')
-  jq --arg at "$now" --argjson seconds "$py_seconds" --argjson exit "$py_exit" \
-    --argjson dirs "$dirs_json" --argjson wall "$total_wall" \
-    --arg head "$head" --arg dirty "$dirty" '
-        .pytest = {last: {at: $at, seconds: $seconds, dirs: $dirs, exit: $exit}}
-        | .last = ((.last // {at: $at, source: "pytest", suites: 0, serial: 0})
-            | .at = $at
-            | .wall = $wall
-            | .exit = (if ($exit != 0 or ((.exit // 0) != 0)) then 1 else 0 end)
-            | .head = $head
-            | .dirty = $dirty
-            | .pytest_seconds = $seconds
-            | .pytest_dirs = ($dirs | length)
-            | .pytest_exit = $exit)' \
-    "$ledger" >"$scratch/ledger.tmp" &&
-    mv "$scratch/ledger.tmp" "$ledger"
-  py_fold=$?
-  exec 7>&-
-  return "$py_fold"
 }
 
 do_run() {
-  build_plan
-  bats_plan=$(printf '%s' "$plan_suites" | tr -d '[:space:]')
-  py_plan=$(printf '%s' "$plan_pytest" | tr -d '[:space:]')
-  if [ -z "$bats_plan" ] && [ -z "$py_plan" ]; then
+  build_plan || return $?
+  count=$(printf '%s\n' "$plan_targets" | sed '/^$/d' | wc -l | tr -d ' ')
+  if [ "$count" -eq 0 ]; then
     printf 'gate: %s plan, nothing to run\n' "$plan_source"
     return 0
   fi
-  ordered=''
-  count=0
-  serial=0
-  if [ -n "$bats_plan" ]; then
-    ordered=$(printf '%s\n' "$plan_suites" | order_suites)
-    count=$(printf '%s\n' "$ordered" | wc -l)
-    serial=$(printf '%s\n' "$ordered" | serial_seconds)
-  fi
+  serial=$(printf '%s\n' "$plan_targets" | sed '/^$/d' | serial_seconds)
   if [ "$plan_source" = fallback ]; then
-    printf 'gate: FALLBACK plan -- a changed path no row claims; running every suite\n' >&2
+    printf 'gate: FALLBACK plan -- %s; running every target\n' "$plan_reason" >&2
   fi
-  printf 'gate: %s plan, %s suites, %ss of recorded suite time' \
+  printf 'gate: %s plan, %s targets, %ss of recorded suite time\n' \
     "$plan_source" "$count" "$serial"
-  if [ -n "$py_plan" ]; then
-    printf ', %s pytest directories' \
-      "$(printf '%s\n' "$plan_pytest" | sed '/^$/d' | wc -l)"
-  fi
-  printf '\n'
+  # Resolve the Pants-generated result addresses before taking the locks: a
+  # pantsd spawned here would otherwise inherit the lock file descriptors and
+  # keep the worktree locked after this process exits.
+  write_result_maps || return $?
   lock_worktree
   admit
   mkdir -p "$cache/runs" || exit 1
   rundir=$(mktemp -d "$cache/runs/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX") || exit 1
-  jobs=${BATS_JOBS:-$(nproc)}
-  case $jobs in '' | *[!0-9]*) jobs=$(nproc) ;; esac
-  set -- --report-formatter junit -o "$rundir" --jobs "$jobs"
-  # bats refuses --no-parallelize-within-files below two jobs.
-  [ "$jobs" -ge 2 ] && set -- "$@" --no-parallelize-within-files
-  # Apt's and npm's installs both put a `bats` on PATH whose own directory
-  # holds the runner's helpers (`bats-exec-file`, `bats-exec-test`), but the
-  # script finds that directory through `bats_readlinkf`, which the wrapper
-  # *exports as a shell function*. A nested run reaches the inner script
-  # directly -- gate.bats drives this program from inside bats -- and whether
-  # an exported function survives that many shells is a property of the
-  # environment, not of the gate: the CI runner lost it and every nested run
-  # died at line 120 with "bats_readlinkf: command not found" (3348 of 3362
-  # tests, exit 123). An executable answers the same lookup for every caller.
-  bats_readlinkf=$scratch/bats_readlinkf
-  # shellcheck disable=SC2016  # the $1 is the child script's, not this one's
-  printf '#!/bin/sh\nexec readlink -f "$1"\n' >"$bats_readlinkf"
-  chmod 0755 "$bats_readlinkf"
-  PATH=$scratch:$PATH
-  export PATH
+  mkdir -p "$scratch/artifacts" "$root/.pants.d" || exit 1
+  rm -rf -- "$artifact_link" "$dist_dir" || exit 1
+  ln -s "$scratch/artifacts" "$artifact_link" || exit 1
+  printf '%s\n' "$plan_targets" | sed '/^$/d' >"$scratch/targets"
   start=$(date +%s)
   rc=0
-  if [ -n "$bats_plan" ]; then
-    # The lock descriptors are ours, not the suites': a test that leaves a
-    # daemon behind must not hold the worktree or a machine slot for it.
-    # shellcheck disable=SC2086  # one suite path per line, deliberately unquoted
-    (
-      exec 8>&- 9>&-
-      exec bats "$@" $ordered
-    )
-    bats_rc=$?
-    # The skip verdict is part of the bats verdict: fold the combined result,
-    # or the ledger records a green run for a gate that exited red.
-    # Fail closed when bats wrote no report: a run with no skip verdict is not
-    # a green run.
-    tests/skips.sh "$rundir/report.xml" "$(printf '%s\n' "$ordered" | head -n1)" ||
-      {
-        printf 'gate: the skip budget failed\n' >&2
-        bats_rc=1
-      }
-    [ "$bats_rc" -ne 0 ] && rc=1
-    bats_wall=$(($(date +%s) - start))
-    fold_ledger "$rundir/report.xml" "$bats_wall" "$bats_rc" "$ordered" ||
-      printf 'gate: the ledger was not updated for the bats run\n' >&2
-  fi
-  if [ -n "$py_plan" ]; then
-    if ! pytest_python=$(ensure_pytest); then
-      fold_pytest 0 1 "$plan_pytest" "$(($(date +%s) - start))" ||
-        printf 'gate: the ledger was not updated for the pytest run\n' >&2
-      rc=1
-    else
-      py_start=$(date +%s)
-      py_rc=0
-      run_pytest "$pytest_python" "$plan_pytest" || py_rc=$?
-      [ "$py_rc" -ne 0 ] && rc=1
-      fold_pytest "$(($(date +%s) - py_start))" "$py_rc" "$plan_pytest" \
-        "$(($(date +%s) - start))" ||
-        printf 'gate: the ledger was not updated for the pytest run\n' >&2
+  (
+    exec 8>&- 9>&-
+    pants_test_command "$scratch/targets"
+    status=$?
+    printf '%s\n' "$status" >"$scratch/pants.rc"
+    exit "$status"
+  ) 2>&1 | tee "$rundir/pants.log"
+  pants_rc=$(cat "$scratch/pants.rc" 2>/dev/null || printf '1')
+  [ "$pants_rc" -ne 0 ] && rc=1
+  parse_results "$rundir/pants.log" "$scratch/results"
+  aggregate_results
+  collect_artifacts
+  : >"$scratch/run.tsv"
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    suite=$(target_suite "$target")
+    kind=python
+    [ -n "$suite" ] && kind=shell
+    res=$(awk -F'\t' -v t="$target" '$1 == t {
+      print $2 "\t" $3 "\t" $4 "\t" $5 "\t" $6; exit
+    }' "$scratch/target-results.tsv")
+    status=$(printf '%s' "$res" | cut -f1)
+    res_sec=$(printf '%s' "$res" | cut -f2)
+    res_cached=$(printf '%s' "$res" | cut -f3)
+    complete=$(printf '%s' "$res" | cut -f4)
+    rows=$(printf '%s' "$res" | cut -f5)
+    [ -n "$res_sec" ] || res_sec=0
+    art=''
+    art_sec=''
+    art_skip=''
+    art_exit=''
+    if [ -n "$suite" ]; then
+      art=$(awk -F'\t' -v s="$suite" '$1 == s { print $2 "\t" $3 "\t" $4; exit }' \
+        "$scratch/artifact-map")
+      if [ -n "$art" ]; then
+        art_sec=$(printf '%s' "$art" | cut -f1)
+        art_skip=$(printf '%s' "$art" | cut -f2)
+        art_exit=$(printf '%s' "$art" | cut -f3)
+      fi
     fi
-  fi
+    seconds=0
+    skipped=0
+    failed=0
+    cached=0
+    if [ "$status" = succeeded ] && [ "$complete" = 1 ] && [ "$res_cached" = 1 ]; then
+      cached=1
+    elif [ "$status" = succeeded ] && [ "$complete" = 1 ]; then
+      if [ -n "$suite" ]; then
+        if [ -n "$art" ] && [ "$art_exit" = 0 ]; then
+          seconds=$art_sec
+          skipped=$art_skip
+        else
+          if [ -n "$art" ]; then
+            printf 'gate: invalid timing artifact for %s (%s)\n' "$target" "$suite" >&2
+          else
+            printf 'gate: missing timing artifact for %s (%s)\n' "$target" "$suite" >&2
+          fi
+          failed=1
+          rc=1
+          seconds=${art_sec:-0}
+          skipped=${art_skip:-0}
+        fi
+      else
+        seconds=$res_sec
+      fi
+    else
+      failed=1
+      rc=1
+      if [ -z "$status" ] || [ "${rows:-0}" = 0 ]; then
+        printf 'gate: no Pants result for %s\n' "$target" >&2
+      fi
+      seconds=${art_sec:-$res_sec}
+      skipped=${art_skip:-0}
+    fi
+    [ -n "$seconds" ] || seconds=0
+    [ -n "$skipped" ] || skipped=0
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$target" "$seconds" "$failed" "$skipped" "$cached" "$kind" "$suite" \
+      >>"$scratch/run.tsv"
+  done <<EOF
+$plan_targets
+EOF
+  bats_wall=$(($(date +%s) - start))
+  fold_ledger "$bats_wall" "$rc" "$count" "$serial" ||
+    printf 'gate: the ledger was not updated for this run\n' >&2
   wall=$(($(date +%s) - start))
   printf 'gate: %ss wall, exit %s\n' "$wall" "$rc"
   return "$rc"
@@ -599,26 +787,23 @@ do_status() {
     return 1
   fi
   jq -r '.last |
-        "last run  \(.at)  \(.source) plan  \(.suites) suites  recorded suite time \(.serial)s  wall \(.wall)s  exit \(.exit)  skipped \(.skipped // 0)"' \
+        "last run  \(.at)  \(.source) plan  \(.suites // .targets // 0) targets  recorded suite time \(.serial // 0)s  wall \(.wall // 0)s  exit \(.exit)  skipped \(.skipped // 0)  cached \(.cached // 0)"' \
     "$ledger"
-  if jq -e '.pytest.last' "$ledger" >/dev/null 2>&1; then
-    jq -r '.pytest.last |
-          "pytest    \(.at)  \(.dirs | length) directories  \(.seconds)s  exit \(.exit)"' \
-      "$ledger"
-  else
-    printf 'pytest    no run recorded\n'
+  if jq -e '.last.fallback_reason // empty' "$ledger" >/dev/null 2>&1; then
+    jq -r '.last.fallback_reason | "fallback reason: \(.)"' "$ledger"
   fi
   head=$(git -C "$root" rev-parse HEAD)
   dirty=$(git -C "$root" status --porcelain | cksum | cut -d' ' -f1)
   if [ "$(jq -r '.last.exit' "$ledger")" = 0 ] &&
     [ "$(jq -r '.last.head' "$ledger")" = "$head" ] &&
     [ "$(jq -r '.last.dirty' "$ledger")" = "$dirty" ]; then
-    printf 'same tree as the last green run at %s (information only; every planned suite ran)\n' \
+    printf 'same tree as the last green run at %s (information only; cached targets reuse recorded results)\n' \
       "$(jq -r '.last.at' "$ledger")"
   fi
   printf 'slowest suites recorded:\n'
-  jq -r '.suites | to_entries | sort_by(-.value.seconds) | .[:10][] |
-        "  \(.value.seconds)s  \(.key)\(if .value.failed then "  (last run failed)" else "" end)"' "$ledger"
+  jq -r '.suites | to_entries | sort_by(-(.value.seconds // 0)) | .[:10][] |
+        "  \(.value.seconds // 0)s  \(.key)\(if .value.failed then "  (last run failed)" else "" end)\(if .value.cached then "  (last run cached)" else "" end)"' \
+    "$ledger"
 }
 
 case $cmd in

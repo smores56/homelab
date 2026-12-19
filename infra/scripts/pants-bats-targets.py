@@ -277,6 +277,7 @@ HARNESS_PATHS = (
     "3rdparty/python/default.lock",
     ".python-version",
     "infra/lib/python/recovery/requirements.lock",
+    "infra/scripts/check/pants-ownership.py",
     "pants.toml",
     "pyproject.toml",
     "tests/bats-target.sh",
@@ -295,7 +296,9 @@ USER_HARNESS_PATHS = (
 MANAGED_BATS_LIBS = "//tests/vendor:bats-libs"
 
 # Present in the CI gate image and in every runner that runs Pants tests. The
-# workspace environment exposes only these declared shims on PATH.
+# targets declare these tools for hermetic/remote policy; workspace targets
+# append Pants's binary shims after the runner's PATH so the suite resolves the
+# real binaries first instead of paying a bash shim for every test command.
 TOOLS = [
     "actionlint",
     "age",
@@ -741,6 +744,7 @@ def render_suite_target(
         '    cache_scope="session",',
         '    workdir="/",',
         "    timeout=1200,",
+        '    path_env_modify="append",',
         "    tools=[",
     ]
     lines.extend(f"        {quoted(tool)}," for tool in TOOLS)
@@ -772,6 +776,7 @@ def render_user_target(
         '    cache_scope="session",',
         '    workdir="/",',
         "    timeout=1200,",
+        '    path_env_modify="append",',
         "    tools=[",
     ]
     lines.extend(f"        {quoted(tool)}," for tool in USER_TOOLS)

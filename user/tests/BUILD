@@ -335,6 +335,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -473,6 +474,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -609,6 +611,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -748,6 +751,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -883,6 +887,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -1021,6 +1026,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -1158,6 +1164,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -1296,6 +1303,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -1434,6 +1442,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -1573,6 +1582,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -1711,6 +1721,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -1862,6 +1873,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -1999,6 +2011,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -2136,6 +2149,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -2273,6 +2287,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -2410,6 +2425,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -2547,6 +2563,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -2684,6 +2701,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -2823,6 +2841,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -2961,6 +2980,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -3106,6 +3126,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -3243,6 +3264,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -3381,6 +3403,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -3519,6 +3542,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -3656,6 +3680,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -3794,6 +3819,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -3932,6 +3958,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -4072,6 +4099,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -4211,6 +4239,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -4362,6 +4391,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -4499,6 +4529,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -4636,6 +4667,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -4775,6 +4807,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -5023,6 +5056,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -5160,6 +5194,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -5297,6 +5332,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -5435,6 +5471,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -5582,6 +5619,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -5720,6 +5758,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -5857,6 +5896,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -5994,6 +6034,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -6132,6 +6173,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -6269,6 +6311,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -6626,6 +6669,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -6983,6 +7027,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -7340,6 +7385,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -7697,6 +7743,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -8054,6 +8101,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -8411,6 +8459,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -8768,6 +8817,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -9125,6 +9175,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -9482,6 +9533,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -9839,6 +9891,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -10196,6 +10249,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
@@ -10553,6 +10607,7 @@ test_shell_command(
     cache_scope="session",
     workdir="/",
     timeout=1200,
+    path_env_modify="append",
     tools=[
         "age-keygen",
         "awk",
