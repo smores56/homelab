@@ -446,16 +446,22 @@ def test_boot_decrypt_extracts_every_manifest_output(tmp_path: Path, repo_root: 
     for bundle in sorted(bundles):
         shutil.copyfile(state_dir(repo_root) / bundle, src / bundle)
     env = os.environ.copy()
+    existing_pythonpath = env.get("PYTHONPATH", "")
     env.update(
         {
             "SMORTRESS_AGE_KEY": key_file,
             "SMORTRESS_SECRETS_SRC": str(src),
             "SMORTRESS_SECRETS_DST": str(run_dir),
             "HOMELAB_SECRETS_MANIFEST": str(copied),
+            "PYTHONPATH": os.pathsep.join(
+                part
+                for part in (str(repo_root / "units" / "tooling" / "src"), existing_pythonpath)
+                if part
+            ),
         }
     )
     result = run(
-        ["bash", str(repo_root / "hosts" / "server" / "scripts" / "sops-decrypt.sh")],
+        [sys.executable, "-m", "homelab.tooling.cli", "sops-decrypt"],
         cwd=repo_root,
         env=env,
     )

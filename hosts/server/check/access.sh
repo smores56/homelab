@@ -66,9 +66,11 @@ check "the module unit converges rather than installs" \
 check "the port unit converges rather than labels" \
   has 'ExecStart=/usr/libexec/selinux-policy-converge ports' \
   hosts/server/units/systemd/selinux-caddy-proxy.service
-check "the image installs the converge helper" \
-  has 'hosts/server/scripts/selinux-policy-converge.sh' hosts/server/Containerfile
-check "the converge helper is executable" test -x hosts/server/scripts/selinux-policy-converge.sh
+check "the image copies the tooling package for the converge helper" \
+  has 'COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/' hosts/server/Containerfile
+check "the image installs the converge helper shim" \
+  has 'for command in access-lockdown secrets-seed sops-decrypt selinux-policy-converge user-password; do' hosts/server/Containerfile
+check "the converge helper is present" test -s units/tooling/src/homelab/tooling/server_services.py
 if grep -rqE '^Exec[A-Za-z]*=.*(semodule[[:space:]].*(-i|-r)([[:space:]]|$)|semanage[[:space:]]+port[[:space:]].*(-a|-m)([[:space:]]|$))' \
   hosts/server/units/systemd/; then
   bad "no boot unit writes the policy store unconditionally"
@@ -422,7 +424,7 @@ done < <(awk '!/^[[:space:]]*(#|$)/ && NF >= 7 { print $1, $2 }' hosts/server/ro
 # a restart of the decrypt unit, not an OS image and a reboot. The baked set is
 # only the seed for a host that has none yet.
 check "the boot decrypt reads the host ciphertext" \
-  has 'SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets' hosts/server/scripts/sops-decrypt.sh
+  has 'SMORTRESS_SECRETS_SRC", "/var/lib/homelab/secrets"' units/tooling/src/homelab/tooling/server_services.py
 check "the boot decrypt seeds the host copy first" \
   has 'ExecStartPre=/usr/libexec/secrets-seed' hosts/server/units/systemd/sops-decrypt.service
 
@@ -439,13 +441,14 @@ check "the build makes the manifest world-readable" \
   has 'chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest' \
   hosts/server/Containerfile
 check "the seed reads the bootc-owned manifest" \
-  has 'SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/homelab/secrets.manifest' \
-  hosts/server/scripts/secrets-seed.sh
+  has 'SMORTRESS_SECRETS_IMAGE_MANIFEST' units/tooling/src/homelab/tooling/server_services.py
+check "the seed's image manifest default is the bootc path" \
+  has '/usr/share/homelab/secrets.manifest' units/tooling/src/homelab/tooling/server_services.py
 check "the seed refreshes the manifest the decrypt reads" \
-  has 'HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest' \
-  hosts/server/scripts/secrets-seed.sh
+  has 'HOMELAB_SECRETS_MANIFEST", "/etc/homelab/secrets.manifest"' \
+  units/tooling/src/homelab/tooling/server_services.py
 check "the boot decrypt still reads the /etc copy" \
-  has 'HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
+  has 'HOMELAB_SECRETS_MANIFEST", "/etc/homelab/secrets.manifest"' units/tooling/src/homelab/tooling/server_services.py
 
 # The capture's GitHub credential moved into the Materia vault with the other
 # runtime secrets; the boot manifest and decrypt plane must no longer carry it.

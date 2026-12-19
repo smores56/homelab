@@ -4,8 +4,8 @@
 # The zone is set on the NetworkManager connection, not on the interface:
 # NM re-asserts its own zone on every activation, so a firewalld-only binding
 # is reset and the box becomes unreachable — which is exactly how the first
-# bring-up of this host lost SSH. access-lockdown.sh reverses this after
-# enrollment; the bootstrap zone permits ssh and nothing else.
+# bring-up of this host lost SSH. `homelab-tooling access-lockdown` reverses
+# this after enrollment; the bootstrap zone permits ssh and nothing else.
 set -euo pipefail
 
 connections=$(nmcli -t -f UUID,TYPE connection show |

@@ -95,7 +95,7 @@ check "the Quadlet image table does not carry agent-opencode" \
 check "the publish workflow does not watch agent-opencode" \
   lacks 'apps/images/agent-opencode' .github/workflows/publish-images.yml
 check "the config seed no longer creates the container volume" \
-  lacks 'opencode/opt/opencode' hosts/server/scripts/agent-config-seed.sh
+  lacks 'opencode/opt/opencode' units/tooling/src/homelab/tooling/server_services.py
 check "the config Quadlet no longer orders the container" \
   lacks 'agent-opencode' apps/materia/components/agent/agent-config.container
 

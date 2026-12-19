@@ -6,5 +6,5 @@ readonly agent_templates=(
 	hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
 )
 
-readonly seed_script=hosts/server/scripts/agent-config-seed.sh
+readonly seed_script=units/tooling/src/homelab/tooling/server_services.py
 readonly seed_quadlet=apps/materia/components/agent/agent-config.container

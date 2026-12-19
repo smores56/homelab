@@ -317,21 +317,23 @@ check "the CDI unit runs the documented command" \
 for unit in nvidia-cdi.service selinux-nvidia-map.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
-# shellcheck disable=SC2016  # the matched text is a line of the seed script
-probe "agent config is installed read-only" grep -qF 'install -m 0444 -o root -g root "$template_dir/opencode.json"' hosts/server/scripts/agent-config-seed.sh
+probe "agent config is installed read-only" \
+  grep -qF '0o444' units/tooling/src/homelab/tooling/server_services.py
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \
   test -s hosts/server/rootfs/usr/share/homelab/agent/hledger-accounts.json
-# shellcheck disable=SC2016  # the matched text is a line of the seed script
 probe "the hledger mapping is seeded once and never overwritten" \
-  grep -qF 'cp -n "$template_dir/hledger-accounts.json"' hosts/server/scripts/agent-config-seed.sh
+  grep -qF 'if not os.path.lexists(accounts_destination):' \
+  units/tooling/src/homelab/tooling/server_services.py
 # The seed work moved from an ExecStart one-liner into the script, because splicing
 # a token into a YAML file from a unit line would put it in the process table. The
 # script is the runtime image's and the unit that runs it is a Materia component
 # (SDLC #1241), so this image installs neither.
-check "the runtime image installs the seed script" \
-  has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' apps/images/agent-runtime/Containerfile
+check "the runtime image copies the tooling package" \
+  has 'COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/' apps/images/agent-runtime/Containerfile
+check "the runtime image installs the seed shim" \
+  has 'for command in source-watch syncthing-hostcheck agent-config-seed; do' apps/images/agent-runtime/Containerfile
 check "the seed quadlet runs the installed script" \
   has 'Entrypoint=/usr/libexec/agent-config-seed' apps/materia/components/agent/agent-config.container
 

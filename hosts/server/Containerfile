@@ -163,13 +163,7 @@ COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
 COPY units/tooling/shims/data-health.sh /usr/libexec/data-health
-COPY hosts/server/scripts/sops-decrypt.sh \
-     hosts/server/scripts/secrets-seed.sh \
-     infra/scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
-     infra/scripts/update-restart.sh \
-     hosts/server/scripts/user-password.sh \
-     hosts/server/scripts/selinux-policy-converge.sh \
-     /run/build/libexec/
+COPY infra/scripts/access-bootstrap.sh infra/scripts/update-restart.sh /run/build/libexec/
 # The storage table and the pool/dataset, cache-quota and LUKS helpers are
 # Python modules in units/tooling. /usr/libexec keeps their historical command
 # names as tiny shims so the systemd units and Materia host-jobs scripts keep
@@ -186,6 +180,16 @@ RUN set -eux; \
     test -x /usr/libexec/init-data-luks; \
     test -x /usr/libexec/open-hdd; \
     test -x /usr/libexec/fix-crypttab
+# Host service commands live in the homelab-tooling package. The systemd unit
+# contract stays the /usr/libexec names; each is a tiny documented shim that
+# execs the package CLI with the image's pinned python3.
+RUN set -eux; \
+    for command in access-lockdown secrets-seed sops-decrypt selinux-policy-converge user-password; do \
+      printf '%s\n' '#!/bin/sh' \
+        'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli '"$command"' "$@"' \
+        > "/usr/libexec/$command"; \
+      chmod 0755 "/usr/libexec/$command"; \
+    done
 # Application Quadlets are Materia component state (apps/materia/components):
 # the controller installs each component's generated Quadlets under
 # /etc/containers/systemd, so the image ships none and a Quadlet fix is a

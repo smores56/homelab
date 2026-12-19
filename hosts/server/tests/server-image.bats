@@ -406,7 +406,9 @@ contains() {
 	# The enforcement is the runtime image's: the proxy's Requires= names a unit a
 	# Quadlet of that image generates, and the bootc image ships neither the program
 	# nor the unit it ran (SDLC #1241).
-	contains 'hosts/server/scripts/syncthing-hostcheck.sh /usr/libexec/syncthing-hostcheck' \
+	contains 'COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/' \
+		"$runtime_containerfile"
+	contains 'for command in source-watch syncthing-hostcheck agent-config-seed; do' \
 		"$runtime_containerfile"
 	if grep -qF 'syncthing-hostcheck' "$server_containerfile"; then
 		fail "the server image still ships the host check: it is the runtime image's"
@@ -458,9 +460,9 @@ contains() {
 	contains 'ExecStart=/usr/libexec/selinux-policy-converge ports' "$label"
 	# Both halves of the path: Caddy binds 8385 (name_bind) and forwards to the
 	# GUI's 8384 (name_connect), and each is denied without the http_port_t label.
-	helper=hosts/server/scripts/selinux-policy-converge.sh
-	contains 'proxy_ports=(8385 8384)' "$helper"
-	contains 'semanage port -a -t http_port_t -p tcp "$port"' "$helper"
+	helper=units/tooling/src/homelab/tooling/server_services.py
+	contains 'PROXY_PORTS = (8385, 8384)' "$helper"
+	contains '"semanage", "port", "-a", "-t", "http_port_t", "-p", "tcp", str(port)' "$helper"
 	# The write is the helper's; the unit may not run it directly.
 	if grep -qE 'semanage port -[am]' "$label"; then
 		fail "$label writes a port label directly: the converge helper owns the write"

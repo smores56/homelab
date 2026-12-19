@@ -238,10 +238,10 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 }
 
 @test "the seed writes one deployment and refreshes only its service file" {
-  grep -qF 'state=local' "$seed_script"
-  grep -qF 'render_service "$service" "$password"' "$seed_script"
+  grep -qF 'state = "local"' "$seed_script"
+  grep -qF '_render_service(service, password)' "$seed_script"
   grep -qF 'agent-ui-assistant-password' "$seed_script"
-  grep -qF 'password=$secrets_dir/agent-ui-assistant-password' "$seed_script"
+  grep -qF 'os.path.join(secrets_dir, "agent-ui-assistant-password")' "$seed_script"
   ! grep -q 'general' "$seed_script"
 }
 
@@ -260,20 +260,21 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 }
 
 @test "the seed installs the templates read-only and keeps the service password owner-only" {
-  grep -qF 'install -m 0444 -o root -g root "$template_dir/opencode.json" "$config_dir/opencode.json"' "$seed_script"
-  grep -qF 'install -m 0444 -o root -g root "$template_dir/AGENTS.md" "$config_dir/AGENTS.md"' "$seed_script"
-  grep -qF 'chmod 0600 "$service"' "$seed_script"
+  grep -qF '0o444' "$seed_script"
+  grep -qF 'os.path.join(template_dir, "opencode.json")' "$seed_script"
+  grep -qF 'os.path.join(template_dir, "AGENTS.md")' "$seed_script"
+  grep -qF 'os.chmod(service, 0o600)' "$seed_script"
 }
 
 @test "the seed creates the workspace, the OpenCode state and the collector index" {
-  grep -qF '"$home/.local/state/opencode"' "$seed_script"
-  grep -qF '"$home/workspace"' "$seed_script"
-  grep -qF '"$home/opencode/bin"' "$seed_script"
-  grep -qF 'install -d -o 967 -g 967 -m 0750 "$config_dir"' "$seed_script"
-  grep -qF 'chown 967:967 "$service"' "$seed_script"
-  grep -qF 'chown -R 967:967 "$dir"' "$seed_script"
-  grep -qF 'install -d -o 1000 -g 1000 -m 0755 "$home/index" "$home/index/hledger"' "$seed_script"
-  grep -qF 'install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/firefox-sync"' "$seed_script"
+  grep -qF 'os.path.join(home, ".local", "state", "opencode")' "$seed_script"
+  grep -qF 'os.path.join(home, "workspace")' "$seed_script"
+  grep -qF 'os.path.join(home, "opencode", "bin")' "$seed_script"
+  grep -qF '_install_dir(directory, 0o750)' "$seed_script"
+  grep -qF '_chown(service, ASSISTANT_UID, ASSISTANT_GID)' "$seed_script"
+  grep -qF '_chown_tree(directory, ASSISTANT_UID, ASSISTANT_GID)' "$seed_script"
+  grep -qF 'os.path.join(home, "index", "hledger")' "$seed_script"
+  grep -qF 'os.path.join(home, "quarantine", "firefox-sync")' "$seed_script"
 }
 
 # --- the retired deployment -------------------------------------------------

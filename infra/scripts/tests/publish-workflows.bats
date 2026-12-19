@@ -401,7 +401,7 @@ inputs_of() {
     # the plan reads the Containerfile's COPY list, so the row follows the code.
     # The assistant derives from agent-runtime, so its base's inputs rebuild it
     # too; that is the relation the next test proves.
-    run "$plan" --path hosts/server/scripts/agent-config-seed.sh
+    run "$plan" --path units/tooling/src/homelab/tooling/server_services.py
     assert_success
     assert_output --partial "agent-runtime"$'\t'"apps/images/agent-runtime/Containerfile"
     assert_output --partial "assistant"$'\t'"apps/images/assistant/Containerfile"

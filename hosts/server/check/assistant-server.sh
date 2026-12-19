@@ -6,7 +6,7 @@
 # agent-opencode.sh's; this file holds what the container owns.
 
 assistant_quadlet=apps/materia/components/agent/agent-local.container
-assistant_seed=hosts/server/scripts/agent-config-seed.sh
+assistant_seed=units/tooling/src/homelab/tooling/server_services.py
 assistant_seed_quadlet=apps/materia/components/agent/agent-config.container
 assistant_config=hosts/server/rootfs/usr/share/homelab/agent/opencode.json
 assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
@@ -70,19 +70,19 @@ check "the assistant instructions name the workspace and the read-only plane" \
   grep -qF '/opt/data/workspace' "$assistant_instructions"
 
 check "the seed reads the assistant password from the mounted Podman secret" \
-  grep -qF 'password=$secrets_dir/agent-ui-assistant-password' "$assistant_seed"
-check "the seed reads the assistant password on a file descriptor" \
-  grep -qF 'render_service "$service" "$password"' "$assistant_seed"
+  grep -qF 'os.path.join(secrets_dir, "agent-ui-assistant-password")' "$assistant_seed"
+check "the seed reads the assistant password in-process" \
+  grep -qF 'with open(password_path, "rb") as handle' "$assistant_seed"
 check "the seed renders the server port and SHELL into service.json" \
-  grep -qF 'port = 49376' "$assistant_seed"
+  grep -qF '"port": 49376' "$assistant_seed"
 check "the seed gives the server's shell tools a shell" \
   grep -qF '"SHELL": "/bin/bash"' "$assistant_seed"
 check "the seed keeps the service file owner-only" \
-  grep -qF 'chmod 0600 "$service"' "$assistant_seed"
+  grep -qF 'os.chmod(service, 0o600)' "$assistant_seed"
 check "the seed installs the templates read-only" \
-  grep -qF 'install -m 0444 -o root -g root "$template_dir/opencode.json"' "$assistant_seed"
+  grep -qF '0o444' "$assistant_seed"
 check "the seed creates the workspace and the OpenCode state" \
-  grep -qF '"$home/workspace"' "$assistant_seed"
+  grep -qF 'os.path.join(home, "workspace")' "$assistant_seed"
 check "the seed unit orders the assistant server behind it" \
   grep -qxF 'Before=agent-local.service' "$assistant_seed_quadlet"
 check "the seed unit mounts the state and template trees" \

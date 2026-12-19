@@ -56,16 +56,30 @@ def _installed(repo: Path, containerfile: str, binary: str) -> bool:
     name = binary.rsplit("/", 1)[-1]
     target = repo / containerfile
     try:
-        lines = target.read_text(encoding="utf-8", errors="ignore").splitlines()
+        text = target.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return False
+    lines = text.splitlines()
     for lineno, line in enumerate(lines, 1):
         if binary not in line:
             continue
         numbered = f"{lineno}:{line}"
         if EXCLUDED_INSTALL.search(numbered) is None:
             return True
-    return f"scripts/{name}.sh" in "\n".join(lines)
+    if f"scripts/{name}.sh" in text:
+        return True
+    if not any(
+        line.lstrip().startswith("COPY units/tooling/src")
+        and "/usr/lib/homelab/tooling-src" in line
+        for line in lines
+    ):
+        return False
+    shims: list[str] = []
+    for line in lines:
+        match = re.match(r"^\s*for command in (.*); do", line)
+        if match is not None:
+            shims.extend(match.group(1).split())
+    return name in shims
 
 
 def _read_text(path: Path) -> str:

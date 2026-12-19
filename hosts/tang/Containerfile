@@ -49,6 +49,16 @@ RUN set -eux; \
 # every path the tree names, so the tree is the whole delivery -- and the publish
 # filter has to cover all of it.
 COPY hosts/tang/rootfs/ /
+# The staged-key checker is a homelab-tooling command; install the package and
+# the one shim the runbook names so the Pi proves the keys without a copied script.
+COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/
+RUN set -eux; \
+    printf '%s\n' '#!/bin/sh' \
+      'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli expected-thumbprint "$@"' \
+      > /usr/libexec/expected-thumbprint; \
+    chmod 0755 /usr/libexec/expected-thumbprint; \
+    test -x /usr/libexec/expected-thumbprint; \
+    test -r /usr/lib/homelab/tooling-src/homelab/tooling/cli.py
 # The boot plane's units, rendered from the shared templates rather than
 # authored here: this host runs no sysext plane and no page, and everything else
 # is base-image or its own tree's, so the Containerfile hands the renderer the
@@ -120,6 +130,7 @@ RUN set -eux; \
     grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/lan.xml; \
     ! grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/tailscale.xml; \
     test -x /usr/bin/tailscaled; \
+    test -x /usr/libexec/expected-thumbprint; \
     test ! -e /etc/homelab/tailscale-authkey; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"; \
     test -e /etc/systemd/system/timers.target.wants/image-update.timer; \

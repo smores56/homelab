@@ -1,13 +1,13 @@
-# First-boot Ignition for smorespi, rendered by hosts/tang/scripts/render-ignition.sh
-# and embedded in the card by hosts/tang/scripts/provision-sd.sh.
+# First-boot Ignition for smorespi, rendered by the homelab-tooling
+# tang-render-ignition command and embedded in the card by provision-sd.
 #
 # Butane (FCOS spec; Fedora IoT uses the same). The values in double underscores
 # are the operator's; the renderer reads them from
 # hosts/tang/ignition/operator/ (gitignored), writes the document mode 0600, and
 # leaves no server behind:
 #
-#   hosts/tang/scripts/render-ignition.sh --check
-#   hosts/tang/scripts/render-ignition.sh --output /tmp/tang.ign
+#   uv run --locked --all-packages homelab-tooling tang-render-ignition --check
+#   uv run --locked --all-packages homelab-tooling tang-render-ignition --output /tmp/tang.ign
 #
 # The hostname is in the image (etc/hostname = smorespi), the sshd policy ships
 # with the image, and no key material of any kind is here: the Tang keys are

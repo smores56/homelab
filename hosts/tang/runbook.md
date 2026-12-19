@@ -133,7 +133,7 @@ rmdir /tmp/tang-export
 ### Escrow the rebuild inputs
 
 The renderer reads three operator files from `hosts/tang/ignition/operator/`
-(gitignored), and a rebuilt card needs all three before `provision-sd.sh` will
+(gitignored), and a rebuilt card needs all three before `provision-sd` will
 write it. The PIV 9a public keys are the ones that open smores and can be
 re-derived from the YubiKeys. The WiFi PSK and the `smores` account hash cannot:
 the PSK is the SmoresNet one, and the hash is `["smores"]["password_hash"]` in
@@ -173,7 +173,7 @@ the recorded value.
   install -d -m 0700 /tmp/tang-restore
   cp -a /path/to/attachments/. /tmp/tang-restore/
   printf '%s\n' '<thumbprint from §1>' >/tmp/tang-restore.expected
-  python3 hosts/tang/scripts/expected-thumbprint.py \
+  uv run --locked --all-packages homelab-tooling expected-thumbprint \
     --keys-dir /tmp/tang-restore --expected /tmp/tang-restore.expected
   tar -C /tmp/tang-restore -cf - . >/tmp/jwk-set.tar   # the set, names unchanged
   scp /tmp/jwk-set.tar smores@10.0.0.193:/tmp/jwk-set.tar
@@ -198,21 +198,16 @@ sudo tang-show-keys 7654              # the thumbprint in the custom field
 ```
 
 When both checks match, stage the thumbprint for greenboot and prove it from
-the files before the next boot. The checker is a script, so copy it to the Pi
-and run it there; it must print `<thumbprint> matches <file>.jwk`.
-
-```sh
-# on the operator machine
-scp hosts/tang/scripts/expected-thumbprint.py smores@10.0.0.193:/tmp/expected-thumbprint.py
-```
+the files before the next boot. The checker ships in the Tang image as
+`/usr/libexec/expected-thumbprint`, so run it on the Pi after staging the file;
+it must print `<thumbprint> matches <file>.jwk`.
 
 ```sh
 # on the Pi
 sudo install -d -m 0755 /etc/homelab
 echo '<thumbprint from the kit>' | sudo tee /etc/homelab/expected-thumbprint
 sudo chmod 0644 /etc/homelab/expected-thumbprint
-sudo python3 /tmp/expected-thumbprint.py
-rm -f /tmp/expected-thumbprint.py
+sudo /usr/libexec/expected-thumbprint
 sudo find /tmp/tang-restore -type f -exec shred -u {} +
 sudo rmdir /tmp/tang-restore
 ```
@@ -319,7 +314,7 @@ cp /path/to/kit/wifi-psk hosts/tang/ignition/operator/wifi-psk
 cp /path/to/kit/password-hash hosts/tang/ignition/operator/password-hash
 chmod 0600 hosts/tang/ignition/operator/wifi-psk \
   hosts/tang/ignition/operator/password-hash
-hosts/tang/scripts/render-ignition.sh --check
+uv run --locked --all-packages homelab-tooling tang-render-ignition --check
 ```
 
 `--check` renders the document with butane and writes nothing. Name the card
@@ -339,14 +334,14 @@ test -n "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" ||
   { echo "no serial on $target: stop, use a reader that reports one"; exit 1; }
 test "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" != "$debian_serial" ||
   { echo "refusing to write the Debian abort card"; exit 1; }
-sudo hosts/tang/scripts/provision-sd.sh --media "$target"
+sudo env PATH="$PATH" uv run --locked --all-packages homelab-tooling provision-sd --media "$target"
 ```
 
-The script downloads the URL pinned in `hosts/tang/pins.env`, verifies the bytes
-with `sha256sum -c`, renders the ignition, and only then opens the card. A
+The command downloads the URL pinned in `hosts/tang/pins.env`, verifies the bytes
+against the pinned sha256, renders the ignition, and only then opens the card. A
 checksum mismatch exits before `arm-image-installer` runs. To fetch and verify
 the image without a card (the download pre-flight), omit `--media`.
-`arm-image-installer` is the Fedora package; the script refuses if it is not on
+`arm-image-installer` is the Fedora package; the command refuses if it is not on
 PATH. The installer embeds the rendered document with `--ignition`, so first
 boot needs no network server.
 
@@ -629,7 +624,7 @@ large enough for the pinned image; do not reach for the Debian card.
 
 ```sh
 # on the operator machine, with the Pi powered off
-sudo hosts/tang/scripts/provision-sd.sh --media /dev/sdX
+sudo env PATH="$PATH" uv run --locked --all-packages homelab-tooling provision-sd --media /dev/sdX
 ```
 
 Then §4 (first boot), §5 (policy, the two switches, the key restore from the kit,
@@ -721,7 +716,7 @@ spare card §3 wrote, never the Debian card.
 ### Verify the kit before the card is wiped
 
 Download the kit's attachments to the operator machine and prove them before
-`provision-sd.sh` wipes the card. The JWK set must derive the recorded
+`provision-sd` wipes the card. The JWK set must derive the recorded
 thumbprint, the WiFi PSK and password hash must be the files the renderer will
 read, and the card's serial must not be the Debian card's.
 
@@ -736,7 +731,7 @@ read, and the card's serial must not be the Debian card's.
   cp /path/to/wifi-psk /tmp/tang-kit/wifi-psk
   cp /path/to/password-hash /tmp/tang-kit/password-hash
   printf '%s\n' '<thumbprint from §1>' >/tmp/tang-restore.expected
-  python3 hosts/tang/scripts/expected-thumbprint.py \
+  uv run --locked --all-packages homelab-tooling expected-thumbprint \
     --keys-dir /tmp/tang-restore --expected /tmp/tang-restore.expected
   shopt -s nullglob dotglob
   keys=(/tmp/tang-restore/*.jwk)
@@ -797,19 +792,14 @@ test -n "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" ||
   { echo "no serial on $target: stop"; exit 1; }
 test "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" != "$debian_serial" ||
   { echo "refusing to write the Debian abort card"; exit 1; }
-sudo hosts/tang/scripts/provision-sd.sh --media "$target"
+sudo env PATH="$PATH" uv run --locked --all-packages homelab-tooling provision-sd --media "$target"
 ```
 
 Boot it (§4), stage the policy and switch as §5 does, then restore the key set
-with the §5 commands. The checker has to be on the Pi for the staged-thumbprint
-proof:
-
-```sh
-# on the operator machine
-scp hosts/tang/scripts/expected-thumbprint.py smores@10.0.0.193:/tmp/expected-thumbprint.py
-```
-
-On the Pi, after the restore, the checks are the ones §5 required:
+with the §5 commands. The checker is in the image at
+`/usr/libexec/expected-thumbprint`, so the Pi proves the staged thumbprint the
+same way §5 did. On the Pi, after the restore, the checks are the ones §5
+required:
 
 ```sh
 # on the Pi
@@ -819,7 +809,7 @@ sudo tang-show-keys 7654           # the thumbprint from §1
 sudo install -d -m 0755 /etc/homelab
 echo '<thumbprint from §1>' | sudo tee /etc/homelab/expected-thumbprint
 sudo chmod 0644 /etc/homelab/expected-thumbprint
-sudo python3 /tmp/expected-thumbprint.py
+sudo /usr/libexec/expected-thumbprint
 sudo find /tmp/tang-restore -type f -exec shred -u {} +
 sudo rmdir /tmp/tang-restore
 ```

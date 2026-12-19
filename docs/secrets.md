@@ -181,8 +181,8 @@ keys and consumers stay inside their component.
 That is metadata only: none of it proves a holder can decrypt. The test that
 decrypts needs `SOPS_AGE_KEY_FILE` set to an identity that is a recipient — the
 admin identity, staged by the operator — and reports a skip when it is unset or
-unreadable, never a pass. With one, it runs `hosts/server/scripts/sops-decrypt.sh` over the
-bundles the committed manifest names.
+unreadable, never a pass. With one, it runs `uv run --locked --all-packages homelab-tooling
+sops-decrypt` over the bundles the committed manifest names.
 
 ## GitHub settings no token here can set
 

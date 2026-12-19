@@ -2,12 +2,12 @@
 # bats file_tags=core
 # Offline checks for the access-window guards and the tofu credential gate.
 #
-# The bring-up window is the one time SSH is open on the wired LAN, and
-# access-lockdown closes it. Both scripts act through nmcli and firewall-cmd, so
-# these tests drive the real scripts against stubs and assert the two ends: the
-# zone each wired connection gets, and the success line, which is printed only
-# after the firewall reload. A failed modify has to turn the script red before
-# anything claims the window is open or closed.
+# The bring-up window is the one time SSH is open on the wired LAN, and the
+# bootstrap helper opens it through nmcli and firewall-cmd. These tests drive
+# the real script against stubs and assert the two ends: the zone each wired
+# connection gets, and the success line, which is printed only after the firewall
+# reload. A failed modify has to turn the script red before anything claims the
+# window is open.
 #
 # The tofu script refuses before it can plan with the wrong credentials: a
 # leftover state directory, an unreadable operator store, and a store without
@@ -115,27 +115,6 @@ guard_run() {
     run env PATH="$work/bin:$PATH" FAKE_FIREWALL_FAIL=1 bash infra/scripts/access-bootstrap.sh
     assert_failure 1
     refute_output --partial 'access-bootstrap:'
-}
-
-@test "the lockdown script closes the wired zone and says so" {
-    guard_run bash hosts/server/scripts/access-lockdown.sh
-    assert_success
-    assert_output 'access-lockdown: wired interfaces are back in the drop zone'
-    run cat "$STUB_LOG"
-    assert_line 'nmcli connection modify uuid-eth connection.zone drop'
-    refute_line 'nmcli connection modify uuid-wifi connection.zone drop'
-    assert_line 'nmcli device reapply eth0'
-    refute_line 'nmcli device reapply wlan0'
-    assert_line 'firewall-cmd --reload'
-}
-
-@test "a refused zone change keeps the lockdown from claiming the window is closed" {
-    : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=modify bash hosts/server/scripts/access-lockdown.sh
-    assert_failure 4
-    refute_output --partial 'access-lockdown:'
-    run cat "$STUB_LOG"
-    refute_line 'firewall-cmd --reload'
 }
 
 @test "a leftover state directory is refused before tofu runs" {
