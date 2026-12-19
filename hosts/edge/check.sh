@@ -148,7 +148,7 @@ caddyfile_validated() {
   grep -qE '^ExecStart=/usr/bin/caddy run --environ --config /var/lib/materia/components/gateway/Caddyfile' \
     "$caddy_unit" || return 1
   $doctrine || return 0
-  # The runtime config is generated Materia content, validated by caddy-apply
+  # The runtime config is native Materia gateway component content, validated by caddy-apply
   # before each load and by the drop-in's ExecStartPre before every start.
   grep -qF "config=\${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}" "$component/caddy-apply.sh" || return 1
   grep -qF '"$caddy" validate --config "$config" --adapter caddyfile' "$component/caddy-apply.sh" || return 1
@@ -600,7 +600,7 @@ copyparty_smoke_at_build() {
   [[ $block == *'volume.before'* ]] && [[ $block == *'volume.after'* ]]
 }
 
-# --- the generated Materia gateway component and the absent sysext ------------------
+# --- the native Materia gateway component and the absent sysext --------------------
 
 # The edge runtime is Materia component state, not an extension: the Caddy
 # config, static site, apply program and the file server/reader units are owned

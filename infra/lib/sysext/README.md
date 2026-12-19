@@ -1,12 +1,13 @@
 # `infra/lib/sysext`
 
 One recipe builds the laptop's runtime system extension. Only the laptop still
-carries an extension: the server image ships its host binaries, fonts and units
-directly, and the edge's runtime is generated Materia component state. The
-extension is the runtime contract for the laptop's `/usr` files and package
-payload's `/opt` tree; the boot contract stays in the bootc image and `/etc` is
-never overlaid. The design is SDLC #1234; the operator procedure is
-`hosts/laptop/runbook.md` §7.
+carries an extension: the server image ships its boot contract and host files
+directly, its application workloads are native Materia component state, and the
+edge's gateway runtime is native Materia component state. The extension is the
+runtime contract for the laptop's `/usr` files and package payload's `/opt`
+tree; the boot contract stays in the bootc image and `/etc` is never overlaid.
+The design is SDLC #1234; the operator procedure is `hosts/laptop/runbook.md`
+§7.
 
 ## Payload
 
@@ -20,7 +21,8 @@ cannot drift into different copies.
 A row the image also installs is refused by `infra/lib/sysext/check-boundary.sh`: the
 extension merges above the image, so two copies mean the sysext silently wins
 while the `/etc` symlink the image wrote outlives a rollback. The boundary check
-also refuses a row in the host's `deploy-units.txt` when one names the boot path.
+also refuses a row in a host's deploy wait list (`deploy-units.txt`) when one
+names the boot path.
 
 The laptop's package table (`hosts/laptop/sysext/packages.txt`) resolves its
 current signed RPMs at publish time: `infra/lib/sysext/terra-pair.sh` writes the

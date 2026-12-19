@@ -2,7 +2,7 @@
 # and grants nothing to one, so it does not share a bridge with Immich: the
 # only reachable surface is its published loopback port.
 #
-# NetworkDeleteOnStop makes a generated option change take effect: stopping
+# NetworkDeleteOnStop makes a network option change take effect: stopping
 # the service deletes the bridge, and the next start recreates it. The
 # container's Requires= and RestartedBy= in the component manifest order the
 # recreate.

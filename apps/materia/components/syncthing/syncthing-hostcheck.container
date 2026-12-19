@@ -35,7 +35,7 @@
 # read-only and every capability stays dropped. The config tree is `:z`-labelled by
 # syncthing.container and this container only reads it, so SecurityLabelDisable
 # leaves the label alone -- relabelling a tree it does not own is the same decision
-# each generated backup service records.
+# each backup service records.
 #
 # Type=oneshot with RemainAfterExit=yes: one write is the whole job, and a success
 # has to stay `active` for the proxy's Requires= to mean anything.

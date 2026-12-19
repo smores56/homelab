@@ -7,9 +7,10 @@ Caddy, over a read-only R2 credential, so it answers with smortress powered off.
 It replaced a reader that ran on smortress and therefore disappeared in the one
 event it existed for.
 
-That reader is deleted, not disabled: no binary, no guard, no rendered config
-with the repository password, no tailnet Service, no Worker tree. What is left is
-two small services and one public ciphertext blob.
+That reader is deleted, not disabled: no binary, no guard, no config carrying
+the repository password, no tailnet Service, no Worker tree. What is left is two
+small services, one public ciphertext blob and the gateway component that runs
+them.
 
 **At rest the edge holds ciphertext.** The image carries the encrypted blob, the
 decrypted tree exists only in a FUSE mount under `/run` (tmpfs), and restic's
@@ -278,16 +279,23 @@ with `/lock`, a reader restart or a reboot.
 
 ## Deploy, verify, rollback
 
-The daily update timer (03:30) is the only deploy path: the
-deployment tracks the published `edge:latest` tag, so the timer runs `bootc
-upgrade --apply --soft-reboot=auto`, which stages what the tag names and
-restarts into it only when the run staged something, in userspace when the
-deployment allows it -- so the reader, the file server, the Caddyfile and the
-blob move together with the image. Nothing on the box polls GitHub.
+Two channels move the pieces. Image content — the reader's entrypoint, the
+ciphertext blob, the edge boot contract and the Materia controller — moves
+through the daily image update (03:30): the deployment tracks the published
+`edge:latest` tag, so the timer runs `bootc upgrade --apply --soft-reboot=auto`,
+which stages what the tag names and restarts into it only when the run staged
+something, in userspace when the deployment allows it. The gateway component —
+`Caddyfile`, the site, `caddy-apply.sh`, `recovery.service` and
+`copyparty.service` — is native Materia state in `apps/materia/components/gateway/`;
+`gateway-update.service` syncs it at boot and `gateway-update.timer` at 04:30,
+and greenboot waits for `first-sync.complete`. A route, site or unit change is a
+merge and a Materia sync, not an image rebuild.
 
 ```sh
-sudo systemctl start image-update.service   # one window, now
+sudo systemctl start image-update.service   # one image window, now
 journalctl -u image-update.service -n 50 --no-pager
+sudo systemctl start gateway-update.service # one Materia sync, now
+journalctl -b -u gateway-update.service --no-pager -n 50
 sudo bootc status
 sudo bootc rollback --apply                              # back to the previous deployment
 ```

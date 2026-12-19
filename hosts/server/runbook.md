@@ -162,20 +162,23 @@ Expect both markers and `disabled` twice. `infra/scripts/verify-image.sh` must p
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
 tag.
 
-**The image ships its runtime plane directly.** The collectors, the generated
-backup services, the tailnet Serve reconciler, the Immich dump, the GitHub
-capture, the pre-update snapshot, storage, the decrypted secrets, the tailnet,
-greenboot and the update units are all image content. The image ships no runtime
-extension and no first-boot fetch; the legacy extension is retired once per old
-host in §5.16. Prove the plane after the first boot:
+**The image ships its runtime plane directly.** The boot contract, host units,
+programs and configs, storage, the decrypted secrets, the tailnet, greenboot,
+the update units and the Materia controller are image content. The application
+runtime workloads — the collectors, backup services and timers, the tailnet
+Serve reconciler, the Immich dump, the GitHub capture, the pre-update snapshot
+and every workload Quadlet and component config — are native Materia component
+state under `apps/materia/`, applied by `materia-update.service`. The image ships
+no runtime extension and no first-boot fetch; the legacy extension is retired
+once per old host in §5.16. Prove the plane after the first boot:
 
 ```sh
 systemctl list-timers 'agent-collect-*' --all --no-pager
 systemctl is-active tailscale-serve.service
 ```
 
-`list-timers` naming the three collector timers proves the units the image
-carries are live.
+`list-timers` naming the three collector timers proves the component units
+Materia installed are live.
 
 ### 1.6 Add the offline recovery passphrases
 
@@ -1272,10 +1275,12 @@ what a green and a red verdict look like is 4.6 and 4.10.
 Two nets, and greenboot owns both. The check in userspace is
 `/etc/greenboot/check/required.d/10-health.sh`, which sources this host's
 assertions from `/etc/greenboot/assertions.d/10-health.sh`: it waits up to 300 s
-for the pool to read `ONLINE` and for every unit in
-`/usr/share/homelab/deploy-units.txt` to be active, and the healthcheck's
-drop-in raises the unit's timeout to 600 s so a slow boot is not a failed one.
-The counter is the net under a boot that never reaches userspace at all.
+for every unit in `/usr/share/homelab/greenboot-units.txt` to be active, and the
+healthcheck's drop-in raises the unit's timeout to 600 s so a slow boot is not a
+failed one. (`deploy-units.txt` is the deploy ordering and wait list and also
+names data units, whose faults are asserted non-fatally and cannot be fixed by
+a rollback.) The counter is the net under a boot that never reaches userspace
+at all.
 
 - **Green**: the healthcheck exits 0, greenboot marks the deployment good and
   clears the counter, and `boot-counter-arm.service` puts
@@ -1494,9 +1499,9 @@ sudo bootc status                                              # booted: the pre
 ```
 
 A slower variant that proves the same net without a drill file is masking one
-unit from `/usr/share/homelab/deploy-units.txt` (`sudo systemctl mask
-user-password.service`) and rebooting; unmask it before the host is left
-alone. Either way, the rehearsal is done only when a green boot has put
+unit from `/usr/share/homelab/greenboot-units.txt` (`sudo systemctl mask
+firewalld.service`) and rebooting; unmask it before the host is left alone.
+Either way, the rehearsal is done only when a green boot has put
 `boot_success=1 boot_counter=3` back (the observation step above) — that is the
 arm unit proving it ran, which is the half a red boot cannot show.
 
@@ -1556,6 +1561,10 @@ service whose target mount or source path is unavailable and read the second.
 
 ## 5. Applications and agents
 
+Component local checks and per-application state, network and backup notes are
+in [`docs/apps.md`](../../docs/apps.md); this runbook keeps the live apply,
+upgrade and proof steps.
+
 ### 5.1 Publish the images this repository builds
 
 Third-party applications run from their exact upstream references through the
@@ -1586,22 +1595,26 @@ cutover updates `vector` and `vchord`, upgrades Immich, and keeps the old v3.0.3
 tags and the `17-vectorchord0.4.3-pgvector0.8.1` image for rollback until it
 passes (5.12).
 
-### 5.2 Deploy a Quadlet change
+### 5.2 Deploy a Quadlet or unit change
 
-The server image ships the application Quadlets under
-`/usr/share/containers/systemd`; they are image content, not a runtime payload.
-A Quadlet change therefore lands with the server image: publish it, let the
-03:00 window stage it (or run `sudo systemctl start image-update.service`), and
-reboot into the deployment. On the host:
+Application Quadlets, component services and timers, component configs and
+backup profiles are native Materia component state under
+`apps/materia/components/`, not image content. A change there lands by merging
+it; `materia-update.service` applies it on the next timer run or on demand
+(`sudo systemctl start materia-update.service`), and the component manifest's
+`RestartedBy` rows restart only the resources that changed. A boot-plane systemd
+unit or image-shipped config is image content: publish it, let the 03:00 window
+stage it (or run `sudo systemctl start image-update.service`), and reboot into
+the deployment. On the host after an apply or boot:
 
 ```sh
-sudo systemctl start image-update.service    # run the update window now
+sudo systemctl start image-update.service    # run the image update window now
 sudo systemctl reboot
 ```
 
-The boot recreates the units whose files changed; a changed `.network` is
-stopped with its containers, removed and recreated. Read the generator and the
-containers:
+The boot recreates the image units whose files changed; Materia recreates a
+component network whose file changed with its `NetworkDeleteOnStop=true`
+contract. Read the generator and the containers:
 
 ```sh
 journalctl -b | grep -i quadlet-generator
@@ -1616,11 +1629,12 @@ is dropped with `requested Quadlet unit <name>.network was not found`.
 `Up`.
 
 `/etc/containers/systemd` is mutable and survives a `bootc` update, and Quadlet
-reads it before `/usr/share/containers/systemd`; the image ships every
-application Quadlet in `/usr/share`. Never leave a whole `.container` in `/etc`
-for a name the image ships: the generator reads `/etc` first, so a stale copy
-shadows the image's unit without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
-backup snapshot until its first run:
+reads it before `/usr/share/containers/systemd`; Materia installs each component
+under `/etc/containers/systemd/<component>/`. Never leave a whole `.container`
+in `/etc` for a component name: the generator reads `/etc` first, so a stale
+copy shadows the component's unit without a word. A per-host boot-plane
+change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery
+group has no backup snapshot until its first run:
 
 ```sh
 sudo systemctl start files-backup-ssd.service files-backup-hdd.service files-backup-r2.service
@@ -1906,8 +1920,8 @@ sudo podman rm -f agent-waterfox 2>/dev/null || true
 The bridge those units used is renamed in this change: the tree ships
 `agent-ffs.network` (podman network `systemd-agent-ffs`, policy label `ffs`)
 because the only client left is `agent-collect@sync`, which reads the account
-with `ffsclient`. A live host still has the old bridge's generated
-`systemd-agent-waterfox-network.service` and its `systemd-agent-waterfox`
+with `ffsclient`. A live host still has the old bridge's
+`systemd-agent-waterfox-network.service` unit and its `systemd-agent-waterfox`
 network, and Podman refuses two bridges on one subnet, so the old one goes
 first, after the update and before the new units start:
 
@@ -3106,8 +3120,8 @@ application and network changes need no bootc image build or reboot.
 ```sh
 sudo systemctl status materia-update.timer
 # The old static network predated NetworkDeleteOnStop and had no NetworkName,
-# so its bridge was systemd-opdshelf; the generated network names it opdshelf.
-# The first apply removed the old consumer and bridge; the generated files own
+# so its bridge was systemd-opdshelf; the component network names it opdshelf.
+# The first apply removed the old consumer and bridge; the component files own
 # both from then on.
 sudo systemctl stop opdshelf.service opdshelf-network.service
 sudo podman rm -f opdshelf
@@ -3176,22 +3190,6 @@ Materia's hostname; the controller unit takes it from the host
 (`--env MATERIA_HOSTNAME=smortress`), so if the host's static hostname ever
 differs, the manifest is the side to change.
 
-The `books-backup-{ssd,hdd,r2}` services and their `opdshelf-backup@` timer
-instances are active component resources; each takes its own ZFS snapshot around
-one resticprofile run. Live backup, restore and ZFS snapshot-hook proofs belong to
-`task:operator-runtime-validation`; the local checks only show and dry-run the
-profiles without contacting a repository:
-
-```sh
-systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/opdshelf/*.service \
-  apps/materia/components/opdshelf/*.timer
-resticprofile --config apps/materia/components/opdshelf/profiles.toml \
-  --name books-ssd show
-resticprofile --dry-run --config apps/materia/components/opdshelf/profiles.toml \
-  --name books-ssd backup
-```
-
 ### 5.22 Prepare the Beszel host plane
 
 Beszel is the next Materia component. The hub needs the exact-repository policy
@@ -3247,11 +3245,6 @@ sudo stat -c '%U:%G %a %n' /var/lib/state/beszel   # root:root 750
 tailscale serve status | grep dashboard
 ```
 
-The hub runs as root with every capability dropped, so its state directory is
-`root:root 0750`; `stat` shows that. A uid-1000 directory makes PocketBase's
-SQLite open fail (`unable to open database file (14)`) and leaves the unit in
-`start-limit-hit` after the restart burst.
-
 The first boot is interactive:
 
 1. Open `https://dashboard.stonecat-jazz.ts.net` and create the admin account.
@@ -3260,29 +3253,8 @@ The first boot is interactive:
    (name it `smortress`). Neither value goes into Git or chat.
 4. Leave the system pending until the agent's secret plane lands (§5.24).
 
-The hub's PocketBase data is `/var/lib/state/beszel`, exposed in backups at
-`/state/beszel`; the `beszel-{ssd,hdd,r2}` profiles name only that stable path
-and carry the `unit:beszel` and `verified` tags. The agent's fingerprint and
-unix socket live on the cache root (`/var/lib/cache/beszel-agent`,
-`/var/lib/cache/beszel-socket`), which is rebuildable and excluded from every
-backup and snapshot. The `beszel-backup-{ssd,hdd,r2}` services and their
-`beszel-backup@` timer instances are active component resources; each takes its
-own ZFS snapshot around one resticprofile run.
-
 The hub answers on loopback only. `ss` and `podman port` must show
 `127.0.0.1:8090`, and `tailscale serve status` must name `svc:dashboard`.
-
-Check the component locally:
-
-```sh
-systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/beszel/*.service \
-  apps/materia/components/beszel/*.timer
-resticprofile --config apps/materia/components/beszel/profiles.toml \
-  --name beszel-ssd show
-resticprofile --dry-run --config apps/materia/components/beszel/profiles.toml \
-  --name beszel-ssd backup
-```
 
 ### 5.24 Add the Beszel agent's secrets
 
@@ -3343,11 +3315,6 @@ sudo systemctl start materia-update.service
 systemctl is-active beszel beszel-agent
 sudo journalctl -u beszel-agent.service -b --no-pager | tail -60
 ```
-
-The agent is rootful because its measurements need it: the Alpine image
-carries `smartctl` and the ZFS tools, host networking gives the interface
-counters, the rootful Podman socket gives the container stats, and `/dev/zfs`
-plus the NVMe controller and namespace give the pool and SMART data.
 
 Prove the metrics and the boundaries:
 
@@ -3432,31 +3399,6 @@ Materia stops the services and removes the files it installed; the state dataset
 stays for a restore, and the other applications are untouched. Restore the
 component and re-apply to finish.
 
-The server runs as `1000:1000` with `ND_ENFORCENONROOTUSER=true`: the image
-would otherwise run as root, and a dropped `User=` must fail instead of writing
-root-owned files into a uid-1000 dataset. The library at `/srv/music` is mounted
-read-only; the database and plugins live at `/var/lib/state/navidrome`. The
-`music-{ssd,hdd,r2}` profiles name `/raw/music` and `/state/navidrome` with the
-`unit:music` and `verified` tags; the transcode and artwork caches are tmpfs, so
-a snapshot holds only the database and its plugins. The
-`music-backup-{ssd,hdd,r2}` services and their `navidrome-backup@` timer
-instances are active component resources; each takes its own ZFS snapshot around
-one resticprofile run. The server talks to
-no other container, so it gets its own bridge with `NetworkDeleteOnStop=true`,
-and Tailscale Serve fronts `127.0.0.1:4533` as `svc:navidrome`.
-
-Check the component locally:
-
-```sh
-systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/navidrome/*.service \
-  apps/materia/components/navidrome/*.timer
-resticprofile --config apps/materia/components/navidrome/profiles.toml \
-  --name music-ssd show
-resticprofile --dry-run --config apps/materia/components/navidrome/profiles.toml \
-  --name music-ssd backup
-```
-
 ### 5.27 Retire the Syncthing and Immich static units
 
 The config-only releases put both components beside the static image units.
@@ -3498,51 +3440,6 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2283/api/server/ping
 ```
 
 The proxy must be `enabled`, the seven services active and ping `200`.
-
-The Immich library is `/srv/photos`; PostgreSQL data is
-`/var/lib/state/immich/postgres`; the logical dump is under
-`/var/lib/state/immich/dumps`; the Valkey and model caches under
-`/var/lib/cache/immich` are never recovery points. The `photos-{ssd,hdd,r2}`
-profiles name `/raw/photos` and `/state/immich` with the `unit:photos` and
-`verified` tags, and each `photos-backup-{ssd,hdd,r2}` service runs
-`immich-dump.sh` first, takes its own ZFS snapshot and runs resticprofile. All
-four containers join `immich.network`; the network deliberately sets no
-`NetworkName`, so the bridge stays `systemd-immich`, and `agent-media` is a
-second consumer, so never add `NetworkDeleteOnStop` without a multi-consumer
-audit.
-
-The Syncthing vault is `/srv/files`; identity and configuration are
-`/var/lib/state/syncthing/config`, and version history is
-`/var/lib/state/syncthing/versions`. Syncthing runs on the host network because
-sync is not HTTP; the GUI listens only on `127.0.0.1:8384` and is fronted by the
-component-owned proxy and Tailscale Serve as `svc:sync`. The component installs
-and starts the proxy beside the host-check so a host-check restart cannot leave
-the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
-`/state/syncthing` with the `unit:files` and `verified` tags, and the
-`files-backup-{ssd,hdd,r2}` services and their `syncthing-backup@` timer
-instances are active component resources that take their own ZFS snapshot around
-one resticprofile run. A restored identity must not be started as a second live
-Syncthing: restore it to a scratch
-path, pause the peers, and designate a primary first (§6.1).
-
-Check both components locally:
-
-```sh
-systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/syncthing/*.service \
-  apps/materia/components/syncthing/*.timer
-resticprofile --config apps/materia/components/syncthing/profiles.toml \
-  --name files-ssd show
-resticprofile --dry-run --config apps/materia/components/syncthing/profiles.toml \
-  --name files-ssd backup
-systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/immich/photos-backup-*.service \
-  apps/materia/components/immich/*.timer
-resticprofile --config apps/materia/components/immich/profiles.toml \
-  --name photos-ssd show
-resticprofile --dry-run --config apps/materia/components/immich/profiles.toml \
-  --name photos-ssd backup
-```
 
 ### 5.27a Prove the raw groups after the staging fix
 
@@ -3602,12 +3499,12 @@ sudo podman secret ls | grep '^materia-'
 #### Recovery matrix for the shared networks
 
 The shared networks use `NetworkDeleteOnStop=true`: stopping a network's
-generated unit deletes its bridge, and a failed or interrupted apply can leave
+Quadlet unit deletes its bridge, and a failed or interrupted apply can leave
 the bridge absent. Every consumer is listed in its component manifest's
 `RestartedBy`, so a Materia apply recreates the network and restarts only those
 consumers:
 
-| Network file | Generated unit | Bridge | Expected dependent restarts |
+| Network file | Unit | Bridge | Expected dependent restarts |
 | --- | --- | --- | --- |
 | `agent-local.network` | `agent-local-network.service` | `systemd-agent-local` | `agent-local`, `agent-model`, `tinyfish-proxy` |
 | `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `tinyfish-proxy` |
@@ -3726,28 +3623,6 @@ sudo ss -ltnp | grep -E ':(50053|50054|50055|50056)\b'
 sudo ss -ltnp | grep -E ':(50051|50052|50061|50062)\b' || echo no-private-host-listener
 test ! -e /var/lib/materia/components/nativelink/profiles.toml
 ( source hosts/server/scripts/storage-layout.sh; path_backed_up /var/lib/restic/ssd/nativelink; echo "exit $?" )  # 1
-```
-
-The cache directories are `root:root 0750` on the ext4 SSD; the CAS store is
-bounded to 50 GiB and the Action Cache to 5 GiB, and the worker scratch is
-bounded to 50 GiB beside them. The Beszel agent reports the three NativeLink
-services (`nativelink-cas.service`, `nativelink-scheduler.service` and
-`nativelink-worker.service`) over systemd and the cache filesystem as
-`/extra-filesystems/nativelink`. Live warm hit, cold-cache local fallback,
-worker execution, stress limits, sensitive-path isolation and dashboard proofs,
-and the public builder's OIDC/mTLS/build and reachability proofs, are in
-task:operator-runtime-validation; worker, admin and health APIs stay private
-and are never routed through `builder.sammohr.dev`.
-
-There is no resticprofile profile or backup unit for this component: CAS loss
-is a cold rebuild, the scheduler holds no state, the worker scratch is
-disposable, and cache data is excluded from backup. Check the component locally:
-
-```sh
-for config in apps/materia/components/nativelink/*.json5; do
-  nativelink --check "$config"
-done
-bats infra/scripts/tests/remote-pants.bats
 ```
 
 If the `nativelink` bridge is missing, follow the shared-network recovery
@@ -4332,8 +4207,10 @@ sudo grub2-editenv /boot/grub2/grubenv list        # boot_success=1, boot_counte
 ```
 
 **Do not enable `kernel.panic`**: a panic that reboots is only survivable while the
-counter is installed. `/usr/share/homelab/deploy-units.txt` is what "serving"
-means for this host. A boot that never reaches userspace spends one of the three
+counter is installed. `/usr/share/homelab/greenboot-units.txt` is what
+"serving" means for this host for the boot verdict; `/usr/share/homelab/deploy-units.txt`
+is the deploy ordering and wait list and also names the data units checked
+non-fatally. A boot that never reaches userspace spends one of the three
 attempts; **a host whose counter was never installed has neither rollback** and is
 a console recovery from the pre-reboot snapshot.
 

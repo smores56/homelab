@@ -1,22 +1,21 @@
 # Secrets: one table for every credential and who can read it
 
 Every credential this repository or one of its hosts holds, one row each. The
-boot plane and the application runtime secrets have separate authoritative declarations:
-`secrets/index.json` maps a boot output to its bundle, key, owner, mode and
-consumer, and the component manifests under `apps/materia/components/*/`
+boot plane and application runtime secrets have separate authoritative
+declarations: `secrets/index.json` maps a boot output to its bundle, key, owner,
+mode and consumer, and the component manifests under `apps/materia/components/*/`
 declare the runtime secrets their owner consumes from the Materia SOPS vault
 (each component states its key set in `Secrets = [...]`). The boot manifest
 `hosts/server/rootfs/usr/share/homelab/secrets.manifest` is rendered from
 `secrets/index.json` (`infra/scripts/secrets-check.py --shadow` is the
 comparison).
 
-The runtime vault is apps/materia/secrets/vault.yml (the path is deliberately
-not created in a keyless checkout): one SOPS YAML document, component-scoped
-under `components.<component>.<secret>`, encrypted to the same five age
-recipients as the boot ciphertext. Its values reach Podman only through Materia's
-secret installer, which names each Podman secret `materia-<secret>`; a component
-manifest may consume only secrets it declares, and `infra/scripts/materia-vault.py
-check` refuses a cross-component reference.
+The runtime vault is `apps/materia/secrets/vault.yml`: one tracked SOPS YAML
+document, component-scoped under `components.<component>.<secret>`, encrypted to
+the same five age recipients as the boot ciphertext. Its values reach Podman
+only through Materia's secret installer, which names each Podman secret
+`materia-<secret>`; a component manifest may consume only secrets it declares,
+and `infra/scripts/materia-vault.py check` refuses a cross-component reference.
 
 `infra/scripts/secrets-operator.sh edit <output>` runs as the operator, never as
 root — root holds the machine key. `infra/scripts/secrets-operator.sh stage

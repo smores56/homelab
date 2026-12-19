@@ -20,6 +20,11 @@ files(
 )
 
 files(
+    name="f_3e6e3da29387",
+    sources=["apps.md"],
+)
+
+files(
     name="f_cc6ebf955975",
     sources=["conventions.md"],
 )
@@ -193,6 +198,7 @@ test_shell_command(
         "//docs:f_fd1d40b775d8",  # docs/BUILD
         "//docs:f_9f7cbce127b9",  # docs/README.md
         "//docs:f_6e199bfcf26d",  # docs/agent-data-plane.md
+        "//docs:f_3e6e3da29387",  # docs/apps.md
         "//docs:f_cc6ebf955975",  # docs/conventions.md
         "//docs:f_914a225ef545",  # docs/datasets.md
         "//docs:f_4e0f1d8bb9d0",  # docs/kanbei-critical.md

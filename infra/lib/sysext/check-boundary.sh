@@ -9,9 +9,9 @@
 #     two copies mean the sysext silently wins, and the /etc symlink the image's
 #     `systemctl enable` wrote outlives a rollback that removes the file it
 #     points at.
-#   * a name in the host's deploy-units.txt, the units greenboot requires before
-#     it marks a boot good. Those are the boot contract; they cannot live in a
-#     plane the updater replaces.
+#   * a name in the host's deploy-units.txt, the deploy ordering and wait list
+#     that carries greenboot's required set. Those are the boot contract; they
+#     cannot live in a plane the updater replaces.
 #   * an image Quadlet that is not the boot contract, and a payload Quadlet whose
 #     generated unit the image ships. A Quadlet is a unit by another name
 #     (`foo.container` generates `foo.service`), and the generator's output in
