@@ -444,6 +444,7 @@ shell_source(
         "//infra:f_07fb201ef570",  # infra/lib/pins.env
         "//infra:f_50674c280e81",  # infra/lib/hosts.d/server.env
         "//hosts:f_4f397a1253ed",  # hosts/server/check/access.sh
+        "//hosts:f_3ad0febb1e7b",  # hosts/server/check/home-state.sh
         "//hosts:f_6ca1fc508510",  # hosts/server/check/agent-egress.sh
         "//hosts:f_4779a2d607b9",  # hosts/server/check/agent-opencode.sh
         "//hosts:f_310298de0c0d",  # hosts/server/check/assistant-image.sh
@@ -460,6 +461,14 @@ shell_source(
     source="server/check/access.sh",
     dependencies=[
         "//infra:f_20ad52de27a7",  # infra/scripts/quadlet-images.sh
+    ],
+)
+
+shell_source(
+    name="f_3ad0febb1e7b",
+    source="server/check/home-state.sh",
+    dependencies=[
+        "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
     ],
 )
 

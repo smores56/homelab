@@ -71,6 +71,8 @@ source "$repo/hosts/server/check/image.sh"
 # shellcheck source=/dev/null
 source "$repo/hosts/server/check/access.sh"
 # shellcheck source=/dev/null
+source "$repo/hosts/server/check/home-state.sh"
+# shellcheck source=/dev/null
 source "$repo/hosts/server/check/secrets.sh"
 # shellcheck source=/dev/null
 source "$repo/hosts/server/check/deploy.sh"
