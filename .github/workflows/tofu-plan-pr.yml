@@ -38,7 +38,7 @@ name: tofu-plan-pr
 #      applied the label is only knowable from the issue timeline -- a call the
 #      guard cannot make cheaply and no PR has ever needed.
 #
-# A fifth step, `infra/scripts/check/tofu-providers.py`, closes the fetch set before
+# A fifth step, `homelab-tooling check-tofu-providers`, closes the fetch set before
 # `tofu init` on the same reasoning: `init` downloads every provider a config
 # names and runs it with the plan's credentials in the environment, so only the
 # providers in the committed lock file may be declared and no `module` may name
@@ -152,7 +152,7 @@ jobs:
       - name: assert only locked providers and no remote module
         # guard: provider-allowlist
         if: steps.guard.outputs.run == 'true'
-        run: infra/scripts/check/tofu-providers.py units/tofu/state
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
 
       # The header's claim, observed: a write with each credential must come
       # back 403. Every attempt below is chosen so that a credential which could

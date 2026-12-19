@@ -667,9 +667,9 @@ The R2 pair is authored only in the Cloudflare bundle, then derived:
 
 ```sh
 sops units/secrets/state/cloudflare.json          # the R2 token pair
-infra/scripts/cloudflare-derive.sh
-infra/scripts/secrets-operator.sh stage r2-credentials.yaml
-infra/scripts/secrets-operator.sh verify
+uv run --locked --all-packages homelab-tooling cloudflare-derive
+uv run --locked --all-packages homelab-tooling secrets-operator stage r2-credentials.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
 
 ### 3.2 Add an output the index does not name
@@ -678,11 +678,11 @@ An output the index already names is `edit` and `stage`, nothing else. A new one
 is an index line plus its key in a bundle, in one commit.
 
 ```sh
-python3 infra/scripts/secrets-index.py list | grep notifications     # bundle and consumer
-infra/scripts/secrets-operator.sh edit notifications.yaml      # notifications.smortress-deploy
-infra/scripts/secrets-operator.sh stage notifications.yaml
-infra/scripts/secrets-operator.sh verify                       # policy, index and bundles agree
-python3 infra/scripts/secrets-check.py --shadow      # manifest matches the index
+uv run --locked --all-packages homelab-tooling secrets-index list | grep notifications     # bundle and consumer
+uv run --locked --all-packages homelab-tooling secrets-operator edit notifications.yaml      # notifications.smortress-deploy
+uv run --locked --all-packages homelab-tooling secrets-operator stage notifications.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator verify                       # policy, index and bundles agree
+uv run --locked --all-packages homelab-tooling secrets-check --shadow      # manifest matches the index
 ```
 
 Only a secret whose *manifest line* changes needs the image and a reboot. A hand
@@ -696,9 +696,9 @@ seed rewrites the read copy on every boot.
 read -rsp 'smores account password: ' password; echo
 printf '%s\n' "$password" | openssl passwd -6 -stdin   # the hash to paste
 unset password
-infra/scripts/secrets-operator.sh edit smores-password-hash.yaml     # smores.password_hash
-infra/scripts/secrets-operator.sh stage smores-password-hash.yaml
-infra/scripts/secrets-operator.sh verify
+uv run --locked --all-packages homelab-tooling secrets-operator edit smores-password-hash.yaml     # smores.password_hash
+uv run --locked --all-packages homelab-tooling secrets-operator stage smores-password-hash.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
 
 Commit the bundle, put the password in the recovery kit, then apply it and prove
@@ -722,7 +722,7 @@ consumers:
 ```sh
 # In the operator checkout: edit components.immich.immich-db-password in the vault.
 sops --config .sops.yaml apps/materia/secrets/vault.yml
-python3 infra/scripts/materia-vault.py check
+uv run --locked --all-packages homelab-tooling materia-vault check
 git add apps/materia/secrets/vault.yml
 git commit -m 'chore(secrets): rotate the Immich database password'
 git push
@@ -749,7 +749,7 @@ restarts first and the container that reads the value restarts after:
 # In the operator checkout: edit components.agent.agent-ui-assistant-password
 # and components.agent.tinyfish-api-key in the vault.
 sops --config .sops.yaml apps/materia/secrets/vault.yml
-python3 infra/scripts/materia-vault.py check
+uv run --locked --all-packages homelab-tooling materia-vault check
 git add apps/materia/secrets/vault.yml
 git commit -m 'chore(agent): rotate the assistant credentials'
 git push
@@ -774,17 +774,17 @@ snapshots and in R2; it gates only the personal deployment.
 
 ### 3.6 Change the SOPS policy
 
-`infra/scripts/sops-policy.py` is canonical in this repository. `infra/scripts/check/sops-drift.sh`
+`homelab-tooling sops-policy` is canonical in this repository. `homelab-tooling check-sops-drift`
 renders `.sops.yaml` from it and runs the keyless policy check, so CI fails when
-the committed config or any ciphertext's recipient block drifts. Dotfiles keeps a
-byte-identical vendored copy and compares toward this repository in its own test,
-so the dependency runs one way: a human checkout may audit the machine, never the
-reverse. Change the policy here, copy it to dotfiles, then render and rekey:
+the committed config or any ciphertext's recipient block drifts. The user domain
+keeps its own policy copy and audits toward this repository in its own test, so
+the dependency runs one way: a human checkout may audit the machine, never the
+reverse. Change the policy here, mirror it in dotfiles, then render and rekey:
 
 ```sh
-python3 infra/scripts/sops-policy.py render --profile platform >.sops.yaml
-infra/scripts/secrets-operator.sh rekey --rotate
-infra/scripts/secrets-operator.sh verify
+uv run --locked --all-packages homelab-tooling sops-policy render --profile platform >.sops.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator rekey --rotate
+uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
 
 ## 4. Deploy
@@ -850,7 +850,7 @@ one update window, and seed the secret the way 3.2 seeds any other:
 
 ```sh
 sops units/secrets/state/boot.json                     # notifications: smortress-deploy: <ping url>
-infra/scripts/secrets-operator.sh stage notifications.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator stage notifications.yaml
 sudo systemctl restart sops-decrypt.service
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
 ```
@@ -2225,7 +2225,7 @@ In the operator checkout, before the agent pull request merges:
 ```sh
 # Edit components.beszel.beszel-agent-key and beszel-agent-token in the vault.
 sops --config .sops.yaml apps/materia/secrets/vault.yml
-python3 infra/scripts/materia-vault.py check
+uv run --locked --all-packages homelab-tooling materia-vault check
 git add apps/materia/secrets/vault.yml
 git commit -m "feat(beszel): add the agent key and token"
 git push

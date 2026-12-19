@@ -53,9 +53,9 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
     guard_on someone infra/scripts/check/pr-secret-boundary.sh
     assert_failure 1
     assert_output --partial "infra/scripts/check/pr-secret-boundary.sh decides this check"
-    guard_on someone infra/scripts/check/sops-drift.sh
+    guard_on someone units/tooling/src/homelab/tooling/secrets.py
     assert_failure 1
-    assert_output --partial "infra/scripts/check/sops-drift.sh decides this check"
+    assert_output --partial "units/tooling/src/homelab/tooling/secrets.py decides this check"
 }
 
 @test "another actor may not edit a workflow or composite action" {

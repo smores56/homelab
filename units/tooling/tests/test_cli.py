@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from homelab.tooling.cli import main
 
 

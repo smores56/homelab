@@ -345,16 +345,15 @@ the same policy. Each domain has one registry of what it holds.
   domain (`user/secrets/dotfiles.json`), and both use the same layout.
 - Runtime secrets live under `components.<component>` in the Materia vault and
   each component manifest's `Secrets = [...]` declares its consumers.
-  `infra/scripts/materia-vault.py check` proves declarations and Podman secret
+  `homelab-tooling materia-vault check` proves declarations and Podman secret
   reads stay inside the owning component; boot secrets and the machine age
   identity stay outside Materia.
 - `units/secrets/state/index.json` is the owner and consumer registry for boot outputs:
   every output names its bundle, key, consumer, owner, group, mode, and output
   shape. The rendered manifest is never hand-edited.
 - `.sops.yaml` and the `user/` SOPS config are generated policy, never
-  ciphertext. This repository owns the canonical machine policy; `user/` vendors
-  a byte-identical copy and drift-checks toward it, and machine CI never reads
-  `user/`.
+  ciphertext. This repository owns the canonical machine policy; `user/` keeps
+  its own copy and drift-checks toward it, and machine CI never reads `user/`.
 - Secret keys are `snake_case` in SOPS and hyphenated only where a runtime name
   requires it (`app-<name>-<secret>`, Podman secret names). That transform is
   declared and checked, not implicit.

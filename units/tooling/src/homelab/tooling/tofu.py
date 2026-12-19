@@ -1,27 +1,12 @@
-#!/usr/bin/env python3
-"""Assert the OpenTofu config fetches only reviewed providers and no module.
-
-`tofu init` downloads every provider a config names and runs it at plan time,
-where the plan's credentials are in the environment (design #841). What gets
-fetched therefore has to be closed before `init` runs, not reviewed after: an
-added `required_providers` entry or a remote `module` source fetches and executes
-code no review in this repository saw.
-
-The allowlist is the committed lock file. A provider named in
-`.terraform.lock.hcl` is one the repository fetched and hashed on purpose, and
-the pytest suite in `units/tofu/tests` pins both of them, so the lock file is the
-reviewed set.
-Every `module` source must be a local path: there are none today, and a remote
-module is code from outside the repository.
-
-usage:
-  infra/scripts/check/tofu-providers.py [DIR]    # DIR defaults to units/tofu/state
-"""
+"""OpenTofu provider allowlist guard and the SOPS-backed Cloudflare wrapper."""
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 LOCK = re.compile(r'^provider[ \t]+"([^"]+)"', re.MULTILINE)
@@ -34,6 +19,10 @@ TOKEN = re.compile(
 )
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 LOCAL = re.compile(r"\.\.?/")
+
+
+class ProviderGuardError(RuntimeError):
+    """A fail-closed provider guard input error."""
 
 
 def fail(message: str) -> None:
@@ -55,8 +44,10 @@ def unquote(token: str) -> str:
     return token[1:-1]
 
 
-def blocks(tokens: list[tuple[int, str]]):
-    """Yield (kind, labels, body) for each block that starts at depth zero."""
+def blocks(
+    tokens: list[tuple[int, str]],
+) -> Iterator[tuple[str, list[str], list[tuple[int, str]], int]]:
+    """Yield (kind, labels, body, offset) for each block that starts at depth zero."""
     i = 0
     depth = 0
     while i < len(tokens):
@@ -86,7 +77,9 @@ def blocks(tokens: list[tuple[int, str]]):
         i += 1
 
 
-def assignments(body: list[tuple[int, str]]):
+def assignments(
+    body: list[tuple[int, str]],
+) -> Iterator[tuple[str, str, int]]:
     """Yield (name, value, offset) for every `name = <string|block>` at depth 0."""
     i = 0
     depth = 0
@@ -108,17 +101,19 @@ def assignments(body: list[tuple[int, str]]):
 def locked_sources(config: Path) -> list[str]:
     lock = config / ".terraform.lock.hcl"
     if not lock.is_file():
-        sys.exit(f"FAIL {lock} is missing; the provider allowlist is the lock file")
+        raise ProviderGuardError(f"FAIL {lock} is missing; the provider allowlist is the lock file")
     sources = []
     for address in LOCK.findall(lock.read_text()):
         # `registry.opentofu.org/cloudflare/cloudflare` is `cloudflare/cloudflare`.
         sources.append("/".join(address.split("/")[-2:]))
     if not sources:
-        sys.exit(f"FAIL {lock} names no provider")
+        raise ProviderGuardError(f"FAIL {lock} names no provider")
     return sources
 
 
-def provider_entries(body: list[tuple[int, str]]):
+def provider_entries(
+    body: list[tuple[int, str]],
+) -> Iterator[tuple[str, str | None, int]]:
     """Yield (name, source, offset) for each `required_providers` entry."""
     i = 0
     depth = 0
@@ -155,17 +150,24 @@ def provider_entries(body: list[tuple[int, str]]):
         i += 1
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) > 2:
-        sys.exit("usage: infra/scripts/check/tofu-providers.py [DIR]")
-    config = Path(argv[1] if len(argv) == 2 else "units/tofu/state")
+def check_tofu_providers_command(argv: list[str]) -> int:
+    if len(argv) > 1:
+        print("usage: homelab-tooling check-tofu-providers [DIR]", file=sys.stderr)
+        return 1
+    config = Path(argv[0] if len(argv) == 1 else "units/tofu/state")
     if not config.is_dir():
-        sys.exit(f"FAIL {config} is not a directory")
+        print(f"FAIL {config} is not a directory", file=sys.stderr)
+        return 1
 
-    allowed = locked_sources(config)
+    try:
+        allowed = locked_sources(config)
+    except ProviderGuardError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     files = sorted(p for p in config.glob("*.tf") if p.is_file())
     if not files:
-        sys.exit(f"FAIL {config} holds no *.tf config")
+        print(f"FAIL {config} holds no *.tf config", file=sys.stderr)
+        return 1
 
     bad = 0
     for path in files:
@@ -213,5 +215,115 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+def _readable(path: str) -> bool:
+    return os.access(path, os.R_OK)
+
+
+def _sops_extract_optional(secrets_file: str, key: str, env: dict[str, str]) -> str:
+    result = subprocess.run(
+        ["sops", "-d", "--extract", f'["{key}"]', secrets_file],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    if result.returncode != 0:
+        return ""
+    return result.stdout.rstrip("\n")
+
+
+def tofu_cloudflare_command(argv: list[str]) -> int:
+    inside = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if inside.returncode != 0:
+        detail = inside.stderr.strip()
+        if detail:
+            print(detail, file=sys.stderr)
+        return inside.returncode
+    root = inside.stdout.strip()
+    env = os.environ.copy()
+    secrets_file = (
+        env.get("CLOUDFLARE_SECRETS_FILE") or f"{root}/units/secrets/state/cloudflare.json"
+    )
+
+    # The repo state is authoritative. A state directory left over from the old
+    # `just cloudflare-apply` flow leaves tofu with no state, which plans a
+    # whole-zone create that Cloudflare then rejects object by object (409 on
+    # every existing application and record). Refuse before that can happen.
+    legacy_state = env.get("CLOUDFLARE_LEGACY_TOFU_DIR") or "/var/lib/cloudflare-tofu"
+    if os.path.exists(legacy_state) and env.get("CLOUDFLARE_IGNORE_LEGACY_TOFU_DIR", "") == "":
+        print(
+            f"tofu-cloudflare: {legacy_state} exists, but this repository state is authoritative.",
+            file=sys.stderr,
+        )
+        print(
+            f"Remove it (sudo rm -rf {legacy_state}) or set CLOUDFLARE_IGNORE_LEGACY_TOFU_DIR=1.",
+            file=sys.stderr,
+        )
+        return 1
+
+    token = env.get("CLOUDFLARE_API_TOKEN", "")
+    if not token:
+        if not _readable(secrets_file):
+            print(
+                f"tofu-cloudflare: cannot read {secrets_file}; set CLOUDFLARE_SECRETS_FILE",
+                file=sys.stderr,
+            )
+            return 1
+        result = subprocess.run(
+            ["sops", "-d", "--extract", '["platform-zone-rw-api-token"]', secrets_file],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        if result.returncode != 0:
+            detail = result.stderr.strip()
+            if detail:
+                print(detail, file=sys.stderr)
+            return result.returncode
+        token = result.stdout.rstrip("\n")
+        env["CLOUDFLARE_API_TOKEN"] = token
+
+    # The state backend has its own credential: a dedicated R2 token scoped to
+    # `homelab-tofu-state` only. The host's restic pair must not reach it, because
+    # the state decides what the next apply does; a leaked backup key should be able
+    # to lose backups at worst, never retarget the edge. Same file, different keys.
+    access_key = env.get("AWS_ACCESS_KEY_ID", "")
+    secret_key = env.get("AWS_SECRET_ACCESS_KEY", "")
+    if not access_key or not secret_key:
+        if not _readable(secrets_file):
+            print(
+                f"tofu-cloudflare: cannot read {secrets_file}; set CLOUDFLARE_SECRETS_FILE",
+                file=sys.stderr,
+            )
+            return 1
+        if not access_key:
+            access_key = _sops_extract_optional(
+                secrets_file, "homelab-tofu-state-rw-access-key-id", env
+            )
+        if not secret_key:
+            secret_key = _sops_extract_optional(
+                secrets_file, "homelab-tofu-state-rw-secret-access-key", env
+            )
+        if not access_key or not secret_key:
+            print(
+                "tofu-cloudflare: homelab-tofu-state-rw-access-key-id / "
+                f"homelab-tofu-state-rw-secret-access-key are missing from {secrets_file}.",
+                file=sys.stderr,
+            )
+            print(
+                "Add the state-scoped R2 pair (docs/secrets.md); the restic pair is not used here.",
+                file=sys.stderr,
+            )
+            return 1
+        env["AWS_ACCESS_KEY_ID"] = access_key
+        env["AWS_SECRET_ACCESS_KEY"] = secret_key
+
+    # R2 has no region; the backend and the SDK still want one.
+    env["AWS_DEFAULT_REGION"] = env.get("AWS_DEFAULT_REGION") or "auto"
+    result = subprocess.run(["tofu", f"-chdir={root}/units/tofu/state", *argv], env=env)
+    return result.returncode
+
+
+COMMANDS = {
+    "check-tofu-providers": check_tofu_providers_command,
+    "tofu-cloudflare": tofu_cloudflare_command,
+}

@@ -46,7 +46,7 @@ seed_run() {
     SMORTRESS_SECRETS_IMAGE_INDEX=$index \
     HOMELAB_SECRETS_MANIFEST=$manifest \
     SMORTRESS_SECRETS_RETIRED=$retired \
-    SMORTRESS_INDEX_BIN=$repo_root/infra/scripts/secrets-index.py \
+    SMORTRESS_INDEX_BIN=$repo_root/units/tooling/src/homelab/tooling/secrets.py \
         hosts/server/scripts/secrets-seed.sh "$@"
 }
 

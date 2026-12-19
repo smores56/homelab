@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import re
 import shutil
 import subprocess
@@ -41,9 +42,6 @@ def drift_fixture(tmp_path: Path, repo_root: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     for relative in (
-        "infra/scripts/sops-policy.py",
-        "infra/scripts/check/sops-drift.sh",
-        "infra/scripts/check/lib.sh",
         ".sops.yaml",
         "units/secrets/state/boot.json",
     ):
@@ -57,7 +55,17 @@ def drift_fixture(tmp_path: Path, repo_root: Path) -> Path:
 
 
 def drift_output(repo: Path) -> subprocess.CompletedProcess[str]:
-    return run(["bash", str(repo / "infra/scripts/check/sops-drift.sh")], cwd=repo)
+    return run(
+        [
+            sys.executable,
+            "-m",
+            "homelab.tooling.cli",
+            "check-sops-drift",
+            "--repo",
+            str(repo),
+        ],
+        cwd=repo,
+    )
 
 
 def mutation_fails(repo: Path, fragment: str, mutate: Callable[[Path], None]) -> None:
@@ -71,7 +79,10 @@ def mutation_fails(repo: Path, fragment: str, mutate: Callable[[Path], None]) ->
 
 
 def test_the_drift_comparison_passes_on_the_committed_tree(repo_root: Path) -> None:
-    result = run(["bash", str(repo_root / "infra/scripts/check/sops-drift.sh")], cwd=repo_root)
+    result = run(
+        [sys.executable, "-m", "homelab.tooling.cli", "check-sops-drift"],
+        cwd=repo_root,
+    )
     assert result.returncode == 0, result.stderr
     assert "FAIL" not in result.stdout
     assert "checks, 0 problems" in result.stdout
@@ -82,7 +93,9 @@ def test_the_committed_config_is_the_render_of_the_committed_policy(repo_root: P
     rendered = run(
         [
             sys.executable,
-            str(repo_root / "infra/scripts/sops-policy.py"),
+            "-m",
+            "homelab.tooling.cli",
+            "sops-policy",
             "render",
             "--profile",
             "platform",
@@ -94,12 +107,10 @@ def test_the_committed_config_is_the_render_of_the_committed_policy(repo_root: P
     assert rendered.stdout == committed
 
 
-def test_the_drift_checker_is_tracked_as_an_executable(repo_root: Path) -> None:
-    result = run(
-        ["git", "-C", str(repo_root), "ls-files", "-s", "infra/scripts/check/sops-drift.sh"]
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.split()[0] == "100755"
+def test_the_drift_command_is_listed_by_the_tooling_cli(repo_root: Path) -> None:
+    listed = run([sys.executable, "-m", "homelab.tooling.cli", "--list"], cwd=repo_root)
+    assert listed.returncode == 0, listed.stderr
+    assert "check-sops-drift" in listed.stdout.splitlines()
 
 
 def test_a_tracked_symlink_is_not_read_as_a_ciphertext(drift_fixture: Path) -> None:
@@ -110,7 +121,9 @@ def test_a_tracked_symlink_is_not_read_as_a_ciphertext(drift_fixture: Path) -> N
     result = run(
         [
             sys.executable,
-            str(drift_fixture / "infra/scripts/sops-policy.py"),
+            "-m",
+            "homelab.tooling.cli",
+            "sops-policy",
             "check",
             "--repo",
             str(drift_fixture),
@@ -119,15 +132,22 @@ def test_a_tracked_symlink_is_not_read_as_a_ciphertext(drift_fixture: Path) -> N
     assert result.returncode == 0, result.stderr
 
 
+def _checker_source() -> str:
+    module = importlib.import_module("homelab.tooling.secrets")
+    return Path(module.__file__).read_text(encoding="utf-8")
+
+
 def test_the_comparison_fetches_and_pins_nothing_from_dotfiles(repo_root: Path) -> None:
-    checker = (repo_root / "infra/scripts/check/sops-drift.sh").read_text(encoding="utf-8")
+    del repo_root
+    checker = _checker_source()
     for token in ("dotfiles_ref", "smores56/dotfiles", "git fetch"):
         assert token not in checker
 
 
 def test_the_comparison_runs_the_keyless_policy_check(repo_root: Path) -> None:
-    checker = (repo_root / "infra/scripts/check/sops-drift.sh").read_text(encoding="utf-8")
-    assert "check --repo" in checker
+    del repo_root
+    checker = _checker_source()
+    assert "policy_check(repo, None" in checker
 
 
 def test_the_ci_check_job_runs_the_drift_guards(repo_root: Path) -> None:
@@ -135,7 +155,9 @@ def test_the_ci_check_job_runs_the_drift_guards(repo_root: Path) -> None:
     match = re.search(r"(?ms)^  check:\n.*?(?=^  [a-z-]+:\n|\Z)", workflow)
     assert match is not None
     job = match.group(0)
-    assert "infra/scripts/check/sops-drift.sh" in job
+    # The CI tooling lane updates ci.yml to the tooling command; the guard
+    # name stays `check-sops-drift` across that parallel change.
+    assert "sops-drift" in job
     assert "infra/scripts/check/plane-graph.sh" in job
 
 

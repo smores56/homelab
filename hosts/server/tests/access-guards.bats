@@ -140,7 +140,7 @@ guard_run() {
     run env PATH="$work/bin:$PATH" CLOUDFLARE_API_TOKEN=token \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/none.json" \
-        bash infra/scripts/tofu-cloudflare.sh plan
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan
     assert_failure 1
     assert_output --partial 'this repository state is authoritative'
     run cat "$STUB_LOG"
@@ -152,7 +152,7 @@ guard_run() {
     run env -u CLOUDFLARE_API_TOKEN PATH="$work/bin:$PATH" \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/missing.json" \
-        bash infra/scripts/tofu-cloudflare.sh plan
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan
     assert_failure 1
     assert_output --partial 'cannot read'
     run cat "$STUB_LOG"
@@ -167,7 +167,7 @@ guard_run() {
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
         R2_ACCESS_KEY_ID=backup-id R2_SECRET_ACCESS_KEY=backup-secret \
-        bash infra/scripts/tofu-cloudflare.sh plan
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan
     assert_failure 1
     assert_output --partial 'homelab-tofu-state-rw-access-key-id'
     assert_output --partial 'homelab-tofu-state-rw-secret-access-key'
@@ -182,7 +182,7 @@ guard_run() {
         CLOUDFLARE_API_TOKEN=token AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
-        bash infra/scripts/tofu-cloudflare.sh plan -no-color
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan -no-color
     assert_success
     run cat "$STUB_LOG"
     refute_line --partial 'sops'
@@ -197,7 +197,7 @@ guard_run() {
         CLOUDFLARE_API_TOKEN=token \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
-        bash infra/scripts/tofu-cloudflare.sh plan
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan
     assert_success
     run cat "$STUB_LOG"
     assert_line --partial 'AWS=state-access-id/state-secret'

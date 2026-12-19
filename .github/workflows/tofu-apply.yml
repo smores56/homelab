@@ -67,6 +67,10 @@ jobs:
 
       - uses: ./.github/actions/install-ci-tools
 
+      - name: assert only locked providers and no remote module
+        # guard: provider-allowlist
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
+
       - name: init (R2 state backend)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

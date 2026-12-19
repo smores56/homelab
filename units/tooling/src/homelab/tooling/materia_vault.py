@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Migrate runtime secrets into the Materia SOPS vault and check its isolation.
 
 `migrate` is an operator step: it decrypts the retired `secrets/apps.json` and
@@ -25,7 +24,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+from .secrets import find_checkout_root
+
 VAULT = Path("apps/materia/secrets/vault.yml")
 COMPONENTS = Path("apps/materia/components")
 
@@ -102,10 +102,12 @@ def decrypt_bundle(path: Path, sops: str, env: dict[str, str]) -> dict:
         raise RuntimeError(f"{path.name} did not decrypt to JSON: {exc}") from exc
 
 
-def legacy_bundle(repo: Path, rev: str, name: str, tmp: Path, env: dict[str, str]) -> dict:
+def legacy_bundle(
+    repo: Path, rev: str, name: str, tmp: Path, env: dict[str, str], sops: str
+) -> dict:
     local = repo / "secrets" / name
     if local.exists():
-        return decrypt_bundle(local, "sops", env)
+        return decrypt_bundle(local, sops, env)
     result = subprocess.run(
         ["git", "-C", str(repo), "show", f"{rev}:secrets/{name}"],
         capture_output=True,
@@ -118,7 +120,7 @@ def legacy_bundle(repo: Path, rev: str, name: str, tmp: Path, env: dict[str, str
     scratch = tmp / name
     scratch.write_bytes(result.stdout)
     os.chmod(scratch, 0o600)
-    return decrypt_bundle(scratch, "sops", env)
+    return decrypt_bundle(scratch, sops, env)
 
 
 def migrate(repo: Path, rev: str, out: Path, force: bool, sops: str) -> int:
@@ -145,7 +147,7 @@ def migrate(repo: Path, rev: str, out: Path, force: bool, sops: str) -> int:
         try:
             for (component, key), (bundle, path) in LEGACY.items():
                 if bundle not in bundles:
-                    bundles[bundle] = legacy_bundle(repo, rev, bundle, tmp, env)
+                    bundles[bundle] = legacy_bundle(repo, rev, bundle, tmp, env, sops)
                 value = bundles[bundle]
                 for part in path:
                     if not isinstance(value, dict) or part not in value:
@@ -358,21 +360,21 @@ def check(repo: Path) -> int:
     return 0
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+def materia_vault_command(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="homelab-tooling materia-vault", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_migrate = sub.add_parser("migrate")
-    p_migrate.add_argument("--repo", default=str(ROOT))
+    p_migrate.add_argument("--repo", default=str(find_checkout_root()))
     p_migrate.add_argument("--rev", default="HEAD", help="git revision holding the retired bundles")
     p_migrate.add_argument("--out", default=None)
     p_migrate.add_argument("--force", action="store_true")
     p_migrate.add_argument("--sops", default="sops")
 
     p_check = sub.add_parser("check")
-    p_check.add_argument("--repo", default=str(ROOT))
+    p_check.add_argument("--repo", default=str(find_checkout_root()))
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
     if args.command == "migrate":
         out = Path(args.out).resolve() if args.out else repo / VAULT
@@ -380,5 +382,4 @@ def main() -> int:
     return check(repo)
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+COMMANDS = {"materia-vault": materia_vault_command}

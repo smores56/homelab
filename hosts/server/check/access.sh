@@ -454,4 +454,4 @@ check "the GitHub token is retired from the boot manifest" \
 check "the GitHub token is declared by the host-jobs component" \
   grep -qF 'Secrets = ["agent-github-token"]' apps/materia/components/host-jobs/MANIFEST.toml
 check "the Materia vault declarations and consumers are isolated" \
-  python3 infra/scripts/materia-vault.py check
+  env PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli materia-vault check

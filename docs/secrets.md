@@ -7,7 +7,7 @@ mode and consumer, and the component manifests under `apps/materia/components/*/
 declare the runtime secrets their owner consumes from the Materia SOPS vault
 (each component states its key set in `Secrets = [...]`). The boot manifest
 `hosts/server/rootfs/usr/share/homelab/secrets.manifest` is rendered from
-`units/secrets/state/index.json` (`infra/scripts/secrets-check.py --shadow` is the
+`units/secrets/state/index.json` (`homelab-tooling secrets-check --shadow` is the
 comparison).
 
 The runtime vault is `apps/materia/secrets/vault.yml`: one tracked SOPS YAML
@@ -15,13 +15,13 @@ document, component-scoped under `components.<component>.<secret>`, encrypted to
 the same five age recipients as the boot ciphertext. Its values reach Podman
 only through Materia's secret installer, which names each Podman secret
 `materia-<secret>`; a component manifest may consume only secrets it declares,
-and `infra/scripts/materia-vault.py check` refuses a cross-component reference.
+and `homelab-tooling materia-vault check` refuses a cross-component reference.
 
-`infra/scripts/secrets-operator.sh edit <output>` runs as the operator, never as
-root — root holds the machine key. `infra/scripts/secrets-operator.sh stage
+`homelab-tooling secrets-operator edit <output>` runs as the operator, never as
+root — root holds the machine key. `homelab-tooling secrets-operator stage
 <output>` re-installs the boot bundle at `/var/lib/homelab/secrets`, restarts
 `sops-decrypt.service` and names the consumers to restart.
-`infra/scripts/secrets-operator.sh rotate <output>` only re-wraps a boot bundle
+`homelab-tooling secrets-operator rotate <output>` only re-wraps a boot bundle
 with a new SOPS data key: it changes no credential. "edit + stage" below means
 those two steps, with a new value from the provider first.
 
@@ -34,10 +34,10 @@ YubiKeys. All five decrypt every row below; a decrypted value lands
 `root:root 0400` under `/run/homelab/secrets`.
 
 The table is rendered from `units/secrets/state/index.json` by
-`infra/scripts/secrets-index.py table`: edit the index, never the table, and
+`homelab-tooling secrets-index table`: edit the index, never the table, and
 `uv run pytest units/secrets/tests` fails while the two disagree.
 
-<!-- BEGIN GENERATED: secrets table (infra/scripts/secrets-index.py table) -->
+<!-- BEGIN GENERATED: secrets table (homelab-tooling secrets-index table) -->
 | Secret | Where it lives | Installed as | Read by |
 | --- | --- | --- | --- |
 | `restic-password.yaml` | `units/secrets/state/boot.json` key `restic.password`, value | `root:root` `0400` | `apps/materia/components/agent/profiles.toml` |
@@ -52,7 +52,7 @@ The table is rendered from `units/secrets/state/index.json` by
 Every boot row the list below does not name rotates with `edit + stage`.
 
 - `restic-password.yaml`: the kit's restic-password item changes with it.
-- `r2-credentials.yaml`: never hand-edited. `infra/scripts/cloudflare-derive.sh` writes
+- `r2-credentials.yaml`: never hand-edited. `homelab-tooling cloudflare-derive` writes
   it from `restic-backup-rw-*`, then stage.
 - `tailscale.yaml`: mint a single-use pre-authorized key in the Tailscale
   console, then edit + stage. The document keeps the key under `authkey:`
@@ -75,8 +75,8 @@ the operator, with an explicit identity, before the first deploy:
 
 ```sh
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
-python3 infra/scripts/materia-vault.py migrate --rev <commit-with-retired-bundles>
-python3 infra/scripts/materia-vault.py check
+uv run --locked --all-packages homelab-tooling materia-vault migrate --rev <commit-with-retired-bundles>
+uv run --locked --all-packages homelab-tooling materia-vault check
 ```
 
 `migrate` decrypts the retired bundles, writes the vault encrypted with the
@@ -149,20 +149,20 @@ a value is authored.
 
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
-| `platform-zone-rw-api-token` | `units/secrets/state/cloudflare.json`, and the `cloudflare` Actions environment secret `CLOUDFLARE_API_TOKEN` | the operator; `infra/scripts/tofu-cloudflare.sh`; workflows in the `cloudflare` environment, which allows `main` only | re-issue in the Cloudflare dashboard, `sops units/secrets/state/cloudflare.json`, `gh secret set --env cloudflare` |
+| `platform-zone-rw-api-token` | `units/secrets/state/cloudflare.json`, and the `cloudflare` Actions environment secret `CLOUDFLARE_API_TOKEN` | the operator; `homelab-tooling tofu-cloudflare`; workflows in the `cloudflare` environment, which allows `main` only | re-issue in the Cloudflare dashboard, `sops units/secrets/state/cloudflare.json`, `gh secret set --env cloudflare` |
 | `platform-zone-ro-api-token` | `units/secrets/state/cloudflare.json`, and `cloudflare-plan` as `CLOUDFLARE_PLAN_API_TOKEN` | read-only; workflows in `cloudflare-plan`, which allows any branch | same, into `cloudflare-plan` |
 | `homelab-tofu-state-rw-*` (access-key id + secret) | `units/secrets/state/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
 | `homelab-tofu-state-ro-*` | `units/secrets/state/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
-| `restic-backup-rw-*` | `units/secrets/state/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `infra/scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
+| `restic-backup-rw-*` | `units/secrets/state/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `homelab-tooling cloudflare-derive` | re-issue, sops edit, re-derive `r2` |
 | `restic-backup-ro-*` | `units/secrets/state/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/homelab/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
 
 ## Identities and keys
 
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
-| Admin age identity | a passphrase-wrapped copy per machine, and a kit item; first recipient in `.sops.yaml` | the operator, for every `units/secrets/state/*` file and the Materia vault | `infra/scripts/secrets-operator.sh rekey --rotate` after the recipient list changes; re-encrypt the vault too |
+| Admin age identity | a passphrase-wrapped copy per machine, and a kit item; first recipient in `.sops.yaml` | the operator, for every `units/secrets/state/*` file and the Materia vault | `homelab-tooling secrets-operator rekey --rotate` after the recipient list changes; re-encrypt the vault too |
 | Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit | root on the host; the unattended reader of `sops-decrypt.service` and `materia-update.service` | same |
-| Three YubiKey age recipients | the physical keys | their holder | `infra/scripts/secrets-operator.sh rekey --rotate` with the new recipients |
+| Three YubiKey age recipients | the physical keys | their holder | `homelab-tooling secrets-operator rekey --rotate` with the new recipients |
 | `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `hosts/server/runbook.md`, "3.3 Rotate the smores account password" |
 | `luks-root` passphrase | a key slot on the OS disk, and the kit | the operator; Clevis (Tang + TPM2, threshold 2) is the unattended path | `cryptsetup luksAddKey` the new one, then remove the old slot |
 
@@ -172,10 +172,10 @@ encrypted,
 carry a complete `sops:` block — an armored age payload per recipient, `mac`,
 `version`, `lastmodified` — hold no plaintext leaf outside that block, and every
 `units/secrets/state/index.json` output must name a key its bundle holds. The same run puts
-`infra/scripts/sops-policy.py check` against the real tree, so a recipient
+`homelab-tooling sops-policy check` against the real tree, so a recipient
 `.sops.yaml` does not name, a dropped block, or a per-host rotation that drops
 the machine identity fails locally with no key. The host static gate also runs
-`python3 infra/scripts/materia-vault.py check`, which proves the runtime vault
+`uv run --locked --all-packages homelab-tooling materia-vault check`, which proves the runtime vault
 keys and consumers stay inside their component.
 
 That is metadata only: none of it proves a holder can decrypt. The test that
@@ -198,7 +198,7 @@ bundles the committed manifest names.
 - The manifest and the bundle set land together: a boot output the manifest does not name is never extracted, and a bundle `units/secrets/state/index.json` does not name fails the decrypt's set comparison, takes every consumer down and rolls the deployment back.
 - `/etc/homelab/secrets.manifest` is a copy — do not hand-edit it. Adding a boot secret is one commit: an index entry, its key in a bundle, and the consumer that reads it. Adding a runtime secret is one commit: the key under its component in the vault, the `Secrets = [...]` declaration, and the consuming resource inside that component.
 - The ciphertext the image carries under `/etc/homelab/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
-- `boot.json["r2"]` is generated. A hand edit survives until the next `infra/scripts/cloudflare-derive.sh` run.
+- `boot.json["r2"]` is generated. A hand edit survives until the next `homelab-tooling cloudflare-derive` run.
 - Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the mounted token target and the wrapper script are the only path.
 - `agent-github-token` is the operator's own PAT, mediated by the `host-jobs` component's Materia secret; the machine-user PAT was retired with the general agent.
 - The agent may restart its runtime; it may not re-pin it. Bumping `agent-runtime` or the server image is a pull request to this repository, and the required approving review makes that your merge.

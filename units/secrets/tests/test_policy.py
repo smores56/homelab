@@ -61,8 +61,8 @@ def write_yaml_cipher(path: Path, recipients: list[str]) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def check_repo(policy_path: Path, repo: Path) -> subprocess.CompletedProcess[str]:
-    return run([sys.executable, str(policy_path), "check", "--repo", str(repo)])
+def check_repo(tooling_cli: list[str], repo: Path) -> subprocess.CompletedProcess[str]:
+    return run([*tooling_cli, "sops-policy", "check", "--repo", str(repo)])
 
 
 # --- drift shapes ------------------------------------------------------------
@@ -72,107 +72,107 @@ ScratchRepo = Callable[[Path, str], tuple[Path, list[str]]]
 def test_a_canonical_ciphertext_passes(
     tmp_path: Path,
     scratch_repo: ScratchRepo,
-    policy_path: Path,
+    tooling_cli: list[str],
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "platform")
     write_json_cipher(repo / "units" / "secrets" / "state" / "a.json", recipients)
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode == 0, result.stderr
 
 
 def test_a_missing_recipient_fails(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "platform")
     write_json_cipher(repo / "units" / "secrets" / "state" / "a.json", recipients[:4])
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
 def test_a_reordered_recipient_list_fails(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "platform")
     reordered = [recipients[1], recipients[0], *recipients[2:]]
     write_json_cipher(repo / "units" / "secrets" / "state" / "a.json", reordered)
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
 def test_a_plaintext_ciphertext_path_fails(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "platform")
     state = repo / "units" / "secrets" / "state"
     write_json_cipher(state / "a.json", recipients)
     (state / "plain.json").write_text('{"token":"not-a-secret-fixture"}\n', encoding="utf-8")
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
 def test_an_unmatched_ciphertext_fails(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "platform")
     write_json_cipher(repo / "units" / "secrets" / "state" / "a.json", recipients)
     write_json_cipher(repo / "elsewhere.json", recipients)
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
 def test_a_materia_vault_yaml_passes(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "platform")
     write_yaml_cipher(repo / "apps" / "materia" / "secrets" / "vault.yml", recipients)
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode == 0, result.stderr
 
 
 def test_an_unencrypted_materia_vault_fails(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, _ = scratch_repo(tmp_path, "platform")
     vault = repo / "apps" / "materia" / "secrets" / "vault.yml"
     vault.parent.mkdir(parents=True)
     vault.write_text("components: {}\n", encoding="utf-8")
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
 def test_the_tenant_json_profile_passes(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "apps")
     write_json_cipher(repo / "secrets" / "apps.json", recipients)
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode == 0, result.stderr
 
 
 def test_the_tenant_json_profile_missing_a_recipient_fails(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "apps")
     write_json_cipher(repo / "secrets" / "apps.json", recipients[:4])
     commit(repo)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
 @pytest.mark.parametrize("profile", ["platform", "apps", "dotfiles"])
 def test_rendered_config_reports_its_profile(
-    tmp_path: Path, scratch_repo: ScratchRepo, policy_path: Path, profile: str
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str], profile: str
 ) -> None:
     repo, _ = scratch_repo(tmp_path, profile)
-    result = check_repo(policy_path, repo)
+    result = check_repo(tooling_cli, repo)
     assert result.returncode == 0, result.stderr
     assert f"ok   {profile}:" in result.stdout
 
@@ -360,7 +360,9 @@ def test_the_policy_checker_passes_the_tracked_corpus(repo_root: Path) -> None:
     result = run(
         [
             sys.executable,
-            str(repo_root / "infra" / "scripts" / "sops-policy.py"),
+            "-m",
+            "homelab.tooling.cli",
+            "sops-policy",
             "check",
             "--repo",
             str(repo_root),

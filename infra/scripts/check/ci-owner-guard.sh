@@ -29,7 +29,7 @@ while IFS= read -r path; do
   case $path in
     .github/workflows/* | .github/actions/* | mise.toml | mise.lock | units/*/mise.toml | \
       infra/scripts/check/ci-owner-guard.sh | infra/scripts/check/action-pins.sh | \
-      infra/scripts/check/pr-secret-boundary.sh | infra/scripts/check/sops-drift.sh | \
+      infra/scripts/check/pr-secret-boundary.sh | units/tooling/src/homelab/tooling/secrets.py | \
       infra/scripts/check/plane-graph.sh) ;;
     *) continue ;;
   esac

@@ -222,7 +222,10 @@ COPY units/platform/state/greenboot/check/wanted.d/10-data.sh \
 # change to them rebuilds that container image instead of this one. Every Quadlet
 # that runs them is a Materia component under apps/materia/components
 # (SDLC #1241).
-COPY infra/scripts/secrets-index.py /usr/libexec/secrets-index
+# The boot seed needs the index renderer as a standalone executable; the
+# tooling module imports only the standard library and its main runs the
+# secrets-index command.
+COPY units/tooling/src/homelab/tooling/secrets.py /usr/libexec/secrets-index
 # The GitHub capture's own git and credential helper (SDLC #1198) are
 # agent-runtime content (SDLC #1240), with the tool they wrap: the capture runs
 # inside that image, and this one ships neither the wheel nor the shims.
