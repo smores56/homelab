@@ -1,13 +1,24 @@
-# Nothing installs this tree: every consumer names `infra/lib/python` on PYTHONPATH,
-# so there is no packaging metadata here to read. This file configures the uv
-# environment (pytest, ruff, ty) and the tools it runs, and nothing else.
-#
-# `uv sync` builds `.venv` from the dev group below; `uv.lock` pins it. The
-# group mirrors the versions infra/lib/python/recovery/requirements.lock pins for the
-# operator blob, because uv takes the group while the runbook keeps the lock.
+# Root of the units monorepo. The uv workspace owns one uv.lock for every code
+# unit under units/*; the root itself is virtual (`package = false`) and only
+# supplies shared dev tools and pytest/ruff/ty configuration. Python is pinned
+# to 3.14 by .python-version and the workspace requires >=3.14.
+[project]
+name = "homelab-workspace"
+version = "0.0.0"
+requires-python = ">=3.14"
+
+[tool.uv.workspace]
+members = ["units/*"]
+# units/python-base is an image-only unit with no Python package; keep the
+# members glob while excluding it from the uv workspace.
+exclude = ["units/python-base"]
+
 [tool.uv]
 package = false
 
+# `uv sync` builds .venv from the dev group below; `uv.lock` pins it. The
+# legacy cryptography/zxcvbn pins stay until the legacy operator tests migrate,
+# mirroring infra/lib/python/recovery/requirements.lock.
 [dependency-groups]
 dev = [
   "cryptography==50.0.2",
@@ -17,13 +28,12 @@ dev = [
   "zxcvbn==4.5.0",
 ]
 
-# Run from the repository root. The two roots on the path are the ones the
-# packages are imported from, so a test module never inserts its own: tests sit
-# beside the code and are discovered by directory, not by a shell wrapper.
-# The recovery suite imports cryptography and zxcvbn, pinned in the dev group
-# below; every other suite is stdlib-only.
+# Run from the repository root with `uv run pytest`. Workspace unit tests live
+# under units/*/tests; the pythonpath entries keep explicit legacy test paths
+# importable while the old domains migrate.
 [tool.pytest.ini_options]
-testpaths = ["infra/lib/python", "apps"]
+testpaths = ["units"]
+addopts = "-q"
 pythonpath = [".", "infra/lib/python"]
 
 [tool.ruff]
@@ -42,9 +52,8 @@ ignore = [
   "E501",
 ]
 
-# ty reads the same two import roots pytest does; `python-version` matches the
-# host and runtime containers. App code stays 3.13-compatible under
-# apps/ruff.toml, but ty checks the whole tree against 3.14's stdlib.
+# ty checks the whole machine tree against 3.14's stdlib, matching the runtime.
+# App code stays 3.13-compatible under apps/ruff.toml.
 [tool.ty.environment]
 python-version = "3.14"
 

@@ -24,6 +24,28 @@ and the ownership map the domains share.
 Agents propose machine changes by pull request; the owner merges. No PR workflow
 can read a secret.
 
+## Units tree (in progress)
+
+The estate is migrating to one `units/<name>/` tree. The root uv workspace
+(`pyproject.toml`, one `uv.lock`) owns the code-bearing units; new units follow
+the same canonical anatomy:
+
+- `unit.toml`: minimal manifest with only non-inferable facts -- required
+  `kind` and `scope` (`machine` or `user`), plus optional `role`, `publish` or
+  `hosts` metadata where a workflow needs it.
+- optional Python slots: `pyproject.toml`, `src/homelab/<module>/`, `tests/`.
+- `state/` for engine-native declarative resources, `image/` for Containerfile
+  build contexts, and `README.md`/`runbook.md` for unit operations.
+
+`units/homelab` is the first workspace member (`homelab-core`): shared
+primitives in `homelab.core` and the `homelab.testing` pytest plugin with the
+`repo_root` and `workspace_pyproject` fixtures. `units/python-base` is the
+shared base-image skeleton for the pinned uv-managed Python and uv runtime.
+The legacy domains (`hosts/`, `apps/`, `infra/`, `user/`, `tests/`, `secrets/`,
+`3rdparty/`) keep their existing layout and migrate in later tasks; meanwhile
+run `uv sync --all-packages` and `uv run pytest` for the workspace tests, or
+the existing gate for the legacy tree.
+
 ## Layout
 
 | Domain | Contents |

@@ -1,5 +1,25 @@
 # Agent rules for homelab
 
+## Units tree (in progress)
+
+The estate is migrating to one `units/<name>/` tree. Every unit has the same
+canonical anatomy: `unit.toml` with only non-inferable facts (required `kind`
+and `scope` of `machine` or `user`, optional `role`, `publish` or `hosts`
+metadata), optional `pyproject.toml` + `src/homelab/<module>/` + `tests/`,
+`state/` for engine-native declarative resources, `image/` for Containerfile
+build contexts, and `README.md`/`runbook.md` where operations exist.
+Engine-native trees keep their own layout inside `state/`.
+
+The root uv workspace (`pyproject.toml`, one `uv.lock`) owns the code-bearing
+units and pins Python `3.14` to match `.python-version`; shared primitives and
+the `homelab.testing` pytest plugin live in `units/homelab`, and
+`units/python-base` owns the pinned uv-managed Python/uv runtime shared by
+Python-bearing images. Root `mise.toml` carries the monorepo task defaults and
+tool pins; `mise run check` remains the gate entry point. Workspace tests run
+with `uv sync --all-packages` then `uv run pytest`. The legacy domains and
+their ownership notes below remain until their migration tasks move them; do
+not add a second ownership table for the new units.
+
 ## Hard rules
 
 - This repository is human-merge only. Machine changes arrive as pull requests
