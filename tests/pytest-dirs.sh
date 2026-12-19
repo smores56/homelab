@@ -33,8 +33,8 @@ all_dirs() {
   find infra/lib/python apps -type d -name tests \
     -not -path '*/.venv/*' -not -path '*/__pycache__/*' 2>/dev/null |
     while IFS= read -r dir; do
-      # apps/opdshelf/tests holds Pkl and bats, not Python: a directory with
-      # nothing for pytest to collect is not a pytest directory.
+      # A tests directory holding only bats suites has nothing for pytest to
+      # collect, so it is not a pytest directory.
       if has_python_tests "$dir"; then printf '%s\n' "$dir"; fi
     done | sort
 }

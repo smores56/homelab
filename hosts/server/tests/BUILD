@@ -431,7 +431,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -573,7 +572,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -982,7 +980,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -1384,7 +1381,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -1786,7 +1782,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -2186,7 +2181,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -2588,7 +2582,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -2989,7 +2982,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -3393,7 +3385,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -3703,7 +3694,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -4104,7 +4094,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -4267,7 +4256,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -4672,7 +4660,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -5072,7 +5059,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -5475,7 +5461,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -5618,7 +5603,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -5765,7 +5749,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -5908,7 +5891,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -6050,7 +6032,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -6114,14 +6095,10 @@ test_shell_command(
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
         "//apps:f_81dc9cd070eb",  # apps/BUILD
-        "//apps:f_d10a70e6be7f",  # apps/PklProject
         "//apps/_shared/proxy_core.py:../shared",  # apps/_shared/proxy_core.py
         "//apps/_shared/tests/__init__.py:../../shared-utils",  # apps/_shared/tests/__init__.py
         "//apps/_shared/tests/proxy_contract.py:../../shared-utils",  # apps/_shared/tests/proxy_contract.py
         "//apps/_shared/tests/test_proxy_core.py:../../shared-tests",  # apps/_shared/tests/test_proxy_core.py
-        "//apps:f_70935f7bda49",  # apps/agent/agent.pkl
-        "//apps:f_446f726c2d8e",  # apps/agent/tests/Agent.pkl
-        "//apps:f_c42e56fbf734",  # apps/agent/tests/Agent.pkl-expected.pcf
         "//apps:f_50c02ccb5320",  # apps/agent/tests/agent-pkl.bats
         "//apps/agent_egress/__init__.py:../agent-egress",  # apps/agent_egress/__init__.py
         "//apps/agent_egress/__main__.py:../agent-egress",  # apps/agent_egress/__main__.py
@@ -6156,19 +6133,12 @@ test_shell_command(
         "//apps/agent_media/tests/test_sieve_tools.py:../../agent-media-tests",  # apps/agent_media/tests/test_sieve_tools.py
         "//apps/agent_media/tools.py:../agent-media",  # apps/agent_media/tools.py
         "//apps:f_79d8b620b220",  # apps/beszel/README.md
-        "//apps:f_62b43615c878",  # apps/beszel/beszel.pkl
-        "//apps:f_5b5d9e852508",  # apps/beszel/tests/Beszel.pkl
-        "//apps:f_86d18a4d27dc",  # apps/beszel/tests/Beszel.pkl-expected.pcf
         "//apps:f_f105b0c96df9",  # apps/beszel/tests/beszel-pkl.bats
-        "//apps:f_d09393db3e6d",  # apps/builder/builder.pkl
-        "//apps:f_d1d0ce04358c",  # apps/builder/tests/Builder.pkl
-        "//apps:f_74c5142ffb34",  # apps/builder/tests/Builder.pkl-expected.pcf
         "//apps:f_c81a85a85bad",  # apps/builder/tests/builder-pkl.bats
         "//apps:f_88adbcbefd60",  # apps/gateway/Caddyfile
         "//apps:f_e66fdbb1003d",  # apps/gateway/caddy-apply.service
         "//apps:f_c69bd9da5a18",  # apps/gateway/caddy-apply.sh
         "//apps:f_121f5d1fe494",  # apps/gateway/copyparty.service
-        "//apps:f_f8ffca4ffbbf",  # apps/gateway/gateway.pkl
         "//apps:f_7c479ae511ca",  # apps/gateway/recovery.service
         "//apps:f_dbd9a5ab1d9b",  # apps/gateway/site/collage-small.jpg
         "//apps:f_d08c4b0f2f7c",  # apps/gateway/site/collage.jpg
@@ -6176,11 +6146,7 @@ test_shell_command(
         "//apps:f_d8aa29879513",  # apps/gateway/site/fonts/work-sans-latin.woff2
         "//apps:f_469af56ba806",  # apps/gateway/site/index.html
         "//apps:f_90881b8ddb06",  # apps/gateway/site/style.css
-        "//apps:f_f8e8815ead10",  # apps/gateway/tests/Gateway.pkl
         "//apps:f_274ed93c47fd",  # apps/gateway/tests/materia-pkl.bats
-        "//apps:f_d9352a7721e6",  # apps/host-jobs/host-jobs.pkl
-        "//apps:f_4aa2ae18c767",  # apps/host-jobs/tests/HostJobs.pkl
-        "//apps:f_8aea1f6d2466",  # apps/host-jobs/tests/HostJobs.pkl-expected.pcf
         "//apps:f_56145ea58ac2",  # apps/host-jobs/tests/host-jobs-pkl.bats
         "//apps:f_bf41d455bf04",  # apps/images/agent-runtime/Containerfile
         "//apps:f_669b94e241a9",  # apps/images/agent-runtime/todo
@@ -6188,12 +6154,7 @@ test_shell_command(
         "//apps:f_506832c20903",  # apps/images/assistant/Containerfile
         "//apps:f_5d995f58ce97",  # apps/images/assistant/entrypoint.sh
         "//apps:f_c474b1e46d08",  # apps/immich/README.md
-        "//apps:f_bb50da9b350e",  # apps/immich/immich.pkl
-        "//apps:f_0f5d56f52f0c",  # apps/immich/tests/Immich.pkl
-        "//apps:f_d98251784dc4",  # apps/immich/tests/Immich.pkl-expected.pcf
         "//apps:f_10bc7cba440e",  # apps/immich/tests/immich-pkl.bats
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_1f0f580d51f6",  # apps/materia/MANIFEST.toml
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
@@ -6363,38 +6324,20 @@ test_shell_command(
         "//apps:f_016de72016de",  # apps/materia/components/zot/zot.container
         "//apps:f_4a4a27b69ac0",  # apps/materia/secrets/vault.yml
         "//apps:f_67a1d3d13bb6",  # apps/nativelink/README.md
-        "//apps:f_37e9ad4ab3ef",  # apps/nativelink/nativelink.pkl
-        "//apps:f_ae3f2845c3e9",  # apps/nativelink/tests/Nativelink.pkl
-        "//apps:f_e68eabc4fe38",  # apps/nativelink/tests/Nativelink.pkl-expected.pcf
         "//apps:f_8fec890fe4bf",  # apps/nativelink/tests/nativelink-pkl.bats
         "//apps:f_2a6c0cf2944c",  # apps/navidrome/README.md
-        "//apps:f_ec732c169d83",  # apps/navidrome/navidrome.pkl
-        "//apps:f_4889483f6f3f",  # apps/navidrome/tests/Navidrome.pkl
-        "//apps:f_1670a3b3965a",  # apps/navidrome/tests/Navidrome.pkl-expected.pcf
         "//apps:f_a82345689d49",  # apps/navidrome/tests/navidrome-pkl.bats
         "//apps:f_f4ed4d80d429",  # apps/opdshelf/README.md
-        "//apps:f_ffd6f35859e0",  # apps/opdshelf/opdshelf.pkl
-        "//apps:f_c7a97f307d3c",  # apps/opdshelf/tests/Opdshelf.pkl
-        "//apps:f_309713cb51a8",  # apps/opdshelf/tests/Opdshelf.pkl-expected.pcf
         "//apps:f_447d9a95351f",  # apps/opdshelf/tests/materia-pkl.bats
-        "//apps:f_38e21dbae2a9",  # apps/render.sh
         "//apps:f_427c085cadf9",  # apps/ruff.toml
         "//apps:f_acad81d60ddd",  # apps/syncthing/README.md
-        "//apps:f_c4a9c5dd7a68",  # apps/syncthing/syncthing.pkl
-        "//apps:f_b13b6ff0c271",  # apps/syncthing/tests/Syncthing.pkl
-        "//apps:f_a710e1893b89",  # apps/syncthing/tests/Syncthing.pkl-expected.pcf
         "//apps:f_42b7278e5f81",  # apps/syncthing/tests/syncthing-pkl.bats
-        "//apps:f_490b1a512c43",  # apps/tests/Materia.pkl
-        "//apps:f_72eb07681317",  # apps/tests/Materia.pkl-expected.pcf
         "//apps:f_be49f7e22345",  # apps/tinyfish_proxy/README.md
         "//apps:f_ef141625ab8b",  # apps/tinyfish_proxy/image/Containerfile
         "//apps/tinyfish_proxy/proxy.py:../tinyfish-proxy",  # apps/tinyfish_proxy/proxy.py
         "//apps/tinyfish_proxy/tests/__init__.py:../../tinyfish-proxy-utils",  # apps/tinyfish_proxy/tests/__init__.py
         "//apps/tinyfish_proxy/tests/test_proxy.py:../../tinyfish-proxy-tests",  # apps/tinyfish_proxy/tests/test_proxy.py
-        "//apps:f_59516a934e90",  # apps/zot/tests/Zot.pkl
-        "//apps:f_613c05df0583",  # apps/zot/tests/Zot.pkl-expected.pcf
         "//apps:f_842f967bc158",  # apps/zot/tests/zot-pkl.bats
-        "//apps:f_b5bb07305270",  # apps/zot/zot.pkl
         "//docs:f_9f7cbce127b9",  # docs/README.md
         "//hosts:f_df1a42401810",  # hosts/server/scripts/storage-layout.sh
         "//hosts/server/tests:f_9b055ca199d0",  # hosts/server/tests/BUILD
@@ -6478,7 +6421,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -6620,7 +6562,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -6764,7 +6705,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -6908,7 +6848,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -7053,7 +6992,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -7195,7 +7133,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -7339,7 +7276,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -7488,7 +7424,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -7637,7 +7572,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -7784,7 +7718,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -7929,7 +7862,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -8072,7 +8004,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -8215,7 +8146,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -8363,7 +8293,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -8523,7 +8452,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -8666,7 +8594,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -8826,7 +8753,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -9421,7 +9347,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -9563,7 +9488,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -9706,7 +9630,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -9893,7 +9816,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -9956,8 +9878,6 @@ test_shell_command(
         "//tests:f_4e05d3e6a225",  # tests/skips.tsv
         "//:f_8356d81e4534",  # uv.lock
         "//:f_b84333b3f528",  # .githooks/pre-push
-        "//apps:f_ab15d9ea2f37",  # apps/lib/materia.pkl
-        "//apps:f_4e0353753099",  # apps/materia.pkl
         "//apps:f_9bf06d082df1",  # apps/materia/components/agent/MANIFEST.toml
         "//apps:f_b269f49b1332",  # apps/materia/components/agent/agent-collect-calendar.service
         "//apps:f_849445169643",  # apps/materia/components/agent/agent-collect-calendar.timer
@@ -10098,7 +10018,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",
@@ -10247,7 +10166,6 @@ test_shell_command(
         "parallel",
         "paste",
         "perl",
-        "pkl",
         "ps",
         "pwd",
         "python3",

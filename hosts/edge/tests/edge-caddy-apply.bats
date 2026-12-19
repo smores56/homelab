@@ -307,7 +307,6 @@ EOF
     grep -qF 'Service = "caddy-apply.service"' apps/materia/components/gateway/MANIFEST.toml
     grep -qF 'ExecStart=/var/lib/materia/scripts/caddy-apply.sh' \
         apps/materia/components/gateway/caddy-apply.service
-    grep -qF 'class Catalog' apps/gateway/gateway.pkl
     run test -x apps/gateway/caddy-apply.sh
     assert_success
     refute grep -qE '^SYSEXT_' infra/lib/hosts.d/edge.env

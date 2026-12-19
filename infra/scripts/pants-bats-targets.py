@@ -360,7 +360,6 @@ TOOLS = [
     "parallel",
     "paste",
     "perl",
-    "pkl",
     "ps",
     "pwd",
     "python3",

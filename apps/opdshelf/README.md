@@ -1,21 +1,16 @@
-# OPDShelf: the Pkl/Materia pilot
+# OPDShelf: the Materia pilot
 
-`opdshelf.pkl` is the one source for the catalog's image, network, port,
-storage, secret, and backup repositories. It is one component of the aggregate
-`apps/materia.pkl`; `apps/render.sh` writes that aggregate to `apps/materia`
-(from the repository root), the Materia repository the host reads over Git with
+`apps/materia/components/opdshelf/` is the hand-maintained Materia source for
+the catalog's image, network, port, storage, secret, and backup repositories. It
+is one component of the `apps/materia` repository the host reads over Git with
 `source_subpath = apps/materia`.
 
-The generated tree is committed because the host has no Pkl. A change is not
-applied until the Pkl, the rendered tree, and the commit are together; the gate
-runs `apps/render.sh --check` so a hand edit or a forgotten render fails.
+The component tree is committed and hand-maintained; a change is applied when
+the commit lands and `materia-update.service` runs.
 
 ## Local checks
 
 ```sh
-mise run materia-render                 # rewrite apps/materia
-apps/render.sh --check                  # what the gate runs
-(cd apps && pkl test)                   # every component's facts and examples
 systemd-analyze verify --recursive-errors=no \
   apps/materia/components/opdshelf/*.service \
   apps/materia/components/opdshelf/*.timer
@@ -99,8 +94,9 @@ sudo rm /run/containers/systemd/materia-scratch.network
 sudo systemctl daemon-reload
 ```
 
-Then make the real change: edit `networkMtu` in `opdshelf.pkl`, run
-`mise run materia-render`, commit, merge, and start `materia-update.service`.
+Then make the real change: edit the `Options=mtu=` line in
+`apps/materia/components/opdshelf/opdshelf.network`, commit, merge, and start
+`materia-update.service`.
 The component manifest restarts `opdshelf-network.service` when the network
 resource changes; its `NetworkDeleteOnStop=true` deletes the bridge, and the
 next start recreates it. The container's `Requires=`/`After=` and its

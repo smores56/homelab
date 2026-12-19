@@ -3097,11 +3097,11 @@ Human sign-off (2026-12-11, Sam Mohr, passed):
 
 ### 5.21 Apply the OPDShelf state with Materia
 
-OPDShelf is the Pkl/Materia pilot: `apps/materia.pkl` renders `apps/materia`
-from `apps/opdshelf/opdshelf.pkl`, and the host reads that generated tree over
-Git. The design and
-the generated files' contract are in `apps/opdshelf/README.md`; these are the
-live steps. The controller is part of the image, so it lands with an ordinary
+OPDShelf is the Materia pilot: the hand-maintained component under
+`apps/materia/components/opdshelf/` is the source, and the host reads the
+`apps/materia` repository tree over Git. The component's contract is in
+`apps/opdshelf/README.md`; these are the live steps. The controller is part of
+the image, so it lands with an ordinary
 image update; after that, application and network changes need no bootc
 image build or reboot.
 
@@ -3153,8 +3153,8 @@ sudo rm /run/containers/systemd/materia-scratch.network
 sudo systemctl daemon-reload
 ```
 
-Change `networkMtu` in `apps/opdshelf/opdshelf.pkl`, run
-`mise run materia-render`, commit `apps/materia` with the Pkl, merge, then:
+Change the `Options=mtu=` line in
+`apps/materia/components/opdshelf/opdshelf.network`, commit, merge, then:
 
 ```sh
 sudo systemctl start materia-update.service
@@ -3208,7 +3208,8 @@ proof.
 
 ### 5.23 Deploy the Beszel hub
 
-The hub is the first Beszel component in `apps/materia.pkl`. It publishes only
+The hub is the first Beszel component under `apps/materia/components/beszel/`.
+It publishes only
 `127.0.0.1:8090`; `svc:dashboard` fronts it. The host plane is §5.22, and its
 reboot must already have happened.
 
@@ -3333,8 +3334,8 @@ dashboard proof is in task:operator-runtime-validation.
 ### 5.26 Apply Navidrome as a Materia component
 
 Navidrome is the last stateless application off the image's static Quadlets.
-Its model is `apps/navidrome/navidrome.pkl`; the generated repository now
-assigns `opdshelf`, `beszel`, and `navidrome` to smortress. The image and the
+Its source is `apps/materia/components/navidrome/`; the repository now assigns
+`opdshelf`, `beszel`, and `navidrome` to smortress. The image and the
 backup plane are unchanged: the `music` unit still snapshots `/raw/music` and
 `/state/navidrome`, and `AutoUpdate=registry` still moves the upstream tag.
 The OPDShelf static units retire in the same change, so no image copy can
@@ -3372,9 +3373,9 @@ systemctl is-active opdshelf.service beszel.service immich-server.service
 active. The state and backup paths are unchanged, so no new dump or backup is
 needed.
 
-To prove native pruning, remove the Navidrome import and
-`navidrome.catalog.component()` from `apps/materia.pkl`, run
-`mise run materia-render`, commit and merge, then:
+To prove native pruning, remove the Navidrome component entry from
+`apps/materia/MANIFEST.toml` and delete `apps/materia/components/navidrome/`,
+commit and merge, then:
 
 ```sh
 sudo systemctl start materia-update.service
@@ -3560,8 +3561,8 @@ systemctl is-active "$unit" $consumers
 
 ### 5.29 Deploy NativeLink CAS, scheduler and worker
 
-The NativeLink component state is `apps/nativelink/nativelink.pkl`; the
-generated repository assigns `nativelink` to smortress and runs
+The NativeLink component state is under `apps/materia/components/nativelink/`;
+the repository assigns `nativelink` to smortress and runs
 `nativelink-cas`, `nativelink-scheduler` and `nativelink-worker` on the
 `nativelink` network. The CAS and Action Cache data and the worker's 50 GiB
 scratch live on the Samsung 970 ext4 SSD at `/var/lib/restic/ssd/nativelink`, a
@@ -3635,14 +3636,13 @@ the bridge name is `nativelink`.
 ### 5.30 Deploy the public builder and step-ca
 
 `builder.sammohr.dev` is the public gRPC endpoint in front of NativeLink and the
-two stateless step-ca APIs. The declarative state is `apps/builder/builder.pkl`
-for the CAs and their claim templates, `apps/nativelink/nativelink.pkl` for the
-PR/main mTLS listeners, `apps/gateway/Caddyfile` for the public edge block,
-`apps/host-jobs/host-jobs.pkl` and `infra/tofu/tailscale.tf` for the six raw TCP
-Services, and `infra/scripts/edge-bootstrap.sh` for the eight Service upstreams
-Caddy substitutes. `apps/render.sh` writes the component files under
-`apps/materia/components/builder/` and updates the NativeLink, host-jobs and
-gateway components.
+two stateless step-ca APIs. The declarative state is
+`apps/materia/components/builder/` for the CAs and their claim templates,
+`apps/materia/components/nativelink/` for the PR/main mTLS listeners,
+`apps/gateway/Caddyfile` for the public edge block,
+`apps/materia/components/host-jobs/` and `infra/tofu/tailscale.tf` for the six
+raw TCP Services, and `infra/scripts/edge-bootstrap.sh` for the eight Service
+upstreams Caddy substitutes.
 
 The two step-ca instances are stateless: each is initialized with
 `step ca init --no-db`, its committed configuration has no `db` stanza, every

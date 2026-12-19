@@ -602,9 +602,9 @@ copyparty_smoke_at_build() {
 
 # --- the generated Materia gateway component and the absent sysext ------------------
 
-# The edge runtime is generated Materia state, not an extension: the Caddy
+# The edge runtime is Materia component state, not an extension: the Caddy
 # config, static site, apply program and the file server/reader units are owned
-# by apps/gateway/gateway.pkl and installed by the controller. The edge sysext and its
+# by the gateway component and installed by the controller. The edge sysext and its
 # baseline DDI are gone, so this section also holds that absence.
 materia_owns_edge_runtime() {
   local file
@@ -620,7 +620,6 @@ materia_owns_edge_runtime() {
   grep -qF 'State = "lazy"' "$component/MANIFEST.toml" || return 1
   grep -qF 'Oneshot = true' "$component/MANIFEST.toml" || return 1
   grep -qF 'ExecStart=/var/lib/materia/scripts/caddy-apply.sh' "$component/caddy-apply.service" || return 1
-  [[ -f $repo/apps/gateway/gateway.pkl ]] || return 1
   # The component is delivered by Materia, never copied into the boot image.
   ! grep -qE '^COPY .*apps/materia|^COPY .*apps/gateway' "$containerfile" || return 1
 }

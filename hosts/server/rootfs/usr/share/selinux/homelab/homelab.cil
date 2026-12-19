@@ -12,7 +12,7 @@
 ;; container_runtime_t because it reads the rootful Podman socket, so its
 ;; listener carries that type; without this one permission the hub's connectto
 ;; is denied and the dashboard reports the system down. The agent also runs at
-;; MCS s0 (apps/beszel/beszel.pkl) so the hub's categories dominate the socket.
+;; MCS s0 (apps/materia/components/beszel/beszel-agent.container) so the hub's categories dominate the socket.
 ;; Nothing else is granted: the hub does not mount the Podman socket, and the
 ;; controller that does runs with SELinux disabled.
 (allow container_t container_runtime_t (unix_stream_socket (connectto)))

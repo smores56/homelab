@@ -1,9 +1,8 @@
 # Navidrome: the music server
 
-`navidrome.pkl` is the one source for the music server: image, network, port,
-storage and backup repositories. It is one component of the aggregate
-`apps/materia.pkl`; `apps/render.sh` writes that aggregate to `apps/materia`,
-the Materia repository the host reads over Git with
+`apps/materia/components/navidrome/` is the hand-maintained Materia source for
+the music server: image, network, port, storage and backup repositories. It is
+one component of the `apps/materia` repository the host reads over Git with
 `source_subpath = apps/materia`.
 
 Navidrome is the last stateless application to move from a static Quadlet. The
@@ -13,9 +12,6 @@ live cutover and the old `systemd-navidrome` bridge cleanup are
 ## Local checks
 
 ```sh
-mise run materia-render                 # rewrite apps/materia
-apps/render.sh --check                  # what the gate runs
-(cd apps && pkl test)                   # every component's facts and examples
 systemd-analyze verify --recursive-errors=no \
   apps/materia/components/navidrome/*.service \
   apps/materia/components/navidrome/*.timer

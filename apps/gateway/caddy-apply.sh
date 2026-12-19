@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Apply the Caddy configuration the Materia gateway component just installed.
 #
-# The Caddyfile and the static site are generated Materia component data, and
+# The Caddyfile and the static site are Materia component content, and
 # the drop-in that points caddy.service at them stays in the image, so a sync
 # replaces files under a running Caddy: nothing re-reads them until this runs.
 # The gateway component's caddy-apply.service is triggered by Materia when one of
@@ -21,7 +21,7 @@
 #      and a sleeping server is not this config's fault.
 #
 # The operator's bootstrap validates and restarts Caddy for the first install;
-# afterwards a resource change in apps/gateway/gateway.pkl makes Materia restart the
+# afterwards a resource change in the gateway component makes Materia restart the
 # lazy caddy-apply.service through its RestartedBy trigger.
 #
 # The knobs exist for hosts/edge/tests/edge-caddy-apply.bats; the unit supplies none.

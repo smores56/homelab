@@ -1,12 +1,11 @@
 # NativeLink: the build cache, scheduler and execution worker
 
-`nativelink.pkl` is the one source for NativeLink's CAS, Action Cache,
-scheduler and bounded execution worker: the upstream image, private network,
-cache and scratch mounts, worker resources and service metadata. It is one
-component of `apps/materia.pkl`; `apps/render.sh` writes that aggregate to
-`apps/materia`, the Materia repository the host reads over Git with
-`source_subpath = apps/materia`. The operator apply and probes are in
-`hosts/server/runbook.md` §5.29.
+`apps/materia/components/nativelink/` is the hand-maintained Materia source for
+NativeLink's CAS, Action Cache, scheduler and bounded execution worker: the
+upstream image, private network, cache and scratch mounts, worker resources and
+service metadata. It is one component of the `apps/materia` repository the host
+reads over Git with `source_subpath = apps/materia`. The operator apply and
+probes are in `hosts/server/runbook.md` §5.29.
 
 The component runs three containers on its own network. Nothing on the private
 ports is published; only the PR/main mTLS listeners are published on host
@@ -65,9 +64,6 @@ execution is never required for a build to succeed.
 ## Local checks
 
 ```sh
-mise run materia-render                 # rewrite apps/materia
-apps/render.sh --check                  # what the gate runs
-(cd apps && pkl test)                   # every component's facts and examples
 for config in apps/materia/components/nativelink/*.json5; do
   nativelink --check "$config"          # the real parser; CI installs the pin
 done

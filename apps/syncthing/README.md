@@ -1,10 +1,9 @@
 # Syncthing: the file service
 
-`syncthing.pkl` is the one source for the sync container, the GUI host-check
-container, their storage, and the per-repository backup profiles. It is one component of
-the aggregate `apps/materia.pkl`; `apps/render.sh` writes that aggregate to
-`apps/materia`, the Materia repository the host reads over Git with
-`source_subpath = apps/materia`.
+`apps/materia/components/syncthing/` is the hand-maintained Materia source for
+the sync container, the GUI host-check container, their storage, and the
+per-repository backup profiles. It is one component of the `apps/materia`
+repository the host reads over Git with `source_subpath = apps/materia`.
 
 ## Retired static units
 
@@ -35,9 +34,6 @@ to a scratch path, pause the peers, and designate a primary first; the runbook's
 ## Local checks
 
 ```sh
-mise run materia-render                 # rewrite apps/materia
-apps/render.sh --check                  # what the gate runs
-(cd apps && pkl test)                   # every component's facts and examples
 systemd-analyze verify --recursive-errors=no \
   apps/materia/components/syncthing/*.service \
   apps/materia/components/syncthing/*.timer
