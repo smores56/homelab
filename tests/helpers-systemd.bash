@@ -20,7 +20,15 @@ verify_systemd_units() {
 	local -a units=()
 	rm -rf "$root"
 	mkdir -p "$root/etc/systemd/system"
-	for path in /usr/bin/caddy /usr/bin/env /usr/bin/install /usr/sbin/zfs; do
+	for path in /usr/bin/caddy /usr/bin/copyparty /usr/bin/env /usr/bin/install /usr/bin/podman \
+		/usr/libexec/recovery /usr/sbin/zfs \
+		/var/lib/materia/scripts/assistant-opencode-update.sh \
+		/var/lib/materia/scripts/caddy-apply.sh \
+		/var/lib/materia/scripts/github-capture.sh \
+		/var/lib/materia/scripts/home-state-snapshot.sh \
+		/var/lib/materia/scripts/immich-dump.sh \
+		/var/lib/materia/scripts/state-snapshot.sh \
+		/var/lib/materia/scripts/tailscale-serve.sh; do
 		mkdir -p "$root${path%/*}"
 		: >"$root$path"
 		chmod 0755 "$root$path"

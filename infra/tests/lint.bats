@@ -21,7 +21,7 @@ load ../../tests/helpers-git
 
 @test "every shell script passes shellcheck" {
     # shellcheck disable=SC2046
-    run shellcheck infra/scripts/*.sh infra/scripts/lib/*.sh infra/scripts/check/*.sh infra/lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(machine_files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
+    run shellcheck infra/scripts/*.sh infra/scripts/lib/*.sh infra/scripts/check/*.sh infra/lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh apps/materia/components/*/*.sh $(machine_files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
     assert_success
 }
 

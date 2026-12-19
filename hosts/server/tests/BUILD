@@ -6313,6 +6313,7 @@ test_shell_command(
         "//apps:f_87b1c26cdad8",  # apps/materia/tests/nativelink-materia.bats
         "//apps:f_739638db729f",  # apps/materia/tests/navidrome-materia.bats
         "//apps:f_cdec8dc1dbda",  # apps/materia/tests/opdshelf-materia.bats
+        "//apps:f_0115a1d2f945",  # apps/materia/tests/repository.bats
         "//apps:f_115db971568f",  # apps/materia/tests/syncthing-materia.bats
         "//apps:f_894c93fedf05",  # apps/materia/tests/zot-materia.bats
         "//apps:f_427c085cadf9",  # apps/ruff.toml

@@ -22,3 +22,4 @@ apps/materia/tests/immich-materia.bats	2	resticprofile, restic or systemd-analyz
 apps/materia/tests/nativelink-materia.bats	1	nativelink is absent; CI installs the pinned release binary
 hosts/server/tests/resticprofile-profiles.bats	3	resticprofile or restic is absent; CI installs them
 apps/materia/tests/builder-materia.bats	1	nativelink is absent; CI installs the pinned release binary
+apps/materia/tests/repository.bats	1	systemd-analyze is not on PATH (CI installs systemd)
