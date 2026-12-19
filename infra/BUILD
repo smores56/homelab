@@ -5527,7 +5527,6 @@ test_shell_command(
         "//hosts:f_eb2c1dad3e6c",  # hosts/laptop/rootfs/usr/share/polkit-1/actions/com.1password.1Password.policy
         "//hosts:f_ef2354f87486",  # hosts/laptop/rootfs/usr/share/polkit-1/actions/com.nymvpn.vpnd.unix-access.policy
         "//hosts:f_ab370ddfebee",  # hosts/laptop/runbook.md
-        "//hosts:f_27dff68decdb",  # hosts/laptop/switch.md
         "//hosts:f_0811ed0ab171",  # hosts/laptop/sysext/1password.env
         "//hosts:f_8f86bf7e6c78",  # hosts/laptop/sysext/packages.txt
         "//hosts:f_2e908dff7cde",  # hosts/laptop/sysext/payload.tsv

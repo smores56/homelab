@@ -309,9 +309,104 @@ This host stages and a person reboots, which is the one update rule the fleet
 shares: the laptop's rendered `image-update.service` passes no argument while
 the servers pass `--apply`. A deployment pinned to a digest does not move on its
 own -- `bootc upgrade` re-resolves the digest forever -- so a laptop installed
-before the rule takes
-`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab/laptop:latest`
-once, step 3 of `hosts/laptop/switch.md`.
+before the rule takes the one-time switch below.
+
+### Switch a host that still tracks a digest
+
+Run this on the laptop only: every host trusts its own repository under the one
+fleet key, so running the policy edit elsewhere changes that host's trust.
+
+```sh
+[ "$(hostname)" = smorespro ] || { echo "wrong host: $(hostname)"; exit 1; }
+```
+
+The GHCR package is readable. If it is private, log root in first, because
+`bootc` pulls with root's auth:
+
+```sh
+sudo podman login ghcr.io -u smores56
+```
+
+`bootc switch` always pulls under the running host's `/etc/containers/policy.json`.
+A plain Fedora Atomic host has none, so containers/image's built-in default
+accepts the pull; a host already on the old image does have one, and it names
+only the old repository -- the switch would be rejected. Open the running
+policy first:
+
+```sh
+# Only when this host already runs the old image and has a policy file.
+sudo cp /etc/containers/policy.json /etc/containers/policy.json.pre-rename
+sudo jq --arg k /etc/pki/containers/homelab.pub \
+  '.transports.docker["ghcr.io/smores56/homelab/laptop"] = [{"type":"sigstoreSigned","keyPath":$k,"signedIdentity":{"type":"matchRepository"}}]' \
+  /etc/containers/policy.json >/tmp/policy.json
+sudo mv /tmp/policy.json /etc/containers/policy.json
+```
+
+The running host also needs the registries.d entry for the new namespace:
+without `use-sigstore-attachments`, containers/image never looks at the `.sig`
+tag and the policy answers "a signature was required, but no signature
+exists". The new image ships this file, but the switch's pull uses the running
+host's copy.
+
+```sh
+sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-homelab.yaml \
+  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/registries.d/ghcr.io-homelab.yaml
+```
+
+Then verify the pull before switching: the policy below is the one the image
+ships, and the switch names the published tag under that policy, so the image it
+pulls is the one that was just verified. The deployment tracks the tag from the
+first boot onward, and the image's own policy enforces every upgrade after it.
+
+```sh
+# Stage the shipped policy against the committed key and pull in a scratch dir.
+tmp=$(mktemp -d)
+mkdir -p "$tmp/registries.d"
+# The policy is two halves, exactly as infra/lib/containers/render-policy.sh renders
+# them: policy.json is the base every host shares, policy.d/laptop.json is
+# this host's registry map.
+curl -fsSLo "$tmp/cosign.pub" \
+  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/cosign.pub
+curl -fsSLo "$tmp/policy.json" \
+  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/policy.json
+curl -fsSLo "$tmp/policy.d.laptop.json" \
+  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/policy.d/laptop.json
+jq --slurpfile table "$tmp/policy.d.laptop.json" \
+  '.transports = ({docker: $table[0]} + .transports)' \
+  "$tmp/policy.json" >"$tmp/policy.rendered.json"
+jq --arg k "$tmp/cosign.pub" \
+  '.transports.docker["ghcr.io/smores56/homelab/laptop"][0].keyPath=$k' \
+  "$tmp/policy.rendered.json" >"$tmp/policy.local.json"
+curl -fsSLo "$tmp/registries.d/laptop.yaml" \
+  https://raw.githubusercontent.com/smores56/homelab/main/infra/lib/containers/registries.d/ghcr.io-homelab.yaml
+# As root: bootc pulls with root's auth, and a private package needs it.
+sudo skopeo copy --policy "$tmp/policy.local.json" --registries.d "$tmp/registries.d" \
+  docker://ghcr.io/smores56/homelab/laptop:latest "dir:$tmp/out"
+sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab/laptop:latest
+# note the digest: it is what the tag named when you verified it
+```
+
+A failure here means the signature or the key does not match; stop.
+
+Then drop the layered packages. `bootc` refuses to touch a deployment with
+local rpm-ostree modifications.
+
+```sh
+sudo rpm-ostree reset
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab/laptop:latest
+sudo systemctl reboot
+```
+
+If `bootc switch` reports that this host is not bootc-managed, the equivalent
+ostree-native command is:
+
+```sh
+sudo rpm-ostree rebase "ostree-unverified-image:registry:ghcr.io/smores56/homelab/laptop:latest"
+```
+
+The reset drops the layered packages from the booted deployment. `/etc`
+three-way merges, `/var` and the LUKS/btrfs layout are untouched.
 
 "The update landed" and "the laptop did not reboot itself" are two different
 facts, and the second is what this image exists for. After a publish, leave the
@@ -455,6 +550,105 @@ systemd-sysext status                    # present but not merged
 journalctl -u sysext-update.service -b   # the nightly run, not the timer
 ```
 
+## First-boot and desktop checks
+
+After the switch boots, check the deployment names the image:
+
+```sh
+bootc status                      # booted image names laptop:latest
+```
+
+Then, in the session:
+
+| Check | Command / action |
+| --- | --- |
+| Power-on prompts | LUKS is the only one; no greeter, no keyring prompt |
+| Session | the compositor starts; the first boot fetches its extension before greetd (`systemd-sysext status` lists `laptop`) |
+| Terminal | Mod+T or Mod+Return opens a Zellij window whose pane runs fish |
+| Passwordless keyring | see below, once |
+| WiFi | connects on its own; `nmcli device status` |
+| Bluetooth | Noctalia's control center toggles it; `bluetoothctl` |
+| Audio | `wpctl status`; volume keys work; a browser tab plays, with its own stream in Noctalia's mixer |
+| Video decode | Waterfox's `about:support` lists the hardware decoder; an x265 video plays instead of showing a black frame |
+| Brightness | brightness keys work |
+| Fingerprint | `fprintd-enroll` then lock and unlock |
+| sudo gate | `sudo -k; sudo true` opens on a touch alone; with the key unplugged it asks for the account password instead |
+| Suspend/resume | close the lid, reopen |
+| External display | boot with the dock plugged in: the monitor comes up at its own mode, not 640x480; a mid-session plug is ordinary hotplug, not this boot probe |
+| Flatpak | launch a flatpak app; check its file chooser |
+| Screen share | start a call or `xdg-desktop-portal` test flow |
+| Polkit | a privileged app shows Noctalia's auth prompt |
+| Lock/idle | wait 10 minutes, or `noctalia msg session lock` |
+| Tailscale | `sudo tailscale up --operator=smores` on a fresh node; if it is already joined, `sudo tailscale set --operator=smores` (no prefs reset); then `tailscale status` |
+| NymVPN | `sudo nym-vpnc status` answers, `systemctl status nym-vpnd` is active; the daemon logs to `/var/log/nym-vpnd/nym-vpnd.log`, not the journal. A "DNS intercepted" warning with the tunnel down is worth a look at `resolvectl status` |
+| Firmware | `fwupdmgr get-updates` |
+
+Keyring, once, before any app stores a secret. Autologin gives no PAM
+password, so the login keyring is provisioned empty; this is what keeps the
+power-on prompt count at one.
+
+```sh
+printf '' | gnome-keyring-daemon --unlock --components=secrets
+```
+
+## If the session does not come up
+
+- `Ctrl+Alt+F2` reaches a TTY (logind's autovt) even when VT1 is black.
+- A session on 640x480 means the dock's EDID did not read at boot;
+  `systemctl status dp-edid-reprobe` and `journalctl -u dp-edid-reprobe -b` say
+  whether the re-probe gave up. Writing `detect` into the connector's status
+  refreshes the kernel's mode list but sends no hotplug event, so a running session
+  stays on 640x480: restart the session (`sudo systemctl restart greetd`, which
+  pulls the probe again) or re-plug the hub.
+- `systemctl status greetd` and `journalctl -u greetd -b` name the cause. There
+  is no greeter and no second login, so the usual ones are a missing `smores`
+  user, a PAM failure, or `start-session` having exec'd the login shell because
+  the compositor's extension is not merged. `systemd-sysext status` and
+  `journalctl -u sysext-first-boot.service -b` say which; the recovery is
+  `runbook.md` section 7.
+- `start-umbriel` run by hand from the TTY starts the session for debugging.
+- `bootc rollback` returns to the previous deployment; the menu is hidden with a
+  zero timeout, so a deployment that does not boot needs a live medium. Every
+  upgrade can move the base: the laptop image tracks the `fedora-bootc:45` tag
+  rather than a digest, because quay collects the manifests behind that tag
+  within hours and a pinned digest fails the build outright. The price is that a
+  new image may carry a different kernel, glibc and systemd than the one you
+  booted; check `org.opencontainers.image.base.digest` with `podman inspect` if
+  you need to know which base a build used, and the rollback is the answer to a
+  base that misbehaves.
+
+## If NymVPN wedges the network
+
+A network wedge right after a NymVPN change is its daemon, not the routing
+policy. Stop it and routing and DNS come back:
+
+```sh
+sudo systemctl stop nym-vpnd
+```
+
+Its config and state live in `/var/lib/nym-vpnd`, never in `/etc`, and a crash
+loop shows up in `/var/log/nym-vpnd/nym-vpnd.log` rather than `journalctl`.
+
+## If image pulls start failing
+
+The shipped policy rejects anything without a valid signature for
+`ghcr.io/smores56/homelab/laptop`, and `/etc/containers/policy.json` is a
+machine-local file. From a TTY:
+
+```sh
+sudo cp /etc/containers/policy.json /etc/containers/policy.json.bak
+sudo jq '.transports.docker["ghcr.io/smores56/homelab/laptop"] =
+  [{"type":"insecureAcceptAnything"}]' \
+  /etc/containers/policy.json >/tmp/p.json
+sudo mv /tmp/p.json /etc/containers/policy.json
+```
+
+That accepts this repository without a signature until you restore the backup;
+it is the escape hatch of last resort, not a normal operation. Do not clear
+`transports.docker` wholesale: the shipped policy's `default` is `reject`, so
+an empty transport map rejects every pull, including the image you are trying
+to recover.
+
 ## 8. The staged-update drill
 
 Two halves: what a session reads after every window (read-only), and a rollback
@@ -513,9 +707,9 @@ compositor rides the runtime extension, not the image (`## 7`), so a rollback
 does not move it either: `bootc rollback` is never the answer to a bad DDI.
 
 **The boot menu is hidden with a zero timeout**, so a deployment that does not
-reach userspace cannot be escaped at the console; the way back is a live medium
-(`hosts/laptop/switch.md`). The drill rehearses the deployment that boots, which
-is the failure a rollback is for.
+reach userspace cannot be escaped at the console; the way back is a live medium.
+The drill rehearses the deployment that boots, which is the failure a rollback
+is for.
 
 ## 9. 1Password, the YubiKey and Waterfox
 

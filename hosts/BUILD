@@ -373,11 +373,6 @@ files(
 )
 
 files(
-    name="f_27dff68decdb",
-    sources=["laptop/switch.md"],
-)
-
-files(
     name="f_0811ed0ab171",
     sources=["laptop/sysext/1password.env"],
 )

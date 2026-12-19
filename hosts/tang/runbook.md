@@ -393,8 +393,7 @@ The stock image is the base; this repository's image is the Tang server. The
 first switch has one trap: `bootc switch --enforce-container-sigpolicy` uses the
 running host's `/etc/containers/policy.json`, and stock Fedora IoT ships a policy
 whose default is `insecureAcceptAnything`. Stage this repository's policy, its
-key and the registries.d entry first, exactly as `hosts/laptop/switch.md` does,
-then switch.
+key and the registries.d entry first, then switch.
 
 ### Stage the signature policy
 
