@@ -276,7 +276,7 @@ def machine_tracked(repo: Path) -> list[str]:
             "ls-files",
             "--",
             ".",
-            ":(exclude)user/**",
+            ":(exclude)units/user/**",
             ":(exclude)tests/**",
             ":(exclude,glob)**/tests/**",
         ],

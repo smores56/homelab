@@ -13,6 +13,11 @@ def test_the_canonical_policy_render_matches_the_committed_config(repo_root: Pat
     rendered = secrets.render("platform")
     assert rendered == (repo_root / ".sops.yaml").read_text(encoding="utf-8")
     assert f"sops-policy.py {secrets.DIGEST}" in rendered
+    dotfiles = secrets.render("dotfiles")
+    assert dotfiles == (
+        repo_root / "units" / "user" / "state" / "common" / ".config" / "sops" / "sops.yaml"
+    ).read_text(encoding="utf-8")
+    assert "units/user/state/secrets/.*\\.json$" in rendered
 
 
 def test_index_helpers_render_metadata_without_decrypting(repo_root: Path) -> None:

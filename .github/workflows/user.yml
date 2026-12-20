@@ -1,11 +1,11 @@
 name: user
 
 # The human-interactive domain's gate. It is independent of the machine gate in
-# ci.yml: a change under user/ runs this, a machine change runs that, and a pull
-# request that touches both runs both. The job decides inside itself whether the
-# diff touches user/; a paths: filter would leave a required check pending.
-# The check job calls the shared `mise run check`, which resolves its own diff
-# base and fails closed when none exists.
+# ci.yml: a change under units/user (or a shared workspace input that can affect
+# its tests) runs this, a machine-only change runs that, and a pull request that
+# touches both runs both. The check job calls
+# the shared `mise run check` with MISE_SCOPE=user, so affected selection runs
+# only user-scope unit tests and fails closed when no diff base exists.
 on:
   pull_request:
   push:
@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.paths.outputs.run }}
+      base: ${{ steps.paths.outputs.base }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -31,22 +32,30 @@ jobs:
       - name: select the user domain
         id: paths
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if [[ -z ${BASE:-} || $BASE =~ ^0+$ ]]; then
-            printf 'run=true\n' >>"$GITHUB_OUTPUT"
+          base=''
+          case "$EVENT" in
+            pull_request) base=$BASE_SHA ;;
+            push) base=$BEFORE ;;
+          esac
+          if [[ -z ${base:-} || $base =~ ^0+$ ]]; then
+            printf 'run=true\nbase=\n' >>"$GITHUB_OUTPUT"
             exit 0
           fi
-          compare=$(git merge-base "$BASE" HEAD) || {
-            printf '::error::%s has no merge base with HEAD\n' "$BASE"
+          compare=$(git merge-base "$base" HEAD) || {
+            printf '::error::%s has no merge base with HEAD\n' "$base"
             exit 2
           }
-          if git diff --name-only "$compare" HEAD | grep -q '^user/'; then
+          printf 'base=%s\n' "$compare" >>"$GITHUB_OUTPUT"
+          if git diff --name-only "$compare" HEAD | grep -Eq '^(units/user/|units/homelab/|pyproject\.toml$|uv\.lock$|mise\.toml$|units/ruff\.toml$|\.github/workflows/user\.yml$)'; then
             printf 'run=true\n' >>"$GITHUB_OUTPUT"
           else
             printf 'run=false\n' >>"$GITHUB_OUTPUT"
-            printf 'no user/ path changed; the machine gate owns this diff\n'
+            printf 'no user-scope path changed; the machine gate owns this diff\n'
           fi
 
   check:
@@ -68,25 +77,10 @@ jobs:
         run: mise install --locked --monorepo
       - name: run the shared check
         env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          base=''
-          case "$EVENT" in
-            pull_request) base=$BASE_SHA ;;
-            push) base=$BEFORE ;;
-          esac
-          if [[ -n $base && ! $base =~ ^0+$ ]]; then
-            compare=$(git merge-base "$base" HEAD) || {
-              printf '::error::%s has no merge base with HEAD\n' "$base"
-              exit 2
-            }
-            export MISE_AFFECTED_BASE=$compare
-            export MISE_AFFECTED_HEAD=HEAD
-          fi
-          mise run check
+          MISE_AFFECTED_BASE: ${{ needs.decide.outputs.base }}
+          MISE_AFFECTED_HEAD: HEAD
+          MISE_SCOPE: user
+        run: mise run check
 
   locked:
     name: locked
@@ -115,13 +109,13 @@ jobs:
       - name: link the global config the way bootstrap does
         run: |
           mkdir -p "$HOME/.config"
-          ln -s "$PWD/user/global" "$HOME/.config/mise"
+          ln -s "$PWD/units/user/state/global" "$HOME/.config/mise"
       - name: install the locked global tools
         env:
           MISE_ENV: desktop-linux
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/user
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/units/user/state
           MISE_DISABLE_TOOLS: ${{ matrix.disable_tools }}
-        run: cd user && mise install --locked
+        run: cd units/user/state && mise install --locked
 
   apply-linux:
     name: apply-linux
@@ -145,8 +139,8 @@ jobs:
         run: |
           podman run --rm \
             -e HOME=/root -e TERM=dumb \
-            -v "$PWD/user:/src:ro" \
+            -v "$PWD:/src:ro" \
             -v "$(command -v mise):/usr/local/bin/mise:ro" \
             -w /src fedora:43 \
             sh -euxc 'dnf install -y git >/dev/null
-                      sh tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'
+                      sh units/user/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'

@@ -600,7 +600,7 @@ def run(ctx: Context, report: Report) -> None:
         "the deploy wait list names no tenant readiness instance",
         ctx.lacks("zfs-ready@state-apps", f"{ROOTFS}/usr/share/homelab/deploy-units.txt"),
     )
-    tracked_excl = ctx.tracked([".", ":(exclude)user/**"])
+    tracked_excl = ctx.tracked([".", ":(exclude)units/user/**"])
     report.check(
         "no PIN database or usersfile is tracked",
         not any(re.search(r"sudopin|users\.oath|\.db$", path) for path in tracked_excl),

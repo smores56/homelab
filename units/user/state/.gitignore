@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.worktrees/
+local.env
+# Decrypted at bootstrap, never tracked.
+common/.config/opencode/.env
+# `--adopt` can make this repository the global config directory; the machine's
+# own selection then lands at its root and must not dirty the tree: the
+# environments in miserc.local.toml, the dotfile groups in config.local.toml.
+miserc.local.toml
+config.local.toml

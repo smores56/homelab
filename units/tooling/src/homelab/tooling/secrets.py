@@ -48,7 +48,7 @@ DIGEST = hashlib.sha256(("\n".join(RECIPIENTS) + "\n").encode()).hexdigest()[:16
 # keeps its anchor.
 PROFILES = {
     "platform": {
-        "rule": r"(units/secrets/state/.*\.json$|user/secrets/.*\.json$|units/materia/state/secrets/.*\.yml$)",
+        "rule": r"(units/secrets/state/.*\.json$|units/user/state/secrets/.*\.json$|units/materia/state/secrets/.*\.yml$)",
         "config": ".sops.yaml",
         "must": r"^(units/secrets/state/.*\.json$|units/materia/state/secrets/.*\.yml$)",
         "exclude": r"^units/secrets/state/index(\.bundles)?\.json$",
@@ -286,8 +286,9 @@ def sops_policy_command(argv: list[str]) -> int:
         return 0
 
     repo = Path(args.repo).resolve()
-    # A monorepo subdirectory (user/) is a valid policy root for the paths and
-    # git index relative to it; only a path outside a work tree is refused.
+    # A monorepo subdirectory (units/user/state/) is a valid policy root for
+    # the paths and git index relative to it; only a path outside a work tree is
+    # refused.
     inside = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--is-inside-work-tree"],
         capture_output=True,

@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from homelab.tooling._publish import copy_sources, derive_scope, expand_source
+from homelab.tooling._publish import copy_sources, derive_scope, expand_source, machine_tracked
 
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "units" / "tooling" / "src"
@@ -318,3 +318,9 @@ def test_classifier_workflow_wiring() -> None:
     assert "ARTIFACT: ${{ inputs.artifact }}" in workflow
     assert "BEFORE: ${{ inputs.before }}" in workflow
     assert "SHA: ${{ inputs.sha }}" in workflow
+
+
+def test_machine_tracked_excludes_the_user_units() -> None:
+    tracked = machine_tracked(REPO)
+    assert "units/server/image/Containerfile" in tracked
+    assert not any(path.startswith("units/user/") for path in tracked)

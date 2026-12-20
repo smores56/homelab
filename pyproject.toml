@@ -11,7 +11,11 @@ requires-python = ">=3.14"
 members = ["units/*"]
 # The image-only units carry no Python package; keep the members glob while
 # excluding them from the uv workspace.
-exclude = ["units/python-base", "units/agent-runtime", "units/assistant"]
+exclude = [
+  "units/python-base",
+  "units/agent-runtime",
+  "units/assistant",
+]
 
 [tool.uv]
 package = false
@@ -34,9 +38,6 @@ pythonpath = ["."]
 [tool.ruff]
 line-length = 100
 target-version = "py314"
-# `user/` is the human-interactive domain imported from dotfiles. It has its own
-# gate and its own formatting decisions; a machine formatter must not read it.
-extend-exclude = ["user"]
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, warnings, import order, pyupgrade and bugbear: the
@@ -53,5 +54,3 @@ ignore = [
 python-version = "3.14"
 
 [tool.ty.src]
-# The user domain is checked by its own gate; `ty` reads the machine tree.
-exclude = ["user"]

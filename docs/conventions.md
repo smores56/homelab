@@ -6,7 +6,7 @@ other documents link to this page instead of restating it.
 | Scope | Repository |
 | --- | --- |
 | Machine: what must run headless or be advertised by a host | `homelab` (`units/`, `infra/`) |
-| Human-interactive environment | `homelab` (`user/`) |
+| Human-interactive environment | `homelab` (`units/user/`) |
 | Archived predecessor of the human environment | `dotfiles` |
 | Archived predecessor of the laptop image | `smorespro-image` |
 
@@ -16,29 +16,31 @@ Machine configuration is what must run headless or be advertised by the
 machine. Human environment is what is used from an interactive terminal or
 desktop session.
 
-- Nothing in the machine domains (`units/`, `infra/`) depends on
-  `user/`: no unit, script, image build, host check, or CI job reads that tree
-  or a value only its bootstrap produces. A tool's own cache or install
-  directory under `$HOME` is not machine configuration. A host that has never
-  seen a `user/` checkout boots, serves everything it advertises, and passes its
-  gate. The public `bootstrap` name is the one exception: its Caddy redirect
-  points at `user/scripts/bootstrap.sh`, a path inside this repository, while
+- Nothing in the machine domains (`units/`, `infra/`) depends on the
+  user-scope unit (`units/user/`): no machine
+  unit, script, image build, host check, or CI job reads that domain or a value
+  only its bootstrap produces. A tool's own cache or install directory under
+  `$HOME` is not machine configuration. A host that has never seen a user-scope
+  checkout boots, serves everything it advertises, and passes its gate. The
+  public `bootstrap` name is the one exception: its Caddy redirect points at
+  `units/user/state/scripts/bootstrap.sh`, a path inside this repository, while
   no machine file reads the tree. The old `~/Repos/github.com/smores56/dotfiles`
-  path is a compatibility redirect to `user/` where a machine still has it.
+  path is a compatibility redirect to `units/user/state/` where a machine still
+  has it.
 - The machine ships what it advertises. The server image ships upstream Zellij
   pinned in `units/platform/state/pins.env`, checked against the binary's published sha256;
   the laptop's runtime extension carries its own Zellij release, pinned in
   `units/laptop/state/sysext/zellij.env`. Their user units are mise `dev.mise.*`
-  declarations in `user/`, with the owner's linger in the image so the manager
+  declarations in `units/user/state/global/`, with the owner's linger in the image so the manager
   starts without a login. The laptop image ships a complete Umbriel session whose
   fallback config names only applications that image installs.
-- `user/` layers the human environment on top: shell, editor, window manager,
-  ssh-agent, fonts, wallpapers, tokens and keys produced for the user, and the
-  rootless desktop Quadlets that belong to an interactive session. None of it
-  is a prerequisite for a host.
+- `units/user/` layers the human environment on top: shell, editor, window
+  manager, ssh-agent, fonts, wallpapers, tokens and keys produced for the user,
+  and the rootless desktop Quadlets that belong to an interactive session. None
+  of it is a prerequisite for a host.
 - `/srv` is the machine's data plane under one `root:root 0700` root: the
   operator reaches a tree through the application that serves it, and an
-  interactive account needs `sudo` for the path. `user/` never links a `/srv`
+  interactive account needs `sudo` for the path. `units/user/` never links a `/srv`
   tree into `$HOME`; the operator's clones live under `~/Repos`, which no unit
   reads.
 
@@ -110,7 +112,7 @@ one root for real application source. Each resource has one owner:
 | Cloudflare zone, DNS and tailnet policy | `units/tofu/state/` (`units/tofu/README.md`) |
 | Application source, its tests and its package-built image | `units/<app>/` (`src/`, `tests/`, image in `units/<app>/image/`) |
 | Image-only unit build context with no application source | `units/<image>/` (`image/`, `unit.toml`, `README.md`) |
-| Human-interactive dotfiles, mise environments and user units | `user/` |
+| Human-interactive dotfiles, mise environments, user secrets and CLIs | `units/user/` (`state/`, `src/homelab/user/`, `tests/`) |
 | Flat topic pages and the canonical component notes | `docs/` |
 | Boot/operator SOPS ciphertext and index | `units/secrets/state/` |
 | Shared test fixtures | `tests/fixtures/` |
@@ -150,10 +152,11 @@ units/
                 application source, tests, and image/ for image-building apps
   agent-runtime/ assistant/
                 image-only build contexts: image/, unit.toml, README.md
+  user/         human-interactive environment: state/ dotfiles/mise/secrets,
+                src/homelab/user/ CLIs, tests/, README.md
 infra/
   lib/sysext/   legacy laptop runtime extension recipe and its boundary
   tests/        legacy lint contract
-user/           human-interactive domain imported from dotfiles, own gate
 tests/          shared test fixtures
 docs/           flat topic pages, runbooks live beside each host unit
 ```
@@ -348,8 +351,9 @@ runtime secrets vault is component-scoped YAML at
 the same policy. Each domain has one registry of what it holds.
 
 - Machine boot and operator: `units/secrets/state/boot.json`,
-  `units/secrets/state/cloudflare.json`. `user/` holds one file for its own
-  domain (`user/secrets/dotfiles.json`), and both use the same layout.
+  `units/secrets/state/cloudflare.json`. The user domain holds one file for its
+  own domain (`units/user/state/secrets/dotfiles.json`), and both use the same
+  layout.
 - Runtime secrets live under `components.<component>` in the Materia vault and
   each component manifest's `Secrets = [...]` declares its consumers.
   `homelab-tooling materia-vault check` proves declarations and Podman secret
@@ -358,9 +362,11 @@ the same policy. Each domain has one registry of what it holds.
 - `units/secrets/state/index.json` is the owner and consumer registry for boot outputs:
   every output names its bundle, key, consumer, owner, group, mode, and output
   shape. The rendered manifest is never hand-edited.
-- `.sops.yaml` and the `user/` SOPS config are generated policy, never
-  ciphertext. This repository owns the canonical machine policy; `user/` keeps
-  its own copy and drift-checks toward it, and machine CI never reads `user/`.
+- `.sops.yaml` and the user state SOPS config
+  (`units/user/state/common/.config/sops/sops.yaml`) are generated policy, never
+  ciphertext. Both render from the canonical `homelab-tooling sops-policy`
+  profiles, and the drift guard checks both renders; machine CI never runs
+  user-scope unit tests.
 - Secret keys are `snake_case` in SOPS and hyphenated only where a runtime name
   requires it (`app-<name>-<secret>`, Podman secret names). That transform is
   declared and checked, not implicit.
