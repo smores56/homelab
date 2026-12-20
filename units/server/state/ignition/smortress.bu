@@ -33,6 +33,9 @@ passwd:
       # a second AuthorizedKeysFile path.
       ssh_authorized_keys_local:
         - units/server/state/ignition/operator/ssh_authorized_keys
+      # Rendered from the shared homelab home layout, not the base installer's
+      # useradd default, so a fresh install keeps the owner's canonical home.
+      home_dir: '@SMORES_HOME@'
       password_hash: '@SMORES_PASSWORD_HASH@'
 
 storage:

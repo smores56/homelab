@@ -8,10 +8,11 @@ from pathlib import Path
 
 import pytest
 from homelab.laptop import check
+from homelab.tooling.home_layout import home
 
 UNIT = Path(__file__).resolve().parents[1]
 
-RUNBOOK = r"""# Fixture laptop runbook
+RUNBOOK = rf"""# Fixture laptop runbook
 
 The mapping is committed at `units/laptop/state/rootfs/etc/u2f_mappings`.
 
@@ -58,6 +59,12 @@ xdg-mime query default x-scheme-handler/webcal
 org.freedesktop.impl.portal.FileChooser=luciole;gtk
 fastmail-caldav-password
 ~/Applications/OpenCode-Rune.AppImage
+
+## Owner-home normalization
+
+homelab-tooling home-layout check smores
+sudo usermod --home {home("smores")} smores
+sudo usermod --home {home("agent")} agent
 """
 
 README = """# Fixture laptop
@@ -339,6 +346,27 @@ def test_check_fails_on_a_plus_pin_mapping(
         capsys,
         mutate,
         "the shipped mapping is smores' per-key credentials",
+    )
+
+
+def test_check_fails_when_owner_home_normalization_drifts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def mutate(root: Path) -> None:
+        runbook = root / "runbook.md"
+        runbook.write_text(
+            runbook.read_text(encoding="utf-8").replace(
+                f"sudo usermod --home {home('smores')} smores",
+                f"sudo usermod --home {home('smores')} -m smores",
+            ),
+            encoding="utf-8",
+        )
+
+    _assert_mutation_fails(
+        tmp_path,
+        capsys,
+        mutate,
+        "the laptop runbook normalizes the owner home without moving it",
     )
 
 

@@ -20,6 +20,8 @@ import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
+from .home_layout import HOME_ROOT, home
+
 Command = Callable[[list[str]], int]
 
 POOL = "tank"
@@ -188,12 +190,12 @@ PATH_ACL: dict[str, str] = {
 PATH_ACL_DEFAULT: dict[str, str] = dict(PATH_ACL)
 
 #: The operator's session state (features/home-state). Row value is
-#: `<bound> <capture>`; `/var/home` has no dataset or quota to bound it.
-HOME_STATE_ROOT_DEFAULT = "/var/home/smores"
+#: `<bound> <capture>`; the home root has no dataset or quota to bound it.
+HOME_STATE_ROOT_DEFAULT = home("smores")
 HOME_STATE_CAPTURE_ROOT_DEFAULT = "/var/lib/state/home"
 HOME_STATE: dict[str, str] = {
-    "/var/home/smores/.cache/zellij": "2G /var/lib/state/home/zellij-cache",
-    "/var/home/smores/.local/share/zellij": "256M /var/lib/state/home/zellij-tokens",
+    f"{HOME_STATE_ROOT_DEFAULT}/.cache/zellij": "2G /var/lib/state/home/zellij-cache",
+    f"{HOME_STATE_ROOT_DEFAULT}/.local/share/zellij": "256M /var/lib/state/home/zellij-tokens",
 }
 
 #: Host write roots: places a unit or a script may write that are neither a
@@ -858,7 +860,7 @@ class StorageTable:
 
     def host_write_allowed(self, path: str) -> bool:
         canonical = path_canonical(path)
-        if contains_path(canonical, "/var/home"):
+        if contains_path(canonical, HOME_ROOT):
             return True
         if self.host_write_root_for(canonical) is not None:
             return True

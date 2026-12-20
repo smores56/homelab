@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from homelab.tooling.home_layout import home
+
 from .check import Context, Report
 
 ROOTFS = "units/server/state/rootfs"
 SYSTEMD = "units/server/state/systemd"
 RUNBOOK = "units/server/runbook.md"
 AGENT_SYSUSERS = f"{ROOTFS}/etc/sysusers.d/agent.conf"
+ASSISTANT_SYSUSERS = f"{ROOTFS}/etc/sysusers.d/assistant.conf"
 AGENT_TMPFILES = f"{ROOTFS}/etc/tmpfiles.d/homelab.conf"
 OPENCODE_SERVE = "units/materia/state/components/host-jobs/tailscale-serve.sh"
 MATERIA_AGENT = "units/materia/state/components/agent"
@@ -22,13 +25,21 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "the image creates the coding agent outside the owner's group",
         ctx.has_line(
-            'u agent 968:968 "Coding agent" /var/home/agent /usr/sbin/nologin',
+            f'u agent 968:968 "Coding agent" {home("agent")} /usr/sbin/nologin',
             AGENT_SYSUSERS,
         ),
     )
     report.check(
         "the image creates the agent's private home",
-        ctx.has_line("d /var/home/agent 0700 agent agent -", AGENT_TMPFILES),
+        ctx.has_line(f"d {home('agent')} 0700 agent agent -", AGENT_TMPFILES),
+    )
+    report.check(
+        "the image creates the assistant and its private home with canonical paths",
+        ctx.has_line(
+            f'u assistant 967:967 "Personal assistant" {home("assistant")} /usr/sbin/nologin',
+            ASSISTANT_SYSUSERS,
+        )
+        and ctx.has_line(f"d {home('assistant')} 0750 assistant smores -", AGENT_TMPFILES),
     )
     report.check(
         "the image lingers the agent",
@@ -188,4 +199,12 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "the runbook runs the boundary proof",
         ctx.has_line_re(RUNBOOK, r"^sudo .*/state/scripts/check-agent-boundary\.sh$"),
+    )
+    report.check(
+        "the runbook proves the owner homeDir and drift repair without moving homes",
+        ctx.has(".homeDir", RUNBOOK)
+        and ctx.has("home-layout path smores", RUNBOOK)
+        and ctx.has("homelab-tooling home-layout check smores agent assistant", RUNBOOK)
+        and ctx.has(f"sudo usermod --home {home('smores')} smores", RUNBOOK)
+        and ctx.lacks_re(RUNBOOK, r"\busermod\b[^\n]*\s(?:-m|--move-home)(?=\s|$)"),
     )

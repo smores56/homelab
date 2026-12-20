@@ -7,6 +7,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from homelab.tooling.home_layout import home
+
 from .check import Context, Report
 
 ROOTFS = "units/server/state/rootfs"
@@ -28,7 +30,7 @@ def _du_bytes(path: Path) -> int | None:
 
 
 def run(ctx: Context, report: Report) -> None:
-    home_root = os.environ.get("HOME_STATE_ROOT", "/var/home/smores")
+    home_root = os.environ.get("HOME_STATE_ROOT", home("smores"))
     units_dir_text = os.environ.get("HOME_STATE_UNITS_DIR", f"{ROOTFS}/usr/lib/systemd/user")
     units_dir = Path(units_dir_text)
     if not units_dir.is_absolute():

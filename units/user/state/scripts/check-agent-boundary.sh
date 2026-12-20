@@ -28,6 +28,14 @@ agent_home=$(getent passwd agent | cut -d: -f6)
 agent_group=$(id -gn agent)
 config=$owner_home/.config/opencode
 host=$(uname -n)
+tooling=$(command -v homelab-tooling 2>/dev/null ||
+  printf %s /usr/libexec/homelab/venv/bin/homelab-tooling)
+[ -x "$tooling" ] || {
+  printf 'check-agent-boundary: homelab-tooling not found or not executable: %s\n' "$tooling" >&2
+  exit 1
+}
+expected_owner_home=$("$tooling" home-layout path "$owner" || true)
+expected_agent_home=$("$tooling" home-layout path agent || true)
 
 server_users() {
   pids=$(pgrep -u agent -f 'opencode(-cli)? serve( |$)' || true)
@@ -42,6 +50,10 @@ server_pid() {
 
 # --- the private account and the one shared tree -----------------------------
 
+check "the owner's home matches the shared layout" \
+  test "$owner_home" = "$expected_owner_home"
+check "the agent's home matches the shared layout" \
+  test "$agent_home" = "$expected_agent_home"
 check "agent exists in its own group" test "$agent_group" = agent
 check "agent is not in the owner's group" \
   bash -c '! id -nG agent | tr " " "\n" | grep -qx smores'
@@ -123,6 +135,9 @@ esac
 
 if [ "$host" = smortress ]; then
   assistant_home=$(getent passwd assistant | cut -d: -f6)
+  expected_assistant_home=$("$tooling" home-layout path assistant || true)
+  check "the assistant's home matches the shared layout" \
+    test "$assistant_home" = "$expected_assistant_home"
   check "the assistant is its own user" test "$(id -u assistant)" = 967
   check "the assistant's home is private to its group" \
     test "$(stat -c %a "$assistant_home")" = 750

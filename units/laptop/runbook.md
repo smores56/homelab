@@ -480,6 +480,41 @@ power-on prompt count at one.
 printf '' | gnome-keyring-daemon --unlock --components=secrets
 ```
 
+## Owner-home normalization
+
+The laptop image does not create or repair `smores`. In a session, verify the
+NSS record matches the shared layout:
+
+```sh
+homelab-tooling home-layout check smores    # ok smores /var/home/smores
+```
+
+If it reports `/home/smores`, repair it once as root. Never pass `-m`: `/home`
+resolves to `/var/home`, so the directory is already the same inode.
+
+```sh
+sudo usermod --home /var/home/smores smores
+# If an existing agent account reports /home/agent, normalize it too:
+getent passwd agent | cut -d: -f6
+sudo usermod --home /var/home/agent agent
+```
+
+A running session or systemd user manager keeps the old home copied from NSS.
+Log out and back in, or reboot, then prove the new value from a fresh login,
+refresh HOME-derived state and audit stale symlinks:
+
+```sh
+getent passwd smores | cut -d: -f6
+echo "$HOME"
+systemctl --user show-environment | grep '^HOME='
+mise bootstrap --prune-dotfiles --yes
+find "$HOME" -type l -lname '/home/smores/*' -print
+```
+
+Expect `/var/home/smores` and `HOME=/var/home/smores`; `find` prints nothing on
+a clean conversion. Reinstall a tool that still links to `/home/smores` rather
+than rewriting the link in place.
+
 ## If the session does not come up
 
 - `Ctrl+Alt+F2` reaches a TTY (logind's autovt) even when VT1 is black.

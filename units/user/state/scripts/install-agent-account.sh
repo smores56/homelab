@@ -88,11 +88,16 @@ owner=${AGENT_OWNER:-smores}
 owner_home=$(getent passwd "$owner" | cut -d: -f6)
 [ -n "$owner_home" ] || die "no home for owner $owner"
 
-# The server and newer Fedora laptops keep homes under /var/home; older
-# images and macOS use /home.
-case $owner_home in
-  /var/home/*) agent_home=/var/home/agent ;;
-  *) agent_home=/home/agent ;;
+tooling=$(command -v homelab-tooling 2>/dev/null ||
+  printf %s /usr/libexec/homelab/venv/bin/homelab-tooling)
+[ -x "$tooling" ] || die "homelab-tooling not found or not executable: $tooling"
+"$tooling" home-layout check "$owner" ||
+  die "owner $owner home does not match the shared home layout; repair it before running this installer"
+agent_home=$("$tooling" home-layout path agent) ||
+  die "cannot resolve agent home from the shared home layout"
+case $agent_home in
+  /*) ;;
+  *) die "home-layout path agent returned a non-absolute path: $agent_home" ;;
 esac
 agent_bin=$agent_home/.opencode/bin
 agent_local=$agent_home/.local/bin

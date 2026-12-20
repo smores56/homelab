@@ -18,6 +18,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from homelab.tooling.home_layout import home
+
 TILDE_HOME = "~" + "/"
 PAM_SUDO_EXPECTED = [
     "auth required                   pam_faillock.so preauth deny=5 unlock_time=300",
@@ -1927,6 +1929,17 @@ def check_updates(ctx: Context) -> None:
     )
 
 
+def check_home_layout(ctx: Context) -> None:
+    runbook = ctx.text("runbook.md")
+    normalized = (
+        f"sudo usermod --home {home('smores')} smores" in runbook
+        and f"sudo usermod --home {home('agent')} agent" in runbook
+        and re.search(r"\busermod\b[^\n]*\s(?:-m|--move-home)(?=\s|$)", runbook) is None
+        and "homelab-tooling home-layout check smores" in runbook
+    )
+    ctx.record(normalized, "the laptop runbook normalizes the owner home without moving it")
+
+
 def check_publish_scope(ctx: Context) -> None:
     try:
         top = subprocess.run(
@@ -1992,6 +2005,7 @@ SECTIONS: tuple[Callable[[Context], None], ...] = (
     check_tailscale,
     check_unlock,
     check_updates,
+    check_home_layout,
 )
 
 
