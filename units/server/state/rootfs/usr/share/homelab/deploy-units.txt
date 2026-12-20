@@ -14,7 +14,7 @@
 #
 # The deploy's own units are deliberately absent (both timers and the oneshots
 # they start): their secret is seeded by hand after the first landing
-# (hosts/server/runbook.md), and a missing one must page rather than roll the host
+# (units/server/runbook.md), and a missing one must page rather than roll the host
 # back onto an image that cannot deploy.
 #
 # The web terminal is a mise-declared dev.mise user unit, not a system unit:

@@ -1,5 +1,5 @@
-# Materia applies the runtime state committed at apps/materia. The source is
-# this repository over HTTPS with source_subpath, so a change lands by merging
+# Materia applies the runtime state committed at units/materia/state. The source
+# is this repository over HTTPS with source_subpath, so a change lands by merging
 # it: no bootc build and no application stack rebuild for application or network
 # config.
 #
@@ -42,7 +42,7 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --security-opt label=disable \
   --env MATERIA_SOURCE__KIND=git \
   --env MATERIA_SOURCE__URL=https://github.com/smores56/homelab \
-  --env MATERIA_SOURCE_SUBPATH=apps/materia \
+  --env MATERIA_SOURCE_SUBPATH=units/materia/state \
   --env MATERIA_GIT__BRANCH=main \
   --env MATERIA_HOSTNAME=smortress \
   --env MATERIA_ROLLBACK__KIND=service \

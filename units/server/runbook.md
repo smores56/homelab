@@ -13,24 +13,24 @@ date and who ran it.
 says it must stops the install.
 
 ```sh
-tang_url=$(cat hosts/server/ignition/operator/tang-url 2>/dev/null \
+tang_url=$(cat units/server/ignition/operator/tang-url 2>/dev/null \
   || printf '%s\n' http://10.0.0.193:7654)          # P1: Tang serves the bound key
 curl -sS -m5 -o /tmp/tang-adv.json "$tang_url/adv"
 served=$(jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
   | jose jwk thp -i - -a S256 | head -n1)
-printf 'served: %s\npinned: %s\n' "$served" "$(cat hosts/server/ignition/operator/tang-thumbprint)"
+printf 'served: %s\npinned: %s\n' "$served" "$(cat units/server/ignition/operator/tang-thumbprint)"
 rm -f /tmp/tang-adv.json                            # both thumbprints must be identical
 ls -l /dev/tpmrm0                                   # P2: TPM2 present and healthy
 cat /sys/class/tpm/tpm0/tpm_version_major
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt    # P3: the kit decrypts (expect $6$)
 sops --decrypt --extract '["smores"]["password_hash"]' units/secrets/state/boot.json | cut -c1-3
-disk=$(cat hosts/server/ignition/operator/disk)                  # P4: the disk is the 980
+disk=$(cat units/server/ignition/operator/disk)                  # P4: the disk is the 980
 lsblk -dno MODEL,SIZE,TRAN "$disk"
 lsblk -bno SIZE "$disk"
 lsblk -rno MOUNTPOINTS "$disk" | grep -c .
-grep -qxF 'ghcr.io/smores56/homelab/server:latest' hosts/server/ignition/operator/derived-image \
+grep -qxF 'ghcr.io/smores56/homelab/server:latest' units/server/ignition/operator/derived-image \
   && echo tracking-latest                           # P5: the tag the host follows
-cosign verify --key units/platform/state/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
+cosign verify --key units/platform/state/containers/cosign.pub "$(cat units/server/ignition/operator/derived-image)" >/dev/null \
   && echo signature-verified                        # ... and the tag's image is signed
 ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
 ip -4 route get 10.0.0.193                          # wired UP, route, 200
@@ -67,7 +67,7 @@ gh secret list --env server-image        # COSIGN_PASSWORD, COSIGN_PRIVATE_KEY
 gh workflow run publish-server-image.yml
 gh run watch "$(gh run list --workflow publish-server-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 read -r ref     # the `pin: ` line from the run summary: .../server:latest
-printf '%s\n' "$ref" >hosts/server/ignition/operator/derived-image
+printf '%s\n' "$ref" >units/server/ignition/operator/derived-image
 ```
 
 **Replacing `units/platform/state/containers/cosign.pub` without re-signing the running digest
@@ -75,24 +75,24 @@ first makes `bootc` reject the next switch.**
 
 ### 1.3 Stage the operator values
 
-`hosts/server/ignition/operator/` is gitignored. No secret enters Ignition or the installer
+`units/server/ignition/operator/` is gitignored. No secret enters Ignition or the installer
 media: the recovery passphrases are not staged for the renderer at all.
 
 ```sh
-install -d -m 0700 hosts/server/ignition/operator /tmp/homelab-kit
-install -m 0644 "$HOME/.ssh/id_ed25519.pub" hosts/server/ignition/operator/ssh_authorized_keys
+install -d -m 0700 units/server/ignition/operator /tmp/homelab-kit
+install -m 0644 "$HOME/.ssh/id_ed25519.pub" units/server/ignition/operator/ssh_authorized_keys
 ( umask 077
   openssl rand -base64 48 >/tmp/homelab-kit/root-recovery-passphrase
   openssl rand -base64 48 >/tmp/homelab-kit/data-recovery-passphrase
 )
-curl -sf "$(cat hosts/server/ignition/operator/tang-url 2>/dev/null \
+curl -sf "$(cat units/server/ignition/operator/tang-url 2>/dev/null \
   || printf '%s\n' http://10.0.0.193:7654)/adv" >/tmp/tang-adv.json
 jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
-  | jose jwk thp -i - -a S256 | head -n1 >hosts/server/ignition/operator/tang-thumbprint
-chmod 0600 hosts/server/ignition/operator/tang-thumbprint
+  | jose jwk thp -i - -a S256 | head -n1 >units/server/ignition/operator/tang-thumbprint
+chmod 0600 units/server/ignition/operator/tang-thumbprint
 rm -f /tmp/tang-adv.json
 read -r disk     # the /dev/disk/by-id path of the 931.5G 980
-printf '%s\n' "$disk" >hosts/server/ignition/operator/disk
+printf '%s\n' "$disk" >units/server/ignition/operator/disk
 ```
 
 ```sh
@@ -108,12 +108,12 @@ operator file: it ships as ciphertext, minted by 3.3.
 
 ```sh
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
-PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --check    # prints: render-ignition: butane accepted
-PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition            # prints the install command to run
-stat -c '%a %n' hosts/server/ignition/smortress.ign
-jq -r '.storage.luks | map(.name) | join(",")' hosts/server/ignition/smortress.ign
-jq -r '.storage.luks | map(has("keyFile")) | join(",")' hosts/server/ignition/smortress.ign
-jq -r '.storage.luks | map(.clevis.threshold) | join(",")' hosts/server/ignition/smortress.ign
+uv run --locked --all-packages homelab-tooling render-ignition --check    # prints: render-ignition: butane accepted
+uv run --locked --all-packages homelab-tooling render-ignition            # prints the install command to run
+stat -c '%a %n' units/server/ignition/smortress.ign
+jq -r '.storage.luks | map(.name) | join(",")' units/server/ignition/smortress.ign
+jq -r '.storage.luks | map(has("keyFile")) | join(",")' units/server/ignition/smortress.ign
+jq -r '.storage.luks | map(.clevis.threshold) | join(",")' units/server/ignition/smortress.ign
 ```
 
 Expect `root`, `false`, `2`: **a `true`, a second device name or another threshold
@@ -131,14 +131,14 @@ read -r media    # the /dev/disk/by-id/usb- path of the stick, never the 980
 case "$media" in /dev/disk/by-id/usb-*) ;; *) echo "not a usb by-id path" >&2; exit 1 ;; esac
 sudo dd if="$iso" of="$media" bs=4M status=progress oflag=direct
 sudo head -c "$(stat -c %s "$iso")" "$media" | sha256sum
-sudo coreos-installer install "$(cat hosts/server/ignition/operator/disk)" \
-  --ignition-file hosts/server/ignition/smortress.ign \
+sudo coreos-installer install "$(cat units/server/ignition/operator/disk)" \
+  --ignition-file units/server/ignition/smortress.ign \
   --append-karg ip=dhcp --append-karg rd.neednet=1
 sudo systemctl reboot
 ```
 
 ```sh
-lsblk -o NAME,SIZE,PARTLABEL "$(cat hosts/server/ignition/operator/disk)"
+lsblk -o NAME,SIZE,PARTLABEL "$(cat units/server/ignition/operator/disk)"
 sudo blkid /dev/disk/by-partlabel/luks-root 2>/dev/null; echo "blkid exit $?"
 ```
 
@@ -155,7 +155,7 @@ sudo bootc status                          # the deployment names server:latest
 sudo bootc upgrade --check                 # nothing to stage until the tag moves
 ls /etc/ucore-autorebase                   # signed, unverified
 systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
-uv run --locked --all-packages homelab-tooling verify-image "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
+uv run --locked --all-packages homelab-tooling verify-image "$(cat units/server/ignition/operator/derived-image)"   # from another machine
 ```
 
 Expect both markers and `disabled` twice. `homelab-tooling verify-image` must print
@@ -168,7 +168,7 @@ the update units and the Materia controller are image content. The application
 runtime workloads — the collectors, backup services and timers, the tailnet
 Serve reconciler, the Immich dump, the GitHub capture, the pre-update snapshot
 and every workload Quadlet and component config — are native Materia component
-state under `apps/materia/`, applied by `materia-update.service`. The image ships
+state under `units/materia/state/`, applied by `materia-update.service`. The image ships
 no runtime extension and no first-boot fetch. Prove the plane after the first boot:
 
 ```sh
@@ -278,7 +278,7 @@ Stop and read the state; do not continue and do not improvise a workaround.
 - **P4 or P5 fails.** Rewrite `disk` and re-render, or restore the signing key from
   the kit and re-publish before pinning a digest.
 - **The render shows `keyFile` or a second LUKS device.** Fix
-  `hosts/server/ignition/smortress.bu`, re-run `bats hosts/server/tests/ignition-boundary.bats`.
+  `units/server/ignition/smortress.bu`, re-run `uv run --locked --all-packages pytest units/server/tests`.
 - **No `p4`, or `blkid` exits 0 on `luks-root`.** Re-run the install; `wipefs -a`
   the target from the live media first if it fails again.
 - **No `/etc/ucore-autorebase/unverified` marker** (or, one stage later, no
@@ -315,7 +315,7 @@ Stop and read the state; do not continue and do not improvise a workaround.
 
 ### 1.11 Roll back what an install did
 
-Nothing written yet is nothing to roll back (`rm hosts/server/ignition/smortress.ign`). An
+Nothing written yet is nothing to roll back (`rm units/server/ignition/smortress.ign`). An
 install written but not booted is a second media write with the previous signed
 digest in `derived-image`; the disk is wiped either way. After the autorebase the
 OS deployment is revertible and the disk is not:
@@ -340,7 +340,7 @@ sudo bootc upgrade --apply
 ```
 
 **A login-key rotation rides the same upgrade.** The authorized key ships in the
-image (`hosts/server/check/image.sh`, design #767), so the new key is live only
+image (`units/server/src/homelab/server/check.py`, design #767), so the new key is live only
 after `bootc upgrade --apply` and a reboot. Keep the previous private key on the
 operator machine until the new one has logged in once: `sudo bootc rollback`
 restores the deployment that authorizes the old key, and a console is the only
@@ -404,7 +404,7 @@ sudo find /etc/systemd/system -xtype l -delete
 **The image is the SELinux policy source now.** The build installs
 `homelab.cil` at priority 400 and labels tcp/8384 and tcp/8385 `http_port_t` in
 the image's `/etc/selinux` store, then links it with `semodule -N --refresh`
-(`hosts/server/Containerfile`). bootc generates `/usr/etc` from that store, so a
+(`units/server/Containerfile`). bootc generates `/usr/etc` from that store, so a
 fresh deployment's default and a healthy host's `/etc/selinux` are the same
 bytes. ostree's deployment finalizer has nothing to rebuild, though it relinks
 `policy.35` while it finalizes a staged deployment: the mtime moves and the
@@ -440,7 +440,7 @@ this host's store, not the image default under `/usr/etc`; a change that relinks
 the booted `policy.35` makes every later window fall back to a full reboot, and
 no other host receives the rule. The image is the only durable source: a rule
 that must survive an update and a soft reboot belongs under
-`hosts/server/rootfs/usr/share/selinux/homelab/` and ships through the build, not
+`units/server/rootfs/usr/share/selinux/homelab/` and ships through the build, not
 in this host's `/etc`. When a store is already missing a piece or still differs,
 §5.21 has the exact recovery commands.
 
@@ -721,9 +721,9 @@ consumers:
 
 ```sh
 # In the operator checkout: edit components.immich.immich-db-password in the vault.
-sops --config .sops.yaml apps/materia/secrets/vault.yml
+sops --config .sops.yaml units/materia/state/secrets/vault.yml
 uv run --locked --all-packages homelab-tooling materia-vault check
-git add apps/materia/secrets/vault.yml
+git add units/materia/state/secrets/vault.yml
 git commit -m 'chore(secrets): rotate the Immich database password'
 git push
 ```
@@ -748,9 +748,9 @@ restarts first and the container that reads the value restarts after:
 ```sh
 # In the operator checkout: edit components.agent.agent-ui-assistant-password
 # and components.agent.tinyfish-api-key in the vault.
-sops --config .sops.yaml apps/materia/secrets/vault.yml
+sops --config .sops.yaml units/materia/state/secrets/vault.yml
 uv run --locked --all-packages homelab-tooling materia-vault check
-git add apps/materia/secrets/vault.yml
+git add units/materia/state/secrets/vault.yml
 git commit -m 'chore(agent): rotate the assistant credentials'
 git push
 ```
@@ -885,7 +885,7 @@ deployment allows it, and as a full reboot when it does not (§5.21). The timer 
 owed an update on the way up: the next window is the retry. Nothing on the host
 polls GitHub; the published tag is the reference. The edge runs the same shape at
 03:30 and the Pi at Sunday 04:30 against their own references
-(`hosts/edge/runbook.md`, `hosts/tang/runbook.md`).
+(`units/edge/runbook.md`, `units/tang/runbook.md`).
 
 To move the box before its window, start that unit; it is the only lever:
 
@@ -1263,7 +1263,7 @@ before the host image that names it is deployed**: a private package is a failed
 pull on the first boot.
 
 The Zot cache is the only place an upstream tag is rechecked. Its config is
-`apps/materia/components/zot/config.json`, its storage is `/var/lib/cache/zot`, and its
+`units/materia/state/components/zot/config.json`, its storage is `/var/lib/cache/zot`, and its
 listener is loopback only. It is a cache, not a registry of record: a failed Zot
 makes the next pull fall back to the primary registry, and losing the cache costs
 a slower pull, never a boot.
@@ -1279,7 +1279,7 @@ passes (5.12).
 
 Application Quadlets, component services and timers, component configs and
 backup profiles are native Materia component state under
-`apps/materia/components/`, not image content. A change there lands by merging
+`units/materia/state/components/`, not image content. A change there lands by merging
 it; `materia-update.service` applies it on the next timer run or on demand
 (`sudo systemctl start materia-update.service`), and the component manifest's
 `RestartedBy` rows restart only the resources that changed. A boot-plane systemd
@@ -1352,7 +1352,7 @@ still be invisible to the reader.
 ### 5.5 Validate the units and check the listeners
 
 ```sh
-systemd-analyze verify hosts/server/units/systemd/nvidia-cdi.service
+systemd-analyze verify units/server/units/systemd/nvidia-cdi.service
 sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 \
   | grep -E 'agent-(config|model|local|egress)\.(service|network)'
 ```
@@ -1658,7 +1658,7 @@ sudo chown 1000:1000 /var/lib/cache/agent/model/Qwen4-35B-A3B-abliterated-UD-IQ4
 
 The sizes and checksums are the pin (`20516282464` and `11520258240` bytes).
 **The first shard's name must be exactly this**:
-`apps/materia/components/agent/agent-model.container` starts the server with
+`units/materia/state/components/agent/agent-model.container` starts the server with
 `-m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf`, and
 llama.cpp finds the second shard by the `-0000N-of-0000M` suffix.
 
@@ -1892,7 +1892,7 @@ own `state.json`.
 ### 5.17 The laptop's runtime extension
 
 The server has no runtime extension. The only signed runtime
-extension left is the laptop's: its key staging is `hosts/laptop/runbook.md`,
+extension left is the laptop's: its key staging is `units/laptop/runbook.md`,
 "Stage the sysext verity key", and its operator surface, verification, migration
 and rollback are that runbook's "7. The compositor's extension". The general
 design is `docs/conventions.md` and `infra/lib/sysext/README.md`.
@@ -2071,8 +2071,8 @@ quietly becoming a no-op.
 ### 5.21 Apply the OPDShelf state with Materia
 
 OPDShelf is the Materia pilot: the hand-maintained component under
-`apps/materia/components/opdshelf/` is the source, and the host reads the
-`apps/materia` repository tree over Git. These are the live steps. The controller
+`units/materia/state/components/opdshelf/` is the source, and the host reads the
+`units/materia/state` repository tree over Git. These are the live steps. The controller
 is part of the image, so it lands with an ordinary image update; after that,
 application and network changes need no bootc image build or reboot.
 
@@ -2125,7 +2125,7 @@ sudo systemctl daemon-reload
 ```
 
 Change the `Options=mtu=` line in
-`apps/materia/components/opdshelf/opdshelf.network`, commit, merge, then:
+`units/materia/state/components/opdshelf/opdshelf.network`, commit, merge, then:
 
 ```sh
 sudo systemctl start materia-update.service
@@ -2144,7 +2144,7 @@ re-applies it. For a bad commit that still reports healthy, revert it in Git,
 merge, and start the unit again. Do not delete `/var/lib/materia/source`; it
 holds the revision rollback returns to.
 
-The host key in `apps/materia/MANIFEST.toml` (`[Hosts.smortress]`) must match
+The host key in `units/materia/state/MANIFEST.toml` (`[Hosts.smortress]`) must match
 Materia's hostname; the controller unit takes it from the host
 (`--env MATERIA_HOSTNAME=smortress`), so if the host's static hostname ever
 differs, the manifest is the side to change.
@@ -2184,7 +2184,7 @@ proof.
 
 ### 5.23 Deploy the Beszel hub
 
-The hub is the first Beszel component under `apps/materia/components/beszel/`.
+The hub is the first Beszel component under `units/materia/state/components/beszel/`.
 It publishes only
 `127.0.0.1:8090`; `svc:dashboard` fronts it. The host plane is §5.22, and its
 reboot must already have happened.
@@ -2226,9 +2226,9 @@ In the operator checkout, before the agent pull request merges:
 
 ```sh
 # Edit components.beszel.beszel-agent-key and beszel-agent-token in the vault.
-sops --config .sops.yaml apps/materia/secrets/vault.yml
+sops --config .sops.yaml units/materia/state/secrets/vault.yml
 uv run --locked --all-packages homelab-tooling materia-vault check
-git add apps/materia/secrets/vault.yml
+git add units/materia/state/secrets/vault.yml
 git commit -m "feat(beszel): add the agent key and token"
 git push
 ```
@@ -2297,7 +2297,7 @@ dashboard proof is in task:operator-runtime-validation.
 ### 5.26 Apply Navidrome as a Materia component
 
 Navidrome is the last stateless application off the image's static Quadlets.
-Its source is `apps/materia/components/navidrome/`; the repository now assigns
+Its source is `units/materia/state/components/navidrome/`; the repository now assigns
 `opdshelf`, `beszel`, and `navidrome` to smortress. The image and the
 backup plane are unchanged: the `music` unit still snapshots `/raw/music` and
 `/state/navidrome`, and `AutoUpdate=registry` still moves the upstream tag.
@@ -2337,7 +2337,7 @@ active. The state and backup paths are unchanged, so no new dump or backup is
 needed.
 
 To prove native pruning, remove the Navidrome component entry from
-`apps/materia/MANIFEST.toml` and delete `apps/materia/components/navidrome/`,
+`units/materia/state/MANIFEST.toml` and delete `units/materia/state/components/navidrome/`,
 commit and merge, then:
 
 ```sh
@@ -2502,13 +2502,13 @@ above `ExecStart=` and `--sweep-metadata-older-than-days 35`; the cleanup
 journal line precedes `swept metadata` in the sweep service log.
 
 The committed `aA:30d` selector is also exercised on a fixture without root:
-`bats hosts/server/tests/cache-tmpfiles.bats` deterministically parses and
+`uv run --locked --all-packages pytest units/server/tests` deterministically parses and
 exercises the committed rule (and runs the real `systemd-tmpfiles` binary when
 it is on `PATH` or `SYSTEMD_TMPFILES` names it). When the host tool is absent,
 the runbook's `--dry-run` command above is the on-host verification obligation:
 
 ```sh
-bats hosts/server/tests/cache-tmpfiles.bats
+uv run --locked --all-packages pytest units/server/tests
 uv run --locked --all-packages pytest units/tooling/tests/test_storage_*.py -q
 ```
 
@@ -2644,7 +2644,7 @@ before and after a green one.
 **The public recovery reader is not on this host any more**: it, its file server
 and its encrypted R2 credential run on the edge, so reading the snapshots needs
 nothing from smortress. `docs/recovery.md` is the design and the at-rest
-guarantees, and `hosts/edge/runbook.md` is the procedure on the box. Plain restic
+guarantees, and `units/edge/runbook.md` is the procedure on the box. Plain restic
 with the kit's password remains the fallback when the edge itself is gone.
 
 ### 6.3 Capture and restore the GitHub archive
