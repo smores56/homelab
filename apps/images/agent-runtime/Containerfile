@@ -16,13 +16,16 @@ FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c
 LABEL org.opencontainers.image.base.name="docker.io/library/python:3.14-slim" \
       org.opencontainers.image.base.digest="sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e"
 
-# The package's tests sit at data_plane/tests beside the code (#1081), so the
-# package root is never copied wholesale: the three module trees below are,
-# and each is runtime code only.
-COPY infra/lib/python/data_plane/__init__.py infra/lib/python/data_plane/model.py \
-     infra/lib/python/data_plane/errors.py /usr/lib/data-plane/python/data_plane/
-COPY infra/lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/
-COPY infra/lib/python/data_plane/derived/ /usr/lib/data-plane/python/data_plane/derived/
+# The package lives in its unit with tests beside it, so the unit root is never
+# copied wholesale: the three module trees below are runtime code only.
+COPY units/data-plane/src/homelab/data_plane/__init__.py \
+     units/data-plane/src/homelab/data_plane/model.py \
+     units/data-plane/src/homelab/data_plane/errors.py \
+     /usr/lib/data-plane/python/homelab/data_plane/
+COPY units/data-plane/src/homelab/data_plane/collectors/ \
+     /usr/lib/data-plane/python/homelab/data_plane/collectors/
+COPY units/data-plane/src/homelab/data_plane/derived/ \
+     /usr/lib/data-plane/python/homelab/data_plane/derived/
 
 # The shell the agents run (SDLC #995) needs bash, git, curl, ripgrep, jq and
 # the GitHub CLI; the GitHub capture also needs git-lfs. The coding agent also

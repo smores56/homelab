@@ -51,5 +51,5 @@ ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-sync \
   $AGENT_COLLECT_ENV \
   --entrypoint python3 \
   $AGENT_COLLECT_IMAGE \
-  -m data_plane.collectors.raw $AGENT_COLLECT_ARGS
+  -m homelab.data_plane.collectors.raw $AGENT_COLLECT_ARGS
 TimeoutStartSec=600

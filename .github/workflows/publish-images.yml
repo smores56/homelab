@@ -37,27 +37,39 @@ on:
     # copy out of them, the context's exclusions, the signing action and the two
     # definitions. The plan job decides which of them this push actually built.
     paths:
-      - "apps/agent_egress/image/Containerfile"
-      - "apps/agent_egress/**"
-      - "apps/agent_media/image/Containerfile"
-      - "apps/agent_media/**"
+      # The union of every row's build inputs from `publish-plan --inputs`:
+      # the root workspace files the app wheels build from, each unit's
+      # Containerfile/metadata/source, the data-plane and tooling trees the
+      # agent-runtime image copies, the context exclusions, the signing action
+      # and the two workflow definitions. The plan job decides which rows this
+      # push actually built.
+      - "pyproject.toml"
+      - "uv.lock"
+      - "units/homelab/pyproject.toml"
+      - "units/homelab/src/**"
+      - "units/agent-egress/image/Containerfile"
+      - "units/agent-egress/pyproject.toml"
+      - "units/agent-egress/src/**"
+      - "units/agent-media/image/Containerfile"
+      - "units/agent-media/pyproject.toml"
+      - "units/agent-media/src/**"
+      - "units/tinyfish-proxy/image/Containerfile"
+      - "units/tinyfish-proxy/pyproject.toml"
+      - "units/tinyfish-proxy/src/**"
       - "apps/images/agent-runtime/Containerfile"
       # agent-runtime is the one image whose sources live outside its own tree:
-      # the data-plane package's module trees (never its tests) and the programs
-      # the host tree hands it (SDLC #1240, #1241).
-      - "infra/lib/python/data_plane/__init__.py"
-      - "infra/lib/python/data_plane/model.py"
-      - "infra/lib/python/data_plane/errors.py"
-      - "infra/lib/python/data_plane/collectors/**"
-      - "infra/lib/python/data_plane/derived/**"
-      - "apps/_shared/proxy_core.py"
+      # the data-plane package's module trees (never its tests) and the
+      # programs the host tree hands it (SDLC #1240, #1241).
+      - "units/data-plane/src/homelab/data_plane/__init__.py"
+      - "units/data-plane/src/homelab/data_plane/model.py"
+      - "units/data-plane/src/homelab/data_plane/errors.py"
+      - "units/data-plane/src/homelab/data_plane/collectors/**"
+      - "units/data-plane/src/homelab/data_plane/derived/**"
       - "units/tooling/src/homelab/tooling/**"
       - "apps/images/agent-runtime/todo.cfg"
       - "apps/images/agent-runtime/todo"
       - "apps/images/assistant/Containerfile"
       - "apps/images/assistant/entrypoint.sh"
-      - "apps/tinyfish_proxy/image/Containerfile"
-      - "apps/tinyfish_proxy/proxy.py"
       # Every row builds with the repository root as its context, so the
       # builder's exclusions are part of every row.
       - ".dockerignore"

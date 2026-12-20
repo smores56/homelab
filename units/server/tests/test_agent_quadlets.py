@@ -228,8 +228,8 @@ def test_finance_collection_and_projection(repo_root: Path) -> None:
     finance = _text(repo_root, f"{AGENT}/agent-collect-finance.service")
     starts = [line for line in _lines(finance) if line.startswith(("ExecStart=", "ExecStartPre="))]
     assert len(starts) == 2
-    modules = re.findall(r"-m (data_plane\.[a-z._]+)", finance)
-    assert modules == ["data_plane.collectors.raw", "data_plane.derived.hledger"]
+    modules = re.findall(r"-m (homelab\.data_plane\.[a-z._]+)", finance)
+    assert modules == ["homelab.data_plane.collectors.raw", "homelab.data_plane.derived.hledger"]
     assert finance.count("--secret") == 1
     assert (
         "--secret materia-simplefin-access-url,type=mount,target=/run/secrets/simplefin-access-url,uid=1000,gid=1000,mode=0400"
@@ -284,7 +284,14 @@ def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
     assert "--network systemd-agent-collect" in mail
     assert "--volume /var/lib/state/agent/feeds:/feeds:z" in mail
     assert "--volume /srv/email:/pages:z" in mail
+    assert "-m homelab.data_plane.collectors.stream --root /feeds/mail --pages-root /pages" in mail
     assert "--host mail.thundermail.com --port 993 --user smores@thundermail.com" in mail
+    assert "sources/mail" not in mail
+    assert "Requires=" in mail and "zfs-ready@state.service" in mail
+    assert "After=" in mail and "zfs-ready@state.service" in mail
+    assert "--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane" in mail
+    assert "--user 1000:1000" in mail
+    assert "--cap-drop=all" in mail
     assert (
         "--secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400"
         in mail
@@ -304,8 +311,10 @@ def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
     tmpfiles = _text(repo_root, "units/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
     assert "agent-collect-sync.timer" not in tmpfiles
     assert "agent-mail-stream.service" not in _text(repo_root, "units/server/image/Containerfile")
-    assert "publish_mail" not in _text(repo_root, "infra/lib/python/data_plane/__init__.py")
-    for path in (repo_root / "infra/lib/python/data_plane/collectors").rglob("*.py"):
+    assert "publish_mail" not in _text(
+        repo_root, "units/data-plane/src/homelab/data_plane/__init__.py"
+    )
+    for path in (repo_root / "units/data-plane/src/homelab/data_plane/collectors").rglob("*.py"):
         assert "publish_mail" not in path.read_text(encoding="utf-8"), path
 
 

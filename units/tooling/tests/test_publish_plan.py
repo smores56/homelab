@@ -34,7 +34,9 @@ def test_all_rows_are_the_tree_application_images() -> None:
             str(REPO),
             "ls-files",
             "apps/images/*/Containerfile",
-            "apps/*/image/Containerfile",
+            "units/agent-egress/image/Containerfile",
+            "units/agent-media/image/Containerfile",
+            "units/tinyfish-proxy/image/Containerfile",
         ],
         capture_output=True,
         text=True,
@@ -53,9 +55,11 @@ def test_all_rows_are_the_tree_application_images() -> None:
 
 
 def test_plan_selects_rows_from_copy_sources() -> None:
-    proc = run_cli(["publish-plan", "--path", "apps/agent_egress/collector.py"])
+    proc = run_cli(
+        ["publish-plan", "--path", "units/agent-egress/src/homelab/agent_egress/policy.py"]
+    )
     assert proc.returncode == 0
-    assert proc.stdout == "agent-egress\tapps/agent_egress/image/Containerfile\n"
+    assert proc.stdout == "agent-egress\tunits/agent-egress/image/Containerfile\n"
 
     proc = run_cli(
         ["publish-plan", "--path", "units/tooling/src/homelab/tooling/server_services.py"]
@@ -68,16 +72,17 @@ def test_plan_selects_rows_from_copy_sources() -> None:
         [
             "publish-plan",
             "--path",
-            "infra/lib/python/data_plane/collectors/raw/simplefin.py",
+            "units/data-plane/src/homelab/data_plane/collectors/raw/simplefin.py",
         ]
     )
     assert proc.returncode == 0
     assert "agent-runtime" in proc.stdout
     assert "assistant" in proc.stdout
 
-    proc = run_cli(["publish-plan", "--path", "apps/_shared/proxy_core.py"])
+    proc = run_cli(["publish-plan", "--path", "units/homelab/src/homelab/core/proxy_core.py"])
     assert proc.returncode == 0
-    assert proc.stdout == "tinyfish-proxy\tapps/tinyfish_proxy/image/Containerfile\n"
+    assert "tinyfish-proxy\tunits/tinyfish-proxy/image/Containerfile" in proc.stdout
+    assert "agent-egress\tunits/agent-egress/image/Containerfile" in proc.stdout
 
 
 def test_derived_row_builds_after_base() -> None:
@@ -97,7 +102,7 @@ def test_plan_builds_nothing_for_unrelated_paths() -> None:
     for path in (
         "docs/conventions.md",
         "docs/secrets.md",
-        "apps/agent_profile/README.md",
+        "units/agent-media/README.md",
     ):
         proc = run_cli(["publish-plan", "--path", path])
         assert proc.returncode == 0, proc.stderr
@@ -137,11 +142,18 @@ def test_unchanged_range_and_machine_readable_formats() -> None:
     empty = run_cli(["publish-plan", "--path", "docs/conventions.md", "--github-output"])
     assert empty.returncode == 0
     assert empty.stdout == 'matrix={"include":[]}\ncount=0\n'
-    matrix = run_cli(["publish-plan", "--path", "apps/agent_egress/collector.py", "--matrix"])
+    matrix = run_cli(
+        [
+            "publish-plan",
+            "--path",
+            "units/agent-egress/src/homelab/agent_egress/policy.py",
+            "--matrix",
+        ]
+    )
     assert matrix.returncode == 0
-    assert matrix.stdout == (
-        '{"include":[{"name":"agent-egress",'
-        '"dockerfile":"apps/agent_egress/image/Containerfile"}]}\n'
+    payload = __import__("json").loads(matrix.stdout)
+    assert {"name": "agent-egress", "dockerfile": "units/agent-egress/image/Containerfile"} in (
+        payload["include"]
     )
     inputs = run_cli(["publish-plan", "--inputs"])
     assert inputs.returncode == 0

@@ -48,14 +48,14 @@ Snake case only where Python's import syntax requires it; kebab case for every
 other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
-  (`infra/lib/python/<package>/`, `apps/<package>/tests/`).
+  (`units/<unit>/src/homelab/<module>/`, `units/<unit>/tests/`).
 - Executable programs in any language: kebab (`homelab-tooling cloudflare-derive`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`units/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - A tool-defined filename keeps the tool's spelling: `Containerfile`,
   `README.md`, and Materia's `MANIFEST.toml`.
 - An application's deployed name is kebab; its Python import name is snake.
-  `apps/<snake>/image/` may declare the image name.
+  `units/<app>/image/` may declare the image name.
 
 A name is decided by who reads it, and there are four buckets. A token from one
 belongs only where that bucket says, so a reader can answer "may this appear
@@ -106,10 +106,10 @@ one root for real application source. Each resource has one owner:
 | Runtime application workloads: Quadlets, component services and timers, component configs and scripts, backup services and `profiles.toml` | `units/materia/state/components/<name>/`, declared by its `MANIFEST.toml` and the root `units/materia/state/MANIFEST.toml` |
 | Boot contract: image, host-only boot units and configs, Ignition, host scripts, checks, tests and runbook | `units/<host>/` (`image/`, `state/`, `src/homelab/<host>/`, `tests/`, `runbook.md`) |
 | Shared policy, boot unit templates and host facts, shell table readers, keys and pins | `units/platform/` |
-| Legacy installable Python libraries and sysext recipe until their migration tasks | `infra/lib/` (`python/`, `sysext/`) |
+| Legacy sysext recipe until its migration task | `infra/lib/sysext/` |
 | Cloudflare zone, DNS and tailnet policy | `units/tofu/state/` (`units/tofu/README.md`) |
-| Application source, its tests and its package-built image | `apps/<pkg>/` (image in `apps/<pkg>/image/`) |
-| Standalone image build context with no application source | `apps/images/<name>/` |
+| Application source, its tests and its package-built image | `units/<app>/` (`src/`, `tests/`, image in `units/<app>/image/`) |
+| Standalone image build context with no application source (legacy until migrated) | `apps/images/<name>/` |
 | Human-interactive dotfiles, mise environments and user units | `user/` |
 | Flat topic pages and the canonical component notes | `docs/` |
 | Boot/operator SOPS ciphertext and index | `units/secrets/state/` |
@@ -146,22 +146,19 @@ units/
   tooling/      shared CI, deploy, operator and checker Python modules
   homelab/      shared workspace core and test plugin
   python-base/  shared Python/uv runtime base image
+  agent-egress/  agent-media/  data-plane/  recovery/  tinyfish-proxy/
+                application source, tests, and image/ for image-building apps
 apps/
-  <pkg>/        application source, tests, and image/ when it builds an image
-  images/       standalone image build contexts with no application source
-  _shared/      shared application Python with its tests
+  images/       legacy standalone image build contexts (agent-runtime, assistant)
 infra/
-  lib/          legacy shared library root still migrating:
-    python/     data_plane/ and recovery/: installable, tests beside them
-    sysext/     the laptop runtime extension recipe and its boundary
-  scripts/      shared CI, deploy, operator and checker scripts, with tests
-  tests/        repo-wide lint contracts
+  lib/sysext/   legacy laptop runtime extension recipe and its boundary
+  tests/        legacy lint contract
 user/           human-interactive domain imported from dotfiles, own gate
 tests/          shared test fixtures
 docs/           flat topic pages, runbooks live beside each host unit
 ```
 A suite lives beside the package it owns: `units/<host>/tests/`,
-`infra/.../tests/`, `units/materia/tests/`, `apps/<pkg>/tests/`.
+`units/<app>/tests/`, `units/materia/tests/`.
 `tests/` holds shared fixtures, not subject suites.
 
 - `libs/`, `bootc/` and a top-level `ignition/` do not exist: each has folded
@@ -202,7 +199,7 @@ A suite lives beside the package it owns: `units/<host>/tests/`,
   name systemd derives from a path keeps that name and carries a `Description=`
   instead, because a `var-lib-restic-hdd.mount` cannot be renamed.
 - Checkers have two homes by scope: repo-wide assertions under
-  `infra/scripts/check/<subject>`, and image assertions under
+  `units/tooling/src/homelab/tooling/`, and image assertions under
   `python3 -m homelab.<host>.check` plus its pytest suite in
   `units/<host>/tests/`.
 - Documentation is flat under `docs/`, one page per topic, indexed by

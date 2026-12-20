@@ -1,0 +1,42 @@
+# The agent-media MCP sidecar's image: the only process that holds the Immich
+# API key and the Thundermail app password.
+#
+# The agent talks to this process instead of to Immich, IMAP, ManageSieve and
+# CalDAV, so the credentials are mounted here and nowhere else. The scaffold is
+# stdlib-only on purpose: a rebuild has to produce the same bytes as the
+# reviewed one, so the image grows a wheel only when a tool needs one, in the
+# change that needs it. The unit wheel carries the shared python-base runtime.
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
+
+FROM ${PYTHON_BASE_IMAGE} AS wheels
+COPY pyproject.toml /build/pyproject.toml
+COPY uv.lock /build/uv.lock
+COPY units/agent-media/pyproject.toml /build/units/agent-media/pyproject.toml
+COPY units/agent-media/src /build/units/agent-media/src
+WORKDIR /build
+RUN set -eux; \
+    uv build --wheel --no-cache --out-dir /wheels units/agent-media
+
+FROM ${PYTHON_BASE_IMAGE}
+LABEL org.opencontainers.image.title="homelab agent-media" \
+      org.opencontainers.image.description="Agent media MCP sidecar"
+
+COPY --from=wheels /wheels /tmp/wheels
+RUN set -eux; \
+    uv venv --no-cache --python /opt/homelab-python/current/bin/python3.14 /app/venv; \
+    uv pip install --python /app/venv/bin/python --no-index --find-links /tmp/wheels \
+      --no-cache --link-mode=copy homelab-agent-media; \
+    rm -rf /tmp/wheels; \
+    /app/venv/bin/python -c 'import homelab.agent_media.server'
+
+ENV PATH=/app/venv/bin:/opt/homelab-python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# A numeric uid with no passwd entry: nothing in this image is written at
+# runtime, and the secrets arrive as read-only mounts at start.
+USER 1000:1000
+
+ENTRYPOINT ["/app/venv/bin/python", "-m", "homelab.agent_media"]

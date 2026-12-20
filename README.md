@@ -47,8 +47,9 @@ shared pins, the shared shell table readers and the boot-plane renderer.
 and uv runtime, published as `ghcr.io/smores56/homelab/python-base:latest`. `units/tofu` owns the Cloudflare OpenTofu
 configuration under `state/` and its pytest suite under `tests/`, and
 `units/secrets` carries the machine SOPS+age ciphertext and index state under
-`units/secrets/state/`. The legacy domains (`apps/`, `infra/`, `user/`,
-`tests/`) keep their existing layout and migrate in later tasks;
+`units/secrets/state/`. Application packages live under `units/<app>/`, while
+the legacy domains (`apps/images/`, `infra/lib/sysext/`, `user/`) keep their
+existing layout and migrate in later tasks;
 meanwhile run `uv sync --all-packages` and `uv run pytest` for the workspace
 tests, or `mise run check` for affected unit tests plus the focused lint and
 guard tasks.
@@ -59,8 +60,9 @@ guard tasks.
 | --- | --- |
 | `units/<host>/` | The boot contract for each host: `units/<host>/` carries its `image/Containerfile`, `state/` (`rootfs/`, host `systemd/` where it has one, `ignition/`, `scripts/`, `pins.env` and `sysext/` where they exist), its check module under `src/homelab/<host>/`, `tests/` and `runbook.md`. Hosts own host-only boot files. The server image ships no application Quadlets; edge runtime units are the `gateway` component. |
 | `units/materia/` | `units/materia/state/` is the hand-maintained native Materia repository the controllers read (`MATERIA_SOURCE_SUBPATH=units/materia/state`): `MANIFEST.toml`, `components/<name>/`, `secrets/vault.yml`; `units/materia/tests/` holds its suites. |
-| `apps/` | Application packages (`<pkg>/`) hold source, tests and `image/` when the package builds an image. `apps/images/` holds standalone image-only build contexts (`agent-runtime`, `assistant`), and `apps/_shared/` holds shared application Python. |
-| `infra/` | Legacy shared infrastructure still migrating into units: `infra/lib/` holds the installable Python libraries (`python/data_plane`, `python/recovery`) and the sysext recipe (`sysext/`); `infra/scripts/` holds CI, deploy, operator scripts and repo-wide checkers with their tests; `infra/tests/` is the repo-wide lint contract. |
+| `units/<app>/` | Application units (`agent-egress`, `agent-media`, `data-plane`, `recovery`, `tinyfish-proxy`) hold `src/homelab/<module>/`, `tests/`, `unit.toml`, `pyproject.toml`, and `image/` where the unit builds an image. |
+| `apps/` | Legacy standalone image-only build contexts (`apps/images/agent-runtime`, `apps/images/assistant`) until their migration task. |
+| `infra/` | Legacy shared infrastructure still migrating into units: `infra/lib/sysext/` holds the laptop sysext recipe and `infra/tests/` is the remaining lint contract until later tasks. |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`). |
 | `docs/` | Seven flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader and secrets (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
 | `units/secrets/state/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `units/materia/state/secrets/vault.yml`, beside its component source. |
@@ -72,8 +74,8 @@ guard tasks.
 | --- | --- |
 | New or changed runtime Quadlet, timer, service, component config/script or backup profile | `units/materia/state/components/<name>/` and its `MANIFEST.toml` (plus the root `units/materia/state/MANIFEST.toml` when a component is added or assigned) |
 | Boot image, host-only boot unit/config, Ignition, host check or runbook | `units/<host>/` (`image/`, `state/`, `src/`, `tests/`, `runbook.md`) |
-| Application source, its tests or its package-built image | `apps/<pkg>/` (`image/` beside the source when it builds an image) |
-| App-only image with no application source | `apps/images/<name>/` |
+| Application source, its tests or its package-built image | `units/<app>/` (`src/homelab/<module>/`, `tests/`, `image/` when it builds an image) |
+| App-only image with no application source (legacy until migrated) | `apps/images/<name>/` |
 | Shared policy, boot unit template or host facts, shared library and tool pin | `units/platform/` |
 | CI, deploy or operator script, repo-wide checker | `infra/scripts/` |
 | Cloudflare DNS, CAA or tailnet policy | `units/tofu/state/` |

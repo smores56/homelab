@@ -10,8 +10,8 @@ image. It owns:
   (`ghcr.io/smores56/homelab/python-base:latest`); the final image installs no
   distribution Python. The workspace venv is built with
   `uv sync --locked --all-packages --no-dev --no-editable` at
-  `/usr/libexec/homelab/venv`, with cryptography pinned for the still-external
-  recovery package.
+  `/usr/libexec/homelab/venv`; the `homelab-recovery` workspace member brings
+  its pinned `cryptography` runtime dependency.
 - `state/rootfs/` — image-owned boot contract: firewalld zone files, sshd
   hardening, the Caddy drop-in, greenboot ordering drop-in, recovery blob and
   the small boot entrypoint shims.
@@ -23,14 +23,12 @@ image. It owns:
   - `firewall.py` — `firewall-bind`, `firewall-prejoin` and `firewall-zones`
     logic (zone installation, default zone, NetworkManager/firewalld bindings,
     pre-join ssh window).
-  - `recovery.py` — recovery reader entrypoint wiring for the package carried
-    at `/usr/lib/recovery/python/recovery`.
   - `unit_paths.py` — unit-path table checker.
   - `check.py` — static source/invariant checker, runnable with
     `python3 -m homelab.edge.check` (stdlib-only; `--root DIR`, `--lint`/`--no-lint`).
 - `tests/` — hermetic behavior pytest suites for boot, secrets/bootstrap,
-  Caddy apply, health, image checks, triggers, firewall/recovery runtime modules
-  and shims.
+  Caddy apply, health, image checks, triggers, firewall runtime modules and
+  shims.
 - `runbook.md` — operator procedures for rendering Ignition, installing,
   bootstrapping, releasing, rolling out and verifying the edge.
 
@@ -61,7 +59,7 @@ host logic lives in shell:
 - `state/rootfs/usr/libexec/firewall-zones` — systemd `ExecStart` path; execs
   `/usr/libexec/homelab/venv/bin/python -m homelab.edge.firewall zones "$@"`.
 - `state/rootfs/usr/libexec/recovery` — systemd `ExecStart` path; execs
-  `/usr/libexec/homelab/venv/bin/python -m homelab.edge.recovery "$@"`.
+  `/usr/libexec/homelab/venv/bin/python -m homelab.recovery.server "$@"`.
 - `state/scripts/boot-counter.sh` — installed as `/usr/libexec/boot-counter`;
   thin shim execing `homelab.tooling.cli boot-counter-install` from the venv.
 - `state/scripts/update-restart.sh` — installed as `/usr/libexec/update-restart`;

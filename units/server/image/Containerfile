@@ -65,10 +65,18 @@ FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 ARG PYTHON_BASE_IMAGE
 
 COPY pyproject.toml uv.lock /src/
+COPY units/agent-egress/pyproject.toml /src/units/agent-egress/pyproject.toml
+COPY units/agent-egress/src/ /src/units/agent-egress/src/
+COPY units/agent-media/pyproject.toml /src/units/agent-media/pyproject.toml
+COPY units/agent-media/src/ /src/units/agent-media/src/
+COPY units/data-plane/pyproject.toml /src/units/data-plane/pyproject.toml
+COPY units/data-plane/src/ /src/units/data-plane/src/
 COPY units/homelab/pyproject.toml /src/units/homelab/pyproject.toml
 COPY units/homelab/src/ /src/units/homelab/src/
 COPY units/platform/pyproject.toml /src/units/platform/pyproject.toml
 COPY units/platform/src/ /src/units/platform/src/
+COPY units/tinyfish-proxy/pyproject.toml /src/units/tinyfish-proxy/pyproject.toml
+COPY units/tinyfish-proxy/src/ /src/units/tinyfish-proxy/src/
 COPY units/tooling/pyproject.toml /src/units/tooling/pyproject.toml
 COPY units/tooling/src/ /src/units/tooling/src/
 COPY units/server/pyproject.toml /src/units/server/pyproject.toml
@@ -79,6 +87,8 @@ COPY units/laptop/pyproject.toml /src/units/laptop/pyproject.toml
 COPY units/laptop/src/ /src/units/laptop/src/
 COPY units/materia/pyproject.toml /src/units/materia/pyproject.toml
 COPY units/materia/src/ /src/units/materia/src/
+COPY units/recovery/pyproject.toml /src/units/recovery/pyproject.toml
+COPY units/recovery/src/ /src/units/recovery/src/
 COPY units/secrets/pyproject.toml /src/units/secrets/pyproject.toml
 COPY units/secrets/src/ /src/units/secrets/src/
 COPY units/tang/pyproject.toml /src/units/tang/pyproject.toml
@@ -291,8 +301,8 @@ COPY units/platform/state/greenboot/check/wanted.d/10-data.sh \
 
 # The agent runtime's own programs -- the source facades, the collectors, the
 # source watcher, the Syncthing GUI host check and the agent config seeder -- are
-# not here. They are built into `agent-runtime` by
-# apps/images/agent-runtime/Containerfile and pinned in the tooling image catalog, so a
+# not here. They are built into `agent-runtime` by its Containerfile and pinned
+# in the tooling image catalog, so a
 # change to them rebuilds that container image instead of this one. Every Quadlet
 # that runs them is a Materia component under units/materia/state/components
 # (SDLC #1241).
@@ -361,7 +371,7 @@ RUN set -eux; \
     tar -xzf /tmp/age.tar.gz -C /tmp; \
     install -m 0755 /tmp/age/age /tmp/age/age-keygen /usr/bin/; \
     # The binary stays in the image for the recovery reader and cold operator
-    # checks: infra/lib/python/recovery/core.py mounts and lists repositories
+    # checks: units/recovery/src/homelab/recovery/core.py mounts and lists repositories
     # with a host restic, and the recovery path must work before any application
     # is running. The backup profiles run resticprofile's container image, never
     # this binary.

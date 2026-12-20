@@ -327,31 +327,36 @@ def run(ctx: Context, report: Report) -> None:
         ),
     )
     report.check(
-        "the tinyfish image installs the proxy",
+        "the tinyfish image builds the proxy unit wheel",
         ctx.has(
-            "apps/tinyfish_proxy/proxy.py /app/apps/tinyfish_proxy/proxy.py",
-            "apps/tinyfish_proxy/image/Containerfile",
+            "uv build --wheel --no-cache --out-dir /wheels units/tinyfish-proxy",
+            "units/tinyfish-proxy/image/Containerfile",
         ),
     )
     report.check(
         "the tinyfish image installs the shared proxy core",
         ctx.has(
-            "apps/_shared/proxy_core.py /app/apps/_shared/proxy_core.py",
-            "apps/tinyfish_proxy/image/Containerfile",
+            "homelab.core.proxy_core",
+            "units/tinyfish-proxy/image/Containerfile",
         ),
     )
     report.check(
         "the tinyfish proxy pins its upstream",
-        ctx.has('UPSTREAM_HOST = "agent.tinyfish.ai"', "apps/tinyfish_proxy/proxy.py"),
+        ctx.has(
+            'UPSTREAM_HOST = "agent.tinyfish.ai"',
+            "units/tinyfish-proxy/src/homelab/tinyfish_proxy/proxy.py",
+        ),
     )
     report.check(
         "the tinyfish proxy serves the MCP path only",
-        ctx.has('UPSTREAM_PATH = "/mcp"', "apps/tinyfish_proxy/proxy.py"),
+        ctx.has(
+            'UPSTREAM_PATH = "/mcp"', "units/tinyfish-proxy/src/homelab/tinyfish_proxy/proxy.py"
+        ),
     )
     report.check(
         "the tinyfish proxy's upstream is not configurable at runtime",
         not ctx.has_re(
-            "apps/tinyfish_proxy/proxy.py",
+            "units/tinyfish-proxy/src/homelab/tinyfish_proxy/proxy.py",
             r'environ\[.*(UPSTREAM|HOST)|os\.environ\.get\("TINYFISH_PROXY_UPSTREAM',
         ),
     )
@@ -459,8 +464,14 @@ def run(ctx: Context, report: Report) -> None:
             f"{MATERIA}/agent/agent-config.container",
         ),
     )
-    for path in ("apps/_shared", "infra/lib/python/data_plane", "/usr/lib/data-plane"):
-        report.check(f"the host image ships no {path}", ctx.lacks(path, CF))
+    report.check(
+        "the host image ships no legacy application or library tree",
+        not any(ctx.has(path, CF) for path in ("apps/", "infra/lib/")),
+    )
+    report.check(
+        "the host image keeps the data plane out of /usr/lib/data-plane",
+        ctx.lacks("/usr/lib/data-plane", CF),
+    )
     for unit in (
         f"{MATERIA}/agent/agent-collect-sync.service",
         f"{MATERIA}/agent/agent-collect-calendar.service",
@@ -472,9 +483,13 @@ def run(ctx: Context, report: Report) -> None:
             ctx.lacks("--volume /usr/lib/data-plane", unit),
         )
     report.check(
-        "the runtime image installs the facade libraries",
+        "the runtime image installs the data-plane package",
         ctx.has(
-            "infra/lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/",
+            "units/data-plane/src/homelab/data_plane/collectors/",
+            "apps/images/agent-runtime/Containerfile",
+        )
+        and ctx.has(
+            "/usr/lib/data-plane/python/homelab/data_plane/collectors/",
             "apps/images/agent-runtime/Containerfile",
         ),
     )

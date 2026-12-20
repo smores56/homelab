@@ -4,14 +4,19 @@ requires-python = ">=3.14"
 
 [manifest]
 members = [
+    "homelab-agent-egress",
+    "homelab-agent-media",
     "homelab-core",
+    "homelab-data-plane",
     "homelab-edge",
     "homelab-laptop",
     "homelab-materia",
     "homelab-platform",
+    "homelab-recovery",
     "homelab-secrets",
     "homelab-server",
     "homelab-tang",
+    "homelab-tinyfish-proxy",
     "homelab-tofu",
     "homelab-tooling",
     "homelab-workspace",
@@ -149,9 +154,62 @@ wheels = [
 ]
 
 [[package]]
+name = "homelab-agent-egress"
+version = "0.0.1"
+source = { editable = "units/agent-egress" }
+dependencies = [
+    { name = "homelab-core" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "homelab-core", editable = "units/homelab" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "homelab-core", editable = "units/homelab" }]
+
+[[package]]
+name = "homelab-agent-media"
+version = "0.0.1"
+source = { editable = "units/agent-media" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-core" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "homelab-core", editable = "units/homelab" }]
+
+[[package]]
 name = "homelab-core"
 version = "0.0.1"
 source = { editable = "units/homelab" }
+
+[[package]]
+name = "homelab-data-plane"
+version = "0.0.1"
+source = { editable = "units/data-plane" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-agent-media" },
+    { name = "homelab-core" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "homelab-agent-media", editable = "units/agent-media" },
+    { name = "homelab-core", editable = "units/homelab" },
+]
 
 [[package]]
 name = "homelab-edge"
@@ -159,6 +217,7 @@ version = "0.0.1"
 source = { editable = "units/edge" }
 dependencies = [
     { name = "homelab-platform" },
+    { name = "homelab-recovery" },
     { name = "homelab-tooling" },
 ]
 
@@ -170,6 +229,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "homelab-platform", editable = "units/platform" },
+    { name = "homelab-recovery", editable = "units/recovery" },
     { name = "homelab-tooling", editable = "units/tooling" },
 ]
 
@@ -238,6 +298,31 @@ dev = [
 dev = [{ name = "homelab-core", editable = "units/homelab" }]
 
 [[package]]
+name = "homelab-recovery"
+version = "0.0.1"
+source = { editable = "units/recovery" }
+dependencies = [
+    { name = "cryptography" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-core" },
+    { name = "homelab-tooling" },
+    { name = "zxcvbn" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "cryptography", specifier = "==50.0.2" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "homelab-core", editable = "units/homelab" },
+    { name = "homelab-tooling", editable = "units/tooling" },
+    { name = "zxcvbn", specifier = "==4.5.0" },
+]
+
+[[package]]
 name = "homelab-secrets"
 version = "0.0.1"
 source = { editable = "units/secrets" }
@@ -299,6 +384,25 @@ requires-dist = [
 dev = [{ name = "homelab-core", editable = "units/homelab" }]
 
 [[package]]
+name = "homelab-tinyfish-proxy"
+version = "0.0.1"
+source = { editable = "units/tinyfish-proxy" }
+dependencies = [
+    { name = "homelab-core" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "homelab-core", editable = "units/homelab" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "homelab-core", editable = "units/homelab" }]
+
+[[package]]
 name = "homelab-tofu"
 version = "0.0.1"
 source = { editable = "units/tofu" }
@@ -335,22 +439,18 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dev = [
-    { name = "cryptography" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "ty" },
-    { name = "zxcvbn" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "cryptography", specifier = "==50.0.2" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "ruff", specifier = "==0.17.5" },
     { name = "ty", specifier = "==1.2.0" },
-    { name = "zxcvbn", specifier = "==4.5.0" },
 ]
 
 [[package]]

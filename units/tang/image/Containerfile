@@ -25,6 +25,12 @@ ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
     UV_LINK_MODE=copy
 
 COPY pyproject.toml uv.lock .python-version /src/
+COPY units/agent-egress/pyproject.toml /src/units/agent-egress/pyproject.toml
+COPY units/agent-egress/src/ /src/units/agent-egress/src/
+COPY units/agent-media/pyproject.toml /src/units/agent-media/pyproject.toml
+COPY units/agent-media/src/ /src/units/agent-media/src/
+COPY units/data-plane/pyproject.toml /src/units/data-plane/pyproject.toml
+COPY units/data-plane/src/ /src/units/data-plane/src/
 COPY units/edge/pyproject.toml /src/units/edge/pyproject.toml
 COPY units/edge/src/ /src/units/edge/src/
 COPY units/homelab/pyproject.toml /src/units/homelab/pyproject.toml
@@ -35,6 +41,8 @@ COPY units/materia/pyproject.toml /src/units/materia/pyproject.toml
 COPY units/materia/src/ /src/units/materia/src/
 COPY units/platform/pyproject.toml /src/units/platform/pyproject.toml
 COPY units/platform/src/ /src/units/platform/src/
+COPY units/recovery/pyproject.toml /src/units/recovery/pyproject.toml
+COPY units/recovery/src/ /src/units/recovery/src/
 COPY units/secrets/pyproject.toml /src/units/secrets/pyproject.toml
 COPY units/secrets/src/ /src/units/secrets/src/
 COPY units/server/pyproject.toml /src/units/server/pyproject.toml
@@ -43,6 +51,8 @@ COPY units/tang/pyproject.toml /src/units/tang/pyproject.toml
 COPY units/tang/src/ /src/units/tang/src/
 COPY units/tofu/pyproject.toml /src/units/tofu/pyproject.toml
 COPY units/tofu/src/ /src/units/tofu/src/
+COPY units/tinyfish-proxy/pyproject.toml /src/units/tinyfish-proxy/pyproject.toml
+COPY units/tinyfish-proxy/src/ /src/units/tinyfish-proxy/src/
 COPY units/tooling/pyproject.toml /src/units/tooling/pyproject.toml
 COPY units/tooling/src/ /src/units/tooling/src/
 RUN set -eux; \

@@ -2,7 +2,7 @@
 name = "homelab-edge"
 version = "0.0.1"
 requires-python = ">=3.14"
-dependencies = ["homelab-platform", "homelab-tooling"]
+dependencies = ["homelab-platform", "homelab-recovery", "homelab-tooling"]
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -18,4 +18,5 @@ dev = ["homelab-core"]
 [tool.uv.sources]
 homelab-core = { workspace = true }
 homelab-platform = { workspace = true }
+homelab-recovery = { workspace = true }
 homelab-tooling = { workspace = true }
