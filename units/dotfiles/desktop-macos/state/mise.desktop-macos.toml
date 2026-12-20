@@ -13,7 +13,6 @@ login_shell = "/bin/zsh"
 # cask still installed by hand: the tap's Ruby runs as this user, and a bootstrap
 # that cannot evaluate it would abort before tools and dotfiles.
 [bootstrap.packages]
-"brew-cask:caffeine" = { version = "latest", appdir = "~/Applications" }
 "brew-cask:steam" = { version = "latest", appdir = "~/Applications" }
 "brew-cask:nvidia-geforce-now" = { version = "latest", appdir = "~/Applications" }
 

@@ -216,7 +216,10 @@ lid_open = "umbriel msg output-enable eDP-1"
 "Mod+Tab" = { action = "spawn noctalia msg window-switcher", repeat = false }
 "Mod+Comma" = "spawn noctalia msg settings-toggle"
 "Mod+V" = "spawn noctalia msg panel-toggle clipboard"
-"Mod+Alt+C" = "spawn noctalia msg panel-toggle control-center"
+"Mod+Alt+A" = "spawn noctalia msg panel-toggle control-center"
+# Noctalia's built-in caffeine idle inhibitor; the helper calls its IPC
+# (short OSD) then asks zjstatus to rerun the coffee-cup indicator.
+"Mod+Alt+C" = { action = "spawn caffeine-toggle", repeat = false }
 # Quick Access opens on Wayland through the native CLI flag; the app's own
 # global shortcut cannot reach it. This deliberately overrides the packaged
 # window-move-to-scratchpad default on this chord.

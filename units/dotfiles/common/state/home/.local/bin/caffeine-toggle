@@ -1,0 +1,34 @@
+#!/bin/sh
+# caffeine-toggle: toggle this machine's idle inhibitor -- Noctalia caffeine on
+# Linux, built-in caffeinate -di on macOS -- then ask zjstatus to rerun its
+# status command now so the bar cup flips without waiting for the next poll.
+set -eu
+
+case $(uname -s) in
+Darwin)
+    assertion='^/usr/bin/caffeinate -di$'
+    if pgrep -f "$assertion" >/dev/null 2>&1; then
+        pkill -f "$assertion"
+    else
+        nohup /usr/bin/caffeinate -di </dev/null >/dev/null 2>&1 &
+    fi
+    ;;
+Linux)
+    noctalia=${NOCTALIA_BIN:-noctalia}
+    "$noctalia" msg caffeine-toggle
+    ;;
+*)
+    echo 'caffeine-toggle: unsupported platform' >&2
+    exit 1
+    ;;
+esac
+
+# Let the toggle land before zjstatus re-reads the new state.
+sleep 0.05
+
+zellij=${ZELLIJ_BIN:-$(command -v zellij || true)}
+# GUI keybinds have no mise shims on PATH; macOS keeps the binary in the app.
+[ -n "$zellij" ] || zellij=$HOME/Applications/Zellij.app/Contents/MacOS/zellij
+if [ -x "$zellij" ]; then
+    "$zellij" --session main pipe -- 'zjstatus::rerun::command_caffeine' </dev/null >/dev/null 2>&1 || :
+fi

@@ -54,6 +54,8 @@ cmd-ctrl-comma = "exec-and-forget /usr/bin/open -b com.apple.systempreferences"
 cmd-q = "close --quit-if-last-window"
 # Lock is macOS's own Cmd+Ctrl+Q; Cmd+Alt+L restores the standing layout.
 cmd-alt-l = 'exec-and-forget "$HOME/.local/bin/aerospace-layout"'
+# Built-in caffeinate toggles awake state, mirroring Linux's Mod+Alt+C.
+cmd-alt-c = 'exec-and-forget "$HOME/.local/bin/caffeine-toggle"'
 
 # Screenshots: a PC keyboard's Print is F13 here, so the chords match Umbriel's.
 f13 = 'exec-and-forget "$HOME/.local/bin/screenshot" region'

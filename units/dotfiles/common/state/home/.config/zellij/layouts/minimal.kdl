@@ -1,8 +1,8 @@
 // One-row bottom bar made from two zjstatus strips in a single row. The left
 // strip is a rounded title bookend; the right strip is a rounded surface strip
-// holding one icon per tab followed by a fixed-width mode chip, right-aligned.
-// Both strips leave their middle unpainted (format_space ""), so a transparent
-// terminal shows its wallpaper between the bookends.
+// holding one icon per tab, the caffeine indicator and a fixed-width mode chip,
+// right-aligned. Both strips leave their middle unpainted (format_space ""), so
+// a transparent terminal shows its wallpaper between the bookends.
 layout {
     default_tab_template {
         children
@@ -33,7 +33,7 @@ layout {
             pane size="60%" borderless=true {
                 plugin location="file:zjstatus" {
                     format_left ""
-                    format_right "#[fg=#2a273f]#[bg=#2a273f] {tabs}{mode}"
+                    format_right "#[fg=#2a273f]#[bg=#2a273f] {tabs}{command_caffeine}{mode}"
                     format_space ""
 
                     border_enabled "false"
@@ -64,6 +64,16 @@ layout {
                     mode_rename_tab "#[fg=#c4a7e7,bg=#2a273f]#[fg=#232136,bg=#c4a7e7,bold] REN TAB#[fg=#c4a7e7]"
                     mode_rename_pane "#[fg=#9ccfd8,bg=#2a273f]#[fg=#232136,bg=#9ccfd8,bold]REN PANE#[fg=#9ccfd8]"
                     mode_default_to_mode "normal"
+
+                    // Idle inhibitor: filled gold cup when Noctalia caffeine or
+                    // macOS caffeinate keeps the machine awake, outline otherwise.
+                    // Fixed width keeps the tabs and mode chip still; the script
+                    // prints dynamic zjstatus colour, toggles trigger an immediate
+                    // rerun over the zjstatus pipe, and 5s is the fallback poll.
+                    command_caffeine_command "sh -c 'exec \"$HOME/.local/bin/caffeine-status\" --zjstatus'"
+                    command_caffeine_format "{stdout}"
+                    command_caffeine_interval "5"
+                    command_caffeine_rendermode "dynamic"
                 }
             }
         }

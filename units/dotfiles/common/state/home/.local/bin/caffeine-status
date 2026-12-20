@@ -1,0 +1,44 @@
+#!/bin/sh
+# caffeine-status [--zjstatus]: report whether this machine's idle inhibitor is
+# active. Linux reads Noctalia's logind idle inhibitor lock; macOS checks the
+# `caffeinate -di` process caffeine-toggle manages. --zjstatus prints a
+# fixed-width filled or outline coffee cup with zjstatus formatting for the bar.
+set -eu
+
+active=off
+case $(uname -s) in
+Darwin)
+    if pgrep -f '^/usr/bin/caffeinate -di$' >/dev/null 2>&1; then
+        active=on
+    fi
+    ;;
+Linux)
+    if command -v busctl >/dev/null 2>&1 &&
+        busctl call org.freedesktop.login1 /org/freedesktop/login1 \
+            org.freedesktop.login1.Manager ListInhibitors 2>/dev/null |
+            grep -q '"idle" "noctalia" "Caffeine" "block"'; then
+        active=on
+    fi
+    ;;
+esac
+
+case ${1:-} in
+'')
+    if [ "$active" = on ]; then
+        printf 'on\n'
+    else
+        printf 'off\n'
+    fi
+    ;;
+--zjstatus)
+    if [ "$active" = on ]; then
+        printf '#[fg=#f6c177,bg=#2a273f,bold] 󰅶 '
+    else
+        printf '#[fg=#908caa,bg=#2a273f] 󰛊 '
+    fi
+    ;;
+*)
+    echo 'usage: caffeine-status [--zjstatus]' >&2
+    exit 2
+    ;;
+esac
