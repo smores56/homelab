@@ -1,9 +1,4 @@
-"""Migrate runtime secrets into the Materia SOPS vault and check its isolation.
-
-`migrate` is an operator step: it decrypts the retired `secrets/apps.json` and
-`secrets/agents.json` bundles with an explicit age identity, writes the
-component-scoped `units/materia/state/secrets/vault.yml`, and verifies the round-trip.
-No plaintext value is written outside a private temporary directory or printed.
+"""Check the Materia SOPS vault's isolation.
 
 `check` is keyless. When the vault is present it proves the vault's component
 keys match the component manifests, every declared secret has a consumer inside
@@ -15,12 +10,8 @@ it reports what is missing rather than pretending the vault is valid.
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import re
-import subprocess
 import sys
-import tempfile
 import tomllib
 from pathlib import Path
 
@@ -28,23 +19,6 @@ from .secrets import find_checkout_root
 
 VAULT = Path("units/materia/state/secrets/vault.yml")
 COMPONENTS = Path("units/materia/state/components")
-
-# The retired bundle key each component secret moves from.
-LEGACY = {
-    ("immich", "immich-db-password"): ("apps.json", ("immich", "db_password")),
-    ("opdshelf", "opdshelf-admin-password"): ("apps.json", ("opdshelf", "admin_password")),
-    ("beszel", "beszel-agent-key"): ("apps.json", ("beszel", "agent_key")),
-    ("beszel", "beszel-agent-token"): ("apps.json", ("beszel", "agent_token")),
-    ("agent", "agent-immich-api-key"): ("apps.json", ("agent", "immich_api_key")),
-    ("agent", "agent-thundermail-app-password"): (
-        "apps.json",
-        ("agent", "thundermail_app_password"),
-    ),
-    ("agent", "agent-ui-assistant-password"): ("agents.json", ("ui", "assistant_password")),
-    ("agent", "simplefin-access-url"): ("agents.json", ("simplefin", "access_url")),
-    ("agent", "tinyfish-api-key"): ("agents.json", ("tinyfish", "api_key")),
-    ("host-jobs", "agent-github-token"): ("agents.json", ("agent", "github_token")),
-}
 
 RETIRED_SECRET_NAMES = (
     "immich-db-password",
@@ -75,134 +49,6 @@ TEXT_SUFFIXES = {
     ".json",
     ".nft",
 }
-
-
-def dump_yaml(components: dict[str, dict[str, str]]) -> str:
-    lines = ["components:"]
-    for component in sorted(components):
-        lines.append(f"  {component}:")
-        for key in sorted(components[component]):
-            value = components[component][key]
-            lines.append(f"    {key}: {json.dumps(value)}")
-    return "\n".join(lines) + "\n"
-
-
-def decrypt_bundle(path: Path, sops: str, env: dict[str, str]) -> dict:
-    result = subprocess.run(
-        [sops, "--decrypt", "--input-type", "json", "--output-type", "json", str(path)],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or f"sops could not decrypt {path.name}")
-    try:
-        return json.loads(result.stdout)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"{path.name} did not decrypt to JSON: {exc}") from exc
-
-
-def legacy_bundle(
-    repo: Path, rev: str, name: str, tmp: Path, env: dict[str, str], sops: str
-) -> dict:
-    local = repo / "secrets" / name
-    if local.exists():
-        return decrypt_bundle(local, sops, env)
-    result = subprocess.run(
-        ["git", "-C", str(repo), "show", f"{rev}:secrets/{name}"],
-        capture_output=True,
-        env=env,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"secrets/{name} is absent from the worktree and from {rev}; pass --rev with a commit that still has it"
-        )
-    scratch = tmp / name
-    scratch.write_bytes(result.stdout)
-    os.chmod(scratch, 0o600)
-    return decrypt_bundle(scratch, sops, env)
-
-
-def migrate(repo: Path, rev: str, out: Path, force: bool, sops: str) -> int:
-    if out.exists() and not force:
-        print(f"materia-vault: {out} exists; pass --force to replace it", file=sys.stderr)
-        return 1
-    env = os.environ.copy()
-    if not any(env.get(name) for name in ("SOPS_AGE_KEY_CMD", "SOPS_AGE_KEY_FILE", "SOPS_AGE_KEY")):
-        print(
-            "materia-vault: set SOPS_AGE_KEY_FILE or SOPS_AGE_KEY_CMD; this tool reads no identity from a home directory",
-            file=sys.stderr,
-        )
-        return 1
-    config = repo / ".sops.yaml"
-    if not config.exists():
-        print(f"materia-vault: {config} is missing", file=sys.stderr)
-        return 1
-
-    with tempfile.TemporaryDirectory(prefix="materia-vault.") as tmp_name:
-        tmp = Path(tmp_name)
-        os.chmod(tmp, 0o700)
-        bundles: dict[str, dict] = {}
-        components: dict[str, dict[str, str]] = {}
-        try:
-            for (component, key), (bundle, path) in LEGACY.items():
-                if bundle not in bundles:
-                    bundles[bundle] = legacy_bundle(repo, rev, bundle, tmp, env, sops)
-                value = bundles[bundle]
-                for part in path:
-                    if not isinstance(value, dict) or part not in value:
-                        raise RuntimeError(
-                            f"{bundle} has no key {'.'.join(path)} for {component}.{key}"
-                        )
-                    value = value[part]
-                if not isinstance(value, str) or not value:
-                    raise RuntimeError(f"{bundle}:{'.'.join(path)} is not a non-empty string")
-                components.setdefault(component, {})[key] = value
-
-            plain = tmp / "vault.yml"
-            plain.write_text(dump_yaml(components), encoding="utf-8")
-            os.chmod(plain, 0o600)
-            result = subprocess.run(
-                [
-                    sops,
-                    "--config",
-                    str(config),
-                    "--encrypt",
-                    "--input-type",
-                    "yaml",
-                    "--output-type",
-                    "yaml",
-                    "--filename-override",
-                    str(repo / VAULT),
-                    str(plain),
-                ],
-                capture_output=True,
-                text=True,
-                env=env,
-            )
-            if result.returncode != 0:
-                raise RuntimeError(result.stderr.strip() or "sops encrypt failed")
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(result.stdout, encoding="utf-8")
-            os.chmod(out, 0o640)
-
-            # Round-trip without ever showing a value.
-            check = subprocess.run(
-                [sops, "--decrypt", "--input-type", "yaml", "--output-type", "json", str(out)],
-                capture_output=True,
-                text=True,
-                env=env,
-            )
-            if check.returncode != 0:
-                raise RuntimeError(check.stderr.strip() or "sops could not decrypt the new vault")
-            if json.loads(check.stdout) != {"components": components}:
-                raise RuntimeError("the new vault does not round-trip its component keys")
-        except (RuntimeError, OSError) as exc:
-            out.unlink(missing_ok=True)
-            print(f"materia-vault: {exc}", file=sys.stderr)
-            return 1
-    print(f"materia-vault: wrote and verified {out}")
-    return 0
 
 
 def manifests(repo: Path) -> dict[str, list[str]]:
@@ -347,8 +193,6 @@ def check(repo: Path) -> int:
                 if f"{name}.yaml" in text:
                     bad(f"{rel} still names retired app secret {name}.yaml")
     for old in (
-        "secrets/apps.json",
-        "secrets/agents.json",
         "units/secrets/state/apps.json",
         "units/secrets/state/agents.json",
     ):
@@ -368,22 +212,11 @@ def materia_vault_command(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="homelab-tooling materia-vault", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_migrate = sub.add_parser("migrate")
-    p_migrate.add_argument("--repo", default=str(find_checkout_root()))
-    p_migrate.add_argument("--rev", default="HEAD", help="git revision holding the retired bundles")
-    p_migrate.add_argument("--out", default=None)
-    p_migrate.add_argument("--force", action="store_true")
-    p_migrate.add_argument("--sops", default="sops")
-
     p_check = sub.add_parser("check")
     p_check.add_argument("--repo", default=str(find_checkout_root()))
 
     args = parser.parse_args(argv)
-    repo = Path(args.repo).resolve()
-    if args.command == "migrate":
-        out = Path(args.out).resolve() if args.out else repo / VAULT
-        return migrate(repo, args.rev, out, args.force, args.sops)
-    return check(repo)
+    return check(Path(args.repo).resolve())
 
 
 COMMANDS = {"materia-vault": materia_vault_command}

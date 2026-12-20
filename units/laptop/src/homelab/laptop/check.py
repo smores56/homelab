@@ -797,7 +797,7 @@ def check_onepassword(ctx: Context) -> None:
         "the build proves the 1Password app and its auto-update repo are not in the image",
     )
 
-    recipe = ctx.repo_path("infra/lib/sysext/onepassword-payload.sh")
+    recipe = ctx.repo_path("units/laptop/state/sysext/onepassword-payload.sh")
     recipe_text = _read(recipe)
     recipe_ok = (
         recipe.is_file()
@@ -865,7 +865,7 @@ def check_onepassword(ctx: Context) -> None:
         "PipeAuthError(NoCreds); 1500/1501 clear smores' GID 1000",
     )
 
-    waterfox_payload = ctx.repo_path("infra/lib/sysext/waterfox-payload.sh")
+    waterfox_payload = ctx.repo_path("units/laptop/state/sysext/waterfox-payload.sh")
     waterfox_payload_text = _read(waterfox_payload)
     waterfox_recipe_ok = (
         waterfox_payload.is_file()
@@ -887,7 +887,7 @@ def check_onepassword(ctx: Context) -> None:
     )
     waterfox_workflow_ok = (
         re.search(r"hashFiles\(format\('[^']*sysext/waterfox\.env'", workflow) is not None
-        and "infra/lib/sysext/waterfox-payload.sh" in workflow
+        and "units/laptop/state/sysext/waterfox-payload.sh" in workflow
         and re.search(r'--config "[^"]*sysext/waterfox\.env"', workflow) is not None
     )
     ctx.record(
@@ -1442,6 +1442,10 @@ def check_shell(ctx: Context) -> None:
         for path in sorted(state_dir.rglob("*")):
             if not path.is_file():
                 continue
+            # The sysext recipe scripts are documented by their recipe and run
+            # through the repository shell linters, not the shim README list.
+            if path.relative_to(state_dir).parts[0] == "sysext":
+                continue
             try:
                 first = path.read_text(encoding="utf-8").splitlines()[:1]
             except (OSError, UnicodeDecodeError):
@@ -1689,7 +1693,7 @@ def check_sysext(ctx: Context) -> None:
     onepassword_workflow_ok = (
         bool(ctx.text("state/sysext/1password.env").strip())
         and re.search(r"hashFiles\(format\('[^']*sysext/1password\.env'", workflow) is not None
-        and "infra/lib/sysext/onepassword-payload.sh" in workflow
+        and "units/laptop/state/sysext/onepassword-payload.sh" in workflow
         and 'roots+=("$payload/opt")' in workflow
     )
     ctx.record(

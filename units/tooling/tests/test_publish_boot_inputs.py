@@ -70,8 +70,8 @@ def test_listed_inputs_are_boot_set_not_runtime_or_app_tree() -> None:
     assert "units/platform/state/pins.env" in lines
     assert "units/tooling/src/homelab/tooling/images.py" in lines
     assert "units/tooling/src/homelab/tooling/publish.py" in lines
-    assert not any("infra/lib/" in line for line in lines)
-    assert not any(line.startswith("infra/scripts/check/") for line in lines)
+    assert not any(line.startswith("units/laptop/state/sysext/") for line in lines)
+    assert not any(line.startswith("units/tooling/tests/") for line in lines)
 
 
 def test_symlink_input_is_hashed_by_target_without_following() -> None:

@@ -110,8 +110,8 @@ needs_bootstrap() {
         common/* | desktop-linux/* | desktop-macos/* | personal/* | work/* | sdlc/*) return 1 ;;
         # The group declarations are read by every apply.
         global/conf.d/dotfiles.toml) return 1 ;;
-        # Never deployed to a machine: tests, docs, CI, hooks and dev tasks.
-        tests/* | README.md | .github/* | .githooks/* | mise.toml | mise.build.toml) return 1 ;;
+        # Never deployed to a machine: docs, CI, hooks and dev tasks.
+        README.md | .github/* | .githooks/* | mise.toml | mise.build.toml) return 1 ;;
     esac
     return 0
 }

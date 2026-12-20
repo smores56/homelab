@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Resolve the laptop's signed package set into a sysext payload (SDLC #1265).
 #
-#   infra/lib/sysext/terra-pair.sh --releasever 45 --arch x86_64 \
+#   units/laptop/state/sysext/terra-pair.sh --releasever 45 --arch x86_64 \
 #     --packages units/laptop/state/sysext/packages.txt \
 #     --payload <dir> --nevra <file>
 #
@@ -13,7 +13,7 @@
 # vouched for.
 #
 # Runs where dnf5 and rpm do: the publish workflow runs it inside the Fedora
-# release image the host boots. Extraction is infra/lib/sysext/rpm-payload.sh's, which
+# release image the host boots. Extraction is units/laptop/state/sysext/rpm-payload.sh's, which
 # is what keeps the payload to /usr and /opt. The package names are read from the
 # host's own table, so what ships is what the host declares.
 #
@@ -21,7 +21,7 @@
 # compares it with the published one and builds nothing when they match.
 set -euo pipefail
 
-repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)
 
 usage() {
   printf 'usage: %s --releasever <n> --arch <arch> --packages <file> --payload <dir> --nevra <file>\n' \
@@ -121,7 +121,7 @@ for name in "${names[@]}"; do
   signature=$(rpmkeys --checksig "$rpmfile" 2>&1 || true)
   [[ $signature == *'signatures OK'* ]] || die "not signed (or no trusted key): $signature"
   sha=$(sha256sum -- "$rpmfile" | cut -d' ' -f1)
-  "$repo/infra/lib/sysext/rpm-payload.sh" --rpm "$rpmfile" --sha256 "$sha" \
+  "$repo/units/laptop/state/sysext/rpm-payload.sh" --rpm "$rpmfile" --sha256 "$sha" \
     --out "$work/extract/$name"
   if [[ -d $work/extract/$name/usr ]]; then
     cp -a -- "$work/extract/$name/usr/." "$payload/usr/"
@@ -131,7 +131,7 @@ for name in "${names[@]}"; do
     cp -a -- "$work/extract/$name/opt/." "$payload/opt/"
   fi
   resolved+=("$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$rpmfile")")
-  # The DDI's ARCHITECTURE is the builder's `uname -m` (infra/lib/sysext/build.sh), so a
+  # The DDI's ARCHITECTURE is the builder's `uname -m` (units/laptop/state/sysext/build.sh), so a
   # package resolved for another architecture would produce an extension that never
   # merges -- silently, because the merge only compares strings. A noarch package
   # is architecture-independent and merges on every host.

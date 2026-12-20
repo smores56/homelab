@@ -645,7 +645,7 @@ the PAM/polkit/sysusers contract, the polkit action, the browser allowlist and
 the Fedora dependency closure. The vendor auto-update repository is deliberately
 not shipped, so the sysext pin is the update path. Waterfox is staged into the
 same runtime extension under `/opt/waterfox` from the release tarball pinned in
-`units/laptop/state/sysext/waterfox.env`; `infra/lib/sysext/waterfox-payload.sh`
+`units/laptop/state/sysext/waterfox.env`; `units/laptop/state/sysext/waterfox-payload.sh`
 verifies and unpacks it, and the image installs none of it.
 
 ### Sign in and turn on system authentication

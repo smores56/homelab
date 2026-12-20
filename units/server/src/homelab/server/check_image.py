@@ -753,7 +753,7 @@ session include system-auth"""
         report.check("an off-table application reference is refused", not app_refs_ok([upstream]))
 
     # Laptop sysext release derivation stays declared rather than hand-written.
-    build_sh = ctx.text("infra/lib/sysext/build.sh")
+    build_sh = ctx.text("units/laptop/state/sysext/build.sh")
     sysext_ok = True
     if build_sh or ctx.exists(".github/workflows/publish-sysext.yml"):
         sysext_ok = (

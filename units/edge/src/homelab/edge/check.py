@@ -768,7 +768,7 @@ class EdgeCheck:
         facts = _read(self.repo / "units/platform/state/hosts.d/edge.env")
         if re.search(r"(?m)^SYSEXT_", facts) is not None:
             return False
-        if "infra/lib/sysext/baseline.sh" in workflow_text:
+        if "baseline" in workflow_text:
             return False
         if "inputs.image == 'edge'" in workflow_text:
             return False

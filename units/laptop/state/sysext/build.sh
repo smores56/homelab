@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a signed system-extension DDI from a host's /usr and optional /opt payload.
 #
-#   infra/lib/sysext/build.sh --host laptop --source <dir> \
+#   units/laptop/state/sysext/build.sh --host laptop --source <dir> \
 #     --out <dir> --key <pem> --cert <pem> --release-image <ref>
 #
 # Only the laptop still carries a runtime extension; the server and edge have
@@ -15,7 +15,7 @@
 # it and the host's merge verifies it.
 set -euo pipefail
 
-repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)
 
 usage() {
   printf 'usage: %s --host laptop --source <dir> --out <dir> --key <pem> --cert <pem> --release-image <ref> [--file-contexts <path>]\n' "${0##*/}" >&2
@@ -136,7 +136,7 @@ label_args=(--root "$stage")
 if [[ -n $file_contexts ]]; then
   label_args+=(--file-contexts "$file_contexts")
 fi
-"$repo/infra/lib/sysext/label.sh" "${label_args[@]}"
+"$repo/units/laptop/state/sysext/label.sh" "${label_args[@]}"
 
 raw=$out/$host.sysext.raw
 "$repart" --make-ddi=sysext --copy-source="$stage" \

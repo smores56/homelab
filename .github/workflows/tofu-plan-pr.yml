@@ -26,9 +26,11 @@ name: tofu-plan-pr
 #      restricted to `main` and `smores/*`. A branch edit that declares `environment:
 #      cloudflare` is refused before any secret is injected, so the write token
 #      is unreachable from a branch;
-#   3. a PR touching `.github/` or `infra/scripts/` plans only when the actor is the
-#      owner: the head workflow is the one holding the token, so a CI change is
-#      the owner's review, never an automatic plan for a collaborator;
+#   3. a PR touching `.github/workflows/`, `.github/actions/`, `mise.toml`,
+#      `mise.lock`, a unit's `mise.toml` or the tooling package plans only when
+#      the actor is the owner: the head workflow is the one holding the token, so
+#      a CI change is the owner's review, never an automatic plan for a
+#      collaborator;
 #   4. executable HCL (`local-exec`, `remote-exec`, `provisioner`, the
 #      `external` data source) is refused unconditionally, and any `*.tf.json`
 #      under `units/tofu/state/` is refused outright: OpenTofu loads JSON config beside the
@@ -103,9 +105,9 @@ jobs:
           base=$(git merge-base "origin/$BASE_REF" HEAD)
           changed=$(git diff --name-only "$base" HEAD)
 
-          if grep -qE '^(\.github|scripts)/' <<<"$changed"; then
+          if grep -qE '^(\.github/(workflows|actions)/|mise\.toml$|mise\.lock$|units/[^/]+/mise\.toml$|units/tooling/src/homelab/tooling/)' <<<"$changed"; then
             if [[ $ACTOR != "$OWNER" ]]; then
-              echo "::error::this PR changes .github/ or infra/scripts/."
+              echo "::error::this PR changes CI dispatch, task configuration or tooling code."
               echo "::error::On a pull_request event the workflow holding the token is the PR head's, so only the owner may plan a CI change."
               exit 1
             fi

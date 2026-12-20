@@ -111,7 +111,7 @@ def fixture_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         handle.write("docs\n")
     docs = commit(repo, "docs")
     (repo / "tests").mkdir()
-    git(repo, "mv", "units/laptop/state/rootfs/etc/profile", "tests/profile")
+    git(repo, "mv", "units/laptop/state/rootfs/etc/profile", "docs/profile")
     renamed = commit(repo, "rename a boot file out of the image")
     with (repo / "units/laptop/state/sysext/packages.txt").open("a") as handle:
         handle.write("extra\n")

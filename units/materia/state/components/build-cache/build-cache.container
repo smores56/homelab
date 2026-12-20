@@ -8,7 +8,7 @@
 # reviewed digest change. The image has no shell and reads OIDC providers only
 # from MBX_CACHE_OIDC_PROVIDERS_JSON, never from a file path, so the same JSON is
 # mounted read-only as the native component resource and carried on the
-# environment; build-cache-materia.bats keeps the two equal. The database URL
+# environment; the Materia component tests keep the two equal. The database URL
 # arrives through a Podman secret environment variable; no plaintext env file
 # exists.
 [Unit]

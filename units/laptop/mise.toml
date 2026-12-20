@@ -1,2 +1,24 @@
+# Task sources replace the root collection default wholesale, so restate the
+# canonical local and `^glob` entries and add only the workflow definitions the
+# sysext pytest suites read.
 [tasks.test]
 description = "Run this unit's pytest suite"
+sources = [
+  "src/**",
+  "tests/**",
+  "state/**",
+  "image/**",
+  "unit.toml",
+  "pyproject.toml",
+  "../../uv.lock",
+  "../../pyproject.toml",
+  "^src/**",
+  "^tests/fixtures/**",
+  "^state/**",
+  "^image/**",
+  "^unit.toml",
+  "^pyproject.toml",
+  "../../.github/workflows/publish-sysext.yml",
+  "../../.github/workflows/publish-laptop-sysext.yml",
+  "../../.github/workflows/publish-bootc.yml",
+]

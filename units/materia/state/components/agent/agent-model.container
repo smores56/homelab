@@ -16,7 +16,7 @@
 # measured 131,072 pool (21,176 MiB, 3.32 GiB) before reaching for UD-Q3_K_XL.
 #
 # The model file is fetched by hand into the cache root
-# (hosts/server/runbook.md, "Fetch the pinned model") and mounted read-only: it is a
+# (units/server/runbook.md, "Fetch the pinned model") and mounted read-only: it is a
 # 32 GB artefact that is re-downloadable, so it is deliberately in no backup unit.
 #
 # The base is the abliterated Qwen4-35B-A3B: a 35B/3B MoE with a ~20B Engram
@@ -37,7 +37,7 @@
 # are owned by uid 1000 for it. The runtime image (agent-runtime) drops privileges
 # to uid 10000 internally, which is *not* honoured here on purpose: a container
 # uid that no dataset is owned by cannot write its own state. See the residual risk
-# in hosts/server/runbook.md.
+# in units/server/runbook.md.
 [Unit]
 Description=llama.cpp model server for the agent-local deployment
 Requires=zfs-ready@cache.service nvidia-cdi.service
@@ -50,7 +50,7 @@ Wants=network-online.target selinux-nvidia-map.service
 # The llama.cpp server build, floated like every other application image:
 # `AutoUpdate=registry` re-resolves the upstream `server-cuda` tag through the
 # local Zot cache. A pre-update snapshot, not a digest here, is what a bad build
-# rolls back to (hosts/server/runbook.md, "Roll back an app update").
+# rolls back to (units/server/runbook.md, "Roll back an app update").
 Image=ghcr.io/ggml-org/llama.cpp:server-cuda
 AutoUpdate=registry
 ContainerName=agent-model

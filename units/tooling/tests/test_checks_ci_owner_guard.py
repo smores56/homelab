@@ -80,7 +80,7 @@ def test_another_actor_may_land_a_diff_that_touches_none_of_the_guarded_paths():
         "someone",
         "smores56",
         "docs/secrets.md",
-        "infra/scripts/deploy-update.sh",
+        "units/server/state/scripts/update-restart.sh",
     )
     assert proc.returncode == 0, combined(proc)
     assert combined(proc) == ""
@@ -98,7 +98,7 @@ def test_one_guarded_path_among_many_fails_the_guard():
         "smores56",
         "docs/secrets.md",
         "mise.toml",
-        "infra/scripts/deploy-update.sh",
+        "units/server/state/scripts/update-restart.sh",
     )
     assert proc.returncode == 1
     assert "mise.toml decides this check" in combined(proc)

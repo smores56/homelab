@@ -5,7 +5,7 @@
 # bridge's source subnet, so every container on it -- now the TinyFish proxy,
 # and any egress-only peer added later -- is covered without a per-container
 # rule. The network unit runs this in its ExecStartPost (see
-# hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/), so
+# units/server/state/rootfs/etc/systemd/system/agent-egress-network.service.d/), so
 # the table is in place after `podman network create` and before any container
 # that Requires/After the network starts, and a network recreate re-renders it.
 #

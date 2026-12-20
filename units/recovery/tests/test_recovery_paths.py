@@ -36,7 +36,7 @@ def test_the_reader_documents_every_service_and_both_namespaces_the_layout_decla
     repo_root: Path,
 ) -> None:
     table = StorageTable.from_env()
-    document = (repo_root / "docs/recovery.md").read_text(encoding="utf-8")
+    document = (repo_root / "units/recovery/README.md").read_text(encoding="utf-8")
     assert table.array_table("lifecycle_snapshot_roots") == (
         "/raw:/var/srv",
         "/state:/var/lib/state",
@@ -59,7 +59,7 @@ def test_every_documented_raw_and_state_path_is_a_declared_service_path(repo_roo
     declared = {
         path for service in declared_services(table) for path in table.service_paths_for(service)
     }
-    for relative in ("docs/recovery.md", "docs/recovery-kit.md"):
+    for relative in ("units/recovery/README.md", "docs/recovery-kit.md"):
         document = (repo_root / relative).read_text(encoding="utf-8")
         for match in sorted(set(re.findall(r"`(/(?:raw|state)/[^`]*)`", document))):
             # A placeholder names the shape, not a path.
@@ -82,9 +82,9 @@ def test_every_legacy_mapping_target_belongs_to_a_declared_service_path() -> Non
 
 
 def test_the_documented_legacy_mapping_is_the_readers_mapping(repo_root: Path) -> None:
-    text = (repo_root / "docs/recovery.md").read_text(encoding="utf-8")
+    text = (repo_root / "units/recovery/README.md").read_text(encoding="utf-8")
     header = "| legacy snapshot path | view path |"
-    assert header in text, "docs/recovery.md has no legacy mapping table"
+    assert header in text, "units/recovery/README.md has no legacy mapping table"
     rows: list[tuple[str, str]] = []
     for line in text[text.index(header) :].splitlines()[2:]:
         if not line.startswith("|"):

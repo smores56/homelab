@@ -292,26 +292,21 @@ def _main(argv: list[str]) -> int:
             repo / "units/platform/state/ssh/authorized-keys.d/smores",
             files_dir / "units/platform/state/ssh/authorized-keys.d/smores",
         )
+        shutil.copyfile(
+            repo / "units/platform/state/containers/cosign.pub",
+            files_dir / "units/platform/state/containers/cosign.pub",
+        )
         if synthetic:
-            shutil.copyfile(
-                repo / "tests/fixtures/cosign.pub",
-                files_dir / "units/platform/state/containers/cosign.pub",
-            )
             (files_dir / "units/server/state/ignition/operator/ssh_authorized_keys").write_text(
                 "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation "
                 "homelab-fixture\n",
                 encoding="utf-8",
             )
-        else:
+        elif not no_account:
             shutil.copyfile(
-                repo / "units/platform/state/containers/cosign.pub",
-                files_dir / "units/platform/state/containers/cosign.pub",
+                repo / "units/server/state/ignition/operator/ssh_authorized_keys",
+                files_dir / "units/server/state/ignition/operator/ssh_authorized_keys",
             )
-            if not no_account:
-                shutil.copyfile(
-                    repo / "units/server/state/ignition/operator/ssh_authorized_keys",
-                    files_dir / "units/server/state/ignition/operator/ssh_authorized_keys",
-                )
 
         work = tmp / template.name
         text = template.read_text(encoding="utf-8")

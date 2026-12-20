@@ -198,7 +198,6 @@ def test_containerfile_consumes_shared_python_base_and_venv(repo_root: Path) -> 
     assert "dnf5 -y --setopt=install_weak_deps=False install tang;" in containerfile
     assert "jq -e" not in containerfile
     assert "PYTHONPATH=/usr/lib/homelab/tooling-src" not in containerfile
-    assert "hosts/tang" not in containerfile
     assert "COPY units/tang/state/rootfs/ /" in containerfile
     assert (
         "/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli expected-thumbprint"

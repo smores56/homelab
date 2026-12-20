@@ -122,7 +122,7 @@ requires a complete offline edge runtime.
 program and the encrypted R2 credential are image content, the reader and file
 server units are the component's, and the blob is the image's, so a rebuild
 restores them with no operator step beyond the image's own blob after the first
-sync (`docs/recovery.md`).
+sync (`units/recovery/README.md`).
 
 **A rotated operator key reaches a running edge only by hand**: the Ignition
 document is read at first boot, so `units/edge/state/ignition/edge.json` covers a fresh
@@ -193,7 +193,7 @@ terminates TLS, asks the reader about every request, sends `/lock` to the reader
 and proxies the rest to the file server. Nothing on this name crosses the tailnet,
 so a family member reads the R2 backups with smortress powered off. The whole
 design, including why the pieces are shaped this way, is
-`docs/recovery.md`; this section is the part an operator does at the console.
+`units/recovery/README.md`; this section is the part an operator does at the console.
 
 | Unit | Port | Job |
 | --- | --- | --- |

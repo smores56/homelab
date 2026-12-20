@@ -230,7 +230,6 @@ def derive_scope(
         runtime_patterns.extend(
             (
                 f"units/{host}/state/sysext/**",
-                "infra/lib/sysext/*.sh",
                 f"units/platform/state/hosts.d/{host}.env",
                 sysext_shared,
                 sysext_caller,
@@ -277,7 +276,6 @@ def machine_tracked(repo: Path) -> list[str]:
             "--",
             ".",
             ":(exclude)units/user/**",
-            ":(exclude)tests/**",
             ":(exclude,glob)**/tests/**",
         ],
         capture_output=True,

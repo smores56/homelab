@@ -68,20 +68,10 @@ Every boot row the list below does not name rotates with `edit + stage`.
 
 ## The runtime vault
 
-Runtime application and agent credentials live in the component-scoped vault,
-not in `units/secrets/state/boot.json` and not in the image. The retired
-`apps.json` and `agents.json` bundles are gone; their values are migrated once by
-the operator, with an explicit identity, before the first deploy:
-
-```sh
-export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
-uv run --locked --all-packages homelab-tooling materia-vault migrate --rev <commit-with-retired-bundles>
-uv run --locked --all-packages homelab-tooling materia-vault check
-```
-
-`migrate` decrypts the retired bundles, writes the vault encrypted with the
-canonical policy, and verifies the round-trip in a private temporary directory
-without printing a value. `check` is keyless: it proves the vault's component
+Runtime application and agent credentials live in the component-scoped vault
+`units/materia/state/secrets/vault.yml`, under `components.<component>.<secret>`,
+not in `units/secrets/state/boot.json` and not in the image.
+`homelab-tooling materia-vault check` is keyless: it proves the vault's component
 keys match the `Secrets = [...]` declaration of each component, every declared
 secret has a consumer inside its own component, no other runtime path names the
 `materia-<secret>` token, and no retired boot or pre-Materia secret reference
@@ -154,7 +144,7 @@ a value is authored.
 | `homelab-tofu-state-rw-*` (access-key id + secret) | `units/secrets/state/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
 | `homelab-tofu-state-ro-*` | `units/secrets/state/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
 | `restic-backup-rw-*` | `units/secrets/state/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `homelab-tooling cloudflare-derive` | re-issue, sops edit, re-derive `r2` |
-| `restic-backup-ro-*` | `units/secrets/state/cloudflare.json`; sealed into the edge's public blob at `units/edge/state/rootfs/usr/share/homelab/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
+| `restic-backup-ro-*` | `units/secrets/state/cloudflare.json`; sealed into the edge's public blob at `units/edge/state/rootfs/usr/share/homelab/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`units/recovery/README.md`), rebuild and deploy |
 
 ## Identities and keys
 

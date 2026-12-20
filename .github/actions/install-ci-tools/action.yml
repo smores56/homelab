@@ -1,7 +1,7 @@
 name: install the pinned CI tools
 description: >-
-  Installs the pinned CI binaries and the bats assertion libraries, then puts
-  them on PATH for the rest of the job. homelab-tooling install-ci-tools is the
+  Installs the pinned CI binaries, then puts them on PATH for the rest of the
+  job. homelab-tooling install-ci-tools is the
   one definition of what is installed, at which version and at which digest, so
   no workflow restates it.
 

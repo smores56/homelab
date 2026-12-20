@@ -142,7 +142,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     operator_pattern = "units/server/state/ignition/operator/smores-password-hash"
     required_elsewhere = False
-    for relative in ("units", "docs", "infra"):
+    for relative in ("units", "docs"):
         target = ctx.rel(relative)
         if not target.exists():
             continue
@@ -295,16 +295,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     shim_lines = [line for line in ctx.lines(CF) if "for command in " in line]
     tooling_shim_commands = " " + " ".join(shim_lines) + " " if shim_lines else ""
-    program_paths = [
-        SYSTEMD,
-        ROOTFS,
-        "units/server/state/scripts",
-        *[
-            path.relative_to(ctx.root).as_posix()
-            for path in ctx.glob("infra/scripts/*.sh")
-            if path.is_file()
-        ],
-    ]
+    program_paths = [SYSTEMD, ROOTFS, "units/server/state/scripts"]
     programs = _libexec_programs(ctx, program_paths)
     for program in sorted(programs):
         rootfs_program = f"{ROOTFS}/usr/libexec/{program}"
@@ -326,15 +317,14 @@ def run(ctx: Context, report: Report) -> None:
         else:
             report.check(
                 f"the image installs /usr/libexec/{program}",
-                ctx.has(f"infra/scripts/{program}.sh", CF),
+                False,
+                f"no installed shim, rootfs file or image script provides {program}",
             )
 
     script_paths = [
         *[
             path.relative_to(ctx.root).as_posix()
             for pattern in (
-                "infra/scripts/*.sh",
-                "infra/scripts/check/*.sh",
                 "units/server/state/scripts/*.sh",
                 "units/server/state/scripts/*/*.sh",
             )

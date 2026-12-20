@@ -12,7 +12,7 @@
 # workload that stays active, and the image's Quadlet boundary is for workloads.
 [Unit]
 Description=Materia: apply the runtime state repository
-Documentation=https://github.com/smores56/homelab/blob/main/docs/apps.md
+Documentation=https://github.com/smores56/homelab/blob/main/units/materia/README.md
 # A failed sync or a failed rollback is a runtime fault the owner must see; it
 # is not a boot failure, so greenboot does not own it.
 OnFailure=deploy-page@%n.service

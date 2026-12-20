@@ -5,16 +5,19 @@
 # this image. It carries the Python data plane and the shell tools those
 # consumers name; it carries no agent framework, no browser and no supervisor.
 #
-# The base is the pinned Python 3.14 image (Debian trixie): Python 3.14 is the
-# version `pyproject.toml` pins for the data plane, and every tool below is
-# either a Debian package or a checksum-pinned release. The modules are listed
-# one by one rather than by glob: a test tree must never reach an image, and a
-# module left off the list is an import error at the first start instead of a
-# silent difference at review time.
-FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+# The base is the shared python-base image: the pinned uv release and the
+# managed CPython 3.14 under /opt/homelab-python, matching the version
+# `pyproject.toml` pins for the data plane. Every tool below is either a Debian
+# package or a checksum-pinned release. The modules are listed one by one
+# rather than by glob: a test tree must never reach an image, and a module left
+# off the list is an import error at the first start instead of a silent
+# difference at review time.
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
+FROM ${PYTHON_BASE_IMAGE}
 
-LABEL org.opencontainers.image.base.name="docker.io/library/python:3.14-slim" \
-      org.opencontainers.image.base.digest="sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e"
+LABEL org.opencontainers.image.title="homelab agent-runtime" \
+      org.opencontainers.image.description="Generic Python runtime plus the agent data plane and tooling programs" \
+      org.opencontainers.image.base.name="ghcr.io/smores56/homelab/python-base:latest"
 
 # The package lives in its unit with tests beside it, so the unit root is never
 # copied wholesale: the three module trees below are runtime code only.
@@ -55,19 +58,11 @@ RUN set -eux; \
       openssl passwd pkg-config procps ripgrep tmux unzip xz-utils zlib1g-dev; \
     rm -rf /var/lib/apt/lists/*
 
-# The agent's Python workflows run through uv; the pin and checksum are the
-# same ones homelab-tooling install-ci-tools uses, so the image and the gate run one
-# version.
-ARG UV_VERSION=0.13.8
-ARG UV_SHA256=5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
+# The shims and commands in this image call `python3`; the shared runtime's
+# managed interpreter is the only Python here, and uv comes from the base too.
 RUN set -eux; \
-    curl -fsSLo /tmp/uv.tar.gz \
-      "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz"; \
-    echo "${UV_SHA256}  /tmp/uv.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/uv.tar.gz -C /tmp; \
-    install -m 0755 /tmp/uv-x86_64-unknown-linux-gnu/uv \
-      /tmp/uv-x86_64-unknown-linux-gnu/uvx /usr/local/bin/; \
-    rm -rf /tmp/uv.tar.gz /tmp/uv-x86_64-unknown-linux-gnu; \
+    ln -sfn /opt/homelab-python/current/bin/python3.14 /usr/local/bin/python3; \
+    python3 --version; \
     uv --version
 
 # The image's runtime principal. UID 1000 is the collectors' shared application
@@ -82,7 +77,7 @@ RUN set -eux; \
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PATH=/opt/data/.local/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    PATH=/opt/data/.local/bin:/opt/homelab-python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 WORKDIR /opt/data
 
 # `git` refuses a repository whose owner is not the effective uid. The capture

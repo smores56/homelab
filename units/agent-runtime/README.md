@@ -5,13 +5,15 @@ and personal assistant. The unit is `kind = "image"`, `scope = "machine"` and
 owns no application source; the data-plane and tooling trees it copies stay in
 their own units under `units/`.
 
-`image/Containerfile` deliberately builds from the digest-pinned upstream
-`docker.io/library/python:3.14-slim` base rather than the shared `python-base`
-image: this is the standalone toolchain image that installs its own apt
-packages, checksum-pinned uv release, runtime principal, todo.txt-cli and
-GitHub capture helpers, and invokes the distribution `python3` those consumers
-expect. `image/todo` and `image/todo.cfg` are shell/image glue copied into the
-image and documented in the Containerfile.
+`image/Containerfile` derives from the shared `python-base` image through
+`ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, so it
+consumes the pinned uv release and managed CPython 3.14 from that runtime. It
+adds the toolchain image's apt packages, runtime principal, todo.txt-cli and
+GitHub capture helpers, and its shims and commands resolve `python3` through
+that managed interpreter. `image/todo` and `image/todo.cfg` are shell/image
+glue copied into the image and documented in the Containerfile. The personal
+assistant image derives from `agent-runtime`, so `assistant` consumes
+`python-base` transitively.
 
 `.github/workflows/publish-images.yml` plans this row from its Containerfile and
 COPY sources and builds, signs and publishes

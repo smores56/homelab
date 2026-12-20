@@ -2,12 +2,12 @@
 # Stage the pinned Zellij release into a host's /usr payload.
 #
 # The payload manifest carries the repository's own files; a binary whose source
-# is another repository's release is staged here, before infra/lib/sysext/stage.sh
+# is another repository's release is staged here, before units/laptop/state/sysext/stage.sh
 # layers the rows over the same tree. The host's config names the repository,
 # the release tag, the asset and the destination, so a bump is one line and a
 # runtime publish, never an image rebuild.
 #
-#   infra/lib/sysext/zellij-payload.sh --config units/laptop/state/sysext/zellij.env \
+#   units/laptop/state/sysext/zellij-payload.sh --config units/laptop/state/sysext/zellij.env \
 #     --payload <dir> [--base <url>] [--check]
 #
 # `--check` validates the config without fetching, which is what a pull request

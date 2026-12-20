@@ -5,7 +5,7 @@
 # component manifest. The script itself exits 0 while site.env is absent.
 [Unit]
 Description=Apply the edge Materia Caddy configuration
-Documentation=https://github.com/smores56/homelab/blob/main/hosts/edge/runbook.md
+Documentation=https://github.com/smores56/homelab/blob/main/units/edge/runbook.md
 Wants=network-online.target
 After=network-online.target tailscaled.service caddy.service
 

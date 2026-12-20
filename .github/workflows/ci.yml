@@ -142,7 +142,7 @@ jobs:
             exit 1
           fi
           drift=false
-          if grep -qE '^(\.sops\.yaml|infra/lib/|units/platform/|units/(server|edge|laptop|tang|materia)/|units/secrets/state/|units/tooling/)' "$changed"; then
+          if grep -qE '^(\.sops\.yaml|units/platform/|units/(server|edge|laptop|tang|materia)/|units/secrets/state/|units/tooling/)' "$changed"; then
             drift=true
           fi
           printf 'base=%s\ndrift=%s\n' "$base" "$drift" >>"$GITHUB_OUTPUT"

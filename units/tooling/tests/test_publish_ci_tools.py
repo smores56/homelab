@@ -66,24 +66,20 @@ def make_bin(tmp_path: Path) -> Path:
     return bin_dir
 
 
-def test_uv_pins_match_the_runtime_containerfile() -> None:
-    containerfile = (REPO / "units/agent-runtime/image/Containerfile").read_text()
-    for variable, expected in (
-        ("UV_VERSION", ci_tools.UV_VERSION),
-        ("UV_SHA256", ci_tools.UV_SHA256),
-    ):
-        match = re.search(rf"^ARG {variable}=(.*)$", containerfile, re.M)
-        assert match is not None
-        assert match.group(1) == expected
+def test_uv_pin_matches_the_shared_python_base_image() -> None:
+    containerfile = (REPO / "units/python-base/image/Containerfile").read_text()
+    match = re.search(
+        r"^FROM ghcr\.io/astral-sh/uv:([^@]+)@sha256:[0-9a-f]{64} AS uv$",
+        containerfile,
+        re.M,
+    )
+    assert match is not None
+    assert match.group(1) == ci_tools.UV_VERSION
     for value in (
         ci_tools.TOFU_SHA256,
         ci_tools.UV_SHA256,
         ci_tools.SHFMT_SHA256,
         ci_tools.ACTIONLINT_SHA256,
-        ci_tools.BATS_SHA256,
-        ci_tools.PARALLEL_SHA256,
-        ci_tools.BATS_SUPPORT_SHA256,
-        ci_tools.BATS_ASSERT_SHA256,
     ):
         assert re.fullmatch(r"[0-9a-f]{64}", value)
 

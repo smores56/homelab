@@ -95,7 +95,7 @@ def test_no_poll_queue_drain_or_boot_gate_units(repo_root: Path) -> None:
     containerfile = _repo_text(repo_root, "units/edge/image/Containerfile")
     assert re.search(r"^[ \t]+deploy-(forward|listener)", containerfile, re.MULTILINE) is None
     assert not (rootfs / "usr/libexec/deploy-receiver.py").exists()
-    assert "infra/lib/deploy/deploy-receiver.py" not in containerfile
+    assert "deploy-receiver" not in containerfile
 
 
 def test_materia_controller_ships_enabled_and_replaces_edge_sysext(

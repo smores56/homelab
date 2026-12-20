@@ -41,8 +41,8 @@ runbook named below is where each row is spent.
 | Tang JWK key set + thumbprint | every `.jwk` under `/var/db/tang`, as file attachments on this item with names unchanged: the signing key whose private `d` signs the advert, the exchange key whose private `d` derives the Clevis secret, and any retired key (leading `.`) a still-bound token names. The advert thumbprint is a custom field. This is the second factor for every Clevis-bound disk; losing it means regenerating the set and re-binding each token at a console (`units/tang/runbook.md` §5) | T5 |
 | Tang rebuild inputs | the SmoresNet WiFi PSK and the `smores` account's sha512crypt hash, as file attachments named `wifi-psk` and `password-hash`. The renderer reads them from `units/tang/state/ignition/operator/` on every card write, and a re-image cannot recover them from the image; the runbook attaches them before the Debian card is retired (`units/tang/runbook.md` §1 and §11) | T5 |
 | Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
-| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>`, `verified` and `host:smortress`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (`/raw/photos`, `/state/immich`), the names `units/tooling/src/homelab/tooling/storage.py` declares. A snapshot from before SDLC #1380 T2..T4 recorded `/<group>` and `/lib/<path>` (`/photos`, `/lib/immich/postgres`), and one from before 2026-11-30 recorded `<mountpoint>/.zfs/snapshot/<backend>`; the reader maps both to the stable paths (`docs/recovery.md`), and a restore reads the snapshot's own paths | T3 |
-| R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 |
+| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>`, `verified` and `host:smortress`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (`/raw/photos`, `/state/immich`), the names `units/tooling/src/homelab/tooling/storage.py` declares. A snapshot from before SDLC #1380 T2..T4 recorded `/<group>` and `/lib/<path>` (`/photos`, `/lib/immich/postgres`), and one from before 2026-11-30 recorded `<mountpoint>/.zfs/snapshot/<backend>`; the reader maps both to the stable paths (`units/recovery/README.md`), and a restore reads the snapshot's own paths | T3 |
+| R2 read-only recovery token | sealed with the restic password in the edge's public blob (`units/recovery/README.md`); cannot delete offsite data | T4 |
 | Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login, and no setup beyond the URL. The username is `sam@sammohr.dev`; the family password is the only credential, and it is also what decrypts the blob that holds the restic password and the read-only R2 token | T4 |
 | RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 |
 | Tailscale admin login + 2FA recovery codes | a reinstall destroys the edge's node identity, and rejoining needs a new preauthorized `tag:vps` key minted in that console | T1 |
@@ -58,7 +58,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Reinstall smortress from the image, and the passphrases the install adds | `units/server/runbook.md`, "1. Install the server from the image" |
 | Unlock a disk by hand when Tang and TPM2 are both unavailable | `units/server/runbook.md`, "1.6 Add the offline recovery passphrases" |
 | Restore a service from Restic | `units/server/runbook.md`, "6.1 Restore an application by hand" |
-| Read the backups without smortress, through the reader on the edge | `docs/recovery.md`, and `units/edge/runbook.md`, "The recovery reader on this box" |
+| Read the backups without smortress, through the reader on the edge | `units/recovery/README.md`, and `units/edge/runbook.md`, "The recovery reader on this box" |
 | Rebuild the edge VPS from the image and its Caddy data directory | `units/edge/runbook.md`, "Install the edge from the live ISO" and "Bootstrap the fresh edge" |
 | Rejoin the edge to the tailnet with a new `tag:vps` key | `units/edge/runbook.md`, "Bootstrap the fresh edge" |
 | Unlock the laptop's disk and repair its sudo gate | `units/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo, polkit and the lock screen" |
@@ -104,7 +104,7 @@ Two couplings this plane does not have, and did not regain:
   publishes backup progress anywhere, and no freshness verifier judges the
   repositories. Every backup service pages `deploy-page@%n.service`
   through `OnFailure=` when it fails. What a person browses is the reader's view
-  on the edge (`docs/recovery.md`).
+  on the edge (`units/recovery/README.md`).
 - **No boot involvement.** Both mount units carry `nofail`, so a missing or
   unreadable disk is a red destination that fails and pages the backup service
   requiring it, never an unbootable host. Greenboot's check reads none of it and
@@ -143,7 +143,7 @@ this row's drill. A throwaway `--key`/`--cert` pair is refused under
 `root=signed`, which is the point of the anchor and not a recovery path.
 
 ```sh
-infra/lib/sysext/build.sh --host laptop --source units/laptop/state/sysext \
+units/laptop/state/sysext/build.sh --host laptop --source units/laptop/state/sysext \
   --out /tmp/sysext --key sysext-key.pem --cert sysext-cert.pem \
   --release-image quay.io/fedora/fedora-bootc:45
 sudo install -m 0644 /tmp/sysext/laptop.sysext.raw /var/lib/extensions/laptop.sysext.raw
@@ -191,7 +191,7 @@ The standing drill uses only the new items and no smortress involvement:
 3. Confirm the restored file contents, not just the exit status.
 4. Download one file through `recovery.sammohr.dev` with smortress powered off,
    so the shared login and the read-only R2 token are proven rather than
-   described (`docs/recovery.md`, "The drill: smortress powered off").
+   described (`units/recovery/README.md`, "The drill: smortress powered off").
 5. With the Pi and smortress off, download the Tang attachments and run
    `jose jwk thp -i <file>` on each advertised one: the thumbprint it prints must
    be the item's custom-field value (and the name `tangd-keygen` gave the file).

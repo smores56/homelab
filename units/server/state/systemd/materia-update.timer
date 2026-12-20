@@ -3,7 +3,7 @@
 # runtime fault that pages, not a boot failure that rolls the deployment back.
 [Unit]
 Description=Apply the Materia state repository
-Documentation=https://github.com/smores56/homelab/blob/main/docs/apps.md
+Documentation=https://github.com/smores56/homelab/blob/main/units/materia/README.md
 
 [Timer]
 OnCalendar=*-*-* 04:30:00

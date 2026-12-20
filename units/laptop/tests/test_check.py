@@ -109,10 +109,10 @@ test "$(stat -c %G "$payload/opt/1Password/1password-mcp")" = onepassword-mcp
 test "$(readlink "$payload/usr/bin/1password")" = /opt/1Password/1password
 test "$(readlink "$payload/usr/bin/1password-mcp")" = /opt/1Password/1password-mcp
 hashFiles(format('units/{0}/state/sysext/waterfox.env', inputs.host))
-infra/lib/sysext/waterfox-payload.sh
+units/laptop/state/sysext/waterfox-payload.sh
 --config "units/$HOST/state/sysext/waterfox.env"
 hashFiles(format('units/{0}/state/sysext/1password.env', inputs.host))
-infra/lib/sysext/onepassword-payload.sh
+units/laptop/state/sysext/onepassword-payload.sh
 roots+=("$payload/opt")
 """
 
@@ -244,8 +244,12 @@ def build_fixture(tmp_path: Path) -> Path:
     _write(repo / "units/tooling/src/homelab/tooling/images.py", IMAGES_PROGRAM)
     _write(repo / "units/tooling/src/homelab/tooling/ci_tools.py", CI_TOOLS)
     _write(repo / "units/tooling/src/homelab/tooling/pins.py", PINS_PROGRAM)
-    _write(repo / "infra/lib/sysext/onepassword-payload.sh", ONEPASSWORD_RECIPE, executable=True)
-    _write(repo / "infra/lib/sysext/waterfox-payload.sh", WATERFOX_RECIPE, executable=True)
+    _write(
+        repo / "units/laptop/state/sysext/onepassword-payload.sh",
+        ONEPASSWORD_RECIPE,
+        executable=True,
+    )
+    _write(repo / "units/laptop/state/sysext/waterfox-payload.sh", WATERFOX_RECIPE, executable=True)
     _write(repo / ".github/workflows/publish-sysext.yml", PUBLISH_SYSEXT)
     _write(repo / ".github/workflows/publish-bootc.yml", PUBLISH_BOOTC)
     _write(repo / ".github/workflows/publish-laptop-image.yml", PUBLISH_LAPTOP_IMAGE)

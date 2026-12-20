@@ -14,7 +14,7 @@
 # replaced, so a live host still has the old bridge's generated
 # `systemd-agent-waterfox-network.service`: delete it before the new unit starts,
 # because Podman refuses two bridges on one subnet
-# (`hosts/server/runbook.md`, "Collector sign-ins").
+# (`units/server/runbook.md`, "Collector sign-ins").
 #
 # The subnet is explicit because the proxy is addressed by the value the reader is
 # given before it starts, and a name would have to be resolved by a resolver this

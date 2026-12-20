@@ -64,7 +64,7 @@ def _copy_sources_exist(ctx: Context, containerfile: str) -> bool:
         if "--from=" in line:
             continue
         for token in re.split(r"[ \t\\]+", line[len("COPY ") :]):
-            if token and re.match(r"^(infra|scripts|hosts|lib|secrets|images|units|apps)/", token):
+            if token and token.startswith("units/"):
                 sources.add(token)
     missing = [source for source in sorted(sources) if not (ctx.root / source).exists()]
     return not missing
@@ -465,8 +465,10 @@ def run(ctx: Context, report: Report) -> None:
         ),
     )
     report.check(
-        "the host image ships no legacy application or library tree",
-        not any(ctx.has(path, CF) for path in ("apps/", "infra/lib/")),
+        "the host image ships no native Materia or sysext state tree",
+        not any(
+            ctx.has(path, CF) for path in ("units/materia/state/", "units/laptop/state/sysext/")
+        ),
     )
     report.check(
         "the host image keeps the data plane out of /usr/lib/data-plane",

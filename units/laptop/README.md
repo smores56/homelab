@@ -17,7 +17,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `state/pins.env` | every external reference this image owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual image pins. The shared CI pins (cosign) keep one copy in `units/platform/state/pins.env`; the extension's pins are `state/sysext/zellij.env`, `state/sysext/1password.env` and `state/sysext/waterfox.env` |
 | `image/Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the Fedora closure for the extension's 1Password and Waterfox payloads, config copy, unit enables, `bootc container lint`; it consumes the published `units/python-base` runtime and builds the workspace venv in a `python-runtime` stage |
 | `state/rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, and the thin POSIX shims for the runtime modules |
-| `state/sysext/` | the laptop's runtime extension recipe (SDLC #1265), staying under this unit's `state/sysext/`: `payload.tsv` for the files this repository authors (the fallback Umbriel config, the loop-volume-hiding udev rule, the native Waterfox desktop entry and native-messaging manifests), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, `1password.env` for the pinned 1Password vendor RPM, `waterfox.env` for the browser tarball, `waterfox/distribution/policies.json` for its force-install policy, and `usr/` for the authored files themselves. The shared payload scripts stay in `infra/lib/sysext/` and `publish-laptop-sysext.yml` / `publish-sysext.yml` stage and sign this recipe |
+| `state/sysext/` | the laptop's runtime extension recipe (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config, the loop-volume-hiding udev rule, the native Waterfox desktop entry and native-messaging manifests), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, `1password.env` for the pinned 1Password vendor RPM, `waterfox.env` for the browser tarball, `waterfox/distribution/policies.json` for its force-install policy, `usr/` for the authored files themselves, and the recipe scripts `stage.sh`, `check-boundary.sh`, `label.sh`, `build.sh`, `payload-inputs.sh`, `terra-pair.sh`, `rpm-payload.sh`, `zellij-payload.sh`, `onepassword-payload.sh` and `waterfox-payload.sh`. `publish-laptop-sysext.yml` / `publish-sysext.yml` stage and sign this recipe |
 | `state/scripts/sysext-update.sh` | the thin POSIX shim copied to `/usr/libexec/sysext-update`; it execs the installed venv's `homelab.tooling.cli sysext-update` |
 | `src/homelab/laptop/` | the host Python package: runtime modules `bootc_update_reminder.py`, `dp_edid_reprobe.py`, `firewall_zones.py` and `session.py`, plus the static check driver `check.py` |
 | `tests/` | broad behavior pytest suites over the image, sysext recipe, pins, runtime modules and shell-shim contracts |
@@ -201,20 +201,88 @@ entry, icons, native-messaging manifests and force-install policy, staged from
 `state/sysext/waterfox.env`. OpenCode Rune remains the separate self-updating AppImage
 in `~/Applications`.
 
+### Recipe
+
+`units/laptop/state/sysext/stage.sh --host laptop --out build/sysext` copies the
+`payload.tsv` rows into a `/usr` tree: `<source from the repository root>
+<path in the payload>`, tab-separated; a destination ending in `/` keeps the
+source's basename and every destination is under `/usr`. `check-boundary.sh`
+holds that table to the image boundary: it refuses a row the image also
+installs, a row or Quadlet unit in the host's deploy wait list
+(`deploy-units.txt`, which carries greenboot's required set), and an image
+Quadlet whose unit is not the boot path, because the extension merges above
+`/usr` and `/opt`.
+
+The package table (`packages.txt`) resolves its current signed RPMs at publish
+time: `terra-pair.sh` writes the resolved set to `laptop.nevra`, and
+`rpm-payload.sh` extracts each verified RPM's `/usr` and optional `/opt` trees
+into the same payload directory, dropping `/etc`, `/var` and `/run`. `stage.sh`
+layers the repository's `/usr`-only rows over that tree so an authored file wins
+over the RPM's copy while the `/opt` hierarchy keeps the package's modes and
+symlinks. Pinned releases outside an RPM are staged before those rows:
+`zellij-payload.sh` from `state/sysext/zellij.env`; `onepassword-payload.sh` from
+`state/sysext/1password.env` (verifying its URL, sha256 and RPM signature,
+extracting `/usr` and `/opt` through `rpm-payload.sh`, reproducing the RPM
+`%post`'s `/usr/bin` symlinks and MCP backwards-compat alias, applying
+`chrome-sandbox` 4755 and the helper groups that a sysext build never runs,
+without shipping the vendor auto-update repo); and `waterfox-payload.sh` from
+`state/sysext/waterfox.env` (verifying the tarball and landing
+`/opt/waterfox`, its `/usr/bin/waterfox` launcher, desktop entry, icons,
+force-install policy and native-messaging manifests). The payload carries files
+only: the laptop has no unit or Quadlet rows to stage, so there are no unit
+lists, Quadlet digests or apply hooks.
+
+### Labels
+
+`label.sh` runs between staging and packing. `systemd-sysext` merges files
+verbatim and never relabels them, and a merged directory takes the extension's
+label over the host's: a payload built without the target's policy downgrades
+`/usr/lib` and every directory it touches. The labels are read from the target's
+own `file_contexts` with `matchpathcon` and written with `setfattr`; every shipped
+inode under `/usr` and an optional `/opt` tree is checked against the label the
+policy assigns it, and the recipe fails rather than publish a payload the policy
+does not cover. The staging tree lives beside `--out`, not on `/tmp`: the
+`security.selinux` xattr is what a container's overlay refuses and the caller's
+filesystem stores.
+
+### Build
+
+```sh
+units/laptop/state/sysext/build.sh --host laptop --source build/sysext/payload \
+  --out /tmp/sysext --key verity-key.pem --cert verity-cert.pem \
+  --release-image quay.io/fedora/fedora-bootc:45
+```
+
+`--source` is a `/usr` tree (it must contain `usr/`); an optional `opt/` tree is
+copied with it and labeled with the rest of the stage. The recipe adds
+`usr/lib/extension-release.d/extension-release.laptop` from the host facts in
+`units/platform/state/hosts.d/`, runs `systemd-repart --make-ddi=sysext`, and
+writes `laptop.sysext.raw`. The verity signature is inside the DDI, so the
+release asset is transport only; the host's merge verifies authorship. No host
+image ships a signed baseline DDI.
+
 **Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
 12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The
-shared definition resolves the current signed package set from the release
-repos and Terra's repodata (a NEVRA URL is pruned, so a pin rots), stages the
-pinned 1Password RPM through `infra/lib/sysext/onepassword-payload.sh` (which
+shared definition validates the host and runs `check-boundary.sh`, resolves the
+current signed package set from the release repos and Terra's repodata (a NEVRA
+URL is pruned, so a pin rots), stages the pinned 1Password RPM through
+`units/laptop/state/sysext/onepassword-payload.sh` (which
 verifies its URL, sha256 and signature, extracts `/usr` and `/opt`, and
 reproduces the RPM `%post`'s symlinks, setuid sandbox and setgid helper groups
 without shipping the vendor repo), stages the pinned Zellij release, stages the
 pinned Waterfox tarball into `/opt/waterfox` with its launcher, icons and policy,
-and compares the set and input digest with the `laptop.nevra` line published
-beside
-the DDI: an unchanged set builds nothing. A moved payload runs `ldd` against the
-published laptop image before signing, so an update that grew a library the
-image lacks fails the publish instead of the login.
+and compares the set and input digest (`payload-inputs.sh`, which covers every
+file under `units/laptop/state/sysext/`, the manifest sources and host facts)
+with the `laptop.nevra` line published beside the DDI: an unchanged set builds
+nothing. A moved payload runs `ldd` against the published laptop image before
+signing, so an update that grew a library the image lacks fails the publish
+instead of the login. The build takes `file_contexts` from the Fedora release
+the host runs, stages, labels and builds the DDI in a privileged step, and signs
+with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` from the `server-image`
+environment. It publishes the prerelease `sysext-laptop-latest` with
+`laptop.sysext.raw`, `laptop.sysext.raw.sha256` and `laptop.nevra`, and never
+runs for a pull request: the key is a secret and the release write is a
+push-path action.
 
 **Acquisition.** A boot whose merged tree does not carry `/usr/bin/start-umbriel`
 fetches the extension before greetd starts: `sysext-first-boot.service`
@@ -231,6 +299,17 @@ binaries under `/usr` and `/opt`, not units to start. The nightly merge replaces
 `/usr` under a live session, the session keeps the compositor it started with,
 and the next login runs the new one. `systemctl restart greetd` applies it
 immediately, from a TTY.
+
+`sysext-update.timer` runs `homelab.tooling.cli sysext-update` for the host's
+`SYSEXT_ONCALENDAR`: on the timer it fetches the release, checks the published
+sha256 and leaves the installed image untouched when the digest did not move,
+verifies the extension's release file matches this host's os-release before
+moving the rollback, installs the new DDI atomically beside
+`laptop.sysext.raw.prev`, merges with
+`systemd-sysext refresh --image-policy=root=signed`, and probes the merged
+release file. `sysext-boot.service` runs the same program with `--boot`: it
+merges the image already on disk, fetches nothing, and probes the merged release
+file.
 
 **Recovery.** The merge verifies the DDI's verity signature against the trust
 anchor the image ships, so a bad or unsigned DDI does not merge and the shell
@@ -285,7 +364,7 @@ Five exceptions, all absent from Fedora:
   hash-pinned release tarball into `/opt/waterfox` because a Flatpak browser
   cannot connect to the native 1Password app; the same `~/.waterfox` profile
   the Flatpak used carries over. The version, tarball URL and sha256 live in
-  `state/sysext/waterfox.env`, and `infra/lib/sysext/waterfox-payload.sh` stages the
+  `state/sysext/waterfox.env`, and `units/laptop/state/sysext/waterfox-payload.sh` stages the
   tree, `/usr/bin/waterfox`, desktop entry, icons, force-install policy and
   native-messaging manifests at publish time. The image installs none of it.
 - Zellij publishes no RPM, but upstream 0.46.1 ships the desktop terminal
