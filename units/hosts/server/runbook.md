@@ -624,68 +624,23 @@ done
 # expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main
 ```
 
-### 2.5 The coding agent's token and the deploy gate
+### 2.5 The coding agent's token
 
 The coding agent commits and pushes directly to `main` with a fine-grained PAT
 on the owner's account. The token carries `contents: write` on the repos it
 owns and nothing else: no administration, no workflows, no ruleset edit. A
 classic PAT is too broad; replace one if it is still in `~/.config/gh/token`.
 
-The gate is a quality and review control, not the `/srv` boundary. It lives
-outside the agent-writable repos (a separate private repo and its workflow, or
-a GitHub App), so the agent cannot edit the check that judges its push. It
-holds the path allowlist and runs as a required check the agent cannot bypass.
-
-The flow:
-
-1. The agent pushes to `main`. Required CI runs; the agent cannot merge past a
-   red check.
-2. A green `main` whose diff is inside the docs allowlist fast-forwards the
-   protected `deploy` ref.
-3. Any other green commit opens or updates a `deploy` PR. The owner reviews and
-   merges it; the gate then fast-forwards `deploy`.
-4. The owner's apply (`git-fetch-all`) and a future Materia source consume
-   `origin/deploy`, never `main`.
-
-Set the ruleset so `deploy` cannot be force-pushed or deleted and so the gate's
-required check cannot be skipped:
+Homelab changes are reviewed and merged on `main` under the repository's normal
+PR/owner rule. The old standalone dotfiles deploy branch and gate are retired.
+The owner's hourly `git-fetch-all` fast-forwards clean checkouts from
+their upstream (never a dirty tree or local commit) and runs unattended
+`mise dot apply --prune` across the grouped dotfiles engine and selected profile
+live roots, failing closed on errors. Apply from the homelab checkout by hand
+when needed:
 
 ```sh
-repo=smores56/dotfiles
-gh api -X POST "repos/$repo/rulesets" --input - <<'JSON'
-{
-  "name": "deploy",
-  "target": "branch",
-  "enforcement": "active",
-  "conditions": {"ref_name": {"include": ["refs/heads/deploy"], "exclude": []}},
-  "rules": [
-    {"type": "deletion"}, {"type": "non_fast_forward"},
-    {"type": "required_status_checks",
-     "parameters": {"strict_required_status_checks_policy": true,
-                    "required_status_checks": [{"context": "deploy-gate"}]}}
-  ]
-}
-JSON
-```
-
-The allowlist starts as documentation only. Anything that deploys code, changes
-a unit, a launcher, a secret reader or a checkout path is held for the owner's
-`deploy` PR. The current `git-fetch-all` follows `origin/deploy`; a checkout
-with no `deploy` ref is left alone rather than falling back to `main`.
-
-Bootstrap the ref before the first apply of this change, or the hourly job has
-nothing to follow:
-
-```sh
-git -C ~/Repos/github.com/smores56/dotfiles fetch origin
-git -C ~/Repos/github.com/smores56/dotfiles push origin origin/main:refs/heads/deploy
-```
-
-After that the gate owns `deploy`. The one apply that installs the new
-`git-fetch-all` is run by hand from `~/Repos`:
-
-```sh
-cd ~/Repos/github.com/smores56/dotfiles
+cd ~/Repos/github.com/smores56/homelab
 git pull --ff-only
 mise dot apply --prune
 ```
@@ -827,7 +782,7 @@ sudo systemctl start materia-update.service
   the TinyFish key. The user dotfiles output
   `~/.config/opencode/assistant-password` binds to this same key with no
   duplicate leaf; apply a rotated value on personal machines with
-  `sh units/user/state/scripts/decrypt-secrets.sh --refresh`.
+  `sh units/dotfiles/engine/state/scripts/decrypt-secrets.sh --refresh`.
 - `components.agent.agent-immich-api-key`: mint the replacement key in Immich,
   edit the vault, let the host apply it, then restart the broker:
 
@@ -3969,7 +3924,7 @@ timer-template change; do not add a wrapper or helper script.
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
 `dev.mise.zellij-web.service` and `dev.mise.zellij-main-timer.timer` are
-mise-managed user units declared in `units/user/state/global/mise.personal.toml`; the server
+mise-managed user units declared in `units/dotfiles/personal/state/mise.personal.toml`; the server
 image ships `/usr/bin/zellij`, pinned in `units/platform/state/pins.env` and checked
 against the binary's published sha256 at build time, and the image's tmpfiles
 fragment lingers the owner so the manager starts at boot with no login. `mise bootstrap`
@@ -4137,8 +4092,8 @@ its own checkouts under its home. The old direct `opencode.service` is masked
 for the agent so it cannot start a second listener. The binary is the agent's
 own (`~/.opencode/bin/opencode`, installed with OpenCode's curl installer and
 refreshed weekly by the mise-declared `dev.mise.opencode-update-timer.timer` in
-the agent's manager, installed from `units/user/state/global/mise.agent.toml` by
-`install-agent-account.sh`); the wrapper proves the candidate
+the agent's manager, installed from `units/dotfiles/engine/state/global/mise.agent.toml` by
+`units/dotfiles/engine/state/scripts/install-agent-account.sh`); the wrapper proves the candidate
 inside the runtime image and restores `opencode.last-good` if it cannot run or
 serve. The Quadlet mounts the agent home into the generic runtime image, so the
 dynamically linked binary finds its libc. A second weekly timer runs
@@ -4201,8 +4156,8 @@ exists.
 The image's sysusers/tmpfiles create the `agent` (uid/gid 968) and `assistant`
 (uid/gid 967) accounts with their own groups and homes; the owner's home mode,
 the `~/Documents` ACL, the binary, the service config and the Quadlet come from
-the dotfiles repo's `install-agent-account.sh`, run as root. The owner's
-`~/Repos` is not shared.
+`units/dotfiles/engine/state/scripts/install-agent-account.sh`, run as root. The
+owner's `~/Repos` is not shared.
 Stop a manually started `opencode serve` before the installer: it is not a
 unit, so the script can stop the old units but not that process, and the
 Quadlet cannot publish `49374` while it holds the port. `ss -ltn | grep 49374`
@@ -4220,8 +4175,8 @@ setting stops the background server itself, and a systemd-owned server would be
 restarted by `Restart=always` before the new config is in place. On a host whose
 `service.json` already exists, copy its password to the agent's home to keep
 paired clients working; otherwise generate a password and update the dotfiles
-secret below. The dotfiles `install-agent-account.sh` is the normal path: it
-reads the owner's 600 `remote-password` and writes the agent's 600
+secret below. `units/dotfiles/engine/state/scripts/install-agent-account.sh` is
+the normal path: it reads the owner's 600 `remote-password` and writes the agent's 600
 `service.json` without the value in argv. If the owner's `service.json` is
 absent, the installer warns and writes only the shell; run the `service set
 env` command below for the provider key before pairing. Use the manual commands
@@ -4243,9 +4198,10 @@ value comes from the password manager and never from this repository. The
 password is the second gate after the tailnet, and a paired app stays signed in
 until it changes, so store it in the password manager. The dotfiles shim reads
 the password from `~/.config/opencode/remote-password` on the laptops; after
-changing the service password, update the dotfiles secret that feeds that file,
-run the dotfiles decrypt script, and re-pair any device that already held the
-old password.
+changing the service password, update the dotfiles vault binding that feeds
+that file, run
+`sh units/dotfiles/engine/state/scripts/decrypt-secrets.sh --refresh`, and
+re-pair any device that already held the old password.
 
 Pair the phone from the agent's account. The link is one-time and expires in
 five minutes; `--url` makes it name the Service instead of localhost, so the app
@@ -4287,8 +4243,9 @@ replacing the install.
 The coding server is not a sandbox and the design does not present it as one.
 The owner wants read-write `~/Documents` and applies from `~/Repos`; the agent
 works in its own checkouts and the owner's `~/Repos` is outside its reach. A
-merged `deploy` commit still runs as `smores` through the apply, and that is the
-accepted residual: the gate and the owner's review are the authorization.
+merged dotfiles change still runs as `smores` through the owner's apply, and
+that is the accepted residual: the owner's review and merge are the
+authorization.
 
 The rootless Quadlet is the accident layer. It gives the server its own network
 namespace, so an accidental scan or a grabbed URL cannot reach the host's
@@ -4326,5 +4283,5 @@ deploy ref:
 
 ```sh
 cd ~/Repos/github.com/smores56/homelab
-sudo units/user/state/scripts/check-agent-boundary.sh
+sudo units/dotfiles/engine/state/scripts/check-agent-boundary.sh
 ```

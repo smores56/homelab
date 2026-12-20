@@ -6,7 +6,7 @@ other documents link to this page instead of restating it.
 | Scope | Repository |
 | --- | --- |
 | Machine: what must run headless or be advertised by a host | `homelab` (`units/`) |
-| Human-interactive environment | `homelab` (`units/user/`) |
+| Human-interactive environment | `homelab` (`units/dotfiles/`: engine and profiles) |
 | Archived predecessor of the human environment | `dotfiles` |
 | Archived predecessor of the laptop image | `smorespro-image` |
 
@@ -16,42 +16,46 @@ Machine configuration is what must run headless or be advertised by the
 machine. Human environment is what is used from an interactive terminal or
 desktop session.
 
-- Nothing in the machine domains (`units/`) depends on the
-  user-scope unit (`units/user/`): no machine
-  unit, script, image build, host check, or CI job reads that domain or a value
-  only its bootstrap produces. A tool's own cache or install directory under
-  `$HOME` is not machine configuration. A host that has never seen a user-scope
-  checkout boots, serves everything it advertises, and passes its gate. The
-  public `bootstrap` name is the one exception: its Caddy redirect points at
-  `units/user/state/scripts/bootstrap.sh`, a path inside this repository, while
-  no machine file reads the tree. The old `~/Repos/github.com/smores56/dotfiles`
-  path is a compatibility redirect to `units/user/state/` where a machine still
-  has it.
+- Nothing in the machine domains (`units/` outside the user-scope group)
+  depends on the user-scope `units/dotfiles/` group (`units/dotfiles/engine` and
+  its sibling profile units): no machine unit, script, image build, host check,
+  or CI job reads that domain or a value only its bootstrap produces. A tool's
+  own cache or install directory under `$HOME` is not machine configuration. A
+  host that has never seen a user-scope checkout boots, serves everything it
+  advertises, and passes its gate. The public `bootstrap` name is the one
+  exception: its Caddy redirect points at
+  `units/dotfiles/engine/state/scripts/bootstrap.sh`, a path inside this
+  repository, while no machine file reads the tree. The old
+  `~/Repos/github.com/smores56/dotfiles` path is a compatibility redirect to
+  `units/dotfiles/engine/state/` where a machine still has it.
 - The boundary is path-qualified: canonical unit IDs are repo-relative paths
-  under `units/` (`units/hosts/server`, `units/agents/agent-jmap`, `units/user`),
-  and the checks match full unit paths plus the legacy `units/user` alias
-  rather than leaf basenames. A group is scope-homogeneous, so no group mixes
-  machine and user children. Machine-unit scans cover literal repo-relative
-  paths, resolved local relative references (including interior `..`),
-  constructed paths and root machine configuration; bare leaf tokens such as
-  `work/...` or shell `$work/...` are not user-domain references, and SOPS
-  policy regexes or git pathspec exclusions are policy strings, not reads.
+  under `units/` (`units/hosts/server`, `units/agents/agent-jmap`,
+  `units/dotfiles/engine`, `units/dotfiles/work`), and the checks match full
+  unit paths plus the retired `units/user` alias rather than leaf basenames. A
+  group is scope-homogeneous, so no group mixes machine and user children.
+  Machine-unit scans cover literal repo-relative paths, resolved local relative
+  references (including interior `..`), constructed paths and root machine
+  configuration; bare leaf tokens such as `work/...` or shell `$work/...` are
+  not user-domain references, and SOPS policy regexes or git pathspec
+  exclusions are policy strings, not reads.
 - The machine ships what it advertises. The server image ships upstream Zellij
   pinned in `units/platform/state/pins.env`, checked against the binary's published sha256;
   the laptop's runtime extension carries its own Zellij release, pinned in
   `units/hosts/laptop/state/sysext/zellij.env`. Their user units are mise `dev.mise.*`
-  declarations in `units/user/state/global/`, with the owner's linger in the image so the manager
+  declarations in `units/dotfiles/engine/state/global/`, with the owner's linger in the image so the manager
   starts without a login. The laptop image ships a complete Umbriel session whose
   fallback config names only applications that image installs.
-- `units/user/` layers the human environment on top: shell, editor, window
-  manager, ssh-agent, fonts, wallpapers, tokens and keys produced for the user,
-  and the rootless desktop Quadlets that belong to an interactive session. None
-  of it is a prerequisite for a host.
-- `/srv` is the machine's data plane under one `smores:smores 0751` root: the
-  owner reaches the trees directly, while other accounts get traverse-only
-  directory access and need a path ACL or the application that serves a tree.
-  `units/user/` never links a `/srv` tree into `$HOME`; the operator's clones
-  live under `~/Repos`, which no unit reads.
+- `units/dotfiles/` layers the human environment on top: the `engine` unit
+  (code, CLIs, shared mise config/locks and state) and the state-only
+  `common`, `personal`, `work`, `desktop-linux` and `desktop-macos` profile
+  units hold the shell, editor, window manager, ssh-agent, fonts, wallpapers,
+  tokens and keys produced for the user, and the rootless desktop Quadlets that
+  belong to an interactive session. None of it is a prerequisite for a host.
+- `/srv` is the machine's data plane under one `root:root 0700` root: the
+  operator reaches a tree through the application that serves it, and an
+  interactive account needs `sudo` for the path. `units/dotfiles/` never links a `/srv`
+  tree into `$HOME`; the operator's clones live under `~/Repos`, which no unit
+  reads.
 
 ## Naming
 
@@ -126,13 +130,28 @@ validation; units deeper than depth two fail too. Group directories carry no
 tasks or configuration of their own and are excluded from the uv workspace and
 mise config roots.
 
-Host boot contracts live at `units/hosts/{server,edge,laptop,tang}` and the
+Host boot contracts live at `units/hosts/{server,edge,laptop,tang}`, the
 first-party agent stack lives at
-`units/agents/{agent-egress,agent-jmap,agent-runtime,assistant,data-plane}`.
-Cross-cutting units (`homelab`, `platform`, `python-base`, `materia`, `secrets`,
-`tofu`, `recovery`, `tooling`) and the legacy user unit stay flat under
-`units/`; Materia components stay native under
-`units/materia/state/components/`.
+`units/agents/{agent-egress,agent-jmap,agent-runtime,assistant,data-plane}`,
+and the user-scope group lives at `units/dotfiles/`: `units/dotfiles/engine` is
+the code-bearing `kind = "user-env"` unit with `homelab-dotfiles`/`homelab.dotfiles`
+identity and `homelab-dotfiles-*` entry points, while `common`, `personal`,
+`work`, `desktop-linux` and `desktop-macos` are state-only `kind = "profile"`
+units holding `state/home/**` payloads and `state/mise.<profile>.toml` outside
+the payload (no tests, package, image, task or deployed config inside the
+payload). `~/.config/mise` links whole-directory to engine `state/global`;
+`miserc.toml` enables `env_conf_d`/`auto_env`, engine one-level
+`conf.d/<profile>/mise.<profile>.toml` fragments include sibling profile config
+and declare `[dotfile_groups.<profile>]`, and `[dotfiles]` tracking, locks,
+sidecars and the gitignored `miserc.local.toml` top-level `env` selection stay
+engine-owned. Fresh machines seed selection once from
+`global/presets.toml` (`smorespro` → `desktop-linux,personal`, `smoreswork` →
+`desktop-macos,work`, `smortress` → `personal`, `smoresnet` → `personal`;
+unknown host gets `common` only; existing local selection is never overwritten;
+`smoresnet` remains root-only with no dotfiles bootstrap target). Cross-cutting
+units (`homelab`, `platform`, `python-base`, `materia`, `secrets`, `tofu`,
+`recovery`, `tooling`) stay flat under `units/`; Materia components stay native
+under `units/materia/state/components/`.
 
 ## Workspace and guards
 
@@ -140,7 +159,7 @@ The root uv workspace declares both depths with explicit group globs:
 `members = ["units/*", "units/hosts/*", "units/agents/*", "units/dotfiles/*"]`,
 excluding group directories, image-only units and `units/python-base`; root
 `mise.toml` mirrors the same globs in `[monorepo] config_roots`. The
-`units/dotfiles/*` glob is reserved for the upcoming user-scope group; adding a
+`units/dotfiles/*` glob covers the user-scope group; adding a
 future group means adding its glob to `members` and `config_roots` and adding
 its non-owning group directory to the uv workspace `exclude` list. Root test task
 defaults cover depth-one units (`../../uv.lock`, `../../pyproject.toml`), so
@@ -177,7 +196,7 @@ one root for real application source. Each resource has one owner:
 | Shared workspace core and pytest plugin | `units/homelab/` (`homelab-core`) |
 | Shared Python/uv runtime base image | `units/python-base/` (`ghcr.io/smores56/homelab/python-base:latest`) |
 | Unit operations, local checks and component notes | each unit's `README.md`/`runbook.md`; `units/materia/README.md` for component checks and notes, `units/recovery/README.md` for the reader |
-| Human-interactive dotfiles, mise environments, user secret-apply helper and CLIs | `units/user/` (`state/`, `src/homelab/user/`, `tests/`); user secret ciphertext is in the central vault row below |
+| Human-interactive dotfiles, mise environments, user secret-apply helper and CLIs | `units/dotfiles/` user-scope group: `engine/` (`state/`, `src/homelab/dotfiles/`, `tests/`, shared mise config/locks) and state-only profile units (`common`, `personal`, `work`, `desktop-linux`, `desktop-macos`: `state/home/**` payloads, `state/mise.<profile>.toml` config); user secret ciphertext is in the central vault row below |
 | Cross-cutting topic pages | `docs/` (`docs/README.md`) |
 | Boot-output index (no ciphertext) | `units/secrets/state/index.json` |
 | All SOPS ciphertext: unit-owner namespaces and component secrets | `units/materia/state/secrets/vault.yml` |
@@ -226,14 +245,19 @@ units/
                 shims/ thin command entry points
   python-base/  shared Python/uv runtime base image
   recovery/     backup reader application source, tests and image/
-  user/         human-interactive environment: state/ dotfiles/mise,
-                src/homelab/user/ CLIs, tests/, README.md
+  dotfiles/     non-owning user-scope group (README.md optional):
+    engine/     user-env code unit: pyproject.toml, src/homelab/dotfiles/,
+                tests/, state/ (global mise config/locks/fragments, scripts),
+                README.md
+    common/ personal/ work/ desktop-linux/ desktop-macos/
+                state-only profile units: state/home/** payloads and
+                state/mise.<profile>.toml config outside the payload
 docs/           cross-cutting topic pages indexed by docs/README.md
 ```
 
-Flat `units/<unit>/` entries hold the cross-cutting shared units and the legacy
-user unit; grouped `units/<group>/<unit>/` entries hold the host boot contracts
-and agent stack. Every unit at either depth keeps the canonical anatomy:
+Flat `units/<unit>/` entries hold the cross-cutting shared units; grouped
+`units/<group>/<unit>/` entries hold the host boot contracts, agent stack and
+user-scope dotfiles engine/profiles. Every unit at either depth keeps the canonical anatomy:
 `unit.toml`; optional `mise.toml`, `pyproject.toml`, `src/homelab/<module>/`,
 `tests/`, `state/`, `image/`, `shims/`, `README.md` and `runbook.md`.
 

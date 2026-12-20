@@ -1057,7 +1057,7 @@ class EdgeCheck:
     def bootstrap_redirect(self) -> bool:
         block = _block(_read(self.caddyfile), "bootstrap.sammohr.dev")
         return (
-            "redir https://raw.githubusercontent.com/smores56/homelab/main/units/user/state/scripts/bootstrap.sh 302"
+            "redir https://raw.githubusercontent.com/smores56/homelab/main/units/dotfiles/engine/state/scripts/bootstrap.sh 302"
             in block
         )
 

@@ -16,10 +16,14 @@ reachability, Cloudflare OpenTofu owns the zone, and the offline checks guard
 all of it.
 
 The machine is self-contained: no unit, script, image build, or check reads the
-human-interactive domain. That domain lives under `units/user/`, imported with
-its history from the historical `dotfiles` repository, and
-[`docs/conventions.md`](docs/conventions.md) is the boundary, the naming rule
-and the single ownership and layout map the domains share.
+human-interactive domain. That domain is the user-scope `units/dotfiles/`
+group, imported with its history from the historical `dotfiles` repository:
+`units/dotfiles/engine` owns the `homelab-dotfiles`/`homelab.dotfiles` code,
+CLIs, tests, shared mise configuration, locks and state, while sibling
+state-only profile units (`common`, `personal`, `work`, `desktop-linux`,
+`desktop-macos`) hold `state/home/**` payloads and `state/mise.<profile>.toml`
+config. [`docs/conventions.md`](docs/conventions.md) is the boundary, the naming
+rule and the single ownership and layout map the domains share.
 
 Agents propose machine changes by pull request; the owner merges. No PR workflow
 can read a secret.
@@ -28,7 +32,8 @@ can read a secret.
 
 Every unit lives at `units/<unit>/` or `units/<group>/<unit>/` and carries a
 `unit.toml` with only non-inferable facts: required `kind` (`host`, `app`,
-`library`, `base-image`, `image`, `materia`, `state`, `tooling` or `user-env`)
+`library`, `base-image`, `image`, `materia`, `state`, `tooling`, `profile` or
+`user-env`)
 and `scope` (`machine` or `user`), plus optional `role`, `publish` or `hosts`
 metadata where a workflow needs it. A group directory is a non-owning,
 scope-homogeneous container holding only child units and an optional
@@ -38,6 +43,7 @@ config, state or task. Canonical unit IDs are repo-relative paths under
 path-based (`//units/hosts/server:test`). Host boot contracts live under
 `units/hosts/{server,edge,laptop,tang}`, the first-party agent stack under
 `units/agents/{agent-egress,agent-jmap,agent-runtime,assistant,data-plane}`,
+the user-scope group under `units/dotfiles/{engine,common,personal,work,desktop-linux,desktop-macos}`,
 and cross-cutting units (`homelab`, `platform`, `python-base`, `materia`,
 `secrets`, `tofu`, `recovery`, `tooling`) stay flat. The canonical slots are:
 
@@ -55,6 +61,23 @@ mixed-depth discovery, README-only group contract and slot rules are enforced by
 and the host trees themselves are mapped once in
 [`docs/conventions.md`](docs/conventions.md#layout), and the group/workspace
 contract in [`docs/conventions.md`](docs/conventions.md#groups-and-unit-identity).
+
+The human-interactive environment composes natively: `~/.config/mise` is a
+whole-directory link to `units/dotfiles/engine/state/global`, whose `miserc.toml`
+enables `env_conf_d`/`auto_env` and whose env-gated one-level
+`conf.d/<profile>/mise.<profile>.toml` fragments include sibling profile config
+and declare dotfile groups only for selected profiles; `[dotfiles]` tracking,
+locks and the gitignored `miserc.local.toml` top-level `env` selection are
+engine-owned. Fresh machines seed selection once from `global/presets.toml`
+(`smorespro` → `desktop-linux,personal`, `smoreswork` → `desktop-macos,work`,
+`smortress` → `personal`, `smoresnet` → `personal`; unknown host gets common
+only; existing local selection is preserved), with `smoresnet` remaining
+root-only and having no dotfiles bootstrap target. The hourly `git-fetch-all`
+classifies grouped engine/profile paths and runs unattended `mise dot apply
+--prune` fail-closed across the canonical multi-root live set. Old
+`units/user/state` records are foreign rather than compatibility paths; live
+machines are migrated manually with the operator's private `~/Documents`
+checklist and no committed migration shim/runbook.
 
 The root uv workspace (`pyproject.toml`, one `uv.lock`) owns the code-bearing
 units and pins Python `3.14` to match `.python-version`. Code units are
@@ -101,8 +124,8 @@ uv sync --all-packages && uv run pytest   # workspace unit tests directly
 ```
 
 The root `mise.toml` (`monorepo_root = true`, `config_roots = ["units/*",
-"units/hosts/*", "units/agents/*", "units/dotfiles/*"]`, with the dotfiles glob
-reserved for the upcoming user-scope group) and the root uv workspace
+"units/hosts/*", "units/agents/*", "units/dotfiles/*"]`, covering the
+user-scope `units/dotfiles/*` group) and the root uv workspace
 (`members` matches those globs; group directories, image-only units and
 `units/python-base` are excluded) are the selector. The root test task
 defaults declare the canonical depth-one unit-local sources (`src/**`,

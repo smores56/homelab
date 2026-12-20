@@ -1,9 +1,8 @@
 # Build context exclusions for the repo-root builds (the host and application
 # images). Every Containerfile reads only its own unit tree, units/platform/,
 # units/materia/state/, units/tooling/src/, units/agents/data-plane/src/ and the few
-# artifacts it names; the human-interactive dotfiles (units/user/ and grouped
-# units/dotfiles/), docs, git history, and package caches never need to enter the
-# context.
+# artifacts it names; the human-interactive dotfiles (units/dotfiles/), docs,
+# git history, and package caches never need to enter the context.
 .git
 .github
 .worktrees
@@ -13,5 +12,4 @@ docs
 **/*.pyc
 units/tofu/state/.terraform
 units/tofu/state/.terraform.lock.hcl
-units/user
 units/dotfiles

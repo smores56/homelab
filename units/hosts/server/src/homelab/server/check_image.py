@@ -465,7 +465,6 @@ def run(ctx: Context, report: Report) -> None:
         "units/hosts/server/src/homelab/server/**",
         "units/hosts/server/tests/**",
         f"{ROOTFS}/etc/ssh/sudo_authorized_keys",
-        "units/user/**",
         "units/dotfiles/**",
     ]
     report.check(

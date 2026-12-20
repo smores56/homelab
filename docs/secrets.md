@@ -229,8 +229,9 @@ read-only workflow credential. Recovery blob sealing reads
 ## Dotfiles outputs
 
 The user domain's shared secrets live under `dotfiles.engine` in the central
-vault, resolved from the homelab checkout by `units/user/state/scripts/decrypt-secrets.sh`
-(the bootstrap hook). The helper maps the vault keys once to mode-600 outputs:
+vault, resolved from the homelab checkout by
+`units/dotfiles/engine/state/scripts/decrypt-secrets.sh` (the bootstrap hook).
+The helper maps the vault keys once to mode-600 outputs:
 
 | Vault key | Output | Notes |
 | --- | --- | --- |
@@ -257,7 +258,7 @@ sops --config .sops.yaml units/materia/state/secrets/vault.yml
 git add units/materia/state/secrets/vault.yml
 git commit -m 'chore(secrets): rotate a dotfiles credential'
 # on each personal machine, from the homelab checkout:
-sh units/user/state/scripts/decrypt-secrets.sh --refresh
+sh units/dotfiles/engine/state/scripts/decrypt-secrets.sh --refresh
 ```
 
 `--refresh` forces a decrypt and reinstalls every managed output, applying

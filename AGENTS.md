@@ -5,7 +5,7 @@
 Every unit lives at `units/<unit>/` (depth one) or `units/<group>/<unit>/`
 (depth two) with a `unit.toml` carrying only non-inferable facts: required
 `kind` (`host`, `app`, `library`, `base-image`, `image`, `materia`, `state`,
-`tooling` or `user-env`) and `scope` (`machine` or `user`), plus optional
+`tooling`, `profile` or `user-env`) and `scope` (`machine` or `user`), plus optional
 `role`, `publish` or `hosts` metadata. The canonical slots are code
 (`pyproject.toml`, `src/homelab/<module>/`, `tests/` together), optional
 `mise.toml`, `state/` for engine-native declarative resources, `image/` for
@@ -24,9 +24,21 @@ canonical unit ID is the repo-relative path under `units/` (for example
 Host boot contracts live at `units/hosts/{server,edge,laptop,tang}`, the
 first-party agent stack at
 `units/agents/{agent-egress,agent-jmap,agent-runtime,assistant,data-plane}`,
-and cross-cutting units (`homelab`, `platform`, `python-base`, `materia`,
-`secrets`, `tofu`, `recovery`, `tooling`) stay flat under `units/`; the
-workspace, source and guard rules are stated once in
+and the human-interactive user-scope group lives at `units/dotfiles/`:
+`units/dotfiles/engine` is the code-bearing `user-env` unit (`homelab-dotfiles`,
+`homelab.dotfiles`, `homelab-dotfiles-*`), while `common`, `personal`, `work`,
+`desktop-linux` and `desktop-macos` are state-only `kind = "profile"` sibling
+units holding `state/home/**` payloads and `state/mise.<profile>.toml` outside
+the payload. `~/.config/mise` links to engine `state/global` (native env-gated
+`conf.d/<profile>/mise.<profile>.toml` fragments, engine-owned `[dotfiles]`
+tracking/locks, and the gitignored `miserc.local.toml` top-level `env`
+selection seeded once from `global/presets.toml`: `smorespro` →
+`desktop-linux,personal`, `smoreswork` → `desktop-macos,work`, `smortress` →
+`personal`, `smoresnet` → `personal`; unknown host common only; `smoresnet`
+stays root-only with no dotfiles bootstrap target and existing local selection
+is never overwritten). Cross-cutting units (`homelab`, `platform`,
+`python-base`, `materia`, `secrets`, `tofu`, `recovery`, `tooling`) stay flat
+under `units/`; the workspace, source and guard rules are stated once in
 [`docs/conventions.md`](docs/conventions.md#groups-and-unit-identity).
 
 The root uv workspace (`pyproject.toml`, one `uv.lock`) owns the code-bearing
@@ -86,13 +98,14 @@ and notes are in `units/materia/README.md` and the reader design in
 ## Invariants
 
 - The machine is self-contained ([`docs/conventions.md`](docs/conventions.md)):
-  no unit, script, image build, or check reads the `units/user/` domain or a
-  `$HOME` path. `units/user/` is the human-interactive environment layered on
-  top, imported from `dotfiles` with history, never a build or boot prerequisite.
+  no unit, script, image build, or check reads the user-scope `units/dotfiles/`
+  group (`units/dotfiles/engine` or a sibling profile) or a `$HOME` path.
+  `units/dotfiles/` is the human-interactive environment layered on top,
+  imported from `dotfiles` with history, never a build or boot prerequisite.
   The boundary, the naming rule and the ownership map are written once there; the
   public `bootstrap` name's redirect is the one documented exception. Boundary
-  checks match full repo-relative unit paths plus the legacy `units/user` alias,
-  never bare leaf basenames, and groups never mix scopes.
+  checks match full repo-relative user-scope unit paths plus the retired
+  `units/user` alias, never bare leaf basenames, and groups never mix scopes.
 - Podman Quadlets are the only container control plane. `/etc` is never
   overlaid: runtime config lives under `/usr/share` via an image-shipped symlink,
   or under the component tree Materia installs into `/etc`.
@@ -148,8 +161,8 @@ mise run check                     # affected workspace tests + lint/format/guar
 there is no full or scheduled mode. Root `mise.toml` carries the monorepo task
 defaults, `affected_ignore = ["README.md", "AGENTS.md", "docs/**"]`, and tools
 pinned in `mise.lock`; `config_roots` covers `units/*` plus the explicit group
-globs `units/hosts/*`, `units/agents/*` and the reserved `units/dotfiles/*`
-(for the upcoming user-scope group). The default test
+globs `units/hosts/*`, `units/agents/*` and the user-scope `units/dotfiles/*`
+group. The default test
 task runs the locked `uv run --locked --all-packages pytest tests` inside each
 unit; its source defaults are depth-one only (`../../uv.lock`,
 `../../pyproject.toml`), so depth-two code units declare explicit

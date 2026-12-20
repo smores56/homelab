@@ -7,5 +7,4 @@
 # only makes the context large and lets an untracked password list ride along.
 .venv
 .worktrees
-units/user
 units/dotfiles

@@ -551,7 +551,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
         "homelab-tang",
         "homelab-tofu",
         "homelab-tooling",
-        "homelab-user",
+        "homelab-dotfiles",
     }
     owners = build_ownership_map(units)
     assert owners["homelab.agent_egress"] == "homelab-agent-egress"
@@ -569,7 +569,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
     assert owners["homelab.tang"] == "homelab-tang"
     assert owners["homelab.tofu"] == "homelab-tofu"
     assert owners["homelab.tooling"] == "homelab-tooling"
-    assert owners["homelab.user"] == "homelab-user"
+    assert owners["homelab.dotfiles"] == "homelab-dotfiles"
 
 
 def test_real_workspace_has_no_workspace_dependency_violations(repo_root: Path) -> None:

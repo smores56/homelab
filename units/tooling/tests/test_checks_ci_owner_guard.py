@@ -68,11 +68,13 @@ def test_another_actor_may_not_edit_a_workflow_or_composite_action():
 
 
 def test_the_owner_may_edit_user_unit_mise_config_and_another_actor_may_not():
-    proc = guard("smores56", "smores56", ".github/workflows/user.yml", "units/user/mise.toml")
+    proc = guard(
+        "smores56", "smores56", ".github/workflows/user.yml", "units/dotfiles/engine/mise.toml"
+    )
     assert proc.returncode == 0, combined(proc)
-    proc = guard("someone", "smores56", "units/user/mise.toml")
+    proc = guard("someone", "smores56", "units/dotfiles/engine/mise.toml")
     assert proc.returncode == 1
-    assert "units/user/mise.toml decides this check" in combined(proc)
+    assert "units/dotfiles/engine/mise.toml decides this check" in combined(proc)
 
 
 def test_nested_unit_mise_configs_are_owner_guarded() -> None:

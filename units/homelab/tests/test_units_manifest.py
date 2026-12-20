@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ ALLOWED_KINDS = frozenset(
         "state",
         "tooling",
         "user-env",
+        "profile",
     }
 )
 ALLOWED_SCOPES = frozenset({"machine", "user"})
@@ -50,6 +52,8 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
     scope = manifest["scope"]
     if not isinstance(scope, str) or scope not in ALLOWED_SCOPES:
         raise ValueError(f"unit.toml scope must be one of {sorted(ALLOWED_SCOPES)}, got {scope!r}")
+    if kind == "profile" and scope != "user":
+        raise ValueError("profile units must have scope 'user'")
     if "role" in manifest:
         role = manifest["role"]
         if not isinstance(role, str) or not role.strip():
@@ -75,6 +79,44 @@ def validate_unit_tree(unit_dir: Path) -> None:
     entries = {entry.name: entry for entry in unit_dir.iterdir()}
     if "unit.toml" not in entries:
         raise ValueError(f"unit {unit_dir.name} has no unit.toml")
+    if not entries["unit.toml"].is_file():
+        raise ValueError(f"unit {unit_dir.name}/unit.toml must be a file")
+    manifest = tomllib.loads(entries["unit.toml"].read_text(encoding="utf-8"))
+    if manifest.get("kind") == "profile":
+        if manifest.get("scope") != "user":
+            raise ValueError("profile units must have scope 'user'")
+        allowed_files = frozenset({"unit.toml", "README.md"})
+        allowed_dirs = frozenset({"state"})
+        for name, entry in sorted(entries.items()):
+            if name not in allowed_files | allowed_dirs:
+                raise ValueError(
+                    f"profile unit {unit_dir.name} has non-state top-level entry: {name}"
+                )
+            if name in allowed_files and not entry.is_file():
+                raise ValueError(f"profile unit {unit_dir.name}/{name} must be a file")
+            if name in allowed_dirs and not entry.is_dir():
+                raise ValueError(f"profile unit {unit_dir.name}/{name} must be a directory")
+        state = entries.get("state")
+        if state is None:
+            raise ValueError(f"profile unit {unit_dir.name} has no state/")
+        state_entries = {entry.name: entry for entry in state.iterdir()}
+        home = state_entries.get("home")
+        if home is None:
+            raise ValueError(f"profile unit {unit_dir.name} state has no home/ payload")
+        if not home.is_dir():
+            raise ValueError(f"profile unit {unit_dir.name}/state/home must be a directory")
+        config_name = f"mise.{unit_dir.name}.toml"
+        config = state_entries.get(config_name)
+        if config is None:
+            raise ValueError(f"profile unit {unit_dir.name} state has no {config_name}")
+        if not config.is_file():
+            raise ValueError(f"profile unit {unit_dir.name}/state/{config_name} must be a file")
+        unexpected = sorted(set(state_entries) - {"home", config_name})
+        if unexpected:
+            raise ValueError(
+                f"profile unit {unit_dir.name} state has unexpected entries: {', '.join(unexpected)}"
+            )
+        return
     for name, entry in sorted(entries.items()):
         if name not in ALLOWED_TOP_LEVEL_ENTRIES:
             raise ValueError(f"unknown top-level entry in unit {unit_dir.name}: {name}")
@@ -346,3 +388,111 @@ def test_unit_discovery_rejects_depth_overflow_inside_canonical_slots(
     (deeper / "unit.toml").write_text('kind = "library"\nscope = "machine"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="nested unit"):
         discover_unit_directories(tmp_path)
+
+
+PROFILE_UNIT_NAMES = ("common", "personal", "work", "desktop-linux", "desktop-macos")
+
+
+def make_profile_unit(
+    tmp_path: Path, name: str = "common", *, scope: str = "user", kind: str = "profile"
+) -> Path:
+    unit = make_bare_unit(tmp_path, f"dotfiles/{name}", scope=scope)
+    (unit / "unit.toml").write_text(f'kind = "{kind}"\nscope = "{scope}"\n', encoding="utf-8")
+    state = unit / "state"
+    (state / "home").mkdir(parents=True)
+    (state / f"mise.{name}.toml").write_text("", encoding="utf-8")
+    return unit
+
+
+def test_manifest_validator_accepts_profile_kind_only_for_user_scope() -> None:
+    validate_manifest({"kind": "profile", "scope": "user"})
+    with pytest.raises(ValueError, match="profile"):
+        validate_manifest({"kind": "profile", "scope": "machine"})
+
+
+def test_profile_unit_validator_accepts_state_only_shape(tmp_path: Path) -> None:
+    unit = make_profile_unit(tmp_path)
+    (unit / "README.md").write_text("profile\n", encoding="utf-8")
+    validate_unit_tree(unit)
+
+
+def test_profile_unit_validator_rejects_wrong_scope(tmp_path: Path) -> None:
+    unit = make_profile_unit(tmp_path, scope="machine")
+    with pytest.raises(ValueError, match="profile units must have scope 'user'"):
+        validate_unit_tree(unit)
+
+
+def test_every_dotfiles_profile_unit_uses_the_profile_shape(repo_root: Path) -> None:
+    for name in PROFILE_UNIT_NAMES:
+        unit = repo_root / "units" / "dotfiles" / name
+        assert (unit / "unit.toml").is_file(), name
+        manifest = tomllib.loads((unit / "unit.toml").read_text(encoding="utf-8"))
+        assert manifest["kind"] == "profile", name
+        assert manifest["scope"] == "user", name
+        validate_unit_tree(unit)
+    assert discover_unit_directories(repo_root) == sorted(
+        discover_unit_directories(repo_root), key=lambda path: path.as_posix()
+    )
+
+
+@pytest.mark.parametrize(
+    ("entry", "kind"),
+    [
+        ("pyproject.toml", "file"),
+        ("runbook.md", "file"),
+        ("mise.toml", "file"),
+        ("notes.txt", "file"),
+        ("tests", "dir"),
+        ("src", "dir"),
+        ("image", "dir"),
+        ("shims", "dir"),
+    ],
+)
+def test_profile_unit_validator_rejects_non_state_slots(
+    tmp_path: Path, entry: str, kind: str
+) -> None:
+    unit = make_profile_unit(tmp_path)
+    target = unit / entry
+    if kind == "dir":
+        target.mkdir()
+    else:
+        target.write_text("not allowed\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="profile unit"):
+        validate_unit_tree(unit)
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("missing-state", "has no state/"),
+        ("missing-home", "has no home/ payload"),
+        ("home-not-dir", "home must be a directory"),
+        ("missing-config", "has no mise.common.toml"),
+        ("config-not-file", "mise.common.toml must be a file"),
+        ("wrong-config-name", "has no mise.common.toml"),
+        ("extra-state-entry", "unexpected entries"),
+    ],
+)
+def test_profile_unit_validator_rejects_malformed_state(
+    tmp_path: Path, case: str, message: str
+) -> None:
+    unit = make_profile_unit(tmp_path)
+    state = unit / "state"
+    if case == "missing-state":
+        shutil.rmtree(state)
+    elif case == "missing-home":
+        shutil.rmtree(state / "home")
+    elif case == "home-not-dir":
+        shutil.rmtree(state / "home")
+        (state / "home").write_text("not a directory\n", encoding="utf-8")
+    elif case == "missing-config":
+        (state / "mise.common.toml").unlink()
+    elif case == "config-not-file":
+        (state / "mise.common.toml").unlink()
+        (state / "mise.common.toml").mkdir()
+    elif case == "wrong-config-name":
+        (state / "mise.common.toml").rename(state / "mise.other.toml")
+    elif case == "extra-state-entry":
+        (state / "extra.txt").write_text("extra\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        validate_unit_tree(unit)

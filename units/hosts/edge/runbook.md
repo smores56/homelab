@@ -650,13 +650,15 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X GET \
 `curl -fsSL https://bootstrap.sammohr.dev | sh`. Like the other public names it
 is a grey-cloud A record at this box (`units/tofu/state/cluster.tf`, `edge_hosts`), and Caddy
 answers it with a 302 to
-`https://raw.githubusercontent.com/smores56/homelab/main/units/user/state/scripts/bootstrap.sh`.
-The script lives in this repository's `units/user/state/` tree, so this name redirects
+`https://raw.githubusercontent.com/smores56/homelab/main/units/dotfiles/engine/state/scripts/bootstrap.sh`.
+The script lives in this repository's `units/dotfiles/engine/state/` tree, so this name redirects
 rather than carrying a copy that would drift; the redirect target is the one
 place a machine file names the human-interactive domain, the documented
-exception (`docs/conventions.md`, "The boundary").
+exception (`docs/conventions.md`, "The boundary"). The edge itself (`smoresnet`)
+has only a root account and no dotfiles bootstrap target; its `personal` preset
+entry is documented for a future owner account, not applied here.
 
-**A push to `main` that touches `units/user/state/scripts/bootstrap.sh` is privileged code
+**A push to `main` that touches `units/dotfiles/engine/state/scripts/bootstrap.sh` is privileged code
 delivery**: the installer runs with the invoking user's `sudo`, and this name
 always serves what `main` holds. Review such a change as you would a change to a
 sudoers file. The redirect is deliberately not pinned: a fresh machine should
@@ -676,7 +678,7 @@ curl -sSIL https://bootstrap.sammohr.dev | grep -iE '^(HTTP|location)'
 ```
 
 Expected: the edge's IPv4, then `HTTP/2 302` and a `location:` pointing at the
-`units/user/state/scripts/bootstrap.sh` in this repository.
+`units/dotfiles/engine/state/scripts/bootstrap.sh` in this repository.
 
 `curl -fsSL ... | sh` exits 0 even when `curl` fails, because `sh` reads an empty
 stream and succeeds; a failed install then looks like a successful no-op. Run it

@@ -111,7 +111,7 @@ def test_the_committed_config_is_the_render_of_the_committed_policy(repo_root: P
     assert "path_regex: units/materia/state/secrets/vault\\.yml$" in rendered.stdout
     for stale in (
         "units/secrets/state",
-        "units/user/state/secrets",
+        "units/dotfiles/engine/state/secrets",
         "boot.json",
         "cloudflare.json",
     ):

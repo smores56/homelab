@@ -1,0 +1,11 @@
+# Fresh-machine profile presets keyed by short hostname. install-mise seeds an
+# absent local selection from this table once; existing miserc.local.toml env
+# selections are never rewritten by preset changes. An unknown host gets only
+# the always-on common baseline. smoresnet stays root-only with no dotfiles
+# bootstrap target until an owner account exists; its preset is ready for that
+# account.
+[hosts]
+smorespro = ["desktop-linux", "personal"]
+smoreswork = ["desktop-macos", "work"]
+smortress = ["personal"]
+smoresnet = ["personal"]

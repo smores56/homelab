@@ -217,7 +217,7 @@ keyboards.sammohr.dev {
 }
 
 # The bootstrap installer: `curl -fsSL https://bootstrap.sammohr.dev | sh` reads
-# the human-interactive domain's units/user/state/scripts/bootstrap.sh. The
+# the human-interactive domain's units/dotfiles/engine/state/scripts/bootstrap.sh. The
 # script is the monorepo's, so this name redirects rather than carrying a copy
 # that would drift; main is what a fresh machine should get. A 302 rather than a
 # permanent redirect, because the script changes with the repository, and Caddy
@@ -231,5 +231,5 @@ bootstrap.sammohr.dev {
 		}
 	}
 	header X-Robots-Tag noindex
-	redir https://raw.githubusercontent.com/smores56/homelab/main/units/user/state/scripts/bootstrap.sh 302
+	redir https://raw.githubusercontent.com/smores56/homelab/main/units/dotfiles/engine/state/scripts/bootstrap.sh 302
 }

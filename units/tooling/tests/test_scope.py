@@ -28,8 +28,8 @@ def affected_payload() -> dict[str, object]:
         "projects": [],
         "tasks": [
             {"name": "//units/machine:test"},
-            {"name": "//units/user:test"},
-            {"name": "//units/other-user:test"},
+            {"name": "//units/dotfiles/engine:test"},
+            {"name": "//units/dotfiles/other:test"},
             {"name": "//units/machine:lint"},
             {"name": "//units/agents/agent-egress:test"},
             {"name": "//units/dotfiles/work:test"},
@@ -43,16 +43,16 @@ def test_filter_selects_only_the_requested_scope_and_keeps_shared_tasks(
 ) -> None:
     repo = tmp_path / "repo"
     write_unit(repo, "machine", "machine")
-    write_unit(repo, "user", "user")
-    write_unit(repo, "other-user", "user")
+    write_unit(repo, "dotfiles/engine", "user")
+    write_unit(repo, "dotfiles/other", "user")
     write_unit(repo, "agents/agent-egress", "machine")
     write_unit(repo, "dotfiles/work", "user")
     assert load_unit_scopes(repo) == {
         "units/agents/agent-egress": "machine",
         "units/dotfiles/work": "user",
         "units/machine": "machine",
-        "units/other-user": "user",
-        "units/user": "user",
+        "units/dotfiles/engine": "user",
+        "units/dotfiles/other": "user",
     }
     assert filter_affected_tasks(affected_payload(), repo, "machine") == [
         "//units/machine:test",
@@ -61,8 +61,8 @@ def test_filter_selects_only_the_requested_scope_and_keeps_shared_tasks(
         "//:shared",
     ]
     assert filter_affected_tasks(affected_payload(), repo, "user") == [
-        "//units/user:test",
-        "//units/other-user:test",
+        "//units/dotfiles/engine:test",
+        "//units/dotfiles/other:test",
         "//units/dotfiles/work:test",
         "//:shared",
     ]
@@ -130,8 +130,8 @@ def test_scope_filter_fails_closed_on_bad_input(tmp_path: Path) -> None:
 def test_filter_affected_tasks_cli_emits_selected_tasks(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     write_unit(repo, "machine", "machine")
-    write_unit(repo, "user", "user")
-    write_unit(repo, "other-user", "user")
+    write_unit(repo, "dotfiles/engine", "user")
+    write_unit(repo, "dotfiles/other", "user")
     write_unit(repo, "agents/agent-egress", "machine")
     write_unit(repo, "dotfiles/work", "user")
     env = {"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}
@@ -156,8 +156,8 @@ def test_filter_affected_tasks_cli_emits_selected_tasks(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "//units/user:test",
-        "//units/other-user:test",
+        "//units/dotfiles/engine:test",
+        "//units/dotfiles/other:test",
         "//units/dotfiles/work:test",
         "//:shared",
     ]

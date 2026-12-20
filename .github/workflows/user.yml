@@ -1,8 +1,8 @@
 name: user
 
 # The human-interactive domain's gate. It is independent of the machine gate in
-# ci.yml: a change under units/user, a grouped user unit, or a shared workspace
-# input that can affect its tests runs this, a machine-only change runs that, and
+# ci.yml: a change under units/dotfiles or a shared workspace input that can
+# affect its tests runs this, a machine-only change runs that, and
 # a pull request that touches both runs both. The check job calls
 # the shared `mise run check` with MISE_SCOPE=user, so affected selection runs
 # only user-scope unit tests and fails closed when no diff base exists.
@@ -51,7 +51,7 @@ jobs:
             exit 2
           }
           printf 'base=%s\n' "$compare" >>"$GITHUB_OUTPUT"
-          if git diff --name-only "$compare" HEAD | grep -Eq '^(units/user/|units/dotfiles/|units/homelab/|pyproject\.toml$|uv\.lock$|mise\.toml$|units/ruff\.toml$|\.github/workflows/user\.yml$)'; then
+          if git diff --name-only "$compare" HEAD | grep -Eq '^(units/dotfiles/|units/homelab/|pyproject\.toml$|uv\.lock$|mise\.toml$|units/ruff\.toml$|\.github/workflows/user\.yml$)'; then
             printf 'run=true\n' >>"$GITHUB_OUTPUT"
           else
             printf 'run=false\n' >>"$GITHUB_OUTPUT"
@@ -116,7 +116,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/mise/downloads-cas
-          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-locked-${{ hashFiles('units/user/state/global/*.lock', 'units/user/state/mise.build.lock') }}
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-locked-${{ hashFiles('units/dotfiles/engine/state/global/*.lock', 'units/dotfiles/engine/state/mise.build.lock') }}
           restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
@@ -124,16 +124,16 @@ jobs:
           sha256: ${{ matrix.sha256 }}
           install: false
           cache: false
-      - name: link the global config the way bootstrap does
+      - name: link the global config and select profiles the way a machine does
         run: |
           mkdir -p "$HOME/.config"
-          ln -s "$PWD/units/user/state/global" "$HOME/.config/mise"
+          ln -s "$PWD/units/dotfiles/engine/state/global" "$HOME/.config/mise"
+          printf 'env = ["desktop-linux", "personal"]\n' > units/dotfiles/engine/state/global/miserc.local.toml
       - name: install the locked global tools
         env:
-          MISE_ENV: desktop-linux
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/units/user/state
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/units/dotfiles/engine/state
           MISE_DISABLE_TOOLS: ${{ matrix.disable_tools }}
-        run: cd units/user/state && mise install --locked
+        run: cd units/dotfiles/engine/state && mise install --locked
 
   apply-linux:
     name: apply-linux
@@ -148,7 +148,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/mise-cache
-          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-apply-${{ hashFiles('units/user/state/global/*.lock', 'units/user/state/mise.build.lock') }}
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-apply-${{ hashFiles('units/dotfiles/engine/state/global/*.lock', 'units/dotfiles/engine/state/mise.build.lock') }}
           restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
@@ -170,4 +170,4 @@ jobs:
             -v "$(command -v mise):/usr/local/bin/mise:ro" \
             -w /src fedora:43 \
             sh -euxc 'dnf install -y git >/dev/null
-                      sh units/user/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'
+                      sh units/dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'

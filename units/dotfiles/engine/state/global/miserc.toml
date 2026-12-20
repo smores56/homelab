@@ -1,0 +1,11 @@
+# mise reads this before any config file loads. env_conf_d enables one-level
+# env-gated conf.d fragments: conf.d/<profile>/mise.<profile>.toml loads only
+# when that profile is named by the local env selection in miserc.local.toml
+# (or an explicit MISE_ENV/-E override), so only common plus the selected
+# profiles declare dotfile groups. auto_env turns the platform environments on
+# in every config location: mise.linux.toml and mise.macos.toml and their locks
+# load on the matching OS, ranked below the explicit role environments. It is
+# a config layer, not a selection: MISE_ENV and {{ mise_env }} still name only
+# the role environments.
+auto_env = true
+env_conf_d = true

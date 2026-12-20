@@ -22,8 +22,8 @@ def test_machine_workflow_is_scoped_to_machine_tests() -> None:
     assert re.search(r"(?m)^\s*MISE_SCOPE:\s*machine\s*$", ci)
     assert "MISE_SCOPE: user" not in ci
     assert "MISE_SCOPE: all" not in ci
-    assert "//units/user:test" not in ci
-    assert "units/user/state" not in ci
+    assert "//units/dotfiles/engine:test" not in ci
+    assert "units/dotfiles/engine/state" not in ci
     assert "jdx/mise-action@" in ci
     assert "install: false" not in ci
     assert "hashFiles('mise.lock')" in ci
@@ -43,16 +43,19 @@ def test_user_workflow_runs_only_the_user_scope_and_keeps_new_paths() -> None:
     assert "MISE_AFFECTED_HEAD: HEAD" in text
     assert "run: mise run check" in text
     assert "run: mise run test" not in text
-    assert 'ln -s "$PWD/units/user/state/global" "$HOME/.config/mise"' in text
-    assert "cd units/user/state && mise install --locked" in text
+    assert 'ln -s "$PWD/units/dotfiles/engine/state/global" "$HOME/.config/mise"' in text
+    assert "cd units/dotfiles/engine/state && mise install --locked" in text
     assert '-v "$PWD:/src:ro"' in text
-    assert "sh units/user/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise" in text
+    assert (
+        "sh units/dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise"
+        in text
+    )
 
     match = re.search(r"grep -Eq '([^']+)'", text)
     assert match is not None
     pattern = match.group(1)
     for path in (
-        "units/user/src/homelab/user/cli.py",
+        "units/dotfiles/engine/src/homelab/dotfiles/cli.py",
         "units/dotfiles/work/state/home/shellrc",
         "units/homelab/tests/test_scope_boundary.py",
         "pyproject.toml",
@@ -99,7 +102,7 @@ def test_grouped_user_path_selection_fixture() -> None:
     assert match is not None
     grouped = match.group(1)
     for path in (
-        "units/user/src/homelab/user/cli.py",
+        "units/dotfiles/engine/src/homelab/dotfiles/cli.py",
         "units/dotfiles/work/state/home/shellrc",
         "units/homelab/tests/test_scope_boundary.py",
     ):

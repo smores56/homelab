@@ -161,7 +161,7 @@ def test_a_plaintext_central_vault_fails(
     [
         "units/secrets/state/boot.json",
         "units/secrets/state/cloudflare.json",
-        "units/user/state/secrets/dotfiles.json",
+        "units/dotfiles/engine/state/secrets/dotfiles.json",
     ],
 )
 def test_old_ciphertext_paths_are_rejected(
@@ -194,7 +194,7 @@ def test_a_second_ciphertext_matching_the_vault_suffix_fails(
 ) -> None:
     repo, recipients = scratch_repo(tmp_path)
     write_yaml_cipher(repo / CENTRAL_VAULT, recipients)
-    write_yaml_cipher(repo / "units/user/state/example" / CENTRAL_VAULT, recipients)
+    write_yaml_cipher(repo / "units/dotfiles/engine/state/example" / CENTRAL_VAULT, recipients)
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
@@ -397,8 +397,8 @@ def test_only_the_central_vault_is_tracked_ciphertext(repo_root: Path) -> None:
     for old_path in (
         "units/secrets/state/boot.json",
         "units/secrets/state/cloudflare.json",
-        "units/user/state/secrets/dotfiles.json",
-        "units/user/state/common/.config/sops/sops.yaml",
+        "units/dotfiles/engine/state/secrets/dotfiles.json",
+        "units/dotfiles/common/state/home/.config/sops/sops.yaml",
     ):
         assert not (repo_root / old_path).exists(), old_path
 

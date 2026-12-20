@@ -200,8 +200,8 @@ MUTATIONS = [
         "the bootstrap name redirects to the user bootstrap script",
         "units/materia/state/components/gateway/Caddyfile",
         "sub",
-        r"units/user/state/scripts/bootstrap\.sh 302",
-        "units/user/state/scripts/other.sh 302",
+        r"units/dotfiles/engine/state/scripts/bootstrap\.sh 302",
+        "units/dotfiles/engine/state/scripts/other.sh 302",
     ),
     (
         "apex renamed",

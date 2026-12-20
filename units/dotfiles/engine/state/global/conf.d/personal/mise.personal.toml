@@ -1,0 +1,20 @@
+# Personal profile fragment. mise's env_conf_d setting loads this fragment only
+# when the local env selection (miserc.local.toml top-level env) or MISE_ENV
+# names personal. Five parents from conf.d/personal/ reach units/dotfiles/,
+# from which the sibling profile's include-allowed config is mounted.
+include = ["../../../../../personal/state/mise.personal.toml"]
+
+# Personal machines (smortress and the laptop): the personal git identity, the
+# smortress SSH routes and the ~/Repos helpers.
+[dotfile_groups.personal]
+root = "../../personal/state/home"
+exclude = [".agents/**"]
+
+[dotfile_groups.personal.entries]
+"~/.config/fish/conf.d/85-personal.fish" = { mode = "template" }
+"~/.config/git/machine.inc" = { mode = "template" }
+# The launchers read the owner's server passwords. Install copies with a fixed
+# mode so an edit in the owner's checkout is not live until an apply.
+"~/.local/bin/opencode" = { mode = "copy", permissions = "0755" }
+"~/.local/bin/opencode-local" = { mode = "copy", permissions = "0755" }
+"~/.local/bin/opencode-assistant" = { mode = "copy", permissions = "0755" }

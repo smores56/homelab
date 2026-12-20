@@ -16,6 +16,7 @@ def test_the_canonical_policy_render_matches_the_committed_config(repo_root: Pat
     assert f"sops-policy.py {secrets.DIGEST}" in rendered
     assert "units/materia/state/secrets/vault\\.yml$" in rendered
     assert "units/secrets/state" not in rendered
+    assert "units/dotfiles/engine/state/secrets" not in rendered
     assert "units/user/state/secrets" not in rendered
     assert sorted(secrets.PROFILES) == ["platform"]
     with pytest.raises(ValueError, match="unknown secrets bundle"):

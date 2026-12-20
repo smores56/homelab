@@ -1,0 +1,61 @@
+# Always-on baseline dotfiles. `common` applies with no profile selection, so a
+# fresh or unknown machine still gets the shared shell, git and OpenCode files.
+# A profile's group declaration and entries live in the env-gated fragment at
+# conf.d/<profile>/mise.<profile>.toml, which mise 2026.12.13 loads only when
+# miserc.local.toml's env list or MISE_ENV selects that profile. Sources here
+# are relative to dotfiles.root (the engine state directory), not this file.
+# No source is an absolute or home path: relative ones start at the group root.
+include = ["../../../../common/state/mise.common.toml"]
+
+# Agent skills are linked by scripts/link-sdlc-skills.sh so ai-sdlc and
+# dotfiles skills share ~/.agents/skills; the groups exclude .agents instead
+# of deploying it per-file.
+# Every machine.
+[dotfile_groups.common]
+root = "../../common/state/home"
+exclude = ["__pycache__", ".agents/**"]
+
+[dotfile_groups.common.entries]
+# OpenCode loads these shared files; copies with fixed modes keep the
+# owner's checkout from changing what the owner's client reads.
+"~/.config/opencode/opencode.json" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/cli.json" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/AGENTS.md" = { mode = "copy", permissions = "0644" }
+# OpenCode skips a symlinked plugin entrypoint, so each entrypoint is deployed
+# as a copy. A helper one imports needs its own copy entry; the rest of the
+# plugin tree stays linked.
+"~/.config/opencode/plugins/idle-compact/index.ts" = { mode = "copy", permissions = "0644" }
+# lazygit on macOS reads ~/Library/Application Support unless XDG_CONFIG_HOME is set.
+"~/.config/lazygit/config.yml" = { variants = [
+  { os = "macos", target = "~/Library/Application Support/lazygit/config.yml" },
+  { default = true },
+] }
+# Rendered so an environment can size the standalone window's font.
+"~/.config/zellij/config.kdl" = { mode = "template" }
+# The backup terminal, rendered to match Zellij's terminal block: same font,
+# palette and opacity, and the same per-machine font size.
+"~/.config/ghostty/config" = { mode = "template" }
+"~/.config/ghostty/theme" = { mode = "template" }
+"~/.config/git/delta.inc" = { mode = "template" }
+# Noctalia's eza template wrote this, and eza reads it unasked; eza now uses
+# the terminal's ANSI colors.
+"~/.config/eza/theme.yml" = { mode = "absent", variants = [{ os = "linux" }] }
+# Templates keep their real name where the templating sits only in values, so
+# the editors highlight the source as the file it renders.
+"~/.config/mitos/themes/active.toml" = { source = ".config/mitos/themes/active.toml", mode = "template" }
+"~/.claude/themes/active.json" = { source = ".claude/themes/active.json", mode = "template" }
+
+[dotfiles]
+# ssh refuses a group- or other-readable home, key or config. A permissions-only
+# entry repairs the live paths without creating them; the checkout's own config
+# modes stay in bootstrap-task, because apply does not follow a link to its
+# source. A fresh personal home has no ~/.ssh until the personal links land, so
+# wait for that group before setting its mode.
+"~/.ssh" = { permissions = "0700", depends = ["personal"] }
+"~/.ssh/id_smortress" = { permissions = "0600", variants = [{ os = "linux" }] }
+# A bash login reads only ~/.bash_profile, a non-login one only ~/.bashrc.
+"~/.bash_profile/shell-env" = { block = '[ -r "$HOME/.config/shell/env.sh" ] && . "$HOME/.config/shell/env.sh"' }
+"~/.bashrc/shell-env" = { block = '[ -r "$HOME/.config/shell/env.sh" ] && . "$HOME/.config/shell/env.sh"' }
+# macOS /etc/zprofile's path_helper reorders PATH after ~/.zshenv; a block
+# because installers append their own lines here.
+"~/.zprofile/shell-env" = { block = '''emulate sh -c 'f=${XDG_CONFIG_HOME:-$HOME/.config}/shell/env.sh; [ -r "$f" ] && . "$f"; unset f'''' }

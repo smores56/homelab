@@ -8,6 +8,7 @@ members = [
     "homelab-agent-jmap",
     "homelab-core",
     "homelab-data-plane",
+    "homelab-dotfiles",
     "homelab-edge",
     "homelab-laptop",
     "homelab-materia",
@@ -18,7 +19,6 @@ members = [
     "homelab-tang",
     "homelab-tofu",
     "homelab-tooling",
-    "homelab-user",
     "homelab-workspace",
 ]
 
@@ -196,6 +196,21 @@ source = { editable = "units/homelab" }
 name = "homelab-data-plane"
 version = "0.0.1"
 source = { editable = "units/agents/data-plane" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-core" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "homelab-core", editable = "units/homelab" }]
+
+[[package]]
+name = "homelab-dotfiles"
+version = "0.0.1"
+source = { editable = "units/dotfiles/engine" }
 
 [package.dev-dependencies]
 dev = [
@@ -402,21 +417,6 @@ dev = [{ name = "homelab-core", editable = "units/homelab" }]
 name = "homelab-tooling"
 version = "0.0.1"
 source = { editable = "units/tooling" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[[package]]
-name = "homelab-user"
-version = "0.0.1"
-source = { editable = "units/user" }
 
 [package.dev-dependencies]
 dev = [

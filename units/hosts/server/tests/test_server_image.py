@@ -40,7 +40,7 @@ def test_containerfile_uses_shared_python_runtime_and_frozen_venv(repo_root: Pat
         assert needle in text, needle
     assert "/usr/lib/homelab/tooling-src" not in text
     assert "PYTHONPATH=" not in text
-    assert "units/user" not in text
+    assert "units/dotfiles" not in text
     assert not re.search(r"\b(?:dnf5?|apt-get).*install[^\n]*\bpython3\b", text)
 
 
@@ -104,7 +104,7 @@ def test_no_user_domain_paths_in_server_state_or_image(repo_root: Path) -> None:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 continue
-            if "units/user" in text:
+            if "units/dotfiles" in text:
                 offenders.append(str(path.relative_to(repo_root)))
     assert offenders == []
 
