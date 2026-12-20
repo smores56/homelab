@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from homelab.tooling import render_ignition
+from homelab.tooling.home_layout import home
 from homelab.tooling.render_ignition import FIXTURE_HASH
 
 REPO = Path(__file__).resolve().parents[3]
@@ -223,6 +224,8 @@ def test_synthetic_render_writes_fixture_values_mode_0600(butane: Butane, tmp_pa
     assert "http://10.0.0.193:7654" in text
     assert "A" * 43 in text
     assert "ghcr.io/smores56/homelab/server@sha256:" + "0" * 64 in text
+    assert f"home_dir: '{home('smores')}'" in text
+    assert "@SMORES_HOME@" not in text
     assert "@SMORES_PASSWORD_HASH@" not in text
     assert "@DISK_BY_ID@" not in text
     assert (
@@ -313,6 +316,7 @@ class FakeRepo:
             "variant: fcos\n"
             "users:\n"
             "  - name: root\n"
+            "    home_dir: '@SMORES_HOME@'\n"
             "    password_hash: '@SMORES_PASSWORD_HASH@'\n"
             "storage:\n"
             "  disks:\n"
@@ -473,6 +477,33 @@ def test_edge_template_with_account_placeholder_is_refused(
     )
     assert rc == 1
     assert "carries an account hash placeholder" in err
+
+
+def test_edge_template_with_home_placeholder_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_repo: FakeRepo,
+    butane: Butane,
+    tmp_path: Path,
+) -> None:
+    template = fake_repo.root / "units/edge/state/ignition/edge.bu"
+    template.write_text(
+        template.read_text(encoding="utf-8") + "home_dir: '@SMORES_HOME@'\n",
+        encoding="utf-8",
+    )
+    out_path = tmp_path / "edge.json"
+    rc, _out, err = run_direct(
+        monkeypatch,
+        capsys,
+        fake_repo,
+        butane,
+        ["--no-account", "--output", str(out_path)],
+        env={"EDGE_REF": EDGE_IMAGE},
+    )
+    assert rc == 1
+    assert "unsubstituted placeholder remains" in err
+    assert "@SMORES_HOME@" in err
+    assert not out_path.exists()
 
 
 def test_unsubstituted_placeholder_is_named_and_refused(

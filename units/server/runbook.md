@@ -114,10 +114,17 @@ stat -c '%a %n' units/server/ignition/smortress.ign
 jq -r '.storage.luks | map(.name) | join(",")' units/server/ignition/smortress.ign
 jq -r '.storage.luks | map(has("keyFile")) | join(",")' units/server/ignition/smortress.ign
 jq -r '.storage.luks | map(.clevis.threshold) | join(",")' units/server/ignition/smortress.ign
+jq -r '.passwd.users[] | select(.name == "smores") | .homeDir' units/server/ignition/smortress.ign
+test "$(jq -r '.passwd.users[] | select(.name == "smores") | .homeDir' units/server/ignition/smortress.ign)" \
+  = "$(uv run --locked --all-packages homelab-tooling home-layout path smores)" \
+  && echo smores-homeDir-matches-layout
 ```
 
-Expect `root`, `false`, `2`: **a `true`, a second device name or another threshold
-means a secret or a weaker binding entered the config — stop, do not install.** The
+Expect `root`, `false`, `2`, `/var/home/smores` and `smores-homeDir-matches-layout`:
+**a `true`, a second device name, another threshold or a mismatched `homeDir`
+means a secret, a weaker binding or an installer-default assumption entered the
+config — stop, do not install.** The renderer sets the owner's `homeDir` from the
+shared home layout rather than relying on the base OS `useradd` default. The
 file carries the account password hash: keep it `0600` and remove it afterwards.
 
 Write the live media (Fedora CoreOS `live` at the `VERSION_ID` of
@@ -156,11 +163,34 @@ sudo bootc upgrade --check                 # nothing to stage until the tag move
 ls /etc/ucore-autorebase                   # signed, unverified
 systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
 uv run --locked --all-packages homelab-tooling verify-image "$(cat units/server/ignition/operator/derived-image)"   # from another machine
+homelab-tooling home-layout check smores agent assistant
 ```
 
 Expect both markers and `disabled` twice. `homelab-tooling verify-image` must print
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
-tag.
+tag. `home-layout check` must print one `ok <user> /var/home/<user>` row for
+`smores`, `agent` and `assistant`.
+
+If the owner's live record ever disagrees with `/var/home/smores`, repair it once
+as root without `-m` (`/home` already resolves to `/var/home`), then reboot so
+greetd/PAM and the systemd user manager start with the new record:
+
+```sh
+sudo usermod --home /var/home/smores smores
+sudo systemctl reboot
+```
+
+After the new boot, prove `getent passwd smores | cut -d: -f6`, `echo "$HOME"`
+in a fresh login and `homelab-tooling home-layout check smores agent assistant`
+all report the canonical home. From that fresh owner login, refresh HOME-derived
+user state and audit stale symlinks:
+
+```sh
+mise bootstrap --prune-dotfiles --yes
+find "$HOME" -type l -lname '/home/smores/*' -print
+```
+
+No boot-time unit mutates accounts.
 
 **The image ships its runtime plane directly.** The boot contract, host units,
 programs and configs, storage, the decrypted secrets, the tailnet, greenboot,

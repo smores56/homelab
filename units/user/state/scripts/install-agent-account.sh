@@ -84,15 +84,35 @@ refuse_symlink() {
   [ ! -L "$1" ] || die "refusing symlinked path: $1"
 }
 
+resolve_tooling() {
+  if [ -n "${HOMELAB_TOOLING:-}" ]; then
+    [ -x "$HOMELAB_TOOLING" ] || die "HOMELAB_TOOLING is not executable: $HOMELAB_TOOLING"
+    printf '%s\n' "$HOMELAB_TOOLING"
+    return
+  fi
+  if command -v homelab-tooling >/dev/null 2>&1; then
+    command -v homelab-tooling
+    return
+  fi
+  if [ -x /usr/libexec/homelab/venv/bin/homelab-tooling ]; then
+    printf '%s\n' /usr/libexec/homelab/venv/bin/homelab-tooling
+    return
+  fi
+  die "homelab-tooling not found; install it or set HOMELAB_TOOLING"
+}
+
 owner=${AGENT_OWNER:-smores}
 owner_home=$(getent passwd "$owner" | cut -d: -f6)
 [ -n "$owner_home" ] || die "no home for owner $owner"
 
-# The server and newer Fedora laptops keep homes under /var/home; older
-# images and macOS use /home.
-case $owner_home in
-  /var/home/*) agent_home=/var/home/agent ;;
-  *) agent_home=/home/agent ;;
+tooling=$(resolve_tooling)
+"$tooling" home-layout check "$owner" ||
+  die "owner $owner home does not match the shared home layout; repair it before running this installer"
+agent_home=$("$tooling" home-layout path agent) ||
+  die "cannot resolve agent home from the shared home layout"
+case $agent_home in
+  /*) ;;
+  *) die "home-layout path agent returned a non-absolute path: $agent_home" ;;
 esac
 agent_bin=$agent_home/.opencode/bin
 agent_local=$agent_home/.local/bin

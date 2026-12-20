@@ -10,6 +10,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from homelab.tooling.home_layout import home
 
 MATERIA = "units/materia/state/components"
 AGENT = f"{MATERIA}/agent"
@@ -52,9 +53,12 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
     assert _directive(local, "SuccessExitStatus") == ["143"]
 
     sysusers = _text(repo_root, "units/server/state/rootfs/etc/sysusers.d/assistant.conf")
-    assert "u assistant 967:967" in sysusers
+    assert (
+        f'u assistant 967:967 "Personal assistant" {home("assistant")} /usr/sbin/nologin'
+        in sysusers
+    )
     tmpfiles = _text(repo_root, "units/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
-    assert "d /var/home/assistant 0750 assistant smores -" in tmpfiles
+    assert f"d {home('assistant')} 0750 assistant smores -" in tmpfiles
 
     # The assistant writes only todos and notes beside its own home.
     volumes = _directive(local, "Volume")

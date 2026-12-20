@@ -58,6 +58,17 @@ xdg-mime query default x-scheme-handler/webcal
 org.freedesktop.impl.portal.FileChooser=luciole;gtk
 fastmail-caldav-password
 ~/Applications/OpenCode-Rune.AppImage
+
+## Owner-home normalization
+
+getent passwd smores | cut -d: -f6
+homelab-tooling home-layout check smores
+sudo usermod --home /var/home/smores smores
+sudo usermod --home /var/home/agent agent
+echo "$HOME"
+systemctl --user show-environment | grep '^HOME='
+mise bootstrap --prune-dotfiles --yes
+find "$HOME" -type l -lname '/home/smores/*' -print
 """
 
 README = """# Fixture laptop
@@ -339,6 +350,27 @@ def test_check_fails_on_a_plus_pin_mapping(
         capsys,
         mutate,
         "the shipped mapping is smores' per-key credentials",
+    )
+
+
+def test_check_fails_when_owner_home_normalization_drifts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def mutate(root: Path) -> None:
+        runbook = root / "runbook.md"
+        runbook.write_text(
+            runbook.read_text(encoding="utf-8").replace(
+                "sudo usermod --home /var/home/smores smores",
+                "sudo usermod -m --home /var/home/smores smores",
+            ),
+            encoding="utf-8",
+        )
+
+    _assert_mutation_fails(
+        tmp_path,
+        capsys,
+        mutate,
+        "the laptop runbook normalizes the owner home",
     )
 
 

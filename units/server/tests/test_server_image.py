@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 from homelab.server import ssh_agent_sock
 from homelab.server.check import Context
+from homelab.tooling.home_layout import home
 
 CF = "units/server/image/Containerfile"
 
@@ -243,6 +245,11 @@ def test_ignition_boundary_and_data_formatting(repo_root: Path) -> None:
     assert re.search(r"^\s*size_mib: 0$", ignition, re.MULTILINE)
     assert not re.search(r"^\s*- name: data$", ignition, re.MULTILINE)
     assert "@SMORES_PASSWORD_HASH@" in ignition
+    assert "home_dir: '@SMORES_HOME@'" in ignition
+    passwd_users = ignition.split("passwd:", 1)[1].split("storage:", 1)[0]
+    assert home("smores") not in passwd_users
+    # Negative fixture: the template must not bake in the installer default.
+    assert "/home/smores" not in passwd_users
     renderer = _text(repo_root, "units/tooling/src/homelab/tooling/render_ignition.py")
     assert renderer.count('"--decrypt"') == 1
     assert "units/secrets/state/boot.json" in renderer
@@ -346,7 +353,7 @@ def test_tmpfiles_watchdog_and_boot_verdict(repo_root: Path) -> None:
         "d /var/lib/homelab 0711 root root -",
         "d /var/lib/materia/scripts 0755 root root -",
         "Z /var/lib/materia/scripts - - - -",
-        "d /var/home/agent 0700 agent agent -",
+        f"d {home('agent')} 0700 agent agent -",
         "f /var/lib/systemd/linger/agent 0644 root root -",
         "f /var/lib/systemd/linger/smores 0644 root root -",
         "L /etc/systemd/user/timers.target.wants/agent-image-update.timer",
@@ -507,8 +514,42 @@ def test_ignition_render_check_and_no_secret_placeholders(
         "@ROOT_RECOVERY_PASSPHRASE@",
         "@DATA_RECOVERY_PASSPHRASE@",
         "@SMORES_PASSWORD_HASH@",
+        "@SMORES_HOME@",
         "key_file:",
     ):
         assert secret not in text
     assert "luks-root" in text
     assert "tpm2" in text
+    users = json.loads(text)["passwd"]["users"]
+    smores = next(user for user in users if user.get("name") == "smores")
+    assert smores["homeDir"] == home("smores")
+
+
+def test_runbook_documents_owner_home_render_and_live_layout(repo_root: Path) -> None:
+    runbook = _text(repo_root, "units/server/runbook.md")
+    owner_home = home("smores")
+    assert """jq -r '.passwd.users[] | select(.name == "smores") | .homeDir'""" in runbook
+    assert "home-layout path smores" in runbook
+    assert owner_home in runbook
+    assert "homelab-tooling home-layout check smores agent assistant" in runbook
+    assert f"sudo usermod --home {owner_home} smores" in runbook
+    assert re.search(r"usermod\s+(?:-\w*m\b|--move-home\b)", runbook) is None
+    assert "getent passwd smores | cut -d: -f6" in runbook
+    assert 'echo "$HOME"' in runbook
+    assert "sudo systemctl reboot" in runbook
+    assert "mise bootstrap --prune-dotfiles --yes" in runbook
+    assert "find \"$HOME\" -type l -lname '/home/smores/*' -print" in runbook
+    assert "No boot-time unit mutates accounts." in runbook
+
+
+def test_native_principal_home_declarations_match_shared_layout(repo_root: Path) -> None:
+    assert f'u agent 968:968 "Coding agent" {home("agent")} /usr/sbin/nologin' in _text(
+        repo_root, "units/server/state/rootfs/etc/sysusers.d/agent.conf"
+    )
+    assert (
+        f'u assistant 967:967 "Personal assistant" {home("assistant")} /usr/sbin/nologin'
+        in _text(repo_root, "units/server/state/rootfs/etc/sysusers.d/assistant.conf")
+    )
+    tmpfiles = _text(repo_root, "units/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
+    assert f"d {home('agent')} 0700 agent agent -" in tmpfiles
+    assert f"d {home('assistant')} 0750 assistant smores -" in tmpfiles

@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 
 from ._common import CliExit, env_default, load_shell_env, repo_root
+from .home_layout import home
 
 PROG = "render-ignition"
 HASH_CIPHERTEXT_REL = "units/secrets/state/boot.json"
@@ -317,6 +318,7 @@ def _main(argv: list[str]) -> int:
         text = text.replace("@DERIVED_IMAGE@", derived_image)
         if not no_account:
             text = text.replace("@DISK_BY_ID@", disk)
+            text = text.replace("@SMORES_HOME@", home("smores"))
             text = text.replace("@SMORES_PASSWORD_HASH@", password_hash)
             text = text.replace("@TANG_URL@", tang_url)
             text = text.replace("@TANG_THUMBPRINT@", tang_thumbprint)

@@ -18,6 +18,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from homelab.tooling.home_layout import home
+
 TILDE_HOME = "~" + "/"
 PAM_SUDO_EXPECTED = [
     "auth required                   pam_faillock.so preauth deny=5 unlock_time=300",
@@ -1927,6 +1929,32 @@ def check_updates(ctx: Context) -> None:
     )
 
 
+def check_home_layout(ctx: Context) -> None:
+    runbook = ctx.text("runbook.md")
+    owner_home = home("smores")
+    agent_home = home("agent")
+    home_var = "$" + "HOME"
+    legacy_home = "/" + "home"
+    migration_ok = re.search(r"usermod\s+(?:-\w*m\b|--move-home\b)", runbook) is None
+    stale_link_audit = f"find \"{home_var}\" -type l -lname '{legacy_home}/smores/*' -print"
+    layout_ok = (
+        f"sudo usermod --home {owner_home} smores" in runbook
+        and f"sudo usermod --home {agent_home} agent" in runbook
+        and migration_ok
+        and "getent passwd smores | cut -d: -f6" in runbook
+        and f'echo "{home_var}"' in runbook
+        and "systemctl --user show-environment | grep '^HOME='" in runbook
+        and "mise bootstrap --prune-dotfiles --yes" in runbook
+        and stale_link_audit in runbook
+        and "homelab-tooling home-layout check smores" in runbook
+    )
+    ctx.record(
+        layout_ok,
+        "the laptop runbook normalizes the owner home, "
+        "proves a new session's HOME and audits stale links",
+    )
+
+
 def check_publish_scope(ctx: Context) -> None:
     try:
         top = subprocess.run(
@@ -1992,6 +2020,7 @@ SECTIONS: tuple[Callable[[Context], None], ...] = (
     check_tailscale,
     check_unlock,
     check_updates,
+    check_home_layout,
 )
 
 
