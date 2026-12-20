@@ -23,15 +23,15 @@
 # payload owns without installing it, so only an instruction line that names the
 # row is a duplicate.
 #
-#   infra/lib/sysext/check-boundary.sh --manifest units/laptop/state/sysext/payload.tsv \
+#   units/laptop/state/sysext/check-boundary.sh --manifest units/laptop/state/sysext/payload.tsv \
 #     --image units/laptop/image/Containerfile
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
-source "$self_dir/../../../units/platform/state/shell/tsv.bash"
+source "$self_dir/../../../../units/platform/state/shell/tsv.bash"
 # shellcheck source=/dev/null
-source "$self_dir/../../../units/platform/state/shell/payload.bash"
+source "$self_dir/../../../../units/platform/state/shell/payload.bash"
 
 usage() {
   printf 'usage: %s --manifest <path> --image <path> [--boundary <path>]\n' "${0##*/}" >&2

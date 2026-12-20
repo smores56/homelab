@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stage the pinned 1Password vendor RPM into a host's sysext payload.
 #
-#   infra/lib/sysext/onepassword-payload.sh --config units/laptop/state/sysext/1password.env \
+#   units/laptop/state/sysext/onepassword-payload.sh --config units/laptop/state/sysext/1password.env \
 #     --payload <dir> [--rpm <file>] [--key <file>] [--check]
 #
 # A sysext carries /usr and /opt only, and a package's %post does not run in a

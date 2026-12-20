@@ -9,7 +9,7 @@
 # layer the repository's desktop entry and native-messaging manifests over the
 # same tree afterwards.
 #
-#   infra/lib/sysext/waterfox-payload.sh --config units/laptop/state/sysext/waterfox.env \
+#   units/laptop/state/sysext/waterfox-payload.sh --config units/laptop/state/sysext/waterfox.env \
 #     --payload <dir> [--base <url>] [--check]
 #
 # `--check` validates the config and policy without fetching, which is what a
@@ -21,7 +21,7 @@ usage() {
   printf 'usage: %s --config <file> --payload <dir> [--base <url>] [--check]\n' "${0##*/}" >&2
 }
 
-repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)
 
 die() {
   printf 'waterfox-payload: %s\n' "$*" >&2

@@ -1,0 +1,739 @@
+"""Behavior tests for the native sysext payload recipes."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+UNIT = REPO / "units" / "laptop"
+SYSEXT = UNIT / "state" / "sysext"
+RPM_PAYLOAD = SYSEXT / "rpm-payload.sh"
+ONEPASSWORD = SYSEXT / "onepassword-payload.sh"
+ZELLIJ = SYSEXT / "zellij-payload.sh"
+WATERFOX = SYSEXT / "waterfox-payload.sh"
+STAGE = SYSEXT / "stage.sh"
+ICON_SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
+
+
+def _run(
+    script: Path,
+    *args: str,
+    env: dict[str, str] | None = None,
+    umask: int | None = None,
+) -> subprocess.CompletedProcess[str]:
+    full_env = os.environ.copy()
+    if env is not None:
+        full_env.update(env)
+    if umask is not None:
+        return subprocess.run(
+            [str(script), *args],
+            cwd=REPO,
+            env=full_env,
+            text=True,
+            capture_output=True,
+            check=False,
+            umask=umask,
+        )
+    return subprocess.run(
+        [str(script), *args],
+        cwd=REPO,
+        env=full_env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def _require(name: str) -> str:
+    found = shutil.which(name)
+    if found is None:
+        pytest.skip(f"{name} is absent")
+    return found
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _script(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _env_value(path: Path, key: str) -> str:
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith(f"{key}="):
+            return line.split("=", 1)[1]
+    raise AssertionError(f"{path} has no {key}")
+
+
+def _rewrite_env(source: Path, destination: Path, replacements: dict[str, str]) -> Path:
+    text = source.read_text(encoding="utf-8")
+    for key, value in replacements.items():
+        text, count = re.subn(rf"(?m)^{re.escape(key)}=.*$", f"{key}={value}", text)
+        assert count == 1, key
+    destination.write_text(text, encoding="utf-8")
+    return destination
+
+
+def _stub_env(bin_dir: Path, **extra: str) -> dict[str, str]:
+    return {"PATH": f"{bin_dir}:{os.environ['PATH']}", **extra}
+
+
+def _cpio_archive(root: Path, archive: Path) -> Path:
+    _require("cpio")
+    entries: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        filenames.sort()
+        directory = Path(dirpath)
+        relative = directory.relative_to(root)
+        if relative == Path("."):
+            entries.append(".")
+        else:
+            entries.append(f"./{relative.as_posix()}")
+        for name in filenames:
+            entries.append(f"./{(relative / name).as_posix()}")
+    payload = ("\0".join(entries) + "\0").encode()
+    proc = subprocess.run(
+        ["cpio", "--null", "-o", "-H", "newc", "--quiet"],
+        cwd=root,
+        input=payload,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr.decode()
+    archive.write_bytes(proc.stdout)
+    return archive
+
+
+def _rpm_file(tmp_path: Path) -> tuple[Path, str]:
+    rpm = tmp_path / "pkg.rpm"
+    rpm.write_bytes(b"fixture rpm bytes\n")
+    return rpm, hashlib.sha256(rpm.read_bytes()).hexdigest()
+
+
+def _stub_rpm_tools(
+    bin_dir: Path,
+    archive: Path,
+    *,
+    log: Path | None = None,
+) -> None:
+    _script(bin_dir / "rpm2cpio", f'#!/bin/sh\ncat "{archive}"\n')
+    log_line = f'printf "%s\\n" "$*" >>"{log}"\n' if log is not None else ""
+    _script(
+        bin_dir / "rpmkeys",
+        f'#!/bin/sh\n{log_line}printf "%s\\n" "${{STUB_SIG:-digests signatures OK}}"\n',
+    )
+
+
+def _populate_rpm_root(root: Path) -> None:
+    _write(root / "usr/bin/umbriel", "#!/bin/sh\n")
+    (root / "usr/bin/umbriel").chmod(0o755)
+    (root / "usr/bin/umbriel-link").symlink_to("umbriel")
+    _write(root / "usr/share/umbriel/config.toml", "upstream\n")
+    _write(root / "etc/umbriel.conf", "shadow\n")
+    _write(root / "opt/example/bin/example", "#!/bin/sh\n")
+    (root / "opt/example/bin/example").chmod(0o4755)
+    (root / "opt/example/bin/example-link").symlink_to("example")
+    _write(root / "opt/example/share/data", "data\n")
+    (root / "opt/example/share/data").chmod(0o640)
+    _write(root / "opt/example/share/ignored", "ignored\n")
+    _write(root / "var/lib/umbriel/state", "state\n")
+    _write(root / "run/umbriel/sock", "runtime\n")
+
+
+def _standard_rpm_fixture(tmp_path: Path) -> tuple[Path, str, dict[str, str]]:
+    root = tmp_path / "root"
+    _populate_rpm_root(root)
+    archive = _cpio_archive(root, tmp_path / "pkg.cpio")
+    bin_dir = tmp_path / "bin"
+    _stub_rpm_tools(bin_dir, archive)
+    rpm, sha = _rpm_file(tmp_path)
+    return rpm, sha, _stub_env(bin_dir)
+
+
+def test_rpm_payload_extracts_usr_and_opt_keeps_modes_and_drops_other_trees(
+    tmp_path: Path,
+) -> None:
+    rpm, sha, env = _standard_rpm_fixture(tmp_path)
+    out = tmp_path / "out"
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--sha256",
+        sha,
+        "--out",
+        str(out),
+        "--exclude",
+        "/usr/share/umbriel/config.toml",
+        "--exclude",
+        "/opt/example/share/ignored",
+        env=env,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert os.access(out / "usr/bin/umbriel", os.X_OK)
+    link = out / "usr/bin/umbriel-link"
+    assert link.is_symlink() and os.readlink(link) == "umbriel"
+    assert os.access(out / "opt/example/bin/example", os.X_OK)
+    assert stat.S_IMODE((out / "opt/example/bin/example").stat().st_mode) == 0o4755
+    assert stat.S_IMODE((out / "opt/example/share/data").stat().st_mode) == 0o640
+    opt_link = out / "opt/example/bin/example-link"
+    assert opt_link.is_symlink() and os.readlink(opt_link) == "example"
+    assert not (out / "opt/example/share/ignored").exists()
+    assert not (out / "etc/umbriel.conf").exists()
+    assert not (out / "var/lib/umbriel/state").exists()
+    assert not (out / "run/umbriel/sock").exists()
+    assert not (out / "usr/share/umbriel/config.toml").exists()
+
+
+def test_rpm_payload_extracts_an_opt_only_tree(tmp_path: Path) -> None:
+    root = tmp_path / "optonly"
+    _write(root / "opt/example/file", "x\n")
+    archive = _cpio_archive(root, tmp_path / "opt.cpio")
+    bin_dir = tmp_path / "bin"
+    _stub_rpm_tools(bin_dir, archive)
+    rpm, sha = _rpm_file(tmp_path)
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--sha256",
+        sha,
+        "--out",
+        str(tmp_path / "out"),
+        env=_stub_env(bin_dir),
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert (tmp_path / "out/opt/example/file").is_file()
+    assert not (tmp_path / "out/usr").exists()
+
+
+def test_rpm_payload_refuses_output_that_already_carries_opt_tree(tmp_path: Path) -> None:
+    rpm, sha, env = _standard_rpm_fixture(tmp_path)
+    (tmp_path / "out/opt").mkdir(parents=True)
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--sha256",
+        sha,
+        "--out",
+        str(tmp_path / "out"),
+        env=env,
+    )
+
+    assert proc.returncode == 2
+    assert "/opt tree" in proc.stderr
+
+
+def test_rpm_payload_refuses_sha256_mismatch(tmp_path: Path) -> None:
+    rpm, _sha, env = _standard_rpm_fixture(tmp_path)
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--sha256",
+        "0" * 64,
+        "--out",
+        str(tmp_path / "out"),
+        env=env,
+    )
+
+    assert proc.returncode == 2
+    assert "sha256" in proc.stderr
+
+
+def test_rpm_payload_refuses_unsigned_rpm(tmp_path: Path) -> None:
+    rpm, sha, env = _standard_rpm_fixture(tmp_path)
+    env["STUB_SIG"] = "digests OK"
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--sha256",
+        sha,
+        "--out",
+        str(tmp_path / "out"),
+        env=env,
+    )
+
+    assert proc.returncode == 2
+    assert "not signed" in proc.stderr
+
+
+def test_rpm_payload_refuses_exclude_outside_usr_and_opt(tmp_path: Path) -> None:
+    rpm, sha, env = _standard_rpm_fixture(tmp_path)
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--sha256",
+        sha,
+        "--out",
+        str(tmp_path / "out"),
+        "--exclude",
+        "/etc/umbriel.conf",
+        env=env,
+    )
+
+    assert proc.returncode == 2
+    assert "exclude" in proc.stderr
+
+
+def test_rpm_payload_imports_key_into_private_rpmdb_before_signature_check(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    _write(root / "usr/bin/tool", "#!/bin/sh\n")
+    (root / "usr/bin/tool").chmod(0o755)
+    archive = _cpio_archive(root, tmp_path / "pkg.cpio")
+    bin_dir = tmp_path / "bin"
+    log = tmp_path / "rpmkeys.log"
+    _stub_rpm_tools(bin_dir, archive, log=log)
+    rpm, sha = _rpm_file(tmp_path)
+    key = _write(tmp_path / "key.asc", "dummy key\n")
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--key",
+        str(key),
+        "--sha256",
+        sha,
+        "--out",
+        str(tmp_path / "out"),
+        env=_stub_env(bin_dir),
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    calls = log.read_text(encoding="utf-8").splitlines()
+    assert any("--dbpath" in call for call in calls)
+    import_index = next(index for index, call in enumerate(calls) if f"--import {key}" in call)
+    check_index = next(index for index, call in enumerate(calls) if f"--checksig {rpm}" in call)
+    assert import_index < check_index
+
+
+def test_rpm_payload_refuses_unreadable_key(tmp_path: Path) -> None:
+    rpm, sha, env = _standard_rpm_fixture(tmp_path)
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--key",
+        str(tmp_path / "absent"),
+        "--sha256",
+        sha,
+        "--out",
+        str(tmp_path / "out"),
+        env=env,
+    )
+
+    assert proc.returncode == 2
+    assert "cannot read key" in proc.stderr
+
+
+def test_rpm_payload_refuses_package_with_no_usr_or_opt_tree(tmp_path: Path) -> None:
+    root = tmp_path / "empty"
+    root.mkdir()
+    archive = _cpio_archive(root, tmp_path / "empty.cpio")
+    bin_dir = tmp_path / "bin"
+    _stub_rpm_tools(bin_dir, archive)
+    rpm, sha = _rpm_file(tmp_path)
+
+    proc = _run(
+        RPM_PAYLOAD,
+        "--rpm",
+        str(rpm),
+        "--sha256",
+        sha,
+        "--out",
+        str(tmp_path / "out"),
+        env=_stub_env(bin_dir),
+    )
+
+    assert proc.returncode == 2
+    assert "no /usr" in proc.stderr
+
+
+def _onepassword_fixture(tmp_path: Path) -> tuple[Path, Path, Path, dict[str, str]]:
+    root = tmp_path / "root"
+    app = root / "opt/1Password"
+    for name in ("1password", "1Password-BrowserSupport", "1password-mcp", "chrome-sandbox"):
+        _write(app / name, "#!/bin/sh\n")
+        (app / name).chmod(0o755)
+    post_install = _write(
+        app / "after-install.sh",
+        f"#!/bin/sh\ntouch {tmp_path}/post-install-ran\n",
+    )
+    post_install.chmod(0o755)
+    _write(root / "usr/share/applications/com.onepassword.OnePassword.desktop", "[Desktop Entry]\n")
+    _write(root / "usr/share/icons/hicolor/512x512/apps/1password.png", "icon\n")
+    _write(root / "etc/yum.repos.d/1password.repo", "[1password]\n")
+    _write(root / "var/lib/1Password/state", "state\n")
+    archive = _cpio_archive(root, tmp_path / "pkg.cpio")
+    bin_dir = tmp_path / "bin"
+    _stub_rpm_tools(bin_dir, archive)
+    chgrp_log = tmp_path / "chgrp.log"
+    _script(
+        bin_dir / "chgrp",
+        f'#!/bin/sh\nprintf "%s\\n" "$*" >>"{chgrp_log}"\n',
+    )
+    rpm, sha = _rpm_file(tmp_path)
+    key = _write(tmp_path / "key.asc", "dummy key\n")
+    config = _write(
+        tmp_path / "1password.env",
+        "ONEPASSWORD_VERSION=8.12.48\n"
+        "ONEPASSWORD_RPM_URL=https://downloads.1password.com/linux/rpm/stable/x86_64/"
+        "1password-8.12.48.x86_64.rpm\n"
+        f"ONEPASSWORD_SHA256_AMD64={sha}\n"
+        "ONEPASSWORD_KEY_URL=https://downloads.1password.com/linux/keys/1password.asc\n",
+    )
+    return config, rpm, key, _stub_env(bin_dir)
+
+
+def test_onepassword_payload_extracts_app_reproduces_post_and_keeps_etc_out(
+    tmp_path: Path,
+) -> None:
+    config, rpm, key, env = _onepassword_fixture(tmp_path)
+    out = tmp_path / "payload"
+    _write(out / "usr/share/umbriel/config.toml", "existing\n")
+    other = out / "opt/other/bin/tool"
+    _write(other, "#!/bin/sh\n")
+    other.chmod(0o755)
+
+    proc = _run(
+        ONEPASSWORD,
+        "--config",
+        str(config),
+        "--payload",
+        str(out),
+        "--rpm",
+        str(rpm),
+        "--key",
+        str(key),
+        env=env,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert os.access(out / "opt/1Password/1password", os.X_OK)
+    assert stat.S_IMODE((out / "opt/1Password/chrome-sandbox").stat().st_mode) == 0o4755
+    assert stat.S_IMODE((out / "opt/1Password/1Password-BrowserSupport").stat().st_mode) == 0o2755
+    assert stat.S_IMODE((out / "opt/1Password/1password-mcp").stat().st_mode) == 0o2755
+    assert os.readlink(out / "usr/bin/1password") == "/opt/1Password/1password"
+    assert os.readlink(out / "usr/bin/1password-mcp") == "/opt/1Password/1password-mcp"
+    assert os.readlink(out / "opt/1Password/onepassword-mcp") == "/opt/1Password/1password-mcp"
+    chgrp_log = (tmp_path / "chgrp.log").read_text(encoding="utf-8")
+    assert re.search(
+        r"^onepassword .*/opt/1Password/1Password-BrowserSupport$", chgrp_log, re.MULTILINE
+    )
+    assert re.search(r"^onepassword-mcp .*/opt/1Password/1password-mcp$", chgrp_log, re.MULTILINE)
+    assert (out / "usr/share/applications/com.onepassword.OnePassword.desktop").stat().st_size > 0
+    assert (out / "usr/share/icons/hicolor/512x512/apps/1password.png").stat().st_size > 0
+    assert (out / "usr/share/umbriel/config.toml").read_text() == "existing\n"
+    assert os.access(other, os.X_OK)
+    assert not (out / "etc").exists()
+    assert not (out / "etc/yum.repos.d/1password.repo").exists()
+    assert not (out / "var").exists()
+    assert not (tmp_path / "post-install-ran").exists()
+
+
+def test_laptop_onepassword_pin_passes_config_check() -> None:
+    config = SYSEXT / "1password.env"
+
+    proc = _run(ONEPASSWORD, "--config", str(config), "--check")
+
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_onepassword_payload_refuses_url_and_version_disagreement(tmp_path: Path) -> None:
+    config = SYSEXT / "1password.env"
+    bad = _rewrite_env(
+        config,
+        tmp_path / "bad.env",
+        {
+            "ONEPASSWORD_RPM_URL": "https://downloads.1password.com/linux/rpm/stable/x86_64/"
+            "1password-8.12.47.x86_64.rpm"
+        },
+    )
+
+    proc = _run(ONEPASSWORD, "--config", str(bad), "--check")
+
+    assert proc.returncode == 2
+    assert "not the stable x86_64 RPM" in proc.stderr
+
+
+def test_onepassword_payload_refuses_malformed_sha256(tmp_path: Path) -> None:
+    config = SYSEXT / "1password.env"
+    bad = _rewrite_env(config, tmp_path / "bad.env", {"ONEPASSWORD_SHA256_AMD64": "not-a-hash"})
+
+    proc = _run(ONEPASSWORD, "--config", str(bad), "--check")
+
+    assert proc.returncode == 2
+    assert "not a sha256" in proc.stderr
+
+
+def test_laptop_zellij_config_is_valid(tmp_path: Path) -> None:
+    proc = _run(
+        ZELLIJ,
+        "--config",
+        str(SYSEXT / "zellij.env"),
+        "--payload",
+        str(tmp_path),
+        "--check",
+    )
+
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_zellij_payload_refuses_unknown_tag(tmp_path: Path) -> None:
+    bad = _rewrite_env(
+        SYSEXT / "zellij.env",
+        tmp_path / "zellij.env",
+        {"ZELLIJ_TAG": "not-a-release"},
+    )
+
+    proc = _run(ZELLIJ, "--config", str(bad), "--payload", str(tmp_path), "--check")
+
+    assert proc.returncode == 2
+    assert "not a Zellij release tag" in proc.stderr
+
+
+def _zellij_release(tmp_path: Path) -> tuple[Path, str, Path]:
+    _require("tar")
+    tar = shutil.which("tar")
+    assert tar is not None
+    config = SYSEXT / "zellij.env"
+    asset = _env_value(config, "ZELLIJ_ASSET")
+    base = tmp_path / "release"
+    base.mkdir()
+    stub = _write(tmp_path / "zellij", "#!/bin/sh\n")
+    stub.chmod(0o755)
+    archive = base / f"{asset}.tar.gz"
+    proc = subprocess.run(
+        [tar, "-czf", str(archive), "-C", str(tmp_path), "zellij"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+    _write(base / f"{asset}.sha256sum", f"{sha}  {asset}.tar.gz\n")
+    return base, asset, config
+
+
+def test_zellij_payload_verifies_checksum_and_installs_binary(tmp_path: Path) -> None:
+    _require("curl")
+    base, _asset, config = _zellij_release(tmp_path)
+    payload = tmp_path / "payload"
+    payload.mkdir()
+
+    proc = _run(
+        ZELLIJ,
+        "--config",
+        str(config),
+        "--payload",
+        str(payload),
+        "--base",
+        f"file://{base}",
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    installed = payload / "usr/bin/zellij"
+    assert os.access(installed, os.X_OK)
+    assert installed.read_text() == "#!/bin/sh\n"
+
+
+def test_zellij_payload_refuses_checksum_mismatch(tmp_path: Path) -> None:
+    _require("curl")
+    base, asset, config = _zellij_release(tmp_path)
+    payload = tmp_path / "payload"
+    payload.mkdir()
+    with (base / f"{asset}.tar.gz").open("ab") as handle:
+        handle.write(b"tampered\n")
+
+    proc = _run(
+        ZELLIJ,
+        "--config",
+        str(config),
+        "--payload",
+        str(payload),
+        "--base",
+        f"file://{base}",
+    )
+
+    assert proc.returncode != 0
+
+
+def _waterfox_version() -> str:
+    return _env_value(SYSEXT / "waterfox.env", "WATERFOX_VERSION")
+
+
+def _make_waterfox_tarball(path: Path, tmp_path: Path) -> None:
+    _require("tar")
+    tar = shutil.which("tar")
+    assert tar is not None
+    tree = tmp_path / "waterfox-tree"
+    if tree.exists():
+        shutil.rmtree(tree)
+    browser = tree / "waterfox"
+    _write(browser / "waterfox", "#!/bin/sh\n")
+    _write(browser / "waterfox-bin", "#!/bin/sh\n")
+    (browser / "waterfox").chmod(0o755)
+    (browser / "waterfox-bin").chmod(0o755)
+    (browser / "waterfox-link").symlink_to("waterfox-bin")
+    data = _write(browser / "browser/data", "data\n")
+    data.chmod(0o640)
+    icons = browser / "browser/chrome/icons/default"
+    icons.mkdir(parents=True)
+    for size in ICON_SIZES:
+        _write(icons / f"default{size}.png", f"icon {size}\n")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(
+        [tar, "-cjf", str(path), "-C", str(tree), "waterfox"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
+def _write_waterfox_config(directory: Path, url: str, sha: str) -> Path:
+    policy = directory / "waterfox/distribution/policies.json"
+    policy.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(SYSEXT / "waterfox/distribution/policies.json", policy)
+    return _write(
+        directory / "waterfox.env",
+        f"WATERFOX_VERSION={_waterfox_version()}\n"
+        f"WATERFOX_URL={url}\n"
+        f"WATERFOX_SHA256_AMD64={sha}\n",
+    )
+
+
+def test_laptop_waterfox_config_is_valid(tmp_path: Path) -> None:
+    proc = _run(
+        WATERFOX,
+        "--config",
+        str(SYSEXT / "waterfox.env"),
+        "--payload",
+        str(tmp_path),
+        "--check",
+    )
+
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_waterfox_payload_verifies_checksum_and_stages_opt_and_usr(tmp_path: Path) -> None:
+    _require("curl")
+    version = _waterfox_version()
+    asset = f"waterfox-{version}.tar.bz2"
+    base = tmp_path / "release"
+    base.mkdir()
+    _make_waterfox_tarball(base / asset, tmp_path)
+    sha = hashlib.sha256((base / asset).read_bytes()).hexdigest()
+    config = _write_waterfox_config(
+        tmp_path / "config",
+        f"https://cdn.waterfox.com/waterfox/releases/{version}/Linux_x86_64/{asset}",
+        sha,
+    )
+    payload = tmp_path / "payload"
+    payload.mkdir()
+
+    proc = _run(
+        WATERFOX,
+        "--config",
+        str(config),
+        "--payload",
+        str(payload),
+        "--base",
+        f"file://{base}",
+        umask=0o077,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert os.access(payload / "opt/waterfox/waterfox-bin", os.X_OK)
+    assert stat.S_IMODE((payload / "opt/waterfox/waterfox").stat().st_mode) == 0o755
+    assert stat.S_IMODE((payload / "opt/waterfox/browser/data").stat().st_mode) == 0o640
+    link = payload / "opt/waterfox/waterfox-link"
+    assert link.is_symlink() and os.readlink(link) == "waterfox-bin"
+    launcher = payload / "usr/bin/waterfox"
+    assert launcher.is_symlink() and os.readlink(launcher) == "/opt/waterfox/waterfox"
+    for size in ICON_SIZES:
+        assert (payload / f"usr/share/icons/hicolor/{size}x{size}/apps/waterfox.png").is_file()
+    policy = (payload / "opt/waterfox/distribution/policies.json").read_text(encoding="utf-8")
+    assert '"installation_mode": "force_installed"' in policy
+    assert '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' in policy
+
+    staged = _run(STAGE, "--host", "laptop", "--out", str(payload))
+    assert staged.returncode == 0, staged.stderr
+    assert os.access(payload / "opt/waterfox/waterfox-bin", os.X_OK)
+    assert (payload / "usr/bin/waterfox").is_symlink()
+    assert (payload / "usr/share/applications/waterfox.desktop").is_file()
+    assert (
+        payload / "usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json"
+    ).is_file()
+
+
+def test_waterfox_payload_refuses_checksum_mismatch(tmp_path: Path) -> None:
+    _require("curl")
+    version = _waterfox_version()
+    asset = f"waterfox-{version}.tar.bz2"
+    base = tmp_path / "release"
+    base.mkdir()
+    _make_waterfox_tarball(base / asset, tmp_path)
+    config = _write_waterfox_config(
+        tmp_path / "config",
+        f"https://cdn.waterfox.com/waterfox/releases/{version}/Linux_x86_64/{asset}",
+        "0" * 64,
+    )
+    payload = tmp_path / "payload"
+    payload.mkdir()
+
+    proc = _run(
+        WATERFOX,
+        "--config",
+        str(config),
+        "--payload",
+        str(payload),
+        "--base",
+        f"file://{base}",
+    )
+
+    assert proc.returncode == 2
+    assert "sha256 mismatch" in proc.stderr
+
+
+def test_waterfox_payload_refuses_non_https_url(tmp_path: Path) -> None:
+    version = _waterfox_version()
+    config = _write_waterfox_config(
+        tmp_path / "config",
+        f"http://example.com/waterfox-{version}.tar.bz2",
+        "a" * 64,
+    )
+
+    proc = _run(WATERFOX, "--config", str(config), "--payload", str(tmp_path), "--check")
+
+    assert proc.returncode == 2
+    assert "not an https tarball URL" in proc.stderr

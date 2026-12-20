@@ -1,15 +1,15 @@
 # Builds, signs and publishes one host's runtime system extension (SDLC #1234).
 #
 # The DDI is the runtime contract: workload units, Quadlets, user units and their
-# configs under /usr, and a payload's /opt tree, never /etc. `infra/lib/sysext/build.sh`
+# configs under /usr, and a payload's /opt tree, never /etc. `units/laptop/state/sysext/build.sh`
 # stages the host's payload tree, adds `usr/lib/extension-release.d/extension-release.<host>`
 # from the host facts, and runs `systemd-repart --make-ddi=sysext`; the verity
 # signature is inside the image and is verified by `systemd-sysext` at merge time.
 #
 # Only the laptop still carries an extension. Its payload is
-# `units/laptop/state/sysext/payload.tsv`, staged by infra/lib/sysext/stage.sh: the
+# `units/laptop/state/sysext/payload.tsv`, staged by units/laptop/state/sysext/stage.sh: the
 # workflow never names a tree, so it cannot publish something the manifest does
-# not declare, and infra/lib/sysext/check-boundary.sh decides whether the
+# not declare, and units/laptop/state/sysext/check-boundary.sh decides whether the
 # manifest crosses the image's line in CI rather than here.
 #
 # This definition never sees a pull request: the verity key is a secret and the
@@ -84,7 +84,7 @@ jobs:
           args=(--manifest "units/$HOST/state/sysext/payload.tsv"
                 --image "units/$HOST/image/Containerfile")
           [[ -r $boundary ]] && args+=(--boundary "$boundary")
-          infra/lib/sysext/check-boundary.sh "${args[@]}"
+          "units/$HOST/state/sysext/check-boundary.sh" "${args[@]}"
       - name: resolve the current package set and compare it with the published one
         id: pair
         # A host with a package table carries a third-party nightly, whose NEVRA
@@ -112,7 +112,7 @@ jobs:
             -e "ARCH=$(uname -m)" -v "$PWD:/repo:ro" -v "$work:/pair" "$RELEASE" \
             bash -ec '
               dnf5 -y install -q cpio
-              exec /repo/infra/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
+              exec "/repo/units/$HOST/state/sysext/terra-pair.sh" --releasever "$RELEASEVER" \
                 --arch "$ARCH" --packages "/repo/units/$HOST/state/sysext/packages.txt" \
                 --payload /pair/payload --nevra "/pair/$HOST.nevra"'
           # The container wrote as root; the line and the digest below are the
@@ -123,7 +123,7 @@ jobs:
           # Fedora release bump compare equal and never ship -- the image carries
           # the extension's files, not its rows -- while the inputs alone would
           # rebuild a DDI Terra did not move.
-          printf ' inputs=%s\n' "$(infra/lib/sysext/payload-inputs.sh --host "$HOST")" \
+          printf ' inputs=%s\n' "$("units/$HOST/state/sysext/payload-inputs.sh" --host "$HOST")" \
             >>"$work/$HOST.nevra"
           changed=true
           # No published line is the first publish; the same line is a night with
@@ -185,7 +185,7 @@ jobs:
             -e "ARCH=$(uname -m)" -v "$GITHUB_WORKSPACE:/repo" "$RELEASE" \
             bash -ec '
               dnf5 -y install -q cpio
-              exec /repo/infra/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
+              exec "/repo/units/$HOST/state/sysext/terra-pair.sh" --releasever "$RELEASEVER" \
                 --arch "$ARCH" --packages "/repo/units/$HOST/state/sysext/packages.txt" \
                 --payload /repo/build/sysext/payload \
                 --nevra "/repo/build/sysext/$HOST.nevra"'
@@ -195,7 +195,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$work"
           # The same line the validate job compared and the next run will
           # compare: the pair and the inputs the DDI is made of.
-          printf ' inputs=%s\n' "$(infra/lib/sysext/payload-inputs.sh --host "$HOST")" \
+          printf ' inputs=%s\n' "$("units/$HOST/state/sysext/payload-inputs.sh" --host "$HOST")" \
             >>"$work/$HOST.nevra"
 
       - name: stage the zellij release the extension carries
@@ -209,7 +209,7 @@ jobs:
           set -euo pipefail
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work/payload"
-          infra/lib/sysext/zellij-payload.sh \
+          "units/$HOST/state/sysext/zellij-payload.sh" \
             --config "units/$HOST/state/sysext/zellij.env" --payload "$work/payload"
 
       - name: stage the pinned 1Password RPM the extension carries
@@ -235,7 +235,7 @@ jobs:
               dnf5 -y install -q cpio
               groupadd --gid 1500 onepassword
               groupadd --gid 1501 onepassword-mcp
-              /repo/infra/lib/sysext/onepassword-payload.sh \
+              "/repo/units/$HOST/state/sysext/onepassword-payload.sh" \
                 --config "/repo/units/$HOST/state/sysext/1password.env" \
                 --payload /repo/build/sysext/payload
               payload=/repo/build/sysext/payload
@@ -262,7 +262,7 @@ jobs:
           set -euo pipefail
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work/payload"
-          infra/lib/sysext/waterfox-payload.sh \
+          "units/$HOST/state/sysext/waterfox-payload.sh" \
             --config "units/$HOST/state/sysext/waterfox.env" --payload "$work/payload"
 
       - name: prove the payload's libraries resolve inside the host image's rootfs
@@ -314,7 +314,7 @@ jobs:
 
       - name: take the target policy from the release the host runs
         # The payload carries the target's SELinux labels and those come from the
-        # target's policy (infra/lib/sysext/label.sh): a build without it can only
+        # target's policy (units/laptop/state/sysext/label.sh): a build without it can only
         # produce an image that downgrades the host's /usr. The runner has no
         # Fedora policy, so it is read out of the same Fedora release the host
         # runs -- never from a copy committed here, which would drift.
@@ -360,9 +360,9 @@ jobs:
           policy=$RUNNER_TEMP/policy
           printf '%s\n' "$SYSEXT_VERITY_KEY" >"$work/key.pem"
           printf '%s\n' "$SYSEXT_VERITY_CERT" >"$work/cert.pem"
-          infra/lib/sysext/stage.sh --host "$HOST" --out "$work/payload"
+          "units/$HOST/state/sysext/stage.sh" --host "$HOST" --out "$work/payload"
           set +e
-          sudo infra/lib/sysext/build.sh --host "$HOST" --source "$work/payload" \
+          sudo "units/$HOST/state/sysext/build.sh" --host "$HOST" --source "$work/payload" \
             --out "$work" --key "$work/key.pem" --cert "$work/cert.pem" \
             --release-image "$RELEASE" \
             --file-contexts "$policy/file_contexts" \

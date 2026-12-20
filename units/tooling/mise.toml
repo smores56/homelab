@@ -21,8 +21,6 @@ sources = [
   "../../.githooks/**",
   "../../.github/**",
   "../../docs/**",
-  "../../infra/**",
   "../../mise.toml",
-  "../../tests/**",
   "../../units/**",
 ]

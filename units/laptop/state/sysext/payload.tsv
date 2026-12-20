@@ -1,8 +1,8 @@
 # What this host's runtime extension ships (SDLC #1234).
 #
 # One row per file: <source from the repository root> <path in the payload>,
-# tab-separated. infra/lib/sysext/stage.sh copies the rows into a /usr tree,
-# infra/lib/sysext/check-boundary.sh refuses a row the image also installs or that
+# tab-separated. units/laptop/state/sysext/stage.sh copies the rows into a /usr tree,
+# units/laptop/state/sysext/check-boundary.sh refuses a row the image also installs or that
 # greenboot requires, and .github/workflows/publish-sysext.yml publishes the
 # result.
 #
@@ -12,14 +12,14 @@
 #
 # The compositor and its portal are the other kind of row (SDLC #1265): their
 # package names live in packages.txt, the publish resolves Terra's current signed
-# packages and extracts them with infra/lib/sysext/rpm-payload.sh, and these rows are
+# packages and extracts them with units/laptop/state/sysext/rpm-payload.sh, and these rows are
 # layered over that tree afterwards -- so the config above wins over the RPM's
 # own copy. The pinned 1Password vendor RPM is another package layer staged from
-# 1password.env by infra/lib/sysext/onepassword-payload.sh into the same tree
+# 1password.env by units/laptop/state/sysext/onepassword-payload.sh into the same tree
 # (its app under /opt and its desktop/icons under /usr) before these rows land.
 #
 # Native Waterfox's /opt/waterfox tree, /usr/bin/waterfox, icons and
-# distribution/policies.json are staged by infra/lib/sysext/waterfox-payload.sh
+# distribution/policies.json are staged by units/laptop/state/sysext/waterfox-payload.sh
 # from waterfox.env before these rows are layered over the same payload. These
 # rows carry the host-local desktop entry and the native-messaging manifests.
 units/laptop/state/sysext/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml

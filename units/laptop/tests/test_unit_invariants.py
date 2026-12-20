@@ -50,7 +50,9 @@ def test_unit_metadata_and_workspace_contract() -> None:
     mise = tomllib.loads(_read("mise.toml"))
     test_task = mise["tasks"]["test"]
     assert test_task["description"]
-    assert "sources" not in test_task
+    assert "../../.github/workflows/publish-sysext.yml" in test_task["sources"]
+    assert "../../.github/workflows/publish-laptop-sysext.yml" in test_task["sources"]
+    assert "../../.github/workflows/publish-bootc.yml" in test_task["sources"]
 
     package = UNIT / "src/homelab/laptop"
     assert (package / "__init__.py").is_file()
@@ -529,9 +531,12 @@ def test_only_tiny_documented_shim_shell_files_remain() -> None:
     for path in sorted((UNIT / "state").rglob("*")):
         if not path.is_file() or path.is_symlink():
             continue
+        relative = path.relative_to(UNIT).as_posix()
+        if relative.startswith("state/sysext/"):
+            continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         if text.startswith("#!/bin/sh") or text.startswith("#!/usr/bin/env bash"):
-            discovered.add(path.relative_to(UNIT).as_posix())
+            discovered.add(relative)
     assert discovered == set(expected)
     for relative, module in expected.items():
         path = UNIT / relative

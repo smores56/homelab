@@ -6,11 +6,11 @@
 # tab-separated: <source path from the repository root> <path in the payload>.
 # A destination ending in `/` keeps the source's basename.
 #
-#   infra/lib/sysext/stage.sh --host laptop --out <dir>
-#   infra/lib/sysext/stage.sh --manifest <path> --out <dir>     (a replacement table)
+#   units/laptop/state/sysext/stage.sh --host laptop --out <dir>
+#   units/laptop/state/sysext/stage.sh --manifest <path> --out <dir>     (a replacement table)
 #
 # A host that carries an RPM payload (units/<host>/state/sysext/packages.txt, extracted
-# by infra/lib/sysext/terra-pair.sh) has that /usr tree in --out already, and
+# by units/laptop/state/sysext/terra-pair.sh) has that /usr tree in --out already, and
 # the same RPM layer may carry /opt alongside it: rows stay under /usr to layer
 # over that tree, so the repository's file wins where the two name the same
 # path, every row is compared byte for byte after it lands, and the /opt
@@ -18,7 +18,7 @@
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-repo=$(cd -- "$self_dir/../../.." && pwd)
+repo=$(cd -- "$self_dir/../../../.." && pwd)
 # shellcheck source=/dev/null
 source "$repo/units/platform/state/shell/payload.bash"
 

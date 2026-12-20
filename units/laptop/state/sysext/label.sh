@@ -16,7 +16,7 @@
 # (`setfiles` would do both, but it refuses to run without a loaded policy and
 # says so with an empty message, which is how this step failed silently once.)
 #
-#   infra/lib/sysext/label.sh --root <dir> [--file-contexts <path>]
+#   units/laptop/state/sysext/label.sh --root <dir> [--file-contexts <path>]
 set -euo pipefail
 
 usage() {
@@ -50,11 +50,10 @@ done
 [[ -n $root && -d $root/usr ]] || die '--root must be a /usr tree'
 [[ -r $file_contexts ]] || die "no file contexts: $file_contexts"
 command -v matchpathcon >/dev/null || die 'matchpathcon is missing; install libselinux-utils'
-command -v matchpathcon >/dev/null || die 'matchpathcon is missing; install libselinux-utils'
 command -v setfattr >/dev/null || die 'setfattr is missing; install attr'
 
 # A filesystem that refuses security.selinux (a container overlay, tmpfs) fails
-# every inode below; say so before setfiles does, once per file.
+# every inode below; probe once before the labeling loop touches each file.
 probe=$(mktemp "$root/.label-probe.XXXXXX")
 setfattr -n security.selinux -v 'system_u:object_r:usr_t:s0' -- "$probe" 2>/dev/null ||
   die "this filesystem cannot store SELinux labels (security.selinux): $root"

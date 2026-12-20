@@ -75,7 +75,7 @@ def test_scope_of_path_is_the_artifact_it_can_change() -> None:
         ("server", "neither", "units/materia/state/components/agent/agent-media.container"),
         ("server", "boot", "units/tooling/src/homelab/tooling/sysext_update.py"),
         ("server", "boot", "units/tooling/src/homelab/tooling/storage.py"),
-        ("server", "neither", "infra/lib/sysext/build.sh"),
+        ("server", "neither", "units/laptop/state/sysext/build.sh"),
         ("server", "neither", ".github/workflows/publish-sysext.yml"),
         ("server", "neither", "units/server/state/sysext/payload.tsv"),
         ("server", "neither", "units/server/tests/test_check.py"),
@@ -94,8 +94,8 @@ def test_scope_of_path_is_the_artifact_it_can_change() -> None:
         ("laptop", "boot", "units/laptop/image/Containerfile"),
         ("laptop", "boot", "units/laptop/state/rootfs/etc/profile"),
         ("laptop", "boot", "units/laptop/state/scripts/sysext-update.sh"),
-        ("laptop", "runtime", "infra/lib/sysext/build.sh"),
-        ("laptop", "runtime", "infra/lib/sysext/stage.sh"),
+        ("laptop", "runtime", "units/laptop/state/sysext/build.sh"),
+        ("laptop", "runtime", "units/laptop/state/sysext/stage.sh"),
         ("laptop", "runtime", "units/laptop/state/sysext/payload.tsv"),
         ("laptop", "runtime", "units/laptop/state/sysext/usr/share/umbriel/config.toml"),
         ("laptop", "both", "units/laptop/state/sysext/packages.txt"),
@@ -164,11 +164,10 @@ def test_sets_only_laptop_has_a_runtime_set() -> None:
     laptop = run_cli(["publish-scope", "--sets", "--host", "laptop"])
     assert laptop.returncode == 0
     assert "boot\tunits/laptop/image/Containerfile\n" in laptop.stdout
-    assert "runtime\tinfra/lib/sysext/*.sh\n" in laptop.stdout
     assert "runtime\tunits/laptop/state/sysext/**\n" in laptop.stdout
-    stage = run_cli(["publish-scope", "--host", "laptop", "infra/lib/sysext/stage.sh"])
+    stage = run_cli(["publish-scope", "--host", "laptop", "units/laptop/state/sysext/stage.sh"])
     assert stage.returncode == 0
-    assert stage.stdout == "runtime\tinfra/lib/sysext/stage.sh\n"
+    assert stage.stdout == "runtime\tunits/laptop/state/sysext/stage.sh\n"
     server = run_cli(["publish-scope", "--sets", "--host", "server"])
     assert server.returncode == 0
     assert "\truntime\t" not in server.stdout
@@ -224,7 +223,7 @@ def test_paths_file_and_json(tmp_path: Path) -> None:
     paths = tmp_path / "paths"
     paths.write_text(
         "units/laptop/image/Containerfile\n"
-        "infra/lib/sysext/build.sh\n"
+        "units/laptop/state/sysext/build.sh\n"
         "units/laptop/state/sysext/packages.txt\n"
         "docs/conventions.md\n"
         "no/such/path\n",
@@ -234,7 +233,7 @@ def test_paths_file_and_json(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr
     lines = proc.stdout.splitlines()
     assert "boot\tunits/laptop/image/Containerfile" in lines
-    assert "runtime\tinfra/lib/sysext/build.sh" in lines
+    assert "runtime\tunits/laptop/state/sysext/build.sh" in lines
     assert "both\tunits/laptop/state/sysext/packages.txt" in lines
     assert "neither\tdocs/conventions.md" in lines
     assert "neither\tno/such/path" in lines
@@ -255,7 +254,7 @@ def test_paths_file_and_json(tmp_path: Path) -> None:
     assert doc["counts"] == {"boot": 1, "runtime": 1, "both": 1, "neither": 2}
     scopes = {row["path"]: row["scope"] for row in doc["paths"]}
     assert scopes["units/laptop/image/Containerfile"] == "boot"
-    assert scopes["infra/lib/sysext/build.sh"] == "runtime"
+    assert scopes["units/laptop/state/sysext/build.sh"] == "runtime"
     assert scopes["units/laptop/state/sysext/packages.txt"] == "both"
     assert scopes["docs/conventions.md"] == "neither"
     assert scopes["no/such/path"] == "neither"
@@ -273,10 +272,10 @@ def test_paths_file_and_json(tmp_path: Path) -> None:
         )
 
 
-def test_recipe_readme_is_neither() -> None:
-    proc = run_cli(["publish-scope", "--host", "laptop", "infra/lib/sysext/README.md"])
+def test_laptop_runbook_is_neither() -> None:
+    proc = run_cli(["publish-scope", "--host", "laptop", "units/laptop/runbook.md"])
     assert proc.returncode == 0
-    assert proc.stdout == "neither\tinfra/lib/sysext/README.md\n"
+    assert proc.stdout == "neither\tunits/laptop/runbook.md\n"
 
 
 def test_workflow_fixtures_complaints(tmp_path: Path) -> None:
