@@ -211,9 +211,7 @@ def test_retired_general_agent_plane_is_gone(repo_root: Path) -> None:
         f"{AGENT}/agent-general.network",
         f"{AGENT}/agent-proxy.container",
         "units/server/state/rootfs/usr/share/homelab/agent/general-config.json",
-        "units/server/state/quadlet/agent-general.container",
-        "hosts/server/units/quadlet/agent-general.container",
-        "hosts/server/rootfs/usr/share/homelab/agent/general-config.json",
+        "units/server/state/systemd/agent-general.container",
     ):
         assert not (repo_root / path).exists(), path
     manifest = _text(repo_root, "units/server/state/rootfs/usr/share/homelab/secrets.manifest")

@@ -569,8 +569,8 @@ def run(ctx: Context, report: Report) -> None:
         "units/server/src/homelab/server/**",
         "units/server/tests/**",
         "units/server/image/Containerfile",
-        "hosts/laptop/check.sh",
-        "hosts/laptop/check/**",
+        "units/laptop/src/**",
+        "units/laptop/tests/**",
     ]
     report.check(
         "no TOTP artifact is left anywhere",
