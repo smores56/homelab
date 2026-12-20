@@ -60,13 +60,15 @@ WORKDIR /build
 
 # The recovery reader package still comes from infra/lib/python/recovery (its
 # app migration is later) and imports cryptography for blob validation and
-# decryption. cryptography is pinned to the same 50.0.2 version as the root dev
-# group and the recovery requirements lock; no distribution Python is added.
+# decryption. cryptography and its cffi/pycparser runtime dependencies are pinned
+# to the versions in uv.lock and the recovery requirements lock; no distribution
+# Python is added.
 RUN set -eux; \
     UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
       uv sync --locked --all-packages --no-dev --no-editable --no-cache; \
-    uv pip install --python /usr/libexec/homelab/venv/bin/python --no-deps --no-cache cryptography==50.0.2; \
-    /usr/libexec/homelab/venv/bin/python -c 'import cryptography; import homelab.edge.check, homelab.edge.firewall, homelab.edge.recovery, homelab.tooling.cli, homelab.tooling.notify; assert cryptography.__version__ == "50.0.2"'
+    uv pip install --python /usr/libexec/homelab/venv/bin/python --no-deps --no-cache \
+      cryptography==50.0.2 cffi==2.1.1 pycparser==3.12; \
+    /usr/libexec/homelab/venv/bin/python -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM; import cffi, cryptography, homelab.edge.check, homelab.edge.firewall, homelab.edge.recovery, homelab.tooling.cli, homelab.tooling.notify; assert cryptography.__version__ == "50.0.2"'
 
 FROM ${BASE_IMAGE}
 

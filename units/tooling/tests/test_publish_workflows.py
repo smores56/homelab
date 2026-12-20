@@ -100,7 +100,7 @@ def test_no_publish_workflow_interpolates_into_a_run_block() -> None:
 
 def test_every_caller_input_reaches_its_step_through_env_quoted() -> None:
     reusable = text(REUSABLE)
-    for variable in ("NAME", "DOCKERFILE", "CONTEXT", "PIN_PREFIX"):
+    for variable in ("NAME", "DOCKERFILE", "CONTEXT", "PLATFORMS", "PIN_PREFIX"):
         assert f"          {variable}: ${{{{ inputs." in reusable
     assert '-f "$DOCKERFILE" \\' in reusable
     assert '-t "$image:latest" "$CONTEXT"' in reusable
@@ -212,14 +212,25 @@ def test_shared_publisher_builds_application_and_base_images() -> None:
 
 
 def test_python_base_publishes_through_the_shared_image_contract() -> None:
-    assert inputs_of(PYTHON_BASE) == "name dockerfile pin_prefix"
+    assert inputs_of(PYTHON_BASE) == "name dockerfile pin_prefix platforms"
     contains("uses: ./.github/workflows/publish-image.yml", PYTHON_BASE)
     contains("name: python-base", PYTHON_BASE)
     contains("dockerfile: units/python-base/image/Containerfile", PYTHON_BASE)
     contains("pin_prefix: units/python-base/image/Containerfile", PYTHON_BASE)
+    contains("platforms: linux/amd64,linux/arm64", PYTHON_BASE)
     contains("secrets: inherit", PYTHON_BASE)
     contains('      - "units/python-base/**"', PYTHON_BASE)
     contains("  workflow_dispatch:", PYTHON_BASE)
+
+
+def test_multi_platform_base_publish_uses_emulation_and_buildx() -> None:
+    contains("platforms:", REUSABLE)
+    contains("if: inputs.platforms != ''", REUSABLE)
+    contains("uses: docker/setup-qemu-action@", REUSABLE)
+    contains("uses: docker/setup-buildx-action@", REUSABLE)
+    contains('--platform "$PLATFORMS"', REUSABLE)
+    contains('--push "$CONTEXT"', REUSABLE)
+    contains("containerimage.digest", REUSABLE)
 
 
 def test_bootc_waits_for_the_published_python_base() -> None:

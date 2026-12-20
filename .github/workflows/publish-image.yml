@@ -42,6 +42,11 @@ on:
         required: false
         default: "."
         type: string
+      platforms:
+        description: Comma-separated linux platforms to publish as one manifest list; empty uses docker build for the runner's platform.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -86,6 +91,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends skopeo
       - uses: ./.github/actions/install-ci-tools
+      - name: prepare arm64 emulation for a multi-platform manifest
+        if: inputs.platforms != ''
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        with:
+          platforms: arm64
+      - name: set up buildx for a multi-platform manifest
+        if: inputs.platforms != ''
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: the environment key matches the committed public key
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
@@ -103,6 +116,7 @@ jobs:
           NAME: ${{ inputs.name }}
           DOCKERFILE: ${{ inputs.dockerfile }}
           CONTEXT: ${{ inputs.context }}
+          PLATFORMS: ${{ inputs.platforms }}
           REF: ${{ github.ref }}
         run: |
           set -euo pipefail
@@ -117,6 +131,31 @@ jobs:
           # it is the proof that the tree compiles and the Containerfile is
           # sound. Only a release publishes, because `latest` is what the fleet
           # auto-updates from and a branch build must never move it.
+          if [[ -n ${PLATFORMS:-} ]]; then
+            if [[ $REF != refs/heads/main ]]; then
+              docker buildx build \
+                --platform linux/amd64 \
+                --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+                --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+                -f "$DOCKERFILE" \
+                -t "$image:latest" --load "$CONTEXT"
+              echo "::notice::not publishing; this run is $REF, not main"
+              exit 0
+            fi
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+            docker buildx build \
+              --platform "$PLATFORMS" \
+              --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+              --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+              -f "$DOCKERFILE" \
+              -t "$image:latest" \
+              --metadata-file "$RUNNER_TEMP/build-metadata.json" \
+              --push "$CONTEXT"
+            digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/build-metadata.json")
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest in build metadata"; exit 1; }
+            echo "digest=$digest" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           docker build \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \

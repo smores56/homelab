@@ -11,12 +11,12 @@ distribution Python. The workspace `.python-version` pins the 3.14 line and
 member projects require `>=3.14`.
 
 `.github/workflows/publish-python-base.yml` builds, signs, and publishes this
-unit through `publish-image.yml` to
-`ghcr.io/smores56/homelab/python-base:latest` on a main push touching
-`units/python-base/**`, and builds without publishing on a dispatch from
-another ref. Host images wait for that tag before building, and a change under
-`units/python-base/` is in every host image's publish scope so the derived
-images rebuild with it.
+unit as a `linux/amd64` + `linux/arm64` manifest list through
+`publish-image.yml` to `ghcr.io/smores56/homelab/python-base:latest` on a main
+push touching `units/python-base/**` (or its shared publish contract), and
+builds without publishing on a dispatch from another ref. Host images wait for
+that tag before building, and a change under `units/python-base/` is in every
+host image's publish scope so the derived images rebuild with it.
 
 ## How consumers use it
 
