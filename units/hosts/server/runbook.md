@@ -4148,6 +4148,24 @@ dynamically linked binary finds its libc. A second weekly timer runs
 password and the provider environment. Serve terminates TLS for `svc:agent` and
 forwards to `127.0.0.1:49374`.
 
+The Quadlet sets `RunInit=true`, so Podman's minimal init runs as the
+container's PID 1 and reaps orphaned grandchildren from hooks and tool
+commands. Without it, `opencode serve` is PID 1 and does not reap them; zombies
+accumulate against Podman's default 2048-task cgroup limit until ordinary
+commands fail with `EAGAIN`. Prove the init and a zero zombie count after a
+burst of tool commands:
+
+```sh
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
+  podman inspect -f '{{.HostConfig.Init}}' agent-coding
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
+  podman exec agent-coding sh -c \
+  '(sleep 0.2 &); sleep 0.5; cat /sys/fs/cgroup/pids.current /sys/fs/cgroup/pids.max; ps -eo stat= | grep -c "^Z" || true'
+```
+
+The inspect prints `true`; the probe prints the task count and ceiling followed
+by `0`. The root boundary proof covers both checks as well.
+
 The container runs with SELinux separation disabled. The server executes a
 binary from the agent's home and writes its rootless store there; relabelling
 either tree to `container_file_t` would reach the whole home and the Podman
