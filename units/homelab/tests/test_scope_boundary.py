@@ -41,6 +41,7 @@ from __future__ import annotations
 import ast
 import fnmatch
 import re
+import subprocess
 import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -1185,3 +1186,21 @@ def test_workflow_scope_mutations_are_detected(
     units = load_units(repo)
     violations = workflow_scope_violations(repo, units)
     assert any(expected in item for item in violations), violations
+
+
+def test_retired_owner_ceremony_tokens_are_absent(repo_root: Path) -> None:
+    # Split the token so this guard does not match its own source or filename.
+    needle = b"kan" + b"bei"
+    listed = subprocess.check_output(["git", "-C", str(repo_root), "ls-files", "-z"]).split(b"\0")
+    hits = []
+    for raw in listed:
+        if not raw:
+            continue
+        relative = raw.decode("utf-8")
+        if needle in raw.lower():
+            hits.append(relative)
+            continue
+        path = repo_root / relative
+        if path.is_file() and needle in path.read_bytes().lower():
+            hits.append(relative)
+    assert hits == [], f"retired owner ceremony tokens remain: {hits}"
