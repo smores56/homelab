@@ -502,7 +502,15 @@ def check_secrets(
     errors = sys.stderr if errors is None else errors
     index_path = repo / "units" / "secrets" / "state" / "index.json"
     manifest_path = (
-        repo / "hosts" / "server" / "rootfs" / "usr" / "share" / "homelab" / "secrets.manifest"
+        repo
+        / "units"
+        / "server"
+        / "state"
+        / "rootfs"
+        / "usr"
+        / "share"
+        / "homelab"
+        / "secrets.manifest"
     )
     secrets_dir = repo / "units" / "secrets" / "state"
 

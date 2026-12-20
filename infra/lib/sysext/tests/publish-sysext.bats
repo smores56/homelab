@@ -15,10 +15,10 @@ recipe=infra/lib/sysext/build.sh
     grep -qF 'host:' "$workflow"
     grep -qF 'options: [laptop]' "$workflow"
     grep -qF 'laptop) ;;' "$workflow"
-    grep -qF 'hosts/$HOST/sysext/payload.tsv' "$workflow"
+    grep -qF 'units/$HOST/state/sysext/payload.tsv' "$workflow"
     grep -qF 'infra/lib/sysext/stage.sh --host "$HOST"' "$workflow"
     grep -qF 'infra/lib/sysext/check-boundary.sh' "$workflow"
-    grep -qF 'hosts/laptop/runbook.md, Stage the sysext verity key' "$workflow"
+    grep -qF 'units/laptop/runbook.md, Stage the sysext verity key' "$workflow"
     ! grep -qF 'inputs.source' "$workflow"
 }
 
@@ -62,7 +62,7 @@ recipe=infra/lib/sysext/build.sh
     grep -qF 'artifact: sysext' "$caller"
     run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --sets --host laptop
     assert_success
-    assert_output --partial "runtime"$'\t'"hosts/laptop/sysext/**"
+    assert_output --partial "runtime"$'\t'"units/laptop/state/sysext/**"
     assert_output --partial "runtime"$'\t'"infra/lib/sysext/build.sh"
     assert_output --partial "runtime"$'\t'".github/workflows/publish-sysext.yml"
     run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --check --host laptop
@@ -73,13 +73,13 @@ recipe=infra/lib/sysext/build.sh
     for host in server edge tang; do
         run test -e ".github/workflows/publish-$host-sysext.yml"
         assert_failure
-        run test -e "hosts/$host/sysext/payload.tsv"
+        run test -e "units/$host/state/sysext/payload.tsv"
         assert_failure
         run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --check --host "$host"
         assert_success
         assert_output --partial ', 0 runtime, 0 both, '
     done
-    run test -s hosts/laptop/sysext/payload.tsv
+    run test -s units/laptop/state/sysext/payload.tsv
     assert_success
     run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --check
     assert_success
@@ -110,8 +110,8 @@ recipe=infra/lib/sysext/build.sh
     # and no cert for a runtime extension is in the kernel keyring, so a policy
     # of `root=signed` can only hold if this name is the one it reads.
     grep -qF 'units/platform/state/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' \
-        hosts/laptop/Containerfile
-    run grep -qF 'sysext-verity.pem' hosts/server/Containerfile
+        units/laptop/image/Containerfile
+    run grep -qF 'sysext-verity.pem' units/server/image/Containerfile
     assert_failure
     grep -qF -- 'BEGIN CERTIFICATE' units/platform/state/containers/sysext-verity.pem
 }
@@ -120,7 +120,7 @@ recipe=infra/lib/sysext/build.sh
 # name; the pair is resolved from Terra's repodata (the NEVRA is pruned, so a pin
 # rots) and an unchanged night builds nothing (SDLC #1265).
 @test "the publish resolves the pair and builds nothing when it is unchanged" {
-    grep -qF "hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host))" "$workflow"
+    grep -qF "hashFiles(format('units/{0}/state/sysext/packages.txt', inputs.host))" "$workflow"
     grep -qF 'infra/lib/sysext/terra-pair.sh' "$workflow"
     grep -qF 'gh release download "sysext-$HOST-latest" --pattern "$HOST.nevra"' "$workflow"
     grep -qF 'cmp -s' "$workflow"
@@ -151,7 +151,7 @@ recipe=infra/lib/sysext/build.sh
     # package is invisible and the whole publish stops.
     grep -qF 'download --arch "$arch" --arch noarch' infra/lib/sysext/terra-pair.sh
     grep -qF '*.noarch' infra/lib/sysext/terra-pair.sh
-    grep -qF 'download --arch="$(uname -m)" --arch=noarch' hosts/laptop/Containerfile
+    grep -qF 'download --arch="$(uname -m)" --arch=noarch' units/laptop/image/Containerfile
 }
 
 @test "Fedora-signed payloads import the release key before checksig" {
@@ -188,12 +188,12 @@ recipe=infra/lib/sysext/build.sh
 # staged into the same payload the rows are layered over, and the image installs
 # none.
 @test "the publish stages the laptop's pinned zellij release into the payload" {
-    grep -qF "hashFiles(format('hosts/{0}/sysext/zellij.env', inputs.host))" "$workflow"
+    grep -qF "hashFiles(format('units/{0}/state/sysext/zellij.env', inputs.host))" "$workflow"
     grep -qF 'infra/lib/sysext/zellij-payload.sh' "$workflow"
-    grep -qF -- '--config "hosts/$HOST/sysext/zellij.env"' "$workflow"
-    run test -s hosts/laptop/sysext/zellij.env
+    grep -qF -- '--config "units/$HOST/state/sysext/zellij.env"' "$workflow"
+    run test -s units/laptop/state/sysext/zellij.env
     assert_success
-    run test -e hosts/server/sysext/zellij.env
+    run test -e units/server/state/sysext/zellij.env
     assert_failure
 }
 
@@ -201,13 +201,13 @@ recipe=infra/lib/sysext/build.sh
 # publish stages it into the same payload tree with the fixed helper groups the
 # image's sysusers.d declares.
 @test "the publish stages the pinned 1Password RPM into the payload" {
-    grep -qF "hashFiles(format('hosts/{0}/sysext/1password.env', inputs.host))" "$workflow"
+    grep -qF "hashFiles(format('units/{0}/state/sysext/1password.env', inputs.host))" "$workflow"
     grep -qF 'infra/lib/sysext/onepassword-payload.sh' "$workflow"
-    grep -qF -- '--config "/repo/hosts/$HOST/sysext/1password.env"' "$workflow"
+    grep -qF -- '--config "/repo/units/$HOST/state/sysext/1password.env"' "$workflow"
     grep -qF 'groupadd --gid 1500 onepassword' "$workflow"
     grep -qF 'groupadd --gid 1501 onepassword-mcp' "$workflow"
     grep -qF 'chrome-sandbox")" = 4755' "$workflow"
-    run test -s hosts/laptop/sysext/1password.env
+    run test -s units/laptop/state/sysext/1password.env
     assert_success
 }
 
@@ -215,10 +215,10 @@ recipe=infra/lib/sysext/build.sh
 # the `ldd` discovery that searches both /usr and /opt, and the image installs
 # none of it.
 @test "the publish stages the pinned waterfox release before the library proof" {
-    grep -qF "hashFiles(format('hosts/{0}/sysext/waterfox.env', inputs.host))" "$workflow"
+    grep -qF "hashFiles(format('units/{0}/state/sysext/waterfox.env', inputs.host))" "$workflow"
     grep -qF 'infra/lib/sysext/waterfox-payload.sh' "$workflow"
-    grep -qF -- '--config "hosts/$HOST/sysext/waterfox.env"' "$workflow"
-    run test -s hosts/laptop/sysext/waterfox.env
+    grep -qF -- '--config "units/$HOST/state/sysext/waterfox.env"' "$workflow"
+    run test -s units/laptop/state/sysext/waterfox.env
     assert_success
     local waterfox_line ldd_line
     waterfox_line=$(grep -n 'waterfox-payload.sh' "$workflow" | head -n1 | cut -d: -f1)
@@ -244,11 +244,11 @@ recipe=infra/lib/sysext/build.sh
 # The server image installs the CJK font package and the browser component
 # mounts that font directory, so CJK pages render instead of tofu.
 @test "the browser mounts the font directory the server image installs" {
-    local quadlet=apps/materia/components/agent/browser.container
+    local quadlet=units/materia/state/components/agent/browser.container
     run grep -E '^Volume=/usr/share/' "$quadlet"
     assert_success
     assert_output "Volume=/usr/share/fonts/google-noto-sans-cjk-vf-fonts:/usr/share/fonts/google-noto-sans-cjk-vf-fonts:ro"
-    grep -qF 'google-noto-sans-cjk-vf-fonts' hosts/server/Containerfile
+    grep -qF 'google-noto-sans-cjk-vf-fonts' units/server/image/Containerfile
 }
 
 # A manifest row's source file is an input to the extension too: without it a
@@ -258,25 +258,25 @@ recipe=infra/lib/sysext/build.sh
     local script=infra/lib/sysext/payload-inputs.sh
     run grep -qF 'while IFS=$'"'"'\t'"'"' read -r source _dest; do' "$script"
     assert_success
-    run grep -qF 'payload_rows "hosts/$host/sysext/payload.tsv"' "$script"
+    run grep -qF 'payload_rows "units/$host/state/sysext/payload.tsv"' "$script"
     assert_success
     run grep -qF 'source units/platform/state/shell/payload.bash' "$script"
     assert_success
     local repo
     repo=$(mktemp -d)
     mkdir -p "$repo/infra/lib/sysext" "$repo/units/platform/state/shell" "$repo/units/platform/state/hosts.d" \
-        "$repo/hosts/laptop/sysext" "$repo/.github/workflows"
+        "$repo/units/laptop/state/sysext" "$repo/.github/workflows"
     cp units/platform/state/shell/*.bash "$repo/units/platform/state/shell/"
     cp "$script" "$repo/infra/lib/sysext/"
     printf 'x\n' >"$repo/units/platform/state/hosts.d/laptop.env"
     : >"$repo/.github/workflows/publish-sysext.yml"
     : >"$repo/.github/workflows/publish-laptop-sysext.yml"
-    printf '# a\n' >"$repo/hosts/laptop/sysext/extra.container"
-    printf 'hosts/laptop/sysext/extra.container\t/usr/share/containers/systemd/extra.container\n' \
-        >"$repo/hosts/laptop/sysext/payload.tsv"
+    printf '# a\n' >"$repo/units/laptop/state/sysext/extra.container"
+    printf 'units/laptop/state/sysext/extra.container\t/usr/share/containers/systemd/extra.container\n' \
+        >"$repo/units/laptop/state/sysext/payload.tsv"
     local first
     first=$(cd "$repo" && bash infra/lib/sysext/payload-inputs.sh --host laptop)
-    printf '# b\n' >"$repo/hosts/laptop/sysext/extra.container"
+    printf '# b\n' >"$repo/units/laptop/state/sysext/extra.container"
     run bash -c "cd '$repo' && bash infra/lib/sysext/payload-inputs.sh --host laptop"
     assert_success
     [ "$output" != "$first" ]

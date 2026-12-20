@@ -96,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z ${NOTIFICATIONS:-} ]]; then
-            echo "::warning::NOTIFICATIONS is unset in deploy-notify; no page is sent (hosts/server/runbook.md)"
+            echo "::warning::NOTIFICATIONS is unset in deploy-notify; no page is sent (units/server/runbook.md)"
             exit 0
           fi
           # The secret is the document a host stages, so the helper builds the url

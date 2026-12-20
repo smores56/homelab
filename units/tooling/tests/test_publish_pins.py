@@ -78,9 +78,9 @@ def minimal_path(tmp_path: Path, extra: dict[str, str] | None = None) -> Path:
 def pins_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     (repo / "units/platform/state").mkdir(parents=True)
-    (repo / "hosts/laptop").mkdir(parents=True)
+    (repo / "units/laptop/state").mkdir(parents=True)
     (repo / "units/platform/state/pins.env").write_text(SHARED_PINS, encoding="utf-8")
-    (repo / "hosts/laptop/pins.env").write_text(
+    (repo / "units/laptop/state/pins.env").write_text(
         LAPTOP_PINS.format(old_amd=OLD_AMD, old_arm=OLD_ARM), encoding="utf-8"
     )
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
@@ -254,7 +254,7 @@ def test_base_tag_refusals(pins_repo: Path, tmp_path: Path) -> None:
     finally:
         shared.write_text(original)
 
-    laptop = pins_repo / "hosts/laptop/pins.env"
+    laptop = pins_repo / "units/laptop/state/pins.env"
     laptop_original = laptop.read_text()
     try:
         laptop.write_text(
@@ -277,7 +277,7 @@ def test_laptop_print_check_and_write_move_only_nym_pins(pins_repo: Path, tmp_pa
         {"skopeo": fake_skopeo_body(), "curl": fake_curl_body()},
     )
     env = laptop_env(tmp_path, releases_file, sums_file, path=path)
-    laptop = pins_repo / "hosts/laptop/pins.env"
+    laptop = pins_repo / "units/laptop/state/pins.env"
     original = laptop.read_text()
 
     printed = run_cli(["refresh-pins", "laptop"], cwd=pins_repo, env=env)
@@ -296,7 +296,7 @@ def test_laptop_print_check_and_write_move_only_nym_pins(pins_repo: Path, tmp_pa
 
     wrote = run_cli(["refresh-pins", "laptop", "--write"], cwd=pins_repo, env=env)
     assert wrote.returncode == 0, wrote.stderr
-    assert wrote.stdout == "hosts/laptop/pins.env: NYM_VERSION=1.1.0\n"
+    assert wrote.stdout == "units/laptop/state/pins.env: NYM_VERSION=1.1.0\n"
     updated = laptop.read_text()
     assert "NYM_VERSION=1.1.0\n" in updated
     assert f"NYM_SHA256_AMD64={NEW_AMD}\n" in updated
@@ -322,7 +322,7 @@ def test_refresh_refuses_downgrade_bad_checksums_and_missing_lines(
         {"skopeo": fake_skopeo_body(), "curl": fake_curl_body()},
     )
     env = laptop_env(tmp_path, releases_file, sums_file, path=path)
-    laptop = pins_repo / "hosts/laptop/pins.env"
+    laptop = pins_repo / "units/laptop/state/pins.env"
     original = laptop.read_text()
 
     laptop.write_text(original.replace("NYM_VERSION=1.0.0", "NYM_VERSION=2.0.0"))

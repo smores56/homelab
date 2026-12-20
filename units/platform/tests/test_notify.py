@@ -11,7 +11,7 @@ DECLARATION = Path("units/platform/state/notify/checks.tsv")
 DATA_HEALTH = Path("units/tooling/src/homelab/tooling/data_health.py")
 EDGE_ENV = Path("units/platform/state/hosts.d/edge.env")
 VERIFY_FLEET = Path(".github/workflows/verify-fleet.yml")
-MANIFEST = Path("hosts/server/rootfs/usr/share/homelab/secrets.manifest")
+MANIFEST = Path("units/server/state/rootfs/usr/share/homelab/secrets.manifest")
 
 
 def combined(proc: subprocess.CompletedProcess[str]) -> str:
@@ -40,8 +40,8 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
         "units/platform/state/notify",
         "units/platform/state/hosts.d",
         "units/tooling/src/homelab/tooling",
-        "hosts/server/rootfs/usr/share/homelab",
-        "hosts/edge",
+        "units/server/state/rootfs/usr/share/homelab",
+        "units/edge",
         "units/secrets/state",
         "docs",
         ".github/workflows",

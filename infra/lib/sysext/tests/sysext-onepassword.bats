@@ -10,7 +10,7 @@
 load ../../../../tests/helpers
 
 payload=infra/lib/sysext/onepassword-payload.sh
-config=hosts/laptop/sysext/1password.env
+config=units/laptop/state/sysext/1password.env
 
 setup() {
     stub=$BATS_TEST_TMPDIR/bin

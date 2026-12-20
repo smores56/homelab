@@ -11,7 +11,7 @@
 #
 # What is in it, and why each is an input to the DDI:
 #
-#   * every file under hosts/<host>/sysext/ -- the manifest and the files it
+#   * every file under units/<host>/state/sysext/ -- the manifest and the files it
 #     names (the package table too);
 #   * every file the manifest's rows name as their source -- the Quadlets,
 #     units and scripts the extension ships;
@@ -52,7 +52,7 @@ done
   usage
   exit 2
 }
-[[ -d $repo/hosts/$host/sysext ]] || die "no payload tree: hosts/$host/sysext"
+[[ -d $repo/units/$host/state/sysext ]] || die "no payload tree: units/$host/state/sysext"
 [[ -r $repo/units/platform/state/hosts.d/$host.env ]] || die "no host facts: units/platform/state/hosts.d/$host.env"
 
 cd "$repo"
@@ -62,7 +62,7 @@ source units/platform/state/shell/payload.bash
   sha256sum infra/lib/sysext/*.sh "units/platform/state/hosts.d/$host.env" \
     .github/workflows/publish-sysext.yml \
     ".github/workflows/publish-$host-sysext.yml"
-  find "hosts/$host/sysext" -type f -exec sha256sum {} +
+  find "units/$host/state/sysext" -type f -exec sha256sum {} +
   # The manifest's own source rows: a Quadlet the extension ships is authored
   # under units/ or rootfs/, outside the tree above, so without this a unit fix
   # hashes equal to the release already published and the build never starts
@@ -71,5 +71,5 @@ source units/platform/state/shell/payload.bash
   while IFS=$'\t' read -r source _dest; do
     [[ -n $source ]] || continue
     sha256sum -- "$source"
-  done < <(payload_rows "hosts/$host/sysext/payload.tsv")
+  done < <(payload_rows "units/$host/state/sysext/payload.tsv")
 } | LC_ALL=C sort -k2 | sha256sum | cut -d' ' -f1

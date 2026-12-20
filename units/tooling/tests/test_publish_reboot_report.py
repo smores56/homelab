@@ -124,18 +124,19 @@ class Fixture:
         self.n = 0
         repo = self.repo
         for directory in (
-            "hosts/laptop/rootfs/etc",
-            "hosts/laptop/sysext/units",
+            "units/laptop/image",
+            "units/laptop/state/rootfs/etc",
+            "units/laptop/state/sysext/units",
             ".github/workflows",
             "docs",
         ):
             (repo / directory).mkdir(parents=True, exist_ok=True)
-        (repo / "hosts/laptop/Containerfile").write_text(
-            "FROM scratch\nCOPY hosts/laptop/rootfs/ /\n", encoding="utf-8"
+        (repo / "units/laptop/image/Containerfile").write_text(
+            "FROM scratch\nCOPY units/laptop/state/rootfs/ /\n", encoding="utf-8"
         )
-        (repo / "hosts/laptop/sysext/payload.tsv").write_text(
+        (repo / "units/laptop/state/sysext/payload.tsv").write_text(
             "# fixture payload\n"
-            "hosts/laptop/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n",
+            "units/laptop/state/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n",
             encoding="utf-8",
         )
         for name in ("publish-laptop-image", "publish-laptop-sysext", "publish-sysext"):
@@ -149,8 +150,8 @@ class Fixture:
             encoding="utf-8",
         )
         for name in (
-            "hosts/laptop/rootfs/etc/profile",
-            "hosts/laptop/sysext/units/x.container",
+            "units/laptop/state/rootfs/etc/profile",
+            "units/laptop/state/sysext/units/x.container",
             "docs/note.md",
         ):
             (repo / name).write_text("base\n", encoding="utf-8")
@@ -158,11 +159,11 @@ class Fixture:
         git(repo, "add", "-A")
         git(repo, "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "base")
         self.neither_sha = self._commit_change("docs/note.md")
-        self.boot_sha = self._commit_change("hosts/laptop/rootfs/etc/profile")
-        self.runtime_sha = self._commit_change("hosts/laptop/sysext/units/x.container")
+        self.boot_sha = self._commit_change("units/laptop/state/rootfs/etc/profile")
+        self.runtime_sha = self._commit_change("units/laptop/state/sysext/units/x.container")
         self.both_sha = self._commit_change(
-            "hosts/laptop/rootfs/etc/profile",
-            "hosts/laptop/sysext/units/x.container",
+            "units/laptop/state/rootfs/etc/profile",
+            "units/laptop/state/sysext/units/x.container",
         )
 
     def _run_entry(
@@ -260,7 +261,7 @@ def test_report_names_publishes_and_no_boot_paths(tmp_path: Path) -> None:
     assert f"{fixture.neither_sha[:8]}\t{fixture.today}\tlaptop\t-\tunknown\t" in proc.stdout
     assert (
         f"{fixture.boot_sha[:8]}\t{fixture.today}\tlaptop\t"
-        "hosts/laptop/rootfs/etc/profile\tunknown\t"
+        "units/laptop/state/rootfs/etc/profile\tunknown\t"
     ) in proc.stdout
     assert "/runs/101" not in proc.stdout
     assert "/runs/109" not in proc.stdout
@@ -276,10 +277,10 @@ def test_json_report_has_boot_and_runtime_lists(tmp_path: Path) -> None:
     assert sum(1 for row in rows if row["boot"] == []) == 2
     assert [row for row in rows if row["sha"] == fixture.neither_sha][0]["boot"] == []
     assert [row for row in rows if row["sha"] == fixture.boot_sha][0]["boot"] == [
-        "hosts/laptop/rootfs/etc/profile"
+        "units/laptop/state/rootfs/etc/profile"
     ]
     assert [row for row in rows if row["sha"] == fixture.runtime_sha][0]["runtime"] == [
-        "hosts/laptop/sysext/units/x.container"
+        "units/laptop/state/sysext/units/x.container"
     ]
     assert "2 with no boot path" in proc.stderr
 
@@ -345,7 +346,7 @@ def test_restart_record_is_joined_by_window_and_absence_is_unknown(
         str(restarts),
     )
     assert proc.returncode == 0, proc.stderr
-    assert "hosts/laptop/rootfs/etc/profile\tsoft\t" in proc.stdout
+    assert "units/laptop/state/rootfs/etc/profile\tsoft\t" in proc.stdout
     assert "\tunknown\t" not in proc.stdout
 
     restarts.write_text(f"{fixture.today}T09:00:00Z\tfull\n", encoding="utf-8")
@@ -358,7 +359,7 @@ def test_restart_record_is_joined_by_window_and_absence_is_unknown(
         str(restarts),
     )
     assert full.returncode == 0
-    assert "hosts/laptop/rootfs/etc/profile\tfull\t" in full.stdout
+    assert "units/laptop/state/rootfs/etc/profile\tfull\t" in full.stdout
 
     restarts.write_text(
         f"{fixture.today}T09:00:00Z\tnone\n2020-01-01T08:00:00Z\tfull\n",
@@ -373,7 +374,7 @@ def test_restart_record_is_joined_by_window_and_absence_is_unknown(
         str(restarts),
     )
     assert unknown.returncode == 0
-    assert "hosts/laptop/rootfs/etc/profile\tunknown\t" in unknown.stdout
+    assert "units/laptop/state/rootfs/etc/profile\tunknown\t" in unknown.stdout
 
     refused = fixture.run("--since", fixture.today, "--restarts", str(restarts))
     assert refused.returncode == 2

@@ -9,7 +9,7 @@
 #   infra/lib/sysext/stage.sh --host laptop --out <dir>
 #   infra/lib/sysext/stage.sh --manifest <path> --out <dir>     (a replacement table)
 #
-# A host that carries an RPM payload (hosts/<host>/sysext/packages.txt, extracted
+# A host that carries an RPM payload (units/<host>/state/sysext/packages.txt, extracted
 # by infra/lib/sysext/terra-pair.sh) has that /usr tree in --out already, and
 # the same RPM layer may carry /opt alongside it: rows stay under /usr to layer
 # over that tree, so the repository's file wins where the two name the same
@@ -63,7 +63,7 @@ if [[ -z $manifest ]]; then
     usage
     exit 2
   }
-  manifest=$repo/hosts/$host/sysext/payload.tsv
+  manifest=$repo/units/$host/state/sysext/payload.tsv
 fi
 [[ -r $manifest ]] || die "no payload manifest: $manifest"
 

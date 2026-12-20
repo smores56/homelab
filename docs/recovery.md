@@ -31,7 +31,7 @@ family browser / Cyberduck / Android file manager
 
 ## Caddy
 
-`apps/materia/components/gateway/Caddyfile` serves the name from loopback and
+`units/materia/state/components/gateway/Caddyfile` serves the name from loopback and
 nothing else on it:
 
 - `forward_auth 127.0.0.1:9898` with `uri /auth` on **every** request, so a
@@ -56,7 +56,7 @@ stated requirement. Identity gate aside, the login is the whole boundary: what
 sits behind it is a read-only tree.
 
 The password is never stored. The reader decrypts
-`hosts/edge/rootfs/usr/share/homelab/recovery.secret` (public ciphertext,
+`units/edge/state/rootfs/usr/share/homelab/recovery.secret` (public ciphertext,
 shipped in the signed image, 0644) with it and accepts the request only if
 AES-256-GCM authenticates. `/etc/homelab/recovery.secret` overrides the image
 copy when an operator has placed one.
@@ -179,16 +179,16 @@ volume whose only entry is such a symlink lists, serves, answers `206` on
 `Range`, answers `207` on `PROPFIND Depth: 1`, answers `206` on a DAV `GET` with a
 range, and includes the linked files in a folder zip. The image build re-proves
 the listing, the `206`, the `207`, the folder zip and the zero-write property
-against the packaged copyparty in `hosts/edge/Containerfile`'s smoke step, over a
-scratch volume whose only entry is a symlink outside it; `hosts/edge/check.sh`
-holds the step's flags and `hosts/edge/tests/edge-image.bats` holds the checker to
+against the packaged copyparty in `units/edge/image/Containerfile`'s smoke step, over a
+scratch volume whose only entry is a symlink outside it; `python3 -m homelab.edge.check`
+holds the step's flags and the `units/edge/tests/` pytest suite holds the checker to
 mutations, so a version that stopped following the symlinks fails the build
 rather than serving empty folders.
 
 ## The file server
 
 `copyparty` is the Fedora package, run by the gateway component's unit
-`apps/materia/components/gateway/copyparty.service` as
+`units/materia/state/components/gateway/copyparty.service` as
 `User=caddy` -- the user that mounted the view. A non-root FUSE mount is visible
 only to its mounting user, so the same user is what avoids `allow_other` and the
 bootc-frozen `/etc/fuse.conf`. One unit, one command line, no config file:
@@ -254,14 +254,14 @@ The unit keeps what does not create a namespace: `User=caddy`,
 `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `LockPersonality=yes`,
 `UMask=0077` and `LimitCORE=0` (a crash must not write the decrypted plaintext or
 the R2 token to a core file). `NoNewPrivileges` is absent because `fusermount3`
-is setuid and restic needs it. `hosts/edge/check.sh` refuses a reader unit that
+is setuid and restic needs it. `python3 -m homelab.edge.check` refuses a reader unit that
 regains a namespace option.
 
 ## Safety at rest, and how to check it
 
 | What | Holds | Check |
 | --- | --- | --- |
-| the image | the blob's ciphertext, KDF header and nonce; no plaintext, no password | `hosts/edge/check.sh` asserts the blob has exactly the ciphertext fields |
+| the image | the blob's ciphertext, KDF header and nonce; no plaintext, no password | `python3 -m homelab.edge.check` asserts the blob has exactly the ciphertext fields |
 | the decrypted tree | only the FUSE mount under `/run` (tmpfs); gone at reboot | `findmnt /run/recovery/mnt`; `sudo ls /run/recovery/view` |
 | restic's cache | `/var/cache/recovery`: encrypted pack and index copies of the repository, measured | `sudo ls -R /var/cache/recovery` |
 | the file server's state | `/var/lib/copyparty`: four random salt files under `.config` on first start and `hist/<volume>/owner.txt`; no corpus data | `sudo find /var/lib/copyparty -type f` |
@@ -286,7 +286,7 @@ through the daily image update (03:30): the deployment tracks the published
 which stages what the tag names and restarts into it only when the run staged
 something, in userspace when the deployment allows it. The gateway component —
 `Caddyfile`, the site, `caddy-apply.sh`, `recovery.service` and
-`copyparty.service` — is native Materia state in `apps/materia/components/gateway/`;
+`copyparty.service` — is native Materia state in `units/materia/state/components/gateway/`;
 `gateway-update.service` syncs it at boot and `gateway-update.timer` at 04:30,
 and greenboot waits for `first-sync.complete`. A route, site or unit change is a
 merge and a Materia sync, not an image rebuild.
@@ -327,7 +327,7 @@ The blob is produced by one program, `python3 -m recovery.blob` from a checkout
 with `units/secrets/state/` present: it prompts for the family password
 (twice), reads the restic password from `units/secrets/state/boot.json` and the
 read-only R2 key pair from `units/secrets/state/cloudflare.json`, and writes
-`hosts/edge/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
+`units/edge/state/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
 password and never writes the password or the plaintext anywhere.
 
 Run it from the repository root with `infra/lib/python` on the path, the pins in
@@ -337,7 +337,7 @@ files are read through it:
 
 ```sh
 PYTHONPATH=infra/lib/python python3 -m recovery.blob   # prompts twice, writes the blob
-git add hosts/edge/rootfs/usr/share/homelab/recovery.secret
+git add units/edge/state/rootfs/usr/share/homelab/recovery.secret
 git commit -m 'chore(edge): rotate the recovery blob'
 # publish the edge, then let the 03:30 window switch, or start it now
 ```
@@ -352,7 +352,7 @@ emergency path is the override plus a restart of the reader, with no rebuild:
 ```sh
 # from the machine that generated it: there is no checkout on the edge, and the
 # shipped blob is the image's own copy, so it rotates nothing
-scp hosts/edge/rootfs/usr/share/homelab/recovery.secret smoresnet:/tmp/recovery.secret
+scp units/edge/state/rootfs/usr/share/homelab/recovery.secret smoresnet:/tmp/recovery.secret
 ssh smoresnet 'sudo install -d -m 0755 /etc/homelab \
   && sudo install -m 0644 /tmp/recovery.secret /etc/homelab/recovery.secret \
   && rm -f /tmp/recovery.secret \
@@ -420,13 +420,13 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 
 | Path | What it is |
 | --- | --- |
-| `hosts/edge/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
+| `units/edge/state/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
 | `infra/lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
-| `hosts/edge/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
-| `apps/materia/components/gateway/recovery.service` | the reader unit, in the gateway component |
-| `apps/materia/components/gateway/copyparty.service` | the file server unit, in the gateway component |
-| `apps/materia/components/gateway/Caddyfile` | the name's route: gate, `/lock`, file server, in the gateway component |
-| `hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
+| `units/edge/state/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
+| `units/materia/state/components/gateway/recovery.service` | the reader unit, in the gateway component |
+| `units/materia/state/components/gateway/copyparty.service` | the file server unit, in the gateway component |
+| `units/materia/state/components/gateway/Caddyfile` | the name's route: gate, `/lock`, file server, in the gateway component |
+| `units/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
 | `homelab.tooling.cli verify-fleet` | the outside-in probe: the name answers `401` with the challenge |
 
 The R2 credential is read-only and cannot delete offsite data. That denial is

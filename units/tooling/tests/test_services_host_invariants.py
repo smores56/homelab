@@ -36,7 +36,7 @@ def test_tooling_exposes_every_service_and_tang_command() -> None:
 
 
 def test_server_and_runtime_images_install_tooling_shims() -> None:
-    server = text("hosts/server/Containerfile")
+    server = text("units/server/image/Containerfile")
     assert "COPY units/tooling/src/ /usr/lib/homelab/tooling-src/" in server
     assert (
         "for command in access-lockdown secrets-seed sops-decrypt "
@@ -56,23 +56,23 @@ def test_server_and_runtime_images_install_tooling_shims() -> None:
 
 def test_systemd_units_keep_the_usr_libexec_contract() -> None:
     assert "ExecStart=/usr/libexec/selinux-policy-converge module" in text(
-        "hosts/server/units/systemd/selinux-nvidia-map.service"
+        "units/server/state/systemd/selinux-nvidia-map.service"
     )
     assert "ExecStart=/usr/libexec/selinux-policy-converge ports" in text(
-        "hosts/server/units/systemd/selinux-caddy-proxy.service"
+        "units/server/state/systemd/selinux-caddy-proxy.service"
     )
-    sops = text("hosts/server/units/systemd/sops-decrypt.service")
+    sops = text("units/server/state/systemd/sops-decrypt.service")
     assert "ExecStartPre=/usr/libexec/secrets-seed" in sops
     assert "ExecStart=/usr/libexec/sops-decrypt" in sops
     assert "ExecStart=/usr/libexec/user-password" in text(
-        "hosts/server/units/systemd/user-password.service"
+        "units/server/state/systemd/user-password.service"
     )
 
 
 def test_source_watch_roots_config_and_quadlet_contract() -> None:
-    config = json.loads(text("hosts/server/rootfs/usr/share/homelab/agent/watch-roots.json"))
+    config = json.loads(text("units/server/state/rootfs/usr/share/homelab/agent/watch-roots.json"))
     assert config["roots"] == [{"source": "files", "path": "/srv/files"}]
-    quadlet = text("apps/materia/components/agent/source-watch.container")
+    quadlet = text("units/materia/state/components/agent/source-watch.container")
     assert "WantedBy=multi-user.target" in quadlet
     assert "Restart=always" in quadlet
     assert "User=1000:1000" in quadlet
@@ -88,12 +88,12 @@ def test_source_watch_roots_config_and_quadlet_contract() -> None:
         "units/tooling/src/homelab/tooling/server_services.py"
     )
     assert "Entrypoint=/usr/libexec/source-watch" in quadlet
-    manifest = text("apps/materia/components/agent/MANIFEST.toml")
+    manifest = text("units/materia/state/components/agent/MANIFEST.toml")
     assert 'Service = "source-watch.service"' in manifest
 
 
 def test_syncthing_hostcheck_quadlet_and_proxy_contract() -> None:
-    quadlet = text("apps/materia/components/syncthing/syncthing-hostcheck.container")
+    quadlet = text("units/materia/state/components/syncthing/syncthing-hostcheck.container")
     assert "Type=oneshot" in quadlet
     assert "RemainAfterExit=yes" in quadlet
     assert "Entrypoint=/usr/libexec/syncthing-hostcheck" in quadlet
@@ -106,22 +106,22 @@ def test_syncthing_hostcheck_quadlet_and_proxy_contract() -> None:
     assert "Volume=/var/lib/state/syncthing/config:/var/lib/state/syncthing/config:ro" in quadlet
     assert "AddCapability=" not in quadlet
     assert "TimeoutStartSec=360" in quadlet
-    proxy = text("apps/materia/components/syncthing/syncthing-gui-proxy.service")
+    proxy = text("units/materia/state/components/syncthing/syncthing-gui-proxy.service")
     assert "Requires=syncthing-hostcheck.service" in proxy
     assert "After=" in proxy and "syncthing-hostcheck.service" in proxy
     assert "Requires=selinux-caddy-proxy.service" in proxy
 
 
 def test_tang_image_installs_the_expected_thumbprint_shim() -> None:
-    containerfile = text("hosts/tang/Containerfile")
+    containerfile = text("units/tang/image/Containerfile")
     assert (
         "COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/"
         in containerfile
     )
     assert "homelab.tooling.cli expected-thumbprint" in containerfile
     assert "test -x /usr/libexec/expected-thumbprint" in containerfile
-    runbook = text("hosts/tang/runbook.md")
+    runbook = text("units/tang/runbook.md")
     assert "sudo /usr/libexec/expected-thumbprint" in runbook
     assert "homelab-tooling tang-render-ignition --check" in runbook
     assert "homelab-tooling provision-sd" in runbook
-    assert "hosts/tang/scripts/" not in runbook
+    assert "units/tang/state/scripts/" not in runbook

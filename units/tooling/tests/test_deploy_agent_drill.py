@@ -226,9 +226,9 @@ def test_transient_rule_and_definition_audit_pin_their_globs() -> None:
     assert "--rm" not in transient
     assert "-backup-.*\\.service$|-backup@.*\\.timer$" in source
     for pattern in (
-        "apps/materia/components/agent/agent-*.container",
-        "apps/materia/components/agent/agent-*.service",
-        "apps/materia/components/host-jobs/*.service",
+        "units/materia/state/components/agent/agent-*.container",
+        "units/materia/state/components/agent/agent-*.service",
+        "units/materia/state/components/host-jobs/*.service",
     ):
         assert pattern in source
         assert glob.glob(str(REPO / pattern))

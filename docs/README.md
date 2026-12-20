@@ -17,7 +17,7 @@ Operator steps live beside the code they operate:
 
 | Runbook | Host |
 | --- | --- |
-| `hosts/server/runbook.md` | smortress: install, secrets, deploy, applications, recovery. |
-| `hosts/laptop/runbook.md` | smorespro: disk unlock, sudo, the tailnet widget, Syncthing, a staged update, and the fresh-install Flatpak verification. |
-| `hosts/edge/runbook.md` | smoresnet: Ignition, install, bootstrap, release. |
-| `hosts/tang/runbook.md` | smorespi: the Tang server's key copy, cutover, rollback and staged update. |
+| `units/server/runbook.md` | smortress: install, secrets, deploy, applications, recovery. |
+| `units/laptop/runbook.md` | smorespro: disk unlock, sudo, the tailnet widget, Syncthing, a staged update, and the fresh-install Flatpak verification. |
+| `units/edge/runbook.md` | smoresnet: Ignition, install, bootstrap, release. |
+| `units/tang/runbook.md` | smorespi: the Tang server's key copy, cutover, rollback and staged update. |

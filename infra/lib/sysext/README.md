@@ -6,13 +6,13 @@ directly, its application workloads are native Materia component state, and the
 edge's gateway runtime is native Materia component state. The extension is the
 runtime contract for the laptop's `/usr` files and package payload's `/opt`
 tree; the boot contract stays in the bootc image and `/etc` is never overlaid.
-The design is SDLC #1234; the operator procedure is `hosts/laptop/runbook.md`
+The design is SDLC #1234; the operator procedure is `units/laptop/runbook.md`
 §7.
 
 ## Payload
 
 `infra/lib/sysext/stage.sh --host laptop --out build/sysext` copies the host's
-table into a `/usr` tree. The table is `hosts/laptop/sysext/payload.tsv`:
+table into a `/usr` tree. The table is `units/laptop/state/sysext/payload.tsv`:
 `<source from the repository root> <path in the payload>`, tab-separated. A
 destination ending in `/` keeps the source's basename; every destination must be
 under `/usr`. The file is authored once, where the image authors it, so the two
@@ -24,7 +24,7 @@ while the `/etc` symlink the image wrote outlives a rollback. The boundary check
 also refuses a row in a host's deploy wait list (`deploy-units.txt`) when one
 names the boot path.
 
-The laptop's package table (`hosts/laptop/sysext/packages.txt`) resolves its
+The laptop's package table (`units/laptop/state/sysext/packages.txt`) resolves its
 current signed RPMs at publish time: `infra/lib/sysext/terra-pair.sh` writes the
 resolved set to `laptop.nevra`, and `infra/lib/sysext/rpm-payload.sh` extracts each
 verified RPM's `/usr` and optional `/opt` trees into the same payload directory,
@@ -38,7 +38,7 @@ extracting `/usr` and `/opt` through `rpm-payload.sh`, adding the `/usr/bin`
 symlinks and the MCP backwards-compat alias, applying chrome-sandbox 4755 and the
 helper groups, which a sysext build never runs; the app's
 auto-update repo is never shipped), and `infra/lib/sysext/waterfox-payload.sh`
-from `hosts/laptop/sysext/waterfox.env`, which verifies the tarball and lands
+from `units/laptop/state/sysext/waterfox.env`, which verifies the tarball and lands
 `/opt/waterfox`, its `/usr/bin/waterfox` launcher, icons and force-install
 policy.
 
@@ -88,7 +88,7 @@ called by `publish-laptop-sysext.yml` when
 1. validates the host and runs `infra/lib/sysext/check-boundary.sh`;
 2. resolves the package set and compares the `laptop.nevra` line and the
    `infra/lib/sysext/payload-inputs.sh` digest (which covers every file under
-   `hosts/laptop/sysext/`, including the pinned payload env files) with the
+   `units/laptop/state/sysext/`, including the pinned payload env files) with the
    published release, so a night nothing moved publishes nothing;
 3. stages any pinned RPM or release payload into the same tree;
 4. proves every executable in the payload (`/usr` and `/opt`) resolves its

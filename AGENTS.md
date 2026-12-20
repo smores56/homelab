@@ -31,7 +31,7 @@ not add a second ownership table for the new units.
 - No secrets in git, in manifests, or in workflow files. Boot and operator
   secrets are SOPS+age ciphertext under `units/secrets/state/`, decrypted at boot or by the
   operator; runtime component secrets are the SOPS YAML vault at
-  `apps/materia/secrets/vault.yml`. CI references none.
+  `units/materia/state/secrets/vault.yml`. CI references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails
   otherwise (`homelab-tooling check-action-pins`).
 - A workflow triggered by `pull_request` must not reference `secrets.*` other
@@ -40,8 +40,8 @@ not add a second ownership table for the new units.
   `homelab-tooling check-pr-secret-boundary` requires. Never use
   `pull_request_target` (blocked by default in public repos from 2026-12-02).
 - Anything an operator must do by hand goes in the runbook beside the code it
-  operates (`hosts/server/runbook.md`, `hosts/edge/runbook.md`,
-  `hosts/laptop/runbook.md`, `hosts/tang/runbook.md`) with the exact commands;
+  operates (`units/server/runbook.md`, `units/edge/runbook.md`,
+  `units/laptop/runbook.md`, `units/tang/runbook.md`) with the exact commands;
   no TODO/TBD placeholders.
 
 ## Ownership and invariants
@@ -54,15 +54,16 @@ not add a second ownership table for the new units.
   are written once there; the public `bootstrap` name's redirect is the one
   documented exception.
 - One owner per resource:
-  - `apps/materia/` is the hand-maintained native Materia source the controllers
-    read over Git with `MATERIA_SOURCE_SUBPATH=apps/materia`: root
+  - `units/materia/state/` is the hand-maintained native Materia source the controllers
+    read over Git with `MATERIA_SOURCE_SUBPATH=units/materia/state`: root
     `MANIFEST.toml`, `components/<name>/` (static Quadlets, services, timers,
     component configs and scripts, `profiles.toml`, and each component's
-    `MANIFEST.toml`), `apps/materia/secrets/vault.yml` and `tests/`. There is no renderer,
+    `MANIFEST.toml`), `units/materia/state/secrets/vault.yml` and `tests/`. There is no renderer,
     generator or committed mirror beside the tree; runtime components are edited
     there directly.
-  - `hosts/<host>/` owns the boot contract: the image, host-only boot units and
-    configs, Ignition, host scripts, checks, tests and runbook. The server image
+  - `units/<host>/` owns the boot contract: the image under `image/`, host-only
+    boot units and configs under `state/`, Ignition, host scripts, the check
+    module under `src/homelab/<host>/`, tests and runbook. The server image
     ships its boot contract, host units, programs and configs directly; its
     application workloads are native Materia components, not image content.
   - `apps/<pkg>/` owns application source, its tests and `image/` when the
@@ -77,22 +78,22 @@ not add a second ownership table for the new units.
   or under the component tree Materia installs into `/etc`.
 - The boot contract is what must exist before `/var`, the decrypted secrets and
   the network. Greenboot's required check reads
-  `hosts/server/rootfs/usr/share/homelab/greenboot-units.txt` (the image-owned
+  `units/server/state/rootfs/usr/share/homelab/greenboot-units.txt` (the image-owned
   subset that must stay active for a green boot), not
-  `hosts/server/rootfs/usr/share/homelab/deploy-units.txt`; the latter is the
+  `units/server/state/rootfs/usr/share/homelab/deploy-units.txt`; the latter is the
   deploy ordering and wait list and also names data units, whose faults are
   non-fatal and never spend the boot counter. A boot-contract change is an image
-  change and a maintenance-window reboot (`hosts/server/Containerfile`).
+  change and a maintenance-window reboot (`units/server/image/Containerfile`).
 - The server and edge run the image's Materia controller units
   (`materia-update.service` on smortress, `gateway-update.service` on
   smoresnet). Edge owns no separate Caddyfile or gateway unit source:
-  `apps/materia/components/gateway/` is the sole source for the Caddyfile,
+  `units/materia/state/components/gateway/` is the sole source for the Caddyfile,
   personal site, `caddy-apply` program, `copyparty.service` and
   `recovery.service`. A fresh or reinstalled edge boots degraded until the first
   controller sync writes `/var/lib/materia/first-sync.complete`; greenboot waits
   for that marker, and `gateway-update.timer` retries at 04:30.
 - The laptop is the one host with a signed `systemd-sysext` runtime extension
-  (`hosts/laptop/sysext/payload.tsv`), fetched, verified and merged by
+  (`units/laptop/state/sysext/payload.tsv`), fetched, verified and merged by
   `sysext-update.timer` and paged on failure. Neither the server nor the edge
   carries a runtime extension.
 - Data lives on `tank/raw`, `tank/state` and `tank/cache` under `/var/srv`,
@@ -107,7 +108,7 @@ not add a second ownership table for the new units.
   [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
   Cloudflare OpenTofu (`units/tofu/state/`) owns the zone, and the edge runs this
-  repository's own signed image (`hosts/edge/`). The signature policy is checked
+  repository's own signed image (`units/edge/`). The signature policy is checked
   on every bootc pull, and a hold in the image catalog in `units/tooling/src/homelab/tooling/_catalog.py` names its
   reason beside the pin it keeps; everything else floats on `:latest` behind the
   pre-update snapshot.

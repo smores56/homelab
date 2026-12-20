@@ -10,12 +10,12 @@ Machine-scoped SOPS+age ciphertext and its boot-output index live under
   shipped in a host image.
 - `state/index.json`: plaintext owner and consumer registry for every boot
   output. It names each output's bundle, dotted key, owner, group, mode, shape
-  and consumer. `hosts/server/rootfs/usr/share/homelab/secrets.manifest` is
+  and consumer. `units/server/state/rootfs/usr/share/homelab/secrets.manifest` is
   rendered from it, never hand-edited.
 
 The repository-root `.sops.yaml` is the canonical platform policy render. It
 covers `units/secrets/state/*.json` and the Materia vault
-`apps/materia/secrets/vault.yml`; regenerate it with
+`units/materia/state/secrets/vault.yml`; regenerate it with
 `uv run --locked --all-packages homelab-tooling sops-policy render --profile platform >.sops.yaml`
 rather than editing recipients or rules by hand. Ciphertext files stay
 encrypted in Git; no plaintext value belongs in the repository, tests,

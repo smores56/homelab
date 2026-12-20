@@ -14,11 +14,11 @@ load ../../../../tests/helpers
 
 stage=infra/lib/sysext/stage.sh
 boundary=infra/lib/sysext/check-boundary.sh
-manifest=hosts/laptop/sysext/payload.tsv
-image=hosts/laptop/Containerfile
+manifest=units/laptop/state/sysext/payload.tsv
+image=units/laptop/image/Containerfile
 
 @test "the stager refuses a manifest row without a source" {
-    printf 'hosts/laptop/sysext/absent.service\t/usr/lib/systemd/user/absent.service\n' \
+    printf 'units/laptop/state/sysext/absent.service\t/usr/lib/systemd/user/absent.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
@@ -40,7 +40,7 @@ image=hosts/laptop/Containerfile
 # The staged layer may carry /opt from an RPM; the authored rows overlay /usr
 # only, so a row cannot move a file into the /opt hierarchy.
 @test "the stager refuses a manifest row under /opt" {
-    printf '%s\t/opt/example/config.toml\n' hosts/laptop/sysext/usr/share/umbriel/config.toml \
+    printf '%s\t/opt/example/config.toml\n' units/laptop/state/sysext/usr/share/umbriel/config.toml \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
@@ -49,9 +49,9 @@ image=hosts/laptop/Containerfile
 }
 
 @test "the boundary refuses a name the image also installs" {
-    printf 'FROM scratch\nCOPY hosts/server/units/systemd/user-password.service /usr/lib/systemd/system/user-password.service\n' \
+    printf 'FROM scratch\nCOPY units/server/state/systemd/user-password.service /usr/lib/systemd/system/user-password.service\n' \
         >"$BATS_TEST_TMPDIR/image"
-    printf 'hosts/laptop/sysext/usr/share/umbriel/config.toml\t/usr/lib/systemd/system/user-password.service\n' \
+    printf 'units/laptop/state/sysext/usr/share/umbriel/config.toml\t/usr/lib/systemd/system/user-password.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$BATS_TEST_TMPDIR/image"
@@ -61,7 +61,7 @@ image=hosts/laptop/Containerfile
 
 @test "the boundary refuses a unit the boot contract requires" {
     printf 'tailscaled.service\n' >"$BATS_TEST_TMPDIR/boundary"
-    printf 'hosts/laptop/sysext/usr/share/umbriel/config.toml\t/usr/lib/systemd/system/tailscaled.service\n' \
+    printf 'units/laptop/state/sysext/usr/share/umbriel/config.toml\t/usr/lib/systemd/system/tailscaled.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image /dev/null \
@@ -91,7 +91,7 @@ image=hosts/laptop/Containerfile
 @test "the boundary reads the image's instructions, not its comments" {
     printf '# the Caddyfile is the extension\047s now\nFROM scratch\n' \
         >"$BATS_TEST_TMPDIR/image"
-    printf 'hosts/laptop/sysext/usr/share/umbriel/config.toml\t/usr/share/homelab/Caddyfile\n' \
+    printf 'units/laptop/state/sysext/usr/share/umbriel/config.toml\t/usr/share/homelab/Caddyfile\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$BATS_TEST_TMPDIR/image"
@@ -99,7 +99,7 @@ image=hosts/laptop/Containerfile
 }
 
 @test "the boundary accepts a name in neither" {
-    printf 'hosts/laptop/sysext/usr/share/umbriel/config.toml\t/usr/lib/systemd/user/fresh.service\n' \
+    printf 'units/laptop/state/sysext/usr/share/umbriel/config.toml\t/usr/lib/systemd/user/fresh.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$image"
@@ -127,18 +127,18 @@ image=hosts/laptop/Containerfile
 # Materia component state.
 @test "the server and the edge have no runtime sysext to stage or publish" {
     for host in server edge; do
-        refute [ -e "hosts/$host/sysext/payload.tsv" ]
-        refute [ -e "hosts/$host/sysext/packages.txt" ]
-        refute [ -e "hosts/$host/sysext/retire.list" ]
-        refute [ -e "hosts/$host/sysext/zellij.env" ]
+        refute [ -e "units/$host/state/sysext/payload.tsv" ]
+        refute [ -e "units/$host/state/sysext/packages.txt" ]
+        refute [ -e "units/$host/state/sysext/retire.list" ]
+        refute [ -e "units/$host/state/sysext/zellij.env" ]
         refute [ -e ".github/workflows/publish-$host-sysext.yml" ]
         run "$stage" --host "$host" --out "$BATS_TEST_TMPDIR/$host"
         assert_failure 2
         assert_output --partial 'no payload manifest'
     done
-    run test -s apps/materia/components/gateway/MANIFEST.toml
+    run test -s units/materia/state/components/gateway/MANIFEST.toml
     assert_success
-    grep -qF 'Components = ["gateway"]' apps/materia/MANIFEST.toml
+    grep -qF 'Components = ["gateway"]' units/materia/state/MANIFEST.toml
 }
 
 # A Quadlet is a generated unit by another name, and the generator's output
@@ -149,7 +149,7 @@ image=hosts/laptop/Containerfile
     : >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
-COPY apps/materia/components/agent/agent-local.container /usr/share/containers/systemd/foo.container
+COPY units/materia/state/components/agent/agent-local.container /usr/share/containers/systemd/foo.container
 IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
@@ -162,7 +162,7 @@ IMG
     printf 'foo.service\n' >"$BATS_TEST_TMPDIR/boundary"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
-COPY apps/materia/components/agent/agent-local.container /usr/share/containers/systemd/foo.container
+COPY units/materia/state/components/agent/agent-local.container /usr/share/containers/systemd/foo.container
 IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image" --boundary "$BATS_TEST_TMPDIR/boundary"
@@ -175,7 +175,7 @@ IMG
     : >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
-COPY hosts/server/units/quadlet/ /usr/share/containers/systemd/
+COPY units/materia/state/components/agent/ /usr/share/containers/systemd/
 IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
@@ -206,7 +206,7 @@ IMG
     : >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
-COPY apps/materia/components/agent/agent-local.container "/usr/share/containers/systemd/foo.container"
+COPY units/materia/state/components/agent/agent-local.container "/usr/share/containers/systemd/foo.container"
 IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
@@ -218,11 +218,11 @@ IMG
 # and a service the image installs (through a directory COPY here) is shadowed
 # by /run/systemd/generator. The file-name comparison cannot see that.
 @test "the boundary refuses a payload Quadlet whose generated unit the image installs" {
-    printf 'apps/materia/components/agent/agent-local.container\t/usr/share/containers/systemd/user-password.container\n' \
+    printf 'units/materia/state/components/agent/agent-local.container\t/usr/share/containers/systemd/user-password.container\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
-COPY hosts/server/units/systemd/ /usr/lib/systemd/system/
+COPY units/server/state/systemd/ /usr/lib/systemd/system/
 IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"

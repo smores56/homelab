@@ -60,11 +60,12 @@ PAM_RSSH_COMMIT=eee
 @pytest.fixture()
 def build_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
-    (repo / "hosts/server/rootfs/etc").mkdir(parents=True)
-    (repo / "hosts/server/Containerfile").write_text(
-        "FROM scratch\nCOPY hosts/server/rootfs/ /\n", encoding="utf-8"
+    (repo / "units/server/state/rootfs/etc").mkdir(parents=True)
+    (repo / "units/server/image").mkdir(parents=True)
+    (repo / "units/server/image/Containerfile").write_text(
+        "FROM scratch\nCOPY units/server/state/rootfs/ /\n", encoding="utf-8"
     )
-    (repo / "hosts/server/rootfs/etc/profile").write_text("base\n", encoding="utf-8")
+    (repo / "units/server/state/rootfs/etc/profile").write_text("base\n", encoding="utf-8")
     (repo / ".github/workflows").mkdir(parents=True)
     (repo / ".github/workflows/publish-server-image.yml").write_text(
         "jobs:\n  publish:\n    uses: ./.github/workflows/classify-push.yml\n"
@@ -156,7 +157,7 @@ def test_build_image_invokes_engine_with_pins_digest_labels_and_context(
     assert "PAM_RSSH_COMMIT=eee" in args
     assert args[-1] == str(build_repo)
     assert "-f" in args
-    assert str(build_repo / "hosts/server/Containerfile") in args
+    assert str(build_repo / "units/server/image/Containerfile") in args
     assert "-t" in args
     assert "ghcr.io/example/server:latest" in args
     revision_labels = [arg for arg in args if arg.startswith("org.opencontainers.image.revision=")]

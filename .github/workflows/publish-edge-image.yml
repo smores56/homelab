@@ -30,11 +30,11 @@ on:
     branches: [main]
     # Every path this image is built from, and nothing else. The set is derived,
     # not written. homelab-tooling publish-scope reads the COPY sources of
-    # hosts/edge/Containerfile -- the rootfs, the controller units, the shared
+    # units/edge/image/Containerfile -- the rootfs, the controller units, the shared
     # plane the renderer installs, the greenboot check and the recovery library
     # -- and adds the pins, programs and definitions the build reads. The edge
     # has no runtime sysext or baseline DDI. `--check --host edge` holds this
-    # list to that derivation in both directions, and hosts/edge/check.sh runs it.
+    # list to that derivation in both directions, and python3 -m homelab.edge.check runs it.
   workflow_dispatch:
 
 permissions:

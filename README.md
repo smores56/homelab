@@ -6,7 +6,7 @@ The machine layer of my homelab: four bootc hosts (`server`, `edge`, `laptop`,
 The server image is one immutable uCore bootc image. It ships the boot contract,
 host units, programs and configuration directly; the application workloads
 (Quadlets, services, timers, component configuration and backup profiles) are
-hand-maintained native Materia state under `apps/materia/`, applied over Git by
+hand-maintained native Materia state under `units/materia/state/`, applied over Git by
 `materia-update.service`. The edge image ships its boot contract and controller;
 its Caddyfile, personal site and gateway units are the `gateway` Materia
 component. The laptop adds a signed `systemd-sysext` runtime extension, and the
@@ -47,8 +47,8 @@ shared pins, the shared shell table readers and the boot-plane renderer.
 uv-managed Python and uv runtime. `units/tofu` owns the Cloudflare OpenTofu
 configuration under `state/` and its pytest suite under `tests/`, and
 `units/secrets` carries the machine SOPS+age ciphertext and index state under
-`units/secrets/state/`. The legacy domains (`hosts/`, `apps/`, `infra/`,
-`user/`, `tests/`) keep their existing layout and migrate in later tasks;
+`units/secrets/state/`. The legacy domains (`apps/`, `infra/`, `user/`,
+`tests/`) keep their existing layout and migrate in later tasks;
 meanwhile run `uv sync --all-packages` and `uv run pytest` for the workspace
 tests, or `mise run check` for affected unit tests plus the focused lint and
 guard tasks.
@@ -57,20 +57,21 @@ guard tasks.
 
 | Domain | Contents |
 | --- | --- |
-| `hosts/` | The boot contract for each host: `hosts/<host>/` carries its `Containerfile`, `rootfs/`, host `units/systemd/` where it has one, `ignition/` and scripts where it has them, its check(s), tests and `runbook.md`. Hosts own host-only boot files. The server image ships no application Quadlets; edge runtime units are the `gateway` component. |
-| `apps/` | `apps/materia/` is the hand-maintained native Materia repository the controllers read (`MATERIA_SOURCE_SUBPATH=apps/materia`): `MANIFEST.toml`, `components/<name>/`, `apps/materia/secrets/vault.yml` and `tests/`. Application packages (`<pkg>/`) hold source, tests and `image/` when the package builds an image. `apps/images/` holds standalone image-only build contexts (`agent-runtime`, `assistant`), and `apps/_shared/` holds shared application Python. |
+| `units/<host>/` | The boot contract for each host: `units/<host>/` carries its `image/Containerfile`, `state/` (`rootfs/`, host `systemd/` where it has one, `ignition/`, `scripts/`, `pins.env` and `sysext/` where they exist), its check module under `src/homelab/<host>/`, `tests/` and `runbook.md`. Hosts own host-only boot files. The server image ships no application Quadlets; edge runtime units are the `gateway` component. |
+| `units/materia/` | `units/materia/state/` is the hand-maintained native Materia repository the controllers read (`MATERIA_SOURCE_SUBPATH=units/materia/state`): `MANIFEST.toml`, `components/<name>/`, `secrets/vault.yml`; `units/materia/tests/` holds its suites. |
+| `apps/` | Application packages (`<pkg>/`) hold source, tests and `image/` when the package builds an image. `apps/images/` holds standalone image-only build contexts (`agent-runtime`, `assistant`), and `apps/_shared/` holds shared application Python. |
 | `infra/` | Legacy shared infrastructure still migrating into units: `infra/lib/` holds the installable Python libraries (`python/data_plane`, `python/recovery`) and the sysext recipe (`sysext/`); `infra/scripts/` holds CI, deploy, operator scripts and repo-wide checkers with their tests; `infra/tests/` is the repo-wide lint contract. |
 | `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`). |
 | `docs/` | Seven flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader and secrets (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
-| `units/secrets/state/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `apps/materia/secrets/vault.yml`, beside its component source. |
+| `units/secrets/state/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `units/materia/state/secrets/vault.yml`, beside its component source. |
 | `tests/` | Shared test fixtures only. Suites live beside the package they own. |
 
 ## Where do I edit?
 
 | Change | Edit |
 | --- | --- |
-| New or changed runtime Quadlet, timer, service, component config/script or backup profile | `apps/materia/components/<name>/` and its `MANIFEST.toml` (plus the root `apps/materia/MANIFEST.toml` when a component is added or assigned) |
-| Boot image, host-only boot unit/config, Ignition, host check or runbook | `hosts/<host>/` |
+| New or changed runtime Quadlet, timer, service, component config/script or backup profile | `units/materia/state/components/<name>/` and its `MANIFEST.toml` (plus the root `units/materia/state/MANIFEST.toml` when a component is added or assigned) |
+| Boot image, host-only boot unit/config, Ignition, host check or runbook | `units/<host>/` (`image/`, `state/`, `src/`, `tests/`, `runbook.md`) |
 | Application source, its tests or its package-built image | `apps/<pkg>/` (`image/` beside the source when it builds an image) |
 | App-only image with no application source | `apps/images/<name>/` |
 | Shared policy, boot unit template or host facts, shared library and tool pin | `units/platform/` |

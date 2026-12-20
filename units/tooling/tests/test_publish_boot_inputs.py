@@ -65,8 +65,8 @@ def test_listed_inputs_are_boot_set_not_runtime_or_app_tree() -> None:
     proc = run_cli(["boot-inputs", "--host", "server", "--list"])
     assert proc.returncode == 0, proc.stderr
     lines = proc.stdout.splitlines()
-    assert "hosts/server/Containerfile" in lines
-    assert "hosts/server/units/systemd/sops-decrypt.service" in lines
+    assert "units/server/image/Containerfile" in lines
+    assert "units/server/state/systemd/sops-decrypt.service" in lines
     assert "units/platform/state/pins.env" in lines
     assert "units/tooling/src/homelab/tooling/images.py" in lines
     assert "units/tooling/src/homelab/tooling/publish.py" in lines
@@ -77,7 +77,7 @@ def test_listed_inputs_are_boot_set_not_runtime_or_app_tree() -> None:
 def test_symlink_input_is_hashed_by_target_without_following() -> None:
     proc = run_cli(["boot-inputs", "--host", "laptop", "--base", "sha256:aaa", "--list"])
     assert proc.returncode == 0, proc.stderr
-    assert "hosts/laptop/rootfs/etc/umbriel/config.toml" in proc.stdout.splitlines()
+    assert "units/laptop/state/rootfs/etc/umbriel/config.toml" in proc.stdout.splitlines()
     value = digest("--host", "laptop", "--base", "sha256:aaa")
     assert re.fullmatch(r"[0-9a-f]{64}", value)
 

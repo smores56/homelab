@@ -9,7 +9,7 @@
 # layer the repository's desktop entry and native-messaging manifests over the
 # same tree afterwards.
 #
-#   infra/lib/sysext/waterfox-payload.sh --config hosts/laptop/sysext/waterfox.env \
+#   infra/lib/sysext/waterfox-payload.sh --config units/laptop/state/sysext/waterfox.env \
 #     --payload <dir> [--base <url>] [--check]
 #
 # `--check` validates the config and policy without fetching, which is what a
@@ -81,7 +81,7 @@ asset=${WATERFOX_URL##*/}
 
 policy=$(dirname -- "$config")/waterfox/distribution/policies.json
 if [[ ! -r $policy ]]; then
-  policy=$repo/hosts/laptop/sysext/waterfox/distribution/policies.json
+  policy=$repo/units/laptop/state/sysext/waterfox/distribution/policies.json
 fi
 [[ -r $policy ]] || die "no force-install policy: $policy"
 grep -qF '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' "$policy" ||

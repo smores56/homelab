@@ -296,7 +296,11 @@ def check(repo: Path) -> int:
                 bad(f"{component} declares {secret} but no component resource consumes {token}")
             for path in runtime_files(repo):
                 rel = path.relative_to(repo)
-                owner = rel.parts[3] if rel.parts[:3] == ("apps", "materia", "components") else None
+                owner = (
+                    rel.parts[4]
+                    if rel.parts[:4] == ("units", "materia", "state", "components")
+                    else None
+                )
                 if owner == component or path.name == "MANIFEST.toml":
                     continue
                 if token in path.read_text(encoding="utf-8", errors="replace"):

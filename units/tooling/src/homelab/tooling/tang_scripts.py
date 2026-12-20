@@ -1,4 +1,4 @@
-"""Tang operator and runtime commands migrated from hosts/tang/scripts.
+"""Tang operator and runtime commands migrated from units/tang/state/scripts.
 
 ``tang-render-ignition`` avoids colliding with the deploy lane's
 ``render-ignition`` command: it renders only ``units/tang/state/ignition/tang.bu``.
@@ -142,7 +142,7 @@ def expected_thumbprint(argv: list[str]) -> int:
 
 def _repo_root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "hosts" / "tang" / "ignition" / "tang.bu").is_file():
+        if (parent / "units" / "tang" / "state" / "ignition" / "tang.bu").is_file():
             return parent
     return Path.cwd()
 
@@ -150,7 +150,7 @@ def _repo_root() -> Path:
 def _tang_host_dir(host_dir: Path | None = None) -> Path:
     if host_dir is not None:
         return Path(host_dir)
-    return _repo_root() / "hosts" / "tang"
+    return _repo_root() / "units" / "tang" / "state"
 
 
 def _nonempty(path: Path) -> bool:
