@@ -72,11 +72,7 @@ def _installed(repo: Path, containerfile: str, binary: str) -> bool:
         return False
     if f"scripts/{name}.sh" in text:
         return True
-    if not any(
-        line.lstrip().startswith("COPY units/tooling/src")
-        and "/usr/lib/homelab/tooling-src" in line
-        for line in lines
-    ):
+    if '/usr/libexec/$command"' not in text:
         return False
     shims: list[str] = []
     for line in lines:
