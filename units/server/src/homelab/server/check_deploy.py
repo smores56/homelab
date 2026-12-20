@@ -60,7 +60,7 @@ def _runtime_installs_only_caddy(text: str) -> bool:
         if not line.strip():
             continue
         if re.fullmatch(
-            r"(?:RUN[ \t]+)?--mount=type=cache,target=/var/cache/(?:dnf|libdnf5)[ \t]*\\?[ \t]*",
+            r"(?:RUN[ \t]+)?--mount=type=cache,target=/var/cache/(?:dnf|libdnf5),sharing=locked[ \t]*\\?[ \t]*",
             line.strip(),
         ):
             continue

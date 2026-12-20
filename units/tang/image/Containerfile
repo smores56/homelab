@@ -96,8 +96,8 @@ ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/
 # starts serving an empty directory until runbook.md copies the two JWKs in.
 # SELinux is enforcing and dnf labels what it installs; the keys are relabelled
 # at copy time by restorecon.
-RUN --mount=type=cache,target=/var/cache/dnf \
-    --mount=type=cache,target=/var/cache/libdnf5 \
+RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
+    --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
     set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install tang; \
     install -d -o tang -g tang -m 0750 /var/db/tang; \

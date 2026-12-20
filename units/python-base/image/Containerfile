@@ -22,9 +22,11 @@ LABEL org.opencontainers.image.title="homelab python-base" \
 # ca-certificates lets uv verify the standalone Python download in this build;
 # no package manager or system Python is left installed for runtime use.
 # BuildKit/Podman cache mounts keep the apt index and uv's Python download
-# cache out of the image layers while reusing them across builds.
-RUN --mount=type=cache,target=/var/cache/apt \
-    --mount=type=cache,target=/var/lib/apt/lists \
+# cache out of the image layers while reusing them across builds. The apt
+# mounts are exclusive because multi-platform builds run in parallel and apt
+# takes its own lock inside /var/lib/apt/lists.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     set -eux; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates;

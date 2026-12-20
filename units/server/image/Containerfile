@@ -36,8 +36,8 @@ ARG BASE_IMAGE
 ARG PAM_RSSH_VERSION
 ARG PAM_RSSH_COMMIT
 
-RUN --mount=type=cache,target=/var/cache/dnf \
-    --mount=type=cache,target=/var/cache/libdnf5 \
+RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
+    --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
     set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
       cargo rustc gcc make git pkgconf-pkg-config \
@@ -154,8 +154,8 @@ COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
 # the large-file store beside it. The CJK font is the browser container's
 # read-only mount: the headless-shell image ships DejaVu and nothing for
 # non-Latin text, so the server image owns the font directory the mount exposes.
-RUN --mount=type=cache,target=/var/cache/dnf \
-    --mount=type=cache,target=/var/cache/libdnf5 \
+RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
+    --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
     set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts;
 

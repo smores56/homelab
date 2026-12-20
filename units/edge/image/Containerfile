@@ -140,8 +140,8 @@ ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/
 # git-core seeds the Materia source cache before the controller's first sync:
 # :stable is v0.8.3, which validates source_subpath before it clones, so the
 # gateway unit clones the repository when the subpath is missing.
-RUN --mount=type=cache,target=/var/cache/dnf \
-    --mount=type=cache,target=/var/cache/libdnf5 \
+RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
+    --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
     set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils git-core;
 
