@@ -24,5 +24,4 @@ sources = [
   "../../units/secrets/state/index.json",
   "../../units/server/**",
   "../../units/tooling/**",
-  "!@gitignore",
 ]
