@@ -9,10 +9,12 @@ on:
   push:
     branches: [main]
 
-# The required check reads the tree and run descriptions only; it requests no
-# OIDC token. The plan job grants its own pull-requests write. `read-all`
-# cannot be used here: a reusable workflow's scopes must all be grantable by its
-# caller, and `read-all` includes `id-token: read`, which GitHub will not grant.
+# The required check reads the tree and run descriptions; it requests a GitHub
+# OIDC token only in `mise run check` so the remote task cache can serve reads
+# on pull requests and accept uploads only from protected main pushes. The plan
+# job grants its own pull-requests write. `read-all` cannot be used here: a
+# reusable workflow's scopes must all be grantable by its caller, and `read-all`
+# includes `id-token: read`, which GitHub will not grant.
 permissions:
   contents: read
 
@@ -78,6 +80,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -85,11 +88,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Cache mise's checksummed download store, not the installed tool tree:
+      # mise verifies each reused archive against mise.lock before unpacking it,
+      # and the action's own install cache stays off (see mise's CI guide).
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
           version: 2026.12.13
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
-          cache_key: mise-v1-{{platform}}-{{version}}-p{{cache_period}}-${{ hashFiles('mise.lock') }}
+          cache: false
 
       # The diff is read here and nowhere else: the owner guard protects the
       # code that decides this check, and the base/head context drives mise's
@@ -153,6 +166,9 @@ jobs:
           MISE_AFFECTED_BASE: ${{ steps.select.outputs.base }}
           MISE_AFFECTED_HEAD: HEAD
           MISE_SCOPE: machine
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run check
 
       # The retained drift guards run through the homelab-tooling CLI. The

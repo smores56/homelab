@@ -43,7 +43,7 @@ on:
         default: "."
         type: string
       platforms:
-        description: Comma-separated linux platforms to publish as one manifest list; empty uses docker build for the runner's platform.
+        description: Comma-separated linux platforms to publish as one manifest list; empty builds for the runner's platform.
         required: false
         default: ""
         type: string
@@ -96,8 +96,10 @@ jobs:
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         with:
           platforms: arm64
-      - name: set up buildx for a multi-platform manifest
-        if: inputs.platforms != ''
+      # Every build goes through buildx so the GitHub Actions cache backend
+      # stores and restores layers for single-platform app images as well as the
+      # multi-platform python-base manifest. The cache scope is the image name.
+      - name: set up buildx for cached image builds
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: the environment key matches the committed public key
         env:
@@ -131,10 +133,14 @@ jobs:
           # it is the proof that the tree compiles and the Containerfile is
           # sound. Only a release publishes, because `latest` is what the fleet
           # auto-updates from and a branch build must never move it.
+          cache_from="type=gha,scope=${NAME}"
+          cache_to="type=gha,mode=max,scope=${NAME}"
           if [[ -n ${PLATFORMS:-} ]]; then
             if [[ $REF != refs/heads/main ]]; then
               docker buildx build \
                 --platform linux/amd64 \
+                --cache-from "$cache_from" \
+                --cache-to "$cache_to" \
                 --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
                 --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
                 -f "$DOCKERFILE" \
@@ -145,6 +151,8 @@ jobs:
             printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
             docker buildx build \
               --platform "$PLATFORMS" \
+              --cache-from "$cache_from" \
+              --cache-to "$cache_to" \
               --provenance=false \
               --sbom=false \
               --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
@@ -158,7 +166,10 @@ jobs:
             echo "digest=$digest" >>"$GITHUB_OUTPUT"
             exit 0
           fi
-          docker build \
+          docker buildx build \
+            --load \
+            --cache-from "$cache_from" \
+            --cache-to "$cache_to" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             -f "$DOCKERFILE" \

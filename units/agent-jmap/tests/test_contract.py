@@ -25,7 +25,7 @@ def test_image_has_no_secret_mount_state_or_root_runtime() -> None:
     containerfile = (UNIT / "image" / "Containerfile").read_text(encoding="utf-8")
     assert "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest" in containerfile
     assert "FROM ${PYTHON_BASE_IMAGE} AS wheels" in containerfile
-    assert "uv build --wheel --no-cache --out-dir /wheels units/agent-jmap" in containerfile
+    assert "uv build --wheel --out-dir /wheels units/agent-jmap" in containerfile
     assert 'LABEL org.opencontainers.image.title="homelab agent-jmap"' in containerfile
     assert "org.opencontainers.image.description=" in containerfile
     assert "USER 1000:1000" in containerfile

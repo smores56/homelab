@@ -21,20 +21,23 @@ LABEL org.opencontainers.image.title="homelab python-base" \
 
 # ca-certificates lets uv verify the standalone Python download in this build;
 # no package manager or system Python is left installed for runtime use.
-RUN set -eux; \
+# BuildKit/Podman cache mounts keep the apt index and uv's Python download
+# cache out of the image layers while reusing them across builds.
+RUN --mount=type=cache,target=/var/cache/apt \
+    --mount=type=cache,target=/var/lib/apt/lists \
+    set -eux; \
     apt-get update; \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates; \
-    rm -rf /var/lib/apt/lists/*
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates;
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-RUN set -eux; \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
     install -d -m 0755 /usr/libexec/homelab/python; \
     uv python install "${PYTHON_VERSION}" \
       --install-dir /usr/libexec/homelab/python \
       --managed-python \
       --no-bin \
-      --no-cache \
       --no-progress; \
     python_dir=$(find /usr/libexec/homelab/python -mindepth 1 -maxdepth 1 -type d \
       -name "cpython-${PYTHON_VERSION}-*" -print -quit); \

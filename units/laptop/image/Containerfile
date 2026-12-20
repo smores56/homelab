@@ -79,7 +79,8 @@ COPY units/tooling/src/ /build/units/tooling/src/
 WORKDIR /build
 ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
     UV_NO_PROGRESS=1
-RUN set -eux; \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
     uv sync --frozen --package homelab-laptop --no-dev --no-editable; \
     test -x /usr/libexec/homelab/venv/bin/python; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.laptop.check, homelab.platform.render_units, homelab.tooling.cli'
@@ -199,7 +200,9 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terra-gpg-keys installs, so the key has to be in place before the transaction
 # that installs it, or dnf5 cannot read the repository at all.
 COPY units/laptop/state/sysext/packages.txt /run/build/packages.txt
-RUN set -eux; \
+RUN --mount=type=cache,target=/var/cache/dnf \
+    --mount=type=cache,target=/var/cache/libdnf5 \
+    set -eux; \
     releasever="$(rpm -E %fedora)"; \
     curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
       -o /etc/yum.repos.d/terra.repo \
@@ -223,7 +226,9 @@ RUN set -eux; \
 # name. Without the import every Fedora package fails the check. The key file is
 # the one the base's own repositories name, out of fedora-gpg-keys' /usr/share
 # tree; /etc/pki/rpm-gpg is empty there.
-RUN set -eux; \
+RUN --mount=type=cache,target=/var/cache/dnf \
+    --mount=type=cache,target=/var/cache/libdnf5 \
+    set -eux; \
     pkgs=$(grep -vE '^[[:space:]]*(#|$)' /run/build/packages.txt); \
     install -d /tmp/deps; \
     dnf5 -y --setopt=install_weak_deps=False download --arch="$(uname -m)" --arch=noarch --resolve --destdir=/tmp/deps $pkgs; \
@@ -232,8 +237,7 @@ RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True --disablerepo='*' install /tmp/deps/*.rpm; \
     rm -rf /tmp/deps; \
     dnf5 -y remove terra-release terra-gpg-keys; \
-    rm -f /etc/yum.repos.d/terra.repo /etc/pki/rpm-gpg/RPM-GPG-KEY-terra*; \
-    dnf5 clean all
+    rm -f /etc/yum.repos.d/terra.repo /etc/pki/rpm-gpg/RPM-GPG-KEY-terra*
 
 # The gvfs and udisks2 closure Luciole needs for Trash, mounts and devices is
 # already here; the GTK3 dark base and Luciole itself ride the sysext.
@@ -246,7 +250,9 @@ RUN set -eux; \
 # systemd-container carries systemd-dissect, which sysext-update needs to read a
 # fetched extension's extension-release before it installs it. The dependency
 # closure no longer pulls it, so the package is explicit.
-RUN set -eux; \
+RUN --mount=type=cache,target=/var/cache/dnf \
+    --mount=type=cache,target=/var/cache/libdnf5 \
+    set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
       noctalia greetd dbus-tools xorg-x11-server-Xwayland xwayland-satellite \
       xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-gnome \
@@ -269,15 +275,14 @@ RUN set -eux; \
       ImageMagick jq libnotify \
       git tailscale firewalld \
       syncthing wl-clipboard; \
-    dnf5 clean all; \
     printf '[Daemon]\nTheme=bgrt\n' > /etc/plymouth/plymouthd.conf; \
     for kdir in /usr/lib/modules/*/; do \
       kver=$(basename "${kdir%/}"); \
       dracut --force --no-hostonly --no-hostonly-cmdline --force-add plymouth \
         "/usr/lib/modules/$kver/initramfs.img" "$kver"; \
     done; \
-    rm -rf /var/cache/dnf /var/cache/libdnf5 /var/cache/libX11 /var/cache/swcatalog \
-      /var/lib/dnf /var/cache/ldconfig /var/log/dnf5.log /var/log/dnf5.log.*; \
+    rm -rf /var/cache/libX11 /var/cache/swcatalog /var/lib/dnf /var/cache/ldconfig \
+      /var/log/dnf5.log /var/log/dnf5.log.*; \
     rm -rf /run/dnf /run/selinux-policy /run/tuned
 
 # Fedora's flatpak package ships a polkit rule that lets any active local wheel

@@ -59,6 +59,11 @@ def _runtime_installs_only_caddy(text: str) -> bool:
     for line in dnf_lines:
         if not line.strip():
             continue
+        if re.fullmatch(
+            r"(?:RUN[ \t]+)?--mount=type=cache,target=/var/cache/(?:dnf|libdnf5)[ \t]*\\?[ \t]*",
+            line.strip(),
+        ):
+            continue
         if (
             "--setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts;"
             in line

@@ -15,9 +15,10 @@ COPY units/homelab/src /build/units/homelab/src
 COPY units/agent-egress/pyproject.toml /build/units/agent-egress/pyproject.toml
 COPY units/agent-egress/src /build/units/agent-egress/src
 WORKDIR /build
-RUN set -eux; \
-    uv build --wheel --no-cache --out-dir /wheels units/homelab; \
-    uv build --wheel --no-cache --out-dir /wheels units/agent-egress
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
+    uv build --wheel --out-dir /wheels units/homelab; \
+    uv build --wheel --out-dir /wheels units/agent-egress
 
 FROM ${PYTHON_BASE_IMAGE}
 LABEL org.opencontainers.image.title="homelab agent-egress" \
@@ -27,10 +28,11 @@ LABEL org.opencontainers.image.title="homelab agent-egress" \
 # trust store: no ca-certificates, no gpg, no curl. A package installed here
 # would be a package the proxy could be attacked through.
 COPY --from=wheels /wheels /tmp/wheels
-RUN set -eux; \
-    uv venv --no-cache --python /usr/libexec/homelab/python/current/bin/python3.14 /app/venv; \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
+    uv venv --python /usr/libexec/homelab/python/current/bin/python3.14 /app/venv; \
     uv pip install --python /app/venv/bin/python --no-index --find-links /tmp/wheels \
-      --no-cache --link-mode=copy homelab-agent-egress; \
+      --link-mode=copy homelab-agent-egress; \
     rm -rf /tmp/wheels; \
     /app/venv/bin/python -c 'import homelab.agent_egress.policy, homelab.agent_egress.proxy, homelab.core.proxy_core'
 

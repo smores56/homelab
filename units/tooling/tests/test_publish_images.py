@@ -175,6 +175,30 @@ def test_build_image_invokes_engine_with_pins_digest_labels_and_context(
     assert "image=ghcr.io/example/server:latest" in output.read_text()
 
 
+def test_build_image_remote_cache_flags_use_layers_for_buildah(
+    build_repo: Path, tmp_path: Path
+) -> None:
+    engine = fake_engine(tmp_path)
+    log = tmp_path / "engine.log"
+    repo = "ghcr.io/example/server-build-cache"
+    proc = run_cli(
+        ["build-image", "server", "--cache-repo", repo],
+        cwd=build_repo,
+        env={
+            "ENGINE": str(engine),
+            "ENGINE_LOG": str(log),
+            "BASE_DIGEST": DIGEST,
+        },
+    )
+    assert proc.returncode == 0, proc.stderr
+    args = log.read_text().splitlines()
+    assert args[0] == "build"
+    assert "--layers" in args
+    assert args[args.index("--cache-from") + 1] == repo
+    assert args[args.index("--cache-to") + 1] == repo
+    assert args[-1] == str(build_repo)
+
+
 def test_build_image_laptop_and_tang_platforms(tmp_path: Path) -> None:
     engine = fake_engine(tmp_path)
     for host, expected_platform, extra_arg in (
@@ -208,6 +232,9 @@ def test_build_image_help_and_unknown_host(build_repo: Path) -> None:
     bad = run_cli(["build-image", "nosuch"], cwd=build_repo)
     assert bad.returncode == 2
     assert "build-image: unknown host nosuch" in bad.stderr
+    missing = run_cli(["build-image", "server", "--cache-repo"], cwd=build_repo)
+    assert missing.returncode == 2
+    assert "build-image: --cache-repo takes a repository" in missing.stderr
 
 
 def test_build_image_rejects_bad_bases_and_missing_engine(build_repo: Path, tmp_path: Path) -> None:

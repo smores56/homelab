@@ -36,12 +36,12 @@ ARG BASE_IMAGE
 ARG PAM_RSSH_VERSION
 ARG PAM_RSSH_COMMIT
 
-RUN set -eux; \
+RUN --mount=type=cache,target=/var/cache/dnf \
+    --mount=type=cache,target=/var/cache/libdnf5 \
+    set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
       cargo rustc gcc make git pkgconf-pkg-config \
-      openssl-devel pam-devel; \
-    dnf5 clean all; \
-    rm -rf /var/cache/dnf /var/cache/libdnf5
+      openssl-devel pam-devel;
 
 # The tag is what the build asks for and the commit is what it must land on: a
 # release retagged upstream fails here instead of shipping unreviewed code.
@@ -96,7 +96,8 @@ COPY units/tang/pyproject.toml /src/units/tang/pyproject.toml
 COPY units/tang/src/ /src/units/tang/src/
 COPY units/tofu/pyproject.toml /src/units/tofu/pyproject.toml
 COPY units/tofu/src/ /src/units/tofu/src/
-RUN set -eux; \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
     cd /src; \
     UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
       uv sync --frozen --package homelab-server --no-dev --no-editable \
@@ -153,10 +154,10 @@ COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
 # the large-file store beside it. The CJK font is the browser container's
 # read-only mount: the headless-shell image ships DejaVu and nothing for
 # non-Latin text, so the server image owns the font directory the mount exposes.
-RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts; \
-    dnf5 clean all; \
-    rm -rf /var/cache/dnf /var/cache/libdnf5
+RUN --mount=type=cache,target=/var/cache/dnf \
+    --mount=type=cache,target=/var/cache/libdnf5 \
+    set -eux; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts;
 
 # greenboot ships its GRUB snippet for bootupd to inject, and bootupd injects
 # nothing on this host: grub.cfg was generated once and is never regenerated.

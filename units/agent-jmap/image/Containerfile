@@ -12,18 +12,20 @@ COPY uv.lock /build/uv.lock
 COPY units/agent-jmap/pyproject.toml /build/units/agent-jmap/pyproject.toml
 COPY units/agent-jmap/src /build/units/agent-jmap/src
 WORKDIR /build
-RUN set -eux; \
-    uv build --wheel --no-cache --out-dir /wheels units/agent-jmap
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
+    uv build --wheel --out-dir /wheels units/agent-jmap
 
 FROM ${PYTHON_BASE_IMAGE}
 LABEL org.opencontainers.image.title="homelab agent-jmap" \
       org.opencontainers.image.description="Secret-free-at-rest Thundermail JMAP REST adapter"
 
 COPY --from=wheels /wheels /tmp/wheels
-RUN set -eux; \
-    uv venv --no-cache --python /usr/libexec/homelab/python/current/bin/python3.14 /app/venv; \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
+    uv venv --python /usr/libexec/homelab/python/current/bin/python3.14 /app/venv; \
     uv pip install --python /app/venv/bin/python --no-index --find-links /tmp/wheels \
-      --no-cache --link-mode=copy homelab-agent-jmap; \
+      --link-mode=copy homelab-agent-jmap; \
     rm -rf /tmp/wheels; \
     /app/venv/bin/python -c 'import homelab.agent_jmap.server'
 
