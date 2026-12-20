@@ -321,6 +321,16 @@ makes it permanent.
 repository's cosign key did not sign fails the run instead of booting. Nothing
 passes a policy flag: the policy is the check.
 
+The edge image renders that policy from the shared contract at build time and
+also ships the cosign public key and `registries.d` entry. A box installed before
+the image carried them keeps its older Ignition copy in `/etc`; after the first
+boot of an image that does, reconcile the default once:
+
+```sh
+sudo cmp -s /usr/etc/containers/policy.json /etc/containers/policy.json ||
+  sudo install -m 0644 /usr/etc/containers/policy.json /etc/containers/policy.json
+```
+
 **An update that fails pages.** The unit carries
 `OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
 page names the failed unit and carries the tail of its status. The page unit is

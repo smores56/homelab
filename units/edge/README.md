@@ -60,6 +60,9 @@ host logic lives in shell:
   `/usr/libexec/homelab/venv/bin/python -m homelab.edge.firewall zones "$@"`.
 - `state/rootfs/usr/libexec/recovery` — systemd `ExecStart` path; execs
   `/usr/libexec/homelab/venv/bin/python -m homelab.recovery.server "$@"`.
+- `state/rootfs/usr/libexec/deploy-page` — systemd `ExecStart` path for
+  `deploy-page@.service`; execs
+  `/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli deploy-page "$@"`.
 - `state/scripts/boot-counter.sh` — installed as `/usr/libexec/boot-counter`;
   thin shim execing `homelab.tooling.cli boot-counter-install` from the venv.
 - `state/scripts/update-restart.sh` — installed as `/usr/libexec/update-restart`;

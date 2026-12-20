@@ -14,6 +14,7 @@ SHIMS = {
     "units/edge/state/rootfs/usr/libexec/firewall-bind": ("homelab.edge.firewall bind"),
     "units/edge/state/rootfs/usr/libexec/firewall-prejoin": ("homelab.edge.firewall prejoin"),
     "units/edge/state/rootfs/usr/libexec/firewall-zones": ("homelab.edge.firewall zones"),
+    "units/edge/state/rootfs/usr/libexec/deploy-page": ("homelab.tooling.cli deploy-page"),
     "units/edge/state/rootfs/usr/libexec/recovery": "homelab.recovery.server",
     "units/edge/state/scripts/boot-counter.sh": ("homelab.tooling.cli boot-counter-install"),
     "units/edge/state/scripts/update-restart.sh": ("homelab.tooling.cli update-restart"),
