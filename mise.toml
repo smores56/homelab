@@ -144,4 +144,7 @@ uv run --locked --all-packages homelab-tooling check-action-pins
 uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
 uv run --locked --all-packages homelab-tooling check-sops-drift
 uv run --locked --all-packages homelab-tooling check-plane-graph
+uv run --locked --all-packages pytest \
+  units/homelab/tests/test_workspace_dependencies.py \
+  units/homelab/tests/test_task_sources.py
 '''

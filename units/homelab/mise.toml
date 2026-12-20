@@ -25,4 +25,7 @@ sources = [
   "../*/mise.toml",
   "../*/src/**",
   "../*/tests/**",
+  "../*/state/**",
+  "../*/image/**",
+  "../*/shims/**",
 ]
