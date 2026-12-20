@@ -147,7 +147,8 @@ find "$HOME" -type l -exec sh -c '
 for profile in common personal work desktop-linux desktop-macos; do
   absent "$HOME/mise.$profile.toml"
 done
-if find "$HOME" "(" -type f -o -type l ")" "(" -name 'mise.common.toml' -o -name 'mise.personal.toml' -o -name 'mise.work.toml' -o -name 'mise.desktop-linux.toml' -o -name 'mise.desktop-macos.toml' -o -name 'mise.*.lock' ")" | grep -q .; then
+if find "$HOME" "(" -path "$source" -o -path "$from_dir" ")" -prune -o \
+  "(" -type f -o -type l ")" "(" -name 'mise.common.toml' -o -name 'mise.personal.toml' -o -name 'mise.work.toml' -o -name 'mise.desktop-linux.toml' -o -name 'mise.desktop-macos.toml' -o -name 'mise.*.lock' ")" -print | grep -q .; then
   fail "a profile mise config or lock was deployed to \$HOME"
 fi
 
