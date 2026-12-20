@@ -39,15 +39,21 @@ source_freshness_hash_contents = true
 cache_max_size = "2GiB"
 cache_max_age = "14d"
 
-# Remote cache configuration. The build-cache endpoint is not live yet, so
-# remote_url stays unset and mise uses only the local cache. When the endpoint
-# lands, set it through the environment (or [settings.task.cache]):
-#   MISE_TASK_CACHE_REMOTE_URL=https://cache.example
+# Remote cache configuration. The native build-cache Materia component on
+# smortress serves this cache at https://cache.sammohr.dev: mbx-cache with a
+# PostgreSQL metadata store and local filesystem blobs on tank/cache, fronted by
+# Tailscale Serve and the edge Caddy site, enforcing GitHub OIDC (repository
+# members read; writes only from main pushes). remote_url stays unset so mise
+# uses the local cache by default and the endpoint is opt-in through the
+# environment (or [settings.task.cache]):
+#   MISE_TASK_CACHE_REMOTE_URL=https://cache.sammohr.dev
 #   MISE_TASK_CACHE_REMOTE_NAMESPACE=smores56/homelab
-#   MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE=https://cache.example
-# mise only uploads from GitHub protected-branch pushes even in read-write mode;
-# pull requests and local runs are effectively read-only. Use `--task-cache
-# local-only` or `read-only` to disable remote access for one run.
+#   MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE=https://cache.sammohr.dev
+# Configuring the remote URL for routine local runs is an accepted rollout
+# residual; the default stays local-only. mise only uploads from GitHub
+# protected-branch pushes even in read-write mode; pull requests and local runs
+# are effectively read-only. Use `--task-cache local-only` or `read-only` to
+# disable remote access for one run.
 [settings.task.cache]
 remote_namespace = "smores56/homelab"
 remote_mode = "read-write"

@@ -1,6 +1,6 @@
 # Task sources replace the root collection default wholesale, so restate the
-# canonical local and `^glob` entries and add only the root docs this unit's
-# reader/path consistency suite reads.
+# canonical local and `^glob` entries and add only the unit README and root doc
+# this unit's reader/path consistency suite reads.
 [tasks.test]
 description = "Run this unit's pytest suite"
 sources = [
@@ -18,6 +18,6 @@ sources = [
   "^image/**",
   "^unit.toml",
   "^pyproject.toml",
-  "../../docs/recovery.md",
+  "README.md",
   "../../docs/recovery-kit.md",
 ]

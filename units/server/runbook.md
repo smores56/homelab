@@ -1242,7 +1242,7 @@ service whose target mount or source path is unavailable and read the second.
 ## 5. Applications and agents
 
 Component local checks and per-application state, network and backup notes are
-in [`docs/apps.md`](../../docs/apps.md); this runbook keeps the live apply,
+in [`units/materia/README.md`](../materia/README.md); this runbook keeps the live apply,
 upgrade and proof steps.
 
 ### 5.1 Publish the images this repository builds
@@ -1893,9 +1893,9 @@ own `state.json`.
 
 The server has no runtime extension. The only signed runtime
 extension left is the laptop's: its key staging is `units/laptop/runbook.md`,
-"Stage the sysext verity key", and its operator surface, verification, migration
+"Stage the sysext verity key", and its operator surface, verification, upgrade
 and rollback are that runbook's "7. The compositor's extension". The general
-design is `docs/conventions.md` and `infra/lib/sysext/README.md`.
+design is `docs/conventions.md` and `units/laptop/README.md`.
 
 ### 5.19 Provision the agent's Sieve scripts (#1266)
 
@@ -2643,7 +2643,7 @@ before and after a green one.
 
 **The public recovery reader is not on this host any more**: it, its file server
 and its encrypted R2 credential run on the edge, so reading the snapshots needs
-nothing from smortress. `docs/recovery.md` is the design and the at-rest
+nothing from smortress. `units/recovery/README.md` is the design and the at-rest
 guarantees, and `units/edge/runbook.md` is the procedure on the box. Plain restic
 with the kit's password remains the fallback when the edge itself is gone.
 

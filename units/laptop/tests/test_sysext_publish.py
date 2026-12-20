@@ -53,7 +53,6 @@ def test_laptop_workflow_publishes_manifest_never_named_tree() -> None:
     ):
         assert needle in workflow, needle
     assert "inputs.source" not in workflow
-    assert "infra/lib" not in workflow
     for name in (
         "build.sh",
         "check-boundary.sh",

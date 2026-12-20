@@ -19,88 +19,123 @@ The machine is self-contained: no unit, script, image build, or check reads the
 human-interactive domain. That domain lives under `units/user/`, imported with
 its history from the historical `dotfiles` repository, and
 [`docs/conventions.md`](docs/conventions.md) is the boundary, the naming rule
-and the ownership map the domains share.
+and the single ownership and layout map the domains share.
 
 Agents propose machine changes by pull request; the owner merges. No PR workflow
 can read a secret.
 
-## Units tree (in progress)
+## Units
 
-The estate is migrating to one `units/<name>/` tree. The root uv workspace
-(`pyproject.toml`, one `uv.lock`) owns the code-bearing units; new units follow
-the same canonical anatomy:
+Every unit lives at `units/<name>/` and carries a `unit.toml` with only
+non-inferable facts: required `kind` (`host`, `app`, `library`, `base-image`,
+`image`, `materia`, `state`, `tooling` or `user-env`) and `scope` (`machine` or
+`user`), plus optional `role`, `publish` or `hosts` metadata where a workflow
+needs it. The canonical slots are:
 
-- `unit.toml`: minimal manifest with only non-inferable facts -- required
-  `kind` and `scope` (`machine` or `user`), plus optional `role`, `publish` or
-  `hosts` metadata where a workflow needs it.
-- optional Python slots: `pyproject.toml`, `src/homelab/<module>/`, `tests/`.
-- `state/` for engine-native declarative resources, `image/` for Containerfile
-  build contexts, and `README.md`/`runbook.md` for unit operations.
+- code units: `pyproject.toml`, `src/homelab/<module>/` and `tests/` together;
+- optional `mise.toml` for unit test task metadata and source opt-ins;
+- `state/` for engine-native declarative resources, which keep their own layout
+  inside `state/`;
+- `image/` for Containerfile build contexts and `shims/` for thin command entry
+  points;
+- `README.md` and `runbook.md` for unit operations and local checks.
 
-`units/homelab` is the shared core workspace member (`homelab-core`): shared
-primitives in `homelab.core` and the `homelab.testing` pytest plugin with the
-`repo_root` and `workspace_pyproject` fixtures. `units/platform` is the shared
-cross-host policy and boot-plane unit (`homelab-platform`): container policy,
-greenboot, host facts, notify table, SSH keys, sudoers, systemd templates,
-shared pins, the shared shell table readers and the boot-plane renderer.
-`units/python-base` is the shared base image for the pinned uv-managed Python
-and uv runtime, published as `ghcr.io/smores56/homelab/python-base:latest`. `units/tofu` owns the Cloudflare OpenTofu
-configuration under `state/` and its pytest suite under `tests/`, and
-`units/secrets` carries the machine SOPS+age ciphertext and index state under
-`units/secrets/state/`. Application packages live under `units/<app>/`, and
-image-only units (`units/agent-runtime/`, `units/assistant/`) carry just
-`image/`, `unit.toml` and `README.md`; `units/user/` owns the human-interactive
-state; the legacy domain `infra/lib/sysext/` keeps its existing layout and
-migrates in a later task;
-meanwhile run `uv sync --all-packages` and `uv run pytest` for the workspace
-tests, or `mise run check` for affected unit tests plus the focused lint and
-guard tasks.
+No other top-level entries belong in a unit; the manifest and slot rules are
+enforced by `units/homelab/tests/test_units_manifest.py`. Owned resources,
+directory layout and the host trees themselves are mapped once in
+[`docs/conventions.md`](docs/conventions.md#layout).
 
-## Layout
+The root uv workspace (`pyproject.toml`, one `uv.lock`) owns the code-bearing
+units and pins Python `3.14` to match `.python-version`. Code units are
+`homelab-<name>` packages exposing `homelab.<module>` under the shared namespace,
+run their tests as pytest suites under `units/<unit>/tests/`, and use
+`uv sync --locked --all-packages` plus `uv run --locked --all-packages pytest
+units/<unit>/tests` (or `mise run check` for the affected selection). Shared
+primitives live in `units/homelab` as `homelab-core` (`homelab.core`), with the
+`homelab.testing` pytest11 plugin providing the `repo_root` and
+`workspace_pyproject` fixtures; workspace units declare `homelab-core` and any
+other workspace dependency through `[tool.uv.sources]`.
 
-| Domain | Contents |
-| --- | --- |
-| `units/<host>/` | The boot contract for each host: `units/<host>/` carries its `image/Containerfile`, `state/` (`rootfs/`, host `systemd/` where it has one, `ignition/`, `scripts/`, `pins.env` and `sysext/` where they exist), its check module under `src/homelab/<host>/`, `tests/` and `runbook.md`. Hosts own host-only boot files. The server image ships no application Quadlets; edge runtime units are the `gateway` component. |
-| `units/materia/` | `units/materia/state/` is the hand-maintained native Materia repository the controllers read (`MATERIA_SOURCE_SUBPATH=units/materia/state`): `MANIFEST.toml`, `components/<name>/`, `secrets/vault.yml`; `units/materia/tests/` holds its suites. |
-| `units/<app>/` | Application units (`agent-egress`, `agent-media`, `data-plane`, `recovery`, `tinyfish-proxy`) hold `src/homelab/<module>/`, `tests/`, `unit.toml`, `pyproject.toml`, and `image/` where the unit builds an image. |
-| `units/<image>/` | Image-only build contexts (`agent-runtime`, `assistant`) hold `image/`, `unit.toml` and `README.md`, with no application source. |
-| `infra/` | Legacy shared infrastructure still migrating into units: `infra/lib/sysext/` holds the laptop sysext recipe and `infra/tests/` is the remaining lint contract until later tasks. |
-| `units/user/` | The human-interactive domain: dotfiles, mise environments, user secrets and Python CLIs in `state/` and `src/homelab/user/`, imported from `dotfiles` with history (`units/user/README.md`). |
-| `docs/` | Seven flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader and secrets (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
-| `units/secrets/state/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `units/materia/state/secrets/vault.yml`, beside its component source. |
-| `tests/` | Shared test fixtures only. Suites live beside the package they own. |
+`units/python-base` is the shared Python/uv base image for every Python-bearing
+image: it derives from a digest-pinned Debian slim base, carries the pinned uv
+release and a uv-managed CPython 3.14 under `/opt/homelab-python`, and publishes
+`ghcr.io/smores56/homelab/python-base:latest`. Application and service images
+derive from it, bootc host images copy its runtime in a multi-stage build, and
+`agent-runtime` derives from it with `assistant` deriving from `agent-runtime`,
+so `assistant` consumes `python-base` transitively.
 
-## Where do I edit?
+`units/materia/state/` is the hand-maintained native Materia repository the
+server and edge controllers read over Git with
+`MATERIA_SOURCE_SUBPATH=units/materia/state`: root `MANIFEST.toml`,
+`components/<name>/` with each component's `MANIFEST.toml`, native resources and
+`profiles.toml`, and the SOPS `secrets/vault.yml`. There is no renderer or
+committed mirror. The laptop's runtime extension recipe — payload manifest,
+package and version pins, recipe scripts and authored files — lives under
+`units/laptop/state/sysext/`.
 
-| Change | Edit |
-| --- | --- |
-| New or changed runtime Quadlet, timer, service, component config/script or backup profile | `units/materia/state/components/<name>/` and its `MANIFEST.toml` (plus the root `units/materia/state/MANIFEST.toml` when a component is added or assigned) |
-| Boot image, host-only boot unit/config, Ignition, host check or runbook | `units/<host>/` (`image/`, `state/`, `src/`, `tests/`, `runbook.md`) |
-| Application source, its tests or its package-built image | `units/<app>/` (`src/homelab/<module>/`, `tests/`, `image/` when it builds an image) |
-| Image-only unit with no application source | `units/<image>/` (`image/`, `unit.toml`, `README.md`) |
-| Shared policy, boot unit template or host facts, shared library and tool pin | `units/platform/` |
-| CI, deploy or operator script, repo-wide checker | `infra/scripts/` |
-| Cloudflare DNS, CAA or tailnet policy | `units/tofu/state/` |
-| Human dotfile, mise environment or user unit | `units/user/` (`units/user/state/` for dotfiles and mise configs) |
-| Topic document, canonical component checks and app notes | `docs/`, with app notes in `docs/apps.md` |
+Documentation is reduced to cross-cutting operations pages under `docs/`,
+indexed by [`docs/README.md`](docs/README.md). Each unit's `README.md`/`runbook.md`
+owns its operations and local checks; `units/materia/README.md` holds the
+component map, local component checks and notes, and
+`units/recovery/README.md` holds the recovery reader's design and operator
+procedure.
 
 ## Local checks
 
 ```sh
-uv run --locked --all-packages homelab-tooling install-ci-tools ~/.local/bin   # legacy bats tools and helper binaries
-mise install --locked --monorepo                 # pinned Python, uv and lint tools
-mise run check                                   # affected unit tests, lint/format and guards
-uv sync --all-packages && uv run pytest          # workspace unit tests directly
+mise install --locked --monorepo   # pinned Python, uv and lint tools
+mise run check                     # affected unit tests, lint/statics and guards
+uv sync --all-packages && uv run pytest   # workspace unit tests directly
 ```
 
-The root `mise.toml` + root uv workspace are the selector: `mise run check`
-always runs affected selection, with canonical unit-local and upstream `^glob`
-sources, unit docs opt-in and root cross-cutting docs in `affected_ignore`
-(`.github/**` stays selectable). The diff base resolves as an explicit/CI base,
-then merge-base `origin/main`, then `HEAD~1`, failing closed when none exists;
-there is no full or scheduled mode. The pre-push hook installs with
-`git config core.hooksPath .githooks` and runs the same `mise run check`; CI
-passes its computed base/head to it.
+The root `mise.toml` (`monorepo_root = true`, `config_roots = ["units/*"]`) and
+the root uv workspace are the selector. The root test task defaults declare the
+canonical unit-local sources (`src/**`, `tests/**`, `state/**`, `image/**`,
+`unit.toml`, `pyproject.toml`, `../../uv.lock`, `../../pyproject.toml`) and the
+upstream `^glob` sources (`^src/**`, `^tests/fixtures/**`, `^state/**`,
+`^image/**`, `^unit.toml`, `^pyproject.toml`) that expand from the task graph's
+workspace dependencies. There are no per-unit upstream source lists: a unit that
+replaces `[tasks.test]` restates the canonical local and `^glob` sources and adds
+only explicit non-upstream paths for files its tests read outside the upstream
+graph. Unit docs (`README.md`, `runbook.md`) are not in the root defaults and are
+selected only when the owning unit opts in; root `README.md`, `AGENTS.md` and
+`docs/**` are in `[monorepo] affected_ignore`, while `.github/**` stays
+selectable for guard tests.
+
+`mise run check` is the one gate entry point used locally, by `.githooks/pre-push`
+(`git config core.hooksPath .githooks`) and by CI. It is always affected-only:
+there is no full or scheduled mode. Its diff base resolves as an explicit/CI base,
+then the merge-base with `origin/main`, then `HEAD~1`, failing closed when none
+exists; CI passes its computed base and head to the same command. The thin
+command resolves `MISE_SCOPE` (`all`, `machine` or `user`), runs the
+tree-wide checks first -- `format`, `lint:ruff`, `ty`, `lint:shell`,
+`lint:actions` and `guards` -- and then runs the affected unit `test` tasks
+(filtered to the selected scope when it is not `all`).
+
+The always-run `[tasks.guards]` task in root `mise.toml` runs the real-risk CLI
+guards `homelab-tooling check-action-pins`, `check-pr-secret-boundary`,
+`check-sops-drift` and `check-plane-graph`, plus the pytest guards
+`units/homelab/tests/test_workspace_dependencies.py`,
+`units/homelab/tests/test_task_sources.py` and
+`units/homelab/tests/test_scope_boundary.py`. Real-risk pytest suites live in
+the owning unit's `tests/` and run when that unit is affected.
+
+The root test task defaults enable the local task-result cache
+(`cache = { enabled = true }`) with `outputs = []` (caching task status and logs);
+`[settings.task]` bounds it with `cache_max_size = "2GiB"` and
+`cache_max_age = "14d"`.
+The remote cache endpoint is the native `build-cache` Materia component at
+`https://cache.sammohr.dev`: `mbx-cache` with a PostgreSQL metadata store and
+local filesystem blobs on `tank/cache`, fronted by Tailscale Serve and the edge
+Caddy site and enforcing GitHub OIDC (repository members read, `main` pushes
+write). `remote_url` stays unset so the local cache is the default; remote use is
+opt-in through `MISE_TASK_CACHE_REMOTE_URL`, `MISE_TASK_CACHE_REMOTE_NAMESPACE`
+and `MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE=https://cache.sammohr.dev` (or
+`[settings.task.cache]`). Configuring the remote URL for routine local runs is an
+accepted rollout residual. mise uploads only from protected-branch pushes even in
+read-write mode, and `--task-cache local-only` or `read-only` disables remote
+access for one run.
+
 `.github/workflows/tofu-plan-pr.yml` and `tofu-apply.yml` own the `cloudflare`
 environment: `tofu-plan` is a read-only drift check on pull requests, and
 `tofu-apply` is `workflow_dispatch` only and applies a reviewed plan (SDLC #622).

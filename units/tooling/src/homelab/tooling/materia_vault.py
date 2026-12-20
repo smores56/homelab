@@ -193,8 +193,6 @@ def check(repo: Path) -> int:
                 if f"{name}.yaml" in text:
                     bad(f"{rel} still names retired app secret {name}.yaml")
     for old in (
-        "secrets/apps.json",
-        "secrets/agents.json",
         "units/secrets/state/apps.json",
         "units/secrets/state/agents.json",
     ):

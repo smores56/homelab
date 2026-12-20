@@ -142,7 +142,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     operator_pattern = "units/server/state/ignition/operator/smores-password-hash"
     required_elsewhere = False
-    for relative in ("units", "docs", "infra"):
+    for relative in ("units", "docs"):
         target = ctx.rel(relative)
         if not target.exists():
             continue
