@@ -108,7 +108,7 @@ enabled = true
 
 # Fastmail CalDAV. The account lives here, not in the GUI's settings.toml, so
 # an apply restores it; the password is a file credential that bootstrap
-# decrypts from sops (FASTMAIL_CALENDAR_APP_PASSWORD). The login is the
+# decrypts from the central vault (dotfiles.engine.fastmail.calendar_app_password). The login is the
 # fastmail.com account, not the sammohr.dev alias, and Fastmail's documented
 # root answers PROPFIND with 404 while /dav/ is the discovery root. Empty
 # `calendars` syncs every discovered calendar.

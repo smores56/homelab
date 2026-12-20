@@ -412,7 +412,7 @@ def test_build_cache_container_is_digest_pinned_and_nonroot(state_root: Path) ->
     assert (
         "/var/lib/materia/components/build-cache/oidc-providers.json:/etc/oidc-providers.json:ro,z"
     ) in volumes
-    assert "materia-build-cache-database-url,type=env,target=MBX_CACHE_DATABASE_URL" in (
+    assert "materia-build-cache-db-url,type=env,target=MBX_CACHE_DATABASE_URL" in (
         unit.values("Container", "Secret")
     )
     assert unit.value("Container", "ReadOnly") == "true"
@@ -518,7 +518,7 @@ def test_build_cache_network_sweep_and_timer_policy(state_root: Path) -> None:
     exec_start = sweep.value("Service", "ExecStart") or ""
     for needle in (
         "podman run --rm --network=build-cache",
-        "--secret materia-build-cache-database-url,type=env,target=MBX_CACHE_DATABASE_URL",
+        "--secret materia-build-cache-db-url,type=env,target=MBX_CACHE_DATABASE_URL",
         "--entrypoint=/usr/local/bin/mbx-cache",
         MBX_CACHE_IMAGE,
         "--sweep-metadata-older-than-days 35",
@@ -584,7 +584,7 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
 def test_host_jobs_component_units_and_scripts(state_root: Path) -> None:
     component = state_root / "components" / "host-jobs"
     manifest = _manifest(state_root, "host-jobs")
-    assert manifest.get("Secrets") == ["agent-github-token"]
+    assert manifest.get("Secrets") == ["host-jobs-github-token"]
     assert manifest.get("Scripts") == [
         "github-capture.sh",
         "state-snapshot.sh",
@@ -607,7 +607,7 @@ def test_host_jobs_component_units_and_scripts(state_root: Path) -> None:
         assert forbidden not in capture_service
     capture = (component / "github-capture.sh").read_text(encoding="utf-8")
     for needle in (
-        "materia-agent-github-token",
+        "materia-host-jobs-github-token",
         "secret inspect --showsecret",
         "target=$token_file",
         'CREDENTIALS_DIRECTORY="$token_dir"',

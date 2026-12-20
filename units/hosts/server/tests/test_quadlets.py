@@ -98,7 +98,7 @@ def test_component_manifests_declare_their_scripts_and_services(repo_root: Path)
     host_jobs = tomllib.loads(
         (repo_root / MATERIA / "host-jobs/MANIFEST.toml").read_text(encoding="utf-8")
     )
-    assert host_jobs["Secrets"] == ["agent-github-token"]
+    assert host_jobs["Secrets"] == ["host-jobs-github-token"]
     assert host_jobs["Scripts"] == [
         "github-capture.sh",
         "state-snapshot.sh",
@@ -189,7 +189,7 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
         "agent-gateway.network:ip=10.89.75.3",
         "agent-proxy.network:ip=10.89.78.3",
     ]
-    assert "Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY" in local
+    assert "Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY" in local
     assert "Environment=HTTPS_PROXY=http://10.89.78.2:18012" in local
     assert (
         "Environment=NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
@@ -277,7 +277,7 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
             *_container_files(repo_root),
             *(repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent").glob("*.json"),
         ]
-        if "tinyfish-api-key" in path.read_text(encoding="utf-8")
+        if "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     ]
     assert mentions == [f"{MATERIA}/agent/agent-local.container"]
 

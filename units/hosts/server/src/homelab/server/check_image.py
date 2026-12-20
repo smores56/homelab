@@ -331,7 +331,8 @@ def run(ctx: Context, report: Report) -> None:
         ctx.lacks("CLOUDFLARED", "units/tooling/src/homelab/tooling/images.py"),
     )
     report.check(
-        "no tunnel ciphertext ships", not ctx.exists("units/secrets/state/cloudflared-tunnel.yaml")
+        "the central vault carries no tunnel ciphertext key",
+        ctx.lacks("cloudflared-tunnel", "units/materia/state/secrets/vault.yml"),
     )
     report.check(
         "the decrypt manifest lists no tunnel ciphertext",

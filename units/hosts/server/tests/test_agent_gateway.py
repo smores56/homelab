@@ -585,7 +585,7 @@ def test_assistant_container_carries_direct_key_and_proxy_environment() -> None:
         "agent-proxy.network:ip=10.89.78.3",
     ]
     assert _directive(local_text, "Secret") == [
-        "materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"
+        "materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"
     ]
     environments = _directive(local_text, "Environment")
     assert "HTTPS_PROXY=http://10.89.78.2:18012" in environments
@@ -600,4 +600,4 @@ def test_assistant_container_carries_direct_key_and_proxy_environment() -> None:
         f"{AGENT}/agentgateway-egress.container",
     ):
         assert "TINYFISH_API_KEY" not in _text(repo_root, path), path
-        assert "tinyfish-api-key" not in _text(repo_root, path), path
+        assert "agent-tinyfish-api-key" not in _text(repo_root, path), path

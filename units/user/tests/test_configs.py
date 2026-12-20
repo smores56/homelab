@@ -30,10 +30,10 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(state_root: Pat
     for name, group in groups.items():
         assert (state_root / group["root"]).is_dir(), name
     common = groups["common"]
-    assert ".config/sops/**" in common["exclude"]
     assert ".agents/**" in common["exclude"]
+    assert not any("sops" in pattern for pattern in common["exclude"])
     entries = common["entries"]
-    assert entries["~/.config/sops/sops.yaml"]["variants"] == [{"os": "linux"}]
+    assert not any("sops" in key for key in entries)
     for key in (
         "~/.config/opencode/opencode.json",
         "~/.config/opencode/cli.json",
@@ -200,7 +200,7 @@ def test_retired_software_and_secret_material_are_absent(state_root: Path) -> No
     for path in sorted(state_root.rglob("*")):
         if not path.is_file() or path.is_symlink():
             continue
-        if path.suffix in {".png", ".wasm"} or path.name == "dotfiles.json":
+        if path.suffix in {".png", ".wasm"}:
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         match = forbidden.search(text)

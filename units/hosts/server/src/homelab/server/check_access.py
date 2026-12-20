@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 
 from .check import CheckError, Context, Report
@@ -383,44 +382,24 @@ def _ignition(ctx: Context, report: Report) -> None:
 
 def _secrets(ctx: Context, report: Report) -> None:
     manifest = f"{ROOTFS}/usr/share/homelab/secrets.manifest"
-    index_path = ctx.rel("units/secrets/state/index.json")
-    operators: list[str] = []
-    if index_path.is_file():
-        try:
-            operators = list(json.loads(index_path.read_text(encoding="utf-8")).get("operator", []))
-        except (OSError, ValueError):
-            operators = []
-    cipher_files = sorted(
-        [*ctx.glob("units/secrets/state/*.yaml"), *ctx.glob("units/secrets/state/*.json")]
+    vault = "units/materia/state/secrets/vault.yml"
+    report.check("the central vault is committed ciphertext", ctx.nonempty(vault))
+    report.check(
+        "the central vault is SOPS-encrypted",
+        ctx.has_re(vault, r"^sops:", flags=re.MULTILINE),
     )
-    for cipher in cipher_files:
-        if not cipher.is_file():
-            continue
-        name = cipher.name
-        if name in {"index.json", "index.bundles.json"} or name in operators:
-            continue
-        if name.endswith(".json"):
-            report.check(f"{name} is SOPS-encrypted", ctx.has('"sops"', str(cipher)))
-        else:
-            report.check(
-                f"{name} is SOPS-encrypted", ctx.has_re(str(cipher), r"^sops:", flags=re.MULTILINE)
-            )
-        report.check(f"{name} is ciphertext", ctx.has("ENC[", str(cipher)))
-        report.check(f"{name} has no plaintext canary", ctx.lacks("sops-decrypt-ok", str(cipher)))
-        if name.endswith(".json"):
-            report.check(
-                f"{name} is a declared bundle",
-                ctx.has_re(manifest, rf"[ \t]{re.escape(name)}[ \t]"),
-            )
+    report.check("the central vault is ciphertext", ctx.has("ENC[", vault))
+    report.check("the central vault has no plaintext canary", ctx.lacks("sops-decrypt-ok", vault))
     for line in ctx.lines(manifest):
         if re.match(r"^[ \t]*(#|$)", line):
             continue
         tokens = line.split()
         if len(tokens) >= 7:
             name, bundle = tokens[0], tokens[1]
+            report.check(f"{name} names the central vault", bundle == "vault.yml")
             report.check(
                 f"{name} has committed ciphertext",
-                ctx.nonempty(f"units/secrets/state/{bundle}"),
+                ctx.nonempty(vault),
             )
     report.check(
         "the boot decrypt reads the host ciphertext",
@@ -478,7 +457,7 @@ def _secrets(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the GitHub token is declared by the host-jobs component",
-        ctx.has('Secrets = ["agent-github-token"]', f"{MATERIA}/host-jobs/MANIFEST.toml"),
+        ctx.has('Secrets = ["host-jobs-github-token"]', f"{MATERIA}/host-jobs/MANIFEST.toml"),
     )
     completed = ctx.tooling("materia-vault", "check")
     report.check(

@@ -44,6 +44,12 @@ def test_containerfile_uses_shared_python_runtime_and_frozen_venv(repo_root: Pat
     assert not re.search(r"\b(?:dnf5?|apt-get).*install[^\n]*\bpython3\b", text)
 
 
+def test_containerfile_seeds_the_central_vault(repo_root: Path) -> None:
+    text = _text(repo_root, CF)
+    assert "COPY units/materia/state/secrets/vault.yml /etc/homelab/secrets/vault.yml" in text
+    assert "chmod 0600 /etc/homelab/secrets/*.yml" in text
+
+
 def test_containerfile_retains_image_guards_and_helpers(repo_root: Path) -> None:
     text = _text(repo_root, CF)
     needles = [
@@ -251,7 +257,7 @@ def test_ignition_boundary_and_data_formatting(repo_root: Path) -> None:
     assert "/home/smores" not in passwd_users
     renderer = _text(repo_root, "units/tooling/src/homelab/tooling/render_ignition.py")
     assert renderer.count('"--decrypt"') == 1
-    assert "units/secrets/state/boot.json" in renderer
+    assert "units/materia/state/secrets/vault.yml" in renderer
     for stale in (
         "root-recovery-passphrase",
         "data-recovery-passphrase",

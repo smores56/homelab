@@ -11,7 +11,7 @@
 #
 # The server password is not in this unit. agent-config.service writes it into
 # the seeded $HOME/.config/opencode/service.json every boot from the
-# agent-ui-assistant-password Podman secret.
+# agent-assistant-password Podman secret.
 #
 # The TinyFish API key is a Podman environment secret injected directly into the
 # assistant process as TINYFISH_API_KEY; it is not in service.json or the
@@ -62,7 +62,7 @@ Environment=SHELL=/bin/bash
 Environment=TZ=America/New_York
 Environment=HTTPS_PROXY=http://10.89.78.2:18012
 Environment=NO_PROXY=agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2
-Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY
+Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY
 Volume=/var/lib/state/agent/local:/opt/data:z
 # The personal plane. No :z: the dataset keeps its container_file_t label, and a
 # relabel on a Syncthing folder would churn a tree this unit does not own.

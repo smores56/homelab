@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""One SOPS policy, boot-output index, secrets check and drift guard.
+"""One SOPS policy for the central vault, boot-output index, secrets check and drift guard.
 
 The recipients below are the canonical set, and this module is canonical in
 homelab. `render` writes a repository's committed config from them;
 `check` is keyless and fails when a ciphertext, a rule, or the config disagrees;
 `rekey` is the only mode that needs an identity.
 
-The machine identity is deliberately in every rule: one unattended reader
-boots the host and applies the tenant. Narrowing it is a future design, not a
-comment in a file that the rules contradict.
+The machine identity is deliberately in the central-vault rule: one unattended
+reader boots the host and applies the tenant. Narrowing it is a future design,
+not a comment in a file that the rule contradicts.
 
 The module also renders the boot manifest and bundle list from
 `units/secrets/state/index.json` and docs/secrets.md's generated table,
-validates the index against the ciphertext and manifest without decrypting, and
-runs the keyless drift guard. The server image copies it to
+validates the index against the central vault and manifest without decrypting,
+and runs the keyless drift guard. The server image copies it to
 `/usr/libexec/secrets-index`, so it imports only the standard library and runs
 the `secrets-index` command when executed directly.
 """
@@ -40,28 +40,19 @@ RECIPIENTS = [ADMIN, MACHINE, YK1, YK2, YK3]
 ANCHORS = ["admin", "machine", "yk1", "yk2", "yk3"]
 DIGEST = hashlib.sha256(("\n".join(RECIPIENTS) + "\n").encode()).hexdigest()[:16]
 
+CENTRAL_VAULT = Path("units") / "materia" / "state" / "secrets" / "vault.yml"
+CENTRAL_BUNDLE = "vault.yml"
+
 # A rule is matched by sops against the ABSOLUTE path of the file it is editing,
-# so an anchored `^units/secrets/state/` can never match and `sops
-# units/secrets/state/x.json` dies with "no matching creation rules found". The
-# rules below are the same pattern with the anchor that cannot hold left off;
-# `must` is matched by this module against repository-relative paths, so it
-# keeps its anchor.
+# so an anchored `^units/materia/state/secrets/` can never match and `sops
+# units/materia/state/secrets/vault.yml` dies with "no matching creation rules
+# found". The rule below leaves the anchor off; `must` is matched by this module
+# against repository-relative paths, so it keeps its anchor.
 PROFILES = {
     "platform": {
-        "rule": r"(units/secrets/state/.*\.json$|units/user/state/secrets/.*\.json$|units/materia/state/secrets/.*\.yml$)",
+        "rule": r"units/materia/state/secrets/vault\.yml$",
         "config": ".sops.yaml",
-        "must": r"^(units/secrets/state/.*\.json$|units/materia/state/secrets/.*\.yml$)",
-        "exclude": r"^units/secrets/state/index(\.bundles)?\.json$",
-    },
-    "apps": {
-        "rule": r"secrets/.*\.json$",
-        "config": ".sops.yaml",
-        "must": r"^secrets/.*\.json$",
-    },
-    "dotfiles": {
-        "rule": r"secrets/.*\.json$",
-        "config": "common/.config/sops/sops.yaml",
-        "must": r"^secrets/.*\.json$",
+        "must": r"^units/materia/state/secrets/vault\.yml$",
     },
 }
 PROFILE_MARKER = re.compile(r"sops-policy\.py render --profile ([a-z]+)")
@@ -70,7 +61,12 @@ BEGIN = "<!-- BEGIN GENERATED: secrets table (homelab-tooling secrets-index tabl
 END = "<!-- END GENERATED: secrets table -->"
 RUN_REF = re.compile(r"/run/homelab/secrets/([A-Za-z0-9._-]+\.yaml)")
 UNIT_REF = re.compile(r"^Secret=([A-Za-z0-9._-]+)(?:,|$)", re.MULTILINE)
-KEY = re.compile(r"^([A-Za-z0-9_.-]+):", re.MULTILINE)
+
+
+def bundle_relative_path(bundle: str) -> Path:
+    if bundle != CENTRAL_BUNDLE:
+        raise ValueError(f"unknown secrets bundle {bundle!r}; only vault.yml is tracked")
+    return CENTRAL_VAULT
 
 
 def find_checkout_root() -> Path:
@@ -137,21 +133,13 @@ def config_parts(path: Path) -> tuple[list[str], list[str]]:
     return keys, rules
 
 
-def profile_of(config: Path, rules: list[str]) -> str | None:
-    """The profile the renderer stamped into the config.
-
-    The rule cannot decide: every profile currently shares one catch-all rule
-    (#1078), so matching rules would pick whichever profile the dict yields
-    first and silently apply another profile's `must`/`exclude`.
-    """
+def profile_of(config: Path) -> str | None:
+    """The single canonical profile the renderer stamped into the config."""
     marker = PROFILE_MARKER.search(config.read_text(encoding="utf-8"))
     if marker is None:
         return None
     name = marker.group(1)
-    spec = PROFILES.get(name)
-    if spec is None or spec["rule"] not in rules:
-        return None
-    return name
+    return name if name in PROFILES else None
 
 
 def tracked(repo: Path) -> list[str]:
@@ -197,9 +185,12 @@ def policy_check(
     if not rules:
         err(f"{config} has no creation rule")
         return 1
-    profile = profile_of(config, rules)
+    profile = profile_of(config)
     if profile is None:
         err(f"{config} matches no known policy profile")
+        return 1
+    if rules != [PROFILES[profile]["rule"]]:
+        err(f"{config} creation rules are {rules}, want [{PROFILES[profile]['rule']}]")
         return 1
 
     problems = 0
@@ -209,6 +200,11 @@ def policy_check(
         recipients = age_recipients(repo / rel)
         if recipients:
             encrypted[rel] = recipients
+
+    central = CENTRAL_VAULT.as_posix()
+    for rel in sorted(set(encrypted) - {central}):
+        err(f"{rel} is an extra tracked ciphertext; only {central} is allowed")
+        problems += 1
 
     for rel, recipients in encrypted.items():
         if not any(re.search(rule, rel) for rule in rules):
@@ -220,13 +216,15 @@ def policy_check(
             problems += 1
 
     must = PROFILES[profile]["must"]
-    exclude = PROFILES[profile].get("exclude")
-    for rel in files:
+    required = [rel for rel in files if must and re.search(must, rel)]
+    if must and not required:
+        err(f"{must} is missing from the tracked tree; the central vault must be encrypted")
+        problems += 1
+    for rel in required:
         if rel in encrypted:
             continue
-        if must and re.search(must, rel) and not (exclude and re.search(exclude, rel)):
-            err(f"{rel} must be encrypted but has no SOPS metadata")
-            problems += 1
+        err(f"{rel} must be encrypted but has no SOPS metadata")
+        problems += 1
 
     if problems:
         return 1
@@ -286,8 +284,8 @@ def sops_policy_command(argv: list[str]) -> int:
         return 0
 
     repo = Path(args.repo).resolve()
-    # A monorepo subdirectory (units/user/state/) is a valid policy root for
-    # the paths and git index relative to it; only a path outside a work tree is
+    # A subdirectory inside a work tree is still a valid policy root for the
+    # paths and git index relative to it; only a path outside a work tree is
     # refused.
     inside = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--is-inside-work-tree"],
@@ -379,7 +377,7 @@ def render_table(index: dict) -> str:
         else:
             reader = f"`{consumer}`" if consumer else "none"
         lines.append(
-            f"| `{output['name']}` | `units/secrets/state/{output['bundle']}` key "
+            f"| `{output['name']}` | `{bundle_relative_path(output['bundle']).as_posix()}` key "
             f"`{output['key']}`, {output_shape(output)} "
             f"| `{output['uid']}:{output['gid']}` `{output['mode']}` | {reader} |"
         )
@@ -469,14 +467,35 @@ def secrets_index_command(argv: list[str]) -> int:
 # --- secrets check -----------------------------------------------------------
 
 
-def top_keys(path: Path) -> list[str]:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if path.suffix == ".json":
-        try:
-            return [key for key in json.loads(text) if key != "sops"]
-        except json.JSONDecodeError:
-            return []
-    return [key for key in KEY.findall(text) if key != "sops"]
+def yaml_key_paths(text: str) -> set[tuple[str, ...]]:
+    """Every mapping key path in a SOPS YAML document, excluding the sops block."""
+    paths: set[tuple[str, ...]] = set()
+    frames: list[tuple[int, str]] = []
+    skipping_sops = False
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0:
+            key, _, _ = stripped.partition(":")
+            key = key.strip().strip("'\"")
+            frames = [] if key == "sops" else [(0, key)]
+            skipping_sops = key == "sops"
+            if not skipping_sops:
+                paths.add((key,))
+            continue
+        if skipping_sops:
+            continue
+        while frames and indent <= frames[-1][0]:
+            frames.pop()
+        key, _, rest = stripped.partition(":")
+        key = key.strip().strip("'\"")
+        path = (*(name for _, name in frames), key)
+        paths.add(path)
+        if not rest.strip():
+            frames.append((indent, key))
+    return paths
 
 
 def manifest_rows(manifest: Path) -> list[tuple[str, str, str, str, str, str, str]]:
@@ -514,21 +533,32 @@ def check_secrets(
         / "homelab"
         / "secrets.manifest"
     )
-    secrets_dir = repo / "units" / "secrets" / "state"
-
     if not index_path.exists():
         print(f"secrets-check: {index_path} is missing", file=errors)
         return 1
     index = json.loads(index_path.read_text(encoding="utf-8"))
     outputs = index.get("outputs", [])
     bundles = index.get("bundles", {})
-    operators = index.get("operator", [])
     problems = 0
 
     def bad(message: str) -> None:
         nonlocal problems
         print(f"secrets-check: {message}", file=errors)
         problems += 1
+
+    if "operator" in index:
+        bad("index has a retired operator file list")
+
+    central_path = repo / CENTRAL_VAULT
+    vault_text = (
+        central_path.read_text(encoding="utf-8", errors="replace") if central_path.is_file() else ""
+    )
+    vault_paths = yaml_key_paths(vault_text)
+    if central_path.is_file() and (
+        re.search(r"^sops:\s*$", vault_text, re.MULTILINE) is None
+        or not age_recipients(central_path)
+    ):
+        bad(f"{CENTRAL_VAULT.as_posix()} has no SOPS metadata")
 
     names: set[str] = set()
     for output in outputs:
@@ -539,28 +569,35 @@ def check_secrets(
         if name in names:
             bad(f"duplicate output {name}")
         names.add(name)
-        if bundles.get(name) != output.get("bundle"):
+        bundle_token = output.get("bundle", "")
+        if bundles.get(name) != bundle_token:
             bad(f"{name}: bundles[{name}] does not match output.bundle")
+        if bundle_token != CENTRAL_BUNDLE:
+            bad(f"{name}: bundle must be {CENTRAL_BUNDLE}, got {bundle_token!r}")
+        uid = output.get("uid", "")
+        gid = output.get("gid", "")
+        if uid != "root" or gid != "root":
+            bad(f"{name}: owner must be root:root, got {uid}:{gid}")
         mode = output.get("mode", "")
         if not re.fullmatch(r"0?[46]00", mode):
             bad(f"{name}: mode must be 0400 or 0600, got {mode!r}")
         fmt = output_shape(output)
         if fmt not in {"value", "document", "env"}:
             bad(f"{name}: unknown output {fmt!r}")
-        bundle = secrets_dir / output.get("bundle", "")
-        if not bundle.exists():
-            bad(f"{name}: bundle {output.get('bundle')!r} is missing under units/secrets/state/")
+        if bundle_token != CENTRAL_BUNDLE:
             continue
-        keys = top_keys(bundle)
+        if not central_path.is_file():
+            bad(f"{name}: central vault is missing at {CENTRAL_VAULT.as_posix()}")
+            continue
         key = output.get("key", "")
-        first = key.split(".", 1)[0]
-        if fmt == "value":
-            if key == "*" or first not in keys:
-                bad(f"{name}: value output needs a key under {keys}, got {key!r}")
+        if key == "*":
+            bad(f"{name}: wildcard key is not allowed; boot outputs name a hosts.server path")
         elif not key:
             bad(f"{name}: {fmt} output has no key")
-        elif key != "*" and first not in keys:
-            bad(f"{name}: {fmt} output key {key!r} is not under {keys}")
+        elif key != "hosts.server" and not key.startswith("hosts.server."):
+            bad(f"{name}: output key {key!r} must be under hosts.server")
+        elif tuple(key.split(".")) not in vault_paths:
+            bad(f"{name}: {fmt} output key {key!r} does not resolve in {CENTRAL_VAULT.as_posix()}")
 
         # The shadow comparison renders the manifest only; the full check below
         # also proves every consumer path still exists and names its output.
@@ -582,19 +619,9 @@ def check_secrets(
 
     for name in sorted(set(bundles) - names):
         bad(f"bundles has {name} with no output")
-    for pattern in ("server/*.yaml", "*.json"):
-        for path in sorted(secrets_dir.glob(pattern)):
-            if path.name in {"index.json", "index.bundles.json"}:
-                continue
-            if path.name in set(bundles.values()) or path.name in operators:
-                continue
-            bad(f"{path.relative_to(repo)} is ciphertext but not a declared bundle")
-    for name in operators:
-        path = secrets_dir / name
-        if not path.exists():
-            bad(f"operator bundle {name} is missing")
-        elif not top_keys(path):
-            bad(f"operator bundle {name} has no SOPS metadata")
+    for name, bundle_token in sorted(bundles.items()):
+        if bundle_token != CENTRAL_BUNDLE:
+            bad(f"bundles[{name}] must be {CENTRAL_BUNDLE}, got {bundle_token!r}")
 
     expected = sorted(
         (o["name"], o["bundle"], o["key"], o["uid"], o["gid"], o["mode"], output_shape(o))
@@ -611,6 +638,9 @@ def check_secrets(
                 print(f"  missing from manifest: {row}", file=errors)
             for row in sorted(set(actual) - set(expected)):
                 print(f"  only in manifest: {row}", file=errors)
+            return 1
+        if problems:
+            print(f"secrets-check: {problems} problem(s)", file=errors)
             return 1
         print(f"ok   {len(outputs)} output(s) render the committed manifest", file=out)
         return 0
@@ -645,8 +675,7 @@ def check_secrets(
         print(f"secrets-check: {problems} problem(s)", file=errors)
         return 1
     print(
-        f"ok   {len(outputs)} output(s), {len(set(bundles.values()))} bundle(s), "
-        f"{len(operators)} operator file(s)",
+        f"ok   {len(outputs)} output(s), {len(set(bundles.values()))} bundle(s)",
         file=out,
     )
     return 0
@@ -690,7 +719,7 @@ def check_drift(repo: Path, out: TextIO | None = None, errors: TextIO | None = N
     if not config.is_file():
         fail(
             "the committed config is the canonical render",
-            ".sops.yaml is missing; every units/secrets/state/ ciphertext is keyed by it",
+            ".sops.yaml is missing; the central vault ciphertext is keyed by it",
         )
     else:
         try:

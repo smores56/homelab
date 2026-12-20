@@ -19,7 +19,7 @@ from ._common import CliExit, env_default, load_shell_env, repo_root
 from .home_layout import home
 
 PROG = "render-ignition"
-HASH_CIPHERTEXT_REL = "units/secrets/state/boot.json"
+HASH_CIPHERTEXT_REL = "units/materia/state/secrets/vault.yml"
 FIXTURE_HASH = "$6$synthetic$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 DERIVED_IMAGE_RE = re.compile(
     r"^[a-z0-9][a-z0-9./-]*(:[A-Za-z0-9][A-Za-z0-9._-]*|@sha256:[0-9a-f]{64})$"
@@ -210,7 +210,7 @@ def _main(argv: list[str]) -> int:
                     sops_bin,
                     "--decrypt",
                     "--extract",
-                    '["smores"]["password_hash"]',
+                    '["hosts"]["server"]["smores"]["password_hash"]',
                     str(hash_ciphertext),
                 ],
                 capture_output=True,

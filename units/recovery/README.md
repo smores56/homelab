@@ -332,16 +332,18 @@ anyone logged in is the gate missing.
 
 ## Rotation
 
-The blob is produced by one program, `python3 -m homelab.recovery.blob` from a checkout
-with `units/secrets/state/` present: it prompts for the family password
-(twice), reads the restic password from `units/secrets/state/boot.json` and the
-read-only R2 key pair from `units/secrets/state/cloudflare.json`, and writes
+The blob is produced by one program, `python3 -m homelab.recovery.blob` from the
+repository root with the central vault
+`units/materia/state/secrets/vault.yml` present: it prompts for the family
+password (twice), reads `hosts.server.restic.password` and
+`recovery.cloudflare.r2_access_keys.restic_backup_ro.access_key_id` /
+`secret_access_key` through `sops`, and writes
 `units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
 password and never writes the password or the plaintext anywhere.
 
 Run it from the repository root with the workspace synced (`cryptography` is the
 `homelab-recovery` runtime dependency and `zxcvbn` is in the workspace dev group;
-`sops` must be on `PATH` because the two secret files are read through it):
+`sops` must be on `PATH` because those vault keys are read through it):
 
 ```sh
 uv run --locked --all-packages python -m homelab.recovery.blob   # prompts twice, writes the blob

@@ -6,7 +6,7 @@
 # assistant.stonecat-jazz.ts.net; on smortress the container publishes 49376 on
 # loopback and the Service name does not resolve. It never reads the coding
 # server's password: its password is its own decrypted file,
-# scripts/decrypt-secrets.sh's OPENCODE_ASSISTANT_PASSWORD.
+# scripts/decrypt-secrets.sh's components.agent.agent-assistant-password.
 #
 # An explicit `--server` or `--standalone` is the caller's endpoint, not ours.
 set -eu
@@ -43,7 +43,7 @@ esac
 
 if [ ! -r "$password_file" ]; then
     printf 'opencode-assistant: no server password at %s\n' "$password_file" >&2
-    printf 'opencode-assistant: add OPENCODE_ASSISTANT_PASSWORD to secrets/dotfiles.json, then run scripts/decrypt-secrets.sh\n' >&2
+    printf 'opencode-assistant: add components.agent.agent-assistant-password to units/materia/state/secrets/vault.yml, then run scripts/decrypt-secrets.sh\n' >&2
     exit 1
 fi
 

@@ -181,7 +181,7 @@ def _agent_config_seed(argv: list[str]) -> None:
     home = os.path.join(agent_root, state)
     config_dir = os.path.join(home, ".config", "opencode")
     service = os.path.join(config_dir, "service.json")
-    password = os.path.join(secrets_dir, "agent-ui-assistant-password")
+    password = os.path.join(secrets_dir, "agent-assistant-password")
 
     if not os.path.isdir(home):
         raise _SeedError(f"{home} is missing; zfs-ready@state.service did not run")
@@ -191,7 +191,7 @@ def _agent_config_seed(argv: list[str]) -> None:
         raise _SeedError("the image has no assistant instructions")
     if not _nonempty_file(password):
         raise _SeedError(
-            f"{password} is missing; the agent-ui-assistant-password Podman secret is not mounted"
+            f"{password} is missing; the agent-assistant-password Podman secret is not mounted"
         )
 
     for directory in (
@@ -289,6 +289,10 @@ def agent_config_seed(argv: list[str]) -> int:
 # ---------------------------------------------------------------------------
 # secrets-seed and sops-decrypt
 
+CIPHERTEXT_SUFFIXES = (".yaml", ".yml", ".json")
+CIPHERTEXT_NAME = re.compile(r"[A-Za-z0-9._-]+\.(?:yaml|yml|json)")
+ROLLBACK_META = ".rollback.json"
+
 
 def _private_glob(directory: str, suffixes: tuple[str, ...]) -> list[str]:
     """Immediate non-hidden entries matching any suffix, in shell-glob order."""
@@ -311,7 +315,7 @@ def _copy_with_mode(source: str, destination: str, mode: int) -> None:
     os.chmod(destination, mode)
 
 
-def _retired_rollback(dst: str, retired: str) -> int:
+def _retired_rollback(dst: str, retired: str, manifest: str) -> int:
     runs: list[str] = []
     try:
         for name in sorted(os.listdir(retired)):
@@ -322,33 +326,79 @@ def _retired_rollback(dst: str, retired: str) -> int:
                 runs.append(candidate)
     except OSError:
         pass
-    if not runs:
+    run = ""
+    restore: list[str] = []
+    for candidate in runs:
+        files = [
+            name
+            for name in _private_glob(candidate, CIPHERTEXT_SUFFIXES)
+            if os.path.isfile(os.path.join(candidate, name))
+        ]
+        if files:
+            run, restore = candidate, files
+    if not run:
         print(
             f"sops-decrypt: no retired ciphertext to restore under {retired}",
             file=sys.stderr,
         )
         return 1
-    run = runs[-1]
-    _install_dir(dst, 0o700)
-    for suffix in (".yaml", ".json"):
+    meta_path = os.path.join(run, ROLLBACK_META)
+    meta: dict[str, object] = {}
+    if os.path.isfile(meta_path):
         try:
-            names = sorted(os.listdir(run))
-        except OSError:
-            break
-        for name in names:
-            if name.startswith(".") or not name.endswith(suffix):
-                continue
-            source = os.path.join(run, name)
-            if not os.path.exists(source):
-                continue
-            destination = os.path.join(dst, name)
-            if os.path.exists(destination):
-                print(
-                    f"sops-decrypt: refusing to overwrite {destination} during rollback",
-                    file=sys.stderr,
-                )
-                return 1
-            shutil.move(source, destination)
+            loaded = json.loads(Path(meta_path).read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                meta = loaded
+        except (OSError, json.JSONDecodeError):
+            meta = {}
+    _install_dir(dst, 0o700)
+    for name in restore:
+        destination = os.path.join(dst, name)
+        if os.path.exists(destination):
+            print(
+                f"sops-decrypt: refusing to overwrite {destination} during rollback",
+                file=sys.stderr,
+            )
+            return 1
+    extras = [name for name in _private_glob(dst, CIPHERTEXT_SUFFIXES) if name not in restore]
+    if extras:
+        _install_dir(retired, 0o700)
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        discard = tempfile.mkdtemp(prefix=f".removed-{stamp}.", dir=retired)
+        os.chmod(discard, 0o700)
+        for name in extras:
+            shutil.move(os.path.join(dst, name), os.path.join(discard, name))
+        print(
+            f"sops-decrypt: preserved {len(extras)} active ciphertext file(s) in {discard}{os.sep}",
+            file=sys.stderr,
+        )
+    for name in restore:
+        shutil.move(os.path.join(run, name), os.path.join(dst, name))
+    if "manifest" in meta:
+        previous = meta.get("manifest")
+        if previous is None:
+            try:
+                os.unlink(manifest)
+            except FileNotFoundError:
+                pass
+        elif isinstance(previous, str):
+            manifest_dir = os.path.dirname(manifest) or "."
+            _install_dir(manifest_dir, 0o755)
+            descriptor, temporary = tempfile.mkstemp(prefix=".secrets.manifest.", dir=manifest_dir)
+            try:
+                with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                    handle.write(previous)
+                os.chmod(temporary, 0o644)
+                os.replace(temporary, manifest)
+            finally:
+                try:
+                    os.unlink(temporary)
+                except FileNotFoundError:
+                    pass
+    try:
+        os.unlink(meta_path)
+    except FileNotFoundError:
+        pass
     try:
         os.rmdir(run)
     except OSError:
@@ -370,10 +420,17 @@ def _secrets_seed(argv: list[str]) -> int:
     index_bin = _env("SMORTRESS_INDEX_BIN", "/usr/libexec/secrets-index")
 
     if argv and argv[0] == "--rollback":
-        return _retired_rollback(dst, retired)
+        return _retired_rollback(dst, retired, manifest)
+
+    previous_manifest: str | None = None
+    try:
+        if _nonempty_file(manifest):
+            previous_manifest = Path(manifest).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        previous_manifest = None
 
     seeded = 0
-    baked_files = _private_glob(baked, (".yaml", ".json"))
+    baked_files = _private_glob(baked, CIPHERTEXT_SUFFIXES)
     if baked_files:
         _install_dir(dst, 0o700)
         for name in baked_files:
@@ -398,13 +455,19 @@ def _secrets_seed(argv: list[str]) -> int:
             keep = {line for line in listed.stdout.splitlines() if line}
             run = ""
             moved = 0
-            for name in _private_glob(dst, (".yaml", ".json")):
+            for name in _private_glob(dst, CIPHERTEXT_SUFFIXES):
                 if name in keep:
                     continue
                 if not run:
                     _install_dir(retired, 0o700)
                     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
                     run = tempfile.mkdtemp(prefix=f"{stamp}.", dir=retired)
+                    meta_path = os.path.join(run, ROLLBACK_META)
+                    Path(meta_path).write_text(
+                        json.dumps({"manifest": previous_manifest}, sort_keys=True) + "\n",
+                        encoding="utf-8",
+                    )
+                    os.chmod(meta_path, 0o600)
                 shutil.move(os.path.join(dst, name), os.path.join(run, name))
                 moved += 1
             if moved:
@@ -545,7 +608,7 @@ def _single_scalar(text: str) -> tuple[str | None, str | None]:
 def _env_document(text: str) -> str | None:
     access_id = ""
     secret = ""
-    region = ""
+    seen: set[str] = set()
     for line in text.splitlines():
         left = line.lstrip()
         if left == "" or left.startswith("#") or left in {"---", "..."}:
@@ -559,22 +622,19 @@ def _env_document(text: str) -> str | None:
             (value[0] == '"' and value[-1] == '"') or (value[0] == "'" and value[-1] == "'")
         ):
             value = value[1:-1]
-        if key in {"r2_access_key_id", "AWS_ACCESS_KEY_ID"}:
+        if key in seen:
+            return None
+        seen.add(key)
+        if key == "access_key_id":
             access_id = value
-        elif key in {"r2_secret_access_key", "AWS_SECRET_ACCESS_KEY"}:
+        elif key == "secret_access_key":
             secret = value
-        elif key in {"r2_region", "AWS_DEFAULT_REGION"}:
-            region = value
         else:
             return None
     if not access_id or not secret:
         return None
-    if not region:
-        region = "auto"
     return (
-        f"AWS_ACCESS_KEY_ID={access_id}\n"
-        f"AWS_SECRET_ACCESS_KEY={secret}\n"
-        f"AWS_DEFAULT_REGION={region}\n"
+        f"AWS_ACCESS_KEY_ID={access_id}\nAWS_SECRET_ACCESS_KEY={secret}\nAWS_DEFAULT_REGION=auto\n"
     )
 
 
@@ -632,8 +692,7 @@ def _sops_decrypt(argv: list[str]) -> int:
             unlisted = sorted(
                 entry.name
                 for entry in os.scandir(src)
-                if entry.is_file(follow_symlinks=False)
-                and (entry.name.endswith(".yaml") or entry.name.endswith(".json"))
+                if entry.is_file(follow_symlinks=False) and entry.name.endswith(CIPHERTEXT_SUFFIXES)
             )
         except OSError:
             unlisted = []
@@ -694,10 +753,10 @@ def _sops_decrypt(argv: list[str]) -> int:
         for name, bundle, key, uid_text, gid_text, mode_text, output, legacy in _manifest_rows(
             manifest_text
         ):
-            if not re.fullmatch(r"[A-Za-z0-9._-]+\.(yaml|json)", name):
+            if not CIPHERTEXT_NAME.fullmatch(name):
                 print(f"sops-decrypt: bad name: {name}", file=sys.stderr)
                 return 1
-            if not re.fullmatch(r"[A-Za-z0-9._-]+\.(yaml|json)", bundle):
+            if not CIPHERTEXT_NAME.fullmatch(bundle):
                 print(f"sops-decrypt: bad bundle: {bundle}", file=sys.stderr)
                 return 1
             if not re.fullmatch(r"0?[46]00", mode_text):
@@ -723,6 +782,40 @@ def _sops_decrypt(argv: list[str]) -> int:
             if not _nonempty_file(os.path.join(src, bundle)):
                 print(f"sops-decrypt: missing ciphertext {bundle}", file=sys.stderr)
                 return 1
+            expected_owner = (0, 0) if os.geteuid() == 0 else (os.geteuid(), os.getegid())
+            if (uid, gid) != expected_owner:
+                print(
+                    f"sops-decrypt: {name} must install as root:root; "
+                    f"refusing {uid_text}:{gid_text}",
+                    file=sys.stderr,
+                )
+                return 1
+            if legacy:
+                if output != "value" or key != "*":
+                    print(
+                        f"sops-decrypt: legacy manifest row {name} may only extract a value",
+                        file=sys.stderr,
+                    )
+                    return 1
+            else:
+                if key == "*":
+                    print(
+                        f"sops-decrypt: wildcard key is not allowed for {name}",
+                        file=sys.stderr,
+                    )
+                    return 1
+                if any(not re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in key.split(".")):
+                    print(
+                        f"sops-decrypt: bad key path for {bundle}: {key}",
+                        file=sys.stderr,
+                    )
+                    return 1
+                if key != "hosts.server" and not key.startswith("hosts.server."):
+                    print(
+                        f"sops-decrypt: {name} key must be under hosts.server: {key}",
+                        file=sys.stderr,
+                    )
+                    return 1
             if extract(bundle, key) != 0:
                 print(
                     f"sops-decrypt: failed to decrypt {name} from {bundle}",

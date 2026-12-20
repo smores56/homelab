@@ -2,8 +2,10 @@
 
 My setup for three machines, managed entirely by mise: tools, dotfiles,
 desktop apps, and the bootstrap. It lives under `units/user/` in `homelab`;
-the dotfiles, mise configuration and user secrets are in `units/user/state/`,
-imported with history from the historical `dotfiles` repository. Paths below
+the dotfiles, mise configuration and secret-apply helper are in
+`units/user/state/`, imported with history from the historical `dotfiles`
+repository. Shared user secrets are encrypted in the homelab central vault at
+`units/materia/state/secrets/vault.yml`, not in `units/user/state/`. Paths below
 are relative to `units/user/state/` (the user state tree); prefix them with
 `units/user/state/` when running from the repository root.
 
@@ -54,7 +56,7 @@ run `units/user/state/scripts/install-mise.sh`.
 `units/user/state/scripts/install-homebrew.sh`
 is the one step that asks for an admin password (it writes `/opt/homebrew`);
 everything else runs as the user. The work Mac installs none of the personal
-credentials in `secrets/dotfiles.json` and has no SOPS identity, tailnet route
+dotfiles outputs from the central vault and has no SOPS identity, tailnet route
 or YubiKey enrolment.
 
 The environments are picked from the machine (see the table above); set
@@ -158,34 +160,45 @@ personal clones under `~/Repos`, which push with a hand-placed
 `~/.config/gh/personal-pat`. Each
 machine has one GitHub token, used by git over https through `gh`: on personal
 machines it is `~/.config/gh/token`, exported as `GH_TOKEN`; on the work Mac it
-is set by hand with `gh auth login` and never comes from the cipher.
+is set by hand with `gh auth login` and never comes from the vault.
 
 ## Secrets
 
-Secrets shared across machines live encrypted in `secrets/dotfiles.json`. Edit
-them with `sops secrets/dotfiles.json` and commit; the next bootstrap decrypts
-them into mode-600 files that only their one consumer reads.
+Secrets shared across machines live in the homelab central SOPS vault at
+`units/materia/state/secrets/vault.yml`, under `dotfiles.engine`. The assistant
+output binds to `components.agent.agent-assistant-password` rather than a
+duplicate dotfiles leaf. Edit the vault as the operator with
+`sops --config .sops.yaml units/materia/state/secrets/vault.yml` and commit; the
+helper maps the keys once to mode-600 files that only their one consumer reads.
 
-| Key | What it is | Lands in |
+| Vault key | What it is | Lands in |
 | --- | --- | --- |
-| `TINYFISH_API_KEY` | from 1Password | `~/.config/opencode/.env` |
-| `GITHUB_PERSONAL_PAT` | fine-grained: Contents read/write on my repos, Issues read/write on `smores56/ai-sdlc-state` | `~/.config/gh/token` on personal machines |
-| `SMORTRESS_SSH_KEY` | one ECDSA P-384 private key for `ssh smortress` (the interim type until the fleet's sshd parses the ML-DSA hybrid); revoking a laptop is a tailnet change, rotating the key one sops edit | `~/.ssh/id_smortress`, mode 600 |
-| `ZELLIJ_WEB_TOKEN` | the smortress web terminal's login token (`zellij web --create-token`); it never expires, so this file is the one credential a machine keeps | `~/.config/zellij/web-token`, mode 600, read by `zellij-remote` |
-| `OPENCODE_SERVICE_PASSWORD` | the coding OpenCode server's password (this machine's agent server and the phone's `agent.*` route) | `~/.config/opencode/remote-password`, mode 600, read by the `opencode` shim and OpenCode's seed helper |
-| `OPENCODE_ASSISTANT_PASSWORD` | the assistant OpenCode server's password, the same value as homelab's `agent-ui-assistant-password.yaml` | `~/.config/opencode/assistant-password`, mode 600, read by the `opencode-assistant` shim and OpenCode's seed helper |
-| `FASTMAIL_CALENDAR_APP_PASSWORD` | a Fastmail app password with **Calendars** access | `~/.config/noctalia/fastmail-caldav-password` on `desktop-linux`, mode 600, read by the Noctalia calendar's file credential |
+| `dotfiles.engine.tinyfish.api_key` | from 1Password | `~/.config/opencode/.env` (`TINYFISH_API_KEY=...`) |
+| `dotfiles.engine.github.personal_pat` | fine-grained: Contents read/write on my repos, Issues read/write on `smores56/ai-sdlc-state` | `~/.config/gh/token` on personal machines |
+| `dotfiles.engine.ssh.smortress_private_key` | one ECDSA P-384 private key for `ssh smortress` (the interim type until the fleet's sshd parses the ML-DSA hybrid); revoking a laptop is a tailnet change, rotating the key one sops edit | `~/.ssh/id_smortress`, mode 600 |
+| `dotfiles.engine.zellij.web_token` | the smortress web terminal's login token (`zellij web --create-token`); it never expires, so this file is the one credential a machine keeps | `~/.config/zellij/web-token`, mode 600, read by `zellij-remote` |
+| `dotfiles.engine.opencode.remote_password` | the coding OpenCode server's password (this machine's agent server and the phone's `agent.*` route) | `~/.config/opencode/remote-password`, mode 600, read by the `opencode` shim and OpenCode's seed helper |
+| `components.agent.agent-assistant-password` | the assistant OpenCode server's password, shared with the server's assistant config, bound to this output without a duplicate leaf | `~/.config/opencode/assistant-password`, mode 600, read by the `opencode-assistant` shim and OpenCode's seed helper |
+| `dotfiles.engine.fastmail.calendar_app_password` | a Fastmail app password with **Calendars** access | `~/.config/noctalia/fastmail-caldav-password` on `desktop-linux`, mode 600, read by the Noctalia calendar's file credential |
 
-`ZELLIJ_WEB_TOKEN` is optional: a cipher without it leaves no token file and
-`zellij-remote` says so, rather than failing a bootstrap for a machine that
-never attaches to the terminal. The two OpenCode passwords and the Fastmail
-CalDAV password are optional in the same way: a cipher without one leaves no
-file, and the matching consumer names the path it expected.
+`dotfiles.engine.zellij.web_token` is optional: a vault without it leaves no
+token file and `zellij-remote` says so, rather than failing a bootstrap for a
+machine that never attaches to the terminal. The two OpenCode passwords and the
+Fastmail CalDAV password are optional in the same way: a vault without one
+leaves no file, and the matching consumer names the path it expected.
 
-On a personal machine, `TINYFISH_API_KEY` and `SMORTRESS_SSH_KEY` are required:
-a cipher without one of them fails the run and leaves the files alone. A work
-machine installs none of them, and `decrypt-secrets.sh` removes any copy an
-older run left behind.
+On a personal machine, `dotfiles.engine.tinyfish.api_key` and
+`dotfiles.engine.ssh.smortress_private_key` are required: a vault without one of
+them fails the run and leaves the files alone. A work machine installs none of
+them, and `decrypt-secrets.sh` removes any copy an older run left behind.
+
+Applying is presence-first: when every expected output is already present and
+valid, bootstrap's `decrypt-secrets.sh` returns without checking a SOPS identity
+or invoking SOPS, so a vault change is not re-decrypted by itself. Apply a
+rotated value with `sh units/user/state/scripts/decrypt-secrets.sh --refresh`
+(or by deleting the output) on the machine; `--prune` also forces a read and
+removes optional outputs whose key is absent. A missing or invalid output is
+repaired by the next normal bootstrap.
 
 OpenCode gets the TinyFish key twice over: `~/.config/opencode/.env` (mode 600)
 is read by `/shell/env.sh` for shells and one-off runs, and the shared
@@ -305,11 +318,15 @@ derive that key for as long as the attacker keeps it. Keep the tokens with you
 and treat the handle file as sensitive metadata. It holds one block per key, a
 `# public key: age1…` comment followed by its `AGE-PLUGIN-FIDO2-HMAC-1…` line.
 
-`SOPS_CONFIG` points at `~/.config/sops/sops.yaml` on personal machines, the one canonical reader set
-(admin, the shared machine key, and the three YubiKeys). A repository needs no
-`.sops.yaml` of its own; a copy there is only a fallback for a shell that does
-not source the dotfiles env. `homelab-tooling check-sops-drift` checks the
-canonical policy and the tracked ciphertext against it.
+The generated repository `.sops.yaml` is the one policy: its single creation
+rule is keyed to `units/materia/state/secrets/vault.yml` with the canonical five
+recipients (admin, the shared machine key, and the three YubiKeys). SOPS matches
+absolute paths, so the rule is suffix-matched and the policy check rejects any
+other tracked ciphertext. Render it from those canonical recipients with
+`uv run --locked --all-packages homelab-tooling sops-policy render --profile platform >.sops.yaml`;
+never hand-edit it, and do not keep a per-machine policy copy.
+`homelab-tooling check-sops-drift` checks the committed policy and the tracked
+ciphertext against the canonical render.
 
 ## Rebuild a machine
 
@@ -337,17 +354,24 @@ with the login stack.
 age-plugin-fido2-hmac -g >> ~/.config/sops/fido2-identity.txt
 chmod 600 ~/.config/sops/fido2-identity.txt
 grep '^# public key:' ~/.config/sops/fido2-identity.txt   # the recipients
-# Put the new recipient in ~/.config/sops/sops.yaml in place of the reset key's
-# &yk anchor; every repo picks it up through SOPS_CONFIG.
-sops updatekeys secrets/dotfiles.json
+```
+
+Add the new recipient to the canonical recipient list in homelab's
+`units/tooling/src/homelab/tooling/secrets.py` in the operator checkout, render
+the policy, and rekey the central vault:
+
+```sh
+# in the homelab checkout as the operator
+uv run --locked --all-packages homelab-tooling sops-policy render --profile platform >.sops.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator rekey --rotate
 ```
 
 With every key unplugged, this asks for the passphrase exactly once; with one
 key attached, it asks for one touch and no PIN:
 
 ```sh
-sops -d secrets/dotfiles.json >/dev/null && echo admin-ok
-sops -d secrets/dotfiles.json >/dev/null && echo yubikey-ok   # touch the one key
+sops --config .sops.yaml --decrypt units/materia/state/secrets/vault.yml >/dev/null && echo admin-ok
+sops --config .sops.yaml --decrypt units/materia/state/secrets/vault.yml >/dev/null && echo yubikey-ok   # touch the one key
 ```
 
 The token's OTP application is off, so a stray touch types nothing: `sudo`, sops

@@ -7,11 +7,22 @@ from pathlib import Path
 from typing import Any
 
 STATE_DIR = Path("units") / "secrets" / "state"
+CENTRAL_VAULT = Path("units") / "materia" / "state" / "secrets" / "vault.yml"
+BUNDLE_PATHS = {"vault.yml": CENTRAL_VAULT}
 
 
 def state_dir(repo_root: Path) -> Path:
     """Return the machine secrets state directory for a checkout."""
     return repo_root / STATE_DIR
+
+
+def bundle_path(repo_root: Path, bundle: str) -> Path:
+    """Resolve an index bundle token to its tracked ciphertext path."""
+    try:
+        relative = BUNDLE_PATHS[bundle]
+    except KeyError:
+        raise ValueError(f"unknown secrets bundle {bundle!r}; only vault.yml is tracked") from None
+    return repo_root / relative
 
 
 def load_index(repo_root: Path) -> dict[str, Any]:

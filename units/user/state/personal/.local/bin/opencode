@@ -50,7 +50,7 @@ fi
 
 if [ ! -r "$password_file" ]; then
     printf 'opencode: no coding-server password at %s\n' "$password_file" >&2
-    printf 'opencode: add OPENCODE_SERVICE_PASSWORD to secrets/dotfiles.json, then run scripts/decrypt-secrets.sh\n' >&2
+    printf 'opencode: add dotfiles.engine.opencode.remote_password to units/materia/state/secrets/vault.yml, then run scripts/decrypt-secrets.sh\n' >&2
     exit 1
 fi
 

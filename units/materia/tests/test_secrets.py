@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 from homelab.materia.source import (
     BINARY_SUFFIXES,
     SECRET_TOKEN,
@@ -20,15 +21,15 @@ from homelab.tooling import materia_vault
 EXPECTED_SECRETS: dict[str, set[str]] = {
     "agent": {
         "agent-immich-api-key",
+        "agent-simplefin-access-url",
         "agent-thundermail-app-password",
-        "agent-ui-assistant-password",
-        "simplefin-access-url",
-        "tinyfish-api-key",
+        "agent-tinyfish-api-key",
+        "agent-assistant-password",
     },
     "beszel": {"beszel-agent-key", "beszel-agent-token"},
-    "build-cache": {"build-cache-db-password", "build-cache-database-url"},
+    "build-cache": {"build-cache-db-password", "build-cache-db-url"},
     "gateway": set(),
-    "host-jobs": {"agent-github-token"},
+    "host-jobs": {"host-jobs-github-token"},
     "immich": {"immich-db-password"},
     "navidrome": set(),
     "opdshelf": {"opdshelf-admin-password"},
@@ -47,7 +48,8 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     vault_path = state_root / "secrets" / "vault.yml"
     metadata = parse_vault_metadata(vault_path)
     assert metadata.unencrypted_paths == ()
-    assert metadata.root_keys == ("components", "sops")
+    assert metadata.root_keys == ("components", "dotfiles", "hosts", "recovery", "tofu", "sops")
+    assert len(metadata.leaf_paths) == 32
 
     declared = {
         name: tuple(
@@ -67,6 +69,232 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     assert {name: sorted(values) for name, values in tooling_keys.items()} == {
         name: list(secrets) for name, secrets in expected_vault.items()
     }
+
+
+CENTRAL_VAULT = """\
+components:
+    agent:
+        agent-immich-api-key: ENC[AES256_GCM,data:a,type:str]
+        agent-assistant-password: ENC[AES256_GCM,data:b,type:str]
+    beszel:
+        beszel-agent-key: ENC[AES256_GCM,data:c,type:str]
+dotfiles:
+    engine:
+        fastmail:
+            calendar_app_password: ENC[AES256_GCM,data:d,type:str]
+        tinyfish:
+            api_key: ENC[AES256_GCM,data:e,type:str]
+hosts:
+    server:
+        r2:
+            access_key_id: ENC[AES256_GCM,data:f,type:str]
+            secret_access_key: ENC[AES256_GCM,data:g,type:str]
+        notifications:
+            smortress-deploy: ENC[AES256_GCM,data:h,type:str]
+recovery:
+    cloudflare:
+        r2_access_keys:
+            restic_backup_ro:
+                access_key_id: ENC[AES256_GCM,data:j,type:str]
+tofu:
+    cloudflare:
+        api_tokens:
+            platform_zone_rw: ENC[AES256_GCM,data:i,type:str]
+sops:
+    age:
+        - enc: synthetic
+          recipient: synthetic
+    version: 3.12.0
+"""
+
+
+def _write_vault(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "vault.yml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_metadata_parser_accepts_unit_owner_roots_and_returns_all_leaf_paths(
+    tmp_path: Path,
+) -> None:
+    metadata = parse_vault_metadata(_write_vault(tmp_path, CENTRAL_VAULT))
+
+    assert metadata.root_keys == ("components", "dotfiles", "hosts", "recovery", "tofu", "sops")
+    assert metadata.components == {
+        "agent": ("agent-assistant-password", "agent-immich-api-key"),
+        "beszel": ("beszel-agent-key",),
+    }
+    assert metadata.unencrypted_paths == ()
+    assert metadata.leaf_paths == (
+        ("components", "agent", "agent-immich-api-key"),
+        ("components", "agent", "agent-assistant-password"),
+        ("components", "beszel", "beszel-agent-key"),
+        ("dotfiles", "engine", "fastmail", "calendar_app_password"),
+        ("dotfiles", "engine", "tinyfish", "api_key"),
+        ("hosts", "server", "r2", "access_key_id"),
+        ("hosts", "server", "r2", "secret_access_key"),
+        ("hosts", "server", "notifications", "smortress-deploy"),
+        ("recovery", "cloudflare", "r2_access_keys", "restic_backup_ro", "access_key_id"),
+        ("tofu", "cloudflare", "api_tokens", "platform_zone_rw"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("root", "path", "replacement"),
+    [
+        ("dotfiles", ("dotfiles", "engine", "tinyfish", "api_key"), "plaintext-dotfile"),
+        (
+            "hosts",
+            ("hosts", "server", "r2", "secret_access_key"),
+            "plaintext-host-secret",
+        ),
+        (
+            "tofu",
+            ("tofu", "cloudflare", "api_tokens", "platform_zone_rw"),
+            "plaintext-tofu-token",
+        ),
+        (
+            "recovery",
+            ("recovery", "cloudflare", "r2_access_keys", "restic_backup_ro", "access_key_id"),
+            "plaintext-recovery-key",
+        ),
+    ],
+)
+def test_metadata_parser_reports_a_plaintext_leaf_in_each_unit_owner_root(
+    tmp_path: Path, root: str, path: tuple[str, ...], replacement: str
+) -> None:
+    text = CENTRAL_VAULT
+    old = {
+        "dotfiles": "api_key: ENC[AES256_GCM,data:e,type:str]",
+        "hosts": "secret_access_key: ENC[AES256_GCM,data:g,type:str]",
+        "tofu": "platform_zone_rw: ENC[AES256_GCM,data:i,type:str]",
+        "recovery": "access_key_id: ENC[AES256_GCM,data:j,type:str]",
+    }[root]
+    new = old.split(":", 1)[0] + f": {replacement}"
+    metadata = parse_vault_metadata(_write_vault(tmp_path, text.replace(old, new)))
+
+    assert metadata.unencrypted_paths == (path,)
+    assert path in metadata.leaf_paths
+
+
+def test_metadata_parser_preserves_out_of_order_roots(tmp_path: Path) -> None:
+    metadata = parse_vault_metadata(
+        _write_vault(
+            tmp_path,
+            """\
+sops:
+    version: 3.12.0
+tofu:
+    cloudflare:
+        api_tokens:
+            platform_zone_rw: ENC[AES256_GCM,data:a,type:str]
+components:
+    demo:
+        demo-secret: ENC[AES256_GCM,data:b,type:str]
+""",
+        )
+    )
+
+    assert metadata.root_keys == ("sops", "tofu", "components")
+    assert metadata.components == {"demo": ("demo-secret",)}
+    assert metadata.leaf_paths == (
+        ("tofu", "cloudflare", "api_tokens", "platform_zone_rw"),
+        ("components", "demo", "demo-secret"),
+    )
+
+
+def test_metadata_parser_accepts_quoted_keys_and_quoted_ciphertext(tmp_path: Path) -> None:
+    metadata = parse_vault_metadata(
+        _write_vault(
+            tmp_path,
+            """\
+"components":
+    'demo':
+        "demo-secret": "ENC[AES256_GCM,data:a,type:str]"
+'hosts':
+    "server":
+        r2:
+            access_key_id: ENC[AES256_GCM,data:b,type:str]
+""",
+        )
+    )
+
+    assert metadata.root_keys == ("components", "hosts")
+    assert metadata.components == {"demo": ("demo-secret",)}
+    assert metadata.unencrypted_paths == ()
+    assert ("hosts", "server", "r2", "access_key_id") in metadata.leaf_paths
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (
+            """\
+components:
+    demo:
+        demo-secret: ENC[AES256_GCM,data:a,type:str]
+    demo:
+        other: ENC[AES256_GCM,data:b,type:str]
+sops:
+    version: 3.12.0
+""",
+            "duplicate key components.demo",
+        ),
+        (
+            """\
+components:
+    demo:
+        demo-secret: ENC[AES256_GCM,data:a,type:str]
+hosts:
+    server:
+        r2: ENC[AES256_GCM,data:a,type:str]
+        r2: ENC[AES256_GCM,data:b,type:str]
+sops:
+    version: 3.12.0
+""",
+            "duplicate key hosts.server.r2",
+        ),
+        (
+            """\
+components:
+    demo:
+        demo-secret: ENC[AES256_GCM,data:a,type:str]
+hosts:
+    server:
+        r2:
+            access_key_id: ENC[AES256_GCM,data:a,type:str]
+              nested: ENC[AES256_GCM,data:b,type:str]
+sops:
+    version: 3.12.0
+""",
+            "expected indentation",
+        ),
+        (
+            """\
+components:
+    demo: ENC[AES256_GCM,data:a,type:str]
+sops:
+    version: 3.12.0
+""",
+            "component secrets must be",
+        ),
+        (
+            """\
+components:
+    demo:
+sops:
+    version: 3.12.0
+""",
+            "empty mapping at components.demo",
+        ),
+    ],
+)
+def test_metadata_parser_rejects_malformed_structure_without_leaking_values(
+    tmp_path: Path, body: str, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message) as raised:
+        parse_vault_metadata(_write_vault(tmp_path, body))
+    assert "ENC[" not in str(raised.value)
 
 
 def test_component_secret_declarations_match_expected_secret_sets(state_root: Path) -> None:

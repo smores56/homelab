@@ -53,7 +53,7 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
         "agent-proxy.network:ip=10.89.78.3",
     ]
     assert _directive(local, "Secret") == [
-        "materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"
+        "materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"
     ]
     environments = _directive(local, "Environment")
     assert "HTTPS_PROXY=http://10.89.78.2:18012" in environments
@@ -121,7 +121,7 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
             *(repo_root / MATERIA).glob("*/*.service"),
             *(repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent").glob("*"),
         ]
-        if path.is_file() and "tinyfish-api-key" in path.read_text(encoding="utf-8")
+        if path.is_file() and "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     ]
     assert key_mentions == [f"{AGENT}/agent-local.container"]
 
@@ -162,7 +162,7 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
     assert "Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw" in _lines(seed_quadlet)
     assert "Volume=/usr/share/homelab/agent:/usr/share/homelab/agent:ro" in _lines(seed_quadlet)
     assert (
-        "Secret=materia-agent-ui-assistant-password,type=mount,target=/run/secrets/agent-ui-assistant-password,uid=0,gid=0,mode=0400"
+        "Secret=materia-agent-assistant-password,type=mount,target=/run/secrets/agent-assistant-password,uid=0,gid=0,mode=0400"
         in seed_quadlet
     )
     assert "ReadOnly=true" in _lines(seed_quadlet)
@@ -179,8 +179,8 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
     for needle in (
         'state = "local"',
         "_render_service(service, password)",
-        "agent-ui-assistant-password",
-        'os.path.join(secrets_dir, "agent-ui-assistant-password")',
+        "agent-assistant-password",
+        'os.path.join(secrets_dir, "agent-assistant-password")',
         "0o444",
         'os.path.join(template_dir, "opencode.json")',
         'os.path.join(template_dir, "AGENTS.md")',
@@ -242,7 +242,7 @@ def test_finance_collection_and_projection(repo_root: Path) -> None:
     assert modules == ["homelab.data_plane.collectors.raw", "homelab.data_plane.derived.hledger"]
     assert finance.count("--secret") == 1
     assert (
-        "--secret materia-simplefin-access-url,type=mount,target=/run/secrets/simplefin-access-url,uid=1000,gid=1000,mode=0400"
+        "--secret materia-agent-simplefin-access-url,type=mount,target=/run/secrets/agent-simplefin-access-url,uid=1000,gid=1000,mode=0400"
         in finance
     )
     assert "--feed /feeds/finance" in finance

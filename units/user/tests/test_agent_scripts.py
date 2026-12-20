@@ -149,7 +149,7 @@ def test_boundary_script_checks_builtin_websearch_and_retired_proxy_absence(
     assert "TINYFISH_API_KEY" in boundary
     assert "printenv" not in boundary
     assert 'echo "$TINYFISH_API_KEY"' not in boundary
-    assert "materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY" in boundary
+    assert "materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY" in boundary
     assert "service.json" in boundary
     assert "keys | sort" in boundary
     assert "password" in boundary

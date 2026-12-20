@@ -65,10 +65,12 @@ and notes are in `units/materia/README.md` and the reader design in
   path-based rules: `tofu-plan-pr.yml` matches nested `units/.+/mise\.toml$`
   paths, and `user.yml` matches grouped user unit paths while machine workflows
   name no user path.
-- No secrets in git, in manifests, or in workflow files. Boot and operator
-  secrets are SOPS+age ciphertext under `units/secrets/state/`, decrypted at boot or by the
-  operator; runtime component secrets are the SOPS YAML vault at
-  `units/materia/state/secrets/vault.yml`. CI references none.
+- No secrets in git, in manifests, or in workflow files. Every secret is
+  SOPS+age ciphertext in the one central vault at
+  `units/materia/state/secrets/vault.yml`, organized by unit-owner roots
+  (`components`, `hosts`, `dotfiles`, `tofu`, `recovery`, plus SOPS metadata)
+  and extracted by the operator, boot or unit consumer; `units/secrets/state/`
+  holds only the plaintext boot-output index. CI references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails
   otherwise (`homelab-tooling check-action-pins`).
 - A workflow triggered by `pull_request` must not reference `secrets.*` other

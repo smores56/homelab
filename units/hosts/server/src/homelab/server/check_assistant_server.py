@@ -51,7 +51,7 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "the assistant carries the direct TinyFish key environment secret and proxy environment",
         ctx.has_line(
-            "Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY",
+            "Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY",
             ASSISTANT_QUADLET,
         )
         and ctx.has_line("Environment=HTTPS_PROXY=http://10.89.78.2:18012", ASSISTANT_QUADLET)
@@ -63,7 +63,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the direct key stays out of the config seed and template JSON",
-        ctx.lacks("tinyfish-api-key", ASSISTANT_SEED_QUADLET)
+        ctx.lacks("agent-tinyfish-api-key", ASSISTANT_SEED_QUADLET)
         and ctx.lacks("TINYFISH_API_KEY", ASSISTANT_SEED_QUADLET)
         and ctx.lacks("TINYFISH_API_KEY", ASSISTANT_CONFIG)
         and ctx.lacks("TINYFISH_API_KEY", ASSISTANT_SEED),
@@ -225,7 +225,7 @@ def run(ctx: Context, report: Report) -> None:
 
     report.check(
         "the seed reads the assistant password from the mounted Podman secret",
-        ctx.has('os.path.join(secrets_dir, "agent-ui-assistant-password")', ASSISTANT_SEED),
+        ctx.has('os.path.join(secrets_dir, "agent-assistant-password")', ASSISTANT_SEED),
     )
     report.check(
         "the seed reads the assistant password in-process",
@@ -266,8 +266,8 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "the seed unit mounts the password as a Materia Podman secret",
         ctx.has_line(
-            "Secret=materia-agent-ui-assistant-password,type=mount,"
-            "target=/run/secrets/agent-ui-assistant-password,uid=0,gid=0,mode=0400",
+            "Secret=materia-agent-assistant-password,type=mount,"
+            "target=/run/secrets/agent-assistant-password,uid=0,gid=0,mode=0400",
             ASSISTANT_SEED_QUADLET,
         ),
     )
@@ -349,7 +349,7 @@ def run(ctx: Context, report: Report) -> None:
                 "HTTPS_PROXY=http://10.89.78.2:18012",
                 "NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
                 "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2",
-                "Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY",
+                "Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY",
                 '.env | keys == ["SHELL"]',
                 "X-API-Key",
                 "sudo podman logs agent-local",

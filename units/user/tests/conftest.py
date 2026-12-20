@@ -46,7 +46,6 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "XDG_STATE_HOME",
         "XDG_DATA_HOME",
         "XDG_CACHE_HOME",
-        "DOTFILES_SECRETS",
         "DOTFILES_ENVS",
         "MISE_ENV",
         "HOMELAB_USER_STATE",

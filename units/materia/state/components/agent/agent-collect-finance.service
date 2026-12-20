@@ -23,9 +23,9 @@ Environment="AGENT_COLLECT_HARDENING=--pull=always --read-only --cap-drop=all --
 Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect
 # crun 1.31 cannot create a mounted secret's mount point on a read-only rootfs
 # (podman #30301), so the directory it lands in is a tmpfs.
-Environment="AGENT_COLLECT_FLAGS=--secret materia-simplefin-access-url,type=mount,target=/run/secrets/simplefin-access-url,uid=1000,gid=1000,mode=0400 --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755"
+Environment="AGENT_COLLECT_FLAGS=--secret materia-agent-simplefin-access-url,type=mount,target=/run/secrets/agent-simplefin-access-url,uid=1000,gid=1000,mode=0400 --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755"
 Environment=AGENT_COLLECT_SOURCE=
-Environment="AGENT_COLLECT_ARGS=finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance"
+Environment="AGENT_COLLECT_ARGS=finance --access-url-file /run/secrets/agent-simplefin-access-url --include-pending --feed /feeds/finance"
 ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-finance \
   --network $AGENT_COLLECT_NETWORK \
   $AGENT_COLLECT_HARDENING \

@@ -7,6 +7,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 def _text(repo_root: Path, relative: str) -> str:
     return (repo_root / relative).read_text(encoding="utf-8")
@@ -23,18 +25,22 @@ def test_secrets_manifest_and_password_unit(repo_root: Path) -> None:
     manifest = _text(
         repo_root, "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest"
     )
-    assert "smores-password-hash.yaml" in manifest
-    hash_lines = [
-        line for line in manifest.splitlines() if line.startswith("smores-password-hash.yaml")
-    ]
-    assert len(hash_lines) == 1
-    fields = hash_lines[0].split()
-    assert fields[3:] == ["root", "root", "0400", "value"]
-    assert "notifications.yaml" in manifest
-    notification = next(
-        line for line in manifest.splitlines() if line.startswith("notifications.yaml")
-    )
-    assert notification.split()[3:] == ["root", "root", "0400", "document"]
+    expected_rows = {
+        "restic-password.yaml": ("hosts.server.restic.password", "value"),
+        "r2-credentials.yaml": ("hosts.server.r2", "env"),
+        "tailscale.yaml": ("hosts.server.tailscale", "document"),
+        "smores-password-hash.yaml": ("hosts.server.smores.password_hash", "value"),
+        "notifications.yaml": ("hosts.server.notifications", "document"),
+    }
+    for name, (key, output) in expected_rows.items():
+        rows = [
+            line.split()
+            for line in manifest.splitlines()
+            if line.split() and line.split()[0] == name
+        ]
+        assert len(rows) == 1, name
+        assert rows[0][1:3] == ["vault.yml", key], name
+        assert rows[0][3:] == ["root", "root", "0400", output], name
     assert "agent-github-token.yaml" not in manifest
     assert not (repo_root / "units/hosts/server/state/rootfs/etc/homelab/secrets.manifest").exists()
 
@@ -57,6 +63,21 @@ def test_secrets_manifest_and_password_unit(repo_root: Path) -> None:
     assert 'account = "smores"' in services
 
 
+def test_check_access_secrets_verifies_the_central_vault_metadata(
+    repo_root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from homelab.server.check import Context, Report
+    from homelab.server.check_access import _secrets
+
+    report = Report()
+    _secrets(Context(repo_root), report)
+    assert report.failures == 0
+    output = capsys.readouterr().out
+    assert "ok   the central vault is SOPS-encrypted" in output
+    assert "ok   the central vault is ciphertext" in output
+    assert "ok   restic-password.yaml names the central vault" in output
+
+
 def test_containerfile_verifies_pinned_binaries_and_shims(repo_root: Path) -> None:
     text = _text(repo_root, "units/hosts/server/image/Containerfile")
     for expected in (
@@ -65,6 +86,8 @@ def test_containerfile_verifies_pinned_binaries_and_shims(repo_root: Path) -> No
         'echo "${RESTIC_SHA256}  /tmp/restic.bz2" | sha256sum -c -',
         'echo "${ZELLIJ_SHA256}  /tmp/zellij" | sha256sum -c -',
         "chmod 0600 /etc/ssh/sudo_authorized_keys",
+        "chmod 0600 /etc/homelab/secrets/*.yml",
+        "COPY units/materia/state/secrets/vault.yml /etc/homelab/secrets/vault.yml",
         "chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest",
         "test -e /etc/ssh/sudo_authorized_keys",
         "! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores",
@@ -150,7 +173,7 @@ def test_tofu_cloudflare_refuses_a_legacy_state_directory(
         env={
             "CLOUDFLARE_API_TOKEN": "token",
             "CLOUDFLARE_LEGACY_TOFU_DIR": str(legacy),
-            "CLOUDFLARE_SECRETS_FILE": str(tmp_path / "missing.json"),
+            "CLOUDFLARE_SECRETS_FILE": str(_central_vault(tmp_path, write=False)),
         },
     )
     assert completed.returncode != 0
@@ -190,26 +213,57 @@ def test_tailscale_cli_wrapper_is_transparent(repo_root: Path, tmp_path: Path) -
     assert "podman" not in script
 
 
+def _central_vault(tmp_path: Path, *, write: bool = True) -> Path:
+    vault = tmp_path / "units" / "materia" / "state" / "secrets" / "vault.yml"
+    if write:
+        vault.parent.mkdir(parents=True, exist_ok=True)
+        vault.write_text(
+            """\
+tofu:
+  cloudflare:
+    api_tokens:
+      platform_zone_rw: synthetic-platform-zone-rw
+      platform_zone_ro: synthetic-platform-zone-ro
+    r2_access_keys:
+      tofu_state_rw:
+        access_key_id: synthetic-state-id
+        secret_access_key: synthetic-state-secret
+      tofu_state_ro:
+        access_key_id: synthetic-state-id-ro
+        secret_access_key: synthetic-state-secret-ro
+""",
+            encoding="utf-8",
+        )
+    return vault
+
+
 def _tofu_stubs(tmp_path: Path) -> dict[str, Path]:
     bin_dir = tmp_path / "bin"
     log = tmp_path / "stub.log"
     log.write_text("", encoding="utf-8")
-    _write_exe(
-        bin_dir / "sops",
-        "#!/usr/bin/env bash\n"
-        f'printf "sops %s\\n" "$*" >>"{log}"\n'
-        "[[ ${FAKE_SOPS_EMPTY:-} == 1 ]] && exit 0\n"
-        'case "$*" in\n'
-        "  *homelab-tofu-state-rw-access-key-id*) printf 'state-access-id' ;;\n"
-        "  *homelab-tofu-state-rw-secret-access-key*) printf 'state-secret' ;;\n"
-        "  *homelab-tofu-state* | *-ro-*) printf 'wrong-pair' ;;\n"
-        "esac\n"
-        "exit 0\n",
-    )
+    sops_script = """\
+#!/usr/bin/env bash
+printf 'sops %s\\n' "$*" >>"__LOG__"
+[[ ${FAKE_SOPS_EMPTY:-} == 1 ]] && exit 0
+extract=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --extract) extract=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+case "$extract" in
+  '["tofu"]["cloudflare"]["api_tokens"]["platform_zone_rw"]') printf 'token-from-vault' ;;
+  '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["access_key_id"]') printf 'state-access-id' ;;
+  '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["secret_access_key"]') printf 'state-secret' ;;
+  *) printf 'unexpected extract: %s\\n' "$extract" >&2; exit 1 ;;
+esac
+""".replace("__LOG__", str(log))
+    _write_exe(bin_dir / "sops", sops_script)
     _write_exe(
         bin_dir / "tofu",
         "#!/usr/bin/env bash\n"
-        f'printf "tofu %s AWS=%s/%s\\n" "$*" "${{AWS_ACCESS_KEY_ID:-}}" "${{AWS_SECRET_ACCESS_KEY:-}}" >>"{log}"\n'
+        f'printf "tofu %s AWS=%s/%s TOKEN=%s\\n" "$*" "${{AWS_ACCESS_KEY_ID:-}}" "${{AWS_SECRET_ACCESS_KEY:-}}" "${{CLOUDFLARE_API_TOKEN:-}}" >>"{log}"\n'
         "exit 0\n",
     )
     return {"bin": bin_dir, "log": log}
@@ -226,7 +280,7 @@ def test_tofu_unreadable_store_is_refused_before_tofu(
             "PATH": f"{stubs['bin']}{os.pathsep}{os.environ.get('PATH', '')}",
             "CLOUDFLARE_API_TOKEN": "",
             "CLOUDFLARE_LEGACY_TOFU_DIR": str(tmp_path / "no-legacy"),
-            "CLOUDFLARE_SECRETS_FILE": str(tmp_path / "missing.json"),
+            "CLOUDFLARE_SECRETS_FILE": str(_central_vault(tmp_path, write=False)),
         },
     )
     assert completed.returncode != 0
@@ -238,8 +292,7 @@ def test_tofu_store_without_state_pair_is_refused_not_borrowed_from_backup(
     repo_root: Path, tooling_cli, tmp_path: Path
 ) -> None:
     stubs = _tofu_stubs(tmp_path)
-    secrets = tmp_path / "cloudflare.json"
-    secrets.write_text("{}", encoding="utf-8")
+    vault = _central_vault(tmp_path)
     completed = tooling_cli(
         "tofu-cloudflare",
         "plan",
@@ -250,15 +303,15 @@ def test_tofu_store_without_state_pair_is_refused_not_borrowed_from_backup(
             "AWS_SECRET_ACCESS_KEY": "",
             "FAKE_SOPS_EMPTY": "1",
             "CLOUDFLARE_LEGACY_TOFU_DIR": str(tmp_path / "no-legacy"),
-            "CLOUDFLARE_SECRETS_FILE": str(secrets),
+            "CLOUDFLARE_SECRETS_FILE": str(vault),
             "R2_ACCESS_KEY_ID": "backup-id",
             "R2_SECRET_ACCESS_KEY": "backup-secret",
         },
     )
     combined = completed.stdout + completed.stderr
     assert completed.returncode != 0
-    assert "homelab-tofu-state-rw-access-key-id" in combined
-    assert "homelab-tofu-state-rw-secret-access-key" in combined
+    assert "tofu.cloudflare.r2_access_keys.tofu_state_rw.access_key_id" in combined
+    assert "tofu.cloudflare.r2_access_keys.tofu_state_rw.secret_access_key" in combined
     assert "tofu " not in stubs["log"].read_text(encoding="utf-8")
 
 
@@ -266,8 +319,7 @@ def test_tofu_provided_pair_reaches_tofu_unchanged(
     repo_root: Path, tooling_cli, tmp_path: Path
 ) -> None:
     stubs = _tofu_stubs(tmp_path)
-    secrets = tmp_path / "cloudflare.json"
-    secrets.write_text("{}", encoding="utf-8")
+    vault = _central_vault(tmp_path)
     completed = tooling_cli(
         "tofu-cloudflare",
         "plan",
@@ -279,7 +331,7 @@ def test_tofu_provided_pair_reaches_tofu_unchanged(
             "AWS_SECRET_ACCESS_KEY": "secret",
             "AWS_DEFAULT_REGION": "",
             "CLOUDFLARE_LEGACY_TOFU_DIR": str(tmp_path / "no-legacy"),
-            "CLOUDFLARE_SECRETS_FILE": str(secrets),
+            "CLOUDFLARE_SECRETS_FILE": str(vault),
         },
     )
     assert completed.returncode == 0, completed.stderr
@@ -288,15 +340,14 @@ def test_tofu_provided_pair_reaches_tofu_unchanged(
     tofu_line = next(line for line in lines if line.startswith("tofu "))
     assert "tofu -chdir=" in tofu_line
     assert " plan -no-color" in tofu_line
-    assert "AWS=id/secret" in tofu_line
+    assert "AWS=id/secret TOKEN=token" in tofu_line
 
 
 def test_tofu_state_pair_comes_from_state_keys(
     repo_root: Path, tooling_cli, tmp_path: Path
 ) -> None:
     stubs = _tofu_stubs(tmp_path)
-    secrets = tmp_path / "cloudflare.json"
-    secrets.write_text("{}", encoding="utf-8")
+    vault = _central_vault(tmp_path)
     completed = tooling_cli(
         "tofu-cloudflare",
         "plan",
@@ -306,12 +357,20 @@ def test_tofu_state_pair_comes_from_state_keys(
             "AWS_ACCESS_KEY_ID": "",
             "AWS_SECRET_ACCESS_KEY": "",
             "CLOUDFLARE_LEGACY_TOFU_DIR": str(tmp_path / "no-legacy"),
-            "CLOUDFLARE_SECRETS_FILE": str(secrets),
+            "CLOUDFLARE_SECRETS_FILE": str(vault),
         },
     )
     assert completed.returncode == 0, completed.stderr
     lines = stubs["log"].read_text(encoding="utf-8").splitlines()
     assert any("AWS=state-access-id/state-secret" in line for line in lines)
+    for extract in (
+        '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["access_key_id"]',
+        '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["secret_access_key"]',
+    ):
+        assert any(extract in line and str(vault) in line for line in lines), extract
+    combined = completed.stdout + completed.stderr
+    assert "state-access-id" not in combined
+    assert "state-secret" not in combined
 
 
 def test_access_bootstrap_failed_reapply_still_opens_the_window(

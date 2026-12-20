@@ -2,9 +2,10 @@
 
 `check` is keyless. When the vault is present it proves the vault's component
 keys match the component manifests, every declared secret has a consumer inside
-its own component, no runtime resource outside the component names it, and no
-retired boot-plane or pre-Materia secret reference remains. A checkout without
-it reports what is missing rather than pretending the vault is valid.
+its own component, no runtime resource outside the component names it, every
+non-`sops` leaf in the central vault is ciphertext, and no retired boot-plane
+or pre-Materia secret reference remains. A checkout without it reports what is
+missing rather than pretending the vault is valid.
 """
 
 from __future__ import annotations
@@ -13,12 +14,16 @@ import argparse
 import re
 import sys
 import tomllib
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .secrets import find_checkout_root
 
 VAULT = Path("units/materia/state/secrets/vault.yml")
 COMPONENTS = Path("units/materia/state/components")
+VAULT_ROOTS = ("components", "dotfiles", "hosts", "recovery", "tofu")
+SOPS_ROOT = "sops"
+ALLOWED_ROOT_KEYS = (*VAULT_ROOTS, SOPS_ROOT)
 
 RETIRED_SECRET_NAMES = (
     "immich-db-password",
@@ -28,9 +33,15 @@ RETIRED_SECRET_NAMES = (
     "agent-immich-api-key",
     "agent-thundermail-app-password",
     "agent-ui-assistant-password",
+    "agent-assistant-password",
     "simplefin-access-url",
+    "agent-simplefin-access-url",
     "tinyfish-api-key",
+    "agent-tinyfish-api-key",
     "agent-github-token",
+    "host-jobs-github-token",
+    "build-cache-database-url",
+    "build-cache-db-url",
 )
 RUNTIME_ROOTS = (
     Path("units/materia/state/components"),
@@ -47,8 +58,164 @@ TEXT_SUFFIXES = {
     ".sh",
     ".py",
     ".json",
+    ".toml",
+    ".yaml",
+    ".yml",
     ".nft",
 }
+
+
+@dataclass(frozen=True)
+class VaultScan:
+    root_keys: tuple[str, ...]
+    component_keys: dict[str, tuple[str, ...]]
+    leaf_paths: tuple[tuple[str, ...], ...]
+    unencrypted_paths: tuple[tuple[str, ...], ...]
+
+
+@dataclass
+class _MappingFrame:
+    key_indent: int
+    path: tuple[str, ...]
+    child_indent: int | None = None
+    seen: set[str] = field(default_factory=set)
+
+
+def _is_sops_ciphertext(value: str) -> bool:
+    return value.startswith("ENC[") and value.endswith("]") and ",data:" in value
+
+
+def _split_key_value(text: str) -> tuple[str, str]:
+    if text.startswith(('"', "'")):
+        quote = text[0]
+        escaped = False
+        for index in range(1, len(text)):
+            char = text[index]
+            if quote == '"' and char == "\\" and not escaped:
+                escaped = True
+                continue
+            if char == quote and not escaped:
+                remainder = text[index + 1 :].lstrip()
+                if not remainder.startswith(":"):
+                    raise ValueError("expected a mapping key")
+                return text[1:index], remainder[1:].strip()
+            escaped = False
+        raise ValueError("unterminated quoted key")
+    key, separator, rest = text.partition(":")
+    if not separator or not key.strip():
+        raise ValueError("expected a mapping key")
+    return key.strip(), rest.strip()
+
+
+def _unquote_scalar(raw: str) -> str:
+    value = raw.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+        return value[1:-1]
+    return value
+
+
+def scan_vault(path: Path) -> VaultScan:
+    root_keys: list[str] = []
+    components: dict[str, list[str]] = {}
+    leaf_paths: list[tuple[str, ...]] = []
+    unencrypted: list[tuple[str, ...]] = []
+    frames: list[_MappingFrame] = []
+    root_seen: set[str] = set()
+    skipping_sops = False
+
+    def fail(line_number: int, message: str) -> ValueError:
+        return ValueError(f"{path}:{line_number}: {message}")
+
+    def close_frame(frame: _MappingFrame, line_number: int) -> None:
+        if frame.child_indent is None:
+            raise fail(line_number, f"empty mapping at {'.'.join(frame.path)}")
+
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for line_number, raw_line in enumerate(lines, start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        leading = raw_line[: len(raw_line) - len(raw_line.lstrip(" \t"))]
+        if "\t" in leading:
+            raise fail(line_number, "tabs are not valid indentation")
+        indent = len(leading)
+        if skipping_sops and indent > 0:
+            continue
+        if indent == 0:
+            for frame in frames:
+                close_frame(frame, line_number)
+            skipping_sops = False
+            try:
+                raw_key, rest = _split_key_value(stripped)
+            except ValueError as exc:
+                raise fail(line_number, str(exc)) from None
+            name = _unquote_scalar(raw_key)
+            if not name:
+                raise fail(line_number, "expected a mapping key")
+            if name in root_seen:
+                raise fail(line_number, f"duplicate root key {name}")
+            if rest:
+                raise fail(line_number, f"top-level root {name} must be a mapping")
+            root_seen.add(name)
+            root_keys.append(name)
+            if name == SOPS_ROOT:
+                frames = []
+                skipping_sops = True
+            else:
+                frames = [_MappingFrame(key_indent=0, path=(name,))]
+            continue
+
+        if skipping_sops:
+            continue
+        if not frames:
+            raise fail(line_number, "indented content has no root mapping")
+        while frames and indent <= frames[-1].key_indent:
+            close_frame(frames.pop(), line_number)
+        if not frames:
+            raise fail(line_number, "indented content has no parent mapping")
+
+        parent = frames[-1]
+        if parent.child_indent is None:
+            parent.child_indent = indent
+        elif indent != parent.child_indent:
+            raise fail(
+                line_number,
+                f"expected indentation {parent.child_indent} under {'.'.join(parent.path)}",
+            )
+        try:
+            raw_key, rest = _split_key_value(stripped)
+        except ValueError as exc:
+            raise fail(line_number, str(exc)) from None
+        key = _unquote_scalar(raw_key)
+        if not key:
+            raise fail(line_number, "expected a mapping key")
+        if key in parent.seen:
+            raise fail(line_number, f"duplicate key {'.'.join((*parent.path, key))}")
+        parent.seen.add(key)
+        child_path = (*parent.path, key)
+
+        if not rest:
+            frames.append(_MappingFrame(key_indent=indent, path=child_path))
+            continue
+
+        value = _unquote_scalar(rest)
+        if child_path[0] == "components" and len(child_path) != 3:
+            raise fail(line_number, "component secrets must be components.<component>.<secret>")
+        leaf_paths.append(child_path)
+        if _is_sops_ciphertext(value):
+            if child_path[0] == "components":
+                components.setdefault(child_path[1], []).append(child_path[2])
+        else:
+            unencrypted.append(child_path)
+
+    for frame in frames:
+        close_frame(frame, len(lines))
+    return VaultScan(
+        root_keys=tuple(root_keys),
+        component_keys={component: tuple(sorted(keys)) for component, keys in components.items()},
+        leaf_paths=tuple(leaf_paths),
+        unencrypted_paths=tuple(unencrypted),
+    )
 
 
 def manifests(repo: Path) -> dict[str, list[str]]:
@@ -64,42 +231,7 @@ def vault_keys(repo: Path) -> dict[str, list[str]] | None:
     path = repo / VAULT
     if not path.exists():
         return None
-    keys: dict[str, list[str]] = {}
-    in_components = False
-    component = None
-    component_indent = 0
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("sops:"):
-            break
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-        if indent == 0:
-            if line.startswith("components:"):
-                in_components = True
-            elif in_components:
-                break
-            continue
-        if not in_components:
-            continue
-        match = re.match(
-            r'^(?:"([^"]+)"|([A-Za-z0-9_-]+)):\s*(.*)$',
-            line.strip(),
-        )
-        if not match:
-            continue
-        name = match.group(1) or match.group(2)
-        value = match.group(3).strip()
-        if not value:
-            component = name
-            component_indent = indent
-            keys.setdefault(component, [])
-            continue
-        if component is None or indent <= component_indent:
-            continue
-        if value.strip("\"'").startswith("ENC["):
-            keys[component].append(name)
-    return keys
+    return {component: list(keys) for component, keys in scan_vault(path).component_keys.items()}
 
 
 def runtime_files(repo: Path) -> list[Path]:
@@ -153,21 +285,32 @@ def check(repo: Path) -> int:
                     bad(f"{rel} outside {component} references {token}")
 
     # The empty expected secret set is still checked against the component files.
-    keys = vault_keys(repo)
-    if keys is None:
+    path = repo / VAULT
+    if not path.exists():
         print(
             f"materia-vault: warning: {VAULT} is absent (operator migration has not run); "
             "component keys and consumers were checked",
             file=sys.stderr,
         )
     else:
-        for component in sorted(set(keys) | set(expected)):
-            have = set(keys.get(component, []))
-            want = expected.get(component, set())
-            for secret in sorted(want - have):
-                bad(f"{VAULT} has no components.{component}.{secret}")
-            for secret in sorted(have - want):
-                bad(f"{VAULT} has orphan components.{component}.{secret}")
+        try:
+            scan = scan_vault(path)
+        except ValueError as exc:
+            bad(str(exc))
+            scan = None
+        if scan is not None:
+            for root in scan.root_keys:
+                if root not in ALLOWED_ROOT_KEYS:
+                    bad(f"{VAULT} has unexpected root {root}")
+            for leaf in scan.unencrypted_paths:
+                bad(f"{VAULT} has unencrypted leaf {'.'.join(leaf)}")
+            for component in sorted(set(scan.component_keys) | set(expected)):
+                have = set(scan.component_keys.get(component, ()))
+                want = expected.get(component, set())
+                for secret in sorted(want - have):
+                    bad(f"{VAULT} has no components.{component}.{secret}")
+                for secret in sorted(have - want):
+                    bad(f"{VAULT} has orphan components.{component}.{secret}")
 
     # Retired boot-plane app secrets and their old references cannot come back.
     for path in runtime_files(repo):

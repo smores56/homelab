@@ -1,21 +1,34 @@
 # secrets
 
-Machine-scoped SOPS+age ciphertext and its boot-output index live under
-`state/`:
+All tracked SOPS+age ciphertext lives in the one central vault
+`units/materia/state/secrets/vault.yml`; this unit owns the plaintext
+boot-output index and metadata under `state/`:
 
-- `state/boot.json`: boot and operator outputs decrypted on the host
-  (`restic-password`, `r2-credentials`, `tailscale`, `smores-password-hash`,
-  `notifications`). The server image copies it as a seed only.
-- `state/cloudflare.json`: operator-side Cloudflare and R2 credentials; never
-  shipped in a host image.
+- `units/materia/state/secrets/vault.yml`: the single SOPS YAML vault. Its
+  top-level roots are the unit-owner namespaces (`components`, `dotfiles`,
+  `hosts`, `recovery`, `tofu`) plus the `sops` metadata block. Server boot
+  outputs live under `hosts.server` (`restic-password.yaml`,
+  `r2-credentials.yaml`, `tailscale.yaml`, `smores-password-hash.yaml`,
+  `notifications.yaml`); the server image copies the encrypted vault as
+  `/etc/homelab/secrets/vault.yml` as its sole seed.
 - `state/index.json`: plaintext owner and consumer registry for every boot
-  output. It names each output's bundle, dotted key, owner, group, mode, shape
-  and consumer. `units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest` is
-  rendered from it, never hand-edited.
+  output. It names each output's bundle token (`vault.yml`), dotted key, owner,
+  group, mode, shape and consumer.
+  `units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest` is
+  rendered from it, never hand-edited, and the table in `docs/secrets.md` is
+  rendered from the same index.
 
-The repository-root `.sops.yaml` is the canonical platform policy render. It
-covers `units/secrets/state/*.json` and the Materia vault
-`units/materia/state/secrets/vault.yml`; regenerate it with
+**Cutover note.** Before an image cutover that seeds `vault.yml`, the operator
+reconciles any uncommitted host-staged boot rotation
+(`/var/lib/homelab/secrets/boot.json` on a pre-cutover host, or a staged
+`/var/lib/homelab/secrets/vault.yml`) into
+`units/materia/state/secrets/vault.yml` and stages it. `secrets-seed` copies a
+missing `vault.yml` once, never overwrites a staged rotation, and retires an
+unlisted old `boot.json` into `/var/lib/homelab/secrets.retired`.
+
+The repository-root `.sops.yaml` is the canonical platform policy render. Its
+one creation rule covers only `units/materia/state/secrets/vault.yml` with the
+canonical five age recipients. Regenerate it with
 `uv run --locked --all-packages homelab-tooling sops-policy render --profile platform >.sops.yaml`
 rather than editing recipients or rules by hand. Ciphertext files stay
 encrypted in Git; no plaintext value belongs in the repository, tests,
@@ -34,16 +47,16 @@ uv run --locked --all-packages homelab-tooling secrets-operator stage <output-or
 uv run --locked --all-packages homelab-tooling secrets-operator rotate <output>
 uv run --locked --all-packages homelab-tooling secrets-operator rekey [--rotate]
 uv run --locked --all-packages homelab-tooling secrets-operator verify
-uv run --locked --all-packages homelab-tooling cloudflare-derive
 uv run --locked --all-packages homelab-tooling secrets-check --shadow
 uv run --locked --all-packages homelab-tooling secrets-index table --check
 ```
 
-`sops --config .sops.yaml units/secrets/state/<bundle>` opens a bundle only
-with an operator age identity. `cloudflare-derive` rewrites `r2` in
-`state/boot.json` from the Cloudflare bundle. `secrets-index table`
-regenerates the table in `docs/secrets.md`; edit `state/index.json` and then
-the rendering, never a row by hand.
+`sops --config .sops.yaml units/materia/state/secrets/vault.yml` opens the
+central vault only with an operator age identity. `secrets-operator edit`,
+`stage` and `rotate` operate on the central vault and install
+`/var/lib/homelab/secrets/vault.yml`. `secrets-index table` regenerates the
+table in `docs/secrets.md`; edit `state/index.json` and then the rendering,
+never a row by hand.
 
 The policy and drift checks are keyless and never decrypt:
 

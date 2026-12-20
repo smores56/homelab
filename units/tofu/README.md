@@ -34,9 +34,16 @@ the environment; nothing here holds one.
 3. Outside changes (dashboard edits) show up as a weekly `tofu-drift` issue.
 
 State lives in the `homelab-tofu-state` R2 bucket (`state/backend.tf`), never in
-git. The write credentials exist only in the `cloudflare` environment; the
-read-only pair and the read-only Cloudflare token exist only in
-`cloudflare-plan`. The apply's Tailscale client is `TAILSCALE_OAUTH_CLIENT_ID` /
+git. The operator authors the Cloudflare and state R2 credentials under
+`tofu.cloudflare` in the central vault
+`units/materia/state/secrets/vault.yml` (`api_tokens.platform_zone_rw`,
+`api_tokens.platform_zone_ro`, and
+`r2_access_keys.tofu_state_{rw,ro}.{access_key_id,secret_access_key}`) and
+stages copies into the Actions environments; `homelab-tooling tofu-cloudflare`
+reads the write pair from the vault when the environment variables are unset.
+The write credentials exist only in the `cloudflare` environment; the read-only
+pair and the read-only Cloudflare token exist only in `cloudflare-plan`. The
+apply's Tailscale client is `TAILSCALE_OAUTH_CLIENT_ID` /
 `TAILSCALE_OAUTH_CLIENT_SECRET` in `cloudflare`. The pre-merge plan holds a
 client of its own, `TAILSCALE_PLAN_OAUTH_CLIENT_*` in `cloudflare-plan`, granted
 `policy_file:read`, `devices:core:read`, `devices:posture_attributes:read` and

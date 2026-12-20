@@ -8,6 +8,54 @@ import sys
 from pathlib import Path
 
 CLI = [sys.executable, "-m", "homelab.tooling.cli"]
+TOKEN_EXTRACT = '["tofu"]["cloudflare"]["api_tokens"]["platform_zone_rw"]'
+STATE_ID_EXTRACT = '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["access_key_id"]'
+STATE_SECRET_EXTRACT = (
+    '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["secret_access_key"]'
+)
+
+FAKE_SOPS = """\
+#!/usr/bin/env bash
+printf 'sops %s\\n' "$*" >>"$STUB_LOG"
+[[ ${FAKE_SOPS_EMPTY:-} == 1 ]] && exit 0
+extract=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --extract) extract=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+case "$extract" in
+  '["tofu"]["cloudflare"]["api_tokens"]["platform_zone_rw"]') printf 'token-from-vault' ;;
+  '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["access_key_id"]') printf 'state-access-id' ;;
+  '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["secret_access_key"]') printf 'state-secret' ;;
+  *) printf 'unexpected extract: %s\\n' "$extract" >&2; exit 1 ;;
+esac
+"""
+
+
+def _vault(tmp_path: Path, *, write: bool = True) -> Path:
+    vault = tmp_path / "units" / "materia" / "state" / "secrets" / "vault.yml"
+    if write:
+        vault.parent.mkdir(parents=True, exist_ok=True)
+        vault.write_text(
+            """\
+tofu:
+  cloudflare:
+    api_tokens:
+      platform_zone_rw: synthetic-platform-zone-rw
+      platform_zone_ro: synthetic-platform-zone-ro
+    r2_access_keys:
+      tofu_state_rw:
+        access_key_id: synthetic-state-id
+        secret_access_key: synthetic-state-secret
+      tofu_state_ro:
+        access_key_id: synthetic-state-id-ro
+        secret_access_key: synthetic-state-secret-ro
+""",
+            encoding="utf-8",
+        )
+    return vault
 
 
 def _fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
@@ -16,24 +64,11 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
     bin_dir.mkdir()
     log = work / "log"
     log.write_text("", encoding="utf-8")
-    (bin_dir / "sops").write_text(
-        """\
-#!/usr/bin/env bash
-printf 'sops %s\\n' "$*" >>"$STUB_LOG"
-[[ ${FAKE_SOPS_EMPTY:-} == 1 ]] && exit 0
-case "$*" in
-  *homelab-tofu-state-rw-access-key-id*) printf 'state-access-id' ;;
-  *homelab-tofu-state-rw-secret-access-key*) printf 'state-secret' ;;
-  *homelab-tofu-state* | *-ro-*) printf 'wrong-pair' ;;
-esac
-exit 0
-""",
-        encoding="utf-8",
-    )
+    (bin_dir / "sops").write_text(FAKE_SOPS, encoding="utf-8")
     (bin_dir / "tofu").write_text(
         """\
 #!/usr/bin/env bash
-printf 'tofu %s AWS=%s/%s\\n' "$*" "${AWS_ACCESS_KEY_ID:-}" "${AWS_SECRET_ACCESS_KEY:-}" >>"$STUB_LOG"
+printf 'tofu %s AWS=%s/%s TOKEN=%s\\n' "$*" "${AWS_ACCESS_KEY_ID:-}" "${AWS_SECRET_ACCESS_KEY:-}" "${CLOUDFLARE_API_TOKEN:-}" >>"$STUB_LOG"
 exit 0
 """,
         encoding="utf-8",
@@ -86,7 +121,7 @@ def test_a_leftover_state_directory_is_refused_before_tofu_runs(
         remove=("CLOUDFLARE_API_TOKEN",),
         CLOUDFLARE_API_TOKEN="token",
         CLOUDFLARE_LEGACY_TOFU_DIR=str(legacy),
-        CLOUDFLARE_SECRETS_FILE=str(work / "none.json"),
+        CLOUDFLARE_SECRETS_FILE=str(_vault(tmp_path, write=False)),
     )
     result = _run(["plan"], repo_root, env)
     assert result.returncode == 1
@@ -94,14 +129,14 @@ def test_a_leftover_state_directory_is_refused_before_tofu_runs(
     assert log.read_text(encoding="utf-8") == ""
 
 
-def test_an_unreadable_operator_store_is_refused(repo_root: Path, tmp_path: Path) -> None:
+def test_an_unreadable_central_vault_is_refused(repo_root: Path, tmp_path: Path) -> None:
     work, bin_dir, log = _fixture(tmp_path)
     env = _env(
         bin_dir,
         log,
         remove=("CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"),
         CLOUDFLARE_LEGACY_TOFU_DIR=str(work / "no-legacy"),
-        CLOUDFLARE_SECRETS_FILE=str(work / "missing.json"),
+        CLOUDFLARE_SECRETS_FILE=str(_vault(tmp_path, write=False)),
     )
     result = _run(["plan"], repo_root, env)
     assert result.returncode == 1
@@ -109,12 +144,11 @@ def test_an_unreadable_operator_store_is_refused(repo_root: Path, tmp_path: Path
     assert log.read_text(encoding="utf-8") == ""
 
 
-def test_a_store_without_the_state_pair_is_refused_not_borrowed_from_the_backup_pair(
+def test_a_vault_without_the_state_pair_is_refused_not_borrowed_from_the_backup_pair(
     repo_root: Path, tmp_path: Path
 ) -> None:
     work, bin_dir, log = _fixture(tmp_path)
-    store = work / "cloudflare.json"
-    store.write_text("{}", encoding="utf-8")
+    vault = _vault(tmp_path)
     env = _env(
         bin_dir,
         log,
@@ -122,22 +156,24 @@ def test_a_store_without_the_state_pair_is_refused_not_borrowed_from_the_backup_
         FAKE_SOPS_EMPTY="1",
         CLOUDFLARE_API_TOKEN="token",
         CLOUDFLARE_LEGACY_TOFU_DIR=str(work / "no-legacy"),
-        CLOUDFLARE_SECRETS_FILE=str(store),
+        CLOUDFLARE_SECRETS_FILE=str(vault),
         R2_ACCESS_KEY_ID="backup-id",
         R2_SECRET_ACCESS_KEY="backup-secret",
     )
     result = _run(["plan"], repo_root, env)
     assert result.returncode == 1
     output = result.stdout + result.stderr
-    assert "homelab-tofu-state-rw-access-key-id" in output
-    assert "homelab-tofu-state-rw-secret-access-key" in output
-    assert "tofu " not in log.read_text(encoding="utf-8")
+    assert "tofu.cloudflare.r2_access_keys.tofu_state_rw.access_key_id" in output
+    assert "tofu.cloudflare.r2_access_keys.tofu_state_rw.secret_access_key" in output
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert any(STATE_ID_EXTRACT in line and str(vault) in line for line in lines)
+    assert any(STATE_SECRET_EXTRACT in line and str(vault) in line for line in lines)
+    assert not any(line.startswith("tofu ") for line in lines)
 
 
 def test_the_provided_pair_reaches_tofu_unchanged(repo_root: Path, tmp_path: Path) -> None:
     work, bin_dir, log = _fixture(tmp_path)
-    store = work / "cloudflare.json"
-    store.write_text("{}", encoding="utf-8")
+    vault = _vault(tmp_path)
     env = _env(
         bin_dir,
         log,
@@ -146,7 +182,7 @@ def test_the_provided_pair_reaches_tofu_unchanged(repo_root: Path, tmp_path: Pat
         AWS_ACCESS_KEY_ID="id",
         AWS_SECRET_ACCESS_KEY="secret",
         CLOUDFLARE_LEGACY_TOFU_DIR=str(work / "no-legacy"),
-        CLOUDFLARE_SECRETS_FILE=str(store),
+        CLOUDFLARE_SECRETS_FILE=str(vault),
     )
     result = _run(["plan", "-no-color"], repo_root, env)
     assert result.returncode == 0, result.stderr
@@ -154,24 +190,56 @@ def test_the_provided_pair_reaches_tofu_unchanged(repo_root: Path, tmp_path: Pat
     assert any("sops " in line for line in lines) is False
     assert any("tofu -chdir=" in line for line in lines)
     assert any(" plan -no-color" in line for line in lines)
-    assert any("AWS=id/secret" in line for line in lines)
+    assert any("AWS=id/secret TOKEN=token" in line for line in lines)
 
 
-def test_the_state_pair_comes_from_the_two_state_keys_not_another_pair(
+def test_the_state_pair_comes_from_the_central_vault_state_keys(
     repo_root: Path, tmp_path: Path
 ) -> None:
     work, bin_dir, log = _fixture(tmp_path)
-    store = work / "cloudflare.json"
-    store.write_text("{}", encoding="utf-8")
+    vault = _vault(tmp_path)
     env = _env(
         bin_dir,
         log,
         remove=("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"),
         CLOUDFLARE_API_TOKEN="token",
         CLOUDFLARE_LEGACY_TOFU_DIR=str(work / "no-legacy"),
-        CLOUDFLARE_SECRETS_FILE=str(store),
+        CLOUDFLARE_SECRETS_FILE=str(vault),
     )
     result = _run(["plan"], repo_root, env)
     assert result.returncode == 0, result.stderr
     lines = log.read_text(encoding="utf-8").splitlines()
     assert any("AWS=state-access-id/state-secret" in line for line in lines)
+    assert any(STATE_ID_EXTRACT in line and str(vault) in line for line in lines)
+    assert any(STATE_SECRET_EXTRACT in line and str(vault) in line for line in lines)
+    combined = result.stdout + result.stderr
+    assert "state-access-id" not in combined
+    assert "state-secret" not in combined
+
+
+def test_the_zone_token_and_state_pair_are_extracted_from_the_central_vault(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    work, bin_dir, log = _fixture(tmp_path)
+    vault = _vault(tmp_path)
+    env = _env(
+        bin_dir,
+        log,
+        remove=(
+            "CLOUDFLARE_API_TOKEN",
+            "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY",
+        ),
+        CLOUDFLARE_LEGACY_TOFU_DIR=str(work / "no-legacy"),
+        CLOUDFLARE_SECRETS_FILE=str(vault),
+    )
+    result = _run(["plan"], repo_root, env)
+    assert result.returncode == 0, result.stderr
+    lines = log.read_text(encoding="utf-8").splitlines()
+    for extract in (TOKEN_EXTRACT, STATE_ID_EXTRACT, STATE_SECRET_EXTRACT):
+        assert any(extract in line and str(vault) in line for line in lines), extract
+    assert any("AWS=state-access-id/state-secret TOKEN=token-from-vault" in line for line in lines)
+    combined = result.stdout + result.stderr
+    assert "token-from-vault" not in combined
+    assert "state-access-id" not in combined
+    assert "state-secret" not in combined

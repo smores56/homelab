@@ -97,6 +97,18 @@ def test_renderer_refuses_to_replace_an_already_installed_unit(repo_root: Path, 
     assert "already exists" in combined(proc)
 
 
+def test_server_tailscale_reads_auth_key_from_the_extracted_document(
+    repo_root: Path, tmp_path: Path
+):
+    units = render_host(repo_root, tmp_path, "server")
+    lines = (units / "tailscale-up.service").read_text(encoding="utf-8").splitlines()
+    shell = next(line for line in lines if line.startswith("ExecStart=/bin/sh -c"))
+    assert "s/^auth_key:[[:space:]]*//p" in shell
+    assert "authkey" not in shell
+    assert "tailscale up" in shell
+    assert "/run/homelab/secrets/tailscale.yaml" in shell
+
+
 def test_plane_differs_only_in_values_a_host_supplies(repo_root: Path, tmp_path: Path):
     outs = {}
     for host in ("server", "edge"):

@@ -1,6 +1,6 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Secrets = ["build-cache-db-password", "build-cache-database-url"]
+Secrets = ["build-cache-db-password", "build-cache-db-url"]
 Scripts = []
 
 [[Services]]

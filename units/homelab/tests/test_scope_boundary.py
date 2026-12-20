@@ -1749,7 +1749,7 @@ def test_policy_regex_and_pathspec_exclusion_are_not_user_domain_reads(tmp_path:
     repo = _make_boundary_fixture(tmp_path)
     (repo / "units/tool/src/homelab/tool/policy.py").write_text(
         "import re\n"
-        'PATTERN = re.compile(r"units/user/state/secrets/.*\\.json$")\n'
+        'PATTERN = re.compile(r"units/user/state/private/.*\\.json$")\n'
         'PATTERN_CLASS = re.compile(r"units/user-app/state/secrets/foo[0-9]+\\.json$")\n'
         'suffix = "state"\n'
         'PATTERN_CONCAT = re.compile("units/user/" + suffix)\n'
@@ -1824,7 +1824,7 @@ def test_root_machine_config_reads_of_user_paths_fail_with_policy_exemptions(
     )
     (repo / ".sops.yaml").write_text(
         "creation_rules:\n"
-        "  - path_regex: units/user/state/secrets/.*\\.json$\n"
+        "  - path_regex: units/user/state/private/.*\\.json$\n"
         "  - path_regex: units/user-app/state/secrets/foo[0-9]+\\.json$\n",
         encoding="utf-8",
     )
@@ -1846,12 +1846,12 @@ def test_root_machine_config_reads_of_user_paths_fail_with_policy_exemptions(
         "jobs:\n"
         "  check:\n"
         "    steps:\n"
-        "      - run: cp units/user/state/secrets/dotfiles.json /tmp/leak\n",
+        "      - run: cp units/user/state/private/token.json /tmp/leak\n",
         encoding="utf-8",
     )
     violations = root_config_violations(repo, units)
     assert any("root machine config references user-domain path" in item for item in violations)
-    assert any("units/user/state/secrets/dotfiles.json" in item for item in violations)
+    assert any("units/user/state/private/token.json" in item for item in violations)
 
 
 def _copy_workflow_scope_fixture(repo_root: Path, tmp_path: Path) -> Path:
@@ -1904,7 +1904,7 @@ def test_root_machine_config_scans_yaml_workflows_and_actions(
         "jobs:\n"
         "  x:\n"
         "    steps:\n"
-        "      - run: cp units/user/state/secrets/dotfiles.json /tmp/leak # path_regex: ignored\n",
+        "      - run: cp units/user/state/private/token.json /tmp/leak # path_regex: ignored\n",
         encoding="utf-8",
     )
     action = repo / ".github/actions/local/action.yml"
@@ -1919,7 +1919,7 @@ def test_root_machine_config_scans_yaml_workflows_and_actions(
     units = load_units(repo)
     violations = root_config_violations(repo, units)
     assert any(
-        "publish-images.yaml" in item and "units/user/state/secrets/dotfiles.json" in item
+        "publish-images.yaml" in item and "units/user/state/private/token.json" in item
         for item in violations
     )
     assert any(
@@ -1927,7 +1927,7 @@ def test_root_machine_config_scans_yaml_workflows_and_actions(
         for item in violations
     )
     extra.write_text(
-        "jobs:\n  x:\n    steps:\n      - run: echo ok # units/user/state/secrets/dotfiles.json\n",
+        "jobs:\n  x:\n    steps:\n      - run: echo ok # units/user/state/private/token.json\n",
         encoding="utf-8",
     )
     action.write_text(
@@ -1967,10 +1967,7 @@ def test_workflow_scope_rejects_user_paths_in_other_machine_workflows(
     repo = _copy_workflow_scope_fixture(repo_root, tmp_path)
     extra = repo / ".github/workflows/publish-images.yaml"
     extra.write_text(
-        "jobs:\n"
-        "  x:\n"
-        "    steps:\n"
-        "      - run: cp units/user/state/secrets/dotfiles.json /tmp/leak\n",
+        "jobs:\n  x:\n    steps:\n      - run: cp units/user/state/private/token.json /tmp/leak\n",
         encoding="utf-8",
     )
     violations = workflow_scope_violations(repo, load_units(repo))
@@ -1978,7 +1975,7 @@ def test_workflow_scope_rejects_user_paths_in_other_machine_workflows(
         "publish-images.yaml: references user unit path units/user" in item for item in violations
     )
     extra.write_text(
-        "jobs:\n  x:\n    steps:\n      - run: echo ok # units/user/state/secrets/dotfiles.json\n",
+        "jobs:\n  x:\n    steps:\n      - run: echo ok # units/user/state/private/token.json\n",
         encoding="utf-8",
     )
     assert workflow_scope_violations(repo, load_units(repo)) == []

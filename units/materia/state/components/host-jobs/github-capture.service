@@ -19,7 +19,7 @@ Type=oneshot
 # owned by root.
 #
 # The token is a Podman secret Materia installs from the component vault
-# (`materia-agent-github-token`); the driver reads it through `podman secret
+# (`materia-host-jobs-github-token`); the driver reads it through `podman secret
 # inspect --showsecret` and the container mounts the same secret read-only for
 # its askpass helper. The unit never carries the value.
 # The engine is the signed runtime image, named once: the capture reads it as

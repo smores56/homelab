@@ -12,8 +12,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from homelab.secrets import load_index, state_dir
+from homelab.secrets import bundle_path, load_index
+from homelab.tooling import secrets as tooling_secrets
 
+CENTRAL_VAULT = Path("units/materia/state/secrets/vault.yml")
 RECIPIENT = re.compile(r"^age1[0-9a-z]+$")
 ARMOR = re.compile(
     r"^-----BEGIN AGE ENCRYPTED FILE-----\n([A-Za-z0-9+/=\n]+)-----END AGE ENCRYPTED FILE-----\n?$"
@@ -53,31 +55,26 @@ def commit(repo: Path) -> None:
 
 def write_json_cipher(path: Path, recipients: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"apps": {}, "sops": {"age": [{"recipient": r, "enc": "fake"} for r in recipients]}}
+    payload = {
+        "secret": {"enc": "fake"},
+        "sops": {"age": [{"recipient": r, "enc": "fake"} for r in recipients]},
+    }
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
 def write_yaml_cipher(path: Path, recipients: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    lines = ["secret: ENC[AES256_GCM,data:x]", "sops:", "    age:"]
+    lines = [
+        "hosts:",
+        "    server:",
+        "        restic:",
+        "            password: ENC[AES256_GCM,data:x]",
+        "sops:",
+        "    age:",
+    ]
     for recipient in recipients:
         lines += [f"        - recipient: {recipient}", "          enc: |", "            fake"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def write_complete_json_cipher(
-    path: Path, *, with_mac: bool = True, enc: str = COMPLETE_ARMOR
-) -> None:
-    sops: dict[str, object] = {
-        "age": [{"recipient": FIXTURE_RECIPIENT, "enc": enc}],
-        "version": "3.9.4",
-        "lastmodified": "2026-12-20T00:00:00Z",
-    }
-    if with_mac:
-        sops["mac"] = "ENC[AES256_GCM,data:mac]"
-    path.write_text(
-        json.dumps({"secret": "ENC[AES256_GCM,data:x]", "sops": sops}), encoding="utf-8"
-    )
 
 
 def write_complete_yaml_cipher(path: Path, *, with_mac: bool = True) -> None:
@@ -98,27 +95,39 @@ def check_repo(tooling_cli: list[str], repo: Path) -> subprocess.CompletedProces
     return run([*tooling_cli, "sops-policy", "check", "--repo", str(repo)])
 
 
-# --- drift shapes ------------------------------------------------------------
-ScratchRepo = Callable[[Path, str], tuple[Path, list[str]]]
+# --- policy shapes -----------------------------------------------------------
+ScratchRepo = Callable[[Path], tuple[Path, list[str]]]
 
 
-def test_a_canonical_ciphertext_passes(
+def test_a_canonical_central_vault_passes(
     tmp_path: Path,
     scratch_repo: ScratchRepo,
     tooling_cli: list[str],
 ) -> None:
-    repo, recipients = scratch_repo(tmp_path, "platform")
-    write_json_cipher(repo / "units" / "secrets" / "state" / "a.json", recipients)
+    repo, recipients = scratch_repo(tmp_path)
+    write_yaml_cipher(repo / CENTRAL_VAULT, recipients)
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode == 0, result.stderr
+    assert "ok   platform:" in result.stdout
+
+
+def test_a_missing_central_vault_fails(
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
+) -> None:
+    repo, _ = scratch_repo(tmp_path)
+    (repo / "placeholder.txt").write_text("only the policy is tracked\n", encoding="utf-8")
+    commit(repo)
+    result = check_repo(tooling_cli, repo)
+    assert result.returncode != 0
+    assert "central vault must be encrypted" in result.stderr
 
 
 def test_a_missing_recipient_fails(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
-    repo, recipients = scratch_repo(tmp_path, "platform")
-    write_json_cipher(repo / "units" / "secrets" / "state" / "a.json", recipients[:4])
+    repo, recipients = scratch_repo(tmp_path)
+    write_yaml_cipher(repo / CENTRAL_VAULT, recipients[:4])
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
@@ -127,93 +136,96 @@ def test_a_missing_recipient_fails(
 def test_a_reordered_recipient_list_fails(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
-    repo, recipients = scratch_repo(tmp_path, "platform")
+    repo, recipients = scratch_repo(tmp_path)
     reordered = [recipients[1], recipients[0], *recipients[2:]]
-    write_json_cipher(repo / "units" / "secrets" / "state" / "a.json", reordered)
+    write_yaml_cipher(repo / CENTRAL_VAULT, reordered)
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
-def test_a_plaintext_ciphertext_path_fails(
+def test_a_plaintext_central_vault_fails(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
-    repo, recipients = scratch_repo(tmp_path, "platform")
-    state = repo / "units" / "secrets" / "state"
-    write_json_cipher(state / "a.json", recipients)
-    (state / "plain.json").write_text('{"token":"not-a-secret-fixture"}\n', encoding="utf-8")
+    repo, _ = scratch_repo(tmp_path)
+    vault = repo / CENTRAL_VAULT
+    vault.parent.mkdir(parents=True, exist_ok=True)
+    vault.write_text("hosts: {}\n", encoding="utf-8")
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
+
+
+@pytest.mark.parametrize(
+    "old_path",
+    [
+        "units/secrets/state/boot.json",
+        "units/secrets/state/cloudflare.json",
+        "units/user/state/secrets/dotfiles.json",
+    ],
+)
+def test_old_ciphertext_paths_are_rejected(
+    tmp_path: Path,
+    scratch_repo: ScratchRepo,
+    tooling_cli: list[str],
+    old_path: str,
+) -> None:
+    repo, recipients = scratch_repo(tmp_path)
+    write_json_cipher(repo / old_path, recipients)
+    commit(repo)
+    result = check_repo(tooling_cli, repo)
+    assert result.returncode != 0
+    assert "matched by no creation rule" in result.stderr
 
 
 def test_an_unmatched_ciphertext_fails(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
-    repo, recipients = scratch_repo(tmp_path, "platform")
-    write_json_cipher(repo / "units" / "secrets" / "state" / "a.json", recipients)
-    write_json_cipher(repo / "elsewhere.json", recipients)
+    repo, recipients = scratch_repo(tmp_path)
+    write_yaml_cipher(repo / CENTRAL_VAULT, recipients)
+    write_yaml_cipher(repo / "elsewhere.yml", recipients)
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
-def test_a_materia_vault_yaml_passes(
+def test_a_second_ciphertext_matching_the_vault_suffix_fails(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
-    repo, recipients = scratch_repo(tmp_path, "platform")
-    write_yaml_cipher(repo / "units" / "materia" / "state" / "secrets" / "vault.yml", recipients)
+    repo, recipients = scratch_repo(tmp_path)
+    write_yaml_cipher(repo / CENTRAL_VAULT, recipients)
+    write_yaml_cipher(repo / "units/user/state/example" / CENTRAL_VAULT, recipients)
     commit(repo)
     result = check_repo(tooling_cli, repo)
-    assert result.returncode == 0, result.stderr
+    assert result.returncode != 0
+    assert "only units/materia/state/secrets/vault.yml is allowed" in result.stderr
 
 
-def test_an_unencrypted_materia_vault_fails(
+def test_an_unencrypted_central_vault_fails(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
-    repo, _ = scratch_repo(tmp_path, "platform")
-    vault = repo / "units" / "materia" / "state" / "secrets" / "vault.yml"
-    vault.parent.mkdir(parents=True)
+    repo, _ = scratch_repo(tmp_path)
+    vault = repo / CENTRAL_VAULT
+    vault.parent.mkdir(parents=True, exist_ok=True)
     vault.write_text("components: {}\n", encoding="utf-8")
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
 
 
-def test_the_tenant_json_profile_passes(
-    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
+@pytest.mark.parametrize("profile", ["apps", "dotfiles"])
+def test_stale_policy_profiles_are_rejected(
+    tmp_path: Path, tooling_cli: list[str], profile: str
 ) -> None:
-    repo, recipients = scratch_repo(tmp_path, "apps")
-    write_json_cipher(repo / "secrets" / "apps.json", recipients)
-    commit(repo)
-    result = check_repo(tooling_cli, repo)
-    assert result.returncode == 0, result.stderr
-
-
-def test_the_tenant_json_profile_missing_a_recipient_fails(
-    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
-) -> None:
-    repo, recipients = scratch_repo(tmp_path, "apps")
-    write_json_cipher(repo / "secrets" / "apps.json", recipients[:4])
-    commit(repo)
-    result = check_repo(tooling_cli, repo)
+    result = run([*tooling_cli, "sops-policy", "render", "--profile", profile], cwd=tmp_path)
     assert result.returncode != 0
-
-
-@pytest.mark.parametrize("profile", ["platform", "apps", "dotfiles"])
-def test_rendered_config_reports_its_profile(
-    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str], profile: str
-) -> None:
-    repo, _ = scratch_repo(tmp_path, profile)
-    result = check_repo(tooling_cli, repo)
-    assert result.returncode == 0, result.stderr
-    assert f"ok   {profile}:" in result.stdout
+    assert "invalid choice" in result.stderr
 
 
 def test_a_config_claiming_another_profile_fails(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
-    repo, _ = scratch_repo(tmp_path, "platform")
+    repo, _ = scratch_repo(tmp_path)
     config = repo / ".sops.yaml"
     config.write_text(
         config.read_text(encoding="utf-8").replace(
@@ -227,203 +239,168 @@ def test_a_config_claiming_another_profile_fails(
     assert "matches no known policy profile" in result.stderr
 
 
+def test_a_config_with_an_extra_creation_rule_fails(
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
+) -> None:
+    repo, _ = scratch_repo(tmp_path)
+    config = repo / ".sops.yaml"
+    config.write_text(
+        config.read_text(encoding="utf-8")
+        + "  - path_regex: units/secrets/state/.*\\.json$\n"
+        + "    key_groups:\n"
+        + "      - age:\n"
+        + "          - *admin\n"
+        + "          - *machine\n"
+        + "          - *yk1\n"
+        + "          - *yk2\n"
+        + "          - *yk3\n",
+        encoding="utf-8",
+    )
+    commit(repo)
+    result = check_repo(tooling_cli, repo)
+    assert result.returncode != 0
+    assert "creation rules are" in result.stderr
+
+
 # --- the tracked corpus ------------------------------------------------------
 def ciphertexts(repo_root: Path) -> list[Path]:
+    listed = run(["git", "-C", str(repo_root), "ls-files"])
+    assert listed.returncode == 0, listed.stderr
     found: list[Path] = []
-    state = state_dir(repo_root)
-    for pattern in ("*.yaml", "*.yml", "*.json"):
-        for path in sorted(state.glob(pattern)):
-            if path.name in {"index.json", "index.bundles.json"}:
-                continue
+    for rel in listed.stdout.splitlines():
+        path = repo_root / rel
+        if path.is_symlink() or not path.is_file():
+            continue
+        if path.suffix not in {".yaml", ".yml", ".json"}:
+            continue
+        if tooling_secrets.age_recipients(path):
             found.append(path)
-    vault_dir = repo_root / "units" / "materia" / "state" / "secrets"
-    if vault_dir.exists():
-        found.extend(sorted(vault_dir.glob("*.yml")))
     return found
 
 
 def sops_block_problem(path: Path) -> str:
-    if path.suffix == ".json":
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            return "not readable as a JSON bundle"
-        if not isinstance(doc, dict):
-            return "not readable as a JSON bundle"
-        sops = doc.get("sops")
-        if not isinstance(sops, dict):
-            return "no sops block"
-        age = sops.get("age")
-        if not isinstance(age, list) or not age:
-            return "no age recipient"
-        for entry in age:
-            if not isinstance(entry, dict):
-                return "an age entry has no recipient or armored enc"
-            recipient = entry.get("recipient", "")
-            enc = entry.get("enc", "")
-            if (
-                not isinstance(recipient, str)
-                or RECIPIENT.fullmatch(recipient) is None
-                or not isinstance(enc, str)
-                or ARMOR.match(enc) is None
-                or ARMOR_BODY.search(enc) is None
-            ):
-                return "an age entry has no recipient or armored enc"
-        mac = sops.get("mac")
-        if not isinstance(mac, str) or not mac.startswith("ENC["):
-            return "no mac"
-        version = sops.get("version")
-        if not isinstance(version, str) or not version:
-            return "no version"
-        lastmodified = sops.get("lastmodified")
-        if (
-            not isinstance(lastmodified, str)
-            or re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T", lastmodified) is None
-        ):
-            return "no lastmodified"
-        return ""
-
-    if path.suffix in {".yaml", ".yml"}:
-        in_block = False
-        found = False
-        entries = 0
-        inside = False
-        payload = 0
-        empty = 0
-        recipients = 0
-        macs = 0
-        versions = 0
-        lastmods = 0
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if re.match(r"^sops:[ \t]*$", line):
-                in_block = True
-                found = True
-                continue
-            if in_block and line and not line[0].isspace():
-                in_block = False
-            if not in_block:
-                continue
-            if re.match(r"^[ \t]+(-[ \t]+)?enc:[ \t]*\|", line):
-                entries += 1
-                inside = True
-                payload = 0
-                continue
-            if inside and "BEGIN AGE ENCRYPTED FILE" in line:
-                continue
-            if inside and "END AGE ENCRYPTED FILE" in line:
-                inside = False
-                if payload == 0:
-                    empty += 1
-                continue
-            if inside and re.match(r"^[ \t]+[A-Za-z0-9+/=]+$", line) and len(line) > 40:
-                payload += 1
-                continue
-            if re.match(r"^[ \t]+-?[ \t]*recipient:[ \t]*age1[0-9a-z]+[ \t]*$", line):
-                recipients += 1
-            if re.match(r"^[ \t]+mac:[ \t]*ENC\[", line):
-                macs += 1
-            if re.match(r'^[ \t]+version:[ \t]*"?[0-9][0-9.]*"?[ \t]*$', line):
-                versions += 1
-            if re.match(r'^[ \t]+lastmodified:[ \t]*"?[0-9]{4}-[0-9]{2}-[0-9]{2}T', line):
-                lastmods += 1
-        if not found:
-            return "no sops block"
-        if recipients == 0:
-            return "no age recipient"
-        if entries != recipients:
-            return "an age recipient has no enc entry"
-        if inside or empty:
-            return "an age entry has no armored payload"
-        if macs != 1:
-            return "no mac"
-        if versions != 1:
-            return "no version"
-        if lastmods != 1:
-            return "no lastmodified"
-        return ""
-
-    return "not a JSON or YAML ciphertext"
+    if path.suffix not in {".yaml", ".yml"}:
+        return "not a YAML ciphertext"
+    in_block = False
+    found = False
+    entries = 0
+    inside = False
+    payload = 0
+    empty = 0
+    recipients = 0
+    macs = 0
+    versions = 0
+    lastmods = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^sops:[ \t]*$", line):
+            in_block = True
+            found = True
+            continue
+        if in_block and line and not line[0].isspace():
+            in_block = False
+        if not in_block:
+            continue
+        if re.match(r"^[ \t]+(-[ \t]+)?enc:[ \t]*\|", line):
+            entries += 1
+            inside = True
+            payload = 0
+            continue
+        if inside and "BEGIN AGE ENCRYPTED FILE" in line:
+            continue
+        if inside and "END AGE ENCRYPTED FILE" in line:
+            inside = False
+            if payload == 0:
+                empty += 1
+            continue
+        if inside and re.match(r"^[ \t]+[A-Za-z0-9+/=]+$", line) and len(line) > 40:
+            payload += 1
+            continue
+        if re.match(r"^[ \t]+-?[ \t]*recipient:[ \t]*age1[0-9a-z]+[ \t]*$", line):
+            recipients += 1
+        if re.match(r"^[ \t]+mac:[ \t]*ENC\[", line):
+            macs += 1
+        if re.match(r'^[ \t]+version:[ \t]*"?[0-9][0-9.]*"?[ \t]*$', line):
+            versions += 1
+        if re.match(r'^[ \t]+lastmodified:[ \t]*"?[0-9]{4}-[0-9]{2}-[0-9]{2}T', line):
+            lastmods += 1
+    if not found:
+        return "no sops block"
+    if recipients == 0:
+        return "no age recipient"
+    if entries != recipients:
+        return "an age recipient has no enc entry"
+    if inside or empty:
+        return "an age entry has no armored payload"
+    if macs != 1:
+        return "no mac"
+    if versions != 1:
+        return "no version"
+    if lastmods != 1:
+        return "no lastmodified"
+    return ""
 
 
 def plaintext_problem(path: Path) -> str:
-    if path.suffix == ".json":
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            return "not readable as a JSON bundle"
-        if not isinstance(doc, dict):
-            return "not readable as a JSON bundle"
-        leaves: list[object] = []
-
-        def walk(value: object) -> None:
-            if isinstance(value, dict):
-                for child in value.values():
-                    walk(child)
-            elif isinstance(value, list):
-                for child in value:
-                    walk(child)
-            else:
-                leaves.append(value)
-
-        for key, value in doc.items():
-            if key != "sops":
-                walk(value)
-        if not all(isinstance(value, str) and value.startswith("ENC[") for value in leaves):
-            return "a leaf outside sops is not ciphertext"
-        return ""
-
-    if path.suffix in {".yaml", ".yml"}:
-        for index, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if re.match(r"^sops:[ \t]*$", line):
-                break
-            if not line.strip() or line.startswith("#"):
-                continue
-            if re.match(r"^[^:]+:[ \t]*ENC\[", line):
-                continue
-            if re.match(r"^[ \t]*[A-Za-z0-9_.-]+:[ \t]*$", line):
-                continue
-            return f"line {index} is not ciphertext"
-        return ""
-
-    return "not a JSON or YAML ciphertext"
+    if path.suffix not in {".yaml", ".yml"}:
+        return "not a YAML ciphertext"
+    for index, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if re.match(r"^sops:[ \t]*$", line):
+            break
+        if not line.strip() or line.startswith("#"):
+            continue
+        if re.match(r"^[^:]+:[ \t]*ENC\[", line):
+            continue
+        if re.match(r"^[ \t]*[A-Za-z0-9_.-]+:[ \t]*$", line):
+            continue
+        return f"line {index} is not ciphertext"
+    return ""
 
 
 def test_complete_ciphertext_metadata_fixtures_pass(tmp_path: Path) -> None:
-    json_bundle = tmp_path / "bundle.json"
     yaml_bundle = tmp_path / "secret.yaml"
-    write_complete_json_cipher(json_bundle)
     write_complete_yaml_cipher(yaml_bundle)
-    for path in (json_bundle, yaml_bundle):
-        assert sops_block_problem(path) == ""
-        assert plaintext_problem(path) == ""
+    assert sops_block_problem(yaml_bundle) == ""
+    assert plaintext_problem(yaml_bundle) == ""
 
 
 def test_missing_mac_in_ciphertext_metadata_is_reported(tmp_path: Path) -> None:
-    json_bundle = tmp_path / "bundle.json"
     yaml_bundle = tmp_path / "secret.yaml"
-    write_complete_json_cipher(json_bundle, with_mac=False)
     write_complete_yaml_cipher(yaml_bundle, with_mac=False)
-    assert sops_block_problem(json_bundle) == "no mac"
     assert sops_block_problem(yaml_bundle) == "no mac"
 
 
 def test_unarmored_age_entry_is_reported(tmp_path: Path) -> None:
-    bundle = tmp_path / "bundle.json"
-    write_complete_json_cipher(bundle, enc="fake")
-    assert sops_block_problem(bundle) == "an age entry has no recipient or armored enc"
+    bundle = tmp_path / "secret.yaml"
+    write_yaml_cipher(bundle, [FIXTURE_RECIPIENT])
+    assert sops_block_problem(bundle) == "an age entry has no armored payload"
 
 
 def test_plaintext_leaf_outside_sops_is_reported(tmp_path: Path) -> None:
-    bundle = tmp_path / "bundle.json"
+    bundle = tmp_path / "secret.yaml"
     bundle.write_text(
-        json.dumps({"token": "not-a-secret-fixture", "sops": {}}),
+        "secret: not-a-secret-fixture\nsops:\n    version: 3.9.4\n",
         encoding="utf-8",
     )
-    assert plaintext_problem(bundle) == "a leaf outside sops is not ciphertext"
+    assert plaintext_problem(bundle) == "line 1 is not ciphertext"
 
 
-def test_corpus_is_not_empty(repo_root: Path) -> None:
-    assert ciphertexts(repo_root)
+def test_only_the_central_vault_is_tracked_ciphertext(repo_root: Path) -> None:
+    found = ciphertexts(repo_root)
+    assert [path.relative_to(repo_root).as_posix() for path in found] == [CENTRAL_VAULT.as_posix()]
+    rendered = tooling_secrets.render("platform")
+    assert (repo_root / ".sops.yaml").read_text(encoding="utf-8") == rendered
+    assert rendered.count("path_regex:") == 1
+    keys, rules = tooling_secrets.config_parts(repo_root / ".sops.yaml")
+    assert keys == tooling_secrets.RECIPIENTS
+    assert rules == [tooling_secrets.PROFILES["platform"]["rule"]]
+    assert sorted(tooling_secrets.PROFILES) == ["platform"]
+    for old_path in (
+        "units/secrets/state/boot.json",
+        "units/secrets/state/cloudflare.json",
+        "units/user/state/secrets/dotfiles.json",
+        "units/user/state/common/.config/sops/sops.yaml",
+    ):
+        assert not (repo_root / old_path).exists(), old_path
 
 
 @pytest.mark.skipif(shutil.which("sops") is None, reason="sops is not installed")
@@ -473,26 +450,21 @@ def test_no_plaintext_leaf_survives_outside_the_sops_block(repo_root: Path) -> N
     assert bad == []
 
 
-def test_every_indexed_output_resolves_in_its_bundle(repo_root: Path) -> None:
+def test_every_indexed_output_resolves_in_the_central_vault(repo_root: Path) -> None:
     index = load_index(repo_root)
-    state = state_dir(repo_root)
+    assert "operator" not in index
+    outputs = index.get("outputs", [])
+    assert outputs
+    assert index.get("bundles") == {output["name"]: "vault.yml" for output in outputs}
+    bundle_file = bundle_path(repo_root, "vault.yml")
+    assert bundle_file == repo_root / CENTRAL_VAULT
+    assert bundle_file.is_file() and bundle_file.stat().st_size > 0
+    paths = tooling_secrets.yaml_key_paths(bundle_file.read_text(encoding="utf-8"))
     bad: list[str] = []
-    for output in index.get("outputs", []):
-        bundle_path = state / output["bundle"]
-        if not bundle_path.exists() or bundle_path.stat().st_size == 0:
-            bad.append(f"{output['name']}({output['bundle']} is missing)")
-            continue
-        try:
-            document = json.loads(bundle_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            bad.append(f"{output['name']}({output['bundle']} is not JSON)")
-            continue
-        value: object = document
-        for part in output["key"].split("."):
-            if not isinstance(value, dict) or part not in value or value[part] is None:
-                bad.append(f"{output['name']}({output['bundle']}:{output['key']})")
-                break
-            value = value[part]
+    for output in outputs:
+        assert output["bundle"] == "vault.yml"
+        if tuple(output["key"].split(".")) not in paths:
+            bad.append(f"{output['name']}({output['bundle']}:{output['key']})")
     assert bad == []
 
 
@@ -537,7 +509,7 @@ def test_boot_decrypt_extracts_every_manifest_output(tmp_path: Path, repo_root: 
         rows.append(" ".join(parts))
     copied.write_text("\n".join(rows) + "\n", encoding="utf-8")
     for bundle in sorted(bundles):
-        shutil.copyfile(state_dir(repo_root) / bundle, src / bundle)
+        shutil.copyfile(bundle_path(repo_root, bundle), src / bundle)
     env = os.environ.copy()
     existing_pythonpath = env.get("PYTHONPATH", "")
     env.update(

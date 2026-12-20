@@ -1,6 +1,6 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Secrets = ["agent-github-token"]
+Secrets = ["host-jobs-github-token"]
 
 Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]
 

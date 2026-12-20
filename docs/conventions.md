@@ -60,7 +60,7 @@ other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case` (a unit's
   `src/homelab/<module>/` and `tests/`).
-- Executable programs in any language: kebab (`homelab-tooling cloudflare-derive`).
+- Executable programs in any language: kebab (`homelab-tooling secrets-operator`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`units/hosts/server/`, `docs/secrets.md`, `tsv.bash`).
 - A tool-defined filename keeps the tool's spelling: `Containerfile`,
@@ -177,10 +177,10 @@ one root for real application source. Each resource has one owner:
 | Shared workspace core and pytest plugin | `units/homelab/` (`homelab-core`) |
 | Shared Python/uv runtime base image | `units/python-base/` (`ghcr.io/smores56/homelab/python-base:latest`) |
 | Unit operations, local checks and component notes | each unit's `README.md`/`runbook.md`; `units/materia/README.md` for component checks and notes, `units/recovery/README.md` for the reader |
-| Human-interactive dotfiles, mise environments, user secrets and CLIs | `units/user/` (`state/`, `src/homelab/user/`, `tests/`) |
+| Human-interactive dotfiles, mise environments, user secret-apply helper and CLIs | `units/user/` (`state/`, `src/homelab/user/`, `tests/`); user secret ciphertext is in the central vault row below |
 | Cross-cutting topic pages | `docs/` (`docs/README.md`) |
-| Boot/operator SOPS ciphertext and index | `units/secrets/state/` |
-| Runtime component secrets | `units/materia/state/secrets/vault.yml` |
+| Boot-output index (no ciphertext) | `units/secrets/state/index.json` |
+| All SOPS ciphertext: unit-owner namespaces and component secrets | `units/materia/state/secrets/vault.yml` |
 | Unit-local test fixtures | `tests/fixtures/` inside any unit (at either depth) |
 
 ```
@@ -220,13 +220,13 @@ units/
     state/pins.env    shared tool pins
     src/homelab/platform/render_units.py  boot-plane renderer and CLI
     tests/            renderer, graph, notify and table contracts
-  secrets/state/  SOPS ciphertext and its index
+  secrets/state/  boot-output index (the ciphertext is the Materia vault)
   tofu/         Cloudflare OpenTofu configuration under state/
   tooling/      shared CI, publish, deploy, operator and checker Python modules;
                 shims/ thin command entry points
   python-base/  shared Python/uv runtime base image
   recovery/     backup reader application source, tests and image/
-  user/         human-interactive environment: state/ dotfiles/mise/secrets,
+  user/         human-interactive environment: state/ dotfiles/mise,
                 src/homelab/user/ CLIs, tests/, README.md
 docs/           cross-cutting topic pages indexed by docs/README.md
 ```
@@ -429,33 +429,42 @@ consumer's mount mode is checked against.
 
 ## Secrets
 
-Boot and operator SOPS ciphertext is JSON under `units/secrets/state/`; the
-runtime secrets vault is component-scoped YAML at
-`units/materia/state/secrets/vault.yml`, tracked as SOPS ciphertext and encrypted by
-the same policy. Each domain has one registry of what it holds.
+All tracked SOPS ciphertext is one YAML vault at
+`units/materia/state/secrets/vault.yml`, owned by the unit named by each
+top-level root: `components` (Materia component runtime secrets under
+`components.<component>.<secret>`), `hosts` (`hosts.server` boot and install
+outputs), `dotfiles` (`dotfiles.engine` user-machine secrets grouped by tool),
+`tofu` (Cloudflare API tokens and R2 state keys for OpenTofu and CI) and
+`recovery` (the read-only backup R2 key sealed into the recovery blob), followed
+by the SOPS metadata root `sops`. Keys are ordered as
+`components`, `dotfiles`, `hosts`, `recovery`, `tofu`, `sops`. The index and
+policy metadata are plaintext and carry no credential value.
 
-- Machine boot and operator: `units/secrets/state/boot.json`,
-  `units/secrets/state/cloudflare.json`. The user domain holds one file for its
-  own domain (`units/user/state/secrets/dotfiles.json`), and both use the same
-  layout.
-- Runtime secrets live under `components.<component>` in the Materia vault and
-  each component manifest's `Secrets = [...]` declares its consumers.
-  `homelab-tooling materia-vault check` proves declarations and Podman secret
-  reads stay inside the owning component; boot secrets and the machine age
-  identity stay outside Materia.
-- `units/secrets/state/index.json` is the owner and consumer registry for boot outputs:
-  every output names its bundle, key, consumer, owner, group, mode, and output
-  shape. The rendered manifest is never hand-edited.
-- `.sops.yaml` and the user state SOPS config
-  (`units/user/state/common/.config/sops/sops.yaml`) are generated policy, never
-  ciphertext. Both render from the canonical `homelab-tooling sops-policy`
-  profiles, and the drift guard checks both renders; machine CI never runs
-  user-scope unit tests.
-- Secret keys are `snake_case` in SOPS and hyphenated only where a runtime name
-  requires it (`app-<name>-<secret>`, Podman secret names). That transform is
-  declared and checked, not implicit.
+- Component secret names stay component-prefixed `kebab-case` because they
+  become literal `materia-<secret>` Podman secret names; structured namespace
+  keys are `snake_case`; notification keys keep the exact check identifier from
+  `units/platform/state/notify/checks.tsv`. Each component manifest's
+  `Secrets = [...]` declares its consumers, and `homelab-tooling materia-vault
+  check` proves declarations and Podman secret reads stay inside the owning
+  component; boot secrets and the machine age identity stay outside Materia.
+- `units/secrets/state/index.json` is the owner and consumer registry for boot
+  outputs: every output names its bundle (`vault.yml`), dotted key, consumer,
+  owner, group, mode, and output shape. The rendered manifest is never
+  hand-edited, and the generated table in `docs/secrets.md` renders from the
+  same index.
+- `.sops.yaml` is the one generated policy, never ciphertext: one creation rule
+  is keyed to `units/materia/state/secrets/vault.yml` with the canonical five
+  age recipients and is suffix-matched because SOPS sees absolute paths; the
+  keyless policy check rejects any other tracked ciphertext. It is rendered
+  from `homelab-tooling sops-policy` (`render --profile platform`). There is no
+  user-domain policy copy; the drift guard checks the committed render and the
+  tracked ciphertext keylessly.
+- Secret keys are `snake_case` in structured SOPS namespaces and hyphenated
+  only where a runtime name requires it (`materia-<secret>`, Podman secret
+  names). That transform is declared and checked, not implicit.
 - No agent holds an age identity. Ciphertext changes are an operator step; a
-  script that decrypts takes an explicit config and key.
+  script that decrypts takes an explicit config and key. `docs/secrets.md` is
+  the per-credential row table and rotation source.
 
 ## Enforcement
 

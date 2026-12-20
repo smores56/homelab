@@ -1,6 +1,6 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Secrets = ["agent-immich-api-key", "agent-thundermail-app-password", "agent-ui-assistant-password", "simplefin-access-url", "tinyfish-api-key"]
+Secrets = ["agent-immich-api-key", "agent-simplefin-access-url", "agent-thundermail-app-password", "agent-tinyfish-api-key", "agent-assistant-password"]
 
 Scripts = ["agent-egress.sh", "agent-gateway-guard.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh"]
 

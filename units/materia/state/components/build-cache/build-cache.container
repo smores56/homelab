@@ -24,7 +24,7 @@ Network=build-cache.network
 User=65532:65532
 Exec=--storage filesystem --data-dir /var/lib/mbx-cache --listen 0.0.0.0:8080
 Environment='MBX_CACHE_OIDC_PROVIDERS_JSON=[{"issuer":"https://token.actions.githubusercontent.com","audiences":["https://cache.sammohr.dev"],"jwks_refresh_seconds":300,"clock_skew_seconds":60,"rules":[{"claims":{"repository":"smores56/homelab","repository_owner_id":"22140449"},"read":["smores56/homelab"],"write":[]},{"claims":{"repository":"smores56/homelab","repository_owner_id":"22140449","event_name":"push","ref_type":"branch","ref":"refs/heads/main"},"read":["smores56/homelab"],"write":["smores56/homelab"]}]}]'
-Secret=materia-build-cache-database-url,type=env,target=MBX_CACHE_DATABASE_URL
+Secret=materia-build-cache-db-url,type=env,target=MBX_CACHE_DATABASE_URL
 Volume=/var/lib/cache/mbx-cache:/var/lib/mbx-cache:z
 Volume=/var/lib/materia/components/build-cache/oidc-providers.json:/etc/oidc-providers.json:ro,z
 PublishPort=127.0.0.1:18080:8080

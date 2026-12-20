@@ -50,7 +50,7 @@ def make_fixture(tmp_path: Path) -> dict[str, Path]:
     )
     secrets = tmp_path / "secrets"
     secrets.mkdir()
-    (secrets / "agent-ui-assistant-password").write_text(
+    (secrets / "agent-assistant-password").write_text(
         "correct-horse-battery\nextra\n", encoding="utf-8"
     )
     return {
@@ -166,7 +166,7 @@ def test_seed_keeps_an_operator_edited_account_mapping_and_refreshes_templates(
     assert accounts.read_text(encoding="utf-8") == '{"custom": "assets:mine"}\n'
 
     (fixture["templates"] / "opencode.json").write_text('{"model": "new"}\n', encoding="utf-8")
-    (fixture["secrets"] / "agent-ui-assistant-password").write_text("rotation\n", encoding="utf-8")
+    (fixture["secrets"] / "agent-assistant-password").write_text("rotation\n", encoding="utf-8")
     assert server_services.agent_config_seed([]) == 0
     config_dir = home / ".config" / "opencode"
     assert (config_dir / "opencode.json").read_text(encoding="utf-8") == '{"model": "new"}\n'
@@ -180,7 +180,7 @@ def test_seed_keeps_an_operator_edited_account_mapping_and_refreshes_templates(
         ("missing_home", "is missing; zfs-ready@state.service did not run"),
         ("missing_template", "the image has no OpenCode config template"),
         ("missing_instructions", "the image has no assistant instructions"),
-        ("missing_password", "agent-ui-assistant-password Podman secret is not mounted"),
+        ("missing_password", "agent-assistant-password Podman secret is not mounted"),
     ],
 )
 def test_seed_fails_closed_on_missing_inputs(
@@ -201,7 +201,7 @@ def test_seed_fails_closed_on_missing_inputs(
     elif mutation == "missing_instructions":
         (fixture["templates"] / "AGENTS.md").unlink()
     else:
-        (fixture["secrets"] / "agent-ui-assistant-password").unlink()
+        (fixture["secrets"] / "agent-assistant-password").unlink()
     assert server_services.agent_config_seed([]) == 1
     captured = capsys.readouterr()
     assert "agent-config-seed:" in captured.err
@@ -214,11 +214,11 @@ def test_seed_refuses_newline_only_password_and_missing_hledger_source(
     fixture = make_fixture(tmp_path)
     configure_env(monkeypatch, fixture)
     monkeypatch.setattr(server_services, "_chown", lambda *args: None)
-    (fixture["secrets"] / "agent-ui-assistant-password").write_text("\n", encoding="utf-8")
+    (fixture["secrets"] / "agent-assistant-password").write_text("\n", encoding="utf-8")
     assert server_services.agent_config_seed([]) == 1
     assert "the OpenCode password is empty" in capsys.readouterr().err
 
-    (fixture["secrets"] / "agent-ui-assistant-password").write_text("secret\n", encoding="utf-8")
+    (fixture["secrets"] / "agent-assistant-password").write_text("secret\n", encoding="utf-8")
     (fixture["templates"] / "hledger-accounts.json").unlink()
     assert server_services.agent_config_seed([]) == 1
     assert "No such file" in capsys.readouterr().err

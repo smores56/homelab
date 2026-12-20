@@ -10,6 +10,8 @@ the serialized blob.
 from __future__ import annotations
 
 import base64
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -18,7 +20,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
+from homelab.recovery import blob as blob_module
 from homelab.recovery.blob import (
     BlobError,
     decrypt_blob,
@@ -248,6 +252,146 @@ class CliTests(unittest.TestCase):
             self.assertIn("too guessable", result.stderr.lower())
             self.assertFalse(out.exists())
             self.assertFalse(marker.exists())
+
+    def test_cli_seals_values_extracted_from_the_central_vault(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            repo = tmp_path / "repo"
+            vault = repo / "units/materia/state/secrets/vault.yml"
+            vault.parent.mkdir(parents=True)
+            vault.write_text(
+                """\
+hosts:
+  server:
+    restic:
+      password: synthetic-restic-password
+recovery:
+  cloudflare:
+    r2_access_keys:
+      restic_backup_ro:
+        access_key_id: synthetic-ro-id
+        secret_access_key: synthetic-ro-secret
+""",
+                encoding="utf-8",
+            )
+            bin_dir = tmp_path / "bin"
+            bin_dir.mkdir()
+            log = tmp_path / "sops.log"
+            sops = bin_dir / "sops"
+            script = """\
+#!/bin/sh
+printf '%s\\n' "$*" >>"__LOG__"
+extract=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --extract) extract="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+case "$extract" in
+  '["hosts"]["server"]["restic"]["password"]') printf 'fixture-restic-password' ;;
+  '["recovery"]["cloudflare"]["r2_access_keys"]["restic_backup_ro"]["access_key_id"]') printf 'fixture-ro-id' ;;
+  '["recovery"]["cloudflare"]["r2_access_keys"]["restic_backup_ro"]["secret_access_key"]') printf 'fixture-ro-secret' ;;
+  *) printf 'unexpected extract path\\n' >&2; exit 1 ;;
+esac
+""".replace("__LOG__", str(log))
+            sops.write_text(script, encoding="utf-8")
+            sops.chmod(0o755)
+            password_file = tmp_path / "password"
+            password_file.write_text(STRONG + "\n", encoding="utf-8")
+            password_file.chmod(0o600)
+            out = tmp_path / "recovery.secret"
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ['PATH']}"}),
+                mock.patch.object(blob_module, "DEFAULT_KDF", FAST),
+                contextlib.redirect_stdout(stdout),
+                contextlib.redirect_stderr(stderr),
+            ):
+                code = blob_module.main(
+                    [
+                        "--password-file",
+                        str(password_file),
+                        "--out",
+                        str(out),
+                        "--repo-root",
+                        str(repo),
+                    ]
+                )
+            self.assertEqual(code, 0, stderr.getvalue())
+            self.assertTrue(out.exists())
+            self.assertEqual(
+                decrypt_blob(read_blob(out), STRONG),
+                blob_module.build_plaintext(
+                    "fixture-restic-password",
+                    "fixture-ro-id",
+                    "fixture-ro-secret",
+                ),
+            )
+            lines = log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 3)
+            for extract in (
+                '["hosts"]["server"]["restic"]["password"]',
+                '["recovery"]["cloudflare"]["r2_access_keys"]["restic_backup_ro"]["access_key_id"]',
+                '["recovery"]["cloudflare"]["r2_access_keys"]["restic_backup_ro"]["secret_access_key"]',
+            ):
+                self.assertTrue(
+                    any(extract in line and str(vault) in line for line in lines),
+                    extract,
+                )
+            combined = stdout.getvalue() + stderr.getvalue()
+            for value in (
+                "fixture-restic-password",
+                "fixture-ro-id",
+                "fixture-ro-secret",
+            ):
+                self.assertNotIn(value, combined)
+
+    def test_cli_fails_closed_without_logging_a_value_when_sops_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            repo = tmp_path / "repo"
+            vault = repo / "units/materia/state/secrets/vault.yml"
+            vault.parent.mkdir(parents=True)
+            vault.write_text("hosts: {}\n", encoding="utf-8")
+            bin_dir = tmp_path / "bin"
+            bin_dir.mkdir()
+            sops = bin_dir / "sops"
+            sops.write_text(
+                "#!/bin/sh\n"
+                "printf 'fixture-leak-on-failure\\n'\n"
+                "printf 'fixture-leak-on-failure\\n' >&2\n"
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            sops.chmod(0o755)
+            password_file = tmp_path / "password"
+            password_file.write_text(STRONG + "\n", encoding="utf-8")
+            password_file.chmod(0o600)
+            out = tmp_path / "recovery.secret"
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ['PATH']}"}),
+                contextlib.redirect_stdout(stdout),
+                contextlib.redirect_stderr(stderr),
+            ):
+                code = blob_module.main(
+                    [
+                        "--password-file",
+                        str(password_file),
+                        "--out",
+                        str(out),
+                        "--repo-root",
+                        str(repo),
+                    ]
+                )
+            self.assertEqual(code, 2)
+            self.assertFalse(out.exists())
+            combined = stdout.getvalue() + stderr.getvalue()
+            self.assertIn("cannot read", combined)
+            self.assertNotIn("fixture-leak-on-failure", combined)
 
 
 if __name__ == "__main__":

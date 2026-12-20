@@ -136,10 +136,11 @@ The renderer reads three operator files from `units/hosts/tang/state/ignition/op
 (gitignored), and a rebuilt card needs all three before `provision-sd` will
 write it. The PIV 9a public keys are the ones that open smores and can be
 re-derived from the YubiKeys. The WiFi PSK and the `smores` account hash cannot:
-the PSK is the SmoresNet one, and the hash is `["smores"]["password_hash"]` in
-`units/secrets/state/boot.json`. Attach both files to the **homelab core recovery** item now,
-names unchanged, so the rebuild path in §11 does not depend on a working
-`units/secrets/state/` checkout:
+the PSK is the SmoresNet one, and the hash is
+`hosts.server.smores.password_hash` in the central vault
+`units/materia/state/secrets/vault.yml`. Attach both files to the **homelab core
+recovery** item now, names unchanged, so the rebuild path in §11 does not depend
+on a working `units/materia/state/` checkout:
 
 ```sh
 # on the operator machine, in the repository
@@ -326,8 +327,8 @@ Stage the operator inputs the renderer reads -- gitignored, and read from
 `units/hosts/tang/state/ignition/operator/`. On a rebuild these come from the kit; on the
 first install they are the files §1 escrowed. The PIV 9a public keys are the same
 ones that open smores, the PSK is the SmoresNet one, and the hash is the `smores`
-account's sha512crypt hash (the value `smores.password_hash` holds in
-`units/secrets/state/boot.json`):
+account's sha512crypt hash (the value `hosts.server.smores.password_hash` holds
+in `units/materia/state/secrets/vault.yml`):
 
 ```sh
 # on the operator machine, in the repository

@@ -68,7 +68,7 @@ container_path=$shim_dir:${GITHUB_CAPTURE_CONTAINER_PATH:-/usr/local/sbin:/usr/l
 # read here through `podman secret inspect --showsecret`, whose argv names only
 # the secret, never the value; the inner container mounts the same secret at the
 # path the askpass helper reads from $CREDENTIALS_DIRECTORY/github-token.
-github_token_secret=${GITHUB_CAPTURE_SECRET:-materia-agent-github-token}
+github_token_secret=${GITHUB_CAPTURE_SECRET:-materia-host-jobs-github-token}
 token_dir=/run/secrets
 token_file=$token_dir/github-token
 

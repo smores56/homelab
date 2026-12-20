@@ -37,7 +37,7 @@ esac
 
 if [ ! -r "$token_file" ]; then
     printf 'zellij-remote: no token at %s\n' "$token_file" >&2
-    printf 'zellij-remote: add ZELLIJ_WEB_TOKEN to secrets/dotfiles.json, then run scripts/decrypt-secrets.sh\n' >&2
+    printf 'zellij-remote: add dotfiles.engine.zellij.web_token to units/materia/state/secrets/vault.yml, then run scripts/decrypt-secrets.sh\n' >&2
     exit 1
 fi
 

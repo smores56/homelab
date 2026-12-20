@@ -11,12 +11,9 @@
 # Every machine.
 [dotfile_groups.common]
 root = "common"
-exclude = ["__pycache__", ".config/sops/**", ".agents/**"]
+exclude = ["__pycache__", ".agents/**"]
 
 [dotfile_groups.common.entries]
-# SOPS is a personal-machine reader; the work Mac has neither the tools nor the
-# identity, so the policy file stops at Linux.
-"~/.config/sops/sops.yaml" = { variants = [{ os = "linux" }] }
 # OpenCode loads these shared files; copies with fixed modes keep the
 # owner's checkout from changing what the owner's client reads.
 "~/.config/opencode/opencode.json" = { mode = "copy", permissions = "0644" }

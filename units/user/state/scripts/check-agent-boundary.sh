@@ -277,7 +277,7 @@ if [ "$host" = smortress ]; then
     "$assistant_config"
   check "the assistant declares the TinyFish key as a container environment secret" \
     bash -c 'systemctl cat agent-local.service |
-      grep -q "materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"'
+      grep -q "materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"'
   check "the assistant service file carries only the port, password and SHELL" \
     bash -c 'jq -e "(.port == 49376) and
       ((keys | sort) == [\"env\", \"password\", \"port\"]) and

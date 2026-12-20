@@ -57,9 +57,12 @@ USERNAME = "sam@sammohr.dev"
 REGION = "auto"
 BLOB_PATH = Path("units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret")
 
-RESTIC_EXTRACT = '["restic"]["password"]'
-R2_ID_EXTRACT = '["restic-backup-ro-access-key-id"]'
-R2_SECRET_EXTRACT = '["restic-backup-ro-secret-access-key"]'
+VAULT_PATH = Path("units/materia/state/secrets/vault.yml")
+RESTIC_EXTRACT = '["hosts"]["server"]["restic"]["password"]'
+R2_ID_EXTRACT = '["recovery"]["cloudflare"]["r2_access_keys"]["restic_backup_ro"]["access_key_id"]'
+R2_SECRET_EXTRACT = (
+    '["recovery"]["cloudflare"]["r2_access_keys"]["restic_backup_ro"]["secret_access_key"]'
+)
 
 
 class BlobError(Exception):
@@ -369,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         "--repo-root",
         type=Path,
         default=Path("."),
-        help="where units/secrets/state/boot.json and cloudflare.json live",
+        help="where units/materia/state/secrets/vault.yml lives",
     )
     args = parser.parse_args(argv)
 
@@ -378,15 +381,10 @@ def main(argv: list[str] | None = None) -> int:
         problem = password_strength_error(password)
         if problem is not None:
             raise BlobError(problem)
-        restic_password = read_sops(
-            args.repo_root / "units/secrets/state/boot.json", RESTIC_EXTRACT
-        )
-        access_key_id = read_sops(
-            args.repo_root / "units/secrets/state/cloudflare.json", R2_ID_EXTRACT
-        )
-        secret_access_key = read_sops(
-            args.repo_root / "units/secrets/state/cloudflare.json", R2_SECRET_EXTRACT
-        )
+        vault = args.repo_root / VAULT_PATH
+        restic_password = read_sops(vault, RESTIC_EXTRACT)
+        access_key_id = read_sops(vault, R2_ID_EXTRACT)
+        secret_access_key = read_sops(vault, R2_SECRET_EXTRACT)
         plaintext = build_plaintext(restic_password, access_key_id, secret_access_key)
         write_blob(args.out, encrypt_blob(plaintext, password))
     except BlobError as exc:

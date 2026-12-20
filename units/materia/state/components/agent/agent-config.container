@@ -13,7 +13,7 @@
 # log line. The templates are copied only when absent: an operator edits the copy
 # in the dataset, so reconciling the template onto a live deployment at every boot
 # would silently revert those edits. The image still owns one file: service.json,
-# rewritten at every boot from the `agent-ui-assistant-password` Podman secret,
+# rewritten at every boot from the `agent-assistant-password` Podman secret,
 # because the OpenCode server reads its port, password and SHELL from it and
 # offers no file-based password variant. Rotating the secret is therefore a
 # `sops` edit and a restart, not a reseed.
@@ -56,7 +56,7 @@ PodmanArgs=--umask 0077
 # The dataset the seed writes, at the mountpoint the script names.
 Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw
 # The assistant password is a Podman secret mounted at the path the seed reads.
-Secret=materia-agent-ui-assistant-password,type=mount,target=/run/secrets/agent-ui-assistant-password,uid=0,gid=0,mode=0400
+Secret=materia-agent-assistant-password,type=mount,target=/run/secrets/agent-assistant-password,uid=0,gid=0,mode=0400
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 # The templates, the hledger account mapping and the roots list: image content,
 # read where it ships.

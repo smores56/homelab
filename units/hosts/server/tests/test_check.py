@@ -178,6 +178,7 @@ def test_state_tree_copy_source_guard_ignores_code_and_refuses_state() -> None:
     assert (
         _state_tree_copy_sources(["units/materia/src/", "units/hosts/laptop/pyproject.toml"]) == []
     )
+    assert _state_tree_copy_sources(["units/materia/state/secrets/vault.yml"]) == []
     assert _state_tree_copy_sources(
         [
             "units/materia/state/MANIFEST.toml",

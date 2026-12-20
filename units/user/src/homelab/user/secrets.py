@@ -1,20 +1,23 @@
-"""Decrypt the user-domain SOPS cipher into the files its consumers read.
+"""Decrypt the central vault into the files the user domain consumes.
 
-The canonical policy lives in ``homelab-tooling``; this module only applies the
-``dotfiles`` profile to one checkout's ciphertext and maintains a marker cache
-so an unchanged cipher does not prompt for a YubiKey touch on every bootstrap.
+This module applies the ``dotfiles.engine`` and shared assistant outputs from
+the homelab checkout's central vault and keeps a per-output marker so a
+re-apply with all outputs present skips the identity check and SOPS. It never
+logs a decrypted value.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from .common import (
+    UNIT_ROOT,
     config_root,
-    digest_file,
     home,
     log,
     run,
@@ -25,18 +28,25 @@ from .common import (
 )
 
 PREFIX = "secrets"
-PAT_NAME = "GITHUB_PERSONAL_PAT"
+VAULT_RELATIVE = Path("units/materia/state/secrets/vault.yml")
+TINYFISH_KEY = ("dotfiles", "engine", "tinyfish", "api_key")
+GITHUB_KEY = ("dotfiles", "engine", "github", "personal_pat")
+OPENCODE_REMOTE_KEY = ("dotfiles", "engine", "opencode", "remote_password")
+ASSISTANT_KEY = ("components", "agent", "agent-assistant-password")
+SSH_KEY = ("dotfiles", "engine", "ssh", "smortress_private_key")
+ZELLIJ_KEY = ("dotfiles", "engine", "zellij", "web_token")
+CALDAV_KEY = ("dotfiles", "engine", "fastmail", "calendar_app_password")
 
 
-def _cipher() -> Path:
-    override = os.environ.get("DOTFILES_SECRETS")
-    return Path(override) if override else state_root() / "secrets" / "dotfiles.json"
+def _vault_path() -> Path:
+    """Resolve the central vault in the homelab checkout. A moved engine replaces this seam."""
+    return UNIT_ROOT.parents[1] / VAULT_RELATIVE
 
 
 def _paths() -> dict[str, Path]:
     config = config_root()
     return {
-        "cipher": _cipher(),
+        "vault": _vault_path(),
         "opencode_env": config / "opencode" / ".env",
         "opencode_remote": config / "opencode" / "remote-password",
         "opencode_assistant": config / "opencode" / "assistant-password",
@@ -103,16 +113,6 @@ def _remove_work_files(paths: dict[str, Path]) -> None:
             handle.unlink(missing_ok=True)
 
 
-def _value_of(text: str, key: str) -> str:
-    for line in text.splitlines():
-        if line.startswith(f"{key}="):
-            value = line[len(key) + 1 :].rstrip("\r")
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                value = value[1:-1]
-            return value
-    return ""
-
-
 def _unescape_ssh(value: str) -> str:
     if "\\" not in value:
         return value
@@ -132,23 +132,71 @@ def _unescape_ssh(value: str) -> str:
     return "".join(result)
 
 
+def _lookup(document: dict[str, Any], path: tuple[str, ...]) -> str:
+    current: Any = document
+    for segment in path:
+        if not isinstance(current, dict):
+            return ""
+        current = current.get(segment)
+    return current if isinstance(current, str) else ""
+
+
+def _managed_values(document: dict[str, Any]) -> dict[str, str]:
+    """Read the managed dotfiles outputs from one decrypted central document."""
+    return {
+        "tinyfish": _lookup(document, TINYFISH_KEY),
+        "github": _lookup(document, GITHUB_KEY),
+        "opencode_remote": _lookup(document, OPENCODE_REMOTE_KEY),
+        "assistant": _lookup(document, ASSISTANT_KEY),
+        "ssh": _unescape_ssh(_lookup(document, SSH_KEY)),
+        "zellij": _lookup(document, ZELLIJ_KEY),
+        "caldav": _lookup(document, CALDAV_KEY),
+    }
+
+
+def _load_document(vault: Path, env: dict[str, str]) -> dict[str, Any] | None:
+    decrypted = run(
+        ["sops", "--decrypt", "--output-type", "json", str(vault)],
+        env=env,
+    )
+    if decrypted.returncode != 0:
+        log(PREFIX, f"sops could not decrypt {vault}")
+        return None
+    try:
+        document = json.loads(decrypted.stdout)
+    except json.JSONDecodeError:
+        log(PREFIX, f"sops did not return a JSON document for {vault}")
+        return None
+    if not isinstance(document, dict):
+        log(PREFIX, f"sops did not return a mapping for {vault}")
+        return None
+    return document
+
+
 def _marker_ok(path: Path, marker: str, *, allow_none: bool) -> bool:
     if marker == "none" or marker.endswith(":none"):
         return allow_none
+    if marker not in {"tinyfish", "yes"}:
+        return False
     if not path.is_file() or path.stat().st_size == 0:
         return False
     os.chmod(path, 0o600)
-    return marker in {"tinyfish", "yes", PAT_NAME}
+    return True
 
 
-def _cache_satisfied(state_line: str, want: str, paths: dict[str, Path]) -> bool:
+def _cache_satisfied(state_line: str, paths: dict[str, Path], env_set: str) -> bool:
     if not state_line:
         return False
     fields = state_line.split()
-    if len(fields) != 8:
+    if len(fields) == 8:
+        # Legacy marker files led with the old ciphertext digest; ignore it and
+        # map the old token marker to the current present/absent marker.
+        fields = fields[1:]
+        token = fields[0]
+        fields[0] = "none" if token == "none" or token.endswith(":none") else "yes"
+    if len(fields) != 7:
         return False
     (
-        have,
         token_marker,
         ssh_marker,
         zellij_marker,
@@ -157,8 +205,11 @@ def _cache_satisfied(state_line: str, want: str, paths: dict[str, Path]) -> bool
         assistant_marker,
         caldav_marker,
     ) = fields
-    if want != have:
-        return False
+    desktop = "desktop-linux" in env_set.split(",")
+    if caldav_marker == "skipped":
+        caldav_ok = not desktop
+    else:
+        caldav_ok = _marker_ok(paths["caldav_password"], caldav_marker, allow_none=True)
     checks = (
         _marker_ok(paths["token"], token_marker, allow_none=True),
         _marker_ok(paths["ssh_key"], ssh_marker, allow_none=False),
@@ -166,7 +217,7 @@ def _cache_satisfied(state_line: str, want: str, paths: dict[str, Path]) -> bool
         _marker_ok(paths["opencode_env"], opencode_marker, allow_none=False),
         _marker_ok(paths["opencode_remote"], remote_marker, allow_none=True),
         _marker_ok(paths["opencode_assistant"], assistant_marker, allow_none=True),
-        _marker_ok(paths["caldav_password"], caldav_marker, allow_none=True),
+        caldav_ok,
     )
     return all(checks)
 
@@ -174,11 +225,13 @@ def _cache_satisfied(state_line: str, want: str, paths: dict[str, Path]) -> bool
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prune", action="store_true")
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="decrypt and reinstall outputs even when every output is present",
+    )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     paths = _paths()
-    if not paths["cipher"].is_file():
-        return 0
-
     env_set, status = _mise_env(state_root())
     if status:
         return status
@@ -186,7 +239,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if _work(env_set):
         _remove_work_files(paths)
-        log(PREFIX, "work machine: removed the cipher's secrets and installed none")
+        log(PREFIX, "work machine: removed the vault outputs and installed none")
+        return 0
+
+    if not paths["vault"].is_file():
+        return 0
+
+    state_line = (
+        paths["state"].read_text(encoding="utf-8").strip() if paths["state"].is_file() else ""
+    )
+    if not args.prune and not args.refresh and _cache_satisfied(state_line, paths, env_set):
         return 0
 
     keycmd = home() / ".local" / "bin" / "sops-age-key"
@@ -201,91 +263,70 @@ def main(argv: list[str] | None = None) -> int:
         log(PREFIX, f"no {paths['key']} on this machine; leaving the secrets alone")
         return 0
 
-    want = digest_file(paths["cipher"])
-    state_line = (
-        paths["state"].read_text(encoding="utf-8").strip() if paths["state"].is_file() else ""
-    )
-    if not args.prune and _cache_satisfied(state_line, want, paths):
-        return 0
-
     env = {}
     if keycmd.is_file() and os.access(keycmd, os.X_OK):
         env["SOPS_AGE_KEY_CMD"] = os.environ.get("SOPS_AGE_KEY_CMD", str(keycmd))
     env["FIDO2_HMAC_PQ"] = os.environ.get("FIDO2_HMAC_PQ", "1")
-    decrypted = run(
-        ["sops", "--decrypt", "--output-type", "dotenv", str(paths["cipher"])],
-        env=env,
-    )
-    if decrypted.returncode != 0:
-        log(PREFIX, f"sops could not decrypt {paths['cipher']}")
+    document = _load_document(paths["vault"], env)
+    if document is None:
         return 1
-    text = decrypted.stdout
+    values = _managed_values(document)
 
-    tinyfish = _value_of(text, "TINYFISH_API_KEY")
-    ssh_key = _unescape_ssh(_value_of(text, "SMORTRESS_SSH_KEY"))
-    zellij = _value_of(text, "ZELLIJ_WEB_TOKEN")
-    pat = _value_of(text, PAT_NAME)
-    opencode_password = _value_of(text, "OPENCODE_SERVICE_PASSWORD")
-    assistant_password = _value_of(text, "OPENCODE_ASSISTANT_PASSWORD")
-
+    tinyfish = values["tinyfish"]
+    ssh_key = values["ssh"]
     if not tinyfish or not ssh_key:
         log(
             PREFIX,
-            f"{paths['cipher']} needs TINYFISH_API_KEY and SMORTRESS_SSH_KEY; leaving the secrets alone",
+            f"{paths['vault']} needs {'.'.join(TINYFISH_KEY)} and {'.'.join(SSH_KEY)}; "
+            "leaving the secrets alone",
         )
         return 1
 
     write_private(paths["opencode_env"], f"TINYFISH_API_KEY={tinyfish}\n")
     opencode_marker = "tinyfish"
 
-    def optional(name: str, value: str, marker_name: str) -> str:
+    def optional(name: str, value: str, key: tuple[str, ...]) -> str:
         if value:
             write_private(paths[name], value + "\n")
             return "yes"
         if args.prune:
             paths[name].unlink(missing_ok=True)
-            log(PREFIX, f"{paths['cipher']} has no {marker_name}; removed {paths[name]}")
+            log(PREFIX, f"{paths['vault']} has no {'.'.join(key)}; removed {paths[name]}")
         return "none"
 
     opencode_remote_marker = optional(
-        "opencode_remote", opencode_password, "OPENCODE_SERVICE_PASSWORD"
+        "opencode_remote", values["opencode_remote"], OPENCODE_REMOTE_KEY
     )
-    opencode_assistant_marker = optional(
-        "opencode_assistant", assistant_password, "OPENCODE_ASSISTANT_PASSWORD"
-    )
+    opencode_assistant_marker = optional("opencode_assistant", values["assistant"], ASSISTANT_KEY)
     write_private(paths["ssh_key"], ssh_key + "\n")
     ssh_key_marker = "yes"
-    zellij_marker = optional("zellij_token", zellij, "ZELLIJ_WEB_TOKEN")
+    zellij_marker = optional("zellij_token", values["zellij"], ZELLIJ_KEY)
 
-    caldav_marker = "none"
+    caldav_marker = "skipped"
     if "desktop-linux" in env_set.split(","):
-        caldav = _value_of(text, "FASTMAIL_CALENDAR_APP_PASSWORD")
-        caldav_marker = optional("caldav_password", caldav, "FASTMAIL_CALENDAR_APP_PASSWORD")
+        caldav_marker = optional("caldav_password", values["caldav"], CALDAV_KEY)
 
-    token_marker = f"{PAT_NAME}:none"
-    if pat:
-        write_private(paths["token"], pat + "\n")
-        token_marker = PAT_NAME
+    token_marker = "none"
+    if values["github"]:
+        write_private(paths["token"], values["github"] + "\n")
+        token_marker = "yes"
     elif args.prune:
         paths["token"].unlink(missing_ok=True)
-        log(PREFIX, f"{paths['cipher']} has no {PAT_NAME}; removed {paths['token']}")
+        log(PREFIX, f"{paths['vault']} has no {'.'.join(GITHUB_KEY)}; removed {paths['token']}")
     else:
         log(
             PREFIX,
-            f"{paths['cipher']} has no {PAT_NAME}; leaving {paths['token']} in place "
+            f"{paths['vault']} has no {'.'.join(GITHUB_KEY)}; leaving {paths['token']} in place "
             "(--prune removes it)",
         )
 
     state_text = (
-        f"{want} {token_marker} {ssh_key_marker} {zellij_marker} {opencode_marker} "
+        f"{token_marker} {ssh_key_marker} {zellij_marker} {opencode_marker} "
         f"{opencode_remote_marker} {opencode_assistant_marker} {caldav_marker}\n"
     )
     paths["state"].parent.mkdir(parents=True, exist_ok=True)
     paths["state"].write_text(state_text, encoding="utf-8")
-    log(
-        PREFIX,
-        "wrote the OpenCode search key, the two server passwords and the desktop credentials",
-    )
+    log(PREFIX, "wrote the managed outputs from the central vault")
     return 0
 
 

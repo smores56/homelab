@@ -397,9 +397,9 @@ def test_capture_missing_secret_fails_closed(repo_root: Path, tmp_path: Path) ->
     spec = _setup_capture(repo_root, tmp_path)
     failed = _capture(repo_root, spec, PODMAN_SECRET_FAIL="1")
     assert failed.returncode != 0
-    assert "Podman secret materia-agent-github-token is missing or unreadable" in failed.stderr
+    assert "Podman secret materia-host-jobs-github-token is missing or unreadable" in failed.stderr
     log = spec["podman_log"].read_text(encoding="utf-8")  # type: ignore[union-attr]
-    assert "secret inspect --showsecret --format {{.Secret}} materia-agent-github-token" in log
+    assert "secret inspect --showsecret --format {{.Secret}} materia-host-jobs-github-token" in log
     assert "--entrypoint" not in log
 
 
@@ -420,7 +420,7 @@ def test_capture_container_boundary_and_secret_mount(repo_root: Path, tmp_path: 
         "--tmpfs /tmp:rw,size=1g",
         "--tmpfs /run/secrets:rw,nosuid,nodev,mode=0755",
         f"--volume {spec['root']}:{spec['root']}:rw",
-        f"--secret materia-agent-github-token,type=mount,target=/run/secrets/github-token,uid={os.getuid()},gid={os.getgid()},mode=0400",
+        f"--secret materia-host-jobs-github-token,type=mount,target=/run/secrets/github-token,uid={os.getuid()},gid={os.getgid()},mode=0400",
         "-e CREDENTIALS_DIRECTORY=/run/secrets",
         f"--entrypoint {spec['tool']} {IMAGE}",
     ):
@@ -580,7 +580,7 @@ def test_capture_derives_account_from_dataset_and_reads_git_as_owner(
     tool_line = next(line for line in log.splitlines() if f"--entrypoint {spec['tool']}" in line)
     assert "--user 4242:4343" in tool_line
     assert (
-        "--secret materia-agent-github-token,type=mount,target=/run/secrets/github-token,uid=4242,gid=4343,mode=0400"
+        "--secret materia-host-jobs-github-token,type=mount,target=/run/secrets/github-token,uid=4242,gid=4343,mode=0400"
         in tool_line
     )
 
@@ -614,7 +614,7 @@ def test_capture_script_and_host_job_unit_contracts(repo_root: Path) -> None:
     assert not any(line.startswith(("User=", "Group=")) for line in unit.splitlines())
     assert not any("1000" in line or "--user" in line for line in unit.splitlines())
     script = _text(repo_root, SCRIPT)
-    assert "github_token_secret=${GITHUB_CAPTURE_SECRET:-materia-agent-github-token}" in script
+    assert "github_token_secret=${GITHUB_CAPTURE_SECRET:-materia-host-jobs-github-token}" in script
     assert "secret inspect --showsecret --format" in script
     assert (
         '--secret "$github_token_secret,type=mount,target=$token_file,uid=$uid,gid=$gid,mode=0400"'
@@ -623,7 +623,7 @@ def test_capture_script_and_host_job_unit_contracts(repo_root: Path) -> None:
     assert "root_uid" in script
     assert "GITHUB_CAPTURE_(UID|GID)" not in script
     manifest = _text(repo_root, MANIFEST)
-    assert 'Secrets = ["agent-github-token"]' in manifest
+    assert 'Secrets = ["host-jobs-github-token"]' in manifest
     assert 'Service = "github-capture.service"' in manifest
     assert 'Service = "github-capture.timer"' in manifest
     for name in ("github-capture.sh", "github-capture.service", "github-capture.timer"):

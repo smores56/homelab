@@ -34,8 +34,11 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `copyparty.service`, `recovery.service`, component `MANIFEST.toml` |
 
-`units/materia/state/secrets/vault.yml` is the component-scoped SOPS vault.
-Live apply, upgrade and proof steps stay in `units/hosts/server/runbook.md` and
+`units/materia/state/secrets/vault.yml` is the single central SOPS vault:
+`components.<component>.<secret>` holds component-scoped runtime secrets and the
+other unit-owner roots hold host, dotfiles, tofu and recovery credentials.
+`docs/secrets.md` owns the credential rows, namespaces and rotation; live apply,
+upgrade and proof steps stay in `units/hosts/server/runbook.md` and
 `units/hosts/edge/runbook.md`.
 
 ## Local checks

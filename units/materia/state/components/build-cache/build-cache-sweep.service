@@ -14,5 +14,5 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStartPre=/usr/bin/systemd-tmpfiles --clean --prefix=/var/lib/cache/mbx-cache
-ExecStart=/usr/bin/podman run --rm --network=build-cache --secret materia-build-cache-database-url,type=env,target=MBX_CACHE_DATABASE_URL --entrypoint=/usr/local/bin/mbx-cache ghcr.io/jdx/mbx-cache@sha256:752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7 --sweep-metadata-older-than-days 35
+ExecStart=/usr/bin/podman run --rm --network=build-cache --secret materia-build-cache-db-url,type=env,target=MBX_CACHE_DATABASE_URL --entrypoint=/usr/local/bin/mbx-cache ghcr.io/jdx/mbx-cache@sha256:752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7 --sweep-metadata-older-than-days 35
 TimeoutStartSec=1800

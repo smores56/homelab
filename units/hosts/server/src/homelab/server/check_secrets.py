@@ -127,17 +127,42 @@ def _secret_tmpfs_ok(ctx: Context) -> list[str]:
 def run(ctx: Context, report: Report) -> None:
     manifest = f"{ROOTFS}/usr/share/homelab/secrets.manifest"
     report.check(
-        "the account hash is a manifest value",
+        "the account hash is a central-vault manifest value",
         ctx.has_re(
             manifest,
-            r"^smores-password-hash\.yaml[ \t]+[^ \t]+[ \t]+[^ \t]+[ \t]+root[ \t]+root[ \t]+0400[ \t]+value$",
+            r"^smores-password-hash\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.smores\.password_hash[ \t]+root[ \t]+root[ \t]+0400[ \t]+value$",
+            flags=re.MULTILINE,
+        ),
+    )
+    report.check(
+        "the restic password is a central-vault manifest value",
+        ctx.has_re(
+            manifest,
+            r"^restic-password\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.restic\.password[ \t]+root[ \t]+root[ \t]+0400[ \t]+value$",
+            flags=re.MULTILINE,
+        ),
+    )
+    report.check(
+        "the host R2 pair is a central-vault manifest env document",
+        ctx.has_re(
+            manifest,
+            r"^r2-credentials\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.r2[ \t]+root[ \t]+root[ \t]+0400[ \t]+env$",
+            flags=re.MULTILINE,
+        ),
+    )
+    report.check(
+        "the tailscale key is a central-vault manifest document",
+        ctx.has_re(
+            manifest,
+            r"^tailscale\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.tailscale[ \t]+root[ \t]+root[ \t]+0400[ \t]+document$",
             flags=re.MULTILINE,
         ),
     )
     report.check(
         "the renderer reads the hash from ciphertext",
         ctx.has(
-            "units/secrets/state/boot.json", "units/tooling/src/homelab/tooling/render_ignition.py"
+            "units/materia/state/secrets/vault.yml",
+            "units/tooling/src/homelab/tooling/render_ignition.py",
         ),
     )
     operator_pattern = "units/hosts/server/state/ignition/operator/smores-password-hash"
@@ -351,10 +376,10 @@ def run(ctx: Context, report: Report) -> None:
     for unit in ("boot-counter-arm.service", "image-update.timer"):
         report.check(f"image enables {unit}", ctx.has(unit, CF))
     report.check(
-        "notifications is a manifest document",
+        "notifications is a central-vault manifest document",
         ctx.has_re(
             manifest,
-            r"^notifications\.yaml[ \t]+[^ \t]+[ \t]+[^ \t]+[ \t]+root[ \t]+root[ \t]+0400[ \t]+document$",
+            r"^notifications\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.notifications[ \t]+root[ \t]+root[ \t]+0400[ \t]+document$",
             flags=re.MULTILINE,
         ),
     )

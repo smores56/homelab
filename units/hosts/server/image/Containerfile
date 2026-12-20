@@ -262,7 +262,7 @@ RUN set -eux; \
 # the controller installs each component's generated Quadlets under
 # /etc/containers/systemd, so the image ships none and a Quadlet fix is a
 # Materia update rather than a `bootc switch` and a reboot.
-COPY units/secrets/state/boot.json /etc/homelab/secrets/
+COPY units/materia/state/secrets/vault.yml /etc/homelab/secrets/vault.yml
 COPY units/secrets/state/index.json /usr/share/homelab/secrets.index.json
 COPY units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub
 
@@ -329,7 +329,7 @@ RUN set -eux; \
       /usr/libexec/deploy-page /usr/libexec/data-health; \
     chmod 0644 /usr/share/homelab/secrets.index.json; \
     chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest; \
-    chmod 0600 /etc/homelab/secrets/*.json; \
+    chmod 0600 /etc/homelab/secrets/*.yml; \
     chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores; \
     chmod 0600 /etc/ssh/sudo_authorized_keys; \
     chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/11-agent-socket /etc/sudoers.d/20-sops-env; \

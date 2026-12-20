@@ -23,7 +23,7 @@ rm -f /tmp/tang-adv.json                            # both thumbprints must be i
 ls -l /dev/tpmrm0                                   # P2: TPM2 present and healthy
 cat /sys/class/tpm/tpm0/tpm_version_major
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt    # P3: the kit decrypts (expect $6$)
-sops --decrypt --extract '["smores"]["password_hash"]' units/secrets/state/boot.json | cut -c1-3
+sops --decrypt --extract '["hosts"]["server"]["smores"]["password_hash"]' units/materia/state/secrets/vault.yml | cut -c1-3
 disk=$(cat units/hosts/server/state/ignition/operator/disk)                  # P4: the disk is the 980
 lsblk -dno MODEL,SIZE,TRAN "$disk"
 lsblk -bno SIZE "$disk"
@@ -101,8 +101,9 @@ shred -u /tmp/homelab-kit/root-recovery-passphrase \
 rmdir /tmp/homelab-kit
 ```
 
-The account hash (`["smores"]["password_hash"]` in `units/secrets/state/boot.json`) is not an
-operator file: it ships as ciphertext, minted by 3.3.
+The account hash (`["hosts"]["server"]["smores"]["password_hash"]` in
+`units/materia/state/secrets/vault.yml`) is not an operator file: it ships as
+ciphertext, minted by 3.3.
 
 ### 1.4 Render Ignition and install
 
@@ -409,7 +410,7 @@ sudo mv /var/lib/smortress/secrets/. /var/lib/homelab/secrets/
 sudo mv /var/lib/smortress/secrets.retired /var/lib/homelab/secrets.retired 2>/dev/null || true
 sudo rmdir /var/lib/smortress                 # fails if a file was left behind: read `ls -A`
 sudo install -d -m 0700 /etc/homelab
-sudo mv /etc/smortress/. /etc/homelab/        # secrets/*.json, secrets.manifest, hdd-device, agent/
+sudo mv /etc/smortress/. /etc/homelab/        # secrets/vault.yml, secrets.manifest, hdd-device, agent/
 sudo rmdir /etc/smortress                     # fails if a file was left behind: read `ls -A`
 sudo rm -f /etc/tmpfiles.d/smortress.conf
 sudo systemctl start sops-decrypt.service
@@ -694,16 +695,23 @@ mise dot apply --prune
 A container that already mounts a rotated file keeps the old value until it
 restarts.
 
-### 3.1 Rotate a Cloudflare-derived secret
+### 3.1 Rotate the R2 backup credential
 
-The R2 pair is authored only in the Cloudflare bundle, then derived:
+The backup R2 pair lives under `hosts.server.r2` in the central vault and is
+the single copy (there is no derived operator duplicate):
 
 ```sh
-sops units/secrets/state/cloudflare.json          # the R2 token pair
-uv run --locked --all-packages homelab-tooling cloudflare-derive
+uv run --locked --all-packages homelab-tooling secrets-operator edit r2-credentials.yaml
 uv run --locked --all-packages homelab-tooling secrets-operator stage r2-credentials.yaml
 uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
+
+Before an image cutover that seeds the central vault, reconcile any host-staged
+boot rotation (`/var/lib/homelab/secrets/boot.json` on a pre-cutover host, or a
+staged `/var/lib/homelab/secrets/vault.yml`) into
+`units/materia/state/secrets/vault.yml` and stage it. `secrets-seed` copies a
+missing `vault.yml` once without overwriting a staged rotation and retires an
+unlisted old `boot.json` into `/var/lib/homelab/secrets.retired`.
 
 ### 3.2 Add an output the index does not name
 
@@ -712,7 +720,7 @@ is an index line plus its key in a bundle, in one commit.
 
 ```sh
 uv run --locked --all-packages homelab-tooling secrets-index list | grep notifications     # bundle and consumer
-uv run --locked --all-packages homelab-tooling secrets-operator edit notifications.yaml      # notifications.smortress-deploy
+uv run --locked --all-packages homelab-tooling secrets-operator edit notifications.yaml      # hosts.server.notifications.smortress-deploy
 uv run --locked --all-packages homelab-tooling secrets-operator stage notifications.yaml
 uv run --locked --all-packages homelab-tooling secrets-operator verify                       # policy, index and bundles agree
 uv run --locked --all-packages homelab-tooling secrets-check --shadow      # manifest matches the index
@@ -729,12 +737,12 @@ seed rewrites the read copy on every boot.
 read -rsp 'smores account password: ' password; echo
 printf '%s\n' "$password" | openssl passwd -6 -stdin   # the hash to paste
 unset password
-uv run --locked --all-packages homelab-tooling secrets-operator edit smores-password-hash.yaml     # smores.password_hash
+uv run --locked --all-packages homelab-tooling secrets-operator edit smores-password-hash.yaml     # hosts.server.smores.password_hash
 uv run --locked --all-packages homelab-tooling secrets-operator stage smores-password-hash.yaml
 uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
 
-Commit the bundle, put the password in the recovery kit, then apply it and prove
+Commit the vault, put the password in the recovery kit, then apply it and prove
 it at the console — never over the SSH session the old password protects:
 
 ```sh
@@ -792,7 +800,7 @@ mounted secret or container environment changed:
 sudo systemctl start materia-update.service
 ```
 
-- `components.agent.tinyfish-api-key`: the personal assistant receives the key
+- `components.agent.agent-tinyfish-api-key`: the personal assistant receives the key
   directly as the `TINYFISH_API_KEY` Podman environment secret in `agent-local`.
   Restart `agent-local.service` to reload it:
 
@@ -805,7 +813,7 @@ sudo systemctl start materia-update.service
   shared environment with `opencode service set env TINYFISH_API_KEY '<value>'`
   under the agent account (§7.1), which stops and restarts that user service,
   or update the dotfiles secret on a personal machine. Never print the value.
-- `components.agent.agent-ui-assistant-password`: `agent-config.service`
+- `components.agent.agent-assistant-password`: `agent-config.service`
   rewrites `$HOME/.config/opencode/service.json` at every start and
   `agent-local` reads it at start. Restart the writer before the reader:
 
@@ -816,7 +824,10 @@ sudo systemctl start materia-update.service
 
   `service.json` is `0600`, owned by the assistant uid/gid `967`; it sits
   inside a restorable dataset, gates only the personal deployment, and is not
-  the TinyFish key.
+  the TinyFish key. The user dotfiles output
+  `~/.config/opencode/assistant-password` binds to this same key with no
+  duplicate leaf; apply a rotated value on personal machines with
+  `sh units/user/state/scripts/decrypt-secrets.sh --refresh`.
 - `components.agent.agent-immich-api-key`: mint the replacement key in Immich,
   edit the vault, let the host apply it, then restart the broker:
 
@@ -842,18 +853,20 @@ sudo systemctl start materia-update.service
   the header credential it uses for `backendAuth`. `agent-jmap.service` mounts
   no secret and does not restart — it receives the password per request from the
   broker. `agentgateway-egress.service` is secret-free and does not restart.
-- `components.agent.simplefin-access-url`: reissue the access URL at SimpleFIN
+- `components.agent.agent-simplefin-access-url`: reissue the access URL at SimpleFIN
   and let the next `agent-collect-finance.service` timer run read it; no
   long-running container holds it.
 
 ### 3.6 Change the SOPS policy
 
-`homelab-tooling sops-policy` is canonical in this repository. `homelab-tooling check-sops-drift`
-renders `.sops.yaml` from it and runs the keyless policy check, so CI fails when
-the committed config or any ciphertext's recipient block drifts. The user domain
-keeps its own policy copy and audits toward this repository in its own test, so
-the dependency runs one way: a human checkout may audit the machine, never the
-reverse. Change the policy here, mirror it in dotfiles, then render and rekey:
+`homelab-tooling sops-policy` is canonical in this repository. Its one profile
+and creation rule cover only `units/materia/state/secrets/vault.yml` with the
+canonical five age recipients. `homelab-tooling check-sops-drift` renders
+`.sops.yaml` from it and runs the keyless policy check, so CI fails when the
+committed config or the ciphertext's recipient block drifts. There is no
+separate user-domain policy copy; a human checkout audits the machine, never the
+reverse. Change the recipients in
+`units/tooling/src/homelab/tooling/secrets.py`, then render and rekey:
 
 ```sh
 uv run --locked --all-packages homelab-tooling sops-policy render --profile platform >.sops.yaml
@@ -917,13 +930,13 @@ its exit status folds into the fleet verdict.
 
 One dead-man check covers the deploy plane: a clean image update pings it, and
 a run of a deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
-`notifications` in `units/secrets/state/boot.json`, which the decrypt unit writes to
+`hosts.server.notifications` in `units/materia/state/secrets/vault.yml`, which the decrypt unit writes to
 `/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads that key
 from there. Give the check a period and grace that outlast
 one update window, and seed the secret the way 3.2 seeds any other:
 
 ```sh
-sops units/secrets/state/boot.json                     # notifications: smortress-deploy: <ping url>
+sops --config .sops.yaml units/materia/state/secrets/vault.yml  # hosts.server.notifications: smortress-deploy: <ping url>
 uv run --locked --all-packages homelab-tooling secrets-operator stage notifications.yaml
 sudo systemctl restart sops-decrypt.service
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
@@ -1308,11 +1321,14 @@ workflow runs it beside the fleet probe, and an assert failure pings
 `smoresnet-fleet`'s `/fail` so the assertion pages rather than only reddening a run.
 
 Rotating anything here is one edit plus one stage: the check urls are
-`notifications` in `units/secrets/state/boot.json` (§3.2), the edge's copy is staged by hand
+`hosts.server.notifications` in `units/materia/state/secrets/vault.yml` (§3.2), the edge's copy is staged by hand
 and must carry `smoresnet-boot:` (§ its own runbook), and the account is compared by
-`--assert`. Prove the plane once a host is deployed: stop a planned app and read
-the push inside five minutes (§4.3 does exactly that), then start a backup
-service whose target mount or source path is unavailable and read the second.
+`--assert`. The table declares `smortress-data` and `data-health` probes it,
+but no URL key exists in the vault yet; provisioning that URL is an operator
+follow-up, and the undeclared `smortress-restic` key was pruned. Prove the plane
+once a host is deployed: stop a planned app and read the push inside five
+minutes (§4.3 does exactly that), then start a backup service whose target
+mount or source path is unavailable and read the second.
 
 ## 5. Applications and agents
 
@@ -1829,7 +1845,7 @@ are gone; `tailscale-serve` prunes them on its next run.
 curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
 cfg=$(umask 077; mktemp)
 sudo podman secret inspect --showsecret --format '{{.Secret}}' \
-  materia-agent-ui-assistant-password |
+  materia-agent-assistant-password |
   sed 's/^/user = "opencode:/; s/$/"/' >"$cfg"
 curl -fsS -K "$cfg" -o /dev/null https://assistant.<tailnet>.ts.net/api/info
 rm -f "$cfg"
@@ -1843,7 +1859,7 @@ The assistant's config names only the `gateway` remote MCP server at
 `http://10.89.75.2:18011/mcp` with OAuth and codemode off, enables built-in
 `websearch` with provider `tinyfish`, and denies `webfetch`. `agent-local`
 carries the TinyFish key directly as the environment secret
-`Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY` and the
+`Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY` and the
 egress proxy environment `HTTPS_PROXY=http://10.89.78.2:18012` and
 `NO_PROXY=agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2`.
 The search key belongs to the assistant process, not `service.json`: prove the
@@ -2383,7 +2399,7 @@ socket to `1.1.1.1:443` in §5.5 also fails, so only the pinned TinyFish tunnel
 remains reachable. The assistant's `webfetch` deny is part of the config proof
 above.
 
-The TinyFish key is a Materia component secret (`components.agent.tinyfish-api-key`).
+The TinyFish key is a Materia component secret (`components.agent.agent-tinyfish-api-key`).
 `agent-local` carries it directly as `TINYFISH_API_KEY` and reaches the public
 internet only through `agentgateway-egress` at `http://10.89.78.2:18012`.
 Prove the key authenticates OpenCode's `X-API-Key` MCP request form through that
@@ -2601,7 +2617,8 @@ sudo stat -c '%u:%g %a' /var/lib/state/agent/local/.config/opencode/service.json
 ```
 
 From a tailnet device open `https://assistant.<tailnet>.ts.net/` and sign in with
-the password in `agent-ui-assistant-password.yaml`.
+the password stored at `components.agent.agent-assistant-password` in the
+central vault.
 
 The personal side has no default route.
 The workspace is `/opt/data/workspace`, deliberately: it keeps sessions and the
@@ -2767,7 +2784,8 @@ workspace, sessions and caches are gone; the old state lived in
 `/var/lib/state/agent/local`. `watch/`, `quarantine/` and `index/` stayed because
 the collectors own them, including the Firefox Sync session and the hledger
 account mapping. The old WebUI secret `agent-ui-personal-password.yaml` was
-replaced by `agent-ui-assistant-password.yaml`; backup snapshots that still carry
+replaced by the assistant password in the central vault
+(`components.agent.agent-assistant-password`); backup snapshots that still carry
 the old value age out under retention.
 
 ### 5.12 Roll back an app update

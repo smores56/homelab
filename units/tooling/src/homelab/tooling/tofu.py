@@ -219,9 +219,19 @@ def _readable(path: str) -> bool:
     return os.access(path, os.R_OK)
 
 
-def _sops_extract_optional(secrets_file: str, key: str, env: dict[str, str]) -> str:
+CENTRAL_VAULT = "units/materia/state/secrets/vault.yml"
+PLATFORM_ZONE_RW_EXTRACT = '["tofu"]["cloudflare"]["api_tokens"]["platform_zone_rw"]'
+TOFU_STATE_RW_ID_EXTRACT = (
+    '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["access_key_id"]'
+)
+TOFU_STATE_RW_SECRET_EXTRACT = (
+    '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["secret_access_key"]'
+)
+
+
+def _sops_extract_optional(secrets_file: str, extract: str, env: dict[str, str]) -> str:
     result = subprocess.run(
-        ["sops", "-d", "--extract", f'["{key}"]', secrets_file],
+        ["sops", "-d", "--extract", extract, secrets_file],
         capture_output=True,
         text=True,
         env=env,
@@ -240,9 +250,7 @@ def tofu_cloudflare_command(argv: list[str]) -> int:
         return inside.returncode
     root = inside.stdout.strip()
     env = os.environ.copy()
-    secrets_file = (
-        env.get("CLOUDFLARE_SECRETS_FILE") or f"{root}/units/secrets/state/cloudflare.json"
-    )
+    secrets_file = env.get("CLOUDFLARE_SECRETS_FILE") or f"{root}/{CENTRAL_VAULT}"
 
     # The repo state is authoritative. A state directory left over from the old
     # `just cloudflare-apply` flow leaves tofu with no state, which plans a
@@ -269,7 +277,7 @@ def tofu_cloudflare_command(argv: list[str]) -> int:
             )
             return 1
         result = subprocess.run(
-            ["sops", "-d", "--extract", '["platform-zone-rw-api-token"]', secrets_file],
+            ["sops", "-d", "--extract", PLATFORM_ZONE_RW_EXTRACT, secrets_file],
             capture_output=True,
             text=True,
             env=env,
@@ -296,17 +304,14 @@ def tofu_cloudflare_command(argv: list[str]) -> int:
             )
             return 1
         if not access_key:
-            access_key = _sops_extract_optional(
-                secrets_file, "homelab-tofu-state-rw-access-key-id", env
-            )
+            access_key = _sops_extract_optional(secrets_file, TOFU_STATE_RW_ID_EXTRACT, env)
         if not secret_key:
-            secret_key = _sops_extract_optional(
-                secrets_file, "homelab-tofu-state-rw-secret-access-key", env
-            )
+            secret_key = _sops_extract_optional(secrets_file, TOFU_STATE_RW_SECRET_EXTRACT, env)
         if not access_key or not secret_key:
             print(
-                "tofu-cloudflare: homelab-tofu-state-rw-access-key-id / "
-                f"homelab-tofu-state-rw-secret-access-key are missing from {secrets_file}.",
+                "tofu-cloudflare: tofu.cloudflare.r2_access_keys.tofu_state_rw.access_key_id / "
+                "tofu.cloudflare.r2_access_keys.tofu_state_rw.secret_access_key are missing "
+                f"from {secrets_file}.",
                 file=sys.stderr,
             )
             print(

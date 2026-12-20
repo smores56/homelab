@@ -77,10 +77,12 @@ def _runtime_installs_only_caddy(text: str) -> bool:
 
 def _state_tree_copy_sources(sources: list[str]) -> list[str]:
     prefixes = ("units/materia/state", "units/hosts/laptop/state/sysext")
+    allowed = {"units/materia/state/secrets/vault.yml"}
     return [
         source
         for source in sources
-        if any(source == prefix or source.startswith(prefix + "/") for prefix in prefixes)
+        if source not in allowed
+        and any(source == prefix or source.startswith(prefix + "/") for prefix in prefixes)
     ]
 
 
@@ -163,7 +165,7 @@ def run(ctx: Context, report: Report) -> None:
         "units/platform/state/systemd/units/boot-rw.service.in",
         "units/platform/state/systemd/units/deploy-page@.service.in",
         "units/platform/state/hosts.d/server.env",
-        "units/secrets/state/boot.json",
+        "units/materia/state/secrets/vault.yml",
     )
     present = [relative for relative in deploy_files if ctx.exists(relative)]
     unpublished: list[str] = [
@@ -442,7 +444,7 @@ def run(ctx: Context, report: Report) -> None:
             *ctx.glob(f"{MATERIA}/*/*.container"),
             *ctx.glob(f"{ROOTFS}/usr/share/homelab/agent/*.json"),
         ]
-        if "tinyfish-api-key" in ctx.text(path)
+        if "agent-tinyfish-api-key" in ctx.text(path)
     )
     report.check(
         "the assistant container names the search key, not the seed or templates",

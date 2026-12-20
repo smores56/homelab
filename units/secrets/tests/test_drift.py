@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+CENTRAL_VAULT = "units/materia/state/secrets/vault.yml"
+
 
 def run(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
@@ -43,7 +45,7 @@ def drift_fixture(tmp_path: Path, repo_root: Path) -> Path:
     repo.mkdir()
     for relative in (
         ".sops.yaml",
-        "units/secrets/state/boot.json",
+        CENTRAL_VAULT,
     ):
         destination = repo / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -105,6 +107,15 @@ def test_the_committed_config_is_the_render_of_the_committed_policy(repo_root: P
     assert rendered.returncode == 0, rendered.stderr
     committed = (repo_root / ".sops.yaml").read_text(encoding="utf-8")
     assert rendered.stdout == committed
+    assert rendered.stdout.count("path_regex:") == 1
+    assert "path_regex: units/materia/state/secrets/vault\\.yml$" in rendered.stdout
+    for stale in (
+        "units/secrets/state",
+        "units/user/state/secrets",
+        "boot.json",
+        "cloudflare.json",
+    ):
+        assert stale not in rendered.stdout
 
 
 def test_the_drift_command_is_listed_by_the_tooling_cli(repo_root: Path) -> None:
@@ -186,7 +197,7 @@ def test_a_config_with_an_edited_creation_rule_fails(drift_fixture: Path) -> Non
         config = repo / ".sops.yaml"
         text, count = re.subn(
             r"(?m)^  - path_regex: .*$",
-            "  - path_regex: ^units/secrets/state/.*$",
+            "  - path_regex: units/materia/state/secrets/.*\\.yml$",
             config.read_text(encoding="utf-8"),
         )
         assert count == 1
@@ -219,9 +230,9 @@ def test_a_missing_config_fails(drift_fixture: Path) -> None:
 
 def test_a_ciphertext_with_a_rewritten_recipient_fails(drift_fixture: Path) -> None:
     def mutate(repo: Path) -> None:
-        boot = repo / "units/secrets/state/boot.json"
-        data, count = re.subn(rb"age1[0-9a-z]{20,}", b"age1replaced", boot.read_bytes(), count=1)
+        vault = repo / CENTRAL_VAULT
+        data, count = re.subn(rb"age1[0-9a-z]{20,}", b"age1replaced", vault.read_bytes(), count=1)
         assert count == 1
-        boot.write_bytes(data)
+        vault.write_bytes(data)
 
     mutation_fails(drift_fixture, "recipients are", mutate)
