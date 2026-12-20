@@ -8,11 +8,33 @@
 # The base is Fedora IoT, not fedora-bootc, and it is arm64 by tag: the Pi boots
 # firmware -> U-Boot -> extlinux -> ostree, so there is no shim, no UKI and no
 # bootc-managed bootloader. What this image adds is the packages Fedora IoT does
-# not ship (tang, Tailscale), the configuration under rootfs/, and nothing else.
+# not ship (tang, Tailscale), the configuration under state/rootfs/, the shared
+# pinned Python runtime and the built workspace venv, and nothing else.
 # The Tang keys are never image content: they are the estate's identity, copied
 # in once by runbook.md, and a build that finds one fails.
 
 ARG BASE_IMAGE
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest
+
+# The pinned uv-managed Python and the workspace wheels live in the shared
+# python-base image. This stage builds the installed venv once; the final image
+# copies only the runtime and venv layers, never a distribution Python.
+FROM ${PYTHON_BASE_IMAGE} AS python-runtime
+
+ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
+    UV_LINK_MODE=copy
+
+COPY pyproject.toml uv.lock .python-version /src/
+COPY units/ /src/units/
+RUN set -eux; \
+    install -d -m 0755 /usr/libexec/homelab; \
+    uv sync --locked --all-packages --no-dev --no-editable \
+      --project /src --python /opt/homelab-python/current/bin/python3.14; \
+    test -x /usr/libexec/homelab/venv/bin/python; \
+    test -x /usr/libexec/homelab/venv/bin/homelab-tooling; \
+    /usr/libexec/homelab/venv/bin/python -c 'import homelab.platform.render_units, homelab.tang.check, homelab.tang.firewall_bind, homelab.tooling.cli'; \
+    rm -rf /src /root/.cache/uv
+
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
@@ -29,15 +51,23 @@ LABEL org.opencontainers.image.title="smorespi tang image" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
       org.opencontainers.image.vendor="smores56"
 
-# tang from Fedora, jq for the policy assertion below and python3 for the
-# renderer that turns units/platform/state/systemd/units/image-update*.in into this host's
-# update pair. tang installs tangd.socket/tangd@.service and the /var/db/tang
-# directory; it deliberately does not generate keys, so the socket starts serving
-# an empty directory until runbook.md copies the two JWKs in. SELinux is enforcing
-# and dnf labels what it installs; the keys are relabelled at copy time by
-# restorecon.
+# The shared runtime: the pinned uv-managed Python plus the workspace venv built
+# in the python-runtime stage. PATH makes both the venv and its Python available
+# to the thin shims and build validation; no distribution python3 or jq is
+# installed.
+COPY --from=python-runtime /opt/homelab-python /opt/homelab-python
+COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
+ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+# tang from Fedora. The package installs tangd.socket/tangd@.service and the
+# /var/db/tang directory; it deliberately does not generate keys, so the socket
+# starts serving an empty directory until runbook.md copies the two JWKs in.
+# SELinux is enforcing and dnf labels what it installs; the keys are relabelled
+# at copy time by restorecon.
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install tang jq python3; \
+    dnf5 -y --setopt=install_weak_deps=False install tang; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5; \
     install -d -o tang -g tang -m 0750 /var/db/tang; \
@@ -48,17 +78,17 @@ RUN set -eux; \
 # binds tailscale0 to its zone and the daemon's own unit. `COPY <dir>/ /` keeps
 # every path the tree names, so the tree is the whole delivery -- and the publish
 # filter has to cover all of it.
-COPY hosts/tang/rootfs/ /
-# The staged-key checker is a homelab-tooling command; install the package and
-# the one shim the runbook names so the Pi proves the keys without a copied script.
-COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/
+COPY units/tang/state/rootfs/ /
+# The staged-key checker is a homelab-tooling command in the installed venv;
+# install the one shim the runbook names so the Pi proves the keys without a
+# copied script.
 RUN set -eux; \
     printf '%s\n' '#!/bin/sh' \
-      'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli expected-thumbprint "$@"' \
+      'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli expected-thumbprint "$@"' \
       > /usr/libexec/expected-thumbprint; \
     chmod 0755 /usr/libexec/expected-thumbprint; \
     test -x /usr/libexec/expected-thumbprint; \
-    test -r /usr/lib/homelab/tooling-src/homelab/tooling/cli.py
+    test -x /usr/libexec/homelab/venv/bin/python
 # The boot plane's units, rendered from the shared templates rather than
 # authored here: this host runs no sysext plane and no page, and everything else
 # is base-image or its own tree's, so the Containerfile hands the renderer the
@@ -68,7 +98,7 @@ RUN set -eux; \
 # waits for a person's reboot.
 COPY units/platform/src/homelab/platform/render_units.py units/platform/state/systemd/units/image-update*.in units/platform/state/systemd/units/tailscale-up.service.in units/platform/state/systemd/units/firewall-tailscale.service.in /run/build/units/
 COPY units/platform/state/hosts.d/tang.env /run/build/host.env
-RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
+RUN /usr/libexec/homelab/venv/bin/python /run/build/units/render_units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # greenboot's boot verdict: the one runner it executes in check/required.d, plus
 # this host's assertion beside it, from units/platform/state/ because a host tree holds no copy of
@@ -84,16 +114,14 @@ COPY units/platform/state/greenboot/assertions.d/tang/10-health.sh \
 # this host's registry trust, which is the homelab repository under the
 # repository's single cosign key. Rendering here is what makes the table and the
 # key path in the image one statement.
-COPY units/platform/state/containers/policy.json units/platform/state/containers/render-policy.sh /tmp/containers/
+COPY units/platform/state/containers/policy.json /tmp/containers/
 COPY units/platform/state/containers/policy.d/tang.json /tmp/containers/policy.d/
 COPY units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub
 COPY units/platform/state/containers/registries.d/ghcr.io-homelab.yaml /etc/containers/registries.d/
 RUN set -eux; \
-    /tmp/containers/render-policy.sh tang >/etc/containers/policy.json; \
+    /usr/libexec/homelab/venv/bin/python -c 'import json, pathlib; policy = json.loads(pathlib.Path("/tmp/containers/policy.json").read_text()); table = json.loads(pathlib.Path("/tmp/containers/policy.d/tang.json").read_text()); policy["transports"] = {"docker": table, **policy["transports"]}; pathlib.Path("/etc/containers/policy.json").write_text(json.dumps(policy, indent=4) + "\n")'; \
     chmod 0644 /etc/containers/policy.json /etc/pki/containers/homelab.pub; \
-    jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
-    jq -e '.transports.docker["ghcr.io/smores56/homelab"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
-    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
+    /usr/libexec/homelab/venv/bin/python -c 'import json, pathlib; policy = json.loads(pathlib.Path("/etc/containers/policy.json").read_text()); docker = policy["transports"]["docker"]; assert policy["default"][0]["type"] == "reject"; assert docker["ghcr.io/smores56/homelab"][0]["keyPath"] == "/etc/pki/containers/homelab.pub"; assert docker["ghcr.io/smores56/homelab-platform"][0]["keyPath"] == "/etc/pki/containers/homelab.pub"; assert "" not in docker'; \
     rm -rf /tmp/containers
 
 # Tailscale's release tarball, hash-pinned: Fedora has no package and the vendor
@@ -131,6 +159,10 @@ RUN set -eux; \
     ! grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/tailscale.xml; \
     test -x /usr/bin/tailscaled; \
     test -x /usr/libexec/expected-thumbprint; \
+    test -x /usr/libexec/firewall-bind; \
+    test -x /usr/libexec/homelab/venv/bin/python; \
+    test -x /opt/homelab-python/current/bin/python3.14; \
+    /usr/libexec/homelab/venv/bin/python -c 'import homelab.tang.check, homelab.tang.firewall_bind, homelab.tooling.cli'; \
     test ! -e /etc/homelab/tailscale-authkey; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"; \
     test -e /etc/systemd/system/timers.target.wants/image-update.timer; \
@@ -141,6 +173,6 @@ RUN set -eux; \
     ! grep -qE '^ExecStart(=|Pre=|Post=).*(--advertise-tags|--operator)' /usr/lib/systemd/system/tailscale-up.service || { echo "the rendered join unit advertises a tag or an operator this host does not have" >&2; exit 1; }; \
     test ! -e /usr/lib/systemd/system/deploy-page@.service || { echo "the plane's page unit is in this image: this host ships no page program" >&2; exit 1; }; \
     test ! -e /etc/systemd/system/timers.target.wants/bootc-fetch-apply-updates.timer; \
-    jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null
+    /usr/libexec/homelab/venv/bin/python -c 'import json, pathlib; policy = json.loads(pathlib.Path("/etc/containers/policy.json").read_text()); assert policy["default"][0]["type"] == "reject"'
 
 RUN bootc container lint

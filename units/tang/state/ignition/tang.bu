@@ -3,8 +3,8 @@
 #
 # Butane (FCOS spec; Fedora IoT uses the same). The values in double underscores
 # are the operator's; the renderer reads them from
-# hosts/tang/ignition/operator/ (gitignored), writes the document mode 0600, and
-# leaves no server behind:
+# units/tang/state/ignition/operator/ (gitignored), writes the document mode
+# 0600, and leaves no server behind:
 #
 #   uv run --locked --all-packages homelab-tooling tang-render-ignition --check
 #   uv run --locked --all-packages homelab-tooling tang-render-ignition --output /tmp/tang.ign

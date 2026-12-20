@@ -1,11 +1,11 @@
 # smorespi: the Tang server
 
-A Raspberry Pi 3 running this repository's `hosts/tang` image: Fedora IoT on
+A Raspberry Pi 3 running this repository's `units/tang` image: Fedora IoT on
 arm64, serving Tang on `10.0.0.193:7654` for one of the two shares in
 smortress's LUKS `sss` policy (Tang + TPM2 on PCR 7, threshold 2).
 
-The machine name is `smorespi`; the host tree is named by role, `hosts/tang`,
-the way `hosts/server` is `smortress`.
+The machine name is `smorespi`; the host unit is named by role, `units/tang`,
+the way `units/server` is `smortress`.
 
 The board runs Debian today. This page is the first install of the image, in the
 order an operator runs it, and then the way back: the rollback is software and
@@ -49,7 +49,7 @@ thumbprint with the value smortress was installed with, on the operator machine:
 # on the operator machine
 homelab=$HOME/Repos/github.com/smores56/homelab
 cd "$homelab"
-cat hosts/server/ignition/operator/tang-thumbprint
+cat units/server/state/ignition/operator/tang-thumbprint
 ```
 
 They must match. If they do not, stop: the binding and the server disagree
@@ -67,7 +67,7 @@ sudo cryptsetup open --test-passphrase /dev/disk/by-partlabel/root
 
 A passphrase keyslot has to be there beside the Clevis token, and
 `--test-passphrase` has to exit 0. If the keyslot is missing, add it first
-(`hosts/server/runbook.md` §1.6) -- without it this change has no fallback. If
+(`units/server/runbook.md` §1.6) -- without it this change has no fallback. If
 the passphrase does not open the volume, stop and restore it from the kit.
 
 ### Export the key set to the kit
@@ -132,7 +132,7 @@ rmdir /tmp/tang-export
 
 ### Escrow the rebuild inputs
 
-The renderer reads three operator files from `hosts/tang/ignition/operator/`
+The renderer reads three operator files from `units/tang/state/ignition/operator/`
 (gitignored), and a rebuilt card needs all three before `provision-sd` will
 write it. The PIV 9a public keys are the ones that open smores and can be
 re-derived from the YubiKeys. The WiFi PSK and the `smores` account hash cannot:
@@ -143,11 +143,11 @@ names unchanged, so the rebuild path in §11 does not depend on a working
 
 ```sh
 # on the operator machine, in the repository
-ls -l hosts/tang/ignition/operator/piv-9a-key \
-  hosts/tang/ignition/operator/wifi-psk \
-  hosts/tang/ignition/operator/password-hash
-sha256sum hosts/tang/ignition/operator/wifi-psk \
-  hosts/tang/ignition/operator/password-hash
+ls -l units/tang/state/ignition/operator/piv-9a-key \
+  units/tang/state/ignition/operator/wifi-psk \
+  units/tang/state/ignition/operator/password-hash
+sha256sum units/tang/state/ignition/operator/wifi-psk \
+  units/tang/state/ignition/operator/password-hash
 ```
 
 Attach `wifi-psk` and `password-hash` from that directory to the kit item, and
@@ -223,7 +223,7 @@ rmdir /tmp/tang-restore
 
 A lost key set is not a lost disk: the token stays bound and the offline
 passphrase is the way in. The host's root token is the SSS policy Ignition wrote
-(`hosts/server/ignition/smortress.bu`): Tang and TPM2, threshold 2, with the Tang
+(`units/server/state/ignition/smortress.bu`): Tang and TPM2, threshold 2, with the Tang
 key's thumbprint pinned. Re-binding must rebuild that policy and the pin, not a
 bare Tang token.
 
@@ -242,7 +242,7 @@ sudo tang-show-keys 7654
 
 Two pins move with a regenerated key set, and a host that misses either fails
 closed: this Pi's greenboot check reads `/etc/homelab/expected-thumbprint`, and
-smortress's next install renders `hosts/server/ignition/operator/tang-thumbprint`
+smortress's next install renders `units/server/state/ignition/operator/tang-thumbprint`
 into the Ignition config. Update both to the new thumbprint.
 
 Then, at a console on the host (the token needs the network to Tang), replace the
@@ -273,10 +273,20 @@ prints, which drops the `thp` pin, so a regen silently downgrades the binding.
 # on the operator machine, in the repository
 cd "$homelab"
 git switch main && git pull --ff-only
+PYTHONPATH=units/tang/src:units/platform/src:units/tooling/src python3 -m homelab.tang.check
+uv run --locked --all-packages pytest units/tang/tests
 uv run --locked --all-packages homelab-tooling build-image tang          # local proof; needs podman and binfmt for arm64
 ```
 
-CI publishes on any change under `hosts/tang/`, or by hand:
+The image consumes the shared `units/python-base` runtime in a `python-runtime`
+stage and copies `/opt/homelab-python` plus the workspace venv at
+`/usr/libexec/homelab/venv` into the Fedora IoT image. The tang shims and build
+validation run from that venv Python; no distribution `python3` or `jq` is
+installed. Publish `units/python-base` before this image when the shared runtime
+changes. The static check is also runnable inside the workspace environment as
+`uv run --locked --all-packages python -m homelab.tang.check`.
+
+CI publishes on any change under `units/tang/`, or by hand:
 
 ```sh
 # on the operator machine
@@ -292,6 +302,19 @@ with the thumbprint; §5 uses it to make the rollback target a Tang image, and
 arm64 by tag, and it moves `:latest` only after the digest is signed and verified
 -- and `:latest` is what this host tracks.
 
+Roll the rebuilt image out to the Pi by staging `:latest` and rebooting a person's
+window, never on a timer: either wait for `image-update.timer` (§9) or run:
+
+```sh
+# on the Pi
+sudo systemctl start image-update.service
+sudo bootc status                  # the staged deployment over the booted one
+sudo systemctl reboot             # only when smortress is not due
+```
+
+The rendered `image-update.service` runs `bootc upgrade` with no `--apply`, so
+this stages and returns; §9 and §10 cover the window and boot verdict.
+
 ## 3. The SD card
 
 One card is written, and it is a spare. The Debian card stays in the powered-off
@@ -300,7 +323,7 @@ operator machine's reader, and do not remove it from the board until the spare
 has been written and is ready to take its place.
 
 Stage the operator inputs the renderer reads -- gitignored, and read from
-`hosts/tang/ignition/operator/`. On a rebuild these come from the kit; on the
+`units/tang/state/ignition/operator/`. On a rebuild these come from the kit; on the
 first install they are the files §1 escrowed. The PIV 9a public keys are the same
 ones that open smores, the PSK is the SmoresNet one, and the hash is the `smores`
 account's sha512crypt hash (the value `smores.password_hash` holds in
@@ -308,12 +331,12 @@ account's sha512crypt hash (the value `smores.password_hash` holds in
 
 ```sh
 # on the operator machine, in the repository
-install -d -m 0700 hosts/tang/ignition/operator
-$EDITOR hosts/tang/ignition/operator/piv-9a-key     # one `ssh-ed25519 ...` per line
-cp /path/to/kit/wifi-psk hosts/tang/ignition/operator/wifi-psk
-cp /path/to/kit/password-hash hosts/tang/ignition/operator/password-hash
-chmod 0600 hosts/tang/ignition/operator/wifi-psk \
-  hosts/tang/ignition/operator/password-hash
+install -d -m 0700 units/tang/state/ignition/operator
+$EDITOR units/tang/state/ignition/operator/piv-9a-key     # one `ssh-ed25519 ...` per line
+cp /path/to/kit/wifi-psk units/tang/state/ignition/operator/wifi-psk
+cp /path/to/kit/password-hash units/tang/state/ignition/operator/password-hash
+chmod 0600 units/tang/state/ignition/operator/wifi-psk \
+  units/tang/state/ignition/operator/password-hash
 uv run --locked --all-packages homelab-tooling tang-render-ignition --check
 ```
 
@@ -337,7 +360,7 @@ test "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" != "$debian_serial" ||
 sudo env PATH="$PATH" uv run --locked --all-packages homelab-tooling provision-sd --media "$target"
 ```
 
-The command downloads the URL pinned in `hosts/tang/pins.env`, verifies the bytes
+The command downloads the URL pinned in `units/tang/state/pins.env`, verifies the bytes
 against the pinned sha256, renders the ignition, and only then opens the card. A
 checksum mismatch exits before `arm-image-installer` runs. To fetch and verify
 the image without a card (the download pre-flight), omit `--media`.
@@ -511,7 +534,7 @@ rehearsal; run it before this section.
 curl -fsS http://10.0.0.193:7654/adv -o /tmp/adv.json
 jose fmt -j /tmp/adv.json -g payload -y -o - | jose jwk thp -i - -a S256 | head -n1
 rm -f /tmp/adv.json
-cat ~/Repos/github.com/smores56/homelab/hosts/server/ignition/operator/tang-thumbprint
+cat ~/Repos/github.com/smores56/homelab/units/server/state/ignition/operator/tang-thumbprint
 ```
 
 Both lines must print the same thumbprint. A different one is a key-set error,
@@ -739,8 +762,8 @@ read, and the card's serial must not be the Debian card's.
   ((${#keys[@]})) || { echo "no .jwk in the kit"; exit 1; }
   sha256sum "${keys[@]}"
   sha256sum /tmp/tang-kit/wifi-psk /tmp/tang-kit/password-hash
-  cmp /tmp/tang-kit/wifi-psk hosts/tang/ignition/operator/wifi-psk
-  cmp /tmp/tang-kit/password-hash hosts/tang/ignition/operator/password-hash
+  cmp /tmp/tang-kit/wifi-psk units/tang/state/ignition/operator/wifi-psk
+  cmp /tmp/tang-kit/password-hash units/tang/state/ignition/operator/password-hash
 )
 ```
 
