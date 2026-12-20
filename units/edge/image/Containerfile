@@ -2,7 +2,7 @@
 # homelab-tooling build-image edge and published by
 # .github/workflows/publish-edge-image.yml.
 #
-# The base doctrine is hosts/server/Containerfile's, unchanged: the base is the
+# The base doctrine is units/server/image/Containerfile's, unchanged: the base is the
 # uCore `stable` stream tag from units/platform/state/pins.env, not a digest-pinned build.
 # Upstream publishes new streams constantly and ghcr garbage-collects superseded
 # digests within hours, so a pinned digest rots into "manifest unknown" build
@@ -16,7 +16,7 @@
 # counter, the recovery reader program/blob, the Materia controller and the
 # greenboot ordering that waits for the first sync. The Caddy configuration,
 # static site, caddy-apply program and the copyparty/recovery units are owned by
-# the Materia gateway component (apps/materia/components/gateway/), so a route or
+# the Materia gateway component (units/materia/state/components/gateway/), so a route or
 # unit change is a Materia sync and not a reboot/image rebuild. There is no edge
 # runtime sysext and no baseline DDI. Everything the image ships is
 # configuration under /usr and one sshd drop-in; no secret, signing key, age
@@ -25,6 +25,48 @@
 # deliberately does not reconcile.
 
 ARG BASE_IMAGE
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest
+
+# The shared Python/uv runtime and the workspace venv are built in a stage that
+# derives from the published python-base image. The final bootc image copies
+# only the runtime and the venv, so no Containerfile installs its own Python.
+FROM ${PYTHON_BASE_IMAGE} AS python-runtime
+
+# The workspace root and every member's metadata and sources are required for
+# `uv sync --locked --all-packages`: uv builds all workspace members from the
+# one root lockfile even when the host only imports a subset at runtime.
+COPY pyproject.toml uv.lock /build/
+COPY units/edge/pyproject.toml /build/units/edge/pyproject.toml
+COPY units/homelab/pyproject.toml /build/units/homelab/pyproject.toml
+COPY units/laptop/pyproject.toml /build/units/laptop/pyproject.toml
+COPY units/materia/pyproject.toml /build/units/materia/pyproject.toml
+COPY units/platform/pyproject.toml /build/units/platform/pyproject.toml
+COPY units/secrets/pyproject.toml /build/units/secrets/pyproject.toml
+COPY units/server/pyproject.toml /build/units/server/pyproject.toml
+COPY units/tang/pyproject.toml /build/units/tang/pyproject.toml
+COPY units/tofu/pyproject.toml /build/units/tofu/pyproject.toml
+COPY units/tooling/pyproject.toml /build/units/tooling/pyproject.toml
+COPY units/edge/src /build/units/edge/src
+COPY units/homelab/src /build/units/homelab/src
+COPY units/laptop/src /build/units/laptop/src
+COPY units/materia/src /build/units/materia/src
+COPY units/platform/src /build/units/platform/src
+COPY units/secrets/src /build/units/secrets/src
+COPY units/server/src /build/units/server/src
+COPY units/tang/src /build/units/tang/src
+COPY units/tofu/src /build/units/tofu/src
+COPY units/tooling/src /build/units/tooling/src
+WORKDIR /build
+
+# The recovery reader package still comes from infra/lib/python/recovery (its
+# app migration is later) and imports cryptography for blob validation and
+# decryption. cryptography is pinned to the same 50.0.2 version as the root dev
+# group and the recovery requirements lock; no distribution Python is added.
+RUN set -eux; \
+    UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
+      uv sync --locked --all-packages --no-dev --no-editable --no-cache; \
+    uv pip install --python /usr/libexec/homelab/venv/bin/python --no-deps --no-cache cryptography==50.0.2; \
+    /usr/libexec/homelab/venv/bin/python -c 'import cryptography; import homelab.edge.check, homelab.edge.firewall, homelab.edge.recovery, homelab.tooling.cli, homelab.tooling.notify; assert cryptography.__version__ == "50.0.2"'
 
 FROM ${BASE_IMAGE}
 
@@ -45,6 +87,20 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
       org.opencontainers.image.vendor="smores56"
 
+# Shared Python/uv runtime layer and the built workspace venv. The venv records
+# its base interpreter at /opt/homelab-python/current, so both are copied to the
+# same paths they were built at.
+COPY --from=python-runtime /opt/homelab-python /opt/homelab-python
+COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
+ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    VIRTUAL_ENV=/usr/libexec/homelab/venv \
+    UV_PYTHON_INSTALL_DIR=/opt/homelab-python \
+    UV_PYTHON_PREFERENCE=only-managed \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON=/opt/homelab-python/current/bin/python3.14
+
 # The packages this image adds, and the places it departs from the server's
 # no-package-layer rule for stated reasons: uCore minimal carries firewalld,
 # Tailscale, sshd, nftables and Podman, but no Caddy, and the edge's whole job is
@@ -61,7 +117,7 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
 # (1.20.x on f43+), so the version and its patch path are the RPM's and the
 # image rebuild, not a second tarball pin. The package ships no systemd unit, so
 # the Materia gateway component carries one beside it
-# (apps/materia/components/gateway/) -- that unit's comments hold the flag contract that makes the
+# (units/materia/state/components/gateway/) -- that unit's comments hold the flag contract that makes the
 # volume read-only. policycoreutils supplies semanage so the image can label the
 # Materia scripts directory bin_t, which systemd needs for scripts it executes.
 #
@@ -72,7 +128,7 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
 # GRUB script is installed by /usr/libexec/boot-counter, because bootupd will not
 # regenerate the grub.cfg that would source it (public-edge.md).
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 python3 python3-cryptography bzip2 policycoreutils; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5
 
@@ -109,18 +165,18 @@ RUN set -eux; \
 # keeps every path the tree names, so the tree is the whole delivery -- the same
 # shape as the server image's rootfs, and the reason the publish workflow's path
 # filter has to cover everything this Containerfile reads.
-COPY hosts/edge/rootfs/ /
+COPY units/edge/state/rootfs/ /
 # The edge's image-owned controller units (gateway-update.service/timer) are
-# authored under hosts/edge/units/systemd and copied whole; the boot plane is
+# authored under units/edge/state/systemd and copied whole; the boot plane is
 # rendered separately below.
-COPY hosts/edge/units/systemd/ /usr/lib/systemd/system/
+COPY units/edge/state/systemd/ /usr/lib/systemd/system/
 # The boot plane is rendered, not copied: one authored body per role lives in
 # units/platform/state/systemd/units/ with {{token}} where a host differs, and this host's values
 # in units/platform/state/hosts.d/. Only {{token}} and the two block forms are substituted, so the
 # rest of the unit text carries through byte for byte.
 COPY units/platform/src/homelab/platform/render_units.py units/platform/state/systemd/units/ /run/build/units/
 COPY units/platform/state/hosts.d/edge.env /run/build/host.env
-RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
+RUN /usr/libexec/homelab/venv/bin/python /run/build/units/render_units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 
 # greenboot's required check is one program shared with the server
@@ -135,14 +191,11 @@ COPY units/platform/state/greenboot/required.d/10-health.sh \
 COPY units/platform/state/greenboot/assertions.d/edge/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
-# The deploy state library is the lock and the tenant record; the daily update
-# program sources it and nothing else. The Python tooling source carries the
-# host helpers converted from shell scripts, including the failure page.
-COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
+# The shared boot helpers are Python tooling already installed in the workspace
+# venv: ship thin shims at each path systemd runs. The boot plane's shell library
+# remains available for the platform helpers that source it.
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
-# The shared boot helpers are Python tooling: ship a thin shim at each path
-# systemd runs.
-COPY hosts/edge/scripts/boot-counter.sh /usr/libexec/boot-counter
+COPY units/edge/state/scripts/boot-counter.sh /usr/libexec/boot-counter
 # The daily update program and its pre-switch hooks. The deploy-update role is the only
 # edge deploy path: it switches the published edge reference and greenboot judges
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
@@ -150,7 +203,7 @@ COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
 # The update window records whether its restart was a soft reboot, so the reboot
 # report can name it: a soft reboot keeps the kernel, so nothing in the journal
 # separates the two afterwards.
-COPY hosts/edge/scripts/update-restart.sh /usr/libexec/update-restart
+COPY units/edge/state/scripts/update-restart.sh /usr/libexec/update-restart
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by
 # its unversioned name; Fedora's fuse3 package supplies fusermount3 only.
@@ -212,7 +265,7 @@ RUN set -eux; \
     rm -f /etc/firewalld/zones/public.xml /etc/firewalld/zones/tailscale.xml
 
 # The Caddy runtime is Materia component content now
-# (apps/materia/components/gateway/): the image validates the drop-in's path and
+# (units/materia/state/components/gateway/): the image validates the drop-in's path and
 # the runtime apply program, while caddy-apply and the drop-in's ExecStartPre
 # validate the file on the edge before Caddy loads it. The payload staging,
 # prune step and baseline DDI this image used to build are gone with the edge sysext.
@@ -259,8 +312,8 @@ RUN set -eux; \
     test ! -e /etc/caddy || { echo "/etc/caddy exists: bootc keeps a host's /etc, so a packaged config there would shadow the one Materia installs" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
-    test -r /usr/lib/homelab/tooling-src/homelab/tooling/cli.py || { echo "the tooling CLI source is missing: the failure page would fail to import it" >&2; exit 1; }; \
-    test -r /usr/lib/homelab/tooling-src/homelab/tooling/notify.py || { echo "the notify helper source is missing: the failure page would exit before it paged" >&2; exit 1; }; \
+    test -x /usr/libexec/homelab/venv/bin/python || { echo "the workspace venv Python is missing: no host program could run" >&2; exit 1; }; \
+    /usr/libexec/homelab/venv/bin/python -c 'import homelab.edge.check, homelab.edge.firewall, homelab.edge.recovery, homelab.tooling.cli, homelab.tooling.notify, cryptography' || { echo "the workspace venv is missing an edge or tooling module, or cryptography" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
     test -f /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
     ! grep -q '<service' /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone carries a service list; stock public ships ssh, which would publish sshd on the internet" >&2; exit 1; }; \
@@ -292,7 +345,7 @@ RUN set -eux; \
     test -L /usr/bin/fusermount || { echo "the fusermount shim is missing: restic mount would fail exec" >&2; exit 1; }; \
     test -x /usr/libexec/recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
     test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
-    PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
+    PYTHONPATH=/usr/lib/recovery/python /usr/libexec/homelab/venv/bin/python -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
     test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
     test -x /usr/bin/podman || { echo "podman is missing: the Materia controller cannot run" >&2; exit 1; }; \
@@ -325,7 +378,7 @@ RUN set -eux; \
     test -e /etc/systemd/system/timers.target.wants/image-update.timer || { echo "the daily image update timer is not enabled: this host would never update itself" >&2; exit 1; }; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor bootc update timer is not masked: it would upgrade outside the 03:30 window" >&2; exit 1; }; \
     test -L /etc/systemd/system/rpm-ostreed-automatic.timer || { echo "rpm-ostree's own updater is not masked: it stages images outside the 03:30 window and would be a second answer to which image runs" >&2; exit 1; }; \
-    grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy unit no longer names its storage directory: the path would leave hosts/edge/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }
+    grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy unit no longer names its storage directory: the path would leave units/edge/state/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }
 
 # The file server's runtime proof (T13): the greps above hold the unit's flag line
 # and the parser holds the config; this holds what the flags are for. The view
@@ -360,6 +413,6 @@ RUN set -eux; \
     test "$(curl -sS -o /dev/null -w '%{http_code}' -r 0-3 http://127.0.0.1:3923/state/file.txt)" = 206 || { echo "copyparty no longer answers a Range request with 206: an interrupted download could only restart from zero" >&2; exit 1; }; \
     test "$(curl -sS -o /dev/null -w '%{http_code}' -X PROPFIND -H 'Depth: 1' http://127.0.0.1:3923/state/)" = 207 || { echo "copyparty no longer answers PROPFIND Depth: 1 with 207: no WebDAV client could list the view" >&2; exit 1; }; \
     curl -fsS -o "$smoke/state.zip" 'http://127.0.0.1:3923/state/?zip' || { echo "copyparty does not archive the linked directory: folder download is part of the view" >&2; exit 1; }; \
-    python3 -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); sys.exit(0 if any(n.endswith("file.txt") for n in names) else 1)' "$smoke/state.zip" || { echo "the folder zip does not carry the linked file: the archive is not the tree the view serves" >&2; exit 1; }; \
+    /usr/libexec/homelab/venv/bin/python -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); sys.exit(0 if any(n.endswith("file.txt") for n in names) else 1)' "$smoke/state.zip" || { echo "the folder zip does not carry the linked file: the archive is not the tree the view serves" >&2; exit 1; }; \
     find "$vol" "$corpus" -mindepth 1 -printf '%p\n' | sort >"$smoke/volume.after"; \
     cmp -s "$smoke/volume.before" "$smoke/volume.after" || { echo "copyparty wrote into the served volume: it is a read-only FUSE mount, so an index, a thumbnail cache or a history file inside it is a write path into the corpus" >&2; diff -u "$smoke/volume.before" "$smoke/volume.after" >&2 || true; exit 1; }

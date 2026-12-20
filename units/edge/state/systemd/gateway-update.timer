@@ -3,7 +3,7 @@
 # state.
 [Unit]
 Description=Apply the Materia edge state repository
-Documentation=https://github.com/smores56/homelab/blob/main/hosts/edge/runbook.md
+Documentation=https://github.com/smores56/homelab/blob/main/units/edge/runbook.md
 
 [Timer]
 OnCalendar=*-*-* 04:30:00 America/New_York

@@ -10,6 +10,20 @@ runs the repository's own signed image and terminates TLS for `sammohr.dev`,
 only way back, so anything stateful that the image and `edge-bootstrap` do not
 recreate must be a recovery-kit item or must not exist.
 
+## Checks from a checkout
+
+Run the edge unit suite and the static checker from the repository root:
+
+```sh
+uv run --locked --all-packages pytest units/edge/tests
+uv run --locked --all-packages python -m homelab.edge.check
+# CI's system Python runs the stdlib-only checker without uv:
+PYTHONPATH=units/edge/src:units/platform/src:units/tooling/src python3 -m homelab.edge.check
+```
+
+Pass `--root DIR` to check a shipped rootfs and `--no-lint` to skip the optional
+`bootc container lint` row.
+
 ## Render and commit the edge Ignition
 
 Regenerate the document whenever its inputs change, and never with a placeholder:
@@ -22,16 +36,16 @@ gh workflow run publish-edge-image.yml
 gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 read -r EDGE_REF                     # paste the `pin: ` line: .../edge:latest
 export EDGE_REF
-PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --no-account --check          # prints: butane accepted
-PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --no-account                  # writes hosts/edge/ignition/edge.json, 0644
-jq -r '.passwd.users[] | has("passwordHash")' hosts/edge/ignition/edge.json   # expect: false
-jq -r '.storage.files[].path' hosts/edge/ignition/edge.json         # exactly four public paths
-grep -c 'homelab/edge:latest' hosts/edge/ignition/edge.json   # expect: 2, both autorebase units
-sha512sum hosts/edge/ignition/edge.json
-git add hosts/edge/ignition/edge.json && git commit -m 'chore(edge): name the published edge tag in Ignition'
+uv run --locked --all-packages homelab-tooling render-ignition --no-account --check          # prints: butane accepted
+uv run --locked --all-packages homelab-tooling render-ignition --no-account                  # writes units/edge/state/ignition/edge.json, 0644
+jq -r '.passwd.users[] | has("passwordHash")' units/edge/state/ignition/edge.json   # expect: false
+jq -r '.storage.files[].path' units/edge/state/ignition/edge.json         # exactly four public paths
+grep -c 'homelab/edge:latest' units/edge/state/ignition/edge.json   # expect: 2, both autorebase units
+sha512sum units/edge/state/ignition/edge.json
+git add units/edge/state/ignition/edge.json && git commit -m 'chore(edge): name the published edge tag in Ignition'
 ```
 
-**Never edit the committed JSON by hand**: a change belongs in `hosts/edge/ignition/edge.bu`,
+**Never edit the committed JSON by hand**: a change belongs in `units/edge/state/ignition/edge.bu`,
 then a re-render, so the file and its hash cannot disagree with the template.
 
 ## Install the edge from the live ISO
@@ -41,8 +55,8 @@ address as kernel arguments. The install reads the committed file from `main` an
 the hash of that same file.
 
 ```sh
-hash="sha512-$(sha512sum hosts/edge/ignition/edge.json | cut -d' ' -f1)"
-url="https://raw.githubusercontent.com/smores56/homelab/$(git rev-parse main)/hosts/edge/ignition/edge.json"
+hash="sha512-$(sha512sum units/edge/state/ignition/edge.json | cut -d' ' -f1)"
+url="https://raw.githubusercontent.com/smores56/homelab/$(git rev-parse main)/units/edge/state/ignition/edge.json"
 sudo coreos-installer install /dev/vda \
   --ignition-url "$url" --ignition-hash "$hash" \
   --append-karg ip=192.236.188.99::192.236.188.65:255.255.255.192:smoresnet:eth0:none \
@@ -111,7 +125,7 @@ restores them with no operator step beyond the image's own blob after the first
 sync (`docs/recovery.md`).
 
 **A rotated operator key reaches a running edge only by hand**: the Ignition
-document is read at first boot, so `hosts/edge/ignition/edge.json` covers a fresh
+document is read at first boot, so `units/edge/state/ignition/edge.json` covers a fresh
 install and nothing re-reads it afterwards. To rotate the login key on a live box,
 replace it in both paths sshd reads (`/root/.ssh/authorized_keys` and
 `/root/.ssh/authorized_keys.d/ignition`) over the tailnet in the same change that
@@ -129,7 +143,7 @@ not the one committed in `units/tofu/state/terraform.tfvars`, update `edge_ipv4`
 **before** the probe, or the probe measures the old box:
 
 ```sh
-PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet
+uv run --locked --all-packages homelab-tooling verify-fleet
 ```
 
 **Issuance needs the public name**: ACME resolves a name before it can validate it,
@@ -147,13 +161,13 @@ stays up — the same allowance is why this box advertises no exit node.
 ## The personal site on the apex
 
 `sammohr.dev` is the personal site, and its bytes are Materia edge component
-content: `apps/materia/components/gateway/site/` holds the site assets, Materia
+content: `units/materia/state/components/gateway/site/` holds the site assets, Materia
 installs it under `/var/lib/materia/components/gateway/site/`, and the
 component's Caddyfile apex block serves that directory with `file_server` and
 the CSP, Referrer-Policy and X-Content-Type-Options headers the retired
 personal-site image carried. There is no Service, no upstream and no runtime
 config: changing the site is an edit to
-`apps/materia/components/gateway/site/` and a merge; the next
+`units/materia/state/components/gateway/site/` and a merge; the next
 `gateway-update.service` run restarts `caddy-apply.service` through the
 component's `RestartedBy` trigger, with no image rebuild and no reboot.
 
@@ -191,7 +205,7 @@ mounting user: the same user is what makes the view readable without
 `allow_other` and without the bootc-frozen `/etc/fuse.conf`. The reader carries
 **no** `ProtectSystem`, `PrivateTmp` or `ReadWritePaths` -- each of those gives
 the unit a private mount namespace, and a restic mount inside one is invisible to
-the file server -- and `hosts/edge/check.sh` refuses a unit that regains one.
+the file server -- and `python3 -m homelab.edge.check` refuses a unit that regains one.
 The file server keeps its full sandbox: it mounts nothing.
 
 The reader's only credential is
@@ -257,6 +271,26 @@ soft reboot when the new deployment allows one, a full reboot when it does not
 has its own `gateway-update.timer` at 04:30 for its Materia sync (§The Caddy
 runtime comes from Materia), separate from the image window. 03:30 is when the
 image moves, and greenboot judges that boot.
+
+**The controller reads the native source at `units/materia/state`.** The
+image's `gateway-update.service` sets
+`MATERIA_SOURCE_SUBPATH=units/materia/state`, keeps
+`MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts`, and passes the explicit SOPS
+settings `MATERIA_ATTRIBUTES=sops`, `MATERIA_SOPS__BASE_DIR=secrets` and
+`MATERIA_SOPS__VAULTS=vault.yml`. The image itself is built from the shared
+`units/python-base` runtime and workspace venv layer in
+`units/edge/image/Containerfile`. After the rebuilt image applies, verify the
+persisted controller checkout at `/var/lib/materia/source` refreshed and the
+gateway component synced:
+
+```sh
+systemctl cat gateway-update.service | grep MATERIA_SOURCE_SUBPATH  # expect units/materia/state
+sudo systemctl start gateway-update.service
+sudo journalctl -b -u gateway-update.service --no-pager -n 80
+ls -l /var/lib/materia/first-sync.complete
+sudo git -C /var/lib/materia/source rev-parse HEAD
+sudo test -f /var/lib/materia/components/gateway/MANIFEST.toml && echo synced
+```
 
 To move the box before its window, start that unit; it is the only lever:
 
@@ -363,9 +397,9 @@ new one: there is nothing to unblock on the box.
 
 The Caddy configuration, static site, `caddy-apply` program and the
 copyparty/recovery units are Materia component state, not image content and not a
-sysext. `apps/materia/components/gateway/` is the `gateway` component, and
+sysext. `units/materia/state/components/gateway/` is the `gateway` component, and
 `gateway-update.service` installs that repository tree from
-`https://github.com/smores56/homelab` at subpath `apps/materia` for `smoresnet`.
+`https://github.com/smores56/homelab` at subpath `units/materia/state` for `smoresnet`.
 The image keeps the boot contract: firewalld, the tailnet join, the boot
 counter, sshd, the reader program/blob, the Materia controller and the greenboot
 ordering drop-in. A route, site, apply-program or unit change is a Materia sync,
@@ -429,7 +463,7 @@ drop-in pointing at `/var/lib/materia/components/gateway/Caddyfile`; an old
 
 ### Daily deploy and greenboot rollback drill (edge)
 
-The server's drill (`hosts/server/runbook.md`, "4.10 Daily deploy and greenboot
+The server's drill (`units/server/runbook.md`, "4.10 Daily deploy and greenboot
 rollback drill") is the long form; this is the part that differs, and it needs a
 maintenance window rather than a spare box — there is one edge.
 
@@ -674,7 +708,7 @@ plan is green. Apply, then read the zone back.
 4. MTA-STS is served by this box. Fastmail's setup flow asks for MX, DKIM and
    SPF and does not publish a custom-domain MTA-STS policy, so
    `mta-sts.sammohr.dev` is an edge name
-   (`apps/materia/components/gateway/Caddyfile`) answering a policy that names both
+   (`units/materia/state/components/gateway/Caddyfile`) answering a policy that names both
    Fastmail MX hosts, and `_mta-sts` is the pointer at it. Prove both,
    in this order — the TXT was published only after the document answered,
    because a pointer with nothing behind it is a fetch failure on every message

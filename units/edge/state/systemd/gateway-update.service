@@ -1,4 +1,4 @@
-# Materia applies the edge's runtime state committed at apps/materia. The
+# Materia applies the edge's runtime state committed at units/materia/state. The
 # source is this repository over HTTPS with source_subpath, so the Caddy
 # configuration, static site, caddy-apply program and recovery units land by
 # merging it: no bootc build and no sysext for edge runtime changes.
@@ -12,7 +12,7 @@
 # the greenboot assertions wait for.
 [Unit]
 Description=Materia: apply the edge runtime state repository
-Documentation=https://github.com/smores56/homelab/blob/main/hosts/edge/runbook.md
+Documentation=https://github.com/smores56/homelab/blob/main/units/edge/runbook.md
 # A failed sync or a failed rollback is a runtime fault the owner must see; it
 # pages rather than silently leaving the edge without its runtime.
 OnFailure=deploy-page@%n.service
@@ -42,11 +42,14 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --security-opt label=disable \
   --env MATERIA_SOURCE__KIND=git \
   --env MATERIA_SOURCE__URL=https://github.com/smores56/homelab \
-  --env MATERIA_SOURCE_SUBPATH=apps/materia \
+  --env MATERIA_SOURCE_SUBPATH=units/materia/state \
   --env MATERIA_GIT__BRANCH=main \
   --env MATERIA_HOSTNAME=smoresnet \
   --env MATERIA_ROLLBACK__KIND=service \
   --env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts \
+  --env MATERIA_ATTRIBUTES=sops \
+  --env MATERIA_SOPS__BASE_DIR=secrets \
+  --env MATERIA_SOPS__VAULTS=vault.yml \
   --volume /etc/materia:/etc/materia \
   --volume /run/dbus/system_bus_socket:/run/dbus/system_bus_socket \
   --volume /run/podman/podman.sock:/run/podman/podman.sock \
