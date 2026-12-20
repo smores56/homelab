@@ -174,8 +174,8 @@ def derive_scope(
     if not sysext_workflow:
         sysext_workflow = sysext_caller
     sysext_shared = ".github/workflows/publish-sysext.yml"
-    containerfile = f"hosts/{host}/Containerfile"
-    manifest = f"hosts/{host}/sysext/payload.tsv"
+    containerfile = f"units/{host}/image/Containerfile"
+    manifest = f"units/{host}/state/sysext/payload.tsv"
 
     if not _readable(_repo_path(repo, containerfile)):
         raise DerivationError(f"cannot read {containerfile}")
@@ -220,14 +220,14 @@ def derive_scope(
             image_definition,
         )
     )
-    if _readable(_repo_path(repo, f"hosts/{host}/pins.env")):
-        boot_patterns.append(f"hosts/{host}/pins.env")
+    if _readable(_repo_path(repo, f"units/{host}/state/pins.env")):
+        boot_patterns.append(f"units/{host}/state/pins.env")
 
     runtime_patterns: list[str] = []
     if has_extension:
         runtime_patterns.extend(
             (
-                f"hosts/{host}/sysext/**",
+                f"units/{host}/state/sysext/**",
                 "infra/lib/sysext/*.sh",
                 f"units/platform/state/hosts.d/{host}.env",
                 sysext_shared,

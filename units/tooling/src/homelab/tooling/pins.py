@@ -188,7 +188,7 @@ def _nym_latest(pins: dict[str, str]) -> str:
 def _find_pins_file(repo: Path, host: str) -> Path:
     if host in ("server", "edge"):
         return repo / "units/platform/state/pins.env"
-    return repo / "hosts/laptop/pins.env"
+    return repo / "units/laptop/state/pins.env"
 
 
 def _rewrite_pins(path: Path, updates: dict[str, str]) -> None:

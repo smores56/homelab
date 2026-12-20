@@ -1,0 +1,3 @@
+kind = "host"
+scope = "machine"
+role = "edge"
