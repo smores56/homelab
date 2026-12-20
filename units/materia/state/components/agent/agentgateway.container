@@ -25,7 +25,7 @@ Network=agent-immich.network:ip=10.89.76.2
 Network=agent-jmap.network:ip=10.89.77.2
 User=65532:65532
 Exec=--file /etc/agentgateway/config.yaml
-Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro
+Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z
 Secret=materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=65532,gid=65532,mode=0400
 Secret=materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=65532,gid=65532,mode=0400
 ReadOnly=true

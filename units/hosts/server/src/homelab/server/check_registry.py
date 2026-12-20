@@ -148,7 +148,7 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "Zot mounts its component config",
         ctx.has_line(
-            "Volume=/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro",
+            "Volume=/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro,z",
             ZOT_QUADLET,
         ),
     )

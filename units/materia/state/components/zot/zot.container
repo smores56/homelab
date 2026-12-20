@@ -18,7 +18,7 @@ AutoUpdate=registry
 ContainerName=zot
 PublishPort=127.0.0.1:5000:5000
 Volume=/var/lib/cache/zot:/var/lib/zot:Z
-Volume=/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro
+Volume=/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro,z
 # The image writes only under /var/lib/zot; /tmp is the scratch its sync
 # machinery may use while the root filesystem stays read-only.
 Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m

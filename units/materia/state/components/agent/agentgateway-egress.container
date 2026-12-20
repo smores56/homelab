@@ -19,7 +19,7 @@ Network=agent-proxy.network:ip=10.89.78.2
 Network=agent-egress.network
 User=65532:65532
 Exec=--file /etc/agentgateway/egress.yaml
-Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro
+Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL

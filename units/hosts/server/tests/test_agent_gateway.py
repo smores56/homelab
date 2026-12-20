@@ -367,7 +367,7 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert _directive(broker_text, "User") == ["65532:65532"]
     assert _directive(broker_text, "Exec") == ["--file /etc/agentgateway/config.yaml"]
     assert _directive(broker_text, "Volume") == [
-        "/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro"
+        "/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z"
     ]
     assert _directive(broker_text, "Secret") == [
         "materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,"
@@ -404,7 +404,7 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert _directive(proxy_text, "User") == ["65532:65532"]
     assert _directive(proxy_text, "Exec") == ["--file /etc/agentgateway/egress.yaml"]
     assert _directive(proxy_text, "Volume") == [
-        "/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro"
+        "/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z"
     ]
     assert _directive(proxy_text, "Secret") == []
     assert "x-thundermail-password" not in _active(proxy_text)

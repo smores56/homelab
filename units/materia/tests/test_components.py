@@ -410,7 +410,7 @@ def test_build_cache_container_is_digest_pinned_and_nonroot(state_root: Path) ->
     volumes = set(unit.values("Container", "Volume"))
     assert "/var/lib/cache/mbx-cache:/var/lib/mbx-cache:z" in volumes
     assert (
-        "/var/lib/materia/components/build-cache/oidc-providers.json:/etc/oidc-providers.json:ro"
+        "/var/lib/materia/components/build-cache/oidc-providers.json:/etc/oidc-providers.json:ro,z"
     ) in volumes
     assert "materia-build-cache-database-url,type=env,target=MBX_CACHE_DATABASE_URL" in (
         unit.values("Container", "Secret")
@@ -687,7 +687,7 @@ def test_zot_component_pull_through_cache(state_root: Path) -> None:
     assert container.value("Container", "Image") == "ghcr.io/project-zot/zot:latest"
     assert container.value("Container", "PublishPort") == "127.0.0.1:5000:5000"
     assert (
-        "/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro"
+        "/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro,z"
         in container.values("Container", "Volume")
     )
     config = load_json(component / "config.json")
