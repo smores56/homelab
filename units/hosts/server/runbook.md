@@ -1560,17 +1560,20 @@ sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-egress)"
 sudo podman inspect -f '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{$net.IPAddress}} {{$net.Gateway}}{{"\n"}}{{end}}' \
   agentgateway-egress
 for name in agentgateway agentgateway-egress; do
-  sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' "$name")" \
-    -n cat /proc/net/ipv6_route | grep -E '^0{32} 00' && echo "unexpected IPv6 default route: $name"
+  if sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' "$name")" \
+    -n cat /proc/net/ipv6_route | grep -E '^0{32} 00' | grep -qv ' lo$'; then
+    echo "unexpected IPv6 default route: $name"
+  fi
 done
 ```
 
 The broker's `/proc/net/route` lists only its three connected bridge routes and
 no `00000000 00000000` line; the egress proxy lists two connected routes and one
 default whose interface maps to `agent-egress.network` in the inspect output (its
-gateway is that bridge's gateway), never to `agent-proxy.network`. Both
-`/proc/net/ipv6_route` outputs are empty (or contain only the loopback route);
-the final loop prints nothing unless an IPv6 default route exists.
+gateway is that bridge's gateway), never to `agent-proxy.network`. Neither
+`/proc/net/ipv6_route` output has a default route on a non-loopback interface
+(the kernel's unreachable `lo` entry is ignored); the final loop prints nothing
+unless an IPv6 default route exists.
 
 Prove every dedicated-bridge member holds its assigned fixed address; the
 dynamic bridges keep their allocated addresses:
