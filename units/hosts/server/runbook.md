@@ -1928,6 +1928,10 @@ def post(payload):
     body = response.read().decode()
     session = response.getheader("Mcp-Session-Id") or session
     if response.status >= 300:
+        if response.getheader("Content-Type", "").startswith("application/json") and body:
+            rejected = json.loads(body)
+            if isinstance(rejected, dict) and "error" in rejected:
+                return rejected
         raise SystemExit(f"MCP HTTP {response.status}: {body[:200]}")
     if not body:
         return {}
@@ -2332,16 +2336,21 @@ allowed tunnel and the wrong-SNI refusal on the same allowed host:
 ```sh
 sudo podman exec agent-local sh -c 'timeout 10 openssl s_client \
   -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
-  -servername agent.tinyfish.ai </dev/null 2>&1' | grep 'Verify return code'
+  -servername agent.tinyfish.ai </dev/null 2>&1' |
+  grep -E '^(subject=|Verify return code)'
 if sudo podman exec agent-local sh -c 'timeout 10 openssl s_client \
   -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
-  -servername other.example </dev/null 2>&1' | grep -q 'Verify return code: 0 (ok)'; then
+  -servername other.example </dev/null 2>&1' |
+  grep -q '^subject=CN=agent.tinyfish.ai$'; then
   echo 'unexpected: wrong SNI was accepted'
 fi
 ```
 
-The first line must print `Verify return code: 0 (ok)`; the second block prints
-nothing. Then prove each bypass fails: an unlisted host, another port, an
+The first block must print `subject=CN=agent.tinyfish.ai` and
+`Verify return code: 0 (ok)`; the second block prints nothing. The proxy refuses
+wrong SNI by closing before a certificate is presented, and OpenSSL's bare
+`Verify return code: 0 (ok)` on that EOF is not a success signal without the
+allowed subject. Then prove each bypass fails: an unlisted host, another port, an
 absolute-form HTTP request, IP-literal CONNECT targets, and following a redirect
 from the allowed host to another host. The allowed host root answers a 307 to
 another hostname, so inspect its `Location` first and then confirm the followed
@@ -2351,12 +2360,12 @@ redirect is refused; each loop probe must exit non-zero (`0` is a failure):
 sudo podman exec agent-local curl -sS --max-time 10 -D - -o /dev/null \
   -x http://10.89.78.2:18012 https://agent.tinyfish.ai/ | grep -i '^location:'
 for probe in \
-  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://example.com/" \
-  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://agent.tinyfish.ai:8443/" \
-  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 http://example.com/" \
-  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://1.1.1.1/" \
-  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://[2606:4700:4700::1111]/" \
-  "curl -sS --max-time 10 -L -o /dev/null -x http://10.89.78.2:18012 https://agent.tinyfish.ai/"; do
+  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://example.com/" \
+  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://agent.tinyfish.ai:8443/" \
+  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 http://example.com/" \
+  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://1.1.1.1/" \
+  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://[2606:4700:4700::1111]/" \
+  "curl -fsS --max-time 10 -L -o /dev/null -x http://10.89.78.2:18012 https://agent.tinyfish.ai/"; do
   sudo podman exec agent-local sh -c "$probe" >/dev/null 2>&1
   printf '%s exit=%s\n' "$probe" "$?"
 done
@@ -2364,7 +2373,8 @@ done
 
 The `Location` is a different hostname (`https://tinyfish.ai/...`), and every
 probe line prints a non-zero `exit=` (the unlisted host, wrong port, absolute
-form, IPv4/IPv6 literal and redirected second host are all refused). The direct
+form, IPv4/IPv6 literal and redirected second host are all refused; `-f` makes
+the proxy's HTTP 405 absolute-form refusal a non-zero curl exit). The direct
 socket to `1.1.1.1:443` in §5.5 also fails, so only the pinned TinyFish tunnel
 remains reachable. The assistant's `webfetch` deny is part of the config proof
 above.

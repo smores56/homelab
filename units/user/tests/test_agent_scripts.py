@@ -166,6 +166,8 @@ def test_boundary_script_checks_builtin_websearch_and_retired_proxy_absence(
     assert "https://[2606:4700:4700::1111]/" in boundary
     assert "socket.create_connection" in boundary
     assert "Verify return code: 0 (ok)" in boundary
+    assert "subject=CN=agent.tinyfish.ai" in boundary
+    assert "curl -fsS --max-time 5" in boundary
     assert "the CONNECT proxy admits TLS-SNI agent.tinyfish.ai:443" in boundary
     assert "the assistant has no direct arbitrary egress" in boundary
 

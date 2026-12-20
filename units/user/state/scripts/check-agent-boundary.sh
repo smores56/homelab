@@ -292,32 +292,33 @@ if [ "$host" = smortress ]; then
     bash -c 'podman exec agent-local sh -c "test \"\$HTTPS_PROXY\" = http://10.89.78.2:18012 &&
       test \"\$NO_PROXY\" = agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2"'
   check "the CONNECT proxy admits TLS-SNI agent.tinyfish.ai:443" \
-    bash -c 'podman exec agent-local sh -c "timeout 10 openssl s_client \
+    bash -c 'out=$(podman exec agent-local sh -c "timeout 10 openssl s_client \
       -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
-      -servername agent.tinyfish.ai </dev/null 2>&1" |
-      grep -q "Verify return code: 0 (ok)"'
+      -servername agent.tinyfish.ai </dev/null 2>&1");
+      printf "%s\n" "$out" | grep -q "^subject=CN=agent.tinyfish.ai$" &&
+      printf "%s\n" "$out" | grep -q "^Verify return code: 0 (ok)$"'
   check "the CONNECT proxy refuses wrong TLS SNI on the allowed host" \
     bash -c '! podman exec agent-local sh -c "timeout 10 openssl s_client \
       -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
       -servername other.example </dev/null 2>&1" |
-      grep -q "Verify return code: 0 (ok)"'
+      grep -q "^subject=CN=agent.tinyfish.ai$"'
   check "the CONNECT proxy refuses an unlisted host" \
-    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+    bash -c '! podman exec agent-local sh -c "curl -fsS --max-time 5 -o /dev/null \
       -x http://10.89.78.2:18012 https://example.com/"'
   check "the CONNECT proxy refuses a non-443 port" \
-    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+    bash -c '! podman exec agent-local sh -c "curl -fsS --max-time 5 -o /dev/null \
       -x http://10.89.78.2:18012 https://agent.tinyfish.ai:8443/"'
   check "the CONNECT proxy refuses absolute-form HTTP" \
-    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+    bash -c '! podman exec agent-local sh -c "curl -fsS --max-time 5 -o /dev/null \
       -x http://10.89.78.2:18012 http://example.com/"'
   check "the CONNECT proxy refuses a redirect to another host" \
-    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 10 -L -o /dev/null \
+    bash -c '! podman exec agent-local sh -c "curl -fsS --max-time 10 -L -o /dev/null \
       -x http://10.89.78.2:18012 https://agent.tinyfish.ai/"'
   check "the CONNECT proxy refuses an IPv4 literal target" \
-    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+    bash -c '! podman exec agent-local sh -c "curl -fsS --max-time 5 -o /dev/null \
       -x http://10.89.78.2:18012 https://1.1.1.1/"'
   check "the CONNECT proxy refuses an IPv6 literal target" \
-    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+    bash -c '! podman exec agent-local sh -c "curl -fsS --max-time 5 -o /dev/null \
       -x http://10.89.78.2:18012 https://[2606:4700:4700::1111]/"'
   check "the assistant has no direct arbitrary egress" \
     bash -c '! podman exec agent-local python3 -c \
