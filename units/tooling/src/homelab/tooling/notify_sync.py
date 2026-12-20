@@ -131,7 +131,7 @@ def _command(args: list[str]) -> int:
     if proc is not None and proc.returncode == 0:
         try:
             payload = json.loads(proc.stdout)
-        except json.JSONDecodeError, TypeError:
+        except (json.JSONDecodeError, TypeError):
             payload = None
         if isinstance(payload, dict) and isinstance(payload.get("checks"), list):
             for entry in payload["checks"]:

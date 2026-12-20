@@ -77,7 +77,7 @@ def _main(argv: list[str]) -> int:
             try:
                 document = json.loads(status_proc.stdout or "")
                 dns = document.get("Self", {}).get("DNSName", "") or ""
-            except json.JSONDecodeError, AttributeError:
+            except (json.JSONDecodeError, AttributeError):
                 dns = ""
         if not dns:
             print(

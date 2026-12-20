@@ -117,7 +117,7 @@ def _read_shell_vars(path: Path) -> dict[str, str]:
 def _lan_zone_ok(path: Path) -> bool:
     try:
         zone = ET.parse(path).getroot()
-    except OSError, ET.ParseError:
+    except (OSError, ET.ParseError):
         return False
     tang_sources: set[str] = set()
     has_ssh = False

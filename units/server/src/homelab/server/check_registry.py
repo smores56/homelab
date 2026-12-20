@@ -18,7 +18,7 @@ ZOT_CACHE = "/var/lib/cache/zot"
 def _json_object(ctx: Context, path: str) -> dict[str, Any]:
     try:
         data = json.loads(ctx.text(path))
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -26,7 +26,7 @@ def _json_object(ctx: Context, path: str) -> dict[str, Any]:
 def _mirror_matches(ctx: Context, prefix: str, mirror: str) -> bool:
     try:
         data = tomllib.loads(ctx.text(ZOT_REGISTRIES))
-    except ValueError, tomllib.TOMLDecodeError:
+    except (ValueError, tomllib.TOMLDecodeError):
         return False
     for registry in data.get("registry", []):
         if registry.get("prefix") != prefix:
@@ -45,7 +45,7 @@ def _mirror_matches(ctx: Context, prefix: str, mirror: str) -> bool:
 def _excludes_ok(ctx: Context) -> bool:
     try:
         data = tomllib.loads(ctx.text(ZOT_REGISTRIES))
-    except ValueError, tomllib.TOMLDecodeError:
+    except (ValueError, tomllib.TOMLDecodeError):
         return False
     registries = data.get("registry", [])
     if len(registries) != 3:
@@ -208,7 +208,7 @@ def run(ctx: Context, report: Report) -> None:
 def _parses_toml(ctx: Context) -> bool:
     try:
         tomllib.loads(ctx.text(ZOT_REGISTRIES))
-    except ValueError, tomllib.TOMLDecodeError:
+    except (ValueError, tomllib.TOMLDecodeError):
         return False
     return True
 

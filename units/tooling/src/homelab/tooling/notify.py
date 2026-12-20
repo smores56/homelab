@@ -29,7 +29,7 @@ def notify_url(key: str, file: str | Path | None = None) -> str | None:
     source = Path(notify_document() if file is None else file)
     try:
         text = source.read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
+    except (OSError, UnicodeDecodeError):
         return None
     pattern = re.compile(rf"^[{SPACE}]*{re.escape(key)}[{SPACE}]*:[{SPACE}]*")
     for line in text.split("\n"):

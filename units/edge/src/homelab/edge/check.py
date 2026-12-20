@@ -1038,7 +1038,7 @@ class EdgeCheck:
             return False
         try:
             document = json.loads(blob.read_text(encoding="utf-8"))
-        except OSError, ValueError:
+        except (OSError, ValueError):
             return False
         if not isinstance(document, dict):
             return False

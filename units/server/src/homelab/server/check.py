@@ -127,11 +127,11 @@ def _read_text(path: Path) -> str:
                 if child.is_file():
                     try:
                         chunks.append(child.read_text(encoding="utf-8"))
-                    except OSError, UnicodeDecodeError:
+                    except (OSError, UnicodeDecodeError):
                         continue
             return "\n".join(chunks)
         return path.read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
+    except (OSError, UnicodeDecodeError):
         return ""
 
 

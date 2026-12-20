@@ -67,7 +67,7 @@ def _main(argv: list[str]) -> int:
     if attempt.is_file():
         try:
             first = attempt.read_text(encoding="utf-8").splitlines()[0]
-        except OSError, IndexError:
+        except (OSError, IndexError):
             first = ""
         fields = first.split(None, 3)
         fields += [""] * (4 - len(fields))

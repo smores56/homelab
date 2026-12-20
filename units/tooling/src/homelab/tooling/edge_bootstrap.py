@@ -286,7 +286,7 @@ def _main(argv: list[str]) -> int:
         _die(f"cannot write {tmp}")
     try:
         os.chown(tmp, -1, _gid(caddy_group))
-    except OSError, ValueError:
+    except (OSError, ValueError):
         try:
             os.unlink(tmp)
         except OSError:
@@ -306,7 +306,7 @@ def _main(argv: list[str]) -> int:
         Path(caddy_home).mkdir(parents=True, exist_ok=True)
         os.chown(caddy_home, _uid(caddy_user), _gid(caddy_group))
         os.chmod(caddy_home, 0o750)
-    except OSError, ValueError:
+    except (OSError, ValueError):
         _die(f"cannot create {caddy_home} for {caddy_group}")
     restarted = run([systemctl_bin, "restart", "caddy"], capture=False)
     if restarted.returncode != 0:
@@ -407,7 +407,7 @@ def _main(argv: list[str]) -> int:
                 document = json.loads(status_proc.stdout or "")
                 tailnet_state = document.get("BackendState", "") or ""
                 tailnet_id = (document.get("Self") or {}).get("ID", "") or ""
-            except json.JSONDecodeError, AttributeError:
+            except (json.JSONDecodeError, AttributeError):
                 tailnet_state = ""
                 tailnet_id = ""
             if tailnet_state == "Running" and tailnet_id:

@@ -310,7 +310,7 @@ def run(ctx: Context, report: Report) -> None:
     if ctx.is_file(template_file):
         try:
             parsed = json.loads(ctx.text(template_file))
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             parsed = {}
         template = parsed if isinstance(parsed, dict) else {}
     providers = template.get("providers", {})

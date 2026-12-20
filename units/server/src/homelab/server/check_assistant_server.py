@@ -56,7 +56,7 @@ def run(ctx: Context, report: Report) -> None:
     if ctx.is_file(ASSISTANT_CONFIG):
         try:
             config = json.loads(ctx.text(ASSISTANT_CONFIG))
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             config = {}
     permissions = config.get("permissions", [])
     if not isinstance(permissions, list):

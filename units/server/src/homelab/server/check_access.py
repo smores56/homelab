@@ -52,7 +52,7 @@ def _hash_found(ctx: Context) -> bool:
         for file in ctx.iter_files(relative):
             try:
                 text = file.read_text(encoding="utf-8")
-            except OSError, UnicodeDecodeError:
+            except (OSError, UnicodeDecodeError):
                 continue
             if pattern.search(text):
                 return True
@@ -81,7 +81,7 @@ def _private_material_found(ctx: Context) -> bool:
         for file in ctx.iter_files(relative):
             try:
                 text = file.read_text(encoding="utf-8")
-            except OSError, UnicodeDecodeError:
+            except (OSError, UnicodeDecodeError):
                 continue
             if any(pattern.search(text) for pattern in patterns):
                 return True
@@ -386,7 +386,7 @@ def _secrets(ctx: Context, report: Report) -> None:
     if index_path.is_file():
         try:
             operators = list(json.loads(index_path.read_text(encoding="utf-8")).get("operator", []))
-        except OSError, ValueError:
+        except (OSError, ValueError):
             operators = []
     cipher_files = sorted(
         [*ctx.glob("units/secrets/state/*.yaml"), *ctx.glob("units/secrets/state/*.json")]

@@ -491,7 +491,7 @@ def _resolve_user(uid: str) -> int | None:
         if uid.isdigit():
             return pwd.getpwuid(int(uid)).pw_uid
         return pwd.getpwnam(uid).pw_uid
-    except KeyError, ValueError:
+    except (KeyError, ValueError):
         return None
 
 
@@ -500,7 +500,7 @@ def _resolve_group(gid: str) -> int | None:
         if gid.isdigit():
             return grp.getgrgid(int(gid)).gr_gid
         return grp.getgrnam(gid).gr_gid
-    except KeyError, ValueError:
+    except (KeyError, ValueError):
         return None
 
 

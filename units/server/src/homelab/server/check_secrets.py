@@ -156,7 +156,7 @@ def run(ctx: Context, report: Report) -> None:
                 if operator_pattern in file.read_text(encoding="utf-8"):
                     required_elsewhere = True
                     break
-            except OSError, UnicodeDecodeError:
+            except (OSError, UnicodeDecodeError):
                 continue
         if required_elsewhere:
             break

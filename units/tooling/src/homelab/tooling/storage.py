@@ -1228,7 +1228,7 @@ def _run_query(table: StorageTable, query: str, args: list[str]) -> int:
         (argument,) = _require_args(args, 1)
         try:
             return _emit(scalar[query](table, argument))
-        except KeyError, ValueError:
+        except (KeyError, ValueError):
             return 1
 
     lines_query = _lines_queries()
@@ -1236,7 +1236,7 @@ def _run_query(table: StorageTable, query: str, args: list[str]) -> int:
         (argument,) = _require_args(args, 1)
         try:
             return _emit_lines(lines_query[query](table, argument))
-        except KeyError, ValueError:
+        except (KeyError, ValueError):
             return 1
 
     if query == "lifecycle_is_ready" or query == "is_lifecycle_ready":
@@ -1331,7 +1331,7 @@ def storage_layout_command(args: list[str]) -> int:
     except _UsageError:
         print(f"usage: homelab-tooling storage-layout {args[0]} [args...]", file=sys.stderr)
         return 2
-    except _QueryFailure, KeyError, ValueError:
+    except (_QueryFailure, KeyError, ValueError):
         return 1
 
 

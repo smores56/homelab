@@ -53,7 +53,7 @@ SHIM_FILES = [
 def _read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
+    except (OSError, UnicodeDecodeError):
         return ""
 
 
@@ -116,7 +116,7 @@ def parse_shell_env(text: str) -> dict[str, str] | None:
 def load_env(path: Path) -> dict[str, str] | None:
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
+    except (OSError, UnicodeDecodeError):
         return None
     return parse_shell_env(text)
 
@@ -1442,7 +1442,7 @@ def check_shell(ctx: Context) -> None:
                 continue
             try:
                 first = path.read_text(encoding="utf-8").splitlines()[:1]
-            except OSError, UnicodeDecodeError:
+            except (OSError, UnicodeDecodeError):
                 continue
             if first and re.fullmatch(r"#!/bin/(ba)?sh", first[0]):
                 shell_files.append(path)
@@ -1501,7 +1501,7 @@ def check_signing(ctx: Context) -> None:
         )
         if proc.returncode == 0 and proc.stdout.strip():
             policy = json.loads(proc.stdout)
-    except OSError, json.JSONDecodeError:
+    except (OSError, json.JSONDecodeError):
         policy = None
 
     def at(document: object, *keys: object) -> object:

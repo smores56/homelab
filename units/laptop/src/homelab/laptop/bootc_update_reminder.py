@@ -30,7 +30,7 @@ def staged_version(status_json: str) -> str:
 
     try:
         document = json.loads(status_json)
-    except TypeError, json.JSONDecodeError:
+    except (TypeError, json.JSONDecodeError):
         return ""
     if not isinstance(document, dict):
         return ""
