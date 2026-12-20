@@ -16,7 +16,7 @@ load ../../../tests/helpers
 
 load ../../../tests/helpers-assert
 load ../../../tests/helpers-systemd
-counter=infra/scripts/boot-counter-install.sh
+counter_module=units/tooling/src/homelab/tooling/boot_counter_install.py
 
 # The snippet is greenboot's own at boot; here it only has to be a file whose
 # content is copied or not, so it carries the one word the installer verifies.
@@ -32,8 +32,7 @@ setup() {
     bin=$BATS_TEST_TMPDIR/bin
     rm -rf "$root" "$bin"
     mkdir -p "$bin"
-    install -D -m 0755 "$counter" "$root/usr/libexec/boot-counter"
-    install -D -m 0644 infra/scripts/lib/log.sh "$root/usr/libexec/lib/log.sh"
+    test -r "$counter_module" || fail "$counter_module is missing"
     snippet=$root/usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
     install -D -m 0644 /dev/null "$snippet"
     printf '%s\n' "$snippet_text" >"$snippet"
@@ -58,7 +57,8 @@ STUB
 }
 
 run_installer() {
-    run "$root/usr/libexec/boot-counter"
+    run env PYTHONPATH="$BATS_TEST_DIRNAME/../../../units/tooling/src" \
+        python3 -m homelab.tooling.cli boot-counter-install
 }
 
 @test "the snippet is installed where grub.cfg sources it" {

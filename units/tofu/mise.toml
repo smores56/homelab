@@ -20,5 +20,5 @@ sources = [
   "../../.github/workflows/tofu-plan-pr.yml",
   "../../.github/workflows/tofu-apply.yml",
   "../../.github/workflows/tofu-drift.yml",
-  "../../infra/scripts/check/tofu-providers.py",
+  "../../units/tooling/**",
 ]

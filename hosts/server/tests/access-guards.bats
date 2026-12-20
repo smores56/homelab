@@ -2,12 +2,12 @@
 # bats file_tags=core
 # Offline checks for the access-window guards and the tofu credential gate.
 #
-# The bring-up window is the one time SSH is open on the wired LAN, and
-# access-lockdown closes it. Both scripts act through nmcli and firewall-cmd, so
-# these tests drive the real scripts against stubs and assert the two ends: the
-# zone each wired connection gets, and the success line, which is printed only
-# after the firewall reload. A failed modify has to turn the script red before
-# anything claims the window is open or closed.
+# The bring-up window is the one time SSH is open on the wired LAN, and the
+# bootstrap helper opens it through nmcli and firewall-cmd. These tests drive
+# the real script against stubs and assert the two ends: the zone each wired
+# connection gets, and the success line, which is printed only after the firewall
+# reload. A failed modify has to turn the script red before anything claims the
+# window is open.
 #
 # The tofu script refuses before it can plan with the wrong credentials: a
 # leftover state directory, an unreadable operator store, and a store without
@@ -20,9 +20,14 @@
 # The stubs and the scratch tree are per test, so nothing is shared.
 load ../../../tests/helpers
 
+layout() {
+    PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
+
 setup() {
     work=$BATS_TEST_TMPDIR
     mkdir -p "$work/bin"
+    export PYTHONPATH="$BATS_TEST_DIRNAME/../../../units/tooling/src${PYTHONPATH:+:$PYTHONPATH}"
     export STUB_LOG=$work/log
     : >"$STUB_LOG"
 
@@ -86,7 +91,7 @@ guard_run() {
 }
 
 @test "the bootstrap script puts the wired zone on the connection and says so" {
-    guard_run bash infra/scripts/access-bootstrap.sh
+    guard_run python3 -m homelab.tooling.cli access-bootstrap
     assert_success
     assert_output 'access-bootstrap: wired interfaces in the bootstrap zone until enrollment'
     run cat "$STUB_LOG"
@@ -99,7 +104,7 @@ guard_run() {
 
 @test "a refused zone change keeps the bootstrap window unclaimed" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=modify bash infra/scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=modify python3 -m homelab.tooling.cli access-bootstrap
     assert_failure 4
     refute_output --partial 'access-bootstrap:'
     run cat "$STUB_LOG"
@@ -108,30 +113,9 @@ guard_run() {
 
 @test "a refused reload keeps the bootstrap window unclaimed" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_FIREWALL_FAIL=1 bash infra/scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_FIREWALL_FAIL=1 python3 -m homelab.tooling.cli access-bootstrap
     assert_failure 1
     refute_output --partial 'access-bootstrap:'
-}
-
-@test "the lockdown script closes the wired zone and says so" {
-    guard_run bash hosts/server/scripts/access-lockdown.sh
-    assert_success
-    assert_output 'access-lockdown: wired interfaces are back in the drop zone'
-    run cat "$STUB_LOG"
-    assert_line 'nmcli connection modify uuid-eth connection.zone drop'
-    refute_line 'nmcli connection modify uuid-wifi connection.zone drop'
-    assert_line 'nmcli device reapply eth0'
-    refute_line 'nmcli device reapply wlan0'
-    assert_line 'firewall-cmd --reload'
-}
-
-@test "a refused zone change keeps the lockdown from claiming the window is closed" {
-    : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=modify bash hosts/server/scripts/access-lockdown.sh
-    assert_failure 4
-    refute_output --partial 'access-lockdown:'
-    run cat "$STUB_LOG"
-    refute_line 'firewall-cmd --reload'
 }
 
 @test "a leftover state directory is refused before tofu runs" {
@@ -140,7 +124,7 @@ guard_run() {
     run env PATH="$work/bin:$PATH" CLOUDFLARE_API_TOKEN=token \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/none.json" \
-        bash infra/scripts/tofu-cloudflare.sh plan
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan
     assert_failure 1
     assert_output --partial 'this repository state is authoritative'
     run cat "$STUB_LOG"
@@ -152,7 +136,7 @@ guard_run() {
     run env -u CLOUDFLARE_API_TOKEN PATH="$work/bin:$PATH" \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/missing.json" \
-        bash infra/scripts/tofu-cloudflare.sh plan
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan
     assert_failure 1
     assert_output --partial 'cannot read'
     run cat "$STUB_LOG"
@@ -167,7 +151,7 @@ guard_run() {
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
         R2_ACCESS_KEY_ID=backup-id R2_SECRET_ACCESS_KEY=backup-secret \
-        bash infra/scripts/tofu-cloudflare.sh plan
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan
     assert_failure 1
     assert_output --partial 'homelab-tofu-state-rw-access-key-id'
     assert_output --partial 'homelab-tofu-state-rw-secret-access-key'
@@ -182,7 +166,7 @@ guard_run() {
         CLOUDFLARE_API_TOKEN=token AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
-        bash infra/scripts/tofu-cloudflare.sh plan -no-color
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan -no-color
     assert_success
     run cat "$STUB_LOG"
     refute_line --partial 'sops'
@@ -197,7 +181,7 @@ guard_run() {
         CLOUDFLARE_API_TOKEN=token \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
-        bash infra/scripts/tofu-cloudflare.sh plan
+        env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli tofu-cloudflare plan
     assert_success
     run cat "$STUB_LOG"
     assert_line --partial 'AWS=state-access-id/state-secret'
@@ -205,7 +189,7 @@ guard_run() {
 
 @test "a failed reapply does not stop the bootstrap window opening" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=reapply bash infra/scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=reapply python3 -m homelab.tooling.cli access-bootstrap
     assert_success
     assert_output 'access-bootstrap: wired interfaces in the bootstrap zone until enrollment'
     run cat "$STUB_LOG"
@@ -218,41 +202,35 @@ guard_run() {
 # not walked. A systemd-only or Quadlet-only view misses these; the two suites
 # below are the enumeration, not protection.
 @test "a ReadWritePaths= under an unlisted root is a finding" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
     dir=$BATS_TEST_TMPDIR/units
     mkdir -p "$dir"
     cat >"$dir/bad.service" <<'EOF'
 [Service]
 ReadWritePaths=/srv/unlisted
 EOF
-    run unit_write_findings "$dir"
+    run layout unit_write_findings "$dir"
     assert_success
     assert_output --partial "/srv/unlisted"
     assert_output --partial "not a declared write root"
 }
 
 @test "a podman --volume under an unlisted root is a finding" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
     dir=$BATS_TEST_TMPDIR/units
     mkdir -p "$dir"
     cat >"$dir/bad.service" <<'EOF'
 [Service]
 ExecStart=/usr/bin/podman run --rm --volume /var/lib/unlisted:/data:rw image
 EOF
-    run unit_write_findings "$dir"
+    run layout unit_write_findings "$dir"
     assert_success
     assert_output --partial "/var/lib/unlisted"
     assert_output --partial "not a declared write root"
 }
 
 @test "a unit write under each declared class resolves" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(host_write_root_for /var/lib/homelab/update)" control
-    assert_equal "$(host_write_root_for /var/lib/restic/ssd)" repository
-    assert_equal "$(host_write_root_for /var/cache/restic)" cache
+    assert_equal "$(layout host_write_root_for /var/lib/homelab/update)" control
+    assert_equal "$(layout host_write_root_for /var/lib/restic/ssd)" repository
+    assert_equal "$(layout host_write_root_for /var/cache/restic)" cache
     dir=$BATS_TEST_TMPDIR/units
     mkdir -p "$dir"
     cat >"$dir/good.service" <<'EOF'
@@ -264,14 +242,12 @@ CacheDirectory=restic
 WorkingDirectory=/var/lib/state/agent/local
 ExecStart=/usr/bin/podman run --rm --volume /var/lib/state/agent/feeds:/feeds:z image
 EOF
-    run unit_write_findings "$dir"
+    run layout unit_write_findings "$dir"
     assert_success
     assert_output ""
 }
 
 @test "read-only sources are not writes and are not walked" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
     dir=$BATS_TEST_TMPDIR/units
     mkdir -p "$dir"
     cat >"$dir/good.service" <<'EOF'
@@ -283,30 +259,26 @@ EOF
 Volume=/srv/books:/books:ro,z
 Volume=/usr/share/homelab/agent:/agent:ro
 EOF
-    run unit_write_findings "$dir"
+    run layout unit_write_findings "$dir"
     assert_success
     assert_output ""
 }
 
 @test "a read-write script mount of an immutable tree is a finding" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
     dir=$BATS_TEST_TMPDIR/scripts
     mkdir -p "$dir"
     printf '%s\n' 'podman run --rm --volume /srv/music:/music:rw image' >"$dir/bad.sh"
-    run script_write_findings "$dir"
+    run layout script_write_findings "$dir"
     assert_success
     assert_output --partial "/srv/music"
     assert_output --partial "raw/music is immutable"
 }
 
 @test "a read-write script mount of a user-mutable tree resolves" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
     dir=$BATS_TEST_TMPDIR/scripts
     mkdir -p "$dir"
     printf '%s\n' 'podman run --rm --volume /srv/github:/archive:rw image' >"$dir/good.sh"
-    run script_write_findings "$dir"
+    run layout script_write_findings "$dir"
     assert_success
     assert_output ""
 }

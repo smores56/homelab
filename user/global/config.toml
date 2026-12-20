@@ -38,7 +38,7 @@ _.file = [
 [tools]
 # tofu/opentofu for homelab and the Cloudflare state.
 opentofu = "1.13.11"
-# butane renders homelab's ignition; scripts/render-ignition.sh pins 0.29.x.
+# butane renders homelab's ignition; units/tooling/src/homelab/tooling/render_ignition.py pins 0.29.x.
 "aqua:coreos/butane" = "0.29.0"
 python = "3.15.3"
 gh = "2.107.0"

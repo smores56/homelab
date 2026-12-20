@@ -73,10 +73,10 @@ rm -rf "$stage_fixture"
 
 # The publish split (SDLC #1234, T8): only the laptop still carries a runtime
 # extension, so the server's runtime set is empty and every server path is the
-# image's or neither. infra/scripts/check/publish-scope.sh is the one place that
+# image's or neither. homelab-tooling publish-scope is the one place that
 # decides which a path is, and this section asks it rather than re-deriving the
 # globs here.
-if out=$(infra/scripts/check/publish-scope.sh --host server --check 2>&1); then
+if out=$(tooling publish-scope --host server --check 2>&1); then
   ok "the publish filters are the tree's boot contract and runtime plane"
 else
   bad "the publish filters are the tree's boot contract and runtime plane"
@@ -90,7 +90,9 @@ fi
 # because the image is the only delivery for it.
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
-  printf '%s\n' infra/scripts/deploy-*.sh \
+  printf '%s\n' units/tooling/shims/deploy-page.sh \
+    units/tooling/src/homelab/tooling/deploy_page.py \
+    units/tooling/src/homelab/tooling/notify.py \
     hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
     units/platform/state/systemd/units/image-update.service.in units/platform/state/systemd/units/image-update.timer.in \
     units/platform/state/systemd/units/boot-counter-arm.service.in units/platform/state/systemd/units/boot-counter.service.in \
@@ -110,7 +112,7 @@ while IFS=$'\t' read -r scope file; do
     boot | both) ;;
     *) unpublished+="$file " ;;
   esac
-done < <(infra/scripts/check/publish-scope.sh --host server "${present[@]}" 2>/dev/null || true)
+done < <(tooling publish-scope --host server "${present[@]}" 2>/dev/null || true)
 if [[ -n $unpublished ]]; then
   bad "every file the deploy plane ships is boot contract: $unpublished"
 else
@@ -119,7 +121,8 @@ fi
 
 # Every timer this tree ships must be started, or it silently never fires. The
 # boot plane's timer is rendered at build time and is not in this glob:
-# infra/scripts/check/plane-graph.sh holds it against the enable list instead.
+# the homelab-tooling check-plane-graph command holds it against the enable list
+# instead.
 for timer in hosts/server/units/systemd/*.timer; do
   unit=${timer#hosts/server/units/systemd/}
   pattern="^[[:space:]]*${unit//./\\.}([[:space:]]|;)"
@@ -196,8 +199,6 @@ check "the agent path unit watches the directory sshd fills" \
 check "the agent path unit is enabled globally" \
   grep -q 'systemctl --global enable ssh-agent-sock.path' hosts/server/Containerfile
 
-# shellcheck source=quadlet-images.sh disable=SC1091
-source infra/scripts/quadlet-images.sh
 # A table entry is used either as a Quadlet's Image= or as an argument of a
 # hand-written unit that runs podman itself (the collectors), and both name the
 # row's floating reference, never a digest (SDLC #1282). The run that picks a
@@ -213,8 +214,8 @@ source infra/scripts/quadlet-images.sh
 # tree's units, not the image's installed tree, so the host's own unit files and
 # a Materia component's container or backup service are read the same way:
 # their source file is still where the reference is named.
-for name in $(app_image_names); do
-  ref=$(app_image_ref "$name")
+for name in $(tooling quadlet-images app-image-names); do
+  ref=$(tooling quadlet-images app-image-ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\./\\./g')[[:space:]]+\\\\$"
   defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\./\\./g')$"
   if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container \
@@ -234,7 +235,7 @@ quadlet_autoupdates() { # quadlet
 }
 for quadlet in hosts/server/units/quadlet/*.container; do
   ref=$(sed -n 's/^Image=//p' "$quadlet" | head -n 1)
-  if ! app_image_matches "${ref:-}"; then
+  if ! tooling quadlet-images app-image-matches "${ref:-}"; then
     bad "$quadlet names a table image reference"
     continue
   fi
@@ -314,21 +315,23 @@ check "the CDI unit runs the documented command" \
 for unit in nvidia-cdi.service selinux-nvidia-map.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
-# shellcheck disable=SC2016  # the matched text is a line of the seed script
-probe "agent config is installed read-only" grep -qF 'install -m 0444 -o root -g root "$template_dir/opencode.json"' hosts/server/scripts/agent-config-seed.sh
+probe "agent config is installed read-only" \
+  grep -qF '0o444' units/tooling/src/homelab/tooling/server_services.py
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \
   test -s hosts/server/rootfs/usr/share/homelab/agent/hledger-accounts.json
-# shellcheck disable=SC2016  # the matched text is a line of the seed script
 probe "the hledger mapping is seeded once and never overwritten" \
-  grep -qF 'cp -n "$template_dir/hledger-accounts.json"' hosts/server/scripts/agent-config-seed.sh
+  grep -qF 'if not os.path.lexists(accounts_destination):' \
+  units/tooling/src/homelab/tooling/server_services.py
 # The seed work moved from an ExecStart one-liner into the script, because splicing
 # a token into a YAML file from a unit line would put it in the process table. The
 # script is the runtime image's and the unit that runs it is a Materia component
 # (SDLC #1241), so this image installs neither.
-check "the runtime image installs the seed script" \
-  has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' apps/images/agent-runtime/Containerfile
+check "the runtime image copies the tooling package" \
+  has 'COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/' apps/images/agent-runtime/Containerfile
+check "the runtime image installs the seed shim" \
+  has 'for command in source-watch syncthing-hostcheck agent-config-seed; do' apps/images/agent-runtime/Containerfile
 check "the seed quadlet runs the installed script" \
   has 'Entrypoint=/usr/libexec/agent-config-seed' apps/materia/components/agent/agent-config.container
 
@@ -380,7 +383,7 @@ check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts
 check "the cache quota finishes before a user manager can start" \
   grep -q '^Before=.*systemd-logind.service' hosts/server/units/systemd/cache-quota.service
 
-# The COPY-coverage half of the publish split is infra/scripts/check/publish-scope.sh's
+# The COPY-coverage half of the publish split is homelab-tooling publish-scope's
 # above: it derives the image's set from these same COPY lines and fails in both
 # directions -- a tree the Containerfile copies and the filter does not name (the
 # data plane was absent once, and a collector fix merged without ever being
@@ -411,8 +414,10 @@ check "every COPY source in the server Containerfile exists" copy_sources_exist 
 check "every COPY source in the edge Containerfile exists" copy_sources_exist hosts/edge/Containerfile
 
 # Repository-wide CI rules that new files must not evade.
-probe "workflow actions are SHA-pinned" infra/scripts/check/action-pins.sh
-probe "PR workflows hold no secrets" infra/scripts/check/pr-secret-boundary.sh
+probe "workflow actions are SHA-pinned" env PYTHONPATH="$repo/units/tooling/src" \
+  python3 -m homelab.tooling.cli check-action-pins
+probe "PR workflows hold no secrets" env PYTHONPATH="$repo/units/tooling/src" \
+  python3 -m homelab.tooling.cli check-pr-secret-boundary
 # The boot verdict is its own list (SDLC #1378, T3). greenboot-units.txt names
 # only the image-owned units: a data fault must not spend the boot counter,
 # because a rollback boots into the same LUKS or pool failure until the counter

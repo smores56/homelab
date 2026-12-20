@@ -147,8 +147,7 @@ PY
     local image
     for container in "$mbx_container" "$db_container"; do
         image=$(sed -n 's/^Image=//p' "$container")
-        run bash -c 'source "$1"; app_image_matches "$2"' _ \
-            "$repo_root/infra/scripts/quadlet-images.sh" "$image"
+        run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli quadlet-images app-image-matches "$image"
         assert_success
     done
     for repo in ghcr.io/jdx/mbx-cache docker.io/library/postgres; do

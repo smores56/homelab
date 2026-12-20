@@ -69,7 +69,8 @@ fi
 # An image that did not install the updater could not merge the extension the
 # boot fetch installs: the boot unit is what reads it.
 if grep -qE '^ *sysext-boot\.service( |\\)' Containerfile &&
-  grep -qxF 'COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update' Containerfile; then
+  grep -qxF 'COPY hosts/laptop/scripts/sysext-update.sh /usr/libexec/sysext-update' Containerfile &&
+  grep -qxF 'COPY units/tooling/src/ /usr/lib/homelab/tooling-src/' Containerfile; then
   ok "the image ships and enables the updater that merges the plane"
 else
   bad "the image ships and enables the updater that merges the plane"

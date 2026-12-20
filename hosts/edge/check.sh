@@ -66,6 +66,8 @@ done
 # it, which is the one case the build-side rows skip.
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 repo=$(CDPATH='' cd -- "$here/../.." && pwd -P)
+# The publish checks call the unit CLI from this checkout or fixture copy.
+tooling() { PYTHONPATH="$repo/units/tooling/src" python3 -m homelab.tooling.cli "$@"; }
 if [[ -z $root ]]; then
   if [[ -d $repo/hosts/edge/rootfs ]]; then
     root=$repo/hosts/edge/rootfs
@@ -91,7 +93,7 @@ zones_helper=$root/usr/libexec/firewall-zones
 sshd_dropin=$root/etc/ssh/sshd_config.d/05-edge-hardening.conf
 containerfile=$repo/hosts/edge/Containerfile
 pins=$repo/units/platform/state/pins.env
-build_script=$repo/infra/scripts/build-image.sh
+build_program=$repo/units/tooling/src/homelab/tooling/images.py
 # The definition the caller invokes, not the caller: the digest resolution and the
 # `.sig` assertion live there since both hosts share them, and the caller holds
 # only this host's trigger.
@@ -407,7 +409,7 @@ base_is_a_stream_tag() {
   grep -qF -- '*:latest) echo "BASE_IMAGE must be a stream tag, not :latest' "$containerfile" || return 1
   grep -qF 'BASE_IMAGE must be a stream tag, not a digest' "$containerfile" || return 1
   grep -qF 'org.opencontainers.image.base.digest="${BASE_DIGEST}"' "$containerfile" || return 1
-  grep -qF 'BASE_DIGEST' "$build_script" || return 1
+  grep -qF 'BASE_DIGEST' "$build_program" || return 1
   grep -qF 'BASE_DIGEST' "$publish_workflow"
 }
 
@@ -480,7 +482,7 @@ image_update_ships() {
     # the unit only fails in the publish job: the tree check names the same
     # pieces the build greps for.
     grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto'" "$containerfile" || return 1
-    grep -qF 'COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
+    grep -qF 'COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
     grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi
   grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$update_timer" || return 1
@@ -890,13 +892,13 @@ check 'the file server and reader units start from the Materia component' materi
 
 # --- the publish trigger (SDLC #1234, T9) ------------------------------------
 
-# The trigger is derived, not trusted: infra/scripts/check/publish-scope.sh reads this
+# The trigger is derived, not trusted: homelab-tooling publish-scope reads this
 # host's Containerfile and the definitions that build and sign, and fails when
 # the caller does not delegate its trigger to classify-push.yml. The edge has no
 # extension, so its runtime set is empty. The derivation reads git's
 # index, so a fixture copy of the tree -- what the mutation suite builds -- is not
 # a checkout it can speak for, and reports a skip instead of a verdict.
-publish_scope_check() { "$repo/infra/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }
+publish_scope_check() { tooling publish-scope --host edge --check >/dev/null; }
 publish_checkout=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
 if [[ $publish_checkout == "$repo" ]]; then
   check_build 'the caller delegates the trigger and the boot set still derives' publish_scope_check

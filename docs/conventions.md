@@ -49,7 +49,7 @@ other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
   (`infra/lib/python/<package>/`, `apps/<package>/tests/`).
-- Executable programs in any language: kebab (`infra/scripts/verify-fleet.sh`).
+- Executable programs in any language: kebab (`homelab-tooling cloudflare-derive`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - A tool-defined filename keeps the tool's spelling: `Containerfile`,
@@ -221,7 +221,7 @@ Two signed artifacts, one line: the boot contract and the laptop's runtime plane
   Materia component state, and the edge's Caddy configuration, static site and
   application units are the `gateway` Materia component applied by
   `gateway-update.service` on first sync and on its timer.
-- `infra/scripts/check/publish-scope.sh` derives the image and extension sets
+- `homelab-tooling publish-scope` derives the image and extension sets
   from the tree and holds the publish triggers to them: a change that can affect
   one artifact republishes that artifact alone, and a change that can affect
   neither -- a CI-only script, a test, a document, a secret the image does not
@@ -273,7 +273,7 @@ A change lands through its own artifact, never by an operator's hand:
   safe is the restore point in front of it: `state-snapshot.timer` snapshots
   every `state/*` dataset at 02:30, holds three nights and then runs
   `podman auto-update` (`hosts/server/runbook.md`, "Roll back an app update"). A
-  hold names its reason beside the pin it keeps in `infra/scripts/quadlet-images.sh` --
+  hold names its reason beside the pin it keeps in the image catalog (`units/tooling/src/homelab/tooling/_catalog.py`) --
   the Immich Postgres extension set is the hold today -- and everything else
   floats.
 - `/etc` is never overlaid, by extension or by a converge.
@@ -297,7 +297,7 @@ Four artifacts keep the runtime plane honest, one owner each:
   set), or an image Quadlet whose unit is not the boot path is refused. There is
   no image payload pruning step and no per-host ownership list: the image owns
   every unit it ships, and the laptop manifest owns what rides the extension.
-- `infra/scripts/sysext-update.sh` validates and pages, and never rolls back. On
+- `homelab.tooling.cli sysext-update` (`units/tooling/src/homelab/tooling/sysext_update.py`) validates and pages, and never rolls back. On
   the timer it fetches the release and published sha256, refuses a release whose
   extension-release does not match `/etc/os-release`, keeps the previous file at
   `.prev` before replacing the live one, merges with
@@ -329,7 +329,7 @@ datasource tree), `tank/state` at `/var/lib/state` (service state) and
 dataset of its own. `/srv` holds only portable content -- original files, plain
 text and standard sidecars; every application keeps its state under
 `/var/lib/state`, and nothing in `tank/cache` is a backup root.
-`hosts/server/scripts/storage-layout.sh` is the single table;
+`units/tooling/src/homelab/tooling/storage.py` is the single table;
 `docs/datasets.md` states the rule, each tree's layout, and the mutability a
 consumer's mount mode is checked against.
 
@@ -345,16 +345,15 @@ the same policy. Each domain has one registry of what it holds.
   domain (`user/secrets/dotfiles.json`), and both use the same layout.
 - Runtime secrets live under `components.<component>` in the Materia vault and
   each component manifest's `Secrets = [...]` declares its consumers.
-  `infra/scripts/materia-vault.py check` proves declarations and Podman secret
+  `homelab-tooling materia-vault check` proves declarations and Podman secret
   reads stay inside the owning component; boot secrets and the machine age
   identity stay outside Materia.
 - `units/secrets/state/index.json` is the owner and consumer registry for boot outputs:
   every output names its bundle, key, consumer, owner, group, mode, and output
   shape. The rendered manifest is never hand-edited.
 - `.sops.yaml` and the `user/` SOPS config are generated policy, never
-  ciphertext. This repository owns the canonical machine policy; `user/` vendors
-  a byte-identical copy and drift-checks toward it, and machine CI never reads
-  `user/`.
+  ciphertext. This repository owns the canonical machine policy; `user/` keeps
+  its own copy and drift-checks toward it, and machine CI never reads `user/`.
 - Secret keys are `snake_case` in SOPS and hyphenated only where a runtime name
   requires it (`app-<name>-<secret>`, Podman secret names). That transform is
   declared and checked, not implicit.

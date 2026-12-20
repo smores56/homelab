@@ -101,7 +101,7 @@ copyparty's; the reader never serves a file.
 Every service has one path. A snapshot records the service's raw trees at
 `/raw/<group>` (`/raw/photos`, `/raw/books`) and its service state at
 `/state/<path>` (`/state/opdshelf`, `/state/immich`), the stable names
-`hosts/server/scripts/storage-layout.sh` declares. The friendly view *is* that
+`units/tooling/src/homelab/tooling/storage.py` declares. The friendly view *is* that
 namespace and nothing is translated, so the services' snapshots union without a
 collision. What a raw tree may contain, and what must live in a state tree
 instead, is `docs/datasets.md`.
@@ -317,7 +317,7 @@ sudo ls /run/recovery/view/raw | head
 
 `401` unauthenticated is "the gate works", not a failure: the edge's greenboot
 check reports the name as an advisory probe (it never fails the boot), and
-`infra/scripts/verify-fleet.sh` asserts it with the Basic challenge from outside. A
+`homelab.tooling.cli verify-fleet` asserts it with the Basic challenge from outside. A
 `502` here is the reader or the file server, not the network; a `200` before
 anyone logged in is the gate missing.
 
@@ -382,7 +382,7 @@ is why a single shared password is accountable here.
   measured 391 MiB after browsing the photos tree. A reader that will not start
   at all answers `502`, which the edge's greenboot check reports as an advisory
   line rather than rolling the deployment back; the failure is caught by
-  `infra/scripts/verify-fleet.sh` and the drill below, not by the boot verdict.
+  `homelab.tooling.cli verify-fleet` and the drill below, not by the boot verdict.
 
 ## The drill: smortress powered off
 
@@ -427,7 +427,7 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | `apps/materia/components/gateway/copyparty.service` | the file server unit, in the gateway component |
 | `apps/materia/components/gateway/Caddyfile` | the name's route: gate, `/lock`, file server, in the gateway component |
 | `hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
-| `infra/scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
+| `homelab.tooling.cli verify-fleet` | the outside-in probe: the name answers `401` with the challenge |
 
 The R2 credential is read-only and cannot delete offsite data. That denial is
 the control that makes an internet-facing reader with one shared login

@@ -14,6 +14,8 @@ set -uo pipefail
 host=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$host" || exit 1
 repo=$(cd -- "$host/../.." && pwd)
+# The publish check calls the unit CLI from this checkout or fixture copy.
+tooling() { PYTHONPATH="$repo/units/tooling/src" python3 -m homelab.tooling.cli "$@"; }
 # shellcheck disable=SC2034 # every check/*.sh section reads it
 # The trigger is this host's; the build, push, sign and verify live in the one
 # definition every bootc host calls.
@@ -61,7 +63,7 @@ for file in "${sections[@]}"; do
 done
 
 # The publish trigger is derived, not trusted (SDLC #1234, T9):
-# infra/scripts/check/publish-scope.sh reads this host's Containerfile, its
+# homelab-tooling publish-scope reads this host's Containerfile, its
 # payload table and the definitions that build and sign, and fails when the
 # caller does not delegate its trigger to classify-push.yml.
 # The derivation reads git's index, so a fixture copy of the tree --
@@ -69,7 +71,7 @@ done
 # so rather than reporting a verdict it cannot mean.
 checkout=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
 if [[ $checkout == "$repo" ]]; then
-  if out=$("$repo/infra/scripts/check/publish-scope.sh" --host laptop --check 2>&1); then
+  if out=$(tooling publish-scope --host laptop --check 2>&1); then
     ok 'the caller delegates the trigger and the boot set still derives'
   else
     bad 'the caller delegates the trigger and the boot set still derives' "$out"

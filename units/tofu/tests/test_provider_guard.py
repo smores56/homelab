@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from homelab.tofu import state_dir
 
-CHECKER = Path("infra/scripts/check/tofu-providers.py")
 ADDED_PROVIDER = """\
 terraform {
   required_providers {
@@ -32,9 +32,14 @@ module "x" {
 def _run_checker(
     repo_root: Path, *args: str, cwd: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
-    checker = repo_root / CHECKER
     return subprocess.run(
-        [str(checker), *args],
+        [
+            sys.executable,
+            "-m",
+            "homelab.tooling.cli",
+            "check-tofu-providers",
+            *args,
+        ],
         cwd=cwd or repo_root,
         capture_output=True,
         text=True,

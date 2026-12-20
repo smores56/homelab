@@ -89,13 +89,13 @@ check "the retired agent-opencode image is absent" \
 check "the retired agent-opencode Quadlet is absent" \
   no_file_exists "$retired_quadlet"
 check "the publish plan does not build agent-opencode" \
-  lacks 'agent-opencode' infra/scripts/publish-plan.sh
+  lacks 'agent-opencode' units/tooling/src/homelab/tooling/_catalog.py
 check "the Quadlet image table does not carry agent-opencode" \
-  lacks 'agent-opencode' infra/scripts/quadlet-images.sh
+  lacks 'agent-opencode' units/tooling/src/homelab/tooling/_catalog.py
 check "the publish workflow does not watch agent-opencode" \
   lacks 'apps/images/agent-opencode' .github/workflows/publish-images.yml
 check "the config seed no longer creates the container volume" \
-  lacks 'opencode/opt/opencode' hosts/server/scripts/agent-config-seed.sh
+  lacks 'opencode/opt/opencode' units/tooling/src/homelab/tooling/server_services.py
 check "the config Quadlet no longer orders the container" \
   lacks 'agent-opencode' apps/materia/components/agent/agent-config.container
 

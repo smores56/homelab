@@ -1,9 +1,9 @@
 name: install the pinned CI tools
 description: >-
   Installs the pinned CI binaries and the bats assertion libraries, then puts
-  them on PATH for the rest of the job. infra/scripts/install-ci-tools.sh is the one
-  definition of what is installed, at which version and at which digest, so no
-  workflow restates it.
+  them on PATH for the rest of the job. homelab-tooling install-ci-tools is the
+  one definition of what is installed, at which version and at which digest, so
+  no workflow restates it.
 
 inputs:
   tools:
@@ -16,11 +16,13 @@ inputs:
 runs:
   using: composite
   steps:
-    # The action's own directory is not the checkout, and the script resolves
-    # its pins from the tree it sits in.
+    # The action's own directory is not the checkout, and the command resolves
+    # its pins from the tree it sits in. It runs before mise/uv is installed, so
+    # it is invoked through the source tree with the system python3.
     - shell: bash
       env:
         INSTALL_TOOLS: ${{ inputs.tools }}
       run: |
-        "$GITHUB_WORKSPACE/infra/scripts/install-ci-tools.sh" "$RUNNER_TEMP/bin"
+        PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" \
+          python3 -m homelab.tooling.cli install-ci-tools "$RUNNER_TEMP/bin"
         echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"

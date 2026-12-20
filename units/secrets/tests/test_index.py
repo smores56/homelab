@@ -28,7 +28,7 @@ def test_the_state_directory_carries_the_index_and_ciphertext(repo_root: Path) -
 
 def test_the_shadow_check_renders_the_committed_manifest(repo_root: Path) -> None:
     result = run(
-        [sys.executable, str(repo_root / "infra/scripts/secrets-check.py"), "--shadow"],
+        [sys.executable, "-m", "homelab.tooling.cli", "secrets-check", "--shadow"],
         cwd=repo_root,
     )
     assert result.returncode == 0, result.stderr
@@ -37,7 +37,14 @@ def test_the_shadow_check_renders_the_committed_manifest(repo_root: Path) -> Non
 
 def test_the_document_table_is_checked_against_the_index(repo_root: Path) -> None:
     result = run(
-        [sys.executable, str(repo_root / "infra/scripts/secrets-index.py"), "table", "--check"],
+        [
+            sys.executable,
+            "-m",
+            "homelab.tooling.cli",
+            "secrets-index",
+            "table",
+            "--check",
+        ],
         cwd=repo_root,
     )
     assert result.returncode == 0, result.stderr
@@ -46,7 +53,7 @@ def test_the_document_table_is_checked_against_the_index(repo_root: Path) -> Non
 
 def test_the_rendered_table_names_the_unit_state_path(repo_root: Path) -> None:
     result = run(
-        [sys.executable, str(repo_root / "infra/scripts/secrets-index.py"), "table"],
+        [sys.executable, "-m", "homelab.tooling.cli", "secrets-index", "table"],
         cwd=repo_root,
     )
     assert result.returncode == 0, result.stderr
@@ -60,7 +67,7 @@ def test_no_secret_row_is_hand_kept_outside_the_generated_table(repo_root: Path)
     document = (repo_root / "docs/secrets.md").read_text(encoding="utf-8")
     lines = document.splitlines()
     start = lines.index(
-        "<!-- BEGIN GENERATED: secrets table (infra/scripts/secrets-index.py table) -->"
+        "<!-- BEGIN GENERATED: secrets table (homelab-tooling secrets-index table) -->"
     )
     end = lines.index("<!-- END GENERATED: secrets table -->")
     outside = [

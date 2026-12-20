@@ -11,7 +11,7 @@
 # workflow, not of a row, so the filter below is the union of every row's tree and
 # a change to one of them would republish all of them. The `plan` job closes that
 # gap: it reads the changed paths out of the push, maps each one onto the rows
-# whose build inputs it matches (infra/scripts/publish-plan.sh holds the rows and each
+# whose build inputs it matches (homelab-tooling publish-plan holds the rows and each
 # Containerfile's COPY sources), and feeds the resulting matrix to the publishing
 # job. A change inside one app's tree builds exactly that app; a change no row is
 # built from builds nothing, and a dispatch builds all of them. A row that builds
@@ -20,12 +20,12 @@
 #
 # The filter below is the union of that mapping, so a run starts only for a path
 # some row is built from -- a docs, tests or CI-only change publishes nothing at
-# all. `infra/scripts/tests/publish-workflows.bats` holds the filter and the mapping to
+# all. `units/tooling/tests/test_publish_plan.py` holds the filter and the mapping to
 # the tree in both directions.
 #
 # The three images that are not rows are not application images: the server, the
 # edge, the laptop and the tang build bootc artifacts through
-# `infra/scripts/build-image.sh` with build arguments, a resolved base digest, a mutable
+# `homelab-tooling build-image` with build arguments, a resolved base digest, a mutable
 # update handle and a legacy `.sig` lookaside assertion, and none of them has an
 # apps pin row to print. They keep their own callers over `publish-bootc.yml`.
 name: publish-images
@@ -51,11 +51,7 @@ on:
       - "infra/lib/python/data_plane/collectors/**"
       - "infra/lib/python/data_plane/derived/**"
       - "apps/_shared/proxy_core.py"
-      - "hosts/server/scripts/github-backup/git.sh"
-      - "hosts/server/scripts/github-backup/askpass.sh"
-      - "hosts/server/scripts/source-watch.py"
-      - "hosts/server/scripts/syncthing-hostcheck.sh"
-      - "hosts/server/scripts/agent-config-seed.sh"
+      - "units/tooling/src/homelab/tooling/**"
       - "apps/images/agent-runtime/todo.cfg"
       - "apps/images/agent-runtime/todo"
       - "apps/images/assistant/Containerfile"
@@ -115,9 +111,9 @@ jobs:
           fi
           # Two halves, built as two jobs: the derived rows read their base's
           # tag, so they run after the job that moves it (see the publish jobs).
-          infra/scripts/publish-plan.sh "${select[@]}" --only base --prefix base \
+          PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli publish-plan "${select[@]}" --only base --prefix base \
             --github-output >>"$GITHUB_OUTPUT"
-          infra/scripts/publish-plan.sh "${select[@]}" --only derived --prefix derived \
+          PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli publish-plan "${select[@]}" --only derived --prefix derived \
             --github-output >>"$GITHUB_OUTPUT"
           printf 'the plan: %s base rows, %s derived rows\n' \
             "$(sed -n 's/^base_count=//p' "$GITHUB_OUTPUT")" \
@@ -135,7 +131,7 @@ jobs:
       # One image failing is not a reason to abandon the others; each row signs
       # and reports on its own.
       fail-fast: false
-      # The rows this pipeline builds are infra/scripts/publish-plan.sh's declaration,
+      # The rows this pipeline builds are homelab-tooling publish-plan's declaration,
       # and this is the subset the change touched. A matrix computed at run time
       # cannot also be written here: `strategy.matrix` takes one expression.
       matrix: ${{ fromJSON(needs.plan.outputs.base_matrix) }}

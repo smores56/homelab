@@ -8,24 +8,24 @@
 #   bats hosts/server/tests/resticprofile-profiles.bats
 load ../../../tests/helpers
 
-# shellcheck source=/dev/null
-source "$repo_root/infra/scripts/quadlet-images.sh"
 resticprofile_version=$(sed -n 's/^RESTICPROFILE_VERSION=//p' "$repo_root/units/platform/state/pins.env")
-resticprofile_image=$(app_image_ref resticprofile)
+resticprofile_image=$(PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli quadlet-images app-image-ref resticprofile)
 
 materia=$repo_root/apps/materia
-layout=hosts/server/scripts/storage-layout.sh
 restic_password=/run/homelab/secrets/restic-password.yaml
 r2_env=/run/homelab/secrets/r2-credentials.yaml
 targets=(ssd hdd r2)
 
+layout() {
+    PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
+
 layout_fn() { # function [args...]
-    bash -c 'set -euo pipefail; source "$1"; shift; "$@"' _ "$layout" "$@"
+    layout "$@"
 }
 
 layout_array() { # array name
-    bash -c 'set -euo pipefail; source "$1"; declare -n a="$2"; printf "%s\n" "${a[@]}"' \
-        _ "$layout" "$1"
+    layout array "$1"
 }
 
 service_paths() { # service

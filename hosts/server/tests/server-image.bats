@@ -5,9 +5,9 @@
 # The group was a chain of commands; the first is the image's own driver:
 #
 #   hosts/server/check.sh
-#   infra/scripts/render-ignition.sh --synthetic --check
+#   PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --synthetic --check
 #   tests/core/ignition-boundary.sh            -> hosts/server/tests/ignition-boundary.bats
-#   infra/scripts/render-ignition.sh --synthetic --stock --check
+#   PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --synthetic --stock --check
 #
 # The Ignition boundary suite is its own file; this one holds the two commands
 # that are assertions by exiting 0. The server driver prints its own ~770
@@ -29,7 +29,10 @@ load ../../../tests/helpers
 
 load ../../../tests/helpers-systemd
 static_checks=hosts/server/check.sh
-renderer=infra/scripts/render-ignition.sh
+renderer_cli() {
+	env PYTHONPATH="$BATS_TEST_DIRNAME/../../../units/tooling/src" \
+		python3 -m homelab.tooling.cli render-ignition "$@"
+}
 server_containerfile=hosts/server/Containerfile
 runtime_containerfile=apps/images/agent-runtime/Containerfile
 edge_containerfile=hosts/edge/Containerfile
@@ -55,9 +58,9 @@ contains() {
 # --check only validates the Butane source with the pinned binary; the two forms
 # differ in whether the autorebase units survive, so both are the group's claim.
 @test "the synthetic render passes --check, stock and FCOS media" {
-	run "$renderer" --synthetic --check
+	run renderer_cli --synthetic --check
 	assert_success
-	run "$renderer" --synthetic --stock --check
+	run renderer_cli --synthetic --stock --check
 	assert_success
 }
 
@@ -100,48 +103,48 @@ contains() {
 	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/server' units/platform/state/hosts.d/server.env
 	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/edge' units/platform/state/hosts.d/edge.env
 	refute grep -qE '^(EDGE_)?IMAGE_REPO=' units/platform/state/pins.env
-	contains 'units/platform/state/hosts.d/$host.env' infra/scripts/build-image.sh
+	contains 'units/platform/state/hosts.d' units/tooling/src/homelab/tooling/images.py
 	contains 'units/platform/state/hosts.d/edge.env' "$bootc_publish"
-	run infra/scripts/check/publish-scope.sh --sets --host edge
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --sets --host edge
 	assert_success
 	assert_output --partial "boot"$'\t'"units/platform/state/hosts.d/edge.env"
 }
 
-# build-image.sh takes the host as its argument, so one script builds every
+# build-image takes the host as its argument, so one program builds every
 # artifact and one set of guarantees covers all three. `--help` and an unknown
 # host are its dry path: neither reaches a container engine, which is why they
 # run here.
-@test "build-image.sh takes a host and names every Containerfile" {
-	run infra/scripts/build-image.sh --help
+@test "build-image takes a host and names every Containerfile" {
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli build-image --help
 	assert_success
-	assert_output --partial 'infra/scripts/build-image.sh [server|edge|laptop|tang]'
-	run infra/scripts/build-image.sh nosuch
+	assert_output --partial 'homelab-tooling build-image [server|edge|laptop|tang]'
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli build-image nosuch
 	assert_failure 2
 	assert_output --partial 'unknown host nosuch'
-	contains 'hosts/edge/Containerfile' infra/scripts/build-image.sh
-	contains 'hosts/server/Containerfile' infra/scripts/build-image.sh
-	contains 'hosts/laptop/Containerfile' infra/scripts/build-image.sh
+	contains 'hosts/edge/Containerfile' units/tooling/src/homelab/tooling/images.py
+	contains 'hosts/server/Containerfile' units/tooling/src/homelab/tooling/images.py
+	contains 'hosts/laptop/Containerfile' units/tooling/src/homelab/tooling/images.py
 }
 
 # The same dry path for the refresh: the host argument is the only thing that
 # selects a pins file, and the flags mean one thing whichever host is named.
-@test "refresh-pins.sh takes a host and one mode at a time" {
-	run infra/scripts/refresh-pins.sh --help
+@test "refresh-pins takes a host and one mode at a time" {
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli refresh-pins --help
 	assert_success
-	assert_output --partial 'infra/scripts/refresh-pins.sh [server|edge|laptop]'
+	assert_output --partial 'homelab-tooling refresh-pins [server|edge|laptop]'
 	assert_output --partial '--check'
 	assert_output --partial '--write'
-	run infra/scripts/refresh-pins.sh nosuch
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli refresh-pins nosuch
 	assert_failure 2
-	assert_output --partial 'usage: refresh-pins.sh'
-	run infra/scripts/refresh-pins.sh server laptop
+	assert_output --partial 'usage: homelab-tooling refresh-pins'
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli refresh-pins server laptop
 	assert_failure 2
 	assert_output --partial 'one host at a time'
-	run infra/scripts/refresh-pins.sh --check --write
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli refresh-pins --check --write
 	assert_failure 2
 	assert_output --partial '--check and --write are one at a time'
-	contains 'hosts/laptop/pins.env' infra/scripts/refresh-pins.sh
-	contains 'units/platform/state/pins.env' infra/scripts/refresh-pins.sh
+	contains 'hosts/laptop/pins.env' units/tooling/src/homelab/tooling/pins.py
+	contains 'units/platform/state/pins.env' units/tooling/src/homelab/tooling/pins.py
 }
 
 # The publish side of the same doctrine, split across the two files the split now
@@ -153,11 +156,11 @@ contains() {
 	assert_success
 	contains 'image: edge' "$edge_workflow"
 	contains 'uses: ./.github/workflows/classify-push.yml' "$edge_workflow"
-	run infra/scripts/check/publish-scope.sh --sets --host edge
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --sets --host edge
 	assert_success
 	assert_output --partial "boot"$'\t'"hosts/edge/rootfs/**"
 	assert_output --partial "boot"$'\t'"units/platform/state/pins.env"
-	contains 'run: infra/scripts/build-image.sh "$IMAGE"' "$bootc_publish"
+	contains 'run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE"' "$bootc_publish"
 	# One environment holds the signing key for every artifact in this
 	# repository, so the shared workflow names it rather than deriving an
 	# `edge-image` that would hold none.
@@ -345,11 +348,11 @@ contains() {
 }
 
 # The daily update is enabled like every other unit in the image, and it reads the
-# shared state library and the output helpers the Containerfile copies in.
+# shared state library and the Python tooling source the Containerfile copies in.
 @test "the edge image enables the daily image update and ships what it reads" {
 	contains '      image-update.timer \' "$edge_containerfile"
-	contains 'COPY infra/scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
-	contains 'COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
+	contains 'COPY units/tooling/src/ /usr/lib/homelab/tooling-src/' "$edge_containerfile"
+	contains 'COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
 	local out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
 	contains 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$out/image-update.service"
@@ -374,10 +377,10 @@ contains() {
 
 # The build hash is the classifier's boot set, derived from the Containerfile's
 # own COPY lines. A tree the image copies and the classifier does not call boot
-# would leave the image stale; publish-scope.bats owns that derivation, and this
+# would leave the image stale; test_publish_scope.py owns that derivation, and this
 # holds the edge's concrete inputs to it.
 @test "the edge build hashes every path its Containerfile copies" {
-	run infra/scripts/boot-inputs.sh --host edge --list
+	run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli boot-inputs --host edge --list
 	assert_success
 	assert_output --partial 'hosts/edge/Containerfile'
 	assert_output --partial 'hosts/edge/rootfs/'
@@ -406,7 +409,9 @@ contains() {
 	# The enforcement is the runtime image's: the proxy's Requires= names a unit a
 	# Quadlet of that image generates, and the bootc image ships neither the program
 	# nor the unit it ran (SDLC #1241).
-	contains 'hosts/server/scripts/syncthing-hostcheck.sh /usr/libexec/syncthing-hostcheck' \
+	contains 'COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/' \
+		"$runtime_containerfile"
+	contains 'for command in source-watch syncthing-hostcheck agent-config-seed; do' \
 		"$runtime_containerfile"
 	if grep -qF 'syncthing-hostcheck' "$server_containerfile"; then
 		fail "the server image still ships the host check: it is the runtime image's"
@@ -458,9 +463,9 @@ contains() {
 	contains 'ExecStart=/usr/libexec/selinux-policy-converge ports' "$label"
 	# Both halves of the path: Caddy binds 8385 (name_bind) and forwards to the
 	# GUI's 8384 (name_connect), and each is denied without the http_port_t label.
-	helper=hosts/server/scripts/selinux-policy-converge.sh
-	contains 'proxy_ports=(8385 8384)' "$helper"
-	contains 'semanage port -a -t http_port_t -p tcp "$port"' "$helper"
+	helper=units/tooling/src/homelab/tooling/server_services.py
+	contains 'PROXY_PORTS = (8385, 8384)' "$helper"
+	contains '"semanage", "port", "-a", "-t", "http_port_t", "-p", "tcp", str(port)' "$helper"
 	# The write is the helper's; the unit may not run it directly.
 	if grep -qE 'semanage port -[am]' "$label"; then
 		fail "$label writes a port label directly: the converge helper owns the write"

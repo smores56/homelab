@@ -133,7 +133,7 @@ STUB
 required=hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
 deploy=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 wanted=units/platform/state/greenboot/check/wanted.d/10-data.sh
-probe=hosts/server/scripts/data-health.sh
+probe=units/tooling/src/homelab/tooling/data_health.py
 
 @test "the required list is the image-owned subset of the deploy wait list" {
     while IFS= read -r unit; do
@@ -200,9 +200,10 @@ PING
 
 @test "the data probe pages smortress-data when the pool is degraded" {
     ping_stub
-    DEPLOY_PING_SECRET=$BATS_TEST_TMPDIR/notifications.yaml \
+    run env DEPLOY_PING_SECRET=$BATS_TEST_TMPDIR/notifications.yaml \
         DEPLOY_CURL_BIN=$BATS_TEST_TMPDIR/ping \
-        STUB_POOL=DEGRADED run "$probe"
+        STUB_POOL=DEGRADED PYTHONPATH="$repo_root/units/tooling/src" \
+        python3 -m homelab.tooling.cli data-health
     assert_failure
     grep -qF 'http://example.invalid/data/fail' "$BATS_TEST_TMPDIR/url.txt" ||
         fail "the probe did not page the failed check"
@@ -210,9 +211,10 @@ PING
 
 @test "the data probe pings success on a serving host" {
     ping_stub
-    DEPLOY_PING_SECRET=$BATS_TEST_TMPDIR/notifications.yaml \
+    run env DEPLOY_PING_SECRET=$BATS_TEST_TMPDIR/notifications.yaml \
         DEPLOY_CURL_BIN=$BATS_TEST_TMPDIR/ping \
-        run "$probe"
+        PYTHONPATH="$repo_root/units/tooling/src" \
+        python3 -m homelab.tooling.cli data-health
     assert_success
     grep -qF 'http://example.invalid/data' "$BATS_TEST_TMPDIR/url.txt" ||
         fail "the probe did not ping the check"

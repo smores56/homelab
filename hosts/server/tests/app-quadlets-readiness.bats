@@ -28,38 +28,31 @@ setup() { aq_setup; }
 # up), so containment is what decides which instance a volume needs.
 #
 # The loop below asks that question once per volume, and the table answers it per
-# dataset, so the map is built once for the whole pass. A `declare -A` is local
-# to the scope bats sources this file into -- exactly the scope this loop runs
-# in -- and no test body reads it: a checker sources the table and builds its own.
-# shellcheck source=/dev/null
-source hosts/server/scripts/storage-layout.sh
+# dataset, so the map is built once for the whole pass.
 declare -A readiness_of_alias=()
-for _key in "${dataset_order[@]}"; do
-  _mountpoint=${dataset_mount[$_key]}
-  _instance=$(readiness_instance "$_key")
-  readiness_of_alias[$_mountpoint]=$_instance
-  case $_mountpoint in
-    # The two spellings `mountpoint_aliases` prints. A checker calls that helper
-    # rather than restating the rule, so a disagreement shows up as a failure
-    # rather than as a quiet mis-mapping.
-    */var/srv/*) readiness_of_alias[${_mountpoint/\/var\/srv//srv}]=$_instance ;;
-  esac
-done
-unset _key _mountpoint _instance
+while IFS= read -r _key; do
+  _instance=$(layout readiness_instance "$_key")
+  while IFS= read -r _alias; do
+    readiness_of_alias[$_alias]=$_instance
+  done < <(layout mountpoint_aliases "$_key")
+done < <(layout array dataset_order)
 # The cache root is a lifecycle mount with no per-dataset row (SDLC #1380 T2).
-readiness_of_alias[${lifecycle_mount[cache]}]=cache
+while IFS= read -r _cache_mount; do
+  readiness_of_alias[$_cache_mount]=cache
+done < <(layout get lifecycle_mount cache)
+unset _key _alias _instance _cache_mount
 
 requires_readiness() { # quadlet instance
-  # shellcheck source=/dev/null
-  source hosts/server/scripts/storage-layout.sh
   local q=$1 instance=$2 key alias volume mounts=0
-  local -A readiness_of_alias=()
-  for key in "${dataset_order[@]}"; do
+  local -A aliases=()
+  while IFS= read -r key; do
     while IFS= read -r alias; do
-      readiness_of_alias[$alias]=$(readiness_instance "$key")
-    done < <(mountpoint_aliases "$key")
-  done
-  readiness_of_alias[${lifecycle_mount[cache]}]=cache
+      aliases[$alias]=$(layout readiness_instance "$key")
+    done < <(layout mountpoint_aliases "$key")
+  done < <(layout array dataset_order)
+  while IFS= read -r alias; do
+    aliases[$alias]=cache
+  done < <(layout get lifecycle_mount cache)
   while IFS= read -r line; do
     case $line in
       Volume=*) ;;
@@ -67,9 +60,9 @@ requires_readiness() { # quadlet instance
     esac
     volume=${line#Volume=}
     volume=${volume%%:*}
-    for alias in "${!readiness_of_alias[@]}"; do
+    for alias in "${!aliases[@]}"; do
       if [[ $volume == "$alias" || $volume == "$alias"/* ]] &&
-        [[ ${readiness_of_alias[$alias]} == "$instance" ]]; then
+        [[ ${aliases[$alias]} == "$instance" ]]; then
         mounts=1
       fi
     done

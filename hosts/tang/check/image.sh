@@ -19,7 +19,7 @@ else
   bad "the base is a Fedora IoT arm64 release tag and Tailscale is hash-pinned"
 fi
 
-# The install media is pinned by URL and hash together, and provision-sd.sh is
+# The install media is pinned by URL and hash together, and provision-sd is
 # the only writer: a URL without its hash would download a moving compose, and a
 # hash without the URL would name bytes no operator can fetch.
 if media=$(bash -c 'set -euo pipefail; source "$1"; printf "%s %s\n" "$FEDORA_IOT_RAW_URL" "$FEDORA_IOT_RAW_SHA256"' _ pins.env 2>/dev/null); then

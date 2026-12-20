@@ -16,13 +16,13 @@ def run_command(args: list[str], cwd: Path | None = None) -> subprocess.Complete
 
 
 @pytest.fixture
-def policy_path(repo_root: Path) -> Path:
-    return repo_root / "infra" / "scripts" / "sops-policy.py"
+def tooling_cli() -> list[str]:
+    return [sys.executable, "-m", "homelab.tooling.cli"]
 
 
 @pytest.fixture
 def scratch_repo(
-    policy_path: Path,
+    tooling_cli: list[str],
 ) -> Callable[[Path, str], tuple[Path, list[str]]]:
     """Create a scratch git checkout holding one rendered policy profile."""
 
@@ -39,7 +39,7 @@ def scratch_repo(
             (repo / "units" / "secrets" / "state").mkdir(parents=True)
         else:
             (repo / "secrets").mkdir()
-        rendered = run_command([sys.executable, str(policy_path), "render", "--profile", profile])
+        rendered = run_command([*tooling_cli, "sops-policy", "render", "--profile", profile])
         assert rendered.returncode == 0, rendered.stderr
         config = repo / configs[profile]
         config.parent.mkdir(parents=True, exist_ok=True)

@@ -660,7 +660,7 @@ PY
 }
 
 @test "the existing vault checker agrees with the component manifests" {
-    run python3 "$repo_root/infra/scripts/materia-vault.py" check
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli materia-vault check
     assert_success
     assert_output --partial "declared secret(s)"
 }

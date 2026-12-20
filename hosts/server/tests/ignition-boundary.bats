@@ -24,8 +24,19 @@ load ../../../tests/helpers
 load ../../../tests/helpers-register
 template=hosts/server/ignition/smortress.bu
 edge_template=hosts/edge/ignition/edge.bu
-renderer=infra/scripts/render-ignition.sh
+renderer_source=units/tooling/src/homelab/tooling/render_ignition.py
+renderer=''
 butane=${BUTANE:-butane}
+
+setup_file() {
+    local repo=$BATS_TEST_DIRNAME/../../..
+    renderer=$BATS_FILE_TMPDIR/render-ignition
+    cat >"$renderer" <<SH
+#!/usr/bin/env bash
+exec env PYTHONPATH=$repo/units/tooling/src python3 -m homelab.tooling.cli render-ignition "\$@"
+SH
+    chmod +x "$renderer"
+}
 
 # The edge installs from the published tag (the deployment tracks it from the
 # first boot on), and a digest still renders for a host pinned to one. A
@@ -75,7 +86,7 @@ done
 # The renderer must not read the passphrases it no longer substitutes; the only
 # secret it is allowed to decrypt is the account hash.
 renderer_names_no_stale() { # stale name
-    ! grep -qF "$1" "$renderer"
+    ! grep -qF "$1" "$renderer_source"
 }
 
 for stale in root-recovery-passphrase data-recovery-passphrase \
@@ -85,9 +96,9 @@ done
 
 @test "the renderer decrypts only the account hash" {
     local sops_calls
-    sops_calls=$(grep -c '"\$sops_bin" --decrypt' "$renderer")
+    sops_calls=$(grep -c '"--decrypt"' "$renderer_source")
     assert_equal "$sops_calls" 1
-    grep -qF 'units/secrets/state/boot.json' "$renderer"
+    grep -qF 'units/secrets/state/boot.json' "$renderer_source"
 }
 
 # The edge document (design #939, T9) has no account at all, so it must not have
@@ -160,21 +171,20 @@ done
 }
 
 @test "the first-boot oneshot formats the data partition" {
-    grep -qE '^[[:space:]]*cryptsetup luksFormat' hosts/server/scripts/init-data-luks.sh
+    grep -q '"luksFormat"' units/tooling/src/homelab/tooling/storage_luks.py
 }
 
 # cryptsetup refuses --allow-discards on luksFormat (it is an open-time option),
 # so a first boot that formats p5 must not pass it there; the flag is persisted
 # by the open instead, which is what keeps TRIM working through the mapper.
 @test "the data format passes no --allow-discards to luksFormat" {
-    if grep -A3 -E '^[[:space:]]*cryptsetup luksFormat' hosts/server/scripts/init-data-luks.sh |
-        grep -q -- '--allow-discards'; then
-        return 1
-    fi
+    ! sed -n '/"luksFormat"/,/]/p' units/tooling/src/homelab/tooling/storage_luks.py |
+        grep -q -- '--allow-discards'
 }
 
 @test "the first open persists the discard flag" {
-    grep -qE 'cryptsetup open .*--allow-discards --persistent' hosts/server/scripts/init-data-luks.sh
+    grep -q '"--allow-discards"' units/tooling/src/homelab/tooling/storage_luks.py &&
+        grep -q '"--persistent"' units/tooling/src/homelab/tooling/storage_luks.py
 }
 
 @test "the image enables the data formatting oneshot" {

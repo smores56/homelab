@@ -32,7 +32,8 @@ fixture() {
         units/platform/state/systemd "$dir/units/platform/state/"
     cp -a units/platform/src/homelab/platform/render_units.py "$dir/units/platform/src/homelab/platform/"
     cp -a .github/workflows/publish-tang-image.yml .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
-    cp -a infra/scripts/build-image.sh "$dir/infra/scripts/"
+    mkdir -p "$dir/units/tooling"
+    cp -a units/tooling/src "$dir/units/tooling/"
 }
 
 @test "the tang checker passes on the tree" {
@@ -83,14 +84,14 @@ EOF
     done < <(mutations)
 }
 
-@test "the build script knows the tang host and its arm64 base" {
-    run grep -c 'tang) pins_file=$repo/hosts/$host/pins.env ;;' infra/scripts/build-image.sh
+@test "the build program knows the tang host and its arm64 base" {
+    run grep -c 'pins_files=("hosts/tang/pins.env",)' units/tooling/src/homelab/tooling/images.py
     assert_output "1"
-    run grep -q 'platform=linux/arm64' infra/scripts/build-image.sh
+    run grep -q 'platform="linux/arm64"' units/tooling/src/homelab/tooling/images.py
     assert_success
-    run grep -q -- '--platform "$platform"' infra/scripts/build-image.sh
+    run grep -q -- '"--platform"' units/tooling/src/homelab/tooling/images.py
     assert_success
-    run grep -q 'fedora-iot:\[0-9\]+-aarch64' infra/scripts/build-image.sh
+    run grep -q 'fedora-iot:\[0-9\]+-aarch64' units/tooling/src/homelab/tooling/images.py
     assert_success
 }
 
@@ -301,7 +302,6 @@ PY
 # thumbprints. The runbook pins one advertised signing thumbprint in
 # /etc/homelab/expected-thumbprint, and tangd-keygen names each file after its
 # own; the checker derives both from the files rather than trusting a hand copy.
-tang_checker=hosts/tang/scripts/expected-thumbprint.py
 tang_signing_thp=9zCJgoh544L7g3JzABp_Ypp0K7s31cYB5Eh1NiuRUVE
 tang_exchange_thp=_yhz0I6vSGupRMsRm0iqjyKSgo3LPkeZAwgkBQ7mnKM
 
@@ -320,7 +320,8 @@ JSON
     local dir=$BATS_TEST_TMPDIR/keys expected=$BATS_TEST_TMPDIR/expected-thumbprint
     staged_keys "$dir" "$tang_signing_thp.jwk"
     printf '%s\n' "$tang_signing_thp" >"$expected"
-    run python3 "$tang_checker" --keys-dir "$dir" --expected "$expected"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli \
+        expected-thumbprint --keys-dir "$dir" --expected "$expected"
     assert_success
     assert_output --partial "$tang_signing_thp matches $tang_signing_thp.jwk"
 }
@@ -329,7 +330,8 @@ JSON
     local dir=$BATS_TEST_TMPDIR/keys expected=$BATS_TEST_TMPDIR/expected-thumbprint
     staged_keys "$dir" "$tang_signing_thp.jwk"
     printf '%s\n' "$tang_exchange_thp" >"$expected"
-    run python3 "$tang_checker" --keys-dir "$dir" --expected "$expected"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli \
+        expected-thumbprint --keys-dir "$dir" --expected "$expected"
     assert_failure
     assert_output --partial "advertised signing keys carry $tang_signing_thp"
 }
@@ -338,7 +340,8 @@ JSON
     local dir=$BATS_TEST_TMPDIR/keys expected=$BATS_TEST_TMPDIR/expected-thumbprint
     staged_keys "$dir" renamed.jwk
     printf '%s\n' "$tang_signing_thp" >"$expected"
-    run python3 "$tang_checker" --keys-dir "$dir" --expected "$expected"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli \
+        expected-thumbprint --keys-dir "$dir" --expected "$expected"
     assert_failure
     assert_output --partial "renamed.jwk is named renamed but its thumbprint is $tang_signing_thp"
 }
@@ -347,27 +350,27 @@ JSON
     local dir=$BATS_TEST_TMPDIR/keys expected=$BATS_TEST_TMPDIR/expected-thumbprint
     staged_keys "$dir" ".$tang_signing_thp.jwk"
     printf '%s\n' "$tang_signing_thp" >"$expected"
-    run python3 "$tang_checker" --keys-dir "$dir" --expected "$expected"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli \
+        expected-thumbprint --keys-dir "$dir" --expected "$expected"
     assert_failure
     assert_output --partial "no advertised signing key"
 }
 
 # --- the provisioning path ----------------------------------------------------
 
-provisioner=hosts/tang/scripts/provision-sd.sh
-renderer=hosts/tang/scripts/render-ignition.sh
+tang_source=units/tooling/src/homelab/tooling/tang_scripts.py
 
-@test "the provisioning script verifies before it writes" {
-    run grep -qF 'sha256sum -c -' "$provisioner"
+@test "the provisioning command verifies before it writes" {
+    run grep -qF 'if not verify(image_arg)' "$tang_source"
     assert_success
-    run grep -qF 'arm-image-installer --image=' "$provisioner"
+    run grep -qF 'arm-image-installer' "$tang_source"
     assert_success
-    verify_line=$(grep -n 'sha256sum -c -' "$provisioner" | head -1 | cut -d: -f1)
-    install_line=$(grep -n 'arm-image-installer --image=' "$provisioner" | head -1 | cut -d: -f1)
+    verify_line=$(grep -n 'if not verify(image_arg)' "$tang_source" | head -1 | cut -d: -f1)
+    install_line=$(grep -n 'arm-image-installer' "$tang_source" | head -1 | cut -d: -f1)
     [ "$verify_line" -lt "$install_line" ]
 }
 
-@test "the provisioning script refuses a bad checksum before writing" {
+@test "the provisioning command refuses a bad checksum before writing" {
     local dir=$BATS_TEST_TMPDIR/provision
     local bad=$dir/bad.raw.xz marker=$dir/installer-called
     mkdir -p "$dir/bin"
@@ -378,7 +381,8 @@ renderer=hosts/tang/scripts/render-ignition.sh
 STUB
     chmod +x "$dir/bin/arm-image-installer"
     run env PATH="$dir/bin:$PATH" INSTALLER_MARKER="$marker" \
-        "$provisioner" --image "$bad" --media "$dir/not-a-device"
+        PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli \
+        provision-sd --image "$bad" --media "$dir/not-a-device"
     assert_failure
     assert_output --partial "refusing to write"
     assert_output --partial "does not match the pinned sha256"
@@ -399,7 +403,8 @@ STUB
     } >"$dir/piv-9a-key"
     printf '%s\n' 'synthetic-smoresnet-psk' >"$dir/wifi-psk"
     printf '%s\n' "$hash" >"$dir/password-hash"
-    run "$renderer" --operator-dir "$dir" --output "$out"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli \
+        tang-render-ignition --operator-dir "$dir" --output "$out"
     assert_success
     run grep -qF 'homelab-fixture-one' "$out"
     assert_success
@@ -429,7 +434,8 @@ PY
 @test "the renderer refuses a missing operator input" {
     local dir=$BATS_TEST_TMPDIR/no-inputs
     mkdir -p "$dir"
-    run "$renderer" --operator-dir "$dir" --output "$BATS_TEST_TMPDIR/never.ign"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli \
+        tang-render-ignition --operator-dir "$dir" --output "$BATS_TEST_TMPDIR/never.ign"
     assert_failure
     assert_output --partial "missing or empty operator input"
 }

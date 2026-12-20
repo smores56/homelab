@@ -15,17 +15,21 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+# The publish/image checks call the unit CLI from this checkout.
+tooling() { PYTHONPATH="$repo/units/tooling/src" python3 -m homelab.tooling.cli "$@"; }
 # The storage table is the only list of datasets: a volume is a dataset iff its
 # mountpoint is in the table, and the readiness instance is derived from it.
-# shellcheck source=/dev/null
-source "$repo/hosts/server/scripts/storage-layout.sh"
+storage_layout() {
+  PYTHONPATH="$repo/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
+pool=$(storage_layout pool)
 declare -A mount_to_instance=()
-for _key in "${dataset_order[@]}"; do
-  for _alias in $(mountpoint_aliases "$_key"); do
-    mount_to_instance[$_alias]=$(readiness_instance "$_key")
-  done
-done
-unset _key
+while IFS= read -r _key; do
+  while IFS= read -r _alias; do
+    mount_to_instance[$_alias]=$(storage_layout readiness_instance "$_key")
+  done < <(storage_layout mountpoint_aliases "$_key")
+done < <(storage_layout array dataset_order)
+unset _key _alias
 cd "$repo"
 # shellcheck source=../../units/platform/state/pins.env disable=SC1091
 source units/platform/state/pins.env

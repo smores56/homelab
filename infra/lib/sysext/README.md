@@ -83,7 +83,7 @@ extension already on disk without fetching.
 
 `.github/workflows/publish-sysext.yml` is the reusable laptop-only definition,
 called by `publish-laptop-sysext.yml` when
-`infra/scripts/check/publish-scope.sh` says the laptop payload changed. It:
+`homelab-tooling publish-scope` says the laptop payload changed. It:
 
 1. validates the host and runs `infra/lib/sysext/check-boundary.sh`;
 2. resolves the package set and compares the `laptop.nevra` line and the
@@ -104,7 +104,8 @@ pull request: the key is a secret and the release write is a push-path action.
 
 ## Apply
 
-`sysext-update.timer` runs `infra/scripts/sysext-update.sh` for the laptop's
+`sysext-update.timer` runs the `sysext-update` command
+(`units/tooling/src/homelab/tooling/sysext_update.py`) for the laptop's
 `SYSEXT_ONCALENDAR`:
 
 - fetch the release, check the published sha256, and leave the installed image

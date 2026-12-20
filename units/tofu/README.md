@@ -55,7 +55,7 @@ drift check plans with it too.
 - `tests/` holds the behavior-first pytest suite: CAA and apex-mail DNS policy,
   provider pins and lock entries, read-only plan scopes, credential absence,
   tailnet ACL invariants, plan/apply workflow guards, the provider allowlist
-  checker (`infra/scripts/check/tofu-providers.py`) behavior, and canonical
+  checker (`homelab-tooling check-tofu-providers`) behavior, and canonical
   formatting through `tofu fmt -check -recursive units/tofu/state`.
 
 Run the suite from the repository root:
@@ -66,7 +66,7 @@ uv run --locked --all-packages pytest units/tofu/tests
 
 Or run only this unit's mise task (`mise run //units/tofu:test`). The task
 inherits the root canonical local and upstream `^glob` test sources and
-declares the non-upstream workflow and provider-checker files its tests read.
+declares the non-upstream workflow and tooling files its tests read.
 
 `tofu validate` needs provider plugins, so the pytest suite runs only the
 offline `tofu fmt -check -recursive units/tofu/state` check. To validate a

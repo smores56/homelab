@@ -1,5 +1,5 @@
 # Derived bootc image for smorespro: Fedora's minimal bootc base plus an
-# Umbriel session. Built by infra/scripts/build-image.sh laptop and published by
+# Umbriel session. Built by homelab-tooling build-image laptop and published by
 # .github/workflows/publish-laptop-image.yml, with the repository root as the
 # build context: the signature policy, the public key and the sudoers gate this
 # image shares with the other hosts live in units/platform/state/, which no host tree contains.
@@ -350,11 +350,12 @@ RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
 # one it has. There is no baseline copy here -- the extension is the compositor,
 # a boot without it is what that fetch is for, and greetd is ordered behind the
 # fetch rather than behind a second artifact.
-# The updater sources log.sh from this directory; without it the program exits at
-# its first source line, which is every boot and every night.
-COPY infra/scripts/lib/ /usr/libexec/lib/
+# The Python tooling source carries the host helpers converted from shell scripts.
+COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
-COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update
+# The updater is Python tooling: the image's pinned python3 runs it through a
+# thin shim at the path the sysext units invoke.
+COPY hosts/laptop/scripts/sysext-update.sh /usr/libexec/sysext-update
 RUN chmod 0755 /usr/libexec/sysext-update
 
 # The containers signature policy is one contract with one per-host table, and
@@ -443,7 +444,7 @@ RUN set -eux; \
       /usr/lib/systemd/system/sysext-boot.service; \
     test -x /usr/libexec/sysext-update; \
     test -x /usr/bin/systemd-dissect; \
-    test -r /usr/libexec/lib/log.sh; \
+    test -r /usr/lib/homelab/tooling-src/homelab/tooling/cli.py || { echo "the Python tooling source is missing: converted host helpers would fail to import their CLI" >&2; exit 1; }; \
     test -e /usr/lib/verity.d/homelab-sysext.crt; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/image-update.service; \

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# Every image reference is a row in infra/scripts/quadlet-images.sh: a third-party row
+# Every image reference is a row in the tooling unit's image catalog: a third-party row
 # names its exact upstream reference, a built row names this repository's signed
 # `:latest`, and the Zot cache mirrors third-party pulls transparently (SDLC
 # #1282).
@@ -36,12 +36,10 @@ declares_one_image() { # quadlet
 }
 
 runs_the_table_reference() { # quadlet
-  # shellcheck source=/dev/null
-  source infra/scripts/quadlet-images.sh
   local images
   mapfile -t images < <(quadlet_images "$1")
   printf '%s\n' "${images[0]:-}" >&2
-  app_image_matches "${images[0]:-}"
+  quadlet_tooling app-image-matches "${images[0]:-}"
 }
 
 for _q in "${app_quadlets[@]}"; do
@@ -54,12 +52,10 @@ unset _q
 #    in the Quadlet directory and every `Environment=<NAME>_IMAGE=` in the system
 #    units is exactly a table row's runtime reference.
 table_refs() { # <file>...
-  # shellcheck source=/dev/null
-  source infra/scripts/quadlet-images.sh
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
-      if ! app_image_matches "$ref"; then
+      if ! quadlet_tooling app-image-matches "$ref"; then
         printf '%s: %s\n' "$file" "$ref" >&2
         bad=1
       fi
@@ -122,10 +118,8 @@ table_refs() { # <file>...
 # 3. A built row names the Containerfile this repository builds and signs itself
 #    (publish-images.yml); only the Containerfile has to exist.
 builds_from_an_existing_containerfile() { # name
-  # shellcheck source=/dev/null
-  source infra/scripts/quadlet-images.sh
   local built
-  built=$(app_image_built "$1") || return 1
+  built=$(quadlet_tooling app-image-built "$1") || return 1
   if [[ ! -f $built ]]; then
     printf 'missing Containerfile %s\n' "$built" >&2
     return 1
@@ -135,12 +129,10 @@ builds_from_an_existing_containerfile() { # name
 # 4. An upstream row's hold is an upstream reference, never a copy in our
 #    namespace.
 upstream_is_not_our_namespace() { # name
-  # shellcheck source=/dev/null
-  source infra/scripts/quadlet-images.sh
   local upstream
-  upstream=$(app_image_upstream "$1")
+  upstream=$(quadlet_tooling app-image-upstream "$1")
   printf '%s\n' "$upstream" >&2
-  [[ $upstream != "$app_repo/"* ]]
+  [[ $upstream != "ghcr.io/smores56/homelab/"* ]]
 }
 
 for _row in "${app_images[@]}"; do
@@ -157,39 +149,24 @@ for _row in "${app_images[@]}"; do
 done
 unset _row _name _upstream _built
 
-built_row_probe() {
-  # shellcheck disable=SC2034  # the sourced helpers read this table
-  app_images=("probe|built:apps/images/assistant/Containerfile")
-}
-
 @test "a built row names its Containerfile" {
-  # shellcheck source=/dev/null
-  source infra/scripts/quadlet-images.sh
-  built_row_probe
-  assert_equal "$(app_image_built probe)" apps/images/assistant/Containerfile
+  assert_equal "$(quadlet_tooling app-image-built assistant)" apps/images/assistant/Containerfile
 }
 
 @test "a built row is referenced by our namespace at :latest" {
-  # shellcheck source=/dev/null
-  source infra/scripts/quadlet-images.sh
-  built_row_probe
-  assert_equal "$(app_image_ref probe)" "ghcr.io/smores56/homelab/probe:latest"
+  assert_equal "$(quadlet_tooling app-image-ref assistant)" "ghcr.io/smores56/homelab/assistant:latest"
 }
 
 @test "an upstream row is referenced at its upstream reference" {
-  # shellcheck source=/dev/null
-  source infra/scripts/quadlet-images.sh
-  assert_equal "$(app_image_ref immich-server)" \
+  assert_equal "$(quadlet_tooling app-image-ref immich-server)" \
     "ghcr.io/immich-app/immich-server:release"
-  assert_equal "$(app_image_ref zot)" "ghcr.io/project-zot/zot:latest"
+  assert_equal "$(quadlet_tooling app-image-ref zot)" "ghcr.io/project-zot/zot:latest"
 }
 
 @test "an unknown name is an error, not an empty reference" {
-  # shellcheck source=/dev/null
-  source infra/scripts/quadlet-images.sh
-  run app_image_ref no-such-image
+  run quadlet_tooling app-image-ref no-such-image
   assert_failure
-  run app_image_upstream no-such-image
+  run quadlet_tooling app-image-upstream no-such-image
   assert_failure
 }
 
@@ -201,12 +178,12 @@ built_row_probe() {
         apps/images/agent-runtime/Containerfile
 }
 
-@test "the runtime image's uv ARG defaults are install-ci-tools.sh" {
+@test "the runtime image's uv ARG defaults are ci_tools.py" {
     # The image and the local gate run one uv version; a bump must move both.
     local var want got
     for var in VERSION SHA256; do
         got=$(sed -n "s/^ARG UV_${var}=//p" "$runtime_containerfile")
-        want=$(sed -n "s/^UV_${var}=//p" infra/scripts/install-ci-tools.sh)
+        want=$(sed -n "s/^UV_${var} = \"\(.*\)\"/\1/p" units/tooling/src/homelab/tooling/ci_tools.py)
         assert_equal "$got" "$want"
     done
 }

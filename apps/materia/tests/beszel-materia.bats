@@ -77,16 +77,14 @@ materia=$repo_root/apps/materia
 @test "the generated hub image is a table reference" {
     image=$(sed -n 's/^Image=//p' "$materia/components/beszel/beszel.container")
     assert_equal "$image" "docker.io/henrygd/beszel:latest"
-    run bash -c 'source "$1"; app_image_matches "$2"' _ \
-        "$repo_root/infra/scripts/quadlet-images.sh" "$image"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli quadlet-images app-image-matches "$image"
     assert_success
 }
 
 @test "the generated agent image is a table reference" {
     image=$(sed -n 's/^Image=//p' "$materia/components/beszel/beszel-agent.container")
     assert_equal "$image" "docker.io/henrygd/beszel-agent:alpine"
-    run bash -c 'source "$1"; app_image_matches "$2"' _ \
-        "$repo_root/infra/scripts/quadlet-images.sh" "$image"
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli quadlet-images app-image-matches "$image"
     assert_success
 }
 

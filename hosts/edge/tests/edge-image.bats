@@ -27,11 +27,12 @@ checker=hosts/edge/check.sh
 # Containerfile, pins, build script, this host's caller and the reusable
 # definition it calls) and nothing else. The unit-path section ships inside
 # hosts/edge/check/, so it arrives with the `cp -a hosts/edge/.` below; it reads
-# the table, the bootstrap script and the runbook the table's reasons name, and
+# the table, the bootstrap module and the runbook the table's reasons name, and
 # the last two are not part of the fixture.
 fixture() {
     local dir=$1
     mkdir -p "$dir/hosts/edge" "$dir/apps" "$dir/units/platform/state" "$dir/units/platform/src/homelab/platform" \
+        "$dir/units/tooling/src/homelab/tooling" \
         "$dir/infra/scripts" "$dir/infra/scripts/check" "$dir/docs" "$dir/.github/workflows"
     cp -a hosts/edge/. "$dir/hosts/edge/"
     cp -a apps/materia "$dir/apps/"
@@ -42,7 +43,7 @@ fixture() {
     cp -a units/platform/state/hosts.d units/platform/state/systemd units/platform/state/shell "$dir/units/platform/state/"
     cp -a units/platform/state/greenboot "$dir/units/platform/state/"
     cp units/platform/src/homelab/platform/render_units.py "$dir/units/platform/src/homelab/platform/"
-    cp infra/scripts/build-image.sh infra/scripts/edge-bootstrap.sh "$dir/infra/scripts/"
+    cp -a units/tooling/src "$dir/units/tooling/"
     cp -a infra/scripts/check/. "$dir/infra/scripts/check/"
     cp infra/scripts/lib "$dir/infra/scripts/" 2>/dev/null || true
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"

@@ -9,9 +9,9 @@
 # A pinger is the file that answers the check and must name it in its own text.
 # A host fact (`units/platform/state/hosts.d/*.env` setting PLANE_PING_KEY) is also a valid entry:
 # it is what binds a shared unit to this host's check, whose text then says only
-# {{PLANE_PING_KEY}}. infra/scripts/check/notify.sh proves both, and proves the document
+# {{PLANE_PING_KEY}}. homelab-tooling check-notify proves both, and proves the document
 # is declared in every file that stages it.
 smortress-deploy	5m	15m	pushover:high,email	units/platform/state/hosts.d/server.env
 smoresnet-fleet	1d	6h	pushover:high,email	.github/workflows/verify-fleet.yml
 smoresnet-boot	1d	6h	pushover:emergency,email	units/platform/state/hosts.d/edge.env
-smortress-data	15m	45m	pushover:high,email	hosts/server/scripts/data-health.sh
+smortress-data	15m	45m	pushover:high,email	units/tooling/src/homelab/tooling/data_health.py

@@ -53,7 +53,7 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 # The agent's Python workflows run through uv; the pin and checksum are the
-# same ones infra/scripts/install-ci-tools.sh uses, so the image and the gate run one
+# same ones homelab-tooling install-ci-tools uses, so the image and the gate run one
 # version.
 ARG UV_VERSION=0.13.8
 ARG UV_SHA256=5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
@@ -125,14 +125,22 @@ RUN set -eux; \
     rm -f /tmp/ffsclient; \
     ffsclient version
 
-# The GitHub capture's git and credential helper (SDLC #1198). Its tool builds
-# every clone URL with the PAT inside it and git writes that URL into
-# .git/config, inside the dataset the backup plane ships offsite; the wrapper is
-# installed under the name `git` so the unit's PATH resolves to it, and the helper
-# under the name the unit's GIT_ASKPASS names.
-COPY hosts/server/scripts/github-backup/git.sh /usr/libexec/github-backup/git
-COPY hosts/server/scripts/github-backup/askpass.sh /usr/libexec/github-backup/askpass
-RUN chmod 0755 /usr/libexec/github-backup/git /usr/libexec/github-backup/askpass
+# The GitHub capture's git and credential helper (SDLC #1198), and the three
+# programs that stop being bootc image content (SDLC #1240), are homelab-tooling
+# commands. The image copies the tooling package once; each installed name under
+# /usr/libexec is a tiny documented shim to the package CLI. The git shim stays
+# installed under the name `git` so the capture's PATH resolves to it, and the
+# helper under the name the unit's GIT_ASKPASS names.
+COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/
+RUN set -eux; \
+    install -d -m 0755 /usr/libexec/github-backup; \
+    printf '%s\n' '#!/bin/sh' \
+      'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli github-backup-git "$@"' \
+      > /usr/libexec/github-backup/git; \
+    printf '%s\n' '#!/bin/sh' \
+      'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli github-backup-askpass "$@"' \
+      > /usr/libexec/github-backup/askpass; \
+    chmod 0755 /usr/libexec/github-backup/git /usr/libexec/github-backup/askpass
 
 # The GitHub capture's tool (SDLC #1198). Same shape as the bootc install: pure
 # python with no dependencies, so the wheel is content rather than a package, and
@@ -162,16 +170,18 @@ RUN set -eux; \
     rm -f /tmp/github_backup.whl; \
     PYTHONPATH=/usr/libexec/github-backup/wheel python3 -c 'import github_backup.cli'
 
-# The three programs that stop being bootc image content (SDLC #1240): their units
-# run them inside this image, at the names the units already exec, so the .sh
-# suffix goes. Each ships here because the image carries what it needs -- bash,
-# curl, awk, jq and Python 3.14, and source-watch needs the last of those for its
-# PEP 758 `except A, B:` syntax.
-COPY hosts/server/scripts/source-watch.py /usr/libexec/source-watch
-COPY hosts/server/scripts/syncthing-hostcheck.sh /usr/libexec/syncthing-hostcheck
-COPY hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed
-RUN chmod 0755 /usr/libexec/source-watch /usr/libexec/syncthing-hostcheck \
-      /usr/libexec/agent-config-seed
+# The three programs that stop being bootc image content (SDLC #1240) are
+# homelab-tooling commands too: their units run them inside this image at the
+# names the units already exec, so the .sh suffix goes. The image carries what
+# they need -- bash, curl, jq and Python 3.14, and source-watch needs the last of
+# those for its PEP 758 `except A, B:` syntax.
+RUN set -eux; \
+    for command in source-watch syncthing-hostcheck agent-config-seed; do \
+      printf '%s\n' '#!/bin/sh' \
+        'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli '"$command"' "$@"' \
+        > "/usr/libexec/$command"; \
+      chmod 0755 "/usr/libexec/$command"; \
+    done
 
 # The config is not optional: todo.sh exits 1 without one. The wrapper names it
 # with -d, so an agent-writable $HOME cannot shadow it.

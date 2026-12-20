@@ -66,16 +66,17 @@ check "the image records the base tag" \
   has 'org.opencontainers.image.base.name="${BASE_IMAGE}"' hosts/server/Containerfile
 check "the image records the resolved base digest" \
   has 'org.opencontainers.image.base.digest="${BASE_DIGEST}"' hosts/server/Containerfile
-check "the build resolves a base digest" has 'BASE_DIGEST' infra/scripts/build-image.sh
+check "the build resolves a base digest" has 'BASE_DIGEST' units/tooling/src/homelab/tooling/images.py
 # The reusable definition both bootc hosts call, not this host's caller: the
 # resolution is shared, and the caller holds only the server's trigger.
 check "the publish workflow resolves a base digest" \
   has 'BASE_DIGEST' .github/workflows/publish-bootc.yml
 # The base is a tag on every host, so the refresh has nothing to write there: the
-# one pin `infra/scripts/refresh-pins.sh --write` may move is the laptop's NymVPN
+# one pin `homelab-tooling refresh-pins --write` may move is the laptop's NymVPN
 # release, and a write that touched a base pin is the rot the doctrine forbids.
-check "nothing rewrites a base pin" test -z \
-  "$(grep -F 'sed -i' infra/scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
+check "nothing rewrites a base pin" \
+  grep -qF 'WRITABLE_PIN_KEYS = ("NYM_VERSION", "NYM_SHA256_AMD64", "NYM_SHA256_ARM64")' \
+  units/tooling/src/homelab/tooling/pins.py
 check "Containerfile installs the public key" has 'units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub' hosts/server/Containerfile
 # Podman's own timer is neither masked nor enabled any more (SDLC #1282): the
 # pre-update snapshot is what makes an automatic image move safe, and it runs
@@ -103,7 +104,8 @@ check "the Containerfile takes the zellij hash argument" has 'ARG ZELLIJ_SHA256'
 check "the Containerfile verifies the zellij hash" \
   has 'echo "${ZELLIJ_SHA256}  /tmp/zellij" | sha256sum -c -' hosts/server/Containerfile
 check "the build passes the zellij pins" \
-  has 'ZELLIJ_VERSION ZELLIJ_SHA256' infra/scripts/build-image.sh
+  bash -c 'grep -qF '"'"'"ZELLIJ_VERSION"'"'"' "$1" && grep -qF '"'"'"ZELLIJ_SHA256"'"'"' "$1"' _ \
+  units/tooling/src/homelab/tooling/images.py
 check "the image ships the browser's CJK font" \
   has 'google-noto-sans-cjk-vf-fonts' hosts/server/Containerfile
 check "the image ships no runtime extension updater" \
@@ -168,7 +170,7 @@ check "no tunnel connector unit ships" test ! -e hosts/server/units/systemd/clou
 check "the image enables no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
 check "no release pin installs a tunnel connector" lacks 'CLOUDFLARED' units/platform/state/pins.env
 check "the build fetches no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
-check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' infra/scripts/build-image.sh
+check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' units/tooling/src/homelab/tooling/images.py
 check "no tunnel ciphertext ships" test ! -e units/secrets/state/cloudflared-tunnel.yaml
 check "the decrypt manifest lists no tunnel ciphertext" \
   test -z "$(grep -E '^cloudflared-tunnel\.yaml[[:space:]]' hosts/server/rootfs/usr/share/homelab/secrets.manifest)"
@@ -478,13 +480,11 @@ check "tmpfiles no longer creates a sudo usersfile directory" \
 # upstream, a version tag and a digest all fail the same assertion, which is what
 # keeps `podman auto-update` from silently covering only the images that happened
 # to be written the new way.
-# shellcheck source=../../infra/scripts/quadlet-images.sh disable=SC1091
-source "$repo/infra/scripts/quadlet-images.sh"
 app_image_refs_are_table_refs() { # <file>...
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
-      if ! app_image_matches "$ref"; then
+      if ! tooling quadlet-images app-image-matches "$ref"; then
         printf '%s: %s is not a table image reference\n' "$file" "$ref" >&2
         bad=1
       fi

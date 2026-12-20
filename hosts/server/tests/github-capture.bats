@@ -20,7 +20,6 @@ load ../../../tests/helpers-assert
 load ../../../tests/helpers-podman
 image=example.invalid/smores56/homelab/agent-runtime@sha256:1d3c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8
 token=ghp_testtoken
-shim_src=hosts/server/scripts/github-backup
 
 setup() {
     tmp=$BATS_TEST_TMPDIR
@@ -49,13 +48,22 @@ setup() {
     export GITHUB_CAPTURE_PATH=$bin/github-backup
     export GITHUB_CAPTURE_GIT=$REAL_GIT
     export GITHUB_CAPTURE_VERSION_FILE=$tmp/version
-    export GITHUB_CAPTURE_ASKPASS=$repo_root/$shim_src/askpass.sh
-    # The image installs git.sh as /usr/libexec/github-backup/git, so the suite
-    # gives it the same name in a directory of its own: PATH then resolves a real
-    # shim, and the assertion below fails if that name changes.
+    # The image installs tiny shims at these two names that exec the tooling
+    # package's github-backup-git and github-backup-askpass commands; the suite
+    # builds the same wrappers so the protocol is exercised for real.
+    export GITHUB_CAPTURE_ASKPASS=$tmp/askpass
+    cat >"$GITHUB_CAPTURE_ASKPASS" <<WRAPPER
+#!/bin/sh
+PYTHONPATH="$repo_root/units/tooling/src" exec python3 -m homelab.tooling.cli github-backup-askpass "\$@"
+WRAPPER
+    chmod 0755 "$GITHUB_CAPTURE_ASKPASS"
     export GITHUB_CAPTURE_SHIM_DIR=$tmp/shim
     mkdir -p "$tmp/shim"
-    ln -s "$repo_root/$shim_src/git.sh" "$tmp/shim/git"
+    cat >"$tmp/shim/git" <<WRAPPER
+#!/bin/sh
+PYTHONPATH="$repo_root/units/tooling/src" exec python3 -m homelab.tooling.cli github-backup-git "\$@"
+WRAPPER
+    chmod 0755 "$tmp/shim/git"
 
     # The container runs as the account that owns the dataset, which the driver
     # reads from the dataset itself; the suite's root belongs to the user running
@@ -223,11 +231,11 @@ capture() {
 }
 
 @test "the askpass helper answers a password prompt with the token and a username with the user" {
-    run env CREDENTIALS_DIRECTORY="$creds" "$repo_root/$shim_src/askpass.sh" \
+    run env CREDENTIALS_DIRECTORY="$creds" "$GITHUB_CAPTURE_ASKPASS" \
         "Password for 'https://github.com': "
     assert_success
     assert_output "$token"
-    run env CREDENTIALS_DIRECTORY="$creds" "$repo_root/$shim_src/askpass.sh" \
+    run env CREDENTIALS_DIRECTORY="$creds" "$GITHUB_CAPTURE_ASKPASS" \
         "Username for 'https://github.com': "
     assert_output "x-access-token"
 }
@@ -504,9 +512,10 @@ EOF
 # time is the drift that shipped -- uid 1000 is the base image's `core`, not the
 # account Ignition creates.
 @test "the capture derives its account from the dataset and names none of its own" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for raw/github)" "smores:smores"
+    layout() {
+        PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+    }
+    assert_equal "$(layout dataset_owner_for raw/github)" "smores:smores"
     unit=apps/materia/components/host-jobs/github-capture.service
     script=apps/materia/components/host-jobs/github-capture.sh
     refute grep -qE '^(User|Group)=' "$unit"

@@ -1,4 +1,4 @@
-# Derived uCore bootc image for smortress. Built by infra/scripts/build-image.sh server
+# Derived uCore bootc image for smortress. Built by homelab-tooling build-image server
 # and published by .github/workflows/publish-server-image.yml.
 #
 # The base is the uCore stable-nvidia stream tag, not a digest-pinned build:
@@ -59,7 +59,7 @@ RUN set -eux; \
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
-# The digest the tag resolved to at build time, passed by infra/scripts/build-image.sh
+# The digest the tag resolved to at build time, passed by homelab-tooling build-image
 # and the publish workflow. The image asserts nothing about its value; it is
 # recorded so a built image still names the exact base it was built on.
 ARG BASE_DIGEST
@@ -158,20 +158,40 @@ RUN set -eux; \
     semanage fcontext -l | awk '$1 == "/var/lib/materia/scripts(/.*)?" && $NF ~ /:bin_t:/ { found = 1 } END { exit !found }' || { echo "the Materia scripts directory is not labelled bin_t in the image store (SDLC #1374)" >&2; exit 1; }
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
-COPY infra/scripts/lib/ /usr/libexec/lib/
+# The shared boot helpers are Python tooling: ship the modules and a thin shim
+# at each path systemd runs.
+COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
-COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
-COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh hosts/server/scripts/sops-decrypt.sh \
-     hosts/server/scripts/secrets-seed.sh hosts/server/scripts/init-zpool.sh \
-     hosts/server/scripts/init-data-luks.sh \
-     hosts/server/scripts/open-hdd.sh infra/scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
-     hosts/server/scripts/fix-crypttab.sh \
-     hosts/server/scripts/apply-cache-quota.sh \
-     infra/scripts/deploy-page.sh infra/scripts/update-restart.sh \
-     hosts/server/scripts/user-password.sh \
-     hosts/server/scripts/data-health.sh \
-     hosts/server/scripts/selinux-policy-converge.sh \
-     /run/build/libexec/
+COPY hosts/server/scripts/boot-counter.sh /usr/libexec/boot-counter
+COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
+COPY units/tooling/shims/data-health.sh /usr/libexec/data-health
+COPY hosts/server/scripts/access-bootstrap.sh hosts/server/scripts/update-restart.sh /run/build/libexec/
+# The storage table and the pool/dataset, cache-quota and LUKS helpers are
+# Python modules in units/tooling. /usr/libexec keeps their historical command
+# names as tiny shims so the systemd units and Materia host-jobs scripts keep
+# their installed contracts (see hosts/server/runbook.md).
+RUN set -eux; \
+    for command in storage-layout init-zpool zfs-ready apply-cache-quota init-data-luks open-hdd fix-crypttab; do \
+      printf '#!/bin/sh\nPYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli %s "$@"\n' "$command" > "/usr/libexec/$command"; \
+      chmod 0755 "/usr/libexec/$command"; \
+    done; \
+    test -x /usr/libexec/storage-layout; \
+    test -x /usr/libexec/init-zpool; \
+    test -x /usr/libexec/zfs-ready; \
+    test -x /usr/libexec/apply-cache-quota; \
+    test -x /usr/libexec/init-data-luks; \
+    test -x /usr/libexec/open-hdd; \
+    test -x /usr/libexec/fix-crypttab
+# Host service commands live in the homelab-tooling package. The systemd unit
+# contract stays the /usr/libexec names; each is a tiny documented shim that
+# execs the package CLI with the image's pinned python3.
+RUN set -eux; \
+    for command in access-lockdown secrets-seed sops-decrypt selinux-policy-converge user-password; do \
+      printf '%s\n' '#!/bin/sh' \
+        'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli '"$command"' "$@"' \
+        > "/usr/libexec/$command"; \
+      chmod 0755 "/usr/libexec/$command"; \
+    done
 # Application Quadlets are Materia component state (apps/materia/components):
 # the controller installs each component's generated Quadlets under
 # /etc/containers/systemd, so the image ships none and a Quadlet fix is a
@@ -218,11 +238,14 @@ COPY units/platform/state/greenboot/check/wanted.d/10-data.sh \
 # The agent runtime's own programs -- the source facades, the collectors, the
 # source watcher, the Syncthing GUI host check and the agent config seeder -- are
 # not here. They are built into `agent-runtime` by
-# apps/images/agent-runtime/Containerfile and pinned by infra/scripts/quadlet-images.sh, so a
+# apps/images/agent-runtime/Containerfile and pinned in the tooling image catalog, so a
 # change to them rebuilds that container image instead of this one. Every Quadlet
 # that runs them is a Materia component under apps/materia/components
 # (SDLC #1241).
-COPY infra/scripts/secrets-index.py /usr/libexec/secrets-index
+# The boot seed needs the index renderer as a standalone executable; the
+# tooling module imports only the standard library and its main runs the
+# secrets-index command.
+COPY units/tooling/src/homelab/tooling/secrets.py /usr/libexec/secrets-index
 # The GitHub capture's own git and credential helper (SDLC #1198) are
 # agent-runtime content (SDLC #1240), with the tool they wrap: the capture runs
 # inside that image, and this one ships neither the wheel nor the shims.
@@ -238,7 +261,8 @@ RUN set -eux; \
     for f in /run/build/libexec/*.sh; do install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"; done; \
     rm -rf /run/build/libexec; \
     chmod 0755 /usr/libexec/secrets-index \
-      /usr/libexec/boot-counter; \
+      /usr/libexec/boot-counter \
+      /usr/libexec/deploy-page /usr/libexec/data-health; \
     chmod 0644 /usr/share/homelab/secrets.index.json; \
     chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest; \
     chmod 0600 /etc/homelab/secrets/*.json; \
@@ -407,6 +431,9 @@ RUN set -eux; \
     test -e /etc/systemd/system/timers.target.wants/image-update.timer || { echo "the image update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/materia-update.timer || { echo "the Materia update timer is not enabled: a config merge would sit until the next manual run" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
+    test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
+    test -x /usr/libexec/data-health || { echo "the data health probe is missing or not executable" >&2; exit 1; }; \
+    test -r /usr/lib/homelab/tooling-src/homelab/tooling/cli.py || { echo "the tooling source is missing: the host helpers could not import their CLI" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' /usr/lib/systemd/system/image-update.service || { echo "the update unit does not take the restart the host was given" >&2; exit 1; }; \
     grep -qxF 'SuccessExitStatus=SIGTERM' /usr/lib/systemd/system/image-update.service || { echo "the update unit calls its own restart a failure: the queued reboot would drop the OnFailure page" >&2; exit 1; }; \
     bootc upgrade --help 2>/dev/null | grep -q -- '--soft-reboot' || { echo "this base's bootc cannot prepare a soft reboot: the update unit would fail every window" >&2; exit 1; }; \

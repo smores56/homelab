@@ -4,9 +4,8 @@
 #
 # `docs/recovery.md` states every service's snapshot and live paths, and the
 # legacy-to-stable mapping a pre-migration snapshot goes through. These tests
-# read the page against `hosts/server/scripts/storage-layout.sh` and against the
-# reader's own mapping table, so a renamed path fails here rather than serving a
-# broken view.
+# query `homelab-tooling storage-layout` and the reader's own mapping table, so a
+# renamed path fails here rather than serving a broken view.
 
 load ../../../../../tests/helpers
 
@@ -15,10 +14,13 @@ load ../../../../../tests/helpers-assert
 document=docs/recovery.md
 kit=docs/recovery-kit.md
 
+layout() {
+	PYTHONPATH="${repo_root:-$PWD}/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+}
+
 @test "the reader documents every service and both namespaces the layout declares" {
-	# shellcheck source=/dev/null
-	source hosts/server/scripts/storage-layout.sh
-	assert_equal "${lifecycle_snapshot_roots[*]}" "/raw:/var/srv /state:/var/lib/state"
+	assert_equal "$(layout array lifecycle_snapshot_roots | paste -sd' ' -)" \
+		"/raw:/var/srv /state:/var/lib/state"
 
 	table=$(sed -n '/^| service | snapshot paths | live paths |$/,/^$/p' "$document")
 	assert test -n "$table"
@@ -30,36 +32,36 @@ kit=docs/recovery-kit.md
 		paths=$(printf '%s' "$cell_paths" | tr -d '`' | sed -E 's/^ +| +$//g; s/ *, */,/g')
 		lives=$(printf '%s' "$cell_live" | tr -d '`' | sed -E 's/^ +| +$//g; s/ *, */,/g')
 
-		expected_paths=$(service_paths_for "$service" | paste -sd, -)
+		expected_paths=$(layout service_paths_for "$service" | paste -sd, -)
 		assert_equal "$paths" "$expected_paths" "snapshot paths for $service"
 
 		expected_lives=""
 		while IFS= read -r path; do
-			live=$(snapshot_path_live "$path") || fail "$service: $path has no live path"
+			live=$(layout snapshot_path_live "$path") || fail "$service: $path has no live path"
 			expected_lives=${expected_lives:+$expected_lives,}$live
-		done < <(service_paths_for "$service")
+		done < <(layout service_paths_for "$service")
 		assert_equal "$lives" "$expected_lives" "live paths for $service"
 		seen+=("$service")
 	done <<<"$table"
 
-	assert_equal "${seen[*]}" "${services[*]}"
+	mapfile -t declared_services < <(layout array services)
+	assert_equal "${seen[*]}" "${declared_services[*]}"
 }
 
 @test "every documented /raw and /state path is a declared service path" {
-	# shellcheck source=/dev/null
-	source hosts/server/scripts/storage-layout.sh
+	mapfile -t declared_services < <(layout array services)
 	for doc in "$document" "$kit"; do
 		while IFS= read -r path; do
 			# A placeholder names the shape, not a path.
 			[[ $path == *'<'* || $path == *'...'* ]] && continue
 			found=0
-			for service in "${services[@]}"; do
+			for service in "${declared_services[@]}"; do
 				while IFS= read -r declared; do
 					if [[ $path == "$declared" || $path == "$declared"/* ]]; then
 						found=1
 						break 2
 					fi
-				done < <(service_paths_for "$service")
+				done < <(layout service_paths_for "$service")
 			done
 			((found)) || fail "$doc names $path, which no service path declares"
 		done < <(grep -oE '`/(raw|state)/[^`]*`' "$doc" | tr -d '`' | sort -u)
@@ -67,17 +69,16 @@ kit=docs/recovery-kit.md
 }
 
 @test "every legacy mapping target belongs to a declared service path" {
-	# shellcheck source=/dev/null
-	source hosts/server/scripts/storage-layout.sh
+	mapfile -t declared_services < <(layout array services)
 	while IFS= read -r target; do
 		found=0
-		for service in "${services[@]}"; do
+		for service in "${declared_services[@]}"; do
 			while IFS= read -r declared; do
 				if [[ $target == "$declared" || $target == "$declared"/* ]]; then
 					found=1
 					break 2
 				fi
-			done < <(service_paths_for "$service")
+			done < <(layout service_paths_for "$service")
 		done
 		((found)) || fail "the reader maps to $target, which no service path declares"
 	done < <(python3 -c '

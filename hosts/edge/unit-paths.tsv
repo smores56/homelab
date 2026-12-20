@@ -10,7 +10,7 @@
 # created_by is one of:
 #   image-dir  a directory in hosts/edge/rootfs/ itself
 #   tmpfiles   a fragment under etc/tmpfiles.d or usr/lib/tmpfiles.d creates it
-#   bootstrap  infra/scripts/edge-bootstrap.sh creates it (the reason names the function);
+#   bootstrap  the edge-bootstrap tooling command creates it (the reason names the function);
 #              no row uses it today: every state directory the units write comes
 #              from tmpfiles, because a unit cannot wait for a hand step
 #   operator   the operator makes it before the box is useful (the reason names

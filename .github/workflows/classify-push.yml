@@ -4,7 +4,7 @@
 # `paths:` list and its `!` exclusions; the list had to be edited beside every
 # runtime row, and a missed edit rebuilt and rebooted the OS for a runtime
 # change. This workflow is the one place a push becomes `image` and/or `sysext`:
-# it runs infra/scripts/classify-push.sh over the push range and returns the two
+# it runs the homelab-tooling classify-push command over the push range and returns the two
 # booleans the callers use as job conditions.
 #
 # Only a push is a diff. A manual dispatch names the artifact it wants, and a
@@ -60,12 +60,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: scope
-        # The decision is infra/scripts/classify-push.sh, which infra/scripts/tests/
-        # classify-push.bats drives: a push is the range, and a dispatch or a
-        # schedule takes the caller's own artifact.
+        # The decision is homelab-tooling classify-push, which
+        # units/tooling/tests/test_publish_classify.py drives: a push is the range,
+        # and a dispatch or a schedule takes the caller's own artifact.
         env:
           HOST: ${{ inputs.host }}
           ARTIFACT: ${{ inputs.artifact }}
           BEFORE: ${{ inputs.before }}
           SHA: ${{ inputs.sha }}
-        run: ./infra/scripts/classify-push.sh
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli classify-push

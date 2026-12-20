@@ -8,7 +8,7 @@
 # change that needs it.
 #
 # The base is pinned by digest, not tagged. A tag would move under the next
-# build, and the digest this repository signs, pins in infra/scripts/quadlet-images.sh
+# build, and the digest this repository signs, pins in the tooling image catalog
 # and points a Quadlet at would then name different bytes than the ones that
 # were reviewed. This is the shared python:3.13-slim digest; bump it
 # deliberately, in one change, everywhere it is pinned.

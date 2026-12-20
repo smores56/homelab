@@ -13,7 +13,8 @@
 load ../../../tests/helpers
 
 load ../../../tests/helpers-assert
-script=infra/scripts/edge-bootstrap.sh
+module=units/tooling/src/homelab/tooling/edge_bootstrap.py
+repo_root=$BATS_TEST_DIRNAME/../../..
 commit=0123456789abcdef0123456789abcdef01234567
 other_commit=89abcdef0123456789abcdef0123456789abcdef
 digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
@@ -143,7 +144,9 @@ bootstrap() {
     fi
     rc=0
     out=$(printf '%s\n' "$doc" |
-        PATH="$ids:$BATS_FILE_TMPDIR/bin:$PATH" bash "$script" "$@" 2>&1) || rc=$?
+        PATH="$ids:$BATS_FILE_TMPDIR/bin:$PATH" \
+            PYTHONPATH="$repo_root/units/tooling/src" \
+            python3 -m homelab.tooling.cli edge-bootstrap "$@" 2>&1) || rc=$?
 }
 
 run_ok() { # <document> [args...]
@@ -204,7 +207,7 @@ wrote_nothing() {
 # so the mode and the group are the difference between a proxy that starts and one
 # that cannot read its own configuration.
 @test "site.env is 0640 root:caddy" {
-    assert grep -qF 'EDGE_CADDY_GROUP:-caddy' "$script"
+    assert grep -qF '"EDGE_CADDY_GROUP", "caddy"' "$module"
     run_ok "$(standard_document)" --host-key "$kit_key"
     assert_equal "$(mode_of "$EDGE_CADDY_DIR/site.env")" 640
     assert_equal "$(group_of "$EDGE_CADDY_DIR/site.env")" "$EDGE_CADDY_GROUP"
@@ -408,7 +411,7 @@ wrote_nothing() {
 
 @test "the summary names the probe and the tofu ordering" {
     run_ok "$(standard_document)" --host-key "$kit_key"
-    assert_contains "$out" "infra/scripts/verify-fleet.sh"
+    assert_contains "$out" "PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet"
     assert_contains "$out" "units/tofu/state/terraform.tfvars"
 }
 

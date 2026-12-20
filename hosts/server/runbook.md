@@ -108,8 +108,8 @@ operator file: it ships as ciphertext, minted by 3.3.
 
 ```sh
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
-infra/scripts/render-ignition.sh --check    # prints: render-ignition: butane accepted
-infra/scripts/render-ignition.sh            # prints the install command to run
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition --check    # prints: render-ignition: butane accepted
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli render-ignition            # prints the install command to run
 stat -c '%a %n' hosts/server/ignition/smortress.ign
 jq -r '.storage.luks | map(.name) | join(",")' hosts/server/ignition/smortress.ign
 jq -r '.storage.luks | map(has("keyFile")) | join(",")' hosts/server/ignition/smortress.ign
@@ -155,10 +155,10 @@ sudo bootc status                          # the deployment names server:latest
 sudo bootc upgrade --check                 # nothing to stage until the tag moves
 ls /etc/ucore-autorebase                   # signed, unverified
 systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
-infra/scripts/verify-image.sh "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
+uv run --locked --all-packages homelab-tooling verify-image "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
 ```
 
-Expect both markers and `disabled` twice. `infra/scripts/verify-image.sh` must print
+Expect both markers and `disabled` twice. `homelab-tooling verify-image` must print
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
 tag.
 
@@ -383,7 +383,7 @@ sudo systemctl start sops-decrypt.service
 sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
 ```
 
-**`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd.sh` reads
+**`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd` reads
 `/etc/homelab/hdd-device`, and a device file left behind leaves the HDD closed at
 every boot. The previous image's tmpfiles fragment is not the new image's, and
 bootc keeps an `/etc` file the image drops: left in place it makes the old decrypt
@@ -449,7 +449,7 @@ in this host's `/etc`. When a store is already missing a piece or still differs,
 The pool is named `tank` now. Datasets, mountpoints and every snapshot path stay
 exactly as they are, so nothing below the pool changes: `raw/*` and `state/*` keep
 their names and `/var/srv` and `/var/lib` keep their trees. The pool is the
-storage table's (`hosts/server/scripts/storage-layout.sh`), and the image's scrub
+storage table's (`units/tooling/src/homelab/tooling/storage.py`), and the image's scrub
 instance and the boot check are the only other places that spell it.
 
 Do the rename on the **current** image, in one window with nothing holding a
@@ -667,9 +667,9 @@ The R2 pair is authored only in the Cloudflare bundle, then derived:
 
 ```sh
 sops units/secrets/state/cloudflare.json          # the R2 token pair
-infra/scripts/cloudflare-derive.sh
-infra/scripts/secrets-operator.sh stage r2-credentials.yaml
-infra/scripts/secrets-operator.sh verify
+uv run --locked --all-packages homelab-tooling cloudflare-derive
+uv run --locked --all-packages homelab-tooling secrets-operator stage r2-credentials.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
 
 ### 3.2 Add an output the index does not name
@@ -678,11 +678,11 @@ An output the index already names is `edit` and `stage`, nothing else. A new one
 is an index line plus its key in a bundle, in one commit.
 
 ```sh
-python3 infra/scripts/secrets-index.py list | grep notifications     # bundle and consumer
-infra/scripts/secrets-operator.sh edit notifications.yaml      # notifications.smortress-deploy
-infra/scripts/secrets-operator.sh stage notifications.yaml
-infra/scripts/secrets-operator.sh verify                       # policy, index and bundles agree
-python3 infra/scripts/secrets-check.py --shadow      # manifest matches the index
+uv run --locked --all-packages homelab-tooling secrets-index list | grep notifications     # bundle and consumer
+uv run --locked --all-packages homelab-tooling secrets-operator edit notifications.yaml      # notifications.smortress-deploy
+uv run --locked --all-packages homelab-tooling secrets-operator stage notifications.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator verify                       # policy, index and bundles agree
+uv run --locked --all-packages homelab-tooling secrets-check --shadow      # manifest matches the index
 ```
 
 Only a secret whose *manifest line* changes needs the image and a reboot. A hand
@@ -696,9 +696,9 @@ seed rewrites the read copy on every boot.
 read -rsp 'smores account password: ' password; echo
 printf '%s\n' "$password" | openssl passwd -6 -stdin   # the hash to paste
 unset password
-infra/scripts/secrets-operator.sh edit smores-password-hash.yaml     # smores.password_hash
-infra/scripts/secrets-operator.sh stage smores-password-hash.yaml
-infra/scripts/secrets-operator.sh verify
+uv run --locked --all-packages homelab-tooling secrets-operator edit smores-password-hash.yaml     # smores.password_hash
+uv run --locked --all-packages homelab-tooling secrets-operator stage smores-password-hash.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
 
 Commit the bundle, put the password in the recovery kit, then apply it and prove
@@ -722,7 +722,7 @@ consumers:
 ```sh
 # In the operator checkout: edit components.immich.immich-db-password in the vault.
 sops --config .sops.yaml apps/materia/secrets/vault.yml
-python3 infra/scripts/materia-vault.py check
+uv run --locked --all-packages homelab-tooling materia-vault check
 git add apps/materia/secrets/vault.yml
 git commit -m 'chore(secrets): rotate the Immich database password'
 git push
@@ -749,7 +749,7 @@ restarts first and the container that reads the value restarts after:
 # In the operator checkout: edit components.agent.agent-ui-assistant-password
 # and components.agent.tinyfish-api-key in the vault.
 sops --config .sops.yaml apps/materia/secrets/vault.yml
-python3 infra/scripts/materia-vault.py check
+uv run --locked --all-packages homelab-tooling materia-vault check
 git add apps/materia/secrets/vault.yml
 git commit -m 'chore(agent): rotate the assistant credentials'
 git push
@@ -774,24 +774,24 @@ snapshots and in R2; it gates only the personal deployment.
 
 ### 3.6 Change the SOPS policy
 
-`infra/scripts/sops-policy.py` is canonical in this repository. `infra/scripts/check/sops-drift.sh`
+`homelab-tooling sops-policy` is canonical in this repository. `homelab-tooling check-sops-drift`
 renders `.sops.yaml` from it and runs the keyless policy check, so CI fails when
-the committed config or any ciphertext's recipient block drifts. Dotfiles keeps a
-byte-identical vendored copy and compares toward this repository in its own test,
-so the dependency runs one way: a human checkout may audit the machine, never the
-reverse. Change the policy here, copy it to dotfiles, then render and rekey:
+the committed config or any ciphertext's recipient block drifts. The user domain
+keeps its own policy copy and audits toward this repository in its own test, so
+the dependency runs one way: a human checkout may audit the machine, never the
+reverse. Change the policy here, mirror it in dotfiles, then render and rekey:
 
 ```sh
-python3 infra/scripts/sops-policy.py render --profile platform >.sops.yaml
-infra/scripts/secrets-operator.sh rekey --rotate
-infra/scripts/secrets-operator.sh verify
+uv run --locked --all-packages homelab-tooling sops-policy render --profile platform >.sops.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator rekey --rotate
+uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
 
 ## 4. Deploy
 
 ### 4.1 Create the fleet check
 
-One check covers the public edge and the tailnet names: `infra/scripts/verify-fleet.sh`
+One check covers the public edge and the tailnet names: `homelab.tooling.cli verify-fleet`
 iterates both classes and prints one verdict, and
 `.github/workflows/verify-fleet.yml` runs it daily. It reads its ping URL from the
 `deploy-notify` Environment; give that environment the `main`-only branch policy
@@ -825,18 +825,18 @@ GH_TOKEN="$OWNER" gh workflow run verify-fleet.yml --repo smores56/homelab
 GH_TOKEN="$OWNER" gh run watch --repo smores56/homelab
 ```
 
-The script needs a tailnet node for the names class and DNS plus TLS for the edge
+The check needs a tailnet node for the names class and DNS plus TLS for the edge
 class, so it is also the operator's tool during an outage; `--dry-run` prints the
 plan without contacting anything:
 
 ```sh
-infra/scripts/verify-fleet.sh --dry-run                     # the nine entries and the CAA row
-infra/scripts/verify-fleet.sh                               # one verdict
-FLEET_CERT_MIN_DAYS=100000 infra/scripts/verify-fleet.sh     # every certificate leg, red
-CAA_ZONE=example.com infra/scripts/verify-caa.sh            # a zone with no CAA, a notice
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet --dry-run                     # the nine entries and the CAA row
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet                               # one verdict
+FLEET_CERT_MIN_DAYS=100000 PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet     # every certificate leg, red
+CAA_ZONE=example.com PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-caa            # a zone with no CAA, a notice
 ```
 
-`verify-caa.sh` prints a `note` and exits 0 until the zone's `CAA` records exist;
+`verify-caa` prints a `note` and exits 0 until the zone's `CAA` records exist;
 its exit status folds into the fleet verdict.
 
 ### 4.3 Create the deploy plane's check
@@ -850,7 +850,7 @@ one update window, and seed the secret the way 3.2 seeds any other:
 
 ```sh
 sops units/secrets/state/boot.json                     # notifications: smortress-deploy: <ping url>
-infra/scripts/secrets-operator.sh stage notifications.yaml
+uv run --locked --all-packages homelab-tooling secrets-operator stage notifications.yaml
 sudo systemctl restart sops-decrypt.service
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
 ```
@@ -1186,9 +1186,10 @@ arm unit proving it ran, which is the half a red boot cannot show.
 ### 4.11 Notifications
 
 One plane, declared in `units/platform/state/notify/checks.tsv` and gated by
-`infra/scripts/check/notify.sh`: every ping goes through `infra/scripts/lib/notify.sh`, and a
-check's name is its key in the `notifications` document, its row in that file, and
-its name in the account. A pinger that dies fails the pull request instead of
+`uv run --locked --all-packages homelab-tooling check-notify`: every ping goes
+through the `homelab.tooling.notify` helper, and a check's name is its key in the
+`notifications` document, its row in that file, and its name in the account. A
+pinger that dies fails the pull request instead of
 aging red in the dashboard — the failure that left two retired checks and `apps`
 red for hours (`#1220`).
 
@@ -1201,7 +1202,8 @@ red for hours (`#1220`).
 
 All four checks live in one project (the assert reads that project with one
 key), and they are declared with exactly the slugs, periods and graces in the
-table above — `infra/scripts/notify-sync.sh --assert` compares them.
+table above — `uv run --locked --all-packages homelab-tooling notify-sync --assert`
+compares them.
 
 Two Pushover integrations, created once in the project with **no checks
 selected** so they apply to all four, then toggled per check: `pushover` (priority
@@ -1221,7 +1223,7 @@ printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
 # a READ-ONLY project key: the assert can read every check and change none
 GH_TOKEN="$OWNER" gh secret set HEALTHCHECKS_READ_KEY --env deploy-notify \
   --repo smores56/homelab
-infra/scripts/notify-sync.sh --assert     # HEALTHCHECKS_API_KEY in the environment
+uv run --locked --all-packages homelab-tooling notify-sync --assert     # HEALTHCHECKS_API_KEY in the environment
 ```
 
 `--assert` fails on a declared check the account lacks, and on a period or grace
@@ -1255,7 +1257,7 @@ gh workflow run publish-images.yml --repo smores56/homelab
 gh run watch --repo smores56/homelab
 ```
 
-A green run prints each built image's row for `infra/scripts/quadlet-images.sh`.
+A green run prints each built image's row for `homelab-tooling quadlet-images`.
 **Make each GHCR package public and confirm the unauthenticated inspect answers
 before the host image that names it is deployed**: a private package is a failed
 pull on the first boot.
@@ -1738,14 +1740,14 @@ sudo rm /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 ### 5.10 Run the agent runtime drill
 
 ```sh
-infra/scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
+PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli agent-runtime-drill --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop agent-collect-finance.timer \
   agent-collect-calendar.timer agent-collect-sync.timer
 sudo systemctl stop agent-mail-stream.service syncthing.service
 sudo systemctl stop agent-local.service
-sudo infra/scripts/agent-runtime-drill.sh mounts
-sudo infra/scripts/agent-runtime-drill.sh credentials
-sudo infra/scripts/agent-runtime-drill.sh restore agent-local --backend all
+sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill mounts
+sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill credentials
+sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill restore agent-local --backend all
 ```
 
 `present and listable` or `readable` on any line is the finding: a container that
@@ -1832,13 +1834,13 @@ taking the restore point out from under a rollback. `state-snapshot.sh` only eve
 releases its own tag on snapshots older than the three it keeps.
 
 A rollback that works is then a fix, not a state to live in: correct the row in
-`infra/scripts/quadlet-images.sh`. A built row needs `publish-images.yml`; a
+`homelab-tooling quadlet-images`. A built row needs `publish-images.yml`; a
 third-party row moves on the next pull through Zot. If the image must stay where
 it is, put the version in the row beside the reason -- that is what a hold is
 for:
 
 ```sh
-# infra/scripts/quadlet-images.sh
+# homelab-tooling quadlet-images
 # The extension set is the database format: vchord 1.5.0 is what the current
 # Immich release requires, and an older image cannot read its data.
 'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord1.5.0'
@@ -2016,7 +2018,7 @@ SoftRebootsCount` counts userspace restarts, and `/proc/sys/kernel/random/boot_i
 moves only on a full reboot, so each window writes `soft`, `full` or `none` for
 the previous one to `/var/lib/homelab/update/restarts.tsv` (§4.5's timer, one
 window behind). The weekly report reads it when it is handed the file --
-`infra/scripts/reboot-report.sh --since <date> --host server --restarts <dump>` with
+`uv run --locked --all-packages homelab-tooling reboot-report --since <date> --host server --restarts <dump>` with
 that host's `/var/lib/homelab/update/restarts.tsv` copied off the box. The CI
 run cannot reach a host, so its issues say `unknown` rather than guess.
 
@@ -2225,7 +2227,7 @@ In the operator checkout, before the agent pull request merges:
 ```sh
 # Edit components.beszel.beszel-agent-key and beszel-agent-token in the vault.
 sops --config .sops.yaml apps/materia/secrets/vault.yml
-python3 infra/scripts/materia-vault.py check
+uv run --locked --all-packages homelab-tooling materia-vault check
 git add apps/materia/secrets/vault.yml
 git commit -m "feat(beszel): add the agent key and token"
 git push
@@ -2283,8 +2285,8 @@ sudo ls -l /var/lib/cache/beszel-socket/beszel.sock
 sudo ss -ltnp | grep ':8090'          # only 127.0.0.1
 sudo ss -ltnp | grep ':45876'         # no listener: the agent is on a unix socket
 sudo podman port beszel beszel-agent  # only 127.0.0.1:8090
-( source hosts/server/scripts/storage-layout.sh; service_paths_for beszel )  # /state/beszel
-( source hosts/server/scripts/storage-layout.sh; path_backed_up /var/lib/cache/beszel-agent; echo "exit $?" )  # 1
+/usr/libexec/storage-layout service_paths_for beszel  # /state/beszel
+/usr/libexec/storage-layout path_backed_up /var/lib/cache/beszel-agent; echo "exit $?"  # 1
 ```
 
 The dashboard shows the ZFS pools, the NVMe SMART data, and the container
@@ -2440,8 +2442,8 @@ Prove the storage state after the image that carries these rules boots:
 sudo stat -c '%u:%g %a %n' /var/lib/cache/mbx-cache /var/lib/cache/mbx-cache/blobs
 sudo zfs get -H -o property,value atime tank/cache
 sudo systemd-tmpfiles --cat-config | grep -E '/var/lib/cache/mbx-cache'
-sudo hosts/server/scripts/apply-cache-quota.sh
-sudo hosts/server/scripts/apply-cache-quota.sh --check
+sudo /usr/libexec/apply-cache-quota
+sudo /usr/libexec/apply-cache-quota --check
 sudo zfs project -d /var/lib/cache/mbx-cache
 sudo zfs get -H -p -o property,value projectquota@7003 tank/cache
 ```
@@ -2454,6 +2456,14 @@ quota is `projectquota@7003 53687091200` bytes (50 GiB) with no reservation.
 On an older host before the new image boots, set access-time tracking once with
 `sudo zfs set atime=on tank/cache`; `init-zpool` reasserts it on every create
 and import.
+
+The storage helpers (`storage-layout`, `init-zpool`, `zfs-ready`,
+`apply-cache-quota`, `init-data-luks`, `open-hdd` and `fix-crypttab`) are
+`homelab-tooling` commands; the image installs the tooling source under
+`/usr/lib/homelab/tooling-src` and keeps each historical `/usr/libexec/<command>`
+path as a tiny shim that runs
+`PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli <command> "$@"`
+so existing systemd units and host-jobs scripts keep their contracts.
 
 Blob cleanup is the `blobs` tmpfiles rule: `systemd-tmpfiles-clean.timer` runs
 `systemd-tmpfiles --clean` daily, and the age-by selector `aA:30d` considers
@@ -2499,7 +2509,7 @@ the runbook's `--dry-run` command above is the on-host verification obligation:
 
 ```sh
 bats hosts/server/tests/cache-tmpfiles.bats
-bats hosts/server/tests/storage-layout.bats hosts/server/tests/cache-quota.bats
+uv run --locked --all-packages pytest units/tooling/tests/test_storage_*.py -q
 ```
 
 ## 6. Recover
@@ -2572,7 +2582,7 @@ copy `$drill` itself.
 `feeds` is its own restore unit (`/raw/email`, `/raw/calendar`,
 `/state/agent/feeds`), not part of a gateway's state: it is the only copy of the
 calendar, finance, browsing and mail sources, and
-`hosts/server/scripts/storage-layout.sh` says why. Those sources supply no
+`units/tooling/src/homelab/tooling/storage.py` says why. Those sources supply no
 tombstone, so a feed keeps a page the provider stopped listing and records when
 and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
 folder's ledger disagreeing with the mailbox document or with the page bytes in
@@ -2644,7 +2654,7 @@ hours before the R2 run, and writes `smores56`'s repositories, issues, pull
 requests, releases, discussions, wikis and gists into `/var/srv/github/github`.
 The dataset is the `github` restore unit, so its history is already in the
 three backup repositories. A capture runs as the dataset's owner -- `smores`, the account
-`hosts/server/scripts/storage-layout.sh` names and `init-zpool` applies -- reads
+`units/tooling/src/homelab/tooling/storage.py` names and `init-zpool` applies -- reads
 the PAT from the unit credential
 `github-token`, and never writes the token into the archive: `git` is given the
 clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
@@ -2696,7 +2706,7 @@ their work, and each keeps the previous manifest:
 
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G
-(`hosts/server/scripts/storage-layout.sh`). Watch the first run and correct the
+(`units/tooling/src/homelab/tooling/storage.py`). Watch the first run and correct the
 quota from `zfs list tank/raw/github` once it is done: the next run
 fetches deltas, so the first is also the widest R2 upload this unit will cause.
 
@@ -3094,7 +3104,7 @@ unit, so the script can stop the old units but not that process, and the
 Quadlet cannot publish `49374` while it holds the port. `ss -ltn | grep 49374`
 must print nothing first.
 
-`storage-layout.sh` declares the dataset owners and the assistant's read ACLs
+`units/tooling/src/homelab/tooling/storage.py` declares the dataset owners and the assistant's read ACLs
 and re-applies them at every boot. The boundary is the Unix user split, not a
 data UID.
 

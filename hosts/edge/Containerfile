@@ -1,5 +1,5 @@
 # Derived uCore bootc image for the public edge (design #939, task T4). Built by
-# infra/scripts/build-image.sh edge and published by
+# homelab-tooling build-image edge and published by
 # .github/workflows/publish-edge-image.yml.
 #
 # The base doctrine is hosts/server/Containerfile's, unchanged: the base is the
@@ -29,7 +29,7 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
-# The digest the tag resolved to at build time, passed by infra/scripts/build-image.sh
+# The digest the tag resolved to at build time, passed by homelab-tooling build-image
 # and the publish workflow. The image asserts nothing about its value; it is
 # recorded so a built image still names the exact base it was built on.
 ARG BASE_DIGEST
@@ -136,20 +136,21 @@ COPY units/platform/state/greenboot/assertions.d/edge/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
 # The deploy state library is the lock and the tenant record; the daily update
-# program sources it and nothing else. The server's build installs it from
-# infra/scripts/ through the server's libexec loop; here it arrives under the name that
-# loop would give it.
-COPY infra/scripts/lib/ /usr/libexec/lib/
+# program sources it and nothing else. The Python tooling source carries the
+# host helpers converted from shell scripts, including the failure page.
+COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
-COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
+# The shared boot helpers are Python tooling: ship a thin shim at each path
+# systemd runs.
+COPY hosts/edge/scripts/boot-counter.sh /usr/libexec/boot-counter
 # The daily update program and its pre-switch hooks. The deploy-update role is the only
 # edge deploy path: it switches the published edge reference and greenboot judges
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
-COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page
+COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
 # The update window records whether its restart was a soft reboot, so the reboot
 # report can name it: a soft reboot keeps the kernel, so nothing in the journal
 # separates the two afterwards.
-COPY infra/scripts/update-restart.sh /usr/libexec/update-restart
+COPY hosts/edge/scripts/update-restart.sh /usr/libexec/update-restart
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by
 # its unversioned name; Fedora's fuse3 package supplies fusermount3 only.
@@ -258,8 +259,8 @@ RUN set -eux; \
     test ! -e /etc/caddy || { echo "/etc/caddy exists: bootc keeps a host's /etc, so a packaged config there would shadow the one Materia installs" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
-    test -r /usr/libexec/lib/log.sh || { echo "the output helpers are missing: the daily update prints through them" >&2; exit 1; }; \
-    test -r /usr/libexec/lib/notify.sh || { echo "the notify helper is missing: the failure page would exit before it paged" >&2; exit 1; }; \
+    test -r /usr/lib/homelab/tooling-src/homelab/tooling/cli.py || { echo "the tooling CLI source is missing: the failure page would fail to import it" >&2; exit 1; }; \
+    test -r /usr/lib/homelab/tooling-src/homelab/tooling/notify.py || { echo "the notify helper source is missing: the failure page would exit before it paged" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
     test -f /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
     ! grep -q '<service' /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone carries a service list; stock public ships ssh, which would publish sshd on the internet" >&2; exit 1; }; \

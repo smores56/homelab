@@ -11,7 +11,7 @@ check "the account hash is a manifest value" \
   grep -qE '^smores-password-hash\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
   hosts/server/rootfs/usr/share/homelab/secrets.manifest
 check "the renderer reads the hash from ciphertext" \
-  has 'units/secrets/state/boot.json' infra/scripts/render-ignition.sh
+  has 'units/secrets/state/boot.json' units/tooling/src/homelab/tooling/render_ignition.py
 if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
   scripts hosts/server image docs ignition >/dev/null 2>&1; then
   bad "the operator hash file is required nowhere"
@@ -32,19 +32,20 @@ check "the password unit is skipped without its ciphertext" \
 # local user, and an argument would be readable from /proc by any of them.
 check "the password unit runs the installed guard" \
   has 'ExecStart=/usr/libexec/user-password' hosts/server/units/systemd/user-password.service
-check "the image installs the password guard" has 'hosts/server/scripts/user-password.sh' hosts/server/Containerfile
+check "the image installs the password guard" \
+  has 'for command in access-lockdown secrets-seed sops-decrypt selinux-policy-converge user-password; do' hosts/server/Containerfile
 if grep -vE '^[[:space:]]*#' hosts/server/units/systemd/user-password.service | grep -qE 'usermod|chpasswd'; then
   bad "the password unit carries no usermod of its own"
 else
   ok "the password unit carries no usermod of its own"
 fi
-# shellcheck disable=SC2016  # the matched text is the guard's own line
 check "the guard applies the hash through chpasswd" \
-  has '| chpasswd -e' hosts/server/scripts/user-password.sh
-check "the hash never reaches argv" lacks 'usermod -p' hosts/server/scripts/user-password.sh
-check "the guard changes only smores" has 'account=smores' hosts/server/scripts/user-password.sh
+  has '["chpasswd", "-e"]' units/tooling/src/homelab/tooling/server_services.py
+check "the hash never reaches argv" lacks 'usermod -p' units/tooling/src/homelab/tooling/server_services.py
+check "the guard changes only smores" \
+  has 'account = "smores"' units/tooling/src/homelab/tooling/server_services.py
 check "the guard refuses a non-sha512crypt value" \
-  has 'does not hold a sha512crypt hash' hosts/server/scripts/user-password.sh
+  has 'does not hold a sha512crypt hash' units/tooling/src/homelab/tooling/server_services.py
 
 check "firewall binds tailscale0" has '<interface name="tailscale0"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "firewall permits ssh only on that zone" has '<service name="ssh"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
@@ -158,6 +159,10 @@ else
     "$(libexec_programs "$program_fixture/code.txt")"
 fi
 rm -rf "$program_fixture"
+tooling_shim_commands=''
+if tooling_shim_lines=$(grep -F 'for command in ' hosts/server/Containerfile); then
+  tooling_shim_commands=" $(printf '%s\n' "$tooling_shim_lines" | tr '\n' ' ') "
+fi
 # shellcheck disable=SC2013  # the derived names are paths and contain no blanks
 for program in $(libexec_programs hosts/server/units hosts/server/rootfs infra/scripts/*.sh hosts/server/scripts/*.sh); do
   if [[ -f hosts/server/rootfs/usr/libexec/$program ]]; then
@@ -167,6 +172,9 @@ for program in $(libexec_programs hosts/server/units hosts/server/rootfs infra/s
   elif grep -qF "/usr/libexec/$program" apps/images/agent-runtime/Containerfile; then
     # The agent programs ship in their own image (publish-images).
     ok "the runtime image installs /usr/libexec/$program"
+  elif [[ -n $tooling_shim_commands &&
+    $tooling_shim_commands =~ [[:space:]]${program}([[:space:]]|;) ]]; then
+    ok "the image installs /usr/libexec/$program as a tooling shim"
   elif grep -qF "hosts/server/scripts/$program.sh" hosts/server/Containerfile; then
     ok "the image installs /usr/libexec/$program from the host tree"
   else
@@ -185,8 +193,8 @@ done
 check "the loop installs every staged helper 0755" \
   has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' hosts/server/Containerfile
 # The deploy's own program: every shell helper goes through the `.sh` loop.
-check "the image installs infra/scripts/deploy-page.sh" \
-  has 'infra/scripts/deploy-page.sh' hosts/server/Containerfile
+check "the image installs units/tooling/shims/deploy-page.sh" \
+  has 'units/tooling/shims/deploy-page.sh' hosts/server/Containerfile
 
 # The units the image starts at boot: the counter arm unit and the daily update
 # timer.

@@ -60,12 +60,12 @@ recipe=infra/lib/sysext/build.sh
     grep -qF 'uses: ./.github/workflows/publish-sysext.yml' "$caller"
     grep -qF 'uses: ./.github/workflows/classify-push.yml' "$caller"
     grep -qF 'artifact: sysext' "$caller"
-    run infra/scripts/check/publish-scope.sh --sets --host laptop
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --sets --host laptop
     assert_success
     assert_output --partial "runtime"$'\t'"hosts/laptop/sysext/**"
     assert_output --partial "runtime"$'\t'"infra/lib/sysext/build.sh"
     assert_output --partial "runtime"$'\t'".github/workflows/publish-sysext.yml"
-    run infra/scripts/check/publish-scope.sh --check --host laptop
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --check --host laptop
     assert_success
 }
 
@@ -75,13 +75,13 @@ recipe=infra/lib/sysext/build.sh
         assert_failure
         run test -e "hosts/$host/sysext/payload.tsv"
         assert_failure
-        run infra/scripts/check/publish-scope.sh --check --host "$host"
+        run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --check --host "$host"
         assert_success
         assert_output --partial ', 0 runtime, 0 both, '
     done
     run test -s hosts/laptop/sysext/payload.tsv
     assert_success
-    run infra/scripts/check/publish-scope.sh --check
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --check
     assert_success
 }
 

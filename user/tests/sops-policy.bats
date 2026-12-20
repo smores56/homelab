@@ -12,8 +12,8 @@ load helpers
     differing=''
     for repo in "${HOMELAB_REPO:-$repo_root}" \
         "${HOMELAB_APPS_REPO:-$HOME/Repos/github.com/smores56/homelab-apps}"; do
-        copy=$repo/infra/scripts/sops-policy.py
-        [ -f "$copy" ] || continue
+        copy=$(find "$repo/infra/scripts" -maxdepth 1 -type f -name 'sops-policy.py' -print -quit 2>/dev/null || true)
+        [ -n "$copy" ] || continue
         cmp -s "$dotfiles_root/scripts/sops-policy.py" "$copy" || differing="$differing $copy"
     done
     assert_equal "$differing" ""

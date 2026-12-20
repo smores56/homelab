@@ -38,22 +38,23 @@ name: tofu-plan-pr
 #      applied the label is only knowable from the issue timeline -- a call the
 #      guard cannot make cheaply and no PR has ever needed.
 #
-# A fifth step, `infra/scripts/check/tofu-providers.py`, closes the fetch set before
+# A fifth step, `homelab-tooling check-tofu-providers`, closes the fetch set before
 # `tofu init` on the same reasoning: `init` downloads every provider a config
 # names and runs it with the plan's credentials in the environment, so only the
 # providers in the committed lock file may be declared and no `module` may name
 # a remote source.
 #
-# infra/scripts/check/pr-secret-boundary.sh asserts these guards statically, and
-# the pytest suite in units/tofu/tests asserts the credential split.
+# The homelab-tooling check-pr-secret-boundary command asserts these guards
+# statically, and the pytest suite in units/tofu/tests asserts the credential split.
 #
 # The plan is `ci.yml`'s `plan` job, and `ci.yml` holds the pull request trigger:
 # `check` is the one required check and needs this job, so the plan's verdict
 # reaches it through `needs` rather than sitting beside it as a second required
 # check. The job's own guard is what makes a docs-only pull request cheap: no
 # units/tofu/state/ change means no plan and no credential.
-# infra/scripts/check/pr-secret-boundary.sh follows a caller into this file, so the
-# secret rule still polices it even though nothing here says `pull_request`.
+# The homelab-tooling check-pr-secret-boundary command follows a caller into this
+# file, so the secret rule still polices it even though nothing here says
+# `pull_request`.
 on:
   workflow_call:
 
@@ -152,7 +153,7 @@ jobs:
       - name: assert only locked providers and no remote module
         # guard: provider-allowlist
         if: steps.guard.outputs.run == 'true'
-        run: infra/scripts/check/tofu-providers.py units/tofu/state
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
 
       # The header's claim, observed: a write with each credential must come
       # back 403. Every attempt below is chosen so that a credential which could

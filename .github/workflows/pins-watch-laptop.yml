@@ -1,6 +1,6 @@
 # Opens an issue when the moving NymVPN pin in hosts/laptop/pins.env is stale.
 # It never commits and never rebuilds: a refresh stays a reviewed change made
-# with infra/scripts/refresh-pins.sh laptop --write.
+# with homelab-tooling refresh-pins laptop --write.
 #
 # The base is not watched and has nothing to refresh: hosts/laptop/pins.env
 # carries the fedora-bootc release tag and every build resolves it, so drift
@@ -25,10 +25,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: install skopeo, jq and curl
+      - name: install skopeo and curl
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends skopeo jq curl
+          sudo apt-get install -y --no-install-recommends skopeo curl
 
       - name: check the NymVPN pin
         id: check
@@ -36,13 +36,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          ./infra/scripts/refresh-pins.sh laptop --check >"$RUNNER_TEMP/check" 2>&1
+          PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli refresh-pins laptop --check >"$RUNNER_TEMP/check" 2>&1
           status=$?
           cat "$RUNNER_TEMP/check"
           case $status in
             0) echo "drift=false" >>"$GITHUB_OUTPUT" ;;
             1) echo "drift=true" >>"$GITHUB_OUTPUT" ;;
-            *) echo "refresh-pins.sh failed (status $status)" >&2; exit "$status" ;;
+            *) echo "refresh-pins failed (status $status)" >&2; exit "$status" ;;
           esac
 
       - name: open, update, or close the issue
@@ -74,7 +74,7 @@ jobs:
           body=$(cat <<'BODY'
           $title
 
-          Refresh with `infra/scripts/refresh-pins.sh laptop --write`, commit
+          Refresh with `uv run --locked --all-packages homelab-tooling refresh-pins laptop --write`, commit
           `hosts/laptop/pins.env`, and let publish-laptop-image.yml rebuild. A
           NymVPN bump is a new release tarball: check its notes before pinning.
 

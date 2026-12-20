@@ -7,7 +7,7 @@ ignore: |
   units/secrets/state/
   # A post-quantum age recipient is one unbreakable ~1970-character word, so
   # line-length cannot hold and it cannot be wrapped without changing the key.
-  # infra/scripts/sops-policy.py check is its validator (canonical hash), and sops
+  # homelab-tooling sops-policy check is its validator (canonical hash), and sops
   # parses the file on every rewrap.
   .sops.yaml
 

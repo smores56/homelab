@@ -49,7 +49,7 @@ contains() {
 
 # The workflow is the only thing that publishes this image, and it builds through
 # the one program every host builds through, so what it can no longer carry is the
-# Containerfile path: that is infra/scripts/build-image.sh's. The checker asserts the
+# Containerfile path: that is homelab-tooling build-image's. The checker asserts the
 # build arguments; this asserts the workflow still runs at all, and that a change
 # to the program republishes what it built.
 @test "the laptop publish workflow covers the tree it builds" {
@@ -58,10 +58,10 @@ contains() {
     contains 'uses: ./.github/workflows/classify-push.yml' "$workflow"
     contains 'uses: ./.github/workflows/publish-bootc.yml' "$workflow"
     contains 'image: laptop' "$workflow"
-    run infra/scripts/check/publish-scope.sh --sets --host laptop
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --sets --host laptop
     assert_success
     assert_output --partial "boot"$'\t'"hosts/laptop/rootfs/**"
-    assert_output --partial "boot"$'\t'"infra/scripts/build-image.sh"
+    assert_output --partial "boot"$'\t'"units/tooling/src/homelab/tooling/images.py"
     assert_output --partial "boot"$'\t'".github/workflows/publish-bootc.yml"
     assert_output --partial "boot"$'\t'"units/platform/state/containers/policy.d/laptop.json"
     assert_output --partial "boot"$'\t'"units/platform/state/sudoers/10-human-gate"
@@ -69,18 +69,18 @@ contains() {
     # with the production key.
     contains "if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'" "$workflow"
     contains './hosts/laptop/check.sh' "$bootc"
-    contains 'run: infra/scripts/build-image.sh "$IMAGE"' "$bootc"
-    contains 'hosts/laptop/Containerfile' infra/scripts/build-image.sh
+    contains 'run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE"' "$bootc"
+    contains 'hosts/laptop/Containerfile' units/tooling/src/homelab/tooling/images.py
     contains '. hosts/laptop/pins.env' "$bootc"
     # The build context is the repository root: the key, the policy and the
     # sudoers gate live in units/platform/state/ (SDLC #1024).
     contains 'units/platform/state/containers/cosign.pub' "$bootc"
 
-    # The updater the boot unit runs, and the library it sources.
-    run infra/scripts/check/publish-scope.sh --sets --host laptop
+    # The updater the boot unit runs, and the Python tooling source it uses.
+    run env PYTHONPATH="$repo_root/units/tooling/src" python3 -m homelab.tooling.cli publish-scope --sets --host laptop
     assert_success
-    assert_output --partial "boot"$'\t'"infra/scripts/sysext-update.sh"
-    assert_output --partial "boot"$'\t'"infra/scripts/lib/**"
+    assert_output --partial "boot"$'\t'"units/tooling/src/**"
+    assert_output --partial "boot"$'\t'"hosts/laptop/scripts/sysext-update.sh"
 }
 
 # The repository CI pushes to is the laptop's own fact, like every other host's.

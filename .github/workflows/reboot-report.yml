@@ -43,4 +43,4 @@ jobs:
           set -euo pipefail
           # Eight days back covers the week that just ended in full, whatever
           # weekday this run lands on.
-          ./infra/scripts/reboot-report.sh --ensure-issue --since "$(date -u -d '8 days ago' +%F)"
+          PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli reboot-report --ensure-issue --since "$(date -u -d '8 days ago' +%F)"
