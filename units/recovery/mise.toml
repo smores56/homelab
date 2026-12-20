@@ -20,4 +20,5 @@ sources = [
   "^pyproject.toml",
   "README.md",
   "../../docs/recovery-kit.md",
+  "!@gitignore",
 ]

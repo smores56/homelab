@@ -24,7 +24,9 @@ def test_machine_workflow_is_scoped_to_machine_tests() -> None:
     assert "MISE_SCOPE: all" not in ci
     assert "//units/user:test" not in ci
     assert "units/user/state" not in ci
-    assert "mise install --locked --monorepo" in ci
+    assert "jdx/mise-action@" in ci
+    assert "install: false" not in ci
+    assert "hashFiles('mise.lock')" in ci
     assert "run: mise run check" in ci
 
 

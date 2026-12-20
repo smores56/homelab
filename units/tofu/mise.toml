@@ -21,4 +21,5 @@ sources = [
   "../../.github/workflows/tofu-apply.yml",
   "../../.github/workflows/tofu-drift.yml",
   "../../units/tooling/**",
+  "!@gitignore",
 ]

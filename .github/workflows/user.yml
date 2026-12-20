@@ -72,9 +72,7 @@ jobs:
         with:
           version: 2026.12.13
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
-          install: false
-      - name: install the locked mise tools
-        run: mise install --locked --monorepo
+          cache_key: mise-v1-{{platform}}-{{version}}-p{{cache_period}}-${{ hashFiles('mise.lock') }}
       - name: run the shared check
         env:
           MISE_AFFECTED_BASE: ${{ needs.decide.outputs.base }}

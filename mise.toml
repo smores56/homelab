@@ -26,6 +26,7 @@ sources = [
   "^image/**",
   "^unit.toml",
   "^pyproject.toml",
+  "!@gitignore",
 ]
 outputs = []
 cache = { enabled = true }
