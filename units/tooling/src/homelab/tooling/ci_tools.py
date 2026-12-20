@@ -91,7 +91,9 @@ def _need_pin(pins: dict[str, str], name: str) -> str:
 
 
 def _install_ci_tools_impl(args: list[str]) -> int:
-    dest_arg = args[0] if args and args[0] else str(Path.home() / ".local/bin")
+    if not args or not args[0]:
+        die("install-ci-tools", "usage: homelab-tooling install-ci-tools DEST_BIN", 2)
+    dest_arg = args[0]
     dest = dest_arg[:-1] if dest_arg.endswith("/") else dest_arg
     if os.path.basename(dest) != "bin":
         print(
@@ -107,7 +109,7 @@ def _install_ci_tools_impl(args: list[str]) -> int:
     except (OSError, ValueError) as exc:
         die("install-ci-tools", f"cannot read units/platform/state/pins.env: {exc}", 2)
 
-    xdg = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
+    xdg = os.environ.get("XDG_DATA_HOME") or str(dest_path.parent / "share")
     bats_lib_dest = Path(os.environ.get("BATS_LIB_DEST") or f"{xdg}/bats")
     tool_set = os.environ.get("INSTALL_TOOLS") or "all"
     if tool_set not in ("all", "cosign"):

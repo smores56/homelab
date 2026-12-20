@@ -130,7 +130,7 @@ def migrate(repo: Path, rev: str, out: Path, force: bool, sops: str) -> int:
     env = os.environ.copy()
     if not any(env.get(name) for name in ("SOPS_AGE_KEY_CMD", "SOPS_AGE_KEY_FILE", "SOPS_AGE_KEY")):
         print(
-            "materia-vault: set SOPS_AGE_KEY_FILE or SOPS_AGE_KEY_CMD; this tool reads no identity from $HOME",
+            "materia-vault: set SOPS_AGE_KEY_FILE or SOPS_AGE_KEY_CMD; this tool reads no identity from a home directory",
             file=sys.stderr,
         )
         return 1

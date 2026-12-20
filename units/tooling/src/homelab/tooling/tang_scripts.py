@@ -446,8 +446,7 @@ def provision_sd(argv: list[str], host_dir: Path | None = None) -> int:
                 return 1
             image_path = image_arg
         else:
-            home = os.environ.get("HOME") or str(Path.home())
-            cache_base = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
+            cache_base = os.environ.get("XDG_CACHE_HOME") or tempfile.gettempdir()
             cache = os.path.join(cache_base, "homelab-tang")
             try:
                 os.makedirs(cache, exist_ok=True)
