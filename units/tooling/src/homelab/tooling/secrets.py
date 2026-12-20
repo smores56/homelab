@@ -619,7 +619,12 @@ def check_secrets(
     for rel in tracked(repo):
         if not (
             rel.startswith(
-                ("units/server/state/", "infra/scripts/", "units/server/state/rootfs/", "tests/")
+                (
+                    "units/server/state/",
+                    "units/tooling/src/",
+                    "units/platform/state/",
+                    "units/materia/state/",
+                )
             )
             and rel.endswith((".sh", ".py", ".container", ".service", ".timer"))
         ):
@@ -629,6 +634,9 @@ def check_secrets(
             if ref not in names:
                 bad(f"{rel}: /run reference {ref} has no index output")
         for ref in UNIT_REF.findall(text):
+            # Native Materia components use their own vault namespace.
+            if ref.startswith("materia-"):
+                continue
             if f"{ref}.yaml" not in names:
                 bad(f"{rel}: Podman secret {ref} has no index output")
 

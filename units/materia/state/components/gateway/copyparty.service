@@ -21,7 +21,7 @@ Group=caddy
 # Everything copyparty writes on this host: four random salt files under .config
 # on first start (no corpus data) and the --hist directory. StateDirectory is
 # also what ProtectSystem=strict exempts; naming the same path in ReadWritePaths
-# is what keeps it in hosts/edge/unit-paths.tsv, and with it the check that
+# is what keeps it in units/edge/state/unit-paths.tsv, and with it the check that
 # something creates it before boot.
 StateDirectory=copyparty
 ReadWritePaths=/var/lib/copyparty

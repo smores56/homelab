@@ -518,7 +518,8 @@ def run(ctx: Context, report: Report) -> None:
         "no policy loader unit ships", not ctx.exists(f"{SYSTEMD}/selinux-sudo-rssh.service")
     )
     report.check(
-        "no policy loader script ships", not ctx.exists("infra/scripts/selinux-sudo-rssh-load.sh")
+        "no policy loader script ships",
+        not ctx.exists("units/server/state/scripts/selinux-sudo-rssh-load.sh"),
     )
     report.check("the image wires no policy loader", ctx.lacks("selinux-sudo-rssh", CF))
     report.check(
@@ -565,7 +566,8 @@ def run(ctx: Context, report: Report) -> None:
         ),
     )
     report.check(
-        "the enrollment script is gone", not ctx.exists("infra/scripts/enroll-yubikey-totp.sh")
+        "the enrollment script is gone",
+        not ctx.exists("units/server/state/scripts/enroll-yubikey-totp.sh"),
     )
     totp_excludes = [
         "units/server/src/homelab/server/**",

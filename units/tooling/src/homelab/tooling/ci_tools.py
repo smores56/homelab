@@ -25,16 +25,6 @@ from homelab.tooling._core import ToolError, die, load_shell_env, repo_root, run
 TOFU_VERSION = "1.13.9"
 TOFU_SHA256 = "bc44eb6b06446ba83bd4072114891987f590f66cca712737a7f1147c50c539ce"
 
-# The legacy suites' test runner and the job queue `bats --jobs` shells out to.
-BATS_VERSION = "1.14.0"
-BATS_SHA256 = "bb537b70b15b732f6d8827dd6578e3d8ce166636ce1f18ea9a074184fcce9177"
-PARALLEL_VERSION = "20261122"
-PARALLEL_SHA256 = "95d3f68a482561c68fbc1a136b7e10098b7068493451b53380b322388403aa6f"
-BATS_SUPPORT_VERSION = "0.3.0"
-BATS_SUPPORT_SHA256 = "7815237aafeb42ddcc1b8c698fc5808026d33317d8701d5ec2396e9634e2918f"
-BATS_ASSERT_VERSION = "2.2.4"
-BATS_ASSERT_SHA256 = "e305df20c4c36cba4570e10f1cd824efb1ae71d88b5ef474550781ebee04192f"
-
 # The Python tool environment's runner: ruff, ty and pytest are pinned in
 # uv.lock and installed from it, so this is the only Python binary fetched.
 UV_VERSION = "0.13.8"
@@ -109,8 +99,6 @@ def _install_ci_tools_impl(args: list[str]) -> int:
     except (OSError, ValueError) as exc:
         die("install-ci-tools", f"cannot read units/platform/state/pins.env: {exc}", 2)
 
-    xdg = os.environ.get("XDG_DATA_HOME") or str(dest_path.parent / "share")
-    bats_lib_dest = Path(os.environ.get("BATS_LIB_DEST") or f"{xdg}/bats")
     tool_set = os.environ.get("INSTALL_TOOLS") or "all"
     if tool_set not in ("all", "cosign"):
         die("install-ci-tools", f"unknown tool set {tool_set}", 2)
@@ -180,31 +168,6 @@ def _install_ci_tools_impl(args: list[str]) -> int:
             die("install-ci-tools", f"no cosign asset for {arch}", 2)
         archive = fetch(url, "cosign", sha256)
         _install_file(archive, dest_path / "cosign")
-
-    def install_lib(name: str, version: str, sha256: str) -> None:
-        installed = bats_lib_dest / name
-        version_file = installed / ".version"
-        if (installed / "load.bash").is_file() and version_file.is_file():
-            current = version_file.read_text(encoding="utf-8").rstrip("\n")
-            if current == version:
-                return
-        archive = fetch(
-            f"https://github.com/bats-core/{name}/archive/refs/tags/v{version}.tar.gz",
-            f"{name}.tar.gz",
-            sha256,
-        )
-        work = tmp_path / name
-        work.mkdir(parents=True, exist_ok=True)
-        _extract_tar(archive, work)
-        new_dir = bats_lib_dest / f"{name}.new"
-        if new_dir.exists():
-            shutil.rmtree(new_dir)
-        bats_lib_dest.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(work / f"{name}-{version}"), new_dir)
-        (new_dir / ".version").write_text(f"{version}\n", encoding="utf-8")
-        if installed.exists():
-            shutil.rmtree(installed)
-        shutil.move(str(new_dir), installed)
 
     try:
         if tool_set == "cosign":
@@ -293,42 +256,12 @@ def _install_ci_tools_impl(args: list[str]) -> int:
         _extract_tar(resticprofile, tmp_path)
         _install_file(tmp_path / "resticprofile", dest_path / "resticprofile")
 
-        bats = fetch(
-            f"https://github.com/bats-core/bats-core/archive/refs/tags/v{BATS_VERSION}.tar.gz",
-            "bats.tar.gz",
-            BATS_SHA256,
-        )
-        _extract_tar(bats, tmp_path)
-        install_script = tmp_path / f"bats-core-{BATS_VERSION}" / "install.sh"
-        proc = subprocess.run(
-            ["bash", str(install_script), os.path.dirname(dest) or "."],
-            stdout=subprocess.DEVNULL,
-            check=False,
-        )
-        if proc.returncode != 0:
-            return proc.returncode
-
-        parallel = fetch(
-            f"https://ftp.gnu.org/gnu/parallel/parallel-{PARALLEL_VERSION}.tar.bz2",
-            "parallel.tar.bz2",
-            PARALLEL_SHA256,
-        )
-        _extract_tar(parallel, tmp_path)
-        _install_file(
-            tmp_path / f"parallel-{PARALLEL_VERSION}" / "src" / "parallel",
-            dest_path / "parallel",
-        )
-
-        install_lib("bats-support", BATS_SUPPORT_VERSION, BATS_SUPPORT_SHA256)
-        install_lib("bats-assert", BATS_ASSERT_VERSION, BATS_ASSERT_SHA256)
-
         for tool, version_args in (
             ("tofu", ["version"]),
             ("sops", ["--version"]),
             ("age", ["--version"]),
             ("cosign", ["version"]),
             ("restic", ["version"]),
-            ("bats", ["--version"]),
             ("uv", ["--version"]),
             ("shfmt", ["--version"]),
             ("actionlint", ["--version"]),
@@ -340,16 +273,6 @@ def _install_ci_tools_impl(args: list[str]) -> int:
             )
             if proc.returncode != 0:
                 return proc.returncode
-        parallel_proc = subprocess.run(
-            [str(dest_path / "parallel"), "--version"],
-            stdout=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
-        if parallel_proc.returncode != 0:
-            return parallel_proc.returncode
-        if parallel_proc.stdout:
-            print(parallel_proc.stdout.splitlines()[0])
         return 0
     finally:
         shutil.rmtree(tmp_path, ignore_errors=True)

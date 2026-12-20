@@ -1,15 +1,15 @@
-# Build context exclusions for the repo-root builds (units/server, units/edge,
-# units/laptop). Every Containerfile reads only its host unit tree, units/platform/, infra/lib/,
-# units/materia/state/, infra/scripts/ and the few artifacts it names; the dotfiles, docs, git
+# Build context exclusions for the repo-root builds (the host and application
+# images). Every Containerfile reads only its own unit tree, units/platform/,
+# units/materia/state/, units/tooling/src/, units/data-plane/src/ and the few
+# artifacts it names; the human-interactive dotfiles (units/user/), docs, git
 # history, and package caches never need to enter the context.
 .git
 .github
 .worktrees
 .direnv
 docs
-tests
 **/__pycache__
 **/*.pyc
 units/tofu/state/.terraform
 units/tofu/state/.terraform.lock.hcl
-user
+units/user

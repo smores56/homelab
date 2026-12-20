@@ -399,7 +399,6 @@ def test_collector_services_have_standalone_shapes(repo_root: Path) -> None:
     )
     for name in ("notes", "tasks", "photos", "music", "media", "mail", "waterfox"):
         assert not list(component.glob(f"agent-collect*{name}*"))
-    assert not (repo_root / "apps/waterfox_ingest").exists()
 
 
 def test_collector_manifest_entries_and_timers(repo_root: Path) -> None:

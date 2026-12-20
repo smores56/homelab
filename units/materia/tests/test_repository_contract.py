@@ -37,7 +37,7 @@ FORBIDDEN_STATE_NAMES = frozenset(
     }
 )
 FORBIDDEN_STATE_DIRS = frozenset({"tests", "docs", "__pycache__"})
-FORBIDDEN_STATE_SUFFIXES = frozenset({".py", ".pyi", ".pkl", ".pcf", ".bats", ".md"})
+FORBIDDEN_STATE_SUFFIXES = frozenset({".py", ".pyi", ".pkl", ".pcf", ".md"})
 RETIRED_RENDER_MARKERS = (".pkl", "PklProject", "render.sh", "materia-render")
 
 BACKUP_SERVICES: dict[str, tuple[str, ...]] = {

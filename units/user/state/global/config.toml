@@ -57,10 +57,6 @@ shellcheck = "0.12.0"
 # The homelab gate runs both; yamllint is pipx like basedpyright.
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:fish-shell/fish-shell" = "4.9.3"
-# The gate's test runner; `bats --jobs` shells out to GNU parallel, which has no
-# aqua entry and no GitHub release, so conda-forge's noarch build.
-"aqua:bats-core/bats-core" = "1.14.0"
-"conda:parallel" = "20260922"
 "github:Gobidev/pfetch-rs" = "3.1.1"
 "aqua:junegunn/fzf" = "0.75.0"
 # Mitos is the selection-first editor; no aqua entry, so its GitHub release

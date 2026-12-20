@@ -77,7 +77,6 @@ def test_shim_help_dispatches_to_python_package(
 def test_user_shell_glue_is_documented_and_retired_files_are_gone(
     state_root: Path, user_unit: Path
 ) -> None:
-    assert not (state_root / "scripts/install-bats-libs.sh").exists()
     assert not (state_root / "scripts/opencode-projects.py").exists()
     assert not (state_root / "scripts/sops-policy.py").exists()
     assert (state_root / "scripts/bootstrap.sh").is_file()

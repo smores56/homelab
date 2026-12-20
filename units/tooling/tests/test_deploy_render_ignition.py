@@ -272,7 +272,6 @@ class FakeRepo:
         (root / "units/secrets/state").mkdir(parents=True)
         (root / "units/server/state/ignition/operator").mkdir(parents=True)
         (root / "units/edge/state/ignition").mkdir(parents=True)
-        (root / "tests/fixtures").mkdir(parents=True)
         (root / "units/platform/state/pins.env").write_text(
             "UCORE_TAG=stable\nUCORE_IMAGE=ghcr.io/ublue-os/ucore:${UCORE_TAG}\n",
             encoding="utf-8",
@@ -293,7 +292,6 @@ class FakeRepo:
             "ssh-ed25519 operator\n",
             encoding="utf-8",
         )
-        (root / "tests/fixtures/cosign.pub").write_text("fixture key\n", encoding="utf-8")
         (root / "units/secrets/state/boot.json").write_text("{}", encoding="utf-8")
         operator = root / "units/server/state/ignition/operator"
         (operator / "derived-image").write_text(
