@@ -132,6 +132,20 @@ def test_scripts_have_no_home_fallback_or_owner_repair(repo_root: Path) -> None:
     assert "home-layout path assistant" in boundary
 
 
+def test_install_agent_quadlet_runs_an_init_to_reap_orphans(repo_root: Path) -> None:
+    install = _script(repo_root, "install-agent-account.sh").read_text(encoding="utf-8")
+    assert "RunInit=true" in install
+    assert "run opencode as PID 1" not in install
+
+
+def test_boundary_script_proves_the_coding_container_reaps_orphans(repo_root: Path) -> None:
+    boundary = _script(repo_root, "check-agent-boundary.sh").read_text(encoding="utf-8")
+    assert "the coding Quadlet enables Podman's init" in boundary
+    assert "RunInit=true" in boundary
+    assert "the coding container reaps orphaned children" in boundary
+    assert "ps -eo stat= | grep -c" in boundary
+
+
 def test_boundary_script_checks_builtin_websearch_and_retired_proxy_absence(
     repo_root: Path,
 ) -> None:

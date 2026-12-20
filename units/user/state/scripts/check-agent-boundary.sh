@@ -226,6 +226,12 @@ check "the old direct unit is masked for agent" \
 check "the coding Quadlet is root-owned and not a symlink" \
   bash -c 'test ! -L "$0" && test "$(stat -c %U:%a "$0")" = root:644' \
   "$agent_home/.config/containers/systemd/agent-coding.container"
+check "the coding Quadlet enables Podman's init" \
+  grep -qxF 'RunInit=true' "$agent_home/.config/containers/systemd/agent-coding.container"
+container_zombies=$(agent_container sh -c \
+  '(sleep 0.2 &); sleep 0.5; ps -eo stat= | grep -c "^Z" || true' 2>/dev/null || true)
+check "the coding container reaps orphaned children" \
+  test "$container_zombies" = 0
 check "the agent user unit directory is root-owned" \
   test "$(stat -c %U:%a "$agent_home/.config/systemd/user")" = root:755
 check "the agent can write its podman config directory" \

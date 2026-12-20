@@ -481,10 +481,13 @@ ContainerName=agent-coding
 AutoUpdate=registry
 Network=pasta
 PublishPort=127.0.0.1:49374:49374
-# Map the host agent onto the image's agent user, and run opencode as PID 1:
-# the image's default entrypoint is not part of this server.
+# Map the host agent onto the image's agent user. RunInit runs Podman's minimal
+# init as PID 1 so orphaned grandchildren from hooks and tool commands are
+# reaped instead of piling up as zombies; the image's default entrypoint is not
+# part of this server.
 UserNS=keep-id:uid=1000,gid=1000
 User=1000:1000
+RunInit=true
 Entrypoint=$agent_bin/opencode
 SecurityLabelDisable=true
 Environment=HOME=$agent_home
