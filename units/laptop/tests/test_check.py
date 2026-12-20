@@ -74,6 +74,7 @@ README = """# Fixture laptop
 state/rootfs/usr/libexec/bootc-update-reminder
 state/rootfs/usr/libexec/dp-edid-reprobe
 state/rootfs/usr/libexec/firewall-zones
+state/rootfs/usr/bin/homelab-tooling
 state/rootfs/usr/bin/start-session
 state/scripts/sysext-update.sh
 """

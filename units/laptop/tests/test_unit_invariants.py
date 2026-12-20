@@ -108,6 +108,7 @@ def test_containerfile_consumes_shared_python_base_and_builds_workspace_venv() -
     )
     assert "/usr/libexec/homelab/venv/bin/python /run/build/units/render_units.py" in text
     assert "test -x /usr/libexec/homelab/venv/bin/python" in text
+    assert "test -x /usr/bin/homelab-tooling" in text
     assert "import homelab.laptop.check, homelab.platform.render_units, homelab.tooling.cli" in text
     assert "bootc container lint" in text
     assert not re.search(r"(^|[^/-])dnf\s", text, re.MULTILINE)
@@ -524,6 +525,7 @@ def test_only_tiny_documented_shim_shell_files_remain() -> None:
         "state/rootfs/usr/libexec/bootc-update-reminder": ("homelab.laptop.bootc_update_reminder"),
         "state/rootfs/usr/libexec/dp-edid-reprobe": "homelab.laptop.dp_edid_reprobe",
         "state/rootfs/usr/libexec/firewall-zones": "homelab.laptop.firewall_zones",
+        "state/rootfs/usr/bin/homelab-tooling": "homelab.tooling.cli",
         "state/rootfs/usr/bin/start-session": "homelab.laptop.session",
         "state/scripts/sysext-update.sh": "homelab.tooling.cli sysext-update",
     }
