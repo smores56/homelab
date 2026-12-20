@@ -277,11 +277,14 @@ image's `gateway-update.service` sets
 `MATERIA_SOURCE_SUBPATH=units/materia/state`, keeps
 `MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts`, and passes the explicit SOPS
 settings `MATERIA_ATTRIBUTES=sops`, `MATERIA_SOPS__BASE_DIR=secrets` and
-`MATERIA_SOPS__VAULTS=vault.yml`. The image itself is built from the shared
-`units/python-base` runtime and workspace venv layer in
-`units/edge/image/Containerfile`. After the rebuilt image applies, verify the
-persisted controller checkout at `/var/lib/materia/source` refreshed and the
-gateway component synced:
+`MATERIA_SOPS__VAULTS=vault.yml`. Because `:stable` is Materia v0.8.3, which
+validates `source_subpath` against the cache before it clones, an
+`ExecStartPre` in `gateway-update.service` seeds `/var/lib/materia/source` when
+`units/materia/state` is missing; the controller pulls that clone on every run.
+The image itself is built from the shared `units/python-base` runtime and
+workspace venv layer in `units/edge/image/Containerfile`. After the rebuilt
+image applies, verify the persisted controller checkout at
+`/var/lib/materia/source` refreshed and the gateway component synced:
 
 ```sh
 systemctl cat gateway-update.service | grep MATERIA_SOURCE_SUBPATH  # expect units/materia/state

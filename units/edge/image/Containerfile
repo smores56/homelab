@@ -137,8 +137,12 @@ ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/
 # (#941's mechanism as a distribution package rather than a snippet here). Its
 # GRUB script is installed by /usr/libexec/boot-counter, because bootupd will not
 # regenerate the grub.cfg that would source it (public-edge.md).
+#
+# git-core seeds the Materia source cache before the controller's first sync:
+# :stable is v0.8.3, which validates source_subpath before it clones, so the
+# gateway unit clones the repository when the subpath is missing.
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils git-core; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5
 
@@ -372,6 +376,7 @@ RUN set -eux; \
     test -x /usr/libexec/recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
     /usr/libexec/homelab/venv/bin/python -c 'from pathlib import Path; import homelab.recovery.server; from homelab.recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery package is missing or the recovery blob is invalid" >&2; exit 1; }; \
     test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
+    test -x /usr/bin/git || { echo "git is missing: the gateway unit cannot seed the Materia source cache before its first sync" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
     test -x /usr/bin/podman || { echo "podman is missing: the Materia controller cannot run" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/gateway-update.service || { echo "the Materia controller unit is missing: edge runtime state would never sync" >&2; exit 1; }; \

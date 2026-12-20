@@ -115,6 +115,8 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
         "MATERIA_SOPS__VAULTS=vault.yml",
         "OnFailure=deploy-page@%n.service",
         "Requires=podman.socket",
+        "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",
+        "git clone --branch main https://github.com/smores56/homelab /var/lib/materia/source",
         "ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete",
         "WantedBy=multi-user.target",
     ):
@@ -128,6 +130,7 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
     assert re.search(r"^[ \t]+gateway-update\.timer \\$", containerfile, re.MULTILINE)
     assert re.search(r"^[ \t]+podman\.socket \\$", containerfile, re.MULTILINE)
     assert "COPY units/edge/state/systemd/ /usr/lib/systemd/system/" in containerfile
+    assert "policycoreutils git-core;" in containerfile
 
     out = tmp_path / "edge-plane"
     render_plane(out)

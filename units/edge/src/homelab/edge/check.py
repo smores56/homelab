@@ -826,6 +826,18 @@ class EdgeCheck:
         for needle in checks:
             if not _contains(service, needle):
                 return False
+        if not _contains(
+            service,
+            "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",
+        ):
+            return False
+        if not _contains(
+            service,
+            "git clone --branch main https://github.com/smores56/homelab /var/lib/materia/source",
+        ):
+            return False
+        if re.search(r"(?m)^[ \t]*dnf5[^\n]*\bgit-core\b", _read(self.containerfile)) is None:
+            return False
         if not _has_line(self.gateway_timer, "Unit=gateway-update.service"):
             return False
         if not _has_line(self.gateway_timer, "OnCalendar=*-*-* 04:30:00 America/New_York"):

@@ -909,6 +909,22 @@ MUTATIONS = [
         "MATERIA_SOURCE_SUBPATH=units/other/state",
     ),
     (
+        "controller source cache seed removed",
+        "the image keeps the boot contract and delegates component units",
+        "units/edge/state/systemd/gateway-update.service",
+        "sub",
+        r"^ExecStartPre=/usr/bin/bash -c [^\n]*\n?",
+        "",
+    ),
+    (
+        "edge image drops git-core",
+        "the image keeps the boot contract and delegates component units",
+        "units/edge/image/Containerfile",
+        "sub",
+        r"policycoreutils git-core;",
+        "policycoreutils;",
+    ),
+    (
         "controller sops attributes removed",
         "the image keeps the boot contract and delegates component units",
         "units/edge/state/systemd/gateway-update.service",

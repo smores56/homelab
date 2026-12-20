@@ -34,6 +34,11 @@ ConfigurationDirectoryMode=0700
 # installs the component copy here. It is not a StateDirectory because other
 # host-local drop-ins share it.
 ExecStartPre=/usr/bin/install -d -m 0755 /etc/containers/systemd
+# :stable is Materia v0.8.3, which validates source_subpath against the cache
+# before it clones; seed the clone so a fresh edge or one upgraded from the
+# pre-Materia image can reach the first sync. The controller pulls it on every
+# run; drop this when the pinned image carries the upstream subpath fix.
+ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state || { rm -rf /var/lib/materia/source; /usr/bin/git clone --branch main https://github.com/smores56/homelab /var/lib/materia/source; }'
 # MATERIA_SCRIPTS_DIR is the hostman install target. The executor's
 # scripts_dir override does not move installs, so they would land in the
 # container's ephemeral /usr/local/bin.
