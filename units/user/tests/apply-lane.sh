@@ -124,13 +124,13 @@ case $env_set in
 esac
 case $env_set in
   *desktop-linux*)
-    mode_is "$HOME/.local/bin/opencode-dev" 755
-    mode_is "$HOME/.local/bin/opencode-dev-seed" 755
+    mode_is "$HOME/.local/bin/opencode-desktop" 755
+    mode_is "$HOME/.local/bin/opencode-desktop-seed" 755
     mode_is "$HOME/.local/bin/umbriel-move" 755
     mode_is "$HOME/.local/bin/umbriel-layout" 755
     [ -x "$HOME/.local/bin/umbriel-focus-or-tab" ] ||
       fail "the Umbriel focus helper was not built"
-    mode_is "$HOME/.local/share/applications/ai.opencode.desktop.dev.desktop" 644
+    mode_is "$HOME/.local/share/applications/ai.opencode.desktop.desktop" 644
     ;;
 esac
 present "$HOME/.config/git/machine.inc"

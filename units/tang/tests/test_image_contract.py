@@ -187,12 +187,18 @@ def test_containerfile_consumes_shared_python_base_and_venv(repo_root: Path) -> 
     assert "FROM ${PYTHON_BASE_IMAGE} AS python-runtime" in containerfile
     assert "uv sync --frozen --package homelab-tang --no-dev --no-editable" in containerfile
     assert "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in containerfile
-    assert "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python" in containerfile
+    assert (
+        "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python"
+        in containerfile
+    )
     assert (
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile
     )
-    assert "PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin" in containerfile
+    assert (
+        "PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin"
+        in containerfile
+    )
     assert re.search(r"uv|python-base", containerfile)
     assert "install tang jq python3" not in containerfile
     assert "dnf5 -y --setopt=install_weak_deps=False install tang;" in containerfile

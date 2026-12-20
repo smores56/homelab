@@ -98,18 +98,18 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
       org.opencontainers.image.vendor="smores56"
 
 # Shared Python/uv runtime layer and the built workspace venv. The venv records
-# its base interpreter at /opt/homelab-python/current, so both are copied to the
+# its base interpreter at /usr/libexec/homelab/python/current, so both are copied to the
 # same paths they were built at.
-COPY --from=python-runtime /opt/homelab-python /opt/homelab-python
+COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python
 COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
-ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     VIRTUAL_ENV=/usr/libexec/homelab/venv \
-    UV_PYTHON_INSTALL_DIR=/opt/homelab-python \
+    UV_PYTHON_INSTALL_DIR=/usr/libexec/homelab/python \
     UV_PYTHON_PREFERENCE=only-managed \
     UV_PYTHON_DOWNLOADS=never \
-    UV_PYTHON=/opt/homelab-python/current/bin/python3.14
+    UV_PYTHON=/usr/libexec/homelab/python/current/bin/python3.14
 
 # The packages this image adds, and the places it departs from the server's
 # no-package-layer rule for stated reasons: uCore minimal carries firewalld,
@@ -137,10 +137,29 @@ ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin:/usr/loca
 # (#941's mechanism as a distribution package rather than a snippet here). Its
 # GRUB script is installed by /usr/libexec/boot-counter, because bootupd will not
 # regenerate the grub.cfg that would source it (public-edge.md).
+#
+# git-core seeds the Materia source cache before the controller's first sync:
+# :stable is v0.8.3, which validates source_subpath before it clones, so the
+# gateway unit clones the repository when the subpath is missing.
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils git-core; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5
+
+# The containers signature policy is one contract with one per-host table. The
+# edge uses the server's table, and renders the document at build time from the
+# same source the Ignition render and the publish job use, so a box installed
+# before a registry was added does not keep an old /etc/policy.json forever.
+COPY units/platform/state/containers/policy.json units/platform/state/containers/render-policy.sh /tmp/containers/
+COPY units/platform/state/containers/policy.d/server.json /tmp/containers/policy.d/
+COPY units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub
+COPY units/platform/state/containers/registries.d/ghcr.io-homelab.yaml \
+     /etc/containers/registries.d/ghcr.io-homelab.yaml
+RUN set -eux; \
+    mkdir -p /etc/containers; \
+    /tmp/containers/render-policy.sh server >/etc/containers/policy.json; \
+    chmod 0644 /etc/containers/policy.json; \
+    rm -rf /tmp/containers
 
 # Materia installs executable component scripts under /var/lib/materia/scripts
 # and systemd runs them directly. /var inherits var_lib_t, which an enforcing
@@ -209,7 +228,6 @@ COPY units/edge/state/scripts/boot-counter.sh /usr/libexec/boot-counter
 # The daily update program and its pre-switch hooks. The deploy-update role is the only
 # edge deploy path: it switches the published edge reference and greenboot judges
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
-COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
 # The update window records whether its restart was a soft reboot, so the reboot
 # report can name it: a soft reboot keeps the kernel, so nothing in the journal
 # separates the two afterwards.
@@ -320,8 +338,12 @@ RUN set -eux; \
     test ! -e /etc/caddy || { echo "/etc/caddy exists: bootc keeps a host's /etc, so a packaged config there would shadow the one Materia installs" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
+    grep -qF '/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli deploy-page' /usr/libexec/deploy-page || { echo "the failure page shim does not run from the workspace venv: OnFailure would fail before paging" >&2; exit 1; }; \
     test -x /usr/libexec/homelab/venv/bin/python || { echo "the workspace venv Python is missing: no host program could run" >&2; exit 1; }; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.edge.check, homelab.edge.firewall, homelab.recovery.server, homelab.tooling.cli, homelab.tooling.notify, cryptography' || { echo "the workspace venv is missing an edge, recovery or tooling module, or cryptography" >&2; exit 1; }; \
+    /usr/libexec/homelab/venv/bin/python -c 'import json; from pathlib import Path; policy = json.loads(Path("/etc/containers/policy.json").read_text()); docker = policy["transports"]["docker"]; assert policy["default"] == [{"type": "reject"}]; assert docker["ghcr.io/smores56/homelab"][0]["keyPath"] == "/etc/pki/containers/homelab.pub"; assert docker["ghcr.io/stryan/materia"] == [{"type": "insecureAcceptAnything"}]' || { echo "the image does not ship the rendered containers signature policy: gateway-update would be rejected" >&2; exit 1; }; \
+    test -s /etc/pki/containers/homelab.pub || { echo "the image does not ship the cosign public key the policy names" >&2; exit 1; }; \
+    grep -qF 'use-sigstore-attachments: true' /etc/containers/registries.d/ghcr.io-homelab.yaml || { echo "the image does not ship the sigstore lookaside setting bootc needs" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
     test -f /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
     ! grep -q '<service' /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone carries a service list; stock public ships ssh, which would publish sshd on the internet" >&2; exit 1; }; \
@@ -354,6 +376,7 @@ RUN set -eux; \
     test -x /usr/libexec/recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
     /usr/libexec/homelab/venv/bin/python -c 'from pathlib import Path; import homelab.recovery.server; from homelab.recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery package is missing or the recovery blob is invalid" >&2; exit 1; }; \
     test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
+    test -x /usr/bin/git || { echo "git is missing: the gateway unit cannot seed the Materia source cache before its first sync" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
     test -x /usr/bin/podman || { echo "podman is missing: the Materia controller cannot run" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/gateway-update.service || { echo "the Materia controller unit is missing: edge runtime state would never sync" >&2; exit 1; }; \

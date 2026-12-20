@@ -277,11 +277,14 @@ image's `gateway-update.service` sets
 `MATERIA_SOURCE_SUBPATH=units/materia/state`, keeps
 `MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts`, and passes the explicit SOPS
 settings `MATERIA_ATTRIBUTES=sops`, `MATERIA_SOPS__BASE_DIR=secrets` and
-`MATERIA_SOPS__VAULTS=vault.yml`. The image itself is built from the shared
-`units/python-base` runtime and workspace venv layer in
-`units/edge/image/Containerfile`. After the rebuilt image applies, verify the
-persisted controller checkout at `/var/lib/materia/source` refreshed and the
-gateway component synced:
+`MATERIA_SOPS__VAULTS=vault.yml`. Because `:stable` is Materia v0.8.3, which
+validates `source_subpath` against the cache before it clones, an
+`ExecStartPre` in `gateway-update.service` seeds `/var/lib/materia/source` when
+`units/materia/state` is missing; the controller pulls that clone on every run.
+The image itself is built from the shared `units/python-base` runtime and
+workspace venv layer in `units/edge/image/Containerfile`. After the rebuilt
+image applies, verify the persisted controller checkout at
+`/var/lib/materia/source` refreshed and the gateway component synced:
 
 ```sh
 systemctl cat gateway-update.service | grep MATERIA_SOURCE_SUBPATH  # expect units/materia/state
@@ -320,6 +323,16 @@ makes it permanent.
 `/etc/containers/policy.json`, whose default rule is `reject`, so an image the
 repository's cosign key did not sign fails the run instead of booting. Nothing
 passes a policy flag: the policy is the check.
+
+The edge image renders that policy from the shared contract at build time and
+also ships the cosign public key and `registries.d` entry. A box installed before
+the image carried them keeps its older Ignition copy in `/etc`; after the first
+boot of an image that does, reconcile the default once:
+
+```sh
+sudo cmp -s /usr/etc/containers/policy.json /etc/containers/policy.json ||
+  sudo install -m 0644 /usr/etc/containers/policy.json /etc/containers/policy.json
+```
 
 **An update that fails pages.** The unit carries
 `OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the

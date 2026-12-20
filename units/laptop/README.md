@@ -14,10 +14,10 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 | File | Owns |
 | --- | --- |
-| `state/pins.env` | every external reference this image owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual image pins. The shared CI pins (cosign) keep one copy in `units/platform/state/pins.env`; the extension's pins are `state/sysext/zellij.env`, `state/sysext/1password.env` and `state/sysext/waterfox.env` |
-| `image/Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the Fedora closure for the extension's 1Password and Waterfox payloads, config copy, unit enables, `bootc container lint`; it consumes the published `units/python-base` runtime and builds the workspace venv in a `python-runtime` stage |
+| `state/pins.env` | every external reference this image owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual image pins. The shared CI pins (cosign) keep one copy in `units/platform/state/pins.env`; the extension's pins are `state/sysext/zellij.env`, `state/sysext/1password.env` and `state/sysext/zen.env` |
+| `image/Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the Fedora closure for the extension's 1Password and Zen payloads, config copy, unit enables, `bootc container lint`; it consumes the published `units/python-base` runtime and builds the workspace venv in a `python-runtime` stage |
 | `state/rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, and the thin POSIX shims for the runtime modules |
-| `state/sysext/` | the laptop's runtime extension recipe (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config, the loop-volume-hiding udev rule, the native Waterfox desktop entry and native-messaging manifests), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, `1password.env` for the pinned 1Password vendor RPM, `waterfox.env` for the browser tarball, `waterfox/distribution/policies.json` for its force-install policy, `usr/` for the authored files themselves, and the recipe scripts `stage.sh`, `check-boundary.sh`, `label.sh`, `build.sh`, `payload-inputs.sh`, `terra-pair.sh`, `rpm-payload.sh`, `zellij-payload.sh`, `onepassword-payload.sh` and `waterfox-payload.sh`. `publish-laptop-sysext.yml` / `publish-sysext.yml` stage and sign this recipe |
+| `state/sysext/` | the laptop's runtime extension recipe (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config, the loop-volume-hiding udev rule, the native Zen desktop entry and native-messaging manifests), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, `1password.env` for the pinned 1Password vendor RPM, `zen.env` for the browser tarball, `zen/distribution/policies.json` for its force-install policy, `usr/` for the authored files themselves, and the recipe scripts `stage.sh`, `check-boundary.sh`, `label.sh`, `build.sh`, `payload-inputs.sh`, `terra-pair.sh`, `rpm-payload.sh`, `zellij-payload.sh`, `onepassword-payload.sh` and `zen-payload.sh`. `publish-laptop-sysext.yml` / `publish-sysext.yml` stage and sign this recipe |
 | `state/scripts/sysext-update.sh` | the thin POSIX shim copied to `/usr/libexec/sysext-update`; it execs the installed venv's `homelab.tooling.cli sysext-update` |
 | `src/homelab/laptop/` | the host Python package: runtime modules `bootc_update_reminder.py`, `dp_edid_reprobe.py`, `firewall_zones.py` and `session.py`, plus the static check driver `check.py` |
 | `tests/` | broad behavior pytest suites over the image, sysext recipe, pins, runtime modules and shell-shim contracts |
@@ -76,7 +76,7 @@ The image's Python runtime and built unit wheels come from the shared
 `units/python-base` base image through the `python-runtime` stage: `image/Containerfile`
 takes `ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, runs
 `uv sync --frozen --package homelab-laptop --no-dev --no-editable` into
-`/usr/libexec/homelab/venv`, and copies `/opt/homelab-python` plus that venv into
+`/usr/libexec/homelab/venv`, and copies `/usr/libexec/homelab/python` plus that venv into
 the final image with the venv on `PATH`. Publish the matching python-base image
 when the shared runtime changes, then rebuild this image. The static checks are:
 
@@ -99,7 +99,7 @@ when `--check` sees a newer release; it has nothing to say about the base.
 ## Runtime and remaining shell files
 
 The final image copies the shared `units/python-base` runtime under
-`/opt/homelab-python` and the workspace venv under `/usr/libexec/homelab/venv`,
+`/usr/libexec/homelab/python` and the workspace venv under `/usr/libexec/homelab/venv`,
 with `/usr/libexec/homelab/venv/bin` first on the image `PATH`. bootc does not
 project that image `ENV PATH` into host sessions, so `/usr/bin/homelab-tooling`
 is a thin shim for the operator CLI. Every host command invokes that installed
@@ -194,15 +194,15 @@ in the extension marks the image's loop partitions and dm-verity mappers
 read-only volumes every update leaves behind.
 
 The single `laptop.sysext.raw` stream is also the home of the native 1Password
-and Waterfox apps: `design:credential-boundary` owns both, and both ride the
+and Zen apps: `design:credential-boundary` owns both, and both ride the
 extension under `/opt`. 1Password comes from the pinned vendor RPM in
 `state/sysext/1password.env` (its app under `/opt/1Password`, the `/usr/bin` symlinks
 and its desktop file and icons); the image keeps the PAM/polkit/sysusers
 contract, the polkit action, the browser allowlist and its Fedora dependency
-closure. Waterfox rides it under `/opt/waterfox` with its launcher, desktop
-entry, icons, native-messaging manifests and force-install policy, staged from
-`state/sysext/waterfox.env`. OpenCode Rune remains the separate self-updating AppImage
-in `~/Applications`.
+closure. Zen rides it under `/opt/zen` with its launcher, desktop entry,
+icons, native-messaging manifests and force-install policy, staged from
+`state/sysext/zen.env`. OpenCode remains the separate self-updating AppImage
+under `~/.local/opt/opencode-desktop`.
 
 ### Recipe
 
@@ -228,9 +228,9 @@ symlinks. Pinned releases outside an RPM are staged before those rows:
 extracting `/usr` and `/opt` through `rpm-payload.sh`, reproducing the RPM
 `%post`'s `/usr/bin` symlinks and MCP backwards-compat alias, applying
 `chrome-sandbox` 4755 and the helper groups that a sysext build never runs,
-without shipping the vendor auto-update repo); and `waterfox-payload.sh` from
-`state/sysext/waterfox.env` (verifying the tarball and landing
-`/opt/waterfox`, its `/usr/bin/waterfox` launcher, desktop entry, icons,
+without shipping the vendor auto-update repo); and `zen-payload.sh` from
+`state/sysext/zen.env` (verifying the tarball and landing
+`/opt/zen`, its `/usr/bin/zen` launcher, desktop entry, icons,
 force-install policy and native-messaging manifests). The payload carries files
 only: the laptop has no unit or Quadlet rows to stage, so there are no unit
 lists, Quadlet digests or apply hooks.
@@ -273,7 +273,7 @@ URL is pruned, so a pin rots), stages the pinned 1Password RPM through
 verifies its URL, sha256 and signature, extracts `/usr` and `/opt`, and
 reproduces the RPM `%post`'s symlinks, setuid sandbox and setgid helper groups
 without shipping the vendor repo), stages the pinned Zellij release, stages the
-pinned Waterfox tarball into `/opt/waterfox` with its launcher, icons and policy,
+pinned Zen tarball into `/opt/zen` with its launcher, icons and policy,
 and compares the set and input digest (`payload-inputs.sh`, which covers every
 file under `units/laptop/state/sysext/`, the manifest sources and host facts)
 with the `laptop.nevra` line published beside the DDI: an unchanged set builds
@@ -363,13 +363,13 @@ Five exceptions, all absent from Fedora:
   Fedora dependency closure and owns the PAM/polkit/sysusers contract, policy
   and browser allowlist. The vendor auto-update repo is never shipped, so the
   sysext pin is the update path.
-- Waterfox publishes no RPM. The laptop's runtime extension unpacks its
-  hash-pinned release tarball into `/opt/waterfox` because a Flatpak browser
-  cannot connect to the native 1Password app; the same `~/.waterfox` profile
-  the Flatpak used carries over. The version, tarball URL and sha256 live in
-  `state/sysext/waterfox.env`, and `units/laptop/state/sysext/waterfox-payload.sh` stages the
-  tree, `/usr/bin/waterfox`, desktop entry, icons, force-install policy and
-  native-messaging manifests at publish time. The image installs none of it.
+- Zen Browser publishes no RPM. The laptop's runtime extension unpacks its
+  hash-pinned release tarball into `/opt/zen` because a Flatpak browser cannot
+  connect to the native 1Password app; Zen uses its `~/.zen` profile. The
+  version, tarball URL and sha256 live in `state/sysext/zen.env`, and
+  `units/laptop/state/sysext/zen-payload.sh` stages the tree, `/usr/bin/zen`,
+  desktop entry, icons, force-install policy and native-messaging manifests at
+  publish time. The image installs none of it.
 - Zellij publishes no RPM, but upstream 0.46.1 ships the desktop terminal
   (`zellij terminal`): the extension stages the upstream GNU tarball.
   `state/sysext/zellij.env` pins the release, the publish verifies it against the
@@ -383,8 +383,8 @@ Five exceptions, all absent from Fedora:
   dotfile; Luciole is the default directory handler and FileChooser backend.
 
 ImageMagick and jq come from Fedora; the compositor, portal, Ghostty, Luciole,
-`adw-gtk3-theme` and the pinned 1Password and Waterfox apps ride the extension. Bazaar,
-Fastmail and the other GUI apps are user Flatpaks. Old native app data and the
+`adw-gtk3-theme` and the pinned 1Password and Zen apps ride the extension. Bazaar,
+Fastmail, MuseScore Studio and the other GUI apps are user Flatpaks. Old native app data and the
 retired Obsidian and GIMP AppImages are left in place until the fresh-install
 verification in
 [`runbook.md`](runbook.md#10-fresh-install-flatpak-cutover-and-verification)

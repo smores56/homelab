@@ -92,10 +92,12 @@ def test_containerfile_consumes_shared_python_base_and_builds_workspace_venv() -
     ]
     assert "uv sync --frozen --package homelab-laptop --no-dev --no-editable" in text
     assert "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in text
-    assert "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python" in text
+    assert (
+        "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python" in text
+    )
     assert "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv" in text
     assert re.search(
-        r"^ENV PATH=.*usr/libexec/homelab/venv/bin.*opt/homelab-python/current/bin",
+        r"^ENV PATH=.*usr/libexec/homelab/venv/bin.*usr/libexec/homelab/python/current/bin",
         text,
         re.MULTILINE,
     )
@@ -153,7 +155,7 @@ def test_base_tag_pins_and_extension_pins_stay_separate() -> None:
     assert re.fullmatch(r"[0-9a-f]{64}", pins["NYM_SHA256_ARM64"])
     assert re.fullmatch(r"1\.(10[6-9]|[2-9][0-9])\.[0-9]+", pins["TAILSCALE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{64}", pins["TAILSCALE_SHA256_AMD64"])
-    for forbidden in ("IMAGE_REPO=", "COSIGN_", "ZELLIJ_", "ONEPASSWORD_", "WATERFOX_"):
+    for forbidden in ("IMAGE_REPO=", "COSIGN_", "ZELLIJ_", "ONEPASSWORD_", "ZEN_"):
         assert forbidden not in _read("state/pins.env")
 
     zellij = _env("state/sysext/zellij.env")
@@ -171,10 +173,13 @@ def test_base_tag_pins_and_extension_pins_stay_separate() -> None:
     assert re.fullmatch(r"[0-9a-f]{64}", onepassword["ONEPASSWORD_SHA256_AMD64"])
     assert onepassword["ONEPASSWORD_KEY_URL"].endswith(".asc")
 
-    waterfox = _env("state/sysext/waterfox.env")
-    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", waterfox["WATERFOX_VERSION"])
-    assert waterfox["WATERFOX_URL"].endswith(f"/waterfox-{waterfox['WATERFOX_VERSION']}.tar.bz2")
-    assert re.fullmatch(r"[0-9a-f]{64}", waterfox["WATERFOX_SHA256_AMD64"])
+    zen = _env("state/sysext/zen.env")
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[a-z]?", zen["ZEN_VERSION"])
+    assert zen["ZEN_URL"] == (
+        "https://github.com/zen-browser/desktop/releases/download/"
+        f"{zen['ZEN_VERSION']}/zen.linux-x86_64.tar.xz"
+    )
+    assert re.fullmatch(r"[0-9a-f]{64}", zen["ZEN_SHA256_AMD64"])
 
 
 def test_nyvpn_vendoring_and_hardened_unit() -> None:
@@ -326,10 +331,11 @@ def test_display_session_and_login_contract() -> None:
     assert not (UNIT / "state/rootfs/usr/lib/sysusers.d/greeter.conf").exists()
 
     config = _read("state/sysext/usr/share/umbriel/config.toml")
-    assert 'autostart = ["noctalia", "/usr/bin/1password --silent"]' in config
+    assert 'autostart = ["noctalia"]' in config
+    assert "/usr/bin/1password --silent" not in config
     for binding in (
         "spawn zellij terminal -c main",
-        "spawn waterfox",
+        "spawn zen",
         "spawn luciole",
         "spawn /usr/bin/1password --quick-access",
     ):
@@ -452,9 +458,9 @@ def test_sysext_recipe_payload_and_native_app_payload_boundaries() -> None:
         assert (UNIT.parents[1] / source).is_file(), source
         assert destination.startswith("/usr/"), destination
         assert not destination.startswith("/etc/"), destination
-    assert len(rows) == 6
+    assert len(rows) == 5
     assert "/usr/lib/udev/rules.d/90-hide-loop-volumes.rules" in destinations
-    assert "/usr/share/applications/waterfox.desktop" in destinations
+    assert "/usr/share/applications/zen.desktop" in destinations
 
     packages = sorted(
         line.strip()
@@ -482,15 +488,14 @@ def test_sysext_recipe_payload_and_native_app_payload_boundaries() -> None:
     assert "ONEPASSWORD_RPM_URL=" in onepassword
     assert "ONEPASSWORD_SHA256_AMD64=" in onepassword
     assert "ONEPASSWORD_KEY_URL=" in onepassword
-    assert "WATERFOX_" in _read("state/sysext/waterfox.env")
+    assert "ZEN_" in _read("state/sysext/zen.env")
     assert "ZELLIJ_" in _read("state/sysext/zellij.env")
 
-    policies = _read("state/sysext/waterfox/distribution/policies.json")
+    policies = _read("state/sysext/zen/distribution/policies.json")
     assert '"installation_mode": "force_installed"' in policies
     assert '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' in policies
     assert "https://addons.mozilla.org/" in policies
     manifests = [
-        "usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json",
         "usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json",
         "usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json",
     ]
@@ -500,21 +505,26 @@ def test_sysext_recipe_payload_and_native_app_payload_boundaries() -> None:
         assert '"path": "/opt/1Password/1Password-BrowserSupport"' in manifest
         assert '"allowed_extensions": ["{d634138d-c276-4fc8-924b-40a0ea21d284}"]' in manifest
         assert f"units/laptop/state/sysext/{rel}\t/{rel}" in payload_text
-    desktop = _read("state/sysext/usr/share/applications/waterfox.desktop")
-    assert "Exec=/usr/bin/waterfox %u" in desktop.splitlines()
-    assert "StartupWMClass=waterfox" in desktop.splitlines()
-    assert "Icon=waterfox" in desktop.splitlines()
+    desktop = _read("state/sysext/usr/share/applications/zen.desktop")
+    assert "Exec=/usr/bin/zen %u" in desktop.splitlines()
+    assert "StartupWMClass=zen" in desktop.splitlines()
+    assert "Icon=zen" in desktop.splitlines()
     browsers = _read("state/rootfs/etc/1password/custom_allowed_browsers")
-    assert "waterfox" in browsers.splitlines()
-    assert "waterfox-bin" in browsers.splitlines()
+    assert "zen" in browsers.splitlines()
+    assert "zen-bin" in browsers.splitlines()
     assert not list((UNIT / "state/rootfs").rglob("com.1password.1password.json"))
-    assert not (UNIT / "state/rootfs/opt/waterfox").exists()
-    assert not (UNIT / "state/rootfs/usr/share/applications/waterfox.desktop").exists()
+    assert not (UNIT / "state/rootfs/opt/zen").exists()
+    assert not (UNIT / "state/rootfs/usr/share/applications/zen.desktop").exists()
+    assert not (UNIT / "state/sysext/waterfox.env").exists()
+    assert not (UNIT / "state/sysext/waterfox-payload.sh").exists()
+    assert not (UNIT / "state/sysext/usr/lib64/waterfox").exists()
     containerfile = _read("image/Containerfile")
     code = "\n".join(
         line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
     )
-    assert not re.search(r"WATERFOX_|cdn\.waterfox\.com|/opt/waterfox|/usr/bin/waterfox", code)
+    assert not re.search(
+        r"ZEN_VERSION|ZEN_URL|ZEN_SHA256|github\.com/zen-browser|/opt/zen|/usr/bin/zen", code
+    )
     assert not re.search(r"1password-.*\.x86_64\.rpm|ONEPASSWORD_|dnf5 .*install .*1password", code)
     assert "test ! -e /opt/1Password" in containerfile
     assert "test ! -e /etc/yum.repos.d/1password.repo" in containerfile

@@ -89,10 +89,10 @@ one.
 | screenshot region / monitor / window | `Print` / `Ctrl+Print` / `Alt+Print` | `f13` / `ctrl-f13` / `alt-f13` |
 | session menu | `Mod+Escape` | — |
 
-`Mod+B` opens the current https handler, the native Waterfox the runtime
+`Mod+B` opens the current https handler, the native Zen the runtime
 extension ships by default; when a browser window is already open it focuses
-that window instead of opening another. The same profile and 1Password extension carry over
-from the old Flatpak. On macOS `cmd-ctrl-b`, `cmd-ctrl-e` and `cmd-ctrl-c` open
+that window instead of opening another. Zen uses its `~/.zen` profile.
+On macOS `cmd-ctrl-b`, `cmd-ctrl-e` and `cmd-ctrl-c` open
 the default https, mailto and webcal handlers through `default-app`.
 `Mod+A`, `Mod+B` and `Mod+O` go through `umbriel-run-or-raise`: focus the
 app's first window through Umbriel, or launch its XDG handler when none is
@@ -101,7 +101,7 @@ O `inode/directory`. `Mod+E` and `Mod+C` raise or launch Fastmail through
 `umbriel-run-or-raise`; the Flatpak is the default mailto, calendar-file and
 webcal handler, and its desktop app has no calendar-only switch so both chords
 open the one Fastmail window. `cmd-ctrl-c` opens Calendar.app.
-`Mod+A` opens OpenCode Dev from its AppImage in `~/Applications`.
+`Mod+A` opens OpenCode from its AppImage under `~/.local/opt/opencode-desktop`.
 `cmd-ctrl-a` opens the Claude desktop app.
 `Mod+O` opens Luciole, the extension's file manager and the `inode/directory`
 handler; Luciole is also the FileChooser portal backend, so portal Open and
@@ -161,7 +161,7 @@ hotkey cheatsheet, `Escape` keyboard inhibit, `Comma`/`Period` expel/consume
 with the neighbour.
 
 `Mod+Alt+L` runs `umbriel-layout`: it follows the machine's https handler to the
-current browser, launches the browser, Zellij and OpenCode Dev if needed, puts
+current browser, launches the browser, Zellij and OpenCode if needed, puts
 the browser on the left half, and tabs Zellij in front of OpenCode on the right
 half of the workspace it was invoked from.
 

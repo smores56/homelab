@@ -17,9 +17,9 @@
 # IPC below, and niri's screenshot-path moves to its [shell.screenshot] block.
 
 [general]
-# The native app starts in silent mode with the session; its own XDG autostart
-# is not relied on.
-autostart = ["noctalia", "/usr/bin/1password --silent"]
+# Noctalia is the session shell. 1Password's own Start at login XDG autostart
+# entry starts it in silent mode, so Umbriel does not launch a second instance.
+autostart = ["noctalia"]
 mod_key = "Super"
 # Without this, X11 clients see the panel at its logical 1440x960 and Umbriel
 # upscales their windows, which looks soft. Native resolution shows them the
@@ -76,12 +76,12 @@ default_floating = true
 default_floating_size_px = { width = 875, height = 600 }
 default_position = { x = 0, y = 0, anchor = "center" }
 
-# Waterfox opens in one tabbed column. A link handed to it by another app
+# Zen opens in one tabbed column. A link handed to it by another app
 # (xdg-open, mail, a chat) activates the existing window, but the global
 # focus_on_activate is false, so without this the tab opens behind the current
 # window.
 [[window_rule]]
-match.app_id = "^waterfox$"
+match.app_id = "^zen$"
 default_scrolling_column = "browsers"
 default_scrolling_column_order = 10
 default_column_display = "tabbed"
@@ -98,10 +98,10 @@ default_scrolling_column_order = 10
 default_column_display = "tabbed"
 blur = true
 
-# OpenCode Dev's Wayland app id is its packaged desktop id; the restorer
+# OpenCode's Wayland app id is its packaged desktop id; the restorer
 # matches the same id and tabs it with Zellij.
 [[window_rule]]
-match.app_id = "^ai[.]opencode[.]desktop[.]dev$"
+match.app_id = "^ai[.]opencode[.]desktop$"
 default_scrolling_column = "work"
 default_scrolling_column_order = 20
 default_column_display = "tabbed"
@@ -120,7 +120,7 @@ softness = 12
 offset_x = 2
 offset_y = 3
 
-# A lone Waterfox in the shared browser column needs no one-tab bar; the bar
+# A lone Zen in the shared browser column needs no one-tab bar; the bar
 # appears when a second browser window joins it.
 [appearance.tab_bar]
 hide_when_single = true
@@ -238,7 +238,7 @@ lid_open = "umbriel msg output-enable eDP-1"
 # it is the default mailto and calendar handler, and the desktop app has no
 # calendar-specific switch, so both open the one Fastmail window.
 "Mod+T" = { action = "spawn zellij-terminal main", repeat = false }
-# The machine's AI client: OpenCode Dev here, Claude on macOS.
+# The machine's AI client: OpenCode here, Claude on macOS.
 "Mod+A" = { action = "spawn umbriel-run-or-raise --mime x-scheme-handler/opencode", repeat = false }
 "Mod+B" = { action = "spawn umbriel-run-or-raise", repeat = false }
 # Up/Down stay native stack movement. Mod+Left/Right are the only tab step:

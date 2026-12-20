@@ -318,8 +318,8 @@ image ships the login contract (greetd, `start-session`) and the Fedora
 dependency closure; the single `laptop.sysext.raw` extension ships the
 compositor, the portal, Ghostty, Luciole, the GTK3 dark base, the user units,
 the fallback config, the pinned 1Password app under `/opt` from
-`state/sysext/1password.env`, and native Waterfox under `/opt/waterfox` from the pin in
-`units/laptop/state/sysext/waterfox.env`. The image keeps 1Password's
+`state/sysext/1password.env`, and native Zen under `/opt/zen` from the pin in
+`units/laptop/state/sysext/zen.env`. The image keeps 1Password's
 PAM/polkit/sysusers contract, policy and browser allowlist. Section 9 covers
 both apps and their policy, manifests and allowlist; the design is in
 `README.md`.
@@ -458,7 +458,7 @@ Then, in the session:
 | WiFi | connects on its own; `nmcli device status` |
 | Bluetooth | Noctalia's control center toggles it; `bluetoothctl` |
 | Audio | `wpctl status`; volume keys work; a browser tab plays, with its own stream in Noctalia's mixer |
-| Video decode | Waterfox's `about:support` lists the hardware decoder; an x265 video plays instead of showing a black frame |
+| Video decode | Zen's `about:support` lists the hardware decoder; an x265 video plays instead of showing a black frame |
 | Brightness | brightness keys work |
 | Fingerprint | `fprintd-enroll` then lock and unlock |
 | sudo gate | `sudo -k; sudo true` opens on a touch alone; with the key unplugged it asks for the account password instead |
@@ -635,7 +635,7 @@ reach userspace cannot be escaped at the console; the way back is a live medium.
 The drill rehearses the deployment that boots, which is the failure a rollback
 is for.
 
-## 9. 1Password, the YubiKey and Waterfox
+## 9. 1Password, the YubiKey and Zen
 
 The 1Password app and the browser are native, not Flatpaks: a Flatpak cannot use
 system authentication, the browser link or the SSH agent. The 1Password app
@@ -643,9 +643,9 @@ rides the single `laptop.sysext.raw` under `/opt`, installed from the
 hash-pinned vendor RPM in `units/laptop/state/sysext/1password.env`; the image keeps
 the PAM/polkit/sysusers contract, the polkit action, the browser allowlist and
 the Fedora dependency closure. The vendor auto-update repository is deliberately
-not shipped, so the sysext pin is the update path. Waterfox is staged into the
-same runtime extension under `/opt/waterfox` from the release tarball pinned in
-`units/laptop/state/sysext/waterfox.env`; `units/laptop/state/sysext/waterfox-payload.sh`
+not shipped, so the sysext pin is the update path. Zen is staged into the
+same runtime extension under `/opt/zen` from the release tarball pinned in
+`units/laptop/state/sysext/zen.env`; `units/laptop/state/sysext/zen-payload.sh`
 verifies and unpacks it, and the image installs none of it.
 
 ### Sign in and turn on system authentication
@@ -661,10 +661,12 @@ system-unlock secret is memory-only and is discarded when the app quits, so
 without the tray the lock action exits 1Password and the next unlock falls back
 to the account password (the app log says `Sys auth status NotReady`). With the
 tray on, the app stays running while locked, reports `Sys auth status Ready`,
-and the key touch works. Umbriel's `[general] autostart` starts
-`/usr/bin/1password --silent` with the session, so the app's own **Start
-1Password at login** XDG autostart is not relied on; `Mod+Shift+Space` runs
-`/usr/bin/1password --quick-access`. The prompt is the same
+and the key touch works. 1Password's own **Start at login** setting in Settings
+> General is on by default and writes
+`~/.config/autostart/com.onepassword.OnePassword.desktop`, which starts
+`/opt/1Password/1password --silent` with the session; leave it on. Umbriel's
+`[general] autostart` starts only Noctalia, so there is one instance.
+`Mod+Shift+Space` runs `/usr/bin/1password --quick-access`. The prompt is the same
 `/etc/pam.d/polkit-1` stack sudo uses: a tap on a key in `/etc/u2f_mappings`
 succeeds, and the account password remains the fallback.
 The FIDO2 PIN is deliberately not requested on this path, so a prompt triggered
@@ -685,21 +687,19 @@ applied, `dev.mise.yubikey-fingerprint.service` runs
 while the key is present and `true` when it is absent. Inserting the key while
 the lock screen is already showing may not take effect until the next lock.
 
-### Waterfox
+### Zen
 
-Launch the native browser as `waterfox` (or from the desktop entry). It uses the
-same `~/.waterfox` profile the Flatpak used, so no profile migration is needed.
-Waterfox ships a force-install policy at
-`/opt/waterfox/distribution/policies.json` for extension
+Launch the native browser as `zen` (or from the desktop entry). Zen uses its
+`~/.zen` profile. It ships a force-install policy at
+`/opt/zen/distribution/policies.json` for extension
 `{d634138d-c276-4fc8-924b-40a0ea21d284}`; turn on **Integrate this extension
 with the 1Password desktop app** in the extension's Settings > General. In the
 1Password app, **Settings > Browser** must have **Connect with 1Password in the
 browser** on.
 
-The image ships `waterfox` and `waterfox-bin` in
+The image ships `zen` and `zen-bin` in
 `/etc/1password/custom_allowed_browsers` because 1Password's built-in list only
 names Firefox, and the runtime extension ships native-messaging manifests under
-`/usr/lib64/waterfox/native-messaging-hosts/`,
 `/usr/lib64/mozilla/native-messaging-hosts/` and
 `/usr/lib/mozilla/native-messaging-hosts/`. If the extension says the app is
 untrusted after an app update, confirm those files still name
@@ -719,8 +719,7 @@ The app accepts the browser helper only when its effective GID is a normal group
 reason, so a host that reports anything else is running an older deployment:
 switch to the current image rather than calling `groupmod`.
 
-Once the native browser is verified, remove the old Flatpak so the two do not
-race over the same profile:
+Waterfox is retired; remove any old user Flatpak left behind:
 
 ```sh
 flatpak uninstall --user net.waterfox.waterfox
@@ -733,17 +732,17 @@ Both pins are manual because neither vendor ships a Fedora package. On a release
 ```sh
 # 1Password: read the NVRA and sha256 from the stable repo metadata.
 curl -fsSL https://downloads.1password.com/linux/rpm/stable/x86_64/repodata/repomd.xml
-# Waterfox: download the release asset and hash it; the vendor publishes no checksum.
-sha256sum waterfox-<version>.tar.bz2
+# Zen: download the release asset and hash it; no checksum file is published.
+sha256sum zen.linux-x86_64.tar.xz
 ```
 
 For 1Password set `ONEPASSWORD_VERSION`, `ONEPASSWORD_RPM_URL` and
 `ONEPASSWORD_SHA256_AMD64` in `units/laptop/state/sysext/1password.env`; the
 `publish-laptop-sysext.yml` timer publishes the extension with the new RPM, so
 no image rebuild or reboot is needed. The RPM's own repository file is never
-shipped on purpose: the sysext pin is the update path, never dnf. For Waterfox
-set `WATERFOX_VERSION`, `WATERFOX_URL` and `WATERFOX_SHA256_AMD64` in
-`units/laptop/state/sysext/waterfox.env` and let `publish-laptop-sysext.yml`
+shipped on purpose: the sysext pin is the update path, never dnf. For Zen set
+`ZEN_VERSION`, `ZEN_URL` and `ZEN_SHA256_AMD64` in
+`units/laptop/state/sysext/zen.env` and let `publish-laptop-sysext.yml`
 republish the extension.
 
 ## 10. Fresh-install Flatpak cutover and verification
@@ -753,6 +752,12 @@ profile, so this is a fresh start rather than an automatic migration. The
 dotfiles apply removes the retired mail client's old dotfile-managed config and
 desktop entries through its absent entries, while any old mail profile
 directory outside the dotfiles is left untouched.
+
+The OpenCode AppImage lives at
+`~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage`; a host
+coming from OpenCode Dev moves the downloaded file there before applying, and
+the pre-dotfiles hook refuses an apply that would retire the Dev entry before
+the stable AppImage exists.
 
 After the image and extension are current and `d` (or
 `mise bootstrap --prune-dotfiles --yes`) has applied the dotfiles, run these
@@ -764,7 +769,7 @@ checks in the session and record their output in the feature review.
 flatpak remotes --user                     # flathub in the user installation
 flatpak list --app --user                  # Bazaar, Steam, Discord, Krita, VLC,
                                            # Transmission, Evince, Obsidian, GIMP,
-                                           # Fastmail
+                                           # Fastmail, MuseScore Studio
 flatpak list --user --columns=application  # also shows the GTK3 dark extension
 systemctl --user list-timers dev.mise.flatpak-update-timer.timer
 systemctl --user status dev.mise.flatpak-update-timer.timer
@@ -809,11 +814,11 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   grep -A9 '^\[calendar\.account\.fastmail\]' ~/.config/noctalia/config.toml
   ```
 
-- OpenCode Rune still launches from its AppImage:
+- OpenCode launches from its AppImage:
 
   ```sh
-  ls -l ~/Applications/OpenCode-Rune.AppImage
-  opencode-rune   # or Mod+A; the Rune window opens
+  ls -l ~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage
+  opencode-desktop   # or Mod+A; the OpenCode window opens
   ```
 
 ## 11. Rebuild, publish and stage the laptop image

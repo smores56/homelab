@@ -4,10 +4,12 @@ Shared runtime base image for Python-bearing homelab units. The unit is
 declared `kind = "base-image"`, `scope = "machine"`. `image/Containerfile`
 derives from a digest-pinned Debian trixie slim base, copies the pinned uv
 `0.13.8` release, and installs a uv-managed standalone CPython 3.14
-(`--managed-python`) under `/opt/homelab-python` with a stable
-`/opt/homelab-python/current` symlink. `PATH` and the `UV_PYTHON_*` variables
-point at that managed interpreter so consumers never fall back to a
-distribution Python. The workspace `.python-version` pins the 3.14 line and
+(`--managed-python`) under `/usr/libexec/homelab/python` with a stable
+`/usr/libexec/homelab/python/current` symlink. It is under `/usr`, not `/opt`:
+uCore's `/opt` is a symlink into `/var`, and bootc does not project an image's
+`/var` into the deployment, so a runtime copied to `/opt` lands in `var/opt` and
+disappears at boot. `PATH` and the `UV_PYTHON_*` variables point at that managed
+interpreter so consumers never fall back to a distribution Python. The workspace `.python-version` pins the 3.14 line and
 member projects require `>=3.14`.
 
 `.github/workflows/publish-python-base.yml` builds, signs, and publishes this
@@ -22,13 +24,13 @@ host image's publish scope so the derived images rebuild with it.
 
 - App and service images derive `FROM` the published python-base image. They
   build or install their unit wheels from the root uv workspace into a venv or
-  target that uses `/opt/homelab-python/current/bin/python3.14` (for example
-  `/usr/libexec/homelab/venv`), rather than installing their own Python.
+  target that uses `/usr/libexec/homelab/python/current/bin/python3.14` (for
+  example `/usr/libexec/homelab/venv`), rather than installing their own Python.
   `agent-runtime` is not an exception: its Containerfile also derives from
   `python-base`, and `assistant` derives from `agent-runtime`, so `assistant`
   consumes `python-base` transitively.
 - bootc host images use python-base in a multi-stage build: a stage derives
   `FROM` the published python-base image, and the final host image copies its
-  `/opt/homelab-python` runtime layer (together with the built workspace wheels
-  layer) with `COPY --from=`. Rootfs carries only thin shell shims and systemd
-  unit references, invoking Python after `/usr` is mounted.
+  `/usr/libexec/homelab/python` runtime layer (together with the built workspace
+  wheels layer) with `COPY --from=`. Rootfs carries only thin shell shims and
+  systemd unit references, invoking Python after `/usr` is mounted.

@@ -3,14 +3,16 @@
 # or runtime extension, so the session works without a dotfiles checkout.
 
 [general]
-autostart = ["noctalia", "/usr/bin/1password --silent"]
+# Noctalia is the session shell. 1Password's own Start at login XDG autostart
+# entry starts it in silent mode, so Umbriel does not launch a second instance.
+autostart = ["noctalia"]
 
 [keybinds]
-# Zellij, Luciole, 1Password and Waterfox ride the runtime extension; Noctalia is
+# Zellij, Luciole, 1Password and Zen ride the runtime extension; Noctalia is
 # an image package. The dotfiles own only this key table.
 "Mod+T" = { action = "spawn zellij terminal -c main", repeat = false }
 "Mod+Return" = { action = "spawn zellij terminal -c main", repeat = false }
-"Mod+B" = "spawn waterfox"
+"Mod+B" = "spawn zen"
 "Mod+D" = "spawn luciole"
 "Mod+Space" = "spawn noctalia msg panel-toggle launcher"
 "Mod+Shift+Space" = { action = "spawn /usr/bin/1password --quick-access", repeat = false }

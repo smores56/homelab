@@ -18,13 +18,12 @@
 # 1password.env by units/laptop/state/sysext/onepassword-payload.sh into the same tree
 # (its app under /opt and its desktop/icons under /usr) before these rows land.
 #
-# Native Waterfox's /opt/waterfox tree, /usr/bin/waterfox, icons and
-# distribution/policies.json are staged by units/laptop/state/sysext/waterfox-payload.sh
-# from waterfox.env before these rows are layered over the same payload. These
+# Native Zen's /opt/zen tree, /usr/bin/zen, icons and
+# distribution/policies.json are staged by units/laptop/state/sysext/zen-payload.sh
+# from zen.env before these rows are layered over the same payload. These
 # rows carry the host-local desktop entry and the native-messaging manifests.
 units/laptop/state/sysext/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml
 units/laptop/state/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules	/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
-units/laptop/state/sysext/usr/share/applications/waterfox.desktop	/usr/share/applications/waterfox.desktop
-units/laptop/state/sysext/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json	/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json
+units/laptop/state/sysext/usr/share/applications/zen.desktop	/usr/share/applications/zen.desktop
 units/laptop/state/sysext/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json	/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
 units/laptop/state/sysext/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json	/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json

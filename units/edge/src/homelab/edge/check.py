@@ -578,10 +578,13 @@ class EdgeCheck:
                 "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto'",
             ):
                 return False
+            page = self.root / "usr/libexec/deploy-page"
             if not _contains(
-                self.containerfile,
-                "COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page",
+                page,
+                "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli deploy-page",
             ):
+                return False
+            if _contains(self.containerfile, "units/tooling/shims/deploy-page.sh"):
                 return False
             if not _contains(self.containerfile, "chmod 0755 /usr/libexec/deploy-page"):
                 return False
@@ -823,6 +826,18 @@ class EdgeCheck:
         for needle in checks:
             if not _contains(service, needle):
                 return False
+        if not _contains(
+            service,
+            "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",
+        ):
+            return False
+        if not _contains(
+            service,
+            "git clone --branch main https://github.com/smores56/homelab /var/lib/materia/source",
+        ):
+            return False
+        if re.search(r"(?m)^[ \t]*dnf5[^\n]*\bgit-core\b", _read(self.containerfile)) is None:
+            return False
         if not _has_line(self.gateway_timer, "Unit=gateway-update.service"):
             return False
         if not _has_line(self.gateway_timer, "OnCalendar=*-*-* 04:30:00 America/New_York"):
@@ -873,7 +888,7 @@ class EdgeCheck:
             "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
             "uv sync --frozen --package homelab-edge --no-dev --no-editable",
             "/usr/libexec/homelab/venv",
-            "/opt/homelab-python",
+            "/usr/libexec/homelab/python",
             "/usr/libexec/homelab/venv/bin/python",
         )
         if any(needle not in text for needle in checks):
@@ -885,6 +900,20 @@ class EdgeCheck:
         if re.search(r"(?m)^[ \t]*dnf5[^\n]*\bpython3\b", text) is not None:
             return False
         return True
+
+    def container_signature_policy(self) -> bool:
+        text = _read(self.containerfile)
+        checks = (
+            "units/platform/state/containers/policy.json "
+            "units/platform/state/containers/render-policy.sh /tmp/containers/",
+            "units/platform/state/containers/policy.d/server.json /tmp/containers/policy.d/",
+            "units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub",
+            "units/platform/state/containers/registries.d/ghcr.io-homelab.yaml",
+            "/tmp/containers/render-policy.sh server >/etc/containers/policy.json",
+            "ghcr.io/smores56/homelab",
+            "ghcr.io/stryan/materia",
+        )
+        return all(needle in text for needle in checks)
 
     # --- the public routes and component content --------------------------
 
@@ -1242,6 +1271,10 @@ class EdgeCheck:
         self.check_build(
             "the image consumes the shared Python runtime and workspace venv",
             self.shared_python_runtime,
+        )
+        self.check_build(
+            "the image ships the rendered containers signature policy",
+            self.container_signature_policy,
         )
         self.check_build(
             "no secret, key or operator file is in the image",

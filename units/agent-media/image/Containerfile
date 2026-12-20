@@ -23,13 +23,13 @@ LABEL org.opencontainers.image.title="homelab agent-media" \
 
 COPY --from=wheels /wheels /tmp/wheels
 RUN set -eux; \
-    uv venv --no-cache --python /opt/homelab-python/current/bin/python3.14 /app/venv; \
+    uv venv --no-cache --python /usr/libexec/homelab/python/current/bin/python3.14 /app/venv; \
     uv pip install --python /app/venv/bin/python --no-index --find-links /tmp/wheels \
       --no-cache --link-mode=copy homelab-agent-media; \
     rm -rf /tmp/wheels; \
     /app/venv/bin/python -c 'import homelab.agent_media.server'
 
-ENV PATH=/app/venv/bin:/opt/homelab-python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+ENV PATH=/app/venv/bin:/usr/libexec/homelab/python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
