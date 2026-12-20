@@ -56,7 +56,7 @@ on:
       - "units/tinyfish-proxy/image/Containerfile"
       - "units/tinyfish-proxy/pyproject.toml"
       - "units/tinyfish-proxy/src/**"
-      - "apps/images/agent-runtime/Containerfile"
+      - "units/agent-runtime/image/Containerfile"
       # agent-runtime is the one image whose sources live outside its own tree:
       # the data-plane package's module trees (never its tests) and the
       # programs the host tree hands it (SDLC #1240, #1241).
@@ -66,10 +66,10 @@ on:
       - "units/data-plane/src/homelab/data_plane/collectors/**"
       - "units/data-plane/src/homelab/data_plane/derived/**"
       - "units/tooling/src/homelab/tooling/**"
-      - "apps/images/agent-runtime/todo.cfg"
-      - "apps/images/agent-runtime/todo"
-      - "apps/images/assistant/Containerfile"
-      - "apps/images/assistant/entrypoint.sh"
+      - "units/agent-runtime/image/todo.cfg"
+      - "units/agent-runtime/image/todo"
+      - "units/assistant/image/Containerfile"
+      - "units/assistant/image/entrypoint.sh"
       # Every row builds with the repository root as its context, so the
       # builder's exclusions are part of every row.
       - ".dockerignore"

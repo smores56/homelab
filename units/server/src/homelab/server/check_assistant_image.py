@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from .check import Context, Report
 
-ASSISTANT_IMAGE = "apps/images/assistant/Containerfile"
-ASSISTANT_ENTRYPOINT = "apps/images/assistant/entrypoint.sh"
+ASSISTANT_IMAGE = "units/assistant/image/Containerfile"
+ASSISTANT_ENTRYPOINT = "units/assistant/image/entrypoint.sh"
 
 
 def run(ctx: Context, report: Report) -> None:
@@ -25,7 +25,7 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "the assistant image ships the entrypoint",
         ctx.has(
-            "COPY apps/images/assistant/entrypoint.sh /usr/libexec/assistant-entrypoint",
+            "COPY units/assistant/image/entrypoint.sh /usr/libexec/assistant-entrypoint",
             ASSISTANT_IMAGE,
         ),
     )
@@ -44,7 +44,7 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "the assistant image is in the publish plan",
         ctx.has(
-            '"assistant|built:apps/images/assistant/Containerfile"',
+            '"assistant|built:units/assistant/image/Containerfile"',
             "units/tooling/src/homelab/tooling/_catalog.py",
         ),
     )

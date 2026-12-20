@@ -315,7 +315,7 @@ def run(ctx: Context, report: Report) -> None:
             )
         elif ctx.has(f"/usr/libexec/{program}", CF):
             report.ok(f"the image installs /usr/libexec/{program}")
-        elif ctx.has(f"/usr/libexec/{program}", "apps/images/agent-runtime/Containerfile"):
+        elif ctx.has(f"/usr/libexec/{program}", "units/agent-runtime/image/Containerfile"):
             report.ok(f"the runtime image installs /usr/libexec/{program}")
         elif bool(tooling_shim_commands) and re.search(
             rf"[ \t]{re.escape(program)}([ \t]|;)", tooling_shim_commands

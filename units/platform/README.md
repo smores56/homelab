@@ -8,7 +8,7 @@ namespace package under `src/homelab/platform/`.
 One rule decides what lives here:
 
 > A file lives under `units/platform/state/` only if it is consumed by more than
-> one host, or by an `apps/images/` publisher.
+> one host, or by a published image unit.
 
 A file with one consumer belongs in that consumer's tree. The rule is what keeps
 a server-only helper out of the edge image and an edge-only Caddyfile out of the

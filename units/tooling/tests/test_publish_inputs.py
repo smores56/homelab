@@ -105,14 +105,14 @@ def test_path_inputs_outside_the_checkout_are_refused() -> None:
     for dockerfile in (
         "/etc/passwd",
         "../units/secrets/state/boot.json",
-        "apps/images/$(id)/Containerfile",
+        "units/$(id)/image/Containerfile",
     ):
         proc = run_inputs(overrides={"DOCKERFILE": dockerfile})
         assert proc.returncode == 1, dockerfile
         assert "check-publish-inputs: agent-media from" not in proc.stdout
-    bad = run_inputs(overrides={"DOCKERFILE": "apps/images/nosuch/Containerfile"})
+    bad = run_inputs(overrides={"DOCKERFILE": "units/nosuch/image/Containerfile"})
     assert bad.returncode == 1
-    assert "dockerfile 'apps/images/nosuch/Containerfile' is not a file" in (
+    assert "dockerfile 'units/nosuch/image/Containerfile' is not a file" in (
         bad.stdout + bad.stderr
     )
     bad_context = run_inputs(overrides={"CONTEXT": "no/such/context"})

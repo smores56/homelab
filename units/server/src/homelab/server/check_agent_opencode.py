@@ -127,7 +127,7 @@ def run(ctx: Context, report: Report) -> None:
 
     report.check(
         "the retired agent-opencode image is absent",
-        not ctx.exists("apps/images/agent-opencode/Containerfile"),
+        not ctx.exists("units/agent-opencode/image/Containerfile"),
     )
     report.check(
         "the retired agent-opencode Quadlet is absent",
@@ -143,7 +143,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the publish workflow does not watch agent-opencode",
-        ctx.lacks("apps/images/agent-opencode", ".github/workflows/publish-images.yml"),
+        ctx.lacks("units/agent-opencode", ".github/workflows/publish-images.yml"),
     )
     report.check(
         "the config seed no longer creates the container volume",
