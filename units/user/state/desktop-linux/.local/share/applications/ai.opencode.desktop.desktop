@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=OpenCode Dev
+Name=OpenCode
 Comment=OpenCode client for this machine, smortress and the assistant
-Exec=opencode-dev %U
-TryExec=opencode-dev
-Icon=opencode-dev
+Exec=opencode-desktop %U
+TryExec=opencode-desktop
+Icon=opencode
 Terminal=false
 Categories=Development;
 Keywords=AI;coding;agent;
 MimeType=x-scheme-handler/opencode;
-StartupWMClass=ai.opencode.desktop.dev
+StartupWMClass=ai.opencode.desktop

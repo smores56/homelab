@@ -249,21 +249,21 @@ jobs:
               test ! -e "$payload/etc/yum.repos.d/1password.repo"
             '
 
-      - name: stage the waterfox release the extension carries
+      - name: stage the zen release the extension carries
         # The browser is not the image's: the host's pin names the version,
-        # tarball URL and sha256, this unpacks it under /opt/waterfox with its
+        # tarball URL and sha256, this unpacks it under /opt/zen with its
         # /usr launcher, icons and force-install policy in the same payload tree
         # stage.sh layers the rows over, and the image installs none. A host with
         # no pin skips it.
-        if: ${{ hashFiles(format('units/{0}/state/sysext/waterfox.env', inputs.host)) != '' }}
+        if: ${{ hashFiles(format('units/{0}/state/sysext/zen.env', inputs.host)) != '' }}
         env:
           HOST: ${{ inputs.host }}
         run: |
           set -euo pipefail
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work/payload"
-          "units/$HOST/state/sysext/waterfox-payload.sh" \
-            --config "units/$HOST/state/sysext/waterfox.env" --payload "$work/payload"
+          "units/$HOST/state/sysext/zen-payload.sh" \
+            --config "units/$HOST/state/sysext/zen.env" --payload "$work/payload"
 
       - name: prove the payload's libraries resolve inside the host image's rootfs
         # The one check kept (SDLC #1265): a nightly that grew a library the image

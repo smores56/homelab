@@ -142,7 +142,7 @@ and personal share only `common`.
 | --- | --- | --- |
 | `common` | all | fish, mitos, zellij, yazi, lazygit, gh, `sdlc`, the shared env, global mise config, and the terminal font installer |
 | `personal` | smortress, smorespro | personal git identity, the tailnet `smortress` route, and the `r`/`gc`/`sm`/`sn` helpers |
-| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail), the runtime extension's Luciole, GTK3 dark base and native Waterfox, the native 1Password app (`design:credential-boundary` owns Waterfox and 1Password), the OpenCode Dev AppImage, wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
+| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio), the runtime extension's Luciole, GTK3 dark base and native Zen, the native 1Password app (`design:credential-boundary` owns Zen and 1Password), the OpenCode AppImage, wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
 | `desktop-macos` | smoreswork | AeroSpace, the screenshot helper, Zellij.app, macOS defaults, the zsh login shell and the non-work casks |
 | `work` | smoreswork | work env and git identity, work remotes over https, Claude Code (rules, settings, skills, `ccline`), Docker Desktop; no personal secrets |
 
@@ -172,8 +172,8 @@ them into mode-600 files that only their one consumer reads.
 | `GITHUB_PERSONAL_PAT` | fine-grained: Contents read/write on my repos, Issues read/write on `smores56/ai-sdlc-state` | `~/.config/gh/token` on personal machines |
 | `SMORTRESS_SSH_KEY` | one ECDSA P-384 private key for `ssh smortress` (the interim type until the fleet's sshd parses the ML-DSA hybrid); revoking a laptop is a tailnet change, rotating the key one sops edit | `~/.ssh/id_smortress`, mode 600 |
 | `ZELLIJ_WEB_TOKEN` | the smortress web terminal's login token (`zellij web --create-token`); it never expires, so this file is the one credential a machine keeps | `~/.config/zellij/web-token`, mode 600, read by `zellij-remote` |
-| `OPENCODE_SERVICE_PASSWORD` | the coding OpenCode server's password (this machine's agent server and the phone's `agent.*` route) | `~/.config/opencode/remote-password`, mode 600, read by the `opencode` shim and OpenCode Dev's seed helper |
-| `OPENCODE_ASSISTANT_PASSWORD` | the assistant OpenCode server's password, the same value as homelab's `agent-ui-assistant-password.yaml` | `~/.config/opencode/assistant-password`, mode 600, read by the `opencode-assistant` shim and OpenCode Dev's seed helper |
+| `OPENCODE_SERVICE_PASSWORD` | the coding OpenCode server's password (this machine's agent server and the phone's `agent.*` route) | `~/.config/opencode/remote-password`, mode 600, read by the `opencode` shim and OpenCode's seed helper |
+| `OPENCODE_ASSISTANT_PASSWORD` | the assistant OpenCode server's password, the same value as homelab's `agent-ui-assistant-password.yaml` | `~/.config/opencode/assistant-password`, mode 600, read by the `opencode-assistant` shim and OpenCode's seed helper |
 | `FASTMAIL_CALENDAR_APP_PASSWORD` | a Fastmail app password with **Calendars** access | `~/.config/noctalia/fastmail-caldav-password` on `desktop-linux`, mode 600, read by the Noctalia calendar's file credential |
 
 `ZELLIJ_WEB_TOKEN` is optional: a cipher without it leaves no token file and
@@ -223,7 +223,7 @@ assistant.
 
 The assistant container mounts the personal data plane and the book library, so
 the remote CLI needs a working directory the container also has. Run a smoke
-turn from `/tmp`; in OpenCode Dev, select a server-side directory
+turn from `/tmp`; in OpenCode, select a server-side directory
 (`/srv/files`) for a real session.
 
 The boundary is checked live on each host with
@@ -236,44 +236,44 @@ query filter. The script is root-run because the negative checks use `runuser`,
 `getfacl`, `podman inspect` and the proxy journal. The setup and proof live in
 the owner's checkout; review them before running with `sudo`.
 
-The laptop GUI is OpenCode Dev. `opencode-dev` runs the OpenCode Dev AppImage
-from `~/Applications` over all three servers: this machine's agent service at
-49374, the coding server at `agent.*`, and the assistant. It exports
-`OPENCODE_NO_LOCAL_SERVER=1` so the app never starts a coding server as the
-owner, and `opencode-dev-seed` writes the three HTTP entries and their
-passwords into OpenCode Dev's SQLite store before launch (the launcher follows
-the installed AppImage's channel folder; `OPENCODE_DEV_DATA_DIR` overrides it).
+The laptop GUI is OpenCode. `opencode-desktop` runs the stable OpenCode AppImage
+from `~/.local/opt/opencode-desktop` over all three servers: this machine's
+agent service at 49374, the coding server at `agent.*`, and the assistant. It
+exports `OPENCODE_NO_LOCAL_SERVER=1` so the app never starts a coding server as
+the owner, and `opencode-desktop-seed` writes the three HTTP entries and their
+passwords into OpenCode's SQLite store before launch (`OPENCODE_DESKTOP_DATA_DIR`
+overrides the store directory; the stable channel uses `rune-opencode.stable`).
 A fresh store selects this machine's local agent server for Home; a remote or
 assistant selection the user makes later is kept, and a store the running app
-holds is left for the next launch. The retired Rune app is gone: its launcher,
-seed helper, desktop entry and AppImage are pruned, and an apply removes the
-old AppImage only after the OpenCode Dev AppImage is installed (the
-pre-dotfiles hook refuses otherwise).
+holds is left for the next launch. The retired Rune, Desktop and Dev clients'
+launcher, seed helper, desktop entry and icons are pruned, and the pre-dotfiles
+hook refuses an apply that would retire the Dev entry until the stable AppImage
+is in its new location.
 
 Each server carries one project: its own home (the coding server's is the
 `agent` account's home). `sh units/user/state/scripts/prune-opencode-projects.sh` names it `agent` on the
 coding server, `assistant` on the assistant, and `laptop` on the laptop's local
 server, then deletes every other project row (OpenCode has no project-delete
-API; the helper writes the server database). The bootstrap hook runs it; OpenCode
-Dev's seed leaves the servers' project rows alone. The
+API; the helper writes the server database). The bootstrap hook runs it; OpenCode's
+seed leaves the servers' project rows alone. The
 assistant's database lives under `/var/lib/state/agent/local` (mode 0750,
 `core:core`), so its cleanup prints one `sudo -u core` command on smortress
 instead of running it; running as `core` keeps the database and its WAL files
 with their owner.
 
-OpenCode Dev is the AppImage in `~/Applications`, started by `opencode-dev`
-from the `desktop-linux` group. The app owns its updates, so mise never
-installs or pins it. The laptop image carries FUSE 2 for the AppImage mount.
+OpenCode is the AppImage under `~/.local/opt/opencode-desktop`, started by
+`opencode-desktop` from the `desktop-linux` group. The app owns its updates, so
+mise never installs or pins it. The laptop image carries FUSE 2 for the AppImage
+mount.
 
-OpenCode Dev provides its own browser control, so the dotfiles no
-longer start a dedicated agent Waterfox profile or register a local browse MCP
-server. Waterfox and 1Password are native on Linux: the browser has to be
-outside Flatpak to talk to the native password app, and 1Password needs system
-authentication and the SSH agent. `design:credential-boundary` owns them;
-Waterfox ships in the laptop runtime extension under `/opt/waterfox`, and
-`native-1password-unlock` owns moving 1Password into the same extension. The
-daily `~/.waterfox` profile and its 1Password extension carry over, and `Mod+B`
-opens the native browser.
+OpenCode provides its own browser control, so the dotfiles no longer start a
+dedicated agent browser profile or register a local browse MCP server. Zen and
+1Password are native on Linux: the browser has to be outside Flatpak to talk to
+the native password app, and 1Password needs system authentication and the SSH
+agent. `design:credential-boundary` owns them; Zen ships in the laptop runtime
+extension under `/opt/zen`, and `native-1password-unlock` owns moving 1Password
+into the same extension. Zen uses its `~/.zen` profile and the 1Password
+extension, and `Mod+B` opens the native browser.
 
 The desktop-linux profile adds the user Flathub remote, installs Bazaar and the
 GUI Flatpaks, and runs `flatpak update --user` daily through the mise-managed

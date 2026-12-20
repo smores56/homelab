@@ -121,41 +121,48 @@ exclude = ["/*"]
 # The FileChooser portal preference picks Luciole and keeps Umbriel's backends
 # for the other interfaces.
 "~/.config/xdg-desktop-portal/portals.conf" = { variants = [{ os = "linux" }] }
-# Waterfox recognizes itself by the executable it runs as, /opt/waterfox/waterfox-bin,
-# which the system's own entry does not name (it launches /usr/bin/waterfox, the
-# wrapper). The browser found no entry for itself, so every "set default" wrote a
-# hidden userapp-*.desktop over the list above; this entry names the real binary
-# and keeps the list authoritative.
-"~/.local/share/applications/waterfox.desktop" = { variants = [{ os = "linux" }] }
+# Waterfox is retired in favour of native Zen: the user override Waterfox needed
+# for its wrapper is removed on apply.
+"~/.local/share/applications/waterfox.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.config/umbriel/config.toml" = { mode = "template", variants = [{ os = "linux" }] }
 "~/.local/share/applications/dev.zellij.Zellij.desktop" = { mode = "template", variants = [{ os = "linux" }] }
 # The Fastmail Flatpak's exported entry advertises no calendar or webcal MIME
 # types; this override adds them while launching the same installed Flatpak.
 "~/.local/share/applications/com.fastmail.Fastmail.desktop" = { variants = [{ os = "linux" }] }
-# OpenCode Dev is an AppImage: the launcher seeds the app's server list and
-# execs the user's AppImage, so mise owns the entry, icons and launcher rather
-# than the app. The retired Electron and Rune clients' live copies and
-# AppImages are absent, so an apply removes them.
-"~/.local/bin/opencode-dev" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
-"~/.local/bin/opencode-dev-seed" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
-"~/.local/share/applications/ai.opencode.desktop.dev.desktop" = { mode = "copy", permissions = "0644", variants = [{ os = "linux" }] }
+# OpenCode is a self-updating native AppImage under ~/.local/opt/opencode-desktop:
+# the launcher seeds the app's server list and execs it, so mise owns the entry,
+# icons and launcher rather than the app. The retired Rune, Desktop and Dev
+# clients' live files are absent, so an apply removes them; the old
+# ~/Applications AppImages are cleaned up once the AppImage is in its new home.
+"~/.local/bin/opencode-desktop" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-desktop-seed" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
+"~/.local/share/applications/ai.opencode.desktop.desktop" = { mode = "copy", permissions = "0644", variants = [{ os = "linux" }] }
 "~/.local/bin/opencode-rune" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/bin/opencode-rune-seed" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/applications/dev.opencode.rune.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/Applications/OpenCode-Rune.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/bin/opencode-desktop" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/bin/opencode-desktop-seed" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-dev" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-dev-seed" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/applications/ai.opencode.desktop.dev.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/applications/ai.opencode.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/Applications/OpenCode-Rune.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/Applications/OpenCode-Dev.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/Applications/opencode-desktop-linux-x86_64.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/Applications/opencode-desktop-linux-arm64.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/icons/hicolor/32x32/apps/ai.opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/icons/hicolor/64x64/apps/ai.opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/icons/hicolor/128x128/apps/ai.opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/32x32/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/64x64/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/128x128/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/256x256/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/512x512/apps/opencode-dev.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/opencode-dev.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/opencode-dev.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/opencode-dev.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/256x256/apps/opencode-dev.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/512x512/apps/opencode-dev.png" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/opencode.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/opencode.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/opencode.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/256x256/apps/opencode.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/512x512/apps/opencode.png" = { variants = [{ os = "linux" }] }
 # Obsidian and GIMP are Flatpaks now: remove their old AppImage desktop
-# integration without touching the downloaded AppImages in ~/Applications.
+# integration without touching the old downloaded AppImages left for cleanup.
 "~/.local/bin/obsidian" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/applications/obsidian.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/share/icons/hicolor/32x32/apps/obsidian.png" = { mode = "absent", variants = [{ os = "linux" }] }

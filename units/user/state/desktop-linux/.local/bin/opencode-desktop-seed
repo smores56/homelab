@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Seed OpenCode Dev's server list with the owner's OpenCode servers.
+"""Seed OpenCode's server list with the owner's OpenCode servers.
 
-OpenCode Dev keeps its server list, credentials and Home selection in its own SQLite
+OpenCode keeps its server list, credentials and Home selection in its own SQLite
 database (`opencode.sqlite`, under the app's data folder). The launcher runs
 this before the app starts, while the database is closed, so a fresh install
 lists the `laptop`/`server` coding entries and the assistant, with Home
@@ -11,10 +11,10 @@ The store is app state and stays the app's: a server is added only while it is
 missing, its password follows the password file on the command line, and a
 selection the user makes later is left alone. A database the running app holds
 is left alone; the next launch catches up. Before the database exists, the same
-rows go into OpenCode Dev's legacy `opencode.global.dat`, which its first open imports.
+rows go into OpenCode's legacy `opencode.global.dat`, which its first open imports.
 
 usage:
-  opencode-dev-seed --data <dir> --select <url> \
+  opencode-desktop-seed --data <dir> --select <url> \
       --server <url> <password-file> <name> [--server ...]
 """
 
@@ -34,18 +34,18 @@ SERVER_KEY = "server"
 LAYOUT_KEY = "layout"
 DATA_SUFFIXES = ("", "-wal", "-shm")
 USAGE = (
-    "usage: opencode-dev-seed --data <dir> --select <url> "
+    "usage: opencode-desktop-seed --data <dir> --select <url> "
     "--server <url> <password-file> <name> [--server ...]"
 )
 
 
 def fail(message: str) -> int:
-    print(f"opencode-dev-seed: {message}", file=sys.stderr)
+    print(f"opencode-desktop-seed: {message}", file=sys.stderr)
     return 1
 
 
 def normalize_url(text: str) -> str | None:
-    """The address OpenCode Dev keys a server by: scheme lowercased, no trailing slash."""
+    """The address OpenCode keys a server by: scheme lowercased, no trailing slash."""
     trimmed = text.strip()
     if not trimmed:
         return None

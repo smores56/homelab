@@ -10,7 +10,7 @@
 # repositories, the configuration under state/rootfs/, or pinned release tarballs
 # (NymVPN and Tailscale). The runtime extension carries the Terra packages
 # (nightly Umbriel, its portal, Ghostty, stable Luciole), 1Password's vendor RPM
-# and Waterfox's release tarball from their sysext env files, so only their
+# and Zen's release tarball from their sysext env files, so only their
 # Fedora dependency closure stays in this image. No image signing key, secret or
 # per-machine state enters the image.
 #
@@ -18,14 +18,14 @@
 # /var/lib/flatpak, while the desktop-linux mise profile adds Flathub and
 # installs the GUI apps under $HOME.
 #
-# 1Password and Waterfox are the native apps the runtime extension carries
+# 1Password and Zen are the native apps the runtime extension carries
 # under /opt: 1Password's Linux system authentication is a polkit/PAM path, and
 # the Flatpak supports neither that nor the browser/SSH-agent integrations, so
 # the native RPM is the only install that can unlock with the same YubiKey as
-# sudo, from state/sysext/1password.env. Waterfox is native for the other half of that
+# sudo, from state/sysext/1password.env. Zen is native for the other half of that
 # link: 1Password's own documentation says a Flatpak browser cannot talk to the
-# native app, so the extension stages Waterfox under /opt/waterfox from
-# units/laptop/state/sysext/waterfox.env. The image keeps the PAM/polkit/sysusers
+# native app, so the extension stages Zen under /opt/zen from
+# units/laptop/state/sysext/zen.env. The image keeps the PAM/polkit/sysusers
 # contract, the browser allowlist and the Fedora closure both apps link against.
 #
 # Ghostty is the backup terminal and rides the runtime extension with Zellij:
@@ -148,7 +148,7 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # fallback is a log line rather than an error. The package's scriptlet presets
 # pipewire-pulse.socket for every user, so nothing goes in state/rootfs/.
 #
-# speech-dispatcher is the host half of speech synthesis. Waterfox dlopens
+# speech-dispatcher is the host half of speech synthesis. Zen dlopens
 # libspeechd.so.2 and connects to $XDG_RUNTIME_DIR/speech-dispatcher; the client
 # library arrives with the daemon (speech-dispatcher-libs), and the espeak-ng
 # engine is a package of its own. The socket needs the explicit --global enable
@@ -168,10 +168,10 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terminal truncates; the package supplies /usr/bin/wl-copy and
 # /usr/bin/wl-paste, which the build asserts below.
 #
-# fuse and fuse-libs are FUSE 2 for the OpenCode Rune AppImage. Its runtime
+# fuse and fuse-libs are FUSE 2 for the OpenCode AppImage. Its runtime
 # dlopens libfuse.so.2 and execs fusermount, while Fedora 45 ships only FUSE 3
 # (fuse3 and fuse-common). Without the pair the AppImage refuses to mount and
-# shows an error instead of its window. Rune updates itself in $HOME, so the
+# shows an error instead of its window. OpenCode updates itself in $HOME, so the
 # image owns only this compatibility layer; its launcher is a dotfile.
 #
 # gtk4-layer-shell and ncurses-term are Ghostty's dependency closure; gvfs and
@@ -241,7 +241,7 @@ RUN set -eux; \
 # already here; the GTK3 dark base and Luciole itself ride the sysext.
 #
 # gtk3, nss and the rest of that line are 1Password's Fedora dependency closure
-# (and Waterfox's GTK3/NSS stack): the 1Password app rides the runtime extension
+# (and Zen's GTK3/NSS stack): the 1Password app rides the runtime extension
 # under /opt, so the image owns the packages its binaries link against and the
 # publish's ldd gate resolves against this rootfs.
 #
@@ -307,11 +307,11 @@ RUN set -eux; \
     getent group onepassword >/dev/null || groupadd --gid 1500 onepassword; \
     getent group onepassword-mcp >/dev/null || groupadd --gid 1501 onepassword-mcp
 
-# Waterfox is self-contained; it needs no RPM dependency closure beyond the
+# Zen is self-contained; it needs no RPM dependency closure beyond the
 # GTK3/NSS stack the image installs for it and 1Password's extension payload.
-# Its tarball, /opt/waterfox tree, launcher, desktop entry, icons,
+# Its tarball, /opt/zen tree, launcher, desktop entry, icons,
 # native-messaging manifests and force-install policy ride the runtime extension
-# (`units/laptop/state/sysext/waterfox.env`), so the image carries none of it.
+# (`units/laptop/state/sysext/zen.env`), so the image carries none of it.
 
 # Tailscale v1.106 is the first release with the hybrid ML-KEM-768 WireGuard
 # handshake, and Fedora 45 ships 1.102.5. The package stays for the unit it
@@ -626,7 +626,7 @@ RUN set -eux; \
     test -f /usr/lib/systemd/user/pipewire-pulse.socket; \
     test -L /etc/systemd/user/sockets.target.wants/pipewire-pulse.socket
 
-# Speech synthesis: Waterfox loads the client library and talks to this host's
+# Speech synthesis: Zen loads the client library and talks to this host's
 # daemon socket, so the library, the engine module and the socket's enable are
 # all load-bearing. spd-say is the check that speaks without a browser.
 RUN set -eux; \
@@ -680,7 +680,7 @@ RUN set -eux; \
     test -x /usr/bin/wl-copy; \
     test -x /usr/bin/wl-paste
 
-# FUSE 2 for the OpenCode Rune AppImage: its runtime dlopens the library and
+# FUSE 2 for the OpenCode AppImage: its runtime dlopens the library and
 # execs the helper, and both are silent when missing -- the AppImage just
 # refuses to mount. Assert the pair the runtime calls.
 RUN set -eux; \

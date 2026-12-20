@@ -35,11 +35,11 @@ burns one of its attempts
 Unlock using system authentication
 Keep 1Password in the system tray
 YubiKey
-waterfox
+zen
 state/sysext/1password.env
 Inserting the key while
 the lock screen is already showing may not take effect until the next lock
-`/usr/bin/1password --silent`
+`/opt/1Password/1password --silent`
 `/usr/bin/1password --quick-access`
 
 ~/.local/state/bootc-update-pending
@@ -58,7 +58,7 @@ xdg-mime query default text/calendar
 xdg-mime query default x-scheme-handler/webcal
 org.freedesktop.impl.portal.FileChooser=luciole;gtk
 fastmail-caldav-password
-~/Applications/OpenCode-Rune.AppImage
+~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage
 
 ## Owner-home normalization
 
@@ -108,9 +108,9 @@ test "$(stat -c %G "$payload/opt/1Password/1Password-BrowserSupport")" = onepass
 test "$(stat -c %G "$payload/opt/1Password/1password-mcp")" = onepassword-mcp
 test "$(readlink "$payload/usr/bin/1password")" = /opt/1Password/1password
 test "$(readlink "$payload/usr/bin/1password-mcp")" = /opt/1Password/1password-mcp
-hashFiles(format('units/{0}/state/sysext/waterfox.env', inputs.host))
-units/$HOST/state/sysext/waterfox-payload.sh
---config "units/$HOST/state/sysext/waterfox.env"
+hashFiles(format('units/{0}/state/sysext/zen.env', inputs.host))
+units/$HOST/state/sysext/zen-payload.sh
+--config "units/$HOST/state/sysext/zen.env"
 hashFiles(format('units/{0}/state/sysext/1password.env', inputs.host))
 units/$HOST/state/sysext/onepassword-payload.sh
 roots+=("$payload/opt")
@@ -161,16 +161,16 @@ ONEPASSWORD_RECIPE = r"""#!/bin/sh
 exit 0
 """
 
-WATERFOX_RECIPE = r"""#!/bin/sh
-# WATERFOX_URL
-# WATERFOX_SHA256_AMD64
+ZEN_RECIPE = r"""#!/bin/sh
+# ZEN_URL
+# ZEN_SHA256_AMD64
 # sha256sum
-# tar -xjpf
-# payload/opt/waterfox
-# ln -sfn /opt/waterfox/waterfox
-# for size in 16 22 24 32 48 64 128 256
-# usr/share/icons/hicolor/${size}x${size}/apps/waterfox.png
-# /opt/waterfox/distribution/policies.json
+# tar -xJpf
+# payload/opt/zen
+# ln -sfn /opt/zen/zen
+# for size in 16 32 48 64 128
+# usr/share/icons/hicolor/${size}x${size}/apps/zen.png
+# /opt/zen/distribution/policies.json
 exit 0
 """
 
@@ -249,7 +249,7 @@ def build_fixture(tmp_path: Path) -> Path:
         ONEPASSWORD_RECIPE,
         executable=True,
     )
-    _write(repo / "units/laptop/state/sysext/waterfox-payload.sh", WATERFOX_RECIPE, executable=True)
+    _write(repo / "units/laptop/state/sysext/zen-payload.sh", ZEN_RECIPE, executable=True)
     _write(repo / ".github/workflows/publish-sysext.yml", PUBLISH_SYSEXT)
     _write(repo / ".github/workflows/publish-bootc.yml", PUBLISH_BOOTC)
     _write(repo / ".github/workflows/publish-laptop-image.yml", PUBLISH_LAPTOP_IMAGE)

@@ -755,23 +755,22 @@ def check_onepassword(ctx: Context) -> None:
         "units/laptop/state/sysext/1password.env",
     )
 
-    waterfox_text = ctx.text("state/sysext/waterfox.env")
-    waterfox_version_match = re.search(r"^WATERFOX_VERSION=(.*)$", waterfox_text, re.MULTILINE)
-    waterfox_url_match = re.search(r"^WATERFOX_URL=(.*)$", waterfox_text, re.MULTILINE)
-    waterfox_version = waterfox_version_match.group(1).strip() if waterfox_version_match else ""
-    waterfox_url = waterfox_url_match.group(1).strip() if waterfox_url_match else ""
-    waterfox_ok = (
-        re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", waterfox_version) is not None
-        and waterfox_url.startswith("https://")
-        and waterfox_url.endswith(f"/waterfox-{waterfox_version}.tar.bz2")
-        and re.search(r"^WATERFOX_SHA256_AMD64=[0-9a-f]{64}$", waterfox_text, re.MULTILINE)
-        is not None
-        and "WATERFOX_" not in pins_text
+    zen_text = ctx.text("state/sysext/zen.env")
+    zen_version_match = re.search(r"^ZEN_VERSION=(.*)$", zen_text, re.MULTILINE)
+    zen_url_match = re.search(r"^ZEN_URL=(.*)$", zen_text, re.MULTILINE)
+    zen_version = zen_version_match.group(1).strip() if zen_version_match else ""
+    zen_url = zen_url_match.group(1).strip() if zen_url_match else ""
+    zen_ok = (
+        re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[a-z]?", zen_version) is not None
+        and zen_url.startswith("https://github.com/zen-browser/desktop/releases/download/")
+        and zen_url.endswith(f"/{zen_version}/zen.linux-x86_64.tar.xz")
+        and re.search(r"^ZEN_SHA256_AMD64=[0-9a-f]{64}$", zen_text, re.MULTILINE) is not None
+        and "ZEN_" not in pins_text
     )
     ctx.record(
-        waterfox_ok,
-        "the Waterfox tarball is version-, URL- and hash-pinned in the extension",
-        "the extension pin lives in units/laptop/state/sysext/waterfox.env; pins.env keeps "
+        zen_ok,
+        "the Zen tarball is version-, URL- and hash-pinned in the extension",
+        "the extension pin lives in units/laptop/state/sysext/zen.env; pins.env keeps "
         "image pins only",
     )
 
@@ -865,48 +864,48 @@ def check_onepassword(ctx: Context) -> None:
         "PipeAuthError(NoCreds); 1500/1501 clear smores' GID 1000",
     )
 
-    waterfox_payload = ctx.repo_path("units/laptop/state/sysext/waterfox-payload.sh")
-    waterfox_payload_text = _read(waterfox_payload)
-    waterfox_recipe_ok = (
-        waterfox_payload.is_file()
-        and os.access(waterfox_payload, os.X_OK)
-        and "WATERFOX_URL" in waterfox_payload_text
-        and "WATERFOX_SHA256_AMD64" in waterfox_payload_text
-        and "sha256sum" in waterfox_payload_text
-        and "tar -xjpf" in waterfox_payload_text
-        and "payload/opt/waterfox" in waterfox_payload_text
-        and "ln -sfn /opt/waterfox/waterfox" in waterfox_payload_text
-        and "for size in 16 22 24 32 48 64 128 256" in waterfox_payload_text
-        and "usr/share/icons/hicolor/${size}x${size}/apps/waterfox.png" in waterfox_payload_text
-        and "/opt/waterfox/distribution/policies.json" in waterfox_payload_text
+    zen_payload = ctx.repo_path("units/laptop/state/sysext/zen-payload.sh")
+    zen_payload_text = _read(zen_payload)
+    zen_recipe_ok = (
+        zen_payload.is_file()
+        and os.access(zen_payload, os.X_OK)
+        and "ZEN_URL" in zen_payload_text
+        and "ZEN_SHA256_AMD64" in zen_payload_text
+        and "sha256sum" in zen_payload_text
+        and "tar -xJpf" in zen_payload_text
+        and "payload/opt/zen" in zen_payload_text
+        and "ln -sfn /opt/zen/zen" in zen_payload_text
+        and "for size in 16 32 48 64 128" in zen_payload_text
+        and "usr/share/icons/hicolor/${size}x${size}/apps/zen.png" in zen_payload_text
+        and "/opt/zen/distribution/policies.json" in zen_payload_text
     )
     ctx.record(
-        waterfox_recipe_ok,
-        "the extension payload unpacks the hash-verified Waterfox under /opt with its "
+        zen_recipe_ok,
+        "the extension payload unpacks the hash-verified Zen under /opt with its "
         "launcher, icons and policy",
     )
-    waterfox_workflow_ok = (
-        re.search(r"hashFiles\(format\('[^']*sysext/waterfox\.env'", workflow) is not None
-        and "units/$HOST/state/sysext/waterfox-payload.sh" in workflow
-        and re.search(r'--config "[^"]*sysext/waterfox\.env"', workflow) is not None
+    zen_workflow_ok = (
+        re.search(r"hashFiles\(format\('[^']*sysext/zen\.env'", workflow) is not None
+        and "units/$HOST/state/sysext/zen-payload.sh" in workflow
+        and re.search(r'--config "[^"]*sysext/zen\.env"', workflow) is not None
     )
     ctx.record(
-        waterfox_workflow_ok,
-        "the sysext publish stages the pinned Waterfox payload",
+        zen_workflow_ok,
+        "the sysext publish stages the pinned Zen payload",
     )
 
-    image_waterfox_ok = (
+    image_zen_ok = (
         re.search(
-            r"WATERFOX_|cdn\.waterfox\.com|/opt/waterfox|/usr/bin/waterfox",
+            r"ZEN_VERSION|ZEN_URL|ZEN_SHA256|github\.com/zen-browser|/opt/zen|/usr/bin/zen",
             code_lines,
         )
         is None
-        and re.search(r"^WATERFOX_", images_program, re.MULTILINE) is None
+        and re.search(r"^ZEN_", images_program, re.MULTILINE) is None
     )
     ctx.record(
-        image_waterfox_ok,
-        "the image carries no Waterfox tarball install",
-        "Waterfox, its launcher, desktop entry, icons, policy and manifests belong to the "
+        image_zen_ok,
+        "the image carries no Zen tarball install",
+        "Zen, its launcher, desktop entry, icons, policy and manifests belong to the "
         "runtime extension",
     )
 
@@ -942,14 +941,12 @@ def check_onepassword(ctx: Context) -> None:
 
     browsers = ctx.text("state/rootfs/etc/1password/custom_allowed_browsers")
     ctx.record(
-        has_line(browsers, "waterfox") and has_line(browsers, "waterfox-bin"),
-        "1Password's allowlist names both Waterfox process names",
+        has_line(browsers, "zen") and has_line(browsers, "zen-bin"),
+        "1Password's allowlist names both Zen process names",
     )
 
     payload = ctx.text("state/sysext/payload.tsv")
-    manifest_rel = "usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json"
     manifests = [
-        manifest_rel,
         "usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json",
         "usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json",
     ]
@@ -970,38 +967,38 @@ def check_onepassword(ctx: Context) -> None:
     ]
     ctx.record(
         manifest_ok and not rootfs_manifests,
-        "the extension ships the native-messaging manifests Waterfox reads for the app "
+        "the extension ships the native-messaging manifests Zen reads for the app "
         "binary and extension",
         "the manifest names /opt/1Password/1Password-BrowserSupport and "
         "{d634138d-c276-4fc8-924b-40a0ea21d284}",
     )
 
-    desktop = ctx.text("state/sysext/usr/share/applications/waterfox.desktop")
+    desktop = ctx.text("state/sysext/usr/share/applications/zen.desktop")
     ctx.record(
-        has_line(desktop, "Exec=/usr/bin/waterfox %u")
-        and has_line(desktop, "StartupWMClass=waterfox")
-        and has_line(desktop, "Icon=waterfox")
+        has_line(desktop, "Exec=/usr/bin/zen %u")
+        and has_line(desktop, "StartupWMClass=zen")
+        and has_line(desktop, "Icon=zen")
         and (
-            "units/laptop/state/sysext/usr/share/applications/waterfox.desktop\t"
-            "/usr/share/applications/waterfox.desktop"
+            "units/laptop/state/sysext/usr/share/applications/zen.desktop\t"
+            "/usr/share/applications/zen.desktop"
         )
         in payload,
-        "the extension ships the native Waterfox desktop entry launching from /usr/bin",
+        "the extension ships the native Zen desktop entry launching from /usr/bin",
     )
 
-    waterfox_policy = ctx.text("state/sysext/waterfox/distribution/policies.json")
+    zen_policy = ctx.text("state/sysext/zen/distribution/policies.json")
     ctx.record(
         re.search(
             r'"installation_mode"\s*:\s*"force_installed"',
-            waterfox_policy,
+            zen_policy,
         )
         is not None
-        and '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' in waterfox_policy
-        and "https://addons.mozilla.org/" in waterfox_policy,
-        "the Waterfox force-install policy names the 1Password extension",
+        and '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' in zen_policy
+        and "https://addons.mozilla.org/" in zen_policy,
+        "the Zen force-install policy names the 1Password extension",
     )
     ctx.record(
-        re.search(r"ONEPASSWORD_|WATERFOX_", images_program) is None,
+        re.search(r"ONEPASSWORD_|ZEN_", images_program) is None,
         "the one build program carries only image pins, not the sysext app pins",
     )
 
@@ -1010,12 +1007,12 @@ def check_onepassword(ctx: Context) -> None:
         "Unlock using system authentication" in runbook
         and "Keep 1Password in the system tray" in runbook
         and "YubiKey" in runbook
-        and "waterfox" in runbook
+        and "zen" in runbook
         and "sysext/1password.env" in runbook
     )
     ctx.record(
         runbook_ok,
-        "the runbook carries the sign-in, tray, system-auth, sysext pin and Waterfox steps",
+        "the runbook carries the sign-in, tray, system-auth, sysext pin and Zen steps",
         "the system-unlock secret is memory-only; without Keep 1Password in the system "
         "tray, locking quits the app and the key is discarded",
     )
@@ -1028,7 +1025,7 @@ def check_onepassword(ctx: Context) -> None:
     ctx.record(
         "Inserting the key while" in runbook
         and "the lock screen is already showing may not take effect until the next lock" in runbook
-        and "`/usr/bin/1password --silent`" in runbook
+        and "`/opt/1Password/1password --silent`" in runbook
         and "`/usr/bin/1password --quick-access`" in runbook,
         "the runbook documents autostart, Quick Access and the lock-screen residual",
     )
@@ -1222,8 +1219,8 @@ def check_session(ctx: Context) -> None:
 
     config = ctx.text("state/sysext/usr/share/umbriel/config.toml")
     ctx.record(
-        'autostart = ["noctalia", "/usr/bin/1password --silent"]' in config,
-        "the fallback Umbriel config starts Noctalia and 1Password",
+        'autostart = ["noctalia"]' in config,
+        "the fallback Umbriel config leaves 1Password to its own XDG autostart",
     )
 
     shim_text = ctx.text("state/rootfs/usr/bin/start-session")
@@ -1242,7 +1239,7 @@ def check_session(ctx: Context) -> None:
     )
     ctx.record(
         "spawn zellij terminal -c main" in config
-        and "spawn waterfox" in config
+        and "spawn zen" in config
         and "spawn luciole" in config
         and "wezterm" not in config,
         "the fallback session opens its apps",
@@ -1380,7 +1377,8 @@ def check_session(ctx: Context) -> None:
         and "xdg-mime query default x-scheme-handler/webcal" in runbook
         and "org.freedesktop.impl.portal.FileChooser=luciole;gtk" in runbook
         and "fastmail-caldav-password" in runbook
-        and f"{TILDE_HOME}Applications/OpenCode-Rune.AppImage" in runbook
+        and f"{TILDE_HOME}.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage"
+        in runbook
     )
     ctx.record(
         fresh_install_ok,

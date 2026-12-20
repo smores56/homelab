@@ -18,9 +18,9 @@ SYSEXT = UNIT / "state" / "sysext"
 RPM_PAYLOAD = SYSEXT / "rpm-payload.sh"
 ONEPASSWORD = SYSEXT / "onepassword-payload.sh"
 ZELLIJ = SYSEXT / "zellij-payload.sh"
-WATERFOX = SYSEXT / "waterfox-payload.sh"
+ZEN = SYSEXT / "zen-payload.sh"
 STAGE = SYSEXT / "stage.sh"
-ICON_SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
+ICON_SIZES = (16, 32, 48, 64, 128)
 
 
 def _run(
@@ -587,23 +587,30 @@ def test_zellij_payload_refuses_checksum_mismatch(tmp_path: Path) -> None:
     assert proc.returncode != 0
 
 
-def _waterfox_version() -> str:
-    return _env_value(SYSEXT / "waterfox.env", "WATERFOX_VERSION")
+def _zen_version() -> str:
+    return _env_value(SYSEXT / "zen.env", "ZEN_VERSION")
 
 
-def _make_waterfox_tarball(path: Path, tmp_path: Path) -> None:
+def _zen_url(version: str) -> str:
+    return (
+        "https://github.com/zen-browser/desktop/releases/download/"
+        f"{version}/zen.linux-x86_64.tar.xz"
+    )
+
+
+def _make_zen_tarball(path: Path, tmp_path: Path) -> None:
     _require("tar")
     tar = shutil.which("tar")
     assert tar is not None
-    tree = tmp_path / "waterfox-tree"
+    tree = tmp_path / "zen-tree"
     if tree.exists():
         shutil.rmtree(tree)
-    browser = tree / "waterfox"
-    _write(browser / "waterfox", "#!/bin/sh\n")
-    _write(browser / "waterfox-bin", "#!/bin/sh\n")
-    (browser / "waterfox").chmod(0o755)
-    (browser / "waterfox-bin").chmod(0o755)
-    (browser / "waterfox-link").symlink_to("waterfox-bin")
+    browser = tree / "zen"
+    _write(browser / "zen", "#!/bin/sh\n")
+    _write(browser / "zen-bin", "#!/bin/sh\n")
+    (browser / "zen").chmod(0o755)
+    (browser / "zen-bin").chmod(0o755)
+    (browser / "zen-link").symlink_to("zen-bin")
     data = _write(browser / "browser/data", "data\n")
     data.chmod(0o640)
     icons = browser / "browser/chrome/icons/default"
@@ -612,7 +619,7 @@ def _make_waterfox_tarball(path: Path, tmp_path: Path) -> None:
         _write(icons / f"default{size}.png", f"icon {size}\n")
     path.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.run(
-        [tar, "-cjf", str(path), "-C", str(tree), "waterfox"],
+        [tar, "-cJf", str(path), "-C", str(tree), "zen"],
         text=True,
         capture_output=True,
         check=False,
@@ -620,23 +627,21 @@ def _make_waterfox_tarball(path: Path, tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr
 
 
-def _write_waterfox_config(directory: Path, url: str, sha: str) -> Path:
-    policy = directory / "waterfox/distribution/policies.json"
+def _write_zen_config(directory: Path, url: str, sha: str) -> Path:
+    policy = directory / "zen/distribution/policies.json"
     policy.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SYSEXT / "waterfox/distribution/policies.json", policy)
+    shutil.copy2(SYSEXT / "zen/distribution/policies.json", policy)
     return _write(
-        directory / "waterfox.env",
-        f"WATERFOX_VERSION={_waterfox_version()}\n"
-        f"WATERFOX_URL={url}\n"
-        f"WATERFOX_SHA256_AMD64={sha}\n",
+        directory / "zen.env",
+        f"ZEN_VERSION={_zen_version()}\nZEN_URL={url}\nZEN_SHA256_AMD64={sha}\n",
     )
 
 
-def test_laptop_waterfox_config_is_valid(tmp_path: Path) -> None:
+def test_laptop_zen_config_is_valid(tmp_path: Path) -> None:
     proc = _run(
-        WATERFOX,
+        ZEN,
         "--config",
-        str(SYSEXT / "waterfox.env"),
+        str(SYSEXT / "zen.env"),
         "--payload",
         str(tmp_path),
         "--check",
@@ -645,24 +650,20 @@ def test_laptop_waterfox_config_is_valid(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr
 
 
-def test_waterfox_payload_verifies_checksum_and_stages_opt_and_usr(tmp_path: Path) -> None:
+def test_zen_payload_verifies_checksum_and_stages_opt_and_usr(tmp_path: Path) -> None:
     _require("curl")
-    version = _waterfox_version()
-    asset = f"waterfox-{version}.tar.bz2"
+    version = _zen_version()
+    asset = "zen.linux-x86_64.tar.xz"
     base = tmp_path / "release"
     base.mkdir()
-    _make_waterfox_tarball(base / asset, tmp_path)
+    _make_zen_tarball(base / asset, tmp_path)
     sha = hashlib.sha256((base / asset).read_bytes()).hexdigest()
-    config = _write_waterfox_config(
-        tmp_path / "config",
-        f"https://cdn.waterfox.com/waterfox/releases/{version}/Linux_x86_64/{asset}",
-        sha,
-    )
+    config = _write_zen_config(tmp_path / "config", _zen_url(version), sha)
     payload = tmp_path / "payload"
     payload.mkdir()
 
     proc = _run(
-        WATERFOX,
+        ZEN,
         "--config",
         str(config),
         "--payload",
@@ -673,46 +674,46 @@ def test_waterfox_payload_verifies_checksum_and_stages_opt_and_usr(tmp_path: Pat
     )
 
     assert proc.returncode == 0, proc.stderr
-    assert os.access(payload / "opt/waterfox/waterfox-bin", os.X_OK)
-    assert stat.S_IMODE((payload / "opt/waterfox/waterfox").stat().st_mode) == 0o755
-    assert stat.S_IMODE((payload / "opt/waterfox/browser/data").stat().st_mode) == 0o640
-    link = payload / "opt/waterfox/waterfox-link"
-    assert link.is_symlink() and os.readlink(link) == "waterfox-bin"
-    launcher = payload / "usr/bin/waterfox"
-    assert launcher.is_symlink() and os.readlink(launcher) == "/opt/waterfox/waterfox"
+    assert os.access(payload / "opt/zen/zen-bin", os.X_OK)
+    assert stat.S_IMODE((payload / "opt/zen/zen").stat().st_mode) == 0o755
+    assert stat.S_IMODE((payload / "opt/zen/browser/data").stat().st_mode) == 0o640
+    link = payload / "opt/zen/zen-link"
+    assert link.is_symlink() and os.readlink(link) == "zen-bin"
+    launcher = payload / "usr/bin/zen"
+    assert launcher.is_symlink() and os.readlink(launcher) == "/opt/zen/zen"
     for size in ICON_SIZES:
-        assert (payload / f"usr/share/icons/hicolor/{size}x{size}/apps/waterfox.png").is_file()
-    policy = (payload / "opt/waterfox/distribution/policies.json").read_text(encoding="utf-8")
+        assert (payload / f"usr/share/icons/hicolor/{size}x{size}/apps/zen.png").is_file()
+    policy = (payload / "opt/zen/distribution/policies.json").read_text(encoding="utf-8")
     assert '"installation_mode": "force_installed"' in policy
     assert '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' in policy
 
     staged = _run(STAGE, "--host", "laptop", "--out", str(payload))
     assert staged.returncode == 0, staged.stderr
-    assert os.access(payload / "opt/waterfox/waterfox-bin", os.X_OK)
-    assert (payload / "usr/bin/waterfox").is_symlink()
-    assert (payload / "usr/share/applications/waterfox.desktop").is_file()
+    assert os.access(payload / "opt/zen/zen-bin", os.X_OK)
+    assert (payload / "usr/bin/zen").is_symlink()
+    assert (payload / "usr/share/applications/zen.desktop").is_file()
     assert (
-        payload / "usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json"
+        payload / "usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json"
     ).is_file()
+    assert (
+        payload / "usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json"
+    ).is_file()
+    assert not (payload / "usr/lib64/waterfox").exists()
 
 
-def test_waterfox_payload_refuses_checksum_mismatch(tmp_path: Path) -> None:
+def test_zen_payload_refuses_checksum_mismatch(tmp_path: Path) -> None:
     _require("curl")
-    version = _waterfox_version()
-    asset = f"waterfox-{version}.tar.bz2"
+    version = _zen_version()
+    asset = "zen.linux-x86_64.tar.xz"
     base = tmp_path / "release"
     base.mkdir()
-    _make_waterfox_tarball(base / asset, tmp_path)
-    config = _write_waterfox_config(
-        tmp_path / "config",
-        f"https://cdn.waterfox.com/waterfox/releases/{version}/Linux_x86_64/{asset}",
-        "0" * 64,
-    )
+    _make_zen_tarball(base / asset, tmp_path)
+    config = _write_zen_config(tmp_path / "config", _zen_url(version), "0" * 64)
     payload = tmp_path / "payload"
     payload.mkdir()
 
     proc = _run(
-        WATERFOX,
+        ZEN,
         "--config",
         str(config),
         "--payload",
@@ -725,15 +726,27 @@ def test_waterfox_payload_refuses_checksum_mismatch(tmp_path: Path) -> None:
     assert "sha256 mismatch" in proc.stderr
 
 
-def test_waterfox_payload_refuses_non_https_url(tmp_path: Path) -> None:
-    version = _waterfox_version()
-    config = _write_waterfox_config(
+def test_zen_payload_refuses_non_https_url(tmp_path: Path) -> None:
+    config = _write_zen_config(
         tmp_path / "config",
-        f"http://example.com/waterfox-{version}.tar.bz2",
+        "http://example.com/zen.linux-x86_64.tar.xz",
         "a" * 64,
     )
 
-    proc = _run(WATERFOX, "--config", str(config), "--payload", str(tmp_path), "--check")
+    proc = _run(ZEN, "--config", str(config), "--payload", str(tmp_path), "--check")
 
     assert proc.returncode == 2
     assert "not an https tarball URL" in proc.stderr
+
+
+def test_zen_payload_refuses_url_for_another_release(tmp_path: Path) -> None:
+    config = _write_zen_config(
+        tmp_path / "config",
+        _zen_url("0.0.0"),
+        "a" * 64,
+    )
+
+    proc = _run(ZEN, "--config", str(config), "--payload", str(tmp_path), "--check")
+
+    assert proc.returncode == 2
+    assert "does not name release" in proc.stderr

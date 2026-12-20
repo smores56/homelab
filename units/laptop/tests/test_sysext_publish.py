@@ -22,7 +22,7 @@ RECIPE_SCRIPTS = (
     "rpm-payload.sh",
     "stage.sh",
     "terra-pair.sh",
-    "waterfox-payload.sh",
+    "zen-payload.sh",
     "zellij-payload.sh",
 )
 
@@ -60,7 +60,7 @@ def test_laptop_workflow_publishes_manifest_never_named_tree() -> None:
         "payload-inputs.sh",
         "stage.sh",
         "terra-pair.sh",
-        "waterfox-payload.sh",
+        "zen-payload.sh",
         "zellij-payload.sh",
     ):
         assert f"units/$HOST/state/sysext/{name}" in workflow, name
@@ -262,17 +262,17 @@ def test_publish_stages_pinned_onepassword_rpm_into_payload() -> None:
     assert (SYSEXT / "1password.env").stat().st_size > 0
 
 
-def test_publish_stages_waterfox_before_library_proof() -> None:
+def test_publish_stages_zen_before_library_proof() -> None:
     workflow = _text(WORKFLOW)
     lines = workflow.splitlines()
 
-    assert "hashFiles(format('units/{0}/state/sysext/waterfox.env', inputs.host))" in workflow
-    assert "units/$HOST/state/sysext/waterfox-payload.sh" in workflow
-    assert '--config "units/$HOST/state/sysext/waterfox.env"' in workflow
-    assert (SYSEXT / "waterfox.env").stat().st_size > 0
-    waterfox_line = next(index for index, line in enumerate(lines) if "waterfox-payload.sh" in line)
+    assert "hashFiles(format('units/{0}/state/sysext/zen.env', inputs.host))" in workflow
+    assert "units/$HOST/state/sysext/zen-payload.sh" in workflow
+    assert '--config "units/$HOST/state/sysext/zen.env"' in workflow
+    assert (SYSEXT / "zen.env").stat().st_size > 0
+    zen_line = next(index for index, line in enumerate(lines) if "zen-payload.sh" in line)
     ldd_line = next(index for index, line in enumerate(lines) if 'roots=("$payload/usr")' in line)
-    assert waterfox_line < ldd_line
+    assert zen_line < ldd_line
 
 
 def test_library_proof_reads_host_image_without_importing_it() -> None:

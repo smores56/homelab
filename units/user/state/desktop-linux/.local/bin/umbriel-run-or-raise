@@ -2,7 +2,7 @@
 # Focus the first window of an XDG application through Umbriel, or launch its
 # desktop entry when no window is open. With no argument it targets the current
 # https handler, so the browser chord follows xdg-settings instead of naming
-# Waterfox; --mime follows any other xdg-mime default. Matching uses
+# Zen; --mime follows any other xdg-mime default. Matching uses
 # StartupWMClass first, then the desktop id and its tail, because some entries
 # publish no StartupWMClass.
 set -eu

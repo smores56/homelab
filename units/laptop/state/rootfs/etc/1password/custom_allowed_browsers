@@ -7,8 +7,8 @@
 # To add a browser here, add the filename of the browser. Multiple can be seperated by a `\n`.
 # Any lines starting with `#` will be ignored.
 #
-# Waterfox is Firefox-based but not on 1Password's built-in list. The launcher is
-# waterfox; the ELF it execs is waterfox-bin, and the browser-support check may
-# see either name, so both are listed.
-waterfox
-waterfox-bin
+# Zen is Firefox-based but not on 1Password's built-in list. The launcher is
+# zen; the ELF it execs is zen-bin, and the browser-support check may see
+# either name, so both are listed.
+zen
+zen-bin

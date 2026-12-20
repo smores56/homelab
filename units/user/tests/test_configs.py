@@ -64,9 +64,25 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(state_root: Pat
         "~/.local/bin/obsidian",
         "~/.local/bin/gimp",
         "~/.local/bin/opencode-rune",
+        "~/.local/bin/opencode-dev",
+        "~/.local/share/applications/ai.opencode.desktop.dev.desktop",
+        "~/.local/share/applications/waterfox.desktop",
         "~/Applications/OpenCode-Rune.AppImage",
+        "~/Applications/OpenCode-Dev.AppImage",
+        "~/Applications/opencode-desktop-linux-x86_64.AppImage",
+        "~/Applications/opencode-desktop-linux-arm64.AppImage",
     ):
         assert desktop[key]["mode"] == "absent"
+    for key in (
+        "~/.local/bin/opencode-desktop",
+        "~/.local/bin/opencode-desktop-seed",
+    ):
+        assert desktop[key]["mode"] == "copy"
+        assert desktop[key]["permissions"] == "0755"
+    assert desktop["~/.local/share/applications/ai.opencode.desktop.desktop"]["mode"] == "copy"
+    assert (
+        desktop["~/.local/share/applications/ai.opencode.desktop.desktop"]["permissions"] == "0644"
+    )
     assert desktop["~/.config/glance/glance.yml"]["mode"] == "copy"
     assert desktop["~/.config/containers/systemd"]["mode"] == "symlink-each"
     assert config["dotfiles"]["~/.ssh"]["permissions"] == "0700"
@@ -203,3 +219,25 @@ def test_stremio_quadlet_uses_wants_digest_and_state_volume(state_root: Path) ->
     assert "PublishPort=127.0.0.1:11470:11470" in container
     assert re.search(r"docker\.io/stremio/server@sha256:[0-9a-f]{64}", file)
     assert '"-fps_mode"' in file and '"-bsf:v"' in file
+
+
+def test_desktop_linux_flatpaks_cover_gui_apps_with_native_zen(state_root: Path) -> None:
+    desktop = load_toml(state_root / "global/mise.desktop-linux.toml")
+    packages = desktop["bootstrap"]["packages"]
+    assert packages["flatpak-user:org.musescore.MuseScore"] == {
+        "version": "latest",
+        "os": ["linux"],
+    }
+    assert "flatpak-user:app.zen_browser.zen" not in packages
+    assert "flatpak-user:net.waterfox.waterfox" not in packages
+    assert "flatpak-user:com.fastmail.Fastmail" in packages
+    assert "flatpak-user:org.gimp.GIMP" in packages
+    assert "flatpak-user:md.obsidian.Obsidian" in packages
+
+
+def test_umbriel_autostart_leaves_1password_to_its_xdg_entry(state_root: Path) -> None:
+    text = (state_root / "desktop-linux/.config/umbriel/config.toml.tera").read_text(
+        encoding="utf-8"
+    )
+    assert 'autostart = ["noctalia"]' in text
+    assert "1password --silent" not in text
