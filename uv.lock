@@ -326,12 +326,16 @@ source = { editable = "units/secrets" }
 [package.dev-dependencies]
 dev = [
     { name = "homelab-core" },
+    { name = "homelab-tooling" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
+dev = [
+    { name = "homelab-core", editable = "units/homelab" },
+    { name = "homelab-tooling", editable = "units/tooling" },
+]
 
 [[package]]
 name = "homelab-server"
