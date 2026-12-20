@@ -395,5 +395,6 @@ shellcheck and shfmt for shell, and the always-run guards in root `mise.toml`
 `[tasks.guards]` -- the real-risk CLI checks `homelab-tooling check-action-pins`,
 `check-pr-secret-boundary`, `check-sops-drift` and `check-plane-graph`, plus the
 pytest guards `units/homelab/tests/test_workspace_dependencies.py`,
-`test_task_sources.py` and `test_scope_boundary.py`. Real-risk pytest suites
-live in the owning unit's `tests/` and run when affected.
+`test_task_sources.py`, `test_scope_boundary.py` and `test_build_cache.py`.
+Real-risk pytest suites live in the owning unit's `tests/` and run when
+affected.

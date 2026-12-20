@@ -643,7 +643,9 @@ def test_image_package_set_and_flatpak_disable_contract() -> None:
     start = containerfile.index(
         "dnf5 -y --setopt=install_weak_deps=False install \\\n      noctalia"
     )
-    install_block = containerfile[start : containerfile.index("dnf5 clean all", start)]
+    install_block = containerfile[
+        start : containerfile.index("    printf '[Daemon]\\nTheme=bgrt\\n'", start)
+    ]
     for package in packages:
         assert re.search(rf"(^|\s){re.escape(package)}(\s|;|\\)", install_block), package
     assert "rm -f /usr/share/polkit-1/rules.d/org.freedesktop.Flatpak.rules" in containerfile

@@ -179,11 +179,24 @@ jobs:
           done
           echo "::error::the shared python-base image is not published" >&2
           exit 1
+      - name: log in to ghcr.io for the build cache
+        # Buildah's distributed cache pulls and pushes intermediate images by
+        # content key through the same registry as the host image. The token is
+        # written outside the build container, so Containerfile RUN steps never
+        # see it.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | podman login \
+            --authfile "$RUNNER_TEMP/build-auth.json" ghcr.io -u "$ACTOR" --password-stdin
       - name: build
         id: build
         env:
           IMAGE: ${{ inputs.image }}
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE"
+          REGISTRY_AUTH_FILE: ${{ runner.temp }}/build-auth.json
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE" --cache-repo "ghcr.io/smores56/homelab/${IMAGE}-build-cache"
       - name: lint the built image
         # The image's own unit check, run inside the image so the base's bootc
         # judges it. `systemd-analyze verify` has no whole-root mode (it exits

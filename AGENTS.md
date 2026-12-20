@@ -142,22 +142,31 @@ the affected unit `test` tasks. The always-run `[tasks.guards]` task runs the
 real-risk CLI guards `homelab-tooling check-action-pins`,
 `check-pr-secret-boundary`, `check-sops-drift` and `check-plane-graph`, plus the
 pytest guards `units/homelab/tests/test_workspace_dependencies.py`,
-`units/homelab/tests/test_task_sources.py` and
-`units/homelab/tests/test_scope_boundary.py`. Real-risk pytest suites live in the
-owning unit's `tests/` and run when affected.
+`units/homelab/tests/test_task_sources.py`, `test_scope_boundary.py` and
+`test_build_cache.py`. Real-risk pytest suites live in the owning unit's
+`tests/` and run when affected.
 
-The root test task defaults enable the local task-result cache
-(`cache = { enabled = true }`) with `outputs = []` (caching task status and logs);
-`[settings.task]` bounds it with `cache_max_size = "2GiB"` and
-`cache_max_age = "14d"`. The
-remote cache is the native `build-cache` Materia component at
-`https://cache.sammohr.dev` (`mbx-cache` with a PostgreSQL metadata store, local
-filesystem blobs on `tank/cache`, GitHub OIDC, Tailscale Serve and the edge Caddy
-site). `remote_url` stays unset so the local cache is the default; remote use is
-opt-in through `MISE_TASK_CACHE_REMOTE_URL`, `MISE_TASK_CACHE_REMOTE_NAMESPACE`
-and `MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE=https://cache.sammohr.dev` (or
-`[settings.task.cache]`). Configuring the remote URL for routine local runs is an
-accepted rollout residual; mise uploads only from protected-branch pushes even in
+The root test task defaults and the root `format`, `lint:ruff`, `ty`,
+`lint:actions`, `lint:shell` and `guards` tasks enable the local task-result
+cache (`cache = { enabled = true }`, `outputs = []`); `[settings]` enables
+`env_cache = true` and `[settings.task]` bounds the cache with
+`cache_max_size = "2GiB"` and `cache_max_age = "14d"`. The tree-wide lint and
+guard tasks watch `**/*` minus `.git` and `@gitignore`. The remote cache is the
+native `build-cache` Materia component at `https://cache.sammohr.dev`
+(`mbx-cache` with a PostgreSQL metadata store, local filesystem blobs on
+`tank/cache`, GitHub OIDC, Tailscale Serve and the edge Caddy site). `remote_url`
+stays unset so local runs without a GitHub OIDC identity use the local cache
+without a warning; `ci.yml` and `user.yml` grant `id-token: write` to `check` and
+export `MISE_TASK_CACHE_REMOTE_URL=https://cache.sammohr.dev`,
+`MISE_TASK_CACHE_REMOTE_NAMESPACE=smores56/homelab` and
+`MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE=https://cache.sammohr.dev` only on the
+`mise run check` step. mise uploads only from protected-branch pushes even in
 read-write mode, and `--task-cache local-only` or `read-only` disables remote
-access for one run. The Python tools (`pytest`, `ruff`, `ty`) come from
-`uv.lock` and mise.
+access for one run. CI caches mise's checksummed download store at
+`$MISE_CACHE_DIR/downloads-cas` with `actions/cache` keyed by `mise.lock` and
+sets `jdx/mise-action` `cache: false`; Containerfiles use
+`RUN --mount=type=cache` for uv, apt and dnf downloads with no uv `--no-cache`,
+`publish-image.yml` uses buildx `type=gha` caches, and `publish-bootc.yml`
+passes `build-image --cache-repo` for Buildah's
+`ghcr.io/smores56/homelab/<image>-build-cache` layers. The Python tools
+(`pytest`, `ruff`, `ty`) come from `uv.lock` and mise.

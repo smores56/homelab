@@ -32,6 +32,9 @@ cache = { enabled = true }
 
 [settings]
 experimental = true
+# Cache the computed environment for nested mise invocations (mise run check
+# invokes mise tasks and tests spawn mise). Secrets are never cached.
+env_cache = true
 
 [settings.task]
 source_freshness_hash_contents = true
@@ -43,17 +46,17 @@ cache_max_age = "14d"
 # smortress serves this cache at https://cache.sammohr.dev: mbx-cache with a
 # PostgreSQL metadata store and local filesystem blobs on tank/cache, fronted by
 # Tailscale Serve and the edge Caddy site, enforcing GitHub OIDC (repository
-# members read; writes only from main pushes). remote_url stays unset so mise
-# uses the local cache by default and the endpoint is opt-in through the
-# environment (or [settings.task.cache]):
+# members read; writes only from main pushes). CI sets the endpoint, namespace
+# and OIDC audience on the check step with `id-token: write`; a local run has no
+# GitHub OIDC identity, so `remote_url` stays unset there and mise uses the
+# local cache without warning. Local remote access remains opt-in through the
+# environment when a credential is available:
 #   MISE_TASK_CACHE_REMOTE_URL=https://cache.sammohr.dev
 #   MISE_TASK_CACHE_REMOTE_NAMESPACE=smores56/homelab
 #   MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE=https://cache.sammohr.dev
-# Configuring the remote URL for routine local runs is an accepted rollout
-# residual; the default stays local-only. mise only uploads from GitHub
-# protected-branch pushes even in read-write mode; pull requests and local runs
-# are effectively read-only. Use `--task-cache local-only` or `read-only` to
-# disable remote access for one run.
+# mise only uploads from GitHub protected-branch pushes even in read-write mode;
+# pull requests and local runs are effectively read-only. Use
+# `--task-cache local-only` or `read-only` to disable remote access for one run.
 [settings.task.cache]
 remote_namespace = "smores56/homelab"
 remote_mode = "read-write"
@@ -128,21 +131,37 @@ else
 fi
 '''
 
+# The lint and guard tasks read the whole tree and write only reports under
+# gitignored caches, so each is a cacheable outputs=[] task. The broad source
+# set (excluding .git and gitignored files) makes any tree change invalidate the
+# recorded result and keeps a warm check to replaying the cached logs.
 [tasks.format]
 description = "Check Python formatting with ruff"
 run = "uv run --locked --all-packages ruff format --check ."
+sources = ["**/*", "!.git/**", "!@gitignore"]
+outputs = []
+cache = { enabled = true }
 
 [tasks."lint:ruff"]
 description = "Lint Python with ruff"
 run = "uv run --locked --all-packages ruff check ."
+sources = ["**/*", "!.git/**", "!@gitignore"]
+outputs = []
+cache = { enabled = true }
 
 [tasks.ty]
 description = "Type-check the tree with ty"
 run = "uv run --locked --all-packages ty check"
+sources = ["**/*", "!.git/**", "!@gitignore"]
+outputs = []
+cache = { enabled = true }
 
 [tasks."lint:actions"]
 description = "Lint GitHub workflows with actionlint"
 run = "actionlint"
+sources = ["**/*", "!.git/**", "!@gitignore"]
+outputs = []
+cache = { enabled = true }
 
 [tasks."lint:shell"]
 description = "Check shell formatting and lint with shfmt and shellcheck"
@@ -156,6 +175,9 @@ if [ -n "$files" ]; then
   shellcheck $files
 fi
 '''
+sources = ["**/*", "!.git/**", "!@gitignore"]
+outputs = []
+cache = { enabled = true }
 
 [tasks.guards]
 description = "Run retained security and drift guards"
@@ -169,5 +191,9 @@ uv run --locked --all-packages homelab-tooling check-home-layout
 uv run --locked --all-packages pytest \
   units/homelab/tests/test_workspace_dependencies.py \
   units/homelab/tests/test_task_sources.py \
-  units/homelab/tests/test_scope_boundary.py
+  units/homelab/tests/test_scope_boundary.py \
+  units/homelab/tests/test_build_cache.py
 '''
+sources = ["**/*", "!.git/**", "!@gitignore"]
+outputs = []
+cache = { enabled = true }

@@ -42,21 +42,22 @@ COPY units/data-plane/src/homelab/data_plane/derived/ \
 # SQLite can disagree, and the plane documents `python3 -m sqlite3` instead.
 # Nothing in the plane needs the apt binary.
 #
-# The lists are removed in the same layer so a rebuilt image does not carry an
-# apt index that goes stale between pins.
+# The apt caches are BuildKit/Podman cache mounts, so a rebuilt image neither
+# carries a stale index nor re-downloads packages for an unchanged step.
 #
 # `git-lfs` is not a convenience here: the GitHub capture reads repository
 # history with git, and a history that names large files without git-lfs stores
 # pointers to objects it never fetched while the run reports success (SDLC
 # #1198). It sits in this RUN rather than one of its own so the apt index is
 # fetched once.
-RUN set -eux; \
+RUN --mount=type=cache,target=/var/cache/apt \
+    --mount=type=cache,target=/var/lib/apt/lists \
+    set -eux; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       bash build-essential ca-certificates cmake curl file git git-lfs gh gzip \
       iputils-ping jq less libffi-dev libssl-dev libsqlite3-dev openssh-client \
-      openssl passwd pkg-config procps ripgrep tmux unzip xz-utils zlib1g-dev; \
-    rm -rf /var/lib/apt/lists/*
+      openssl passwd pkg-config procps ripgrep tmux unzip xz-utils zlib1g-dev;
 
 # The shims and commands in this image call `python3`; the shared runtime's
 # managed interpreter is the only Python here, and uv comes from the base too.

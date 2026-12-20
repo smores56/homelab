@@ -71,9 +71,10 @@ WORKDIR /build
 # The recovery reader is the workspace member homelab-recovery, so the edge
 # package closure installs its wheel and pinned cryptography runtime
 # dependencies from the lock; no distribution Python is added.
-RUN set -eux; \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
     UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
-      uv sync --frozen --package homelab-edge --no-dev --no-editable --no-cache; \
+      uv sync --frozen --package homelab-edge --no-dev --no-editable; \
     /usr/libexec/homelab/venv/bin/python -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM; import cffi, cryptography, homelab.edge.check, homelab.edge.firewall, homelab.recovery.server, homelab.tooling.cli, homelab.tooling.notify; assert cryptography.__version__ == "50.0.2"'
 
 FROM ${BASE_IMAGE}
@@ -139,10 +140,10 @@ ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/
 # git-core seeds the Materia source cache before the controller's first sync:
 # :stable is v0.8.3, which validates source_subpath before it clones, so the
 # gateway unit clones the repository when the subpath is missing.
-RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils git-core; \
-    dnf5 clean all; \
-    rm -rf /var/cache/dnf /var/cache/libdnf5
+RUN --mount=type=cache,target=/var/cache/dnf \
+    --mount=type=cache,target=/var/cache/libdnf5 \
+    set -eux; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils git-core;
 
 # The containers signature policy is one contract with one per-host table. The
 # edge uses the server's table, and renders the document at build time from the

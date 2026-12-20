@@ -208,25 +208,45 @@ BUILD_HOSTS: dict[str, BuildHost] = {
 def _build_help() -> str:
     return """Build a derived bootc image locally. Never pushes and never signs.
 
-  homelab-tooling build-image [server|edge|laptop|tang]     # server is the default
+  homelab-tooling build-image [server|edge|laptop|tang] [--cache-repo REPO]   # server is the default
 
 One program builds every artifact and the host argument selects which: the
 build context is always the repository root, because the signature policy, its
 registry table, the public key and the sudoers gate live in units/platform/state/
-and no host tree contains them."""
+and no host tree contains them.
+
+--cache-repo REPO enables Buildah's layered remote cache and passes REPO to both
+--cache-from and --cache-to. It is for an authenticated CI build (or local
+Podman/Buildah build); without it only the engine's local layer cache is used."""
 
 
 def _build_image_impl(args: list[str]) -> int:
-    arg = args[0] if args else ""
-    if arg in ("-h", "--help"):
-        print(_build_help())
-        return 0
-    if not arg:
+    host = ""
+    cache_repo = ""
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg in ("-h", "--help"):
+            print(_build_help())
+            return 0
+        if arg == "--cache-repo":
+            if index + 1 >= len(args) or not args[index + 1]:
+                die("build-image", "--cache-repo takes a repository", 2)
+            cache_repo = args[index + 1]
+            index += 2
+            continue
+        if not arg:
+            index += 1
+            continue
+        if arg in BUILD_HOSTS and not host:
+            host = arg
+            index += 1
+            continue
+        if not host:
+            die("build-image", f"unknown host {arg} (want server, edge, laptop or tang)", 2)
+        die("build-image", f"unknown argument: {arg}", 2)
+    if not host:
         host = "server"
-    elif arg in BUILD_HOSTS:
-        host = arg
-    else:
-        die("build-image", f"unknown host {arg} (want server, edge, laptop or tang)", 2)
     config = BUILD_HOSTS[host]
     repo = repo_root()
     values = dict(os.environ)
@@ -355,6 +375,12 @@ def _build_image_impl(args: list[str]) -> int:
             f"org.opencontainers.image.revision={revision}",
             "--label",
             f"org.smores.boot-inputs={boot_inputs_value}",
+        ]
+    )
+    if cache_repo:
+        command.extend(["--layers", "--cache-from", cache_repo, "--cache-to", cache_repo])
+    command.extend(
+        [
             "-f",
             f"{context}/{config.containerfile}",
             "-t",

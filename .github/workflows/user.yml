@@ -63,21 +63,34 @@ jobs:
     needs: decide
     if: needs.decide.outputs.run == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Checksummed mise download cache; the action's install cache stays off.
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
           version: 2026.12.13
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
-          cache_key: mise-v1-{{platform}}-{{version}}-p{{cache_period}}-${{ hashFiles('mise.lock') }}
+          cache: false
       - name: run the shared check
         env:
           MISE_AFFECTED_BASE: ${{ needs.decide.outputs.base }}
           MISE_AFFECTED_HEAD: HEAD
           MISE_SCOPE: user
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run check
 
   locked:
@@ -99,11 +112,18 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-locked-${{ hashFiles('units/user/state/global/*.lock', 'units/user/state/mise.build.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
           version: 2026.12.13
           sha256: ${{ matrix.sha256 }}
           install: false
+          cache: false
       - name: link the global config the way bootstrap does
         run: |
           mkdir -p "$HOME/.config"
@@ -124,19 +144,28 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/mise-cache
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-apply-${{ hashFiles('units/user/state/global/*.lock', 'units/user/state/mise.build.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
           version: 2026.12.13
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           install: false
+          cache: false
       - name: install podman
         run: |
           sudo apt-get update
           sudo apt-get install -y podman
       - name: apply into a throwaway HOME on Fedora
         run: |
+          mkdir -p "$RUNNER_TEMP/mise-cache"
           podman run --rm \
-            -e HOME=/root -e TERM=dumb \
+            -e HOME=/root -e TERM=dumb -e MISE_CACHE_DIR=/root/.cache/mise \
+            -v "$RUNNER_TEMP/mise-cache:/root/.cache/mise" \
             -v "$PWD:/src:ro" \
             -v "$(command -v mise):/usr/local/bin/mise:ro" \
             -w /src fedora:43 \

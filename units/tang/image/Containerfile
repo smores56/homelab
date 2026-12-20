@@ -55,14 +55,15 @@ COPY units/tofu/pyproject.toml /src/units/tofu/pyproject.toml
 COPY units/tofu/src/ /src/units/tofu/src/
 COPY units/tooling/pyproject.toml /src/units/tooling/pyproject.toml
 COPY units/tooling/src/ /src/units/tooling/src/
-RUN set -eux; \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
     install -d -m 0755 /usr/libexec/homelab; \
     uv sync --frozen --package homelab-tang --no-dev --no-editable \
       --project /src --python /usr/libexec/homelab/python/current/bin/python3.14; \
     test -x /usr/libexec/homelab/venv/bin/python; \
     test -x /usr/libexec/homelab/venv/bin/homelab-tooling; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.platform.render_units, homelab.tang.check, homelab.tang.firewall_bind, homelab.tooling.cli'; \
-    rm -rf /src /root/.cache/uv
+    rm -rf /src
 
 FROM ${BASE_IMAGE}
 
@@ -95,10 +96,10 @@ ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/
 # starts serving an empty directory until runbook.md copies the two JWKs in.
 # SELinux is enforcing and dnf labels what it installs; the keys are relabelled
 # at copy time by restorecon.
-RUN set -eux; \
+RUN --mount=type=cache,target=/var/cache/dnf \
+    --mount=type=cache,target=/var/cache/libdnf5 \
+    set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install tang; \
-    dnf5 clean all; \
-    rm -rf /var/cache/dnf /var/cache/libdnf5; \
     install -d -o tang -g tang -m 0750 /var/db/tang; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"
 
