@@ -130,3 +130,19 @@ def test_tang_image_installs_the_expected_thumbprint_shim() -> None:
     assert "homelab-tooling tang-render-ignition --check" in runbook
     assert "homelab-tooling provision-sd" in runbook
     assert "units/tang/state/scripts/" not in runbook
+
+
+def test_shared_python_runtime_and_consumers_stay_under_usr() -> None:
+    images = sorted((REPO / "units").glob("*/image/Containerfile"))
+    assert images
+    for containerfile in images:
+        assert "/opt/homelab-python" not in containerfile.read_text(encoding="utf-8"), containerfile
+    base = text("units/python-base/image/Containerfile")
+    assert "install -d -m 0755 /usr/libexec/homelab/python" in base
+    assert "UV_PYTHON_INSTALL_DIR=/usr/libexec/homelab/python" in base
+    for host in ("server", "edge", "laptop", "tang"):
+        containerfile = text(f"units/{host}/image/Containerfile")
+        assert (
+            "COPY --from=python-runtime /usr/libexec/homelab/python "
+            "/usr/libexec/homelab/python" in containerfile
+        ), host

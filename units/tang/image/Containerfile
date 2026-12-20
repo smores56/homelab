@@ -60,7 +60,7 @@ COPY units/tooling/src/ /src/units/tooling/src/
 RUN set -eux; \
     install -d -m 0755 /usr/libexec/homelab; \
     uv sync --frozen --package homelab-tang --no-dev --no-editable \
-      --project /src --python /opt/homelab-python/current/bin/python3.14; \
+      --project /src --python /usr/libexec/homelab/python/current/bin/python3.14; \
     test -x /usr/libexec/homelab/venv/bin/python; \
     test -x /usr/libexec/homelab/venv/bin/homelab-tooling; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.platform.render_units, homelab.tang.check, homelab.tang.firewall_bind, homelab.tooling.cli'; \
@@ -86,9 +86,9 @@ LABEL org.opencontainers.image.title="smorespi tang image" \
 # in the python-runtime stage. PATH makes both the venv and its Python available
 # to the thin shims and build validation; no distribution python3 or jq is
 # installed.
-COPY --from=python-runtime /opt/homelab-python /opt/homelab-python
+COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python
 COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
-ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
@@ -192,7 +192,7 @@ RUN set -eux; \
     test -x /usr/libexec/expected-thumbprint; \
     test -x /usr/libexec/firewall-bind; \
     test -x /usr/libexec/homelab/venv/bin/python; \
-    test -x /opt/homelab-python/current/bin/python3.14; \
+    test -x /usr/libexec/homelab/python/current/bin/python3.14; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.tang.check, homelab.tang.firewall_bind, homelab.tooling.cli'; \
     test ! -e /etc/homelab/tailscale-authkey; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"; \

@@ -876,7 +876,7 @@ class EdgeCheck:
             "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
             "uv sync --frozen --package homelab-edge --no-dev --no-editable",
             "/usr/libexec/homelab/venv",
-            "/opt/homelab-python",
+            "/usr/libexec/homelab/python",
             "/usr/libexec/homelab/venv/bin/python",
         )
         if any(needle not in text for needle in checks):

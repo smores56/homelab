@@ -279,7 +279,7 @@ uv run --locked --all-packages homelab-tooling build-image tang          # local
 ```
 
 The image consumes the shared `units/python-base` runtime in a `python-runtime`
-stage and copies `/opt/homelab-python` plus the workspace venv at
+stage and copies `/usr/libexec/homelab/python` plus the workspace venv at
 `/usr/libexec/homelab/venv` into the Fedora IoT image. The tang shims and build
 validation run from that venv Python; no distribution `python3` or `jq` is
 installed. Publish `units/python-base` before this image when the shared runtime

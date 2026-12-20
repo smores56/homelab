@@ -29,10 +29,10 @@ def test_containerfile_uses_shared_python_runtime_and_frozen_venv(repo_root: Pat
         "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
         "uv sync --frozen --package homelab-server --no-dev --no-editable",
         "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv",
-        "--python /opt/homelab-python/current/bin/python3.14",
-        "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python",
+        "--python /usr/libexec/homelab/python/current/bin/python3.14",
+        "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python",
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv",
-        "ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin",
+        "ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin",
         "/usr/libexec/homelab/venv/bin/python -m homelab.platform.render_units",
         "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli",
     ]
