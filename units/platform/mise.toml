@@ -20,8 +20,8 @@ sources = [
   "^pyproject.toml",
   "../../.github/**",
   "../../docs/**",
-  "../../units/edge/**",
+  "../../units/hosts/edge/**",
   "../../units/secrets/state/index.json",
-  "../../units/server/**",
+  "../../units/hosts/server/**",
   "../../units/tooling/**",
 ]

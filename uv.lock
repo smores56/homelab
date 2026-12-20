@@ -156,7 +156,7 @@ wheels = [
 [[package]]
 name = "homelab-agent-egress"
 version = "0.0.1"
-source = { editable = "units/agent-egress" }
+source = { editable = "units/agents/agent-egress" }
 dependencies = [
     { name = "homelab-core" },
 ]
@@ -175,7 +175,7 @@ dev = [{ name = "homelab-core", editable = "units/homelab" }]
 [[package]]
 name = "homelab-agent-jmap"
 version = "0.0.1"
-source = { editable = "units/agent-jmap" }
+source = { editable = "units/agents/agent-jmap" }
 
 [package.dev-dependencies]
 dev = [
@@ -195,7 +195,7 @@ source = { editable = "units/homelab" }
 [[package]]
 name = "homelab-data-plane"
 version = "0.0.1"
-source = { editable = "units/data-plane" }
+source = { editable = "units/agents/data-plane" }
 
 [package.dev-dependencies]
 dev = [
@@ -210,7 +210,7 @@ dev = [{ name = "homelab-core", editable = "units/homelab" }]
 [[package]]
 name = "homelab-edge"
 version = "0.0.1"
-source = { editable = "units/edge" }
+source = { editable = "units/hosts/edge" }
 dependencies = [
     { name = "homelab-platform" },
     { name = "homelab-recovery" },
@@ -235,7 +235,7 @@ dev = [{ name = "homelab-core", editable = "units/homelab" }]
 [[package]]
 name = "homelab-laptop"
 version = "0.0.1"
-source = { editable = "units/laptop" }
+source = { editable = "units/hosts/laptop" }
 dependencies = [
     { name = "homelab-platform" },
     { name = "homelab-tooling" },
@@ -336,7 +336,7 @@ dev = [{ name = "homelab-core", editable = "units/homelab" }]
 [[package]]
 name = "homelab-server"
 version = "0.0.1"
-source = { editable = "units/server" }
+source = { editable = "units/hosts/server" }
 dependencies = [
     { name = "homelab-platform" },
     { name = "homelab-tooling" },
@@ -359,7 +359,7 @@ dev = [{ name = "homelab-core", editable = "units/homelab" }]
 [[package]]
 name = "homelab-tang"
 version = "0.0.1"
-source = { editable = "units/tang" }
+source = { editable = "units/hosts/tang" }
 dependencies = [
     { name = "homelab-platform" },
     { name = "homelab-tooling" },

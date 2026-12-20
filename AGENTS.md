@@ -2,32 +2,49 @@
 
 ## Units
 
-Every unit lives at `units/<name>/` with a `unit.toml` carrying only
-non-inferable facts: required `kind` (`host`, `app`, `library`, `base-image`,
-`image`, `materia`, `state`, `tooling` or `user-env`) and `scope` (`machine` or
-`user`), plus optional `role`, `publish` or `hosts` metadata. The canonical slots
-are code (`pyproject.toml`, `src/homelab/<module>/`, `tests/` together),
-optional `mise.toml`, `state/` for engine-native declarative resources, `image/`
-for Containerfile build contexts, `shims/` for thin command entry points, and
+Every unit lives at `units/<unit>/` (depth one) or `units/<group>/<unit>/`
+(depth two) with a `unit.toml` carrying only non-inferable facts: required
+`kind` (`host`, `app`, `library`, `base-image`, `image`, `materia`, `state`,
+`tooling` or `user-env`) and `scope` (`machine` or `user`), plus optional
+`role`, `publish` or `hosts` metadata. The canonical slots are code
+(`pyproject.toml`, `src/homelab/<module>/`, `tests/` together), optional
+`mise.toml`, `state/` for engine-native declarative resources, `image/` for
+Containerfile build contexts, `shims/` for thin command entry points, and
 `README.md`/`runbook.md` for operations. Engine-native trees keep their own
 layout inside `state/`, and no stray top-level entries belong in a unit. Owned
 resources, directory layout and the host trees are mapped once in
 [`docs/conventions.md`](docs/conventions.md#layout); do not add a second
 ownership table.
 
+A group directory is a non-owning, scope-homogeneous container: it holds only
+child units and an optional `README.md` (`units/hosts/README.md`,
+`units/agents/README.md`), never a manifest, config, state tree or task. The
+canonical unit ID is the repo-relative path under `units/` (for example
+`units/hosts/server`) and task IDs are path-based (`//units/hosts/server:test`).
+Host boot contracts live at `units/hosts/{server,edge,laptop,tang}`, the
+first-party agent stack at
+`units/agents/{agent-egress,agent-jmap,agent-runtime,assistant,data-plane}`,
+and cross-cutting units (`homelab`, `platform`, `python-base`, `materia`,
+`secrets`, `tofu`, `recovery`, `tooling`) stay flat under `units/`; the
+workspace, source and guard rules are stated once in
+[`docs/conventions.md`](docs/conventions.md#groups-and-unit-identity).
+
 The root uv workspace (`pyproject.toml`, one `uv.lock`) owns the code-bearing
 units and pins Python `3.14` to match `.python-version`. Shared primitives and
 the `homelab.testing` pytest11 plugin (`repo_root`, `workspace_pyproject`
 fixtures) live in `units/homelab` as `homelab-core`; code units are
-`homelab-<name>` packages under the `homelab` namespace with pytest suites under
-`units/<unit>/tests/`. `units/python-base` is the shared Python/uv base image
-consumed by every Python-bearing image; `agent-runtime` derives from it and
-`assistant` derives from `agent-runtime`, so both consume it.
+`homelab-<name>` packages under the `homelab` namespace with pytest suites beside
+their unit (for example `units/hosts/server/tests/`). The workspace declares the
+flat and grouped member globs and excludes group directories and image-only
+units; see the root `pyproject.toml`. `units/python-base` is the shared
+Python/uv base image consumed by every Python-bearing image;
+`units/agents/agent-runtime` derives from it and `units/agents/assistant`
+derives from `agent-runtime`, so both consume it.
 
 `units/materia/state/` is the hand-maintained native Materia repository the
 controllers read (`MATERIA_SOURCE_SUBPATH=units/materia/state`): root
 `MANIFEST.toml`, `components/<name>/`, and `secrets/vault.yml`. The laptop's
-runtime extension recipe lives under `units/laptop/state/sysext/`. Documentation
+runtime extension recipe lives under `units/hosts/laptop/state/sysext/`. Documentation
 is reduced to cross-cutting operations pages under `docs/` with per-unit
 `README.md`/`runbook.md` owning unit operations and local checks; component checks
 and notes are in `units/materia/README.md` and the reader design in
@@ -40,11 +57,14 @@ and notes are in `units/materia/README.md` and the reader design in
   default `GITHUB_TOKEN` and the read-only plan credentials, and the write
   `cloudflare` environment remains on `main`. A pull request that changes the
   code deciding what CI runs -- `.github/workflows/`, `.github/actions/`, root
-  `mise.toml` or `mise.lock`, any `units/*/mise.toml`, or
+  `mise.toml` or `mise.lock`, any `units/.../mise.toml` at either depth, or
   `units/tooling/src/homelab/tooling/` -- fails
   `homelab-tooling check-ci-owner-guard` unless the actor is the repository
   owner; that review is the gate, and the required `check` job runs the guard
-  over the PR diff before `mise run check`.
+  over the PR diff before `mise run check`. The workflow guards use the same
+  path-based rules: `tofu-plan-pr.yml` matches nested `units/.+/mise\.toml$`
+  paths, and `user.yml` matches grouped user unit paths while machine workflows
+  name no user path.
 - No secrets in git, in manifests, or in workflow files. Boot and operator
   secrets are SOPS+age ciphertext under `units/secrets/state/`, decrypted at boot or by the
   operator; runtime component secrets are the SOPS YAML vault at
@@ -57,7 +77,7 @@ and notes are in `units/materia/README.md` and the reader design in
   `homelab-tooling check-pr-secret-boundary` requires. Never use
   `pull_request_target` (blocked by default in public repos from 2026-12-02).
 - Anything an operator must do by hand goes in the runbook or unit README beside
-  the code it operates (`units/<host>/runbook.md`, `units/materia/README.md`,
+  the code it operates (`units/hosts/<role>/runbook.md`, `units/materia/README.md`,
   `units/recovery/README.md`, and the other unit docs) with the exact commands;
   no TODO/TBD placeholders.
 
@@ -68,18 +88,20 @@ and notes are in `units/materia/README.md` and the reader design in
   `$HOME` path. `units/user/` is the human-interactive environment layered on
   top, imported from `dotfiles` with history, never a build or boot prerequisite.
   The boundary, the naming rule and the ownership map are written once there; the
-  public `bootstrap` name's redirect is the one documented exception.
+  public `bootstrap` name's redirect is the one documented exception. Boundary
+  checks match full repo-relative unit paths plus the legacy `units/user` alias,
+  never bare leaf basenames, and groups never mix scopes.
 - Podman Quadlets are the only container control plane. `/etc` is never
   overlaid: runtime config lives under `/usr/share` via an image-shipped symlink,
   or under the component tree Materia installs into `/etc`.
 - The boot contract is what must exist before `/var`, the decrypted secrets and
   the network. Greenboot's required check reads
-  `units/server/state/rootfs/usr/share/homelab/greenboot-units.txt` (the image-owned
+  `units/hosts/server/state/rootfs/usr/share/homelab/greenboot-units.txt` (the image-owned
   subset that must stay active for a green boot), not
-  `units/server/state/rootfs/usr/share/homelab/deploy-units.txt`; the latter is the
+  `units/hosts/server/state/rootfs/usr/share/homelab/deploy-units.txt`; the latter is the
   deploy ordering and wait list and also names data units, whose faults are
   non-fatal and never spend the boot counter. A boot-contract change is an image
-  change and a maintenance-window reboot (`units/server/image/Containerfile`).
+  change and a maintenance-window reboot (`units/hosts/server/image/Containerfile`).
 - The server and edge run the image's Materia controller units
   (`materia-update.service` on smortress, `gateway-update.service` on
   smoresnet). Edge owns no separate Caddyfile or gateway unit source:
@@ -89,7 +111,7 @@ and notes are in `units/materia/README.md` and the reader design in
   controller sync writes `/var/lib/materia/first-sync.complete`; greenboot waits
   for that marker, and `gateway-update.timer` retries at 04:30.
 - The laptop is the one host with a signed `systemd-sysext` runtime extension
-  (`units/laptop/state/sysext/payload.tsv`, with the recipe scripts beside it),
+  (`units/hosts/laptop/state/sysext/payload.tsv`, with the recipe scripts beside it),
   fetched, verified and merged by `sysext-update.timer` and paged on failure.
   Neither the server nor the edge carries a runtime extension.
 - Data lives on `tank/raw`, `tank/state` and `tank/cache` under `/var/srv`,
@@ -104,7 +126,7 @@ and notes are in `units/materia/README.md` and the reader design in
   [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
   Cloudflare OpenTofu (`units/tofu/state/`) owns the zone, and the edge runs this
-  repository's own signed image (`units/edge/`). The signature policy is checked
+  repository's own signed image (`units/hosts/edge/`). The signature policy is checked
   on every bootc pull, and a hold in the image catalog in `units/tooling/src/homelab/tooling/_catalog.py` names its
   reason beside the pin it keeps; everything else floats on `:latest` behind the
   pre-update snapshot.
@@ -123,12 +145,18 @@ mise run check                     # affected workspace tests + lint/format/guar
 `mise run check` is the one gate used locally, by `.githooks/pre-push` and by CI;
 there is no full or scheduled mode. Root `mise.toml` carries the monorepo task
 defaults, `affected_ignore = ["README.md", "AGENTS.md", "docs/**"]`, and tools
-pinned in `mise.lock`; the default test task runs the locked
-`uv run --locked --all-packages pytest tests` inside each unit. The canonical
-unit-local sources and upstream `^glob` sources
-expand from the workspace task graph; unit docs are included only by an explicit
-unit opt-in, and a unit that replaces its test task sources adds only explicit
-non-upstream paths it reads. No unit lists its upstream sources. The gate always
+pinned in `mise.lock`; `config_roots` covers `units/*` plus the explicit group
+globs `units/hosts/*`, `units/agents/*` and the reserved `units/dotfiles/*`
+(for the upcoming user-scope group). The default test
+task runs the locked `uv run --locked --all-packages pytest tests` inside each
+unit; its source defaults are depth-one only (`../../uv.lock`,
+`../../pyproject.toml`), so depth-two code units declare explicit
+depth-correct sources (`../../../uv.lock`, `../../../pyproject.toml`, the
+canonical local and upstream `^glob` entries). The canonical unit-local sources
+and upstream `^glob` sources expand from the workspace task graph; unit docs are
+included only by an explicit unit opt-in, and a unit that replaces its test
+task sources adds only explicit non-upstream paths it reads. No unit lists its
+upstream sources. The gate always
 runs affected selection: its diff base is an explicit/CI base, then the
 merge-base with `origin/main`, then `HEAD~1`, and it fails closed when none
 exists. `git config core.hooksPath .githooks` installs the pre-push hook, which

@@ -75,12 +75,26 @@ def test_the_owner_may_edit_user_unit_mise_config_and_another_actor_may_not():
     assert "units/user/mise.toml decides this check" in combined(proc)
 
 
+def test_nested_unit_mise_configs_are_owner_guarded() -> None:
+    nested = (
+        "units/agents/agent-egress/mise.toml",
+        "units/hosts/server/mise.toml",
+        "units/dotfiles/engine/mise.toml",
+    )
+    proc = guard("smores56", "smores56", *nested)
+    assert proc.returncode == 0, combined(proc)
+    for path in nested:
+        denied = guard("someone", "smores56", path)
+        assert denied.returncode == 1
+        assert f"{path} decides this check" in combined(denied)
+
+
 def test_another_actor_may_land_a_diff_that_touches_none_of_the_guarded_paths():
     proc = guard(
         "someone",
         "smores56",
         "docs/secrets.md",
-        "units/server/state/scripts/update-restart.sh",
+        "units/hosts/server/state/scripts/update-restart.sh",
     )
     assert proc.returncode == 0, combined(proc)
     assert combined(proc) == ""
@@ -98,7 +112,7 @@ def test_one_guarded_path_among_many_fails_the_guard():
         "smores56",
         "docs/secrets.md",
         "mise.toml",
-        "units/server/state/scripts/update-restart.sh",
+        "units/hosts/server/state/scripts/update-restart.sh",
     )
     assert proc.returncode == 1
     assert "mise.toml decides this check" in combined(proc)

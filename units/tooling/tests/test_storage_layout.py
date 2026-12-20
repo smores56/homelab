@@ -93,7 +93,7 @@ def test_plain_state_dirs_and_pool_unit_contract() -> None:
     assert storage.STATE_PLAIN_DIRS
     for path in storage.STATE_PLAIN_DIRS:
         assert path.startswith("/var/lib/state/"), path
-    zpool_unit = (REPO_ROOT / "units/server/state/systemd/zpool.service").read_text()
+    zpool_unit = (REPO_ROOT / "units/hosts/server/state/systemd/zpool.service").read_text()
     assert re.search(r"^After=.*systemd-sysusers\.service", zpool_unit, re.MULTILINE)
     assert re.search(r"^Wants=.*systemd-sysusers\.service", zpool_unit, re.MULTILINE)
 
@@ -105,7 +105,7 @@ def test_declared_photos_hook_is_shipped_at_the_table_path() -> None:
     service = (REPO_ROOT / "units/materia/state/components/immich/immich-dump.service").read_text()
     assert 'Scripts = ["immich-dump.sh"]' in manifest
     assert "ExecStart=/var/lib/materia/scripts/immich-dump.sh" in service
-    assert not (REPO_ROOT / "units/server/state/scripts/immich-dump.sh").exists()
+    assert not (REPO_ROOT / "units/hosts/server/state/scripts/immich-dump.sh").exists()
 
 
 def test_lifecycle_plan_is_deterministic() -> None:
@@ -703,7 +703,7 @@ def test_storage_layout_cli_uses_env_roots(
 
 
 def test_containerfile_installs_tooling_source_and_command_shims() -> None:
-    containerfile = (REPO_ROOT / "units/server/image/Containerfile").read_text()
+    containerfile = (REPO_ROOT / "units/hosts/server/image/Containerfile").read_text()
     assert (
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile

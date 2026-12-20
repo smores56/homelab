@@ -214,13 +214,13 @@ def test_unknown_mode_is_a_usage_error_not_a_write(fixture: dict[str, Path]) -> 
 
 
 def test_boot_units_invoke_the_helper_with_their_mode_and_order() -> None:
-    module_unit = (REPO / "units/server/state/systemd/selinux-nvidia-map.service").read_text(
+    module_unit = (REPO / "units/hosts/server/state/systemd/selinux-nvidia-map.service").read_text(
         encoding="utf-8"
     )
-    port_unit = (REPO / "units/server/state/systemd/selinux-caddy-proxy.service").read_text(
+    port_unit = (REPO / "units/hosts/server/state/systemd/selinux-caddy-proxy.service").read_text(
         encoding="utf-8"
     )
-    containerfile = (REPO / "units/server/image/Containerfile").read_text(encoding="utf-8")
+    containerfile = (REPO / "units/hosts/server/image/Containerfile").read_text(encoding="utf-8")
     assert "ExecStart=/usr/libexec/selinux-policy-converge module" in module_unit
     assert "Before=agent-model.service" in module_unit
     assert "ExecStart=/usr/libexec/selinux-policy-converge ports" in port_unit

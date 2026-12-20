@@ -212,8 +212,8 @@ class Drill:
             "units/materia/state/components/agent/*.container",
             "units/materia/state/components/agent/*.service",
             "units/materia/state/components/host-jobs/*.service",
-            "units/server/state/systemd/*.container",
-            "units/server/state/systemd/agent-*.service",
+            "units/hosts/server/state/systemd/*.container",
+            "units/hosts/server/state/systemd/agent-*.service",
         )
         name_re = re.compile(
             rf"^ContainerName={re.escape(container)}$|--name[= ]{re.escape(container)}( |$)"

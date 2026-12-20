@@ -35,8 +35,8 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `copyparty.service`, `recovery.service`, component `MANIFEST.toml` |
 
 `units/materia/state/secrets/vault.yml` is the component-scoped SOPS vault.
-Live apply, upgrade and proof steps stay in `units/server/runbook.md` and
-`units/edge/runbook.md`.
+Live apply, upgrade and proof steps stay in `units/hosts/server/runbook.md` and
+`units/hosts/edge/runbook.md`.
 
 ## Local checks
 
@@ -55,7 +55,7 @@ named reason; CI installs them.
 
 The component checks below compose and parse the committed files without
 contacting a repository. Live backup, restore, ZFS snapshot-hook and timer
-proofs stay in the `units/server/runbook.md` proof steps.
+proofs stay in the `units/hosts/server/runbook.md` proof steps.
 
 ### opdshelf
 
@@ -125,21 +125,21 @@ uv run --locked --all-packages pytest units/materia/tests -k build_cache
 ### Remaining components and packages
 
 - `gateway`: the Materia tests, `python3 -m homelab.edge.check` and
-  `uv run --locked --all-packages pytest units/edge/tests` cover the Caddyfile,
+  `uv run --locked --all-packages pytest units/hosts/edge/tests` cover the Caddyfile,
   apply program and edge units.
 - `agent` and `host-jobs`: the Materia tests cover them; the agent runtime drill
   and data-plane checks remain in the server tests.
 - `zot`: the Materia tests cover the pull-through cache config.
-- Application packages: `units/agent-jmap/README.md` and
-  `units/agent-egress/README.md` document their run commands, state and
+- Application packages: `units/agents/agent-jmap/README.md` and
+  `units/agents/agent-egress/README.md` document their run commands, state and
   configuration;
-  `units/data-plane/README.md` covers the collectors and
+  `units/agents/data-plane/README.md` covers the collectors and
   `units/recovery/README.md` the reader library. Their tests are:
 
   ```sh
-  uv run --locked --all-packages pytest units/agent-jmap/tests
-  uv run --locked --all-packages pytest units/agent-egress/tests
-  uv run --locked --all-packages pytest units/data-plane/tests
+  uv run --locked --all-packages pytest units/agents/agent-jmap/tests
+  uv run --locked --all-packages pytest units/agents/agent-egress/tests
+  uv run --locked --all-packages pytest units/agents/data-plane/tests
   uv run --locked --all-packages pytest units/recovery/tests
   uv run --locked --all-packages pytest units/homelab/tests
   ```
@@ -152,7 +152,7 @@ The `books-backup-{ssd,hdd,r2}` services and their `opdshelf-backup@` timer
 instances are active component resources; each takes its own ZFS snapshot around
 one resticprofile run. The `books-{ssd,hdd,r2}` profiles name `/raw/books` and
 `/state/opdshelf` with the `unit:books` and `verified` tags. Live apply and
-proof steps are in `units/server/runbook.md` §5.21.
+proof steps are in `units/hosts/server/runbook.md` §5.21.
 
 ### beszel
 
@@ -175,7 +175,7 @@ The agent is rootful because its measurements need it: the Alpine image carries
 rootful Podman socket gives the container stats, and `/dev/zfs` plus the NVMe
 controller and namespace give the pool and SMART data. It mounts the host's
 system D-Bus socket with `SERVICE_PATTERNS=*.service` so the dashboard reports
-systemd unit health. Live setup and proofs are `units/server/runbook.md`
+systemd unit health. Live setup and proofs are `units/hosts/server/runbook.md`
 §5.22–§5.25.
 
 ### navidrome
@@ -191,7 +191,7 @@ a snapshot holds only the database and its plugins. The
 instances are active component resources; each takes its own ZFS snapshot around
 one resticprofile run. The server talks to no other container, so it gets its own bridge with
 `NetworkDeleteOnStop=true`, and Tailscale Serve fronts `127.0.0.1:4533` as
-`svc:navidrome`. Live proofs are in `units/server/runbook.md` §5.26.
+`svc:navidrome`. Live proofs are in `units/hosts/server/runbook.md` §5.26.
 
 ### immich
 
@@ -207,7 +207,7 @@ four containers join `immich.network`; the network deliberately sets no
 deletes it on stop while each container's manifest `RestartedBy` row restarts it
 on recreation. `immich-server` also joins `agent-immich.network` at fixed
 `10.89.76.3` for the gateway broker. Live station proofs are in
-`units/server/runbook.md` §5.4 and §5.12.
+`units/hosts/server/runbook.md` §5.4 and §5.12.
 
 ### syncthing
 
@@ -222,8 +222,8 @@ the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
 `files-backup-{ssd,hdd,r2}` services and their `syncthing-backup@` timer
 instances are active component resources that take their own ZFS snapshot around
 one resticprofile run. A restored identity must not be started as a second live Syncthing: restore it to a scratch
-path, pause the peers, and designate a primary first (`units/server/runbook.md`
-§6.1). Live station proofs are in `units/server/runbook.md` §5.4 and §5.12.
+path, pause the peers, and designate a primary first (`units/hosts/server/runbook.md`
+§6.1). Live station proofs are in `units/hosts/server/runbook.md` §5.4 and §5.12.
 
 ### agent and host-jobs
 
@@ -251,7 +251,7 @@ and `NetworkDeleteOnStop=true`. `agent-gateway-network.service` and
 `ExecStartPost` that drop host-originated and non-assistant routed traffic to
 the broker and proxy ports; see the runbook §5.28 recovery matrix for their
 `RestartedBy` consumers. Live sign-in, WebUI, model, runtime drill,
-data-plane, backup and home-restore steps stay in `units/server/runbook.md`
+data-plane, backup and home-restore steps stay in `units/hosts/server/runbook.md`
 (§5.4–§5.13, §6.3, §6.5, §7.1); the gateway and search proofs are §5.5–§5.6,
 and the agent's read paths are §5.13.
 
@@ -306,8 +306,8 @@ longer 35-day creation-age bound. A hot metadata row older than 35 days is
 still dropped and rebuilds on the next lookup; a missing blob whose row remains
 is a cache miss that self-heals. All of `/var/lib/cache/mbx-cache` is
 rebuildable and has no resticprofile backup profile. The host storage, cleanup,
-quota and HTTPS/OIDC checks are in `units/server/runbook.md` §5.29 and
-`units/edge/runbook.md`.
+quota and HTTPS/OIDC checks are in `units/hosts/server/runbook.md` §5.29 and
+`units/hosts/edge/runbook.md`.
 
 ### gateway
 
@@ -315,7 +315,7 @@ quota and HTTPS/OIDC checks are in `units/server/runbook.md` §5.29 and
 `caddy-apply.sh` and its lazy service, `copyparty.service` and `recovery.service`.
 The edge image keeps the boot contract and the controller; `gateway-update.service`
 syncs the component at boot and `gateway-update.timer` at 04:30. The live edge
-procedure is `units/edge/runbook.md`, and the reader's design, at-rest
+procedure is `units/hosts/edge/runbook.md`, and the reader's design, at-rest
 guarantees and drill are in [`units/recovery/README.md`](../recovery/README.md).
 
 ## Tests

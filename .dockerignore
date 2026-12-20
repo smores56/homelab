@@ -8,3 +8,4 @@
 .venv
 .worktrees
 units/user
+units/dotfiles

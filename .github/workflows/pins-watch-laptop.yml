@@ -1,8 +1,8 @@
-# Opens an issue when the moving NymVPN pin in units/laptop/state/pins.env is stale.
+# Opens an issue when the moving NymVPN pin in units/hosts/laptop/state/pins.env is stale.
 # It never commits and never rebuilds: a refresh stays a reviewed change made
 # with homelab-tooling refresh-pins laptop --write.
 #
-# The base is not watched and has nothing to refresh: units/laptop/state/pins.env
+# The base is not watched and has nothing to refresh: units/hosts/laptop/state/pins.env
 # carries the fedora-bootc release tag and every build resolves it, so drift
 # there is impossible by construction.
 name: pins-watch-laptop
@@ -75,7 +75,7 @@ jobs:
           $title
 
           Refresh with `uv run --locked --all-packages homelab-tooling refresh-pins laptop --write`, commit
-          `units/laptop/state/pins.env`, and let publish-laptop-image.yml rebuild. A
+          `units/hosts/laptop/state/pins.env`, and let publish-laptop-image.yml rebuild. A
           NymVPN bump is a new release tarball: check its notes before pinning.
 
           ```

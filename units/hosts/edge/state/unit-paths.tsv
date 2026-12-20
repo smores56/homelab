@@ -1,0 +1,37 @@
+# Every path the edge's units name, and what creates it before the unit runs.
+# One row per path: <path> <created_by> <reason>, tab-separated.
+#
+# Each of the four defects the console found on the from-scratch install was one
+# shape: a unit named a path the retired hand bootstrap had made on the old VPS,
+# and nothing in the image made it. units/hosts/edge/src/homelab/edge/unit_paths.py
+# holds this table to the units and each claim to the tree, so a row that is
+# missing, unused or wrong fails a pull request instead of a boot.
+#
+# created_by is one of:
+#   image-dir  a directory in units/hosts/edge/state/rootfs/ itself
+#   tmpfiles   a fragment under etc/tmpfiles.d or usr/lib/tmpfiles.d creates it
+#   bootstrap  the edge-bootstrap tooling command creates it (the reason names the function);
+#              no row uses it today: every state directory the units write comes
+#              from tmpfiles, because a unit cannot wait for a hand step
+#   operator   the operator makes it before the box is useful (the reason names
+#              the step in units/hosts/edge/runbook.md)
+#   system     the OS owns it, so nothing has to create it
+#
+# A unit may prefix a path with `-`, systemd's ignore-if-missing marker. The
+# checker strips it and the row's reason says the path is optional.
+/boot	system	the boot partition is mounted before any unit runs; `bootc switch` writes the boot entry there
+/etc/caddy/site.env	operator	the ACME address and the three Service upstreams the Caddyfile substitutes, written on the box at units/hosts/edge/runbook.md#bootstrap-the-fresh-edge
+/etc/homelab	bootstrap	edge-bootstrap writes the tailnet key and the operator stages the check urls here (write_secrets)
+/etc/homelab/tailscale-authkey	operator	the preauthorized tag:vps key the join unit reads as a credential, entered on stdin at units/hosts/edge/runbook.md#bootstrap-the-fresh-edge
+/sysroot	system	the ostree root is always mounted; `bootc rollback --apply` remounts it writable
+/tmp	system	tmpfs the OS mounts; bootc's SELinux install_t probe writes a scratch file there
+/etc/materia	system	the Materia controller ConfigurationDirectory; systemd creates it before the unit starts, and the controller's own settings are mounted from it
+/var/lib/caddy	tmpfiles	Caddy's ACME account key and certificates live here and nothing else creates it, so every order would fail `mkdir /var/lib/caddy: permission denied`
+/var/lib/materia	system	the Materia controller StateDirectory; systemd creates it before the unit starts, and the controller clones the state repository and installs the gateway component beneath it
+/var/lib/homelab/update	system	the image update unit StateDirectory; systemd creates it before the sandbox, and its recorder appends the restart the window took
+/var/lib/copyparty	system	the file server StateDirectory; systemd creates it before the unit starts, and it is the only place copyparty writes (its salts and its --hist)
+/var/tmp	system	the OS owns it; bootc stages under it and PrivateTmp= confines the unit's copy
+/run/recovery	system	the reader RuntimeDirectory; systemd creates it before the unit starts
+/run/bootc	system	the image update unit's RuntimeDirectory; systemd creates it before the unit starts, and bootc stages the image there
+/run/ostree	system	the image update unit's RuntimeDirectory; systemd creates it before the unit starts, and ostree keeps its scratch state there
+/var/cache/recovery	system	the reader CacheDirectory; systemd creates it for the restic index cache

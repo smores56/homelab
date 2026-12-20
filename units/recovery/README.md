@@ -59,7 +59,7 @@ stated requirement. Identity gate aside, the login is the whole boundary: what
 sits behind it is a read-only tree.
 
 The password is never stored. The reader decrypts
-`units/edge/state/rootfs/usr/share/homelab/recovery.secret` (public ciphertext,
+`units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret` (public ciphertext,
 shipped in the signed image, 0644) with it and accepts the request only if
 AES-256-GCM authenticates. `/etc/homelab/recovery.secret` overrides the image
 copy when an operator has placed one.
@@ -168,7 +168,7 @@ name has no row, so it is never mapped.
 
 The retired media state at `/var/lib/state/agent/media` has no restore unit and
 no restore path; its live directory is removed only after the gateway proof in
-`units/server/runbook.md` §5.5–§5.6 and §6.1. Surviving backup profiles retain
+`units/hosts/server/runbook.md` §5.5–§5.6 and §6.1. Surviving backup profiles retain
 only their own unit tags, so scheduled retention does not forget snapshots
 tagged `unit:agent-media`: §6.1 forgets and prunes every snapshot carrying that
 tag—including any without `verified`—from the `ssd`, `hdd` and `r2`
@@ -188,9 +188,9 @@ volume whose only entry is such a symlink lists, serves, answers `206` on
 `Range`, answers `207` on `PROPFIND Depth: 1`, answers `206` on a DAV `GET` with a
 range, and includes the linked files in a folder zip. The image build re-proves
 the listing, the `206`, the `207`, the folder zip and the zero-write property
-against the packaged copyparty in `units/edge/image/Containerfile`'s smoke step, over a
+against the packaged copyparty in `units/hosts/edge/image/Containerfile`'s smoke step, over a
 scratch volume whose only entry is a symlink outside it; `python3 -m homelab.edge.check`
-holds the step's flags and the `units/edge/tests/` pytest suite holds the checker to
+holds the step's flags and the `units/hosts/edge/tests/` pytest suite holds the checker to
 mutations, so a version that stopped following the symlinks fails the build
 rather than serving empty folders.
 
@@ -336,7 +336,7 @@ The blob is produced by one program, `python3 -m homelab.recovery.blob` from a c
 with `units/secrets/state/` present: it prompts for the family password
 (twice), reads the restic password from `units/secrets/state/boot.json` and the
 read-only R2 key pair from `units/secrets/state/cloudflare.json`, and writes
-`units/edge/state/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
+`units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
 password and never writes the password or the plaintext anywhere.
 
 Run it from the repository root with the workspace synced (`cryptography` is the
@@ -345,7 +345,7 @@ Run it from the repository root with the workspace synced (`cryptography` is the
 
 ```sh
 uv run --locked --all-packages python -m homelab.recovery.blob   # prompts twice, writes the blob
-git add units/edge/state/rootfs/usr/share/homelab/recovery.secret
+git add units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret
 git commit -m 'chore(edge): rotate the recovery blob'
 # publish the edge, then let the 03:30 window switch, or start it now
 ```
@@ -360,7 +360,7 @@ emergency path is the override plus a restart of the reader, with no rebuild:
 ```sh
 # from the machine that generated it: there is no checkout on the edge, and the
 # shipped blob is the image's own copy, so it rotates nothing
-scp units/edge/state/rootfs/usr/share/homelab/recovery.secret smoresnet:/tmp/recovery.secret
+scp units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret smoresnet:/tmp/recovery.secret
 ssh smoresnet 'sudo install -d -m 0755 /etc/homelab \
   && sudo install -m 0644 /tmp/recovery.secret /etc/homelab/recovery.secret \
   && rm -f /tmp/recovery.secret \
@@ -427,13 +427,13 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 
 | Path | What it is |
 | --- | --- |
-| `units/edge/state/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
+| `units/hosts/edge/state/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
 | `units/recovery/` | the `homelab.recovery` package (`src/homelab/recovery/`): blob, core, snapshots, HTTP surface, tests |
-| `units/edge/state/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
+| `units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
 | `units/materia/state/components/gateway/recovery.service` | the reader unit, in the gateway component |
 | `units/materia/state/components/gateway/copyparty.service` | the file server unit, in the gateway component |
 | `units/materia/state/components/gateway/Caddyfile` | the name's route: gate, `/lock`, file server, in the gateway component |
-| `units/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
+| `units/hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
 | `homelab.tooling.cli verify-fleet` | the outside-in probe: the name answers `401` with the challenge |
 
 The R2 credential is read-only and cannot delete offsite data. That denial is

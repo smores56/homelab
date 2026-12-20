@@ -33,10 +33,10 @@ def test_all_rows_are_the_tree_application_images() -> None:
             "-C",
             str(REPO),
             "ls-files",
-            "units/agent-egress/image/Containerfile",
-            "units/agent-jmap/image/Containerfile",
-            "units/agent-runtime/image/Containerfile",
-            "units/assistant/image/Containerfile",
+            "units/agents/agent-egress/image/Containerfile",
+            "units/agents/agent-jmap/image/Containerfile",
+            "units/agents/agent-runtime/image/Containerfile",
+            "units/agents/assistant/image/Containerfile",
         ],
         capture_output=True,
         text=True,
@@ -56,27 +56,29 @@ def test_all_rows_are_the_tree_application_images() -> None:
 
 def test_plan_selects_rows_from_copy_sources() -> None:
     proc = run_cli(
-        ["publish-plan", "--path", "units/agent-egress/src/homelab/agent_egress/policy.py"]
+        ["publish-plan", "--path", "units/agents/agent-egress/src/homelab/agent_egress/policy.py"]
     )
     assert proc.returncode == 0
-    assert proc.stdout == "agent-egress\tunits/agent-egress/image/Containerfile\n"
+    assert proc.stdout == "agent-egress\tunits/agents/agent-egress/image/Containerfile\n"
 
-    proc = run_cli(["publish-plan", "--path", "units/agent-jmap/src/homelab/agent_jmap/server.py"])
+    proc = run_cli(
+        ["publish-plan", "--path", "units/agents/agent-jmap/src/homelab/agent_jmap/server.py"]
+    )
     assert proc.returncode == 0
-    assert proc.stdout == "agent-jmap\tunits/agent-jmap/image/Containerfile\n"
+    assert proc.stdout == "agent-jmap\tunits/agents/agent-jmap/image/Containerfile\n"
 
     proc = run_cli(
         ["publish-plan", "--path", "units/tooling/src/homelab/tooling/server_services.py"]
     )
     assert proc.returncode == 0
-    assert "agent-runtime\tunits/agent-runtime/image/Containerfile" in proc.stdout
-    assert "assistant\tunits/assistant/image/Containerfile" in proc.stdout
+    assert "agent-runtime\tunits/agents/agent-runtime/image/Containerfile" in proc.stdout
+    assert "assistant\tunits/agents/assistant/image/Containerfile" in proc.stdout
 
     proc = run_cli(
         [
             "publish-plan",
             "--path",
-            "units/data-plane/src/homelab/data_plane/collectors/raw/simplefin.py",
+            "units/agents/data-plane/src/homelab/data_plane/collectors/raw/simplefin.py",
         ]
     )
     assert proc.returncode == 0
@@ -85,17 +87,23 @@ def test_plan_selects_rows_from_copy_sources() -> None:
 
     proc = run_cli(["publish-plan", "--path", "units/homelab/src/homelab/core/proxy_core.py"])
     assert proc.returncode == 0
-    assert proc.stdout == "agent-egress\tunits/agent-egress/image/Containerfile\n"
+    assert proc.stdout == "agent-egress\tunits/agents/agent-egress/image/Containerfile\n"
 
 
 def test_derived_row_builds_after_base() -> None:
     derived = run_cli(
-        ["publish-plan", "--path", "units/agent-runtime/image/Containerfile", "--only", "derived"]
+        [
+            "publish-plan",
+            "--path",
+            "units/agents/agent-runtime/image/Containerfile",
+            "--only",
+            "derived",
+        ]
     )
     assert derived.returncode == 0
     assert "assistant" in derived.stdout
     base = run_cli(
-        ["publish-plan", "--path", "units/assistant/image/Containerfile", "--only", "base"]
+        ["publish-plan", "--path", "units/agents/assistant/image/Containerfile", "--only", "base"]
     )
     assert base.returncode == 0
     assert "assistant" not in base.stdout
@@ -105,7 +113,7 @@ def test_plan_builds_nothing_for_unrelated_paths() -> None:
     for path in (
         "docs/conventions.md",
         "docs/secrets.md",
-        "units/agent-egress/README.md",
+        "units/agents/agent-egress/README.md",
     ):
         proc = run_cli(["publish-plan", "--path", path])
         assert proc.returncode == 0, proc.stderr
@@ -149,19 +157,20 @@ def test_unchanged_range_and_machine_readable_formats() -> None:
         [
             "publish-plan",
             "--path",
-            "units/agent-egress/src/homelab/agent_egress/policy.py",
+            "units/agents/agent-egress/src/homelab/agent_egress/policy.py",
             "--matrix",
         ]
     )
     assert matrix.returncode == 0
     payload = __import__("json").loads(matrix.stdout)
-    assert {"name": "agent-egress", "dockerfile": "units/agent-egress/image/Containerfile"} in (
-        payload["include"]
-    )
+    assert {
+        "name": "agent-egress",
+        "dockerfile": "units/agents/agent-egress/image/Containerfile",
+    } in (payload["include"])
     inputs = run_cli(["publish-plan", "--inputs"])
     assert inputs.returncode == 0
     assert "agent-egress\t.dockerignore" in inputs.stdout
-    assert "assistant\tunits/agent-runtime/image/Containerfile" in inputs.stdout
+    assert "assistant\tunits/agents/agent-runtime/image/Containerfile" in inputs.stdout
 
 
 def test_caller_matrix_comes_from_plan_outputs() -> None:

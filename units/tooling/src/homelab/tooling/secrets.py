@@ -505,6 +505,7 @@ def check_secrets(
     manifest_path = (
         repo
         / "units"
+        / "hosts"
         / "server"
         / "state"
         / "rootfs"
@@ -620,7 +621,7 @@ def check_secrets(
         if not (
             rel.startswith(
                 (
-                    "units/server/state/",
+                    "units/hosts/server/state/",
                     "units/tooling/src/",
                     "units/platform/state/",
                     "units/materia/state/",

@@ -17,7 +17,7 @@
 check_name=10-server-health
 # The 300 s budget is the one the old post-boot check used for the same wait, and
 # the greenboot-healthcheck drop-in raises the unit's timeout to cover it
-# (units/server/state/systemd/greenboot-healthcheck.service.d/10-timeout.conf).
+# (units/hosts/server/state/systemd/greenboot-healthcheck.service.d/10-timeout.conf).
 budget=${GREENBOOT_SERVER_BUDGET:-300}
 units_file=${GREENBOOT_UNITS_FILE:-/usr/share/homelab/greenboot-units.txt}
 

@@ -115,7 +115,15 @@ def test_the_drift_command_is_listed_by_the_tooling_cli(repo_root: Path) -> None
 
 def test_a_tracked_symlink_is_not_read_as_a_ciphertext(drift_fixture: Path) -> None:
     link = (
-        drift_fixture / "units" / "laptop" / "state" / "rootfs" / "etc" / "greetd" / "config.toml"
+        drift_fixture
+        / "units"
+        / "hosts"
+        / "laptop"
+        / "state"
+        / "rootfs"
+        / "etc"
+        / "greetd"
+        / "config.toml"
     )
     link.parent.mkdir(parents=True)
     link.symlink_to("/usr/share/greetd/config.toml")

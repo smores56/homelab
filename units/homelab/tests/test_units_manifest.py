@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from homelab.core.units import GROUP_DOCUMENT, discover_unit_directories
 
 ALLOWED_KINDS = frozenset(
     {
@@ -94,35 +95,37 @@ def validate_unit_tree(unit_dir: Path) -> None:
         raise ValueError(f"code unit {unit_dir.name} has tests/ without pyproject.toml")
 
 
-def unit_directories(repo_root: Path) -> list[Path]:
-    units = repo_root / "units"
-    return sorted(path for path in units.iterdir() if path.is_dir())
+def unit_id(repo_root: Path, unit_dir: Path) -> str:
+    """Return the canonical repo-relative path of a unit directory."""
+    return unit_dir.relative_to(repo_root).as_posix()
 
 
 def test_every_unit_tree_uses_only_canonical_slots(repo_root: Path) -> None:
-    units = unit_directories(repo_root)
+    units = discover_unit_directories(repo_root)
     assert units, "expected at least one unit under units/"
     for unit in units:
         validate_unit_tree(unit)
 
 
-def test_every_top_level_unit_has_a_valid_manifest(repo_root: Path) -> None:
-    units = unit_directories(repo_root)
+def test_every_unit_has_a_valid_manifest(repo_root: Path) -> None:
+    units = discover_unit_directories(repo_root)
     assert units, "expected at least one unit under units/"
     for unit in units:
         manifest_path = unit / "unit.toml"
-        assert manifest_path.is_file(), f"{unit.name} has no unit.toml"
+        assert manifest_path.is_file(), f"{unit_id(repo_root, unit)} has no unit.toml"
         manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
         validate_manifest(manifest)
 
 
 def test_every_code_unit_is_a_workspace_member_with_a_manifest(repo_root: Path) -> None:
     code_units = [
-        unit.name for unit in unit_directories(repo_root) if (unit / "pyproject.toml").is_file()
+        unit_id(repo_root, unit)
+        for unit in discover_unit_directories(repo_root)
+        if (unit / "pyproject.toml").is_file()
     ]
-    assert "homelab" in code_units
+    assert "units/homelab" in code_units
     for name in code_units:
-        assert (repo_root / "units" / name / "unit.toml").is_file()
+        assert (repo_root / name / "unit.toml").is_file()
 
 
 def test_manifest_validator_accepts_optional_host_and_publish_metadata() -> None:
@@ -161,10 +164,10 @@ def test_manifest_validator_rejects_invalid_manifests(
         validate_manifest(manifest)
 
 
-def make_bare_unit(tmp_path: Path, name: str = "demo") -> Path:
+def make_bare_unit(tmp_path: Path, name: str = "demo", scope: str = "machine") -> Path:
     unit = tmp_path / "units" / name
     unit.mkdir(parents=True)
-    (unit / "unit.toml").write_text('kind = "library"\nscope = "machine"\n', encoding="utf-8")
+    (unit / "unit.toml").write_text(f'kind = "library"\nscope = "{scope}"\n', encoding="utf-8")
     return unit
 
 
@@ -265,3 +268,81 @@ def test_unit_tree_validator_requires_consistent_code_slots(
         (unit / "tests").mkdir()
     with pytest.raises(ValueError, match=message):
         validate_unit_tree(unit)
+
+
+def test_grouped_units_resolve_by_full_path_and_accept_a_group_readme(tmp_path: Path) -> None:
+    first = make_bare_unit(tmp_path, "group-a/shared")
+    second = make_bare_unit(tmp_path, "group-b/shared", scope="user")
+    flat = make_bare_unit(tmp_path, "flat")
+    group = tmp_path / "units" / "group-a"
+    (group / GROUP_DOCUMENT).write_text("group docs\n", encoding="utf-8")
+    discovered = discover_unit_directories(tmp_path)
+    assert discovered == [flat, first, second]
+    assert [unit_id(tmp_path, unit) for unit in discovered] == [
+        "units/flat",
+        "units/group-a/shared",
+        "units/group-b/shared",
+    ]
+    for unit in discovered:
+        validate_unit_tree(unit)
+        validate_manifest(tomllib.loads((unit / "unit.toml").read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize(
+    ("entry", "kind"),
+    [
+        ("unit.toml", "file"),
+        ("mise.toml", "file"),
+        ("pyproject.toml", "file"),
+        ("state", "dir"),
+        ("src", "dir"),
+        ("tests", "dir"),
+        ("image", "dir"),
+        ("shims", "dir"),
+        ("notes.txt", "file"),
+    ],
+)
+def test_group_containers_reject_owning_content(tmp_path: Path, entry: str, kind: str) -> None:
+    make_bare_unit(tmp_path, "group/demo")
+    target = tmp_path / "units" / "group" / entry
+    if kind == "dir":
+        target.mkdir()
+    else:
+        target.write_text("group config\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="group|nested unit"):
+        discover_unit_directories(tmp_path)
+
+
+def test_group_container_rejects_empty_group_and_empty_readme_only(tmp_path: Path) -> None:
+    (tmp_path / "units" / "empty").mkdir(parents=True)
+    with pytest.raises(ValueError, match="empty group"):
+        discover_unit_directories(tmp_path)
+
+    (tmp_path / "units" / "empty" / GROUP_DOCUMENT).write_text("docs\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="empty group"):
+        discover_unit_directories(tmp_path)
+
+
+def test_group_container_rejects_mixed_scopes(tmp_path: Path) -> None:
+    make_bare_unit(tmp_path, "group/machine-unit", scope="machine")
+    make_bare_unit(tmp_path, "group/user-unit", scope="user")
+    with pytest.raises(ValueError, match="mixes scopes"):
+        discover_unit_directories(tmp_path)
+
+
+def test_group_container_rejects_nested_groups(tmp_path: Path) -> None:
+    make_bare_unit(tmp_path, "group/subgroup/child")
+    with pytest.raises(ValueError, match="nested groups|non-unit"):
+        discover_unit_directories(tmp_path)
+
+
+@pytest.mark.parametrize("relative", ["group/child", "flat"])
+def test_unit_discovery_rejects_depth_overflow_inside_canonical_slots(
+    tmp_path: Path, relative: str
+) -> None:
+    nested = make_bare_unit(tmp_path, relative)
+    deeper = nested / "state" / "deeper"
+    deeper.mkdir(parents=True)
+    (deeper / "unit.toml").write_text('kind = "library"\nscope = "machine"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="nested unit"):
+        discover_unit_directories(tmp_path)

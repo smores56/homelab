@@ -34,9 +34,9 @@ RETIRED_SECRET_NAMES = (
 )
 RUNTIME_ROOTS = (
     Path("units/materia/state/components"),
-    Path("units/server/state"),
-    Path("units/server/state/rootfs"),
-    Path("units/server/state/scripts"),
+    Path("units/hosts/server/state"),
+    Path("units/hosts/server/state/rootfs"),
+    Path("units/hosts/server/state/scripts"),
 )
 TEXT_SUFFIXES = {
     ".container",
@@ -183,7 +183,7 @@ def check(repo: Path) -> int:
             ):
                 bad(f"{rel} still names the pre-Materia Podman secret {name}")
     for rel in (
-        Path("units/server/state/rootfs/usr/share/homelab/secrets.manifest"),
+        Path("units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest"),
         Path("units/secrets/state/index.json"),
     ):
         path = repo / rel

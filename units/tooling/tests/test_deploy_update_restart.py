@@ -146,13 +146,15 @@ def test_unknown_mode_is_refused(tmp_path: Path) -> None:
 
 def test_both_images_install_recorder_shims_and_unit_marks_its_end() -> None:
     for host in ("server", "edge"):
-        containerfile = (REPO / f"units/{host}/image/Containerfile").read_text(encoding="utf-8")
-        assert f"units/{host}/state/scripts/update-restart.sh" in containerfile
+        containerfile = (REPO / f"units/hosts/{host}/image/Containerfile").read_text(
+            encoding="utf-8"
+        )
+        assert f"units/hosts/{host}/state/scripts/update-restart.sh" in containerfile
         assert (
             "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
             in containerfile
         )
-        shim = REPO / f"units/{host}/state/scripts/update-restart.sh"
+        shim = REPO / f"units/hosts/{host}/state/scripts/update-restart.sh"
         assert os.access(shim, os.X_OK)
         assert "homelab.tooling.cli update-restart" in shim.read_text(encoding="utf-8")
     unit = (REPO / "units/platform/state/systemd/units/image-update.service.in").read_text(

@@ -325,7 +325,7 @@ The credential-handle backup itself is the sequence in homelab's
 `docs/recovery-kit.md`; it needs the YubiKey that created the handle.
 
 Then install the OS ([the laptop
-runbook](https://github.com/smores56/homelab/blob/main/units/laptop/runbook.md)
+runbook](https://github.com/smores56/homelab/blob/main/units/hosts/laptop/runbook.md)
 for the desktop), restore those two directories, and run the setup above.
 
 On a new machine or after a YubiKey reset, add that key's block and re-encrypt.
@@ -372,7 +372,7 @@ A few things are set once per host, outside the repository:
   so commands keep POSIX syntax and see `GH_TOKEN`. Setting or unsetting the
   value stops the service, and its next start reads it
 - smortress authorizes root only for the keys pinned in homelab's
-  `units/server/state/rootfs/etc/ssh/sudo_authorized_keys`, and the bootstrap's
+  `units/hosts/server/state/rootfs/etc/ssh/sudo_authorized_keys`, and the bootstrap's
   `scripts/check-sudo-pins.sh` compares them with this machine's handles and
   with what its agent holds. A handle the image does not pin authenticates
   nothing, and a pin no handle answers leaves a retired key authorized, so

@@ -612,6 +612,48 @@ def test_workspace_dependency_guard_accepts_compliant_fixture(tmp_path: Path) ->
     assert workspace_dependency_violations(repo_root) == []
 
 
+def test_workspace_dependency_guard_supports_grouped_units(tmp_path: Path) -> None:
+    repo_root = _write_fixture_repo(tmp_path)
+    (repo_root / "pyproject.toml").write_text(
+        """[project]
+name = "fixture-workspace"
+version = "0.0.0"
+requires-python = ">=3.14"
+
+[tool.uv.workspace]
+members = ["units/*", "units/*/*"]
+exclude = ["units/group"]
+""",
+        encoding="utf-8",
+    )
+    group = repo_root / "units" / "group"
+    group.mkdir()
+    shutil.move(repo_root / "units" / "target", group / "target")
+    shutil.move(repo_root / "units" / "consumer", group / "consumer")
+    roots = [path.relative_to(repo_root).as_posix() for path in workspace_member_roots(repo_root)]
+    assert roots == ["units/core", "units/group/consumer", "units/group/target"]
+    assert workspace_dependency_violations(repo_root) == []
+    edges = required_workspace_edges(repo_root)
+    assert WorkspaceEdge("units/group/consumer", "units/group/target", "homelab-target") in edges
+    assert WorkspaceEdge("units/group/consumer", "units/core", "homelab-core") in edges
+
+
+def test_mise_graph_negative_fixture_detects_missing_nested_edge() -> None:
+    projects: list[dict[str, Any]] = [
+        {
+            "id": "uv:homelab-agent-egress",
+            "root": "units/agents/agent-egress",
+            "dependencies": [],
+        },
+        {"id": "uv:homelab-core", "root": "units/homelab", "dependencies": []},
+    ]
+    edge = WorkspaceEdge("units/agents/agent-egress", "units/homelab", "homelab-core")
+    missing = missing_mise_graph_edges(projects, [edge])
+    assert len(missing) == 1
+    assert "units/agents/agent-egress" in missing[0]
+    assert "uv:homelab-core" in missing[0]
+
+
 def test_workspace_dependency_guard_rejects_missing_uv_dependency_declaration(
     tmp_path: Path,
 ) -> None:

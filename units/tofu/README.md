@@ -8,7 +8,7 @@ its OpenTofu layout inside `state/` (`*.tf`, `.terraform.lock.hcl`,
 `terraform.tfvars`). Python helpers and the behavior suite live beside it.
 
 The Access applications and the host and cluster tunnels are retired (SDLC
-#833). `units/edge/runbook.md` explains the shape; this file only says how a
+#833). `units/hosts/edge/runbook.md` explains the shape; this file only says how a
 change travels. SSH is deliberately absent: it is tailnet-only (design #767),
 so no record, no tunnel ingress, no Access application and no service token
 names it.

@@ -174,8 +174,8 @@ def derive_scope(
     if not sysext_workflow:
         sysext_workflow = sysext_caller
     sysext_shared = ".github/workflows/publish-sysext.yml"
-    containerfile = f"units/{host}/image/Containerfile"
-    manifest = f"units/{host}/state/sysext/payload.tsv"
+    containerfile = f"units/hosts/{host}/image/Containerfile"
+    manifest = f"units/hosts/{host}/state/sysext/payload.tsv"
 
     if not _readable(_repo_path(repo, containerfile)):
         raise DerivationError(f"cannot read {containerfile}")
@@ -222,14 +222,14 @@ def derive_scope(
             image_definition,
         )
     )
-    if _readable(_repo_path(repo, f"units/{host}/state/pins.env")):
-        boot_patterns.append(f"units/{host}/state/pins.env")
+    if _readable(_repo_path(repo, f"units/hosts/{host}/state/pins.env")):
+        boot_patterns.append(f"units/hosts/{host}/state/pins.env")
 
     runtime_patterns: list[str] = []
     if has_extension:
         runtime_patterns.extend(
             (
-                f"units/{host}/state/sysext/**",
+                f"units/hosts/{host}/state/sysext/**",
                 f"units/platform/state/hosts.d/{host}.env",
                 sysext_shared,
                 sysext_caller,
@@ -276,6 +276,7 @@ def machine_tracked(repo: Path) -> list[str]:
             "--",
             ".",
             ":(exclude)units/user/**",
+            ":(exclude)units/dotfiles/**",
             ":(exclude,glob)**/tests/**",
         ],
         capture_output=True,

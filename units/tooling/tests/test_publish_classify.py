@@ -66,22 +66,22 @@ def classify(
 def fixture_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     repo = tmp_path / "repo"
     for directory in (
-        "units/laptop/image",
-        "units/laptop/state/rootfs/etc",
-        "units/laptop/state/sysext/units",
+        "units/hosts/laptop/image",
+        "units/hosts/laptop/state/rootfs/etc",
+        "units/hosts/laptop/state/sysext/units",
         ".github/workflows",
         "docs",
     ):
         (repo / directory).mkdir(parents=True, exist_ok=True)
-    (repo / "units/laptop/image/Containerfile").write_text(
+    (repo / "units/hosts/laptop/image/Containerfile").write_text(
         "FROM scratch\n"
-        "COPY units/laptop/state/rootfs/ /\n"
-        "COPY units/laptop/state/sysext/packages.txt /run/build/packages.txt\n",
+        "COPY units/hosts/laptop/state/rootfs/ /\n"
+        "COPY units/hosts/laptop/state/sysext/packages.txt /run/build/packages.txt\n",
         encoding="utf-8",
     )
-    (repo / "units/laptop/state/sysext/payload.tsv").write_text(
+    (repo / "units/hosts/laptop/state/sysext/payload.tsv").write_text(
         "# fixture payload\n"
-        "units/laptop/state/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n",
+        "units/hosts/laptop/state/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n",
         encoding="utf-8",
     )
     for name in ("publish-laptop-image", "publish-laptop-sysext", "publish-sysext"):
@@ -94,26 +94,28 @@ def fixture_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         "jobs:\n  publish:\n    name: build, push, sign, verify\n",
         encoding="utf-8",
     )
-    (repo / "units/laptop/state/rootfs/etc/profile").write_text("base\n", encoding="utf-8")
-    (repo / "units/laptop/state/sysext/units/x.container").write_text("base\n", encoding="utf-8")
-    (repo / "units/laptop/state/sysext/packages.txt").write_text("base\n", encoding="utf-8")
+    (repo / "units/hosts/laptop/state/rootfs/etc/profile").write_text("base\n", encoding="utf-8")
+    (repo / "units/hosts/laptop/state/sysext/units/x.container").write_text(
+        "base\n", encoding="utf-8"
+    )
+    (repo / "units/hosts/laptop/state/sysext/packages.txt").write_text("base\n", encoding="utf-8")
     (repo / "docs/note.md").write_text("base\n", encoding="utf-8")
 
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     base = commit(repo, "base")
-    with (repo / "units/laptop/state/rootfs/etc/profile").open("a") as handle:
+    with (repo / "units/hosts/laptop/state/rootfs/etc/profile").open("a") as handle:
         handle.write("boot\n")
     boot = commit(repo, "boot")
-    with (repo / "units/laptop/state/sysext/units/x.container").open("a") as handle:
+    with (repo / "units/hosts/laptop/state/sysext/units/x.container").open("a") as handle:
         handle.write("runtime\n")
     runtime = commit(repo, "runtime")
     with (repo / "docs/note.md").open("a") as handle:
         handle.write("docs\n")
     docs = commit(repo, "docs")
     (repo / "tests").mkdir()
-    git(repo, "mv", "units/laptop/state/rootfs/etc/profile", "docs/profile")
+    git(repo, "mv", "units/hosts/laptop/state/rootfs/etc/profile", "docs/profile")
     renamed = commit(repo, "rename a boot file out of the image")
-    with (repo / "units/laptop/state/sysext/packages.txt").open("a") as handle:
+    with (repo / "units/hosts/laptop/state/sysext/packages.txt").open("a") as handle:
         handle.write("extra\n")
     both = commit(repo, "the manifest")
     return repo, {
@@ -222,7 +224,9 @@ def test_classifier_failure_is_reported(
     fixture_repo: tuple[Path, dict[str, str]],
 ) -> None:
     repo, shas = fixture_repo
-    (repo / "units/laptop/state/sysext/payload.tsv").write_text("malformed\n", encoding="utf-8")
+    (repo / "units/hosts/laptop/state/sysext/payload.tsv").write_text(
+        "malformed\n", encoding="utf-8"
+    )
     commit(repo, "malformed manifest")
     proc = classify(repo, "push", shas["base"], "HEAD", "image")
     assert proc.returncode == 2

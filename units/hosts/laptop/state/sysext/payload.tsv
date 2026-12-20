@@ -1,0 +1,29 @@
+# What this host's runtime extension ships (SDLC #1234).
+#
+# One row per file: <source from the repository root> <path in the payload>,
+# tab-separated. units/hosts/laptop/state/sysext/stage.sh copies the rows into a /usr tree,
+# units/hosts/laptop/state/sysext/check-boundary.sh refuses a row the image also installs or that
+# greenboot requires, and .github/workflows/publish-sysext.yml publishes the
+# result.
+#
+# The Umbriel config: the image ships /etc/umbriel/config.toml as a symlink to
+# it, so a change here is a sysext release and never a new image. The greetd
+# config is the image's login contract and is not a payload row.
+#
+# The compositor and its portal are the other kind of row (SDLC #1265): their
+# package names live in packages.txt, the publish resolves Terra's current signed
+# packages and extracts them with units/hosts/laptop/state/sysext/rpm-payload.sh, and these rows are
+# layered over that tree afterwards -- so the config above wins over the RPM's
+# own copy. The pinned 1Password vendor RPM is another package layer staged from
+# 1password.env by units/hosts/laptop/state/sysext/onepassword-payload.sh into the same tree
+# (its app under /opt and its desktop/icons under /usr) before these rows land.
+#
+# Native Zen's /opt/zen tree, /usr/bin/zen, icons and
+# distribution/policies.json are staged by units/hosts/laptop/state/sysext/zen-payload.sh
+# from zen.env before these rows are layered over the same payload. These
+# rows carry the host-local desktop entry and the native-messaging manifests.
+units/hosts/laptop/state/sysext/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml
+units/hosts/laptop/state/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules	/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
+units/hosts/laptop/state/sysext/usr/share/applications/zen.desktop	/usr/share/applications/zen.desktop
+units/hosts/laptop/state/sysext/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json	/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
+units/hosts/laptop/state/sysext/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json	/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json

@@ -98,6 +98,7 @@ def _pins_path() -> Path:
     return (
         Path(repo)
         / "units"
+        / "hosts"
         / "server"
         / "state"
         / "rootfs"
@@ -224,7 +225,7 @@ def check_pins_main(argv: list[str] | None = None) -> int:
             PREFIX_PINS,
             "fix the drift: fetch the resident handles with ssh-keygen -K and rename them "
             "id_smortress_sudo_<n>, or pin/retire the key in "
-            "units/server/state/rootfs/etc/ssh/sudo_authorized_keys (fetch that checkout first)",
+            "units/hosts/server/state/rootfs/etc/ssh/sudo_authorized_keys (fetch that checkout first)",
         )
         return 1
     return 0

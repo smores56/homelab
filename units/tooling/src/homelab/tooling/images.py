@@ -151,7 +151,7 @@ BUILD_HOSTS: dict[str, BuildHost] = {
         base_var="UCORE_IMAGE",
         pins_files=("units/platform/state/pins.env",),
         pins_name="units/platform/state/pins.env",
-        containerfile="units/server/image/Containerfile",
+        containerfile="units/hosts/server/image/Containerfile",
         pins=(
             "SOPS_VERSION",
             "SOPS_SHA256",
@@ -164,14 +164,14 @@ BUILD_HOSTS: dict[str, BuildHost] = {
             "PAM_RSSH_VERSION",
             "PAM_RSSH_COMMIT",
         ),
-        next_step="the host tracks :latest; units/server/state/ignition/operator/derived-image names that tag",
+        next_step="the host tracks :latest; units/hosts/server/state/ignition/operator/derived-image names that tag",
     ),
     "edge": BuildHost(
         host="edge",
         base_var="EDGE_IMAGE",
         pins_files=("units/platform/state/pins.env",),
         pins_name="units/platform/state/pins.env",
-        containerfile="units/edge/image/Containerfile",
+        containerfile="units/hosts/edge/image/Containerfile",
         pins=("RESTIC_VERSION", "RESTIC_SHA256"),
         next_step="the host tracks :latest, so the edge install names that tag",
     ),
@@ -180,9 +180,9 @@ BUILD_HOSTS: dict[str, BuildHost] = {
         base_var="BASE_IMAGE",
         # The shared pins are sourced first and the laptop's file second so the
         # laptop wins for its own variables.
-        pins_files=("units/platform/state/pins.env", "units/laptop/state/pins.env"),
-        pins_name="units/platform/state/pins.env and units/laptop/state/pins.env",
-        containerfile="units/laptop/image/Containerfile",
+        pins_files=("units/platform/state/pins.env", "units/hosts/laptop/state/pins.env"),
+        pins_name="units/platform/state/pins.env and units/hosts/laptop/state/pins.env",
+        containerfile="units/hosts/laptop/image/Containerfile",
         pins=(
             "NYM_VERSION",
             "NYM_SHA256_AMD64",
@@ -195,9 +195,9 @@ BUILD_HOSTS: dict[str, BuildHost] = {
     "tang": BuildHost(
         host="tang",
         base_var="BASE_IMAGE",
-        pins_files=("units/tang/state/pins.env",),
-        pins_name="units/tang/state/pins.env",
-        containerfile="units/tang/image/Containerfile",
+        pins_files=("units/hosts/tang/state/pins.env",),
+        pins_name="units/hosts/tang/state/pins.env",
+        containerfile="units/hosts/tang/image/Containerfile",
         pins=("TAILSCALE_VERSION", "TAILSCALE_SHA256_ARM64"),
         platform="linux/arm64",
         next_step="the runbook stages the update and a person reboots the Pi",
@@ -333,7 +333,7 @@ def _build_image_impl(args: list[str]) -> int:
         die(
             "build-image",
             "units/platform/state/containers/cosign.pub is missing. "
-            'Run units/server/runbook.md, "Sign and publish the image".',
+            'Run units/hosts/server/runbook.md, "Sign and publish the image".',
             1,
         )
     try:

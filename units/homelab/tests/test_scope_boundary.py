@@ -1,7 +1,8 @@
 """The machine/user scope boundary stays one-way and home-free.
 
 Scanning rules:
-- Every ``units/*/unit.toml`` supplies its kind and scope. Machine-scope units
+- Every leaf unit's ``unit.toml`` (at ``units/<unit>/`` or
+  ``units/<group>/<unit>/``) supplies its kind and scope. Machine-scope units
   are the enforcement target; user-scope units may depend on shared machine
   core units and may use home paths.
 - Dependency edges are derived from unit ``pyproject.toml`` metadata and the
@@ -19,36 +20,42 @@ Scanning rules:
   not executed. Patterns are ``$HOME``, ``${HOME}``, HOME environment reads,
   ``Path.home()``, ``expanduser(``, ``~/`` and ``/home/`` (as a path root, not
   the ``/var/home`` prefix).
-- User-dir names are derived from every manifest with ``scope = "user"`` plus
-  the legacy top-level ``user`` directory. A repo-relative path literal that
-  points into a user unit (for example ``units/user/...``,
-  ``../units/user/...``, other user-scoped unit dirs, legacy ``user/...``, or a
-  Python ``Path("units") / "user"`` construction) fails in
-  machine units and in root machine configuration. SOPS policy regexes and git
-  pathspec exclusions (such as ``:(exclude)units/user/**``) are policy strings,
-  not filesystem reads, and are ignored. The public bootstrap redirect in
+- User-unit paths are derived from every manifest with ``scope = "user"`` plus
+  the legacy top-level ``units/user`` alias. A repo-relative path literal that
+  points into a user unit (for example ``units/user/...``, ``units/dotfiles/work/...``,
+  ``../units/user/...``, an explicit relative path that resolves against the
+  machine unit root into a user unit, or a Python ``Path("units") / "user"``
+  construction) fails in machine units and in root machine configuration.
+  Bare leaf tokens such as ``work/...`` or shell ``$work/...`` variables are not
+  user-domain references. SOPS policy regexes and git pathspec exclusions (such
+  as ``:(exclude)units/user/**``) are policy strings, not filesystem reads, and
+  are ignored. The public bootstrap redirect in
   ``units/materia/state/components/gateway/Caddyfile`` is the one documented
   exception.
 - Root machine configuration (``mise.toml``, ``pyproject.toml``, ``.sops.yaml``,
-  ``.githooks/pre-push`` and machine workflows) must not read user paths either;
-  workspace exclude entries and policy regexes are exempt. ``ci.yml`` runs with
-  ``MISE_SCOPE: machine`` and never names a user unit, while ``user.yml`` is the
-  only workflow that runs user-scope tests with ``MISE_SCOPE: user``.
+  ``.githooks/pre-push``, machine workflows and local actions) must not read
+  user paths either; inline comments are ignored, while only ``.sops.yaml``
+  policy regexes, workspace member/exclude entries and mise config roots are
+  exempt. ``ci.yml`` runs with ``MISE_SCOPE: machine`` and no machine workflow
+  names a user unit, while ``user.yml`` is the only workflow that runs
+  user-scope tests with ``MISE_SCOPE: user``.
 """
 
 from __future__ import annotations
 
 import ast
 import fnmatch
+import posixpath
 import re
 import subprocess
 import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
+from homelab.core.units import discover_unit_directories
 
 MACHINE_SCOPE = "machine"
 USER_SCOPE = "user"
@@ -90,15 +97,10 @@ class Unit:
 
 
 def load_units(repo_root: Path) -> dict[str, Unit]:
-    """Parse every top-level unit manifest into its non-inferable facts."""
-    units_dir = repo_root / "units"
-    if not units_dir.is_dir():
-        raise ValueError(f"{repo_root} has no units/ directory")
+    """Parse every leaf unit manifest into its non-inferable facts by full path."""
     units: dict[str, Unit] = {}
-    for unit_dir in sorted(path for path in units_dir.iterdir() if path.is_dir()):
+    for unit_dir in discover_unit_directories(repo_root):
         manifest_path = unit_dir / "unit.toml"
-        if not manifest_path.is_file():
-            raise ValueError(f"{unit_dir.relative_to(repo_root)} has no unit.toml")
         manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
         kind = manifest.get("kind")
         scope = manifest.get("scope")
@@ -106,7 +108,8 @@ def load_units(repo_root: Path) -> dict[str, Unit]:
             raise ValueError(f"{manifest_path.relative_to(repo_root)} has an invalid kind")
         if not isinstance(scope, str) or scope not in SCOPES:
             raise ValueError(f"{manifest_path.relative_to(repo_root)} has an invalid scope")
-        units[unit_dir.name] = Unit(unit_dir.name, unit_dir, kind, scope)
+        unit_id = unit_dir.relative_to(repo_root).as_posix()
+        units[unit_id] = Unit(unit_id, unit_dir, kind, scope)
     return units
 
 
@@ -150,6 +153,30 @@ def _module_name(pyproject: dict[str, Any]) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
+def _uv_glob_matches(relative: str, pattern: str) -> bool:
+    """Match a repo-relative path with uv's slash-aware workspace globs."""
+    path_parts = tuple(part for part in PurePosixPath(relative).parts if part not in {"", "."})
+    pattern_parts = tuple(
+        part for part in PurePosixPath(pattern.rstrip("/")).parts if part not in {"", "."}
+    )
+
+    def match(path_index: int, pattern_index: int) -> bool:
+        if pattern_index == len(pattern_parts):
+            return path_index == len(path_parts)
+        part = pattern_parts[pattern_index]
+        if part == "**":
+            return match(path_index, pattern_index + 1) or (
+                path_index < len(path_parts) and match(path_index + 1, pattern_index)
+            )
+        if path_index == len(path_parts):
+            return False
+        return fnmatch.fnmatchcase(path_parts[path_index], part) and match(
+            path_index + 1, pattern_index + 1
+        )
+
+    return match(0, 0)
+
+
 def workspace_member_names(repo_root: Path, units: dict[str, Unit]) -> set[str]:
     """Return the units selected by the root uv workspace members/excludes."""
     root_pyproject = repo_root / "pyproject.toml"
@@ -166,8 +193,8 @@ def workspace_member_names(repo_root: Path, units: dict[str, Unit]) -> set[str]:
     selected: set[str] = set()
     for name, unit in units.items():
         relative = unit.path.relative_to(repo_root).as_posix()
-        included = any(fnmatch.fnmatchcase(relative, pattern) for pattern in members)
-        excluded = any(fnmatch.fnmatchcase(relative, pattern) for pattern in excludes)
+        included = any(_uv_glob_matches(relative, pattern) for pattern in members)
+        excluded = any(_uv_glob_matches(relative, pattern) for pattern in excludes)
         if included and not excluded:
             selected.add(name)
     return selected
@@ -237,11 +264,7 @@ def _user_unit_at_path(path: Path, user_paths: dict[str, Path]) -> str | None:
     return None
 
 
-def user_unit_names(units: dict[str, Unit]) -> frozenset[str]:
-    """Basenames of user-scoped unit dirs plus the retired top-level user/ name."""
-    names = {unit.name for unit in units.values() if unit.scope == USER_SCOPE}
-    names.add("user")
-    return frozenset(names)
+LEGACY_USER_ALIAS = "units/user"
 
 
 def user_unit_relpaths(repo_root: Path, units: dict[str, Unit]) -> tuple[str, ...]:
@@ -254,24 +277,196 @@ def user_unit_relpaths(repo_root: Path, units: dict[str, Unit]) -> tuple[str, ..
     )
 
 
-def _scope_patterns(
-    units: dict[str, Unit],
-) -> tuple[re.Pattern[str], re.Pattern[str], frozenset[str]]:
-    names = user_unit_names(units)
-    alternation = "|".join(re.escape(name) for name in sorted(names))
-    suffix = r"(?:/[^\s\"'`,;:()\[\]{}]*)?(?=$|[\s\"'`,;:)\]}])"
-    explicit = re.compile(rf"(?<![\w.-])units/(?:{alternation}){suffix}")
-    local = re.compile(rf"(?<![\w./-])(?:(?:\.\./)+|\./)?(?:{alternation}){suffix}")
-    return explicit, local, names
+def user_boundary_paths(repo_root: Path, units: dict[str, Unit]) -> tuple[str, ...]:
+    return tuple(sorted({*user_unit_relpaths(repo_root, units), LEGACY_USER_ALIAS}))
 
 
-def _line_user_tokens(line: str, patterns: tuple[re.Pattern[str], re.Pattern[str]]) -> list[str]:
+PATH_TOKEN = re.compile(r"(?<![\w./$%+@-])([^\s\"'`;:()\[\]]+)")
+PATHSPEC_PREFIX = re.compile(r":\([^)]*\)$")
+UNITS_PATH_MARKER = re.compile(r"(?<![\w.-])units/")
+OPTION_PREFIX = re.compile(r"-[A-Za-z]+?(?=units/|\.\.?/|/)")
+SHELL_COMMAND_SEPARATOR = re.compile(r"(?:&&|\|\||;)")
+SHELL_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def _brace_expand(pattern: str) -> list[str]:
+    start = pattern.find("{")
+    if start == -1:
+        return [pattern]
+    depth = 0
+    end = -1
+    for index in range(start, len(pattern)):
+        char = pattern[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                end = index
+                break
+    if end == -1:
+        return [pattern]
+    body = pattern[start + 1 : end]
+    parts: list[str] = []
+    part_start = 0
+    depth = 0
+    for index, char in enumerate(body):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(body[part_start:index])
+            part_start = index + 1
+    parts.append(body[part_start:])
+    if len(parts) == 1:
+        return [pattern]
+    expanded: list[str] = []
+    for part in parts:
+        for replacement in _brace_expand(pattern[:start] + part + pattern[end + 1 :]):
+            if replacement not in expanded:
+                expanded.append(replacement)
+    return expanded
+
+
+def _user_group_roots(user_paths: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            {
+                "/".join(path.split("/")[:2])
+                for path in user_paths
+                if len(path.split("/")) == 3 and path.startswith("units/")
+            }
+        )
+    )
+
+
+def _matches_user_path(normalized: str, user_paths: tuple[str, ...]) -> bool:
+    group_roots = _user_group_roots(user_paths)
+    for alternate in _brace_expand(normalized):
+        candidate = posixpath.normpath(alternate)
+        if any(candidate == path or candidate.startswith(f"{path}/") for path in user_paths):
+            return True
+        if any(candidate == root or candidate.startswith(f"{root}/") for root in group_roots):
+            return True
+        if not any(char in candidate for char in "*?["):
+            continue
+        parts = candidate.split("/")
+        if parts[0] != "units":
+            continue
+        for target in (*user_paths, *group_roots):
+            target_parts = target.split("/")
+            shared = min(len(parts), len(target_parts))
+            if all(
+                fnmatch.fnmatchcase(target_part, pattern_part)
+                for pattern_part, target_part in zip(
+                    parts[:shared], target_parts[:shared], strict=True
+                )
+            ):
+                return True
+    return False
+
+
+def _candidate_user_token(
+    candidate: str, base_unit_id: str, user_paths: tuple[str, ...]
+) -> str | None:
+    option = OPTION_PREFIX.match(candidate)
+    if option is not None:
+        candidate = candidate[option.end() :]
+    for match in UNITS_PATH_MARKER.finditer(candidate):
+        fragment = candidate[match.start() :]
+        if _matches_user_path(posixpath.normpath(fragment), user_paths):
+            return fragment
+    if candidate.startswith(("/", "$", "~")) or "://" in candidate:
+        return None
+    normalized = posixpath.normpath(posixpath.join(base_unit_id, candidate))
+    if _matches_user_path(normalized, user_paths):
+        return candidate
+    return None
+
+
+def _user_domain_reference(token: str) -> bool:
+    return "/" in token and not token.startswith(":(")
+
+
+def _normalize_shell_line(line: str) -> str:
+    # Shell escaping and quote concatenation can hide path boundaries from a
+    # token scan; removing escapes and quotes recovers the path the shell
+    # actually passes while preserving the rest of the line.
+    return line.replace("\\", "").replace("'", "").replace('"', "")
+
+
+def _units_path_suffix(target: str) -> str | None:
+    normalized = posixpath.normpath(target)
+    parts = [part for part in normalized.split("/") if part not in ("", ".")]
+    for index, part in enumerate(parts):
+        if part == "units":
+            return "/".join(parts[index:])
+    return None
+
+
+def _segment_base_after(segment: str, current: str) -> str:
+    words = segment.split()
+    while words and SHELL_ENV_ASSIGNMENT.match(words[0]):
+        words.pop(0)
+    if not words or words[0] not in {"cd", "pushd"}:
+        return current
+    args = [word for word in words[1:] if not word.startswith("-")]
+    if not args:
+        return current
+    target = args[0]
+    if "://" in target:
+        return current
+    if target.startswith(("/", "$", "~")):
+        suffix = _units_path_suffix(target)
+        if suffix is not None:
+            return suffix
+        return target
+    normalized_target = posixpath.normpath(target)
+    if normalized_target == "units" or normalized_target.startswith("units/"):
+        return normalized_target
+    return posixpath.normpath(posixpath.join(current, target))
+
+
+def _line_user_tokens_with_base(
+    line: str,
+    user_paths: tuple[str, ...],
+    *,
+    base_unit_id: str,
+) -> tuple[list[str], str]:
     tokens: list[str] = []
-    for pattern in patterns:
-        for match in pattern.finditer(line):
-            token = match.group(0)
-            if _user_domain_reference(token) and token not in tokens:
+    normalized = _normalize_shell_line(line)
+    base = base_unit_id
+    for segment in SHELL_COMMAND_SEPARATOR.split(normalized):
+        for match in PATH_TOKEN.finditer(segment):
+            before = segment[: match.start()]
+            raw = match.group(1)
+            if PATHSPEC_PREFIX.search(before):
+                continue
+            if before.endswith(":") and raw[:1] in {"!", "^"}:
+                continue
+            if "=" in raw:
+                pieces = [raw, *(part for part in raw.split("=")[1:] if part)]
+            else:
+                pieces = [raw]
+            for piece in pieces:
+                if "/" not in piece or not _user_domain_reference(piece):
+                    continue
+                token = _candidate_user_token(piece, base, user_paths)
+                if token is None or token in tokens:
+                    continue
                 tokens.append(token)
+        base = _segment_base_after(segment, base)
+    return tokens, base
+
+
+def _line_user_tokens(
+    line: str,
+    user_paths: tuple[str, ...],
+    *,
+    base_unit_id: str,
+) -> list[str]:
+    tokens, _ = _line_user_tokens_with_base(line, user_paths, base_unit_id=base_unit_id)
     return tokens
 
 
@@ -444,70 +639,239 @@ def _read_text_file(path: Path) -> str | None:
         return None
 
 
-def _user_domain_reference(token: str) -> bool:
-    if "/" not in token:
-        return False
-    if any(char in USER_PATH_MAGIC for char in token):
-        return False
-    return not token.startswith(":(")
+def _call_name(func: ast.expr) -> str:
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return ""
+
+
+PATH_CALL_NAMES = {
+    "Path",
+    "PurePath",
+    "PosixPath",
+    "WindowsPath",
+    "PurePosixPath",
+    "PureWindowsPath",
+    "join",
+    "joinpath",
+}
+
+
+def _is_path_call(node: ast.Call) -> bool:
+    return _call_name(node.func) in PATH_CALL_NAMES
+
+
+def _constant_string_sequence(node: ast.expr) -> list[str] | None:
+    if not isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return None
+    values: list[str] = []
+    for element in node.elts:
+        if isinstance(element, ast.Starred):
+            return None
+        value = _constant_string(element)
+        if value is None:
+            return None
+        values.append(value)
+    return values
+
+
+def _constant_string(node: ast.expr) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _constant_string(node.left)
+        right = _constant_string(node.right)
+        if left is None or right is None:
+            return None
+        return left + right
+    if isinstance(node, ast.JoinedStr):
+        pieces: list[str] = []
+        for value in node.values:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                pieces.append(value.value)
+            elif isinstance(value, ast.FormattedValue) and value.format_spec is None:
+                inner = _constant_string(value.value)
+                if inner is None:
+                    return None
+                pieces.append(str(inner))
+            else:
+                return None
+        return "".join(pieces)
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "format"
+    ):
+        template = _constant_string(node.func.value)
+        if template is None:
+            return None
+        args: list[str] = []
+        for arg in node.args:
+            if isinstance(arg, ast.Starred):
+                sequence = _constant_string_sequence(arg.value)
+                if sequence is None:
+                    return None
+                args.extend(sequence)
+                continue
+            value = _constant_string(arg)
+            if value is None:
+                return None
+            args.append(value)
+        kwargs: dict[str, str] = {}
+        for keyword in node.keywords:
+            if keyword.arg is None:
+                return None
+            value = _constant_string(keyword.value)
+            if value is None:
+                return None
+            kwargs[keyword.arg] = value
+        try:
+            return template.format(*args, **kwargs)
+        except (IndexError, KeyError, ValueError):
+            return None
+    return None
+
+
+def _extend_constant_path_args(parts: list[str], args: list[ast.expr]) -> None:
+    for arg in args:
+        if isinstance(arg, ast.Starred):
+            sequence = _constant_string_sequence(arg.value)
+            if sequence is not None:
+                parts.extend(sequence)
+            continue
+        value = _constant_path_parts(arg)
+        if value is not None:
+            parts.extend(value)
+
+
+def _constant_path_parts(node: ast.expr) -> list[str] | None:
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left = _constant_path_parts(node.left)
+        right = _constant_path_parts(node.right)
+        if left is None:
+            return right
+        if right is None:
+            return left
+        return [*left, *right]
+    text = _constant_string(node)
+    if text is not None:
+        return [text]
+    if isinstance(node, ast.Call):
+        name = _call_name(node.func)
+        if name == "joinpath":
+            base = (
+                _constant_path_parts(node.func.value)
+                if isinstance(node.func, ast.Attribute)
+                else None
+            )
+            parts = list(base or [])
+            _extend_constant_path_args(parts, node.args)
+            return parts or None
+        if name in PATH_CALL_NAMES:
+            parts: list[str] = []
+            _extend_constant_path_args(parts, node.args)
+            return parts
+    return None
+
+
+POLICY_DICT_KEYS = frozenset({"rule", "must", "exclude", "path_regex"})
+POLICY_LIST_TARGET_SUFFIXES = ("exclude", "excludes", "ignore", "ignores")
+
+
+def _is_policy_constant(value: str, node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
+    stripped = value.strip()
+    if stripped.startswith((":(", ":!", ":^")):
+        return True
+    current: ast.AST = node
+    while current in parents:
+        parent = parents[current]
+        if isinstance(parent, ast.Call) and _call_name(parent.func) == "compile":
+            return True
+        if isinstance(parent, ast.Dict):
+            for key, item in zip(parent.keys, parent.values, strict=False):
+                if (
+                    item is current
+                    and isinstance(key, ast.Constant)
+                    and key.value in POLICY_DICT_KEYS
+                ):
+                    return True
+        if isinstance(parent, ast.Assign) and isinstance(current, (ast.List, ast.Tuple, ast.Set)):
+            for target in parent.targets:
+                if isinstance(target, ast.Name) and target.id.lower().endswith(
+                    POLICY_LIST_TARGET_SUFFIXES
+                ):
+                    return True
+        current = parent
+    return False
 
 
 def _python_user_path_violations(
     path: Path,
     text: str,
     relative: str,
-    unit_name: str,
-    patterns: tuple[re.Pattern[str], re.Pattern[str]],
-    names: frozenset[str],
+    unit_id: str,
+    user_paths: tuple[str, ...],
 ) -> list[str]:
     try:
         tree = ast.parse(text, filename=str(path))
     except SyntaxError as error:
         return [f"{relative}: cannot parse Python source: {error}"]
-    parents: dict[ast.AST, ast.AST] = {}
-    for parent in ast.walk(tree):
-        for child in ast.iter_child_nodes(parent):
-            parents[child] = parent
     violations: list[str] = []
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if CADDY_BOOTSTRAP_REDIRECT in node.value:
+                continue
+            parent = parents.get(node)
+            in_path_expression = (
+                isinstance(parent, ast.BinOp) and isinstance(parent.op, ast.Div)
+            ) or (isinstance(parent, ast.Call) and _is_path_call(parent))
+            if not in_path_expression and _is_policy_constant(node.value, node, parents):
+                continue
+            for token in _line_user_tokens(
+                node.value.replace("\\", "/"), user_paths, base_unit_id=unit_id
+            ):
+                violations.append(
+                    f"{relative}:{node.lineno}: machine unit {unit_id!r} references "
+                    f"user-domain path {token!r}"
+                )
             continue
-        if CADDY_BOOTSTRAP_REDIRECT in node.value:
+        is_path_expression = (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)) or (
+            isinstance(node, ast.Call) and _is_path_call(node)
+        )
+        if is_path_expression:
+            parts = _constant_path_parts(node)
+            if not parts:
+                continue
+            candidate = "/".join(part.replace("\\", "/").strip("/") for part in parts if part)
+            for token in _line_user_tokens(candidate, user_paths, base_unit_id=unit_id):
+                violations.append(
+                    f"{relative}:{node.lineno}: machine unit {unit_id!r} constructs a "
+                    f"user-domain path from literal {candidate!r} ({token!r})"
+                )
             continue
-        for token in _line_user_tokens(node.value, patterns):
-            violations.append(
-                f"{relative}:{node.lineno}: machine unit {unit_name!r} references "
-                f"user-domain path {token!r}"
-            )
-        if node.value not in names:
-            continue
-        parent = parents.get(node)
-        path_call = False
-        if isinstance(parent, ast.Call):
-            func = parent.func
-            name = (
-                func.id
-                if isinstance(func, ast.Name)
-                else func.attr
-                if isinstance(func, ast.Attribute)
-                else ""
-            )
-            path_call = name in {"Path", "PurePath", "PosixPath", "WindowsPath"}
-        elif isinstance(parent, ast.BinOp) and isinstance(parent.op, ast.Div):
-            path_call = True
-        if path_call:
-            violations.append(
-                f"{relative}:{node.lineno}: machine unit {unit_name!r} constructs a "
-                f"user-domain path from literal {node.value!r}"
-            )
+        if isinstance(node, (ast.BinOp, ast.JoinedStr, ast.Call)):
+            value = _constant_string(node)
+            if value is None or CADDY_BOOTSTRAP_REDIRECT in value:
+                continue
+            if _is_policy_constant(value, node, parents):
+                continue
+            for token in _line_user_tokens(
+                value.replace("\\", "/"), user_paths, base_unit_id=unit_id
+            ):
+                violations.append(
+                    f"{relative}:{node.lineno}: machine unit {unit_id!r} references "
+                    f"user-domain path {token!r}"
+                )
     return violations
 
 
 def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
     """Find home-directory and user-domain path references in machine sources."""
     violations: list[str] = []
-    explicit, local, names = _scope_patterns(units)
-    patterns = (explicit, local)
+    user_paths = user_boundary_paths(repo_root, units)
     for unit in units.values():
         if unit.scope != MACHINE_SCOPE:
             continue
@@ -516,6 +880,7 @@ def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]
             if text is None:
                 continue
             relative = path.relative_to(repo_root).as_posix()
+            base_unit_id = unit.name
             for lineno, line in enumerate(text.splitlines(), start=1):
                 if line.lstrip().startswith("#"):
                     continue
@@ -529,55 +894,121 @@ def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]
                     continue
                 if _caddy_bootstrap_redirect_exception(relative, line):
                     continue
-                for token in _line_user_tokens(line, patterns):
+                tokens, base_unit_id = _line_user_tokens_with_base(
+                    line, user_paths, base_unit_id=base_unit_id
+                )
+                for token in tokens:
                     violations.append(
                         f"{relative}:{lineno}: machine unit {unit.name!r} references "
                         f"user-domain path {token!r}"
                     )
             if path.suffix == ".py":
                 violations.extend(
-                    _python_user_path_violations(path, text, relative, unit.name, patterns, names)
+                    _python_user_path_violations(path, text, relative, unit.name, user_paths)
                 )
     return violations
 
 
-def root_config_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
-    """Find user-domain path reads in root machine configuration."""
-    violations: list[str] = []
-    explicit, local, _ = _scope_patterns(units)
-    patterns = (explicit, local)
-    excluded_workspace_entries: set[str] = set()
+def _strip_inline_comment(line: str) -> str:
+    quote: str | None = None
+    escaped = False
+    for index, char in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\" and quote != "'":
+            escaped = True
+            continue
+        if quote is not None:
+            if char == quote:
+                quote = None
+            continue
+        if char in {"'", '"'}:
+            quote = char
+            continue
+        if char == "#" and (index == 0 or line[index - 1].isspace()):
+            return line[:index]
+    return line
+
+
+def _machine_workflow_files(repo_root: Path) -> list[Path]:
+    workflows = repo_root / ".github" / "workflows"
+    if not workflows.is_dir():
+        return []
+    return sorted(
+        path
+        for path in workflows.iterdir()
+        if path.is_file()
+        and path.suffix in {".yml", ".yaml"}
+        and path.name not in USER_ONLY_WORKFLOWS
+    )
+
+
+def _machine_action_files(repo_root: Path) -> list[Path]:
+    actions = repo_root / ".github" / "actions"
+    if not actions.is_dir():
+        return []
+    return sorted(path for path in actions.rglob("*") if path.is_file())
+
+
+def _root_config_entries(repo_root: Path) -> dict[str, set[str]]:
+    entries: dict[str, set[str]] = {"pyproject.toml": set(), "mise.toml": set()}
     root_pyproject = repo_root / "pyproject.toml"
     if root_pyproject.is_file():
         try:
             data = tomllib.loads(root_pyproject.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError:
             data = {}
-        workspace = data.get("tool", {}).get("uv", {}).get("workspace", {})
+        tool = data.get("tool")
+        uv = tool.get("uv") if isinstance(tool, dict) else None
+        workspace = uv.get("workspace") if isinstance(uv, dict) else None
         if isinstance(workspace, dict):
-            excluded_workspace_entries = {
-                str(entry).rstrip("/")
-                for entry in workspace.get("exclude", [])
-                if isinstance(entry, str)
-            }
+            for key in ("members", "exclude"):
+                for entry in workspace.get(key, []) or []:
+                    if isinstance(entry, str):
+                        entries["pyproject.toml"].add(entry.rstrip("/"))
+    root_mise = repo_root / "mise.toml"
+    if root_mise.is_file():
+        try:
+            data = tomllib.loads(root_mise.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError:
+            data = {}
+        monorepo = data.get("monorepo")
+        if isinstance(monorepo, dict):
+            for entry in monorepo.get("config_roots", []) or []:
+                if isinstance(entry, str):
+                    entries["mise.toml"].add(entry.rstrip("/"))
+    return entries
+
+
+def root_config_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
+    """Find user-domain path reads in root machine configuration."""
+    violations: list[str] = []
+    user_paths = user_boundary_paths(repo_root, units)
+    allowed_entries = _root_config_entries(repo_root)
     candidates = [repo_root / relative for relative in ROOT_MACHINE_FILES]
-    workflows = repo_root / ".github" / "workflows"
-    if workflows.is_dir():
-        candidates.extend(
-            path for path in sorted(workflows.glob("*.yml")) if path.name not in USER_ONLY_WORKFLOWS
-        )
+    candidates.extend(_machine_workflow_files(repo_root))
+    candidates.extend(_machine_action_files(repo_root))
+    seen: set[Path] = set()
     for path in candidates:
         if not path.is_file():
             continue
+        resolved = path.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
         text = _read_text_file(path)
         if text is None:
             continue
         relative = path.relative_to(repo_root).as_posix()
         for lineno, line in enumerate(text.splitlines(), start=1):
-            if line.lstrip().startswith("#"):
+            content = _strip_inline_comment(line)
+            if not content.strip():
                 continue
-            for token in _line_user_tokens(line, patterns):
-                if relative == "pyproject.toml" and token.rstrip("/") in excluded_workspace_entries:
+            if relative == ".sops.yaml" and re.search(r"\bpath_regex\s*:", content):
+                continue
+            for token in _line_user_tokens(content, user_paths, base_unit_id="."):
+                if token.rstrip("/") in allowed_entries.get(relative, set()):
                     continue
                 violations.append(
                     f"{relative}:{lineno}: root machine config references "
@@ -587,7 +1018,12 @@ def root_config_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]
 
 
 def _active_text(text: str) -> str:
-    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    lines: list[str] = []
+    for line in text.splitlines():
+        content = _strip_inline_comment(line).strip()
+        if content:
+            lines.append(content)
+    return "\n".join(lines)
 
 
 def workflow_scope_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
@@ -616,13 +1052,15 @@ def workflow_scope_violations(repo_root: Path, units: dict[str, Unit]) -> list[s
         for pattern, label in forbiddens:
             if re.search(pattern, active):
                 violations.append(f"ci.yml: contains {label}")
+    for workflow in _machine_workflow_files(repo_root):
+        active_workflow = _active_text(workflow.read_text(encoding="utf-8"))
         for rel in user_paths:
-            if re.search(rf"(?<![\w-]){re.escape(rel)}(?=$|[\s/:'\"`])", active):
-                violations.append(f"ci.yml: references user unit path {rel}")
-        if re.search(r"//units/(?:[^:\s]+):test", active) and any(
-            f"//{rel}:test" in active for rel in user_paths
+            if re.search(rf"(?<![\w-]){re.escape(rel)}(?=$|[\s/:'\"`])", active_workflow):
+                violations.append(f"{workflow.name}: references user unit path {rel}")
+        if re.search(r"//units/(?:[^:\s]+):test", active_workflow) and any(
+            f"//{rel}:test" in active_workflow for rel in user_paths
         ):
-            violations.append("ci.yml: runs a user-scope unit test task")
+            violations.append(f"{workflow.name}: runs a user-scope unit test task")
     if not user.is_file():
         violations.append("missing .github/workflows/user.yml")
     else:
@@ -642,9 +1080,14 @@ def workflow_scope_violations(repo_root: Path, units: dict[str, Unit]) -> list[s
             violations.append("user.yml: check does not receive the decide base")
         if "MISE_AFFECTED_HEAD: HEAD" not in active:
             violations.append("user.yml: check does not set the head")
-        for rel in user_paths:
-            if f"{rel}/" not in active:
-                violations.append(f"user.yml: path selection misses {rel}/")
+        selection = re.search(r"grep -Eq '([^']+)'", active)
+        if selection is None:
+            violations.append("user.yml: missing path selection regex")
+        else:
+            pattern = selection.group(1)
+            for rel in user_paths:
+                if re.search(pattern, f"{rel}/probe") is None:
+                    violations.append(f"user.yml: path selection misses {rel}/")
         if "units/user/state/global" not in active:
             violations.append("user.yml: locked job does not link units/user/state/global")
         if "units/user/tests/apply-lane.sh" not in active:
@@ -846,7 +1289,9 @@ def test_machine_unit_dependency_or_source_edge_to_user_unit_fails(
 ) -> None:
     repo = _make_boundary_fixture(tmp_path)
     (repo / "units/tool/pyproject.toml").write_text(tool_pyproject, encoding="utf-8")
-    with pytest.raises(AssertionError, match="machine unit 'tool'.*user unit 'user-app'"):
+    with pytest.raises(
+        AssertionError, match="machine unit 'units/tool'.*user unit 'units/user-app'"
+    ):
         assert_scope_boundary(repo)
 
 
@@ -970,10 +1415,6 @@ def test_machine_tests_docs_and_user_unit_home_references_are_not_runtime_source
         ),
         (
             "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("user")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
             'from pathlib import Path\nPATH = Path("units") / "user"\n',
         ),
         (
@@ -1008,6 +1449,74 @@ def test_machine_tests_docs_and_user_unit_home_references_are_not_runtime_source
             "state/script.sh",
             "cat units/user-app/VERSION\n",
         ),
+        (
+            "state/script.sh",
+            "cat units/./user/state/config.toml\n",
+        ),
+        (
+            "state/script.sh",
+            "cat units//user/state/config.toml\n",
+        ),
+        (
+            "state/script.sh",
+            "cat units/foo/../user/state/config.toml\n",
+        ),
+        (
+            "state/script.sh",
+            "cp units/user/state/* /tmp/copy\n",
+        ),
+        (
+            "state/script.sh",
+            "cat units/user/$FILE\n",
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units").joinpath("user")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import PurePosixPath\nPATH = PurePosixPath("units") / "user"\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import PurePosixPath\nPATH = PurePosixPath("units", "user-app")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import PureWindowsPath\nPATH = PureWindowsPath("units", "user-app")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units/user/state/*")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path.cwd() / "units" / "user"\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import PureWindowsPath\nPATH = PureWindowsPath("units\\\\user-app")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'PATH = "units/user/state/*"\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units/" + "user/state/secrets")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units/{}/state".format("user"))\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units").joinpath(*["user"])\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'PATH = "units/" + "user/state/secrets"\n',
+        ),
     ],
 )
 def test_machine_unit_user_domain_path_reference_fails(
@@ -1023,16 +1532,257 @@ def test_machine_unit_user_domain_path_reference_fails(
         assert_scope_boundary(repo)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        'cat "$ROOT/units/user/state/config.toml"\n',
+        "cat $ROOT/units/user/state/config.toml\n",
+        "cat units/user/state/.*\n",
+        "cat units/user/state/file\\ name\n",
+        "cat state/../../user/state/file\n",
+        "SRC=state/../../user/state/file\n",
+        "cat units\\/user/state/file\n",
+        "cat units/us\\er/state/file\n",
+        "cat units/'user'/state\n",
+        "cat -Iunits/user/state\n",
+        "git ls-files :(exclude) units/user/state/file\n",
+    ],
+)
+def test_normalized_glob_variable_and_interior_relative_paths_fail(
+    tmp_path: Path, line: str
+) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    destination = repo / "units/tool/state/script.sh"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(line, encoding="utf-8")
+    with pytest.raises(AssertionError, match="user-domain path"):
+        assert_scope_boundary(repo)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "cat units/{user,hosts}/state/file\n",
+        "cat units/us?r/state/file\n",
+        "cd units && cat user/state/file\n",
+        "cp units/*/state/file /tmp/copy\n",
+        "cat units/*/*/state/file\n",
+    ],
+)
+def test_shell_braces_globs_and_cd_changes_cannot_hide_user_paths(
+    tmp_path: Path, line: str
+) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    destination = repo / "units/tool/state/script.sh"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(line, encoding="utf-8")
+    with pytest.raises(AssertionError, match="user-domain path"):
+        assert_scope_boundary(repo)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "cd units\ncat user/state/file\n",
+        'cd "$REPO/units" && cat user/state/file\n',
+    ],
+)
+def test_cross_line_and_variable_cd_changes_cannot_hide_user_paths(
+    tmp_path: Path, content: str
+) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    destination = repo / "units/tool/state/script.sh"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(content, encoding="utf-8")
+    with pytest.raises(AssertionError, match="user-domain path"):
+        assert_scope_boundary(repo)
+
+
+def test_brace_expansion_does_not_truncate_user_alternative(tmp_path: Path) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    alternatives = ",".join([*(f"a{index}" for index in range(40)), "user"])
+    destination = repo / "units/tool/state/script.sh"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(
+        f"cat units/{{{alternatives}}}/state/file\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="user-domain path"):
+        assert_scope_boundary(repo)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "cp units/dotfiles/*/state/file /tmp/copy\n",
+        "cp -r units/dotfiles /tmp/copy\n",
+    ],
+)
+def test_grouped_user_globs_and_group_root_references_fail(tmp_path: Path, line: str) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    _write_unit(repo, "dotfiles/work", scope="user", kind="user-env")
+    destination = repo / "units/tool/state/script.sh"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(line, encoding="utf-8")
+    with pytest.raises(AssertionError, match="user-domain path"):
+        assert_scope_boundary(repo)
+
+
+def test_nested_user_boundary_ignores_leaf_tokens_and_shell_variables(tmp_path: Path) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    _write_unit(repo, "dotfiles/work", scope="user", kind="user-env")
+    _write_unit(repo, "hosts/server", scope="machine", kind="host")
+    (repo / "units/tool/state").mkdir()
+    (repo / "units/tool/state/script.sh").write_text(
+        'echo "$work/state/file"\ncat work/state/file\ncp work/other/thing /tmp/copy\n'
+        "cat foo.units/work/state/file\ncat foo-units/work/state/file\n"
+        "cat foo.units/user/state/file\ncat foo-units/user/state/file\n",
+        encoding="utf-8",
+    )
+    (repo / "units/hosts/server/state").mkdir(parents=True)
+    (repo / "units/hosts/server/state/script.sh").write_text(
+        'echo "$work/state/file"\n', encoding="utf-8"
+    )
+    (repo / "units/tool/src/homelab/tool/paths.py").write_text(
+        'from pathlib import Path\nPATH = Path("work/state/file")\nOTHER = "work/state/file"\n',
+        encoding="utf-8",
+    )
+    assert_scope_boundary(repo)
+
+
+@pytest.mark.parametrize(
+    ("relative_unit", "relative_file", "content", "expected"),
+    [
+        (
+            "tool",
+            "state/script.sh",
+            "cp units/dotfiles/work/state/file /tmp/copy\n",
+            "references user-domain path 'units/dotfiles/work/state/file'",
+        ),
+        (
+            "tool",
+            "state/script.sh",
+            "cp ../dotfiles/work/state/file /tmp/copy\n",
+            "references user-domain path",
+        ),
+        (
+            "tool",
+            "state/script.sh",
+            "cp ../units/dotfiles/work/state/file /tmp/copy\n",
+            "references user-domain path",
+        ),
+        (
+            "hosts/server",
+            "state/script.sh",
+            "cp ../../dotfiles/work/state/file /tmp/copy\n",
+            "references user-domain path",
+        ),
+        (
+            "tool",
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units") / "dotfiles" / "work"\n',
+            "constructs a user-domain path",
+        ),
+        (
+            "tool",
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("../dotfiles/work/state/file")\n',
+            "references user-domain path",
+        ),
+        (
+            "tool",
+            "state/script.sh",
+            "SRC=../dotfiles/work/state/file\n",
+            "references user-domain path",
+        ),
+        (
+            "tool",
+            "state/script.sh",
+            "cp ../dotfiles//work/state/file /tmp/copy\n",
+            "references user-domain path",
+        ),
+        (
+            "tool",
+            "state/script.sh",
+            "cat units/dotfiles/./work/state/file\n",
+            "references user-domain path",
+        ),
+        (
+            "tool",
+            "state/script.sh",
+            "cat state/../../dotfiles/work/state/file\n",
+            "references user-domain path",
+        ),
+        (
+            "hosts/server",
+            "state/script.sh",
+            "SRC=state/../../../dotfiles/work/state/file\n",
+            "references user-domain path",
+        ),
+        (
+            "tool",
+            "state/script.sh",
+            "cat state/../../dotfiles/work/state/.*\n",
+            "references user-domain path",
+        ),
+    ],
+)
+def test_full_path_and_resolved_relative_references_to_nested_user_unit_fail(
+    tmp_path: Path,
+    relative_unit: str,
+    relative_file: str,
+    content: str,
+    expected: str,
+) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    _write_unit(repo, "dotfiles/work", scope="user", kind="user-env")
+    if relative_unit != "tool":
+        _write_unit(repo, relative_unit, scope="machine", kind="host")
+    destination = repo / "units" / relative_unit / relative_file
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(content, encoding="utf-8")
+    with pytest.raises(AssertionError, match=re.escape(expected)):
+        assert_scope_boundary(repo)
+
+
 def test_policy_regex_and_pathspec_exclusion_are_not_user_domain_reads(tmp_path: Path) -> None:
     repo = _make_boundary_fixture(tmp_path)
     (repo / "units/tool/src/homelab/tool/policy.py").write_text(
         "import re\n"
         'PATTERN = re.compile(r"units/user/state/secrets/.*\\.json$")\n'
+        'PATTERN_CLASS = re.compile(r"units/user-app/state/secrets/foo[0-9]+\\.json$")\n'
+        'suffix = "state"\n'
+        'PATTERN_CONCAT = re.compile("units/user/" + suffix)\n'
         'EXCLUDE = ":(exclude)units/user/**"\n'
-        'EXCLUDE_EXTRA = ":(exclude)units/user-app/**"\n',
+        'EXCLUDE_EXTRA = ":(exclude)units/user-app/**"\n'
+        'EXCLUDE_SHORT = ":!units/user/**"\n'
+        'EXCLUDE_SHORT_CARET = ":^units/user-app/**"\n',
+        encoding="utf-8",
+    )
+    (repo / "units/tool/state").mkdir()
+    (repo / "units/tool/state/exclude.sh").write_text(
+        "git ls-files -- ':!units/user/**'\ngit ls-files -- ':^units/user-app/**'\n",
         encoding="utf-8",
     )
     assert_scope_boundary(repo)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        'import glob\nPATHS = glob.glob("units/user/state/.*")\n',
+        'GLOB = "units/user/state/.*"\n',
+        'GLOB = "units/user/**"\n',
+        'GLOB = "units\\\\user\\\\state"\n',
+    ],
+)
+def test_non_policy_glob_and_generic_string_constants_fail(tmp_path: Path, content: str) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    destination = repo / "units/tool/src/homelab/tool/bad.py"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(content, encoding="utf-8")
+    with pytest.raises(AssertionError, match="user-domain path"):
+        assert_scope_boundary(repo)
 
 
 def test_the_caddy_bootstrap_redirect_is_the_only_documented_path_exception(
@@ -1073,7 +1823,9 @@ def test_root_machine_config_reads_of_user_paths_fail_with_policy_exemptions(
         encoding="utf-8",
     )
     (repo / ".sops.yaml").write_text(
-        "creation_rules:\n  - path_regex: units/user/state/secrets/.*\\.json$\n",
+        "creation_rules:\n"
+        "  - path_regex: units/user/state/secrets/.*\\.json$\n"
+        "  - path_regex: units/user-app/state/secrets/foo[0-9]+\\.json$\n",
         encoding="utf-8",
     )
     workflows = repo / ".github" / "workflows"
@@ -1115,6 +1867,129 @@ def _copy_workflow_scope_fixture(repo_root: Path, tmp_path: Path) -> Path:
         destination.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     _write_unit(repo, "user", scope="user", kind="user-env")
     return repo
+
+
+def test_workspace_member_names_use_uv_glob_semantics(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "pyproject.toml").write_text(
+        '[tool.uv.workspace]\nmembers = ["units/*", "units/hosts/*", "units/agents/*", '
+        '"units/dotfiles/*"]\nexclude = ["units/hosts/server"]\n',
+        encoding="utf-8",
+    )
+    _write_unit(repo, "homelab", scope="machine", kind="library")
+    _write_unit(repo, "dotfiles/work", scope="user", kind="user-env")
+    _write_unit(repo, "hosts/server", scope="machine", kind="host")
+    _write_unit(repo, "agents/agent-egress", scope="machine", kind="app")
+    units = load_units(repo)
+    assert workspace_member_names(repo, units) == {
+        "units/homelab",
+        "units/dotfiles/work",
+        "units/agents/agent-egress",
+    }
+    (repo / "pyproject.toml").write_text(
+        '[tool.uv.workspace]\nmembers = ["units/*"]\n', encoding="utf-8"
+    )
+    assert workspace_member_names(repo, units) == {"units/homelab"}
+
+
+def test_root_machine_config_scans_yaml_workflows_and_actions(
+    tmp_path: Path,
+) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    workflows = repo / ".github/workflows"
+    workflows.mkdir(parents=True)
+    extra = workflows / "publish-images.yaml"
+    extra.write_text(
+        "jobs:\n"
+        "  x:\n"
+        "    steps:\n"
+        "      - run: cp units/user/state/secrets/dotfiles.json /tmp/leak # path_regex: ignored\n",
+        encoding="utf-8",
+    )
+    action = repo / ".github/actions/local/action.yml"
+    action.parent.mkdir(parents=True)
+    action.write_text(
+        "runs:\n"
+        "  using: composite\n"
+        "  steps:\n"
+        "    - run: cp units/user/state/config.toml /tmp/leak\n",
+        encoding="utf-8",
+    )
+    units = load_units(repo)
+    violations = root_config_violations(repo, units)
+    assert any(
+        "publish-images.yaml" in item and "units/user/state/secrets/dotfiles.json" in item
+        for item in violations
+    )
+    assert any(
+        ".github/actions/local/action.yml" in item and "units/user/state/config.toml" in item
+        for item in violations
+    )
+    extra.write_text(
+        "jobs:\n  x:\n    steps:\n      - run: echo ok # units/user/state/secrets/dotfiles.json\n",
+        encoding="utf-8",
+    )
+    action.write_text(
+        "runs:\n  using: composite\n  steps:\n    - run: echo ok # units/user/state/config.toml\n",
+        encoding="utf-8",
+    )
+    assert root_config_violations(repo, units) == []
+
+
+def test_workflow_scope_requires_grouped_user_path_selection(
+    tmp_path: Path, repo_root: Path
+) -> None:
+    repo = _copy_workflow_scope_fixture(repo_root, tmp_path)
+    _write_unit(repo, "dotfiles/work", scope="user", kind="user-env")
+    assert workflow_scope_violations(repo, load_units(repo)) == []
+    user = repo / ".github/workflows/user.yml"
+    original = user.read_text(encoding="utf-8")
+    broken = original.replace("units/user/|units/dotfiles/", "units/user/")
+    assert broken != original
+    user.write_text(broken, encoding="utf-8")
+    violations = workflow_scope_violations(repo, load_units(repo))
+    assert any("path selection misses units/dotfiles/work/" in item for item in violations)
+    user.write_text(original, encoding="utf-8")
+    ci = repo / ".github/workflows/ci.yml"
+    ci_text = ci.read_text(encoding="utf-8")
+    ci.write_text(
+        ci_text + "\n      - run: cp units/dotfiles/work/state/home/file /tmp/leak\n",
+        encoding="utf-8",
+    )
+    violations = workflow_scope_violations(repo, load_units(repo))
+    assert any("references user unit path units/dotfiles/work" in item for item in violations)
+
+
+def test_workflow_scope_rejects_user_paths_in_other_machine_workflows(
+    tmp_path: Path, repo_root: Path
+) -> None:
+    repo = _copy_workflow_scope_fixture(repo_root, tmp_path)
+    extra = repo / ".github/workflows/publish-images.yaml"
+    extra.write_text(
+        "jobs:\n"
+        "  x:\n"
+        "    steps:\n"
+        "      - run: cp units/user/state/secrets/dotfiles.json /tmp/leak\n",
+        encoding="utf-8",
+    )
+    violations = workflow_scope_violations(repo, load_units(repo))
+    assert any(
+        "publish-images.yaml: references user unit path units/user" in item for item in violations
+    )
+    extra.write_text(
+        "jobs:\n  x:\n    steps:\n      - run: echo ok # units/user/state/secrets/dotfiles.json\n",
+        encoding="utf-8",
+    )
+    assert workflow_scope_violations(repo, load_units(repo)) == []
+
+
+def test_container_ignores_exclude_legacy_and_grouped_user_units(repo_root: Path) -> None:
+    for name in (".dockerignore", ".containerignore"):
+        lines = {
+            line.strip() for line in (repo_root / name).read_text(encoding="utf-8").splitlines()
+        }
+        assert {"units/user", "units/dotfiles"} <= lines
 
 
 def test_workflow_scope_keeps_user_tests_in_the_user_workflow_only(

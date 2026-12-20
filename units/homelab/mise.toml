@@ -28,4 +28,12 @@ sources = [
   "../*/state/**",
   "../*/image/**",
   "../*/shims/**",
+  "../*/*/unit.toml",
+  "../*/*/pyproject.toml",
+  "../*/*/mise.toml",
+  "../*/*/src/**",
+  "../*/*/tests/**",
+  "../*/*/state/**",
+  "../*/*/image/**",
+  "../*/*/shims/**",
 ]

@@ -166,7 +166,7 @@ def test_one_definition_builds_all_bootc_artifacts() -> None:
     )
     hits = [path.name for path in [BOOTC, *CALLERS] if invocation in text(path)]
     assert hits == ["publish-bootc.yml"]
-    assert "laptop) . units/laptop/state/pins.env; base=$BASE_IMAGE ;;" in text(BOOTC)
+    assert "laptop) . units/hosts/laptop/state/pins.env; base=$BASE_IMAGE ;;" in text(BOOTC)
     assert "laptop) . units/platform/state/hosts.d/laptop.env ;;" in text(BOOTC)
     assert "if: inputs.image == 'laptop'" in text(BOOTC)
     assert "python3 -m homelab.laptop.check" in text(BOOTC)
@@ -182,7 +182,7 @@ def test_tang_builds_on_arm64_runner_and_checks_its_tree() -> None:
     assert "runs-on: ${{ inputs.image == 'tang' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}" in bootc
     assert "if: inputs.image == 'tang'" in bootc
     assert "python3 -m homelab.tang.check" in bootc
-    assert "tang) . units/tang/state/pins.env; base=$BASE_IMAGE ;;" in bootc
+    assert "tang) . units/hosts/tang/state/pins.env; base=$BASE_IMAGE ;;" in bootc
     assert "tang) . units/platform/state/hosts.d/tang.env ;;" in bootc
 
 

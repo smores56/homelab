@@ -93,19 +93,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends podman skopeo
       - name: laptop static checks
-        # units/laptop/src/homelab/laptop/check.py holds this host's invariants
+        # units/hosts/laptop/src/homelab/laptop/check.py holds this host's invariants
         # (base-tag doctrine, the package set, the PAM stacks, NymVPN
         # vendoring); it ran before the build in the laptop's own workflow and
         # keeps that place here.
         if: inputs.image == 'laptop'
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/laptop/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.laptop.check
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/hosts/laptop/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.laptop.check
       - name: tang static checks
-        # units/tang/src/homelab/tang/check.py holds this host's invariants: the
+        # units/hosts/tang/src/homelab/tang/check.py holds this host's invariants: the
         # arm64 base, the vendored Tailscale pin, the two Tang listeners'
         # allowlists, the stage-only update window and the policy the host
         # trusts its own updates with.
         if: inputs.image == 'tang'
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tang/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tang.check
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/hosts/tang/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tang.check
       - uses: ./.github/actions/install-ci-tools
         with:
           # The tang image is arm64 and this runner is arm64, so it takes the
@@ -145,8 +145,8 @@ jobs:
             edge) base=$EDGE_IMAGE ;;
             # The laptop's base is the Fedora release it runs, and its pins file
             # is its own; it is sourced after units/platform/state/pins.env so it wins there.
-            laptop) . units/laptop/state/pins.env; base=$BASE_IMAGE ;;
-            tang) . units/tang/state/pins.env; base=$BASE_IMAGE ;;
+            laptop) . units/hosts/laptop/state/pins.env; base=$BASE_IMAGE ;;
+            tang) . units/hosts/tang/state/pins.env; base=$BASE_IMAGE ;;
           esac
           digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
           if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -307,7 +307,7 @@ jobs:
             server)
               title='Derived server image'
               handle='manual updates only'
-              hint="\`units/server/state/ignition/operator/derived-image\` names \`${IMAGE_REPO}:latest\`; the host's \`bootc upgrade\` follows it."
+              hint="\`units/hosts/server/state/ignition/operator/derived-image\` names \`${IMAGE_REPO}:latest\`; the host's \`bootc upgrade\` follows it."
               ;;
             edge)
               title='Derived edge image'
@@ -322,7 +322,7 @@ jobs:
             tang)
               title='Derived tang image'
               handle="the host's update window stages this tag"
-              hint="The Pi follows \`:latest\`; \`units/tang/runbook.md\` stages the update and a person reboots it."
+              hint="The Pi follows \`:latest\`; \`units/hosts/tang/runbook.md\` stages the update and a person reboots it."
               ;;
           esac
           if [[ -z ${DIGEST:-} ]]; then

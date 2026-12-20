@@ -32,7 +32,7 @@ concurrency:
 # a step whose `if:` is false reports nothing to wait on because the job itself
 # always runs.
 #
-# The root `mise.toml` and `units/*/pyproject.toml` workspace are the selector.
+# The root `mise.toml` and uv workspace (flat and grouped units) are the selector.
 # The check resolves its diff base from the explicit CI base, then merge-base
 # `origin/main`, then `HEAD~1`, failing closed when none exists; there is no
 # full or scheduled mode. The machine job sets MISE_SCOPE=machine so the affected
@@ -152,7 +152,7 @@ jobs:
             exit 1
           fi
           drift=false
-          if grep -qE '^(\.sops\.yaml|units/platform/|units/(server|edge|laptop|tang|materia)/|units/secrets/state/|units/tooling/)' "$changed"; then
+          if grep -qE '^(\.sops\.yaml|units/platform/|units/(hosts|materia)/|units/secrets/state/|units/tooling/)' "$changed"; then
             drift=true
           fi
           printf 'base=%s\ndrift=%s\n' "$base" "$drift" >>"$GITHUB_OUTPUT"

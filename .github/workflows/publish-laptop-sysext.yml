@@ -4,7 +4,7 @@
 # The extension carries the Umbriel compositor, its portal and the session
 # config, and the image carries only the login contract and the pair's
 # dependency closure. Two things move the extension: a change under
-# units/laptop/state/sysext/ (a row, the package table), and a pair Terra rebuilt.
+# units/hosts/laptop/state/sysext/ (a row, the package table), and a pair Terra rebuilt.
 #
 # The build, the signature, the release and the unchanged-pair comparison are
 # publish-sysext.yml's, the shared laptop-only definition. This file is the

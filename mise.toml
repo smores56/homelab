@@ -1,14 +1,18 @@
 # Root mise configuration for the units monorepo. Workspace projects are the
-# units/* uv workspace members; mise infers the project graph and edges from
-# the root uv workspace. Shared test defaults use the locked workspace run.
+# uv workspace members at `units/*` and the group globs; mise infers the
+# project graph and edges from the root uv workspace. Shared test defaults use
+# the locked workspace run.
 min_version = "2026.12.13"
 monorepo_root = true
 
 [monorepo]
-config_roots = ["units/*"]
+config_roots = ["units/*", "units/hosts/*", "units/agents/*", "units/dotfiles/*"]
 lockfile = true
 affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
 
+# These canonical sources apply to depth-one units. A depth-two unit under a
+# group directory declares its own `[tasks.test]` sources with the same base
+# entries plus `../../../uv.lock` and `../../../pyproject.toml`.
 [monorepo.task_defaults.test]
 run = "uv run --locked --all-packages pytest tests"
 sources = [

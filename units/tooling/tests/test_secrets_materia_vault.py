@@ -20,7 +20,7 @@ def _run(
 def _component_fixture(tmp_path: Path) -> Path:
     work = tmp_path / "repo"
     (work / "units" / "materia" / "state" / "components" / "demo").mkdir(parents=True)
-    (work / "units" / "server" / "state" / "scripts").mkdir(parents=True)
+    (work / "units" / "hosts" / "server" / "state" / "scripts").mkdir(parents=True)
     (work / "units" / "materia" / "state" / "components" / "demo" / "MANIFEST.toml").write_text(
         """\
 Secrets = ["demo-secret"]
@@ -35,7 +35,7 @@ RestartedBy = []
         "Secret=materia-demo-secret,type=mount,target=/run/secrets/demo\n",
         encoding="utf-8",
     )
-    (work / "units" / "server" / "state" / "scripts" / "good.sh").write_text(
+    (work / "units" / "hosts" / "server" / "state" / "scripts" / "good.sh").write_text(
         "ok\n", encoding="utf-8"
     )
     return work
@@ -59,7 +59,7 @@ def test_a_component_secret_consumed_only_inside_its_component_passes(
 
 def test_a_secret_read_outside_its_component_fails(tmp_path: Path) -> None:
     work = _component_fixture(tmp_path)
-    (work / "units" / "server" / "state" / "scripts" / "bad.sh").write_text(
+    (work / "units" / "hosts" / "server" / "state" / "scripts" / "bad.sh").write_text(
         "Secret=materia-demo-secret,type=mount\n", encoding="utf-8"
     )
     result = _run([*CLI, "materia-vault", "check", "--repo", str(work)])

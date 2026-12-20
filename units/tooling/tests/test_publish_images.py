@@ -60,12 +60,12 @@ PAM_RSSH_COMMIT=eee
 @pytest.fixture()
 def build_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
-    (repo / "units/server/state/rootfs/etc").mkdir(parents=True)
-    (repo / "units/server/image").mkdir(parents=True)
-    (repo / "units/server/image/Containerfile").write_text(
-        "FROM scratch\nCOPY units/server/state/rootfs/ /\n", encoding="utf-8"
+    (repo / "units/hosts/server/state/rootfs/etc").mkdir(parents=True)
+    (repo / "units/hosts/server/image").mkdir(parents=True)
+    (repo / "units/hosts/server/image/Containerfile").write_text(
+        "FROM scratch\nCOPY units/hosts/server/state/rootfs/ /\n", encoding="utf-8"
     )
-    (repo / "units/server/state/rootfs/etc/profile").write_text("base\n", encoding="utf-8")
+    (repo / "units/hosts/server/state/rootfs/etc/profile").write_text("base\n", encoding="utf-8")
     (repo / ".github/workflows").mkdir(parents=True)
     (repo / ".github/workflows/publish-server-image.yml").write_text(
         "jobs:\n  publish:\n    uses: ./.github/workflows/classify-push.yml\n"
@@ -157,7 +157,7 @@ def test_build_image_invokes_engine_with_pins_digest_labels_and_context(
     assert "PAM_RSSH_COMMIT=eee" in args
     assert args[-1] == str(build_repo)
     assert "-f" in args
-    assert str(build_repo / "units/server/image/Containerfile") in args
+    assert str(build_repo / "units/hosts/server/image/Containerfile") in args
     assert "-t" in args
     assert "ghcr.io/example/server:latest" in args
     revision_labels = [arg for arg in args if arg.startswith("org.opencontainers.image.revision=")]
@@ -450,7 +450,7 @@ def test_quadlet_images_table_queries() -> None:
 
     rows = quadlet("image-rows")
     assert rows.returncode == 0
-    assert "assistant|built:units/assistant/image/Containerfile\n" in rows.stdout
+    assert "assistant|built:units/agents/assistant/image/Containerfile\n" in rows.stdout
     assert "zot|ghcr.io/project-zot/zot:latest\n" in rows.stdout
     assert quadlet().stdout == rows.stdout
     apps = quadlet("app-images")
@@ -463,13 +463,13 @@ def test_quadlet_images_table_queries() -> None:
     assert quadlet("app-repo").stdout == "ghcr.io/smores56/homelab\n"
 
     assert quadlet("app-image-built", "assistant").stdout == (
-        "units/assistant/image/Containerfile\n"
+        "units/agents/assistant/image/Containerfile\n"
     )
     assert quadlet("app-image-ref", "assistant").stdout == (
         "ghcr.io/smores56/homelab/assistant:latest\n"
     )
     assert quadlet("app-image-upstream", "assistant").stdout == (
-        "built:units/assistant/image/Containerfile\n"
+        "built:units/agents/assistant/image/Containerfile\n"
     )
     assert quadlet("app-image-ref", "immich-server").stdout == (
         "ghcr.io/immich-app/immich-server:release\n"

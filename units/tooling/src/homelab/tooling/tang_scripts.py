@@ -1,7 +1,7 @@
-"""Tang operator and runtime commands migrated from units/tang/state/scripts.
+"""Tang operator and runtime commands migrated from units/hosts/tang/state/scripts.
 
 ``tang-render-ignition`` avoids colliding with the deploy lane's
-``render-ignition`` command: it renders only ``units/tang/state/ignition/tang.bu``.
+``render-ignition`` command: it renders only ``units/hosts/tang/state/ignition/tang.bu``.
 ``expected-thumbprint`` is also installed on the Tang image as a tiny shim so
 the runbook can prove the staged key set on the Pi without copying a script.
 """
@@ -31,8 +31,8 @@ THUMBPRINT_MEMBERS = {
 RENDER_USAGE = """usage: homelab-tooling tang-render-ignition [--check] [--operator-dir DIR] [--output FILE]
   --check         validate the rendered document with butane; write nothing
   --operator-dir  where piv-9a-key, wifi-psk and password-hash live
-                  (default: units/tang/state/ignition/operator)
-  --output        rendered document path (default: units/tang/state/ignition/tang.ign)"""
+                  (default: units/hosts/tang/state/ignition/operator)
+  --output        rendered document path (default: units/hosts/tang/state/ignition/tang.ign)"""
 
 PROVISION_USAGE = """usage: homelab-tooling provision-sd [--media DEVICE] [--image FILE] [--target BOARD]
   --media   block device to write, such as /dev/sdX; omitted means verify only
@@ -142,7 +142,7 @@ def expected_thumbprint(argv: list[str]) -> int:
 
 def _repo_root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "units" / "tang" / "state" / "ignition" / "tang.bu").is_file():
+        if (parent / "units" / "hosts" / "tang" / "state" / "ignition" / "tang.bu").is_file():
             return parent
     return Path.cwd()
 
@@ -150,7 +150,7 @@ def _repo_root() -> Path:
 def _tang_host_dir(host_dir: Path | None = None) -> Path:
     if host_dir is not None:
         return Path(host_dir)
-    return _repo_root() / "units" / "tang" / "state"
+    return _repo_root() / "units" / "hosts" / "tang" / "state"
 
 
 def _nonempty(path: Path) -> bool:
@@ -290,7 +290,7 @@ def render_ignition(argv: list[str], host_dir: Path | None = None) -> int:
             if completed.returncode != 0:
                 return completed.returncode
             print(
-                "render-ignition: butane accepted units/tang/state/ignition/tang.bu",
+                "render-ignition: butane accepted units/hosts/tang/state/ignition/tang.bu",
                 file=sys.stderr,
             )
             return 0

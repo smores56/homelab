@@ -237,7 +237,7 @@ def _command(args: list[str]) -> int:
     before = checker.problems
     for relative in (
         "units/secrets/state/index.json",
-        "units/server/state/rootfs/usr/share/homelab/secrets.manifest",
+        "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest",
         "docs/secrets.md",
     ):
         target = repo / relative

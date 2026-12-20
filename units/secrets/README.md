@@ -10,7 +10,7 @@ Machine-scoped SOPS+age ciphertext and its boot-output index live under
   shipped in a host image.
 - `state/index.json`: plaintext owner and consumer registry for every boot
   output. It names each output's bundle, dotted key, owner, group, mode, shape
-  and consumer. `units/server/state/rootfs/usr/share/homelab/secrets.manifest` is
+  and consumer. `units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest` is
   rendered from it, never hand-edited.
 
 The repository-root `.sops.yaml` is the canonical platform policy render. It

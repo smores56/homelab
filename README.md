@@ -26,11 +26,20 @@ can read a secret.
 
 ## Units
 
-Every unit lives at `units/<name>/` and carries a `unit.toml` with only
-non-inferable facts: required `kind` (`host`, `app`, `library`, `base-image`,
-`image`, `materia`, `state`, `tooling` or `user-env`) and `scope` (`machine` or
-`user`), plus optional `role`, `publish` or `hosts` metadata where a workflow
-needs it. The canonical slots are:
+Every unit lives at `units/<unit>/` or `units/<group>/<unit>/` and carries a
+`unit.toml` with only non-inferable facts: required `kind` (`host`, `app`,
+`library`, `base-image`, `image`, `materia`, `state`, `tooling` or `user-env`)
+and `scope` (`machine` or `user`), plus optional `role`, `publish` or `hosts`
+metadata where a workflow needs it. A group directory is a non-owning,
+scope-homogeneous container holding only child units and an optional
+`README.md` (`units/hosts/README.md`, `units/agents/README.md`) -- no manifest,
+config, state or task. Canonical unit IDs are repo-relative paths under
+`units/` (`units/hosts/server`, `units/agents/agent-jmap`) and task IDs are
+path-based (`//units/hosts/server:test`). Host boot contracts live under
+`units/hosts/{server,edge,laptop,tang}`, the first-party agent stack under
+`units/agents/{agent-egress,agent-jmap,agent-runtime,assistant,data-plane}`,
+and cross-cutting units (`homelab`, `platform`, `python-base`, `materia`,
+`secrets`, `tofu`, `recovery`, `tooling`) stay flat. The canonical slots are:
 
 - code units: `pyproject.toml`, `src/homelab/<module>/` and `tests/` together;
 - optional `mise.toml` for unit test task metadata and source opt-ins;
@@ -40,29 +49,32 @@ needs it. The canonical slots are:
   points;
 - `README.md` and `runbook.md` for unit operations and local checks.
 
-No other top-level entries belong in a unit; the manifest and slot rules are
-enforced by `units/homelab/tests/test_units_manifest.py`. Owned resources,
-directory layout and the host trees themselves are mapped once in
-[`docs/conventions.md`](docs/conventions.md#layout).
+No other top-level entries belong in a unit at either depth; the manifest,
+mixed-depth discovery, README-only group contract and slot rules are enforced by
+`units/homelab/tests/test_units_manifest.py`. Owned resources, directory layout
+and the host trees themselves are mapped once in
+[`docs/conventions.md`](docs/conventions.md#layout), and the group/workspace
+contract in [`docs/conventions.md`](docs/conventions.md#groups-and-unit-identity).
 
 The root uv workspace (`pyproject.toml`, one `uv.lock`) owns the code-bearing
 units and pins Python `3.14` to match `.python-version`. Code units are
 `homelab-<name>` packages exposing `homelab.<module>` under the shared namespace,
-run their tests as pytest suites under `units/<unit>/tests/`, and use
-`uv sync --locked --all-packages` plus `uv run --locked --all-packages pytest
-units/<unit>/tests` (or `mise run check` for the affected selection). Shared
-primitives live in `units/homelab` as `homelab-core` (`homelab.core`), with the
-`homelab.testing` pytest11 plugin providing the `repo_root` and
-`workspace_pyproject` fixtures; workspace units declare `homelab-core` and any
-other workspace dependency through `[tool.uv.sources]`.
+run their tests as pytest suites under their unit's `tests/` (for example
+`uv run --locked --all-packages pytest units/hosts/server/tests`), and use
+`uv sync --locked --all-packages` (or `mise run check` for the affected
+selection). Shared primitives live in `units/homelab` as `homelab-core`
+(`homelab.core`), with the `homelab.testing` pytest11 plugin providing the
+`repo_root` and `workspace_pyproject` fixtures; workspace units declare
+`homelab-core` and any other workspace dependency through `[tool.uv.sources]`.
 
 `units/python-base` is the shared Python/uv base image for every Python-bearing
 image: it derives from a digest-pinned Debian slim base, carries the pinned uv
 release and a uv-managed CPython 3.14 under `/usr/libexec/homelab/python`, and publishes
 `ghcr.io/smores56/homelab/python-base:latest`. Application and service images
 derive from it, bootc host images copy its runtime in a multi-stage build, and
-`agent-runtime` derives from it with `assistant` deriving from `agent-runtime`,
-so `assistant` consumes `python-base` transitively.
+`units/agents/agent-runtime` derives from it with `units/agents/assistant`
+deriving from `agent-runtime`, so `assistant` consumes `python-base`
+transitively.
 
 `units/materia/state/` is the hand-maintained native Materia repository the
 server and edge controllers read over Git with
@@ -71,7 +83,7 @@ server and edge controllers read over Git with
 `profiles.toml`, and the SOPS `secrets/vault.yml`. There is no renderer or
 committed mirror. The laptop's runtime extension recipe — payload manifest,
 package and version pins, recipe scripts and authored files — lives under
-`units/laptop/state/sysext/`.
+`units/hosts/laptop/state/sysext/`.
 
 Documentation is reduced to cross-cutting operations pages under `docs/`,
 indexed by [`docs/README.md`](docs/README.md). Each unit's `README.md`/`runbook.md`
@@ -88,19 +100,27 @@ mise run check                     # affected unit tests, lint/statics and guard
 uv sync --all-packages && uv run pytest   # workspace unit tests directly
 ```
 
-The root `mise.toml` (`monorepo_root = true`, `config_roots = ["units/*"]`) and
-the root uv workspace are the selector. The root test task defaults declare the
-canonical unit-local sources (`src/**`, `tests/**`, `state/**`, `image/**`,
-`unit.toml`, `pyproject.toml`, `../../uv.lock`, `../../pyproject.toml`) and the
-upstream `^glob` sources (`^src/**`, `^tests/fixtures/**`, `^state/**`,
-`^image/**`, `^unit.toml`, `^pyproject.toml`) that expand from the task graph's
-workspace dependencies. There are no per-unit upstream source lists: a unit that
-replaces `[tasks.test]` restates the canonical local and `^glob` sources and adds
-only explicit non-upstream paths for files its tests read outside the upstream
-graph. Unit docs (`README.md`, `runbook.md`) are not in the root defaults and are
-selected only when the owning unit opts in; root `README.md`, `AGENTS.md` and
-`docs/**` are in `[monorepo] affected_ignore`, while `.github/**` stays
-selectable for guard tests.
+The root `mise.toml` (`monorepo_root = true`, `config_roots = ["units/*",
+"units/hosts/*", "units/agents/*", "units/dotfiles/*"]`, with the dotfiles glob
+reserved for the upcoming user-scope group) and the root uv workspace
+(`members` matches those globs; group directories, image-only units and
+`units/python-base` are excluded) are the selector. The root test task
+defaults declare the canonical depth-one unit-local sources (`src/**`,
+`tests/**`, `state/**`, `image/**`, `unit.toml`, `pyproject.toml`,
+`../../uv.lock`, `../../pyproject.toml`) and the upstream `^glob` sources
+(`^src/**`, `^tests/fixtures/**`, `^state/**`, `^image/**`, `^unit.toml`,
+`^pyproject.toml`) that expand from the task graph's workspace dependencies.
+Depth-two code units replace `[tasks.test]` with explicit depth-correct sources
+(`../../../uv.lock`, `../../../pyproject.toml`, the same canonical local and
+`^glob` entries, and any explicit non-upstream files they read). There are no
+per-unit upstream source lists: a unit that replaces `[tasks.test]` restates
+the canonical local and `^glob` sources and adds only explicit non-upstream
+paths for files its tests read outside the upstream graph. Unit docs
+(`README.md`, `runbook.md`) are not in the root defaults and are selected only
+when the owning unit opts in; root `README.md`, `AGENTS.md` and `docs/**` are in
+`[monorepo] affected_ignore`, while `.github/**` stays selectable for guard
+tests. Group `README.md` files are documentation and never create tasks or
+workspace members.
 
 `mise run check` is the one gate entry point used locally, by `.githooks/pre-push`
 (`git config core.hooksPath .githooks`) and by CI. It is always affected-only:

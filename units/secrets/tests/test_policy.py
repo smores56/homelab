@@ -505,6 +505,7 @@ def test_boot_decrypt_extracts_every_manifest_output(tmp_path: Path, repo_root: 
     manifest = (
         repo_root
         / "units"
+        / "hosts"
         / "server"
         / "state"
         / "rootfs"

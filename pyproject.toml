@@ -1,20 +1,28 @@
 # Root of the units monorepo. The uv workspace owns one uv.lock for every code
-# unit under units/*; the root itself is virtual (`package = false`) and only
-# supplies shared dev tools and pytest/ruff/ty configuration. Python is pinned
-# to 3.14 by .python-version and the workspace requires >=3.14.
+# unit under units/ and units/<group>/; the root itself is virtual
+# (`package = false`) and only supplies shared dev tools and pytest/ruff/ty
+# configuration. Python is pinned to 3.14 by .python-version and the workspace
+# requires >=3.14.
 [project]
 name = "homelab-workspace"
 version = "0.0.0"
 requires-python = ">=3.14"
 
 [tool.uv.workspace]
-members = ["units/*"]
-# The image-only units carry no Python package; keep the members glob while
-# excluding them from the uv workspace.
+# Flat units plus the explicit group globs. The dotfiles glob is reserved for
+# the next user-scope group; a future group adds its glob here, to root
+# mise.toml config_roots, and to the workspace exclude list below.
+members = ["units/*", "units/hosts/*", "units/agents/*", "units/dotfiles/*"]
+# Group directories are non-owning containers, and the image-only units carry
+# no Python package; keep the member globs while excluding these paths from the
+# uv workspace.
 exclude = [
+  "units/hosts",
+  "units/agents",
+  "units/dotfiles",
   "units/python-base",
-  "units/agent-runtime",
-  "units/assistant",
+  "units/agents/agent-runtime",
+  "units/agents/assistant",
 ]
 
 [tool.uv]
@@ -29,7 +37,7 @@ dev = [
 ]
 
 # Run from the repository root with `uv run pytest`. Workspace unit tests live
-# under units/*/tests.
+# beside each unit under tests/ at either depth.
 [tool.pytest.ini_options]
 testpaths = ["units"]
 addopts = "-q --import-mode=importlib"

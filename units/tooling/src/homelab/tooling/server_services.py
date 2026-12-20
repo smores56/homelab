@@ -1,4 +1,4 @@
-"""Server host service commands migrated from units/server/state/scripts.
+"""Server host service commands migrated from units/hosts/server/state/scripts.
 
 The command names and the environment variables they read are the boot contract
 the systemd units and the host checks already name.  The installed entry points

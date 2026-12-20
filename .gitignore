@@ -21,7 +21,8 @@ __pycache__/
 .venv/
 
 # A root-level image/ is never repository content: image sources live under
-# units/<name>/image/ and the suites beside them, so a tree here is a mis-mounted
+# units/<unit>/image/ or units/<group>/<unit>/image/ with suites beside them,
+# so a tree here is a mis-mounted
 # build that only leaves ghosts behind.
 /image/
 
@@ -32,15 +33,15 @@ __pycache__/
 /*.timer
 
 # Operator values for the Ignition renderer (public keys, disk id, passphrases)
-units/server/state/ignition/operator/
-units/tang/state/ignition/operator/
+units/hosts/server/state/ignition/operator/
+units/hosts/tang/state/ignition/operator/
 
 # Local build output
 /build/
 
 # Rendered Ignition (contains first-boot passphrases)
-units/server/state/ignition/*.ign
-units/tang/state/ignition/*.ign
+units/hosts/server/state/ignition/*.ign
+units/hosts/tang/state/ignition/*.ign
 
 # Task worktrees live inside the repo (worktrees new).
 .worktrees/

@@ -71,7 +71,11 @@ def test_check_workflows_cache_mise_downloads_and_remote_tasks() -> None:
 def test_containerfiles_cache_uv_and_apt_without_disabling_uv_cache() -> None:
     uv_command = re.compile(r"\buv\s+(?:build|sync|pip|venv|python\s+install)\b")
     found = False
-    for path in sorted((REPO / "units").glob("*/image/Containerfile")):
+    units = REPO / "units"
+    containerfiles = sorted(
+        (*units.glob("*/image/Containerfile"), *units.glob("*/*/image/Containerfile"))
+    )
+    for path in containerfiles:
         text = path.read_text(encoding="utf-8")
         assert "--no-cache" not in text, f"{path}: uv cache disabled"
         for instruction in _instructions(text):
@@ -81,13 +85,13 @@ def test_containerfiles_cache_uv_and_apt_without_disabling_uv_cache() -> None:
                     f"{path}: uv instruction runs without a cache mount:\n{instruction}"
                 )
     assert found
-    for unit in ("python-base", "agent-runtime"):
+    for unit in ("python-base", "agents/agent-runtime"):
         text = (REPO / "units" / unit / "image" / "Containerfile").read_text(encoding="utf-8")
         # Package-manager caches serialize concurrent builds; multi-platform
         # python-base builds otherwise fight over apt's lock in a shared cache.
         assert "--mount=type=cache,target=/var/cache/apt,sharing=locked" in text, unit
         assert "--mount=type=cache,target=/var/lib/apt/lists,sharing=locked" in text, unit
-    for unit in ("server", "edge", "laptop", "tang"):
+    for unit in ("hosts/server", "hosts/edge", "hosts/laptop", "hosts/tang"):
         text = (REPO / "units" / unit / "image" / "Containerfile").read_text(encoding="utf-8")
         assert "--mount=type=cache,target=/var/cache/dnf,sharing=locked" in text, unit
         assert "--mount=type=cache,target=/var/cache/libdnf5,sharing=locked" in text, unit

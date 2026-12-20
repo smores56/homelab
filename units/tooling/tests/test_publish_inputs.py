@@ -12,9 +12,9 @@ SRC = REPO / "units" / "tooling" / "src"
 
 VALID = {
     "NAME": "agent-jmap",
-    "DOCKERFILE": "units/agent-jmap/image/Containerfile",
+    "DOCKERFILE": "units/agents/agent-jmap/image/Containerfile",
     "CONTEXT": ".",
-    "PIN_PREFIX": "units/agent-jmap/image/Containerfile",
+    "PIN_PREFIX": "units/agents/agent-jmap/image/Containerfile",
 }
 
 
@@ -42,8 +42,8 @@ def test_valid_inputs_are_accepted() -> None:
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == (
         "check-publish-inputs: agent-jmap from "
-        "units/agent-jmap/image/Containerfile (context .), pinned as "
-        "units/agent-jmap/image/Containerfile\n"
+        "units/agents/agent-jmap/image/Containerfile (context .), pinned as "
+        "units/agents/agent-jmap/image/Containerfile\n"
     )
 
 

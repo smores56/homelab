@@ -1,5 +1,5 @@
 # Mail for the apex and subdomains: Fastmail receives every address at the
-# domain, so this set is the whole delivery path (`units/edge/runbook.md`,
+# domain, so this set is the whole delivery path (`units/hosts/edge/runbook.md`,
 # "Mail for the apex and subdomains"). The wildcard MX pair is what lets
 # Fastmail's subdomain addressing turn `anything@sam.sammohr.dev` into
 # `sam+anything@sammohr.dev`; the apex pair is unchanged. The records were

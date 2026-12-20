@@ -14,5 +14,15 @@ def test_repo_root_points_at_the_uv_workspace(repo_root: Path) -> None:
 def test_workspace_pyproject_fixture_loads_the_root_manifest(
     workspace_pyproject: dict,
 ) -> None:
-    assert workspace_pyproject["tool"]["uv"]["workspace"]["members"] == ["units/*"]
+    workspace = workspace_pyproject["tool"]["uv"]["workspace"]
+    assert workspace["members"] == [
+        "units/*",
+        "units/hosts/*",
+        "units/agents/*",
+        "units/dotfiles/*",
+    ]
+    assert {"units/hosts", "units/agents", "units/dotfiles"} <= set(workspace["exclude"])
+    assert {"units/python-base", "units/agents/agent-runtime", "units/agents/assistant"} <= set(
+        workspace["exclude"]
+    )
     assert workspace_pyproject["project"]["requires-python"] == ">=3.14"

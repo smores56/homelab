@@ -182,7 +182,7 @@ def test_edge_output_has_public_mode_and_no_account_hash(
     assert f"sha512 {out}: sha512-{digest}" in proc.stderr
     assert (
         "next: pass that value as --ignition-hash on the install line in "
-        'units/edge/runbook.md, "Install the edge from the live ISO"' in proc.stderr
+        'units/hosts/edge/runbook.md, "Install the edge from the live ISO"' in proc.stderr
     )
 
 
@@ -273,8 +273,8 @@ class FakeRepo:
         (root / "units/platform/state/containers/registries.d").mkdir(parents=True)
         (root / "units/platform/state/ssh/authorized-keys.d").mkdir(parents=True)
         (root / "units/secrets/state").mkdir(parents=True)
-        (root / "units/server/state/ignition/operator").mkdir(parents=True)
-        (root / "units/edge/state/ignition").mkdir(parents=True)
+        (root / "units/hosts/server/state/ignition/operator").mkdir(parents=True)
+        (root / "units/hosts/edge/state/ignition").mkdir(parents=True)
         (root / "units/platform/state/pins.env").write_text(
             "UCORE_TAG=stable\nUCORE_IMAGE=ghcr.io/ublue-os/ucore:${UCORE_TAG}\n",
             encoding="utf-8",
@@ -296,7 +296,7 @@ class FakeRepo:
             encoding="utf-8",
         )
         (root / "units/secrets/state/boot.json").write_text("{}", encoding="utf-8")
-        operator = root / "units/server/state/ignition/operator"
+        operator = root / "units/hosts/server/state/ignition/operator"
         (operator / "derived-image").write_text(
             "ghcr.io/smores56/homelab/server:latest\n",
             encoding="utf-8",
@@ -328,7 +328,7 @@ class FakeRepo:
             "ostree-unverified-registry:@DERIVED_IMAGE@\n"
             "  # END AUTOREBASE\n"
         )
-        (root / "units/server/state/ignition/smortress.bu").write_text(
+        (root / "units/hosts/server/state/ignition/smortress.bu").write_text(
             self.smortress_template,
             encoding="utf-8",
         )
@@ -340,7 +340,7 @@ class FakeRepo:
             "Executor=/usr/bin/rpm-ostree rebase --bypass-driver "
             "ostree-image-signed:docker://@DERIVED_IMAGE@\n"
         )
-        (root / "units/edge/state/ignition/edge.bu").write_text(
+        (root / "units/hosts/edge/state/ignition/edge.bu").write_text(
             self.edge_template,
             encoding="utf-8",
         )
@@ -438,7 +438,7 @@ def test_operator_file_is_required_before_reading_values(
     butane: Butane,
     tmp_path: Path,
 ) -> None:
-    disk = fake_repo.root / "units/server/state/ignition/operator/disk"
+    disk = fake_repo.root / "units/hosts/server/state/ignition/operator/disk"
     disk.unlink()
     sops = tmp_path / "sops"
     write_executable(sops, "#!/bin/sh\nexit 0\n")
@@ -470,7 +470,7 @@ def test_edge_template_refuses_account_and_home_placeholders(
     line: str,
     message: str,
 ) -> None:
-    template = fake_repo.root / "units/edge/state/ignition/edge.bu"
+    template = fake_repo.root / "units/hosts/edge/state/ignition/edge.bu"
     template.write_text(template.read_text(encoding="utf-8") + line, encoding="utf-8")
     out_path = tmp_path / "edge.json"
     rc, _out, err = run_direct(
@@ -493,7 +493,7 @@ def test_unsubstituted_placeholder_is_named_and_refused(
     butane: Butane,
     tmp_path: Path,
 ) -> None:
-    template = fake_repo.root / "units/server/state/ignition/smortress.bu"
+    template = fake_repo.root / "units/hosts/server/state/ignition/smortress.bu"
     template.write_text(
         template.read_text(encoding="utf-8") + "unknown: '@UNKNOWN@'\n",
         encoding="utf-8",

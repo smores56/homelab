@@ -13,8 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-GREENBOOT_UNITS = "units/server/state/rootfs/usr/share/homelab/greenboot-units.txt"
-DEPLOY_UNITS = "units/server/state/rootfs/usr/share/homelab/deploy-units.txt"
+GREENBOOT_UNITS = "units/hosts/server/state/rootfs/usr/share/homelab/greenboot-units.txt"
+DEPLOY_UNITS = "units/hosts/server/state/rootfs/usr/share/homelab/deploy-units.txt"
 VERDICT_DATA_UNITS = {
     "sops-decrypt.service",
     "crypttab-fix.service",
@@ -53,10 +53,10 @@ def run_checker(repo_root: Path) -> subprocess.CompletedProcess[str]:
 def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     tree = tmp_path / "repo"
     for directory in (
-        "units/server/image",
-        "units/server/state/rootfs/usr/share/homelab",
-        "units/edge/image",
-        "units/edge/state",
+        "units/hosts/server/image",
+        "units/hosts/server/state/rootfs/usr/share/homelab",
+        "units/hosts/edge/image",
+        "units/hosts/edge/state",
     ):
         (tree / directory).mkdir(parents=True)
     shutil.copytree(
@@ -72,19 +72,22 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
         renderer_target / "render_units.py",
     )
     shutil.copy2(
-        repo_root / "units/server/image/Containerfile", tree / "units/server/image/Containerfile"
+        repo_root / "units/hosts/server/image/Containerfile",
+        tree / "units/hosts/server/image/Containerfile",
     )
     shutil.copy2(
-        repo_root / "units/edge/image/Containerfile", tree / "units/edge/image/Containerfile"
+        repo_root / "units/hosts/edge/image/Containerfile",
+        tree / "units/hosts/edge/image/Containerfile",
     )
     shutil.copy2(
-        repo_root / "units/server/state/rootfs/usr/share/homelab/secrets.manifest",
-        tree / "units/server/state/rootfs/usr/share/homelab/secrets.manifest",
+        repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest",
+        tree / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest",
     )
     shutil.copy2(
-        repo_root / "units/edge/state/unit-paths.tsv", tree / "units/edge/state/unit-paths.tsv"
+        repo_root / "units/hosts/edge/state/unit-paths.tsv",
+        tree / "units/hosts/edge/state/unit-paths.tsv",
     )
-    shutil.copy2(repo_root / "units/edge/runbook.md", tree / "units/edge/runbook.md")
+    shutil.copy2(repo_root / "units/hosts/edge/runbook.md", tree / "units/hosts/edge/runbook.md")
     return tree
 
 
@@ -112,7 +115,7 @@ def test_failure_hook_without_shipped_target_fails(repo_root: Path, tmp_path: Pa
 
 def test_helper_image_does_not_install_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    containerfile = tree / "units/edge/image/Containerfile"
+    containerfile = tree / "units/hosts/edge/image/Containerfile"
     containerfile.write_text(
         containerfile.read_text().replace("/usr/libexec/boot-counter", "/usr/libexec/nothing")
     )
@@ -123,7 +126,7 @@ def test_helper_image_does_not_install_fails(repo_root: Path, tmp_path: Path):
 
 def test_timer_image_never_enables_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    containerfile = tree / "units/edge/image/Containerfile"
+    containerfile = tree / "units/hosts/edge/image/Containerfile"
     containerfile.write_text(
         containerfile.read_text().replace("image-update.timer", "nothing.timer")
     )
@@ -134,7 +137,7 @@ def test_timer_image_never_enables_fails(repo_root: Path, tmp_path: Path):
 
 def test_staged_secret_runbook_no_longer_names_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    runbook = tree / "units/edge/runbook.md"
+    runbook = tree / "units/hosts/edge/runbook.md"
     runbook.write_text(
         "\n".join(
             line for line in runbook.read_text().splitlines() if "notifications.yaml" not in line
@@ -148,7 +151,7 @@ def test_staged_secret_runbook_no_longer_names_fails(repo_root: Path, tmp_path: 
 
 def test_decrypted_secret_with_no_manifest_entry_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    manifest = tree / "units/server/state/rootfs/usr/share/homelab/secrets.manifest"
+    manifest = tree / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest"
     manifest.write_text(
         "\n".join(
             line

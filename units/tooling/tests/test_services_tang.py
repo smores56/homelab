@@ -263,7 +263,7 @@ def test_renderer_check_validates_without_writing(tmp_path: Path) -> None:
         str(output),
     )
     assert result.returncode == 0, result.stderr
-    assert "butane accepted units/tang/state/ignition/tang.bu" in result.stderr
+    assert "butane accepted units/hosts/tang/state/ignition/tang.bu" in result.stderr
     assert not output.exists()
 
 
@@ -365,7 +365,7 @@ def test_renderer_refuses_broken_template_placeholders(
     host = tmp_path / "host"
     (host / "ignition").mkdir(parents=True)
     operator = make_operator_dir(host / "ignition" / "operator")
-    template = (REPO / "units/tang/state/ignition/tang.bu").read_text(encoding="utf-8")
+    template = (REPO / "units/hosts/tang/state/ignition/tang.bu").read_text(encoding="utf-8")
     (host / "ignition" / "tang.bu").write_text(
         template.replace("        - __SMORES_PIV_9A_KEY__", "        - missing"),
         encoding="utf-8",
@@ -422,7 +422,7 @@ def make_tang_host(
         f"FEDORA_IOT_RAW_SHA256={sha if sha is not None else hashlib.sha256(content).hexdigest()}\n",
         encoding="utf-8",
     )
-    shutil.copyfile(REPO / "units/tang/state/ignition/tang.bu", host / "ignition/tang.bu")
+    shutil.copyfile(REPO / "units/hosts/tang/state/ignition/tang.bu", host / "ignition/tang.bu")
     make_operator_dir(host / "ignition/operator")
     return host
 

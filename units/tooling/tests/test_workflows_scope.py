@@ -53,6 +53,7 @@ def test_user_workflow_runs_only_the_user_scope_and_keeps_new_paths() -> None:
     pattern = match.group(1)
     for path in (
         "units/user/src/homelab/user/cli.py",
+        "units/dotfiles/work/state/home/shellrc",
         "units/homelab/tests/test_scope_boundary.py",
         "pyproject.toml",
         "uv.lock",
@@ -62,7 +63,7 @@ def test_user_workflow_runs_only_the_user_scope_and_keeps_new_paths() -> None:
     ):
         assert re.search(pattern, path), path
     for path in (
-        "units/server/src/homelab/server/check_access.py",
+        "units/hosts/server/src/homelab/server/check_access.py",
         "README.md",
         ".github/workflows/ci.yml",
     ):
@@ -76,3 +77,32 @@ def test_root_mise_check_wires_scope_filtering_and_boundary_guard() -> None:
     assert "units/homelab/tests/test_scope_boundary.py" in text
     assert "units/homelab/tests/test_workspace_dependencies.py" in text
     assert "units/homelab/tests/test_task_sources.py" in text
+
+
+def test_tofu_plan_owner_guard_matches_nested_unit_mise_configs() -> None:
+    text = active(WF / "tofu-plan-pr.yml")
+    match = re.search(r"if grep -qE '([^']+)'", text)
+    assert match is not None
+    pattern = match.group(1)
+    for path in (
+        "units/agents/agent-egress/mise.toml",
+        "units/hosts/server/mise.toml",
+        "units/dotfiles/engine/mise.toml",
+    ):
+        assert re.search(pattern, path), path
+    assert re.search(pattern, "docs/secrets.md") is None
+
+
+def test_grouped_user_path_selection_fixture() -> None:
+    text = active(WF / "user.yml")
+    match = re.search(r"grep -Eq '([^']+)'", text)
+    assert match is not None
+    grouped = match.group(1)
+    for path in (
+        "units/user/src/homelab/user/cli.py",
+        "units/dotfiles/work/state/home/shellrc",
+        "units/homelab/tests/test_scope_boundary.py",
+    ):
+        assert re.search(grouped, path), path
+    for path in ("units/agents/agent-egress/src/x.py", "README.md"):
+        assert re.search(grouped, path) is None, path

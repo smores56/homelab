@@ -15,7 +15,7 @@ on:
     branches: [main]
     # Every push is classified by classify-push.yml, which asks
     # homelab-tooling publish-scope about the range. That set is derived, not
-    # written here: the COPY sources of units/server/image/Containerfile plus the pins,
+    # written here: the COPY sources of units/hosts/server/image/Containerfile plus the pins,
     # programs and definitions the build reads. The server has no runtime
     # extension, so its runtime set is empty. `--check --host server` holds the
     # derivation and this caller's delegation to it, and

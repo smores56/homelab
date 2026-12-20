@@ -32,7 +32,7 @@ either host, and the daily update timer is what starts a deploy.
 | `src/homelab/platform/render_units.py` | The boot-plane renderer: importable module and CLI run from host build contexts |
 | `tests/` | Behavior-first pytest contracts for the renderer, plane graph, notify declaration, policy renderer and shell table readers |
 
-The laptop's sysext recipe lives under `units/laptop/state/sysext/` and consumes
+The laptop's sysext recipe lives under `units/hosts/laptop/state/sysext/` and consumes
 the shared table readers and host facts from here.
 
 ## Why retained shell

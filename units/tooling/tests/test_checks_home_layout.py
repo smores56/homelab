@@ -22,15 +22,15 @@ def clean_repo(tmp_path: Path) -> Path:
     repo.mkdir(parents=True)
     write(
         repo,
-        "units/server/state/rootfs/etc/sysusers.d/agent.conf",
+        "units/hosts/server/state/rootfs/etc/sysusers.d/agent.conf",
         'g agent 968\nu agent 968:968 "Coding agent" /var/home/agent /usr/sbin/nologin\n',
     )
     write(
         repo,
-        "units/server/state/rootfs/etc/tmpfiles.d/homelab.conf",
+        "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf",
         "d /var/home/agent 0700 agent agent -\n",
     )
-    write(repo, "units/server/src/runtime.py", 'AGENT_HOME = "/var/home/agent"\n')
+    write(repo, "units/hosts/server/src/runtime.py", 'AGENT_HOME = "/var/home/agent"\n')
     write(repo, CENTRAL, 'HOME_ROOT = "/var/home"\n')
     return repo
 
@@ -59,9 +59,11 @@ def test_cli_passes_on_the_real_repository(
 def test_stale_or_copied_root_literal_fails(tmp_path: Path, literal: str, expected: str) -> None:
     repo = clean_repo(tmp_path)
     # Negative fixture: runtime code must not choose or copy a home root.
-    write(repo, "units/server/src/runtime.py", f'ROOT = "{literal}"\n')
+    write(repo, "units/hosts/server/src/runtime.py", f'ROOT = "{literal}"\n')
     findings = home_layout_findings(repo)
-    assert any("units/server/src/runtime.py:1:" in row and expected in row for row in findings)
+    assert any(
+        "units/hosts/server/src/runtime.py:1:" in row and expected in row for row in findings
+    )
 
 
 @pytest.mark.parametrize(
@@ -83,10 +85,10 @@ def test_stale_or_copied_root_literal_fails(tmp_path: Path, literal: str, expect
 )
 def test_sysusers_home_row_mismatch_fails(tmp_path: Path, line: str, expected: str) -> None:
     repo = clean_repo(tmp_path)
-    write(repo, "units/server/state/rootfs/etc/sysusers.d/agent.conf", line)
+    write(repo, "units/hosts/server/state/rootfs/etc/sysusers.d/agent.conf", line)
     findings = home_layout_findings(repo)
     assert any(
-        "units/server/state/rootfs/etc/sysusers.d/agent.conf:1:" in row and expected in row
+        "units/hosts/server/state/rootfs/etc/sysusers.d/agent.conf:1:" in row and expected in row
         for row in findings
     )
 
@@ -97,12 +99,12 @@ def test_tmpfiles_home_row_mismatch_fails(tmp_path: Path, directory_type: str) -
     # Negative fixture: the path does not match the owning account.
     write(
         repo,
-        "units/server/state/rootfs/etc/tmpfiles.d/homelab.conf",
+        "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf",
         f"{directory_type} /var/home/other 0750 agent agent -\n",
     )
     findings = home_layout_findings(repo)
     assert any(
-        "units/server/state/rootfs/etc/tmpfiles.d/homelab.conf:1:" in row
+        "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf:1:" in row
         and "expected /var/home/agent actual /var/home/other" in row
         for row in findings
     )
@@ -130,12 +132,19 @@ def test_excluded_paths_and_state_capture_paths_pass(tmp_path: Path) -> None:
     repo = clean_repo(tmp_path)
     write(
         repo,
-        "units/server/src/runtime.py",
+        "units/hosts/server/src/runtime.py",
         'BACKUP = "/state/home"\nCAPTURE = "/var/lib/state/home/zellij"\n',
     )
     # Negative fixtures outside runtime/config slots are documentation only.
     write(repo, "docs/example.md", "path /home/agent\n")
-    write(repo, "units/server/runbook.md", "path /home/agent\n")
-    write(repo, "units/server/tests/test_example.py", 'BAD = "/home/agent"\n')
+    write(repo, "units/hosts/server/runbook.md", "path /home/agent\n")
+    write(repo, "units/hosts/server/tests/test_example.py", 'BAD = "/home/agent"\n')
     write(repo, "tests/fixtures/sample.sh", "agent_home=/home/agent\n")
+    assert home_layout_findings(repo) == []
+
+
+def test_group_readme_files_are_documentation_and_skipped(tmp_path: Path) -> None:
+    repo = clean_repo(tmp_path)
+    write(repo, "units/hosts/README.md", "example home /home/agent\n")
+    write(repo, "units/agents/README.md", "example root /var/home\n")
     assert home_layout_findings(repo) == []

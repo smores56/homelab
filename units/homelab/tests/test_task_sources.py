@@ -1,4 +1,4 @@
-"""Effective mise task source guard for every ``//units/<unit>:test`` task.
+"""Effective mise task source guard for every ``//units/<path>:test`` task.
 
 The guard queries the real mise binary for discovered tasks, effective sources,
 and the workspace task graph instead of mirroring the task defaults. It checks
@@ -25,13 +25,18 @@ from typing import Any
 
 import pytest
 
-CANONICAL_LOCAL_SOURCES = (
+CANONICAL_LOCAL_BASE_SOURCES = (
     "src/**",
     "tests/**",
     "state/**",
     "image/**",
     "unit.toml",
     "pyproject.toml",
+)
+# Root task defaults cover depth-one units; nested units declare explicit
+# depth-correct sources built from the canonical base plus the root repo files.
+CANONICAL_LOCAL_SOURCES = (
+    *CANONICAL_LOCAL_BASE_SOURCES,
     "../../uv.lock",
     "../../pyproject.toml",
 )
@@ -45,7 +50,18 @@ CANONICAL_UPSTREAM_PATTERNS = (
 )
 CANONICAL_UPSTREAM_SOURCES = tuple(f"^{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS)
 DOC_SOURCE_NAMES = frozenset({"README.md", "runbook.md"})
-UNIT_TEST_TASK = re.compile(r"^//units/(?P<unit>[^/:]+):test$")
+CANONICAL_SLOT_DIRS = frozenset({"src", "tests", "state", "image", "shims"})
+UNIT_TEST_TASK = re.compile(r"^//(?P<unit>units/[^:]+):test$")
+
+
+def canonical_local_sources(unit: str) -> tuple[str, ...]:
+    """Return the canonical local sources for a unit's repo-relative path."""
+    root_prefix = "../" * len(PurePosixPath(unit).parts)
+    return (
+        *CANONICAL_LOCAL_BASE_SOURCES,
+        f"{root_prefix}uv.lock",
+        f"{root_prefix}pyproject.toml",
+    )
 
 
 def missing_required_sources(sources: Sequence[str], required: Sequence[str]) -> list[str]:
@@ -54,11 +70,11 @@ def missing_required_sources(sources: Sequence[str], required: Sequence[str]) ->
 
 
 def effective_source_violations(
-    effective_sources: Sequence[str], expected_upstream_sources: Sequence[str]
+    effective_sources: Sequence[str], expected_upstream_sources: Sequence[str], unit: str
 ) -> list[str]:
     violations = [
         f"missing canonical local source: {source}"
-        for source in missing_required_sources(effective_sources, CANONICAL_LOCAL_SOURCES)
+        for source in missing_required_sources(effective_sources, canonical_local_sources(unit))
     ]
     violations.extend(
         f"missing upstream expanded source: {source}"
@@ -99,7 +115,7 @@ def unexpected_doc_sources(
 
 
 def declared_test_sources(repo_root: Path, unit: str) -> list[str]:
-    config_path = repo_root / "units" / unit / "mise.toml"
+    config_path = repo_root / unit / "mise.toml"
     if not config_path.is_file():
         return []
     config = tomllib.loads(config_path.read_text(encoding="utf-8"))
@@ -119,7 +135,7 @@ def expected_upstream_sources_for_unit(unit: str, graph: dict[str, Any]) -> list
     projects = graph.get("projects", [])
     if not isinstance(projects, list):
         raise ValueError("mise task graph projects must be a list")
-    unit_root = f"units/{unit}"
+    unit_root = unit
     projects_by_id: dict[str, dict[str, Any]] = {}
     unit_projects: list[dict[str, Any]] = []
     for project in projects:
@@ -164,9 +180,9 @@ def expected_upstream_sources_for_unit(unit: str, graph: dict[str, Any]) -> list
 
 
 def extra_sources(
-    effective_sources: Sequence[str], expected_upstream_sources: Sequence[str]
+    effective_sources: Sequence[str], expected_upstream_sources: Sequence[str], unit: str
 ) -> list[str]:
-    canonical = set(CANONICAL_LOCAL_SOURCES)
+    canonical = set(canonical_local_sources(unit))
     upstream = set(expected_upstream_sources)
     return [
         source
@@ -201,7 +217,18 @@ def _has_tracked_match(
         prefix = normalized_source.rstrip("/") + "/"
         if any(path.startswith(prefix) for path in tracked_files):
             return True
-    return False
+        return False
+    parts = PurePosixPath(normalized_source).parts
+    if (
+        len(parts) not in {4, 5}
+        or parts[0] != "units"
+        or parts[-2] not in CANONICAL_SLOT_DIRS
+        or parts[-1] != "**"
+    ):
+        return False
+    return all(
+        bool(part) and all(character in "*?[]" for character in part) for part in parts[1:-2]
+    )
 
 
 def extra_source_violations(
@@ -331,12 +358,15 @@ def root_default_sources(repo_root: Path) -> list[str]:
 
 def test_discovers_unit_test_tasks(unit_test_tasks: dict[str, str], repo_root: Path) -> None:
     assert unit_test_tasks, "expected at least one //units/<unit>:test task"
-    assert "homelab" in unit_test_tasks
-    assert "python-base" not in unit_test_tasks
-    unit_names_with_tests = {
-        path.parent.name for path in (repo_root / "units").glob("*/tests") if path.is_dir()
+    assert "units/homelab" in unit_test_tasks
+    assert "units/python-base" not in unit_test_tasks
+    unit_paths_with_tests = {
+        path.parent.relative_to(repo_root).as_posix()
+        for pattern in ("units/*/tests", "units/*/*/tests")
+        for path in repo_root.glob(pattern)
+        if path.is_dir()
     }
-    assert set(unit_test_tasks) == unit_names_with_tests
+    assert set(unit_test_tasks) == unit_paths_with_tests
 
 
 def test_root_defaults_keep_canonical_sources_without_unit_docs(
@@ -388,14 +418,14 @@ def test_effective_sources_keep_canonical_entries_and_tracked_extras(
             violations.append(f"{unit}: task info dir must be a string")
             continue
         task_dir_path = Path(task_dir).resolve()
-        expected_task_dir = (repo_root / "units" / unit).resolve()
+        expected_task_dir = (repo_root / unit).resolve()
         if task_dir_path != expected_task_dir:
             violations.append(f"{unit}: task dir {task_dir_path} != {expected_task_dir}")
             continue
         task_dir_relative = task_dir_path.relative_to(repo_root.resolve()).as_posix()
         violations.extend(
             f"{unit}: {violation}"
-            for violation in effective_source_violations(effective, expected_upstream)
+            for violation in effective_source_violations(effective, expected_upstream, unit)
         )
         if "!@gitignore" not in effective:
             violations.append(f"{unit}: missing !@gitignore source exclusion")
@@ -403,7 +433,7 @@ def test_effective_sources_keep_canonical_entries_and_tracked_extras(
             f"{unit}: {violation}"
             for violation in extra_source_violations(
                 task_dir_relative,
-                extra_sources(effective, expected_upstream),
+                extra_sources(effective, expected_upstream, unit),
                 repo_root,
                 tracked_files,
             )
@@ -420,22 +450,40 @@ def test_mise_glob_expansion_tracks_graph_upstream_projects(
     task_infos: dict[str, dict[str, Any]],
     task_graph: dict[str, Any],
 ) -> None:
-    expected_homelab = {f"../homelab/{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS}
-    for unit in ("platform", "tooling"):
+    homelab = "units/homelab"
+    for unit in ("units/platform", "units/tooling"):
+        relative_homelab = posixpath.relpath(homelab, unit)
+        expected_homelab = {
+            f"{relative_homelab}/{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS
+        }
         expected = expected_upstream_sources_for_unit(unit, task_graph)
         assert expected_homelab <= set(expected), f"{unit} graph is missing homelab upstream"
         effective = effective_task_sources(task_infos[unit])
         assert expected_homelab <= set(effective), (
             f"{unit} effective sources did not expand ^glob upstream patterns"
         )
-    assert expected_upstream_sources_for_unit("homelab", task_graph) == []
-    homelab_effective = effective_task_sources(task_infos["homelab"])
+    assert expected_upstream_sources_for_unit(homelab, task_graph) == []
+    homelab_effective = effective_task_sources(task_infos[homelab])
     assert not any(source.startswith("../homelab/") for source in homelab_effective)
+
+
+def test_canonical_local_sources_are_depth_aware() -> None:
+    assert canonical_local_sources("units/homelab") == CANONICAL_LOCAL_SOURCES
+    nested = canonical_local_sources("units/hosts/server")
+    assert nested[-2:] == ("../../../uv.lock", "../../../pyproject.toml")
+    assert effective_source_violations(nested, [], "units/hosts/server") == []
+    wrong_depth = effective_source_violations(
+        canonical_local_sources("units/homelab"), [], "units/hosts/server"
+    )
+    assert any("../../../uv.lock" in violation for violation in wrong_depth)
+    missing = [source for source in nested if source != "unit.toml"]
+    missing_violations = effective_source_violations(missing, [], "units/hosts/server")
+    assert any("missing canonical local source: unit.toml" in item for item in missing_violations)
 
 
 def test_effective_sources_negative_fixture_missing_canonical_local_fails() -> None:
     effective = [source for source in CANONICAL_LOCAL_SOURCES if source != "unit.toml"]
-    violations = effective_source_violations(effective, [])
+    violations = effective_source_violations(effective, [], "units/homelab")
     assert any("missing canonical local source: unit.toml" in violation for violation in violations)
 
 
@@ -445,7 +493,7 @@ def test_effective_sources_negative_fixture_missing_upstream_expansion_fails() -
         *CANONICAL_LOCAL_SOURCES,
         *(source for source in upstream if source != "../homelab/src/**"),
     ]
-    violations = effective_source_violations(effective, upstream)
+    violations = effective_source_violations(effective, upstream, "units/homelab")
     assert any(
         "missing upstream expanded source: ../homelab/src/**" in violation
         for violation in violations
@@ -457,11 +505,15 @@ def test_expected_upstream_sources_follow_task_graph_dependencies() -> None:
         "projects": [
             {"id": "uv:core", "root": "units/core", "dependencies": []},
             {"id": "uv:app", "root": "units/app", "dependencies": ["uv:core"]},
+            {"id": "uv:nested", "root": "units/agents/nested", "dependencies": ["uv:core"]},
         ]
     }
-    assert expected_upstream_sources_for_unit("core", graph) == []
-    assert expected_upstream_sources_for_unit("app", graph) == [
+    assert expected_upstream_sources_for_unit("units/core", graph) == []
+    assert expected_upstream_sources_for_unit("units/app", graph) == [
         f"../core/{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS
+    ]
+    assert expected_upstream_sources_for_unit("units/agents/nested", graph) == [
+        f"../../core/{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS
     ]
 
 
@@ -490,6 +542,38 @@ def test_extra_source_validation_accepts_tracked_literal_and_glob(
         tracked_files,
     )
     assert violations == []
+    nested = extra_source_violations(
+        "units/agents/agent-egress",
+        ["../../../mise.toml"],
+        repo_root,
+        tracked_files,
+    )
+    assert nested == []
+    future_slot = extra_source_violations(
+        "units/homelab",
+        ["../*/*/shims/**"],
+        repo_root,
+        tracked_files,
+    )
+    assert future_slot == []
+
+
+@pytest.mark.parametrize(
+    ("source", "normalized"),
+    [
+        ("../gohst/*/state/**", "units/gohst/*/state/**"),
+        ("../*/gohst/state/**", "units/*/gohst/state/**"),
+    ],
+)
+def test_extra_source_validation_rejects_nonexistent_wildcard_typo(
+    repo_root: Path,
+    tracked_files: frozenset[str],
+    source: str,
+    normalized: str,
+) -> None:
+    assert extra_source_violations("units/homelab", [source], repo_root, tracked_files) == [
+        f"extra source matches no tracked file: {source} -> {normalized}"
+    ]
 
 
 def test_doc_source_policy_rejects_leaked_unit_docs_without_opt_in() -> None:

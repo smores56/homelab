@@ -36,7 +36,7 @@ def test_tooling_exposes_every_service_and_tang_command() -> None:
 
 
 def test_server_and_runtime_images_install_tooling_shims() -> None:
-    server = text("units/server/image/Containerfile")
+    server = text("units/hosts/server/image/Containerfile")
     assert (
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv" in server
     )
@@ -45,7 +45,7 @@ def test_server_and_runtime_images_install_tooling_shims() -> None:
         "selinux-policy-converge user-password; do" in server
     )
     assert "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli" in server
-    runtime = text("units/agent-runtime/image/Containerfile")
+    runtime = text("units/agents/agent-runtime/image/Containerfile")
     assert (
         "COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/"
         in runtime
@@ -58,21 +58,23 @@ def test_server_and_runtime_images_install_tooling_shims() -> None:
 
 def test_systemd_units_keep_the_usr_libexec_contract() -> None:
     assert "ExecStart=/usr/libexec/selinux-policy-converge module" in text(
-        "units/server/state/systemd/selinux-nvidia-map.service"
+        "units/hosts/server/state/systemd/selinux-nvidia-map.service"
     )
     assert "ExecStart=/usr/libexec/selinux-policy-converge ports" in text(
-        "units/server/state/systemd/selinux-caddy-proxy.service"
+        "units/hosts/server/state/systemd/selinux-caddy-proxy.service"
     )
-    sops = text("units/server/state/systemd/sops-decrypt.service")
+    sops = text("units/hosts/server/state/systemd/sops-decrypt.service")
     assert "ExecStartPre=/usr/libexec/secrets-seed" in sops
     assert "ExecStart=/usr/libexec/sops-decrypt" in sops
     assert "ExecStart=/usr/libexec/user-password" in text(
-        "units/server/state/systemd/user-password.service"
+        "units/hosts/server/state/systemd/user-password.service"
     )
 
 
 def test_source_watch_roots_config_and_quadlet_contract() -> None:
-    config = json.loads(text("units/server/state/rootfs/usr/share/homelab/agent/watch-roots.json"))
+    config = json.loads(
+        text("units/hosts/server/state/rootfs/usr/share/homelab/agent/watch-roots.json")
+    )
     assert config["roots"] == [{"source": "files", "path": "/srv/files"}]
     quadlet = text("units/materia/state/components/agent/source-watch.container")
     assert "WantedBy=multi-user.target" in quadlet
@@ -115,7 +117,7 @@ def test_syncthing_hostcheck_quadlet_and_proxy_contract() -> None:
 
 
 def test_tang_image_installs_the_expected_thumbprint_shim() -> None:
-    containerfile = text("units/tang/image/Containerfile")
+    containerfile = text("units/hosts/tang/image/Containerfile")
     assert (
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile
@@ -125,15 +127,20 @@ def test_tang_image_installs_the_expected_thumbprint_shim() -> None:
         in containerfile
     )
     assert "test -x /usr/libexec/expected-thumbprint" in containerfile
-    runbook = text("units/tang/runbook.md")
+    runbook = text("units/hosts/tang/runbook.md")
     assert "sudo /usr/libexec/expected-thumbprint" in runbook
     assert "homelab-tooling tang-render-ignition --check" in runbook
     assert "homelab-tooling provision-sd" in runbook
-    assert "units/tang/state/scripts/" not in runbook
+    assert "units/hosts/tang/state/scripts/" not in runbook
 
 
 def test_shared_python_runtime_and_consumers_stay_under_usr() -> None:
-    images = sorted((REPO / "units").glob("*/image/Containerfile"))
+    images = sorted(
+        {
+            *(REPO / "units").glob("*/image/Containerfile"),
+            *(REPO / "units").glob("*/*/image/Containerfile"),
+        }
+    )
     assert images
     for containerfile in images:
         assert "/opt/homelab-python" not in containerfile.read_text(encoding="utf-8"), containerfile
@@ -141,7 +148,7 @@ def test_shared_python_runtime_and_consumers_stay_under_usr() -> None:
     assert "install -d -m 0755 /usr/libexec/homelab/python" in base
     assert "UV_PYTHON_INSTALL_DIR=/usr/libexec/homelab/python" in base
     for host in ("server", "edge", "laptop", "tang"):
-        containerfile = text(f"units/{host}/image/Containerfile")
+        containerfile = text(f"units/hosts/{host}/image/Containerfile")
         assert (
             "COPY --from=python-runtime /usr/libexec/homelab/python "
             "/usr/libexec/homelab/python" in containerfile

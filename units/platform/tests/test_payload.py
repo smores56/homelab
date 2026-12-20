@@ -67,12 +67,12 @@ def test_payload_rows_rejects_an_empty_source_or_destination(tmp_path: Path, run
 def test_payload_rows_and_destinations_resolve_a_trailing_slash(tmp_path: Path, run_sourced):
     table = tmp_path / "payload.tsv"
     table.write_text(
-        "units/server/state/rootfs/usr/libexec/tool\t/usr/libexec/\nkeep/path\t/usr/share/keep/name\n"
+        "units/hosts/server/state/rootfs/usr/libexec/tool\t/usr/libexec/\nkeep/path\t/usr/share/keep/name\n"
     )
     rows = run_sourced(PAYLOAD, 'payload_rows "$1"', str(table))
     assert rows.returncode == 0, combined(rows)
     assert rows.stdout == (
-        "units/server/state/rootfs/usr/libexec/tool\t/usr/libexec/tool\nkeep/path\t/usr/share/keep/name\n"
+        "units/hosts/server/state/rootfs/usr/libexec/tool\t/usr/libexec/tool\nkeep/path\t/usr/share/keep/name\n"
     )
 
     destinations = run_sourced(PAYLOAD, 'payload_destinations "$1"', str(table))

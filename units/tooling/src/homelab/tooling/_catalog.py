@@ -66,24 +66,24 @@ APP_IMAGES: tuple[str, ...] = (
     # republish instead of only a refusal. The package path inside the image is
     # now `/usr/lib/data-plane`, the facade name having outlived the facade. The
     # f243233 build adds todo.txt-cli 2.14.0 and the `/usr/local/bin/todo`
-    # wrapper (SDLC #1000). The build carries `units/data-plane/src/homelab/data_plane` at
+    # wrapper (SDLC #1000). The build carries `units/agents/data-plane/src/homelab/data_plane` at
     # `/usr/lib/data-plane/python/homelab/data_plane`, the path the collector units name.
     # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
     # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
-    "agent-runtime|built:units/agent-runtime/image/Containerfile",
+    "agent-runtime|built:units/agents/agent-runtime/image/Containerfile",
     # The personal assistant's OpenCode runtime: the agent-runtime toolchain plus
     # a pinned OpenCode bootstrap and the volume-resident current/last-good
     # entrypoint. Built here so a release bump is a signed image, not a runtime
     # download.
-    "assistant|built:units/assistant/image/Containerfile",
-    # The secret-free-at-rest Thundermail JMAP adapter (units/agent-jmap): the
+    "assistant|built:units/agents/assistant/image/Containerfile",
+    # The secret-free-at-rest Thundermail JMAP adapter (units/agents/agent-jmap): the
     # gateway's curated mail-folder, Sieve and calendar REST target. Built here.
-    "agent-jmap|built:units/agent-jmap/image/Containerfile",
-    # The collector egress gate (units/agent-egress): an allowlist proxy, the only
+    "agent-jmap|built:units/agents/agent-jmap/image/Containerfile",
+    # The collector egress gate (units/agents/agent-egress): an allowlist proxy, the only
     # peer a browsing collector may reach. Built here because the policy and the
     # checks that enforce it are ours.
-    "agent-egress|built:units/agent-egress/image/Containerfile",
-    # The disposable browser agents drive (units/server/state/systemd/browser.container):
+    "agent-egress|built:units/agents/agent-egress/image/Containerfile",
+    # The disposable browser agents drive (units/hosts/server/state/systemd/browser.container):
     # upstream headless Chromium with a CDP socket, through the Zot cache like
     # every other third-party row.
     "browser|docker.io/chromedp/headless-shell:latest",
