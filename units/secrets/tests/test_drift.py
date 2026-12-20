@@ -185,6 +185,20 @@ def test_a_config_with_an_edited_creation_rule_fails(drift_fixture: Path) -> Non
     mutation_fails(drift_fixture, "the committed config is the canonical render", mutate)
 
 
+def test_a_config_claiming_another_profile_fails(drift_fixture: Path) -> None:
+    def mutate(repo: Path) -> None:
+        config = repo / ".sops.yaml"
+        text, count = re.subn(
+            r"render --profile platform",
+            "render --profile apps",
+            config.read_text(encoding="utf-8"),
+        )
+        assert count == 1
+        config.write_text(text, encoding="utf-8")
+
+    mutation_fails(drift_fixture, "matches no known policy profile", mutate)
+
+
 def test_a_missing_config_fails(drift_fixture: Path) -> None:
     mutation_fails(
         drift_fixture,

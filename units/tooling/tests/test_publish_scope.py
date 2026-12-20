@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from homelab.tooling._publish import copy_sources, derive_scope, expand_source
+
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "units" / "tooling" / "src"
 
@@ -73,6 +75,8 @@ def test_scope_of_path_is_the_artifact_it_can_change() -> None:
         ("server", "neither", "apps/_shared/proxy_core.py"),
         ("server", "neither", "units/secrets/state/cloudflare.json"),
         ("server", "neither", "docs/conventions.md"),
+        ("edge", "boot", "hosts/edge/Containerfile"),
+        ("tang", "boot", "hosts/tang/Containerfile"),
         ("laptop", "boot", "hosts/laptop/Containerfile"),
         ("laptop", "boot", "hosts/laptop/rootfs/etc/profile"),
         ("laptop", "boot", "hosts/laptop/scripts/sysext-update.sh"),
@@ -86,6 +90,41 @@ def test_scope_of_path_is_the_artifact_it_can_change() -> None:
         proc = run_cli(["publish-scope", "--host", host, path])
         assert proc.returncode == 0, (host, path, proc.stderr)
         assert proc.stdout == f"{expected}\t{path}\n", (host, path, proc.stdout)
+
+
+def test_copy_source_parser_handles_continuations_stage_flags_and_destinations(
+    tmp_path: Path,
+) -> None:
+    containerfile = tmp_path / "Containerfile"
+    containerfile.write_text(
+        "FROM scratch\n"
+        "COPY --from=build /stage /out\n"
+        "COPY first.txt second.txt \\\n"
+        "     /etc/\n"
+        "ADD extra \\\n"
+        "    /opt/\n",
+        encoding="utf-8",
+    )
+    assert copy_sources(containerfile) == ["first.txt", "second.txt"]
+    assert copy_sources(containerfile, allow_add=True) == ["first.txt", "second.txt", "extra"]
+
+
+def test_each_host_boot_set_derives_from_its_containerfile_copies() -> None:
+    for host in ("server", "edge", "laptop", "tang"):
+        containerfile = REPO / "hosts" / host / "Containerfile"
+        sources = copy_sources(containerfile)
+        assert sources, host
+        assert all(not token.startswith("--") for token in sources), host
+        scope = derive_scope(REPO, host)
+        for token in sources:
+            for expanded in expand_source(token, REPO):
+                source = expanded[:-1] if expanded.endswith("/") else expanded
+                probe = (
+                    f"{source}/fixture"
+                    if token.endswith("/") or (REPO / source).is_dir()
+                    else source
+                )
+                assert scope.scope_of(probe) in ("boot", "both"), (host, token, probe)
 
 
 def test_payload_rows_are_runtime() -> None:

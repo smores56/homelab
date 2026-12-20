@@ -62,6 +62,12 @@ jobs:
     assert "all action references are SHA-pinned" in combined(proc)
 
 
+def test_repository_workflows_are_pinned(repo_root: Path):
+    proc = run_checker(repo_root)
+    assert proc.returncode == 0, combined(proc)
+    assert "all action references are SHA-pinned" in combined(proc)
+
+
 def test_unpinned_tag_fails_with_file_and_line(tmp_path: Path):
     repo = git_repo(tmp_path)
     add_workflow(

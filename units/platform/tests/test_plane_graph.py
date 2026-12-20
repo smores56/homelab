@@ -7,10 +7,25 @@ and a secret path no documented producer creates.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+GREENBOOT_UNITS = "hosts/server/rootfs/usr/share/homelab/greenboot-units.txt"
+DEPLOY_UNITS = "hosts/server/rootfs/usr/share/homelab/deploy-units.txt"
+VERDICT_DATA_UNITS = {
+    "sops-decrypt.service",
+    "crypttab-fix.service",
+    "data-init.service",
+    "zpool.service",
+    "zfs-ready@state.service",
+    "user-password.service",
+}
+UNIT_ROW = re.compile(
+    r"[A-Za-z0-9@._-]+\.(?:service|timer|socket|target|path|mount|automount|slice)"
+)
 
 
 def combined(proc: subprocess.CompletedProcess[str]) -> str:
@@ -134,3 +149,96 @@ def test_decrypted_secret_with_no_manifest_entry_fails(repo_root: Path, tmp_path
     proc = run_checker(tree)
     assert proc.returncode != 0
     assert "has a producer" in combined(proc)
+
+
+def parse_unit_list(path: Path, label: str) -> tuple[list[str], list[str]]:
+    if not path.is_file():
+        return [], [f"{label} is missing"]
+    units: list[str] = []
+    problems: list[str] = []
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if line == "" or line.startswith("#"):
+            continue
+        if UNIT_ROW.fullmatch(line) is None:
+            problems.append(f"{label}:{lineno}: malformed unit row {line!r}")
+            continue
+        if line in units:
+            problems.append(f"{label}:{lineno}: duplicate unit {line}")
+            continue
+        units.append(line)
+    return units, problems
+
+
+def required_list_problems(repo_root: Path) -> list[str]:
+    greenboot, greenboot_problems = parse_unit_list(repo_root / GREENBOOT_UNITS, GREENBOOT_UNITS)
+    deploy, deploy_problems = parse_unit_list(repo_root / DEPLOY_UNITS, DEPLOY_UNITS)
+    problems = [*greenboot_problems, *deploy_problems]
+    if problems:
+        return problems
+    missing = sorted(set(greenboot) - set(deploy))
+    if missing:
+        problems.append(f"greenboot required units absent from deploy wait list: {missing}")
+    difference = set(deploy) - set(greenboot)
+    if difference != VERDICT_DATA_UNITS:
+        problems.append(
+            "deploy wait list minus required units must be exactly the data units; "
+            f"got {sorted(difference)}, want {sorted(VERDICT_DATA_UNITS)}"
+        )
+    return problems
+
+
+def required_fixture(repo_root: Path, tmp_path: Path) -> Path:
+    tree = tmp_path / "repo"
+    for relative in (GREENBOOT_UNITS, DEPLOY_UNITS):
+        destination = tree / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(repo_root / relative, destination)
+    return tree
+
+
+def test_required_unit_lists_are_consistent_on_tree_as_committed(repo_root: Path):
+    assert required_list_problems(repo_root) == []
+
+
+def test_required_unit_list_fixture_passes(repo_root: Path, tmp_path: Path):
+    assert required_list_problems(required_fixture(repo_root, tmp_path)) == []
+
+
+def test_greenboot_unit_missing_from_deploy_list_fails(repo_root: Path, tmp_path: Path):
+    tree = required_fixture(repo_root, tmp_path)
+    with (tree / GREENBOOT_UNITS).open("a", encoding="utf-8") as handle:
+        handle.write("extra-health.service\n")
+    problems = required_list_problems(tree)
+    assert any("absent from deploy wait list" in problem for problem in problems)
+
+
+def test_duplicate_required_unit_row_fails(repo_root: Path, tmp_path: Path):
+    tree = required_fixture(repo_root, tmp_path)
+    with (tree / GREENBOOT_UNITS).open("a", encoding="utf-8") as handle:
+        handle.write("firewalld.service\n")
+    problems = required_list_problems(tree)
+    assert any("duplicate unit firewalld.service" in problem for problem in problems)
+
+
+def test_malformed_required_unit_row_fails(repo_root: Path, tmp_path: Path):
+    tree = required_fixture(repo_root, tmp_path)
+    with (tree / DEPLOY_UNITS).open("a", encoding="utf-8") as handle:
+        handle.write("   \nfirewalld.service extra\n")
+    problems = required_list_problems(tree)
+    assert any("malformed unit row" in problem for problem in problems)
+
+
+def test_deploy_list_difference_from_data_units_fails(repo_root: Path, tmp_path: Path):
+    tree = required_fixture(repo_root, tmp_path)
+    deploy = tree / DEPLOY_UNITS
+    deploy.write_text(
+        "\n".join(
+            line
+            for line in deploy.read_text(encoding="utf-8").splitlines()
+            if line != "user-password.service"
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    problems = required_list_problems(tree)
+    assert any("must be exactly the data units" in problem for problem in problems)
