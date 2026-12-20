@@ -71,11 +71,18 @@ run = "uv sync --locked --all-packages"
 # lint/format checks and retained guards first so they fail fast, then the
 # affected workspace test selection, resolving the diff base as an explicit/CI
 # base, then the merge-base with origin/main, then HEAD~1, and fails closed when
-# none exists.
+# none exists. MISE_SCOPE=machine or MISE_SCOPE=user filters the affected test
+# tasks to that domain; unset runs every affected unit task.
 [tasks.check]
 description = "Run lint/format checks, guards, and affected unit tests"
 run = '''
 set -eu
+
+scope=${MISE_SCOPE:-all}
+case "$scope" in
+  all | machine | user) ;;
+  *) printf 'mise run check: MISE_SCOPE must be all, machine or user (got %s)\n' "$scope" >&2; exit 1 ;;
+esac
 
 base=${MISE_AFFECTED_BASE:-}
 head=${MISE_AFFECTED_HEAD:-HEAD}
@@ -104,7 +111,15 @@ for task in format lint:ruff ty lint:shell lint:actions guards; do
   mise run "$task"
 done
 
-mise run --affected --affected-base "$base" --affected-head "$head" test
+if [ "$scope" = all ]; then
+  mise run --affected --affected-base "$base" --affected-head "$head" test
+else
+  affected=$(mise run --affected --affected-base "$base" --affected-head "$head" --affected-json test)
+  tasks=$(printf '%s' "$affected" | uv run --locked --all-packages homelab-tooling filter-affected-tasks --scope "$scope")
+  for task in $tasks; do
+    mise run "$task"
+  done
+fi
 '''
 
 [tasks.format]
@@ -127,7 +142,7 @@ run = "actionlint"
 description = "Check shell formatting and lint with shfmt and shellcheck"
 run = '''
 set -eu
-files=$(git ls-files '*.sh' '*.bash' ':(exclude)user/**')
+files=$(git ls-files '*.sh' '*.bash')
 if [ -n "$files" ]; then
   # shellcheck disable=SC2086
   shfmt -d $files
@@ -146,5 +161,6 @@ uv run --locked --all-packages homelab-tooling check-sops-drift
 uv run --locked --all-packages homelab-tooling check-plane-graph
 uv run --locked --all-packages pytest \
   units/homelab/tests/test_workspace_dependencies.py \
-  units/homelab/tests/test_task_sources.py
+  units/homelab/tests/test_task_sources.py \
+  units/homelab/tests/test_scope_boundary.py
 '''

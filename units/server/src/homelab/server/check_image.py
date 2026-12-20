@@ -461,7 +461,7 @@ def run(ctx: Context, report: Report) -> None:
         "units/server/src/homelab/server/**",
         "units/server/tests/**",
         f"{ROOTFS}/etc/ssh/sudo_authorized_keys",
-        "user/**",
+        "units/user/**",
     ]
     report.check(
         "no sk- handle is committed anywhere but the sudo key file",

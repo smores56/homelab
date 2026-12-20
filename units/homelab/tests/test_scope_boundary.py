@@ -19,11 +19,21 @@ Scanning rules:
   not executed. Patterns are ``$HOME``, ``${HOME}``, HOME environment reads,
   ``Path.home()``, ``expanduser(``, ``~/`` and ``/home/`` (as a path root, not
   the ``/var/home`` prefix).
-- A repo-relative path literal that points into the top-level ``user/`` domain
-  (for example ``../user/...``, ``user/...``, ``Path("user")`` or a ``/``
-  construction with ``"user"``) also fails. SOPS policy regexes and git
-  pathspec exclusions (such as ``:(exclude)user/**``) are policy strings, not
-  filesystem reads, and are ignored.
+- User-dir names are derived from every manifest with ``scope = "user"`` plus
+  the legacy top-level ``user`` directory. A repo-relative path literal that
+  points into a user unit (for example ``units/user/...``,
+  ``../units/user/...``, other user-scoped unit dirs, legacy ``user/...``, or a
+  Python ``Path("units") / "user"`` construction) fails in
+  machine units and in root machine configuration. SOPS policy regexes and git
+  pathspec exclusions (such as ``:(exclude)units/user/**``) are policy strings,
+  not filesystem reads, and are ignored. The public bootstrap redirect in
+  ``units/materia/state/components/gateway/Caddyfile`` is the one documented
+  exception.
+- Root machine configuration (``mise.toml``, ``pyproject.toml``, ``.sops.yaml``,
+  ``.githooks/pre-push`` and machine workflows) must not read user paths either;
+  workspace exclude entries and policy regexes are exempt. ``ci.yml`` runs with
+  ``MISE_SCOPE: machine`` and never names a user unit, while ``user.yml`` is the
+  only workflow that runs user-scope tests with ``MISE_SCOPE: user``.
 """
 
 from __future__ import annotations
@@ -61,10 +71,13 @@ HOME_REFERENCE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("/home/", re.compile(r"(?<![\w/])/home/")),
 )
 
-USER_DOMAIN_TOKEN = re.compile(
-    r"""(?<![\w./-])(?:(?:\.\./)+|\./)?(?:units/)?user(?:/[^\s"'`,;:()\[\]{}]*)?(?=$|[\s"'`,;:)\]}])"""
-)
 USER_PATH_MAGIC = frozenset("*?[]{}()|^$\\")
+CADDY_BOOTSTRAP_REDIRECT = (
+    "redir https://raw.githubusercontent.com/smores56/homelab/main/"
+    "units/user/state/scripts/bootstrap.sh 302"
+)
+ROOT_MACHINE_FILES = ("mise.toml", "pyproject.toml", ".sops.yaml", ".githooks/pre-push")
+USER_ONLY_WORKFLOWS = frozenset({"user.yml"})
 
 
 @dataclass(frozen=True)
@@ -221,6 +234,51 @@ def _user_unit_at_path(path: Path, user_paths: dict[str, Path]) -> str | None:
         if path == user_path or path.is_relative_to(user_path):
             return name
     return None
+
+
+def user_unit_names(units: dict[str, Unit]) -> frozenset[str]:
+    """Basenames of user-scoped unit dirs plus the retired top-level user/ name."""
+    names = {unit.name for unit in units.values() if unit.scope == USER_SCOPE}
+    names.add("user")
+    return frozenset(names)
+
+
+def user_unit_relpaths(repo_root: Path, units: dict[str, Unit]) -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            unit.path.relative_to(repo_root).as_posix()
+            for unit in units.values()
+            if unit.scope == USER_SCOPE
+        )
+    )
+
+
+def _scope_patterns(
+    units: dict[str, Unit],
+) -> tuple[re.Pattern[str], re.Pattern[str], frozenset[str]]:
+    names = user_unit_names(units)
+    alternation = "|".join(re.escape(name) for name in sorted(names))
+    suffix = r"(?:/[^\s\"'`,;:()\[\]{}]*)?(?=$|[\s\"'`,;:)\]}])"
+    explicit = re.compile(rf"(?<![\w.-])units/(?:{alternation}){suffix}")
+    local = re.compile(rf"(?<![\w./-])(?:(?:\.\./)+|\./)?(?:{alternation}){suffix}")
+    return explicit, local, names
+
+
+def _line_user_tokens(line: str, patterns: tuple[re.Pattern[str], re.Pattern[str]]) -> list[str]:
+    tokens: list[str] = []
+    for pattern in patterns:
+        for match in pattern.finditer(line):
+            token = match.group(0)
+            if _user_domain_reference(token) and token not in tokens:
+                tokens.append(token)
+    return tokens
+
+
+def _caddy_bootstrap_redirect_exception(relative: str, line: str) -> bool:
+    return (
+        relative == "units/materia/state/components/gateway/Caddyfile"
+        and line.strip() == CADDY_BOOTSTRAP_REDIRECT
+    )
 
 
 def dependency_edge_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
@@ -393,7 +451,14 @@ def _user_domain_reference(token: str) -> bool:
     return not token.startswith(":(")
 
 
-def _python_user_path_violations(path: Path, text: str, relative: str, unit_name: str) -> list[str]:
+def _python_user_path_violations(
+    path: Path,
+    text: str,
+    relative: str,
+    unit_name: str,
+    patterns: tuple[re.Pattern[str], re.Pattern[str]],
+    names: frozenset[str],
+) -> list[str]:
     try:
         tree = ast.parse(text, filename=str(path))
     except SyntaxError as error:
@@ -406,14 +471,14 @@ def _python_user_path_violations(path: Path, text: str, relative: str, unit_name
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
             continue
-        for match in USER_DOMAIN_TOKEN.finditer(node.value):
-            token = match.group(0)
-            if _user_domain_reference(token):
-                violations.append(
-                    f"{relative}:{node.lineno}: machine unit {unit_name!r} references "
-                    f"user-domain path {token!r}"
-                )
-        if node.value != "user":
+        if CADDY_BOOTSTRAP_REDIRECT in node.value:
+            continue
+        for token in _line_user_tokens(node.value, patterns):
+            violations.append(
+                f"{relative}:{node.lineno}: machine unit {unit_name!r} references "
+                f"user-domain path {token!r}"
+            )
+        if node.value not in names:
             continue
         parent = parents.get(node)
         path_call = False
@@ -432,7 +497,7 @@ def _python_user_path_violations(path: Path, text: str, relative: str, unit_name
         if path_call:
             violations.append(
                 f"{relative}:{node.lineno}: machine unit {unit_name!r} constructs a "
-                "user-domain path from literal 'user'"
+                f"user-domain path from literal {node.value!r}"
             )
     return violations
 
@@ -440,6 +505,8 @@ def _python_user_path_violations(path: Path, text: str, relative: str, unit_name
 def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
     """Find home-directory and user-domain path references in machine sources."""
     violations: list[str] = []
+    explicit, local, names = _scope_patterns(units)
+    patterns = (explicit, local)
     for unit in units.values():
         if unit.scope != MACHINE_SCOPE:
             continue
@@ -459,15 +526,135 @@ def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]
                         )
                 if path.suffix == ".py":
                     continue
-                for match in USER_DOMAIN_TOKEN.finditer(line):
-                    token = match.group(0)
-                    if _user_domain_reference(token):
-                        violations.append(
-                            f"{relative}:{lineno}: machine unit {unit.name!r} references "
-                            f"user-domain path {token!r}"
-                        )
+                if _caddy_bootstrap_redirect_exception(relative, line):
+                    continue
+                for token in _line_user_tokens(line, patterns):
+                    violations.append(
+                        f"{relative}:{lineno}: machine unit {unit.name!r} references "
+                        f"user-domain path {token!r}"
+                    )
             if path.suffix == ".py":
-                violations.extend(_python_user_path_violations(path, text, relative, unit.name))
+                violations.extend(
+                    _python_user_path_violations(path, text, relative, unit.name, patterns, names)
+                )
+    return violations
+
+
+def root_config_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
+    """Find user-domain path reads in root machine configuration."""
+    violations: list[str] = []
+    explicit, local, _ = _scope_patterns(units)
+    patterns = (explicit, local)
+    excluded_workspace_entries: set[str] = set()
+    root_pyproject = repo_root / "pyproject.toml"
+    if root_pyproject.is_file():
+        try:
+            data = tomllib.loads(root_pyproject.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError:
+            data = {}
+        workspace = data.get("tool", {}).get("uv", {}).get("workspace", {})
+        if isinstance(workspace, dict):
+            excluded_workspace_entries = {
+                str(entry).rstrip("/")
+                for entry in workspace.get("exclude", [])
+                if isinstance(entry, str)
+            }
+    candidates = [repo_root / relative for relative in ROOT_MACHINE_FILES]
+    workflows = repo_root / ".github" / "workflows"
+    if workflows.is_dir():
+        candidates.extend(
+            path for path in sorted(workflows.glob("*.yml")) if path.name not in USER_ONLY_WORKFLOWS
+        )
+    for path in candidates:
+        if not path.is_file():
+            continue
+        text = _read_text_file(path)
+        if text is None:
+            continue
+        relative = path.relative_to(repo_root).as_posix()
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if line.lstrip().startswith("#"):
+                continue
+            for token in _line_user_tokens(line, patterns):
+                if relative == "pyproject.toml" and token.rstrip("/") in excluded_workspace_entries:
+                    continue
+                violations.append(
+                    f"{relative}:{lineno}: root machine config references "
+                    f"user-domain path {token!r}"
+                )
+    return violations
+
+
+def _active_text(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def workflow_scope_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
+    """Prove machine CI excludes user units and only user.yml runs user tests."""
+    violations: list[str] = []
+    workflows = repo_root / ".github" / "workflows"
+    ci = workflows / "ci.yml"
+    user = workflows / "user.yml"
+    prepush = repo_root / ".githooks" / "pre-push"
+    user_paths = user_unit_relpaths(repo_root, units)
+    forbiddens = (
+        (r"\bCHECK_FULL\b", "CHECK_FULL"),
+        (r"\bGATE_FULL\b", "GATE_FULL"),
+        (r"\bcheck:all\b", "check:all"),
+    )
+    if not ci.is_file():
+        violations.append("missing .github/workflows/ci.yml")
+    else:
+        active = _active_text(ci.read_text(encoding="utf-8"))
+        if re.search(r"(?m)^\s*MISE_SCOPE:\s*machine\s*$", active) is None:
+            violations.append("ci.yml: missing MISE_SCOPE: machine")
+        if re.search(r"(?m)^\s*MISE_SCOPE:\s*(?!machine\s*$)\S+", active):
+            violations.append("ci.yml: sets a non-machine MISE_SCOPE")
+        if re.search(r"(?m)^\s*(?:schedule|workflow_dispatch)\s*:", active):
+            violations.append("ci.yml: has a schedule/workflow_dispatch trigger")
+        for pattern, label in forbiddens:
+            if re.search(pattern, active):
+                violations.append(f"ci.yml: contains {label}")
+        for rel in user_paths:
+            if re.search(rf"(?<![\w-]){re.escape(rel)}(?=$|[\s/:'\"`])", active):
+                violations.append(f"ci.yml: references user unit path {rel}")
+        if re.search(r"//units/(?:[^:\s]+):test", active) and any(
+            f"//{rel}:test" in active for rel in user_paths
+        ):
+            violations.append("ci.yml: runs a user-scope unit test task")
+    if not user.is_file():
+        violations.append("missing .github/workflows/user.yml")
+    else:
+        active = _active_text(user.read_text(encoding="utf-8"))
+        if re.search(r"(?m)^\s*MISE_SCOPE:\s*user\s*$", active) is None:
+            violations.append("user.yml: missing MISE_SCOPE: user")
+        if re.search(r"(?m)^\s*MISE_SCOPE:\s*(?!user\s*$)\S+", active):
+            violations.append("user.yml: sets a non-user MISE_SCOPE")
+        if re.search(r"(?m)^\s*(?:schedule|workflow_dispatch)\s*:", active):
+            violations.append("user.yml: has a schedule/workflow_dispatch trigger")
+        for pattern, label in forbiddens:
+            if re.search(pattern, active):
+                violations.append(f"user.yml: contains {label}")
+        if "mise run check" not in active:
+            violations.append("user.yml: does not call mise run check")
+        if "MISE_AFFECTED_BASE: ${{ needs.decide.outputs.base }}" not in active:
+            violations.append("user.yml: check does not receive the decide base")
+        if "MISE_AFFECTED_HEAD: HEAD" not in active:
+            violations.append("user.yml: check does not set the head")
+        for rel in user_paths:
+            if f"{rel}/" not in active:
+                violations.append(f"user.yml: path selection misses {rel}/")
+        if "units/user/state/global" not in active:
+            violations.append("user.yml: locked job does not link units/user/state/global")
+        if "units/user/tests/apply-lane.sh" not in active:
+            violations.append("user.yml: apply-linux does not run units/user/tests/apply-lane.sh")
+    if prepush.is_file():
+        active = _active_text(prepush.read_text(encoding="utf-8"))
+        if "mise run check" not in active:
+            violations.append("pre-push: does not call mise run check")
+        for pattern, label in forbiddens:
+            if re.search(pattern, active):
+                violations.append(f"pre-push: contains {label}")
     return violations
 
 
@@ -489,7 +676,10 @@ def assert_scope_boundary(repo_root: Path) -> None:
 def test_the_machine_tree_keeps_the_user_scope_boundary(repo_root: Path) -> None:
     units = load_units(repo_root)
     assert any(unit.scope == MACHINE_SCOPE for unit in units.values())
+    assert any(unit.scope == USER_SCOPE for unit in units.values())
     assert_scope_boundary(repo_root)
+    assert root_config_violations(repo_root, units) == []
+    assert workflow_scope_violations(repo_root, units) == []
 
 
 def _write_unit(
@@ -782,8 +972,40 @@ def test_machine_tests_docs_and_user_unit_home_references_are_not_runtime_source
             'from pathlib import Path\nPATH = Path("user")\n',
         ),
         (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units") / "user"\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units/user/state/config.toml")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("../units/user/state/config.toml")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("../user-app/README.md")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units/user-app/VERSION")\n',
+        ),
+        (
             "state/script.sh",
             "cp ../user/runbook.md /tmp/copy\n",
+        ),
+        (
+            "state/script.sh",
+            "cp units/user/state/config.toml /tmp/copy\n",
+        ),
+        (
+            "state/script.sh",
+            "cp ../units/user/state/config.toml /tmp/copy\n",
+        ),
+        (
+            "state/script.sh",
+            "cat units/user-app/VERSION\n",
         ),
     ],
 )
@@ -804,8 +1026,162 @@ def test_policy_regex_and_pathspec_exclusion_are_not_user_domain_reads(tmp_path:
     repo = _make_boundary_fixture(tmp_path)
     (repo / "units/tool/src/homelab/tool/policy.py").write_text(
         "import re\n"
-        'PATTERN = re.compile(r"user/secrets/.*\\.json$")\n'
-        'EXCLUDE = ":(exclude)user/**"\n',
+        'PATTERN = re.compile(r"units/user/state/secrets/.*\\.json$")\n'
+        'EXCLUDE = ":(exclude)units/user/**"\n'
+        'EXCLUDE_EXTRA = ":(exclude)units/user-app/**"\n',
         encoding="utf-8",
     )
     assert_scope_boundary(repo)
+
+
+def test_the_caddy_bootstrap_redirect_is_the_only_documented_path_exception(
+    tmp_path: Path,
+) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    _write_unit(repo, "materia", scope="machine", kind="materia")
+    caddy = repo / "units/materia/state/components/gateway/Caddyfile"
+    caddy.parent.mkdir(parents=True)
+    caddy.write_text(
+        "bootstrap.sammohr.dev {\n"
+        "\tredir https://raw.githubusercontent.com/smores56/homelab/main/"
+        "units/user/state/scripts/bootstrap.sh 302\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    assert_scope_boundary(repo)
+    caddy.write_text(
+        "bootstrap.sammohr.dev {\n"
+        "\tredir https://raw.githubusercontent.com/smores56/homelab/main/"
+        "units/user/state/scripts/other.sh 302\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(
+        AssertionError, match="references user-domain path 'units/user/state/scripts/other.sh'"
+    ):
+        assert_scope_boundary(repo)
+
+
+def test_root_machine_config_reads_of_user_paths_fail_with_policy_exemptions(
+    tmp_path: Path,
+) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    root_pyproject = repo / "pyproject.toml"
+    root_pyproject.write_text(
+        '[tool.uv.workspace]\nmembers = ["units/*"]\nexclude = ["units/user-app"]\n',
+        encoding="utf-8",
+    )
+    (repo / ".sops.yaml").write_text(
+        "creation_rules:\n  - path_regex: units/user/state/secrets/.*\\.json$\n",
+        encoding="utf-8",
+    )
+    workflows = repo / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    ci = workflows / "ci.yml"
+    ci.write_text(
+        "jobs:\n"
+        "  check:\n"
+        "    steps:\n"
+        "      - env:\n"
+        "          MISE_SCOPE: machine\n"
+        "        run: mise run check\n",
+        encoding="utf-8",
+    )
+    units = load_units(repo)
+    assert root_config_violations(repo, units) == []
+    ci.write_text(
+        "jobs:\n"
+        "  check:\n"
+        "    steps:\n"
+        "      - run: cp units/user/state/secrets/dotfiles.json /tmp/leak\n",
+        encoding="utf-8",
+    )
+    violations = root_config_violations(repo, units)
+    assert any("root machine config references user-domain path" in item for item in violations)
+    assert any("units/user/state/secrets/dotfiles.json" in item for item in violations)
+
+
+def _copy_workflow_scope_fixture(repo_root: Path, tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    for relative in (
+        ".github/workflows/ci.yml",
+        ".github/workflows/user.yml",
+        ".githooks/pre-push",
+    ):
+        source = repo_root / relative
+        destination = repo / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    _write_unit(repo, "user", scope="user", kind="user-env")
+    return repo
+
+
+def test_workflow_scope_keeps_user_tests_in_the_user_workflow_only(
+    tmp_path: Path, repo_root: Path
+) -> None:
+    repo = _copy_workflow_scope_fixture(repo_root, tmp_path)
+    units = load_units(repo)
+    assert workflow_scope_violations(repo, units) == []
+    ci = repo / ".github/workflows/ci.yml"
+    ci.write_text(ci.read_text(encoding="utf-8") + "\n      - run: mise run //units/user:test\n")
+    violations = workflow_scope_violations(repo, units)
+    assert any("references user unit path units/user" in item for item in violations)
+    assert any("runs a user-scope unit test task" in item for item in violations)
+
+
+@pytest.mark.parametrize(
+    ("relative", "mutation", "expected"),
+    [
+        (
+            ".github/workflows/ci.yml",
+            ("MISE_SCOPE: machine", "MISE_SCOPE: user"),
+            "sets a non-machine MISE_SCOPE",
+        ),
+        (
+            ".github/workflows/ci.yml",
+            ("env:", "schedule:\n  - cron: '0 0 * * *'\nenv:"),
+            "has a schedule/workflow_dispatch trigger",
+        ),
+        (
+            ".github/workflows/user.yml",
+            ("MISE_SCOPE: user", "MISE_SCOPE: machine"),
+            "sets a non-user MISE_SCOPE",
+        ),
+        (
+            ".github/workflows/user.yml",
+            ("MISE_SCOPE: user", "MISE_SCOPE: user\n          CHECK_FULL: 1"),
+            "contains CHECK_FULL",
+        ),
+        (
+            ".github/workflows/user.yml",
+            ("units/user/", "units/legacy-user/"),
+            "path selection misses units/user/",
+        ),
+        (
+            ".github/workflows/user.yml",
+            ("units/user/state/global", "units/legacy-user/state/global"),
+            "locked job does not link units/user/state/global",
+        ),
+        (
+            ".githooks/pre-push",
+            ("exec mise run check", "GATE_FULL=1 exec mise run check"),
+            "pre-push: contains GATE_FULL",
+        ),
+    ],
+)
+def test_workflow_scope_mutations_are_detected(
+    tmp_path: Path,
+    repo_root: Path,
+    relative: str,
+    mutation: tuple[str, str],
+    expected: str,
+) -> None:
+    repo = _copy_workflow_scope_fixture(repo_root, tmp_path)
+    path = repo / relative
+    text = path.read_text(encoding="utf-8")
+    old, new = mutation
+    assert old in text, f"fixture mutation {old!r} not found in {relative}"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    units = load_units(repo)
+    violations = workflow_scope_violations(repo, units)
+    assert any(expected in item for item in violations), violations

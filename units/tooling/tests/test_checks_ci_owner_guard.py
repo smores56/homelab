@@ -57,12 +57,22 @@ def test_another_actor_may_not_edit_a_workflow_or_composite_action():
         "someone",
         "smores56",
         ".github/workflows/ci.yml",
+        ".github/workflows/user.yml",
         ".github/actions/install-ci-tools/action.yml",
     )
     assert proc.returncode == 1
     output = combined(proc)
     assert ".github/workflows/ci.yml decides this check" in output
+    assert ".github/workflows/user.yml decides this check" in output
     assert ".github/actions/install-ci-tools/action.yml decides this check" in output
+
+
+def test_the_owner_may_edit_user_unit_mise_config_and_another_actor_may_not():
+    proc = guard("smores56", "smores56", ".github/workflows/user.yml", "units/user/mise.toml")
+    assert proc.returncode == 0, combined(proc)
+    proc = guard("someone", "smores56", "units/user/mise.toml")
+    assert proc.returncode == 1
+    assert "units/user/mise.toml decides this check" in combined(proc)
 
 
 def test_another_actor_may_land_a_diff_that_touches_none_of_the_guarded_paths():

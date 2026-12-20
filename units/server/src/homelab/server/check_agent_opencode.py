@@ -187,5 +187,5 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the runbook runs the boundary proof",
-        ctx.has("sudo infra/scripts/check-agent-boundary.sh", RUNBOOK),
+        ctx.has_line_re(RUNBOOK, r"^sudo .*/state/scripts/check-agent-boundary\.sh$"),
     )

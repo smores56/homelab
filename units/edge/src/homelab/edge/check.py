@@ -1028,8 +1028,8 @@ class EdgeCheck:
     def bootstrap_redirect(self) -> bool:
         block = _block(_read(self.caddyfile), "bootstrap.sammohr.dev")
         return (
-            "redir https://raw.githubusercontent.com/smores56/homelab/main/"
-            "user/scripts/bootstrap.sh 302" in block
+            "redir https://raw.githubusercontent.com/smores56/homelab/main/units/user/state/scripts/bootstrap.sh 302"
+            in block
         )
 
     def recovery_blob(self) -> bool:

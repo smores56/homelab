@@ -33,8 +33,9 @@ concurrency:
 # The root `mise.toml` and `units/*/pyproject.toml` workspace are the selector.
 # The check resolves its diff base from the explicit CI base, then merge-base
 # `origin/main`, then `HEAD~1`, failing closed when none exists; there is no
-# full or scheduled mode. The machine job stays scoped to `units/`, which never
-# reads the human-interactive `user/` domain that has its own workflow.
+# full or scheduled mode. The machine job sets MISE_SCOPE=machine so the affected
+# unit selection never runs a user-scope unit's tests or installs the user
+# toolchain; the user workflow owns that domain separately.
 #
 # The pre-merge plan stays a job rather than a step: a reusable workflow cannot
 # be a step, and the plan needs its own `cloudflare-plan` environment, which the
@@ -154,6 +155,7 @@ jobs:
         env:
           MISE_AFFECTED_BASE: ${{ steps.select.outputs.base }}
           MISE_AFFECTED_HEAD: HEAD
+          MISE_SCOPE: machine
         run: mise run check
 
       # The retained drift guards run through the homelab-tooling CLI. The

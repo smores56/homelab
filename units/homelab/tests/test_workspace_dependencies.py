@@ -552,6 +552,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
         "homelab-tinyfish-proxy",
         "homelab-tofu",
         "homelab-tooling",
+        "homelab-user",
     }
     owners = build_ownership_map(units)
     assert owners["homelab.agent_egress"] == "homelab-agent-egress"
@@ -570,6 +571,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
     assert owners["homelab.tang"] == "homelab-tang"
     assert owners["homelab.tofu"] == "homelab-tofu"
     assert owners["homelab.tooling"] == "homelab-tooling"
+    assert owners["homelab.user"] == "homelab-user"
 
 
 def test_real_workspace_has_no_workspace_dependency_violations(repo_root: Path) -> None:

@@ -47,9 +47,9 @@ not add a second ownership table for the new units.
 ## Ownership and invariants
 
 - The machine is self-contained ([`docs/conventions.md`](docs/conventions.md)):
-  no unit, script, image build, or check reads the `user/` domain or a `$HOME`
-  path. `user/` is the human-interactive environment layered on top, imported
-  from `dotfiles` with history, never a build or boot prerequisite. The
+  no unit, script, image build, or check reads the `units/user/` domain or a
+  `$HOME` path. `units/user/` is the human-interactive environment layered on
+  top, imported from `dotfiles` with history, never a build or boot prerequisite. The
   boundary, the naming rule, the layout, the owner table and the secrets rule
   are written once there; the public `bootstrap` name's redirect is the one
   documented exception.

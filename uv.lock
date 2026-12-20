@@ -19,6 +19,7 @@ members = [
     "homelab-tinyfish-proxy",
     "homelab-tofu",
     "homelab-tooling",
+    "homelab-user",
     "homelab-workspace",
 ]
 
@@ -421,6 +422,21 @@ dev = [{ name = "homelab-core", editable = "units/homelab" }]
 name = "homelab-tooling"
 version = "0.0.1"
 source = { editable = "units/tooling" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-core" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "homelab-core", editable = "units/homelab" }]
+
+[[package]]
+name = "homelab-user"
+version = "0.0.1"
+source = { editable = "units/user" }
 
 [package.dev-dependencies]
 dev = [

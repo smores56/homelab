@@ -16,8 +16,8 @@ reachability, Cloudflare OpenTofu owns the zone, and the offline checks guard
 all of it.
 
 The machine is self-contained: no unit, script, image build, or check reads the
-human-interactive domain. That domain lives under `user/`, imported with its
-history from the historical `dotfiles` repository, and
+human-interactive domain. That domain lives under `units/user/`, imported with
+its history from the historical `dotfiles` repository, and
 [`docs/conventions.md`](docs/conventions.md) is the boundary, the naming rule
 and the ownership map the domains share.
 
@@ -49,9 +49,9 @@ configuration under `state/` and its pytest suite under `tests/`, and
 `units/secrets` carries the machine SOPS+age ciphertext and index state under
 `units/secrets/state/`. Application packages live under `units/<app>/`, and
 image-only units (`units/agent-runtime/`, `units/assistant/`) carry just
-`image/`, `unit.toml` and `README.md`; the legacy domains
-(`infra/lib/sysext/`, `user/`) keep their existing layout and migrate in later
-tasks;
+`image/`, `unit.toml` and `README.md`; `units/user/` owns the human-interactive
+state; the legacy domain `infra/lib/sysext/` keeps its existing layout and
+migrates in a later task;
 meanwhile run `uv sync --all-packages` and `uv run pytest` for the workspace
 tests, or `mise run check` for affected unit tests plus the focused lint and
 guard tasks.
@@ -65,7 +65,7 @@ guard tasks.
 | `units/<app>/` | Application units (`agent-egress`, `agent-media`, `data-plane`, `recovery`, `tinyfish-proxy`) hold `src/homelab/<module>/`, `tests/`, `unit.toml`, `pyproject.toml`, and `image/` where the unit builds an image. |
 | `units/<image>/` | Image-only build contexts (`agent-runtime`, `assistant`) hold `image/`, `unit.toml` and `README.md`, with no application source. |
 | `infra/` | Legacy shared infrastructure still migrating into units: `infra/lib/sysext/` holds the laptop sysext recipe and `infra/tests/` is the remaining lint contract until later tasks. |
-| `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`). |
+| `units/user/` | The human-interactive domain: dotfiles, mise environments, user secrets and Python CLIs in `state/` and `src/homelab/user/`, imported from `dotfiles` with history (`units/user/README.md`). |
 | `docs/` | Seven flat topic pages: conventions, datasets, apps, recovery kit, agent data plane, recovery reader and secrets (`docs/README.md`). Live operator steps stay in each host's `runbook.md`. |
 | `units/secrets/state/` | SOPS+age boot/operator ciphertext (`*.json`) and `index.json`, decrypted at boot or by the operator; CI references none. The runtime vault is `units/materia/state/secrets/vault.yml`, beside its component source. |
 | `tests/` | Shared test fixtures only. Suites live beside the package they own. |
@@ -81,7 +81,7 @@ guard tasks.
 | Shared policy, boot unit template or host facts, shared library and tool pin | `units/platform/` |
 | CI, deploy or operator script, repo-wide checker | `infra/scripts/` |
 | Cloudflare DNS, CAA or tailnet policy | `units/tofu/state/` |
-| Human dotfile, mise environment or user unit | `user/` |
+| Human dotfile, mise environment or user unit | `units/user/` (`units/user/state/` for dotfiles and mise configs) |
 | Topic document, canonical component checks and app notes | `docs/`, with app notes in `docs/apps.md` |
 
 ## Local checks

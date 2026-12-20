@@ -2883,7 +2883,7 @@ timer-template change; do not add a wrapper or helper script.
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
 `dev.mise.zellij-web.service` and `dev.mise.zellij-main-timer.timer` are
-mise-managed user units declared in `user/global/mise.personal.toml`; the server
+mise-managed user units declared in `units/user/state/global/mise.personal.toml`; the server
 image ships `/usr/bin/zellij`, pinned in `units/platform/state/pins.env` and checked
 against the binary's published sha256 at build time, and the image's tmpfiles
 fragment lingers the owner so the manager starts at boot with no login. `mise bootstrap`
@@ -3051,7 +3051,7 @@ its own checkouts under its home. The old direct `opencode.service` is masked
 for the agent so it cannot start a second listener. The binary is the agent's
 own (`~/.opencode/bin/opencode`, installed with OpenCode's curl installer and
 refreshed weekly by the mise-declared `dev.mise.opencode-update-timer.timer` in
-the agent's manager, installed from `user/global/mise.agent.toml` by
+the agent's manager, installed from `units/user/state/global/mise.agent.toml` by
 `install-agent-account.sh`); the wrapper proves the candidate
 inside the runtime image and restores `opencode.last-good` if it cannot run or
 serve. The Quadlet mounts the agent home into the generic runtime image, so the
@@ -3221,6 +3221,6 @@ folder, the assistant principal, the netns and mounts, local-first, and the
 deploy ref:
 
 ```sh
-cd ~/Repos/github.com/smores56/dotfiles
-sudo infra/scripts/check-agent-boundary.sh
+cd ~/Repos/github.com/smores56/homelab
+sudo units/user/state/scripts/check-agent-boundary.sh
 ```
