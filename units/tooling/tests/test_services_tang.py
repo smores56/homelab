@@ -465,6 +465,15 @@ done
 exit "{installer_rc}"
 """,
     )
+    write_stub(
+        bin_dir / "butane",
+        """#!/bin/sh
+case " $* " in
+  *" --check "*) exit 0 ;;
+esac
+printf '{"ignition":{"version":"3.4.0"}}\\n'
+""",
+    )
     return bin_dir, curl_log, installer_log, installer_ignition
 
 
@@ -546,7 +555,6 @@ def test_provision_renders_ignition_and_embeds_it_in_the_card(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    butane_path_or_skip()
     content = b"raw image bytes"
     host = make_tang_host(tmp_path, content=content)
     image = tmp_path / "good.raw.xz"
