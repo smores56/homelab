@@ -11,7 +11,11 @@ from homelab.server import check
 from homelab.server.check import CheckError, Context, Report, load_shell_env
 from homelab.server.check_access import _private_material_found
 from homelab.server.check_assistant_server import _has_policy
-from homelab.server.check_deploy import _copy_sources_exist, _runtime_installs_only_caddy
+from homelab.server.check_deploy import (
+    _copy_sources_exist,
+    _runtime_installs_only_caddy,
+    _state_tree_copy_sources,
+)
 from homelab.server.check_image import _loopback_block_last, _update_upgrades_the_deployment
 from homelab.server.check_secrets import _libexec_programs_from_text
 
@@ -164,6 +168,21 @@ def test_copy_source_existence_fixture(tmp_path: Path) -> None:
     assert _copy_sources_exist(context, str(containerfile))
     containerfile.write_text("FROM base\nCOPY units/x/missing /etc/missing\n", encoding="utf-8")
     assert not _copy_sources_exist(context, str(containerfile))
+
+
+def test_state_tree_copy_source_guard_ignores_code_and_refuses_state() -> None:
+    assert _state_tree_copy_sources(["units/materia/src/", "units/laptop/pyproject.toml"]) == []
+    assert _state_tree_copy_sources(
+        [
+            "units/materia/state/MANIFEST.toml",
+            "units/laptop/state/sysext/build.sh",
+            "units/laptop/state/sysext",
+        ]
+    ) == [
+        "units/materia/state/MANIFEST.toml",
+        "units/laptop/state/sysext/build.sh",
+        "units/laptop/state/sysext",
+    ]
 
 
 def test_libexec_scanner_ignores_comments_and_keeps_references() -> None:
