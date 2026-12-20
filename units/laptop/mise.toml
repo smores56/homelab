@@ -21,4 +21,5 @@ sources = [
   "../../.github/workflows/publish-sysext.yml",
   "../../.github/workflows/publish-laptop-sysext.yml",
   "../../.github/workflows/publish-bootc.yml",
+  "!@gitignore",
 ]

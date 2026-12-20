@@ -169,7 +169,9 @@ def extra_sources(
     canonical = set(CANONICAL_LOCAL_SOURCES)
     upstream = set(expected_upstream_sources)
     return [
-        source for source in effective_sources if source not in canonical and source not in upstream
+        source
+        for source in effective_sources
+        if source not in canonical and source not in upstream and source != "!@gitignore"
     ]
 
 
@@ -395,6 +397,8 @@ def test_effective_sources_keep_canonical_entries_and_tracked_extras(
             f"{unit}: {violation}"
             for violation in effective_source_violations(effective, expected_upstream)
         )
+        if "!@gitignore" not in effective:
+            violations.append(f"{unit}: missing !@gitignore source exclusion")
         violations.extend(
             f"{unit}: {violation}"
             for violation in extra_source_violations(

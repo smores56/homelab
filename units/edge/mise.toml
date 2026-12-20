@@ -24,4 +24,5 @@ sources = [
   "../tofu/state/tailscale.tf",
   "README.md",
   "runbook.md",
+  "!@gitignore",
 ]

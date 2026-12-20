@@ -19,4 +19,5 @@ sources = [
   "^unit.toml",
   "^pyproject.toml",
   "../../units/materia/state/**",
+  "!@gitignore",
 ]

@@ -28,4 +28,5 @@ sources = [
   "../*/state/**",
   "../*/image/**",
   "../*/shims/**",
+  "!@gitignore",
 ]

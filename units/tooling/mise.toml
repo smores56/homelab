@@ -23,4 +23,5 @@ sources = [
   "../../docs/**",
   "../../mise.toml",
   "../../units/**",
+  "!@gitignore",
 ]
