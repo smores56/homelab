@@ -87,10 +87,13 @@ Disabled = true
 Oneshot = true
 RestartedBy = ["agent-collect-sync.service", "agent-ffs.network"]
 
+# Thundermail is retired and Fastmail is the provider. Park the Thundermail
+# mail and calendar collectors until the separate Fastmail migration lands so
+# their dead-provider failures do not roll back every Materia apply.
 [[Services]]
 Service = "agent-collect-calendar.service"
 Type = "unit"
-State = "lazy"
+State = "inert"
 Disabled = true
 Oneshot = true
 RestartedBy = ["agent-collect-calendar.service", "agent-ffs.network", "agent-collect.network"]
@@ -111,6 +114,8 @@ RestartedBy = ["agent-collect-sync.timer"]
 [[Services]]
 Service = "agent-collect-calendar.timer"
 Type = "unit"
+State = "lazy"
+Disabled = true
 RestartedBy = ["agent-collect-calendar.timer"]
 
 [[Services]]
@@ -121,6 +126,8 @@ RestartedBy = ["agent-collect-finance.timer"]
 [[Services]]
 Service = "agent-mail-stream.service"
 Type = "unit"
+State = "lazy"
+Disabled = true
 RestartedBy = ["agent-mail-stream.service", "agent-collect.network"]
 
 [[Services]]

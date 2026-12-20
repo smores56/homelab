@@ -324,6 +324,16 @@ def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
         assert "publish_mail" not in path.read_text(encoding="utf-8"), path
 
 
+def test_thundermail_collectors_are_parked_until_fastmail_migration(repo_root: Path) -> None:
+    manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
+    rows = {row["Service"]: row for row in manifest["Services"]}
+    assert rows["agent-collect-calendar.service"]["State"] == "inert"
+    assert rows["agent-collect-calendar.timer"]["State"] == "lazy"
+    assert rows["agent-collect-calendar.timer"]["Disabled"] is True
+    assert rows["agent-mail-stream.service"]["State"] == "lazy"
+    assert rows["agent-mail-stream.service"]["Disabled"] is True
+
+
 def test_collector_services_have_standalone_shapes(repo_root: Path) -> None:
     component = repo_root / AGENT
     expected = {
@@ -414,7 +424,7 @@ def test_collector_manifest_entries_and_timers(repo_root: Path) -> None:
     for name in ("sync", "calendar", "finance"):
         service_row = services[f"agent-collect-{name}.service"]
         assert service_row["Type"] == "unit"
-        assert service_row["State"] == "lazy"
+        assert service_row["State"] == ("inert" if name == "calendar" else "lazy")
         assert service_row["Disabled"] is True
         assert service_row["Oneshot"] is True
         timer_row = services[f"agent-collect-{name}.timer"]
