@@ -79,6 +79,7 @@ one.
 | opencode / Claude | `Mod+A` | `cmd-ctrl-a` |
 | browser | `Mod+B` | `cmd-ctrl-b` |
 | restore layout | `Mod+Alt+L` | `cmd-alt-l` |
+| caffeine | `Mod+Alt+C` | `cmd-alt-c` |
 | calendar | `Mod+C` | `cmd-ctrl-c` |
 | files | `Mod+O` | `cmd-ctrl-o` |
 | email | `Mod+E` | `cmd-ctrl-e` |
@@ -105,7 +106,13 @@ open the one Fastmail window. `cmd-ctrl-c` opens Calendar.app.
 `cmd-ctrl-a` opens the Claude desktop app.
 `Mod+O` opens Luciole, the extension's file manager and the `inode/directory`
 handler; Luciole is also the FileChooser portal backend, so portal Open and
-Save dialogs use it with GTK as the fallback. `Mod+T` keeps the named Zellij
+Save dialogs use it with GTK as the fallback. `Mod+Alt+C` toggles the built-in
+Noctalia caffeine idle inhibitor, and `cmd-alt-c` toggles macOS's built-in
+`caffeinate -di` assertion through the `caffeine-toggle` helper; either one
+keeps the machine awake until toggled off. The Zellij zjstatus bar shows a
+filled gold coffee cup while the machine is kept awake and an outline cup
+otherwise; both toggles ask zjstatus to rerun the indicator command immediately,
+while the 5s poll catches changes made elsewhere. `Mod+T` keeps the named Zellij
 session; the XDG terminal handler is the Ghostty fallback, not the primary
 session.
 `Mod+Left/Right` walk tabs and then columns; `Mod+Up/Down` stays stack
@@ -156,9 +163,9 @@ the same `default-app` lookup as their chords. Other windows stay, to the right.
 ## Linux-only
 
 `Mod+Alt`: `L` restores the laptop's coding layout, `V` toggle floating,
-`C` control center, `S` Orca, `O` overview, `P` power off monitors, `Slash`
-hotkey cheatsheet, `Escape` keyboard inhibit, `Comma`/`Period` expel/consume
-with the neighbour.
+`A` control center, `C` caffeine, `S` Orca, `O` overview, `P` power off
+monitors, `Slash` hotkey cheatsheet, `Escape` keyboard inhibit,
+`Comma`/`Period` expel/consume with the neighbour.
 
 `Mod+Alt+L` runs `umbriel-layout`: it follows the machine's https handler to the
 current browser, launches the browser, Zellij and OpenCode if needed, puts
@@ -200,6 +207,9 @@ to the same folder under macOS's own name, without the clipboard copy.
 - `Cmd+Ctrl+F` (maximize) shadows Enter Full Screen; both mean fullscreen.
 - `Cmd+Ctrl+D` is free again: files is `Cmd+Ctrl+O`, so Dictionary lookup works.
 - `Cmd+Alt+L` restores the standing layout; `Cmd+Ctrl+L` stays free.
+- `Cmd+Alt+C` toggles the built-in `caffeinate` assertion instead of using the
+  `Cmd+Ctrl` Act layer, mirroring Linux's `Mod+Alt+C` utility chord; it shadows
+  Finder's Option-Command-C Copy as Pathname.
 - `Mod+G` / `Cmd+Ctrl+G` toggles tabs instead of `Mod+W`, because `Cmd+W` is
   the close chord on macOS.
 - On Umbriel `Mod+Up/Down` stays stack movement; `Mod+Left/Right` walk tabs

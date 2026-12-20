@@ -366,3 +366,48 @@ def test_umbriel_autostart_leaves_1password_to_its_xdg_entry(dotfiles_group: Pat
     ).read_text(encoding="utf-8")
     assert 'autostart = ["noctalia"]' in text
     assert "1password --silent" not in text
+
+
+def test_caffeine_keybinds_toggle_and_control_center_moves(
+    dotfiles_group: Path,
+) -> None:
+    linux = profile_home(dotfiles_group, "desktop-linux")
+    macos_home = profile_home(dotfiles_group, "desktop-macos")
+    common = profile_home(dotfiles_group, "common")
+    umbriel = load_toml(linux / ".config/umbriel/config.toml.tera")
+    keybinds = umbriel["keybinds"]
+    assert keybinds["Mod+Alt+C"] == {"action": "spawn caffeine-toggle", "repeat": False}
+    assert keybinds["Mod+Alt+A"] == "spawn noctalia msg panel-toggle control-center"
+    aero = macos_home / ".config/aerospace/aerospace.toml.tera"
+    bind = "cmd-alt-c = 'exec-and-forget \"$HOME/.local/bin/caffeine-toggle\"'"
+    assert bind in aero.read_text(encoding="utf-8").splitlines()
+    toggle = common / ".local/bin/caffeine-toggle"
+    assert toggle.stat().st_mode & stat.S_IXUSR
+    assert not (macos_home / ".local/bin/caffeine-toggle").exists()
+    script = toggle.read_text(encoding="utf-8")
+    assert '"$noctalia" msg caffeine-toggle' in script
+    assert "nohup /usr/bin/caffeinate -di" in script
+    assert "assertion='^/usr/bin/caffeinate -di$'" in script
+    assert "zjstatus::rerun::command_caffeine" in script
+    assert "com.intelliscapesolutions.caffeine" not in script
+    macos = load_toml(profile_config(dotfiles_group, "desktop-macos"))
+    assert "brew-cask:caffeine" not in macos["bootstrap"]["packages"]
+    status = common / ".local/bin/caffeine-status"
+    assert status.stat().st_mode & stat.S_IXUSR
+    status_script = status.read_text(encoding="utf-8")
+    assert '"idle" "noctalia" "Caffeine" "block"' in status_script
+    assert "󰅶" in status_script and "󰛊" in status_script
+    layout = (common / ".config/zellij/layouts/minimal.kdl").read_text(encoding="utf-8")
+    assert "{command_caffeine}" in layout
+    assert (
+        'command_caffeine_command "sh -c \'exec \\"$HOME/.local/bin/caffeine-status\\" --zjstatus\'"'
+        in layout
+    )
+    assert 'command_caffeine_rendermode "dynamic"' in layout
+    page = " ".join((linux / "KEYBINDS.md").read_text(encoding="utf-8").split())
+    assert "| caffeine | `Mod+Alt+C` | `cmd-alt-c` |" in page
+    assert "`Mod+Alt+C` toggles the built-in Noctalia caffeine idle inhibitor" in page
+    assert "`cmd-alt-c` toggles macOS's built-in `caffeinate -di` assertion" in page
+    assert "filled gold coffee cup while the machine is kept awake" in page
+    assert "both toggles ask zjstatus to rerun the indicator command immediately" in page
+    assert "`A` control center, `C` caffeine" in page
