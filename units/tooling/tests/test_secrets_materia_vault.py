@@ -28,9 +28,9 @@ def _run(
 
 def _component_fixture(tmp_path: Path) -> Path:
     work = tmp_path / "repo"
-    (work / "apps" / "materia" / "components" / "demo").mkdir(parents=True)
-    (work / "hosts" / "server" / "scripts").mkdir(parents=True)
-    (work / "apps" / "materia" / "components" / "demo" / "MANIFEST.toml").write_text(
+    (work / "units" / "materia" / "state" / "components" / "demo").mkdir(parents=True)
+    (work / "units" / "server" / "state" / "scripts").mkdir(parents=True)
+    (work / "units" / "materia" / "state" / "components" / "demo" / "MANIFEST.toml").write_text(
         """\
 Secrets = ["demo-secret"]
 
@@ -40,11 +40,13 @@ RestartedBy = []
 """,
         encoding="utf-8",
     )
-    (work / "apps" / "materia" / "components" / "demo" / "demo.container").write_text(
+    (work / "units" / "materia" / "state" / "components" / "demo" / "demo.container").write_text(
         "Secret=materia-demo-secret,type=mount,target=/run/secrets/demo\n",
         encoding="utf-8",
     )
-    (work / "hosts" / "server" / "scripts" / "good.sh").write_text("ok\n", encoding="utf-8")
+    (work / "units" / "server" / "state" / "scripts" / "good.sh").write_text(
+        "ok\n", encoding="utf-8"
+    )
     return work
 
 
@@ -66,7 +68,7 @@ def test_a_component_secret_consumed_only_inside_its_component_passes(
 
 def test_a_secret_read_outside_its_component_fails(tmp_path: Path) -> None:
     work = _component_fixture(tmp_path)
-    (work / "hosts" / "server" / "scripts" / "bad.sh").write_text(
+    (work / "units" / "server" / "state" / "scripts" / "bad.sh").write_text(
         "Secret=materia-demo-secret,type=mount\n", encoding="utf-8"
     )
     result = _run([*CLI, "materia-vault", "check", "--repo", str(work)])
@@ -76,7 +78,7 @@ def test_a_secret_read_outside_its_component_fails(tmp_path: Path) -> None:
 
 def test_a_declared_secret_with_no_component_consumer_fails(tmp_path: Path) -> None:
     work = _component_fixture(tmp_path)
-    (work / "apps" / "materia" / "components" / "demo" / "demo.container").write_text(
+    (work / "units" / "materia" / "state" / "components" / "demo" / "demo.container").write_text(
         "no secret here\n", encoding="utf-8"
     )
     result = _run([*CLI, "materia-vault", "check", "--repo", str(work)])
@@ -90,7 +92,7 @@ def test_a_vault_key_that_disagrees_with_the_component_declarations_fails(
     tmp_path: Path,
 ) -> None:
     work = _component_fixture(tmp_path)
-    vault = work / "apps" / "materia" / "secrets" / "vault.yml"
+    vault = work / "units" / "materia" / "state" / "secrets" / "vault.yml"
     vault.parent.mkdir(parents=True)
     vault.write_text(
         """\
@@ -112,7 +114,7 @@ def test_a_vault_in_the_indentation_sops_writes_matches_the_component_declaratio
     tmp_path: Path,
 ) -> None:
     work = _component_fixture(tmp_path)
-    vault = work / "apps" / "materia" / "secrets" / "vault.yml"
+    vault = work / "units" / "materia" / "state" / "secrets" / "vault.yml"
     vault.parent.mkdir(parents=True)
     vault.write_text(
         """\
@@ -235,7 +237,7 @@ def test_the_migration_round_trips_the_retired_bundles_and_prints_no_value(
         },
         env,
     )
-    vault = work / "apps" / "materia" / "secrets" / "vault.yml"
+    vault = work / "units" / "materia" / "state" / "secrets" / "vault.yml"
     result = _run(
         [*CLI, "materia-vault", "migrate", "--repo", str(work)],
         cwd=work,
@@ -287,4 +289,4 @@ def test_the_migration_refuses_a_missing_identity_before_writing_the_vault(
     )
     assert result.returncode != 0
     assert "SOPS_AGE_KEY" in result.stdout + result.stderr
-    assert not (work / "apps" / "materia" / "secrets" / "vault.yml").exists()
+    assert not (work / "units" / "materia" / "state" / "secrets" / "vault.yml").exists()

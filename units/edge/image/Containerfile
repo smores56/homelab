@@ -1,0 +1,418 @@
+# Derived uCore bootc image for the public edge (design #939, task T4). Built by
+# homelab-tooling build-image edge and published by
+# .github/workflows/publish-edge-image.yml.
+#
+# The base doctrine is units/server/image/Containerfile's, unchanged: the base is the
+# uCore `stable` stream tag from units/platform/state/pins.env, not a digest-pinned build.
+# Upstream publishes new streams constantly and ghcr garbage-collects superseded
+# digests within hours, so a pinned digest rots into "manifest unknown" build
+# failures. The build resolves the tag and passes the digest as BASE_DIGEST,
+# which is what the org.opencontainers.image.base.digest label below records:
+# nothing in the repository pins the base, so the built image is the only
+# durable statement of what it was built on.
+#
+# What this image is: the boot contract. firewalld with the emptied public zone,
+# sshd hardened and reachable on the tailnet only, the tailnet join, the boot
+# counter, the recovery reader program/blob, the Materia controller and the
+# greenboot ordering that waits for the first sync. The Caddy configuration,
+# static site, caddy-apply program and the copyparty/recovery units are owned by
+# the Materia gateway component (units/materia/state/components/gateway/), so a route or
+# unit change is a Materia sync and not a reboot/image rebuild. There is no edge
+# runtime sysext and no baseline DDI. Everything the image ships is
+# configuration under /usr and one sshd drop-in; no secret, signing key, age
+# identity, auth key or recovery blob may ever enter it. The auth key and the
+# Caddy environment file are the operator's, at paths the units name and bootc
+# deliberately does not reconcile.
+
+ARG BASE_IMAGE
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
+
+# The shared Python/uv runtime and the workspace venv are built in a stage that
+# derives from the published python-base image. The final bootc image copies
+# only the runtime and the venv, so no Containerfile installs its own Python.
+FROM ${PYTHON_BASE_IMAGE} AS python-runtime
+
+# The workspace root and every member's metadata and sources are required for
+# `uv sync --locked --all-packages`: uv builds all workspace members from the
+# one root lockfile even when the host only imports a subset at runtime.
+COPY pyproject.toml uv.lock /build/
+COPY units/edge/pyproject.toml /build/units/edge/pyproject.toml
+COPY units/homelab/pyproject.toml /build/units/homelab/pyproject.toml
+COPY units/laptop/pyproject.toml /build/units/laptop/pyproject.toml
+COPY units/materia/pyproject.toml /build/units/materia/pyproject.toml
+COPY units/platform/pyproject.toml /build/units/platform/pyproject.toml
+COPY units/secrets/pyproject.toml /build/units/secrets/pyproject.toml
+COPY units/server/pyproject.toml /build/units/server/pyproject.toml
+COPY units/tang/pyproject.toml /build/units/tang/pyproject.toml
+COPY units/tofu/pyproject.toml /build/units/tofu/pyproject.toml
+COPY units/tooling/pyproject.toml /build/units/tooling/pyproject.toml
+COPY units/edge/src /build/units/edge/src
+COPY units/homelab/src /build/units/homelab/src
+COPY units/laptop/src /build/units/laptop/src
+COPY units/materia/src /build/units/materia/src
+COPY units/platform/src /build/units/platform/src
+COPY units/secrets/src /build/units/secrets/src
+COPY units/server/src /build/units/server/src
+COPY units/tang/src /build/units/tang/src
+COPY units/tofu/src /build/units/tofu/src
+COPY units/tooling/src /build/units/tooling/src
+WORKDIR /build
+
+# The recovery reader package still comes from infra/lib/python/recovery (its
+# app migration is later) and imports cryptography for blob validation and
+# decryption. cryptography is pinned to the same 50.0.2 version as the root dev
+# group and the recovery requirements lock; no distribution Python is added.
+RUN set -eux; \
+    UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
+      uv sync --locked --all-packages --no-dev --no-editable --no-cache; \
+    uv pip install --python /usr/libexec/homelab/venv/bin/python --no-deps --no-cache cryptography==50.0.2; \
+    /usr/libexec/homelab/venv/bin/python -c 'import cryptography; import homelab.edge.check, homelab.edge.firewall, homelab.edge.recovery, homelab.tooling.cli, homelab.tooling.notify; assert cryptography.__version__ == "50.0.2"'
+
+FROM ${BASE_IMAGE}
+
+ARG BASE_IMAGE
+# The digest the tag resolved to at build time, passed by homelab-tooling build-image
+# and the publish workflow. The image asserts nothing about its value; it is
+# recorded so a built image still names the exact base it was built on.
+ARG BASE_DIGEST
+ARG RESTIC_VERSION
+ARG RESTIC_SHA256
+
+# base.name is the tag the build asked for and base.digest is what that tag
+# resolved to, both recorded here because nothing in the repository pins them.
+LABEL org.opencontainers.image.title="smoresnet edge image" \
+      org.opencontainers.image.description="Derived uCore bootc image for the public edge" \
+      org.opencontainers.image.source="https://github.com/smores56/homelab" \
+      org.opencontainers.image.base.name="${BASE_IMAGE}" \
+      org.opencontainers.image.base.digest="${BASE_DIGEST}" \
+      org.opencontainers.image.vendor="smores56"
+
+# Shared Python/uv runtime layer and the built workspace venv. The venv records
+# its base interpreter at /opt/homelab-python/current, so both are copied to the
+# same paths they were built at.
+COPY --from=python-runtime /opt/homelab-python /opt/homelab-python
+COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
+ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    VIRTUAL_ENV=/usr/libexec/homelab/venv \
+    UV_PYTHON_INSTALL_DIR=/opt/homelab-python \
+    UV_PYTHON_PREFERENCE=only-managed \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON=/opt/homelab-python/current/bin/python3.14
+
+# The packages this image adds, and the places it departs from the server's
+# no-package-layer rule for stated reasons: uCore minimal carries firewalld,
+# Tailscale, sshd, nftables and Podman, but no Caddy, and the edge's whole job is
+# Caddy. Fedora packages it (2.11.x on f45, above the 2.6 floor the Caddyfile's
+# `tls` block needs -- public-edge.md:19 records why 2.4 cannot parse it), and the
+# package brings the hardened unit this image adapts rather than replaces: Type=notify,
+# User=caddy and the ambient capability for binding 443 are what let a non-root
+# Caddy listen on a privileged port. A hash-pinned release tarball would be the
+# server's doctrine instead, at the cost of hand-rolling that unit, the account
+# and the capability -- for a binary whose config is validated at build time
+# below. The build fails on a Caddy older than 2.6 or without that unit.
+#
+# copyparty is the recovery view's file server (#1134, T12): Fedora packages it
+# (1.20.x on f43+), so the version and its patch path are the RPM's and the
+# image rebuild, not a second tarball pin. The package ships no systemd unit, so
+# the Materia gateway component carries one beside it
+# (units/materia/state/components/gateway/) -- that unit's comments hold the flag contract that makes the
+# volume read-only. policycoreutils supplies semanage so the image can label the
+# Materia scripts directory bin_t, which systemd needs for scripts it executes.
+#
+# greenboot is the second package, and it is the answer to a question this
+# repository used to own: boot_success/boot_counter, the health checks that run
+# after boot, and the `bootc rollback` a failed one triggers are the package's
+# (#941's mechanism as a distribution package rather than a snippet here). Its
+# GRUB script is installed by /usr/libexec/boot-counter, because bootupd will not
+# regenerate the grub.cfg that would source it (public-edge.md).
+RUN set -eux; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 bzip2 policycoreutils; \
+    dnf5 clean all; \
+    rm -rf /var/cache/dnf /var/cache/libdnf5
+
+# Materia installs executable component scripts under /var/lib/materia/scripts
+# and systemd runs them directly. /var inherits var_lib_t, which an enforcing
+# host refuses to exec; label the tree bin_t in the image's policy store and
+# assert the rule landed. The store is written through libsemanage's own tools
+# with -N (no reload inside the build container), then refreshed, the same way
+# the server bakes its policy store (SDLC #1374); tmpfiles relabels the live
+# tree at boot.
+RUN set -eux; \
+    test -x /usr/bin/semodule || { echo "semodule is missing from the base: the image could not bake its policy store" >&2; exit 1; }; \
+    test -x /usr/bin/semanage || { echo "semanage is missing: the Materia scripts directory could not be labelled bin_t" >&2; exit 1; }; \
+    test ! -e /usr/etc/selinux || { echo "/usr/etc/selinux is a shipped store: bootc treats a /usr/etc default as undefined behaviour" >&2; exit 1; }; \
+    semanage fcontext -N -a -t bin_t '/var/lib/materia/scripts(/.*)?' || \
+      semanage fcontext -N -m -t bin_t '/var/lib/materia/scripts(/.*)?'; \
+    semodule -N --refresh; \
+    test -f /etc/selinux/targeted/policy/policy.35 || { echo "the image has no compiled policy.35 after labelling the Materia scripts directory" >&2; exit 1; }; \
+    semanage fcontext -l | awk '$1 == "/var/lib/materia/scripts(/.*)?" && $NF ~ /:bin_t:/ { found = 1 } END { exit !found }' || { echo "the Materia scripts directory is not labelled bin_t in the image store" >&2; exit 1; }
+
+# greenboot ships its GRUB snippet for bootupd to inject, and bootupd injects
+# nothing on this host: grub.cfg was generated once and is never regenerated.
+# The snippet is kept as image content under the image's own path and removed
+# from bootupd's directory, because a regeneration that did inject it would run
+# the counter twice in one boot and spend two of the three attempts.
+RUN set -eux; \
+    install -d -m 0755 /usr/share/homelab; \
+    install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/homelab/boot-counter.cfg; \
+    rm -f /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
+
+# The whole rootfs: the firewalld zones and the boot counter snippet under
+# /usr/share, the firewall helpers under /usr/libexec, the units under
+# /usr/lib/systemd/system and the one sshd drop-in under /etc/ssh. `COPY <dir>/ /`
+# keeps every path the tree names, so the tree is the whole delivery -- the same
+# shape as the server image's rootfs, and the reason the publish workflow's path
+# filter has to cover everything this Containerfile reads.
+COPY units/edge/state/rootfs/ /
+# The edge's image-owned controller units (gateway-update.service/timer) are
+# authored under units/edge/state/systemd and copied whole; the boot plane is
+# rendered separately below.
+COPY units/edge/state/systemd/ /usr/lib/systemd/system/
+# The boot plane is rendered, not copied: one authored body per role lives in
+# units/platform/state/systemd/units/ with {{token}} where a host differs, and this host's values
+# in units/platform/state/hosts.d/. Only {{token}} and the two block forms are substituted, so the
+# rest of the unit text carries through byte for byte.
+COPY units/platform/src/homelab/platform/render_units.py units/platform/state/systemd/units/ /run/build/units/
+COPY units/platform/state/hosts.d/edge.env /run/build/host.env
+RUN /usr/libexec/homelab/venv/bin/python /run/build/units/render_units.py --facts /run/build/host.env \
+    --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
+
+# greenboot's required check is one program shared with the server
+# (units/platform/state/greenboot/required.d) with this host's assertions beside it
+# (units/platform/state/greenboot/assertions.d/edge). greenboot runs every executable in
+# required.d, so only the check is executable there: the assertion file lives
+# outside the directory it would otherwise be run from. The greenboot-healthcheck
+# drop-in raises the start timeout and orders the check after gateway-update.service,
+# so a first sync in progress is not mistaken for a failed deployment.
+COPY units/platform/state/greenboot/required.d/10-health.sh \
+     /etc/greenboot/check/required.d/10-health.sh
+COPY units/platform/state/greenboot/assertions.d/edge/10-health.sh \
+     /etc/greenboot/assertions.d/10-health.sh
+
+# The shared boot helpers are Python tooling already installed in the workspace
+# venv: ship thin shims at each path systemd runs. The boot plane's shell library
+# remains available for the platform helpers that source it.
+COPY units/platform/state/shell/ /usr/libexec/lib/shell/
+COPY units/edge/state/scripts/boot-counter.sh /usr/libexec/boot-counter
+# The daily update program and its pre-switch hooks. The deploy-update role is the only
+# edge deploy path: it switches the published edge reference and greenboot judges
+# the boot. There is no receiver, no poll, no queue, and no edge boot gate.
+COPY units/tooling/shims/deploy-page.sh /usr/libexec/deploy-page
+# The update window records whether its restart was a soft reboot, so the reboot
+# report can name it: a soft reboot keeps the kernel, so nothing in the journal
+# separates the two afterwards.
+COPY units/edge/state/scripts/update-restart.sh /usr/libexec/update-restart
+# The reader is the edge's only restic consumer. It is the server's binary pin,
+# installed the same way, plus the FUSE mount helper restic's go-fuse calls by
+# its unversioned name; Fedora's fuse3 package supplies fusermount3 only.
+RUN set -eux; \
+    curl -fsSLo /tmp/restic.bz2 \
+      "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2"; \
+    echo "${RESTIC_SHA256}  /tmp/restic.bz2" | sha256sum -c -; \
+    bzip2 -dc /tmp/restic.bz2 > /usr/bin/restic; \
+    chmod 0755 /usr/bin/restic; \
+    ln -sf /usr/bin/fusermount3 /usr/bin/fusermount; \
+    rm -f /tmp/restic.bz2
+
+COPY infra/lib/python/recovery /usr/lib/recovery/python/recovery
+
+RUN set -eux; \
+    chmod 0755 /usr/libexec/firewall-zones /usr/libexec/firewall-bind; \
+    chmod 0755 /usr/libexec/firewall-prejoin; \
+    chmod 0755 /usr/libexec/deploy-page /usr/libexec/update-restart; \
+    chmod 0755 /usr/libexec/boot-counter /usr/libexec/recovery; \
+    chmod 0755 /etc/greenboot/check/required.d/10-health.sh; \
+    chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
+    chmod 0644 /usr/share/homelab/firewalld/zones/public.xml /usr/share/homelab/firewalld/zones/tailscale.xml; \
+    chmod 0644 /etc/ssh/sshd_config.d/05-edge-hardening.conf; \
+    chmod 0644 /usr/lib/systemd/system/caddy.service.d/10-homelab.conf; \
+    chmod 0644 /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf; \
+    rm -rf /etc/caddy; \
+    systemctl enable \
+      caddy.service \
+      firewalld.service \
+      greenboot-healthcheck.service \
+      boot-counter.service \
+      boot-rw.service \
+      boot-counter-arm.service \
+      image-update.timer \
+      gateway-update.service \
+      gateway-update.timer \
+      podman.socket \
+      firewall-zones.service \
+      firewall-public.service \
+      firewall-prejoin.service \
+      firewall-tailscale.service \
+      tailscale-up.service \
+      tailscaled.service; \
+    # The base has two updaters: rpm-ostree's own and the vendor bootc timer.
+    # One updater only: image-update.timer, in its 03:30 window.
+    systemctl mask rpm-ostreed-automatic.timer bootc-fetch-apply-updates.timer
+
+# firewalld has to parse the shipped zones before this image can boot, and the one
+# thing that proves it is firewalld's own validator: the zones are staged into
+# /etc only for the check and then removed, because a zone file the image leaves
+# in /etc is one bootc will never update again -- firewall-zones.service
+# is what puts them there on every boot, from /usr/share.
+RUN set -eux; \
+    install -d -m 0755 /etc/firewalld/zones; \
+    install -m 0644 /usr/share/homelab/firewalld/zones/public.xml /etc/firewalld/zones/public.xml; \
+    install -m 0644 /usr/share/homelab/firewalld/zones/tailscale.xml /etc/firewalld/zones/tailscale.xml; \
+    firewall-offline-cmd --set-default-zone=drop; \
+    firewall-offline-cmd --check-config; \
+    rm -f /etc/firewalld/zones/public.xml /etc/firewalld/zones/tailscale.xml
+
+# The Caddy runtime is Materia component content now
+# (units/materia/state/components/gateway/): the image validates the drop-in's path and
+# the runtime apply program, while caddy-apply and the drop-in's ExecStartPre
+# validate the file on the edge before Caddy loads it. The payload staging,
+# prune step and baseline DDI this image used to build are gone with the edge sysext.
+#
+# sshd's policy is the only route into this box, so a drop-in it refuses to parse
+# would take the host off the network with no recovery but the provider's VNC
+# console. A build carries no host keys yet and sshd refuses to start without one,
+# so the check runs against a throwaway key that is deleted in the same layer. The
+# two -T queries are what prove the policy itself, not just that it parses: one
+# arrival from a public address and one from loopback, both key-only. The keyword
+# match is case-insensitive because OpenSSH 10 prints CamelCase names, and a
+# lowercase comparison would read "no output" as success. The image ships no key
+# to derive a type from (Ignition delivers it), so the server build owns that
+# assertion; this box's key type is held by the Ignition test.
+RUN set -eux; \
+    mkdir -p /run/sshd; \
+    tmp=$(mktemp -d); \
+    ssh-keygen -q -t ed25519 -N '' -f "$tmp/hostkey"; \
+    sshd -t -o HostKey="$tmp/hostkey"; \
+    for addr in 203.0.113.7 127.0.0.1; do \
+      test "$(sshd -T -o HostKey="$tmp/hostkey" -C addr="$addr",user=root | awk 'tolower($1) == "passwordauthentication" { print tolower($2) }')" = no || { \
+        echo "sshd accepts a password from $addr; the edge is keys only" >&2; exit 1; }; \
+      test "$(sshd -T -o HostKey="$tmp/hostkey" -C addr="$addr",user=root | awk 'tolower($1) == "permitrootlogin" { print tolower($2) }')" = prohibit-password || { \
+        echo "sshd permits more than a key login for root from $addr" >&2; exit 1; }; \
+    done; \
+    rm -rf "$tmp"
+
+# Fail the build if the base is not a stream tag, or if the rootfs did not arrive
+# whole. Each assertion is a property the edge's checks and the deploy gate
+# predicate on, and every one of them is cheap here and expensive on a box whose
+# console is a provider's VNC page.
+RUN set -eux; \
+    case "${BASE_IMAGE}" in \
+      *:latest) echo "BASE_IMAGE must be a stream tag, not :latest: ${BASE_IMAGE}" >&2; exit 1 ;; \
+      *@sha256:*) echo "BASE_IMAGE must be a stream tag, not a digest: ${BASE_IMAGE}" >&2; exit 1 ;; \
+      *:*) ;; \
+      *) echo "BASE_IMAGE must be a tagged reference: ${BASE_IMAGE}" >&2; exit 1 ;; \
+    esac; \
+    test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
+    test -f /usr/bin/caddy || { echo "caddy is missing: the edge has nothing to serve with" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/caddy.service || { echo "the caddy package no longer ships caddy.service; 10-homelab.conf has no unit to modify" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy drop-in is missing: Caddy would serve the packaged config instead of the Materia component's" >&2; exit 1; }; \
+    grep -qF -- '--config /var/lib/materia/components/gateway/Caddyfile' /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy unit does not pass --config for the configuration the Materia component ships" >&2; exit 1; }; \
+    test ! -e /etc/caddy || { echo "/etc/caddy exists: bootc keeps a host's /etc, so a packaged config there would shadow the one Materia installs" >&2; exit 1; }; \
+    test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
+    test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
+    test -x /usr/libexec/homelab/venv/bin/python || { echo "the workspace venv Python is missing: no host program could run" >&2; exit 1; }; \
+    /usr/libexec/homelab/venv/bin/python -c 'import homelab.edge.check, homelab.edge.firewall, homelab.edge.recovery, homelab.tooling.cli, homelab.tooling.notify, cryptography' || { echo "the workspace venv is missing an edge or tooling module, or cryptography" >&2; exit 1; }; \
+    test -x /usr/libexec/firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
+    test -f /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
+    ! grep -q '<service' /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone carries a service list; stock public ships ssh, which would publish sshd on the internet" >&2; exit 1; }; \
+    grep -q '<port port="443" protocol="tcp"/>' /usr/share/homelab/firewalld/zones/public.xml; \
+    grep -q '<port port="41641" protocol="udp"/>' /usr/share/homelab/firewalld/zones/public.xml; \
+    grep -q '<icmp-block name="echo-request"/>' /usr/share/homelab/firewalld/zones/public.xml; \
+    grep -q '<interface name="tailscale0"/>' /usr/share/homelab/firewalld/zones/tailscale.xml; \
+    ! grep -rlE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes' /etc/ssh/sshd_config.d | grep -qv '90-enable-localhost-passwords.conf' || { echo "a password-auth sshd drop-in shipped: the edge is keys only" >&2; exit 1; }; \
+    grep -qF -- '--ssh=false' /usr/lib/systemd/system/tailscale-up.service || { echo "the join unit does not turn Tailscale SSH off" >&2; exit 1; }; \
+    grep -qF -- 'LoadCredential=tailscale-authkey' /usr/lib/systemd/system/tailscale-up.service || { echo "the join unit does not read its key from a credential" >&2; exit 1; }; \
+    test ! -e /etc/homelab/tailscale-authkey || { echo "an auth key is in the image: it is the operator's, and never image content" >&2; exit 1; }; \
+    test ! -e /etc/homelab/webhook-secret.yaml || { echo "a webhook secret is in the image: no listener authenticates against one any more" >&2; exit 1; }; \
+    test ! -e /etc/caddy/site.env || { echo "the Caddy environment file is in the image: its upstreams are the operator's" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/image-update.timer || { echo "the daily image update timer is missing" >&2; exit 1; }; \
+    grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' /usr/lib/systemd/system/image-update.service || { echo "the update unit does not upgrade the deployment the host boots and reboot into it" >&2; exit 1; }; \
+    grep -qxF 'SuccessExitStatus=SIGTERM' /usr/lib/systemd/system/image-update.service || { echo "the update unit calls its own restart a failure: the queued reboot would drop the OnFailure page" >&2; exit 1; }; \
+    ! grep -qE 'skopeo|bootc switch' /usr/lib/systemd/system/image-update.service || { echo "the digest-resolution pipeline is back: the deployment tracks :latest and bootc upgrade follows it" >&2; exit 1; }; \
+    bootc upgrade --help 2>/dev/null | grep -q -- '--soft-reboot' || { echo "this base's bootc cannot prepare a soft reboot: the update unit would fail every window" >&2; exit 1; }; \
+    grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' /usr/lib/systemd/system/image-update.timer || { echo "the edge window is not its own 03:30 local" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/image-update.timer || { echo "the daily image update timer is not enabled" >&2; exit 1; }; \
+    test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not in the image: a failed switch would page nobody" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: it would page the server's check or nothing" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the file the edge runbook stages" >&2; exit 1; }; \
+    test ! -e /usr/lib/systemd/system/deploy-poll.timer || { echo "the poll timer is back: the edge would have two deploy triggers" >&2; exit 1; }; \
+    test -x /usr/libexec/firewall-prejoin || { echo "the pre-join firewall helper is missing: a host that cannot join the tailnet would have no way in at all" >&2; exit 1; }; \
+    grep -qxF 'ExecStart=/usr/libexec/firewall-prejoin' /usr/lib/systemd/system/firewall-prejoin.service || { echo "the pre-join unit does not run the installed helper" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/firewall-prejoin.service || { echo "the pre-join unit is not enabled: the public ssh window would never be decided" >&2; exit 1; }; \
+    test -x /usr/bin/restic || { echo "restic is missing: the reader cannot mount the repository" >&2; exit 1; }; \
+    test -L /usr/bin/fusermount || { echo "the fusermount shim is missing: restic mount would fail exec" >&2; exit 1; }; \
+    test -x /usr/libexec/recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
+    test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
+    PYTHONPATH=/usr/lib/recovery/python /usr/libexec/homelab/venv/bin/python -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
+    test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
+    test -f /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
+    test -x /usr/bin/podman || { echo "podman is missing: the Materia controller cannot run" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/gateway-update.service || { echo "the Materia controller unit is missing: edge runtime state would never sync" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/gateway-update.timer || { echo "the Materia timer is missing: the edge would only sync at boot" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/gateway-update.service || { echo "the Materia controller is not enabled at boot: a fresh edge would wait for its timer with no runtime" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/gateway-update.timer || { echo "the Materia timer is not enabled: runtime changes would not apply on schedule" >&2; exit 1; }; \
+    test -L /etc/systemd/system/sockets.target.wants/podman.socket || { echo "podman.socket is not enabled: the Materia controller cannot reach Podman" >&2; exit 1; }; \
+    grep -qxF 'After=gateway-update.service' /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "greenboot is not ordered after the Materia controller: a first sync in progress would race the boot verdict" >&2; exit 1; }; \
+    grep -qxF 'TimeoutStartSec=600' /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "greenboot's healthcheck keeps systemd's 90s default: the edge's first-sync wait could be killed mid-probe" >&2; exit 1; }; \
+    ! grep -qE '^L /etc/systemd/system/multi-user.target.wants/(copyparty|recovery)\.service' /etc/tmpfiles.d/homelab.conf || { echo "the fragment still writes wants symlinks for Materia-owned units: the component manifest owns their enablement" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/materia 0755 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/materia: the Materia controller and Caddy component path would have no directory" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/materia/scripts 0755 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create the Materia scripts directory" >&2; exit 1; }; \
+    grep -qxF 'Z /var/lib/materia/scripts - - - -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not relabel the Materia scripts directory bin_t" >&2; exit 1; }; \
+    test -f /etc/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "the greenboot ordering drop-in is missing: a first sync could be mistaken for a failed deployment" >&2; exit 1; }; \
+    test -f /etc/greenboot/check/required.d/10-health.sh || { echo "the edge's greenboot check is missing" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/homelab 0700 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/homelab: the tailnet identity and its marker have no directory" >&2; exit 1; }; \
+    rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
+    test -x /usr/libexec/boot-counter || { echo "the boot counter installer is missing or not executable: the counter would never reach the grub.cfg that reads it" >&2; exit 1; }; \
+    test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice and spend two attempts in one boot" >&2; exit 1; }; \
+    test -f /usr/share/homelab/boot-counter.cfg || { echo "the boot counter snippet is missing: the installer has nothing to put where grub.cfg reads it" >&2; exit 1; }; \
+    grep -q 'boot_counter' /usr/share/homelab/boot-counter.cfg || { echo "the shipped boot counter snippet does not read boot_counter: the counter would never move" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/greenboot-healthcheck.service || { echo "greenboot's healthcheck is not enabled: a deployment that boots but is broken would never be rolled back" >&2; exit 1; }; \
+    test -x /etc/greenboot/check/required.d/10-health.sh || { echo "the edge's greenboot check is missing or not executable: greenboot would mark every boot good and never roll back a sick deployment" >&2; exit 1; }; \
+    test -r /etc/greenboot/assertions.d/10-health.sh || { echo "the edge's greenboot assertions are missing: the shared check would refuse to run and every boot would read as a failed deployment" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/image-update.timer || { echo "the daily image update timer is not enabled: this host would never update itself" >&2; exit 1; }; \
+    test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor bootc update timer is not masked: it would upgrade outside the 03:30 window" >&2; exit 1; }; \
+    test -L /etc/systemd/system/rpm-ostreed-automatic.timer || { echo "rpm-ostree's own updater is not masked: it stages images outside the 03:30 window and would be a second answer to which image runs" >&2; exit 1; }; \
+    grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy unit no longer names its storage directory: the path would leave units/edge/state/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }
+
+# The file server's runtime proof (T13): the greps above hold the unit's flag line
+# and the parser holds the config; this holds what the flags are for. The view
+# is a FUSE mount whose entries are symlinks out of it, so the scratch volume is
+# exactly that shape -- one entry, a symlink to a real directory outside the
+# volume -- and the assertions are the request surface the browsers and DAV
+# clients use, plus the one fact a read-only mount cannot survive losing: nothing
+# is written into it. Measured on 1.20.26; if a future package stops following the
+# view's symlinks, stops answering ranges or WebDAV, or starts writing into the
+# volume, this fails the build rather than a public page that reads as empty.
+RUN set -eux; \
+    smoke=$(mktemp -d /tmp/copyparty-smoke.XXXXXX); \
+    vol=$smoke/view; hist=$smoke/hist; corpus=$smoke/corpus; \
+    mkdir -p "$vol" "$hist" "$corpus/state"; \
+    printf 'recovery\n' >"$corpus/state/file.txt"; \
+    ln -s "$corpus/state" "$vol/state"; \
+    find "$vol" "$corpus" -mindepth 1 -printf '%p\n' | sort >"$smoke/volume.before"; \
+    trap 'kill "${pid:-}" 2>/dev/null || true; rm -rf "$smoke"' EXIT; \
+    XDG_CONFIG_HOME=$smoke/config HOME=$smoke /usr/bin/copyparty -i 127.0.0.1 -p 3923 \
+      --http-only --no-bauth --no-robots --no-thumb --no-html --no-readme --no-logues \
+      --no-del --no-mv --unpost 0 --hist "$hist" -v "$vol::r" \
+      >"$smoke/log" 2>&1 & \
+    pid=$!; \
+    up=''; i=0; \
+    while test "$i" -lt 50; do \
+      if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3923/ 2>/dev/null; then up=1; break; fi; \
+      i=$((i + 1)); sleep 0.2; \
+    done; \
+    test -n "$up" || { echo "copyparty did not answer on 127.0.0.1:3923 within 10 s: the recovery view would have no file server" >&2; cat "$smoke/log" >&2; exit 1; }; \
+    curl -fsS http://127.0.0.1:3923/state/ | grep -q file.txt || { echo "copyparty does not list the directory the view's symlink points at: an unlocked reader would serve an empty page" >&2; exit 1; }; \
+    test "$(curl -fsS http://127.0.0.1:3923/state/file.txt)" = recovery || { echo "copyparty does not serve the file the view's symlink points at: every download would 404" >&2; exit 1; }; \
+    test "$(curl -sS -o /dev/null -w '%{http_code}' -r 0-3 http://127.0.0.1:3923/state/file.txt)" = 206 || { echo "copyparty no longer answers a Range request with 206: an interrupted download could only restart from zero" >&2; exit 1; }; \
+    test "$(curl -sS -o /dev/null -w '%{http_code}' -X PROPFIND -H 'Depth: 1' http://127.0.0.1:3923/state/)" = 207 || { echo "copyparty no longer answers PROPFIND Depth: 1 with 207: no WebDAV client could list the view" >&2; exit 1; }; \
+    curl -fsS -o "$smoke/state.zip" 'http://127.0.0.1:3923/state/?zip' || { echo "copyparty does not archive the linked directory: folder download is part of the view" >&2; exit 1; }; \
+    /usr/libexec/homelab/venv/bin/python -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); sys.exit(0 if any(n.endswith("file.txt") for n in names) else 1)' "$smoke/state.zip" || { echo "the folder zip does not carry the linked file: the archive is not the tree the view serves" >&2; exit 1; }; \
+    find "$vol" "$corpus" -mindepth 1 -printf '%p\n' | sort >"$smoke/volume.after"; \
+    cmp -s "$smoke/volume.before" "$smoke/volume.after" || { echo "copyparty wrote into the served volume: it is a read-only FUSE mount, so an index, a thumbnail cache or a history file inside it is a write path into the corpus" >&2; diff -u "$smoke/volume.before" "$smoke/volume.after" >&2 || true; exit 1; }

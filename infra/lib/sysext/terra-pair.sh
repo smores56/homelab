@@ -2,7 +2,7 @@
 # Resolve the laptop's signed package set into a sysext payload (SDLC #1265).
 #
 #   infra/lib/sysext/terra-pair.sh --releasever 45 --arch x86_64 \
-#     --packages hosts/laptop/sysext/packages.txt \
+#     --packages units/laptop/state/sysext/packages.txt \
 #     --payload <dir> --nevra <file>
 #
 # The release repos and Terra's nightly snapshot resolve current NEVRAs, so the

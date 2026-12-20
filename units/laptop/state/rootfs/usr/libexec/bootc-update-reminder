@@ -1,0 +1,3 @@
+#!/bin/sh
+# Thin shim: the reminder runs from the image's installed Python after /usr is mounted.
+exec /usr/libexec/homelab/venv/bin/python -m homelab.laptop.bootc_update_reminder "$@"

@@ -1,20 +1,20 @@
 # Applications: local checks and operator notes
 
 The runtime applications are native Materia components in
-`apps/materia/components/<name>/`. The root `apps/materia/MANIFEST.toml` assigns
+`units/materia/state/components/<name>/`. The root `units/materia/state/MANIFEST.toml` assigns
 each component to `smortress` or `smoresnet`, and each component's
 `MANIFEST.toml` declares its secrets, scripts, services and restart triggers.
 The server and edge controllers read that tree over Git with
-`MATERIA_SOURCE_SUBPATH=apps/materia`; a component change lands by merging it and
+`MATERIA_SOURCE_SUBPATH=units/materia/state`; a component change lands by merging it and
 letting `materia-update.service` or `gateway-update.service` apply it. There is
 no renderer or generator beside the tree.
 
-`apps/materia/tests/` holds the native contract and component suites. `apps/`
+`units/materia/tests/` holds the native contract and component suites. `apps/`
 also holds real application packages with their source, tests and `image/`
 directories where the package builds an image. This page is the canonical home
 for local component checks and per-application state, backup and network notes.
-Live apply, upgrade and proof steps stay in `hosts/server/runbook.md` and
-`hosts/edge/runbook.md`.
+Live apply, upgrade and proof steps stay in `units/server/runbook.md` and
+`units/edge/runbook.md`.
 
 ## Component map
 
@@ -31,20 +31,20 @@ Live apply, upgrade and proof steps stay in `hosts/server/runbook.md` and
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `copyparty.service`, `recovery.service`, component `MANIFEST.toml` |
 
-`apps/materia/secrets/vault.yml` is the component-scoped SOPS vault; its
+`units/materia/state/secrets/vault.yml` is the component-scoped SOPS vault; its
 per-secret rotation rows are in `docs/secrets.md`.
 
 ## Local checks
 
-Run one component suite or the whole native tree:
+Run the whole native tree:
 
 ```sh
-bats apps/materia/tests/opdshelf-materia.bats
-bats apps/materia/tests/
+uv run --locked --all-packages pytest units/materia/tests
 ```
 
-`repository.bats` checks host assignments, component manifests, resource reverse
-completeness, component-scoped secrets and the `systemd-analyze` sweep. The
+The repository suite in `units/materia/tests/` checks host assignments,
+component manifests, resource reverse completeness, component-scoped secrets
+and the `systemd-analyze` sweep. The
 component suites hand the committed units and profiles to the real parsers:
 `systemd-analyze verify` and `resticprofile profiles`/`show`/`--dry-run`. A host
 without one of those tools skips with a named reason; CI installs them.
@@ -57,11 +57,11 @@ belong to `task:operator-runtime-validation` and the runbook's proof steps.
 
 ```sh
 systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/opdshelf/*.service \
-  apps/materia/components/opdshelf/*.timer
-resticprofile --config apps/materia/components/opdshelf/profiles.toml \
+  units/materia/state/components/opdshelf/*.service \
+  units/materia/state/components/opdshelf/*.timer
+resticprofile --config units/materia/state/components/opdshelf/profiles.toml \
   --name books-ssd show
-resticprofile --dry-run --config apps/materia/components/opdshelf/profiles.toml \
+resticprofile --dry-run --config units/materia/state/components/opdshelf/profiles.toml \
   --name books-ssd backup
 ```
 
@@ -69,11 +69,11 @@ resticprofile --dry-run --config apps/materia/components/opdshelf/profiles.toml 
 
 ```sh
 systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/beszel/*.service \
-  apps/materia/components/beszel/*.timer
-resticprofile --config apps/materia/components/beszel/profiles.toml \
+  units/materia/state/components/beszel/*.service \
+  units/materia/state/components/beszel/*.timer
+resticprofile --config units/materia/state/components/beszel/profiles.toml \
   --name beszel-ssd show
-resticprofile --dry-run --config apps/materia/components/beszel/profiles.toml \
+resticprofile --dry-run --config units/materia/state/components/beszel/profiles.toml \
   --name beszel-ssd backup
 ```
 
@@ -81,11 +81,11 @@ resticprofile --dry-run --config apps/materia/components/beszel/profiles.toml \
 
 ```sh
 systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/navidrome/*.service \
-  apps/materia/components/navidrome/*.timer
-resticprofile --config apps/materia/components/navidrome/profiles.toml \
+  units/materia/state/components/navidrome/*.service \
+  units/materia/state/components/navidrome/*.timer
+resticprofile --config units/materia/state/components/navidrome/profiles.toml \
   --name music-ssd show
-resticprofile --dry-run --config apps/materia/components/navidrome/profiles.toml \
+resticprofile --dry-run --config units/materia/state/components/navidrome/profiles.toml \
   --name music-ssd backup
 ```
 
@@ -93,18 +93,18 @@ resticprofile --dry-run --config apps/materia/components/navidrome/profiles.toml
 
 ```sh
 systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/syncthing/*.service \
-  apps/materia/components/syncthing/*.timer
-resticprofile --config apps/materia/components/syncthing/profiles.toml \
+  units/materia/state/components/syncthing/*.service \
+  units/materia/state/components/syncthing/*.timer
+resticprofile --config units/materia/state/components/syncthing/profiles.toml \
   --name files-ssd show
-resticprofile --dry-run --config apps/materia/components/syncthing/profiles.toml \
+resticprofile --dry-run --config units/materia/state/components/syncthing/profiles.toml \
   --name files-ssd backup
 systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/immich/photos-backup-*.service \
-  apps/materia/components/immich/*.timer
-resticprofile --config apps/materia/components/immich/profiles.toml \
+  units/materia/state/components/immich/photos-backup-*.service \
+  units/materia/state/components/immich/*.timer
+resticprofile --config units/materia/state/components/immich/profiles.toml \
   --name photos-ssd show
-resticprofile --dry-run --config apps/materia/components/immich/profiles.toml \
+resticprofile --dry-run --config units/materia/state/components/immich/profiles.toml \
   --name photos-ssd backup
 ```
 
@@ -112,21 +112,20 @@ resticprofile --dry-run --config apps/materia/components/immich/profiles.toml \
 
 ```sh
 systemd-analyze verify --recursive-errors=no \
-  apps/materia/components/build-cache/*.service \
-  apps/materia/components/build-cache/*.timer
+  units/materia/state/components/build-cache/*.service \
+  units/materia/state/components/build-cache/*.timer
 systemd-analyze calendar '*-*-* 04:30:00'
-bats apps/materia/tests/build-cache-materia.bats
+uv run --locked --all-packages pytest units/materia/tests -k build_cache
 ```
 
 ### Remaining components and packages
 
-- `gateway`: `bats apps/materia/tests/gateway-materia.bats` and
-  `bats hosts/edge/tests/` cover the Caddyfile, apply program and edge units.
-- `agent` and `host-jobs`: `bats apps/materia/tests/agent-materia.bats` and
-  `bats apps/materia/tests/host-jobs-materia.bats`; the agent runtime drill and
-  data-plane checks remain in the server tests.
-- `zot`: `bats apps/materia/tests/zot-materia.bats` covers the pull-through
-  cache config.
+- `gateway`: the Materia tests, `python3 -m homelab.edge.check` and
+  `uv run --locked --all-packages pytest units/edge/tests` cover the Caddyfile,
+  apply program and edge units.
+- `agent` and `host-jobs`: the Materia tests cover them; the agent runtime drill
+  and data-plane checks remain in the server tests.
+- `zot`: the Materia tests cover the pull-through cache config.
 - Application packages: `apps/agent_media/README.md` and
   `apps/tinyfish_proxy/README.md` document their run commands, state and
   configuration. Their tests are:
@@ -146,7 +145,7 @@ The `books-backup-{ssd,hdd,r2}` services and their `opdshelf-backup@` timer
 instances are active component resources; each takes its own ZFS snapshot around
 one resticprofile run. The `books-{ssd,hdd,r2}` profiles name `/raw/books` and `/state/opdshelf` with the
 `unit:books` and `verified` tags. The one-time cutover and live apply steps are
-in `hosts/server/runbook.md` §5.21.
+in `units/server/runbook.md` §5.21.
 
 ### beszel
 
@@ -169,7 +168,7 @@ The agent is rootful because its measurements need it: the Alpine image carries
 rootful Podman socket gives the container stats, and `/dev/zfs` plus the NVMe
 controller and namespace give the pool and SMART data. It mounts the host's
 system D-Bus socket with `SERVICE_PATTERNS=*.service` so the dashboard reports
-systemd unit health. Live setup and proofs are `hosts/server/runbook.md`
+systemd unit health. Live setup and proofs are `units/server/runbook.md`
 §5.22–§5.25.
 
 ### navidrome
@@ -185,7 +184,7 @@ a snapshot holds only the database and its plugins. The
 instances are active component resources; each takes its own ZFS snapshot around
 one resticprofile run. The server talks to no other container, so it gets its own bridge with
 `NetworkDeleteOnStop=true`, and Tailscale Serve fronts `127.0.0.1:4533` as
-`svc:navidrome`. Live cutover and proofs are in `hosts/server/runbook.md`
+`svc:navidrome`. Live cutover and proofs are in `units/server/runbook.md`
 §5.26.
 
 ### immich
@@ -200,7 +199,7 @@ profiles name `/raw/photos` and `/state/immich` with the `unit:photos` and
 four containers join `immich.network`; the network deliberately sets no
 `NetworkName`, so the bridge stays `systemd-immich`, and `agent-media` is a
 second consumer, so never add `NetworkDeleteOnStop` without a multi-consumer
-audit. Live station proofs are in `hosts/server/runbook.md` §5.4 and §5.12.
+audit. Live station proofs are in `units/server/runbook.md` §5.4 and §5.12.
 
 ### syncthing
 
@@ -215,8 +214,8 @@ the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
 `files-backup-{ssd,hdd,r2}` services and their `syncthing-backup@` timer
 instances are active component resources that take their own ZFS snapshot around
 one resticprofile run. A restored identity must not be started as a second live Syncthing: restore it to a scratch
-path, pause the peers, and designate a primary first (`hosts/server/runbook.md`
-§6.1). Live station proofs are in `hosts/server/runbook.md` §5.4 and §5.12.
+path, pause the peers, and designate a primary first (`units/server/runbook.md`
+§6.1). Live station proofs are in `units/server/runbook.md` §5.4 and §5.12.
 
 ### agent and host-jobs
 
@@ -225,13 +224,13 @@ and proxy, collectors, mail stream, assistant updater and the agent, feeds and
 media backup profiles; the `host-jobs` component carries the GitHub capture,
 state and home snapshots, wallpapers backup profile and the tailnet Serve
 reconciler. Live sign-in, WebUI, model, runtime drill, data-plane, backup and
-home-restore steps stay in `hosts/server/runbook.md` (§5.4–§5.13, §6.3, §6.5,
+home-restore steps stay in `units/server/runbook.md` (§5.4–§5.13, §6.3, §6.5,
 §7.1); the agent's read paths are in `docs/agent-data-plane.md`.
 
 ### zot
 
 `zot` is the local pull-through cache for upstream images. Its config is
-`apps/materia/components/zot/config.json`, its storage is `/var/lib/cache/zot`,
+`units/materia/state/components/zot/config.json`, its storage is `/var/lib/cache/zot`,
 and its listener is loopback only. It is a cache, not a registry of record: a
 failed Zot makes the next pull fall back to the primary registry, and losing the
 cache costs a slower pull, never a boot. It has no backup profile.
@@ -300,5 +299,5 @@ real host during rollout.
 `caddy-apply.sh` and its lazy service, `copyparty.service` and `recovery.service`.
 The edge image keeps the boot contract and the controller; `gateway-update.service`
 syncs the component at boot and `gateway-update.timer` at 04:30. The live edge
-procedure is `hosts/edge/runbook.md`, and the reader's design, at-rest
+procedure is `units/edge/runbook.md`, and the reader's design, at-rest
 guarantees and drill are `docs/recovery.md`.

@@ -32,15 +32,15 @@ __pycache__/
 /*.timer
 
 # Operator values for the Ignition renderer (public keys, disk id, passphrases)
-hosts/server/ignition/operator/
-hosts/tang/ignition/operator/
+units/server/state/ignition/operator/
+units/tang/state/ignition/operator/
 
 # Local build output
 /build/
 
 # Rendered Ignition (contains first-boot passphrases)
-hosts/server/ignition/*.ign
-hosts/tang/ignition/*.ign
+units/server/state/ignition/*.ign
+units/tang/state/ignition/*.ign
 
 # Task worktrees live inside the repo (worktrees new).
 .worktrees/

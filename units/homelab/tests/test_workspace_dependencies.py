@@ -538,16 +538,26 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
     units = load_workspace_units(repo_root)
     assert {unit.distribution for unit in units} == {
         "homelab-core",
+        "homelab-edge",
+        "homelab-laptop",
+        "homelab-materia",
         "homelab-platform",
         "homelab-secrets",
+        "homelab-server",
+        "homelab-tang",
         "homelab-tofu",
         "homelab-tooling",
     }
     owners = build_ownership_map(units)
     assert owners["homelab.core"] == "homelab-core"
     assert owners["homelab.testing"] == "homelab-core"
+    assert owners["homelab.edge"] == "homelab-edge"
+    assert owners["homelab.laptop"] == "homelab-laptop"
+    assert owners["homelab.materia"] == "homelab-materia"
     assert owners["homelab.platform"] == "homelab-platform"
     assert owners["homelab.secrets"] == "homelab-secrets"
+    assert owners["homelab.server"] == "homelab-server"
+    assert owners["homelab.tang"] == "homelab-tang"
     assert owners["homelab.tofu"] == "homelab-tofu"
     assert owners["homelab.tooling"] == "homelab-tooling"
 

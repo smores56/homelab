@@ -2,7 +2,7 @@
 
 `migrate` is an operator step: it decrypts the retired `secrets/apps.json` and
 `secrets/agents.json` bundles with an explicit age identity, writes the
-component-scoped `apps/materia/secrets/vault.yml`, and verifies the round-trip.
+component-scoped `units/materia/state/secrets/vault.yml`, and verifies the round-trip.
 No plaintext value is written outside a private temporary directory or printed.
 
 `check` is keyless. When the vault is present it proves the vault's component
@@ -26,8 +26,8 @@ from pathlib import Path
 
 from .secrets import find_checkout_root
 
-VAULT = Path("apps/materia/secrets/vault.yml")
-COMPONENTS = Path("apps/materia/components")
+VAULT = Path("units/materia/state/secrets/vault.yml")
+COMPONENTS = Path("units/materia/state/components")
 
 # The retired bundle key each component secret moves from.
 LEGACY = {
@@ -59,10 +59,10 @@ RETIRED_SECRET_NAMES = (
     "agent-github-token",
 )
 RUNTIME_ROOTS = (
-    Path("apps/materia/components"),
-    Path("hosts/server/units"),
-    Path("hosts/server/rootfs"),
-    Path("hosts/server/scripts"),
+    Path("units/materia/state/components"),
+    Path("units/server/state"),
+    Path("units/server/state/rootfs"),
+    Path("units/server/state/scripts"),
 )
 TEXT_SUFFIXES = {
     ".container",
@@ -296,7 +296,11 @@ def check(repo: Path) -> int:
                 bad(f"{component} declares {secret} but no component resource consumes {token}")
             for path in runtime_files(repo):
                 rel = path.relative_to(repo)
-                owner = rel.parts[3] if rel.parts[:3] == ("apps", "materia", "components") else None
+                owner = (
+                    rel.parts[4]
+                    if rel.parts[:4] == ("units", "materia", "state", "components")
+                    else None
+                )
                 if owner == component or path.name == "MANIFEST.toml":
                     continue
                 if token in path.read_text(encoding="utf-8", errors="replace"):
@@ -333,7 +337,7 @@ def check(repo: Path) -> int:
             ):
                 bad(f"{rel} still names the pre-Materia Podman secret {name}")
     for rel in (
-        Path("hosts/server/rootfs/usr/share/homelab/secrets.manifest"),
+        Path("units/server/state/rootfs/usr/share/homelab/secrets.manifest"),
         Path("units/secrets/state/index.json"),
     ):
         path = repo / rel

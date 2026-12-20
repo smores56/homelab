@@ -14,6 +14,7 @@ WF = REPO / ".github" / "workflows"
 
 REUSABLE = WF / "publish-image.yml"
 MATRIX = WF / "publish-images.yml"
+PYTHON_BASE = WF / "publish-python-base.yml"
 BOOTC = WF / "publish-bootc.yml"
 CALLERS = [
     WF / "publish-server-image.yml",
@@ -94,7 +95,7 @@ def test_scanner_detects_expression_inside_run_block(tmp_path: Path) -> None:
 
 
 def test_no_publish_workflow_interpolates_into_a_run_block() -> None:
-    assert interpolated_runs([REUSABLE, MATRIX, BOOTC, *CALLERS]) == ""
+    assert interpolated_runs([REUSABLE, MATRIX, PYTHON_BASE, BOOTC, *CALLERS]) == ""
 
 
 def test_every_caller_input_reaches_its_step_through_env_quoted() -> None:
@@ -165,10 +166,10 @@ def test_one_definition_builds_all_bootc_artifacts() -> None:
     )
     hits = [path.name for path in [BOOTC, *CALLERS] if invocation in text(path)]
     assert hits == ["publish-bootc.yml"]
-    assert "laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;" in text(BOOTC)
+    assert "laptop) . units/laptop/state/pins.env; base=$BASE_IMAGE ;;" in text(BOOTC)
     assert "laptop) . units/platform/state/hosts.d/laptop.env ;;" in text(BOOTC)
     assert "if: inputs.image == 'laptop'" in text(BOOTC)
-    assert "./hosts/laptop/check.sh" in text(BOOTC)
+    assert "python3 -m homelab.laptop.check" in text(BOOTC)
     lines = text(BOOTC).splitlines()
     for index, line in enumerate(lines):
         if invocation in line:
@@ -180,8 +181,8 @@ def test_tang_builds_on_arm64_runner_and_checks_its_tree() -> None:
     bootc = text(BOOTC)
     assert "runs-on: ${{ inputs.image == 'tang' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}" in bootc
     assert "if: inputs.image == 'tang'" in bootc
-    assert "./hosts/tang/check.sh" in bootc
-    assert "tang) . hosts/tang/pins.env; base=$BASE_IMAGE ;;" in bootc
+    assert "python3 -m homelab.tang.check" in bootc
+    assert "tang) . units/tang/state/pins.env; base=$BASE_IMAGE ;;" in bootc
     assert "tang) . units/platform/state/hosts.d/tang.env ;;" in bootc
 
 
@@ -201,13 +202,29 @@ def test_no_bootc_build_proves_a_pin() -> None:
     assert "pin-provenance" not in bootc
 
 
-def test_one_workflow_publishes_application_images() -> None:
+def test_shared_publisher_builds_application_and_base_images() -> None:
     hits = [
         path.name
         for path in WF.glob("*.yml")
         if "uses: ./.github/workflows/publish-image.yml" in text(path)
     ]
-    assert hits == ["publish-images.yml"]
+    assert sorted(hits) == ["publish-images.yml", "publish-python-base.yml"]
+
+
+def test_python_base_publishes_through_the_shared_image_contract() -> None:
+    assert inputs_of(PYTHON_BASE) == "name dockerfile pin_prefix"
+    contains("uses: ./.github/workflows/publish-image.yml", PYTHON_BASE)
+    contains("name: python-base", PYTHON_BASE)
+    contains("dockerfile: units/python-base/image/Containerfile", PYTHON_BASE)
+    contains("pin_prefix: units/python-base/image/Containerfile", PYTHON_BASE)
+    contains("secrets: inherit", PYTHON_BASE)
+    contains('      - "units/python-base/**"', PYTHON_BASE)
+    contains("  workflow_dispatch:", PYTHON_BASE)
+
+
+def test_bootc_waits_for_the_published_python_base() -> None:
+    contains("docker://ghcr.io/smores56/homelab/python-base:latest", BOOTC)
+    contains("wait for the shared python-base image", BOOTC)
 
 
 def test_publish_path_signs_through_one_action_and_bundle_format() -> None:

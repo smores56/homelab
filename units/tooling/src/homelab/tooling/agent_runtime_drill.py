@@ -209,11 +209,11 @@ class Drill:
 
     def _container_is_transient(self, container: str) -> bool:
         patterns = (
-            "apps/materia/components/agent/*.container",
-            "apps/materia/components/agent/*.service",
-            "apps/materia/components/host-jobs/*.service",
-            "hosts/server/units/quadlet/*.container",
-            "hosts/server/units/systemd/agent-*.service",
+            "units/materia/state/components/agent/*.container",
+            "units/materia/state/components/agent/*.service",
+            "units/materia/state/components/host-jobs/*.service",
+            "units/server/state/systemd/*.container",
+            "units/server/state/systemd/agent-*.service",
         )
         name_re = re.compile(
             rf"^ContainerName={re.escape(container)}$|--name[= ]{re.escape(container)}( |$)"
@@ -317,16 +317,16 @@ class Drill:
     def definition_drill(self) -> None:
         if self.dry_run:
             self._say(
-                f"would audit {self.repo}/apps/materia/components/agent/agent-*.container, "
-                f"{self.repo}/apps/materia/components/agent/agent-*.service and "
-                f"{self.repo}/apps/materia/components/host-jobs/*.service for a plane secret"
+                f"would audit {self.repo}/units/materia/state/components/agent/agent-*.container, "
+                f"{self.repo}/units/materia/state/components/agent/agent-*.service and "
+                f"{self.repo}/units/materia/state/components/host-jobs/*.service for a plane secret"
             )
             return
         files: list[str] = []
         patterns = (
-            "apps/materia/components/agent/agent-*.container",
-            "apps/materia/components/agent/agent-*.service",
-            "apps/materia/components/host-jobs/*.service",
+            "units/materia/state/components/agent/agent-*.container",
+            "units/materia/state/components/agent/agent-*.service",
+            "units/materia/state/components/host-jobs/*.service",
         )
         for pattern in patterns:
             for filename in sorted(glob.glob(str(self.repo / pattern))):
@@ -338,7 +338,7 @@ class Drill:
             self._record(
                 "SKIP",
                 "no agent unit names a plane secret",
-                f"no component unit tree under {self.repo}/apps/materia/components",
+                f"no component unit tree under {self.repo}/units/materia/state/components",
             )
             return
         hits: list[str] = []

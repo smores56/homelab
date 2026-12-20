@@ -22,7 +22,6 @@ sources = [
   "../../.github/**",
   "../../apps/**",
   "../../docs/**",
-  "../../hosts/**",
   "../../infra/**",
   "../../mise.toml",
   "../../tests/**",

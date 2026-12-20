@@ -48,9 +48,9 @@ DIGEST = hashlib.sha256(("\n".join(RECIPIENTS) + "\n").encode()).hexdigest()[:16
 # keeps its anchor.
 PROFILES = {
     "platform": {
-        "rule": r"(units/secrets/state/.*\.json$|user/secrets/.*\.json$|apps/materia/secrets/.*\.yml$)",
+        "rule": r"(units/secrets/state/.*\.json$|user/secrets/.*\.json$|units/materia/state/secrets/.*\.yml$)",
         "config": ".sops.yaml",
-        "must": r"^(units/secrets/state/.*\.json$|apps/materia/secrets/.*\.yml$)",
+        "must": r"^(units/secrets/state/.*\.json$|units/materia/state/secrets/.*\.yml$)",
         "exclude": r"^units/secrets/state/index(\.bundles)?\.json$",
     },
     "apps": {
@@ -502,7 +502,15 @@ def check_secrets(
     errors = sys.stderr if errors is None else errors
     index_path = repo / "units" / "secrets" / "state" / "index.json"
     manifest_path = (
-        repo / "hosts" / "server" / "rootfs" / "usr" / "share" / "homelab" / "secrets.manifest"
+        repo
+        / "units"
+        / "server"
+        / "state"
+        / "rootfs"
+        / "usr"
+        / "share"
+        / "homelab"
+        / "secrets.manifest"
     )
     secrets_dir = repo / "units" / "secrets" / "state"
 
@@ -610,7 +618,7 @@ def check_secrets(
     for rel in tracked(repo):
         if not (
             rel.startswith(
-                ("hosts/server/units/", "infra/scripts/", "hosts/server/rootfs/", "tests/")
+                ("units/server/state/", "infra/scripts/", "units/server/state/rootfs/", "tests/")
             )
             and rel.endswith((".sh", ".py", ".container", ".service", ".timer"))
         ):

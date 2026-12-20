@@ -162,7 +162,7 @@ def test_a_materia_vault_yaml_passes(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, recipients = scratch_repo(tmp_path, "platform")
-    write_yaml_cipher(repo / "apps" / "materia" / "secrets" / "vault.yml", recipients)
+    write_yaml_cipher(repo / "units" / "materia" / "state" / "secrets" / "vault.yml", recipients)
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode == 0, result.stderr
@@ -172,7 +172,7 @@ def test_an_unencrypted_materia_vault_fails(
     tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
 ) -> None:
     repo, _ = scratch_repo(tmp_path, "platform")
-    vault = repo / "apps" / "materia" / "secrets" / "vault.yml"
+    vault = repo / "units" / "materia" / "state" / "secrets" / "vault.yml"
     vault.parent.mkdir(parents=True)
     vault.write_text("components: {}\n", encoding="utf-8")
     commit(repo)
@@ -236,7 +236,7 @@ def ciphertexts(repo_root: Path) -> list[Path]:
             if path.name in {"index.json", "index.bundles.json"}:
                 continue
             found.append(path)
-    vault_dir = repo_root / "apps" / "materia" / "secrets"
+    vault_dir = repo_root / "units" / "materia" / "state" / "secrets"
     if vault_dir.exists():
         found.extend(sorted(vault_dir.glob("*.yml")))
     return found
@@ -503,7 +503,15 @@ def test_boot_decrypt_extracts_every_manifest_output(tmp_path: Path, repo_root: 
     if shutil.which("sops") is None:
         pytest.skip("sops is not installed")
     manifest = (
-        repo_root / "hosts" / "server" / "rootfs" / "usr" / "share" / "homelab" / "secrets.manifest"
+        repo_root
+        / "units"
+        / "server"
+        / "state"
+        / "rootfs"
+        / "usr"
+        / "share"
+        / "homelab"
+        / "secrets.manifest"
     )
     src = tmp_path / "src"
     run_dir = tmp_path / "run"

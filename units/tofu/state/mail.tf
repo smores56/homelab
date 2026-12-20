@@ -1,5 +1,5 @@
 # Mail for the apex and subdomains: Fastmail receives every address at the
-# domain, so this set is the whole delivery path (`hosts/edge/runbook.md`,
+# domain, so this set is the whole delivery path (`units/edge/runbook.md`,
 # "Mail for the apex and subdomains"). The wildcard MX pair is what lets
 # Fastmail's subdomain addressing turn `anything@sam.sammohr.dev` into
 # `sam+anything@sammohr.dev`; the apex pair is unchanged. The records were
@@ -26,7 +26,7 @@ locals {
   # The MTA-STS policy version. `2026121201` is the first Fastmail policy: the
   # previous provider's id was its setup-wizard constant, and RFC 8461 §3.1 only
   # asks that the id move when the policy does. The document is the gateway
-  # component's (apps/materia/components/gateway/Caddyfile), so any edit to it
+  # component's (units/materia/state/components/gateway/Caddyfile), so any edit to it
   # bumps this in the same commit.
   mail_mta_sts_id = "2026121201"
 
@@ -97,7 +97,7 @@ resource "cloudflare_dns_record" "mail_dmarc" {
 }
 
 # MTA-STS: the document is the gateway component's
-# (apps/materia/components/gateway/Caddyfile, `mta-sts.sammohr.dev`) because
+# (units/materia/state/components/gateway/Caddyfile, `mta-sts.sammohr.dev`) because
 # Fastmail's setup flow asks for MX,
 # DKIM and SPF only and does not publish a custom-domain MTA-STS policy. The
 # policy names the same two MX hosts this file publishes. This TXT goes in only

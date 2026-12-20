@@ -1,0 +1,33 @@
+# Units a healthy host must have active, read by greenboot's required check
+# (units/platform/state/greenboot/required.d/10-health.sh) before it marks the boot good.
+# The check fails the boot if any line here is not active or is `failed`, so a
+# unit listed wrongly rolls back every deployment -- the list is what "serving"
+# means for this host, not every unit the image enables.
+#
+# A line is only valid for a unit that stays active on a healthy host: a oneshot
+# with RemainAfterExit=yes, or a daemon. `tailscale-up.service` is not
+# here for that reason: it carries
+# ConditionPathExists=!/var/lib/homelab/tailscale-enrolled, so systemd skips it
+# and it reads `inactive` on every host that has finished enrolling -- listing it
+# would roll back every deploy on a healthy host. The tailnet is asserted through
+# tailscaled instead.
+#
+# The deploy's own units are deliberately absent (both timers and the oneshots
+# they start): their secret is seeded by hand after the first landing
+# (units/server/runbook.md), and a missing one must page rather than roll the host
+# back onto an image that cannot deploy.
+#
+# The web terminal is a mise-declared dev.mise user unit, not a system unit:
+# it runs in the owner's manager, the image ships its binary, and linger
+# starts that manager at boot. Its route is re-advertised
+# at every boot by tailscale-serve, which is absent here for the reason
+# above, and nothing probes svc:terminal -- the terminal is the one route
+# without a probe.
+firewalld.service
+sops-decrypt.service
+tailscaled.service
+crypttab-fix.service
+data-init.service
+zpool.service
+zfs-ready@state.service
+user-password.service

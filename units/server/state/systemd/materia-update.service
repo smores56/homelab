@@ -1,0 +1,62 @@
+# Materia applies the runtime state committed at units/materia/state. The source
+# is this repository over HTTPS with source_subpath, so a change lands by merging
+# it: no bootc build and no application stack rebuild for application or network
+# config.
+#
+# The last applied commit lives in /var/lib/materia, and rollback.kind=service
+# makes Materia check out the previous revision and re-apply it when a service
+# it changed fails. Materia owns the component Quadlets and units it installs
+# under /etc, so no static copy in the image shadows them.
+#
+# It is a plain service, not a Quadlet: it is a oneshot controller, not a
+# workload that stays active, and the image's Quadlet boundary is for workloads.
+[Unit]
+Description=Materia: apply the runtime state repository
+Documentation=https://github.com/smores56/homelab/blob/main/docs/apps.md
+# A failed sync or a failed rollback is a runtime fault the owner must see; it
+# is not a boot failure, so greenboot does not own it.
+OnFailure=deploy-page@%n.service
+Requires=podman.socket
+After=network-online.target tailscale-up.service podman.socket
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The source clone, last-applied revision and rollback cache live here; the
+# optional config and key material live in /etc/materia. A fresh host reaches
+# this unit before anything else creates either bind-mount source, so the unit
+# owns both instead of the runbook.
+StateDirectory=materia
+StateDirectoryMode=0700
+ConfigurationDirectory=materia
+ConfigurationDirectoryMode=0700
+# Quadlet reads this shared host directory before /usr/share; the controller
+# installs the component copy here. It is not a StateDirectory because other
+# host-local drop-ins share it.
+ExecStartPre=/usr/bin/install -d -m 0755 /etc/containers/systemd
+# MATERIA_SCRIPTS_DIR is the hostman install target. The executor's
+# scripts_dir override does not move installs, so they would land in the
+# container's ephemeral /usr/local/bin.
+ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
+  --network host \
+  --security-opt label=disable \
+  --env MATERIA_SOURCE__KIND=git \
+  --env MATERIA_SOURCE__URL=https://github.com/smores56/homelab \
+  --env MATERIA_SOURCE_SUBPATH=units/materia/state \
+  --env MATERIA_GIT__BRANCH=main \
+  --env MATERIA_HOSTNAME=smortress \
+  --env MATERIA_ROLLBACK__KIND=service \
+  --env MATERIA_ATTRIBUTES=sops \
+  --env MATERIA_SOPS__BASE_DIR=secrets \
+  --env MATERIA_SOPS__VAULTS=vault.yml \
+  --env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt \
+  --env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts \
+  --volume /etc/materia:/etc/materia \
+  --volume /var/lib/homelab/age:/run/materia-age:ro \
+  --volume /run/dbus/system_bus_socket:/run/dbus/system_bus_socket \
+  --volume /run/podman/podman.sock:/run/podman/podman.sock \
+  --volume /var/lib/materia:/var/lib/materia \
+  --volume /etc/containers/systemd:/etc/containers/systemd \
+  --volume /etc/systemd/system:/etc/systemd/system \
+  ghcr.io/stryan/materia:stable update
+TimeoutStartSec=900

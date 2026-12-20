@@ -1,0 +1,646 @@
+"""Native Materia component contracts and their hand-maintained resources."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from homelab.materia.source import (
+    UnitFile,
+    load_json,
+    load_toml,
+    parse_unit_file,
+    resource_files,
+    unit_environment,
+)
+from homelab.tooling._catalog import app_image_matches
+
+REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
+    "agent": {
+        "MANIFEST.toml",
+        "agent-local.container",
+        "agent-model.container",
+        "agent-media.container",
+        "tinyfish-proxy.container",
+        "agent-egress-proxy.container",
+        "browser.container",
+        "source-watch.container",
+        "agent-config.container",
+        "agent-local.network",
+        "agent-egress.network",
+        "agent-collect.network",
+        "agent-ffs.network",
+        "agent-egress.sh",
+        "agent-egress.nft",
+        "agent-collect-sync.service",
+        "agent-collect-sync.timer",
+        "agent-collect-calendar.service",
+        "agent-collect-calendar.timer",
+        "agent-collect-finance.service",
+        "agent-collect-finance.timer",
+        "agent-mail-stream.service",
+        "agent-opencode-update.sh",
+        "assistant-opencode-update.sh",
+        "assistant-opencode-update.service",
+        "assistant-opencode-update.timer",
+        "profiles.toml",
+    },
+    "beszel": {
+        "MANIFEST.toml",
+        "beszel.container",
+        "beszel-agent.container",
+        "beszel.network",
+        "profiles.toml",
+    },
+    "build-cache": {
+        "MANIFEST.toml",
+        "build-cache.container",
+        "build-cache-db.container",
+        "build-cache.network",
+        "oidc-providers.json",
+        "build-cache-sweep.service",
+        "build-cache-sweep.timer",
+    },
+    "gateway": {
+        "MANIFEST.toml",
+        "Caddyfile",
+        "caddy-apply.sh",
+        "caddy-apply.service",
+        "copyparty.service",
+        "recovery.service",
+        "site/index.html",
+        "site/style.css",
+        "site/favicon.ico",
+        "site/collage.jpg",
+        "site/collage-small.jpg",
+        "site/fonts/work-sans-latin.woff2",
+    },
+    "host-jobs": {
+        "MANIFEST.toml",
+        "github-capture.sh",
+        "github-capture.service",
+        "github-capture.timer",
+        "state-snapshot.sh",
+        "state-snapshot.service",
+        "state-snapshot.timer",
+        "home-state-snapshot.sh",
+        "home-state-snapshot.service",
+        "home-state-snapshot.timer",
+        "tailscale-serve.sh",
+        "tailscale-serve.service",
+        "tailscale-cli.sh",
+        "profiles.toml",
+    },
+    "immich": {
+        "MANIFEST.toml",
+        "immich-server.container",
+        "immich-postgres.container",
+        "immich-valkey.container",
+        "immich-machine-learning.container",
+        "immich.network",
+        "profiles.toml",
+        "immich-dump.sh",
+        "immich-dump.service",
+        "immich-dump.timer",
+    },
+    "navidrome": {
+        "MANIFEST.toml",
+        "navidrome.container",
+        "navidrome.network",
+        "profiles.toml",
+    },
+    "opdshelf": {
+        "MANIFEST.toml",
+        "opdshelf.container",
+        "opdshelf.network",
+        "profiles.toml",
+    },
+    "syncthing": {
+        "MANIFEST.toml",
+        "syncthing.container",
+        "syncthing-hostcheck.container",
+        "syncthing-gui-proxy.service",
+        "profiles.toml",
+    },
+    "zot": {"MANIFEST.toml", "zot.container", "config.json"},
+}
+
+EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
+    "agent/agent-config.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
+    "agent/agent-egress-proxy.container": "ghcr.io/smores56/homelab/agent-egress:latest",
+    "agent/agent-local.container": "ghcr.io/smores56/homelab/assistant:latest",
+    "agent/agent-media.container": "ghcr.io/smores56/homelab/agent-media:latest",
+    "agent/agent-model.container": "ghcr.io/ggml-org/llama.cpp:server-cuda",
+    "agent/browser.container": "docker.io/chromedp/headless-shell:latest",
+    "agent/source-watch.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
+    "agent/tinyfish-proxy.container": "ghcr.io/smores56/homelab/tinyfish-proxy:latest",
+    "beszel/beszel-agent.container": "docker.io/henrygd/beszel-agent:alpine",
+    "beszel/beszel.container": "docker.io/henrygd/beszel:latest",
+    "build-cache/build-cache-db.container": "docker.io/library/postgres:17",
+    "build-cache/build-cache.container": (
+        "ghcr.io/jdx/mbx-cache@sha256:"
+        "752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7"
+    ),
+    "immich/immich-machine-learning.container": (
+        "ghcr.io/immich-app/immich-machine-learning:release"
+    ),
+    "immich/immich-postgres.container": ("ghcr.io/immich-app/postgres:17-vectorchord1.5.0"),
+    "immich/immich-server.container": "ghcr.io/immich-app/immich-server:release",
+    "immich/immich-valkey.container": "docker.io/valkey/valkey:latest",
+    "navidrome/navidrome.container": "docker.io/navidrome/navidrome:latest",
+    "opdshelf/opdshelf.container": "docker.io/koalilla/opds-server:latest",
+    "syncthing/syncthing-hostcheck.container": ("ghcr.io/smores56/homelab/agent-runtime:latest"),
+    "syncthing/syncthing.container": "docker.io/syncthing/syncthing:latest",
+    "zot/zot.container": "ghcr.io/project-zot/zot:latest",
+}
+MBX_CACHE_IMAGE = EXPECTED_CONTAINER_IMAGES["build-cache/build-cache.container"]
+
+
+def _unit(state_root: Path, component: str, filename: str) -> UnitFile:
+    return parse_unit_file(state_root / "components" / component / filename)
+
+
+def _manifest(state_root: Path, component: str) -> dict[str, Any]:
+    return load_toml(state_root / "components" / component / "MANIFEST.toml")
+
+
+def _service_rows(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    rows: dict[str, dict[str, Any]] = {}
+    for entry in manifest.get("Services", []):
+        if isinstance(entry, dict) and isinstance(entry.get("Service"), str):
+            rows[entry["Service"]] = entry
+    return rows
+
+
+def _tokens(value: str) -> set[str]:
+    return set(value.split())
+
+
+def _image_repository(image: str) -> str:
+    reference = image.split("@", 1)[0]
+    last_slash = reference.rfind("/")
+    tag_separator = reference.rfind(":")
+    if tag_separator > last_slash:
+        reference = reference[:tag_separator]
+    return reference
+
+
+def test_every_component_has_its_required_native_resources(state_root: Path) -> None:
+    components_dir = state_root / "components"
+    assert set(REQUIRED_COMPONENT_FILES) == {
+        path.name for path in components_dir.iterdir() if path.is_dir()
+    }
+    for component, required in sorted(REQUIRED_COMPONENT_FILES.items()):
+        component_dir = components_dir / component
+        present = set(resource_files(component_dir)) | {"MANIFEST.toml"}
+        missing = sorted(required - present)
+        assert missing == [], f"{component}: missing native resources {missing}"
+    for component, required in sorted(REQUIRED_COMPONENT_FILES.items()):
+        for relative in sorted(required):
+            path = components_dir / component / relative
+            assert path.is_file() and path.stat().st_size > 0
+
+
+def test_every_container_image_is_in_the_catalog_and_host_policy(
+    repo_root: Path, state_root: Path
+) -> None:
+    components_dir = state_root / "components"
+    actual_images: dict[str, str] = {}
+    for path in sorted(components_dir.glob("*/*.container")):
+        relative = path.relative_to(components_dir).as_posix()
+        unit = parse_unit_file(path)
+        image = unit.value("Container", "Image")
+        assert image, f"{relative}: missing Container Image="
+        actual_images[relative] = image
+    assert actual_images == EXPECTED_CONTAINER_IMAGES
+
+    policy = load_json(repo_root / "units/platform/state/containers/policy.d/server.json")
+    assert isinstance(policy, dict)
+    for relative, image in sorted(actual_images.items()):
+        assert app_image_matches(image), f"{relative}: {image} is not in the image catalog"
+        repository = _image_repository(image)
+        if repository.startswith("ghcr.io/smores56/homelab/"):
+            repository = "ghcr.io/smores56/homelab"
+        entries = policy.get(repository)
+        assert isinstance(entries, list) and entries, (
+            f"{relative}: host policy has no entry for {repository}"
+        )
+        expected_entry = (
+            "sigstoreSigned"
+            if repository == "ghcr.io/smores56/homelab"
+            else "insecureAcceptAnything"
+        )
+        assert entries[0].get("type") == expected_entry, (
+            f"{relative}: {repository} policy type is {entries[0].get('type')!r}"
+        )
+    for repository in (
+        "ghcr.io/stryan/materia",
+        "docker.io/creativeprojects/resticprofile",
+    ):
+        entries = policy.get(repository)
+        assert isinstance(entries, list) and entries
+        assert entries[0]["type"] == "insecureAcceptAnything"
+
+
+def test_agent_component_networks_restart_graph_and_egress_policy(
+    state_root: Path,
+) -> None:
+    component = state_root / "components" / "agent"
+    for network in ("agent-local", "agent-egress", "agent-collect", "agent-ffs"):
+        unit = parse_unit_file(component / f"{network}.network")
+        assert unit.value("Network", "NetworkDeleteOnStop") == "true"
+        assert not unit.has_key("Network", "NetworkName")
+    local = parse_unit_file(component / "agent-local.network")
+    assert local.value("Network", "Options") == "no_default_route=true"
+    assert local.value("Network", "Internal") != "true"
+    ffs = parse_unit_file(component / "agent-ffs.network")
+    assert ffs.value("Network", "Subnet") == "10.89.73.0/24"
+    assert ffs.value("Network", "Internal") == "true"
+
+    manifest = _manifest(state_root, "agent")
+    rows = _service_rows(manifest)
+    assert rows["agent-local-network.service"]["RestartedBy"] == ["agent-local.network"]
+    assert rows["agent-collect-network.service"]["RestartedBy"] == ["agent-collect.network"]
+    assert rows["agent-ffs-network.service"]["RestartedBy"] == ["agent-ffs.network"]
+    assert rows["agent-egress-network.service"]["RestartedBy"] == [
+        "agent-egress.network",
+        "agent-egress.sh",
+        "agent-egress.nft",
+    ]
+    assert rows["agent-local.service"]["RestartedBy"] == [
+        "agent-local.container",
+        "agent-local.network",
+    ]
+    assert rows["agent-model.service"]["RestartedBy"] == [
+        "agent-model.container",
+        "agent-local.network",
+    ]
+    assert rows["tinyfish-proxy.service"]["RestartedBy"] == [
+        "tinyfish-proxy.container",
+        "agent-local.network",
+        "agent-egress.network",
+    ]
+    assert rows["agent-media.service"]["RestartedBy"] == [
+        "agent-media.container",
+        "agent-collect.network",
+    ]
+    assert rows["agent-egress-proxy.service"]["RestartedBy"] == [
+        "agent-egress-proxy.container",
+        "agent-ffs.network",
+        "agent-collect.network",
+    ]
+
+    nft = (component / "agent-egress.nft").read_text(encoding="utf-8")
+    for needle in (
+        "@AGENT_EGRESS_SUBNET@",
+        "@AGENT_EGRESS_GATEWAY@",
+        'accept comment "bridge peers"',
+        'drop comment "private, link-local and host destinations"',
+        "100.64.0.0/10",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "127.0.0.0/8",
+    ):
+        assert needle in nft
+
+
+def test_beszel_component_configuration(state_root: Path) -> None:
+    hub = _unit(state_root, "beszel", "beszel.container")
+    assert hub.value("Container", "Image") == "docker.io/henrygd/beszel:latest"
+    assert hub.value("Container", "PublishPort") == "127.0.0.1:8090:8090"
+    assert unit_environment(hub).get("APP_URL") == "https://dashboard.stonecat-jazz.ts.net"
+    network = _unit(state_root, "beszel", "beszel.network")
+    assert network.value("Network", "NetworkName") == "beszel"
+
+    agent = _unit(state_root, "beszel", "beszel-agent.container")
+    assert agent.value("Container", "Image") == "docker.io/henrygd/beszel-agent:alpine"
+    assert unit_environment(agent).get("SERVICE_PATTERNS") == "*.service"
+    volumes = agent.values("Container", "Volume")
+    assert "/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro" in volumes
+    assert not any("/var/lib/restic" in volume for volume in volumes)
+    assert "Install" in agent.sections
+
+    rows = _service_rows(_manifest(state_root, "beszel"))
+    assert rows["beszel-agent.service"]["RestartedBy"] == ["beszel-agent.container"]
+
+
+def test_build_cache_container_is_digest_pinned_and_nonroot(state_root: Path) -> None:
+    component = state_root / "components" / "build-cache"
+    unit = _unit(state_root, "build-cache", "build-cache.container")
+    assert unit.value("Container", "Image") == MBX_CACHE_IMAGE
+    assert not unit.has_key("Container", "AutoUpdate")
+    assert unit.value("Container", "ContainerName") == "build-cache"
+    assert unit.value("Container", "Network") == "build-cache.network"
+    assert unit.value("Container", "User") == "65532:65532"
+    assert (
+        unit.value("Container", "Exec")
+        == "--storage filesystem --data-dir /var/lib/mbx-cache --listen 0.0.0.0:8080"
+    )
+    assert unit.value("Container", "PublishPort") == "127.0.0.1:18080:8080"
+    volumes = set(unit.values("Container", "Volume"))
+    assert "/var/lib/cache/mbx-cache:/var/lib/mbx-cache:z" in volumes
+    assert (
+        "/var/lib/materia/components/build-cache/oidc-providers.json:/etc/oidc-providers.json:ro"
+    ) in volumes
+    assert "materia-build-cache-database-url,type=env,target=MBX_CACHE_DATABASE_URL" in (
+        unit.values("Container", "Secret")
+    )
+    assert unit.value("Container", "ReadOnly") == "true"
+    assert unit.value("Container", "NoNewPrivileges") == "true"
+    assert unit.value("Container", "DropCapability") == "ALL"
+    requires = _tokens(unit.value("Unit", "Requires") or "")
+    assert "zfs-ready@cache.service" in requires
+    after = _tokens(unit.value("Unit", "After") or "")
+    assert {"zfs-ready@cache.service", "build-cache-db.service"} <= after
+    text = (component / "build-cache.container").read_text(encoding="utf-8")
+    assert "EnvironmentFile=" not in text
+    assert "postgres://" not in text
+    environment = unit_environment(unit)
+    forbidden = {
+        "MBX_CACHE_DATABASE_URL",
+        "MBX_CACHE_TOKENS_JSON",
+        "MBX_CACHE_ALLOW_ANONYMOUS",
+        "MBX_CACHE_ANONYMOUS_READ_NAMESPACES_JSON",
+    }
+    assert forbidden.isdisjoint(environment)
+
+
+def test_build_cache_oidc_provider_config_is_deny_by_default_and_embedded(
+    state_root: Path,
+) -> None:
+    component = state_root / "components" / "build-cache"
+    config = load_json(component / "oidc-providers.json")
+    assert isinstance(config, list) and len(config) == 1
+    provider = config[0]
+    assert provider["issuer"] == "https://token.actions.githubusercontent.com"
+    assert provider["audiences"] == ["https://cache.sammohr.dev"]
+    assert provider["jwks_refresh_seconds"] > 0
+    assert provider["clock_skew_seconds"] >= 0
+    rules = provider["rules"]
+    assert len(rules) == 2
+    assert rules[0] == {
+        "claims": {"repository": "smores56/homelab", "repository_owner_id": "22140449"},
+        "read": ["smores56/homelab"],
+        "write": [],
+    }
+    assert rules[1] == {
+        "claims": {
+            "repository": "smores56/homelab",
+            "repository_owner_id": "22140449",
+            "event_name": "push",
+            "ref_type": "branch",
+            "ref": "refs/heads/main",
+        },
+        "read": ["smores56/homelab"],
+        "write": ["smores56/homelab"],
+    }
+    unit = _unit(state_root, "build-cache", "build-cache.container")
+    raw = unit_environment(unit)["MBX_CACHE_OIDC_PROVIDERS_JSON"]
+    assert json.loads(raw) == config
+
+
+def test_build_cache_database_keeps_data_on_cache_dataset(state_root: Path) -> None:
+    component = state_root / "components" / "build-cache"
+    unit = _unit(state_root, "build-cache", "build-cache-db.container")
+    assert unit.value("Container", "Image") == "docker.io/library/postgres:17"
+    assert unit.value("Container", "AutoUpdate") == "registry"
+    assert unit.value("Container", "ContainerName") == "build-cache-db"
+    assert unit.value("Container", "Network") == "build-cache.network"
+    assert unit.value("Container", "User") == "65532:65532"
+    assert (
+        "materia-build-cache-db-password,type=mount,target=/run/secrets/"
+        "build-cache-db-password,uid=65532,gid=65532,mode=0400"
+    ) in unit.values("Container", "Secret")
+    environment = unit_environment(unit)
+    assert environment["POSTGRES_USER"] == "mbx"
+    assert environment["POSTGRES_DB"] == "mbx_cache"
+    assert environment["POSTGRES_PASSWORD_FILE"] == "/run/secrets/build-cache-db-password"
+    assert environment["PGDATA"] == "/var/lib/postgresql/data/pgdata"
+    assert "POSTGRES_PASSWORD" not in environment
+    assert "/var/lib/cache/mbx-cache:/var/lib/postgresql/data:z" in unit.values(
+        "Container", "Volume"
+    )
+    assert unit.value("Container", "ReadOnly") == "true"
+    assert unit.value("Container", "NoNewPrivileges") == "true"
+    assert unit.value("Container", "DropCapability") == "ALL"
+    assert not unit.has_key("Container", "AddCapability")
+    assert "/run/secrets:rw,nosuid,nodev,mode=0755" in unit.values("Container", "Tmpfs")
+    assert "zfs-ready@cache.service" in _tokens(unit.value("Unit", "Requires") or "")
+    text = (component / "build-cache-db.container").read_text(encoding="utf-8")
+    assert "EnvironmentFile=" not in text
+    assert "postgres://" not in text
+
+
+def test_build_cache_network_sweep_and_timer_policy(state_root: Path) -> None:
+    component = state_root / "components" / "build-cache"
+    network = _unit(state_root, "build-cache", "build-cache.network")
+    assert network.value("Network", "NetworkName") == "build-cache"
+    assert network.value("Network", "NetworkDeleteOnStop") == "true"
+
+    sweep = _unit(state_root, "build-cache", "build-cache-sweep.service")
+    requires = _tokens(sweep.value("Unit", "Requires") or "")
+    assert {"zfs-ready@cache.service", "build-cache-db.service"} <= requires
+    after = _tokens(sweep.value("Unit", "After") or "")
+    assert {"build-cache-db.service", "build-cache-network.service"} <= after
+    assert "/usr/bin/systemd-tmpfiles --clean --prefix=/var/lib/cache/mbx-cache" in sweep.values(
+        "Service", "ExecStartPre"
+    )
+    exec_start = sweep.value("Service", "ExecStart") or ""
+    for needle in (
+        "podman run --rm --network=build-cache",
+        "--secret materia-build-cache-database-url,type=env,target=MBX_CACHE_DATABASE_URL",
+        "--entrypoint=/usr/local/bin/mbx-cache",
+        MBX_CACHE_IMAGE,
+        "--sweep-metadata-older-than-days 35",
+    ):
+        assert needle in exec_start
+    sweep_text = (component / "build-cache-sweep.service").read_text(encoding="utf-8")
+    assert "EnvironmentFile=" not in sweep_text
+    assert "postgres://" not in sweep_text
+
+    timer = _unit(state_root, "build-cache", "build-cache-sweep.timer")
+    assert timer.value("Timer", "OnCalendar") == "*-*-* 04:30:00"
+    assert timer.value("Timer", "Persistent") == "true"
+    assert timer.value("Timer", "RandomizedDelaySec") == "15m"
+    assert timer.value("Timer", "Unit") == "build-cache-sweep.service"
+    assert timer.value("Install", "WantedBy") == "timers.target"
+
+
+def test_gateway_component_manifest_and_units(state_root: Path) -> None:
+    component = state_root / "components" / "gateway"
+    rows = _service_rows(_manifest(state_root, "gateway"))
+    assert rows["copyparty.service"] == {
+        "Service": "copyparty.service",
+        "Type": "unit",
+        "RestartedBy": ["copyparty.service"],
+    }
+    assert rows["recovery.service"] == {
+        "Service": "recovery.service",
+        "Type": "unit",
+        "RestartedBy": ["recovery.service"],
+    }
+    caddy = rows["caddy-apply.service"]
+    assert caddy == {
+        "Service": "caddy-apply.service",
+        "Type": "unit",
+        "State": "lazy",
+        "Disabled": True,
+        "Oneshot": True,
+        "RestartedBy": [
+            "caddy-apply.service",
+            "caddy-apply.sh",
+            "Caddyfile",
+            "site/index.html",
+            "site/style.css",
+            "site/favicon.ico",
+            "site/collage.jpg",
+            "site/collage-small.jpg",
+            "site/fonts/work-sans-latin.woff2",
+        ],
+    }
+    assert (
+        _unit(state_root, "gateway", "caddy-apply.service").value("Service", "ExecStart")
+        == "/var/lib/materia/scripts/caddy-apply.sh"
+    )
+    copyparty = _unit(state_root, "gateway", "copyparty.service").value("Service", "ExecStart")
+    assert copyparty is not None and copyparty.startswith("/usr/bin/copyparty -i 127.0.0.1 -p 3923")
+    assert (
+        _unit(state_root, "gateway", "recovery.service").value("Service", "ExecStart")
+        == "/usr/libexec/recovery --host 127.0.0.1 --port 9898"
+    )
+    assert (component / "Caddyfile").is_file()
+
+
+def test_host_jobs_component_units_and_scripts(state_root: Path) -> None:
+    component = state_root / "components" / "host-jobs"
+    manifest = _manifest(state_root, "host-jobs")
+    assert manifest.get("Secrets") == ["agent-github-token"]
+    assert manifest.get("Scripts") == [
+        "github-capture.sh",
+        "state-snapshot.sh",
+        "home-state-snapshot.sh",
+        "tailscale-serve.sh",
+        "tailscale-cli.sh",
+    ]
+    expected_exec = {
+        "github-capture.service": "/var/lib/materia/scripts/github-capture.sh",
+        "state-snapshot.service": "/var/lib/materia/scripts/state-snapshot.sh",
+        "home-state-snapshot.service": "/var/lib/materia/scripts/home-state-snapshot.sh",
+        "tailscale-serve.service": "/var/lib/materia/scripts/tailscale-serve.sh",
+    }
+    for service, expected in expected_exec.items():
+        unit = _unit(state_root, "host-jobs", service)
+        assert unit.value("Service", "ExecStart") == expected
+
+    capture_service = (component / "github-capture.service").read_text(encoding="utf-8")
+    for forbidden in ("LoadCredential", "sops-decrypt", "RuntimeDirectory"):
+        assert forbidden not in capture_service
+    capture = (component / "github-capture.sh").read_text(encoding="utf-8")
+    for needle in (
+        "materia-agent-github-token",
+        "secret inspect --showsecret",
+        "target=$token_file",
+        'CREDENTIALS_DIRECTORY="$token_dir"',
+    ):
+        assert needle in capture
+    assert "/usr/libexec/storage-layout" in (component / "home-state-snapshot.sh").read_text(
+        encoding="utf-8"
+    )
+    assert 'exec /usr/bin/tailscale "$@"' in (component / "tailscale-cli.sh").read_text(
+        encoding="utf-8"
+    )
+    assert "tailscale_bin=${TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli.sh}" in (
+        component / "tailscale-serve.sh"
+    ).read_text(encoding="utf-8")
+
+
+def test_immich_component_dump_units_and_shared_network(state_root: Path) -> None:
+    component = state_root / "components" / "immich"
+    server = _unit(state_root, "immich", "immich-server.container")
+    assert server.value("Container", "PublishPort") == "127.0.0.1:2283:2283"
+    manifest = _manifest(state_root, "immich")
+    assert manifest.get("Scripts") == ["immich-dump.sh"]
+    dump = _unit(state_root, "immich", "immich-dump.service")
+    assert dump.value("Service", "ExecStart") == "/var/lib/materia/scripts/immich-dump.sh"
+    assert dump.value("Service", "Type") == "oneshot"
+    agent_media = _unit(state_root, "agent", "agent-media.container")
+    assert "immich.network" in agent_media.values("Container", "Network")
+    assert (component / "immich-dump.sh").is_file()
+    assert (component / "immich-dump.timer").is_file()
+
+
+def test_navidrome_component_network_and_container(state_root: Path) -> None:
+    component = state_root / "components" / "navidrome"
+    container = _unit(state_root, "navidrome", "navidrome.container")
+    assert container.value("Container", "Image") == "docker.io/navidrome/navidrome:latest"
+    assert container.value("Container", "PublishPort") == "127.0.0.1:4533:4533"
+    network = _unit(state_root, "navidrome", "navidrome.network")
+    assert network.value("Network", "NetworkName") == "navidrome"
+    assert network.value("Network", "NetworkDeleteOnStop") == "true"
+    assert (component / "navidrome.network").is_file()
+
+
+def test_opdshelf_component_network_and_container(state_root: Path) -> None:
+    component = state_root / "components" / "opdshelf"
+    container = _unit(state_root, "opdshelf", "opdshelf.container")
+    assert container.value("Container", "Image") == "docker.io/koalilla/opds-server:latest"
+    assert container.value("Container", "PublishPort") == "127.0.0.1:8083:8083"
+    network = _unit(state_root, "opdshelf", "opdshelf.network")
+    assert network.value("Network", "NetworkDeleteOnStop") == "true"
+    assert network.value("Network", "NetworkName") == "opdshelf"
+    assert (component / "opdshelf.network").is_file()
+
+
+def test_syncthing_component_units_and_hostcheck_proxy(state_root: Path) -> None:
+    component = state_root / "components" / "syncthing"
+    syncthing = _unit(state_root, "syncthing", "syncthing.container")
+    assert syncthing.value("Container", "Image") == "docker.io/syncthing/syncthing:latest"
+    assert syncthing.value("Container", "Network") == "host"
+    hostcheck = _unit(state_root, "syncthing", "syncthing-hostcheck.container")
+    assert hostcheck.value("Container", "Image") == (
+        "ghcr.io/smores56/homelab/agent-runtime:latest"
+    )
+    proxy = _unit(state_root, "syncthing", "syncthing-gui-proxy.service")
+    requires = {token for value in proxy.values("Unit", "Requires") for token in value.split()}
+    assert "syncthing-hostcheck.service" in requires
+    rows = _service_rows(_manifest(state_root, "syncthing"))
+    assert rows["syncthing-gui-proxy.service"]["RestartedBy"] == ["syncthing-hostcheck.container"]
+    assert (component / "syncthing-gui-proxy.service").is_file()
+
+
+def test_zot_component_pull_through_cache(state_root: Path) -> None:
+    component = state_root / "components" / "zot"
+    container = _unit(state_root, "zot", "zot.container")
+    assert container.value("Container", "Image") == "ghcr.io/project-zot/zot:latest"
+    assert container.value("Container", "PublishPort") == "127.0.0.1:5000:5000"
+    assert (
+        "/var/lib/materia/components/zot/config.json:/etc/zot/config.json:ro"
+        in container.values("Container", "Volume")
+    )
+    config = load_json(component / "config.json")
+    assert config["storage"]["rootDirectory"] == "/var/lib/zot"
+    sync = config["extensions"]["sync"]
+    assert sync["enable"] is True
+    prefixes = {
+        content["prefix"] for registry in sync["registries"] for content in registry["content"]
+    }
+    assert prefixes == {
+        "/valkey/valkey",
+        "/koalilla/opds-server",
+        "/henrygd/beszel",
+        "/henrygd/beszel-agent",
+        "/syncthing/syncthing",
+        "/navidrome/navidrome",
+        "/creativeprojects/resticprofile",
+        "/chromedp/headless-shell",
+        "/library/postgres",
+        "/immich-app/immich-server",
+        "/immich-app/immich-machine-learning",
+        "/immich-app/postgres",
+        "/ggml-org/llama.cpp",
+    }
+    rows = _service_rows(_manifest(state_root, "zot"))
+    assert rows["zot.service"]["RestartedBy"] == ["zot.container", "config.json"]

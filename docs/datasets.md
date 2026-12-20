@@ -103,11 +103,11 @@ restore unit, and a path the walk cannot see is not therefore refused.
 
 ## Enforcement
 
-`hosts/server/check.sh` derives every dataset path from the table and
-`hosts/server/check/access.sh` fails a Quadlet under
-`hosts/server/units/quadlet/` that mounts an immutable dataset read-write, that
-mounts a `/srv` path no dataset row covers, that names an unclean source path,
-or that hides a volume in `PodmanArgs=`, where the table cannot see it.
+`python3 -m homelab.server.check` derives every dataset path from the table and
+fails a Quadlet under `units/materia/state/components/` that mounts an immutable
+dataset read-write, that mounts a `/srv` path no dataset row covers, that names
+an unclean source path, or that hides a volume in `PodmanArgs=`, where the table
+cannot see it.
 `dataset_mount_findings`, `dataset_volume_finding` and `dataset_for_path` in the
 table are the same rule the check calls, and `units/tooling/tests/test_storage_checks.py`
 tests them directly with fixture Quadlets.

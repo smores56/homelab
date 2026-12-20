@@ -1,4 +1,4 @@
-# Builds, pushes, signs and verifies the laptop bootc image (hosts/laptop), the
+# Builds, pushes, signs and verifies the laptop bootc image (units/laptop), the
 # artifact the smorespro-image repository published until it was merged in.
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the
@@ -12,11 +12,11 @@ on:
     branches: [main]
     # Every path this image is built from, and nothing else. The set is derived,
     # not written. homelab-tooling publish-scope reads the COPY sources of
-    # hosts/laptop/Containerfile -- the session rootfs, the plane templates the
+    # units/laptop/image/Containerfile -- the session rootfs, the plane templates the
     # renderer installs, the policy tables and anchors -- and adds the pins (its
     # own and the shared ones) and the definitions that build and sign.
     # `--check --host laptop` holds the derivation and this caller in both
-    # directions, and hosts/laptop/check.sh runs it.
+    # directions, and python3 -m homelab.laptop.check runs it.
   workflow_dispatch:
 
 permissions:

@@ -79,7 +79,7 @@ APP_IMAGES: tuple[str, ...] = (
     # peer a browsing collector may reach. Built here because the policy and the
     # checks that enforce it are ours.
     "agent-egress|built:apps/agent_egress/image/Containerfile",
-    # The disposable browser agents drive (hosts/server/units/quadlet/browser.container):
+    # The disposable browser agents drive (units/server/state/systemd/browser.container):
     # upstream headless Chromium with a CDP socket, through the Zot cache like
     # every other third-party row.
     "browser|docker.io/chromedp/headless-shell:latest",

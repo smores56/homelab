@@ -23,8 +23,8 @@
 # payload owns without installing it, so only an instruction line that names the
 # row is a duplicate.
 #
-#   infra/lib/sysext/check-boundary.sh --manifest hosts/laptop/sysext/payload.tsv \
-#     --image hosts/laptop/Containerfile
+#   infra/lib/sysext/check-boundary.sh --manifest units/laptop/state/sysext/payload.tsv \
+#     --image units/laptop/image/Containerfile
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

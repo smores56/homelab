@@ -1,0 +1,4 @@
+#!/bin/sh
+# Thin boot shim: the binding logic is homelab.tang.firewall_bind, executed from
+# the image's installed workspace venv after /usr is mounted.
+exec /usr/libexec/homelab/venv/bin/python -m homelab.tang.firewall_bind "$@"

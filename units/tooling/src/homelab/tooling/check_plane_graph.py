@@ -18,9 +18,9 @@ EXCLUDED_INSTALL = re.compile(r":[ \t]*(?:test|!|\[|grep)")
 
 def _containerfile_of(host: str) -> str:
     if host == "server":
-        return "hosts/server/Containerfile"
+        return "units/server/image/Containerfile"
     if host == "edge":
-        return "hosts/edge/Containerfile"
+        return "units/edge/image/Containerfile"
     raise ValueError(host)
 
 
@@ -36,7 +36,7 @@ def _resolve_target(target: str, unit: str) -> str:
 def _secret_has_producer(repo: Path, host: str, path: str) -> bool:
     if path.startswith("/run/homelab/secrets/"):
         name = path.rsplit("/", 1)[-1]
-        manifest = repo / "hosts/server/rootfs/usr/share/homelab/secrets.manifest"
+        manifest = repo / "units/server/state/rootfs/usr/share/homelab/secrets.manifest"
         try:
             lines = manifest.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
@@ -44,7 +44,7 @@ def _secret_has_producer(repo: Path, host: str, path: str) -> bool:
         return any((line.split() or [None])[0] == name for line in lines)
     if host != "edge":
         return False
-    runbook = repo / "hosts/edge/runbook.md"
+    runbook = repo / "units/edge/runbook.md"
     try:
         text = runbook.read_text(encoding="utf-8", errors="ignore")
     except OSError:
@@ -68,15 +68,11 @@ def _installed(repo: Path, containerfile: str, binary: str) -> bool:
             return True
     # Only the server's libexec loop derives the installed name from a source
     # script's basename; the edge and laptop name every destination explicitly.
-    if containerfile != "hosts/server/Containerfile":
+    if containerfile != "units/server/image/Containerfile":
         return False
     if f"scripts/{name}.sh" in text:
         return True
-    if not any(
-        line.lstrip().startswith("COPY units/tooling/src")
-        and "/usr/lib/homelab/tooling-src" in line
-        for line in lines
-    ):
+    if '/usr/libexec/$command"' not in text:
         return False
     shims: list[str] = []
     for line in lines:

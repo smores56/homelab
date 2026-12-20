@@ -57,7 +57,7 @@ resource "cloudflare_dns_record" "edge" {
 # Cloudflare's to order. With Universal SSL the zone's answer also carries the
 # CA set Cloudflare appends to any zone with a CAA record, and CAA admits
 # issuance if *any* matching set permits it, so the served issuer is admitted by
-# the union (hosts/edge/runbook.md, "The zone, when it changes").
+# the union (units/edge/runbook.md, "The zone, when it changes").
 # `units/tooling/src/homelab/tooling/verify_caa.py` asserts that
 # union against the certificate actually served.
 resource "cloudflare_dns_record" "caa_issue" {

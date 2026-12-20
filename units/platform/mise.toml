@@ -19,9 +19,10 @@ sources = [
   "^unit.toml",
   "^pyproject.toml",
   "../../.github/**",
-  "../../apps/**",
   "../../docs/**",
-  "../../hosts/**",
   "../../infra/**",
+  "../../units/edge/**",
   "../../units/secrets/state/index.json",
+  "../../units/server/**",
+  "../../units/tooling/**",
 ]

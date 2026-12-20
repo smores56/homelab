@@ -93,7 +93,7 @@ def test_plain_state_dirs_and_pool_unit_contract() -> None:
     assert storage.STATE_PLAIN_DIRS
     for path in storage.STATE_PLAIN_DIRS:
         assert path.startswith("/var/lib/state/"), path
-    zpool_unit = (REPO_ROOT / "hosts/server/units/systemd/zpool.service").read_text()
+    zpool_unit = (REPO_ROOT / "units/server/state/systemd/zpool.service").read_text()
     assert re.search(r"^After=.*systemd-sysusers\.service", zpool_unit, re.MULTILINE)
     assert re.search(r"^Wants=.*systemd-sysusers\.service", zpool_unit, re.MULTILINE)
 
@@ -101,11 +101,11 @@ def test_plain_state_dirs_and_pool_unit_contract() -> None:
 def test_declared_photos_hook_is_shipped_at_the_table_path() -> None:
     table = StorageTable()
     assert table.service_hook_for("photos") == "/var/lib/materia/scripts/immich-dump.sh"
-    manifest = (REPO_ROOT / "apps/materia/components/immich/MANIFEST.toml").read_text()
-    service = (REPO_ROOT / "apps/materia/components/immich/immich-dump.service").read_text()
+    manifest = (REPO_ROOT / "units/materia/state/components/immich/MANIFEST.toml").read_text()
+    service = (REPO_ROOT / "units/materia/state/components/immich/immich-dump.service").read_text()
     assert 'Scripts = ["immich-dump.sh"]' in manifest
     assert "ExecStart=/var/lib/materia/scripts/immich-dump.sh" in service
-    assert not (REPO_ROOT / "hosts/server/scripts/immich-dump.sh").exists()
+    assert not (REPO_ROOT / "units/server/state/scripts/immich-dump.sh").exists()
 
 
 def test_lifecycle_plan_is_deterministic() -> None:
@@ -706,12 +706,15 @@ def test_storage_layout_cli_uses_env_roots(
 
 
 def test_containerfile_installs_tooling_source_and_command_shims() -> None:
-    containerfile = (REPO_ROOT / "hosts/server/Containerfile").read_text()
-    assert "COPY units/tooling/src/ /usr/lib/homelab/tooling-src/" in containerfile
+    containerfile = (REPO_ROOT / "units/server/image/Containerfile").read_text()
+    assert (
+        "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
+        in containerfile
+    )
     assert (
         "for command in storage-layout init-zpool zfs-ready apply-cache-quota "
         "init-data-luks open-hdd fix-crypttab; do"
     ) in containerfile
     assert (
-        'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli %s "$@"'
+        'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli %s "$@"'
     ) in containerfile

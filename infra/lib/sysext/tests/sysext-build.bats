@@ -325,14 +325,14 @@ EOF
 zellij_payload=infra/lib/sysext/zellij-payload.sh
 
 @test "the laptop zellij release config is valid" {
-    run "$zellij_payload" --config hosts/laptop/sysext/zellij.env \
+    run "$zellij_payload" --config units/laptop/state/sysext/zellij.env \
         --payload "$BATS_TEST_TMPDIR" --check
     assert_success
 }
 
 @test "the zellij stager refuses a tag no release minted" {
     sed 's/^ZELLIJ_TAG=.*/ZELLIJ_TAG=not-a-release/' \
-        hosts/laptop/sysext/zellij.env >"$BATS_TEST_TMPDIR/zellij.env"
+        units/laptop/state/sysext/zellij.env >"$BATS_TEST_TMPDIR/zellij.env"
     run "$zellij_payload" --config "$BATS_TEST_TMPDIR/zellij.env" \
         --payload "$BATS_TEST_TMPDIR" --check
     assert_failure 2
@@ -346,7 +346,7 @@ zellij_payload=infra/lib/sysext/zellij-payload.sh
     tar -czf "$base/$asset.tar.gz" -C "$BATS_TEST_TMPDIR" zellij
     (cd "$base" && sha256sum "$asset.tar.gz" >"$asset.sha256sum")
 
-    run "$zellij_payload" --config hosts/laptop/sysext/zellij.env \
+    run "$zellij_payload" --config units/laptop/state/sysext/zellij.env \
         --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
     assert_success
     assert [ -x "$BATS_TEST_TMPDIR/payload/usr/bin/zellij" ]
@@ -360,7 +360,7 @@ zellij_payload=infra/lib/sysext/zellij-payload.sh
     (cd "$base" && sha256sum "$asset.tar.gz" >"$asset.sha256sum")
     printf 'tampered\n' >>"$base/$asset.tar.gz"
 
-    run "$zellij_payload" --config hosts/laptop/sysext/zellij.env \
+    run "$zellij_payload" --config units/laptop/state/sysext/zellij.env \
         --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
     assert_failure
 }
@@ -393,7 +393,7 @@ make_waterfox_tarball() { # <out-file>
 write_waterfox_config() { # <dir> <url> <sha>
     local dir=$1
     install -d "$dir/waterfox/distribution"
-    cp hosts/laptop/sysext/waterfox/distribution/policies.json \
+    cp units/laptop/state/sysext/waterfox/distribution/policies.json \
         "$dir/waterfox/distribution/policies.json"
     cat >"$dir/waterfox.env" <<EOF
 WATERFOX_VERSION=$waterfox_version
@@ -403,7 +403,7 @@ EOF
 }
 
 @test "the laptop waterfox release config is valid" {
-    run "$waterfox_payload" --config hosts/laptop/sysext/waterfox.env \
+    run "$waterfox_payload" --config units/laptop/state/sysext/waterfox.env \
         --payload "$BATS_TEST_TMPDIR" --check
     assert_success
 }
@@ -447,7 +447,8 @@ EOF
     assert [ -x "$staged/opt/waterfox/waterfox-bin" ]
     assert [ -L "$staged/usr/bin/waterfox" ]
     assert [ -f "$staged/usr/share/applications/waterfox.desktop" ]
-    assert [ -f "$staged/usr/lib64/waterfox/native-messaging-hosts/com.1password.1password.json" ]
+    messaging="$staged/usr/lib64/waterfox/native-messaging-hosts"
+    assert [ -f "$messaging/com.1password.1password.json" ]
 }
 
 @test "the waterfox stager refuses a tarball its checksum does not match" {

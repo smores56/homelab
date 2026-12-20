@@ -1,4 +1,4 @@
-# Builds, pushes, signs and verifies the tang bootc image (hosts/tang), the
+# Builds, pushes, signs and verifies the tang bootc image (units/tang), the
 # Raspberry Pi that serves Tang to smortress.
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the
@@ -12,11 +12,11 @@ on:
     branches: [main]
     # Every path this image is built from, and nothing else. The set is derived,
     # not written. homelab-tooling publish-scope reads the COPY sources of
-    # hosts/tang/Containerfile -- the rootfs, the plane templates the renderer
+    # units/tang/image/Containerfile -- the rootfs, the plane templates the renderer
     # installs, the greenboot assertion, the policy tables and anchors -- and adds
     # the pins, the programs that build it and the definitions that build and
     # sign. `--check --host tang` holds the derivation and this caller in both
-    # directions, and hosts/tang/check.sh runs it. The Pi ships no extension, so
+    # directions, and python3 -m homelab.tang.check runs it. The Pi ships no extension, so
     # no path here is the runtime plane's.
   workflow_dispatch:
 

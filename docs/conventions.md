@@ -5,7 +5,7 @@ other documents link to this page instead of restating it.
 
 | Scope | Repository |
 | --- | --- |
-| Machine: what must run headless or be advertised by a host | `homelab` (`hosts/`, `apps/`, `infra/`) |
+| Machine: what must run headless or be advertised by a host | `homelab` (`units/`, `apps/`, `infra/`) |
 | Human-interactive environment | `homelab` (`user/`) |
 | Archived predecessor of the human environment | `dotfiles` |
 | Archived predecessor of the laptop image | `smorespro-image` |
@@ -16,7 +16,7 @@ Machine configuration is what must run headless or be advertised by the
 machine. Human environment is what is used from an interactive terminal or
 desktop session.
 
-- Nothing in the machine domains (`hosts/`, `apps/`, `infra/`) depends on
+- Nothing in the machine domains (`units/`, `apps/`, `infra/`) depends on
   `user/`: no unit, script, image build, host check, or CI job reads that tree
   or a value only its bootstrap produces. A tool's own cache or install
   directory under `$HOME` is not machine configuration. A host that has never
@@ -28,7 +28,7 @@ desktop session.
 - The machine ships what it advertises. The server image ships upstream Zellij
   pinned in `units/platform/state/pins.env`, checked against the binary's published sha256;
   the laptop's runtime extension carries its own Zellij release, pinned in
-  `hosts/laptop/sysext/zellij.env`. Their user units are mise `dev.mise.*`
+  `units/laptop/state/sysext/zellij.env`. Their user units are mise `dev.mise.*`
   declarations in `user/`, with the owner's linger in the image so the manager
   starts without a login. The laptop image ships a complete Umbriel session whose
   fallback config names only applications that image installs.
@@ -51,7 +51,7 @@ other file and directory.
   (`infra/lib/python/<package>/`, `apps/<package>/tests/`).
 - Executable programs in any language: kebab (`homelab-tooling cloudflare-derive`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
-  libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
+  libraries: kebab (`units/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - A tool-defined filename keeps the tool's spelling: `Containerfile`,
   `README.md`, and Materia's `MANIFEST.toml`.
 - An application's deployed name is kebab; its Python import name is snake.
@@ -67,7 +67,7 @@ here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`)
   ignition hostname and runbook prose. Never in an image path, a unit, a program,
   a container, a dataset or a repository.
 - **Role** — `server`, `edge`, `laptop`, `tang`. Used only for the artefact that
-  must differ per host: `hosts/<role>/`, the bootc image repository, the sysext
+  must differ per host: `units/<role>/`, the bootc image repository, the sysext
   asset and its release, the extension-release name, `units/platform/state/hosts.d/<role>.env`,
   `hosts.d`, `policy.d/<role>.json`, the greenboot assertion directory and the
   per-host OpenTofu values.
@@ -103,8 +103,8 @@ one root for real application source. Each resource has one owner:
 
 | Resource | Owner |
 | --- | --- |
-| Runtime application workloads: Quadlets, component services and timers, component configs and scripts, backup services and `profiles.toml` | `apps/materia/components/<name>/`, declared by its `MANIFEST.toml` and the root `apps/materia/MANIFEST.toml` |
-| Boot contract: image, host-only boot units and configs, Ignition, host scripts, checks, tests and runbook | `hosts/<host>/` |
+| Runtime application workloads: Quadlets, component services and timers, component configs and scripts, backup services and `profiles.toml` | `units/materia/state/components/<name>/`, declared by its `MANIFEST.toml` and the root `units/materia/state/MANIFEST.toml` |
+| Boot contract: image, host-only boot units and configs, Ignition, host scripts, checks, tests and runbook | `units/<host>/` (`image/`, `state/`, `src/homelab/<host>/`, `tests/`, `runbook.md`) |
 | Shared policy, boot unit templates and host facts, shell table readers, keys and pins | `units/platform/` |
 | Legacy installable Python libraries and sysext recipe until their migration tasks | `infra/lib/` (`python/`, `sysext/`) |
 | Cloudflare zone, DNS and tailnet policy | `units/tofu/state/` (`units/tofu/README.md`) |
@@ -114,21 +114,20 @@ one root for real application source. Each resource has one owner:
 | Flat topic pages and the canonical component notes | `docs/` |
 | Boot/operator SOPS ciphertext and index | `units/secrets/state/` |
 | Shared test fixtures | `tests/fixtures/` |
-| Runtime component secrets | `apps/materia/secrets/vault.yml` |
+| Runtime component secrets | `units/materia/state/secrets/vault.yml` |
 
 ```
-hosts/
-  <host>/
-    Containerfile  rootfs/  ignition/  units/systemd/ (where present)
-    check.sh  check/  scripts/ (where present)  tests/  runbook.md
-apps/
-  materia/      hand-maintained native Materia repository:
-                MANIFEST.toml, components/<name>/, apps/materia/secrets/vault.yml, tests/
-  <pkg>/        application source, tests, and image/ when it builds an image
-  images/       standalone image build contexts with no application source
-  _shared/      shared application Python with its tests
-user/           human-interactive domain imported from dotfiles, own gate
 units/
+  <host>/       per-host boot contract:
+    image/Containerfile
+    state/      rootfs/  ignition/  systemd/ (where present)
+                scripts/  pins.env  sysext/ (where present)
+    src/homelab/<host>/  host check module
+    tests/      pytest suite
+    runbook.md
+  materia/      hand-maintained native Materia repository:
+    state/      MANIFEST.toml, components/<name>/, secrets/vault.yml
+    tests/      native contract and component suites
   platform/     shared cross-host policy and boot-plane helpers:
     state/containers/ policy, policy.d/, registries.d/, cosign.pub,
                       sysext-verity.pem, render-policy.sh
@@ -142,19 +141,27 @@ units/
     state/pins.env    shared tool pins
     src/homelab/platform/render_units.py  boot-plane renderer and CLI
     tests/            renderer, graph, notify and table contracts
+  secrets/state/  SOPS ciphertext and its index
+  tofu/         Cloudflare OpenTofu configuration under state/
+  tooling/      shared CI, deploy, operator and checker Python modules
+  homelab/      shared workspace core and test plugin
+  python-base/  shared Python/uv runtime base image
+apps/
+  <pkg>/        application source, tests, and image/ when it builds an image
+  images/       standalone image build contexts with no application source
+  _shared/      shared application Python with its tests
 infra/
   lib/          legacy shared library root still migrating:
     python/     data_plane/ and recovery/: installable, tests beside them
     sysext/     the laptop runtime extension recipe and its boundary
   scripts/      shared CI, deploy, operator and checker scripts, with tests
   tests/        repo-wide lint contracts
+user/           human-interactive domain imported from dotfiles, own gate
 tests/          shared test fixtures
-docs/           flat topic pages, runbooks live beside each host
-units/secrets/state/  SOPS ciphertext and its index
+docs/           flat topic pages, runbooks live beside each host unit
 ```
-
-A suite lives beside the package it owns: `hosts/<host>/tests/`,
-`infra/.../tests/`, `apps/materia/tests/`, `apps/<pkg>/tests/`.
+A suite lives beside the package it owns: `units/<host>/tests/`,
+`infra/.../tests/`, `units/materia/tests/`, `apps/<pkg>/tests/`.
 `tests/` holds shared fixtures, not subject suites.
 
 - `libs/`, `bootc/` and a top-level `ignition/` do not exist: each has folded
@@ -162,26 +169,28 @@ A suite lives beside the package it owns: `hosts/<host>/tests/`,
   `units/platform/`.
 - The host trees are not one template. `server/` ships its boot contract,
   controller units and image-shipped systemd units directly in
-  `units/systemd/`, beside `rootfs/`, `ignition/`, `scripts/`, `check/`,
-  `tests/` and `runbook.md`; its application workloads are Materia component
-  state under `apps/materia/components/`, not image content. `edge/` keeps its
+  `units/server/state/systemd/`, beside `state/rootfs/`, `state/ignition/`,
+  `state/scripts/`, its check module under `src/homelab/server/`, `tests/` and
+  `runbook.md`; its application workloads are Materia component state under
+  `units/materia/state/components/`, not image content. `edge/` keeps its
   image-owned controller units (`gateway-update.service` and `.timer`) in
-  `units/systemd/` and the boot-plane drop-ins in
-  `rootfs/usr/lib/systemd/system/`, and owns no separate Caddyfile or gateway
-  unit source: `apps/materia/components/gateway/` is the sole source for those.
-  `laptop/` carries `pins.env` for the versions it moves alone, `sysext/` for
-  its signed runtime extension, `README.md`, `check/`, `tests/` and
-  `runbook.md`. `tang/` carries its own `pins.env`, `ignition/`, `scripts/`,
-  `rootfs/` (the whole delivery, because Fedora IoT ships the boot chain),
-  `check/`, `tests/` and `runbook.md`.
-- `apps/materia/` is the hand-maintained native Materia repository the
-  controllers read over Git with `MATERIA_SOURCE_SUBPATH=apps/materia`. The root
+  `units/edge/state/systemd/` and the boot-plane drop-ins in
+  `state/rootfs/usr/lib/systemd/system/`, and owns no separate Caddyfile or
+  gateway unit source: `units/materia/state/components/gateway/` is the sole
+  source for those. `laptop/` carries `state/pins.env` for the versions it
+  moves alone, `state/sysext/` for its signed runtime extension, `README.md`,
+  its check module, `tests/` and `runbook.md`. `tang/` carries its own
+  `state/pins.env`, `state/ignition/`, `state/scripts/`, `state/rootfs/` (the
+  whole delivery, because Fedora IoT ships the boot chain), its check module,
+  `tests/` and `runbook.md`.
+- `units/materia/state/` is the hand-maintained native Materia repository the
+  controllers read over Git with `MATERIA_SOURCE_SUBPATH=units/materia/state`. The root
   `MANIFEST.toml` assigns components to hosts, and each component's
   `MANIFEST.toml` and `components/<name>/` resources are tool-shaped static
   files. There is no renderer, generator or committed mirror beside the tree.
-  Component `.service`/`.timer` resources are the one unit location outside
-  `hosts/` because the controllers install them at runtime, and
-  `apps/materia/tests/` holds the native contract and component suites.
+  Component `.service`/`.timer` resources are the one unit location outside a
+  host's `state/rootfs/` because the controllers install them at runtime, and
+  `units/materia/tests/` holds the native contract and component suites.
 - The boot plane is the one parameterised body rather than a shared tree: one
   authored unit per role in `units/platform/state/systemd/units/*.in`, that host's values in
   `units/platform/state/hosts.d/<host>.env`, and `units/platform/src/homelab/platform/render_units.py` writing
@@ -194,7 +203,8 @@ A suite lives beside the package it owns: `hosts/<host>/tests/`,
   instead, because a `var-lib-restic-hdd.mount` cannot be renamed.
 - Checkers have two homes by scope: repo-wide assertions under
   `infra/scripts/check/<subject>`, and image assertions under
-  `hosts/<host>/check.sh` plus its `check/` sections.
+  `python3 -m homelab.<host>.check` plus its pytest suite in
+  `units/<host>/tests/`.
 - Documentation is flat under `docs/`, one page per topic, indexed by
   `docs/README.md`; `docs/apps.md` is the canonical page for component local
   checks and per-app state/backup notes. Runbooks live in the host they operate.
@@ -212,7 +222,7 @@ Two signed artifacts, one line: the boot contract and the laptop's runtime plane
   extension. A change to the image is an image change and a maintenance-window
   reboot.
 - The runtime system extension is the laptop's alone. Its payload manifest
-  (`hosts/laptop/sysext/payload.tsv`) declares the repository-authored files
+  (`units/laptop/state/sysext/payload.tsv`) declares the repository-authored files
   under `/usr` staged by `infra/lib/sysext/stage.sh` over the package payload
   resolved at publish time; the payload's recipes add the `/opt` trees and
   binaries. It merges live under `/usr` and an RPM payload's `/opt` tree, and
@@ -228,7 +238,7 @@ Two signed artifacts, one line: the boot contract and the laptop's runtime plane
   bake -- publishes nothing.
 
 The objective test is the boot verdict rather than a judgement call: a unit in
-`hosts/server/rootfs/usr/share/homelab/greenboot-units.txt` has to stay active
+`units/server/state/rootfs/usr/share/homelab/greenboot-units.txt` has to stay active
 for greenboot to mark a boot good, so it stays in the image.
 `deploy-units.txt` is the deploy ordering and wait list and also names data
 units, whose faults are asserted non-fatally and cannot be fixed by a rollback.
@@ -250,7 +260,7 @@ A change lands through its own artifact, never by an operator's hand:
   mid-session, a Tang server while smortress reboots). `bootc upgrade --check` is
   the read-only probe on every host: it pulls metadata, changes no deployment,
   and answers whether the tag has moved. greenboot judges the boot that follows
-  (`hosts/server/runbook.md` §4.5, §4.6), and the signature is checked on every
+  (`units/server/runbook.md` §4.5, §4.6), and the signature is checked on every
   pull: `/etc/containers/policy.json` rejects by default.
 - A runtime change is one signed DDI for the laptop, built by
   `.github/workflows/publish-laptop-sysext.yml` through `publish-sysext.yml`,
@@ -272,7 +282,7 @@ A change lands through its own artifact, never by an operator's hand:
   podman itself passes `--pull=always` instead. What makes an unattended move
   safe is the restore point in front of it: `state-snapshot.timer` snapshots
   every `state/*` dataset at 02:30, holds three nights and then runs
-  `podman auto-update` (`hosts/server/runbook.md`, "Roll back an app update"). A
+  `podman auto-update` (`units/server/runbook.md`, "Roll back an app update"). A
   hold names its reason beside the pin it keeps in the image catalog (`units/tooling/src/homelab/tooling/_catalog.py`) --
   the Immich Postgres extension set is the hold today -- and everything else
   floats.
@@ -285,7 +295,7 @@ A change lands through its own artifact, never by an operator's hand:
 
 Four artifacts keep the runtime plane honest, one owner each:
 
-- `hosts/laptop/sysext/payload.tsv` is the only list of what rides the extension:
+- `units/laptop/state/sysext/payload.tsv` is the only list of what rides the extension:
   `<source> <destination>` per row, tab-separated, assembled by
   `infra/lib/sysext/stage.sh` under `/usr`. The package payload, pinned recipes
   and `/opt` trees come from the laptop's `sysext/` inputs at publish time. The
@@ -337,7 +347,7 @@ consumer's mount mode is checked against.
 
 Boot and operator SOPS ciphertext is JSON under `units/secrets/state/`; the
 runtime secrets vault is component-scoped YAML at
-`apps/materia/secrets/vault.yml`, tracked as SOPS ciphertext and encrypted by
+`units/materia/state/secrets/vault.yml`, tracked as SOPS ciphertext and encrypted by
 the same policy. Each domain has one registry of what it holds.
 
 - Machine boot and operator: `units/secrets/state/boot.json`,

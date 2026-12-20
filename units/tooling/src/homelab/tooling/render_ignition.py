@@ -39,15 +39,15 @@ def _usage() -> None:
     print(
         """usage: render-ignition [--check] [--synthetic] [--stock] [--no-account] [--output FILE]
   --check      validate with butane instead of writing output
-  --synthetic  use committed fixtures; no hosts/server/ignition/operator values required
+  --synthetic  use committed fixtures; no units/server/state/ignition/operator values required
   --stock      uCore installer media only: install onto the base and drop the
                autorebase units. Plain FCOS media MUST keep them.
-  --no-account render hosts/edge/ignition/edge.bu: the public, committed edge document.
+  --no-account render units/edge/state/ignition/edge.bu: the public, committed edge document.
                No console account, no sops, no fixture fallback, and the image
                reference must come from EDGE_REF (<registry>/<repo>:<tag> or
                <registry>/<repo>@sha256:<digest>).
-  --output     output path (default: hosts/server/ignition/smortress.ign, or
-               hosts/edge/ignition/edge.json with --no-account)""",
+  --output     output path (default: units/server/state/ignition/smortress.ign, or
+               units/edge/state/ignition/edge.json with --no-account)""",
         file=sys.stderr,
     )
     raise CliExit(2)
@@ -111,9 +111,9 @@ def _main(argv: list[str]) -> int:
     repo = repo_root()
     if not output:
         if no_account:
-            output = str(repo / "hosts/edge/ignition/edge.json")
+            output = str(repo / "units/edge/state/ignition/edge.json")
         else:
-            output = str(repo / "hosts/server/ignition/smortress.ign")
+            output = str(repo / "units/server/state/ignition/smortress.ign")
 
     butane = env_default("BUTANE", "butane")
     if shutil.which(butane) is None:
@@ -140,7 +140,7 @@ def _main(argv: list[str]) -> int:
 
     tmp = Path(tempfile.mkdtemp(prefix="render-ignition."))
     try:
-        template = repo / "hosts/server/ignition/smortress.bu"
+        template = repo / "units/server/state/ignition/smortress.bu"
         derived_image = ""
         disk = ""
         password_hash = ""
@@ -151,7 +151,7 @@ def _main(argv: list[str]) -> int:
         del require_missing
 
         if no_account:
-            template = repo / "hosts/edge/ignition/edge.bu"
+            template = repo / "units/edge/state/ignition/edge.bu"
             _require_file(template)
             cosign = repo / "units/platform/state/containers/cosign.pub"
             if not cosign.is_file() or cosign.stat().st_size == 0:
@@ -171,9 +171,9 @@ def _main(argv: list[str]) -> int:
                     "account, and the only values that could fill it are a sops decrypt or a fixture"
                 )
         elif synthetic:
-            template = tmp / "hosts/server/ignition/smortress.bu"
+            template = tmp / "units/server/state/ignition/smortress.bu"
             template.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(repo / "hosts/server/ignition/smortress.bu", template)
+            shutil.copyfile(repo / "units/server/state/ignition/smortress.bu", template)
             derived_image = f"{image_repo}@sha256:{'0' * 64}"
             disk = "/dev/disk/by-id/nvme-SyntheticDisk"
             password_hash = FIXTURE_HASH
@@ -181,7 +181,7 @@ def _main(argv: list[str]) -> int:
             tang_thumbprint = "A" * 43
         else:
             _require_file(repo / "units/platform/state/containers/cosign.pub")
-            operator = repo / "hosts/server/ignition/operator"
+            operator = repo / "units/server/state/ignition/operator"
             for name in ("derived-image", "disk", "tang-thumbprint", "ssh_authorized_keys"):
                 _require_file(operator / name)
             if shutil.which(sops_bin) is None:
@@ -237,7 +237,7 @@ def _main(argv: list[str]) -> int:
                         print(f"  {line}", file=sys.stderr)
                     _die(
                         f"cannot read the smores password hash from {HASH_CIPHERTEXT_REL}; "
-                        "mint it with sops (hosts/server/runbook.md) and re-run with "
+                        "mint it with sops (units/server/runbook.md) and re-run with "
                         "SOPS_AGE_KEY_FILE pointing at the admin identity"
                     )
             tang_url = "http://10.0.0.193:7654"
@@ -270,7 +270,7 @@ def _main(argv: list[str]) -> int:
         for directory in (
             "units/platform/state/containers/registries.d",
             "units/platform/state/ssh/authorized-keys.d",
-            "hosts/server/ignition/operator",
+            "units/server/state/ignition/operator",
         ):
             (files_dir / directory).mkdir(parents=True, exist_ok=True)
         policy = subprocess.run(
@@ -296,7 +296,7 @@ def _main(argv: list[str]) -> int:
                 repo / "tests/fixtures/cosign.pub",
                 files_dir / "units/platform/state/containers/cosign.pub",
             )
-            (files_dir / "hosts/server/ignition/operator/ssh_authorized_keys").write_text(
+            (files_dir / "units/server/state/ignition/operator/ssh_authorized_keys").write_text(
                 "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation "
                 "homelab-fixture\n",
                 encoding="utf-8",
@@ -308,8 +308,8 @@ def _main(argv: list[str]) -> int:
             )
             if not no_account:
                 shutil.copyfile(
-                    repo / "hosts/server/ignition/operator/ssh_authorized_keys",
-                    files_dir / "hosts/server/ignition/operator/ssh_authorized_keys",
+                    repo / "units/server/state/ignition/operator/ssh_authorized_keys",
+                    files_dir / "units/server/state/ignition/operator/ssh_authorized_keys",
                 )
 
         work = tmp / template.name
@@ -380,7 +380,7 @@ def _main(argv: list[str]) -> int:
             print(f"sha512 {output}: sha512-{digest}", file=sys.stderr)
             print(
                 "next: pass that value as --ignition-hash on the install line in "
-                'hosts/edge/runbook.md, "Install the edge from the live ISO"',
+                'units/edge/runbook.md, "Install the edge from the live ISO"',
                 file=sys.stderr,
             )
             return 0

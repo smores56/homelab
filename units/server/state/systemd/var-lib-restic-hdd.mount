@@ -1,0 +1,19 @@
+[Unit]
+Description=/var/lib/restic/hdd, the Restic HDD repository (ext4, LABEL=restic-hdd)
+# The 5 TB HDD: ext4, LABEL=restic-hdd, one Restic repository.
+#
+# nofail is the contract: nothing Requires this mount, so an
+# absent or unpowered disk costs at most JobTimeoutSec during boot, the HDD
+# backup services fail and page through deploy-page@%n.service. It must never
+# block boot (see units/server/runbook.md).
+JobTimeoutSec=45
+
+[Mount]
+What=/dev/disk/by-uuid/973b7492-bb88-43c7-bac3-772384e45220
+Where=/var/lib/restic/hdd
+Type=ext4
+Options=rw,noatime,nodev,nosuid,noexec,nofail
+TimeoutSec=30
+
+[Install]
+WantedBy=local-fs.target

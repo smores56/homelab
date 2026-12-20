@@ -1,0 +1,4 @@
+#!/bin/sh
+# Boot glue: systemd ExecStart names this path; zone installation and the
+# default-zone reassertion live in homelab.edge.firewall on the installed venv Python.
+exec /usr/libexec/homelab/venv/bin/python -m homelab.edge.firewall zones "$@"
