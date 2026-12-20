@@ -47,6 +47,7 @@ SHIM_FILES = [
     "state/rootfs/usr/libexec/bootc-update-reminder",
     "state/rootfs/usr/libexec/dp-edid-reprobe",
     "state/rootfs/usr/libexec/firewall-zones",
+    "state/rootfs/usr/bin/homelab-tooling",
     "state/rootfs/usr/bin/start-session",
     "state/scripts/sysext-update.sh",
 ]
@@ -256,10 +257,15 @@ def check_containerfile(ctx: Context) -> None:
         in containerfile,
         "the host dependency closure is built in the python-runtime stage and copied into the image",
     )
+    tooling_shim = ctx.unit("state/rootfs/usr/bin/homelab-tooling")
     ctx.record(
         re.search(r"^ENV PATH=.*usr/libexec/homelab/venv/bin", containerfile, re.MULTILINE)
-        is not None,
-        "the image puts the installed workspace venv on PATH",
+        is not None
+        and tooling_shim.is_file()
+        and os.access(tooling_shim, os.X_OK)
+        and "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli"
+        in _read(tooling_shim),
+        "the image sets the workspace venv on PATH and ships the homelab-tooling shim",
     )
     ctx.record(
         "/usr/lib/homelab/tooling-src" not in containerfile and "PYTHONPATH=" not in containerfile,

@@ -502,6 +502,7 @@ RUN set -eux; \
     test -x /usr/libexec/sysext-update; \
     test -x /usr/bin/systemd-dissect; \
     test -x /usr/libexec/homelab/venv/bin/python; \
+    test -x /usr/bin/homelab-tooling; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.laptop.check, homelab.platform.render_units, homelab.tooling.cli'; \
     test -e /usr/lib/verity.d/homelab-sysext.crt; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \

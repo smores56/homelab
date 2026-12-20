@@ -100,8 +100,10 @@ when `--check` sees a newer release; it has nothing to say about the base.
 
 The final image copies the shared `units/python-base` runtime under
 `/usr/libexec/homelab/python` and the workspace venv under `/usr/libexec/homelab/venv`,
-with `/usr/libexec/homelab/venv/bin` first on `PATH`. Every host command invokes
-that installed venv Python; there is no distro Python dependency and no
+with `/usr/libexec/homelab/venv/bin` first on the image `PATH`. bootc does not
+project that image `ENV PATH` into host sessions, so `/usr/bin/homelab-tooling`
+is a thin shim for the operator CLI. Every host command invokes that installed
+venv Python; there is no distro Python dependency and no
 `PYTHONPATH`/tooling-source-tree assumption. Runtime logic lives in Python under
 `src/homelab/laptop/`.
 
@@ -113,6 +115,7 @@ with its reason:
 | `state/rootfs/usr/libexec/bootc-update-reminder` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.bootc_update_reminder`; the user unit's fixed `ExecStart=` path needs a tiny shell entrypoint after `/usr` is mounted |
 | `state/rootfs/usr/libexec/dp-edid-reprobe` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.dp_edid_reprobe`; fixed early-systemd `ExecStart=` path before greetd |
 | `state/rootfs/usr/libexec/firewall-zones` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.firewall_zones`; fixed unit `ExecStart=` path before firewalld |
+| `state/rootfs/usr/bin/homelab-tooling` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli "$@"`; bootc does not apply the image `ENV PATH` to host sessions, so `/usr/bin` makes the operator CLI reachable in every shell |
 | `state/rootfs/usr/bin/start-session` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.session`; greetd invokes the fixed wrapper path for the session |
 | `state/scripts/sysext-update.sh` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli sysext-update "$@"`; copied to `/usr/libexec/sysext-update` for the rendered sysext units |
 
