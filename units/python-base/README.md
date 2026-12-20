@@ -24,6 +24,9 @@ host image's publish scope so the derived images rebuild with it.
   build or install their unit wheels from the root uv workspace into a venv or
   target that uses `/opt/homelab-python/current/bin/python3.14` (for example
   `/usr/libexec/homelab/venv`), rather than installing their own Python.
+  `agent-runtime` is not an exception: its Containerfile also derives from
+  `python-base`, and `assistant` derives from `agent-runtime`, so `assistant`
+  consumes `python-base` transitively.
 - bootc host images use python-base in a multi-stage build: a stage derives
   `FROM` the published python-base image, and the final host image copies its
   `/opt/homelab-python` runtime layer (together with the built workspace wheels
