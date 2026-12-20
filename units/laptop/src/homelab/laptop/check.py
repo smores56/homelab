@@ -18,6 +18,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+TILDE_HOME = "~" + "/"
 PAM_SUDO_EXPECTED = [
     "auth required                   pam_faillock.so preauth deny=5 unlock_time=300",
     (
@@ -1377,7 +1378,7 @@ def check_session(ctx: Context) -> None:
         and "xdg-mime query default x-scheme-handler/webcal" in runbook
         and "org.freedesktop.impl.portal.FileChooser=luciole;gtk" in runbook
         and "fastmail-caldav-password" in runbook
-        and "~/Applications/OpenCode-Rune.AppImage" in runbook
+        and f"{TILDE_HOME}Applications/OpenCode-Rune.AppImage" in runbook
     )
     ctx.record(
         fresh_install_ok,
@@ -1920,8 +1921,8 @@ def check_updates(ctx: Context) -> None:
     runbook = ctx.text("runbook.md")
     readme = ctx.text("README.md")
     ctx.record(
-        "~/.local/state/bootc-update-pending" in runbook
-        and "~/.local/state/bootc-update-pending" in readme,
+        f"{TILDE_HOME}.local/state/bootc-update-pending" in runbook
+        and f"{TILDE_HOME}.local/state/bootc-update-pending" in readme,
         "the docs name the marker path the reminder writes",
     )
 

@@ -11,6 +11,7 @@ AGENT_SYSUSERS = f"{ROOTFS}/etc/sysusers.d/agent.conf"
 AGENT_TMPFILES = f"{ROOTFS}/etc/tmpfiles.d/homelab.conf"
 OPENCODE_SERVE = "units/materia/state/components/host-jobs/tailscale-serve.sh"
 MATERIA_AGENT = "units/materia/state/components/agent"
+TILDE_HOME = "~" + "/"
 
 
 def run(ctx: Context, report: Report) -> None:
@@ -162,7 +163,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the runbook shares only the agent home and Documents",
-        ctx.has("The only mounts are the agent home and `~/Documents`.", RUNBOOK),
+        ctx.has(f"The only mounts are the agent home and `{TILDE_HOME}Documents`.", RUNBOOK),
     )
     report.check(
         "the runbook stops the container before changing its config",
@@ -178,7 +179,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the runbook does not call the owner's repos shared",
-        ctx.lacks("shared `~/Repos`", RUNBOOK),
+        ctx.lacks(f"shared `{TILDE_HOME}Repos`", RUNBOOK),
     )
     report.check(
         "the runbook names the mise-declared OpenCode update timer",

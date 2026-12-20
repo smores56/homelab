@@ -12,7 +12,8 @@ Scanning rules:
   owned by a user unit's ``src`` tree.
 - Runtime/config source slots of machine units are scanned as text for home
   path references: ``unit.toml``, ``pyproject.toml``, ``src/**``, ``state/**``,
-  ``image/**`` and the thin ``shims/**`` directory. Tests and docs
+  ``image/**`` and the thin ``shims/**`` directory. Full-line ``#`` comments
+  are documentation, not runtime reads, and are skipped. Tests and docs
   (``tests/**``, ``README.md``, ``runbook.md``) plus ``mise.toml`` are not
   runtime/config slots: tests contain deliberate fixture literals and docs are
   not executed. Patterns are ``$HOME``, ``${HOME}``, HOME environment reads,
@@ -448,6 +449,8 @@ def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]
                 continue
             relative = path.relative_to(repo_root).as_posix()
             for lineno, line in enumerate(text.splitlines(), start=1):
+                if line.lstrip().startswith("#"):
+                    continue
                 for label, pattern in HOME_REFERENCE_PATTERNS:
                     if pattern.search(line):
                         violations.append(
@@ -732,14 +735,24 @@ def test_machine_unit_home_reference_is_scanned_across_runtime_slots(
     repo = _make_boundary_fixture(tmp_path)
     destination = repo / "units/tool" / slot_path
     if destination.exists():
+        addition = 'home = "$HOME"\n' if destination.suffix == ".toml" else 'echo "$HOME"\n'
         destination.write_text(
-            destination.read_text(encoding="utf-8") + '\n# "$HOME"\n', encoding="utf-8"
+            destination.read_text(encoding="utf-8") + "\n" + addition, encoding="utf-8"
         )
     else:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text('echo "$HOME"\n', encoding="utf-8")
     with pytest.raises(AssertionError, match=re.escape("$HOME")):
         assert_scope_boundary(repo)
+
+
+def test_machine_comment_mentions_of_home_paths_are_not_runtime_reads(tmp_path: Path) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    (repo / "units/tool/image").mkdir(parents=True)
+    (repo / "units/tool/image/Containerfile").write_text(
+        "# installs under $HOME and ~/.config\nFROM scratch\n", encoding="utf-8"
+    )
+    assert_scope_boundary(repo)
 
 
 def test_machine_tests_docs_and_user_unit_home_references_are_not_runtime_sources(
