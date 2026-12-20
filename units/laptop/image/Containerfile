@@ -200,8 +200,8 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terra-gpg-keys installs, so the key has to be in place before the transaction
 # that installs it, or dnf5 cannot read the repository at all.
 COPY units/laptop/state/sysext/packages.txt /run/build/packages.txt
-RUN --mount=type=cache,target=/var/cache/dnf \
-    --mount=type=cache,target=/var/cache/libdnf5 \
+RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
+    --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
     set -eux; \
     releasever="$(rpm -E %fedora)"; \
     curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
@@ -226,8 +226,8 @@ RUN --mount=type=cache,target=/var/cache/dnf \
 # name. Without the import every Fedora package fails the check. The key file is
 # the one the base's own repositories name, out of fedora-gpg-keys' /usr/share
 # tree; /etc/pki/rpm-gpg is empty there.
-RUN --mount=type=cache,target=/var/cache/dnf \
-    --mount=type=cache,target=/var/cache/libdnf5 \
+RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
+    --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
     set -eux; \
     pkgs=$(grep -vE '^[[:space:]]*(#|$)' /run/build/packages.txt); \
     install -d /tmp/deps; \
@@ -250,8 +250,8 @@ RUN --mount=type=cache,target=/var/cache/dnf \
 # systemd-container carries systemd-dissect, which sysext-update needs to read a
 # fetched extension's extension-release before it installs it. The dependency
 # closure no longer pulls it, so the package is explicit.
-RUN --mount=type=cache,target=/var/cache/dnf \
-    --mount=type=cache,target=/var/cache/libdnf5 \
+RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
+    --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
     set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
       noctalia greetd dbus-tools xorg-x11-server-Xwayland xwayland-satellite \

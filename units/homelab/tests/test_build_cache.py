@@ -83,11 +83,14 @@ def test_containerfiles_cache_uv_and_apt_without_disabling_uv_cache() -> None:
     assert found
     for unit in ("python-base", "agent-runtime"):
         text = (REPO / "units" / unit / "image" / "Containerfile").read_text(encoding="utf-8")
-        assert "--mount=type=cache,target=/var/cache/apt" in text, unit
-        assert "--mount=type=cache,target=/var/lib/apt/lists" in text, unit
+        # Package-manager caches serialize concurrent builds; multi-platform
+        # python-base builds otherwise fight over apt's lock in a shared cache.
+        assert "--mount=type=cache,target=/var/cache/apt,sharing=locked" in text, unit
+        assert "--mount=type=cache,target=/var/lib/apt/lists,sharing=locked" in text, unit
     for unit in ("server", "edge", "laptop", "tang"):
         text = (REPO / "units" / unit / "image" / "Containerfile").read_text(encoding="utf-8")
-        assert "--mount=type=cache,target=/var/cache/libdnf5" in text, unit
+        assert "--mount=type=cache,target=/var/cache/dnf,sharing=locked" in text, unit
+        assert "--mount=type=cache,target=/var/cache/libdnf5,sharing=locked" in text, unit
         assert "dnf5 clean all" not in text, unit
 
 

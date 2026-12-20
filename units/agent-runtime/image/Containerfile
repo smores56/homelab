@@ -50,8 +50,8 @@ COPY units/data-plane/src/homelab/data_plane/derived/ \
 # pointers to objects it never fetched while the run reports success (SDLC
 # #1198). It sits in this RUN rather than one of its own so the apt index is
 # fetched once.
-RUN --mount=type=cache,target=/var/cache/apt \
-    --mount=type=cache,target=/var/lib/apt/lists \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     set -eux; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
