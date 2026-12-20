@@ -9,9 +9,9 @@ requires-python = ">=3.14"
 
 [tool.uv.workspace]
 members = ["units/*"]
-# units/python-base is an image-only unit with no Python package; keep the
-# members glob while excluding it from the uv workspace.
-exclude = ["units/python-base"]
+# The image-only units carry no Python package; keep the members glob while
+# excluding them from the uv workspace.
+exclude = ["units/python-base", "units/agent-runtime", "units/assistant"]
 
 [tool.uv]
 package = false

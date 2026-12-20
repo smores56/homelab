@@ -447,14 +447,14 @@ def run(ctx: Context, report: Report) -> None:
         "the runtime image copies the tooling package",
         ctx.has(
             "COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/",
-            "apps/images/agent-runtime/Containerfile",
+            "units/agent-runtime/image/Containerfile",
         ),
     )
     report.check(
         "the runtime image installs the seed shim",
         ctx.has(
             "for command in source-watch syncthing-hostcheck agent-config-seed; do",
-            "apps/images/agent-runtime/Containerfile",
+            "units/agent-runtime/image/Containerfile",
         ),
     )
     report.check(
@@ -486,17 +486,17 @@ def run(ctx: Context, report: Report) -> None:
         "the runtime image installs the data-plane package",
         ctx.has(
             "units/data-plane/src/homelab/data_plane/collectors/",
-            "apps/images/agent-runtime/Containerfile",
+            "units/agent-runtime/image/Containerfile",
         )
         and ctx.has(
             "/usr/lib/data-plane/python/homelab/data_plane/collectors/",
-            "apps/images/agent-runtime/Containerfile",
+            "units/agent-runtime/image/Containerfile",
         ),
     )
     report.check(
         "the runtime image ships no test suite",
         not ctx.has_re(
-            "apps/images/agent-runtime/Containerfile",
+            "units/agent-runtime/image/Containerfile",
             r"^COPY.*/tests",
             flags=re.MULTILINE,
         ),

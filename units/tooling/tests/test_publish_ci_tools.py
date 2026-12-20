@@ -67,7 +67,7 @@ def make_bin(tmp_path: Path) -> Path:
 
 
 def test_uv_pins_match_the_runtime_containerfile() -> None:
-    containerfile = (REPO / "apps/images/agent-runtime/Containerfile").read_text()
+    containerfile = (REPO / "units/agent-runtime/image/Containerfile").read_text()
     for variable, expected in (
         ("UV_VERSION", ci_tools.UV_VERSION),
         ("UV_SHA256", ci_tools.UV_SHA256),

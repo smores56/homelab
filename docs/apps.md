@@ -11,7 +11,9 @@ no renderer or generator beside the tree.
 
 `units/materia/tests/` holds the native contract and component suites.
 `units/<app>/` also holds real application packages with their source, tests
-and `image/` directories where the package builds an image. This page is the canonical home
+and `image/` directories where the package builds an image. The image-only
+`units/agent-runtime/` and `units/assistant/` units keep their build contexts
+under `image/`. This page is the canonical home
 for local component checks and per-application state, backup and network notes.
 Live apply, upgrade and proof steps stay in `units/server/runbook.md` and
 `units/edge/runbook.md`.

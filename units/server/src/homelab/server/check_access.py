@@ -44,7 +44,8 @@ def _hash_found(ctx: Context) -> bool:
         "units/server/image",
         "units/platform/state",
         "units/secrets/state",
-        "apps/images",
+        "units/agent-runtime/image",
+        "units/assistant/image",
     ):
         target = ctx.rel(relative)
         if not target.exists():
@@ -73,7 +74,8 @@ def _private_material_found(ctx: Context) -> bool:
         "units/materia/state",
         ".github",
         "docs",
-        "apps/images",
+        "units/agent-runtime/image",
+        "units/assistant/image",
     ):
         target = ctx.rel(relative)
         if not target.exists():

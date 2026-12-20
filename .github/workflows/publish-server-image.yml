@@ -21,7 +21,7 @@ on:
     # derivation and this caller's delegation to it, and
     # python3 -m homelab.server.check runs it.
     #
-    # `apps/`, the data-plane libraries and the other hosts' trees are in neither
+    # The data-plane libraries and the other hosts' trees are in neither
     # set: no COPY here reads them.
   workflow_dispatch:
 

@@ -2,7 +2,7 @@
 # dataset before the server that reads them starts.
 #
 # It is a Quadlet of the runtime image (SDLC #1241): /usr/libexec/agent-config-seed
-# is apps/images/agent-runtime/Containerfile's, with the bash and python that image
+# is units/agent-runtime/image/Containerfile's, with the bash and python that image
 # carries, and the bootc image ships neither the program nor this file. The
 # templates it copies stay the bootc image's, mounted from the rootfs: they are
 # what an operator's copy starts from, reviewed beside the docs that explain them,

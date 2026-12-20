@@ -20,7 +20,6 @@ sources = [
   "^pyproject.toml",
   "../../.githooks/**",
   "../../.github/**",
-  "../../apps/**",
   "../../docs/**",
   "../../infra/**",
   "../../mise.toml",

@@ -188,8 +188,8 @@ RUN set -eux; \
 
 # The config is not optional: todo.sh exits 1 without one. The wrapper names it
 # with -d, so an agent-writable $HOME cannot shadow it.
-COPY apps/images/agent-runtime/todo.cfg /etc/todo/config
-COPY apps/images/agent-runtime/todo /usr/local/bin/todo
+COPY units/agent-runtime/image/todo.cfg /etc/todo/config
+COPY units/agent-runtime/image/todo /usr/local/bin/todo
 RUN chmod 0755 /usr/local/bin/todo
 
 # No agent framework or supervisor: every consumer names its own entrypoint

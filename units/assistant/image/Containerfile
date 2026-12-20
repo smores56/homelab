@@ -24,7 +24,7 @@ RUN set -eux; \
     /opt/opencode/bootstrap/opencode --version; \
     rm -f /tmp/opencode.tar.gz
 
-COPY apps/images/assistant/entrypoint.sh /usr/libexec/assistant-entrypoint
+COPY units/assistant/image/entrypoint.sh /usr/libexec/assistant-entrypoint
 RUN chmod 0755 /usr/libexec/assistant-entrypoint
 
 WORKDIR /opt/data

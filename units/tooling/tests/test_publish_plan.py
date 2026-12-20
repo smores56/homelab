@@ -33,9 +33,10 @@ def test_all_rows_are_the_tree_application_images() -> None:
             "-C",
             str(REPO),
             "ls-files",
-            "apps/images/*/Containerfile",
             "units/agent-egress/image/Containerfile",
             "units/agent-media/image/Containerfile",
+            "units/agent-runtime/image/Containerfile",
+            "units/assistant/image/Containerfile",
             "units/tinyfish-proxy/image/Containerfile",
         ],
         capture_output=True,
@@ -65,8 +66,8 @@ def test_plan_selects_rows_from_copy_sources() -> None:
         ["publish-plan", "--path", "units/tooling/src/homelab/tooling/server_services.py"]
     )
     assert proc.returncode == 0
-    assert "agent-runtime\tapps/images/agent-runtime/Containerfile" in proc.stdout
-    assert "assistant\tapps/images/assistant/Containerfile" in proc.stdout
+    assert "agent-runtime\tunits/agent-runtime/image/Containerfile" in proc.stdout
+    assert "assistant\tunits/assistant/image/Containerfile" in proc.stdout
 
     proc = run_cli(
         [
@@ -87,12 +88,12 @@ def test_plan_selects_rows_from_copy_sources() -> None:
 
 def test_derived_row_builds_after_base() -> None:
     derived = run_cli(
-        ["publish-plan", "--path", "apps/images/agent-runtime/Containerfile", "--only", "derived"]
+        ["publish-plan", "--path", "units/agent-runtime/image/Containerfile", "--only", "derived"]
     )
     assert derived.returncode == 0
     assert "assistant" in derived.stdout
     base = run_cli(
-        ["publish-plan", "--path", "apps/images/assistant/Containerfile", "--only", "base"]
+        ["publish-plan", "--path", "units/assistant/image/Containerfile", "--only", "base"]
     )
     assert base.returncode == 0
     assert "assistant" not in base.stdout
@@ -158,7 +159,7 @@ def test_unchanged_range_and_machine_readable_formats() -> None:
     inputs = run_cli(["publish-plan", "--inputs"])
     assert inputs.returncode == 0
     assert "agent-egress\t.dockerignore" in inputs.stdout
-    assert "assistant\tapps/images/agent-runtime/Containerfile" in inputs.stdout
+    assert "assistant\tunits/agent-runtime/image/Containerfile" in inputs.stdout
 
 
 def test_caller_matrix_comes_from_plan_outputs() -> None:

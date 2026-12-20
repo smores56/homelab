@@ -423,7 +423,7 @@ def test_quadlet_images_table_queries() -> None:
 
     rows = quadlet("image-rows")
     assert rows.returncode == 0
-    assert "assistant|built:apps/images/assistant/Containerfile\n" in rows.stdout
+    assert "assistant|built:units/assistant/image/Containerfile\n" in rows.stdout
     assert "zot|ghcr.io/project-zot/zot:latest\n" in rows.stdout
     assert quadlet().stdout == rows.stdout
     apps = quadlet("app-images")
@@ -436,13 +436,13 @@ def test_quadlet_images_table_queries() -> None:
     assert quadlet("app-repo").stdout == "ghcr.io/smores56/homelab\n"
 
     assert quadlet("app-image-built", "assistant").stdout == (
-        "apps/images/assistant/Containerfile\n"
+        "units/assistant/image/Containerfile\n"
     )
     assert quadlet("app-image-ref", "assistant").stdout == (
         "ghcr.io/smores56/homelab/assistant:latest\n"
     )
     assert quadlet("app-image-upstream", "assistant").stdout == (
-        "built:apps/images/assistant/Containerfile\n"
+        "built:units/assistant/image/Containerfile\n"
     )
     assert quadlet("app-image-ref", "immich-server").stdout == (
         "ghcr.io/immich-app/immich-server:release\n"

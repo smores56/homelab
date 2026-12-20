@@ -67,8 +67,9 @@ not add a second ownership table for the new units.
     ships its boot contract, host units, programs and configs directly; its
     application workloads are native Materia components, not image content.
   - `units/<app>/` owns application source (`src/homelab/<module>/`), its
-    tests and `image/` when the unit builds an image; legacy standalone
-    image-only build contexts remain in `apps/images/`; `units/platform/` owns
+    tests and `image/` when the unit builds an image; image-only build contexts
+    live under `units/<image>/` (`agent-runtime`, `assistant`) with their
+    `image/`, `unit.toml` and README; `units/platform/` owns
     genuinely shared policy, boot unit templates and host facts, shared
     libraries, keys and pins; the remaining `infra/lib/sysext/` tree migrates
     in a later task; `docs/` owns flat topic pages; `tests/` holds shared test

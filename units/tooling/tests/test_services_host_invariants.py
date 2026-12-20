@@ -45,7 +45,7 @@ def test_server_and_runtime_images_install_tooling_shims() -> None:
         "selinux-policy-converge user-password; do" in server
     )
     assert "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli" in server
-    runtime = text("apps/images/agent-runtime/Containerfile")
+    runtime = text("units/agent-runtime/image/Containerfile")
     assert (
         "COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/"
         in runtime

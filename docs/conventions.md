@@ -5,7 +5,7 @@ other documents link to this page instead of restating it.
 
 | Scope | Repository |
 | --- | --- |
-| Machine: what must run headless or be advertised by a host | `homelab` (`units/`, `apps/`, `infra/`) |
+| Machine: what must run headless or be advertised by a host | `homelab` (`units/`, `infra/`) |
 | Human-interactive environment | `homelab` (`user/`) |
 | Archived predecessor of the human environment | `dotfiles` |
 | Archived predecessor of the laptop image | `smorespro-image` |
@@ -16,7 +16,7 @@ Machine configuration is what must run headless or be advertised by the
 machine. Human environment is what is used from an interactive terminal or
 desktop session.
 
-- Nothing in the machine domains (`units/`, `apps/`, `infra/`) depends on
+- Nothing in the machine domains (`units/`, `infra/`) depends on
   `user/`: no unit, script, image build, host check, or CI job reads that tree
   or a value only its bootstrap produces. A tool's own cache or install
   directory under `$HOME` is not machine configuration. A host that has never
@@ -109,7 +109,7 @@ one root for real application source. Each resource has one owner:
 | Legacy sysext recipe until its migration task | `infra/lib/sysext/` |
 | Cloudflare zone, DNS and tailnet policy | `units/tofu/state/` (`units/tofu/README.md`) |
 | Application source, its tests and its package-built image | `units/<app>/` (`src/`, `tests/`, image in `units/<app>/image/`) |
-| Standalone image build context with no application source (legacy until migrated) | `apps/images/<name>/` |
+| Image-only unit build context with no application source | `units/<image>/` (`image/`, `unit.toml`, `README.md`) |
 | Human-interactive dotfiles, mise environments and user units | `user/` |
 | Flat topic pages and the canonical component notes | `docs/` |
 | Boot/operator SOPS ciphertext and index | `units/secrets/state/` |
@@ -148,8 +148,8 @@ units/
   python-base/  shared Python/uv runtime base image
   agent-egress/  agent-media/  data-plane/  recovery/  tinyfish-proxy/
                 application source, tests, and image/ for image-building apps
-apps/
-  images/       legacy standalone image build contexts (agent-runtime, assistant)
+  agent-runtime/ assistant/
+                image-only build contexts: image/, unit.toml, README.md
 infra/
   lib/sysext/   legacy laptop runtime extension recipe and its boundary
   tests/        legacy lint contract
