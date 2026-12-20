@@ -887,7 +887,7 @@ def check_onepassword(ctx: Context) -> None:
     )
     waterfox_workflow_ok = (
         re.search(r"hashFiles\(format\('[^']*sysext/waterfox\.env'", workflow) is not None
-        and "units/laptop/state/sysext/waterfox-payload.sh" in workflow
+        and "units/$HOST/state/sysext/waterfox-payload.sh" in workflow
         and re.search(r'--config "[^"]*sysext/waterfox\.env"', workflow) is not None
     )
     ctx.record(
@@ -1693,7 +1693,7 @@ def check_sysext(ctx: Context) -> None:
     onepassword_workflow_ok = (
         bool(ctx.text("state/sysext/1password.env").strip())
         and re.search(r"hashFiles\(format\('[^']*sysext/1password\.env'", workflow) is not None
-        and "units/laptop/state/sysext/onepassword-payload.sh" in workflow
+        and "units/$HOST/state/sysext/onepassword-payload.sh" in workflow
         and 'roots+=("$payload/opt")' in workflow
     )
     ctx.record(

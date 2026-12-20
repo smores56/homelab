@@ -109,10 +109,10 @@ test "$(stat -c %G "$payload/opt/1Password/1password-mcp")" = onepassword-mcp
 test "$(readlink "$payload/usr/bin/1password")" = /opt/1Password/1password
 test "$(readlink "$payload/usr/bin/1password-mcp")" = /opt/1Password/1password-mcp
 hashFiles(format('units/{0}/state/sysext/waterfox.env', inputs.host))
-units/laptop/state/sysext/waterfox-payload.sh
+units/$HOST/state/sysext/waterfox-payload.sh
 --config "units/$HOST/state/sysext/waterfox.env"
 hashFiles(format('units/{0}/state/sysext/1password.env', inputs.host))
-units/laptop/state/sysext/onepassword-payload.sh
+units/$HOST/state/sysext/onepassword-payload.sh
 roots+=("$payload/opt")
 """
 

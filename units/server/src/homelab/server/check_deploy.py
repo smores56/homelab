@@ -45,6 +45,15 @@ def _runtime_installs_only_caddy(text: str) -> bool:
     return True
 
 
+def _state_tree_copy_sources(sources: list[str]) -> list[str]:
+    prefixes = ("units/materia/state", "units/laptop/state/sysext")
+    return [
+        source
+        for source in sources
+        if any(source == prefix or source.startswith(prefix + "/") for prefix in prefixes)
+    ]
+
+
 def _copy_sources_exist(ctx: Context, containerfile: str) -> bool:
     content = ctx.text(containerfile)
     raw_lines = content.splitlines()
@@ -466,9 +475,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the host image ships no native Materia or sysext state tree",
-        not any(
-            ctx.has(path, CF) for path in ("units/materia/state/", "units/laptop/state/sysext/")
-        ),
+        not _state_tree_copy_sources(ctx.copy_sources()),
     )
     report.check(
         "the host image keeps the data plane out of /usr/lib/data-plane",
