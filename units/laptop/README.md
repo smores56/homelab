@@ -1,4 +1,4 @@
-# The laptop image (`hosts/laptop`)
+# The laptop unit (`units/laptop`)
 
 The bootc image for the smorespro laptop: Fedora's minimal `fedora-bootc` base
 plus an Umbriel session with the Noctalia shell. Built, signed, and published to
@@ -14,35 +14,39 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 | File | Owns |
 | --- | --- |
-| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual image pins. The shared CI pins (cosign) keep one copy in `units/platform/state/pins.env`; the extension's pins are `sysext/zellij.env`, `sysext/1password.env` and `sysext/waterfox.env` |
-| `Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the Fedora closure for the extension's 1Password and Waterfox payloads, config copy, unit enables, `bootc container lint` |
-| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, and the session-start reminder |
-| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config, the loop-volume-hiding udev rule, the native Waterfox desktop entry and native-messaging manifests), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, `1password.env` for the pinned 1Password vendor RPM, `waterfox.env` for the browser tarball, `waterfox/distribution/policies.json` for its force-install policy, and `usr/` for the authored files themselves |
+| `state/pins.env` | every external reference this image owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual image pins. The shared CI pins (cosign) keep one copy in `units/platform/state/pins.env`; the extension's pins are `state/sysext/zellij.env`, `state/sysext/1password.env` and `state/sysext/waterfox.env` |
+| `image/Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the Fedora closure for the extension's 1Password and Waterfox payloads, config copy, unit enables, `bootc container lint`; it consumes the published `units/python-base` runtime and builds the workspace venv in a `python-runtime` stage |
+| `state/rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, and the thin POSIX shims for the runtime modules |
+| `state/sysext/` | the laptop's runtime extension recipe (SDLC #1265), staying under this unit's `state/sysext/`: `payload.tsv` for the files this repository authors (the fallback Umbriel config, the loop-volume-hiding udev rule, the native Waterfox desktop entry and native-messaging manifests), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, `1password.env` for the pinned 1Password vendor RPM, `waterfox.env` for the browser tarball, `waterfox/distribution/policies.json` for its force-install policy, and `usr/` for the authored files themselves. The shared payload scripts stay in `infra/lib/sysext/` and `publish-laptop-sysext.yml` / `publish-sysext.yml` stage and sign this recipe |
+| `state/scripts/sysext-update.sh` | the thin POSIX shim copied to `/usr/libexec/sysext-update`; it execs the installed venv's `homelab.tooling.cli sysext-update` |
+| `src/homelab/laptop/` | the host Python package: runtime modules `bootc_update_reminder.py`, `dp_edid_reprobe.py`, `firewall_zones.py` and `session.py`, plus the static check driver `check.py` |
+| `tests/` | broad behavior pytest suites over the image, sysext recipe, pins, runtime modules and shell-shim contracts |
 | `homelab-tooling build-image laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `units/platform/state/` |
 | `homelab-tooling refresh-pins laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
-| runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, rotating the shared FIDO2 mapping used by login, sudo and polkit, the reboot that applies a staged update, the compositor extension's inspection and rollback, and the fresh-install Flatpak verification |
-| `check.sh` + `check/` | the one driver and its per-subject sections: static checks over the files above; `hosts/laptop/tests/laptop-image.bats` runs the driver in CI whenever the laptop tree changes |
+| `runbook.md` | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, rotating the shared FIDO2 mapping used by login, sudo and polkit, the reboot that applies a staged update, the compositor extension's inspection and rollback, the image rebuild/publish/stage rollout, and the fresh-install Flatpak verification |
+| `python3 -m homelab.laptop.check` | the one static-check driver (also runnable as `uv run --locked --all-packages python3 -m homelab.laptop.check` from the repository root); the pytest suite under `tests/` checks its behavior and the unit invariants whenever the laptop tree changes |
 
 ## Rules
 
 - The image is self-contained for the login, not for the desktop. The fallback
-  Umbriel config (`sysext/usr/share/umbriel/config.toml`, behind the
+  Umbriel config (`state/sysext/usr/share/umbriel/config.toml`, behind the
   `/etc/umbriel/config.toml` symlink) starts only what this Containerfile
   installs, so a host that has never seen `dotfiles` still gets a usable session;
   `dotfiles` layers an interactive environment on top, and nothing here reads
   it. The compositor and the portal themselves arrive with the extension, and
-  `start-session` falls back to a login shell when it is not there.
+  `start-session` (the thin shim for `homelab.laptop.session`) falls back to a
+  login shell when it is not there.
 - The base tracks the `fedora-bootc` release tag (`FEDORA_VERSION=45` in
-  `pins.env`), not a digest. Quay garbage-collects the manifests behind
+  `state/pins.env`), not a digest. Quay garbage-collects the manifests behind
   that tag within hours, so a pinned digest rots into `manifest unknown`: three
   build failures in one day is what moved this repository off pinning. Each
   build resolves the tag and records the result in the
   `org.opencontainers.image.base.digest` label, so every published image still
   says exactly which base it was built on. The trade is deliberate: two builds
   of the same commit can differ in base packages, so the base is not
-  reproducible. What stands in for that is `check.sh`, the cosign
-  signature on the image this repository builds, and `bootc rollback` on the
-  laptop.
+  reproducible. What stands in for that is `python3 -m homelab.laptop.check`,
+  the cosign signature on the image this repository builds, and `bootc rollback`
+  on the laptop.
 - No secrets, private keys, or per-machine state enter the image. The one
   carve-out is `/etc/u2f_mappings`: it is public credential data (a key handle
   and a public key per token, useless without the token itself, and bound to
@@ -62,11 +66,24 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 ## Rebuilds
 
 Nothing rebuilds the image on a schedule. A build happens when this repository
-changes, and a change to `hosts/laptop/**` is what publishes a new image. The
+changes, and a change to `units/laptop/**` is what publishes a new image. The
 base needs no refresh step: the next build picks up whatever
 `fedora-bootc:${FEDORA_VERSION}` resolves to, and the digest it got is on the
 image. The compositor's extension is the one artifact with a cadence of its own
 (below).
+
+The image's Python runtime and built unit wheels come from the shared
+`units/python-base` base image through the `python-runtime` stage: `image/Containerfile`
+takes `ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest`, runs
+`uv sync --locked --all-packages --no-dev --no-editable` into
+`/usr/libexec/homelab/venv`, and copies `/opt/homelab-python` plus that venv into
+the final image with the venv on `PATH`. Publish the matching python-base image
+when the shared runtime changes, then rebuild this image. The static checks are:
+
+```sh
+uv run --locked --all-packages python3 -m homelab.laptop.check
+uv run --locked --all-packages pytest units/laptop/tests -q
+```
 
 A NymVPN release is the one thing worth moving by hand:
 
@@ -76,8 +93,28 @@ uv run --locked --all-packages homelab-tooling refresh-pins laptop --check  # is
 uv run --locked --all-packages homelab-tooling refresh-pins laptop --write  # move that pin
 ```
 
-then commit the `pins.env` change. The scheduled watcher opens an issue
+then commit the `state/pins.env` change. The scheduled watcher opens an issue
 when `--check` sees a newer release; it has nothing to say about the base.
+
+## Runtime and remaining shell files
+
+The final image copies the shared `units/python-base` runtime under
+`/opt/homelab-python` and the workspace venv under `/usr/libexec/homelab/venv`,
+with `/usr/libexec/homelab/venv/bin` first on `PATH`. Every host command invokes
+that installed venv Python; there is no distro Python dependency and no
+`PYTHONPATH`/tooling-source-tree assumption. Runtime logic lives in Python under
+`src/homelab/laptop/`.
+
+Only these thin POSIX shims remain under `state/`, and each is documented here
+with its reason:
+
+| Shell file | Reason |
+| --- | --- |
+| `state/rootfs/usr/libexec/bootc-update-reminder` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.bootc_update_reminder`; the user unit's fixed `ExecStart=` path needs a tiny shell entrypoint after `/usr` is mounted |
+| `state/rootfs/usr/libexec/dp-edid-reprobe` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.dp_edid_reprobe`; fixed early-systemd `ExecStart=` path before greetd |
+| `state/rootfs/usr/libexec/firewall-zones` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.firewall_zones`; fixed unit `ExecStart=` path before firewalld |
+| `state/rootfs/usr/bin/start-session` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.session`; greetd invokes the fixed wrapper path for the session |
+| `state/scripts/sysext-update.sh` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli sysext-update "$@"`; copied to `/usr/libexec/sysext-update` for the rendered sysext units |
 
 ## Updates
 
@@ -156,12 +193,12 @@ read-only volumes every update leaves behind.
 The single `laptop.sysext.raw` stream is also the home of the native 1Password
 and Waterfox apps: `design:credential-boundary` owns both, and both ride the
 extension under `/opt`. 1Password comes from the pinned vendor RPM in
-`sysext/1password.env` (its app under `/opt/1Password`, the `/usr/bin` symlinks
+`state/sysext/1password.env` (its app under `/opt/1Password`, the `/usr/bin` symlinks
 and its desktop file and icons); the image keeps the PAM/polkit/sysusers
 contract, the polkit action, the browser allowlist and its Fedora dependency
 closure. Waterfox rides it under `/opt/waterfox` with its launcher, desktop
 entry, icons, native-messaging manifests and force-install policy, staged from
-`sysext/waterfox.env`. OpenCode Rune remains the separate self-updating AppImage
+`state/sysext/waterfox.env`. OpenCode Rune remains the separate self-updating AppImage
 in `~/Applications`.
 
 **Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
@@ -217,7 +254,7 @@ the extension is not a deployment, and `bootc rollback` does not move it.
 strings. A Fedora release upgrade (or a different architecture) makes the
 installed DDI silently not merge, so the first boot of the new release reaches
 the shell until `SYSEXT_RELEASE_IMAGE` (and the base in
-`hosts/laptop/pins.env`) names the new release, that push publishes the new
+`units/laptop/state/pins.env`) names the new release, that push publishes the new
 release's extension, and the timer installs it. That gap is the accepted cost of not binding a DDI to a base
 digest; the same gap exists on the way back.
 
@@ -240,7 +277,7 @@ Five exceptions, all absent from Fedora:
 - 1Password publishes an RPM but no Fedora package, and its Flatpak cannot use
   system authentication, the browser link or the SSH agent. The native,
   hash-pinned stable-channel RPM is a payload of the laptop sysext under
-  `/opt/1Password`, pinned in `sysext/1password.env`; the image installs its
+  `/opt/1Password`, pinned in `state/sysext/1password.env`; the image installs its
   Fedora dependency closure and owns the PAM/polkit/sysusers contract, policy
   and browser allowlist. The vendor auto-update repo is never shipped, so the
   sysext pin is the update path.
@@ -248,12 +285,12 @@ Five exceptions, all absent from Fedora:
   hash-pinned release tarball into `/opt/waterfox` because a Flatpak browser
   cannot connect to the native 1Password app; the same `~/.waterfox` profile
   the Flatpak used carries over. The version, tarball URL and sha256 live in
-  `sysext/waterfox.env`, and `infra/lib/sysext/waterfox-payload.sh` stages the
+  `state/sysext/waterfox.env`, and `infra/lib/sysext/waterfox-payload.sh` stages the
   tree, `/usr/bin/waterfox`, desktop entry, icons, force-install policy and
   native-messaging manifests at publish time. The image installs none of it.
 - Zellij publishes no RPM, but upstream 0.46.1 ships the desktop terminal
   (`zellij terminal`): the extension stages the upstream GNU tarball.
-  `sysext/zellij.env` pins the release, the publish verifies it against the
+  `state/sysext/zellij.env` pins the release, the publish verifies it against the
   `.sha256sum` the release published beside it, and the image installs no
   zellij. The custom zellij-build line is no longer used.
 - Umbriel, its portal, Ghostty and Luciole ship no Fedora package; they come

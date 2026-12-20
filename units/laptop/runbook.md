@@ -83,8 +83,9 @@ prompts never ask for the FIDO2 PIN: eight wrong PINs block the token and wipe
 every credential on it, the disk keyslot from step 1 included.** The login prompt
 does ask for that PIN, so do not type the account password there.
 
-The mapping is public credential data, committed at `rootfs/etc/u2f_mappings` and
-shipped to `/etc/u2f_mappings`. All three 5C Nanos are registered. To rotate it, or
+The mapping is public credential data, committed at
+`units/laptop/state/rootfs/etc/u2f_mappings` and shipped to `/etc/u2f_mappings`.
+All three 5C Nanos are registered. To rotate it, or
 to add a replaced key, plug in one 5C Nano at a time and register on the laptop
 itself, from the repository root. The first key prints the username; every further
 key uses `-n`, which prints only its credential, because a second `smores:` inside
@@ -95,7 +96,7 @@ the line would be read as a key handle. `pamu2fcfg -n` already prints the leadin
 first=$(pamu2fcfg -u smores)      # key 1 in the port
 second=$(pamu2fcfg -n -u smores)  # key 2
 third=$(pamu2fcfg -n -u smores)   # key 3, the spare
-printf '%s%s%s\n' "$first" "$second" "$third" >rootfs/etc/u2f_mappings
+printf '%s%s%s\n' "$first" "$second" "$third" >units/laptop/state/rootfs/etc/u2f_mappings
 ```
 
 Then commit the file and `bootc upgrade`; neither command needs root. Compare the
@@ -317,8 +318,8 @@ image ships the login contract (greetd, `start-session`) and the Fedora
 dependency closure; the single `laptop.sysext.raw` extension ships the
 compositor, the portal, Ghostty, Luciole, the GTK3 dark base, the user units,
 the fallback config, the pinned 1Password app under `/opt` from
-`sysext/1password.env`, and native Waterfox under `/opt/waterfox` from the pin in
-`hosts/laptop/sysext/waterfox.env`. The image keeps 1Password's
+`state/sysext/1password.env`, and native Waterfox under `/opt/waterfox` from the pin in
+`units/laptop/state/sysext/waterfox.env`. The image keeps 1Password's
 PAM/polkit/sysusers contract, policy and browser allowlist. Section 9 covers
 both apps and their policy, manifests and allowlist; the design is in
 `README.md`.
@@ -428,7 +429,7 @@ the extension: `/var/lib/extensions` is shared by every deployment.
 The DDI names `ID=fedora`, `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches
 those as exact strings, so the old release's extension does not merge on the new
 one. The first boot of a new Fedora release reaches the shell until
-`SYSEXT_RELEASE_IMAGE` (and the base in `hosts/laptop/pins.env`) names the new
+`SYSEXT_RELEASE_IMAGE` (and the base in `units/laptop/state/pins.env`) names the new
 release, that push publishes the new release's extension, and the timer installs
 it; that is expected, not a failure. Check `systemd-sysext status` -- an extension that is present but
 skipped is this case.
@@ -604,12 +605,12 @@ is for.
 The 1Password app and the browser are native, not Flatpaks: a Flatpak cannot use
 system authentication, the browser link or the SSH agent. The 1Password app
 rides the single `laptop.sysext.raw` under `/opt`, installed from the
-hash-pinned vendor RPM in `hosts/laptop/sysext/1password.env`; the image keeps
+hash-pinned vendor RPM in `units/laptop/state/sysext/1password.env`; the image keeps
 the PAM/polkit/sysusers contract, the polkit action, the browser allowlist and
 the Fedora dependency closure. The vendor auto-update repository is deliberately
 not shipped, so the sysext pin is the update path. Waterfox is staged into the
 same runtime extension under `/opt/waterfox` from the release tarball pinned in
-`hosts/laptop/sysext/waterfox.env`; `infra/lib/sysext/waterfox-payload.sh`
+`units/laptop/state/sysext/waterfox.env`; `infra/lib/sysext/waterfox-payload.sh`
 verifies and unpacks it, and the image installs none of it.
 
 ### Sign in and turn on system authentication
@@ -702,12 +703,12 @@ sha256sum waterfox-<version>.tar.bz2
 ```
 
 For 1Password set `ONEPASSWORD_VERSION`, `ONEPASSWORD_RPM_URL` and
-`ONEPASSWORD_SHA256_AMD64` in `hosts/laptop/sysext/1password.env`; the
+`ONEPASSWORD_SHA256_AMD64` in `units/laptop/state/sysext/1password.env`; the
 `publish-laptop-sysext.yml` timer publishes the extension with the new RPM, so
 no image rebuild or reboot is needed. The RPM's own repository file is never
 shipped on purpose: the sysext pin is the update path, never dnf. For Waterfox
 set `WATERFOX_VERSION`, `WATERFOX_URL` and `WATERFOX_SHA256_AMD64` in
-`hosts/laptop/sysext/waterfox.env` and let `publish-laptop-sysext.yml`
+`units/laptop/state/sysext/waterfox.env` and let `publish-laptop-sysext.yml`
 republish the extension.
 
 ## 10. Fresh-install Flatpak cutover and verification
@@ -779,3 +780,46 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   ls -l ~/Applications/OpenCode-Rune.AppImage
   opencode-rune   # or Mod+A; the Rune window opens
   ```
+
+## 11. Rebuild, publish and stage the laptop image
+
+The image builds from the repository root through the shared builder and
+consumes the published `units/python-base` runtime and built workspace wheels
+(`ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest`, built in
+the `python-runtime` stage into `/usr/libexec/homelab/venv`). When the shared
+python-base runtime or workspace wheels changed, make sure the matching
+python-base image is published first. Then validate from the repository root:
+
+```sh
+uv run --locked --all-packages python3 -m homelab.laptop.check
+uv run --locked --all-packages pytest units/laptop/tests -q
+uv run --locked --all-packages homelab-tooling build-image laptop   # local build; never pushes/signs
+```
+
+Publish from `main` with a push or a dispatched workflow; the caller delegates
+the shared classifier and bootc publish definition, signs the pushed digest and
+moves `:latest`:
+
+```sh
+gh workflow run publish-laptop-image.yml --ref main
+```
+
+A host already tracking `ghcr.io/smores56/homelab/laptop:latest` stages the new
+deployment without applying it. Stage now instead of waiting for the daily
+window, inspect it, and reboot when ready:
+
+```sh
+sudo bootc upgrade --check                    # read-only: has the tag moved?
+sudo systemctl start image-update.service     # stage a deployment; no --apply
+rpm-ostree status                              # Staged: yes on the new deployment
+cat ~/.local/state/bootc-update-pending        # version=<staged>, command=sudo systemctl reboot
+sudo systemctl reboot                          # applies the staged update
+```
+
+A host still on another handle switches once to
+`ghcr.io/smores56/homelab/laptop:latest` with
+`sudo bootc switch ghcr.io/smores56/homelab/laptop:latest`. The daily timer
+stages later publishes. The compositor extension has its own publish and fetch
+path in section 7 (`gh workflow run publish-laptop-sysext.yml --ref main` for a
+manual publish, then `systemd-sysext status`); the laptop sysext recipe and pins
+stay under `units/laptop/state/sysext/`.

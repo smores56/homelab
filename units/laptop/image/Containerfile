@@ -3,11 +3,11 @@
 # .github/workflows/publish-laptop-image.yml, with the repository root as the
 # build context: the signature policy, the public key and the sudoers gate this
 # image shares with the other hosts live in units/platform/state/, which no host tree contains.
-# This host's own tree is hosts/laptop/.
+# This host's own tree is units/laptop/.
 #
 # The base is the moving fedora-bootc release tag, resolved to a digest at build
 # time. Everything added here is a distribution package from that base's Fedora
-# repositories, the configuration under rootfs/, or pinned release tarballs
+# repositories, the configuration under state/rootfs/, or pinned release tarballs
 # (NymVPN and Tailscale). The runtime extension carries the Terra packages
 # (nightly Umbriel, its portal, Ghostty, stable Luciole), 1Password's vendor RPM
 # and Waterfox's release tarball from their sysext env files, so only their
@@ -22,10 +22,10 @@
 # under /opt: 1Password's Linux system authentication is a polkit/PAM path, and
 # the Flatpak supports neither that nor the browser/SSH-agent integrations, so
 # the native RPM is the only install that can unlock with the same YubiKey as
-# sudo, from sysext/1password.env. Waterfox is native for the other half of that
+# sudo, from state/sysext/1password.env. Waterfox is native for the other half of that
 # link: 1Password's own documentation says a Flatpak browser cannot talk to the
 # native app, so the extension stages Waterfox under /opt/waterfox from
-# hosts/laptop/sysext/waterfox.env. The image keeps the PAM/polkit/sysusers
+# units/laptop/state/sysext/waterfox.env. The image keeps the PAM/polkit/sysusers
 # contract, the browser allowlist and the Fedora closure both apps link against.
 #
 # Ghostty is the backup terminal and rides the runtime extension with Zellij:
@@ -35,6 +35,25 @@
 # merge takes both terminals with it.
 
 ARG BASE_IMAGE
+# Shared pinned Python/uv runtime image published from units/python-base. The
+# final bootc image copies its runtime and the workspace venv built below.
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest
+
+FROM ${PYTHON_BASE_IMAGE} AS python-runtime
+
+# Build the workspace venv once against the shared managed Python, with every
+# unit installed non-editably, then copy that runtime layer and venv into the
+# host image. Both paths stay identical so the venv's interpreter symlinks work.
+COPY pyproject.toml uv.lock /build/
+COPY units/ /build/units/
+WORKDIR /build
+ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
+    UV_NO_PROGRESS=1
+RUN set -eux; \
+    uv sync --locked --all-packages --no-dev --no-editable; \
+    test -x /usr/libexec/homelab/venv/bin/python; \
+    /usr/libexec/homelab/venv/bin/python -c 'import homelab.laptop.check, homelab.platform.render_units, homelab.tooling.cli'
+
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
@@ -95,7 +114,7 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # without it: playback still works, but there is no PulseAudio protocol behind
 # it (stream restore, pactl, clients that require the PA interface), and the
 # fallback is a log line rather than an error. The package's scriptlet presets
-# pipewire-pulse.socket for every user, so nothing goes in rootfs/.
+# pipewire-pulse.socket for every user, so nothing goes in state/rootfs/.
 #
 # speech-dispatcher is the host half of speech synthesis. Waterfox dlopens
 # libspeechd.so.2 and connects to $XDG_RUNTIME_DIR/speech-dispatcher; the client
@@ -149,7 +168,7 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # from Terra's own source: terra.repo points gpgkey at a file only
 # terra-gpg-keys installs, so the key has to be in place before the transaction
 # that installs it, or dnf5 cannot read the repository at all.
-COPY hosts/laptop/sysext/packages.txt /run/build/packages.txt
+COPY units/laptop/state/sysext/packages.txt /run/build/packages.txt
 RUN set -eux; \
     releasever="$(rpm -E %fedora)"; \
     curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
@@ -251,7 +270,7 @@ RUN set -eux; \
 # app. 1500/1501 sit above this laptop's user allocation, which starts at 1000;
 # sysusers.d declares the same names and GIDs. The app's %post is not run by the
 # sysext build, and the vendor auto-update repo is never shipped; the sysext pin
-# in sysext/1password.env is the update path.
+# in state/sysext/1password.env is the update path.
 RUN set -eux; \
     getent group onepassword >/dev/null || groupadd --gid 1500 onepassword; \
     getent group onepassword-mcp >/dev/null || groupadd --gid 1501 onepassword-mcp
@@ -260,7 +279,7 @@ RUN set -eux; \
 # GTK3/NSS stack the image installs for it and 1Password's extension payload.
 # Its tarball, /opt/waterfox tree, launcher, desktop entry, icons,
 # native-messaging manifests and force-install policy ride the runtime extension
-# (`hosts/laptop/sysext/waterfox.env`), so the image carries none of it.
+# (`units/laptop/state/sysext/waterfox.env`), so the image carries none of it.
 
 # Tailscale v1.106 is the first release with the hybrid ML-KEM-768 WireGuard
 # handshake, and Fedora 45 ships 1.102.5. The package stays for the unit it
@@ -268,7 +287,7 @@ RUN set -eux; \
 # what this host runs -- and the pinned binaries replace the package's in
 # /usr/bin. A tree unit of the same name is a second body for one name:
 # `tailscaled.service` is tang's deliberate replacement.
-# This RUN must follow the package step, and check/tailscale.sh holds that order.
+# This RUN must follow the package step, and the unit check holds that order.
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64) ts_arch=amd64; ts_sha="${TAILSCALE_SHA256_AMD64}" ;; \
@@ -306,12 +325,12 @@ RUN set -eux; \
 # Configuration: the greetd autologin and the image-owned start-session, the
 # login and sudo PAM stacks with the FIDO2 mapping both read, and the NymVPN
 # daemon's unit and polkit action.
-COPY hosts/laptop/rootfs/ /
+COPY units/laptop/state/rootfs/ /
 
 # The 1Password app is a pinned payload in the runtime extension, and its recipe
 # reproduces the RPM %post modes; the image owns the security contract around
 # it: sysusers, the polkit action, the PAM stack and the browser allowlist.
-# Assert what rootfs/ installs here, and that no app payload remains in the image.
+# Assert what state/rootfs/ installs here, and that no app payload remains in the image.
 RUN set -eux; \
     test -s /usr/lib/sysusers.d/onepassword.conf; \
     test -s /etc/1password/custom_allowed_browsers; \
@@ -324,6 +343,13 @@ RUN set -eux; \
     test ! -e /usr/bin/1password-mcp; \
     test ! -L /usr/bin/1password-mcp; \
     test ! -e /etc/yum.repos.d/1password.repo
+
+# The Python runtime: the shared python-base runtime and the workspace venv
+# built in the python-runtime stage are copied in and the venv is put on PATH.
+# No host command reaches for a source tree or a PYTHONPATH assumption.
+COPY --from=python-runtime /opt/homelab-python /opt/homelab-python
+COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
+ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # The runtime extension (SDLC #1243): the session config lives under /usr/share
 # and arrives as a signed DDI, so changing it is not a change to this image. The
@@ -343,19 +369,18 @@ COPY units/platform/src/homelab/platform/render_units.py units/platform/state/sy
 # renders it rather than shipping a second body of the same name.
 COPY units/platform/state/systemd/units/firewall-zones.service.in /run/build/units/
 COPY units/platform/state/hosts.d/laptop.env /run/build/host.env
-RUN python3 /run/build/units/render_units.py --facts /run/build/host.env \
-    --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
+RUN /usr/libexec/homelab/venv/bin/python /run/build/units/render_units.py \
+    --facts /run/build/host.env --templates /run/build/units \
+    --out /usr/lib/systemd/system && rm -rf /run/build
 # The updater program: it fetches the compositor's extension at boot when the
 # merged tree does not carry it (SDLC #1265), and the nightly timer refreshes the
 # one it has. There is no baseline copy here -- the extension is the compositor,
 # a boot without it is what that fetch is for, and greetd is ordered behind the
 # fetch rather than behind a second artifact.
-# The Python tooling source carries the host helpers converted from shell scripts.
-COPY units/tooling/src/ /usr/lib/homelab/tooling-src/
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
-# The updater is Python tooling: the image's pinned python3 runs it through a
-# thin shim at the path the sysext units invoke.
-COPY hosts/laptop/scripts/sysext-update.sh /usr/libexec/sysext-update
+# The updater is Python tooling: the installed venv runs it through a thin shim
+# at the path the sysext units invoke.
+COPY units/laptop/state/scripts/sysext-update.sh /usr/libexec/sysext-update
 RUN chmod 0755 /usr/libexec/sysext-update
 
 # The containers signature policy is one contract with one per-host table, and
@@ -444,7 +469,8 @@ RUN set -eux; \
       /usr/lib/systemd/system/sysext-boot.service; \
     test -x /usr/libexec/sysext-update; \
     test -x /usr/bin/systemd-dissect; \
-    test -r /usr/lib/homelab/tooling-src/homelab/tooling/cli.py || { echo "the Python tooling source is missing: converted host helpers would fail to import their CLI" >&2; exit 1; }; \
+    test -x /usr/libexec/homelab/venv/bin/python; \
+    /usr/libexec/homelab/venv/bin/python -c 'import homelab.laptop.check, homelab.platform.render_units, homelab.tooling.cli'; \
     test -e /usr/lib/verity.d/homelab-sysext.crt; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/image-update.service; \
@@ -604,9 +630,9 @@ RUN set -eux; test ! -e /usr/bin/kitty
 # The compositor and portal ride the sysext; the image keeps their Fedora
 # dependency closure and the image-owned login. A base that dropped wlroots or
 # xwayland-satellite fails here rather than at the session. The absence of the
-# pair is asserted in hosts/laptop/check/session.sh, not here: check-boundary
-# scans every non-comment Containerfile line by basename and would refuse the
-# payload row that assertion protects.
+# pair is asserted in the laptop unit check, not here: check-boundary scans
+# every non-comment Containerfile line by basename and would refuse the payload
+# row that assertion protects.
 RUN set -eux; \
     test -f /usr/lib64/libwlroots-0.20.so; \
     test -x /usr/bin/xwayland-satellite; \
