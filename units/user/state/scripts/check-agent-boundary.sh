@@ -22,34 +22,18 @@ check() {
 }
 check_not() { ! "$@"; }
 
-resolve_tooling() {
-  if [ -n "${HOMELAB_TOOLING:-}" ]; then
-    [ -x "$HOMELAB_TOOLING" ] || {
-      printf 'check-agent-boundary: HOMELAB_TOOLING is not executable: %s\n' "$HOMELAB_TOOLING" >&2
-      exit 1
-    }
-    printf '%s\n' "$HOMELAB_TOOLING"
-    return
-  fi
-  if command -v homelab-tooling >/dev/null 2>&1; then
-    command -v homelab-tooling
-    return
-  fi
-  if [ -x /usr/libexec/homelab/venv/bin/homelab-tooling ]; then
-    printf '%s\n' /usr/libexec/homelab/venv/bin/homelab-tooling
-    return
-  fi
-  printf 'check-agent-boundary: homelab-tooling not found; install it or set HOMELAB_TOOLING\n' >&2
-  exit 1
-}
-
 owner=smores
 owner_home=$(getent passwd "$owner" | cut -d: -f6)
 agent_home=$(getent passwd agent | cut -d: -f6)
 agent_group=$(id -gn agent)
 config=$owner_home/.config/opencode
 host=$(uname -n)
-tooling=$(resolve_tooling)
+tooling=$(command -v homelab-tooling 2>/dev/null ||
+  printf %s /usr/libexec/homelab/venv/bin/homelab-tooling)
+[ -x "$tooling" ] || {
+  printf 'check-agent-boundary: homelab-tooling not found or not executable: %s\n' "$tooling" >&2
+  exit 1
+}
 expected_owner_home=$("$tooling" home-layout path "$owner" || true)
 expected_agent_home=$("$tooling" home-layout path agent || true)
 

@@ -34,15 +34,12 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has_line(f"d {home('agent')} 0700 agent agent -", AGENT_TMPFILES),
     )
     report.check(
-        "the image creates the assistant with its canonical home",
+        "the image creates the assistant and its private home with canonical paths",
         ctx.has_line(
             f'u assistant 967:967 "Personal assistant" {home("assistant")} /usr/sbin/nologin',
             ASSISTANT_SYSUSERS,
-        ),
-    )
-    report.check(
-        "the image creates the assistant's private home",
-        ctx.has_line(f"d {home('assistant')} 0750 assistant smores -", AGENT_TMPFILES),
+        )
+        and ctx.has_line(f"d {home('assistant')} 0750 assistant smores -", AGENT_TMPFILES),
     )
     report.check(
         "the image lingers the agent",
@@ -204,12 +201,10 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has_line_re(RUNBOOK, r"^sudo .*/state/scripts/check-agent-boundary\.sh$"),
     )
     report.check(
-        "the runbook proves the rendered owner homeDir from the shared layout",
-        ctx.has(".homeDir", RUNBOOK) and ctx.has("home-layout path smores", RUNBOOK),
-    )
-    report.check(
-        "the runbook checks live principal homes and documents owner drift repair",
-        ctx.has("homelab-tooling home-layout check smores agent assistant", RUNBOOK)
+        "the runbook proves the owner homeDir and drift repair without moving homes",
+        ctx.has(".homeDir", RUNBOOK)
+        and ctx.has("home-layout path smores", RUNBOOK)
+        and ctx.has("homelab-tooling home-layout check smores agent assistant", RUNBOOK)
         and ctx.has(f"sudo usermod --home {home('smores')} smores", RUNBOOK)
         and ctx.lacks_re(RUNBOOK, r"\busermod\b[^\n]*\s(?:-m|--move-home)(?=\s|$)"),
     )

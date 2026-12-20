@@ -482,48 +482,38 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
 
 ## Owner-home normalization
 
-The `smores` account is provisioning-owned: the laptop image does not create or
-auto-repair it. On a fresh install, prove the account exists with the canonical
-home and matches the shared layout:
+The laptop image does not create or repair `smores`. In a session, verify the
+NSS record matches the shared layout:
 
 ```sh
-getent passwd smores | cut -d: -f6          # /var/home/smores
 homelab-tooling home-layout check smores    # ok smores /var/home/smores
 ```
 
-If the passwd record still reports `/home/smores`, repair it once as root. The
-`/home` symlink points at `/var/home`, so the directory is already the same
-inode: pass `--home` without `-m` and never move the tree.
+If it reports `/home/smores`, repair it once as root. Never pass `-m`: `/home`
+resolves to `/var/home`, so the directory is already the same inode.
 
 ```sh
 sudo usermod --home /var/home/smores smores
-# If an existing agent account still reports /home/agent, normalize it too:
+# If an existing agent account reports /home/agent, normalize it too:
 getent passwd agent | cut -d: -f6
 sudo usermod --home /var/home/agent agent
 ```
 
-A running session or a lingering systemd user manager keeps the old home
-because greetd/PAM copied it from NSS when the session started. Log out and log
-back in, or reboot, before proving the new value:
+A running session or systemd user manager keeps the old home copied from NSS.
+Log out and back in, or reboot, then prove the new value from a fresh login,
+refresh HOME-derived state and audit stale symlinks:
 
 ```sh
 getent passwd smores | cut -d: -f6
 echo "$HOME"
 systemctl --user show-environment | grep '^HOME='
-```
-
-Expect `/var/home/smores`, `/var/home/smores`, and `HOME=/var/home/smores`.
-Refresh HOME-derived user state with `mise bootstrap --prune-dotfiles --yes`
-(or `d`), then audit stale symlinks without rewriting user state:
-
-```sh
 mise bootstrap --prune-dotfiles --yes
 find "$HOME" -type l -lname '/home/smores/*' -print
 ```
 
-The `find` prints nothing on a clean conversion. Any link it lists is for human
-follow-up: reinstall a tool that baked the old prefix if it matters, rather than
-rewriting the link in place.
+Expect `/var/home/smores` and `HOME=/var/home/smores`; `find` prints nothing on
+a clean conversion. Reinstall a tool that still links to `/home/smores` rather
+than rewriting the link in place.
 
 ## If the session does not come up
 

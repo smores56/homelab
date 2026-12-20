@@ -171,33 +171,29 @@ Expect both markers and `disabled` twice. `homelab-tooling verify-image` must pr
 tag. `home-layout check` must print one `ok <user> /var/home/<user>` row for
 `smores`, `agent` and `assistant`.
 
-If the owner's live record ever disagrees with `/var/home/smores`, repair it once
-as root without `-m` (`/home` already resolves to `/var/home`), then reboot so
-greetd/PAM and the systemd user manager start with the new record:
+If the owner's live record disagrees with `/var/home/smores`, repair it once as
+root without `-m` (`/home` resolves to `/var/home`), then reboot so greetd/PAM
+and the user manager start with the new record:
 
 ```sh
 sudo usermod --home /var/home/smores smores
 sudo systemctl reboot
 ```
 
-After the new boot, from a fresh owner login, prove the passwd record, session
-`HOME`, user-manager environment and live layout all report the canonical home:
+From a fresh owner login, prove the passwd record, session `HOME`, user-manager
+environment and live layout, then refresh state and audit stale symlinks:
 
 ```sh
 getent passwd smores | cut -d: -f6
 echo "$HOME"
 systemctl --user show-environment | grep '^HOME='
 homelab-tooling home-layout check smores agent assistant
-```
-
-Then refresh HOME-derived user state and audit stale symlinks:
-
-```sh
 mise bootstrap --prune-dotfiles --yes
 find "$HOME" -type l -lname '/home/smores/*' -print
 ```
 
-No boot-time unit mutates accounts.
+Expect `/var/home/smores` and `HOME=/var/home/smores`; `find` prints nothing on
+a clean conversion. No boot-time unit mutates accounts.
 
 **The image ships its runtime plane directly.** The boot contract, host units,
 programs and configs, storage, the decrypted secrets, the tailnet, greenboot,

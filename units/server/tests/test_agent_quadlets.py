@@ -53,10 +53,7 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
     assert _directive(local, "SuccessExitStatus") == ["143"]
 
     sysusers = _text(repo_root, "units/server/state/rootfs/etc/sysusers.d/assistant.conf")
-    assert (
-        f'u assistant 967:967 "Personal assistant" {home("assistant")} /usr/sbin/nologin'
-        in sysusers
-    )
+    assert "u assistant 967:967" in sysusers
     tmpfiles = _text(repo_root, "units/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
     assert f"d {home('assistant')} 0750 assistant smores -" in tmpfiles
 

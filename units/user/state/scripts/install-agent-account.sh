@@ -84,28 +84,13 @@ refuse_symlink() {
   [ ! -L "$1" ] || die "refusing symlinked path: $1"
 }
 
-resolve_tooling() {
-  if [ -n "${HOMELAB_TOOLING:-}" ]; then
-    [ -x "$HOMELAB_TOOLING" ] || die "HOMELAB_TOOLING is not executable: $HOMELAB_TOOLING"
-    printf '%s\n' "$HOMELAB_TOOLING"
-    return
-  fi
-  if command -v homelab-tooling >/dev/null 2>&1; then
-    command -v homelab-tooling
-    return
-  fi
-  if [ -x /usr/libexec/homelab/venv/bin/homelab-tooling ]; then
-    printf '%s\n' /usr/libexec/homelab/venv/bin/homelab-tooling
-    return
-  fi
-  die "homelab-tooling not found; install it or set HOMELAB_TOOLING"
-}
-
 owner=${AGENT_OWNER:-smores}
 owner_home=$(getent passwd "$owner" | cut -d: -f6)
 [ -n "$owner_home" ] || die "no home for owner $owner"
 
-tooling=$(resolve_tooling)
+tooling=$(command -v homelab-tooling 2>/dev/null ||
+  printf %s /usr/libexec/homelab/venv/bin/homelab-tooling)
+[ -x "$tooling" ] || die "homelab-tooling not found or not executable: $tooling"
 "$tooling" home-layout check "$owner" ||
   die "owner $owner home does not match the shared home layout; repair it before running this installer"
 agent_home=$("$tooling" home-layout path agent) ||

@@ -1,16 +1,9 @@
-"""Repo-wide home-layout drift check.
+"""Reject stale home-root literals and mismatched native home rows.
 
-Scans machine and user runtime/config files for absolute path literals whose
-root is a home-shaped path component. A literal whose root is not HOME_ROOT is
-reported as ``path:line: expected ... actual ...``. Native sysusers user rows
-and tmpfiles home rows cannot import Python, so they are parsed and compared
-against ``home(account)`` instead.
-
-Excluded from the literal scan: documentation and runbooks (``*.md`` and
-``docs/``), test and fixture trees (any ``tests/`` or ``fixtures/`` path part),
-generated/dependency directories, and the central layout module's own
-``HOME_ROOT =`` assignment. Full-line ``#`` comments are documentation too and
-are skipped.
+Runtime and config files may not name a home root other than ``HOME_ROOT`` or
+repeat the central ``HOME_ROOT =`` assignment. Native sysusers/tmpfiles rows
+cannot import Python, so their home fields are compared to ``home(user)``.
+Docs, tests, fixtures, generated dirs and full-line ``#`` comments are skipped.
 """
 
 from __future__ import annotations
@@ -26,8 +19,10 @@ from ._checks import resolve_repo
 from .home_layout import HOME_ROOT, home
 
 CENTRAL_MODULE = "units/tooling/src/homelab/tooling/home_layout.py"
-_PRINCIPALS_SYSUSERS = "units/materia/state/components/principals/principals.conf"
-_PRINCIPALS_TMPFILES = "units/materia/state/components/principals/homes.conf"
+_NATIVE_FILES = {
+    "units/materia/state/components/principals/principals.conf": "u",
+    "units/materia/state/components/principals/homes.conf": "dir",
+}
 _SKIP_DIRS = frozenset(
     {
         ".git",
@@ -47,8 +42,7 @@ _SKIP_DIRS = frozenset(
         "docs",
     }
 )
-_SKIP_SUFFIXES = frozenset({".md"})
-_DIRECTORY_TMPFILES_TYPES = frozenset({"d", "D", "v"})
+_DIRECTORY_TYPES = frozenset({"d", "D", "v"})
 # The backup services mount the state dataset here; it is not an account home.
 _NON_ACCOUNT_HOME_ROOTS = frozenset({"/state/home"})
 _HOME_PATH = re.compile(
@@ -58,180 +52,103 @@ _HOME_PATH = re.compile(
 )
 
 
-def _iter_files(root: Path) -> Iterator[Path]:
-    for dirpath, dirnames, filenames in os.walk(root):
+def _iter_files(repo: Path) -> Iterator[Path]:
+    for dirpath, dirnames, filenames in os.walk(repo):
         dirnames[:] = sorted(name for name in dirnames if name not in _SKIP_DIRS)
-        current = Path(dirpath)
         for name in sorted(filenames):
-            if Path(name).suffix in _SKIP_SUFFIXES:
-                continue
-            path = current / name
-            if path.is_symlink() or not path.is_file():
-                continue
-            yield path
+            path = Path(dirpath) / name
+            if path.suffix != ".md" and not path.is_symlink() and path.is_file():
+                yield path
 
 
 def _read_text(path: Path) -> str | None:
     try:
-        data = path.read_bytes()
-    except OSError:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
         return None
-    if b"\0" in data:
-        return None
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
+    return None if "\0" in text else text
 
 
-def _expected_home(user: str, home_root: str) -> str:
-    canonical = home(user)
-    if home_root == HOME_ROOT:
-        return canonical
-    prefix = "" if home_root == "/" else home_root.rstrip("/")
-    return f"{prefix}/{canonical.removeprefix(HOME_ROOT + '/')}"
+def _native_kind(relative: str, path: Path) -> str | None:
+    if path.suffix == ".conf" and path.parent.name == "sysusers.d":
+        return "u"
+    if path.suffix == ".conf" and path.parent.name == "tmpfiles.d":
+        return "dir"
+    return _NATIVE_FILES.get(relative)
 
 
-def _literal_findings(relative: str, text: str, home_root: str, *, central: bool) -> list[str]:
+def _native_findings(relative: str, kind: str, text: str) -> list[str]:
     findings: list[str] = []
     for lineno, line in enumerate(text.splitlines(), 1):
-        stripped = line.lstrip()
-        if stripped.startswith("#"):
+        if not line.strip() or line.lstrip().startswith("#"):
             continue
-        if central and stripped.startswith("HOME_ROOT ="):
+        try:
+            tokens = shlex.split(line, comments=True)
+        except ValueError:
             continue
-        for match in _HOME_PATH.finditer(line):
-            root = match.group("root")
-            rest = match.group("rest")
-            if root in _NON_ACCOUNT_HOME_ROOTS:
+        if kind == "u":
+            if len(tokens) < 5 or tokens[0] != "u":
                 continue
-            if root != home_root:
-                literal = match.group(0).rstrip("/")
-                findings.append(
-                    f"{relative}:{lineno}: expected home root {home_root} actual {root} ({literal})"
-                )
-            elif rest is None:
-                findings.append(
-                    f"{relative}:{lineno}: expected shared HOME_ROOT reference actual {root}"
-                )
-    return findings
-
-
-def _sysusers_findings(relative: str, text: str, home_root: str) -> list[str]:
-    findings: list[str] = []
-    for lineno, line in enumerate(text.splitlines(), 1):
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
+            account, actual = tokens[1], tokens[4]
+        else:
+            if len(tokens) < 5 or tokens[0] not in _DIRECTORY_TYPES:
+                continue
+            actual, account = tokens[1], tokens[3]
+            if _HOME_PATH.match(actual) is None:
+                continue
         try:
-            tokens = shlex.split(stripped, comments=True)
+            expected = home(account)
         except ValueError:
-            findings.append(f"{relative}:{lineno}: cannot parse native sysusers row")
             continue
-        if len(tokens) < 5 or tokens[0] != "u":
-            continue
-        user = tokens[1]
-        actual = tokens[4]
-        try:
-            expected = _expected_home(user, home_root)
-        except ValueError:
-            findings.append(f"{relative}:{lineno}: expected a valid account name actual {user!r}")
-            continue
-        if actual != expected:
+        if kind == "u":
+            matches = actual == expected
+        else:
+            matches = actual == expected or actual.startswith(expected + "/")
+        if not matches:
             findings.append(f"{relative}:{lineno}: expected {expected} actual {actual}")
     return findings
 
 
-def _tmpfiles_findings(relative: str, text: str, home_root: str) -> list[str]:
-    findings: list[str] = []
-    for lineno, line in enumerate(text.splitlines(), 1):
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        try:
-            tokens = shlex.split(stripped, comments=True)
-        except ValueError:
-            findings.append(f"{relative}:{lineno}: cannot parse native tmpfiles row")
-            continue
-        if len(tokens) < 5 or tokens[0] not in _DIRECTORY_TMPFILES_TYPES:
-            continue
-        path = tokens[1]
-        owner = tokens[3]
-        if _HOME_PATH.match(path) is None:
-            continue
-        try:
-            expected = _expected_home(owner, home_root)
-        except ValueError:
-            continue
-        if path != expected and not path.startswith(expected + "/"):
-            findings.append(f"{relative}:{lineno}: expected {expected} actual {path}")
-    return findings
-
-
-def home_layout_findings(root: Path, home_root: str = HOME_ROOT) -> list[str]:
+def home_layout_findings(root: Path) -> list[str]:
     """Return every home-layout finding under one repository root."""
     repo = root.resolve()
-    configured_root = home_root.rstrip("/") or "/"
     findings: list[str] = []
     for path in _iter_files(repo):
         relative = path.relative_to(repo).as_posix()
         text = _read_text(path)
         if text is None:
             continue
-        findings.extend(
-            _literal_findings(
-                relative,
-                text,
-                configured_root,
-                central=relative == CENTRAL_MODULE,
-            )
-        )
-        if path.suffix == ".conf" and path.parent.name == "sysusers.d":
-            findings.extend(_sysusers_findings(relative, text, configured_root))
-        elif path.suffix == ".conf" and path.parent.name == "tmpfiles.d":
-            findings.extend(_tmpfiles_findings(relative, text, configured_root))
-        elif relative == _PRINCIPALS_SYSUSERS:
-            findings.extend(_sysusers_findings(relative, text, configured_root))
-        elif relative == _PRINCIPALS_TMPFILES:
-            findings.extend(_tmpfiles_findings(relative, text, configured_root))
+        for lineno, line in enumerate(text.splitlines(), 1):
+            stripped = line.lstrip()
+            if stripped.startswith("#") or (
+                relative == CENTRAL_MODULE and stripped.startswith("HOME_ROOT =")
+            ):
+                continue
+            for match in _HOME_PATH.finditer(line):
+                root_text = match.group("root")
+                if root_text in _NON_ACCOUNT_HOME_ROOTS:
+                    continue
+                if root_text != HOME_ROOT:
+                    literal = match.group(0).rstrip("/")
+                    findings.append(
+                        f"{relative}:{lineno}: expected home root {HOME_ROOT} "
+                        f"actual {root_text} ({literal})"
+                    )
+                elif match.group("rest") is None:
+                    findings.append(
+                        f"{relative}:{lineno}: expected shared HOME_ROOT reference actual {root_text}"
+                    )
+        kind = _native_kind(relative, path)
+        if kind is not None:
+            findings.extend(_native_findings(relative, kind, text))
     return sorted(findings)
 
 
 def _command(args: list[str]) -> int:
-    root: Path | None = None
-    home_root = HOME_ROOT
-    index = 0
-    while index < len(args):
-        argument = args[index]
-        if argument in {"-h", "--help"}:
-            print("usage: homelab-tooling check-home-layout [--root DIR] [--home-root PATH]")
-            return 0
-        if argument in {"--root", "--home-root"}:
-            if index + 1 >= len(args):
-                print(f"check-home-layout: {argument} needs a value", file=sys.stderr)
-                return 2
-            value = args[index + 1]
-            if argument == "--root":
-                root = Path(value)
-            else:
-                if not value.startswith("/"):
-                    print(
-                        f"check-home-layout: --home-root must be absolute: {value}", file=sys.stderr
-                    )
-                    return 2
-                home_root = value.rstrip("/") or "/"
-            index += 2
-            continue
-        print(f"check-home-layout: unknown argument: {argument}", file=sys.stderr)
+    if args:
+        print("usage: homelab-tooling check-home-layout", file=sys.stderr)
         return 2
-    if root is not None:
-        repo = root.resolve()
-    else:
-        repo = resolve_repo()
-    if not repo.is_dir():
-        print(f"check-home-layout: no such repository: {repo}", file=sys.stderr)
-        return 2
-    findings = home_layout_findings(repo, home_root)
+    findings = home_layout_findings(resolve_repo())
     if findings:
         for finding in findings:
             print(finding, file=sys.stderr)

@@ -456,41 +456,24 @@ def test_operator_file_is_required_before_reading_values(
     assert f"missing or empty operator file: {disk}" in err
 
 
-def test_edge_template_with_account_placeholder_is_refused(
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        ("@SMORES_PASSWORD_HASH@\n", "carries an account hash placeholder"),
+        ("home_dir: '@SMORES_HOME@'\n", "unsubstituted placeholder remains"),
+    ],
+)
+def test_edge_template_refuses_account_and_home_placeholders(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     fake_repo: FakeRepo,
     butane: Butane,
     tmp_path: Path,
+    line: str,
+    message: str,
 ) -> None:
     template = fake_repo.root / "units/edge/state/ignition/edge.bu"
-    template.write_text(
-        template.read_text(encoding="utf-8") + "@SMORES_PASSWORD_HASH@\n", encoding="utf-8"
-    )
-    rc, _out, err = run_direct(
-        monkeypatch,
-        capsys,
-        fake_repo,
-        butane,
-        ["--no-account", "--output", str(tmp_path / "edge.json")],
-        env={"EDGE_REF": EDGE_IMAGE},
-    )
-    assert rc == 1
-    assert "carries an account hash placeholder" in err
-
-
-def test_edge_template_with_home_placeholder_is_refused(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    fake_repo: FakeRepo,
-    butane: Butane,
-    tmp_path: Path,
-) -> None:
-    template = fake_repo.root / "units/edge/state/ignition/edge.bu"
-    template.write_text(
-        template.read_text(encoding="utf-8") + "home_dir: '@SMORES_HOME@'\n",
-        encoding="utf-8",
-    )
+    template.write_text(template.read_text(encoding="utf-8") + line, encoding="utf-8")
     out_path = tmp_path / "edge.json"
     rc, _out, err = run_direct(
         monkeypatch,
@@ -501,8 +484,7 @@ def test_edge_template_with_home_placeholder_is_refused(
         env={"EDGE_REF": EDGE_IMAGE},
     )
     assert rc == 1
-    assert "unsubstituted placeholder remains" in err
-    assert "@SMORES_HOME@" in err
+    assert message in err
     assert not out_path.exists()
 
 

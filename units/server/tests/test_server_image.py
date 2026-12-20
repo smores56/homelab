@@ -523,34 +523,3 @@ def test_ignition_render_check_and_no_secret_placeholders(
     users = json.loads(text)["passwd"]["users"]
     smores = next(user for user in users if user.get("name") == "smores")
     assert smores["homeDir"] == home("smores")
-
-
-def test_runbook_documents_owner_home_render_and_live_layout(repo_root: Path) -> None:
-    runbook = _text(repo_root, "units/server/runbook.md")
-    owner_home = home("smores")
-    assert """jq -r '.passwd.users[] | select(.name == "smores") | .homeDir'""" in runbook
-    assert "home-layout path smores" in runbook
-    assert owner_home in runbook
-    assert "homelab-tooling home-layout check smores agent assistant" in runbook
-    assert f"sudo usermod --home {owner_home} smores" in runbook
-    assert re.search(r"\busermod\b[^\n]*\s(?:-m|--move-home)(?=\s|$)", runbook) is None
-    assert "getent passwd smores | cut -d: -f6" in runbook
-    assert 'echo "$HOME"' in runbook
-    assert "systemctl --user show-environment | grep '^HOME='" in runbook
-    assert "sudo systemctl reboot" in runbook
-    assert "mise bootstrap --prune-dotfiles --yes" in runbook
-    assert "find \"$HOME\" -type l -lname '/home/smores/*' -print" in runbook
-    assert "No boot-time unit mutates accounts." in runbook
-
-
-def test_native_principal_home_declarations_match_shared_layout(repo_root: Path) -> None:
-    assert f'u agent 968:968 "Coding agent" {home("agent")} /usr/sbin/nologin' in _text(
-        repo_root, "units/server/state/rootfs/etc/sysusers.d/agent.conf"
-    )
-    assert (
-        f'u assistant 967:967 "Personal assistant" {home("assistant")} /usr/sbin/nologin'
-        in _text(repo_root, "units/server/state/rootfs/etc/sysusers.d/assistant.conf")
-    )
-    tmpfiles = _text(repo_root, "units/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
-    assert f"d {home('agent')} 0700 agent agent -" in tmpfiles
-    assert f"d {home('assistant')} 0750 assistant smores -" in tmpfiles
