@@ -354,7 +354,6 @@ def test_service_table_and_snapshot_paths() -> None:
         "/state/agent/feeds",
     )
     assert table.service_paths_for("agent-local") == ("/state/agent/local",)
-    assert table.service_paths_for("agent-media") == ("/state/agent/media",)
     for missing in ("git", "agent-general"):
         with pytest.raises(KeyError):
             table.service_paths_for(missing)
@@ -396,11 +395,10 @@ def test_service_table_and_snapshot_paths() -> None:
                 "/var/lib/agent/local",
                 "/var/lib/agent/general",
                 "/var/lib/agent/feeds",
-                "/var/lib/agent/media",
             }
     assert set(storage.SERVICES) == set(storage.UNITS)
     assert len(storage.SERVICES) == len(set(storage.SERVICES))
-    assert len(storage.SERVICES) == 11
+    assert len(storage.SERVICES) == 10
     assert table.lifecycle_plan()[0] == "tank/raw /var/srv raw"
     assert table.service_plan() == StorageTable().service_plan()
     plan = table.service_plan()
@@ -440,7 +438,6 @@ def test_personal_datasets_belong_to_one_restore_unit() -> None:
     table = StorageTable()
     personal = (
         "state/agent-local",
-        "state/agent-media",
         "raw/files",
         "raw/photos",
         "raw/music",

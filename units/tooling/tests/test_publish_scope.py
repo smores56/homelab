@@ -72,7 +72,7 @@ def test_scope_of_path_is_the_artifact_it_can_change() -> None:
         ("server", "boot", "units/platform/state/pins.env"),
         ("server", "boot", "units/python-base/image/Containerfile"),
         ("server", "boot", "units/python-base/README.md"),
-        ("server", "neither", "units/materia/state/components/agent/agent-media.container"),
+        ("server", "neither", "units/materia/state/components/agent/agent-local.container"),
         ("server", "boot", "units/tooling/src/homelab/tooling/sysext_update.py"),
         ("server", "boot", "units/tooling/src/homelab/tooling/storage.py"),
         ("server", "neither", "units/laptop/state/sysext/build.sh"),

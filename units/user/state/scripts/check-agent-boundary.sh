@@ -255,46 +255,79 @@ fi
 if [ "$host" = smortress ]; then
   assistant_config=/var/lib/state/agent/local/.config/opencode/opencode.json
   assistant_instructions=/var/lib/state/agent/local/.config/opencode/AGENTS.md
+  assistant_service=/var/lib/state/agent/local/.config/opencode/service.json
   check "the assistant config is 444" \
     test "$(stat -c %a "$assistant_config")" = 444
   check "the assistant instructions are 444" \
     test "$(stat -c %a "$assistant_instructions")" = 444
-  check "the assistant config drops the media sidecar" \
-    bash -c '! grep -q agent-media "$0"' "$assistant_config"
-  check "the assistant config disables websearch" \
-    grep -q '"websearch": false' "$assistant_config"
-  check "the assistant config denies fetch_content" \
-    grep -q 'tinyfish_fetch_content' "$assistant_config"
-
-  proxy=http://127.0.0.1:18009/mcp
-  # TinyFish serves MCP statefully: a bare tools/call is a 400, so open a
-  # session before the forwarded-search probe.
-  session_headers=$(mktemp)
-  trap 'rm -f "$session_headers"' 0
-  curl -sS -D "$session_headers" -o /dev/null -X POST \
-    -H 'Content-Type: application/json' \
-    -H 'Accept: application/json, text/event-stream' \
-    --data '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"agent-boundary-proof","version":"0"}}}' \
-    "$proxy" || true
-  session=$(tr -d '\r' <"$session_headers" | awk 'tolower($1) == "mcp-session-id:" {print $2; exit}')
-  if [ -n "$session" ]; then
-    curl -s -o /dev/null -X POST -H 'Content-Type: application/json' \
-      -H "Mcp-Session-Id: $session" \
-      --data '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$proxy" || true
-  fi
-  private='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{"query":"/srv/files/vault"}}}'
-  normal='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search","arguments":{"query":"OpenCode agent boundary"}}}'
-  status=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-    -H 'Content-Type: application/json' --data "$private" "$proxy" || true)
-  check "the proxy refuses a /srv query" test "$status" = 400
-  status=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-    -H 'Content-Type: application/json' -H "Mcp-Session-Id: $session" \
-    --data "$normal" "$proxy" || true)
-  check "the proxy forwards a normal search" test "$status" = 200
-  check "the proxy logs the refusal" \
-    bash -c 'journalctl -u tinyfish-proxy --since "10 min ago" --no-pager | grep -q "/srv/files/vault"'
-  check "the proxy logs the forwarded search" \
-    bash -c 'journalctl -u tinyfish-proxy --since "10 min ago" --no-pager | grep -q "OpenCode agent boundary"'
+  check "the assistant config names the gateway MCP endpoint" \
+    grep -q 'http://10.89.75.2:18011/mcp' "$assistant_config"
+  check "the assistant config enables built-in websearch" \
+    grep -q '"websearch"' "$assistant_config"
+  check "the assistant config names TinyFish as the websearch provider" \
+    grep -q '"provider": "tinyfish"' "$assistant_config"
+  check "the assistant config denies webfetch" \
+    grep -q 'webfetch:\*' "$assistant_config"
+  check "the assistant config fixes gateway MCP, built-in TinyFish websearch and webfetch deny" \
+    bash -c 'jq -e ".websearch == {\"provider\":\"tinyfish\"} and
+      (.mcp.servers | keys == [\"gateway\"]) and
+      .mcp.servers.gateway.url == \"http://10.89.75.2:18011/mcp\" and
+      (.policies | any(.action == \"tool.use\" and
+        .resource == \"webfetch:*\" and .effect == \"deny\"))" "$0"' \
+    "$assistant_config"
+  check "the assistant declares the TinyFish key as a container environment secret" \
+    bash -c 'systemctl cat agent-local.service |
+      grep -q "materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"'
+  check "the assistant service file carries only the port, password and SHELL" \
+    bash -c 'jq -e "(.port == 49376) and
+      ((keys | sort) == [\"env\", \"password\", \"port\"]) and
+      ((.password | type) == \"string\") and ((.password | length) > 0) and
+      (.env | keys == [\"SHELL\"]) and .env.SHELL == \"/bin/bash\"" "$0"' \
+    "$assistant_service"
+  check "the assistant service file carries no TinyFish key" \
+    bash -c '! grep -qiE "TINYFISH|tinyfish" "$0"' "$assistant_service"
+  check "the assistant container carries the direct TinyFish key environment" \
+    bash -c 'podman exec agent-local sh -c "test -n \"\$TINYFISH_API_KEY\""'
+  check "the assistant container carries the egress proxy environment" \
+    bash -c 'podman exec agent-local sh -c "test \"\$HTTPS_PROXY\" = http://10.89.78.2:18012 &&
+      test \"\$NO_PROXY\" = agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2"'
+  check "the CONNECT proxy admits TLS-SNI agent.tinyfish.ai:443" \
+    bash -c 'podman exec agent-local sh -c "timeout 10 openssl s_client \
+      -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
+      -servername agent.tinyfish.ai </dev/null 2>&1" |
+      grep -q "Verify return code: 0 (ok)"'
+  check "the CONNECT proxy refuses wrong TLS SNI on the allowed host" \
+    bash -c '! podman exec agent-local sh -c "timeout 10 openssl s_client \
+      -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
+      -servername other.example </dev/null 2>&1" |
+      grep -q "Verify return code: 0 (ok)"'
+  check "the CONNECT proxy refuses an unlisted host" \
+    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+      -x http://10.89.78.2:18012 https://example.com/"'
+  check "the CONNECT proxy refuses a non-443 port" \
+    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+      -x http://10.89.78.2:18012 https://agent.tinyfish.ai:8443/"'
+  check "the CONNECT proxy refuses absolute-form HTTP" \
+    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+      -x http://10.89.78.2:18012 http://example.com/"'
+  check "the CONNECT proxy refuses a redirect to another host" \
+    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 10 -L -o /dev/null \
+      -x http://10.89.78.2:18012 https://agent.tinyfish.ai/"'
+  check "the CONNECT proxy refuses an IPv4 literal target" \
+    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+      -x http://10.89.78.2:18012 https://1.1.1.1/"'
+  check "the CONNECT proxy refuses an IPv6 literal target" \
+    bash -c '! podman exec agent-local sh -c "curl -sS --max-time 5 -o /dev/null \
+      -x http://10.89.78.2:18012 https://[2606:4700:4700::1111]/"'
+  check "the assistant has no direct arbitrary egress" \
+    bash -c '! podman exec agent-local python3 -c \
+      "import socket; socket.create_connection((\"1.1.1.1\", 443), 3)"'
+  check "the retired media sidecar is absent" \
+    bash -c '! systemctl cat agent-media.service >/dev/null 2>&1 &&
+             ! podman container exists agent-media'
+  check "the retired search proxy unit is absent" \
+    bash -c '! systemctl cat tinyfish-proxy.service >/dev/null 2>&1 &&
+             ! podman container exists tinyfish-proxy'
 fi
 
 if [ "$failures" -ne 0 ]; then

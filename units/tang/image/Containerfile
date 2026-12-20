@@ -29,8 +29,8 @@ ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
 COPY pyproject.toml uv.lock .python-version /src/
 COPY units/agent-egress/pyproject.toml /src/units/agent-egress/pyproject.toml
 COPY units/agent-egress/src/ /src/units/agent-egress/src/
-COPY units/agent-media/pyproject.toml /src/units/agent-media/pyproject.toml
-COPY units/agent-media/src/ /src/units/agent-media/src/
+COPY units/agent-jmap/pyproject.toml /src/units/agent-jmap/pyproject.toml
+COPY units/agent-jmap/src/ /src/units/agent-jmap/src/
 COPY units/data-plane/pyproject.toml /src/units/data-plane/pyproject.toml
 COPY units/data-plane/src/ /src/units/data-plane/src/
 COPY units/edge/pyproject.toml /src/units/edge/pyproject.toml
@@ -53,8 +53,6 @@ COPY units/tang/pyproject.toml /src/units/tang/pyproject.toml
 COPY units/tang/src/ /src/units/tang/src/
 COPY units/tofu/pyproject.toml /src/units/tofu/pyproject.toml
 COPY units/tofu/src/ /src/units/tofu/src/
-COPY units/tinyfish-proxy/pyproject.toml /src/units/tinyfish-proxy/pyproject.toml
-COPY units/tinyfish-proxy/src/ /src/units/tinyfish-proxy/src/
 COPY units/tooling/pyproject.toml /src/units/tooling/pyproject.toml
 COPY units/tooling/src/ /src/units/tooling/src/
 RUN set -eux; \

@@ -2,7 +2,7 @@
 # directly.
 Secrets = ["agent-immich-api-key", "agent-thundermail-app-password", "agent-ui-assistant-password", "simplefin-access-url", "tinyfish-api-key"]
 
-Scripts = ["agent-egress.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh"]
+Scripts = ["agent-egress.sh", "agent-gateway-guard.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh"]
 
 [[Services]]
 Service = "source-watch.service"
@@ -21,6 +21,22 @@ Service = "agent-egress-network.service"
 RestartedBy = ["agent-egress.network", "agent-egress.sh", "agent-egress.nft"]
 
 [[Services]]
+Service = "agent-gateway-network.service"
+RestartedBy = ["agent-gateway.network", "agent-gateway-guard.sh", "agent-gateway-guard.nft"]
+
+[[Services]]
+Service = "agent-proxy-network.service"
+RestartedBy = ["agent-proxy.network", "agent-gateway-guard.sh", "agent-proxy-guard.nft"]
+
+[[Services]]
+Service = "agent-immich-network.service"
+RestartedBy = ["agent-immich.network"]
+
+[[Services]]
+Service = "agent-jmap-network.service"
+RestartedBy = ["agent-jmap.network"]
+
+[[Services]]
 Service = "agent-collect-network.service"
 RestartedBy = ["agent-collect.network"]
 
@@ -34,19 +50,30 @@ RestartedBy = ["agent-model.container", "agent-local.network"]
 
 [[Services]]
 Service = "agent-local.service"
-RestartedBy = ["agent-local.container", "agent-local.network"]
+RestartedBy = ["agent-local.container", "agent-local.network", "agent-gateway.network", "agent-proxy.network"]
 
 [[Services]]
-Service = "tinyfish-proxy.service"
-RestartedBy = ["tinyfish-proxy.container", "agent-local.network", "agent-egress.network"]
+Service = "agentgateway.service"
+RestartedBy = ["agentgateway.container", "gateway/config.yaml", "gateway/immich.openapi.json", "gateway/thundermail.openapi.json", "agent-gateway.network", "agent-immich.network", "agent-jmap.network"]
+
+[[Services]]
+Service = "agentgateway-egress.service"
+RestartedBy = ["agentgateway-egress.container", "gateway/egress.yaml", "agent-proxy.network", "agent-egress.network"]
+
+[[Services]]
+Service = "agent-jmap.service"
+RestartedBy = ["agent-jmap.container", "agent-jmap.network", "agent-egress.network"]
+
+# The Immich server consumes the internal agent-immich bridge owned by this
+# component; its full service row lives in the immich component.
+[[Services]]
+Service = "immich-server.service"
+State = "lazy"
+RestartedBy = ["agent-immich.network"]
 
 [[Services]]
 Service = "agent-egress-proxy.service"
 RestartedBy = ["agent-egress-proxy.container", "agent-ffs.network", "agent-collect.network"]
-
-[[Services]]
-Service = "agent-media.service"
-RestartedBy = ["agent-media.container", "agent-collect.network"]
 
 [[Services]]
 Service = "browser.service"
@@ -145,45 +172,6 @@ RestartedBy = ["feeds-backup-r2.service", "profiles.toml"]
 
 [[Services]]
 Service = "agent-backup@feeds-backup-r2.timer"
-Type = "unit"
-RestartedBy = ["agent-backup@.timer"]
-
-[[Services]]
-Service = "agent-media-backup-ssd.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["agent-media-backup-ssd.service", "profiles.toml"]
-
-[[Services]]
-Service = "agent-backup@agent-media-backup-ssd.timer"
-Type = "unit"
-RestartedBy = ["agent-backup@.timer"]
-
-[[Services]]
-Service = "agent-media-backup-hdd.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["agent-media-backup-hdd.service", "profiles.toml"]
-
-[[Services]]
-Service = "agent-backup@agent-media-backup-hdd.timer"
-Type = "unit"
-RestartedBy = ["agent-backup@.timer"]
-
-[[Services]]
-Service = "agent-media-backup-r2.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["agent-media-backup-r2.service", "profiles.toml"]
-
-[[Services]]
-Service = "agent-backup@agent-media-backup-r2.timer"
 Type = "unit"
 RestartedBy = ["agent-backup@.timer"]
 

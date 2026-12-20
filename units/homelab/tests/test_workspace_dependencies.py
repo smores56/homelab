@@ -538,7 +538,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
     units = load_workspace_units(repo_root)
     assert {unit.distribution for unit in units} == {
         "homelab-agent-egress",
-        "homelab-agent-media",
+        "homelab-agent-jmap",
         "homelab-core",
         "homelab-data-plane",
         "homelab-edge",
@@ -549,18 +549,16 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
         "homelab-secrets",
         "homelab-server",
         "homelab-tang",
-        "homelab-tinyfish-proxy",
         "homelab-tofu",
         "homelab-tooling",
         "homelab-user",
     }
     owners = build_ownership_map(units)
     assert owners["homelab.agent_egress"] == "homelab-agent-egress"
-    assert owners["homelab.agent_media"] == "homelab-agent-media"
+    assert owners["homelab.agent_jmap"] == "homelab-agent-jmap"
     assert owners["homelab.core"] == "homelab-core"
     assert owners["homelab.data_plane"] == "homelab-data-plane"
     assert owners["homelab.recovery"] == "homelab-recovery"
-    assert owners["homelab.tinyfish_proxy"] == "homelab-tinyfish-proxy"
     assert owners["homelab.testing"] == "homelab-core"
     assert owners["homelab.edge"] == "homelab-edge"
     assert owners["homelab.laptop"] == "homelab-laptop"

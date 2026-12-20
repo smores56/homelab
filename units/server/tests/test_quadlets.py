@@ -179,12 +179,22 @@ def test_dataset_mount_findings_and_readiness_wiring(repo_root: Path, tooling_cl
                 assert "zfs-ready@cache.service" in requires, (container, source)
 
 
-def test_assistant_and_agent_media_quadlets_and_config(repo_root: Path) -> None:
+def test_assistant_quadlets_and_config(repo_root: Path) -> None:
     local = (repo_root / MATERIA / "agent/agent-local.container").read_text(encoding="utf-8")
     assert "Image=ghcr.io/smores56/homelab/assistant:latest" in local
     assert "Exec=serve --service --hostname 0.0.0.0" in local
     assert "PublishPort=127.0.0.1:49376:49376" in local
-    assert _directive(local, "Network") == ["agent-local.network"]
+    assert _directive(local, "Network") == [
+        "agent-local.network",
+        "agent-gateway.network:ip=10.89.75.3",
+        "agent-proxy.network:ip=10.89.78.3",
+    ]
+    assert "Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY" in local
+    assert "Environment=HTTPS_PROXY=http://10.89.78.2:18012" in local
+    assert (
+        "Environment=NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
+        "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2" in local
+    )
     assert "User=967:967" in local
     assert "NoNewPrivileges=true" in local
     assert "DropCapability=ALL" in local
@@ -223,11 +233,12 @@ def test_assistant_and_agent_media_quadlets_and_config(repo_root: Path) -> None:
     assert config["model"] == "local/local-agent"
     assert config["providers"]["local"]["settings"]["baseURL"] == "http://agent-model:8080/v1"
     assert config["providers"]["local"]["models"]["local-agent"]["limit"]["context"] == 196608
+    assert config["websearch"] == {"provider": "tinyfish"}
     mcp = config["mcp"]["servers"]
-    assert list(mcp) == ["tinyfish"]
-    assert mcp["tinyfish"] == {
+    assert list(mcp) == ["gateway"]
+    assert mcp["gateway"] == {
         "type": "remote",
-        "url": "http://tinyfish-proxy:18009/mcp",
+        "url": "http://10.89.75.2:18011/mcp",
         "oauth": False,
         "codemode": False,
     }
@@ -236,37 +247,30 @@ def test_assistant_and_agent_media_quadlets_and_config(repo_root: Path) -> None:
         {"action": "provider.use", "resource": "*", "effect": "deny"},
         {"action": "provider.use", "resource": "local", "effect": "allow"},
         {"action": "mcp.use", "resource": "*", "effect": "deny"},
-        {"action": "mcp.use", "resource": "tinyfish", "effect": "allow"},
+        {"action": "mcp.use", "resource": "gateway", "effect": "allow"},
         {"action": "skill.use", "resource": "*", "effect": "deny"},
         {"action": "tool.use", "resource": "browser:*", "effect": "deny"},
         {"action": "tool.use", "resource": "rune:*", "effect": "deny"},
         {"action": "tool.use", "resource": "subagent:*", "effect": "deny"},
-        {"action": "tool.use", "resource": "tinyfish_fetch_content", "effect": "deny"},
         {"action": "tool.use", "resource": "webfetch:*", "effect": "deny"},
-        {"action": "tool.use", "resource": "websearch:*", "effect": "deny"},
     ]
     for policy in required_policies:
         assert policy in policies
+    for removed in (
+        {"action": "mcp.use", "resource": "tinyfish", "effect": "allow"},
+        {"action": "tool.use", "resource": "tinyfish_fetch_content", "effect": "deny"},
+        {"action": "tool.use", "resource": "websearch:*", "effect": "deny"},
+    ):
+        assert removed not in policies
     for name in ("build", "plan", "general", "explore"):
         assert config["agents"][name]["disabled"] is True
     config_text = json.dumps(config)
     assert "apiKey" not in config_text
-    assert "agent-media" not in config_text
     assert not any(
         entry.get("action") == "external_directory" and entry.get("effect") != "allow"
         for entry in config.get("permissions", [])
     )
 
-    media = (repo_root / MATERIA / "agent/agent-media.container").read_text(encoding="utf-8")
-    assert _directive(media, "Network") == ["immich.network", "agent-collect.network"]
-    assert _directive(media, "PublishPort") == []
-    assert "ReadOnly=true" in media
-    assert "User=1000:1000" in media
-    assert len(_directive(media, "Secret")) == 2
-
-    proxy = (repo_root / MATERIA / "agent/tinyfish-proxy.container").read_text(encoding="utf-8")
-    assert set(_directive(proxy, "Network")) == {"agent-local.network", "agent-egress.network"}
-    assert "ReadOnly=true" in proxy
     mentions = [
         path.relative_to(repo_root).as_posix()
         for path in [
@@ -275,7 +279,7 @@ def test_assistant_and_agent_media_quadlets_and_config(repo_root: Path) -> None:
         ]
         if "tinyfish-api-key" in path.read_text(encoding="utf-8")
     ]
-    assert mentions == [f"{MATERIA}/agent/tinyfish-proxy.container"]
+    assert mentions == [f"{MATERIA}/agent/agent-local.container"]
 
 
 def reference_ro(volume: str) -> bool:
@@ -434,6 +438,7 @@ def test_zot_config_mirror_and_policy(repo_root: Path, tooling_cli, layout) -> N
         "ghcr.io/immich-app/postgres",
         "ghcr.io/ggml-org/llama.cpp",
         "ghcr.io/jdx/mbx-cache",
+        "cr.agentgateway.dev/agentgateway",
     ):
         assert docker[repo][0]["type"] == "insecureAcceptAnything"
     assert "docker.io" not in docker

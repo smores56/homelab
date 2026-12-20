@@ -13,6 +13,7 @@ Image=ghcr.io/immich-app/immich-server:release
 AutoUpdate=registry
 ContainerName=immich-server
 Network=immich.network
+Network=agent-immich.network:ip=10.89.76.3
 User=1000:1000
 Secret=materia-immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
 Environment=DB_HOSTNAME=immich-postgres

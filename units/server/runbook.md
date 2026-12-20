@@ -771,39 +771,80 @@ unset pw
 sudo systemctl restart immich-postgres.service immich-server.service
 ```
 
-### 3.5 Rotate the assistant's credentials
+### 3.5 Rotate the assistant and gateway credentials
 
-The OpenCode server reads its password from `service.json`, which
-`agent-config.service` rewrites at every boot from the decrypted
-`agent-ui-assistant-password` secret. A rotation reaches nothing until the writer
-restarts first and the container that reads the value restarts after:
+The personal assistant, gateway broker, config seed and collectors read their
+credentials from the Materia runtime vault, under `components.agent`. Each
+rotation edits the vault as the operator, verifies the ciphertext and commits:
 
 ```sh
-# In the operator checkout: edit components.agent.agent-ui-assistant-password
-# and components.agent.tinyfish-api-key in the vault.
 sops --config .sops.yaml units/materia/state/secrets/vault.yml
 uv run --locked --all-packages homelab-tooling materia-vault check
 git add units/materia/state/secrets/vault.yml
-git commit -m 'chore(agent): rotate the assistant credentials'
+git commit -m 'chore(agent): rotate the agent runtime credential'
 git push
 ```
 
-After the host applies the merged commit, restart the writer before the reader:
+After the pull request merges and the host applies it, restart the readers whose
+mounted secret or container environment changed:
 
 ```sh
 sudo systemctl start materia-update.service
-sudo systemctl restart agent-config.service
-sudo systemctl restart agent-local.service
-sudo systemctl restart tinyfish-proxy.service   # when the rotation is the search key
 ```
 
-Restarting the assistant is the step that is easy to skip: `service.json` is
-read when the server starts, so the old password keeps working until it does.
-The password file is 0600 owned by 1000, so the boundary that matters is the
-mount and the network, not the login gate.
+- `components.agent.tinyfish-api-key`: the personal assistant receives the key
+  directly as the `TINYFISH_API_KEY` Podman environment secret in `agent-local`.
+  Restart `agent-local.service` to reload it:
 
-**The server password sits inside a restorable dataset**, so it is in the backup
-snapshots and in R2; it gates only the personal deployment.
+  ```sh
+  sudo systemctl restart agent-local.service
+  ```
+
+  `service.json` holds no key, `agentgateway-egress.service` is secret-free and
+  does not restart. The coding agent's user service is separate: update its
+  shared environment with `opencode service set env TINYFISH_API_KEY '<value>'`
+  under the agent account (§7.1), which stops and restarts that user service,
+  or update the dotfiles secret on a personal machine. Never print the value.
+- `components.agent.agent-ui-assistant-password`: `agent-config.service`
+  rewrites `$HOME/.config/opencode/service.json` at every start and
+  `agent-local` reads it at start. Restart the writer before the reader:
+
+  ```sh
+  sudo systemctl restart agent-config.service
+  sudo systemctl restart agent-local.service
+  ```
+
+  `service.json` is `0600`, owned by the assistant uid/gid `967`; it sits
+  inside a restorable dataset, gates only the personal deployment, and is not
+  the TinyFish key.
+- `components.agent.agent-immich-api-key`: mint the replacement key in Immich,
+  edit the vault, let the host apply it, then restart the broker:
+
+  ```sh
+  sudo systemctl restart agentgateway.service
+  ```
+
+  The broker remounts the 0400 file and injects the new `x-api-key`.
+  `agentgateway-egress.service` is secret-free and does not restart;
+  `agent-jmap.service` mounts no secret.
+- `components.agent.agent-thundermail-app-password`: reissue the app password
+  with JMAP mail, Sieve and (when used) calendars permissions, edit the vault,
+  let the host apply it, then restart the broker and the long-running mail
+  collector:
+
+  ```sh
+  sudo systemctl restart agentgateway.service agent-mail-stream.service
+  sudo systemctl start agent-collect-calendar.service
+  ```
+
+  `agent-collect-calendar.service` is a lazy oneshot, so its next timer run (or
+  the explicit start above) mounts the updated secret; `agentgateway` remounts
+  the header credential it uses for `backendAuth`. `agent-jmap.service` mounts
+  no secret and does not restart — it receives the password per request from the
+  broker. `agentgateway-egress.service` is secret-free and does not restart.
+- `components.agent.simplefin-access-url`: reissue the access URL at SimpleFIN
+  and let the next `agent-collect-finance.service` timer run read it; no
+  long-running container holds it.
 
 ### 3.6 Change the SOPS policy
 
@@ -1282,7 +1323,7 @@ upgrade and proof steps.
 
 Third-party applications run from their exact upstream references through the
 local Zot cache. The policy accepts each exact repository without a signature,
-and nothing is copied or signed for them. Only the five images this repository
+and nothing is copied or signed for them. Only the four images this repository
 builds ride the signed publish path:
 
 ```sh
@@ -1384,34 +1425,77 @@ still be invisible to the reader.
 
 ### 5.5 Validate the units and check the listeners
 
+The gateway broker and egress proxy are digest-pinned third-party Quadlets whose
+image is not in Zot, so the bootc server image carrying the
+`cr.agentgateway.dev/agentgateway` trust entry must be deployed before either
+starts. Deploy that image first (§5.2), reboot into it, and prove the entry:
+
+```sh
+jq -e '.transports.docker["cr.agentgateway.dev/agentgateway"][0].type == "insecureAcceptAnything"' \
+  /etc/containers/policy.json
+```
+
+Expected output is `true`. Confirm the signed `agent-jmap`, `assistant` and
+`agent-runtime` images have been published by `publish-images.yml` (§5.1).
+
+Preflight the four dedicated bridge subnets before Materia creates them; every
+existing Podman network and every container address must avoid the blocks and
+fixed addresses:
+
+```sh
+sudo podman network ls
+sudo podman network inspect --format '{{.Name}} {{range .Subnets}}{{.Subnet}} {{end}}' \
+  $(sudo podman network ls -q)
+sudo podman inspect --format '{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' \
+  $(sudo podman ps -aq) 2>/dev/null |
+  grep -E '10\.89\.(75\.[0-3]|76\.[0-3]|77\.[2-3]|78\.[2-3])( |$)' || true
+```
+
+The network inspect output must not contain `10.89.75.0/24`, `10.89.78.0/24`,
+`10.89.76.0/24` or `10.89.77.0/24`, and the address filter must print nothing. If
+a block is occupied, stop, move the constants and tests to the next free blocks,
+and merge that change before applying the component; do not reuse a live subnet.
+
+Validate the units and generated services:
+
 ```sh
 systemd-analyze verify units/server/units/systemd/nvidia-cdi.service
-sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 \
-  | grep -E 'agent-(config|model|local|egress)\.(service|network)'
+sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 |
+  grep -E 'agent(config|gateway|jmap|local|model|proxy|immich|egress)'
 ```
+
+Recreate the image-shipped `agent-local.network` after a change to its options,
+then start the component services in dependency order. `agentgateway` starts
+first, then the secret-free egress proxy, the JMAP adapter, the model and the
+assistant:
 
 ```sh
 sudo systemctl stop agent-local agent-model
 sudo systemctl stop agent-local-network.service
 sudo podman network rm systemd-agent-local
-sudo systemctl start agent-local-network.service agent-model.service agent-local.service
-```
-
-```sh
+sudo systemctl start agent-local-network.service
 sudo systemctl start zfs-ready@state-agent-local.service nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
+sudo systemctl start agent-gateway-network.service agent-proxy-network.service \
+  agent-immich-network.service agent-jmap-network.service agent-egress-network.service
+sudo systemctl start agentgateway.service
+sudo systemctl start agentgateway-egress.service
+sudo systemctl start agent-jmap.service
+sudo systemctl start agent-model.service
 sudo systemctl start agent-config.service
-sudo systemctl start tinyfish-proxy.service agent-model.service agent-local.service
+sudo systemctl start agent-local.service
+systemctl is-active agentgateway.service agentgateway-egress.service \
+  agent-jmap.service agent-model.service agent-local.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
 
-Three containers answer `Up`: the model server, the TinyFish MCP proxy and the
-personal assistant. The assistant is an OpenCode server serving its session API
-and WebUI from the entrypoint's volume-resident binary; the image bootstrap is
-the fallback. The data plane is `smores:smores` and the assistant state is
-`assistant:assistant`, both `0750`; the app-owned feeds and media stay
-`1000:1000`. A `Permission denied` under `/opt/data` means a restore left the
+Every `is-active` row prints `active`; the model server and the personal
+assistant answer `Up`. The assistant is an OpenCode server serving its session
+API and WebUI from the entrypoint's volume-resident binary; the image bootstrap
+is the fallback. The data plane is `smores:smores` and the assistant state is
+`assistant:assistant`, both `0750`; the app-owned feeds stay `1000:1000`.
+A `Permission denied` under `/opt/data` means a restore left the
 tree root-owned: `chown -R assistant:assistant` it, never widen the mode.
 
 A template change reaches an already-seeded deployment at the next boot: the
@@ -1420,17 +1504,298 @@ edit to the live copy. `service.json` is refreshed the same way. The
 local model authenticates nothing, so the OpenCode login shell is the proof.
 
 The template also fixes the assistant's surface: policies deny every provider
-except `local`, every MCP server except `tinyfish`, every
-skill, and the browser, rune, subagent and direct-web tools; the built-in
-build, plan, general and explore agents are disabled. Policies apply after a
-client's session approvals, so the desktop app cannot grant the browser to an
-assistant session.
+except `local`, every MCP server except `gateway`, every skill, the browser,
+rune, subagent and `webfetch` tools; built-in `websearch` with provider
+`tinyfish` is enabled; the built-in build, plan, general and explore agents are
+disabled. Policies apply after a client's session approvals, so the desktop app
+cannot grant the browser to an assistant session.
 
 ```sh
 sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json
 sudo systemctl restart agent-config.service agent-local.service
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
+
+Inspect the listening sockets inside each container's network namespace; the
+broker image has no shell, so use the host's `ss` in the container namespace.
+The broker must expose only `10.89.75.2:18011`, the egress proxy only
+`10.89.78.2:18012`, and the adapter only `10.89.77.3:18013` — no `0.0.0.0`, no
+admin/readiness/stats port, and no port-443 socket (the egress config's port-443
+TLS bind is `mode: internal`, routing-only, and opened in-process by CONNECT):
+
+```sh
+for name in agentgateway agentgateway-egress agent-jmap; do
+  pid=$(sudo podman inspect -f '{{.State.Pid}}' "$name")
+  printf '== %s listeners\n' "$name"
+  sudo nsenter -t "$pid" -n ss -ltnH
+done
+test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)" \
+  -n ss -ltnH | awk '{print $4}' | sort -u)" = 10.89.75.2:18011
+test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-egress)" \
+  -n ss -ltnH | awk '{print $4}' | sort -u)" = 10.89.78.2:18012
+test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agent-jmap)" \
+  -n ss -ltnH | awk '{print $4}' | sort -u)" = 10.89.77.3:18013
+```
+
+All three `test` commands print nothing and exit 0; each container has exactly
+one listening socket at its fixed address. Check the IPv4 and IPv6 routing
+tables in the broker and proxy namespaces. The broker has no default route on
+any of its three dedicated no-default-route bridges; the egress proxy's only
+default route exits the `agent-egress` bridge and its `agent-proxy.network`
+interface has no default route; neither namespace has a default or unfiltered
+IPv6 route:
+
+```sh
+for name in agentgateway agentgateway-egress; do
+  pid=$(sudo podman inspect -f '{{.State.Pid}}' "$name")
+  printf '== %s IPv4 routes\n' "$name"
+  sudo nsenter -t "$pid" -n cat /proc/net/route
+  printf '== %s IPv6 routes\n' "$name"
+  sudo nsenter -t "$pid" -n cat /proc/net/ipv6_route
+done
+sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)" \
+  -n cat /proc/net/route | awk '$2 == "00000000" && $8 == "00000000"' # no output
+sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-egress)" \
+  -n cat /proc/net/route | awk '$2 == "00000000" && $8 == "00000000" {print $1, $3}'
+sudo podman inspect -f '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{$net.IPAddress}} {{$net.Gateway}}{{"\n"}}{{end}}' \
+  agentgateway-egress
+for name in agentgateway agentgateway-egress; do
+  sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' "$name")" \
+    -n cat /proc/net/ipv6_route | grep -E '^0{32} 00' && echo "unexpected IPv6 default route: $name"
+done
+```
+
+The broker's `/proc/net/route` lists only its three connected bridge routes and
+no `00000000 00000000` line; the egress proxy lists two connected routes and one
+default whose interface maps to `agent-egress.network` in the inspect output (its
+gateway is that bridge's gateway), never to `agent-proxy.network`. Both
+`/proc/net/ipv6_route` outputs are empty (or contain only the loopback route);
+the final loop prints nothing unless an IPv6 default route exists.
+
+Prove every dedicated-bridge member holds its assigned fixed address; the
+dynamic bridges keep their allocated addresses:
+
+```sh
+for name in agentgateway agentgateway-egress agent-jmap agent-local agent-model immich-server; do
+  printf '== %s addresses\n' "$name"
+  sudo podman inspect -f '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{$net.IPAddress}}{{"\n"}}{{end}}' "$name"
+done
+sudo podman network inspect systemd-agent-gateway systemd-agent-proxy \
+  systemd-agent-immich systemd-agent-jmap |
+  jq -r '.[] | [.name, (.subnets | map(.subnet) | join(",")),
+    (.ipv6_enabled | tostring), (((.options // {}) | .no_default_route) // "")] | @tsv'
+```
+
+Expected fixed address rows: `systemd-agent-gateway 10.89.75.2`,
+`systemd-agent-immich 10.89.76.2` and `systemd-agent-jmap 10.89.77.2` for
+`agentgateway`; `systemd-agent-proxy 10.89.78.2` for `agentgateway-egress`;
+`systemd-agent-jmap 10.89.77.3` for `agent-jmap`; `systemd-agent-gateway
+10.89.75.3` and `systemd-agent-proxy 10.89.78.3` for `agent-local`;
+`systemd-agent-immich 10.89.76.3` for `immich-server`. The final `jq` prints one
+row per dedicated bridge with its exact subnet, `false` for `ipv6_enabled`, and
+`true` for `no_default_route`.
+
+Prove bridge isolation from peers, the host and the rootless coding sandbox,
+and between the broker and proxy. `agent-gateway-network.service` and
+`agent-proxy-network.service` load the `agent_gateway_guard` and
+`agent_proxy_guard` nftables tables in `ExecStartPost`, dropping host-originated
+and non-assistant routed traffic to the two fixed listeners. Every probe below
+must fail; the shell prints an `unexpected reachability` line only if one
+succeeds, a `probe failed` line if a container, namespace, temporary peer or
+probe command could not run, and a `guard table missing` line if a network
+unit's table is absent. Temporary peers use the signed `agent-runtime` image
+with `--pull=never` on the named bridge:
+
+```sh
+peer_refused() {
+  local name=$1 target=$2 pid out
+  pid=$(sudo podman inspect -f '{{.State.Pid}}' "$name")
+  if [ -z "$pid" ] || [ "$pid" = 0 ]; then
+    echo "probe failed: $name has no running pid"
+    return
+  fi
+  if ! out=$(sudo nsenter -t "$pid" -n python3 -c '
+import socket, sys
+host, port = sys.argv[1].rsplit(":", 1)
+try:
+    socket.create_connection((host, int(port)), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' "$target" 2>&1); then
+    if [ "$out" = connected ]; then
+      echo "unexpected reachability: $name -> $target"
+    else
+      echo "probe failed: $name -> $target: $out"
+    fi
+  fi
+}
+network_refused() {
+  local network=$1 target=$2 out
+  if ! out=$(sudo podman run --rm --pull=never --network "$network" \
+    ghcr.io/smores56/homelab/agent-runtime:latest \
+    python3 -c '
+import socket, sys
+host, port = sys.argv[1].rsplit(":", 1)
+try:
+    socket.create_connection((host, int(port)), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' "$target" 2>&1); then
+    if [ "$out" = connected ]; then
+      echo "unexpected reachability: $network -> $target"
+    else
+      echo "probe failed: $network -> $target: $out"
+    fi
+  fi
+}
+host_refused() {
+  local target=$1 out
+  if ! out=$(python3 -c '
+import socket, sys
+host, port = sys.argv[1].rsplit(":", 1)
+try:
+    socket.create_connection((host, int(port)), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' "$target" 2>&1); then
+    if [ "$out" = connected ]; then
+      echo "unexpected reachability: host -> $target"
+    else
+      echo "probe failed: host -> $target: $out"
+    fi
+  fi
+}
+coding_refused() {
+  local target=$1 out
+  if ! out=$(sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
+    XDG_RUNTIME_DIR="/run/user/$(id -u agent)" podman exec agent-coding python3 -c '
+import socket, sys
+host, port = sys.argv[1].rsplit(":", 1)
+try:
+    socket.create_connection((host, int(port)), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' "$target" 2>&1); then
+    if [ "$out" = connected ]; then
+      echo "unexpected reachability: agent-coding -> $target"
+    else
+      echo "probe failed: agent-coding -> $target: $out"
+    fi
+  fi
+}
+for table in agent_gateway_guard agent_proxy_guard; do
+  sudo nft list table inet "$table" >/dev/null ||
+    echo "guard table missing: $table"
+done
+for target in 10.89.75.2:18011 10.89.78.2:18012; do
+  host_refused "$target"
+  coding_refused "$target"
+done
+for name in agent-model immich-server agent-jmap; do
+  for target in 10.89.75.2:18011 10.89.78.2:18012 10.89.76.2:18011 10.89.77.2:18011; do
+    peer_refused "$name" "$target"
+  done
+done
+for net in systemd-agent-egress systemd-immich systemd-agent-immich systemd-agent-jmap; do
+  for target in 10.89.75.2:18011 10.89.78.2:18012 10.89.76.2:18011 10.89.77.2:18011; do
+    network_refused "$net" "$target"
+  done
+done
+broker_pid=$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)
+proxy_pid=$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-egress)
+if [ -z "$broker_pid" ] || [ "$broker_pid" = 0 ]; then
+  echo "probe failed: agentgateway has no running pid"
+elif ! out=$(sudo nsenter -t "$broker_pid" -n python3 -c '
+import socket
+try:
+    socket.create_connection(("10.89.78.2", 18012), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' 2>&1); then
+  if [ "$out" = connected ]; then
+    echo "unexpected reachability: broker -> proxy"
+  else
+    echo "probe failed: broker -> proxy: $out"
+  fi
+fi
+if [ -z "$proxy_pid" ] || [ "$proxy_pid" = 0 ]; then
+  echo "probe failed: agentgateway-egress has no running pid"
+elif ! out=$(sudo nsenter -t "$proxy_pid" -n python3 -c '
+import socket
+try:
+    socket.create_connection(("10.89.75.2", 18011), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' 2>&1); then
+  if [ "$out" = connected ]; then
+    echo "unexpected reachability: proxy -> broker"
+  else
+    echo "probe failed: proxy -> broker: $out"
+  fi
+fi
+```
+
+From the assistant, the Immich and JMAP bridge addresses are unreachable, and
+direct arbitrary egress fails because it has no default route:
+
+```sh
+sudo podman exec -i agent-local python3 - <<'PYEOFLOCAL'
+import socket
+for host, port in (("10.89.76.3", 2283), ("10.89.77.3", 18013)):
+    try:
+        socket.create_connection((host, port), 3)
+    except OSError as error:
+        print(f"refused {host}:{port}: {type(error).__name__}")
+    else:
+        raise SystemExit(f"unexpected reachability: {host}:{port}")
+for host, port in (("1.1.1.1", 443), ("2606:4700:4700::1111", 443)):
+    try:
+        socket.create_connection((host, port), 3)
+    except OSError as error:
+        print(f"refused {host}:{port}: {type(error).__name__}")
+    else:
+        raise SystemExit(f"unexpected direct egress: {host}:{port}")
+PYEOFLOCAL
+```
+
+Expected four `refused` lines and exit 0. The adapter's only listener was proved
+above; from the broker namespace its health probe answers:
+
+```sh
+sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)" -n \
+  curl -fsS http://10.89.77.3:18013/healthz
+```
+
+Expected `{"status": "ok"}`. The assistant's loopback published port and bridge
+DNS still work on the no-default-route bridges:
+
+```sh
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
+sudo podman exec agent-local python3 -c \
+  'import socket; print(socket.gethostbyname("agent-model"))'
+sudo podman exec agent-local curl -fsS http://agent-model:8080/v1/models |
+  jq -e '.data[0].id == "local-agent"'
+```
+
+Expected `200`, an IPv4 address, and `true`.
 
 The personal side must have no egress, checked inside its own namespace: the route
 and the failed connection are the proof, not a DNS lookup. `/proc/net/route` rather
@@ -1447,14 +1812,14 @@ sudo podman exec agent-local python3 -c \
 port on an internal network and firewalld never trusts one, so the container
 listens, the unit is green, and the host cannot connect.
 
-### 5.6 Check the agent Serve route
+### 5.6 Check the agent Serve route, gateway tools and search
 
 The personal assistant is an OpenCode server in the `agent-local` container:
 `svc:assistant` fronts `127.0.0.1:49376`, and `svc:agent` is the coding server
-on 49374. The TinyFish MCP proxy on `127.0.0.1:18009` has no route: a tailnet
-path would let any device spend the search key. The retired general Services
-(`127.0.0.1:18007`) and the hosted proxy on 18003 are gone; `tailscale-serve`
-prunes them on its next run.
+on 49374. The agentgateway MCP broker and egress proxy publish no host port: a
+tailnet path would let any device spend the brokered credentials or search key.
+The retired general Services (`127.0.0.1:18007`) and the hosted proxy on 18003
+are gone; `tailscale-serve` prunes them on its next run.
 
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
@@ -1464,40 +1829,612 @@ sudo podman secret inspect --showsecret --format '{{.Secret}}' \
   sed 's/^/user = "opencode:/; s/$/"/' >"$cfg"
 curl -fsS -K "$cfg" -o /dev/null https://assistant.<tailnet>.ts.net/api/info
 rm -f "$cfg"
-curl -fsS http://127.0.0.1:18009/healthz
 ```
 
 The first call answers `200` with the OpenCode login shell; `/api/info` answers
 only with the password the seed wrote into `service.json`, and the config file
-keeps it out of curl's argv. The last call is the search proxy's health.
+keeps it out of curl's argv.
 
-The personal assistant searches through a TinyFish MCP tool served by
-`tinyfish-proxy`: the assistant names the proxy and never the provider, and the
-proxy is the only holder of the key. It joins `agent-egress.network` for its
-upstream and `agent-local.network` for the assistant, so the sealed side keeps no
-default route. The egress bridge is filtered by `agent-egress`: its
-`agent_egress` table drops the tailnet, RFC1918, link-local and loopback
-destinations and keeps only the bridge's peers, DNS and public egress.
-`sudo nft list table inet agent_egress` reads the live rules. The assistant's
-`opencode.json` mounts both MCP sidecars as remote servers with OAuth off, and
-the only web path is the proxy's `search` and `fetch_content`. The proof is a
-connected catalog entry and a tool call:
+The assistant's config names only the `gateway` remote MCP server at
+`http://10.89.75.2:18011/mcp` with OAuth and codemode off, enables built-in
+`websearch` with provider `tinyfish`, and denies `webfetch`. `agent-local`
+carries the TinyFish key directly as the environment secret
+`Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY` and the
+egress proxy environment `HTTPS_PROXY=http://10.89.78.2:18012` and
+`NO_PROXY=agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2`.
+The search key belongs to the assistant process, not `service.json`: prove the
+file still holds only the port, password and `SHELL`, the config and
+instructions are read-only, and the container environment carries the key
+without printing it:
 
 ```sh
-sudo podman logs agent-local --since 5m 2>&1 | grep -iE 'mcp|tinyfish'
-sudo podman logs tinyfish-proxy --since 5m 2>&1 | tail -5
+sudo stat -c '%a' /var/lib/state/agent/local/.config/opencode/opencode.json
+sudo stat -c '%a' /var/lib/state/agent/local/.config/opencode/AGENTS.md
+sudo stat -c '%u:%g %a' /var/lib/state/agent/local/.config/opencode/service.json
+sudo jq -e '(.port == 49376) and
+  ((keys | sort) == ["env", "password", "port"]) and
+  (.password | type == "string" and length > 0) and
+  (.env | keys == ["SHELL"]) and .env.SHELL == "/bin/bash"' \
+  /var/lib/state/agent/local/.config/opencode/service.json
+sudo jq -e '.websearch == {"provider": "tinyfish"} and
+  (.mcp.servers | keys == ["gateway"]) and
+  .mcp.servers.gateway.type == "remote" and
+  .mcp.servers.gateway.url == "http://10.89.75.2:18011/mcp" and
+  .mcp.servers.gateway.oauth == false and
+  .mcp.servers.gateway.codemode == false and
+  (.policies | any(.action == "tool.use" and .resource == "webfetch:*" and .effect == "deny"))' \
+  /var/lib/state/agent/local/.config/opencode/opencode.json
+sudo podman exec agent-local sh -c '
+  test -n "$TINYFISH_API_KEY" &&
+  test "$HTTPS_PROXY" = http://10.89.78.2:18012 &&
+  test "$NO_PROXY" = agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2 &&
+  printf "env-ok\n"'
 ```
 
-**The search key is a Materia component secret.** It lives under
-`components.agent.tinyfish-api-key` in the runtime vault; a host whose rendered
-component predates that secret fails the controller's vault check before any
-service changes. Merge the vault entry and the component declaration together,
-then run:
+Expected: `444`, `444`, `967:967 600`, then two `true` lines and `env-ok`
+(never print the key). `AGENTS.md` limits built-in websearch to public or
+general terms and forbids putting `/srv` content, paths, emails or private notes
+in a query.
+
+The gateway broker serves one MCP endpoint at
+`http://10.89.75.2:18011/mcp`. From the assistant container, list tools and run
+safe read/write probes. Run the §5.19 Sieve provisioning first: the Sieve call
+lifecycle expects `main` active, uses a scratch script, and reactivates the
+previous active script at the end. All scratch names carry a timestamp; the
+script prints only counts and field names, never mail or script content.
+
+```sh
+sudo podman exec -i agent-local python3 - <<'PYMCP'
+import http.client
+import json
+import time
+
+HOST = "10.89.75.2"
+PORT = 18011
+IMMICH = [
+    "immich_album_list", "immich_album_create", "immich_album_rename",
+    "immich_album_delete", "immich_album_add_asset", "immich_album_remove_asset",
+    "immich_asset_search",
+]
+MAIL = [
+    "mail_folder_list", "mail_folder_create", "mail_folder_rename",
+    "mail_folder_delete",
+]
+SIEVE = [
+    "sieve_script_list", "sieve_script_get", "sieve_script_validate",
+    "sieve_script_put", "sieve_script_activate", "sieve_script_deactivate",
+    "sieve_script_delete",
+]
+CALENDAR = ["calendar_list", "calendar_event_create"]
+BASE = IMMICH + MAIL + SIEVE
+stamp = str(int(time.time()))
+session = None
+counter = 0
+conn = http.client.HTTPConnection(HOST, PORT, timeout=60)
+
+def post(payload):
+    global session, counter
+    counter += 1
+    if "id" in payload and payload["id"] is None:
+        payload["id"] = counter
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    }
+    if session:
+        headers["Mcp-Session-Id"] = session
+    conn.request("POST", "/mcp", body=json.dumps(payload), headers=headers)
+    response = conn.getresponse()
+    body = response.read().decode()
+    session = response.getheader("Mcp-Session-Id") or session
+    if response.status >= 300:
+        raise SystemExit(f"MCP HTTP {response.status}: {body[:200]}")
+    if not body:
+        return {}
+    if response.getheader("Content-Type", "").startswith("text/event-stream"):
+        messages = [
+            json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")
+        ]
+        return messages[-1] if messages else {}
+    return json.loads(body)
+
+def rpc(method, params=None):
+    return post({
+        "jsonrpc": "2.0", "id": None, "method": method, "params": params or {},
+    })
+
+def content_text(result):
+    return "\n".join(
+        item.get("text", "") for item in result.get("content", []) if isinstance(item, dict)
+    )
+
+def payload_of(result):
+    text = content_text(result)
+    if text:
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            return text
+    structured = result.get("structuredContent")
+    if isinstance(structured, (dict, list)):
+        return structured
+    return None
+
+def error_message(value):
+    if isinstance(value, dict):
+        error = value.get("error")
+        if isinstance(error, dict):
+            message = error.get("message")
+            if isinstance(message, str):
+                return message
+        message = value.get("message")
+        if isinstance(message, str):
+            return message
+    return ""
+
+def call(name, arguments=None):
+    reply = rpc("tools/call", {"name": name, "arguments": arguments or {}})
+    if "error" in reply:
+        raise SystemExit(f"{name} failed: {reply['error']}")
+    result = reply.get("result", {})
+    text = content_text(result)
+    data = payload_of(result)
+    if result.get("isError"):
+        raise SystemExit(f"{name} returned isError: {text[:200]}")
+    if isinstance(data, dict) and "error" in data:
+        raise SystemExit(f"{name} returned error: {error_message(data)[:200]}")
+    return data
+
+def list_data(value, label):
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict) and set(value) == {"data"} and isinstance(value["data"], list):
+        return value["data"]
+    raise SystemExit(f"{label} did not return a list")
+
+def expect_refused(name, arguments, fragment):
+    reply = rpc("tools/call", {"name": name, "arguments": arguments or {}})
+    if "error" in reply:
+        if fragment is None:
+            return
+        raise SystemExit(
+            f"{name} failed with a protocol error, not {fragment!r}: {reply['error']}"
+        )
+    result = reply.get("result", {})
+    text = content_text(result)
+    data = payload_of(result)
+    message = error_message(data) if isinstance(data, dict) else ""
+    if result.get("isError"):
+        shown = f"{message}\n{text}"
+        if fragment is None or fragment in shown:
+            return
+        raise SystemExit(
+            f"{name} refused with unexpected error, not {fragment!r}: {shown[:200]}"
+        )
+    if isinstance(data, dict) and "error" in data:
+        if fragment is not None and fragment in message:
+            return
+        raise SystemExit(
+            f"{name} refused with unexpected error, not {fragment!r}: {message[:200]}"
+        )
+    raise SystemExit(f"{name} was not refused: {text[:200]}")
+
+post({
+    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-03-26", "capabilities": {},
+        "clientInfo": {"name": "homelab-proof", "version": "0.1"},
+    },
+})
+post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+listing = rpc("tools/list")
+if "error" in listing:
+    raise SystemExit(f"tools/list failed: {listing['error']}")
+names = sorted(item["name"] for item in listing.get("result", {}).get("tools", []))
+has_calendar = "calendar_list" in names
+expected = sorted(BASE + (CALENDAR if has_calendar else []))
+if names != expected:
+    raise SystemExit(f"unexpected tools: {names!r} != {expected!r}")
+if any("asset_delete" in name or "delete_asset" in name for name in names):
+    raise SystemExit("asset deletion tool is exposed")
+print("tools", len(names), "calendar", has_calendar)
+expect_refused("immich_asset_delete", {}, None)
+print("unlisted-tool-refused")
+
+albums = list_data(call("immich_album_list"), "immich_album_list")
+search = call("immich_asset_search", {"body": {"query": "homelab"}})
+print("immich-list-search", len(albums), type(search).__name__)
+scratch_album = f"homelab-gateway-proof-{stamp}"
+created_album = call("immich_album_create", {"body": {"albumName": scratch_album}})
+album_id = created_album.get("id") if isinstance(created_album, dict) else None
+if not isinstance(album_id, str) or not album_id:
+    raise SystemExit("immich_album_create returned no id")
+renamed_album = call("immich_album_rename", {
+    "path": {"album_id": album_id},
+    "body": {"albumName": scratch_album + "-renamed"},
+})
+if not isinstance(renamed_album, dict) or renamed_album.get("id") != album_id:
+    raise SystemExit("immich_album_rename did not return the album")
+call("immich_album_delete", {"path": {"album_id": album_id}})
+print("immich-album-lifecycle")
+
+folders = list_data(call("mail_folder_list"), "mail_folder_list")
+inbox = next(
+    (
+        folder for folder in folders
+        if isinstance(folder, dict) and folder.get("role") == "inbox"
+    ),
+    None,
+)
+if inbox is None:
+    raise SystemExit("no inbox role folder found")
+expect_refused(
+    "mail_folder_delete",
+    {"path": {"id": inbox["id"]}},
+    "cannot delete a system or role mail folder",
+)
+non_system_non_empty = next((
+    folder for folder in folders
+    if isinstance(folder, dict)
+    and folder.get("role") is None
+    and folder.get("totalEmails", 0) > 0
+), None)
+if non_system_non_empty is not None:
+    expect_refused(
+        "mail_folder_delete",
+        {"path": {"id": non_system_non_empty["id"]}},
+        "still has",
+    )
+scratch_mail = f"homelab-gateway-proof-{stamp}"
+created_folder = call("mail_folder_create", {"body": {"name": scratch_mail}})
+folder_id = created_folder.get("id") if isinstance(created_folder, dict) else None
+if not isinstance(folder_id, str) or not folder_id:
+    raise SystemExit("mail_folder_create returned no id")
+renamed_folder = call("mail_folder_rename", {
+    "path": {"id": folder_id},
+    "body": {"name": scratch_mail + "-renamed"},
+})
+if not isinstance(renamed_folder, dict) or renamed_folder.get("id") != folder_id:
+    raise SystemExit("mail_folder_rename did not return the folder")
+call("mail_folder_delete", {"path": {"id": folder_id}})
+print("mail-folder-lifecycle", len(folders))
+
+scripts = list_data(call("sieve_script_list"), "sieve_script_list")
+previous_active = next(
+    (s.get("name") for s in scripts if isinstance(s, dict) and s.get("isActive")),
+    None,
+)
+if previous_active is None or previous_active in ("human-rules", "managed"):
+    raise SystemExit("no writable active Sieve script; run §5.19 provisioning first")
+validated = call("sieve_script_validate", {"body": {"script": "keep;"}})
+if not isinstance(validated, dict) or validated.get("valid") is not True:
+    raise SystemExit("sieve_script_validate did not return valid true")
+expect_refused(
+    "sieve_script_put",
+    {"path": {"name": "human-rules"}, "body": {"script": "keep;"}},
+    "Sieve script is read-only",
+)
+scratch_sieve = f"homelab-gateway-proof-{stamp}"
+call("sieve_script_put", {
+    "path": {"name": scratch_sieve},
+    "body": {"script": "keep;"},
+})
+got_script = call("sieve_script_get", {"path": {"name": scratch_sieve}})
+if not isinstance(got_script, dict) or got_script.get("script") != "keep;":
+    raise SystemExit("sieve_script_get did not return the scratch script")
+call("sieve_script_activate", {"path": {"name": scratch_sieve}})
+expect_refused(
+    "sieve_script_delete",
+    {"path": {"name": scratch_sieve}},
+    "sieveIsActive",
+)
+call("sieve_script_deactivate", {})
+call("sieve_script_delete", {"path": {"name": scratch_sieve}})
+call("sieve_script_activate", {"path": {"name": previous_active}})
+print("sieve-script-lifecycle", len(scripts), "restored", previous_active)
+
+if has_calendar:
+    calendars = list_data(call("calendar_list"), "calendar_list")
+    if not calendars:
+        raise SystemExit("calendar_list did not return a non-empty list")
+    target_calendar = next(
+        (
+            calendar for calendar in calendars
+            if isinstance(calendar, dict) and calendar.get("isDefault")
+        ),
+        calendars[0],
+    )
+    if not isinstance(target_calendar, dict) or not isinstance(target_calendar.get("id"), str):
+        raise SystemExit("calendar_list entries have no id")
+    created_event = call("calendar_event_create", {
+        "path": {"calendar_id": target_calendar["id"]},
+        "body": {
+            "summary": "homelab gateway proof",
+            "start": "2030-01-01T12:00:00Z",
+            "end": "2030-01-01T12:15:00Z",
+        },
+    })
+    if (
+        not isinstance(created_event, dict)
+        or created_event.get("calendarId") != target_calendar["id"]
+    ):
+        raise SystemExit("calendar_event_create did not return the created event")
+    print("calendar-list-create", len(calendars))
+else:
+    print("calendar-tools-omitted")
+
+PYMCP
+```
+
+The script passes OpenAPI path parameters under `path` and JSON request bodies
+under `body` (the nested schema agentgateway v1.8.1 exposes for OpenAPI tools),
+unwraps array results from `{"data": ...}`, and treats an HTTP 4xx JSON
+`{"error": ...}` body as a failed call even when the gateway returns it as a
+normal MCP result.
+
+Expected output: `tools 20 calendar True` (or `tools 18 calendar False` only when
+the live session probe omitted the two calendar tools), `unlisted-tool-refused`,
+`immich-list-search ...`, `immich-album-lifecycle`,
+`mail-folder-lifecycle ...`, `sieve-script-lifecycle ... restored main`, and
+`calendar-list-create ...` (or `calendar-tools-omitted`). The script refuses
+asset-deletion names, system-role mail folder deletion, protected Sieve writes
+and active-script deletion with the expected refusal text, and leaves no scratch
+album, folder or script behind. The calendar proof event is intentionally left
+on the selected calendar; remove `homelab gateway proof` at 2030-01-01 in the
+Thundermail calendar UI if it should not remain.
+
+The `agent-jmap` adapter is secret-free at rest and listens only on
+`10.89.77.3:18013`; its only listener and broker health probe were proved in
+§5.5. Run the authenticated, read-only Thundermail JMAP session probe before
+relying on the mail, Sieve or calendar tools. It reads the existing app password
+from the Podman secret without printing it, checks the fixed session origin,
+mail and Sieve capabilities, `Mailbox/get` and `SieveScript/get`, records whether
+`urn:ietf:params:jmap:calendars` is advertised, and runs `Calendar/get` only when
+it is. If mail or Sieve JMAP is unavailable, stop before retiring the old media
+state or completing cutover and re-plan; if the calendar capability is absent,
+omit `calendar_list` and `calendar_event_create` from the gateway schema and
+`mcpAuthorization` before starting the broker, and expect the 18 non-calendar
+tool names and `calendar-tools-omitted` above.
+
+```sh
+sudo python3 - <<'PYJMAP'
+import base64
+import http.client
+import json
+import subprocess
+import urllib.parse
+
+ORIGIN = "https://mail.thundermail.com"
+ACCOUNT = "smores@thundermail.com"
+MAIL = "urn:ietf:params:jmap:mail"
+SIEVE = "urn:ietf:params:jmap:sieve"
+CALENDAR = "urn:ietf:params:jmap:calendars"
+password = subprocess.check_output(
+    [
+        "podman", "secret", "inspect", "--showsecret", "--format", "{{.Secret}}",
+        "materia-agent-thundermail-app-password",
+    ],
+    text=True,
+).strip()
+if not password:
+    raise SystemExit("materia-agent-thundermail-app-password is empty")
+auth = "Basic " + base64.b64encode(f"{ACCOUNT}:{password}".encode()).decode("ascii")
+
+def request(method, path, body=None):
+    conn = http.client.HTTPSConnection("mail.thundermail.com", 443, timeout=30)
+    headers = {"Authorization": auth, "Accept": "application/json"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    conn.request(method, path, body=body, headers=headers)
+    response = conn.getresponse()
+    payload = response.read()
+    status = response.status
+    conn.close()
+    return status, payload
+
+session_path = "/jmap/session"
+status, body = request("GET", session_path)
+if status == 404:
+    session_path = "/.well-known/jmap"
+    status, body = request("GET", session_path)
+print("session_http_status", status)
+if status != 200:
+    raise SystemExit("Thundermail JMAP session failed; stop before the gateway cutover")
+session = json.loads(body)
+print("session_url", ORIGIN + session_path)
+capabilities = session.get("capabilities", {})
+primary = session.get("primaryAccounts", {})
+accounts = session.get("accounts", {})
+print("capabilities", sorted(capabilities))
+print("primary_accounts", {
+    key: value for key, value in primary.items() if key in (MAIL, SIEVE, CALENDAR)
+})
+def account_for(capability):
+    if capability not in capabilities:
+        return None
+    account = primary.get(capability)
+    if not isinstance(account, str) or not account:
+        return None
+    raw_account = accounts.get(account)
+    if not isinstance(raw_account, dict):
+        return None
+    account_capabilities = raw_account.get("accountCapabilities")
+    if not isinstance(account_capabilities, dict):
+        return None
+    if capability not in account_capabilities:
+        return None
+    return account
+raw_api_url = session.get("apiUrl")
+if not isinstance(raw_api_url, str) or not raw_api_url:
+    raise SystemExit("session apiUrl missing; stop before the gateway cutover")
+api_candidate = (
+    ORIGIN + raw_api_url
+    if raw_api_url.startswith("/") and not raw_api_url.startswith("//")
+    else raw_api_url
+)
+api_url = urllib.parse.urlsplit(api_candidate)
+if (
+    api_url.scheme != "https"
+    or api_url.hostname != "mail.thundermail.com"
+    or api_url.netloc not in ("mail.thundermail.com", "mail.thundermail.com:443")
+):
+    raise SystemExit("session apiUrl left the fixed origin; stop before the gateway cutover")
+for capability, method in ((MAIL, "Mailbox/get"), (SIEVE, "SieveScript/get")):
+    account = account_for(capability)
+    if account is None:
+        raise SystemExit(f"missing primary/account {capability}; stop before the gateway cutover")
+    payload = json.dumps({
+        "using": ["urn:ietf:params:jmap:core", capability],
+        "methodCalls": [[method, {"accountId": account}, "0"]],
+    })
+    api_path = urllib.parse.urlunsplit(("", "", api_url.path or "/", api_url.query, ""))
+    status, body = request("POST", api_path, body=payload)
+    print(method, "http_status", status)
+    if status != 200:
+        raise SystemExit(f"{method} failed; stop before the gateway cutover")
+    method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
+    if method_name == "error":
+        print(method, "error_type", arguments.get("type"))
+        raise SystemExit(f"{method} rejected; stop before the gateway cutover")
+    print(method, "response_fields", sorted(arguments.keys()))
+calendar_account = account_for(CALENDAR)
+print("calendar_capability_present", calendar_account is not None)
+if calendar_account is not None:
+    payload = json.dumps({
+        "using": ["urn:ietf:params:jmap:core", CALENDAR],
+        "methodCalls": [["Calendar/get", {"accountId": calendar_account}, "0"]],
+    })
+    api_path = urllib.parse.urlunsplit(("", "", api_url.path or "/", api_url.query, ""))
+    status, body = request("POST", api_path, body=payload)
+    print("Calendar/get", "http_status", status)
+    if status != 200:
+        raise SystemExit("Calendar/get failed; stop or omit calendar tools before the gateway cutover")
+    method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
+    if method_name == "error":
+        print("Calendar/get", "error_type", arguments.get("type"))
+        raise SystemExit("Calendar/get rejected; stop or omit calendar tools before the gateway cutover")
+    print("Calendar/get", "response_fields", sorted(arguments.keys()))
+PYJMAP
+```
+
+Expected `session_http_status 200`, a `capabilities` list containing the mail
+and Sieve capabilities, a primary account for each, `Mailbox/get http_status 200`
+and `SieveScript/get http_status 200` with their response fields,
+`calendar_capability_present True` (or `False`), and when present a 200
+`Calendar/get`. The script never prints the password, script content or message
+content.
+
+The egress proxy admits only TLS SNI `agent.tinyfish.ai` pinned to
+`agent.tinyfish.ai:443` on CONNECT `10.89.78.2:18012`; the internal TLS 443 bind
+is routing-only and opens no OS socket. From inside `agent-local`, prove the
+allowed tunnel and the wrong-SNI refusal on the same allowed host:
+
+```sh
+sudo podman exec agent-local sh -c 'timeout 10 openssl s_client \
+  -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
+  -servername agent.tinyfish.ai </dev/null 2>&1' | grep 'Verify return code'
+if sudo podman exec agent-local sh -c 'timeout 10 openssl s_client \
+  -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
+  -servername other.example </dev/null 2>&1' | grep -q 'Verify return code: 0 (ok)'; then
+  echo 'unexpected: wrong SNI was accepted'
+fi
+```
+
+The first line must print `Verify return code: 0 (ok)`; the second block prints
+nothing. Then prove each bypass fails: an unlisted host, another port, an
+absolute-form HTTP request, IP-literal CONNECT targets, and following a redirect
+from the allowed host to another host. The allowed host root answers a 307 to
+another hostname, so inspect its `Location` first and then confirm the followed
+redirect is refused; each loop probe must exit non-zero (`0` is a failure):
+
+```sh
+sudo podman exec agent-local curl -sS --max-time 10 -D - -o /dev/null \
+  -x http://10.89.78.2:18012 https://agent.tinyfish.ai/ | grep -i '^location:'
+for probe in \
+  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://example.com/" \
+  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://agent.tinyfish.ai:8443/" \
+  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 http://example.com/" \
+  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://1.1.1.1/" \
+  "curl -sS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://[2606:4700:4700::1111]/" \
+  "curl -sS --max-time 10 -L -o /dev/null -x http://10.89.78.2:18012 https://agent.tinyfish.ai/"; do
+  sudo podman exec agent-local sh -c "$probe" >/dev/null 2>&1
+  printf '%s exit=%s\n' "$probe" "$?"
+done
+```
+
+The `Location` is a different hostname (`https://tinyfish.ai/...`), and every
+probe line prints a non-zero `exit=` (the unlisted host, wrong port, absolute
+form, IPv4/IPv6 literal and redirected second host are all refused). The direct
+socket to `1.1.1.1:443` in §5.5 also fails, so only the pinned TinyFish tunnel
+remains reachable. The assistant's `webfetch` deny is part of the config proof
+above.
+
+The TinyFish key is a Materia component secret (`components.agent.tinyfish-api-key`).
+`agent-local` carries it directly as `TINYFISH_API_KEY` and reaches the public
+internet only through `agentgateway-egress` at `http://10.89.78.2:18012`.
+Prove the key authenticates OpenCode's `X-API-Key` MCP request form through that
+proxy using the container environment, without printing the key or placing it in
+argv:
+
+```sh
+sudo podman exec -i agent-local python3 - <<'PYKEY'
+import json
+import os
+import urllib.request
+
+payload = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {"name": "homelab-proof", "version": "0.1"},
+    },
+}
+request = urllib.request.Request(
+    "https://agent.tinyfish.ai/mcp",
+    data=json.dumps(payload).encode("utf-8"),
+    headers={
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "X-API-Key": os.environ["TINYFISH_API_KEY"],
+    },
+    method="POST",
+)
+with urllib.request.urlopen(request, timeout=30) as response:
+    body = response.read().decode("utf-8", "replace")
+    print("status", response.status, "has_result", '"result"' in body)
+PYKEY
+```
+
+Expected `status 200 has_result True`; an authentication failure is a stop, and
+the key value is never printed. Then ask the assistant, from a paired session or
+the WebUI, to run a built-in `websearch` for a public term and prove the live
+assistant used it through the egress proxy:
+
+```sh
+sudo podman logs agent-local --since 5m 2>&1 | grep -iE 'websearch|tinyfish' | tail -5
+sudo podman logs agentgateway-egress --since 5m 2>&1 | tail -5
+```
+
+The logs show the built-in websearch call and the egress proxy connection with
+no error or refused line; the policies still deny `webfetch`. The search key is
+a Materia component secret; a host whose rendered component predates it fails
+the controller's vault check before any service changes. Merge the vault entry
+and component declaration together, then run:
 
 ```sh
 sudo systemctl start materia-update.service
-sudo systemctl restart tinyfish-proxy.service
+sudo systemctl restart agent-local.service
 ```
+
+After every check in §5.5 and §5.6 passes, remove the retired live media
+directory and forget its old snapshots as §6.1 gives. Surviving backup profiles
+tag their forget filters by their own unit, so no scheduled retention forgets
+snapshots tagged `unit:agent-media`; the operator forgets and prunes every
+snapshot carrying that tag from both local and R2 repositories after the live
+directory is gone and confirms none remain.
 
 ### 5.7 Collector sign-ins
 
@@ -1932,10 +2869,11 @@ design is `docs/conventions.md` and `units/laptop/README.md`.
 
 ### 5.19 Provision the agent's Sieve scripts (#1266)
 
-The sidecar writes only `main` and `agent-rules`; `human-rules` is the owner's
-and `managed` is Stalwart's own (it is reserved: `PUTSCRIPT` of that name is
-refused, and the server generates it from the account's managed rules). Provision
-the other three once, in the Stalwart admin UI under the account's Sieve scripts:
+The agent's Sieve tools write only `main` and `agent-rules`; `human-rules` is
+the owner's and `managed` is Stalwart's own (both are protected: the adapter
+refuses changes to them, and the server generates `managed` from the account's
+managed rules). Provision the other three once, in the Stalwart admin UI under
+the account's Sieve scripts:
 
 - `human-rules`: the owner's rules, empty (`keep;`) until there are any.
 - `agent-rules`: the agent's rules, empty (`keep;`).
@@ -1952,20 +2890,61 @@ include :personal "agent-rules";
 created together; `:optional` keeps a missing `managed` from breaking
 evaluation. Activate `main` in the same panel.
 
-Verify from the host, with the sidecar's own tools once the image that ships it
-has deployed (§5.2) and the Quadlet is running:
+Verify from the host through the assistant container on the gateway bridge,
+once the broker and `agent-jmap` adapter are running (§5.5):
 
 ```sh
-# The enabled tools reach the sidecar as agent-media over agent-local.network.
-curl -sS -X POST http://agent-media:18010/mcp \
-  -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sieve_script_list","arguments":{}}}'
+sudo podman exec -i agent-local python3 - <<'PYEOF'
+import http.client
+import json
+
+conn = http.client.HTTPConnection("10.89.75.2", 18011, timeout=30)
+session = None
+
+def post(payload):
+    global session
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    }
+    if session:
+        headers["Mcp-Session-Id"] = session
+    conn.request("POST", "/mcp", body=json.dumps(payload), headers=headers)
+    response = conn.getresponse()
+    body = response.read().decode()
+    session = response.getheader("Mcp-Session-Id") or session
+    if response.status >= 300:
+        raise SystemExit(f"MCP HTTP {response.status}: {body}")
+    if not body:
+        return {}
+    if response.getheader("Content-Type", "").startswith("text/event-stream"):
+        messages = [
+            json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")
+        ]
+        return messages[-1] if messages else {}
+    return json.loads(body)
+
+post({
+    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-03-26", "capabilities": {},
+        "clientInfo": {"name": "homelab-proof", "version": "0.1"},
+    },
+})
+post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+result = post({
+    "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+    "params": {"name": "sieve_script_list", "arguments": {}},
+})
+print(json.dumps(result, indent=2, sort_keys=True))
 # expect every provisioned name with only main active
-sudo ls -l /var/lib/state/agent/media/sieve /var/lib/state/agent/media/audit.jsonl
+PYEOF
 ```
 
 `main` is trusted to keep its includes: the agent owns that script, and a
-rewrite that drops them turns the owner's rules off without an error.
+rewrite that drops them turns the owner's rules off without an error. The
+§5.6 gateway probe exercises the full scratch Sieve lifecycle and restores the
+previously active script after the refusal checks.
 
 ### 5.21 Soft reboot: what it resets, and forcing a full one
 
@@ -2399,11 +3378,15 @@ consumers:
 
 | Network file | Unit | Bridge | Expected dependent restarts |
 | --- | --- | --- | --- |
-| `agent-local.network` | `agent-local-network.service` | `systemd-agent-local` | `agent-local`, `agent-model`, `tinyfish-proxy` |
-| `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `tinyfish-proxy` |
-| `agent-collect.network` | `agent-collect-network.service` | `systemd-agent-collect` | `agent-egress-proxy`, `agent-media`, `agent-collect-calendar`, `agent-collect-finance`, `agent-mail-stream` |
+| `agent-local.network` | `agent-local-network.service` | `systemd-agent-local` | `agent-local`, `agent-model` |
+| `agent-gateway.network` | `agent-gateway-network.service` | `systemd-agent-gateway` | `agent-local`, `agentgateway` |
+| `agent-proxy.network` | `agent-proxy-network.service` | `systemd-agent-proxy` | `agent-local`, `agentgateway-egress` |
+| `agent-immich.network` | `agent-immich-network.service` | `systemd-agent-immich` | `agentgateway`, `immich-server` |
+| `agent-jmap.network` | `agent-jmap-network.service` | `systemd-agent-jmap` | `agentgateway`, `agent-jmap` |
+| `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `agentgateway-egress`, `agent-jmap` |
+| `agent-collect.network` | `agent-collect-network.service` | `systemd-agent-collect` | `agent-egress-proxy`, `agent-collect-calendar`, `agent-collect-finance`, `agent-mail-stream` |
 | `agent-ffs.network` | `agent-ffs-network.service` | `systemd-agent-ffs` | `agent-egress-proxy`, `agent-collect-sync`, `agent-collect-calendar` |
-| `immich.network` | `immich-network.service` | `systemd-immich` | `immich-postgres`, `immich-valkey`, `immich-machine-learning`, `immich-server` and lazy `agent-media` |
+| `immich.network` | `immich-network.service` | `systemd-immich` | `immich-postgres`, `immich-valkey`, `immich-machine-learning`, `immich-server` |
 
 #### Recover a missing shared network
 
@@ -2416,7 +3399,7 @@ and do not touch services outside the matrix row. The variables shown are for
 ```sh
 net=systemd-agent-local
 unit=agent-local-network.service
-consumers="agent-local.service agent-model.service tinyfish-proxy.service"
+consumers="agent-local.service agent-model.service"
 sudo systemctl start "$unit"
 sudo systemctl start $consumers
 sudo podman network inspect "$net" --format '{{.Name}} {{.Options}} {{.Subnets}}'
@@ -2437,8 +3420,8 @@ unit's own `ExecStartPost`.
 ```sh
 net=systemd-agent-local
 unit=agent-local-network.service
-consumers="agent-local.service agent-model.service tinyfish-proxy.service"
-containers="agent-local agent-model tinyfish-proxy"
+consumers="agent-local.service agent-model.service"
+containers="agent-local agent-model"
 foreign=foreign-db   # replace with the actual foreign container name
 sudo systemctl stop $consumers
 sudo podman ps -a --filter "network=$net" --format '{{.Names}}\t{{.Status}}'
@@ -2562,18 +3545,18 @@ and `r2` reads the dotenv output with `set -a; . /run/homelab/secrets/r2-credent
 
 ```sh
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books beszel music wallpapers github feeds agent-local agent-media home; do
+for unit in files photos books beszel music wallpapers github feeds agent-local home; do
   sudo restic -r /var/lib/restic/ssd/restic \
     --password-file /run/homelab/secrets/restic-password.yaml \
     restore latest --host smortress --tag "unit:$unit,verified" \
     --exclude-xattr security.selinux --target "$drill/$unit"
 done
 # The table's owners: smores for the data plane and capture archive, the
-# assistant for its state, uid 1000 for the app-owned feeds and media, and root
-# for the root-running Beszel hub.
+# assistant for its state, uid 1000 for the app-owned feeds, and root for the
+# root-running Beszel hub.
 sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github}
 sudo chown -R assistant:assistant "$drill/agent-local"
-sudo chown -R 1000:1000 "$drill"/{feeds,agent-media}
+sudo chown -R 1000:1000 "$drill/feeds"
 sudo chcon -R -t container_file_t "$drill"
 ```
 
@@ -2597,13 +3580,49 @@ just restored. A physically restored Immich cluster carries the password that wa
 current when the snapshot was taken, so set it from the decrypted secret or rotate
 the ciphertext, or the server cannot log in.
 
-**The sidecar's dataset is a copy, not the source.** After restoring
-`agent-media`, the Sieve scripts in `sieve/` must be pushed back to the provider
-— the mirror exists so a deleted or overwritten script can be re-uploaded, and
-the provider does not converge on its own. Use the operator's Sieve panel (5.19)
-or `PUTSCRIPT` with the restored bodies, and leave `active` alone unless the
-restore is meant to change which script runs. `audit.jsonl` is evidence: restore
-it, never edit it.
+**The retired media state is removed only after the gateway proof.**
+`/var/lib/state/agent/media` has no restore unit and no restore path. Delete the
+live directory on smortress only after confirming the full gateway live proof
+succeeded and no restore of the old snapshots is needed. The retired media
+backup profiles no longer run, and each surviving profile's retention forget
+filter names its own `unit:<service>` and `verified` tags, so no scheduled
+retention forgets snapshots tagged `unit:agent-media`: the operator forgets and
+prunes every snapshot carrying that tag—including any without `verified`—from
+the `ssd`, `hdd` and `r2` repositories once the live directory is gone, then
+confirms the tag query returns `[]` for each repository. Make sure no recovery
+reader download is in progress before pruning. There is no boot-time cleanup:
+the removal and forget below are operator steps after the proof, never a unit
+or tmpfiles rule.
+
+```sh
+sudo rm -rf /var/lib/state/agent/media
+test ! -e /var/lib/state/agent/media
+sudo bash -c '
+set -euo pipefail
+for repository in /var/lib/restic/ssd/restic /var/lib/restic/hdd/restic; do
+  restic -r "$repository" \
+    --password-file /run/homelab/secrets/restic-password.yaml \
+    forget --prune --host smortress --tag unit:agent-media
+  restic -r "$repository" \
+    --password-file /run/homelab/secrets/restic-password.yaml \
+    snapshots --json --no-lock --host smortress --tag unit:agent-media
+done
+set -a
+. /run/homelab/secrets/r2-credentials.yaml
+set +a
+repository=s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress
+restic -r "$repository" \
+  --password-file /run/homelab/secrets/restic-password.yaml \
+  forget --prune --host smortress --tag unit:agent-media
+restic -r "$repository" \
+  --password-file /run/homelab/secrets/restic-password.yaml \
+  snapshots --json --no-lock --host smortress --tag unit:agent-media
+'
+```
+
+The two local snapshot queries and the R2 snapshot query each print `[]` after
+the forget and prune complete; the tag query isolates only the retired unit and
+leaves every surviving profile's snapshots untouched.
 
 Every recorded path belongs to a live mountpoint named by the storage table: for
 `books` the two restored trees are `$drill/books/raw/books` and
@@ -2871,7 +3890,7 @@ jobs.
 **Roll out the timer templates and prove them on the host.** After this change
 merges and `materia-update.service` has applied it, stop the old concrete timers
 (names without `@`) and remove their enabled `timers.target.wants` links, then
-prove the 33 new template instances are enabled and none of the old concrete
+prove the 30 new template instances are enabled and none of the old concrete
 timers remains:
 
 ```sh
@@ -2887,13 +3906,13 @@ sudo systemctl daemon-reload
 
 systemctl list-timers --all --no-pager '*-backup@*.timer'
 systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
-  grep -c '@.*-backup-'   # 33
+  grep -c '@.*-backup-'   # 30
 systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
-  grep -oE '[a-z-]+-backup@[a-z-]+\.timer' | xargs -r systemctl is-enabled   # 33 enabled
+  grep -oE '[a-z-]+-backup@[a-z-]+\.timer' | xargs -r systemctl is-enabled   # 30 enabled
 systemctl list-timers --all --no-pager '*-backup-*.timer' | grep -v '@'   # no output: old timers absent
 ```
 
-`list-timers` must show 33 rows naming
+`list-timers` must show 30 rows naming
 `<component>-backup@<service>-backup-<target>.timer`, each enabling its matching
 `<service>-backup-<target>.service` in the ACTIVATES column, with no old concrete
 timer loaded. At the next daily window, prove a

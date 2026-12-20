@@ -53,6 +53,13 @@ APP_IMAGES: tuple[str, ...] = (
     # b12602 is the first build carrying the merged Inkling 2 loop architecture
     # (llama.cpp PR #32694, merged 2026-11-20): the previous pin, b12464 of
     # 2026-11-17, cannot load an `inkling2_loop` GGUF at all.
+    # agentgateway pilots the credential-brokering MCP broker and secret-free
+    # egress proxy for the personal assistant. The v1.8.1 OCI index resolved
+    # 2026-12-20 is pinned by digest deliberately: tunnel-mode CONNECT and
+    # fixed-address MCP behavior are validated on this release, and the gateway
+    # is pulled directly from its registry (not through Zot). It runs the same
+    # digest-pinned image in two Quadlets with no registry auto-update.
+    "agentgateway|cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695",
     "agent-model|ghcr.io/ggml-org/llama.cpp:server-cuda",
     # 7246da also carries the calendar feed (SDLC #983, #1207): the collector
     # writes `feeds/calendar` itself, and the mail stream reports a successful
@@ -69,12 +76,9 @@ APP_IMAGES: tuple[str, ...] = (
     # entrypoint. Built here so a release bump is a signed image, not a runtime
     # download.
     "assistant|built:units/assistant/image/Containerfile",
-    # The TinyFish MCP proxy (the search-key boundary). Built here.
-    "tinyfish-proxy|built:units/tinyfish-proxy/image/Containerfile",
-    # The agent-media MCP sidecar (SDLC #1266, T1): the process that will hold
-    # the Immich API key and the Thundermail app password. Its Quadlet joins the local,
-    # Immich and collector networks.
-    "agent-media|built:units/agent-media/image/Containerfile",
+    # The secret-free-at-rest Thundermail JMAP adapter (units/agent-jmap): the
+    # gateway's curated mail-folder, Sieve and calendar REST target. Built here.
+    "agent-jmap|built:units/agent-jmap/image/Containerfile",
     # The collector egress gate (units/agent-egress): an allowlist proxy, the only
     # peer a browsing collector may reach. Built here because the policy and the
     # checks that enforce it are ours.
@@ -90,10 +94,9 @@ INFRA_IMAGES: tuple[str, ...] = ("zot|ghcr.io/project-zot/zot:latest",)
 # The publish pipeline builds rows in this order; each is a built catalog row.
 PUBLISH_PLAN_ORDER: tuple[str, ...] = (
     "agent-egress",
-    "agent-media",
+    "agent-jmap",
     "agent-runtime",
     "assistant",
-    "tinyfish-proxy",
 )
 
 # A derived image builds FROM its base row's tag, so the base row's inputs are

@@ -132,6 +132,44 @@ def test_scripts_have_no_home_fallback_or_owner_repair(repo_root: Path) -> None:
     assert "home-layout path assistant" in boundary
 
 
+def test_boundary_script_checks_builtin_websearch_and_retired_proxy_absence(
+    repo_root: Path,
+) -> None:
+    boundary = _script(repo_root, "check-agent-boundary.sh").read_text(encoding="utf-8")
+    assert "18009" not in boundary
+    assert "tinyfish_fetch_content" not in boundary
+    assert '"websearch": false' not in boundary
+    assert "journalctl" not in boundary
+    assert '"websearch"' in boundary
+    assert '"provider": "tinyfish"' in boundary
+    assert "webfetch:" in boundary
+    assert "HTTPS_PROXY" in boundary
+    assert "http://10.89.78.2:18012" in boundary
+    assert "agentgateway-egress" in boundary
+    assert "TINYFISH_API_KEY" in boundary
+    assert "printenv" not in boundary
+    assert 'echo "$TINYFISH_API_KEY"' not in boundary
+    assert "materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY" in boundary
+    assert "service.json" in boundary
+    assert "keys | sort" in boundary
+    assert "password" in boundary
+    assert "TINYFISH|tinyfish" in boundary
+    assert "systemctl cat" in boundary
+    assert "podman container exists" in boundary
+    assert "-proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443" in boundary
+    assert "-servername other.example" in boundary
+    assert "https://example.com/" in boundary
+    assert "https://agent.tinyfish.ai:8443/" in boundary
+    assert "http://example.com/" in boundary
+    assert "-L -o /dev/null" in boundary
+    assert "https://1.1.1.1/" in boundary
+    assert "https://[2606:4700:4700::1111]/" in boundary
+    assert "socket.create_connection" in boundary
+    assert "Verify return code: 0 (ok)" in boundary
+    assert "the CONNECT proxy admits TLS-SNI agent.tinyfish.ai:443" in boundary
+    assert "the assistant has no direct arbitrary egress" in boundary
+
+
 def test_boundary_script_reports_drifted_agent_home(repo_root: Path, tmp_path: Path) -> None:
     env = {
         "EXPECTED_HOME": "/var/home/smores",

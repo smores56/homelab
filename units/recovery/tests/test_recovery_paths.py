@@ -93,4 +93,4 @@ def test_the_documented_legacy_mapping_is_the_readers_mapping(repo_root: Path) -
         mapped = view_path(old)
         assert mapped == new, f"{old}: the reader maps {mapped}, the document says {new}"
         rows.append((old, new))
-    assert len(rows) == 24, f"documented {len(rows)} legacy rows, expected 24"
+    assert len(rows) == 22, f"documented {len(rows)} legacy rows, expected 22"

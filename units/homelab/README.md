@@ -5,7 +5,8 @@ Shared Python package for the units monorepo. The distribution is
 `src/homelab/`.
 
 - `homelab.core.proxy_core` holds the one-upstream credential-injecting reverse
-  proxy core shared by `homelab.agent_egress` and `homelab.tinyfish_proxy`.
+  proxy core used only by `homelab.agent_egress`; the TinyFish key is held
+  directly by the assistant and coding agents.
 - `homelab.testing` is the `pytest11` plugin providing the `repo_root` and
   `workspace_pyproject` fixtures for workspace tests.
 - `tests/test_units_manifest.py` validates the minimal `unit.toml` manifest

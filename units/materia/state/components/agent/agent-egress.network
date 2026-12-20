@@ -1,15 +1,11 @@
-# The outbound side for a proxy that holds a provider key.
-#
-# The personal agent's bridge has no default route, so its TinyFish proxy joins
-# this one to reach the pinned upstream. Nothing personal joins it: the proxy is
-# the only peer, and the agent reaches it by name on agent-local.network. The
-# proxy pins its upstream host, and the bridge's nftables policy drops the
-# tailnet, RFC1918, link-local and loopback destinations; it is not a
-# general-purpose egress path.
+# Network for containers that need public egress: the egress proxies and
+# future egress-only peers. The agent-egress.nft policy attached to this bridge
+# blocks private, link-local and host destinations while permitting public
+# addresses; IPv6=false keeps the bridge IPv4-only so the IPv4 nftables policy is
+# the only path.
 [Unit]
-Description=Smortress agent egress network
+Description=Agent egress network (filtered public route)
 
 [Network]
-# A changed network option would otherwise survive in an existing network, so a
-# stop deletes it and the next boot recreates it from this file.
+IPv6=false
 NetworkDeleteOnStop=true

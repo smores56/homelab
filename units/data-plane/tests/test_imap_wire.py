@@ -104,6 +104,5 @@ def test_an_unrelated_failure_is_unexpected() -> None:
 
 def test_the_watchers_leave_room_for_the_rest_of_the_account() -> None:
     # The account allows 16 concurrent sessions across IMAP, POP3 and Sieve, so
-    # the watchers take half of it and the pass, agent-media and a human keep the
-    # other half.
+    # the watchers take half of it and the pass and a human keep the other half.
     assert imap.MAX_IDLE_FOLDERS == 8

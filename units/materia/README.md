@@ -28,7 +28,7 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `navidrome` | smortress | container, network, `music-backup-{ssd,hdd,r2}.service`, `navidrome-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
 | `syncthing` | smortress | sync and host-check containers, GUI proxy service, `files-backup-{ssd,hdd,r2}.service`, `syncthing-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
 | `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, `photos-backup-{ssd,hdd,r2}.service`, `immich-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
-| `agent` | smortress | assistant, model, media, egress-proxy, browser, config and source-watch containers, shared networks, collectors, mail stream, assistant updater, agent/feeds/media backup services and `profiles.toml`, component `MANIFEST.toml` |
+| `agent` | smortress | assistant, model, gateway broker and egress proxy, JMAP adapter, egress-proxy, browser, config and source-watch containers, shared networks, collectors, mail stream, assistant updater, feeds and agent-local backup services and `profiles.toml`, component `MANIFEST.toml` |
 | `host-jobs` | smortress | GitHub capture, state and home snapshots, wallpapers backup profile, tailnet Serve reconciler, component `MANIFEST.toml` |
 | `zot` | smortress | pull-through registry cache container and `config.json`, component `MANIFEST.toml` |
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
@@ -130,15 +130,14 @@ uv run --locked --all-packages pytest units/materia/tests -k build_cache
 - `agent` and `host-jobs`: the Materia tests cover them; the agent runtime drill
   and data-plane checks remain in the server tests.
 - `zot`: the Materia tests cover the pull-through cache config.
-- Application packages: `units/agent-media/README.md`,
-  `units/tinyfish-proxy/README.md` and `units/agent-egress/README.md`
-  document their run commands, state and configuration;
+- Application packages: `units/agent-jmap/README.md` and
+  `units/agent-egress/README.md` document their run commands, state and
+  configuration;
   `units/data-plane/README.md` covers the collectors and
   `units/recovery/README.md` the reader library. Their tests are:
 
   ```sh
-  uv run --locked --all-packages pytest units/agent-media/tests
-  uv run --locked --all-packages pytest units/tinyfish-proxy/tests
+  uv run --locked --all-packages pytest units/agent-jmap/tests
   uv run --locked --all-packages pytest units/agent-egress/tests
   uv run --locked --all-packages pytest units/data-plane/tests
   uv run --locked --all-packages pytest units/recovery/tests
@@ -204,9 +203,11 @@ profiles name `/raw/photos` and `/state/immich` with the `unit:photos` and
 `verified` tags, and each `photos-backup-{ssd,hdd,r2}` service runs
 `immich-dump.sh` first, takes its own ZFS snapshot and runs resticprofile. All
 four containers join `immich.network`; the network deliberately sets no
-`NetworkName`, so the bridge stays `systemd-immich`, and `agent-media` is a
-second consumer, so never add `NetworkDeleteOnStop` without a multi-consumer
-audit. Live station proofs are in `units/server/runbook.md` §5.4 and §5.12.
+`NetworkName`, so the bridge stays `systemd-immich`, and `NetworkDeleteOnStop=true`
+deletes it on stop while each container's manifest `RestartedBy` row restarts it
+on recreation. `immich-server` also joins `agent-immich.network` at fixed
+`10.89.76.3` for the gateway broker. Live station proofs are in
+`units/server/runbook.md` §5.4 and §5.12.
 
 ### syncthing
 
@@ -226,13 +227,33 @@ path, pause the peers, and designate a primary first (`units/server/runbook.md`
 
 ### agent and host-jobs
 
-The `agent` component carries the personal assistant, local model, MCP sidecars
-and proxy, collectors, mail stream, assistant updater and the agent, feeds and
-media backup profiles; the `host-jobs` component carries the GitHub capture,
+The `agent` component carries the personal assistant, local model, gateway
+broker `agentgateway` and secret-free egress proxy `agentgateway-egress`, the
+secret-free-at-rest JMAP adapter `agent-jmap`, collectors, mail stream, assistant
+updater and the feeds and agent-local backup profiles; the `host-jobs` component
+carries the GitHub capture,
 state and home snapshots, wallpapers backup profile and the tailnet Serve
-reconciler. Live sign-in, WebUI, model, runtime drill, data-plane, backup and
-home-restore steps stay in `units/server/runbook.md` (§5.4–§5.13, §6.3, §6.5,
-§7.1); the agent's read paths are in `units/server/runbook.md` §5.13.
+reconciler. The gateway broker is the only holder of the Immich API key and
+Thundermail app password, serves MCP at fixed `10.89.75.2:18011` on the
+no-default-route `agent-gateway.network` (`10.89.75.0/24`), and reaches only the
+internal `agent-immich.network` (`10.89.76.0/24`, peer `immich-server`
+`10.89.76.3`) and `agent-jmap.network` (`10.89.77.0/24`, adapter
+`10.89.77.3:18013`). The egress proxy binds `10.89.78.2:18012` on the
+assistant-only `agent-proxy.network` (`10.89.78.0/24`) and reaches the public
+internet only through the filtered `agent-egress.network` with a TLS-SNI-pinned
+`agent.tinyfish.ai:443` allowlist. The assistant joins `agent-local.network`,
+`agent-gateway.network:ip=10.89.75.3` and `agent-proxy.network:ip=10.89.78.3`,
+keeps the direct `TINYFISH_API_KEY` environment secret, and has no default
+route. The four peer-isolation bridges (`agent-gateway`, `agent-proxy`,
+`agent-immich`, `agent-jmap`) set `Options=no_default_route=true`, `IPv6=false`
+and `NetworkDeleteOnStop=true`. `agent-gateway-network.service` and
+`agent-proxy-network.service` load fixed-listener nftables guards in
+`ExecStartPost` that drop host-originated and non-assistant routed traffic to
+the broker and proxy ports; see the runbook §5.28 recovery matrix for their
+`RestartedBy` consumers. Live sign-in, WebUI, model, runtime drill,
+data-plane, backup and home-restore steps stay in `units/server/runbook.md`
+(§5.4–§5.13, §6.3, §6.5, §7.1); the gateway and search proofs are §5.5–§5.6,
+and the agent's read paths are §5.13.
 
 ### zot
 

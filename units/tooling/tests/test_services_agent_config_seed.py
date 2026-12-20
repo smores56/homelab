@@ -76,6 +76,7 @@ def test_seed_installs_templates_service_directories_and_ownership(
 ) -> None:
     fixture = make_fixture(tmp_path)
     configure_env(monkeypatch, fixture)
+    monkeypatch.setenv("TINYFISH_API_KEY", "canary-search-key")
     home = fixture["home"]
     (home / ".env").write_text("OLD_KEY=value\n", encoding="utf-8")
     (home / "webui.env").write_text("OLD_PASSWORD=value\n", encoding="utf-8")
@@ -94,6 +95,8 @@ def test_seed_installs_templates_service_directories_and_ownership(
     assert "local assistant config seeded (OpenCode password refreshed)" in captured.out
     assert "local is seeded (config, workspace, watch, quarantine, index)" in captured.out
     assert "correct-horse-battery" not in captured.out + captured.err
+    assert "canary-search-key" not in captured.out + captured.err
+    assert "tinyfish" not in captured.out.lower() + captured.err.lower()
 
     config_dir = home / ".config" / "opencode"
     assert mode(config_dir / "opencode.json") == 0o444
@@ -107,6 +110,10 @@ def test_seed_installs_templates_service_directories_and_ownership(
         "password": "correct-horse-battery\nextra",
         "env": {"SHELL": "/bin/bash"},
     }
+    service_text = (config_dir / "service.json").read_text(encoding="utf-8")
+    assert "tinyfish" not in service_text.lower()
+    assert "TINYFISH_API_KEY" not in service_text
+    assert "canary-search-key" not in service_text
     assert mode(config_dir / "service.json") == 0o600
 
     for directory in (

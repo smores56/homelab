@@ -104,6 +104,11 @@
             "type": "insecureAcceptAnything"
         }
     ],
+    "cr.agentgateway.dev/agentgateway": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
     "ghcr.io/stryan/materia": [
         {
             "type": "insecureAcceptAnything"

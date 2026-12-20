@@ -1,0 +1,199 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Homelab Immich gateway subset",
+    "version": "1.0.0",
+    "description": "Curated safe album and asset-search operations exposed through agentgateway. Asset deletion and mutation are absent."
+  },
+  "paths": {
+    "/api/albums": {
+      "get": {
+        "operationId": "immich_album_list",
+        "summary": "List the albums in the library.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "operationId": "immich_album_create",
+        "summary": "Create an album.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/albums/{album_id}": {
+      "parameters": [
+        {
+          "name": "album_id",
+          "in": "path",
+          "required": true,
+          "description": "Immich album id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "immich_album_rename",
+        "summary": "Rename an album.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "immich_album_delete",
+        "summary": "Delete an album. Its assets are kept; only the album goes.",
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          }
+        }
+      }
+    },
+    "/api/albums/{album_id}/assets": {
+      "parameters": [
+        {
+          "name": "album_id",
+          "in": "path",
+          "required": true,
+          "description": "Immich album id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "immich_album_add_asset",
+        "summary": "Add assets to an album.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetIds"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "immich_album_remove_asset",
+        "summary": "Remove assets from an album. The assets stay in the library.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetIds"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/search/metadata": {
+      "post": {
+        "operationId": "immich_asset_search",
+        "summary": "Search the library for assets.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlbumName": {
+        "type": "object",
+        "properties": {
+          "albumName": {
+            "type": "string",
+            "description": "Album name."
+          }
+        },
+        "required": [
+          "albumName"
+        ],
+        "additionalProperties": false
+      },
+      "AssetIds": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Immich asset ids."
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "AssetSearch": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search text."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

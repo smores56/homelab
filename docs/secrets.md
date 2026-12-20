@@ -82,7 +82,7 @@ remains. The same check is part of the host static gate.
 | `immich` | `immich-db-password` | `immich-server`, `immich-postgres` |
 | `opdshelf` | `opdshelf-admin-password` | `opdshelf` |
 | `beszel` | `beszel-agent-key`, `beszel-agent-token` | `beszel-agent` |
-| `agent` | `agent-immich-api-key`, `agent-thundermail-app-password`, `agent-ui-assistant-password`, `simplefin-access-url`, `tinyfish-api-key` | `agent-media`, `source-watch`, `agent-config-seed`, `agent-collect-*`, `tinyfish-proxy` |
+| `agent` | `agent-immich-api-key`, `agent-thundermail-app-password`, `agent-ui-assistant-password`, `simplefin-access-url`, `tinyfish-api-key` | `agent-config`, `agent-collect-calendar`, `agent-collect-finance`, `agent-local`, `agent-mail-stream`, `agentgateway` |
 | `host-jobs` | `agent-github-token` | `github-capture` |
 | `build-cache` | `build-cache-db-password`, `build-cache-database-url` | `build-cache-db`, `build-cache`, `build-cache-sweep` |
 
@@ -102,10 +102,31 @@ Per-secret notes:
   application's PostgreSQL user (`ALTER USER immich WITH PASSWORD ...`), then
   restart `immich-postgres` and `immich-server` (runbook §3.4).
 - `agent` `agent-ui-assistant-password`: `units/server/runbook.md`, "3.5 Rotate
-  the assistant's credentials". The seed service writes `service.json` on every
-  start and `agent-local` reads it when it starts; restart the writer before the
-  container.
-- `agent` `simplefin-access-url`: re-issue the access URL at SimpleFIN.
+  the assistant and gateway credentials". The seed service writes `service.json`
+  on every start and `agent-local` reads it when it starts; restart
+  `agent-config.service` before `agent-local.service`. The file is `0600`,
+  owned by assistant uid/gid `967`.
+- `agent` `agent-immich-api-key`: held only by the `agentgateway` MCP broker as
+  a 0400 mounted Podman secret and injected as `x-api-key`; after the vault edit
+  is applied, restart `agentgateway.service`. `agentgateway-egress.service` is
+  secret-free and does not restart, and `agent-jmap.service` mounts no secret.
+- `agent` `agent-thundermail-app-password`: held by `agentgateway` (broker
+  `x-thundermail-password` header injection) and the `agent-collect-calendar` /
+  `agent-mail-stream` collectors. After apply, restart `agentgateway.service`
+  and `agent-mail-stream.service`; the lazy `agent-collect-calendar.service`
+  mounts the updated secret on its next timer run (or an explicit start). The
+  `agent-jmap` adapter is secret-free at rest and receives the header per
+  request, so it does not restart; `agentgateway-egress.service` is secret-free
+  and does not restart.
+- `agent` `simplefin-access-url`: re-issue the access URL at SimpleFIN and let
+  the next `agent-collect-finance.service` timer run read it.
+- `agent` `tinyfish-api-key`: the personal assistant receives the key directly as
+  the `TINYFISH_API_KEY` environment secret in `agent-local` for built-in
+  TinyFish websearch; restart `agent-local.service` after apply. `service.json`
+  holds no key and `agentgateway-egress.service` is secret-free, so it does not
+  restart. Coding agents receive the key from their own user environment; the
+  coding agent's separate `opencode service set env TINYFISH_API_KEY` setting is
+  updated outside homelab, and there is no shared search proxy.
 - `host-jobs` `agent-github-token`: revoke the PAT at GitHub, then update the
   vault. The token must belong to `smores56` itself: the capture reads
   `/user/repos` for private repositories and the tool falls back to the public

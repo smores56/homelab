@@ -50,12 +50,9 @@ on:
       - "units/agent-egress/image/Containerfile"
       - "units/agent-egress/pyproject.toml"
       - "units/agent-egress/src/**"
-      - "units/agent-media/image/Containerfile"
-      - "units/agent-media/pyproject.toml"
-      - "units/agent-media/src/**"
-      - "units/tinyfish-proxy/image/Containerfile"
-      - "units/tinyfish-proxy/pyproject.toml"
-      - "units/tinyfish-proxy/src/**"
+      - "units/agent-jmap/image/Containerfile"
+      - "units/agent-jmap/pyproject.toml"
+      - "units/agent-jmap/src/**"
       - "units/agent-runtime/image/Containerfile"
       # agent-runtime is the one image whose sources live outside its own tree:
       # the data-plane package's module trees (never its tests) and the

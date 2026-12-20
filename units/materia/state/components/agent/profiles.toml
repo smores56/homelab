@@ -103,24 +103,6 @@ use = [{ name = "r2", UNIT = "feeds" }]
 [profiles.feeds-r2.backup]
 source = ["/raw/email", "/raw/calendar", "/state/agent/feeds"]
 
-[profiles.agent-media-ssd]
-use = [{ name = "ssd", UNIT = "agent-media" }]
-
-[profiles.agent-media-ssd.backup]
-source = ["/state/agent/media"]
-
-[profiles.agent-media-hdd]
-use = [{ name = "hdd", UNIT = "agent-media" }]
-
-[profiles.agent-media-hdd.backup]
-source = ["/state/agent/media"]
-
-[profiles.agent-media-r2]
-use = [{ name = "r2", UNIT = "agent-media" }]
-
-[profiles.agent-media-r2.backup]
-source = ["/state/agent/media"]
-
 [profiles.agent-local-ssd]
 use = [{ name = "ssd", UNIT = "agent-local" }]
 

@@ -1,13 +1,13 @@
 # The egress policy for agent-egress.network, rendered per boot by
 # `agent-egress` with the bridge's allocated subnet and gateway.
 #
-# The bridge is internet-connected by design: the TinyFish proxy needs public
-# egress. What it must never be is a route into the tailnet, the private LAN,
-# link-local space, or the smortress host. The policy is attached to the bridge's
-# own source subnet, not to an interface name and not to a container: every
-# container on agent-egress.network -- now the proxy, and any egress-only peer
-# added later -- is covered, and a container added to the bridge is covered at
-# its first packet.
+# The bridge is internet-connected by design: the egress proxy and the JMAP
+# adapter need public egress. What it must never be is a route into the
+# tailnet, the private LAN, link-local space, or the smortress host. The policy
+# is attached to the bridge's own source subnet, not to an interface name and
+# not to a container: every container on agent-egress.network -- now the egress
+# proxy, the adapter and any egress-only peer added later -- is covered, and a
+# container added to the bridge is covered at its first packet.
 #
 # The subnet and gateway placeholders are the allocator's values, filled by
 # `agent-egress` from `podman network inspect`; the protected ranges are
@@ -22,8 +22,8 @@ table inet agent_egress {
   }
 
   # Tailnet, RFC1918, link-local and loopback. The bridge's own subnet is
-  # deliberately absent: peers on the bridge are how the agents reach the two
-  # proxies, and that traffic never leaves the bridge.
+  # deliberately absent: peers on the bridge are how the egress proxy and the
+  # adapter reach each other, and that traffic never leaves the bridge.
   set agent_egress_blocked {
     type ipv4_addr
     flags interval
@@ -41,7 +41,7 @@ table inet agent_egress {
     type filter hook forward priority -10; policy accept;
 
     # The bridge's own subnet is the one private destination a container
-    # may reach: the proxy peers live there.
+    # may reach: the bridge peers live there.
     ip saddr @agent_egress_subnets ip daddr @agent_egress_subnets accept comment "bridge peers"
 
     # Everything else in private space is a route out of the sandbox.

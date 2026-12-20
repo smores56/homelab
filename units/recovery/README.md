@@ -119,7 +119,6 @@ instead, is `docs/datasets.md`.
 | `wallpapers` | `/raw/wallpapers` | `/var/srv/wallpapers` |
 | `github` | `/raw/github` | `/var/srv/github` |
 | `feeds` | `/raw/email`, `/raw/calendar`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/lib/state/agent/feeds` |
-| `agent-media` | `/state/agent/media` | `/var/lib/state/agent/media` |
 | `agent-local` | `/state/agent/local` | `/var/lib/state/agent/local` |
 | `home` | `/state/home` | `/var/lib/state/home` |
 
@@ -150,7 +149,6 @@ served at the same paths:
 | `/lib/navidrome` | `/state/navidrome` |
 | `/lib/agent/local` | `/state/agent/local` |
 | `/lib/agent/feeds` | `/state/agent/feeds` |
-| `/lib/agent/media` | `/state/agent/media` |
 | `/lib/state/immich/postgres` | `/state/immich/postgres` |
 | `/lib/state/immich/dumps` | `/state/immich/dumps` |
 | `/lib/state/syncthing/config` | `/state/syncthing/config` |
@@ -158,16 +156,24 @@ served at the same paths:
 | `/lib/state/navidrome` | `/state/navidrome` |
 | `/lib/state/agent/local` | `/state/agent/local` |
 | `/lib/state/agent/feeds` | `/state/agent/feeds` |
-| `/lib/state/agent/media` | `/state/agent/media` |
 
-The last nine rows cover snapshots taken between the state move and the service
-plane: they record the new `/var/lib/state` tree with `/var/lib` dropped, so
-`/lib/state/opdshelf` is the same tree as `/state/opdshelf`.
+The `/lib/state/...` rows cover snapshots taken between the state move and the
+service plane: they record the new `/var/lib/state` tree with `/var/lib`
+dropped, so `/lib/state/opdshelf` is the same tree as `/state/opdshelf`.
 
 The mapped paths are the service paths above: `/state/immich/postgres` is one
 tree inside the `photos` service's `/state/immich`, and `/state/syncthing/config`
 one tree inside `files`' `/state/syncthing`. A live path the table does not
 name has no row, so it is never mapped.
+
+The retired media state at `/var/lib/state/agent/media` has no restore unit and
+no restore path; its live directory is removed only after the gateway proof in
+`units/server/runbook.md` §5.5–§5.6 and §6.1. Surviving backup profiles retain
+only their own unit tags, so scheduled retention does not forget snapshots
+tagged `unit:agent-media`: §6.1 forgets and prunes every snapshot carrying that
+tag—including any without `verified`—from the `ssd`, `hdd` and `r2`
+repositories after the proof and verifies none remain, and no restore procedure
+restores them into a runtime.
 
 Before 2026-11-30 a snapshot recorded `<mountpoint>/.zfs/snapshot/<backend>`.
 The reader strips that suffix to the mountpoint and applies the same table, so

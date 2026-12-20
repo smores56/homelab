@@ -159,7 +159,7 @@ units/
   tooling/      shared CI, publish, deploy, operator and checker Python modules;
                 shims/ thin command entry points
   python-base/  shared Python/uv runtime base image
-  agent-egress/  agent-media/  data-plane/  recovery/  tinyfish-proxy/
+  agent-egress/  agent-jmap/  data-plane/  recovery/
                 application source, tests, and image/ for image-building apps
   agent-runtime/ assistant/
                 image-only build contexts: image/, unit.toml, README.md

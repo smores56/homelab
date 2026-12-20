@@ -7,12 +7,16 @@ import sys
 from pathlib import Path
 
 import pytest
-from homelab.server import check
+from homelab.server import check, check_assistant_server
 from homelab.server.check import CheckError, Context, Report, load_shell_env
 from homelab.server.check_access import _private_material_found
 from homelab.server.check_assistant_server import _has_policy
 from homelab.server.check_deploy import (
+    GATEWAY_DOC_FILES,
     _copy_sources_exist,
+    _docs_with_placeholders,
+    _docs_with_stale_live_commands,
+    _missing,
     _runtime_installs_only_caddy,
     _state_tree_copy_sources,
 )
@@ -195,6 +199,111 @@ def test_loopback_block_is_last_and_denies_passwords() -> None:
     assert _loopback_block_last(good)
     bad = "Match Address 127.0.0.1,::1\n  PasswordAuthentication no\nPasswordAuthentication no\n"
     assert not _loopback_block_last(bad)
+
+
+def test_assistant_server_static_checks_pass_on_the_tree(repo_root: Path) -> None:
+    report = Report()
+    check_assistant_server.run(Context(repo_root), report)
+    assert report.failures == 0
+
+
+def test_gateway_doc_helpers_detect_placeholders_and_stale_live_commands() -> None:
+    clean = {"docs/ok.md": "exact final commands only\n"}
+    assert _docs_with_placeholders(clean) == []
+    assert _docs_with_stale_live_commands(clean) == []
+    assert _missing("exact final commands", ("exact", "final", "absent")) == ["absent"]
+    assert _docs_with_placeholders({"docs/todo.md": "TODO: finish this\n"}) == ["docs/todo.md"]
+    assert _docs_with_placeholders({"docs/tbd.md": "TBD later\n"}) == ["docs/tbd.md"]
+    for stale in (
+        "systemctl start tinyfish-proxy.service\n",
+        "podman exec agent-media curl http://127.0.0.1:18010\n",
+        "curl http://127.0.0.1:18009\n",
+    ):
+        assert _docs_with_stale_live_commands({"docs/stale.md": stale}) == ["docs/stale.md"]
+    cleanup_tag = "restic forget --tag unit:agent-media\n"
+    assert _docs_with_stale_live_commands({"docs/cleanup.md": cleanup_tag}) == []
+    assert _docs_with_stale_live_commands(
+        {"docs/stale.md": "systemctl restart agent-media.service\n"}
+    ) == ["docs/stale.md"]
+
+
+def test_gateway_docs_carry_the_final_operations_contract(repo_root: Path) -> None:
+    texts = {
+        relative: (repo_root / relative).read_text(encoding="utf-8")
+        for relative in GATEWAY_DOC_FILES
+    }
+    assert _docs_with_placeholders(texts) == []
+    assert _docs_with_stale_live_commands(texts) == []
+    runbook = texts["units/server/runbook.md"]
+    for needle in (
+        "10.89.75.2:18011",
+        "10.89.78.2:18012",
+        "10.89.77.3:18013",
+        "sudo podman network inspect --format",
+        '.transports.docker["cr.agentgateway.dev/agentgateway"][0].type == "insecureAcceptAnything"',
+        "ss -ltnH",
+        "cat /proc/net/ipv6_route",
+        "peer_refused",
+        "network_refused",
+        "host_refused",
+        "coding_refused",
+        "agent_gateway_guard",
+        "agent_proxy_guard",
+        "guard table missing",
+        "probe failed: host ->",
+        "probe failed: agent-coding ->",
+        "unexpected reachability: host ->",
+        "unexpected reachability: agent-coding ->",
+        "probe failed: broker -> proxy",
+        "unexpected reachability: broker -> proxy",
+        "Only the four images this repository",
+        "openssl s_client",
+        "-servername other.example",
+        "https://agent.tinyfish.ai:8443/",
+        "http://example.com/",
+        "-L -o /dev/null",
+        "X-API-Key",
+        "immich_album_list",
+        "sieve_script_list",
+        '"body": {"query": "homelab"}',
+        '"path": {"album_id": album_id}',
+        '"body": {"albumName": scratch_album}',
+        'set(value) == {"data"}',
+        "Sieve script is read-only",
+        "sieveIsActive",
+        "two `true` lines and `env-ok`",
+        '(.password | type == "string" and length > 0)',
+        "calendar-tools-omitted",
+        "Mailbox/get",
+        "SieveScript/get",
+        "calendar_capability_present",
+        "opencode service set env TINYFISH_API_KEY '<value>'",
+        "sudo systemctl restart agentgateway.service agent-mail-stream.service",
+        "sudo rm -rf /var/lib/state/agent/media",
+        "test ! -e /var/lib/state/agent/media",
+        "forget --prune --host smortress --tag unit:agent-media",
+        "snapshots --json --no-lock --host smortress --tag unit:agent-media",
+        "set -euo pipefail",
+        "including any without `verified`",
+        "r2-credentials.yaml",
+        "no scheduled retention forgets",
+        "The two local snapshot queries and the R2 snapshot query each print `[]`",
+        "prove the 30 new template instances",
+    ):
+        assert needle in runbook, needle
+    secrets_doc = texts["docs/secrets.md"]
+    assert (
+        "`agent-config`, `agent-collect-calendar`, `agent-collect-finance`, "
+        "`agent-local`, `agent-mail-stream`, `agentgateway`" in secrets_doc
+    )
+    assert "`opencode service set env TINYFISH_API_KEY`" in secrets_doc
+    assert "Typed tools and the only web path" in texts["docs/agent-data-plane.md"]
+    assert "Fixed-listener nftables guards" in texts["docs/agent-data-plane.md"]
+    assert "/var/lib/state/agent/media" in texts["units/recovery/README.md"]
+    assert "unit:agent-media" in texts["units/recovery/README.md"]
+    assert "including any without `verified`" in texts["units/recovery/README.md"]
+    assert "agentgateway-egress" in texts["units/materia/README.md"]
+    assert "fixed-listener nftables guards" in texts["units/materia/README.md"]
 
 
 def test_assistant_policy_match_requires_all_fields() -> None:

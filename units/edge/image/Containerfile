@@ -39,7 +39,7 @@ FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 # lockfile current.
 COPY pyproject.toml uv.lock /build/
 COPY units/agent-egress/pyproject.toml /build/units/agent-egress/pyproject.toml
-COPY units/agent-media/pyproject.toml /build/units/agent-media/pyproject.toml
+COPY units/agent-jmap/pyproject.toml /build/units/agent-jmap/pyproject.toml
 COPY units/data-plane/pyproject.toml /build/units/data-plane/pyproject.toml
 COPY units/edge/pyproject.toml /build/units/edge/pyproject.toml
 COPY units/homelab/pyproject.toml /build/units/homelab/pyproject.toml
@@ -50,11 +50,10 @@ COPY units/recovery/pyproject.toml /build/units/recovery/pyproject.toml
 COPY units/secrets/pyproject.toml /build/units/secrets/pyproject.toml
 COPY units/server/pyproject.toml /build/units/server/pyproject.toml
 COPY units/tang/pyproject.toml /build/units/tang/pyproject.toml
-COPY units/tinyfish-proxy/pyproject.toml /build/units/tinyfish-proxy/pyproject.toml
 COPY units/tofu/pyproject.toml /build/units/tofu/pyproject.toml
 COPY units/tooling/pyproject.toml /build/units/tooling/pyproject.toml
 COPY units/agent-egress/src /build/units/agent-egress/src
-COPY units/agent-media/src /build/units/agent-media/src
+COPY units/agent-jmap/src /build/units/agent-jmap/src
 COPY units/data-plane/src /build/units/data-plane/src
 COPY units/edge/src /build/units/edge/src
 COPY units/homelab/src /build/units/homelab/src
@@ -65,7 +64,6 @@ COPY units/recovery/src /build/units/recovery/src
 COPY units/secrets/src /build/units/secrets/src
 COPY units/server/src /build/units/server/src
 COPY units/tang/src /build/units/tang/src
-COPY units/tinyfish-proxy/src /build/units/tinyfish-proxy/src
 COPY units/tofu/src /build/units/tofu/src
 COPY units/tooling/src /build/units/tooling/src
 WORKDIR /build

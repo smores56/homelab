@@ -8,6 +8,7 @@ import re
 from .check import Context, Report
 
 MATERIA_AGENT = "units/materia/state/components/agent"
+RUNBOOK = "units/server/runbook.md"
 ASSISTANT_QUADLET = f"{MATERIA_AGENT}/agent-local.container"
 ASSISTANT_SEED = "units/tooling/src/homelab/tooling/server_services.py"
 ASSISTANT_SEED_QUADLET = f"{MATERIA_AGENT}/agent-config.container"
@@ -39,8 +40,33 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has_line("PublishPort=127.0.0.1:49376:49376", ASSISTANT_QUADLET),
     )
     report.check(
-        "the assistant is on the sealed network only",
-        sum(1 for line in ctx.lines(ASSISTANT_QUADLET) if line.startswith("Network=")) == 1,
+        "the assistant joins only the sealed local, gateway and proxy networks",
+        sorted(line for line in ctx.lines(ASSISTANT_QUADLET) if line.startswith("Network="))
+        == [
+            "Network=agent-gateway.network:ip=10.89.75.3",
+            "Network=agent-local.network",
+            "Network=agent-proxy.network:ip=10.89.78.3",
+        ],
+    )
+    report.check(
+        "the assistant carries the direct TinyFish key environment secret and proxy environment",
+        ctx.has_line(
+            "Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY",
+            ASSISTANT_QUADLET,
+        )
+        and ctx.has_line("Environment=HTTPS_PROXY=http://10.89.78.2:18012", ASSISTANT_QUADLET)
+        and ctx.has_line(
+            "Environment=NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
+            "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2",
+            ASSISTANT_QUADLET,
+        ),
+    )
+    report.check(
+        "the direct key stays out of the config seed and template JSON",
+        ctx.lacks("tinyfish-api-key", ASSISTANT_SEED_QUADLET)
+        and ctx.lacks("TINYFISH_API_KEY", ASSISTANT_SEED_QUADLET)
+        and ctx.lacks("TINYFISH_API_KEY", ASSISTANT_CONFIG)
+        and ctx.lacks("TINYFISH_API_KEY", ASSISTANT_SEED),
     )
     report.check(
         "the assistant runs unprivileged with every capability dropped",
@@ -116,21 +142,28 @@ def run(ctx: Context, report: Report) -> None:
         _has_policy(policy_list, "provider.use", "*", "deny")
         and _has_policy(policy_list, "provider.use", "local", "allow")
         and _has_policy(policy_list, "mcp.use", "*", "deny")
-        and _has_policy(policy_list, "mcp.use", "tinyfish", "allow")
+        and _has_policy(policy_list, "mcp.use", "gateway", "allow")
+        and not _has_policy(policy_list, "mcp.use", "tinyfish", "allow")
         and _has_policy(policy_list, "skill.use", "*", "deny"),
     )
     report.check(
-        "the assistant hard-denies browser, rune, subagent, media fetch and direct web tools",
+        "the assistant hard-denies browser, rune, subagent and direct web tools",
         all(
             _has_policy(policy_list, "tool.use", resource, "deny")
             for resource in (
                 "browser:*",
                 "rune:*",
                 "subagent:*",
-                "tinyfish_fetch_content",
                 "webfetch:*",
-                "websearch:*",
             )
+        )
+        and not any(
+            entry.get("action") == "tool.use" and entry.get("resource") == "websearch:*"
+            for entry in policy_list
+        )
+        and not any(
+            entry.get("action") == "tool.use" and entry.get("resource") == "tinyfish_fetch_content"
+            for entry in policy_list
         ),
     )
     agents = config.get("agents", {})
@@ -142,15 +175,52 @@ def run(ctx: Context, report: Report) -> None:
             for name in ("build", "plan", "general", "explore")
         ),
     )
+    mcp = config.get("mcp", {})
+    mcp_servers = mcp.get("servers", {}) if isinstance(mcp, dict) else {}
+    gateway = mcp_servers.get("gateway", {}) if isinstance(mcp_servers, dict) else {}
     report.check(
-        "the config mounts only the TinyFish sidecar as a remote server",
-        ctx.text(ASSISTANT_CONFIG).count('"type": "remote"') == 1,
+        "the config enables built-in TinyFish websearch and names only the gateway remote MCP",
+        config.get("websearch") == {"provider": "tinyfish"}
+        and isinstance(mcp_servers, dict)
+        and sorted(mcp_servers) == ["gateway"]
+        and isinstance(gateway, dict)
+        and gateway.get("type") == "remote"
+        and gateway.get("url") == "http://10.89.75.2:18011/mcp"
+        and gateway.get("oauth") is False
+        and gateway.get("codemode") is False
+        and ctx.text(ASSISTANT_CONFIG).count('"type": "remote"') == 1,
     )
-    report.check("the config names no media sidecar", ctx.lacks("agent-media", ASSISTANT_CONFIG))
+    report.check(
+        "the config removes the legacy TinyFish MCP and its policy entries",
+        all(
+            term not in ctx.text(ASSISTANT_CONFIG)
+            for term in ("tinyfish_fetch_content", "websearch:*")
+        )
+        and not _has_policy(policy_list, "mcp.use", "tinyfish", "allow"),
+    )
     report.check("the config never carries a provider key", ctx.lacks("apiKey", ASSISTANT_CONFIG))
     report.check(
         "the assistant instructions name the workspace and the read-only plane",
         ctx.has("/opt/data/workspace", ASSISTANT_INSTRUCTIONS),
+    )
+    instructions = ctx.text(ASSISTANT_INSTRUCTIONS)
+    report.check(
+        "the assistant instructions document gateway tools and built-in websearch as the only web path",
+        all(
+            term in instructions
+            for term in (
+                "`gateway` MCP",
+                "Immich",
+                "mail_folder_",
+                "sieve_script_",
+                "calendar_event_create",
+                "Built-in `websearch`",
+                "public or general",
+                "never put `/srv` content",
+                "`webfetch`",
+                "remain the source for",
+            )
+        ),
     )
 
     report.check(
@@ -250,5 +320,39 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has_line(
             "ExecStart=/var/lib/materia/scripts/assistant-opencode-update.sh",
             f"{MATERIA_AGENT}/assistant-opencode-update.service",
+        ),
+    )
+
+    runbook = ctx.text(RUNBOOK)
+    report.check(
+        "the runbook rotates the assistant password writer-before-reader and reloads the direct key",
+        all(
+            needle in runbook
+            for needle in (
+                "sudo systemctl restart agent-config.service",
+                "sudo systemctl restart agent-local.service",
+                "opencode service set env TINYFISH_API_KEY '<value>'",
+                "`agentgateway-egress.service` is secret-free and does not restart",
+                "sudo systemctl restart agent-config.service\n"
+                "  sudo systemctl restart agent-local.service",
+            )
+        ),
+    )
+    report.check(
+        "the runbook proves gateway MCP, built-in TinyFish websearch, proxy env and key-free service.json",
+        all(
+            needle in runbook
+            for needle in (
+                "http://10.89.75.2:18011/mcp",
+                '{"provider": "tinyfish"}',
+                "webfetch:*",
+                "HTTPS_PROXY=http://10.89.78.2:18012",
+                "NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
+                "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2",
+                "Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY",
+                '.env | keys == ["SHELL"]',
+                "X-API-Key",
+                "sudo podman logs agent-local",
+            )
         ),
     )

@@ -35,6 +35,9 @@ unit:
   `units/materia/state/components/agent/agent-egress.network`,
   `agent-egress.nft` and `agent-egress.sh`, wired through
   `units/server/state/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf`.
+  The filtered bridge also carries the secret-free `agentgateway-egress`
+  CONNECT proxy and the `agent-jmap` adapter for their pinned public origins;
+  the collector's `--source ffs` listener above is a separate allowlist path.
 
 Policy and configuration changes are edits in those owning files, reviewed
 there; this unit only provides the packaged proxy.

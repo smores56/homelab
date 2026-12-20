@@ -1,8 +1,9 @@
 # The personal OpenCode assistant. It serves the assistant's sessions and WebUI
-# from the same sealed network that reaches exactly one model and two MCP
-# sidecars: the pinned llama.cpp server on agent-local.network, the TinyFish
-# proxy and the media sidecar. The bridge has no default route, so the agent's
-# web tools have nothing to reach and the server has no public egress.
+# from three sealed networks: agent-local.network reaches the model,
+# agent-gateway.network reaches the fixed-address gateway MCP broker, and
+# agent-proxy.network reaches the fixed-address egress proxy. None has a default
+# route, so the assistant has no arbitrary path out and the server has no
+# public egress.
 #
 # The tailnet still reaches the WebUI because Serve forwards to
 # 127.0.0.1:49376, which is host-side DNAT -- a published port, not a route in
@@ -11,6 +12,11 @@
 # The server password is not in this unit. agent-config.service writes it into
 # the seeded $HOME/.config/opencode/service.json every boot from the
 # agent-ui-assistant-password Podman secret.
+#
+# The TinyFish API key is a Podman environment secret injected directly into the
+# assistant process as TINYFISH_API_KEY; it is not in service.json or the
+# agent-local backup dataset. HTTPS_PROXY and NO_PROXY send the built-in
+# TinyFish websearch through the egress proxy at 10.89.78.2:18012.
 #
 # ReadOnly=false is deliberate: OpenCode writes its config, sessions, database
 # and workspace under $HOME (/opt/data). User=967:967 is the assistant's own
@@ -44,6 +50,8 @@ Image=ghcr.io/smores56/homelab/assistant:latest
 AutoUpdate=registry
 ContainerName=agent-local
 Network=agent-local.network
+Network=agent-gateway.network:ip=10.89.75.3
+Network=agent-proxy.network:ip=10.89.78.3
 User=967:967
 # The image entrypoint chooses $HOME/opencode/bin/current, then last-good, then
 # the image bootstrap. The server reads its port, password and environment from
@@ -52,6 +60,9 @@ Exec=serve --service --hostname 0.0.0.0
 Environment=HOME=/opt/data
 Environment=SHELL=/bin/bash
 Environment=TZ=America/New_York
+Environment=HTTPS_PROXY=http://10.89.78.2:18012
+Environment=NO_PROXY=agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2
+Secret=materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY
 Volume=/var/lib/state/agent/local:/opt/data:z
 # The personal plane. No :z: the dataset keeps its container_file_t label, and a
 # relabel on a Syncthing folder would churn a tree this unit does not own.

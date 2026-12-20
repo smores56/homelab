@@ -9,11 +9,6 @@ Service = "immich-network.service"
 RestartedBy = ["immich.network"]
 
 [[Services]]
-Service = "agent-media.service"
-State = "lazy"
-RestartedBy = ["immich.network"]
-
-[[Services]]
 Service = "immich-postgres.service"
 RestartedBy = ["immich-postgres.container", "immich.network"]
 

@@ -435,7 +435,7 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
     assert not re.search(r"--set-path=/wallpapers[^ ]* .*off", script)
 
     route_targets = service_targets | core_targets
-    no_serve_ports = {18009, 9222}
+    no_serve_ports = {9222}
     proxied_pairs = {8384: 8385}
     app_containers = [
         repo_root / MATERIA / path
@@ -447,8 +447,6 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
             "syncthing/syncthing.container",
             "agent/agent-model.container",
             "agent/agent-local.container",
-            "agent/tinyfish-proxy.container",
-            "agent/agent-media.container",
             "agent/browser.container",
         )
     ]

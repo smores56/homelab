@@ -1,0 +1,35 @@
+# The agentgateway egress proxy: the personal assistant's only public path.
+# It holds no credentials. Tunnel-mode CONNECT sniffs TLS SNI and routes only
+# the pinned agent.tinyfish.ai target; other names, ports and absolute-form HTTP
+# are refused. The fixed bind address keeps the CONNECT listener on the sealed
+# assistant-only agent-proxy bridge while the filtered agent-egress bridge
+# carries the default route. The port-443 TLS bind is routing-only (mode
+# internal) and opens no OS socket; CONNECT traffic re-enters it in-process.
+config:
+  adminAddr: "off"
+  readinessAddr: "off"
+  statsAddr: "off"
+  storage:
+    mode: readOnly
+  session:
+    key: disabled
+gateways:
+  egress:
+    port: 18012
+    bindAddress: 10.89.78.2
+frontendPolicies:
+  connect:
+    mode: tunnel
+binds:
+- mode: internal
+  port: 443
+  protocol: TLS
+  listeners:
+  - name: sni
+    hostname: "*"
+    protocol: TLS
+    tcpRoutes:
+    - hostnames:
+      - agent.tinyfish.ai
+      backends:
+      - host: agent.tinyfish.ai:443

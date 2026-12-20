@@ -51,7 +51,6 @@ LEGACY_LIVE_PATHS = {
     "/var/lib/navidrome": "/state/navidrome",
     "/var/lib/agent/local": "/state/agent/local",
     "/var/lib/agent/feeds": "/state/agent/feeds",
-    "/var/lib/agent/media": "/state/agent/media",
     "/var/lib/state/immich/postgres": "/state/immich/postgres",
     "/var/lib/state/immich/dumps": "/state/immich/dumps",
     "/var/lib/state/syncthing/config": "/state/syncthing/config",
@@ -59,7 +58,6 @@ LEGACY_LIVE_PATHS = {
     "/var/lib/state/navidrome": "/state/navidrome",
     "/var/lib/state/agent/local": "/state/agent/local",
     "/var/lib/state/agent/feeds": "/state/agent/feeds",
-    "/var/lib/state/agent/media": "/state/agent/media",
 }
 
 

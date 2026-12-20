@@ -11,7 +11,11 @@ AGENT_EGRESS_POLICY = "units/materia/state/components/agent/agent-egress.nft"
 AGENT_EGRESS_DROPIN = (
     "units/server/state/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf"
 )
-AGENT_EGRESS_BRIDGE_UNITS = ("units/materia/state/components/agent/tinyfish-proxy.container",)
+AGENT_EGRESS_BRIDGE_UNITS = (
+    "units/materia/state/components/agent/agentgateway-egress.container",
+    "units/materia/state/components/agent/agent-jmap.container",
+)
+RUNBOOK = "units/server/runbook.md"
 BLOCKED_EGRESS = (
     "100.64.0.0/10",
     "10.0.0.0/8",
@@ -149,4 +153,34 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "the policy does not carry the personal agent's bridge",
         ctx.lacks("agent-local", AGENT_EGRESS_POLICY),
+    )
+    report.check(
+        "the runbook proves the secret-free egress proxy listener and SNI CONNECT matrix",
+        all(
+            needle in ctx.text(RUNBOOK)
+            for needle in (
+                "10.89.78.2:18012",
+                "agent.tinyfish.ai:443",
+                "-proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443",
+                "-servername other.example",
+                "https://example.com/",
+                "https://agent.tinyfish.ai:8443/",
+                "http://example.com/",
+                "http://10.89.78.2:18012",
+                "https://agent.tinyfish.ai/mcp",
+                "X-API-Key",
+            )
+        ),
+    )
+    report.check(
+        "the runbook names the filtered egress bridge members and secret-free proxy",
+        all(
+            needle in ctx.text(RUNBOOK)
+            for needle in (
+                "agentgateway-egress.service` is secret-free and does not restart",
+                "agent-egress",
+                "10.89.75.2:18011",
+                "systemd-agent-egress",
+            )
+        ),
     )

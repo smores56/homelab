@@ -59,7 +59,7 @@ PAGE_METADATA = ("key", "flags", "message_id", "date", "captured_at")
 #: is the point of IDLE, but it must not scale with a mailbox that somehow grew
 #: thousands: past this the collector sweeps instead of idling. The account allows
 #: 16 concurrent sessions across IMAP, POP3 and Sieve, so the watchers take half
-#: of it and leave the rest to the pass connection, agent-media and a human.
+#: of it and leave the rest to the pass connection and a human.
 MAX_IDLE_FOLDERS = 8
 
 #: How long a connect, a command and a single unmatched read may wait. The

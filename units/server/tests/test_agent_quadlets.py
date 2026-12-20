@@ -47,7 +47,20 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
     assert "NetworkDeleteOnStop=true" in _lines(network)
     assert "Internal=true" not in _lines(network)
     local = _text(repo_root, f"{AGENT}/agent-local.container")
-    assert _directive(local, "Network") == ["agent-local.network"]
+    assert _directive(local, "Network") == [
+        "agent-local.network",
+        "agent-gateway.network:ip=10.89.75.3",
+        "agent-proxy.network:ip=10.89.78.3",
+    ]
+    assert _directive(local, "Secret") == [
+        "materia-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"
+    ]
+    environments = _directive(local, "Environment")
+    assert "HTTPS_PROXY=http://10.89.78.2:18012" in environments
+    assert (
+        "NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
+        "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2" in environments
+    )
     assert _directive(local, "User") == ["967:967"]
     assert _directive(local, "PublishPort") == ["127.0.0.1:49376:49376"]
     assert _directive(local, "SuccessExitStatus") == ["143"]
@@ -101,17 +114,6 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
     assert "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU" in exec_line
     assert "/models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf" in exec_line
 
-    proxy = _text(repo_root, f"{AGENT}/tinyfish-proxy.container")
-    assert _directive(proxy, "Network") == ["agent-egress.network", "agent-local.network"]
-    assert _directive(proxy, "User") == ["1000:1000"]
-    assert "ReadOnly=true" in _lines(proxy)
-    assert "DropCapability=ALL" in _lines(proxy)
-    assert (
-        "Secret=materia-tinyfish-api-key,type=mount,target=/run/secrets/tinyfish-api-key,uid=1000,gid=1000,mode=0400"
-        in proxy
-    )
-    assert "PublishPort=127.0.0.1:18009:18009" in _lines(proxy)
-
     key_mentions = [
         path.relative_to(repo_root).as_posix()
         for path in [
@@ -121,20 +123,7 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
         ]
         if path.is_file() and "tinyfish-api-key" in path.read_text(encoding="utf-8")
     ]
-    assert key_mentions == [f"{AGENT}/tinyfish-proxy.container"]
-
-    media = _text(repo_root, f"{AGENT}/agent-media.container")
-    assert _directive(media, "Network") == ["immich.network", "agent-collect.network"]
-    assert _directive(media, "PublishPort") == []
-    assert _directive(media, "User") == ["1000:1000"]
-    assert "ReadOnly=true" in _lines(media)
-    assert "NoNewPrivileges=true" in _lines(media)
-    assert "DropCapability=ALL" in _lines(media)
-    for secret in ("agent-immich-api-key", "agent-thundermail-app-password"):
-        assert (
-            f"Secret=materia-{secret},type=mount,target=/run/secrets/{secret},uid=1000,gid=1000,mode=0400"
-            in media
-        )
+    assert key_mentions == [f"{AGENT}/agent-local.container"]
 
 
 def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
@@ -145,8 +134,24 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
     for key in ("title", "summary", "compaction"):
         assert config["agents"][key]["model"] == "local/local-agent"
     assert "apiKey" not in json.dumps(config)
-    assert "agent-media" not in json.dumps(config)
-    assert config["mcp"]["servers"]["tinyfish"]["url"] == "http://tinyfish-proxy:18009/mcp"
+    assert config["websearch"] == {"provider": "tinyfish"}
+    assert config["mcp"]["servers"] == {
+        "gateway": {
+            "type": "remote",
+            "url": "http://10.89.75.2:18011/mcp",
+            "oauth": False,
+            "codemode": False,
+        }
+    }
+    assert config_text.count('"type": "remote"') == 1
+    policies = config["policies"]
+    assert {"action": "mcp.use", "resource": "tinyfish", "effect": "allow"} not in policies
+    assert {"action": "tool.use", "resource": "websearch:*", "effect": "deny"} not in policies
+    assert {
+        "action": "tool.use",
+        "resource": "tinyfish_fetch_content",
+        "effect": "deny",
+    } not in policies
     assert (repo_root / "units/server/state/rootfs/usr/share/homelab/agent/AGENTS.md").is_file()
 
     seed_quadlet = _text(repo_root, f"{AGENT}/agent-config.container")
@@ -557,6 +562,10 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
     immich_services = {row["Service"]: row for row in immich["Services"]}
     for netfile, services, wanted in (
         ("agent-local.network", agent_services, "agent-local-network.service"),
+        ("agent-gateway.network", agent_services, "agent-gateway-network.service"),
+        ("agent-proxy.network", agent_services, "agent-proxy-network.service"),
+        ("agent-immich.network", agent_services, "agent-immich-network.service"),
+        ("agent-jmap.network", agent_services, "agent-jmap-network.service"),
         ("agent-egress.network", agent_services, "agent-egress-network.service"),
         ("agent-collect.network", agent_services, "agent-collect-network.service"),
         ("agent-ffs.network", agent_services, "agent-ffs-network.service"),
@@ -568,12 +577,20 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         "agent-local.network": {
             "agent-local.service",
             "agent-model.service",
-            "tinyfish-proxy.service",
         },
-        "agent-egress.network": {"tinyfish-proxy.service"},
+        "agent-gateway.network": {
+            "agent-local.service",
+            "agentgateway.service",
+        },
+        "agent-proxy.network": {"agent-local.service", "agentgateway-egress.service"},
+        "agent-immich.network": {"agentgateway.service", "immich-server.service"},
+        "agent-jmap.network": {"agentgateway.service", "agent-jmap.service"},
+        "agent-egress.network": {
+            "agentgateway-egress.service",
+            "agent-jmap.service",
+        },
         "agent-collect.network": {
             "agent-egress-proxy.service",
-            "agent-media.service",
             "agent-collect-calendar.service",
             "agent-collect-finance.service",
             "agent-mail-stream.service",
@@ -584,7 +601,6 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
             "agent-collect-calendar.service",
         },
         "immich.network": {
-            "agent-media.service",
             "immich-postgres.service",
             "immich-valkey.service",
             "immich-machine-learning.service",
@@ -599,16 +615,12 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
             if not name.endswith("-network.service") and netfile in row.get("RestartedBy", [])
         }
         assert got == want, (netfile, got)
-    assert agent_services["agent-media.service"]["RestartedBy"] == [
-        "agent-media.container",
-        "agent-collect.network",
-    ]
-    foreign = immich_services["agent-media.service"]
-    assert foreign.get("State") == "lazy"
-    assert foreign.get("RestartedBy") == ["immich.network"]
-
     for netfile in (
         "agent-local.network",
+        "agent-gateway.network",
+        "agent-proxy.network",
+        "agent-immich.network",
+        "agent-jmap.network",
         "agent-collect.network",
         "agent-egress.network",
         "agent-ffs.network",
@@ -620,6 +632,17 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
     local = _lines(_text(repo_root, f"{AGENT}/agent-local.network"))
     assert "Options=no_default_route=true" in local
     assert "Internal=true" not in local
+    for netfile, subnet in (
+        ("agent-gateway.network", "10.89.75.0/24"),
+        ("agent-proxy.network", "10.89.78.0/24"),
+        ("agent-immich.network", "10.89.76.0/24"),
+        ("agent-jmap.network", "10.89.77.0/24"),
+    ):
+        lines = _lines(_text(repo_root, f"{AGENT}/{netfile}"))
+        assert f"Subnet={subnet}" in lines, netfile
+        assert "Options=no_default_route=true" in lines, netfile
+        assert "IPv6=false" in lines, netfile
+        assert "Internal=true" not in lines, netfile
     ffs = _lines(_text(repo_root, f"{AGENT}/agent-ffs.network"))
     assert "Subnet=10.89.73.0/24" in ffs and "Internal=true" in ffs
     for netfile in ("agent-collect.network", "agent-egress.network"):
@@ -687,9 +710,9 @@ def _network_simulation(tmp_path: Path) -> dict[str, Path]:
         "        fi\n"
         "        need=''\n"
         "        case $svc in\n"
-        "          agent-local.service | agent-model.service | tinyfish-proxy.service)\n"
+        "          agent-local.service | agent-model.service)\n"
         "            need=systemd-agent-local ;;\n"
-        "          agent-egress-proxy.service | agent-media.service | agent-mail-stream.service | \\\n"
+        "          agent-egress-proxy.service | agent-mail-stream.service | \\\n"
         "            agent-collect-calendar.service | agent-collect-finance.service | agent-collect-sync.service)\n"
         "            need=systemd-agent-collect ;;\n"
         "          immich-postgres.service | immich-valkey.service | immich-machine-learning.service | \\\n"
@@ -776,7 +799,17 @@ def test_runbook_recovers_missing_shared_network(repo_root: Path, tmp_path: Path
     )
     assert section_match
     section = section_match.group(0)
-    for net in ("agent-local", "agent-collect", "agent-egress", "agent-ffs", "immich"):
+    for net in (
+        "agent-local",
+        "agent-gateway",
+        "agent-proxy",
+        "agent-immich",
+        "agent-jmap",
+        "agent-collect",
+        "agent-egress",
+        "agent-ffs",
+        "immich",
+    ):
         assert f"`{net}.network`" in section
     for needle in (
         "Recover a missing shared network",
@@ -807,11 +840,10 @@ def test_runbook_recovers_missing_shared_network(repo_root: Path, tmp_path: Path
         "start-network agent-local-network.service",
         "start agent-local.service",
         "start agent-model.service",
-        "start tinyfish-proxy.service",
     ]
     assert (sim["state"] / "stopped.log").read_text(encoding="utf-8") == ""
     started = (sim["state"] / "started.log").read_text(encoding="utf-8")
-    assert not re.search(r"immich|agent-media|collect|browser|egress", started)
+    assert not re.search(r"immich|collect|browser|egress", started)
 
 
 def test_runbook_blocked_removal_disconnects_foreign_without_deleting(
@@ -822,10 +854,7 @@ def test_runbook_blocked_removal_disconnects_foreign_without_deleting(
     sim = _network_simulation(tmp_path)
     (sim["state"] / "bridges/systemd-agent-local").write_text("", encoding="utf-8")
     (sim["state"] / "attachments/systemd-agent-local").write_text(
-        "agent-local running\n"
-        "agent-model running\n"
-        "tinyfish-proxy running\n"
-        "foreign-db Exited (0) 2 hours ago\n",
+        "agent-local running\nagent-model running\nforeign-db Exited (0) 2 hours ago\n",
         encoding="utf-8",
     )
     env = {
@@ -847,11 +876,11 @@ def test_runbook_blocked_removal_disconnects_foreign_without_deleting(
     )
     assert (
         " ".join(sorted((sim["state"] / "stopped.log").read_text(encoding="utf-8").split()))
-        == "agent-local.service agent-model.service tinyfish-proxy.service"
+        == "agent-local.service agent-model.service"
     )
     assert (
         " ".join(sorted((sim["state"] / "started.log").read_text(encoding="utf-8").split()))
-        == "agent-local.service agent-model.service tinyfish-proxy.service"
+        == "agent-local.service agent-model.service"
     )
     events = (sim["state"] / "events.log").read_text(encoding="utf-8").splitlines()
     assert "disconnect systemd-agent-local foreign-db" in events
@@ -861,7 +890,7 @@ def test_runbook_blocked_removal_disconnects_foreign_without_deleting(
     all_state = (sim["state"] / "started.log").read_text(encoding="utf-8") + (
         sim["state"] / "stopped.log"
     ).read_text(encoding="utf-8")
-    assert not re.search(r"immich|agent-media|browser", all_state)
+    assert not re.search(r"immich|browser", all_state)
 
 
 def test_image_catalog_rows_and_negatives(repo_root: Path, tooling_cli) -> None:
@@ -973,8 +1002,7 @@ def test_application_containers_treat_sigterm_stop_as_success(repo_root: Path) -
         "syncthing/syncthing.container",
         "agent/agent-model.container",
         "agent/agent-local.container",
-        "agent/tinyfish-proxy.container",
-        "agent/agent-media.container",
+        "agent/agent-jmap.container",
         "agent/browser.container",
     ):
         lines = _lines(_text(repo_root, f"{MATERIA}/{relative}"))

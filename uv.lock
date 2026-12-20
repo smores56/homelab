@@ -5,7 +5,7 @@ requires-python = ">=3.14"
 [manifest]
 members = [
     "homelab-agent-egress",
-    "homelab-agent-media",
+    "homelab-agent-jmap",
     "homelab-core",
     "homelab-data-plane",
     "homelab-edge",
@@ -16,7 +16,6 @@ members = [
     "homelab-secrets",
     "homelab-server",
     "homelab-tang",
-    "homelab-tinyfish-proxy",
     "homelab-tofu",
     "homelab-tooling",
     "homelab-user",
@@ -174,9 +173,9 @@ requires-dist = [{ name = "homelab-core", editable = "units/homelab" }]
 dev = [{ name = "homelab-core", editable = "units/homelab" }]
 
 [[package]]
-name = "homelab-agent-media"
+name = "homelab-agent-jmap"
 version = "0.0.1"
-source = { editable = "units/agent-media" }
+source = { editable = "units/agent-jmap" }
 
 [package.dev-dependencies]
 dev = [
@@ -200,17 +199,13 @@ source = { editable = "units/data-plane" }
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-agent-media" },
     { name = "homelab-core" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "homelab-agent-media", editable = "units/agent-media" },
-    { name = "homelab-core", editable = "units/homelab" },
-]
+dev = [{ name = "homelab-core", editable = "units/homelab" }]
 
 [[package]]
 name = "homelab-edge"
@@ -380,25 +375,6 @@ requires-dist = [
     { name = "homelab-platform", editable = "units/platform" },
     { name = "homelab-tooling", editable = "units/tooling" },
 ]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[[package]]
-name = "homelab-tinyfish-proxy"
-version = "0.0.1"
-source = { editable = "units/tinyfish-proxy" }
-dependencies = [
-    { name = "homelab-core" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "homelab-core", editable = "units/homelab" }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "homelab-core", editable = "units/homelab" }]

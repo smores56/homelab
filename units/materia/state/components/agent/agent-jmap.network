@@ -1,0 +1,14 @@
+# The internal bridge between the MCP broker (10.89.77.2) and the
+# secret-free-at-rest agent-jmap adapter (10.89.77.3). no_default_route=true
+# keeps the broker off the public network here too; the adapter alone reaches
+# mail.thundermail.com through agent-egress.network. It is not Internal=true so
+# bridge DNS works, IPv6=false keeps it IPv4-only, and only agentgateway plus the
+# adapter join it.
+[Unit]
+Description=Smortress agent JMAP network (no egress)
+
+[Network]
+Subnet=10.89.77.0/24
+Options=no_default_route=true
+IPv6=false
+NetworkDeleteOnStop=true

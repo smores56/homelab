@@ -1,0 +1,82 @@
+# The agentgateway MCP broker: federates the curated Immich and Thundermail
+# OpenAPI tool surfaces for the personal assistant. It holds the mounted
+# provider credentials and reaches only the internal Immich and JMAP bridges;
+# it has no public route. The egress proxy runs from egress.yaml on its own
+# assistant-only proxy bridge because v1.8.1 tunnel-mode CONNECT is
+# process-global and L2 peers could otherwise call each other's listener.
+config:
+  adminAddr: "off"
+  readinessAddr: "off"
+  statsAddr: "off"
+  storage:
+    mode: readOnly
+  session:
+    key: disabled
+gateways:
+  mcp:
+    port: 18011
+    bindAddress: 10.89.75.2
+mcp:
+  gateways: [mcp]
+  prefixMode: never
+  targets:
+  - name: immich
+    openapi:
+      schema:
+        file: /etc/agentgateway/immich.openapi.json
+      host: 10.89.76.3:2283
+    policies:
+      # backendAuth runs before requestHeaderModifier: the header insert replaces
+      # any client-supplied x-api-key, and the later Host rewrite leaves it intact.
+      backendAuth:
+        credentials:
+        - location:
+            header:
+              name: x-api-key
+              prefix: ""
+          key:
+            file: /run/secrets/agent-immich-api-key
+      requestHeaderModifier:
+        set:
+          Host: immich-server:2283
+  # The JMAP adapter is reachable only at literal http://10.89.77.3:18013 on
+  # the internal agent-jmap bridge. backendAuth inserts the private password
+  # header and replaces any client-supplied value; do not add a post-auth
+  # requestHeaderModifier remove because it would strip the injected secret.
+  - name: thundermail
+    openapi:
+      schema:
+        file: /etc/agentgateway/thundermail.openapi.json
+      host: 10.89.77.3:18013
+    policies:
+      backendAuth:
+        credentials:
+        - location:
+            header:
+              name: x-thundermail-password
+              prefix: ""
+          key:
+            file: /run/secrets/agent-thundermail-app-password
+  policies:
+    mcpAuthorization:
+      rules:
+      - allow: 'mcp.tool.name == "immich_album_list"'
+      - allow: 'mcp.tool.name == "immich_album_create"'
+      - allow: 'mcp.tool.name == "immich_album_rename"'
+      - allow: 'mcp.tool.name == "immich_album_delete"'
+      - allow: 'mcp.tool.name == "immich_album_add_asset"'
+      - allow: 'mcp.tool.name == "immich_album_remove_asset"'
+      - allow: 'mcp.tool.name == "immich_asset_search"'
+      - allow: 'mcp.tool.name == "mail_folder_list"'
+      - allow: 'mcp.tool.name == "mail_folder_create"'
+      - allow: 'mcp.tool.name == "mail_folder_rename"'
+      - allow: 'mcp.tool.name == "mail_folder_delete"'
+      - allow: 'mcp.tool.name == "sieve_script_list"'
+      - allow: 'mcp.tool.name == "sieve_script_get"'
+      - allow: 'mcp.tool.name == "sieve_script_validate"'
+      - allow: 'mcp.tool.name == "sieve_script_put"'
+      - allow: 'mcp.tool.name == "sieve_script_activate"'
+      - allow: 'mcp.tool.name == "sieve_script_deactivate"'
+      - allow: 'mcp.tool.name == "sieve_script_delete"'
+      - allow: 'mcp.tool.name == "calendar_list"'
+      - allow: 'mcp.tool.name == "calendar_event_create"'

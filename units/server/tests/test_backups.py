@@ -38,7 +38,6 @@ REPOSITORIES = {
 EXPECTED_PROFILES = {
     "agent": {
         "feeds": ["/raw/email", "/raw/calendar", "/state/agent/feeds"],
-        "agent-media": ["/state/agent/media"],
         "agent-local": ["/state/agent/local"],
     },
     "beszel": {"beszel": ["/state/beszel"]},
@@ -149,7 +148,6 @@ def test_backup_plane_layout_services_and_paths(layout, tooling_cli) -> None:
         "/var/lib/agent/local",
         "/var/lib/agent/general",
         "/var/lib/agent/feeds",
-        "/var/lib/agent/media",
     )
     for service in services:
         for path in layout("service_paths_for", service).splitlines():
@@ -198,7 +196,7 @@ def test_all_profiles_are_v2_mixins_for_exact_restore_units(repo_root: Path) -> 
                 }
                 total += 1
         assert set(profiles) == want
-    assert total == 33
+    assert total == 30
     first = next(iter(mixins_by_component.values()))
     assert all(mixins == first for mixins in mixins_by_component.values())
     for path in files:
@@ -223,7 +221,7 @@ def test_backup_services_bracket_recovery_points(repo_root: Path, tooling_cli, l
     ).stdout.strip()
     assert image_ref == f"docker.io/creativeprojects/resticprofile:{version}"
     services = sorted((repo_root / MATERIA).glob("*/*-backup-*.service"))
-    assert len(services) == 33
+    assert len(services) == 30
     for path in services:
         text = path.read_text(encoding="utf-8")
         assert image_ref in text
@@ -239,7 +237,7 @@ def test_backup_services_bracket_recovery_points(repo_root: Path, tooling_cli, l
     for relative in LEGACY_RESTIC:
         assert not (repo_root / relative).exists(), relative
     layout_services = _array(layout, "services")
-    assert len(layout_services) == 11
+    assert len(layout_services) == 10
     for path in (repo_root / MATERIA).glob("*/*-backup-*.service"):
         completed = tooling_cli(
             "storage-layout",
@@ -1181,7 +1179,6 @@ def test_every_backup_service_brackets_snapshot_with_hardened_container(
 def test_personal_datasets_each_belong_to_one_restore_unit(layout) -> None:
     personal_datasets = (
         "state/agent-local",
-        "state/agent-media",
         "raw/files",
         "raw/photos",
         "raw/music",
@@ -1193,7 +1190,7 @@ def test_personal_datasets_each_belong_to_one_restore_unit(layout) -> None:
         "state/opdshelf",
     )
     units = [line for line in layout("array", "units").splitlines() if line]
-    contract_units = ["agent-local", "agent-media"]
+    contract_units = ["agent-local"]
     for key in personal_datasets:
         owners = []
         mountpoint = layout("mountpoint_for", key)
@@ -1207,5 +1204,4 @@ def test_personal_datasets_each_belong_to_one_restore_unit(layout) -> None:
                     break
         assert len(owners) == 1, (key, owners)
     assert layout("service_paths_for", "agent-local") == "/state/agent/local"
-    assert layout("service_paths_for", "agent-media") == "/state/agent/media"
-    assert contract_units == ["agent-local", "agent-media"]
+    assert contract_units == ["agent-local"]

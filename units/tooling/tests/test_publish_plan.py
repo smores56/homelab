@@ -34,10 +34,9 @@ def test_all_rows_are_the_tree_application_images() -> None:
             str(REPO),
             "ls-files",
             "units/agent-egress/image/Containerfile",
-            "units/agent-media/image/Containerfile",
+            "units/agent-jmap/image/Containerfile",
             "units/agent-runtime/image/Containerfile",
             "units/assistant/image/Containerfile",
-            "units/tinyfish-proxy/image/Containerfile",
         ],
         capture_output=True,
         text=True,
@@ -52,7 +51,7 @@ def test_all_rows_are_the_tree_application_images() -> None:
     assert proc.returncode == 0, proc.stderr
     rows = [line.split("\t", 1)[1] for line in proc.stdout.splitlines()]
     assert sorted(rows) == sorted(dockerfiles)
-    assert len(rows) == 5
+    assert len(rows) == 4
 
 
 def test_plan_selects_rows_from_copy_sources() -> None:
@@ -61,6 +60,10 @@ def test_plan_selects_rows_from_copy_sources() -> None:
     )
     assert proc.returncode == 0
     assert proc.stdout == "agent-egress\tunits/agent-egress/image/Containerfile\n"
+
+    proc = run_cli(["publish-plan", "--path", "units/agent-jmap/src/homelab/agent_jmap/server.py"])
+    assert proc.returncode == 0
+    assert proc.stdout == "agent-jmap\tunits/agent-jmap/image/Containerfile\n"
 
     proc = run_cli(
         ["publish-plan", "--path", "units/tooling/src/homelab/tooling/server_services.py"]
@@ -82,8 +85,7 @@ def test_plan_selects_rows_from_copy_sources() -> None:
 
     proc = run_cli(["publish-plan", "--path", "units/homelab/src/homelab/core/proxy_core.py"])
     assert proc.returncode == 0
-    assert "tinyfish-proxy\tunits/tinyfish-proxy/image/Containerfile" in proc.stdout
-    assert "agent-egress\tunits/agent-egress/image/Containerfile" in proc.stdout
+    assert proc.stdout == "agent-egress\tunits/agent-egress/image/Containerfile\n"
 
 
 def test_derived_row_builds_after_base() -> None:
@@ -103,7 +105,7 @@ def test_plan_builds_nothing_for_unrelated_paths() -> None:
     for path in (
         "docs/conventions.md",
         "docs/secrets.md",
-        "units/agent-media/README.md",
+        "units/agent-egress/README.md",
     ):
         proc = run_cli(["publish-plan", "--path", path])
         assert proc.returncode == 0, proc.stderr
@@ -114,7 +116,7 @@ def test_dispatch_and_first_push_build_every_row() -> None:
     all_rows = run_cli(["publish-plan", "--all"])
     assert all_rows.returncode == 0
     want = len(all_rows.stdout.splitlines())
-    assert want == 5
+    assert want == 4
     head = subprocess.run(
         ["git", "-C", str(REPO), "rev-parse", "HEAD"],
         capture_output=True,

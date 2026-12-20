@@ -48,7 +48,6 @@ DATASET_MOUNT: dict[str, str] = {
     "state/navidrome": "/var/lib/state/navidrome",
     "state/agent-local": "/var/lib/state/agent/local",
     "state/agent-feeds": "/var/lib/state/agent/feeds",
-    "state/agent-media": "/var/lib/state/agent/media",
 }
 
 #: Every table key in a deterministic order: data paths then state services.
@@ -70,7 +69,6 @@ DATASET_ORDER: tuple[str, ...] = (
     "state/navidrome",
     "state/agent-local",
     "state/agent-feeds",
-    "state/agent-media",
 )
 
 #: Parent datasets. A ZFS child cannot exist without its parent. `raw` and
@@ -105,7 +103,6 @@ DATASET_ROOT: dict[str, str] = {
     "state/navidrome": "state",
     "state/agent-local": "state",
     "state/agent-feeds": "state",
-    "state/agent-media": "state",
 }
 
 #: The documented T4 merge order: smallest first, largest last. Photos (the
@@ -230,7 +227,6 @@ UNITS: tuple[str, ...] = (
     "wallpapers",
     "github",
     "feeds",
-    "agent-media",
     "agent-local",
     "home",
 )
@@ -349,7 +345,6 @@ SERVICE_PATHS: dict[str, str] = {
     "wallpapers": "/raw/wallpapers",
     "github": "/raw/github",
     "feeds": "/raw/email /raw/calendar /state/agent/feeds",
-    "agent-media": "/state/agent/media",
     "agent-local": "/state/agent/local",
     "home": "/state/home",
 }

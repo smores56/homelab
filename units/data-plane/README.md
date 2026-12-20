@@ -44,9 +44,8 @@ It reads a feed and writes the journal it is given; nothing here shells out,
 reaches a network, or needs a host.
 
 The package's tests live beside it under `units/data-plane/tests/` and run as
-the `//units/data-plane:test` workspace task; the unit depends on
-`homelab-agent-media` for the shared IMAP LIST corpus under its upstream
-`tests/fixtures/` tree.
+the `//units/data-plane:test` workspace task. The IMAP LIST corpus under
+`tests/fixtures/imap/corpus.json` is local data-plane test data.
 
 ## Integration
 

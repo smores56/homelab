@@ -21,18 +21,30 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "MANIFEST.toml",
         "agent-local.container",
         "agent-model.container",
-        "agent-media.container",
-        "tinyfish-proxy.container",
+        "agentgateway.container",
+        "agentgateway-egress.container",
+        "agent-jmap.container",
         "agent-egress-proxy.container",
         "browser.container",
         "source-watch.container",
         "agent-config.container",
         "agent-local.network",
+        "agent-gateway.network",
+        "agent-proxy.network",
+        "agent-immich.network",
+        "agent-jmap.network",
         "agent-egress.network",
         "agent-collect.network",
         "agent-ffs.network",
+        "gateway/config.yaml",
+        "gateway/egress.yaml",
+        "gateway/immich.openapi.json",
+        "gateway/thundermail.openapi.json",
         "agent-egress.sh",
         "agent-egress.nft",
+        "agent-gateway-guard.sh",
+        "agent-gateway-guard.nft",
+        "agent-proxy-guard.nft",
         "agent-collect-sync.service",
         "agent-collect-sync.timer",
         "agent-collect-calendar.service",
@@ -130,11 +142,18 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     "agent/agent-config.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
     "agent/agent-egress-proxy.container": "ghcr.io/smores56/homelab/agent-egress:latest",
     "agent/agent-local.container": "ghcr.io/smores56/homelab/assistant:latest",
-    "agent/agent-media.container": "ghcr.io/smores56/homelab/agent-media:latest",
+    "agent/agentgateway.container": (
+        "cr.agentgateway.dev/agentgateway@sha256:"
+        "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+    ),
+    "agent/agentgateway-egress.container": (
+        "cr.agentgateway.dev/agentgateway@sha256:"
+        "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+    ),
+    "agent/agent-jmap.container": "ghcr.io/smores56/homelab/agent-jmap:latest",
     "agent/agent-model.container": "ghcr.io/ggml-org/llama.cpp:server-cuda",
     "agent/browser.container": "docker.io/chromedp/headless-shell:latest",
     "agent/source-watch.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
-    "agent/tinyfish-proxy.container": "ghcr.io/smores56/homelab/tinyfish-proxy:latest",
     "beszel/beszel-agent.container": "docker.io/henrygd/beszel-agent:alpine",
     "beszel/beszel.container": "docker.io/henrygd/beszel:latest",
     "build-cache/build-cache-db.container": "docker.io/library/postgres:17",
@@ -247,13 +266,34 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     state_root: Path,
 ) -> None:
     component = state_root / "components" / "agent"
-    for network in ("agent-local", "agent-egress", "agent-collect", "agent-ffs"):
+    for network in (
+        "agent-local",
+        "agent-gateway",
+        "agent-proxy",
+        "agent-immich",
+        "agent-jmap",
+        "agent-egress",
+        "agent-collect",
+        "agent-ffs",
+    ):
         unit = parse_unit_file(component / f"{network}.network")
         assert unit.value("Network", "NetworkDeleteOnStop") == "true"
         assert not unit.has_key("Network", "NetworkName")
     local = parse_unit_file(component / "agent-local.network")
     assert local.value("Network", "Options") == "no_default_route=true"
     assert local.value("Network", "Internal") != "true"
+    for network, subnet in (
+        ("agent-gateway", "10.89.75.0/24"),
+        ("agent-proxy", "10.89.78.0/24"),
+        ("agent-immich", "10.89.76.0/24"),
+        ("agent-jmap", "10.89.77.0/24"),
+    ):
+        unit = parse_unit_file(component / f"{network}.network")
+        assert unit.value("Network", "Subnet") == subnet
+        assert unit.value("Network", "Options") == "no_default_route=true"
+        assert unit.value("Network", "IPv6") == "false"
+        assert unit.value("Network", "Internal") != "true"
+    assert parse_unit_file(component / "agent-egress.network").value("Network", "IPv6") == "false"
     ffs = parse_unit_file(component / "agent-ffs.network")
     assert ffs.value("Network", "Subnet") == "10.89.73.0/24"
     assert ffs.value("Network", "Internal") == "true"
@@ -261,6 +301,18 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     manifest = _manifest(state_root, "agent")
     rows = _service_rows(manifest)
     assert rows["agent-local-network.service"]["RestartedBy"] == ["agent-local.network"]
+    assert rows["agent-gateway-network.service"]["RestartedBy"] == [
+        "agent-gateway.network",
+        "agent-gateway-guard.sh",
+        "agent-gateway-guard.nft",
+    ]
+    assert rows["agent-proxy-network.service"]["RestartedBy"] == [
+        "agent-proxy.network",
+        "agent-gateway-guard.sh",
+        "agent-proxy-guard.nft",
+    ]
+    assert rows["agent-immich-network.service"]["RestartedBy"] == ["agent-immich.network"]
+    assert rows["agent-jmap-network.service"]["RestartedBy"] == ["agent-jmap.network"]
     assert rows["agent-collect-network.service"]["RestartedBy"] == ["agent-collect.network"]
     assert rows["agent-ffs-network.service"]["RestartedBy"] == ["agent-ffs.network"]
     assert rows["agent-egress-network.service"]["RestartedBy"] == [
@@ -271,19 +323,34 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     assert rows["agent-local.service"]["RestartedBy"] == [
         "agent-local.container",
         "agent-local.network",
+        "agent-gateway.network",
+        "agent-proxy.network",
     ]
+    assert rows["agentgateway.service"]["RestartedBy"] == [
+        "agentgateway.container",
+        "gateway/config.yaml",
+        "gateway/immich.openapi.json",
+        "gateway/thundermail.openapi.json",
+        "agent-gateway.network",
+        "agent-immich.network",
+        "agent-jmap.network",
+    ]
+    assert rows["agentgateway-egress.service"]["RestartedBy"] == [
+        "agentgateway-egress.container",
+        "gateway/egress.yaml",
+        "agent-proxy.network",
+        "agent-egress.network",
+    ]
+    assert rows["agent-jmap.service"]["RestartedBy"] == [
+        "agent-jmap.container",
+        "agent-jmap.network",
+        "agent-egress.network",
+    ]
+    assert rows["immich-server.service"]["State"] == "lazy"
+    assert rows["immich-server.service"]["RestartedBy"] == ["agent-immich.network"]
     assert rows["agent-model.service"]["RestartedBy"] == [
         "agent-model.container",
         "agent-local.network",
-    ]
-    assert rows["tinyfish-proxy.service"]["RestartedBy"] == [
-        "tinyfish-proxy.container",
-        "agent-local.network",
-        "agent-egress.network",
-    ]
-    assert rows["agent-media.service"]["RestartedBy"] == [
-        "agent-media.container",
-        "agent-collect.network",
     ]
     assert rows["agent-egress-proxy.service"]["RestartedBy"] == [
         "agent-egress-proxy.container",
@@ -566,8 +633,11 @@ def test_immich_component_dump_units_and_shared_network(state_root: Path) -> Non
     dump = _unit(state_root, "immich", "immich-dump.service")
     assert dump.value("Service", "ExecStart") == "/var/lib/materia/scripts/immich-dump.sh"
     assert dump.value("Service", "Type") == "oneshot"
-    agent_media = _unit(state_root, "agent", "agent-media.container")
-    assert "immich.network" in agent_media.values("Container", "Network")
+    server_networks = server.values("Container", "Network")
+    assert server_networks == (
+        "immich.network",
+        "agent-immich.network:ip=10.89.76.3",
+    )
     assert (component / "immich-dump.sh").is_file()
     assert (component / "immich-dump.timer").is_file()
 

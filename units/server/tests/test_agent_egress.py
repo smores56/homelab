@@ -216,8 +216,12 @@ def test_egress_static_contract(repo_root: Path) -> None:
     assert "0.0.0.0/0" not in policy
     assert policy.count("policy accept") == 2
     assert "agent-local" not in policy
-    assert "Network=agent-egress.network" in (
-        repo_root / "units/materia/state/components/agent/tinyfish-proxy.container"
-    ).read_text(encoding="utf-8")
+    for unit in (
+        "agentgateway-egress.container",
+        "agent-jmap.container",
+    ):
+        assert "Network=agent-egress.network" in (
+            repo_root / f"units/materia/state/components/agent/{unit}"
+        ).read_text(encoding="utf-8")
     assert 'network inspect "$network"' in renderer
     assert "/var/lib/materia/components/agent/agent-egress.nft" in renderer

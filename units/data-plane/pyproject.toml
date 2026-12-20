@@ -13,8 +13,7 @@ module-name = "homelab.data_plane"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-agent-media", "homelab-core"]
+dev = ["homelab-core"]
 
 [tool.uv.sources]
-homelab-agent-media = { workspace = true }
 homelab-core = { workspace = true }

@@ -33,6 +33,28 @@ the same data twice, the collectors that wrote them are deleted, and no unit mou
 a path under it. There is no `replica/` tree either — a file source is read where
 it lives and an API source is read from its feed, so nothing is collected twice.
 
+## Typed tools and the only web path
+
+The personal assistant (`agent-local`) reaches managed operations through one
+remote MCP server named `gateway` at `http://10.89.75.2:18011/mcp` on the sealed
+`agent-gateway.network` bridge. The `agentgateway` broker federates the curated
+Immich album/asset surface (no asset deletion), Thundermail mail-folder and
+Sieve management through the secret-free-at-rest `agent-jmap` adapter, and
+capability-gated calendar listing plus structured event creation; the broker is
+the only container holding the Immich key and Thundermail app password and has
+no default route. Fixed-listener nftables guards loaded with the gateway and
+proxy network units drop host-originated and non-assistant routed traffic to the
+broker and egress proxy ports, leaving only the assistant's fixed addresses
+able to open them. The assistant's built-in `websearch` (TinyFish provider) is
+the only web path: its directly injected `TINYFISH_API_KEY` reaches only the
+TLS-SNI-pinned `agent.tinyfish.ai:443` CONNECT allowlist on the secret-free
+`agentgateway-egress` proxy at `10.89.78.2:18012`; `webfetch` remains denied
+and `curl`, `wget` and arbitrary fetches are forbidden by the assistant
+instructions, while the sealed bridges have no default route so only that
+pinned tunnel is reachable. Typed tools do not replace the read paths above:
+`/srv` files, feeds and mail/calendar pages remain the source for library and
+mailbox content, and the local `read`, `grep` and `glob` tools read them.
+
 ## A feed's `state.json` is its change channel
 
 A feed's `state.json` is written last and replaced whole, so its presence is the

@@ -139,10 +139,8 @@ class ViewPathTests(unittest.TestCase):
             "/repo-archive": "/raw/github",
             "/lib/opdshelf": "/state/opdshelf",
             "/lib/immich/postgres": "/state/immich/postgres",
-            "/lib/agent/media": "/state/agent/media",
             "/lib/state/opdshelf": "/state/opdshelf",
             "/lib/state/immich/postgres": "/state/immich/postgres",
-            "/lib/state/agent/media": "/state/agent/media",
         }
         for old, new in cases.items():
             with self.subTest(old=old):

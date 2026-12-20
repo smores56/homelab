@@ -28,8 +28,8 @@ Type=simple
 UMask=0077
 # `--replace` clears a container a previous killed run left behind; without it a
 # restart fails on the name. The app password is a Podman secret mounted at uid
-# 1000 mode 0400, shared with agent-media: there is no session, token or keypair
-# on this host to mount beside it, and only this process is told its path.
+# 1000 mode 0400: there is no session, token or keypair on this host to mount
+# beside it, and only this process is told its path.
 ExecStart=/usr/bin/podman run --rm --pull=always --replace --name agent-mail-stream \
   --network systemd-agent-collect \
   --read-only --cap-drop=all --security-opt no-new-privileges \

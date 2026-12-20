@@ -19,12 +19,16 @@ Markdown under `/srv/files/notes`. The vault is for reading only.
 
 ## Tools
 
-- `tinyfish` MCP: `search` for the public web. It is the only web path; do not
-  try `curl` or `wget` to the internet, because the bridge has no default
-  route. There is no `fetch_content`, media, browser, or generic fetch.
-  Search only public or general terms; never put `/srv` content, paths,
-  emails, or private notes in a query. Use the local `read`, `grep`, and
-  `glob` tools for the data plane.
+- `gateway` MCP: Immich album and asset tools (no asset deletion), mail folder
+  management (`mail_folder_*`), Sieve script management (`sieve_script_*`), and
+  calendar listing plus structured event creation (`calendar_list`,
+  `calendar_event_create`) when the provider exposes calendars.
+- Built-in `websearch` (TinyFish provider) is the only web path. Use it only
+  for public or general terms; never put `/srv` content, paths, emails,
+  private notes or other private data in a query. Do not use `webfetch`,
+  `curl`, `wget` or arbitrary fetches; the bridges have no default route.
+  The local `read`, `grep` and `glob` tools over `/srv` remain the source for
+  `/srv` content.
 - Shell, read, edit and write tools run inside this container. There is no
   `sudo`, no package install and no host home.
 

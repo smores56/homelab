@@ -14,3 +14,10 @@ current or last-good OpenCode tree and falls back to the image bootstrap.
 `publish-image.yml` builds, signs and publishes
 `ghcr.io/smores56/homelab/assistant:latest`. Its catalog row and base
 relationship live in `units/tooling/src/homelab/tooling/_catalog.py`.
+
+The personal assistant container (`units/materia/state/components/agent/agent-local.container`)
+runs this image with the direct `TINYFISH_API_KEY` Podman environment secret,
+`HTTPS_PROXY=http://10.89.78.2:18012` and the `NO_PROXY` list for the local
+model and gateway containers. Its config names the single `gateway` remote MCP
+server, enables built-in TinyFish `websearch`, and denies `webfetch`; the live
+proofs and rotation steps are in `units/server/runbook.md` §3.5, §5.5–§5.6.

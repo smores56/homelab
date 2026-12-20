@@ -14,6 +14,31 @@ ROOTFS = "units/server/state/rootfs"
 SYSTEMD = "units/server/state/systemd"
 MATERIA = "units/materia/state/components"
 RUNBOOK = "units/server/runbook.md"
+GATEWAY_DOC_FILES = (
+    "units/server/runbook.md",
+    "docs/secrets.md",
+    "docs/agent-data-plane.md",
+    "docs/conventions.md",
+    "units/materia/README.md",
+    "units/recovery/README.md",
+    "units/agent-jmap/README.md",
+    "units/agent-egress/README.md",
+    "units/assistant/README.md",
+)
+PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD)\b")
+STALE_LIVE_RE = re.compile(r"tinyfish-proxy|(?<!unit:)agent-media|18009|18010")
+
+
+def _missing(text: str, needles: tuple[str, ...]) -> list[str]:
+    return [needle for needle in needles if needle not in text]
+
+
+def _docs_with_placeholders(texts: dict[str, str]) -> list[str]:
+    return sorted(path for path, text in texts.items() if PLACEHOLDER_RE.search(text))
+
+
+def _docs_with_stale_live_commands(texts: dict[str, str]) -> list[str]:
+    return sorted(path for path, text in texts.items() if STALE_LIVE_RE.search(text))
 
 
 def _runtime_stage_dnf(text: str) -> list[str] | None:
@@ -336,38 +361,8 @@ def run(ctx: Context, report: Report) -> None:
         ),
     )
     report.check(
-        "the tinyfish image builds the proxy unit wheel",
-        ctx.has(
-            "uv build --wheel --no-cache --out-dir /wheels units/tinyfish-proxy",
-            "units/tinyfish-proxy/image/Containerfile",
-        ),
-    )
-    report.check(
-        "the tinyfish image installs the shared proxy core",
-        ctx.has(
-            "homelab.core.proxy_core",
-            "units/tinyfish-proxy/image/Containerfile",
-        ),
-    )
-    report.check(
-        "the tinyfish proxy pins its upstream",
-        ctx.has(
-            'UPSTREAM_HOST = "agent.tinyfish.ai"',
-            "units/tinyfish-proxy/src/homelab/tinyfish_proxy/proxy.py",
-        ),
-    )
-    report.check(
-        "the tinyfish proxy serves the MCP path only",
-        ctx.has(
-            'UPSTREAM_PATH = "/mcp"', "units/tinyfish-proxy/src/homelab/tinyfish_proxy/proxy.py"
-        ),
-    )
-    report.check(
-        "the tinyfish proxy's upstream is not configurable at runtime",
-        not ctx.has_re(
-            "units/tinyfish-proxy/src/homelab/tinyfish_proxy/proxy.py",
-            r'environ\[.*(UPSTREAM|HOST)|os\.environ\.get\("TINYFISH_PROXY_UPSTREAM',
-        ),
+        "the agent-egress image keeps the shared proxy core import",
+        ctx.has("homelab.core.proxy_core", "units/agent-egress/image/Containerfile"),
     )
     local_provider = provider_map.get("local", {})
     local_settings = local_provider.get("settings", {}) if isinstance(local_provider, dict) else {}
@@ -377,28 +372,63 @@ def run(ctx: Context, report: Report) -> None:
     )
     mcp = template.get("mcp", {})
     mcp_servers = mcp.get("servers", {}) if isinstance(mcp, dict) else {}
-    tinyfish = mcp_servers.get("tinyfish", {}) if isinstance(mcp_servers, dict) else {}
+    gateway = mcp_servers.get("gateway", {}) if isinstance(mcp_servers, dict) else {}
     report.check(
-        "the assistant config names only the TinyFish sidecar",
-        isinstance(tinyfish, dict)
-        and tinyfish.get("url") == "http://tinyfish-proxy:18009/mcp"
+        "the assistant config names only the gateway broker remote MCP server",
+        isinstance(gateway, dict)
+        and gateway.get("url") == "http://10.89.75.2:18011/mcp"
+        and gateway.get("type") == "remote"
+        and gateway.get("oauth") is False
+        and gateway.get("codemode") is False
         and isinstance(mcp_servers, dict)
-        and len(mcp_servers) == 1,
+        and sorted(mcp_servers) == ["gateway"],
     )
     report.check(
-        "the opencode.json names the tinyfish proxy, not the provider",
-        ctx.has("http://tinyfish-proxy:18009/mcp", template_file),
+        "the assistant template enables built-in TinyFish websearch",
+        template.get("websearch") == {"provider": "tinyfish"}
+        and ctx.lacks("agent.tinyfish.ai", template_file),
+    )
+    template_policies = template.get("policies", [])
+    template_policy_list = (
+        [entry for entry in template_policies if isinstance(entry, dict)]
+        if isinstance(template_policies, list)
+        else []
     )
     report.check(
-        "the opencode.json never names the tinyfish upstream",
-        ctx.lacks("agent.tinyfish.ai", template_file),
-    )
-    report.check(
-        "the opencode.json exposes the MCP tools directly",
-        isinstance(tinyfish, dict)
-        and tinyfish.get("type") == "remote"
-        and tinyfish.get("oauth") is False
-        and tinyfish.get("codemode") is False,
+        "the assistant template allows only local provider and gateway MCP with direct web denies",
+        any(
+            entry.get("action") == "provider.use"
+            and entry.get("resource") == "*"
+            and entry.get("effect") == "deny"
+            for entry in template_policy_list
+        )
+        and any(
+            entry.get("action") == "provider.use"
+            and entry.get("resource") == "local"
+            and entry.get("effect") == "allow"
+            for entry in template_policy_list
+        )
+        and any(
+            entry.get("action") == "mcp.use"
+            and entry.get("resource") == "gateway"
+            and entry.get("effect") == "allow"
+            for entry in template_policy_list
+        )
+        and not any(
+            entry.get("action") == "mcp.use" and entry.get("resource") == "tinyfish"
+            for entry in template_policy_list
+        )
+        and not any(
+            entry.get("action") == "tool.use"
+            and entry.get("resource") in ("tinyfish_fetch_content", "websearch:*")
+            for entry in template_policy_list
+        )
+        and any(
+            entry.get("action") == "tool.use"
+            and entry.get("resource") == "webfetch:*"
+            and entry.get("effect") == "deny"
+            for entry in template_policy_list
+        ),
     )
     key_mentioning = sorted(
         path.relative_to(ctx.root).as_posix()
@@ -410,8 +440,8 @@ def run(ctx: Context, report: Report) -> None:
         if "tinyfish-api-key" in ctx.text(path)
     )
     report.check(
-        "only the tinyfish proxy names the search key",
-        key_mentioning == [f"{MATERIA}/agent/tinyfish-proxy.container"],
+        "the assistant container names the search key, not the seed or templates",
+        key_mentioning == [f"{MATERIA}/agent/agent-local.container"],
         " ".join(key_mentioning) or "none",
     )
     report.check(
@@ -606,4 +636,320 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "no panic reboot without a counter",
         not ctx.exists(f"{ROOTFS}/etc/sysctl.d/10-panic.conf"),
+    )
+
+    runbook = ctx.text(RUNBOOK)
+    preflight_needles = (
+        '.transports.docker["cr.agentgateway.dev/agentgateway"][0].type == "insecureAcceptAnything"',
+        "sudo podman network ls",
+        "sudo podman network inspect --format",
+        "10.89.75.0/24",
+        "10.89.78.0/24",
+        "10.89.76.0/24",
+        "10.89.77.0/24",
+        "publish-images.yml",
+    )
+    missing_preflight = _missing(runbook, preflight_needles)
+    report.check(
+        "the runbook preflights the gateway policy entry and dedicated subnets",
+        not missing_preflight,
+        " ".join(missing_preflight),
+    )
+    report.check(
+        "the runbook names the four images the publish workflow builds",
+        "Only the four images this repository" in runbook and "Only the five images" not in runbook,
+    )
+    report.check(
+        "the runbook starts the gateway, proxy, adapter, model and assistant in order",
+        "sudo systemctl start agentgateway.service\n"
+        "sudo systemctl start agentgateway-egress.service\n"
+        "sudo systemctl start agent-jmap.service\n"
+        "sudo systemctl start agent-model.service\n"
+        "sudo systemctl start agent-config.service\n"
+        "sudo systemctl start agent-local.service" in runbook,
+    )
+    gateway_runbook_needles = (
+        "10.89.75.2:18011",
+        "10.89.78.2:18012",
+        "10.89.77.3:18013",
+        "ss -ltnH",
+        "nsenter -t",
+        "cat /proc/net/route",
+        "cat /proc/net/ipv6_route",
+        "no_default_route",
+        "agent-egress.network",
+        "agent-proxy.network",
+        "systemd-agent-gateway 10.89.75.2",
+        "systemd-agent-proxy 10.89.78.2",
+        "systemd-agent-jmap 10.89.77.3",
+        "systemd-agent-immich 10.89.76.3",
+        "agent-model",
+        "systemd-agent-egress",
+        "systemd-immich",
+        "systemd-agent-jmap",
+        "systemd-agent-immich",
+        "immich-server",
+        "peer_refused",
+        "network_refused",
+        "host_refused",
+        "coding_refused",
+        "agent_gateway_guard",
+        "agent_proxy_guard",
+        "guard table missing",
+        "probe failed: host ->",
+        "probe failed: agent-coding ->",
+        "unexpected reachability: host ->",
+        "unexpected reachability: agent-coding ->",
+        "probe failed: broker -> proxy",
+        "unexpected reachability: broker -> proxy",
+        "unexpected reachability: proxy -> broker",
+        '10.89.76.3", 2283',
+        '10.89.77.3", 18013',
+        "curl -fsS http://10.89.77.3:18013/healthz",
+    )
+    missing_gateway = _missing(runbook, gateway_runbook_needles)
+    report.check(
+        "the runbook proves listeners, routes, fixed addresses and peer isolation",
+        not missing_gateway,
+        " ".join(missing_gateway),
+    )
+    assistant_runbook_needles = (
+        "service.json",
+        "TINYFISH_API_KEY",
+        "HTTPS_PROXY=http://10.89.78.2:18012",
+        "NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
+        "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2",
+        '(keys | sort) == ["env", "password", "port"]',
+        '.password | type == "string" and length > 0',
+        '.env | keys == ["SHELL"]',
+        '{"provider": "tinyfish"}',
+        "webfetch:*",
+        "two `true` lines and `env-ok`",
+        "opencode service set env TINYFISH_API_KEY",
+    )
+    missing_assistant = _missing(runbook, assistant_runbook_needles)
+    report.check(
+        "the runbook proves the assistant config, proxy environment and key-free service.json",
+        not missing_assistant,
+        " ".join(missing_assistant),
+    )
+    connect_needles = (
+        "openssl s_client",
+        "-proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443",
+        "-servername other.example",
+        "https://example.com/",
+        "https://agent.tinyfish.ai:8443/",
+        "http://example.com/",
+        "https://1.1.1.1/",
+        "https://[2606:4700:4700::1111]/",
+        "-L -o /dev/null",
+        "location:",
+        "https://agent.tinyfish.ai/mcp",
+        "X-API-Key",
+        'os.environ["TINYFISH_API_KEY"]',
+        "status 200 has_result True",
+        "sudo podman logs agent-local",
+        "sudo podman logs agentgateway-egress",
+    )
+    missing_connect = _missing(runbook, connect_needles)
+    report.check(
+        "the runbook proves the CONNECT allow/deny matrix and X-API-Key websearch",
+        not missing_connect,
+        " ".join(missing_connect),
+    )
+    tools_needles = (
+        "Mcp-Session-Id",
+        "tools 20 calendar True",
+        "calendar-tools-omitted",
+        "unlisted-tool-refused",
+        "immich_album_list",
+        "immich_album_create",
+        "immich_album_rename",
+        "immich_album_delete",
+        "immich_album_add_asset",
+        "immich_album_remove_asset",
+        "immich_asset_search",
+        '"body": {"query": "homelab"}',
+        '"path": {"album_id": album_id}',
+        '"body": {"albumName": scratch_album}',
+        'set(value) == {"data"}',
+        "cannot delete a system or role mail folder",
+        "Sieve script is read-only",
+        "sieveIsActive",
+        "import http.client",
+        "mail_folder_list",
+        "mail_folder_create",
+        "mail_folder_rename",
+        "mail_folder_delete",
+        "sieve_script_list",
+        "sieve_script_get",
+        "sieve_script_validate",
+        "sieve_script_put",
+        "sieve_script_activate",
+        "sieve_script_deactivate",
+        "sieve_script_delete",
+        "calendar_list",
+        "calendar_event_create",
+        "Mailbox/get",
+        "SieveScript/get",
+        "Calendar/get",
+        "urn:ietf:params:jmap:calendars",
+        "calendar_capability_present",
+        "materia-agent-thundermail-app-password",
+        "session_http_status 200",
+        "human-rules",
+        "agent-rules",
+        "managed",
+    )
+    missing_tools = _missing(runbook, tools_needles)
+    report.check(
+        "the runbook proves the MCP tools, JMAP probe and Sieve provisioning",
+        not missing_tools,
+        " ".join(missing_tools),
+    )
+    rotation_needles = (
+        "opencode service set env TINYFISH_API_KEY",
+        "sudo systemctl restart agent-config.service",
+        "sudo systemctl restart agent-local.service",
+        "sudo systemctl restart agentgateway.service",
+        "sudo systemctl restart agentgateway.service agent-mail-stream.service",
+        "sudo systemctl start agent-collect-calendar.service",
+        "agentgateway-egress.service` is secret-free and does not restart",
+        "agent-jmap.service` mounts no secret",
+    )
+    missing_rotation = _missing(runbook, rotation_needles)
+    report.check(
+        "the runbook rotates every credential and names the restarted readers",
+        not missing_rotation,
+        " ".join(missing_rotation),
+    )
+    cleanup_needles = (
+        "sudo rm -rf /var/lib/state/agent/media",
+        "test ! -e /var/lib/state/agent/media",
+        "forget --prune --host smortress --tag unit:agent-media",
+        "snapshots --json --no-lock --host smortress --tag unit:agent-media",
+        "set -euo pipefail",
+        "including any without `verified`",
+        "r2-credentials.yaml",
+        "no scheduled retention forgets",
+        "The two local snapshot queries and the R2 snapshot query each print `[]`",
+        "prove the 30 new template instances",
+        "# 30 enabled",
+        "`list-timers` must show 30 rows",
+    )
+    missing_cleanup = _missing(runbook, cleanup_needles)
+    report.check(
+        "the runbook documents post-proof media cleanup and the 30-profile backup set",
+        not missing_cleanup
+        and "# 33" not in runbook
+        and "unit:agent-media,verified" not in runbook,
+        " ".join(missing_cleanup),
+    )
+    recovery_needles = (
+        "agent-local.network",
+        "agent-gateway.network",
+        "agent-proxy.network",
+        "agent-immich.network",
+        "agent-jmap.network",
+        "agent-egress.network",
+        "agent-collect.network",
+        "agent-ffs.network",
+        "immich.network",
+    )
+    report.check(
+        "the runbook recovery matrix names every shared network",
+        not _missing(runbook, recovery_needles),
+    )
+
+    docs_texts = {relative: ctx.text(relative) for relative in GATEWAY_DOC_FILES}
+    secrets_doc = docs_texts["docs/secrets.md"]
+    secrets_needles = (
+        "`agent-config`, `agent-collect-calendar`, `agent-collect-finance`, "
+        "`agent-local`, `agent-mail-stream`, `agentgateway`",
+        "`agent-immich-api-key`",
+        "`agent-thundermail-app-password`",
+        "`agentgateway-egress.service` is secret-free",
+        "`agent-jmap` adapter is secret-free at rest",
+        "`opencode service set env TINYFISH_API_KEY`",
+    )
+    missing_secrets = _missing(secrets_doc, secrets_needles)
+    report.check(
+        "docs/secrets.md names the final consumers and rotation readers",
+        not missing_secrets,
+        " ".join(missing_secrets),
+    )
+    materia_doc = docs_texts["units/materia/README.md"]
+    materia_needles = (
+        "agentgateway",
+        "agentgateway-egress",
+        "agent-jmap",
+        "10.89.75.0/24",
+        "10.89.78.0/24",
+        "10.89.76.0/24",
+        "10.89.77.0/24",
+        "fixed-listener nftables guards",
+        "§5.28",
+    )
+    missing_materia = _missing(materia_doc, materia_needles)
+    report.check(
+        "units/materia/README.md describes the gateway split and dedicated bridges",
+        not missing_materia,
+        " ".join(missing_materia),
+    )
+    plane_doc = docs_texts["docs/agent-data-plane.md"]
+    plane_needles = (
+        "Typed tools and the only web path",
+        "agentgateway",
+        "agentgateway-egress",
+        "agent-jmap",
+        "TINYFISH_API_KEY",
+        "webfetch",
+        "10.89.75.2:18011",
+        "10.89.78.2:18012",
+        "Fixed-listener nftables guards",
+    )
+    missing_plane = _missing(plane_doc, plane_needles)
+    report.check(
+        "docs/agent-data-plane.md documents the gateway tools and search path",
+        not missing_plane,
+        " ".join(missing_plane),
+    )
+    recovery_doc = docs_texts["units/recovery/README.md"]
+    report.check(
+        "units/recovery/README.md records the retired media cleanup without a restore path",
+        all(
+            needle in recovery_doc
+            for needle in (
+                "/var/lib/state/agent/media",
+                "has no restore unit",
+                "gateway proof",
+                "scheduled retention does not forget",
+                "unit:agent-media",
+                "including any without `verified`",
+                "`ssd`",
+                "`hdd`",
+                "`r2`",
+                "verifies none remain",
+                "`agent-local`",
+                "`feeds`",
+            )
+        ),
+    )
+    conventions_doc = docs_texts["docs/conventions.md"]
+    report.check(
+        "docs/conventions.md keeps the application unit layout",
+        all(
+            needle in conventions_doc
+            for needle in ("agent-egress/", "agent-jmap/", "data-plane/", "recovery/")
+        ),
+    )
+    report.check(
+        "gateway docs contain no TODO or TBD placeholders",
+        not _docs_with_placeholders(docs_texts),
+        " ".join(_docs_with_placeholders(docs_texts)),
+    )
+    report.check(
+        "gateway docs contain no stale retired live commands or ports",
+        not _docs_with_stale_live_commands(docs_texts),
+        " ".join(_docs_with_stale_live_commands(docs_texts)),
     )
