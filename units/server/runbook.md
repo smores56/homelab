@@ -404,7 +404,7 @@ sudo find /etc/systemd/system -xtype l -delete
 **The image is the SELinux policy source now.** The build installs
 `homelab.cil` at priority 400 and labels tcp/8384 and tcp/8385 `http_port_t` in
 the image's `/etc/selinux` store, then links it with `semodule -N --refresh`
-(`units/server/Containerfile`). bootc generates `/usr/etc` from that store, so a
+(`units/server/image/Containerfile`). bootc generates `/usr/etc` from that store, so a
 fresh deployment's default and a healthy host's `/etc/selinux` are the same
 bytes. ostree's deployment finalizer has nothing to rebuild, though it relinks
 `policy.35` while it finalizes a staged deployment: the mtime moves and the

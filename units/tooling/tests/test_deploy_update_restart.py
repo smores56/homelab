@@ -148,7 +148,10 @@ def test_both_images_install_recorder_shims_and_unit_marks_its_end() -> None:
     for host in ("server", "edge"):
         containerfile = (REPO / f"units/{host}/image/Containerfile").read_text(encoding="utf-8")
         assert f"units/{host}/state/scripts/update-restart.sh" in containerfile
-        assert "COPY units/tooling/src/ /usr/lib/homelab/tooling-src/" in containerfile
+        assert (
+            "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
+            in containerfile
+        )
         shim = REPO / f"units/{host}/state/scripts/update-restart.sh"
         assert os.access(shim, os.X_OK)
         assert "homelab.tooling.cli update-restart" in shim.read_text(encoding="utf-8")

@@ -37,12 +37,14 @@ def test_tooling_exposes_every_service_and_tang_command() -> None:
 
 def test_server_and_runtime_images_install_tooling_shims() -> None:
     server = text("units/server/image/Containerfile")
-    assert "COPY units/tooling/src/ /usr/lib/homelab/tooling-src/" in server
+    assert (
+        "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv" in server
+    )
     assert (
         "for command in access-lockdown secrets-seed sops-decrypt "
         "selinux-policy-converge user-password; do" in server
     )
-    assert "PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli" in server
+    assert "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli" in server
     runtime = text("apps/images/agent-runtime/Containerfile")
     assert (
         "COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/"
@@ -115,10 +117,13 @@ def test_syncthing_hostcheck_quadlet_and_proxy_contract() -> None:
 def test_tang_image_installs_the_expected_thumbprint_shim() -> None:
     containerfile = text("units/tang/image/Containerfile")
     assert (
-        "COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/"
+        "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile
     )
-    assert "homelab.tooling.cli expected-thumbprint" in containerfile
+    assert (
+        "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli expected-thumbprint"
+        in containerfile
+    )
     assert "test -x /usr/libexec/expected-thumbprint" in containerfile
     runbook = text("units/tang/runbook.md")
     assert "sudo /usr/libexec/expected-thumbprint" in runbook

@@ -707,11 +707,14 @@ def test_storage_layout_cli_uses_env_roots(
 
 def test_containerfile_installs_tooling_source_and_command_shims() -> None:
     containerfile = (REPO_ROOT / "units/server/image/Containerfile").read_text()
-    assert "COPY units/tooling/src/ /usr/lib/homelab/tooling-src/" in containerfile
+    assert (
+        "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
+        in containerfile
+    )
     assert (
         "for command in storage-layout init-zpool zfs-ready apply-cache-quota "
         "init-data-luks open-hdd fix-crypttab; do"
     ) in containerfile
     assert (
-        'PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli %s "$@"'
+        'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli %s "$@"'
     ) in containerfile
