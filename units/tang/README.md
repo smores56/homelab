@@ -23,7 +23,7 @@ the unit to the `tang` role with machine scope.
 `image/Containerfile` consumes the shared `units/python-base` image in a
 `python-runtime` stage (`ARG PYTHON_BASE_IMAGE`, default
 `ghcr.io/smores56/homelab/python-base:latest`) and builds the workspace venv with
-`uv sync --locked --all-packages --no-dev --no-editable` at
+`uv sync --frozen --package homelab-tang --no-dev --no-editable` at
 `/usr/libexec/homelab/venv`. The final Fedora image copies `/opt/homelab-python`
 and that venv and puts them on `PATH`; it does not install a distribution
 `python3` or `jq`. Build validation and the tang shims invoke the installed venv

@@ -921,8 +921,8 @@ MUTATIONS = [
         "the image consumes the shared Python runtime and workspace venv",
         "units/edge/image/Containerfile",
         "sub",
-        r"uv sync --locked --all-packages --no-dev --no-editable",
-        "uv sync --all-packages",
+        r"uv sync --frozen --package homelab-edge --no-dev --no-editable",
+        "uv sync --package homelab-edge",
     ),
     (
         "distro python installed",

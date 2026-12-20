@@ -57,9 +57,12 @@ RUN set -eux; \
       || { echo "pam_rssh ${PAM_RSSH_VERSION} is not commit ${PAM_RSSH_COMMIT}; a retagged release invalidates this pin" >&2; exit 1; }; \
     cargo build --release --locked --manifest-path /src/pam_rssh/Cargo.toml
 
-# Build the pinned Python runtime and the workspace unit wheels in the shared
-# python-base layer. Bootc host images copy both trees into the final stage
-# instead of installing a distribution Python or shipping loose source trees.
+# Build the pinned Python runtime and the host's workspace dependency closure in
+# the shared python-base layer. The machine build context carries no user-domain
+# member, so the sync uses the root lockfile frozen and selects this host's
+# package; the repository gate keeps the root lockfile current. Bootc host images
+# copy both trees into the final stage instead of installing a distribution
+# Python or shipping loose source trees.
 FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 
 ARG PYTHON_BASE_IMAGE
@@ -98,7 +101,7 @@ COPY units/tofu/src/ /src/units/tofu/src/
 RUN set -eux; \
     cd /src; \
     UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
-      uv sync --locked --all-packages --no-dev --no-editable \
+      uv sync --frozen --package homelab-server --no-dev --no-editable \
         --python /opt/homelab-python/current/bin/python3.14; \
     test -x /usr/libexec/homelab/venv/bin/python; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.server.check, homelab.tooling.cli, homelab.platform.render_units'

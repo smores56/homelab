@@ -540,7 +540,7 @@ def _check_runtime(reporter: Reporter, root: Path, containerfile: str) -> None:
         bool(
             "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest" in containerfile
             and "FROM ${PYTHON_BASE_IMAGE} AS python-runtime" in containerfile
-            and "uv sync --locked --all-packages --no-dev --no-editable" in containerfile
+            and "uv sync --frozen --package homelab-tang --no-dev --no-editable" in containerfile
             and "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in containerfile
             and "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python"
             in containerfile

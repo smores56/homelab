@@ -871,7 +871,7 @@ class EdgeCheck:
         text = _read(self.containerfile)
         checks = (
             "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
-            "uv sync --locked --all-packages --no-dev --no-editable",
+            "uv sync --frozen --package homelab-edge --no-dev --no-editable",
             "/usr/libexec/homelab/venv",
             "/opt/homelab-python",
             "/usr/libexec/homelab/venv/bin/python",

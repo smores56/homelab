@@ -41,9 +41,12 @@ ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
 
 FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 
-# Build the workspace venv once against the shared managed Python, with every
-# unit installed non-editably, then copy that runtime layer and venv into the
-# host image. Both paths stay identical so the venv's interpreter symlinks work.
+# Build the host's workspace dependency closure once against the shared managed
+# Python, non-editably, then copy that runtime layer and venv into the host
+# image. The machine build context carries no user-domain member, so the sync
+# uses the repository's root lockfile frozen and selects this host's package;
+# the repository gate keeps that lockfile current. Both paths stay identical so
+# the venv's interpreter symlinks work.
 COPY pyproject.toml uv.lock /build/
 COPY units/agent-egress/pyproject.toml /build/units/agent-egress/pyproject.toml
 COPY units/agent-egress/src/ /build/units/agent-egress/src/
@@ -79,7 +82,7 @@ WORKDIR /build
 ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
     UV_NO_PROGRESS=1
 RUN set -eux; \
-    uv sync --locked --all-packages --no-dev --no-editable; \
+    uv sync --frozen --package homelab-laptop --no-dev --no-editable; \
     test -x /usr/libexec/homelab/venv/bin/python; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.laptop.check, homelab.platform.render_units, homelab.tooling.cli'
 

@@ -9,7 +9,7 @@ image. It owns:
   and workspace venv from the published `units/python-base` image
   (`ghcr.io/smores56/homelab/python-base:latest`); the final image installs no
   distribution Python. The workspace venv is built with
-  `uv sync --locked --all-packages --no-dev --no-editable` at
+  `uv sync --frozen --package homelab-edge --no-dev --no-editable` at
   `/usr/libexec/homelab/venv`; the `homelab-recovery` workspace member brings
   its pinned `cryptography` runtime dependency.
 - `state/rootfs/` — image-owned boot contract: firewalld zone files, sshd

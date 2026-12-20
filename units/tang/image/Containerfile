@@ -17,8 +17,10 @@ ARG BASE_IMAGE
 ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
 
 # The pinned uv-managed Python and the workspace wheels live in the shared
-# python-base image. This stage builds the installed venv once; the final image
-# copies only the runtime and venv layers, never a distribution Python.
+# python-base image. This stage builds the host's dependency closure from the
+# root lockfile frozen (the build context carries no user-domain member; the
+# repository gate keeps the lockfile current) once; the final image copies only
+# the runtime and venv layers, never a distribution Python.
 FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 
 ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
@@ -57,7 +59,7 @@ COPY units/tooling/pyproject.toml /src/units/tooling/pyproject.toml
 COPY units/tooling/src/ /src/units/tooling/src/
 RUN set -eux; \
     install -d -m 0755 /usr/libexec/homelab; \
-    uv sync --locked --all-packages --no-dev --no-editable \
+    uv sync --frozen --package homelab-tang --no-dev --no-editable \
       --project /src --python /opt/homelab-python/current/bin/python3.14; \
     test -x /usr/libexec/homelab/venv/bin/python; \
     test -x /usr/libexec/homelab/venv/bin/homelab-tooling; \
