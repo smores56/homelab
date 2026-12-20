@@ -87,7 +87,7 @@ trap 'rm -rf -- "$tmpdir"; rm -f -- "$tmp"' EXIT HUP INT TERM
 curl -fsSL --max-time 120 -o "$tmpdir/cbonsai.c" "$url" || die "could not fetch $url"
 [ "$(digest "$tmpdir/cbonsai.c")" = "$upstream_sha256" ] ||
   die "upstream cbonsai.c does not match the pinned sha256"
-git apply --unsafe-paths -p1 --directory="$tmpdir" "$patch" ||
+git -C "$tmpdir" apply --unsafe-paths -p1 "$patch" ||
   die "the cbonsai patch did not apply"
 [ "$(digest "$tmpdir/cbonsai.c")" = "$patched_sha256" ] ||
   die "the patched cbonsai.c does not match its recorded sha256"
