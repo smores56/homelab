@@ -211,6 +211,5 @@ def run(ctx: Context, report: Report) -> None:
         "the runbook checks live principal homes and documents owner drift repair",
         ctx.has("homelab-tooling home-layout check smores agent assistant", RUNBOOK)
         and ctx.has(f"sudo usermod --home {home('smores')} smores", RUNBOOK)
-        and ctx.lacks("usermod -m", RUNBOOK)
-        and ctx.lacks("usermod --move-home", RUNBOOK),
+        and ctx.lacks_re(RUNBOOK, r"\busermod\b[^\n]*\s(?:-m|--move-home)(?=\s|$)"),
     )

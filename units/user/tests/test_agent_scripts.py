@@ -140,3 +140,75 @@ def test_boundary_script_asserts_canonical_homes_for_all_principals(
     assert "the assistant's home matches the shared layout" in text
     assert "HOMELAB_TOOLING" in text
     assert "/usr/libexec/homelab/venv/bin/homelab-tooling" in text
+
+
+def test_boundary_script_reports_drifted_agent_home(repo_root: Path, tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    write_executable(
+        bin_dir / "homelab-tooling",
+        """#!/bin/sh
+if [ "$1" = home-layout ] && [ "$2" = path ]; then
+  case "$3" in
+    smores) printf '%s\\n' "$OWNER_HOME" ;;
+    agent) printf '%s\\n' "$AGENT_HOME" ;;
+    *) exit 2 ;;
+  esac
+  exit 0
+fi
+exit 2
+""",
+    )
+    write_executable(
+        bin_dir / "getent",
+        """#!/bin/sh
+if [ "$1" = passwd ] && [ "$2" = smores ]; then
+  printf 'smores:x:1000:1000::%s:/bin/bash\\n' "$OWNER_HOME"
+  exit 0
+fi
+if [ "$1" = passwd ] && [ "$2" = agent ]; then
+  printf 'agent:x:968:968::%s:/usr/sbin/nologin\\n' "$AGENT_PASSWD_HOME"
+  exit 0
+fi
+exit 2
+""",
+    )
+    write_executable(
+        bin_dir / "id",
+        """#!/bin/sh
+case "$*" in
+  "-u") printf '0\\n' ;;
+  "-u agent") printf '968\\n' ;;
+  "-gn agent") printf 'agent\\n' ;;
+  "-nG agent") printf 'agent\\n' ;;
+  *) printf '1000\\n' ;;
+esac
+""",
+    )
+    write_executable(
+        bin_dir / "uname",
+        """#!/bin/sh
+printf 'smorespro\\n'
+""",
+    )
+    write_executable(bin_dir / "pgrep", "#!/bin/sh\nexit 1\n")
+    env = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "HOME": str(tmp_path / "home"),
+        "OWNER_HOME": "/var/home/smores",
+        "AGENT_HOME": "/var/home/agent",
+        # Negative fixture: the live passwd record still names the legacy root.
+        "AGENT_PASSWD_HOME": "/home/agent",
+    }
+    completed = subprocess.run(
+        ["sh", str(_script(repo_root, "check-agent-boundary.sh"))],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 1
+    assert "ok   the owner's home matches the shared layout" in completed.stdout
+    assert "FAIL the agent's home matches the shared layout" in completed.stdout
+    assert "check-agent-boundary:" in completed.stderr
+    assert "check(s) failed on smorespro" in completed.stderr

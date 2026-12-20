@@ -8,10 +8,12 @@ from pathlib import Path
 
 import pytest
 from homelab.laptop import check
+from homelab.tooling.home_layout import home
 
 UNIT = Path(__file__).resolve().parents[1]
 
-RUNBOOK = r"""# Fixture laptop runbook
+# The legacy '/home/smores/*' symlink audit target is intentional negative fixture data.
+RUNBOOK = rf"""# Fixture laptop runbook
 
 The mapping is committed at `units/laptop/state/rootfs/etc/u2f_mappings`.
 
@@ -63,8 +65,8 @@ fastmail-caldav-password
 
 getent passwd smores | cut -d: -f6
 homelab-tooling home-layout check smores
-sudo usermod --home /var/home/smores smores
-sudo usermod --home /var/home/agent agent
+sudo usermod --home {home("smores")} smores
+sudo usermod --home {home("agent")} agent
 echo "$HOME"
 systemctl --user show-environment | grep '^HOME='
 mise bootstrap --prune-dotfiles --yes
@@ -360,8 +362,8 @@ def test_check_fails_when_owner_home_normalization_drifts(
         runbook = root / "runbook.md"
         runbook.write_text(
             runbook.read_text(encoding="utf-8").replace(
-                "sudo usermod --home /var/home/smores smores",
-                "sudo usermod -m --home /var/home/smores smores",
+                f"sudo usermod --home {home('smores')} smores",
+                f"sudo usermod --home {home('smores')} -m smores",
             ),
             encoding="utf-8",
         )

@@ -533,9 +533,10 @@ def test_runbook_documents_owner_home_render_and_live_layout(repo_root: Path) ->
     assert owner_home in runbook
     assert "homelab-tooling home-layout check smores agent assistant" in runbook
     assert f"sudo usermod --home {owner_home} smores" in runbook
-    assert re.search(r"usermod\s+(?:-\w*m\b|--move-home\b)", runbook) is None
+    assert re.search(r"\busermod\b[^\n]*\s(?:-m|--move-home)(?=\s|$)", runbook) is None
     assert "getent passwd smores | cut -d: -f6" in runbook
     assert 'echo "$HOME"' in runbook
+    assert "systemctl --user show-environment | grep '^HOME='" in runbook
     assert "sudo systemctl reboot" in runbook
     assert "mise bootstrap --prune-dotfiles --yes" in runbook
     assert "find \"$HOME\" -type l -lname '/home/smores/*' -print" in runbook

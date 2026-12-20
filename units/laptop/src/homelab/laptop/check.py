@@ -1935,7 +1935,7 @@ def check_home_layout(ctx: Context) -> None:
     agent_home = home("agent")
     home_var = "$" + "HOME"
     legacy_home = "/" + "home"
-    migration_ok = re.search(r"usermod\s+(?:-\w*m\b|--move-home\b)", runbook) is None
+    migration_ok = re.search(r"\busermod\b[^\n]*\s(?:-m|--move-home)(?=\s|$)", runbook) is None
     stale_link_audit = f"find \"{home_var}\" -type l -lname '{legacy_home}/smores/*' -print"
     layout_ok = (
         f"sudo usermod --home {owner_home} smores" in runbook

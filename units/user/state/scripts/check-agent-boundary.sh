@@ -50,8 +50,8 @@ agent_group=$(id -gn agent)
 config=$owner_home/.config/opencode
 host=$(uname -n)
 tooling=$(resolve_tooling)
-expected_owner_home=$("$tooling" home-layout path "$owner")
-expected_agent_home=$("$tooling" home-layout path agent)
+expected_owner_home=$("$tooling" home-layout path "$owner" || true)
+expected_agent_home=$("$tooling" home-layout path agent || true)
 
 server_users() {
   pids=$(pgrep -u agent -f 'opencode(-cli)? serve( |$)' || true)
@@ -151,7 +151,7 @@ esac
 
 if [ "$host" = smortress ]; then
   assistant_home=$(getent passwd assistant | cut -d: -f6)
-  expected_assistant_home=$("$tooling" home-layout path assistant)
+  expected_assistant_home=$("$tooling" home-layout path assistant || true)
   check "the assistant's home matches the shared layout" \
     test "$assistant_home" = "$expected_assistant_home"
   check "the assistant is its own user" test "$(id -u assistant)" = 967

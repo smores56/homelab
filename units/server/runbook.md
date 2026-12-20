@@ -180,10 +180,17 @@ sudo usermod --home /var/home/smores smores
 sudo systemctl reboot
 ```
 
-After the new boot, prove `getent passwd smores | cut -d: -f6`, `echo "$HOME"`
-in a fresh login and `homelab-tooling home-layout check smores agent assistant`
-all report the canonical home. From that fresh owner login, refresh HOME-derived
-user state and audit stale symlinks:
+After the new boot, from a fresh owner login, prove the passwd record, session
+`HOME`, user-manager environment and live layout all report the canonical home:
+
+```sh
+getent passwd smores | cut -d: -f6
+echo "$HOME"
+systemctl --user show-environment | grep '^HOME='
+homelab-tooling home-layout check smores agent assistant
+```
+
+Then refresh HOME-derived user state and audit stale symlinks:
 
 ```sh
 mise bootstrap --prune-dotfiles --yes
