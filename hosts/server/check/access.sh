@@ -67,7 +67,7 @@ check "the port unit converges rather than labels" \
   has 'ExecStart=/usr/libexec/selinux-policy-converge ports' \
   hosts/server/units/systemd/selinux-caddy-proxy.service
 check "the image copies the tooling package for the converge helper" \
-  has 'COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/' hosts/server/Containerfile
+  has 'COPY units/tooling/src/ /usr/lib/homelab/tooling-src/' hosts/server/Containerfile
 check "the image installs the converge helper shim" \
   has 'for command in access-lockdown secrets-seed sops-decrypt selinux-policy-converge user-password; do' hosts/server/Containerfile
 check "the converge helper is present" test -s units/tooling/src/homelab/tooling/server_services.py

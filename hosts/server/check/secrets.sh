@@ -160,8 +160,8 @@ else
 fi
 rm -rf "$program_fixture"
 tooling_shim_commands=''
-if tooling_shim_line=$(grep -F 'for command in ' hosts/server/Containerfile | head -n1); then
-  tooling_shim_commands=" $tooling_shim_line "
+if tooling_shim_lines=$(grep -F 'for command in ' hosts/server/Containerfile); then
+  tooling_shim_commands=" $(printf '%s\n' "$tooling_shim_lines" | tr '\n' ' ') "
 fi
 # shellcheck disable=SC2013  # the derived names are paths and contain no blanks
 for program in $(libexec_programs hosts/server/units hosts/server/rootfs infra/scripts/*.sh hosts/server/scripts/*.sh); do

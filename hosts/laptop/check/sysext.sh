@@ -70,7 +70,7 @@ fi
 # boot fetch installs: the boot unit is what reads it.
 if grep -qE '^ *sysext-boot\.service( |\\)' Containerfile &&
   grep -qxF 'COPY hosts/laptop/scripts/sysext-update.sh /usr/libexec/sysext-update' Containerfile &&
-  grep -qF 'units/tooling/src/homelab/tooling/sysext_update.py' Containerfile; then
+  grep -qxF 'COPY units/tooling/src/ /usr/lib/homelab/tooling-src/' Containerfile; then
   ok "the image ships and enables the updater that merges the plane"
 else
   bad "the image ships and enables the updater that merges the plane"
