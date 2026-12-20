@@ -13,7 +13,9 @@ GitHub capture helpers, and its shims and commands resolve `python3` through
 that managed interpreter. `image/todo` and `image/todo.cfg` are shell/image
 glue copied into the image and documented in the Containerfile. The personal
 assistant image derives from `agent-runtime`, so `assistant` consumes
-`python-base` transitively.
+`python-base` transitively. The coding agent image intentionally carries no
+`gh` CLI or GitHub/TinyFish credentials; GitHub and search actions use the
+brokered `agent-tools` MCP server instead.
 
 `.github/workflows/publish-images.yml` plans this row from its Containerfile and
 COPY sources and builds, signs and publishes

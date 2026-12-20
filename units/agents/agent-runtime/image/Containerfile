@@ -30,9 +30,11 @@ COPY units/agents/data-plane/src/homelab/data_plane/collectors/ \
 COPY units/agents/data-plane/src/homelab/data_plane/derived/ \
      /usr/lib/data-plane/python/homelab/data_plane/derived/
 
-# The shell the agents run (SDLC #995) needs bash, git, curl, ripgrep, jq and
-# the GitHub CLI; the GitHub capture also needs git-lfs. The coding agent also
-# gets the ordinary build and shell tools a checkout needs -- a compiler,
+# The shell the agents run (SDLC #995) needs bash, git, curl, ripgrep and jq;
+# the GitHub capture also needs git-lfs. The coding agent uses the brokered
+# agent-tools MCP server for GitHub work and carries no GitHub CLI or PAT, so
+# `gh` is deliberately not installed. The coding agent also gets the ordinary
+# build and shell tools a checkout needs -- a compiler,
 # make/cmake, the common dev headers, tmux, less and file -- because it is the
 # consumer that installs and runs language toolchains. The Python base is
 # minimal, so every tool is installed explicitly. `procps` gives the agent's
@@ -55,7 +57,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     set -eux; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      bash build-essential ca-certificates cmake curl file git git-lfs gh gzip \
+      bash build-essential ca-certificates cmake curl file git git-lfs gzip \
       iputils-ping jq less libffi-dev libssl-dev libsqlite3-dev openssh-client \
       openssl passwd pkg-config procps ripgrep tmux unzip xz-utils zlib1g-dev;
 

@@ -216,6 +216,7 @@ def test_egress_static_contract(repo_root: Path) -> None:
     assert "agent-local" not in policy
     for unit in (
         "agentgateway-egress.container",
+        "agentgateway-agents-egress.container",
         "agent-jmap.container",
     ):
         assert "Network=agent-egress.network" in (

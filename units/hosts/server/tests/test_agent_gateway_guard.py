@@ -11,9 +11,13 @@ AGENT = "units/materia/state/components/agent"
 SCRIPT = f"{AGENT}/agent-gateway-guard.sh"
 GATEWAY_POLICY = f"{AGENT}/agent-gateway-guard.nft"
 PROXY_POLICY = f"{AGENT}/agent-proxy-guard.nft"
+TOOLS_POLICY = f"{AGENT}/agent-tools-guard.nft"
 GATEWAY_DROPIN = "units/hosts/server/state/rootfs/etc/systemd/system/agent-gateway-network.service.d/10-guard.conf"
 PROXY_DROPIN = (
     "units/hosts/server/state/rootfs/etc/systemd/system/agent-proxy-network.service.d/10-guard.conf"
+)
+TOOLS_DROPIN = (
+    "units/hosts/server/state/rootfs/etc/systemd/system/agent-tools-network.service.d/10-guard.conf"
 )
 
 
@@ -61,7 +65,7 @@ def _setup_tools(
     )
     # The real policy files are copied beside the fake nft so the script takes
     # its production filenames without reading the checkout's fixed paths.
-    for path in (GATEWAY_POLICY, PROXY_POLICY):
+    for path in (GATEWAY_POLICY, PROXY_POLICY, TOOLS_POLICY):
         (policy_dir / Path(path).name).write_text(
             (Path(__file__).resolve().parents[4] / path).read_text(encoding="utf-8"),
             encoding="utf-8",
@@ -130,6 +134,37 @@ def test_apply_loads_each_table_and_replaces_an_existing_one(
         "args: list table inet agent_proxy_guard",
     ]
     assert (proxy["state"] / "agent_proxy_guard").exists()
+
+    tools = _setup_tools(tmp_path / "tools", make_executable)
+    applied_tools = _run(repo_root, tools, "apply", "tools")
+    assert applied_tools.returncode == 0, applied_tools.stderr
+    assert "agent-gateway-guard: applied tools (agent_tools_guard)" in applied_tools.stdout
+    assert tools["log"].read_text(encoding="utf-8").splitlines() == [
+        "args: list table inet agent_tools_guard",
+        f"args: -f {tools['policy_dir']}/agent-tools-guard.nft",
+        "args: list table inet agent_tools_guard",
+    ]
+    assert (tools["state"] / "agent_tools_guard").exists()
+
+
+def test_apply_rejects_malformed_agent_tools_policy(
+    repo_root: Path,
+    tmp_path: Path,
+    make_executable: Callable[[Path, str], Path],
+) -> None:
+    tools = _setup_tools(tmp_path / "tools-bad", make_executable)
+    policy = tools["policy_dir"] / "agent-tools-guard.nft"
+    body = policy.read_text(encoding="utf-8").replace(
+        "meta skuid 0 ip daddr 10.89.79.2 tcp dport 18015 accept",
+        "meta skuid 1000 ip daddr 10.89.79.2 tcp dport 18015 accept",
+    )
+    policy.write_text(body, encoding="utf-8")
+    (tools["state"] / "agent_tools_guard").write_text("", encoding="utf-8")
+    rejected = _run(repo_root, tools, "apply", "tools")
+    assert rejected.returncode != 0
+    assert "output chain has no Serve accept" in rejected.stderr
+    assert not tools["log"].exists()
+    assert (tools["state"] / "agent_tools_guard").exists()
 
 
 def test_flush_rules_and_usage(
@@ -233,6 +268,10 @@ def test_guard_static_contract(repo_root: Path) -> None:
             "ExecStartPost=/var/lib/materia/scripts/agent-gateway-guard.sh apply proxy",
             "ExecStopPost=-/var/lib/materia/scripts/agent-gateway-guard.sh flush proxy",
         ),
+        TOOLS_DROPIN: (
+            "ExecStartPost=/var/lib/materia/scripts/agent-gateway-guard.sh apply tools",
+            "ExecStopPost=-/var/lib/materia/scripts/agent-gateway-guard.sh flush tools",
+        ),
     }
     for path, (start, stop) in dropins.items():
         text = (repo_root / path).read_text(encoding="utf-8")
@@ -278,3 +317,27 @@ def test_guard_static_contract(repo_root: Path) -> None:
     assert (
         'RestartedBy = ["agent-proxy.network", "agent-gateway-guard.sh", "agent-proxy-guard.nft"]'
     ) in manifest
+    assert (
+        'RestartedBy = ["agent-tools.network", "agent-gateway-guard.sh", "agent-tools-guard.nft"]'
+    ) in manifest
+
+    tools_policy = (repo_root / TOOLS_POLICY).read_text(encoding="utf-8")
+    assert "table inet agent_tools_guard {" in tools_policy
+    assert "hook output priority -10; policy accept;" in tools_policy
+    assert "hook forward priority -10; policy accept;" in tools_policy
+    assert tools_policy.count("policy accept") == 2
+    assert "0.0.0.0/0" not in tools_policy
+    assert "iifname" not in tools_policy and "oifname" not in tools_policy
+    output = tools_policy.split("chain output {", 1)[1].split("chain forward {", 1)[0]
+    forward = tools_policy.split("chain forward {", 1)[1]
+    assert (
+        "meta skuid 968 ip daddr 10.89.79.2 tcp dport 18014 accept" in output
+        and "ip daddr 10.89.79.2 tcp dport 18014 drop" in output
+        and "meta skuid 0 ip daddr 10.89.79.2 tcp dport 18015 accept" in output
+        and "ip daddr 10.89.79.2 tcp dport 18015 drop" in output
+    )
+    assert output.index("meta skuid 968") < output.index("tcp dport 18014 drop")
+    assert output.index("meta skuid 0") < output.index("tcp dport 18015 drop")
+    assert " accept " not in forward
+    assert "ip daddr 10.89.79.2 tcp dport 18014 drop" in forward
+    assert "ip daddr 10.89.79.2 tcp dport 18015 drop" in forward

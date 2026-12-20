@@ -38,7 +38,8 @@ def test_probe_test_proves_no_host_port_and_every_admitted_port_reaches_the_owne
         '"tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", '
         '"tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", '
         '"svc:immich:443", "svc:navidrome:443", "svc:assistant:443", '
-        '"svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443"]'
+        '"svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", '
+        '"svc:agent-tools:443"]'
     )
     assert re.search(rf"deny\s*=\s*{re.escape(deny)}", code)
     assert re.search(rf"accept\s*=\s*{re.escape(accept)}", code)
@@ -55,7 +56,7 @@ def test_edge_has_an_accept_and_deny_test_and_reaches_only_proxied_services(
         '"tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", '
         '"svc:immich:443", "svc:navidrome:443", "svc:assistant:443", '
         '"svc:sync:443", "svc:terminal:443", "svc:agent:443", '
-        '"svc:dashboard:443", "svc:cache:443"]'
+        '"svc:dashboard:443", "svc:cache:443", "svc:agent-tools:443"]'
     )
     edge_accept = '["svc:opds:443", "svc:immich:443", "svc:cache:443"]'
     assert re.search(rf"deny\s*=\s*{re.escape(untrusted_deny)}", code)
@@ -73,3 +74,20 @@ def test_lan_reservation_names_the_tang_address(repo_root: Path) -> None:
     code = _code(repo_root)
     assert re.search(r'hostname\s*=\s*"smorespi"', code)
     assert re.search(r'address\s*=\s*"10\.0\.0\.193"', code)
+
+
+def test_agent_tools_service_is_owner_only_with_an_auto_approver(repo_root: Path) -> None:
+    code = _code(repo_root)
+    assert re.search(
+        r'resource "tailscale_service" "agent_tools".*?name\s*=\s*"svc:agent-tools".*?'
+        r'ports\s*=\s*\["tcp:443"\]',
+        code,
+        re.DOTALL,
+    )
+    assert re.search(
+        r'src\s*=\s*\["group:owner"\]\s*dst\s*=\s*\["svc:agent-tools"\]\s*ip\s*=\s*\["443"\]',
+        code,
+    )
+    assert re.search(r'"svc:agent-tools"\s*=\s*\["tag:smortress"\]', code)
+    depends = re.search(r"depends_on\s*=\s*\[(.*?)\]", code, re.DOTALL)
+    assert depends and "tailscale_service.agent_tools" in depends.group(1)

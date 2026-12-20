@@ -1,0 +1,11 @@
+# The sealed bridge between the agent MCP broker (10.89.80.2) and its
+# secret-free egress adapter (10.89.80.3). It has no default route, IPv6 is
+# disabled, and it shares no bridge with the assistant gateway pair.
+[Unit]
+Description=Smortress agent MCP tools egress bridge (no egress)
+
+[Network]
+Subnet=10.89.80.0/24
+Options=no_default_route=true
+IPv6=false
+NetworkDeleteOnStop=true

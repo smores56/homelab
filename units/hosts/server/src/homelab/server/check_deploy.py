@@ -447,8 +447,12 @@ def run(ctx: Context, report: Report) -> None:
         if "agent-tinyfish-api-key" in ctx.text(path)
     )
     report.check(
-        "the assistant container names the search key, not the seed or templates",
-        key_mentioning == [f"{MATERIA}/agent/agent-local.container"],
+        "the assistant and agent broker containers name the search key, not the seed or templates",
+        key_mentioning
+        == [
+            f"{MATERIA}/agent/agent-local.container",
+            f"{MATERIA}/agent/agentgateway-agents.container",
+        ],
         " ".join(key_mentioning) or "none",
     )
     report.check(
@@ -654,6 +658,8 @@ def run(ctx: Context, report: Report) -> None:
         "10.89.78.0/24",
         "10.89.76.0/24",
         "10.89.77.0/24",
+        "10.89.79.0/24",
+        "10.89.80.0/24",
         "publish-images.yml",
     )
     missing_preflight = _missing(runbook, preflight_needles)
@@ -674,6 +680,12 @@ def run(ctx: Context, report: Report) -> None:
         "sudo systemctl start agent-model.service\n"
         "sudo systemctl start agent-config.service\n"
         "sudo systemctl start agent-local.service" in runbook,
+    )
+    report.check(
+        "the runbook starts the agent-tools bridges, egress adapter and broker in order",
+        "sudo systemctl start agent-tools-network.service agent-tools-egress-network.service\n"
+        "sudo systemctl start agentgateway-agents-egress.service\n"
+        "sudo systemctl start agentgateway-agents.service" in runbook,
     )
     gateway_runbook_needles = (
         "10.89.75.2:18011",
@@ -719,6 +731,33 @@ def run(ctx: Context, report: Report) -> None:
         "the runbook proves listeners, routes, fixed addresses and peer isolation",
         not missing_gateway,
         " ".join(missing_gateway),
+    )
+    agent_tools_runbook_needles = (
+        "10.89.79.2:18014",
+        "10.89.79.2:18015",
+        "10.89.80.3:18016",
+        "10.89.80.3:18017",
+        "systemd-agent-tools 10.89.79.2",
+        "systemd-agent-tools-egress 10.89.80.2",
+        "systemd-agent-tools-egress 10.89.80.3",
+        "agent_tools_guard",
+        "agentgateway-agents-egress",
+        "agentgateway-agents",
+        "http://10.89.79.2:18014/mcp",
+        "https://agent-tools.stonecat-jazz.ts.net/mcp",
+        "agent-tools 34 tools",
+        "agent-tools-unlisted-refused",
+        "agent-tools-host-refused",
+        "agent-tools-routed-refused",
+        "svc:agent-tools",
+        "agent-coding-github-token",
+        "agent-tinyfish-api-key",
+    )
+    missing_agent_tools = _missing(runbook, agent_tools_runbook_needles)
+    report.check(
+        "the runbook proves the coding-agent MCP endpoints, guard, tools and refusals",
+        not missing_agent_tools,
+        " ".join(missing_agent_tools),
     )
     assistant_runbook_needles = (
         "service.json",
@@ -856,6 +895,8 @@ def run(ctx: Context, report: Report) -> None:
         "agent-local.network",
         "agent-gateway.network",
         "agent-proxy.network",
+        "agent-tools.network",
+        "agent-tools-egress.network",
         "agent-immich.network",
         "agent-jmap.network",
         "agent-egress.network",
@@ -873,6 +914,9 @@ def run(ctx: Context, report: Report) -> None:
     secrets_needles = (
         "`agent-config`, `agent-collect-calendar`, `agent-collect-finance`, "
         "`agent-local`, `agent-mail-stream`, `agentgateway`",
+        "`agent-coding-github-token`",
+        "`agentgateway-agents`",
+        "`agentgateway-agents-egress.service` is secret-free",
         "`agent-immich-api-key`",
         "`agent-thundermail-app-password`",
         "`agentgateway-egress.service` is secret-free",
@@ -889,12 +933,17 @@ def run(ctx: Context, report: Report) -> None:
     materia_needles = (
         "agentgateway",
         "agentgateway-egress",
+        "agentgateway-agents",
+        "agentgateway-agents-egress",
         "agent-jmap",
         "10.89.75.0/24",
         "10.89.78.0/24",
+        "10.89.79.0/24",
+        "10.89.80.0/24",
         "10.89.76.0/24",
         "10.89.77.0/24",
         "fixed-listener nftables guards",
+        "svc:agent-tools",
         "§5.28",
     )
     missing_materia = _missing(materia_doc, materia_needles)
@@ -908,11 +957,16 @@ def run(ctx: Context, report: Report) -> None:
         "Typed tools and the only web path",
         "agentgateway",
         "agentgateway-egress",
+        "agentgateway-agents",
+        "agentgateway-agents-egress",
         "agent-jmap",
+        "agent-tools",
         "TINYFISH_API_KEY",
         "webfetch",
         "10.89.75.2:18011",
         "10.89.78.2:18012",
+        "10.89.79.2:18014",
+        "10.89.80.3:18016",
         "Fixed-listener nftables guards",
     )
     missing_plane = _missing(plane_doc, plane_needles)

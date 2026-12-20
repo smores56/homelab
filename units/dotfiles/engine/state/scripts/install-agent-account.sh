@@ -32,12 +32,12 @@ Run as root. Creates the `agent` system account with its own group, makes the
 owner's home private with a traverse-only ACL for the agent, gives the agent
 read-write ~/Documents and read-only visibility of the agent home, installs the
 owner's OpenCode and mise binaries plus the pinned agent-browser CLI and
-skill-data into the agent's home, deploys the agent's OpenCode config and shell
-wrapper, writes the rootless Podman Quadlet and -- on smortress -- the browser
-CDP gateway, and starts the agent's server. --image selects the container image
-(default ghcr.io/smores56/homelab/agent-runtime:latest);
-AGENT_BROWSER_VERSION selects
-the pinned agent-browser release (default 0.45.0).
+skill-data into the agent's home, writes the host-specific agent-tools MCP
+OpenCode config and key-free service config, removes legacy GitHub/TinyFish
+credential files, writes the rootless Podman Quadlet and -- on smortress -- the
+browser CDP gateway, and starts the agent's server. --image selects the
+container image (default ghcr.io/smores56/homelab/agent-runtime:latest);
+AGENT_BROWSER_VERSION selects the pinned agent-browser release (default 0.45.0).
 EOF
 }
 
@@ -109,7 +109,8 @@ agent_quadlet=$agent_home/.config/containers/systemd
 
 host=${AGENT_HOST:-$(uname -n)}
 case $host in
-  smorespro | smortress) ;;
+  smortress) agent_tools_url=http://10.89.79.2:18014/mcp ;;
+  smorespro) agent_tools_url=https://agent-tools.stonecat-jazz.ts.net/mcp ;;
   *) die "unknown host $host" ;;
 esac
 
@@ -195,8 +196,12 @@ ensure_subid /etc/subgid subgid
 # The agent may have left symlinks in its home from an earlier compromise. Check
 # every path root is about to create or own before touching it.
 for path in "$agent_home" "$agent_home/.config" "$agent_home/.config/opencode" \
+  "$agent_home/.config/opencode/.env" "$agent_home/.config/opencode/opencode.json" \
+  "$agent_home/.config/opencode/AGENTS.md" "$agent_home/.config/opencode/service.json" \
+  "$agent_home/.config/gh" "$agent_home/.config/gh/token" \
   "$agent_home/.agent-browser" "$agent_home/.agent-browser/skill-data" \
-  "$agent_home/.config/shell" "$agent_home/.config/shell/opencode" \
+  "$agent_home/.config/shell" "$agent_home/.config/shell/env.sh" \
+  "$agent_home/.config/shell/opencode" "$agent_home/.bashrc" "$agent_home/.bash_profile" \
   "$agent_home/.config/containers" "$agent_home/.config/containers/systemd" \
   "$agent_home/.config/systemd" "$agent_home/.config/systemd/user" \
   "$agent_home/.config/mise" "$agent_home/.config/environment.d" "$agent_home/.local" \
@@ -368,27 +373,35 @@ fi
 
 # The agent's 600 service.json and the owner's 600 remote-password carry the
 # same coding-server password. The password goes through a 600 scratch file,
-# never argv; the owner's provider key is copied when a service.json exists.
+# never argv; the coding server's environment carries no upstream credential.
 agent_config=$agent_home/.config/opencode
 owner_password=$owner_home/.config/opencode/remote-password
-owner_service=$owner_home/.config/opencode/service.json
 agent_service=$agent_config/service.json
 run install -d -m 0700 -o agent -g "$agent_group" "$agent_config"
 
-# The agent's OpenCode config is the dotfiles copy: the browser instructions
-# and the shell wrapper that exports the CDP endpoint. The dotfiles apply also
-# deploys these; doing it here keeps a rebuild self-contained.
+# The agent's OpenCode config is the shared template plus the host-specific
+# agent-tools MCP endpoint, with no built-in TinyFish provider or upstream key.
+# The browser instructions and shell wrapper come from common too; doing this
+# here keeps a rebuild self-contained.
 for source in \
   "$common_home/.config/opencode/opencode.json" \
   "$common_home/.config/opencode/AGENTS.md" \
-  "$common_home/.config/shell/opencode/bash"; do
+  "$common_home/.config/shell/opencode/bash" \
+  "$script_dir/agent-config.py"; do
   [ -r "$source" ] || die "missing $source"
 done
 run install -d -m 0755 -o agent -g "$agent_group" \
   "$agent_home/.config/shell" "$agent_home/.config/shell/opencode"
-run install -m 0644 -o agent -g "$agent_group" \
-  "$common_home/.config/opencode/opencode.json" \
-  "$agent_config/opencode.json"
+if [ "$dry_run" = true ]; then
+  printf 'would: write %s (agent-tools MCP %s)\n' "$agent_config/opencode.json" "$agent_tools_url"
+  printf 'would: remove legacy agent GitHub/TinyFish credential files\n'
+else
+  python3 "$script_dir/agent-config.py" render \
+    "$common_home/.config/opencode/opencode.json" "$host" \
+    "$agent_config/opencode.json" "$(id -u agent)" "$(id -g agent)"
+  python3 "$script_dir/agent-config.py" cleanup \
+    "$agent_home" "$(id -u agent)" "$(id -g agent)"
+fi
 run install -m 0644 -o agent -g "$agent_group" \
   "$common_home/.config/opencode/AGENTS.md" "$agent_config/AGENTS.md"
 run install -m 0755 -o agent -g "$agent_group" \
@@ -404,33 +417,21 @@ else
   trap 'rm -f "$password_file"' EXIT
   chmod 0600 "$password_file"
   cat "$owner_password" >"$password_file"
-  python3 - "$agent_service" "$owner_service" "$password_file" \
+  python3 - "$agent_service" "$password_file" \
     "$(id -u agent)" "$(id -g agent)" <<'PY'
 import json
 import os
 import sys
 import tempfile
 
-service, owner_service, password_path, uid, gid = sys.argv[1:]
+service, password_path, uid, gid = sys.argv[1:]
 with open(password_path, encoding="utf-8") as handle:
     password = handle.read().strip()
 if not password:
     raise SystemExit("empty coding-server password")
-# Copy only the provider key the coding server needs; a future secret in the
-# owner's service environment must not follow the agent automatically.
-env = {"SHELL": "/bin/bash"}
-try:
-    with open(owner_service, encoding="utf-8") as handle:
-        owner_env = json.load(handle).get("env") or {}
-except (OSError, ValueError):
-    owner_env = {}
-value = owner_env.get("TINYFISH_API_KEY")
-if isinstance(value, str) and value:
-    env["TINYFISH_API_KEY"] = value
-# The owner's env carries the host's shell (a fish path inside the mise tree);
-# the container ships bash, so keep the shell the image can actually exec.
-env["SHELL"] = "/bin/bash"
-data = {"port": 49374, "password": password, "env": env}
+# The coding server holds no upstream credential; GitHub and TinyFish access
+# comes only from the broker's agent-tools MCP endpoint.
+data = {"port": 49374, "password": password, "env": {"SHELL": "/bin/bash"}}
 # mkstemp creates a fresh regular file with O_EXCL, so a pre-created symlink
 # cannot redirect root's write into /etc.
 fd, tmp = tempfile.mkstemp(prefix=".service.", dir=os.path.dirname(service))
@@ -450,10 +451,6 @@ except BaseException:
 PY
   rm -f "$password_file"
   trap - EXIT
-  if ! grep -q 'TINYFISH_API_KEY' "$agent_service"; then
-    printf 'install-agent-account: warning: %s has no provider key; set it before pairing\n' \
-      "$agent_service" >&2
-  fi
 fi
 
 # The coding server is a rootless Quadlet under the agent's manager. Its network

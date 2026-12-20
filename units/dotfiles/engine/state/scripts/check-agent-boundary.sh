@@ -28,6 +28,11 @@ agent_home=$(getent passwd agent | cut -d: -f6)
 agent_group=$(id -gn agent)
 config=$owner_home/.config/opencode
 host=$(uname -n)
+case $host in
+  smortress) agent_tools_url=http://10.89.79.2:18014/mcp ;;
+  smorespro) agent_tools_url=https://agent-tools.stonecat-jazz.ts.net/mcp ;;
+  *) agent_tools_url='' ;;
+esac
 tooling=$(command -v homelab-tooling 2>/dev/null ||
   printf %s /usr/libexec/homelab/venv/bin/homelab-tooling)
 [ -x "$tooling" ] || {
@@ -221,6 +226,149 @@ check "the container-written file belongs to the host agent" \
 rm -f "$container_file"
 check "the coding container cannot see the owner ~/Repos" \
   check_not agent_container test -e "$owner_home/Repos"
+
+agent_config_dir=$agent_home/.config/opencode
+agent_service=$agent_config_dir/service.json
+agent_mcp_probe() {
+  agent_container python3 - "$agent_tools_url" <<'PY'
+import json
+import sys
+import urllib.request
+
+url = sys.argv[1]
+body = json.dumps(
+    {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "check-agent-boundary", "version": "1"},
+        },
+    }
+).encode()
+request = urllib.request.Request(
+    url,
+    data=body,
+    headers={
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    },
+)
+with urllib.request.urlopen(request, timeout=20) as response:
+    if response.status != 200:
+        raise SystemExit(1)
+PY
+}
+target_refused() {
+  refused_target=$1
+  if ! refused_out=$(python3 -c '
+import socket, sys
+host, port = sys.argv[1].rsplit(":", 1)
+try:
+    socket.create_connection((host, int(port)), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' "$refused_target" 2>&1); then
+    if [ "$refused_out" = connected ]; then
+      printf 'unexpected reachability: host -> %s\n' "$refused_target" >&2
+    else
+      printf 'probe failed: host -> %s: %s\n' "$refused_target" "$refused_out" >&2
+    fi
+    return 1
+  fi
+}
+owner_target_refused() {
+  refused_target=$1
+  if ! refused_out=$(runuser -u "$owner" -- python3 -c '
+import socket, sys
+host, port = sys.argv[1].rsplit(":", 1)
+try:
+    socket.create_connection((host, int(port)), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' "$refused_target" 2>&1); then
+    if [ "$refused_out" = connected ]; then
+      printf 'unexpected reachability: %s -> %s\n' "$owner" "$refused_target" >&2
+    else
+      printf 'probe failed: %s -> %s: %s\n' "$owner" "$refused_target" "$refused_out" >&2
+    fi
+    return 1
+  fi
+}
+peer_target_refused() {
+  refused_name=$1
+  refused_target=$2
+  if ! refused_out=$(podman exec "$refused_name" python3 -c '
+import socket, sys
+host, port = sys.argv[1].rsplit(":", 1)
+try:
+    socket.create_connection((host, int(port)), 3)
+except OSError:
+    pass
+else:
+    print("connected")
+    raise SystemExit(1)
+' "$refused_target" 2>&1); then
+    if [ "$refused_out" = connected ]; then
+      printf 'unexpected reachability: %s -> %s\n' "$refused_name" "$refused_target" >&2
+    else
+      printf 'probe failed: %s -> %s: %s\n' "$refused_name" "$refused_target" "$refused_out" >&2
+    fi
+    return 1
+  fi
+}
+
+check "the coding container has no gh binary" \
+  check_not agent_container sh -c 'command -v gh >/dev/null 2>&1'
+check "the coding container has no GitHub or TinyFish credential environment" \
+  agent_container sh -c 'test -z "${GH_TOKEN:-}" && test -z "${TINYFISH_API_KEY:-}"'
+check "the coding container mounts no upstream credential secret" \
+  agent_container sh -c 'test ! -e /run/secrets/agent-coding-github-token &&
+    test ! -e /run/secrets/agent-tinyfish-api-key'
+check "the coding service env carries only SHELL" \
+  bash -c 'jq -e "(.port == 49374) and
+    ((keys | sort) == [\"env\", \"password\", \"port\"]) and
+    (.password | type == \"string\" and length > 0) and
+    (.env == {\"SHELL\":\"/bin/bash\"})" "$0"' "$agent_service"
+check "the coding service file names no upstream credential" \
+  check_not grep -qiE 'TINYFISH|GH_TOKEN|github_pat|ghp_' "$agent_service"
+check "the coding agent config uses the host agent-tools MCP endpoint" \
+  bash -c 'jq -e --arg url "$1" "(.websearch == null) and
+    (.mcp.servers | keys == [\"agent-tools\"]) and
+    .mcp.servers[\"agent-tools\"].type == \"remote\" and
+    .mcp.servers[\"agent-tools\"].url == \$url and
+    .mcp.servers[\"agent-tools\"].oauth == false and
+    .mcp.servers[\"agent-tools\"].codemode == false" "$0"' \
+  "$agent_config_dir/opencode.json" "$agent_tools_url"
+check "the coding agent instructions name the agent-tools MCP workflow" \
+  grep -q 'agent-tools' "$agent_config_dir/AGENTS.md"
+for legacy in "$agent_home/.config/gh/token" \
+  "$agent_home/.config/opencode/.env" \
+  "$agent_home/.config/shell/env.sh"; do
+  check "the legacy credential path $legacy is absent" \
+    test ! -e "$legacy"
+done
+check "the agent bashrc carries no GH_TOKEN loader" \
+  check_not grep -qE 'GH_TOKEN|config/gh/token' "$agent_home/.bashrc"
+check "the coding agent reaches the agent-tools MCP endpoint" agent_mcp_probe
+if [ "$host" = smortress ]; then
+  check "the agent tools guard table is loaded" \
+    nft list table inet agent_tools_guard
+  for target in 10.89.79.2:18014 10.89.79.2:18015; do
+    check "the owner cannot reach $target" owner_target_refused "$target"
+    check "the assistant peer cannot reach $target" peer_target_refused agent-local "$target"
+  done
+  check "host root cannot reach the direct agent-tools listener" \
+    target_refused 10.89.79.2:18014
+fi
 check "the old direct unit is masked for agent" \
   test -L "$agent_home/.config/systemd/user/opencode.service"
 check "the coding Quadlet is root-owned and not a symlink" \

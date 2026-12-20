@@ -1,6 +1,6 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Secrets = ["agent-immich-api-key", "agent-simplefin-access-url", "agent-thundermail-app-password", "agent-tinyfish-api-key", "agent-assistant-password"]
+Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-immich-api-key", "agent-simplefin-access-url", "agent-thundermail-app-password", "agent-tinyfish-api-key"]
 
 Scripts = ["agent-egress.sh", "agent-gateway-guard.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh"]
 
@@ -27,6 +27,14 @@ RestartedBy = ["agent-gateway.network", "agent-gateway-guard.sh", "agent-gateway
 [[Services]]
 Service = "agent-proxy-network.service"
 RestartedBy = ["agent-proxy.network", "agent-gateway-guard.sh", "agent-proxy-guard.nft"]
+
+[[Services]]
+Service = "agent-tools-network.service"
+RestartedBy = ["agent-tools.network", "agent-gateway-guard.sh", "agent-tools-guard.nft"]
+
+[[Services]]
+Service = "agent-tools-egress-network.service"
+RestartedBy = ["agent-tools-egress.network"]
 
 [[Services]]
 Service = "agent-immich-network.service"
@@ -59,6 +67,14 @@ RestartedBy = ["agentgateway.container", "gateway/config.yaml", "gateway/immich.
 [[Services]]
 Service = "agentgateway-egress.service"
 RestartedBy = ["agentgateway-egress.container", "gateway/egress.yaml", "agent-proxy.network", "agent-egress.network"]
+
+[[Services]]
+Service = "agentgateway-agents.service"
+RestartedBy = ["agentgateway-agents.container", "gateway/agents.yaml", "agent-tools.network", "agent-tools-egress.network"]
+
+[[Services]]
+Service = "agentgateway-agents-egress.service"
+RestartedBy = ["agentgateway-agents-egress.container", "gateway/agents-egress.yaml", "agent-tools-egress.network", "agent-egress.network"]
 
 [[Services]]
 Service = "agent-jmap.service"

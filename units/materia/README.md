@@ -232,9 +232,10 @@ path, pause the peers, and designate a primary first (`units/hosts/server/runboo
 
 The `agent` component carries the personal assistant, local model, gateway
 broker `agentgateway` and secret-free egress proxy `agentgateway-egress`, the
-secret-free-at-rest JMAP adapter `agent-jmap`, collectors, mail stream, assistant
-updater and the feeds and agent-local backup profiles; the `host-jobs` component
-carries the GitHub capture,
+agent-facing MCP broker `agentgateway-agents` and its secret-free egress adapter
+`agentgateway-agents-egress`, the secret-free-at-rest JMAP adapter `agent-jmap`,
+collectors, mail stream, assistant updater and the feeds and agent-local backup
+profiles; the `host-jobs` component carries the GitHub capture,
 state and home snapshots, wallpapers backup profile and the tailnet Serve
 reconciler. The gateway broker is the only holder of the Immich API key and
 Thundermail app password, serves MCP at fixed `10.89.75.2:18011` on the
@@ -247,13 +248,22 @@ internet only through the filtered `agent-egress.network` with a TLS-SNI-pinned
 `agent.tinyfish.ai:443` allowlist. The assistant joins `agent-local.network`,
 `agent-gateway.network:ip=10.89.75.3` and `agent-proxy.network:ip=10.89.78.3`,
 keeps the direct `TINYFISH_API_KEY` environment secret, and has no default
-route. The four peer-isolation bridges (`agent-gateway`, `agent-proxy`,
+route. The four assistant peer-isolation bridges (`agent-gateway`, `agent-proxy`,
 `agent-immich`, `agent-jmap`) set `Options=no_default_route=true`, `IPv6=false`
 and `NetworkDeleteOnStop=true`. `agent-gateway-network.service` and
 `agent-proxy-network.service` load fixed-listener nftables guards in
 `ExecStartPost` that drop host-originated and non-assistant routed traffic to
-the broker and proxy ports; see the runbook §5.28 recovery matrix for their
-`RestartedBy` consumers. Live sign-in, WebUI, model, runtime drill,
+the broker and proxy ports. The coding-agent MCP pair uses sealed
+`agent-tools.network` (`10.89.79.0/24`) and `agent-tools-egress.network`
+(`10.89.80.0/24`): `agentgateway-agents` holds only the GitHub token and
+TinyFish key, binds `10.89.79.2:18014` and `10.89.79.2:18015` (published
+`127.0.0.1:18015` for Tailscale Serve `svc:agent-tools`), and reaches the
+secret-free `agentgateway-agents-egress` at `10.89.80.3:18016`/`:18017`; the
+adapter is the only new member of `agent-egress.network`. Its
+`agent-tools-network.service` loads `agent_tools_guard` in `ExecStartPost`,
+admitting host uid 968 to `:18014` and host root to `:18015` while dropping
+other host users and routed peers. See the runbook §5.28 recovery matrix for
+their `RestartedBy` consumers. Live sign-in, WebUI, model, runtime drill,
 data-plane, backup and home-restore steps stay in `units/hosts/server/runbook.md`
 (§5.4–§5.13, §6.3, §6.5, §7.1); the gateway and search proofs are §5.5–§5.6,
 and the agent's read paths are §5.13.

@@ -1,9 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "shell": "{env:HOME}/.config/shell/opencode/bash",
-  "websearch": {
-    "provider": "tinyfish"
-  },
   "compaction": {
     "buffer": "60%"
   },

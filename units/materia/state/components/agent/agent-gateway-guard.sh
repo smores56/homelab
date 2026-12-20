@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# Load, flush or print the fixed-listener guard for the assistant's dedicated
-# gateway and proxy bridges.
+# Load, flush or print the fixed-listener guards for the assistant gateway and
+# proxy bridges plus the agent MCP tools bridge.
 #
-# The policy is a property of the bridge's fixed listener, not of a container:
+# The policy is a property of a bridge's fixed listener, not of a container:
 # host routing can reach bridge addresses even when the containers' own
 # no-default-route networks do not. Each network unit runs this in its
-# ExecStartPost (see units/server/state/rootfs/etc/systemd/system/
-# agent-{gateway,proxy}-network.service.d/), so the table is in place after
-# `podman network create` and before any container that Requires/After the
-# network starts, and a network recreate re-renders it.
+# ExecStartPost (see units/hosts/server/state/rootfs/etc/systemd/system/
+# agent-{gateway,proxy,tools}-network.service.d/), so the table is in place
+# after `podman network create` and before any container that Requires/After
+# the network starts, and a network recreate re-renders it.
 #
-#   agent-gateway-guard apply gateway   # load the broker listener guard
-#   agent-gateway-guard flush gateway   # drop the broker listener guard
-#   agent-gateway-guard rules gateway   # print the broker policy
-#   agent-gateway-guard apply proxy     # load the egress proxy listener guard
-#   agent-gateway-guard flush proxy     # drop the egress proxy listener guard
-#   agent-gateway-guard rules proxy     # print the egress proxy policy
+#   agent-gateway-guard apply gateway   # load the assistant broker listener guard
+#   agent-gateway-guard flush gateway   # drop the assistant broker listener guard
+#   agent-gateway-guard rules gateway   # print the assistant broker policy
+#   agent-gateway-guard apply proxy     # load the assistant egress proxy guard
+#   agent-gateway-guard flush proxy     # drop the assistant egress proxy guard
+#   agent-gateway-guard rules proxy     # print the assistant egress proxy policy
+#   agent-gateway-guard apply tools     # load the agent MCP listener guard
+#   agent-gateway-guard flush tools     # drop the agent MCP listener guard
+#   agent-gateway-guard rules tools     # print the agent MCP listener policy
 set -euo pipefail
 
 policy_dir=${AGENT_GATEWAY_GUARD_POLICY_DIR:-/var/lib/materia/components/agent}
@@ -26,7 +29,10 @@ table=''
 policy=''
 service_address=''
 service_port=''
+serve_port=''
 client_address=''
+client_uid=''
+serve_uid=''
 
 die() {
   printf 'agent-gateway-guard: %s\n' "$*" >&2
@@ -49,8 +55,17 @@ select_network() {
       service_port=18012
       client_address=10.89.78.3
       ;;
+    tools)
+      table=agent_tools_guard
+      policy=$policy_dir/agent-tools-guard.nft
+      service_address=10.89.79.2
+      service_port=18014
+      serve_port=18015
+      client_uid=968
+      serve_uid=0
+      ;;
     *)
-      printf 'usage: %s apply|flush|rules gateway|proxy\n' "${0##*/}" >&2
+      printf 'usage: %s apply|flush|rules gateway|proxy|tools\n' "${0##*/}" >&2
       exit 2
       ;;
   esac
@@ -61,7 +76,7 @@ case $action in
     select_network "$network"
     ;;
   *)
-    printf 'usage: %s apply|flush|rules gateway|proxy\n' "${0##*/}" >&2
+    printf 'usage: %s apply|flush|rules gateway|proxy|tools\n' "${0##*/}" >&2
     exit 2
     ;;
 esac
@@ -74,7 +89,7 @@ table_exists() {
 # drop rules at all. Validate the committed policy shape and each required rule
 # before touching an existing table, then require the table to exist after load.
 validate_policy() {
-  local rules output forward drop accept
+  local rules output forward drop accept drop_agent drop_serve accept_agent accept_serve
   [[ -r $policy ]] || die "policy file $policy is not readable"
   rules=$(<"$policy")
   [[ $rules == *"table inet $table {"* ]] ||
@@ -87,13 +102,34 @@ validate_policy() {
   [[ $output == *"chain forward {"* ]] ||
     die "policy file $policy has no forward chain after output"
   output=${output%%"chain forward {"*}
+  forward=${rules#*"chain forward {"}
+  if [[ $network == tools ]]; then
+    accept_agent="meta skuid $client_uid ip daddr $service_address tcp dport $service_port accept"
+    drop_agent="ip daddr $service_address tcp dport $service_port drop"
+    accept_serve="meta skuid $serve_uid ip daddr $service_address tcp dport $serve_port accept"
+    drop_serve="ip daddr $service_address tcp dport $serve_port drop"
+    [[ $output == *"$accept_agent"* ]] ||
+      die "policy file $policy output chain has no coding-agent accept"
+    [[ $output == *"$drop_agent"* ]] ||
+      die "policy file $policy output chain has no direct listener drop"
+    [[ $output == *"$accept_serve"* ]] ||
+      die "policy file $policy output chain has no Serve accept"
+    [[ $output == *"$drop_serve"* ]] ||
+      die "policy file $policy output chain has no Serve listener drop"
+    [[ $forward == *"$drop_agent"* ]] ||
+      die "policy file $policy forward chain has no direct listener drop"
+    [[ $forward == *"$drop_serve"* ]] ||
+      die "policy file $policy forward chain has no Serve listener drop"
+    [[ $forward != *" accept "* ]] ||
+      die "policy file $policy forward chain accepts MCP listener traffic"
+    return 0
+  fi
   drop="ip daddr $service_address tcp dport $service_port drop"
   accept="ip saddr $client_address ip daddr $service_address tcp dport $service_port accept"
   [[ $output == *"$drop"* ]] ||
     die "policy file $policy output chain has no listener drop"
   [[ $output != *" accept "* ]] ||
     die "policy file $policy output chain accepts listener traffic"
-  forward=${rules#*"chain forward {"}
   [[ $forward == *"$accept"* ]] ||
     die "policy file $policy forward chain has no assistant accept"
   [[ $forward == *"$drop"* ]] ||

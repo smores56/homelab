@@ -135,7 +135,7 @@ reference remains. The same check is part of the host static gate.
 | `immich` | `immich-db-password` | `immich-server`, `immich-postgres` |
 | `opdshelf` | `opdshelf-admin-password` | `opdshelf` |
 | `beszel` | `beszel-agent-key`, `beszel-agent-token` | `beszel-agent` |
-| `agent` | `agent-immich-api-key`, `agent-thundermail-app-password`, `agent-assistant-password`, `agent-simplefin-access-url`, `agent-tinyfish-api-key` | `agent-config`, `agent-collect-calendar`, `agent-collect-finance`, `agent-local`, `agent-mail-stream`, `agentgateway` |
+| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-immich-api-key`, `agent-simplefin-access-url`, `agent-thundermail-app-password`, `agent-tinyfish-api-key` | `agent-config`, `agent-collect-calendar`, `agent-collect-finance`, `agent-local`, `agent-mail-stream`, `agentgateway`, `agentgateway-agents` |
 | `host-jobs` | `host-jobs-github-token` | `github-capture` |
 | `build-cache` | `build-cache-db-password`, `build-cache-db-url` | `build-cache-db`, `build-cache`, `build-cache-sweep` |
 
@@ -161,6 +161,21 @@ Per-secret notes:
   owned by assistant uid/gid `967`. The user-machine output
   `~/.config/opencode/assistant-password` binds to this same key; there is no
   duplicate dotfiles leaf.
+- `agent` `agent-coding-github-token`: a GitHub PAT distinct from
+  `host-jobs-github-token`, held only by the `agentgateway-agents` coding-agent
+  MCP broker as a 0400 mounted Podman secret and injected as `Authorization:
+  Bearer` for `api.githubcopilot.com`. The coding-agent container, home and
+  config never hold it; it reaches the broker over the guarded listener or
+  `svc:agent-tools`. For the initial rollout the owner approved temporarily
+  reusing the existing `dotfiles.engine.github.personal_pat` value; replace it
+  with a dedicated fine-grained PAT with the narrow
+  repository/file/branch/pull-request/issue scopes when practical. To rotate or
+  replace it, revoke the old PAT at GitHub, mint its replacement, run
+  `sops --config .sops.yaml units/materia/state/secrets/vault.yml` to update
+  `components.agent.agent-coding-github-token` without printing it, run
+  `mise run check`, let the host apply the vault, then restart
+  `agentgateway-agents.service`. `agentgateway-agents-egress.service` is
+  secret-free and does not restart.
 - `agent` `agent-immich-api-key`: held only by the `agentgateway` MCP broker as
   a 0400 mounted Podman secret and injected as `x-api-key`; after the vault edit
   is applied, restart `agentgateway.service`. `agentgateway-egress.service` is
@@ -175,13 +190,17 @@ Per-secret notes:
   and does not restart.
 - `agent` `agent-simplefin-access-url`: re-issue the access URL at SimpleFIN and let
   the next `agent-collect-finance.service` timer run read it.
-- `agent` `agent-tinyfish-api-key`: the personal assistant receives the key directly as
-  the `TINYFISH_API_KEY` environment secret in `agent-local` for built-in
-  TinyFish websearch; restart `agent-local.service` after apply. `service.json`
-  holds no key and `agentgateway-egress.service` is secret-free, so it does not
-  restart. Coding agents receive the key from their own user environment; the
-  coding agent's separate `opencode service set env TINYFISH_API_KEY` setting is
-  updated outside homelab, and there is no shared search proxy.
+- `agent` `agent-tinyfish-api-key`: the personal assistant receives the key
+  directly as the `TINYFISH_API_KEY` environment secret in `agent-local` for
+  built-in TinyFish websearch, and the coding-agent broker
+  `agentgateway-agents` also mounts it 0400 to inject it for TinyFish `search`
+  only. Restart `agent-local.service` and `agentgateway-agents.service` after
+  apply. `service.json` holds no key and `agentgateway-egress.service` /
+  `agentgateway-agents-egress.service` are secret-free, so they do not restart.
+  Coding agents receive no direct key: their OpenCode config uses the
+  `agent-tools` MCP `search` tool. Owner desktop settings using
+  `opencode service set env TINYFISH_API_KEY` are outside homelab; there is no
+  shared coding-agent search proxy.
 - `host-jobs` `host-jobs-github-token`: revoke the PAT at GitHub, then update the
   vault. The token must belong to `smores56` itself: the capture reads
   `/user/repos` for private repositories and the tool falls back to the public
@@ -236,7 +255,7 @@ The helper maps the vault keys once to mode-600 outputs:
 | Vault key | Output | Notes |
 | --- | --- | --- |
 | `dotfiles.engine.tinyfish.api_key` | `~/.config/opencode/.env` (`TINYFISH_API_KEY=...`) | required on personal machines |
-| `dotfiles.engine.github.personal_pat` | `~/.config/gh/token` | optional |
+| `dotfiles.engine.github.personal_pat` | `~/.config/gh/token` | optional; owner shells only, never installed in the coding agent home; approved temporary source of `components.agent.agent-coding-github-token` |
 | `dotfiles.engine.opencode.remote_password` | `~/.config/opencode/remote-password` | optional |
 | `components.agent.agent-assistant-password` | `~/.config/opencode/assistant-password` | shared binding to the server assistant secret; no duplicate dotfiles leaf |
 | `dotfiles.engine.ssh.smortress_private_key` | `~/.ssh/id_smortress` | required on personal machines |

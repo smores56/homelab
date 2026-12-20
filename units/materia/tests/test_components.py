@@ -23,6 +23,8 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-model.container",
         "agentgateway.container",
         "agentgateway-egress.container",
+        "agentgateway-agents.container",
+        "agentgateway-agents-egress.container",
         "agent-jmap.container",
         "agent-egress-proxy.container",
         "browser.container",
@@ -31,6 +33,8 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-local.network",
         "agent-gateway.network",
         "agent-proxy.network",
+        "agent-tools.network",
+        "agent-tools-egress.network",
         "agent-immich.network",
         "agent-jmap.network",
         "agent-egress.network",
@@ -38,6 +42,8 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-ffs.network",
         "gateway/config.yaml",
         "gateway/egress.yaml",
+        "gateway/agents.yaml",
+        "gateway/agents-egress.yaml",
         "gateway/immich.openapi.json",
         "gateway/thundermail.openapi.json",
         "agent-egress.sh",
@@ -45,6 +51,7 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-gateway-guard.sh",
         "agent-gateway-guard.nft",
         "agent-proxy-guard.nft",
+        "agent-tools-guard.nft",
         "agent-collect-sync.service",
         "agent-collect-sync.timer",
         "agent-collect-calendar.service",
@@ -147,6 +154,14 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
         "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
     ),
     "agent/agentgateway-egress.container": (
+        "cr.agentgateway.dev/agentgateway@sha256:"
+        "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+    ),
+    "agent/agentgateway-agents.container": (
+        "cr.agentgateway.dev/agentgateway@sha256:"
+        "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+    ),
+    "agent/agentgateway-agents-egress.container": (
         "cr.agentgateway.dev/agentgateway@sha256:"
         "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
     ),
@@ -270,6 +285,8 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-local",
         "agent-gateway",
         "agent-proxy",
+        "agent-tools",
+        "agent-tools-egress",
         "agent-immich",
         "agent-jmap",
         "agent-egress",
@@ -285,6 +302,8 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     for network, subnet in (
         ("agent-gateway", "10.89.75.0/24"),
         ("agent-proxy", "10.89.78.0/24"),
+        ("agent-tools", "10.89.79.0/24"),
+        ("agent-tools-egress", "10.89.80.0/24"),
         ("agent-immich", "10.89.76.0/24"),
         ("agent-jmap", "10.89.77.0/24"),
     ):
@@ -310,6 +329,14 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-proxy.network",
         "agent-gateway-guard.sh",
         "agent-proxy-guard.nft",
+    ]
+    assert rows["agent-tools-network.service"]["RestartedBy"] == [
+        "agent-tools.network",
+        "agent-gateway-guard.sh",
+        "agent-tools-guard.nft",
+    ]
+    assert rows["agent-tools-egress-network.service"]["RestartedBy"] == [
+        "agent-tools-egress.network",
     ]
     assert rows["agent-immich-network.service"]["RestartedBy"] == ["agent-immich.network"]
     assert rows["agent-jmap-network.service"]["RestartedBy"] == ["agent-jmap.network"]
@@ -339,6 +366,18 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agentgateway-egress.container",
         "gateway/egress.yaml",
         "agent-proxy.network",
+        "agent-egress.network",
+    ]
+    assert rows["agentgateway-agents.service"]["RestartedBy"] == [
+        "agentgateway-agents.container",
+        "gateway/agents.yaml",
+        "agent-tools.network",
+        "agent-tools-egress.network",
+    ]
+    assert rows["agentgateway-agents-egress.service"]["RestartedBy"] == [
+        "agentgateway-agents-egress.container",
+        "gateway/agents-egress.yaml",
+        "agent-tools-egress.network",
         "agent-egress.network",
     ]
     assert rows["agent-jmap.service"]["RestartedBy"] == [

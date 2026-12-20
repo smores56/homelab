@@ -216,6 +216,7 @@ def test_core_routes_wallpaper_and_services_are_declared_last(
         "svc:agent:443": "http://127.0.0.1:49374",
         "svc:dashboard:443": "http://127.0.0.1:8090",
         "svc:cache:443": "http://127.0.0.1:18080",
+        "svc:agent-tools:443": "http://127.0.0.1:18015",
         "svc:terminal:443": "http://127.0.0.1:8082",
     }
     assert {key: value["Proxy"] for key, value in state["Services"].items()} == expected_services
@@ -345,6 +346,7 @@ def test_route_tables_match_reviewed_services_and_cli_contract(repo_root: Path) 
         ("svc:agent", "49374"),
         ("svc:dashboard", "8090"),
         ("svc:cache", "18080"),
+        ("svc:agent-tools", "18015"),
         ("svc:terminal", "8082"),
     ]
     assert services[-1][0] == "svc:terminal"
@@ -416,6 +418,7 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
         "svc:agent",
         "svc:dashboard",
         "svc:cache",
+        "svc:agent-tools",
         "svc:terminal",
     ]
     occurrences = re.findall(
@@ -449,6 +452,7 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
             "syncthing/syncthing.container",
             "agent/agent-model.container",
             "agent/agent-local.container",
+            "agent/agentgateway-agents.container",
             "agent/browser.container",
         )
     ]
@@ -487,3 +491,4 @@ def test_serve_static_core_routes_banner_and_status_behavior(
     assert "svc:opencode:443" not in state.get("Services", {})
     assert state["Services"]["svc:assistant:443"]["Proxy"] == "http://127.0.0.1:49376"
     assert state["Services"]["svc:agent:443"]["Proxy"] == "http://127.0.0.1:49374"
+    assert state["Services"]["svc:agent-tools:443"]["Proxy"] == "http://127.0.0.1:18015"

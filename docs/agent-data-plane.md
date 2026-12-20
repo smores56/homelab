@@ -55,6 +55,25 @@ pinned tunnel is reachable. Typed tools do not replace the read paths above:
 `/srv` files, feeds and mail/calendar pages remain the source for library and
 mailbox content, and the local `read`, `grep` and `glob` tools read them.
 
+The coding agent (`agent-coding`) has a separate `agent-tools` remote MCP server
+on `http://10.89.79.2:18014/mcp` on smortress and
+`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro. Its broker
+`agentgateway-agents` holds `agent-coding-github-token` and
+`agent-tinyfish-api-key` in 0400 mounts and publishes only the reviewed GitHub
+repository/file/branch/pull-request/issue tools plus TinyFish `search`;
+`agentgateway-agents-egress` is the secret-free adapter at `10.89.80.3:18016`
+and `10.89.80.3:18017` that forwards exact `/mcp` requests to
+`api.githubcopilot.com` and `agent.tinyfish.ai`. The coding agent image has no
+`gh`, `GH_TOKEN`, TinyFish key or GitHub PAT, and its `service.json` carries
+only `SHELL`; local Git is for editing and commits while GitHub branch, file,
+pull-request and issue operations use the MCP tools, and TinyFish
+`fetch_content`, browser, monitor, dataset, deep-research, profile and wallet
+tools stay denied. The broker's sealed bridges are `agent-tools.network`
+(`10.89.79.0/24`) and `agent-tools-egress.network` (`10.89.80.0/24`); its
+fixed-listener `agent_tools_guard` admits only host uid 968 to `:18014` and
+host root to the loopback-published `:18015` for `svc:agent-tools`, dropping
+other host users and routed peers.
+
 ## A feed's `state.json` is its change channel
 
 A feed's `state.json` is written last and replaced whole, so its presence is the

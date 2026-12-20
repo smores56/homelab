@@ -114,7 +114,7 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
     assert "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU" in exec_line
     assert "/models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf" in exec_line
 
-    key_mentions = [
+    key_mentions = sorted(
         path.relative_to(repo_root).as_posix()
         for path in [
             *(repo_root / MATERIA).glob("*/*.container"),
@@ -122,8 +122,11 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
             *(repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent").glob("*"),
         ]
         if path.is_file() and "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
+    )
+    assert key_mentions == [
+        f"{AGENT}/agent-local.container",
+        f"{AGENT}/agentgateway-agents.container",
     ]
-    assert key_mentions == [f"{AGENT}/agent-local.container"]
 
 
 def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
@@ -584,6 +587,8 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         ("agent-local.network", agent_services, "agent-local-network.service"),
         ("agent-gateway.network", agent_services, "agent-gateway-network.service"),
         ("agent-proxy.network", agent_services, "agent-proxy-network.service"),
+        ("agent-tools.network", agent_services, "agent-tools-network.service"),
+        ("agent-tools-egress.network", agent_services, "agent-tools-egress-network.service"),
         ("agent-immich.network", agent_services, "agent-immich-network.service"),
         ("agent-jmap.network", agent_services, "agent-jmap-network.service"),
         ("agent-egress.network", agent_services, "agent-egress-network.service"),
@@ -603,10 +608,18 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
             "agentgateway.service",
         },
         "agent-proxy.network": {"agent-local.service", "agentgateway-egress.service"},
+        "agent-tools.network": {
+            "agentgateway-agents.service",
+        },
+        "agent-tools-egress.network": {
+            "agentgateway-agents.service",
+            "agentgateway-agents-egress.service",
+        },
         "agent-immich.network": {"agentgateway.service", "immich-server.service"},
         "agent-jmap.network": {"agentgateway.service", "agent-jmap.service"},
         "agent-egress.network": {
             "agentgateway-egress.service",
+            "agentgateway-agents-egress.service",
             "agent-jmap.service",
         },
         "agent-collect.network": {
@@ -639,6 +652,8 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         "agent-local.network",
         "agent-gateway.network",
         "agent-proxy.network",
+        "agent-tools.network",
+        "agent-tools-egress.network",
         "agent-immich.network",
         "agent-jmap.network",
         "agent-collect.network",
@@ -655,6 +670,8 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
     for netfile, subnet in (
         ("agent-gateway.network", "10.89.75.0/24"),
         ("agent-proxy.network", "10.89.78.0/24"),
+        ("agent-tools.network", "10.89.79.0/24"),
+        ("agent-tools-egress.network", "10.89.80.0/24"),
         ("agent-immich.network", "10.89.76.0/24"),
         ("agent-jmap.network", "10.89.77.0/24"),
     ):
