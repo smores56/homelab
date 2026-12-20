@@ -90,7 +90,7 @@ def test_containerfile_consumes_shared_python_base_and_builds_workspace_venv() -
         "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
         "FROM ${BASE_IMAGE}",
     ]
-    assert "uv sync --locked --all-packages --no-dev --no-editable" in text
+    assert "uv sync --frozen --package homelab-laptop --no-dev --no-editable" in text
     assert "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in text
     assert "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python" in text
     assert "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv" in text

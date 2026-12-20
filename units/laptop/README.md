@@ -75,7 +75,7 @@ image. The compositor's extension is the one artifact with a cadence of its own
 The image's Python runtime and built unit wheels come from the shared
 `units/python-base` base image through the `python-runtime` stage: `image/Containerfile`
 takes `ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, runs
-`uv sync --locked --all-packages --no-dev --no-editable` into
+`uv sync --frozen --package homelab-laptop --no-dev --no-editable` into
 `/usr/libexec/homelab/venv`, and copies `/opt/homelab-python` plus that venv into
 the final image with the venv on `PATH`. Publish the matching python-base image
 when the shared runtime changes, then rebuild this image. The static checks are:

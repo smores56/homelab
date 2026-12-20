@@ -32,9 +32,11 @@ ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
 # only the runtime and the venv, so no Containerfile installs its own Python.
 FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 
-# The workspace root and every member's metadata and sources are required for
-# `uv sync --locked --all-packages`: uv builds all workspace members from the
-# one root lockfile even when the host only imports a subset at runtime.
+# The workspace root and machine members' metadata and sources are copied into
+# the build stage. The root lockfile also records the excluded user-domain
+# member, so `uv sync --frozen --package homelab-edge` uses the locked pins and
+# installs this host's dependency closure; the repository gate keeps the root
+# lockfile current.
 COPY pyproject.toml uv.lock /build/
 COPY units/agent-egress/pyproject.toml /build/units/agent-egress/pyproject.toml
 COPY units/agent-media/pyproject.toml /build/units/agent-media/pyproject.toml
@@ -68,12 +70,12 @@ COPY units/tofu/src /build/units/tofu/src
 COPY units/tooling/src /build/units/tooling/src
 WORKDIR /build
 
-# The recovery reader is the workspace member homelab-recovery, so uv sync
-# installs its wheel and pinned cryptography runtime dependencies from the lock;
-# no distribution Python is added.
+# The recovery reader is the workspace member homelab-recovery, so the edge
+# package closure installs its wheel and pinned cryptography runtime
+# dependencies from the lock; no distribution Python is added.
 RUN set -eux; \
     UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
-      uv sync --locked --all-packages --no-dev --no-editable --no-cache; \
+      uv sync --frozen --package homelab-edge --no-dev --no-editable --no-cache; \
     /usr/libexec/homelab/venv/bin/python -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM; import cffi, cryptography, homelab.edge.check, homelab.edge.firewall, homelab.recovery.server, homelab.tooling.cli, homelab.tooling.notify; assert cryptography.__version__ == "50.0.2"'
 
 FROM ${BASE_IMAGE}

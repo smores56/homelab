@@ -22,12 +22,12 @@ def _text(repo_root: Path, relative: str) -> str:
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
-def test_containerfile_uses_shared_python_runtime_and_locked_venv(repo_root: Path) -> None:
+def test_containerfile_uses_shared_python_runtime_and_frozen_venv(repo_root: Path) -> None:
     text = _text(repo_root, CF)
     required = [
         "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest",
         "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
-        "uv sync --locked --all-packages --no-dev --no-editable",
+        "uv sync --frozen --package homelab-server --no-dev --no-editable",
         "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv",
         "--python /opt/homelab-python/current/bin/python3.14",
         "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python",

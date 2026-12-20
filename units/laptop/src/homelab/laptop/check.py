@@ -249,11 +249,11 @@ def check_containerfile(ctx: Context) -> None:
         "the image consumes the published shared python-base runtime",
     )
     ctx.record(
-        "uv sync --locked --all-packages --no-dev --no-editable" in containerfile
+        "uv sync --frozen --package homelab-laptop --no-dev --no-editable" in containerfile
         and "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python" in containerfile
         and "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile,
-        "the workspace wheels are built in the python-runtime stage and copied into the image",
+        "the host dependency closure is built in the python-runtime stage and copied into the image",
     )
     ctx.record(
         re.search(r"^ENV PATH=.*usr/libexec/homelab/venv/bin", containerfile, re.MULTILINE)

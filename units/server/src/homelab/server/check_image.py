@@ -279,8 +279,9 @@ def run(ctx: Context, report: Report) -> None:
         and ctx.has("FROM ${PYTHON_BASE_IMAGE} AS python-runtime", CF),
     )
     report.check(
-        "Containerfile builds the workspace venv with locked uv sync",
-        "uv sync --locked --all-packages --no-dev --no-editable" in ctx.containerfile_text(),
+        "Containerfile builds the host dependency closure from the frozen workspace lock",
+        "uv sync --frozen --package homelab-server --no-dev --no-editable"
+        in ctx.containerfile_text(),
     )
     report.check(
         "Containerfile copies the shared runtime and venv into the final image",
