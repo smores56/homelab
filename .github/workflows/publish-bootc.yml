@@ -162,6 +162,23 @@ jobs:
             echo
           } >>"$GITHUB_STEP_SUMMARY"
           echo "base: ${base}@${digest}"
+      - name: wait for the shared python-base image
+        # A host push and the python-base publish start together on main, and
+        # the first bootstrap has no tag yet. The build resolves the default
+        # PYTHON_BASE_IMAGE from GHCR, so wait for the published tag before
+        # building instead of racing it.
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if skopeo inspect --no-tags \
+              docker://ghcr.io/smores56/homelab/python-base:latest >/dev/null 2>&1; then
+              exit 0
+            fi
+            echo "waiting for ghcr.io/smores56/homelab/python-base:latest ($attempt/60)"
+            sleep 5
+          done
+          echo "::error::the shared python-base image is not published" >&2
+          exit 1
       - name: build
         id: build
         env:

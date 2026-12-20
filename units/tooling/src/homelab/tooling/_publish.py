@@ -207,6 +207,8 @@ def derive_scope(
         (
             ".containerignore",
             "units/platform/state/pins.env",
+            # Every host build consumes the shared python-base runtime layer.
+            "units/python-base/**",
             # The build and boot-hash programs, and the shared derivation they
             # read: a fix to any of them must republish the host image.
             "units/tooling/src/homelab/tooling/images.py",

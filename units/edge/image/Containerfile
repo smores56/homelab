@@ -25,7 +25,7 @@
 # deliberately does not reconcile.
 
 ARG BASE_IMAGE
-ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
 
 # The shared Python/uv runtime and the workspace venv are built in a stage that
 # derives from the published python-base image. The final bootc image copies

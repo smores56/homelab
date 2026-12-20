@@ -7,7 +7,7 @@ image. It owns:
 - `image/Containerfile` — the bootc image context. It derives the final image
   from the pinned edge stream tag and copies the shared Python/uv runtime layer
   and workspace venv from the published `units/python-base` image
-  (`ghcr.io/smores56/homelab-python-base:latest`); the final image installs no
+  (`ghcr.io/smores56/homelab/python-base:latest`); the final image installs no
   distribution Python. The workspace venv is built with
   `uv sync --locked --all-packages --no-dev --no-editable` at
   `/usr/libexec/homelab/venv`, with cryptography pinned for the still-external

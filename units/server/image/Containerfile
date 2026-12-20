@@ -11,7 +11,7 @@
 # binaries. No signing key, age identity or LUKS key ever enters the image.
 
 ARG BASE_IMAGE
-ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
 
 # The stage for the one thing Fedora does not package in a usable form: the PAM
 # module sudo loads (pam_rssh, design #767 T8). It leaves the stage as a file, so

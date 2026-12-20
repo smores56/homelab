@@ -43,8 +43,8 @@ primitives in `homelab.core` and the `homelab.testing` pytest plugin with the
 cross-host policy and boot-plane unit (`homelab-platform`): container policy,
 greenboot, host facts, notify table, SSH keys, sudoers, systemd templates,
 shared pins, the shared shell table readers and the boot-plane renderer.
-`units/python-base` is the shared base-image skeleton for the pinned
-uv-managed Python and uv runtime. `units/tofu` owns the Cloudflare OpenTofu
+`units/python-base` is the shared base image for the pinned uv-managed Python
+and uv runtime, published as `ghcr.io/smores56/homelab/python-base:latest`. `units/tofu` owns the Cloudflare OpenTofu
 configuration under `state/` and its pytest suite under `tests/`, and
 `units/secrets` carries the machine SOPS+age ciphertext and index state under
 `units/secrets/state/`. The legacy domains (`apps/`, `infra/`, `user/`,

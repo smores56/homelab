@@ -81,7 +81,7 @@ def test_containerfile_consumes_shared_python_base_and_builds_workspace_venv() -
     assert "python-base" in text
     assert has_line(
         text,
-        "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest",
+        "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest",
     )
     froms = [line for line in lines if line.startswith("FROM ")]
     assert froms == [

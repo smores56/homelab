@@ -1,0 +1,29 @@
+# Builds, signs and publishes the shared Python/uv runtime image
+# (units/python-base) through the same image contract as the application
+# images. Host images consume ghcr.io/smores56/homelab/python-base:latest and
+# wait for that tag in publish-bootc.yml, so a change here triggers both this
+# publish and every host's publish scope.
+name: publish-python-base
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "units/python-base/**"
+      - ".github/actions/sign-image/action.yml"
+      - ".github/workflows/publish-image.yml"
+      - ".github/workflows/publish-python-base.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      name: python-base
+      dockerfile: units/python-base/image/Containerfile
+      pin_prefix: units/python-base/image/Containerfile
+    secrets: inherit

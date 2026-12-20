@@ -5,7 +5,7 @@ Host unit for the `smortress` server machine.
 ## Layout
 
 - `image/Containerfile`: derived uCore bootc image. It builds the shared
-  `homelab-python-base` runtime and the locked workspace virtualenv in a
+  `homelab/python-base` runtime and the locked workspace virtualenv in a
   `python-runtime` stage, then copies `/opt/homelab-python` and
   `/usr/libexec/homelab/venv` into the final image so `python3` and every
   `homelab.tooling.cli` helper run from the pinned runtime. No distribution

@@ -275,7 +275,7 @@ def run(ctx: Context, report: Report) -> None:
     # Shared Python runtime and workspace venv contracts.
     report.check(
         "Containerfile consumes the shared python-base runtime",
-        ctx.has("ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest", CF)
+        ctx.has("ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest", CF)
         and ctx.has("FROM ${PYTHON_BASE_IMAGE} AS python-runtime", CF),
     )
     report.check(

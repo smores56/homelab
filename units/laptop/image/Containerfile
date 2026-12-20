@@ -37,7 +37,7 @@
 ARG BASE_IMAGE
 # Shared pinned Python/uv runtime image published from units/python-base. The
 # final bootc image copies its runtime and the workspace venv built below.
-ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
 
 FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 
@@ -45,7 +45,26 @@ FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 # unit installed non-editably, then copy that runtime layer and venv into the
 # host image. Both paths stay identical so the venv's interpreter symlinks work.
 COPY pyproject.toml uv.lock /build/
-COPY units/ /build/units/
+COPY units/edge/pyproject.toml /build/units/edge/pyproject.toml
+COPY units/edge/src/ /build/units/edge/src/
+COPY units/homelab/pyproject.toml /build/units/homelab/pyproject.toml
+COPY units/homelab/src/ /build/units/homelab/src/
+COPY units/laptop/pyproject.toml /build/units/laptop/pyproject.toml
+COPY units/laptop/src/ /build/units/laptop/src/
+COPY units/materia/pyproject.toml /build/units/materia/pyproject.toml
+COPY units/materia/src/ /build/units/materia/src/
+COPY units/platform/pyproject.toml /build/units/platform/pyproject.toml
+COPY units/platform/src/ /build/units/platform/src/
+COPY units/secrets/pyproject.toml /build/units/secrets/pyproject.toml
+COPY units/secrets/src/ /build/units/secrets/src/
+COPY units/server/pyproject.toml /build/units/server/pyproject.toml
+COPY units/server/src/ /build/units/server/src/
+COPY units/tang/pyproject.toml /build/units/tang/pyproject.toml
+COPY units/tang/src/ /build/units/tang/src/
+COPY units/tofu/pyproject.toml /build/units/tofu/pyproject.toml
+COPY units/tofu/src/ /build/units/tofu/src/
+COPY units/tooling/pyproject.toml /build/units/tooling/pyproject.toml
+COPY units/tooling/src/ /build/units/tooling/src/
 WORKDIR /build
 ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
     UV_NO_PROGRESS=1

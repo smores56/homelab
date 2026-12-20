@@ -538,7 +538,7 @@ def _check_runtime(reporter: Reporter, root: Path, containerfile: str) -> None:
         reporter,
         "the Containerfile consumes the shared python-base runtime and builds the workspace venv",
         bool(
-            "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest" in containerfile
+            "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest" in containerfile
             and "FROM ${PYTHON_BASE_IMAGE} AS python-runtime" in containerfile
             and "uv sync --locked --all-packages --no-dev --no-editable" in containerfile
             and "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in containerfile

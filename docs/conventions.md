@@ -145,7 +145,7 @@ units/
   tofu/         Cloudflare OpenTofu configuration under state/
   tooling/      shared CI, deploy, operator and checker Python modules
   homelab/      shared workspace core and test plugin
-  python-base/  shared base-image skeleton
+  python-base/  shared Python/uv runtime base image
 apps/
   <pkg>/        application source, tests, and image/ when it builds an image
   images/       standalone image build contexts with no application source

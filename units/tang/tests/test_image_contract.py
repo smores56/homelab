@@ -183,7 +183,7 @@ def test_rendered_plane_stages_only_and_joins_tailnet_with_operator_key(
 
 def test_containerfile_consumes_shared_python_base_and_venv(repo_root: Path) -> None:
     containerfile = (repo_root / TANG / "image/Containerfile").read_text()
-    assert "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest" in containerfile
+    assert "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest" in containerfile
     assert "FROM ${PYTHON_BASE_IMAGE} AS python-runtime" in containerfile
     assert "uv sync --locked --all-packages --no-dev --no-editable" in containerfile
     assert "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in containerfile

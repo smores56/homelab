@@ -785,7 +785,7 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
 
 The image builds from the repository root through the shared builder and
 consumes the published `units/python-base` runtime and built workspace wheels
-(`ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest`, built in
+(`ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, built in
 the `python-runtime` stage into `/usr/libexec/homelab/venv`). When the shared
 python-base runtime or workspace wheels changed, make sure the matching
 python-base image is published first. Then validate from the repository root:

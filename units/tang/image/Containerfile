@@ -14,7 +14,7 @@
 # in once by runbook.md, and a build that finds one fails.
 
 ARG BASE_IMAGE
-ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab-python-base:latest
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
 
 # The pinned uv-managed Python and the workspace wheels live in the shared
 # python-base image. This stage builds the installed venv once; the final image
@@ -25,7 +25,26 @@ ENV UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
     UV_LINK_MODE=copy
 
 COPY pyproject.toml uv.lock .python-version /src/
-COPY units/ /src/units/
+COPY units/edge/pyproject.toml /src/units/edge/pyproject.toml
+COPY units/edge/src/ /src/units/edge/src/
+COPY units/homelab/pyproject.toml /src/units/homelab/pyproject.toml
+COPY units/homelab/src/ /src/units/homelab/src/
+COPY units/laptop/pyproject.toml /src/units/laptop/pyproject.toml
+COPY units/laptop/src/ /src/units/laptop/src/
+COPY units/materia/pyproject.toml /src/units/materia/pyproject.toml
+COPY units/materia/src/ /src/units/materia/src/
+COPY units/platform/pyproject.toml /src/units/platform/pyproject.toml
+COPY units/platform/src/ /src/units/platform/src/
+COPY units/secrets/pyproject.toml /src/units/secrets/pyproject.toml
+COPY units/secrets/src/ /src/units/secrets/src/
+COPY units/server/pyproject.toml /src/units/server/pyproject.toml
+COPY units/server/src/ /src/units/server/src/
+COPY units/tang/pyproject.toml /src/units/tang/pyproject.toml
+COPY units/tang/src/ /src/units/tang/src/
+COPY units/tofu/pyproject.toml /src/units/tofu/pyproject.toml
+COPY units/tofu/src/ /src/units/tofu/src/
+COPY units/tooling/pyproject.toml /src/units/tooling/pyproject.toml
+COPY units/tooling/src/ /src/units/tooling/src/
 RUN set -eux; \
     install -d -m 0755 /usr/libexec/homelab; \
     uv sync --locked --all-packages --no-dev --no-editable \
