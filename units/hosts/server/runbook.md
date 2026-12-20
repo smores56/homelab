@@ -3615,7 +3615,7 @@ set -euo pipefail
 for repository in /var/lib/restic/ssd/restic /var/lib/restic/hdd/restic; do
   restic -r "$repository" \
     --password-file /run/homelab/secrets/restic-password.yaml \
-    forget --prune --host smortress --tag unit:agent-media
+    forget --prune --host smortress --tag unit:agent-media --unsafe-allow-remove-all
   restic -r "$repository" \
     --password-file /run/homelab/secrets/restic-password.yaml \
     snapshots --json --no-lock --host smortress --tag unit:agent-media
@@ -3626,7 +3626,7 @@ set +a
 repository=s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress
 restic -r "$repository" \
   --password-file /run/homelab/secrets/restic-password.yaml \
-  forget --prune --host smortress --tag unit:agent-media
+  forget --prune --host smortress --tag unit:agent-media --unsafe-allow-remove-all
 restic -r "$repository" \
   --password-file /run/homelab/secrets/restic-password.yaml \
   snapshots --json --no-lock --host smortress --tag unit:agent-media
@@ -3635,7 +3635,9 @@ restic -r "$repository" \
 
 The two local snapshot queries and the R2 snapshot query each print `[]` after
 the forget and prune complete; the tag query isolates only the retired unit and
-leaves every surviving profile's snapshots untouched.
+leaves every surviving profile's snapshots untouched. restic 0.19.1 refuses a
+policy-less forget unless `--unsafe-allow-remove-all` is given; it is required
+here because every snapshot carrying the retired tag is being removed.
 
 Every recorded path belongs to a live mountpoint named by the storage table: for
 `books` the two restored trees are `$drill/books/raw/books` and
