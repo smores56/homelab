@@ -229,8 +229,14 @@ def test_multi_platform_base_publish_uses_emulation_and_buildx() -> None:
     contains("uses: docker/setup-qemu-action@", REUSABLE)
     contains("uses: docker/setup-buildx-action@", REUSABLE)
     contains('--platform "$PLATFORMS"', REUSABLE)
+    contains("--provenance=false", REUSABLE)
+    contains("--sbom=false", REUSABLE)
     contains('--push "$CONTEXT"', REUSABLE)
     contains("containerimage.digest", REUSABLE)
+    contains("recursive: ${{ inputs.platforms != '' && 'true' || 'false' }}", REUSABLE)
+    action = REPO / ".github/actions/sign-image/action.yml"
+    contains("RECURSIVE: ${{ inputs.recursive }}", action)
+    contains("--recursive", action)
 
 
 def test_bootc_waits_for_the_published_python_base() -> None:

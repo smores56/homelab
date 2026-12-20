@@ -362,7 +362,7 @@ RUN set -eux; \
     grep -qxF 'd /var/lib/materia 0755 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/materia: the Materia controller and Caddy component path would have no directory" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/materia/scripts 0755 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create the Materia scripts directory" >&2; exit 1; }; \
     grep -qxF 'Z /var/lib/materia/scripts - - - -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not relabel the Materia scripts directory bin_t" >&2; exit 1; }; \
-    test -f /etc/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "the greenboot ordering drop-in is missing: a first sync could be mistaken for a failed deployment" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "the greenboot ordering drop-in is missing: a first sync could be mistaken for a failed deployment" >&2; exit 1; }; \
     test -f /etc/greenboot/check/required.d/10-health.sh || { echo "the edge's greenboot check is missing" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/homelab 0700 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/homelab: the tailnet identity and its marker have no directory" >&2; exit 1; }; \

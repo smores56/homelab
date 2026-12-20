@@ -145,6 +145,8 @@ jobs:
             printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
             docker buildx build \
               --platform "$PLATFORMS" \
+              --provenance=false \
+              --sbom=false \
               --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
               --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
               -f "$DOCKERFILE" \
@@ -177,6 +179,7 @@ jobs:
         uses: ./.github/actions/sign-image
         with:
           ref: ${{ format('ghcr.io/smores56/homelab/{0}@{1}', inputs.name, steps.build.outputs.digest) }}
+          recursive: ${{ inputs.platforms != '' && 'true' || 'false' }}
           private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
           password: ${{ secrets.COSIGN_PASSWORD }}
       - name: prove a policy-checked, anonymous pull

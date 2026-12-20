@@ -24,6 +24,12 @@ inputs:
       to. Omitted, cosign reads the runner's default (~/.docker).
     required: false
     default: ""
+  recursive:
+    description: >-
+      Also sign each platform manifest of a multi-platform index. containers/image
+      verifies the selected platform digest when it applies image policy.
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -35,6 +41,7 @@ runs:
         COSIGN_PASSWORD: ${{ inputs.password }}
         REF: ${{ inputs.ref }}
         AUTH_DIR: ${{ inputs.docker_config }}
+        RECURSIVE: ${{ inputs.recursive }}
       run: |
         set -euo pipefail
         # The bootc publish logs in to a RUNNER_TEMP config, and an export does
@@ -48,9 +55,13 @@ runs:
           printf 'sign-image: ref must be <repo>@sha256:<64 hex>, got %s\n' "$REF" >&2
           exit 2
         fi
+        recursive=()
+        if [[ ${RECURSIVE:-false} == true ]]; then
+          recursive=(--recursive)
+        fi
         # The lookaside tag is <repo>:<sha256-hex>.sig, not repo:tag:<hex>.sig.
         cosign sign --key env://COSIGN_PRIVATE_KEY --yes \
-          --new-bundle-format=false --use-signing-config=false "$REF"
+          --new-bundle-format=false --use-signing-config=false "${recursive[@]}" "$REF"
         skopeo inspect --raw "docker://${repo}:${digest/:/-}.sig" >/dev/null
         # Both flags are the pinned cosign's defaults; they are written because
         # the format is a load-bearing choice, not an accident. cosign 2.6.1's
