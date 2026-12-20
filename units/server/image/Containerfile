@@ -102,7 +102,7 @@ RUN set -eux; \
     cd /src; \
     UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
       uv sync --frozen --package homelab-server --no-dev --no-editable \
-        --python /opt/homelab-python/current/bin/python3.14; \
+        --python /usr/libexec/homelab/python/current/bin/python3.14; \
     test -x /usr/libexec/homelab/venv/bin/python; \
     /usr/libexec/homelab/venv/bin/python -c 'import homelab.server.check, homelab.tooling.cli, homelab.platform.render_units'
 
@@ -134,10 +134,10 @@ LABEL org.opencontainers.image.title="smortress server image" \
 
 # Shared pinned Python runtime and the workspace unit environment. python3 and
 # the homelab CLI programs resolve to these trees; no distro Python is added.
-ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
-COPY --from=python-runtime /opt/homelab-python /opt/homelab-python
+COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python
 COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv
 
 # The distribution packages this image carries, and why each is here. sudo's

@@ -92,10 +92,12 @@ def test_containerfile_consumes_shared_python_base_and_builds_workspace_venv() -
     ]
     assert "uv sync --frozen --package homelab-laptop --no-dev --no-editable" in text
     assert "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in text
-    assert "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python" in text
+    assert (
+        "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python" in text
+    )
     assert "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv" in text
     assert re.search(
-        r"^ENV PATH=.*usr/libexec/homelab/venv/bin.*opt/homelab-python/current/bin",
+        r"^ENV PATH=.*usr/libexec/homelab/venv/bin.*usr/libexec/homelab/python/current/bin",
         text,
         re.MULTILINE,
     )

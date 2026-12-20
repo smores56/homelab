@@ -76,7 +76,7 @@ The image's Python runtime and built unit wheels come from the shared
 `units/python-base` base image through the `python-runtime` stage: `image/Containerfile`
 takes `ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, runs
 `uv sync --frozen --package homelab-laptop --no-dev --no-editable` into
-`/usr/libexec/homelab/venv`, and copies `/opt/homelab-python` plus that venv into
+`/usr/libexec/homelab/venv`, and copies `/usr/libexec/homelab/python` plus that venv into
 the final image with the venv on `PATH`. Publish the matching python-base image
 when the shared runtime changes, then rebuild this image. The static checks are:
 
@@ -99,7 +99,7 @@ when `--check` sees a newer release; it has nothing to say about the base.
 ## Runtime and remaining shell files
 
 The final image copies the shared `units/python-base` runtime under
-`/opt/homelab-python` and the workspace venv under `/usr/libexec/homelab/venv`,
+`/usr/libexec/homelab/python` and the workspace venv under `/usr/libexec/homelab/venv`,
 with `/usr/libexec/homelab/venv/bin` first on `PATH`. Every host command invokes
 that installed venv Python; there is no distro Python dependency and no
 `PYTHONPATH`/tooling-source-tree assumption. Runtime logic lives in Python under

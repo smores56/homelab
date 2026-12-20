@@ -1,7 +1,8 @@
 # Shared Python/uv runtime base image for homelab units. It installs the pinned
-# uv release and a uv-managed standalone CPython under /opt/homelab-python so
-# app images can derive FROM it and bootc host images can copy the runtime
-# layer in a multi-stage build. Nothing here installs a distribution Python.
+# uv release and a uv-managed standalone CPython under /usr/libexec/homelab/python
+# so app images can derive FROM it and bootc host images can copy the runtime
+# layer in a multi-stage build. The path is under /usr because uCore's /opt is a
+# symlink into /var, which bootc does not project from the image into a host. Nothing here installs a distribution Python.
 #
 # Both bases are multi-arch index digests; the uv release pin is 0.13.8, the
 # same version mise pins for the workspace. The Python patch is the exact
@@ -28,26 +29,26 @@ RUN set -eux; \
 COPY --from=uv /uv /uvx /usr/local/bin/
 
 RUN set -eux; \
-    install -d -m 0755 /opt/homelab-python; \
+    install -d -m 0755 /usr/libexec/homelab/python; \
     uv python install "${PYTHON_VERSION}" \
-      --install-dir /opt/homelab-python \
+      --install-dir /usr/libexec/homelab/python \
       --managed-python \
       --no-bin \
       --no-cache \
       --no-progress; \
-    python_dir=$(find /opt/homelab-python -mindepth 1 -maxdepth 1 -type d \
+    python_dir=$(find /usr/libexec/homelab/python -mindepth 1 -maxdepth 1 -type d \
       -name "cpython-${PYTHON_VERSION}-*" -print -quit); \
     test -n "${python_dir}"; \
-    ln -s "$(basename "${python_dir}")" /opt/homelab-python/current; \
-    /opt/homelab-python/current/bin/python3.14 --version; \
+    ln -s "$(basename "${python_dir}")" /usr/libexec/homelab/python/current; \
+    /usr/libexec/homelab/python/current/bin/python3.14 --version; \
     uv --version
 
-ENV PATH=/opt/homelab-python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+ENV PATH=/usr/libexec/homelab/python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    UV_PYTHON_INSTALL_DIR=/opt/homelab-python \
+    UV_PYTHON_INSTALL_DIR=/usr/libexec/homelab/python \
     UV_PYTHON_PREFERENCE=only-managed \
     UV_PYTHON_DOWNLOADS=never \
-    UV_PYTHON=/opt/homelab-python/current/bin/python3.14
+    UV_PYTHON=/usr/libexec/homelab/python/current/bin/python3.14
 
 RUN python3.14 -c 'import sys; assert sys.version_info[:2] == (3, 14)' && uv --version

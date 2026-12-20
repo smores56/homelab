@@ -285,7 +285,9 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "Containerfile copies the shared runtime and venv into the final image",
-        ctx.has("COPY --from=python-runtime /opt/homelab-python /opt/homelab-python", CF)
+        ctx.has(
+            "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python", CF
+        )
         and ctx.has(
             "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv",
             CF,
@@ -295,7 +297,7 @@ def run(ctx: Context, report: Report) -> None:
         "Containerfile sets PATH so python3 resolves to the shared runtime",
         ctx.has_line_re(
             CF,
-            r"^ENV PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin",
+            r"^ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin",
         ),
     )
     report.check(

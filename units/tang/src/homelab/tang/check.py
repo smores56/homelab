@@ -513,7 +513,7 @@ def _check_build_assertions(reporter: Reporter, containerfile: str) -> None:
         "test -x /usr/libexec/expected-thumbprint",
         "test -x /usr/libexec/firewall-bind",
         "test -x /usr/libexec/homelab/venv/bin/python",
-        "test -x /opt/homelab-python/current/bin/python3.14",
+        "test -x /usr/libexec/homelab/python/current/bin/python3.14",
         "test ! -e /etc/homelab/tailscale-authkey",
         "test -z \"$(find /var/db/tang -name '*.jwk' -print -quit)\"",
         "test -e /etc/systemd/system/timers.target.wants/image-update.timer",
@@ -542,11 +542,11 @@ def _check_runtime(reporter: Reporter, root: Path, containerfile: str) -> None:
             and "FROM ${PYTHON_BASE_IMAGE} AS python-runtime" in containerfile
             and "uv sync --frozen --package homelab-tang --no-dev --no-editable" in containerfile
             and "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in containerfile
-            and "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python"
+            and "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python"
             in containerfile
             and "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
             in containerfile
-            and "PATH=/usr/libexec/homelab/venv/bin:/opt/homelab-python/current/bin"
+            and "PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin"
             in containerfile
         ),
     )

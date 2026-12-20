@@ -58,7 +58,7 @@ other workspace dependency through `[tool.uv.sources]`.
 
 `units/python-base` is the shared Python/uv base image for every Python-bearing
 image: it derives from a digest-pinned Debian slim base, carries the pinned uv
-release and a uv-managed CPython 3.14 under `/opt/homelab-python`, and publishes
+release and a uv-managed CPython 3.14 under `/usr/libexec/homelab/python`, and publishes
 `ghcr.io/smores56/homelab/python-base:latest`. Application and service images
 derive from it, bootc host images copy its runtime in a multi-stage build, and
 `agent-runtime` derives from it with `assistant` deriving from `agent-runtime`,

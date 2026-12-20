@@ -250,7 +250,8 @@ def check_containerfile(ctx: Context) -> None:
     )
     ctx.record(
         "uv sync --frozen --package homelab-laptop --no-dev --no-editable" in containerfile
-        and "COPY --from=python-runtime /opt/homelab-python /opt/homelab-python" in containerfile
+        and "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python"
+        in containerfile
         and "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile,
         "the host dependency closure is built in the python-runtime stage and copied into the image",
