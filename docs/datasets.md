@@ -45,10 +45,11 @@ writable by definition.
 | `raw/wallpapers` | immutable | free tree, served static |
 | `raw/github` | immutable | reserved for the GitHub archive (#1198) |
 
-The pool's raw root is `root:root 0700`: the operator reaches a tree through the
-application that serves it, and an interactive account needs `sudo` to touch
-`/srv` directly. Repositories are the operator's, under `~/Repos`; they are
-remote-backed and in no Restic unit, so no `raw/git` tree exists.
+The pool's raw root is `smores:smores 0751`: the operator owns and reaches the
+trees directly, while other accounts get traverse-only directory access and
+need a path ACL or the application that serves a tree. Repositories are the
+operator's, under `~/Repos`; they are remote-backed and in no Restic unit, so
+no `raw/git` tree exists.
 
 `raw/photos` is exposed at `/data/library`, exactly where Immich's storage
 template expects the library directory. Its derived media -- thumbnails,

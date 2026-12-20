@@ -944,9 +944,10 @@ journalctl -u image-update -b --no-pager -n 50
 ```
 
 Run repository commands only from the operator checkout under `~/Repos`. The
-server keeps no repo tree in `/srv`: the raw root is `root:root 0700`, so every
-path in `/srv` needs `sudo`, and the operator's clones are the only working
-trees. No `git` service is in the backup set.
+server keeps no repo tree in `/srv`: the raw root is `smores:smores 0751`, so
+the operator owns the trees directly while other accounts get traverse-only
+access, and the operator's clones are the only working trees. No `git` service
+is in the backup set.
 
 ### 4.5 The update timers
 

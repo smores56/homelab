@@ -47,11 +47,11 @@ desktop session.
   manager, ssh-agent, fonts, wallpapers, tokens and keys produced for the user,
   and the rootless desktop Quadlets that belong to an interactive session. None
   of it is a prerequisite for a host.
-- `/srv` is the machine's data plane under one `root:root 0700` root: the
-  operator reaches a tree through the application that serves it, and an
-  interactive account needs `sudo` for the path. `units/user/` never links a `/srv`
-  tree into `$HOME`; the operator's clones live under `~/Repos`, which no unit
-  reads.
+- `/srv` is the machine's data plane under one `smores:smores 0751` root: the
+  owner reaches the trees directly, while other accounts get traverse-only
+  directory access and need a path ACL or the application that serves a tree.
+  `units/user/` never links a `/srv` tree into `$HOME`; the operator's clones
+  live under `~/Repos`, which no unit reads.
 
 ## Naming
 
