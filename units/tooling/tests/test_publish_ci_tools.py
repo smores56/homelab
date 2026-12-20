@@ -88,6 +88,13 @@ def test_uv_pins_match_the_runtime_containerfile() -> None:
         assert re.fullmatch(r"[0-9a-f]{64}", value)
 
 
+def test_dest_is_required(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    proc = run_cli(["install-ci-tools"], cwd=repo)
+    assert proc.returncode == 2
+    assert "usage: homelab-tooling install-ci-tools DEST_BIN" in proc.stderr
+
+
 def test_dest_must_be_named_bin(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     dest = tmp_path / "tools"

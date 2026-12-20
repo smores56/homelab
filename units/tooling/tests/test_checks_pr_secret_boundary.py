@@ -88,6 +88,12 @@ jobs:
     assert "no pull_request workflow references secrets beyond GITHUB_TOKEN" in combined(proc)
 
 
+def test_repository_workflows_pass(repo_root: Path):
+    proc = run_checker(repo_root)
+    assert proc.returncode == 0, combined(proc)
+    assert "no pull_request workflow references secrets beyond GITHUB_TOKEN" in combined(proc)
+
+
 def test_pull_request_secret_reference_fails(tmp_path: Path):
     repo = git_repo(tmp_path)
     add_workflow(

@@ -19,6 +19,10 @@ ARMOR = re.compile(
     r"^-----BEGIN AGE ENCRYPTED FILE-----\n([A-Za-z0-9+/=\n]+)-----END AGE ENCRYPTED FILE-----\n?$"
 )
 ARMOR_BODY = re.compile(r"\n[A-Za-z0-9+/=]{40,}\n")
+FIXTURE_RECIPIENT = "age1" + "a" * 20
+COMPLETE_ARMOR = (
+    "-----BEGIN AGE ENCRYPTED FILE-----\n" + "A" * 48 + "\n-----END AGE ENCRYPTED FILE-----\n"
+)
 
 
 def run(
@@ -58,6 +62,35 @@ def write_yaml_cipher(path: Path, recipients: list[str]) -> None:
     lines = ["secret: ENC[AES256_GCM,data:x]", "sops:", "    age:"]
     for recipient in recipients:
         lines += [f"        - recipient: {recipient}", "          enc: |", "            fake"]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_complete_json_cipher(
+    path: Path, *, with_mac: bool = True, enc: str = COMPLETE_ARMOR
+) -> None:
+    sops: dict[str, object] = {
+        "age": [{"recipient": FIXTURE_RECIPIENT, "enc": enc}],
+        "version": "3.9.4",
+        "lastmodified": "2026-12-20T00:00:00Z",
+    }
+    if with_mac:
+        sops["mac"] = "ENC[AES256_GCM,data:mac]"
+    path.write_text(
+        json.dumps({"secret": "ENC[AES256_GCM,data:x]", "sops": sops}), encoding="utf-8"
+    )
+
+
+def write_complete_yaml_cipher(path: Path, *, with_mac: bool = True) -> None:
+    payload = COMPLETE_ARMOR.rstrip("\n").splitlines()
+    lines = ["secret: ENC[AES256_GCM,data:x]", "sops:", "    age:"]
+    lines += [
+        f"        - recipient: {FIXTURE_RECIPIENT}",
+        "          enc: |",
+        *(f"            {line}" for line in payload),
+    ]
+    if with_mac:
+        lines.append("    mac: ENC[AES256_GCM,data:mac]")
+    lines += ["    version: 3.9.4", "    lastmodified: 2026-12-20T00:00:00Z"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -175,6 +208,23 @@ def test_rendered_config_reports_its_profile(
     result = check_repo(tooling_cli, repo)
     assert result.returncode == 0, result.stderr
     assert f"ok   {profile}:" in result.stdout
+
+
+def test_a_config_claiming_another_profile_fails(
+    tmp_path: Path, scratch_repo: ScratchRepo, tooling_cli: list[str]
+) -> None:
+    repo, _ = scratch_repo(tmp_path, "platform")
+    config = repo / ".sops.yaml"
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "render --profile platform", "render --profile apps"
+        ),
+        encoding="utf-8",
+    )
+    commit(repo)
+    result = check_repo(tooling_cli, repo)
+    assert result.returncode != 0
+    assert "matches no known policy profile" in result.stderr
 
 
 # --- the tracked corpus ------------------------------------------------------
@@ -336,6 +386,40 @@ def plaintext_problem(path: Path) -> str:
         return ""
 
     return "not a JSON or YAML ciphertext"
+
+
+def test_complete_ciphertext_metadata_fixtures_pass(tmp_path: Path) -> None:
+    json_bundle = tmp_path / "bundle.json"
+    yaml_bundle = tmp_path / "secret.yaml"
+    write_complete_json_cipher(json_bundle)
+    write_complete_yaml_cipher(yaml_bundle)
+    for path in (json_bundle, yaml_bundle):
+        assert sops_block_problem(path) == ""
+        assert plaintext_problem(path) == ""
+
+
+def test_missing_mac_in_ciphertext_metadata_is_reported(tmp_path: Path) -> None:
+    json_bundle = tmp_path / "bundle.json"
+    yaml_bundle = tmp_path / "secret.yaml"
+    write_complete_json_cipher(json_bundle, with_mac=False)
+    write_complete_yaml_cipher(yaml_bundle, with_mac=False)
+    assert sops_block_problem(json_bundle) == "no mac"
+    assert sops_block_problem(yaml_bundle) == "no mac"
+
+
+def test_unarmored_age_entry_is_reported(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle.json"
+    write_complete_json_cipher(bundle, enc="fake")
+    assert sops_block_problem(bundle) == "an age entry has no recipient or armored enc"
+
+
+def test_plaintext_leaf_outside_sops_is_reported(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle.json"
+    bundle.write_text(
+        json.dumps({"token": "not-a-secret-fixture", "sops": {}}),
+        encoding="utf-8",
+    )
+    assert plaintext_problem(bundle) == "a leaf outside sops is not ciphertext"
 
 
 def test_corpus_is_not_empty(repo_root: Path) -> None:
