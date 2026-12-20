@@ -32,9 +32,8 @@ either host, and the daily update timer is what starts a deploy.
 | `src/homelab/platform/render_units.py` | The boot-plane renderer: importable module and CLI run from host build contexts |
 | `tests/` | Behavior-first pytest contracts for the renderer, plane graph, notify declaration, policy renderer and shell table readers |
 
-The `infra/lib/sysext/` recipe and `infra/lib/python/` libraries remain outside
-this unit until their own migration tasks; they consume the shared table readers
-and host facts from here.
+The `infra/lib/sysext/` recipe remains outside this unit until its own migration
+task; it consumes the shared table readers and host facts from here.
 
 ## Why retained shell
 

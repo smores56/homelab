@@ -12,9 +12,9 @@ SRC = REPO / "units" / "tooling" / "src"
 
 VALID = {
     "NAME": "agent-media",
-    "DOCKERFILE": "apps/agent_media/image/Containerfile",
+    "DOCKERFILE": "units/agent-media/image/Containerfile",
     "CONTEXT": ".",
-    "PIN_PREFIX": "apps/agent_media/image/Containerfile",
+    "PIN_PREFIX": "units/agent-media/image/Containerfile",
 }
 
 
@@ -42,8 +42,8 @@ def test_valid_inputs_are_accepted() -> None:
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == (
         "check-publish-inputs: agent-media from "
-        "apps/agent_media/image/Containerfile (context .), pinned as "
-        "apps/agent_media/image/Containerfile\n"
+        "units/agent-media/image/Containerfile (context .), pinned as "
+        "units/agent-media/image/Containerfile\n"
     )
 
 

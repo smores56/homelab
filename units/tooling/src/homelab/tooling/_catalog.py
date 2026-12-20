@@ -59,8 +59,8 @@ APP_IMAGES: tuple[str, ...] = (
     # republish instead of only a refusal. The package path inside the image is
     # now `/usr/lib/data-plane`, the facade name having outlived the facade. The
     # f243233 build adds todo.txt-cli 2.14.0 and the `/usr/local/bin/todo`
-    # wrapper (SDLC #1000). The d1ebfd1 build carries `infra/lib/python/data_plane` at
-    # `/usr/lib/data-plane/python`, the path the collector units name.
+    # wrapper (SDLC #1000). The build carries `units/data-plane/src/homelab/data_plane` at
+    # `/usr/lib/data-plane/python/homelab/data_plane`, the path the collector units name.
     # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
     # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
     "agent-runtime|built:apps/images/agent-runtime/Containerfile",
@@ -70,15 +70,15 @@ APP_IMAGES: tuple[str, ...] = (
     # download.
     "assistant|built:apps/images/assistant/Containerfile",
     # The TinyFish MCP proxy (the search-key boundary). Built here.
-    "tinyfish-proxy|built:apps/tinyfish_proxy/image/Containerfile",
+    "tinyfish-proxy|built:units/tinyfish-proxy/image/Containerfile",
     # The agent-media MCP sidecar (SDLC #1266, T1): the process that will hold
     # the Immich API key and the Thundermail app password. Its Quadlet joins the local,
     # Immich and collector networks.
-    "agent-media|built:apps/agent_media/image/Containerfile",
-    # The collector egress gate (apps/agent_egress): an allowlist proxy, the only
+    "agent-media|built:units/agent-media/image/Containerfile",
+    # The collector egress gate (units/agent-egress): an allowlist proxy, the only
     # peer a browsing collector may reach. Built here because the policy and the
     # checks that enforce it are ours.
-    "agent-egress|built:apps/agent_egress/image/Containerfile",
+    "agent-egress|built:units/agent-egress/image/Containerfile",
     # The disposable browser agents drive (units/server/state/systemd/browser.container):
     # upstream headless Chromium with a CDP socket, through the Zot cache like
     # every other third-party row.

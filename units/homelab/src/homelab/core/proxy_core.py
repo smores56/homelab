@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shared core for the one-upstream, credential-injecting reverse proxies.
 
-Each ``apps/<name>/proxy.py`` is configuration over this module: the pinned
+Each ``units/<unit>/src/homelab/<module>/proxy.py`` is configuration over this module: the pinned
 upstream, the routes that exist, the request headers that may cross, the listen
 defaults and the environment variable names. The handler, body cap, relay,
 health answer and signal handling live here once.

@@ -9,9 +9,9 @@ The server and edge controllers read that tree over Git with
 letting `materia-update.service` or `gateway-update.service` apply it. There is
 no renderer or generator beside the tree.
 
-`units/materia/tests/` holds the native contract and component suites. `apps/`
-also holds real application packages with their source, tests and `image/`
-directories where the package builds an image. This page is the canonical home
+`units/materia/tests/` holds the native contract and component suites.
+`units/<app>/` also holds real application packages with their source, tests
+and `image/` directories where the package builds an image. This page is the canonical home
 for local component checks and per-application state, backup and network notes.
 Live apply, upgrade and proof steps stay in `units/server/runbook.md` and
 `units/edge/runbook.md`.
@@ -126,15 +126,18 @@ uv run --locked --all-packages pytest units/materia/tests -k build_cache
 - `agent` and `host-jobs`: the Materia tests cover them; the agent runtime drill
   and data-plane checks remain in the server tests.
 - `zot`: the Materia tests cover the pull-through cache config.
-- Application packages: `apps/agent_media/README.md` and
-  `apps/tinyfish_proxy/README.md` document their run commands, state and
-  configuration. Their tests are:
+- Application packages: `units/agent-media/README.md` and
+  `units/tinyfish-proxy/README.md` document their run commands, state and
+  configuration; `units/data-plane/README.md` covers the collectors and
+  `units/recovery/README.md` the reader library. Their tests are:
 
   ```sh
-  python -m pytest apps/agent_media/tests
-  python -m pytest apps/tinyfish_proxy/tests
-  python -m pytest apps/agent_egress/tests
-  python -m pytest apps/_shared/tests
+  uv run --locked --all-packages pytest units/agent-media/tests
+  uv run --locked --all-packages pytest units/tinyfish-proxy/tests
+  uv run --locked --all-packages pytest units/agent-egress/tests
+  uv run --locked --all-packages pytest units/data-plane/tests
+  uv run --locked --all-packages pytest units/recovery/tests
+  uv run --locked --all-packages pytest units/homelab/tests
   ```
 
 ## Component notes

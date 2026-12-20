@@ -70,7 +70,7 @@ def test_listed_inputs_are_boot_set_not_runtime_or_app_tree() -> None:
     assert "units/platform/state/pins.env" in lines
     assert "units/tooling/src/homelab/tooling/images.py" in lines
     assert "units/tooling/src/homelab/tooling/publish.py" in lines
-    assert not any("infra/lib/python/" in line for line in lines)
+    assert not any("infra/lib/" in line for line in lines)
     assert not any(line.startswith("infra/scripts/check/") for line in lines)
 
 

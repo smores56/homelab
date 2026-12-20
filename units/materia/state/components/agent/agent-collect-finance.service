@@ -36,7 +36,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-finance \
   $AGENT_COLLECT_ENV \
   --entrypoint python3 \
   $AGENT_COLLECT_IMAGE \
-  -m data_plane.collectors.raw $AGENT_COLLECT_ARGS
+  -m homelab.data_plane.collectors.raw $AGENT_COLLECT_ARGS
 # The projection stage. It has no network (`--network none`), no secret, and the
 # feed read-only.
 ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-finance-hledger \
@@ -48,6 +48,6 @@ ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-finance-hledge
   $AGENT_COLLECT_ENV \
   --entrypoint python3 \
   $AGENT_COLLECT_IMAGE \
-  -m data_plane.derived.hledger --feed /feeds/finance \
+  -m homelab.data_plane.derived.hledger --feed /feeds/finance \
   --accounts /index/hledger/accounts.json --out /index/hledger/finance.journal
 TimeoutStartSec=300

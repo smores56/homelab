@@ -5,17 +5,16 @@ from __future__ import annotations
 import io
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
-from homelab.edge import firewall, recovery
+from homelab.edge import firewall
 
 SHIMS = {
     "units/edge/state/rootfs/usr/libexec/firewall-bind": ("homelab.edge.firewall bind"),
     "units/edge/state/rootfs/usr/libexec/firewall-prejoin": ("homelab.edge.firewall prejoin"),
     "units/edge/state/rootfs/usr/libexec/firewall-zones": ("homelab.edge.firewall zones"),
-    "units/edge/state/rootfs/usr/libexec/recovery": "homelab.edge.recovery",
+    "units/edge/state/rootfs/usr/libexec/recovery": "homelab.recovery.server",
     "units/edge/state/scripts/boot-counter.sh": ("homelab.tooling.cli boot-counter-install"),
     "units/edge/state/scripts/update-restart.sh": ("homelab.tooling.cli update-restart"),
 }
@@ -406,55 +405,6 @@ def test_firewall_cli_usage_errors() -> None:
     assert firewall.main(["bind"]) == 2
     assert firewall.main(["bind", "nonsense"]) == 2
     assert firewall.main(["nonsense"]) == 2
-
-
-def test_recovery_run_loads_carried_server_package(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = tmp_path / "python"
-    server = root / "recovery/server.py"
-    server.parent.mkdir(parents=True)
-    server.write_text(
-        "def main(argv=None):\n    print('recovery', list(argv or []))\n    return 7\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(
-        recovery,
-        "DEFAULT_RECOVERY_ROOT",
-        str(root),
-    )
-    for name in [
-        name for name in sys.modules if name == "recovery" or name.startswith("recovery.")
-    ]:
-        sys.modules.pop(name, None)
-    isolated = [
-        entry for entry in sys.path if not (Path(entry or ".") / "recovery/server.py").is_file()
-    ]
-    monkeypatch.setattr(sys, "path", isolated)
-    try:
-        code = recovery.run(root, ["--listen", "127.0.0.1"])
-    finally:
-        for name in [
-            name for name in list(sys.modules) if name == "recovery" or name.startswith("recovery.")
-        ]:
-            sys.modules.pop(name, None)
-    assert code == 7
-    assert "recovery ['--listen', '127.0.0.1']" in capsys.readouterr().out
-    assert str(root) in sys.path
-
-
-def test_recovery_main_delegates_with_default_root(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[tuple[str | Path, list[str] | None]] = []
-
-    def fake_run(root: str | Path = recovery.DEFAULT_RECOVERY_ROOT, argv=None) -> int:
-        calls.append((root, argv))
-        return 3
-
-    monkeypatch.setattr(recovery, "run", fake_run)
-    assert recovery.main(["--port", "9898"]) == 3
-    assert calls == [(recovery.DEFAULT_RECOVERY_ROOT, ["--port", "9898"])]
 
 
 def test_rootfs_shims_pass_arguments_to_venv_module(repo_root: Path) -> None:

@@ -16,25 +16,20 @@ exclude = ["units/python-base"]
 [tool.uv]
 package = false
 
-# `uv sync` builds .venv from the dev group below; `uv.lock` pins it. The
-# legacy cryptography/zxcvbn pins stay until the legacy operator tests migrate,
-# mirroring infra/lib/python/recovery/requirements.lock.
+# `uv sync` builds .venv from the dev group below; `uv.lock` pins it.
 [dependency-groups]
 dev = [
-  "cryptography==50.0.2",
   "pytest==9.2.0",
   "ruff==0.17.5",
   "ty==1.2.0",
-  "zxcvbn==4.5.0",
 ]
 
 # Run from the repository root with `uv run pytest`. Workspace unit tests live
-# under units/*/tests; the pythonpath entries keep explicit legacy test paths
-# importable while the old domains migrate.
+# under units/*/tests.
 [tool.pytest.ini_options]
 testpaths = ["units"]
 addopts = "-q --import-mode=importlib"
-pythonpath = [".", "infra/lib/python"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
@@ -53,7 +48,7 @@ ignore = [
 ]
 
 # ty checks the whole machine tree against 3.14's stdlib, matching the runtime.
-# App code stays 3.13-compatible under apps/ruff.toml.
+# Unit code under units/ stays 3.12-compatible where runner-invoked under units/ruff.toml.
 [tool.ty.environment]
 python-version = "3.14"
 

@@ -66,13 +66,13 @@ not add a second ownership table for the new units.
     module under `src/homelab/<host>/`, tests and runbook. The server image
     ships its boot contract, host units, programs and configs directly; its
     application workloads are native Materia components, not image content.
-  - `apps/<pkg>/` owns application source, its tests and `image/` when the
-    package builds an image; `apps/images/` holds standalone image-only build
-    contexts; `units/platform/` owns genuinely shared policy, boot unit
-    templates and host facts, shared libraries, keys and pins; the remaining
-    `infra/lib/` trees (`python/`, `sysext/`) migrate in later tasks; `docs/`
-    owns flat topic pages; `tests/` holds shared test fixtures only. Every
-    suite lives beside the package it owns.
+  - `units/<app>/` owns application source (`src/homelab/<module>/`), its
+    tests and `image/` when the unit builds an image; legacy standalone
+    image-only build contexts remain in `apps/images/`; `units/platform/` owns
+    genuinely shared policy, boot unit templates and host facts, shared
+    libraries, keys and pins; the remaining `infra/lib/sysext/` tree migrates
+    in a later task; `docs/` owns flat topic pages; `tests/` holds shared test
+    fixtures only. Every suite lives beside the package it owns.
 - Podman Quadlets are the only container control plane. `/etc` is never
   overlaid: runtime config lives under `/usr/share` via an image-shipped symlink,
   or under the component tree Materia installs into `/etc`.

@@ -323,20 +323,19 @@ anyone logged in is the gate missing.
 
 ## Rotation
 
-The blob is produced by one program, `python3 -m recovery.blob` from a checkout
+The blob is produced by one program, `python3 -m homelab.recovery.blob` from a checkout
 with `units/secrets/state/` present: it prompts for the family password
 (twice), reads the restic password from `units/secrets/state/boot.json` and the
 read-only R2 key pair from `units/secrets/state/cloudflare.json`, and writes
 `units/edge/state/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
 password and never writes the password or the plaintext anywhere.
 
-Run it from the repository root with `infra/lib/python` on the path, the pins in
-`infra/lib/python/recovery/requirements.lock` installed (`cryptography` and `zxcvbn`;
-the edge image uses the distro packages instead) and `sops` on `PATH`, because the two secret
-files are read through it:
+Run it from the repository root with the workspace synced (`cryptography` is the
+`homelab-recovery` runtime dependency and `zxcvbn` is in the workspace dev group;
+`sops` must be on `PATH` because the two secret files are read through it):
 
 ```sh
-PYTHONPATH=infra/lib/python python3 -m recovery.blob   # prompts twice, writes the blob
+uv run --locked --all-packages python -m homelab.recovery.blob   # prompts twice, writes the blob
 git add units/edge/state/rootfs/usr/share/homelab/recovery.secret
 git commit -m 'chore(edge): rotate the recovery blob'
 # publish the edge, then let the 03:30 window switch, or start it now
@@ -421,7 +420,7 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | Path | What it is |
 | --- | --- |
 | `units/edge/state/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
-| `infra/lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
+| `units/recovery/` | the `homelab.recovery` package (`src/homelab/recovery/`): blob, core, snapshots, HTTP surface, tests |
 | `units/edge/state/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
 | `units/materia/state/components/gateway/recovery.service` | the reader unit, in the gateway component |
 | `units/materia/state/components/gateway/copyparty.service` | the file server unit, in the gateway component |

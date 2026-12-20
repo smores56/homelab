@@ -1,0 +1,45 @@
+# The TinyFish MCP proxy's image: one stdlib-only Python unit and its shared
+# proxy core, installed as wheels on the common python-base runtime.
+#
+# The proxy is the only thing on smortress that holds the TinyFish key, so the
+# image must not grow a package manager, an index URL or a dependency: a rebuild
+# has to produce the same bytes as the reviewed one. The base is the shared
+# python-base image; bump it deliberately, in one change, everywhere it is
+# referenced.
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
+
+FROM ${PYTHON_BASE_IMAGE} AS wheels
+COPY pyproject.toml /build/pyproject.toml
+COPY uv.lock /build/uv.lock
+COPY units/homelab/pyproject.toml /build/units/homelab/pyproject.toml
+COPY units/homelab/src /build/units/homelab/src
+COPY units/tinyfish-proxy/pyproject.toml /build/units/tinyfish-proxy/pyproject.toml
+COPY units/tinyfish-proxy/src /build/units/tinyfish-proxy/src
+WORKDIR /build
+RUN set -eux; \
+    uv build --wheel --no-cache --out-dir /wheels units/homelab; \
+    uv build --wheel --no-cache --out-dir /wheels units/tinyfish-proxy
+
+FROM ${PYTHON_BASE_IMAGE}
+LABEL org.opencontainers.image.title="homelab tinyfish-proxy" \
+      org.opencontainers.image.description="TinyFish MCP proxy"
+
+COPY --from=wheels /wheels /tmp/wheels
+RUN set -eux; \
+    uv venv --no-cache --python /opt/homelab-python/current/bin/python3.14 /app/venv; \
+    uv pip install --python /app/venv/bin/python --no-index --find-links /tmp/wheels \
+      --no-cache --link-mode=copy homelab-tinyfish-proxy; \
+    rm -rf /tmp/wheels; \
+    /app/venv/bin/python -c 'import homelab.core.proxy_core, homelab.tinyfish_proxy.proxy'
+
+ENV PATH=/app/venv/bin:/opt/homelab-python/current/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# A numeric uid with no passwd entry: nothing in this image is written at
+# runtime, and the key is mounted read-only at start.
+USER 1000:1000
+
+ENTRYPOINT ["/app/venv/bin/python", "-m", "homelab.tinyfish_proxy.proxy"]

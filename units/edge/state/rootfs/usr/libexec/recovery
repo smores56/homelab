@@ -1,4 +1,4 @@
 #!/bin/sh
-# Boot glue: systemd ExecStart names this path; homelab.edge.recovery wires the
-# still-carried recovery package into the shared installed venv Python.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.edge.recovery "$@"
+# Boot glue: systemd ExecStart names this path; the reader lives in
+# homelab.recovery.server and runs on the installed workspace venv Python.
+exec /usr/libexec/homelab/venv/bin/python -m homelab.recovery.server "$@"

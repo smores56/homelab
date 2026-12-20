@@ -36,39 +36,45 @@ FROM ${PYTHON_BASE_IMAGE} AS python-runtime
 # `uv sync --locked --all-packages`: uv builds all workspace members from the
 # one root lockfile even when the host only imports a subset at runtime.
 COPY pyproject.toml uv.lock /build/
+COPY units/agent-egress/pyproject.toml /build/units/agent-egress/pyproject.toml
+COPY units/agent-media/pyproject.toml /build/units/agent-media/pyproject.toml
+COPY units/data-plane/pyproject.toml /build/units/data-plane/pyproject.toml
 COPY units/edge/pyproject.toml /build/units/edge/pyproject.toml
 COPY units/homelab/pyproject.toml /build/units/homelab/pyproject.toml
 COPY units/laptop/pyproject.toml /build/units/laptop/pyproject.toml
 COPY units/materia/pyproject.toml /build/units/materia/pyproject.toml
 COPY units/platform/pyproject.toml /build/units/platform/pyproject.toml
+COPY units/recovery/pyproject.toml /build/units/recovery/pyproject.toml
 COPY units/secrets/pyproject.toml /build/units/secrets/pyproject.toml
 COPY units/server/pyproject.toml /build/units/server/pyproject.toml
 COPY units/tang/pyproject.toml /build/units/tang/pyproject.toml
+COPY units/tinyfish-proxy/pyproject.toml /build/units/tinyfish-proxy/pyproject.toml
 COPY units/tofu/pyproject.toml /build/units/tofu/pyproject.toml
 COPY units/tooling/pyproject.toml /build/units/tooling/pyproject.toml
+COPY units/agent-egress/src /build/units/agent-egress/src
+COPY units/agent-media/src /build/units/agent-media/src
+COPY units/data-plane/src /build/units/data-plane/src
 COPY units/edge/src /build/units/edge/src
 COPY units/homelab/src /build/units/homelab/src
 COPY units/laptop/src /build/units/laptop/src
 COPY units/materia/src /build/units/materia/src
 COPY units/platform/src /build/units/platform/src
+COPY units/recovery/src /build/units/recovery/src
 COPY units/secrets/src /build/units/secrets/src
 COPY units/server/src /build/units/server/src
 COPY units/tang/src /build/units/tang/src
+COPY units/tinyfish-proxy/src /build/units/tinyfish-proxy/src
 COPY units/tofu/src /build/units/tofu/src
 COPY units/tooling/src /build/units/tooling/src
 WORKDIR /build
 
-# The recovery reader package still comes from infra/lib/python/recovery (its
-# app migration is later) and imports cryptography for blob validation and
-# decryption. cryptography and its cffi/pycparser runtime dependencies are pinned
-# to the versions in uv.lock and the recovery requirements lock; no distribution
-# Python is added.
+# The recovery reader is the workspace member homelab-recovery, so uv sync
+# installs its wheel and pinned cryptography runtime dependencies from the lock;
+# no distribution Python is added.
 RUN set -eux; \
     UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv \
       uv sync --locked --all-packages --no-dev --no-editable --no-cache; \
-    uv pip install --python /usr/libexec/homelab/venv/bin/python --no-deps --no-cache \
-      cryptography==50.0.2 cffi==2.1.1 pycparser==3.12; \
-    /usr/libexec/homelab/venv/bin/python -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM; import cffi, cryptography, homelab.edge.check, homelab.edge.firewall, homelab.edge.recovery, homelab.tooling.cli, homelab.tooling.notify; assert cryptography.__version__ == "50.0.2"'
+    /usr/libexec/homelab/venv/bin/python -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM; import cffi, cryptography, homelab.edge.check, homelab.edge.firewall, homelab.recovery.server, homelab.tooling.cli, homelab.tooling.notify; assert cryptography.__version__ == "50.0.2"'
 
 FROM ${BASE_IMAGE}
 
@@ -218,8 +224,6 @@ RUN set -eux; \
     ln -sf /usr/bin/fusermount3 /usr/bin/fusermount; \
     rm -f /tmp/restic.bz2
 
-COPY infra/lib/python/recovery /usr/lib/recovery/python/recovery
-
 RUN set -eux; \
     chmod 0755 /usr/libexec/firewall-zones /usr/libexec/firewall-bind; \
     chmod 0755 /usr/libexec/firewall-prejoin; \
@@ -315,7 +319,7 @@ RUN set -eux; \
     test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
     test -x /usr/libexec/homelab/venv/bin/python || { echo "the workspace venv Python is missing: no host program could run" >&2; exit 1; }; \
-    /usr/libexec/homelab/venv/bin/python -c 'import homelab.edge.check, homelab.edge.firewall, homelab.edge.recovery, homelab.tooling.cli, homelab.tooling.notify, cryptography' || { echo "the workspace venv is missing an edge or tooling module, or cryptography" >&2; exit 1; }; \
+    /usr/libexec/homelab/venv/bin/python -c 'import homelab.edge.check, homelab.edge.firewall, homelab.recovery.server, homelab.tooling.cli, homelab.tooling.notify, cryptography' || { echo "the workspace venv is missing an edge, recovery or tooling module, or cryptography" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
     test -f /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
     ! grep -q '<service' /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone carries a service list; stock public ships ssh, which would publish sshd on the internet" >&2; exit 1; }; \
@@ -346,8 +350,7 @@ RUN set -eux; \
     test -x /usr/bin/restic || { echo "restic is missing: the reader cannot mount the repository" >&2; exit 1; }; \
     test -L /usr/bin/fusermount || { echo "the fusermount shim is missing: restic mount would fail exec" >&2; exit 1; }; \
     test -x /usr/libexec/recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
-    test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
-    PYTHONPATH=/usr/lib/recovery/python /usr/libexec/homelab/venv/bin/python -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
+    /usr/libexec/homelab/venv/bin/python -c 'from pathlib import Path; import homelab.recovery.server; from homelab.recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery package is missing or the recovery blob is invalid" >&2; exit 1; }; \
     test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
     test -x /usr/bin/podman || { echo "podman is missing: the Materia controller cannot run" >&2; exit 1; }; \
