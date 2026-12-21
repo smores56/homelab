@@ -11,6 +11,7 @@ AGENT_EGRESS_POLICY = "units/materia/state/components/agent/agent-egress.nft"
 AGENT_EGRESS_DROPIN = "units/hosts/server/state/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf"
 AGENT_EGRESS_BRIDGE_UNITS = (
     "units/materia/state/components/agent/agentgateway-egress.container",
+    "units/materia/state/components/agent/agentgateway-agents-egress.container",
     "units/materia/state/components/agent/agent-jmap.container",
 )
 RUNBOOK = "units/hosts/server/runbook.md"

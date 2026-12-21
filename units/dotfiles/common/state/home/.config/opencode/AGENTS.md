@@ -1,8 +1,12 @@
 # Workflow
+- In the `agent-coding` container, `gh` is not installed and there is no GitHub PAT, `GH_TOKEN`, or `git push` credential. Do not try `gh`, local `git push`, or reading credential files. Use the `agent-tools` MCP server (`http://10.89.79.2:18014/mcp` on smortress, `https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro) for GitHub and web work:
+  - GitHub repository, file, branch, pull-request, issue and label work uses its GitHub tools (`get_me`, `get_file_contents`, `search_code`, `search_commits`, `search_repositories`, `search_issues`, `search_pull_requests`, `list_branches`, `list_commits`, `get_commit`, `create_branch`, `push_files`, `create_or_update_file`, `delete_file`, `create_pull_request`, `update_pull_request`, `update_pull_request_branch`, `pull_request_read`, `list_pull_requests`, `pull_request_review_write`, `add_comment_to_pending_review`, `add_reply_to_pull_request_comment`, `merge_pull_request`, `issue_read`, `issue_write`, `list_issues`, `add_issue_comment`, `update_issue_comment`, `update_issue_status`, `sub_issue_write`, `get_label`, `list_issue_fields`, `list_issue_types`).
+  - Web search uses its `search` tool. TinyFish `fetch_content`, browser, monitor, dataset, deep-research, profile and wallet tools are denied.
+  - Local Git remains for clone, edit, diff and commit. There is no local push credential: publish work through the GitHub MCP `push_files` / `create_or_update_file` tools and open or update pull requests with `create_pull_request` / `update_pull_request`.
 - Start from the problem, not a solution; a suspected approach is context, not the goal
 - Classify every request aloud — quick fix, investigation (read-only), or feature — and act. A feature is a file in the state tree, and runs research → brainstorm → [grill] → plan → human approval → build → review & fix; quick fixes skip the funnel
 - Resuming: the ledger is `$AI_SDLC_STATE/features/<slug>/feature.md` with the design it targets and its tasks; agents read the tree (`sdlc status`, `sdlc check`, `sdlc dream`) and never resume from conversation memory. The tree is private; the work org has its own fork
-- `~/Repos` is the repository root: plain clones at `~/Repos/<host>/<owner>/<repo>`; create one with `gc <owner/repo>` (a fish function wrapping `gh repo clone`) and clone nowhere else
+- `~/Repos` is the repository root: plain clones at `~/Repos/<host>/<owner>/<repo>`; in owner shells create one with `gc <owner/repo>` (a fish function wrapping `gh repo clone`), while in the coding container use `git clone` or the `agent-tools` repository tools, and clone nowhere else
 - Worktrees live inside the repo at `<repo>/.worktrees/<slug>`, never beside or nested; create with `git -C <repo> worktree add .worktrees/<slug> -b <branch> origin/main` after `git fetch`, and use the path you named
 - Files for the human go in `~/Documents` (ideas, notes, drafts); every other throwaway file goes in `/tmp`; write nothing else outside the repo
 - Branch shapes: `smores/<slug>` in personal repos; `{ticket}-<slug>` for ticketed and `{type}/<slug>` for unticketed work in employer repos; never hand-build another shape
@@ -13,7 +17,7 @@
 - Before a non-trivial decision stands, spawn a fresh read-only subagent to argue against it
 - Conventional Commits (`type(scope): description`) in personal and employer repos; elsewhere follow the repo's own convention (contributing docs, team skills, recent PRs)
 - After opening a PR, run the `resolve-pr` skill until it is ready to merge
-- Push immediately after committing (`git push -u origin HEAD`); no `Co-Authored-By` trailers
+- Owner shells push immediately after committing (`git push -u origin HEAD`); in `agent-coding` publish through the `agent-tools` GitHub MCP tools above; no `Co-Authored-By` trailers
 - How changes land follows the repo, independent of the classify step:
   - personal (`~/Repos/github.com/smores56/*`): no PR. Features → worktree → commit and push per change → `review` → **squash merge** to `main` (`git merge --squash`, also `git squash <branch>`; GitHub repos are set to squash-only) → push → remove the worktree and branch (`-D` after confirming the squash landed). Quick fixes commit to `main`. A landed feature is deleted in the commit that lands its claims
   - employer (any other `~/Repos/<host>/<org>/<repo>`): every change lands through a PR (`gh pr create`); one PR may cover several state tasks; never merge to main yourself; work features live in the work fork (`smohr-blitzy/ai-sdlc-state`), never in the personal tree

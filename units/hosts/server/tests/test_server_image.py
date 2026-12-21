@@ -448,6 +448,20 @@ def test_image_enables_and_verifies_deploy_triggers(repo_root: Path) -> None:
     )
 
 
+def test_agent_runtime_image_omits_gh_and_keeps_git_and_data_tools(repo_root: Path) -> None:
+    containerfile = _text(repo_root, "units/agents/agent-runtime/image/Containerfile")
+    match = re.search(
+        r"apt-get install -y --no-install-recommends \\\n(.*?);",
+        containerfile,
+        re.DOTALL,
+    )
+    assert match is not None
+    packages = set(match.group(1).replace("\\\n", " ").split())
+    assert "gh" not in packages
+    assert "github-cli" not in packages
+    assert {"git", "git-lfs", "curl", "ripgrep", "jq"} <= packages
+
+
 def test_syncthing_gui_proxy_is_loopback_only_with_host_rewrite(
     repo_root: Path,
 ) -> None:

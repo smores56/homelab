@@ -190,8 +190,8 @@ helper maps the keys once to mode-600 files that only their one consumer reads.
 
 | Vault key | What it is | Lands in |
 | --- | --- | --- |
-| `dotfiles.engine.tinyfish.api_key` | from 1Password | `~/.config/opencode/.env` (`TINYFISH_API_KEY=...`) |
-| `dotfiles.engine.github.personal_pat` | fine-grained: Contents read/write on my repos, Issues read/write on `smores56/ai-sdlc-state` | `~/.config/gh/token` on personal machines |
+| `dotfiles.engine.tinyfish.api_key` | from 1Password | `~/.config/opencode/.env` (`TINYFISH_API_KEY=...`); owner shells and desktop only, never the coding agent |
+| `dotfiles.engine.github.personal_pat` | fine-grained: Contents read/write on my repos, Issues read/write on `smores56/ai-sdlc-state`; approved temporary source of `components.agent.agent-coding-github-token` | `~/.config/gh/token` on personal machines |
 | `dotfiles.engine.ssh.smortress_private_key` | one ECDSA P-384 private key for `ssh smortress` (the interim type until the fleet's sshd parses the ML-DSA hybrid); revoking a laptop is a tailnet change, rotating the key one sops edit | `~/.ssh/id_smortress`, mode 600 |
 | `dotfiles.engine.zellij.web_token` | the smortress web terminal's login token (`zellij web --create-token`); it never expires, so this file is the one credential a machine keeps | `~/.config/zellij/web-token`, mode 600, read by `zellij-remote` |
 | `dotfiles.engine.opencode.remote_password` | the coding OpenCode server's password (this machine's agent server and the phone's `agent.*` route) | `~/.config/opencode/remote-password`, mode 600, read by the `opencode` shim and OpenCode's seed helper |
@@ -233,6 +233,26 @@ values. The TUI settings live in
 `units/dotfiles/common/state/home/.config/opencode/cli.json` (theme,
 permissions, tabs); the machine-private `service.json` and the decrypted `.env`
 sit beside it, unmanaged.
+
+The `agent-coding` container on smortress and smorespro is separate from that
+owner environment: it has no `gh`, GitHub PAT, `GH_TOKEN`, TinyFish key or
+`/run/secrets` mount. `install-agent-account.sh` renders the agent's
+`opencode.json` from the common template without built-in websearch and adds
+the host-specific `agent-tools` remote MCP server
+(`http://10.89.79.2:18014/mcp` on smortress,
+`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro, `oauth: false`,
+`codemode: false`), writes `service.json` with only the port, password and
+`SHELL=/bin/bash`, and removes legacy `~/.config/gh/token`,
+`~/.config/opencode/.env`, `~/.config/shell/env.sh` and the `.bashrc`
+`GH_TOKEN` loader from the agent home. Local Git is for clone, edit and commit;
+GitHub branch, file, pull-request and issue work uses the brokered `agent-tools`
+MCP GitHub tools, and web search uses its `search` tool. TinyFish
+`fetch_content`, browser, monitor, dataset, deep-research, profile and wallet
+tools stay denied. The owner's own `.config/gh/token`, `.config/opencode/.env`
+and desktop TinyFish service setting remain owner-only and are never copied to
+the agent. `check-agent-boundary.sh` proves the credential absence and MCP
+reachability on both hosts; `units/hosts/server/runbook.md` §5.6 proves the
+broker, guard and live tool list.
 The global rules are
 `units/dotfiles/common/state/home/.config/opencode/AGENTS.md`, copied 0444 as
 `~/.config/opencode/AGENTS.md` and restored at boot; `scripts/link-sdlc-skills.sh`

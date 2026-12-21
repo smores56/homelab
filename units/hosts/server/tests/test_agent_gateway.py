@@ -51,6 +51,8 @@ ALLOWED_TOOLS = [*IMMICH_TOOLS, *THUNDERMAIL_TOOLS]
 DEDICATED_NETWORKS = {
     "agent-gateway.network": "10.89.75.0/24",
     "agent-proxy.network": "10.89.78.0/24",
+    "agent-tools.network": "10.89.79.0/24",
+    "agent-tools-egress.network": "10.89.80.0/24",
     "agent-immich.network": "10.89.76.0/24",
     "agent-jmap.network": "10.89.77.0/24",
 }
@@ -514,6 +516,13 @@ def test_dedicated_networks_and_every_member_have_fixed_ipv4_addresses() -> None
         },
         "agent/agentgateway-egress.container": {
             "agent-proxy.network": "10.89.78.2",
+        },
+        "agent/agentgateway-agents.container": {
+            "agent-tools.network": "10.89.79.2",
+            "agent-tools-egress.network": "10.89.80.2",
+        },
+        "agent/agentgateway-agents-egress.container": {
+            "agent-tools-egress.network": "10.89.80.3",
         },
         "agent/agent-jmap.container": {
             "agent-jmap.network": "10.89.77.3",

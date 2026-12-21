@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
+import stat
 import subprocess
+import sys
 from pathlib import Path
 
 from conftest import write_executable
@@ -108,6 +111,11 @@ def test_install_agent_dry_run_plans_with_canonical_homes(repo_root: Path, tmp_p
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert f"would: useradd --system --gid agent --home-dir {agent}" in completed.stdout
     assert "would: install -d -m 0700 -o agent -g agent " in completed.stdout
+    assert (
+        f"would: write {agent}/.config/opencode/opencode.json "
+        "(agent-tools MCP https://agent-tools.stonecat-jazz.ts.net/mcp)" in completed.stdout
+    )
+    assert "would: remove legacy agent GitHub/TinyFish credential files" in completed.stdout
     lines = (tmp_path / "tooling.log").read_text(encoding="utf-8").splitlines()
     assert lines[:2] == ["home-layout check smores", "home-layout path agent"]
 
@@ -144,6 +152,205 @@ def test_boundary_script_proves_the_coding_container_reaps_orphans(repo_root: Pa
     assert "RunInit=true" in boundary
     assert "the coding container reaps orphaned children" in boundary
     assert "ps -eo stat= | grep -c" in boundary
+
+
+def test_agent_config_renders_host_mcp_and_removes_websearch(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    template = tmp_path / "template.json"
+    template.write_text(
+        json.dumps(
+            {
+                "$schema": "https://opencode.ai/config.json",
+                "websearch": {"provider": "tinyfish"},
+                "mcp": {"servers": {"legacy": {"type": "remote", "url": "http://old"}}},
+                "compaction": {"buffer": "60%"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    script = _script(repo_root, "agent-config.py")
+    destination = tmp_path / "out" / "opencode.json"
+    destination.parent.mkdir()
+    for host, endpoint in (
+        ("smortress", "http://10.89.79.2:18014/mcp"),
+        ("smorespro", "https://agent-tools.stonecat-jazz.ts.net/mcp"),
+    ):
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "render",
+                str(template),
+                host,
+                str(destination),
+                str(os.getuid()),
+                str(os.getgid()),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stderr
+        rendered = json.loads(destination.read_text(encoding="utf-8"))
+        assert "websearch" not in rendered
+        assert rendered["mcp"]["servers"] == {
+            "agent-tools": {
+                "type": "remote",
+                "url": endpoint,
+                "oauth": False,
+                "codemode": False,
+            }
+        }
+        assert rendered["compaction"] == {"buffer": "60%"}
+        assert stat.S_IMODE(destination.stat().st_mode) == 0o644
+
+    unknown = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "render",
+            str(template),
+            "unknown",
+            str(destination),
+            str(os.getuid()),
+            str(os.getgid()),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert unknown.returncode != 0
+    assert "unknown agent host" in unknown.stderr
+
+
+def test_agent_config_refuses_symlinked_destination(repo_root: Path, tmp_path: Path) -> None:
+    template = tmp_path / "template.json"
+    template.write_text("{}\n", encoding="utf-8")
+    target = tmp_path / "target.json"
+    target.write_text("keep\n", encoding="utf-8")
+    destination = tmp_path / "opencode.json"
+    destination.symlink_to(target)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(_script(repo_root, "agent-config.py")),
+            "render",
+            str(template),
+            "smortress",
+            str(destination),
+            str(os.getuid()),
+            str(os.getgid()),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode != 0
+    assert "refusing symlinked agent path" in completed.stderr
+    assert target.read_text(encoding="utf-8") == "keep\n"
+
+
+def test_agent_config_cleanup_removes_legacy_credentials_and_loader(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    home = tmp_path / "home"
+    legacy_files = (
+        home / ".config/gh/token",
+        home / ".config/opencode/.env",
+        home / ".config/shell/env.sh",
+    )
+    for path in legacy_files:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("placeholder\n", encoding="utf-8")
+    bashrc = home / ".bashrc"
+    bashrc.write_text(
+        "\n".join(
+            [
+                "export KEEP=1",
+                "# Load the agent's GitHub token from ~/.config/gh/token.",
+                'if [ -r "$HOME/.config/gh/token" ]; then',
+                '  _gh_token_file="$HOME/.config/gh/token"',
+                '  GH_TOKEN=$(cat "$_gh_token_file")',
+                "  export GH_TOKEN",
+                "  unset _gh_token_file",
+                "fi",
+                "alias ll='ls -l'",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    bashrc.chmod(0o600)
+    profile = home / ".bash_profile"
+    profile.write_text("export KEEP_PROFILE=1\n", encoding="utf-8")
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(_script(repo_root, "agent-config.py")),
+            "cleanup",
+            str(home),
+            str(os.getuid()),
+            str(os.getgid()),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    for path in legacy_files:
+        assert not path.exists(), path
+    cleaned = bashrc.read_text(encoding="utf-8")
+    assert "export KEEP=1" in cleaned
+    assert "alias ll='ls -l'" in cleaned
+    assert "GH_TOKEN" not in cleaned and "_gh_token_file" not in cleaned
+    assert stat.S_IMODE(bashrc.stat().st_mode) == 0o600
+    assert profile.read_text(encoding="utf-8") == "export KEEP_PROFILE=1\n"
+
+
+def test_agent_config_cleanup_refuses_legacy_symlink(repo_root: Path, tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    outside = tmp_path / "outside"
+    outside.write_text("do not delete\n", encoding="utf-8")
+    link = home / ".config/gh/token"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(outside)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(_script(repo_root, "agent-config.py")),
+            "cleanup",
+            str(home),
+            str(os.getuid()),
+            str(os.getgid()),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode != 0
+    assert "refusing symlinked agent path" in completed.stderr
+    assert outside.read_text(encoding="utf-8") == "do not delete\n"
+
+
+def test_boundary_script_checks_agent_tools_mcp_and_guard(repo_root: Path) -> None:
+    boundary = _script(repo_root, "check-agent-boundary.sh").read_text(encoding="utf-8")
+    for needle in (
+        "http://10.89.79.2:18014/mcp",
+        "https://agent-tools.stonecat-jazz.ts.net/mcp",
+        "agent_tools_guard",
+        "10.89.79.2:18014",
+        "10.89.79.2:18015",
+        "command -v gh",
+        "test ! -e /run/secrets/agent-coding-github-token",
+        "test ! -e /run/secrets/agent-tinyfish-api-key",
+        "owner_target_refused",
+        "peer_target_refused",
+        "config/gh/token",
+        "GH_TOKEN",
+        "agent-tools",
+    ):
+        assert needle in boundary, needle
 
 
 def test_boundary_script_checks_builtin_websearch_and_retired_proxy_absence(

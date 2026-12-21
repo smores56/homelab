@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import stat
 import tomllib
@@ -54,6 +55,29 @@ def test_every_non_template_toml_parses_and_shell_entrypoints_parse(
     for path in sorted((state_root / "scripts").glob("*.sh")):
         assert path.read_text(encoding="utf-8").startswith("#!"), path
         assert path.stat().st_mode & stat.S_IXUSR, f"shell script {path} is not executable"
+
+
+def test_agent_opencode_template_is_mcp_only_and_instructs_agent_tools(
+    dotfiles_group: Path,
+) -> None:
+    common_home = profile_home(dotfiles_group, "common")
+    opencode = common_home / ".config/opencode/opencode.json"
+    config = json.loads(opencode.read_text(encoding="utf-8"))
+    assert "websearch" not in config
+    assert "tinyfish" not in opencode.read_text(encoding="utf-8").lower()
+    instructions = (common_home / ".config/opencode/AGENTS.md").read_text(encoding="utf-8")
+    for needle in (
+        "agent-tools",
+        "http://10.89.79.2:18014/mcp",
+        "https://agent-tools.stonecat-jazz.ts.net/mcp",
+        "gh",
+        "GitHub PAT",
+        "git push",
+        "search",
+        "fetch_content",
+        "deep-research",
+    ):
+        assert needle in instructions, needle
 
 
 def test_profile_units_hold_payloads_and_include_only_allowed_sections(

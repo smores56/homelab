@@ -279,7 +279,10 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
         ]
         if "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     ]
-    assert mentions == [f"{MATERIA}/agent/agent-local.container"]
+    assert mentions == [
+        f"{MATERIA}/agent/agent-local.container",
+        f"{MATERIA}/agent/agentgateway-agents.container",
+    ]
 
 
 def reference_ro(volume: str) -> bool:
