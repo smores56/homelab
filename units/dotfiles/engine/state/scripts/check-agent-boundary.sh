@@ -201,13 +201,32 @@ check "the coding server has a netns of its own" \
   "$coding_netns" "$container_netns" "$host_netns"
 coding_mounts=$(agent_podman inspect -f '{{range .Mounts}}{{.Source}}
 {{end}}' agent-coding 2>/dev/null || true)
-check "the coding container mounts only the agent home and Documents" \
-  bash -c 'test "$(printf "%s\n" "$0" | sed "/^$/d" | sort)" = "$(printf "%s\n%s\n" "$1" "$2" | sort)"' \
-  "$coding_mounts" "$agent_home" "$owner_home/Documents"
+if [ "$host" = smortress ]; then
+  expected_coding_mounts=$(printf '%s\n%s\n%s\n' \
+    "$agent_home" "$owner_home/Documents" "$agent_home/.ssh")
+else
+  expected_coding_mounts=$(printf '%s\n%s\n' "$agent_home" "$owner_home/Documents")
+fi
+check "the coding container mounts only the agent home, Documents and any managed SSH directory" \
+  bash -c 'test "$(printf "%s\n" "$0" | sed "/^$/d" | sort)" = "$(printf "%s\n" "$1" | sed "/^$/d" | sort)"' \
+  "$coding_mounts" "$expected_coding_mounts"
 check "the coding container mounts the agent home" \
   bash -c 'printf "%s\n" "$0" | grep -qx "$1"' "$coding_mounts" "$agent_home"
 check "the coding container mounts ~/Documents" \
   bash -c 'printf "%s\n" "$0" | grep -qx "$1"' "$coding_mounts" "$owner_home/Documents"
+if [ "$host" = smortress ]; then
+  check "the coding container mounts the managed Warpgate SSH directory" \
+    bash -c 'printf "%s\n" "$0" | grep -qx "$1"' "$coding_mounts" "$agent_home/.ssh"
+  resolved_ssh=$(agent_container ssh -G smortress 2>/dev/null || true)
+  check "the coding container resolves ssh smortress through Warpgate" \
+    bash -c 'printf "%s\n" "$0" | grep -qx "hostname access.stonecat-jazz.ts.net" &&
+      printf "%s\n" "$0" | grep -qx "port 2222" &&
+      printf "%s\n" "$0" | grep -qx "user agent:smortress" &&
+      printf "%s\n" "$0" | grep -qx "identityfile ~/.ssh/id_ed25519_warpgate" &&
+      printf "%s\n" "$0" | grep -qx "identitiesonly yes" &&
+      printf "%s\n" "$0" | grep -qx "userknownhostsfile /opt/data/.ssh/known_hosts"' \
+    "$resolved_ssh"
+fi
 check "the coding container does not mount the owner ~/Repos" \
   bash -c '! printf "%s\n" "$0" | grep -qx "$1"' "$coding_mounts" "$owner_home/Repos"
 srv_path=$(readlink -f /srv 2>/dev/null || printf '/srv')
