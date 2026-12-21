@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -25,6 +26,14 @@ LEGACY_FILES = (
     ".config/shell/env.sh",
 )
 SHELL_FILES = (".bashrc", ".bash_profile")
+# Older images and dotfiles installed gh into the agent's persistent mise home.
+# The runtime image has no gh, but the home-backed install, cache and shim would
+# still put it on PATH inside agent-coding.
+LEGACY_TOOL_DIRS = (
+    ".local/share/mise/installs/gh",
+    ".local/share/mise/downloads/gh",
+)
+LEGACY_TOOL_SHIMS = (".local/share/mise/shims/gh",)
 WARPGATE_HOST = "access.stonecat-jazz.ts.net"
 WARPGATE_PORT = 2222
 WARPGATE_TARGETS = ("smortress", "smoresnet", "smorespro")
@@ -48,6 +57,11 @@ def _safe_path(root: str, relative: str) -> str:
         if os.path.lexists(current) and os.path.islink(current):
             raise SystemExit(f"refusing symlinked agent path: {current}")
     return current
+
+
+def _safe_shim_path(root: str, relative: str) -> str:
+    _safe_path(root, os.path.dirname(relative))
+    return os.path.join(root, relative)
 
 
 def _atomic_write(path: str, text: str, mode: int, uid: int, gid: int) -> None:
@@ -136,6 +150,20 @@ def cleanup(home: str, uid: int, gid: int) -> None:
             continue
         if not os.path.isfile(path):
             raise SystemExit(f"refusing non-regular legacy agent file: {path}")
+        os.unlink(path)
+    for relative in LEGACY_TOOL_DIRS:
+        path = _safe_path(home, relative)
+        if not os.path.lexists(path):
+            continue
+        if not os.path.isdir(path):
+            raise SystemExit(f"refusing non-directory legacy agent tool path: {path}")
+        shutil.rmtree(path)
+    for relative in LEGACY_TOOL_SHIMS:
+        path = _safe_shim_path(home, relative)
+        if not os.path.lexists(path):
+            continue
+        if os.path.isdir(path) and not os.path.islink(path):
+            raise SystemExit(f"refusing directory legacy agent tool shim: {path}")
         os.unlink(path)
     for relative in SHELL_FILES:
         path = _safe_path(home, relative)

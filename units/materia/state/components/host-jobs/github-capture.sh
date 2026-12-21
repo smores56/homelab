@@ -130,7 +130,7 @@ fi
 
 # The secret value is read only for redaction and choosing the token flag; it is
 # never passed in argv or written to the archive.
-if ! token=$("$podman_bin" secret inspect --showsecret --format '{{.Secret}}' "$github_token_secret" 2>/dev/null); then
+if ! token=$("$podman_bin" secret inspect --showsecret --format '{{.SecretData}}' "$github_token_secret" 2>/dev/null); then
   echo "github-capture: Podman secret $github_token_secret is missing or unreadable; Materia did not install it" >&2
   exit 1
 fi
