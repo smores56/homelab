@@ -411,6 +411,50 @@ def test_gui_panel_tabs_read_only_status_and_click_through(repo_root: Path) -> N
     assert "ui.button(" not in notes_section
 
 
+def test_gui_overview_prioritizes_actionable_information(repo_root: Path) -> None:
+    init = plugin_text(repo_root, "init.ts")
+    overview = init.split("function overviewTab", 1)[1].split("function workersTab", 1)[0]
+    assert (
+        overview.index('sectionTitle("Needs you")')
+        < overview.index('sectionTitle("Reports to review")')
+        < overview.index('sectionTitle("Big picture")')
+        < overview.index('sectionTitle("Queued")')
+        < overview.index('sectionTitle("Active workers")')
+    )
+    for token in (
+        "function formatCompactDate",
+        "function needsYouDetail",
+        "function sectionBody",
+        "function emptyHint",
+        "needsYouDetail(item)",
+        "Waiting for permission approval",
+        "Waiting for an answer",
+        "Worker session reported an error",
+        "formatCompactDate(lastUpdated)",
+        "formatCompactDate(item.task.lastReportAt)",
+        "formatCompactDate(note.createdAt)",
+        'badge: `Round ${report.round}`',
+        'badge: note.source || "note"',
+        "standard: true",
+        "sectionBody(needsTitle, needs.length, needsNodes)",
+        "sectionBody(reportsTitle, unread.length, reportNodes)",
+        "sectionBody(queuedTitle, queued.length, queuedNodes)",
+        "sectionBody(activeTitle, active.length, activeNodes)",
+        "openCount > 0 ? String(openCount) : undefined",
+        "noteCount > 0 ? String(noteCount) : undefined",
+    ):
+        assert token in init, token
+    assert init.count("worker: item.task.id") == 2
+    assert "workingOn: item.task.title" in overview
+    workers = init.split("function workersTab", 1)[1].split("function notesTab", 1)[0]
+    assert "workingOn: item.task.title" in workers
+    assert "worker: item.task.id" in workers
+    queued_section = overview.split('sectionTitle("Queued")', 1)[1].split(
+        'sectionTitle("Active workers")', 1
+    )[0]
+    assert "ui.badge({ text: task.mode, variant: \"subtle\", mono: true })" in queued_section
+
+
 def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path) -> None:
     init = plugin_text(repo_root, "init.ts")
     for token in (
@@ -422,7 +466,7 @@ def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path
         '"Coordinator setup"',
         "running",
         "needs you",
-        "reports ready",
+        "ready",
         "queued",
         "Coordinator idle",
         "ctx.AddCommand(",
@@ -478,6 +522,8 @@ def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path
         "function sectionTitle", 1
     )[0]
     assert "counts(joinedTasks())" in label_section
+    assert "needsYou > 0" in label_section
+    assert 'report${reportsReady === 1 ? "" : "s"} ready' in label_section
     assert "await " not in label_section and "RpcAsync" not in label_section
     assert init.count('"setCoordinator"') == 1
 

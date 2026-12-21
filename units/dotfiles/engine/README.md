@@ -600,11 +600,16 @@ Manifest/API preflight (contract 1.22 reference):
 - Static contracts reject custom theme/shader/CSS/`ui.hex`/dialog/popover/
   full-window/sidebar-slot APIs, `Sessions.SetOwner`, hidden rows and extra
   capabilities.
+- Information hierarchy contracts require Overview to lead with actionable
+  **Needs you** and **Reports to review** sections before **Big picture**,
+  annotate each Needs-you row with its reason and directory, use compact
+  timestamps, give Worker and Working-on distinct table columns, show note
+  source badges and filter counts, and suppress zero tab badges.
 
 Local deployment checks:
 
 - `uv run --locked --all-packages pytest units/dotfiles/engine/tests/test_one_coordinator.py units/dotfiles/engine/tests/test_configs.py units/dotfiles/engine/tests/test_agent_scripts.py -q`:
-  exit code 0, 45 collected tests passed (15 one-coordinator contracts, 17
+  exit code 0, 46 collected tests passed (16 one-coordinator contracts, 17
   config contracts, 13 agent-script contracts).
 - `bash -n units/dotfiles/engine/tests/apply-lane.sh` exit 0; `shellcheck`
   on `apply-lane.sh` and `install-agent-account.sh` exit 0.
@@ -679,4 +684,4 @@ unverified and are recorded as unresolved for operator execution.
   and light/dark themes show native widgets/tokens with no custom styling,
   `Sessions.SetOwner`, hidden rows or extra capability.
 
-Gate: `mise run check` exit code 0, summary line `Finished in 19.0ms` (138 root, 136 engine, 579 tooling and 209 homelab tests passed; format, lint, types, guards and home layout checks passed).
+Gate: `mise run check` exit code 0, summary line `Finished in 30.7ms` (138 root, 136 engine, 579 tooling and 209 homelab tests passed; format, lint, types, guards and home layout checks passed).

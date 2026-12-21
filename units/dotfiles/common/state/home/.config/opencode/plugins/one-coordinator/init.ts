@@ -84,6 +84,20 @@ interface JoinedTask {
 
 const PANEL_ID = "coordinator"
 const REPORT_PREVIEW_LIMIT = 800
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+]
 
 function errorMessage(payload: any, fallback: string): string {
   if (payload && typeof payload === "object") {
@@ -149,6 +163,57 @@ function formatDate(value: string | number | null | undefined): string {
   return date.toLocaleString()
 }
 
+function formatCompactDate(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—"
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  const now = new Date()
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  if (sameDay) {
+    const hours = String(date.getHours()).padStart(2, "0")
+    const minutes = String(date.getMinutes()).padStart(2, "0")
+    return `${hours}:${minutes}`
+  }
+  const day = `${MONTH_NAMES[date.getMonth()]} ${date.getDate()}`
+  return date.getFullYear() === now.getFullYear() ? day : `${day}, ${date.getFullYear()}`
+}
+
+function emptyHint(text: string): any {
+  return ui.text(text, { size: 12, color: "text-weak", wrap: true })
+}
+
+function sectionBody(titleNode: any, count: number | undefined, children: any[]): any {
+  const header: any[] = [titleNode]
+  if (count !== undefined && count > 0) {
+    header.push(ui.badge({ text: String(count), variant: "neutral", mono: true }))
+  }
+  return ui.col({ w: "full", gap: 6 }, [
+    ui.row({ w: "full", gap: 6, align: "center" }, header),
+    ...children,
+  ])
+}
+
+function needsYouDetail(item: JoinedTask): string {
+  const status = item.session?.status
+  const parts: string[] = []
+  if (item.task.state === "open" && !item.session) {
+    parts.push("Worker session is no longer available")
+  } else if (status === "waiting-permission") {
+    parts.push("Waiting for permission approval")
+  } else if (status === "waiting-question") {
+    parts.push("Waiting for an answer")
+  } else if (status === "error") {
+    parts.push("Worker session reported an error")
+  } else {
+    parts.push(item.status.label)
+  }
+  if (item.task.directory) parts.push(item.task.directory)
+  return parts.join(" · ")
+}
+
 function boundedPreview(text: string): string {
   if (text.length <= REPORT_PREVIEW_LIMIT) return text
   return `${text.slice(0, REPORT_PREVIEW_LIMIT - 1)}…`
@@ -183,7 +248,11 @@ function warningRows(snapshot: Snapshot): any[] {
   }
   if (snapshot.pendingNoticeCount > 0) {
     const first = snapshot.pendingNotices[0]
-    const detail = first?.lastError || `${snapshot.pendingNoticeCount} notice(s) waiting to be delivered`
+    const count = snapshot.pendingNoticeCount
+    const noun = count === 1 ? "notice" : "notices"
+    const detail = first?.lastError
+      ? `${count} ${noun} pending · ${first.lastError}`
+      : `${count} ${noun} waiting to be delivered`
     rows.push(
       ui.row(
         {
@@ -372,9 +441,9 @@ export default plugin.defineWindow((ctx) => {
     if (!snapshot || !snapshot.coordinatorSessionID) return "Coordinator setup"
     const { working, needsYou, queued, reportsReady } = counts(joinedTasks())
     const parts: string[] = []
-    if (working > 0) parts.push(`${working} running`)
     if (needsYou > 0) parts.push(`${needsYou} needs you`)
     if (reportsReady > 0) parts.push(`${reportsReady} report${reportsReady === 1 ? "" : "s"} ready`)
+    if (working > 0) parts.push(`${working} running`)
     if (queued > 0) parts.push(`${queued} queued`)
     return parts.length > 0 ? parts.join(" · ") : "Coordinator idle"
   }
@@ -397,64 +466,74 @@ export default plugin.defineWindow((ctx) => {
     const summary = counts(joined)
     const nodes: any[] = []
     nodes.push(
-      ui.row({ gap: 6, wrap: true, align: "center" }, [
-        ui.badge({
-          text: `${summary.working} working`,
-          variant: summary.working > 0 ? "accent" : "subtle",
-        }),
-        ui.badge({
-          text: `${summary.needsYou} needs you`,
-          variant: summary.needsYou > 0 ? "warning" : "subtle",
-        }),
-        ui.badge({
-          text: `${summary.reportsReady} reports ready`,
-          variant: summary.reportsReady > 0 ? "accent" : "subtle",
-        }),
-        ui.badge({
-          text: `${summary.queued} queued`,
-          variant: summary.queued > 0 ? "neutral" : "subtle",
-        }),
-      ]),
-    )
-    nodes.push(
-      ui.text(lastUpdated ? `Last updated ${formatDate(lastUpdated)}` : "Not updated yet", {
-        size: 11,
-        color: "text-weak",
-      }),
+      ui.col(
+        {
+          w: "full",
+          gap: 8,
+          pad: 10,
+          fill: "surface-1",
+          border: "border-weak",
+          borderWidth: 1,
+          radius: 8,
+        },
+        [
+          ui.row({ gap: 6, wrap: true, align: "center" }, [
+            ui.badge({
+              text: `${summary.needsYou} needs you`,
+              variant: summary.needsYou > 0 ? "warning" : "subtle",
+              standard: true,
+            }),
+            ui.badge({
+              text: `${summary.reportsReady} report${summary.reportsReady === 1 ? "" : "s"} ready`,
+              variant: summary.reportsReady > 0 ? "accent" : "subtle",
+              standard: true,
+            }),
+            ui.badge({
+              text: `${summary.working} working`,
+              variant: summary.working > 0 ? "accent" : "subtle",
+              standard: true,
+            }),
+            ui.badge({
+              text: `${summary.queued} queued`,
+              variant: summary.queued > 0 ? "neutral" : "subtle",
+              standard: true,
+            }),
+          ]),
+          ui.text(
+            lastUpdated ? `Last updated ${formatCompactDate(lastUpdated)}` : "Not updated yet",
+            { size: 11, color: "text-weak" },
+          ),
+        ],
+      ),
     )
     nodes.push(...warningRows(snapshot))
 
-    nodes.push(sectionTitle("Big picture"))
-    const brief = briefMarkdown(snapshot.brief)
-    if (brief) {
-      nodes.push(ui.markdown({ source: brief, size: "small" }))
-    } else {
-      nodes.push(
-        ui.text("The coordinator has not set a brief yet.", {
-          size: 12,
-          color: "text-weak",
-        }),
-      )
-    }
-
-    nodes.push(sectionTitle("Needs you"))
+    const needsTitle = sectionTitle("Needs you")
     const needs = joined.filter((item) => item.status.needsYou)
+    const needsNodes: any[] = []
     if (needs.length === 0) {
-      nodes.push(ui.text("No workers need you.", { size: 12, color: "text-weak" }))
+      needsNodes.push(emptyHint("No workers need you."))
     } else {
       for (const item of needs) {
-        const children: any[] = [
-          ui.badge({ text: item.status.label, variant: item.status.variant }),
-          ui.text(`[${item.task.id}] ${item.task.title}`, {
-            size: 12,
-            grow: 1,
-            truncate: true,
-          }),
+        const rowChildren: any[] = [
+          ui.col({ grow: 1, gap: 5 }, [
+            ui.row({ gap: 6, align: "center", wrap: true }, [
+              ui.badge({ text: item.status.label, variant: item.status.variant }),
+              ui.text(`[${item.task.id}] ${item.task.title}`, {
+                size: 12,
+                weight: "semibold",
+                color: "text-strong",
+                grow: 1,
+                wrap: true,
+              }),
+            ]),
+            ui.text(needsYouDetail(item), { size: 11, color: "text-weak", wrap: true }),
+          ]),
         ]
         if (item.task.state === "open" && item.status.canOpen && item.task.workerSessionID) {
-          children.push(openButton(view, item.task.workerSessionID))
+          rowChildren.push(openButton(view, item.task.workerSessionID))
         }
-        nodes.push(
+        needsNodes.push(
           ui.row(
             {
               key: `needs:${item.task.id}`,
@@ -462,32 +541,33 @@ export default plugin.defineWindow((ctx) => {
               border: "border-weak",
               borderWidth: 1,
               radius: 6,
-              pad: 8,
+              pad: 10,
               gap: 8,
               align: "center",
               w: "full",
             },
-            children,
+            rowChildren,
           ),
         )
       }
     }
+    nodes.push(sectionBody(needsTitle, needs.length, needsNodes))
 
-    nodes.push(sectionTitle("Reports to review"))
+    const reportsTitle = sectionTitle("Reports to review")
     const unread = snapshot.reports.filter((report) => report.unread)
+    const reportNodes: any[] = []
     if (unread.length === 0) {
-      nodes.push(ui.text("No unread reports.", { size: 12, color: "text-weak" }))
+      reportNodes.push(emptyHint("No unread reports."))
     } else {
       for (const report of unread) {
         const key = `report:${report.taskID}:${report.round}`
         const task = snapshot.tasks.find((item) => item.id === report.taskID)
         const joinedTask = joined.find((item) => item.task.id === report.taskID)
         const preview = boundedPreview(report.preview || "(empty preview)")
-        const children: any[] = [
-          ui.markdown({ source: preview, size: "small" }),
+        const metaChildren: any[] = [
           ui.text(
-            `Bounded worker preview · report round ${report.round} · ${formatDate(report.createdAt)}`,
-            { size: 11, color: "text-weak" },
+            `Bounded worker preview · round ${report.round} · ${formatDate(report.createdAt)}`,
+            { size: 11, color: "text-weak", grow: 1, wrap: true },
           ),
         ]
         if (
@@ -497,13 +577,14 @@ export default plugin.defineWindow((ctx) => {
           joinedTask.status.canOpen &&
           task.workerSessionID
         ) {
-          children.push(openButton(view, task.workerSessionID))
+          metaChildren.push(openButton(view, task.workerSessionID))
         }
-        nodes.push(
+        reportNodes.push(
           ui.collapsible(
             {
               key,
-              title: `[${report.taskID}] ${task ? task.title : "Report"} · round ${report.round}`,
+              title: `[${report.taskID}] ${task ? task.title : "Report"}`,
+              badge: `Round ${report.round}`,
               open: expanded.has(key),
               size: "small",
               onToggle: view.Handler((event: any) => {
@@ -512,49 +593,99 @@ export default plugin.defineWindow((ctx) => {
                 signal.Fire()
               }),
             },
-            children,
+            [
+              ui.markdown({ source: preview, size: "small" }),
+              ui.row({ w: "full", gap: 8, align: "center", wrap: true }, metaChildren),
+            ],
           ),
         )
       }
     }
+    nodes.push(sectionBody(reportsTitle, unread.length, reportNodes))
 
-    nodes.push(sectionTitle("Queued"))
+    const briefTitle = sectionTitle("Big picture")
+    const brief = briefMarkdown(snapshot.brief)
+    nodes.push(
+      sectionBody(briefTitle, undefined, [
+        brief
+          ? ui.col(
+              {
+                w: "full",
+                pad: 10,
+                fill: "surface-1",
+                border: "border-weak",
+                borderWidth: 1,
+                radius: 6,
+              },
+              [ui.markdown({ source: brief, size: "small" })],
+            )
+          : emptyHint("The coordinator has not set a brief yet."),
+      ]),
+    )
+
+    const queuedTitle = sectionTitle("Queued")
     const queued = snapshot.tasks.filter((task) => task.state === "queued")
+    const queuedNodes: any[] = []
     if (queued.length === 0) {
-      nodes.push(ui.text("No queued tasks.", { size: 12, color: "text-weak" }))
+      queuedNodes.push(emptyHint("No queued tasks."))
     } else {
       for (const task of queued) {
-        const parts = [`[${task.id}] ${task.title}`, task.mode]
-        if (task.directory) parts.push(task.directory)
-        nodes.push(
-          ui.row({ key: `queued:${task.id}`, w: "full", pad: 4 }, [
-            ui.text(parts.join(" · "), { size: 12, color: "text-base", wrap: true }),
-          ]),
+        const metaChildren: any[] = [
+          ui.badge({ text: task.mode, variant: "subtle", mono: true }),
+        ]
+        if (task.directory) {
+          metaChildren.push(
+            ui.text(task.directory, { size: 11, color: "text-weak", grow: 1, wrap: true }),
+          )
+        }
+        queuedNodes.push(
+          ui.col(
+            {
+              key: `queued:${task.id}`,
+              w: "full",
+              gap: 5,
+              pad: 8,
+              fill: "surface-1",
+              border: "border-weak",
+              borderWidth: 1,
+              radius: 6,
+            },
+            [
+              ui.text(`[${task.id}] ${task.title}`, {
+                size: 12,
+                color: "text-strong",
+                wrap: true,
+              }),
+              ui.row({ w: "full", gap: 6, align: "center", wrap: true }, metaChildren),
+            ],
+          ),
         )
       }
     }
+    nodes.push(sectionBody(queuedTitle, queued.length, queuedNodes))
 
-    nodes.push(sectionTitle("Active workers"))
+    const activeTitle = sectionTitle("Active workers")
     const active = joined.filter((item) => item.task.state === "open")
+    const activeNodes: any[] = []
     if (active.length === 0) {
-      nodes.push(ui.text("No open workers.", { size: 12, color: "text-weak" }))
+      activeNodes.push(emptyHint("No open workers."))
     } else {
       const rows = active.map((item) => ({
         id: item.task.id,
-        worker: `[${item.task.id}] ${item.task.title}`,
-        status: item.status.label,
+        worker: item.task.id,
         workingOn: item.task.title,
+        status: item.status.label,
         directory: item.task.directory ?? "—",
         sessionId: item.task.workerSessionID ?? "",
         openable: item.task.state === "open" && item.status.canOpen ? "yes" : "no",
       }))
-      nodes.push(
+      activeNodes.push(
         ui.table({
           columns: [
-            { key: "worker", title: "Worker", minW: 120 },
+            { key: "worker", title: "Worker", minW: 52, mono: true },
+            { key: "workingOn", title: "Working on", minW: 130 },
             { key: "status", title: "Status", minW: 78 },
-            { key: "workingOn", title: "Working on", minW: 120 },
-            { key: "directory", title: "Directory", minW: 120 },
+            { key: "directory", title: "Directory", minW: 110 },
           ],
           rows,
           rowKey: "id",
@@ -566,53 +697,61 @@ export default plugin.defineWindow((ctx) => {
         }),
       )
     }
+    nodes.push(sectionBody(activeTitle, active.length, activeNodes))
     return nodes
   }
 
   function workersTab(view: any, joined: JoinedTask[]): any[] {
     const nodes: any[] = []
-    nodes.push(
-      ui.segmented({
-        value: workerFilter,
-        showLabels: true,
-        items: [
-          { id: "active", label: "Active" },
-          { id: "queued", label: "Queued" },
-          { id: "all", label: "All" },
-        ],
-        onChange: view.Handler((event: any) => {
-          if (event.value) workerFilter = event.value
-          signal.Fire()
-        }),
-      }),
-    )
     const filtered = joined.filter((item) => {
       if (workerFilter === "active") return item.task.state === "open"
       if (workerFilter === "queued") return item.task.state === "queued"
       return true
     })
+    nodes.push(
+      ui.row({ w: "full", gap: 8, align: "center", justify: "between", wrap: true }, [
+        ui.segmented({
+          value: workerFilter,
+          showLabels: true,
+          items: [
+            { id: "active", label: "Active" },
+            { id: "queued", label: "Queued" },
+            { id: "all", label: "All" },
+          ],
+          onChange: view.Handler((event: any) => {
+            if (event.value) workerFilter = event.value
+            signal.Fire()
+          }),
+        }),
+        ui.text(`${filtered.length} of ${joined.length}`, {
+          size: 11,
+          color: "text-weak",
+          tabular: true,
+        }),
+      ]),
+    )
     if (filtered.length === 0) {
-      nodes.push(ui.text("No tasks match this filter.", { size: 12, color: "text-weak" }))
+      nodes.push(emptyHint("No tasks match this filter."))
       return nodes
     }
     const rows = filtered.map((item) => ({
       id: item.task.id,
-      worker: `[${item.task.id}] ${item.task.title}`,
-      status: item.status.label,
+      worker: item.task.id,
       workingOn: item.task.title,
+      status: item.status.label,
       directory: item.task.directory ?? "—",
-      lastReport: formatDate(item.task.lastReportAt),
+      lastReport: formatCompactDate(item.task.lastReportAt),
       sessionId: item.task.workerSessionID ?? "",
       openable: item.task.state === "open" && item.status.canOpen ? "yes" : "no",
     }))
     nodes.push(
       ui.table({
         columns: [
-          { key: "worker", title: "Worker", minW: 120 },
+          { key: "worker", title: "Worker", minW: 52, mono: true },
+          { key: "workingOn", title: "Working on", minW: 120 },
           { key: "status", title: "Status", minW: 78 },
-          { key: "workingOn", title: "Working on", minW: 110 },
-          { key: "directory", title: "Directory", minW: 110 },
-          { key: "lastReport", title: "Last report", minW: 100 },
+          { key: "directory", title: "Directory", minW: 100 },
+          { key: "lastReport", title: "Last report", minW: 80 },
         ],
         rows,
         rowKey: "id",
@@ -631,7 +770,7 @@ export default plugin.defineWindow((ctx) => {
     const nodes: any[] = []
     const notes = snapshot.notes || []
     if (notes.length === 0) {
-      nodes.push(ui.text("No curated notes yet.", { size: 12, color: "text-weak" }))
+      nodes.push(emptyHint("No curated notes yet."))
       return nodes
     }
     nodes.push(
@@ -652,8 +791,16 @@ export default plugin.defineWindow((ctx) => {
         note.source.toLowerCase().includes(query)
       )
     })
+    nodes.push(
+      ui.text(
+        query
+          ? `${filtered.length} of ${notes.length} matching`
+          : `${notes.length} note${notes.length === 1 ? "" : "s"}`,
+        { size: 11, color: "text-weak", tabular: true },
+      ),
+    )
     if (filtered.length === 0) {
-      nodes.push(ui.text("No notes match this filter.", { size: 12, color: "text-weak" }))
+      nodes.push(emptyHint("No notes match this filter."))
       return nodes
     }
     for (const note of filtered) {
@@ -663,6 +810,7 @@ export default plugin.defineWindow((ctx) => {
           {
             key,
             title: note.title,
+            badge: note.source || "note",
             open: expanded.has(key),
             size: "small",
             onToggle: view.Handler((event: any) => {
@@ -672,11 +820,14 @@ export default plugin.defineWindow((ctx) => {
             }),
           },
           [
-            ui.text(`Source: ${note.source} · ${formatDate(note.createdAt)}`, {
-              size: 11,
-              color: "text-weak",
-            }),
-            ui.markdown({ source: note.text, size: "small" }),
+            ui.col({ w: "full", gap: 6 }, [
+              ui.text(`Source: ${note.source} · ${formatCompactDate(note.createdAt)}`, {
+                size: 11,
+                color: "text-weak",
+                wrap: true,
+              }),
+              ui.markdown({ source: note.text, size: "small" }),
+            ]),
           ],
         ),
       )
@@ -685,7 +836,25 @@ export default plugin.defineWindow((ctx) => {
   }
 
   function stateColumn(children: any[]): any {
-    return ui.col({ w: "full", h: "full", pad: 16, gap: 8, fill: "bg-base" }, children)
+    return ui.col(
+      { w: "full", h: "full", pad: 16, gap: 10, fill: "bg-base", scrollY: true },
+      children,
+    )
+  }
+
+  function stateCard(children: any[]): any {
+    return ui.col(
+      {
+        w: "full",
+        gap: 8,
+        pad: 12,
+        fill: "surface-1",
+        border: "border-weak",
+        borderWidth: 1,
+        radius: 8,
+      },
+      children,
+    )
   }
 
   function statusRows(): any[] {
@@ -699,9 +868,14 @@ export default plugin.defineWindow((ctx) => {
             borderWidth: 1,
             radius: 6,
             pad: 8,
+            gap: 8,
+            align: "center",
             w: "full",
           },
-          [ui.text(error, { size: 12, color: "text-weak", wrap: true })],
+          [
+            ui.badge({ text: "Refresh failed", variant: "warning" }),
+            ui.text(error, { size: 12, color: "text-strong", grow: 1, wrap: true }),
+          ],
         ),
       )
     }
@@ -719,7 +893,7 @@ export default plugin.defineWindow((ctx) => {
             w: "full",
           },
           [
-            ui.badge({ text: "Coordinator", variant: "danger" }),
+            ui.badge({ text: "Command failed", variant: "danger" }),
             ui.text(commandError, { size: 12, color: "text-strong", grow: 1, wrap: true }),
           ],
         ),
@@ -734,12 +908,16 @@ export default plugin.defineWindow((ctx) => {
             borderWidth: 1,
             radius: 6,
             pad: 8,
+            gap: 8,
+            align: "center",
             w: "full",
           },
           [
+            ui.badge({ text: "Unavailable", variant: "warning" }),
             ui.text("Coordinator server is unavailable; showing the last snapshot.", {
               size: 12,
-              color: "text-weak",
+              color: "text-strong",
+              grow: 1,
               wrap: true,
             }),
           ],
@@ -751,57 +929,68 @@ export default plugin.defineWindow((ctx) => {
 
   function renderPanel(view: any, props: any): any {
     if (!snapshot && loading) {
-      return stateColumn([
+      return ui.col({ w: "full", h: "full", pad: 16, gap: 8, fill: "bg-base", center: true }, [
         ui.loader({ size: 18 }),
         ui.text("Loading coordinator state…", { size: 12, color: "text-weak" }),
       ])
     }
     if (!snapshot && unavailable) {
       return stateColumn([
-        ui.text("Coordinator unavailable", { size: 14, weight: "semibold", color: "text-strong" }),
-        ui.text(
-          "The one-coordinator plugin is not available on this server. Confirm the plugin is loaded and try again.",
-          { size: 12, color: "text-weak", wrap: true },
-        ),
+        stateCard([
+          ui.badge({ text: "Offline", variant: "warning" }),
+          ui.text("Coordinator unavailable", {
+            size: 14,
+            weight: "semibold",
+            color: "text-strong",
+          }),
+          ui.text(
+            "The one-coordinator plugin is not available on this server. Confirm the plugin is loaded and try again.",
+            { size: 12, color: "text-weak", wrap: true },
+          ),
+        ]),
       ])
     }
     if (!snapshot && error) {
       return stateColumn([
-        ui.text("Coordinator state unavailable", {
-          size: 14,
-          weight: "semibold",
-          color: "text-strong",
-        }),
-        ui.text(error, { size: 12, color: "text-weak", wrap: true }),
+        stateCard([
+          ui.badge({ text: "Error", variant: "danger" }),
+          ui.text("Coordinator state unavailable", {
+            size: 14,
+            weight: "semibold",
+            color: "text-strong",
+          }),
+          ui.text(error, { size: 12, color: "text-weak", wrap: true }),
+        ]),
       ])
     }
     if (!snapshot) {
-      return stateColumn([
-        ui.text("No coordinator selected", {
-          size: 14,
-          weight: "semibold",
-          color: "text-strong",
-        }),
-        ui.text("Loading coordinator state…", { size: 12, color: "text-weak", wrap: true }),
+      return ui.col({ w: "full", h: "full", pad: 16, gap: 8, fill: "bg-base", center: true }, [
+        ui.loader({ size: 18 }),
+        ui.text("Loading coordinator state…", { size: 12, color: "text-weak" }),
       ])
     }
     if (!snapshot.coordinatorSessionID) {
       return stateColumn([
-        ui.text("No coordinator selected", {
-          size: 14,
-          weight: "semibold",
-          color: "text-strong",
-        }),
-        ui.text(
-          "Open a session in a neutral folder and run “Coordinator: Use this session” to select it. This panel is read-only.",
-          { size: 12, color: "text-weak", wrap: true },
-        ),
+        stateCard([
+          ui.badge({ text: "Setup", variant: "neutral" }),
+          ui.text("No coordinator selected", {
+            size: 14,
+            weight: "semibold",
+            color: "text-strong",
+          }),
+          ui.text(
+            "Open a session in a neutral folder, then run “Coordinator: Use this session” to select it. This panel is read-only; use the coordinator to change tasks, notes and workers.",
+            { size: 12, color: "text-weak", wrap: true },
+          ),
+        ]),
         ...statusRows(),
       ])
     }
 
     const joined = joinedTasks()
     const nodes: any[] = [...statusRows()]
+    const openCount = joined.filter((item) => item.task.state === "open").length
+    const noteCount = snapshot.notes.length
     nodes.push(
       ui.tabs({
         value: activeTab,
@@ -811,9 +1000,9 @@ export default plugin.defineWindow((ctx) => {
           {
             id: "workers",
             label: "Workers",
-            badge: String(joined.filter((item) => item.task.state === "open").length),
+            badge: openCount > 0 ? String(openCount) : undefined,
           },
-          { id: "notes", label: "Notes", badge: String(snapshot.notes.length) },
+          { id: "notes", label: "Notes", badge: noteCount > 0 ? String(noteCount) : undefined },
         ],
         onChange: view.Handler((event: any) => {
           if (event.value) activeTab = event.value
@@ -829,7 +1018,7 @@ export default plugin.defineWindow((ctx) => {
       nodes.push(...overviewTab(view, joined))
     }
     return ui.col(
-      { w: "full", h: "full", gap: 10, pad: 12, scrollY: true, fill: "bg-base" },
+      { w: "full", h: "full", gap: 12, pad: 12, scrollY: true, fill: "bg-base" },
       nodes,
     )
   }
