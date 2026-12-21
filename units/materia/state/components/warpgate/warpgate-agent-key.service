@@ -1,0 +1,19 @@
+# Register the smortress coding agent's Warpgate SSH public key after the broker
+# is ready. The root wrapper reads the admin token from the Podman secret and
+# converges the Warpgate user and sole public-key credential; the agent-account
+# installer starts this unit after key creation or rotation. Role grants remain
+# operator-managed and are never touched by this sync.
+[Unit]
+Description=Register the coding agent's Warpgate SSH public key
+Requires=zfs-ready@state.service warpgate-bootstrap.service warpgate.service
+After=zfs-ready@state.service warpgate-bootstrap.service warpgate.service warpgate-gitops.service
+ConditionPathExists=/var/home/agent/.ssh/id_ed25519_warpgate.pub
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/var/lib/materia/scripts/warpgate-access.sh sync-agent-key /var/home/agent/.ssh/id_ed25519_warpgate.pub
+
+[Install]
+WantedBy=multi-user.target

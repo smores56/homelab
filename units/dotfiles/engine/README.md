@@ -245,7 +245,22 @@ the host-specific `agent-tools` remote MCP server
 `SHELL=/bin/bash`, and removes legacy `~/.config/gh/token`,
 `~/.config/opencode/.env`, `~/.config/shell/env.sh`, the `.bashrc`
 `GH_TOKEN` loader and stale mise-installed `gh` installs/shims from the agent
-home. Local Git is for clone, edit and commit;
+home. On smortress only, the same installer
+also creates or reuses the coding agent's Warpgate broker keypair at
+`/var/home/agent/.ssh/id_ed25519_warpgate` (`0600`, with its public half
+derived from the private key) and renders `~/.ssh/config` through
+`agent-config.py ssh-config`: the hostnames `smortress`, `smoresnet` and
+`smorespro` map to `access.stonecat-jazz.ts.net:2222` as `User agent:%n` with
+the broker key, `IdentitiesOnly yes`, `StrictHostKeyChecking yes` and
+`~/.ssh/known_hosts`. The smortress `agent-coding` Quadlet also mounts
+`/var/home/agent/.ssh` at `/opt/data/.ssh` because OpenSSH expands `~` from the
+image passwd entry (`/opt/data`) rather than `HOME`, so `ssh smortress` reads
+the managed config, broker key and `known_hosts` inside the container;
+`check-agent-boundary.sh` verifies that mount and alias resolution. The enabled
+`warpgate-agent-key.service` registers the public key on Warpgate user `agent`
+after broker boot, and the installer starts it after key creation or rotation.
+The `smorespro` coding agent has no `svc:access:2222` grant and gets no broker
+key/config. Local Git is for clone, edit and commit;
 GitHub branch, file, pull-request and issue work uses the brokered `agent-tools`
 MCP GitHub tools, and web search uses its `search` tool. TinyFish
 `fetch_content`, browser, monitor, dataset, deep-research, profile and wallet

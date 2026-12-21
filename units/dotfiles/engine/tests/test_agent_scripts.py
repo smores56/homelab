@@ -143,6 +143,69 @@ def test_install_agent_dry_run_plans_with_canonical_homes(repo_root: Path, tmp_p
         ) in completed.stdout
     lines = (tmp_path / "tooling.log").read_text(encoding="utf-8").splitlines()
     assert lines[:2] == ["home-layout check smores", "home-layout path agent"]
+    assert ".ssh/" not in completed.stdout
+
+
+def test_install_agent_dry_run_plans_ssh_setup_on_smortress(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    env, _owner, agent = _install_env(tmp_path)
+    env["AGENT_HOST"] = "smortress"
+    completed = _run_script(repo_root, tmp_path, "install-agent-account.sh", "--dry-run", env=env)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert (
+        f"would: ensure agent Warpgate SSH key {agent}/.ssh/id_ed25519_warpgate "
+        "(ed25519, 0600) and derive .pub"
+    ) in completed.stdout
+    assert (
+        f"would: write {agent}/.ssh/config (Warpgate targets smortress smoresnet smorespro)"
+    ) in completed.stdout
+    assert (
+        "would: start warpgate-agent-key.service to register the agent public key"
+    ) in completed.stdout
+    assert not (agent / ".ssh").exists()
+
+
+def test_install_agent_contracts_warpgate_key_and_ssh_config(repo_root: Path) -> None:
+    install = _script(repo_root, "install-agent-account.sh").read_text(encoding="utf-8")
+    precheck = install.split('for path in "$agent_home"', 1)[1].split(
+        'refuse_symlink "$path"\ndone', 1
+    )[0]
+    for path in (
+        '"$agent_home/.ssh"',
+        '"$agent_home/.ssh/config"',
+        '"$agent_home/.ssh/id_ed25519_warpgate"',
+        '"$agent_home/.ssh/id_ed25519_warpgate.pub"',
+    ):
+        assert path in precheck, path
+    assert 'install -d -m 0700 -o agent -g "$agent_group" "$agent_home/.ssh"' in install
+    assert "agent_key=$agent_home/.ssh/id_ed25519_warpgate" in install
+    assert "agent_pub=${agent_key}.pub" in install
+    assert 'if [ ! -e "$agent_key" ]; then' in install
+    assert 'if [ -e "$agent_pub" ]; then' in install
+    assert 'ssh-keygen -q -t ed25519 -N "" -C warpgate-agent -f "$agent_key"' in install
+    assert 'ssh-keygen -y -f "$agent_key"' in install
+    assert 'chmod 0600 "$agent_key"' in install
+    assert 'agent-config.py" ssh-config' in install
+    assert "systemctl start warpgate-agent-key.service" in install
+    assert 'if [ "$host" = smortress ]; then' in install
+    assert (
+        'if [ "$host" = smortress ]; then\n'
+        '  agent_ssh_volume="Volume=$agent_home/.ssh:/opt/data/.ssh:rw"\n'
+        "fi"
+    ) in install
+    quadlet = install.split('cat >"$quadlet_tmp" <<EOF', 1)[1].split("\nEOF\n", 1)[0]
+    assert "\n$agent_ssh_volume\n" in quadlet
+    assert "OpenSSH expands ~ from the image passwd entry (/opt/data)" in quadlet
+
+
+def test_boundary_script_checks_container_ssh_mount_and_alias(repo_root: Path) -> None:
+    boundary = _script(repo_root, "check-agent-boundary.sh").read_text(encoding="utf-8")
+    assert "the coding container mounts the managed Warpgate SSH directory" in boundary
+    assert "the coding container resolves ssh smortress through Warpgate" in boundary
+    assert '"$agent_home/.ssh"' in boundary
+    assert "ssh -G smortress" in boundary
+    assert "userknownhostsfile /opt/data/.ssh/known_hosts" in boundary
 
 
 def test_install_agent_plugin_symlink_precheck_and_copies(repo_root: Path, tmp_path: Path) -> None:
@@ -276,6 +339,81 @@ def test_agent_config_renders_host_mcp_and_removes_websearch(
     )
     assert unknown.returncode != 0
     assert "unknown agent host" in unknown.stderr
+
+
+MANAGED_WARPGATE_SSH_CONFIG = """# Managed by homelab install-agent-account.sh; local edits are replaced.
+# Each hostname is a Warpgate target; a grant decides whether it opens.
+Host smortress smoresnet smorespro
+    HostName access.stonecat-jazz.ts.net
+    Port 2222
+    User agent:%n
+    IdentityFile ~/.ssh/id_ed25519_warpgate
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.ssh/known_hosts
+"""
+
+
+def test_agent_ssh_config_renders_managed_host_aliases(repo_root: Path, tmp_path: Path) -> None:
+    script = _script(repo_root, "agent-config.py")
+    destination = tmp_path / "ssh" / "config"
+    destination.parent.mkdir()
+    command = [
+        sys.executable,
+        str(script),
+        "ssh-config",
+        str(destination),
+        str(os.getuid()),
+        str(os.getgid()),
+    ]
+    for _ in range(2):
+        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        assert completed.returncode == 0, completed.stderr
+        assert destination.read_text(encoding="utf-8") == MANAGED_WARPGATE_SSH_CONFIG
+        assert stat.S_IMODE(destination.stat().st_mode) == 0o600
+
+    for target in ("smortress", "smoresnet", "smorespro"):
+        resolved = subprocess.run(
+            ["ssh", "-G", "-F", str(destination), target],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert resolved.returncode == 0, resolved.stderr
+        lines = set(resolved.stdout.splitlines())
+        assert "hostname access.stonecat-jazz.ts.net" in lines
+        assert "port 2222" in lines
+        assert f"user agent:{target}" in lines
+        assert "identityfile ~/.ssh/id_ed25519_warpgate" in lines
+        assert "identitiesonly yes" in lines
+        assert lines & {"stricthostkeychecking yes", "stricthostkeychecking true"}
+        assert any(
+            line.startswith("userknownhostsfile ") and line.endswith("/.ssh/known_hosts")
+            for line in lines
+        )
+
+
+def test_agent_ssh_config_refuses_symlinked_destination(repo_root: Path, tmp_path: Path) -> None:
+    target = tmp_path / "target.conf"
+    target.write_text("keep\n", encoding="utf-8")
+    destination = tmp_path / "config"
+    destination.symlink_to(target)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(_script(repo_root, "agent-config.py")),
+            "ssh-config",
+            str(destination),
+            str(os.getuid()),
+            str(os.getgid()),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode != 0
+    assert "refusing symlinked agent path" in completed.stderr
+    assert target.read_text(encoding="utf-8") == "keep\n"
 
 
 def test_agent_config_refuses_symlinked_destination(repo_root: Path, tmp_path: Path) -> None:
