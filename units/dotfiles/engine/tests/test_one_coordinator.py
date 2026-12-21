@@ -251,9 +251,7 @@ def test_gui_manifest_and_panel_shell_contract(repo_root: Path) -> None:
     assert re.search(r'^contract = "\d+\.\d+"$', manifest, re.M)
     assert re.search(r'^contract = "1\.22"$', manifest, re.M)
     assert re.search(r'^entry = "init\.ts"$', manifest, re.M)
-    assert re.findall(r"^capabilities = .*$", manifest, re.M) == [
-        'capabilities = ["server-rpc"]'
-    ]
+    assert re.findall(r"^capabilities = .*$", manifest, re.M) == ['capabilities = ["server-rpc"]']
     assert not re.search(r"^(app|os|channels|stores)\s*=", manifest, re.M)
     assert "server-write" not in manifest and "workspace-write" not in manifest
 
@@ -272,9 +270,7 @@ def test_gui_manifest_and_panel_shell_contract(repo_root: Path) -> None:
     assert "server ? { server } : undefined" in init
     assert "Sessions.Routed()" in init and "Servers.Current()" in init
     assert "view.Memo(" in init
-    render_block = init.split("render: (view: any, props: any) => {", 1)[1].split(
-        "onFocus:", 1
-    )[0]
+    render_block = init.split("render: (view: any, props: any) => {", 1)[1].split("onFocus:", 1)[0]
     assert "await " not in render_block
     assert "RpcAsync" not in render_block
     for state in (
@@ -297,7 +293,10 @@ def test_gui_manifest_and_panel_shell_contract(repo_root: Path) -> None:
         "workspace-write",
     ):
         assert forbidden not in init, forbidden
-    assert re.search(r"AddTheme|\.wgsl|ui\.hex|AddSlot\(\"sidebar\.section\"\)|AddDialog", init) is None
+    assert (
+        re.search(r"AddTheme|\.wgsl|ui\.hex|AddSlot\(\"sidebar\.section\"\)|AddDialog", init)
+        is None
+    )
 
 
 def test_gui_panel_tabs_read_only_status_and_click_through(repo_root: Path) -> None:
@@ -353,14 +352,14 @@ def test_gui_panel_tabs_read_only_status_and_click_through(repo_root: Path) -> N
     for host_status in ("waiting-permission", "waiting-question", "busy", "error"):
         assert f'"{host_status}"' in status_section, host_status
     assert "reportReady" in status_section and "unreadReports" in status_section
-    assert "task.state === \"open\" && task.workerSessionID" in init
+    assert 'task.state === "open" && task.workerSessionID' in init
 
     # The panel reads only snapshot state; the command owns setCoordinator.
     assert init.count("Server.RpcAsync(") == 2
     assert '"snapshot"' in init and '"setCoordinator"' in init
-    panel_code = init.split("export default plugin.defineWindow", 1)[1].split(
-        "ctx.AddCommand(", 1
-    )[0]
+    panel_code = init.split("export default plugin.defineWindow", 1)[1].split("ctx.AddCommand(", 1)[
+        0
+    ]
     assert "setCoordinator" not in panel_code
     for forbidden in (
         '"read_report"',
@@ -378,9 +377,7 @@ def test_gui_panel_tabs_read_only_status_and_click_through(repo_root: Path) -> N
         assert forbidden not in init, forbidden
 
     # All badges use semantic variants, and no literal color values appear.
-    variants = set(
-        re.findall(r'ui\.badge\(\{[^}]*variant: "([^"]+)"', init, re.S)
-    )
+    variants = set(re.findall(r'ui\.badge\(\{[^}]*variant: "([^"]+)"', init, re.S))
     assert variants <= {"neutral", "accent", "warning", "danger", "success", "subtle"}
     assert re.search(r"#[0-9a-fA-F]{3,8}\b", init) is None
     assert init.count("Tabs.Open(") == 1
@@ -433,7 +430,7 @@ def test_gui_overview_prioritizes_actionable_information(repo_root: Path) -> Non
         "formatCompactDate(lastUpdated)",
         "formatCompactDate(item.task.lastReportAt)",
         "formatCompactDate(note.createdAt)",
-        'badge: `Round ${report.round}`',
+        "badge: `Round ${report.round}`",
         'badge: note.source || "note"',
         "standard: true",
         "sectionBody(needsTitle, needs.length, needsNodes)",
@@ -452,7 +449,7 @@ def test_gui_overview_prioritizes_actionable_information(repo_root: Path) -> Non
     queued_section = overview.split('sectionTitle("Queued")', 1)[1].split(
         'sectionTitle("Active workers")', 1
     )[0]
-    assert "ui.badge({ text: task.mode, variant: \"subtle\", mono: true })" in queued_section
+    assert 'ui.badge({ text: task.mode, variant: "subtle", mono: true })' in queued_section
 
 
 def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path) -> None:
@@ -476,7 +473,7 @@ def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path
         "Sessions.Routed()",
         '"setCoordinator"',
         "{ sessionID: routed.id }",
-        'Server.OnEvent(',
+        "Server.OnEvent(",
         '"rpc.one-coordinator.changed"',
         "server ? { server } : undefined",
         "event.serverId !== server",
@@ -496,9 +493,7 @@ def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path
         "...statusRows()",
     ):
         assert token in init, token
-    status_rows = init.split("function statusRows()", 1)[1].split(
-        "function renderPanel", 1
-    )[0]
+    status_rows = init.split("function statusRows()", 1)[1].split("function renderPanel", 1)[0]
     for token in ("error", "commandError", "unavailable", "status-danger-bg", "status-warning-bg"):
         assert token in status_rows, token
     render_section = init.split("function renderPanel", 1)[1].split(
@@ -509,18 +504,14 @@ def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path
     refresh_section = init.split("async function refreshSnapshot()", 1)[1].split(
         "function bindServerEvent", 1
     )[0]
-    catch_section = refresh_section.split("} catch (caught) {", 1)[1].split(
-        "loading = false", 1
-    )[0]
+    catch_section = refresh_section.split("} catch (caught) {", 1)[1].split("loading = false", 1)[0]
     assert "unavailable = false" in catch_section
     assert "error = caught instanceof Error ? caught.message : String(caught)" in catch_section
 
     titlebar_section = init.split("ctx.AddTitlebarItem(", 1)[1].split("ctx.AddCommand(", 1)[0]
     assert "await " not in titlebar_section
     assert "RpcAsync" not in titlebar_section
-    label_section = init.split("function titlebarLabel", 1)[1].split(
-        "function sectionTitle", 1
-    )[0]
+    label_section = init.split("function titlebarLabel", 1)[1].split("function sectionTitle", 1)[0]
     assert "counts(joinedTasks())" in label_section
     assert "needsYou > 0" in label_section
     assert 'report${reportsReady === 1 ? "" : "s"} ready' in label_section
@@ -530,15 +521,13 @@ def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path
     command_section = init.split("ctx.AddCommand(", 1)[1].split(
         "track(notesFilterEditor.Changed.Connect", 1
     )[0]
-    assert 'Server.RpcAsync(' in command_section
+    assert "Server.RpcAsync(" in command_section
     assert "{ sessionID: routed.id }" in command_section
     assert "{ server }" in command_section
     assert "await refreshSnapshot()" in command_section
     assert "signal.Fire()" in command_section
 
-    event_section = init.split("function bindServerEvent", 1)[1].split(
-        "function openWorker", 1
-    )[0]
+    event_section = init.split("function bindServerEvent", 1)[1].split("function openWorker", 1)[0]
     assert '"rpc.one-coordinator.changed"' in event_section
     assert "server ? { server } : undefined" in event_section
     assert "eventConnection.Disconnect()" in event_section
@@ -587,9 +576,7 @@ def test_gui_controls_titlebar_command_and_server_scoped_refresh(repo_root: Path
     for forbidden in ("SetOwner", "hideFromList", "server-write", "workspace-write"):
         assert forbidden not in init, forbidden
     manifest = plugin_text(repo_root, "plugin.toml")
-    assert re.findall(r"^capabilities = .*$", manifest, re.M) == [
-        'capabilities = ["server-rpc"]'
-    ]
+    assert re.findall(r"^capabilities = .*$", manifest, re.M) == ['capabilities = ["server-rpc"]']
 
 
 def _load_time_file(path: Path) -> bool:
@@ -605,12 +592,8 @@ def _load_time_file(path: Path) -> bool:
 
 def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
     plugin = plugin_dir(repo_root)
-    code_files = {
-        path.relative_to(plugin) for path in plugin.rglob("*") if path.is_file()
-    }
-    load_files = {
-        path.as_posix() for path in code_files if _load_time_file(path)
-    }
+    code_files = {path.relative_to(plugin) for path in plugin.rglob("*") if path.is_file()}
+    load_files = {path.as_posix() for path in code_files if _load_time_file(path)}
     assert load_files, "expected load-time plugin files"
     assert code_files == {path for path in code_files if _load_time_file(path)}
     assert not _load_time_file(Path("foo.test.ts"))
@@ -623,9 +606,7 @@ def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
     entries = dotfiles["dotfile_groups"]["common"]["entries"]
     prefix = "~/.config/opencode/plugins/one-coordinator/"
     owner_files = {
-        key[len(prefix) :]: value
-        for key, value in entries.items()
-        if key.startswith(prefix)
+        key[len(prefix) :]: value for key, value in entries.items() if key.startswith(prefix)
     }
     assert set(owner_files) == load_files
     for relative, entry in owner_files.items():

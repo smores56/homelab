@@ -197,7 +197,7 @@ def test_warpgate_container_is_hardened_and_loopback_only(repo_root: Path) -> No
     assert container.value("Container", "NoNewPrivileges") == "true"
     assert container.value("Container", "DropCapability") == "ALL"
     assert not container.has_key("Container", "AddCapability")
-    assert unit_environment(container) == {}
+    assert unit_environment(container) == {"WARPGATE_PEER_ADDRESS": "127.0.0.1:18020"}
 
     requires = _tokens(container.value("Unit", "Requires") or "")
     assert {"zfs-ready@state.service", "warpgate-bootstrap.service"} <= requires
@@ -278,6 +278,7 @@ def test_warpgate_bootstrap_is_marker_gated_and_retries_safely(repo_root: Path) 
         "--cap-drop=all",
         "--security-opt no-new-privileges",
         "--tmpfs /tmp:rw,size=1g",
+        "--env WARPGATE_PEER_ADDRESS=127.0.0.1:8888",
         "--volume /var/lib/state/warpgate:/var/lib/state/warpgate:z",
         "--secret materia-warpgate-admin-password,type=env,target=WARPGATE_ADMIN_PASSWORD",
         "--secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY",
@@ -764,7 +765,8 @@ def test_warpgate_access_wrapper_is_root_only_and_pipes_token_to_stdin(
     assert "if ((EUID != 0)); then" in script
     assert "must run as root" in script
     assert "materia-warpgate-admin-token" in script
-    assert "secret inspect --showsecret --format '{{.Secret}}'" in script
+    assert "secret inspect --showsecret --format '{{.SecretData}}'" in script
+    assert "{{.Secret}}" not in script
     assert (
         '/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli warpgate-access "$@"'
     ) in script

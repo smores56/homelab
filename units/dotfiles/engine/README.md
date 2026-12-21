@@ -684,4 +684,4 @@ unverified and are recorded as unresolved for operator execution.
   and light/dark themes show native widgets/tokens with no custom styling,
   `Sessions.SetOwner`, hidden rows or extra capability.
 
-Gate: `mise run check` exit code 0, summary line `Finished in 30.7ms` (138 root, 136 engine, 579 tooling and 209 homelab tests passed; format, lint, types, guards and home layout checks passed).
+Gate: `mise run check` exit code 0, summary line `Finished in 17.7ms` (138 root, 136 engine, 579 tooling and 209 homelab tests passed; format, lint, types, guards and home layout checks passed).

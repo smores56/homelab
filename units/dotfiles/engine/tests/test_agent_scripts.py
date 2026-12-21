@@ -145,9 +145,7 @@ def test_install_agent_dry_run_plans_with_canonical_homes(repo_root: Path, tmp_p
     assert lines[:2] == ["home-layout check smores", "home-layout path agent"]
 
 
-def test_install_agent_plugin_symlink_precheck_and_copies(
-    repo_root: Path, tmp_path: Path
-) -> None:
+def test_install_agent_plugin_symlink_precheck_and_copies(repo_root: Path, tmp_path: Path) -> None:
     install = _script(repo_root, "install-agent-account.sh").read_text(encoding="utf-8")
     precheck = install.split('for path in "$agent_home"', 1)[1].split(
         'refuse_symlink "$path"\ndone', 1
