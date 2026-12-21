@@ -158,6 +158,11 @@ mode_is "$HOME/.config/opencode/opencode.json" 644
 mode_is "$HOME/.config/opencode/cli.json" 644
 mode_is "$HOME/.config/opencode/AGENTS.md" 644
 mode_is "$HOME/.config/opencode/plugins/idle-compact/index.ts" 644
+for relative in \
+  plugin.toml init.ts index.ts rpc.ts \
+  lib/activity.ts lib/context.ts lib/relay.ts lib/runtime.ts lib/state.ts lib/tools.ts; do
+  mode_is "$HOME/.config/opencode/plugins/one-coordinator/$relative" 644
+done
 
 payload_link "$HOME/.config/fish/conf.d/90-config.fish"
 present "$HOME/.config/fish/config.fish"
