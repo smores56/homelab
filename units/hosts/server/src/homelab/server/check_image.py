@@ -471,7 +471,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the build compares the root key with the shared Warpgate public key",
-        ctx.has("cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/root", CF),
+        ctx.has("cmp -s /run/warpgate.pub /etc/ssh/authorized_keys.d/root", CF),
     )
     report.check(
         "the build refuses empty key files",

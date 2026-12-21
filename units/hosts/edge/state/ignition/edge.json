@@ -8,7 +8,7 @@
         "name": "root",
         "sshAuthorizedKeys": [
           "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBCJSfpDlTHnr5KOVXdZSDb5zT+Ak8zVDw0AVBJFZ6DHxHvFJ+6R2sUquzxuZITISySF1qEVZ60g7D5zrK7nzIC4dFO3LsjwXzK78uoE0D0gIH2EMi9mcoITWoIpMpVKZ4w== smores@smortress",
-          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJpAathEfx6sN7pL80uSMXQqe9jbTIADrLDo9Vvkn+pv warpgate-client-ed25519"
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEvQsrwP/Tgd4Ih6NPFm+qvfxFirio2KkX/8g1au0RlI"
         ]
       }
     ]

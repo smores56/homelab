@@ -181,9 +181,10 @@ COPY units/hosts/server/state/rootfs/ /
 # root reads only the shared Warpgate Ed25519 client public key.
 COPY units/platform/state/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores
 COPY units/platform/state/ssh/authorized-keys.d/warpgate /etc/ssh/authorized_keys.d/root
-# Build-check copy only; the build assertions below compare it with the
-# installed root file and remove it in the same layer.
-COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/build/warpgate.pub
+# Build-check copy only, outside /run/build which the boot-plane render clears;
+# the build assertions below compare it with the installed root file and remove
+# it in the same layer.
+COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/warpgate.pub
 # The build-stage artifact: the PAM module the sudo stack loads.
 COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/security/libpam_rssh.so
 COPY units/hosts/server/state/systemd/ /usr/lib/systemd/system/
@@ -363,8 +364,8 @@ RUN set -eux; \
       echo "the shipped sshd configuration does not parse; this build must not ship" >&2; \
       exit 1; \
     fi; \
-    cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/root || { echo "the shipped root key differs from the shared Warpgate public key" >&2; exit 1; }; \
-    rm -f /run/build/warpgate.pub; \
+    cmp -s /run/warpgate.pub /etc/ssh/authorized_keys.d/root || { echo "the shipped root key differs from the shared Warpgate public key" >&2; exit 1; }; \
+    rm -f /run/warpgate.pub; \
     test -s /etc/ssh/authorized_keys.d/smores && test -s /etc/ssh/authorized_keys.d/root || { echo "a shipped ssh key file is missing or empty" >&2; exit 1; }; \
     ! grep -qvE '^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/smores || { echo "the smores key file carries a type sshd will not use" >&2; exit 1; }; \
     ! grep -qvE '^ssh-ed25519 [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/root || { echo "the root key file must be one OpenSSH Ed25519 public-key line" >&2; exit 1; }; \
