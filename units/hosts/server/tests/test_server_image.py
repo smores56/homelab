@@ -380,9 +380,9 @@ def test_root_and_smores_authorized_keys_are_distinct_and_root_installs_the_warp
     for expected in (
         "COPY units/platform/state/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores",
         "COPY units/platform/state/ssh/authorized-keys.d/warpgate /etc/ssh/authorized_keys.d/root",
-        "COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/build/warpgate.pub",
+        "COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/warpgate.pub",
         "chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores /etc/ssh/authorized_keys.d/root",
-        "cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/root",
+        "cmp -s /run/warpgate.pub /etc/ssh/authorized_keys.d/root",
         "test -s /etc/ssh/authorized_keys.d/smores",
         "test -s /etc/ssh/authorized_keys.d/root",
         "! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/root",
