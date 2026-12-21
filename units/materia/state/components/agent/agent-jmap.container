@@ -14,6 +14,7 @@ Wants=network-online.target
 
 [Container]
 Image=ghcr.io/smores56/homelab/agent-jmap:latest
+Pull=always
 AutoUpdate=registry
 ContainerName=agent-jmap
 Network=agent-jmap.network:ip=10.89.77.3

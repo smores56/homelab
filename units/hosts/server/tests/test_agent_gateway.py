@@ -418,6 +418,7 @@ def test_jmap_adapter_quadlet_is_secret_free_and_manifest_owned() -> None:
     adapter_text = _text(repo_root, f"{AGENT}/agent-jmap.container")
     active = _active(adapter_text)
     assert _directive(adapter_text, "Image") == [image]
+    assert _directive(adapter_text, "Pull") == ["always"]
     assert _directive(adapter_text, "AutoUpdate") == ["registry"]
     assert _directive(adapter_text, "ContainerName") == ["agent-jmap"]
     assert _directive(adapter_text, "Network") == [

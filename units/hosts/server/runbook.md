@@ -1390,7 +1390,17 @@ sudo systemctl reboot
 
 The boot recreates the image units whose files changed; Materia recreates a
 component network whose file changed with its `NetworkDeleteOnStop=true`
-contract. Read the generator and the containers:
+contract. `agent-jmap.container` sets `Pull=always`, so starting or restarting
+the adapter resolves the published `ghcr.io/smores56/homelab/agent-jmap:latest`
+tag instead of reusing a stale local image until the next `podman auto-update`;
+`AutoUpdate=registry` remains alongside it. Confirm the generated unit carries
+the pull:
+
+```sh
+systemctl show agent-jmap.service -p ExecStart | grep -q -- '--pull always'
+```
+
+Read the generator and the containers:
 
 ```sh
 journalctl -b | grep -i quadlet-generator
@@ -3696,6 +3706,43 @@ the collectors-only `agent-fastmail-app-password`; `agent-collect-calendar` and
 `agent-collect-sync` also appear on the `agent-ffs.network` consumer row.
 Recreating either bridge restarts only the consumers named in the table and
 keeps the Fastmail collector mounts at `/run/secrets/agent-fastmail-app-password`.
+
+#### Clear stale netavark sysctl drop-ins
+
+netavark writes a per-bridge sysctl file at
+`/run/sysctl.d/10-netavark-<bridge>.conf`. Older netavark leaves that file
+behind when an internal network is deleted and skips overwriting it when a
+later network reuses the bridge name, so the leaked `forwarding = 0` can
+disable forwarding on the reused bridge. `agent-ffs-network.service` is the
+component's internal `NetworkDeleteOnStop` network; its image-shipped drop-in
+runs `/var/lib/materia/scripts/agent-netavark-cleanup.sh` in `ExecStartPre` and
+after Quadlet's `podman network rm` in `ExecStopPost`. The script removes every
+`/run/sysctl.d/10-netavark-*.conf` whose bridge is absent from
+`/sys/class/net`, leaving active bridges untouched.
+
+Audit and clear stale files without touching a live bridge's drop-in:
+
+```sh
+for dropin in /run/sysctl.d/10-netavark-*.conf; do
+  [ -e "$dropin" ] || continue
+  bridge=${dropin##*/10-netavark-}
+  bridge=${bridge%.conf}
+  test -e "/sys/class/net/$bridge" || echo "stale $dropin"
+done
+sudo /var/lib/materia/scripts/agent-netavark-cleanup.sh
+for dropin in /run/sysctl.d/10-netavark-*.conf; do
+  [ -e "$dropin" ] || continue
+  bridge=${dropin##*/10-netavark-}
+  bridge=${bridge%.conf}
+  test -e "/sys/class/net/$bridge" || echo "stale $dropin"
+done
+```
+
+Expected: the first loop lists only a pre-fix stale file; the cleanup prints
+the removed rows (or nothing); and the second loop prints nothing. An active
+internal `agent-ffs` bridge keeps its `forwarding = 0` drop-in; an active
+non-internal bridge keeps `forwarding = 1` in
+`/proc/sys/net/ipv4/conf/<bridge>/forwarding`.
 
 #### Recover a missing shared network
 

@@ -49,6 +49,7 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-egress.sh",
         "agent-egress.nft",
         "agent-gateway-guard.sh",
+        "agent-netavark-cleanup.sh",
         "agent-gateway-guard.nft",
         "agent-proxy-guard.nft",
         "agent-tools-guard.nft",
@@ -370,7 +371,10 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     assert rows["agent-immich-network.service"]["RestartedBy"] == ["agent-immich.network"]
     assert rows["agent-jmap-network.service"]["RestartedBy"] == ["agent-jmap.network"]
     assert rows["agent-collect-network.service"]["RestartedBy"] == ["agent-collect.network"]
-    assert rows["agent-ffs-network.service"]["RestartedBy"] == ["agent-ffs.network"]
+    assert rows["agent-ffs-network.service"]["RestartedBy"] == [
+        "agent-ffs.network",
+        "agent-netavark-cleanup.sh",
+    ]
     assert rows["agent-egress-network.service"]["RestartedBy"] == [
         "agent-egress.network",
         "agent-egress.sh",
