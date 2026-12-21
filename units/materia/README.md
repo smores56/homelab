@@ -138,9 +138,11 @@ uv run --locked --all-packages pytest units/materia/tests -k build_cache
 completion-marker `warpgate-bootstrap.service` with artifact verification and
 retry, the enabled one-shot `warpgate-gitops.service` applying committed
 non-default `smortress-root`/`smoresnet-root`/`smorespro-root` roles and
-`smortress`/`smoresnet`/`smorespro` public-key targets, the read-only steady
-`warpgate.yaml`, and the root-only `warpgate-access.sh` wrapper for
-`grant`/`revoke`/`status`/`known-host` over the loopback admin API. Its SQLite
+`smortress`/`smoresnet`/`smorespro` public-key targets, the enabled one-shot
+`warpgate-agent-key.service` registering the coding agent's broker public key
+after broker boot, the read-only steady `warpgate.yaml`, and the root-only
+`warpgate-access.sh` wrapper for `grant`/`revoke`/`status`/`known-host`/
+`sync-agent-key` over the loopback admin API. Its SQLite
 database, TLS pair, generated SSH keys, bootstrap marker and recordings live
 under `/var/lib/state/warpgate`; the three runtime secrets
 (`warpgate-encryption-key`, `warpgate-admin-password`,

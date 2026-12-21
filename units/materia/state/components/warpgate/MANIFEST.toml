@@ -24,6 +24,11 @@ RestartedBy = [
 ]
 
 [[Services]]
+Service = "warpgate-agent-key.service"
+Type = "unit"
+RestartedBy = ["warpgate-agent-key.service"]
+
+[[Services]]
 Service = "warpgate-backup-ssd.service"
 Type = "unit"
 State = "lazy"

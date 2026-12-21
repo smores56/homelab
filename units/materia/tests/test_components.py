@@ -147,6 +147,7 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "warpgate.container",
         "warpgate-bootstrap.service",
         "warpgate-gitops.service",
+        "warpgate-agent-key.service",
         "warpgate-access.sh",
         "warpgate.yaml",
         "profiles.toml",

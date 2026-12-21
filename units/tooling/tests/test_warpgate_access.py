@@ -589,3 +589,259 @@ def test_no_token_file_persistence_or_token_in_failure_output(
     assert all(TOKEN not in json.dumps(item.body or {}) for item in transport.recorded)
     assert TOKEN in transport.recorded[0].headers["x-warpgate-token"]
     assert list(tmp_path.iterdir()) == []
+
+
+AGENT_KEY_PAIR = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA"
+
+
+def _agent_key_file(tmp_path: Path, text: str = AGENT_KEY_PAIR + " warpgate-agent\n") -> str:
+    path = tmp_path / "id_ed25519_warpgate.pub"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def _agent_user_response() -> FakeResponse:
+    return FakeResponse(
+        200,
+        {
+            "id": USER_ID,
+            "username": "agent",
+            "description": "Coding sandbox Warpgate SSH user",
+            "credential_policy": {"ssh": ["PublicKey"]},
+        },
+    )
+
+
+def _final_key_responses(
+    key_id: str = "key-id", stored_key: str = AGENT_KEY_PAIR + " warpgate-agent"
+) -> list[FakeResponse]:
+    return [
+        FakeResponse(200, [{"id": key_id, "openssh_public_key": stored_key}]),
+        FakeResponse(200, []),
+        FakeResponse(200, []),
+        _agent_user_response(),
+    ]
+
+
+def test_sync_agent_key_creates_missing_user_and_registers_public_key(tmp_path: Path) -> None:
+    key_path = _agent_key_file(tmp_path)
+    code, out, err, transport, argv = _run(
+        ["sync-agent-key", key_path],
+        [
+            FakeResponse(200, []),
+            FakeResponse(
+                201,
+                {
+                    "id": USER_ID,
+                    "username": "agent",
+                    "description": "Coding sandbox Warpgate SSH user",
+                    "credential_policy": {},
+                },
+            ),
+            FakeResponse(200, []),
+            FakeResponse(201, {"id": "key-id", "label": "agent-coding"}),
+            *_final_key_responses(),
+        ],
+    )
+    assert code == 0, err
+    assert out == "agent public key synced\n"
+    assert TOKEN not in out and TOKEN not in err and TOKEN not in " ".join(argv)
+    assert AGENT_KEY_PAIR.split()[1] not in out and AGENT_KEY_PAIR.split()[1] not in err
+    recorded = [(item.method, item.path) for item in transport.recorded]
+    assert recorded == [
+        ("GET", "/users"),
+        ("POST", "/users"),
+        ("GET", f"/users/{USER_ID}/credentials/public-keys"),
+        ("POST", f"/users/{USER_ID}/credentials/public-keys"),
+        ("GET", f"/users/{USER_ID}/credentials/public-keys"),
+        ("GET", f"/users/{USER_ID}/credentials/passwords"),
+        ("GET", f"/users/{USER_ID}/credentials/otp"),
+        ("PUT", f"/users/{USER_ID}"),
+    ]
+    assert transport.recorded[1].body == {
+        "username": "agent",
+        "description": "Coding sandbox Warpgate SSH user",
+    }
+    assert transport.recorded[3].body == {
+        "label": "agent-coding",
+        "openssh_public_key": AGENT_KEY_PAIR,
+    }
+    assert transport.recorded[-1].body == {
+        "username": "agent",
+        "description": "Coding sandbox Warpgate SSH user",
+        "credential_policy": {"ssh": ["PublicKey"]},
+        "rate_limit_bytes_per_second": None,
+        "allowed_ip_ranges": None,
+    }
+    assert all(item.headers["x-warpgate-token"] == TOKEN for item in transport.recorded)
+    assert not any("roles" in item.path for item in transport.recorded)
+
+
+def test_sync_agent_key_reuses_user_removes_stale_duplicates_and_fallback_credentials(
+    tmp_path: Path,
+) -> None:
+    key_path = _agent_key_file(tmp_path)
+    code, out, err, transport, _ = _run(
+        ["sync-agent-key", key_path],
+        [
+            _users_response(),
+            FakeResponse(
+                200,
+                [
+                    {
+                        "id": "stale-key",
+                        "openssh_public_key": "ssh-ed25519 AAAAother other",
+                    },
+                    {
+                        "id": "keep-key",
+                        "openssh_public_key": AGENT_KEY_PAIR + " old-comment",
+                    },
+                    {
+                        "id": "duplicate-key",
+                        "openssh_public_key": AGENT_KEY_PAIR + " duplicate",
+                    },
+                ],
+            ),
+            FakeResponse(204),
+            FakeResponse(204),
+            FakeResponse(
+                200,
+                [{"id": "keep-key", "openssh_public_key": AGENT_KEY_PAIR + " warpgate-agent"}],
+            ),
+            FakeResponse(200, [{"id": "password-1"}, {"id": "password-2"}]),
+            FakeResponse(204),
+            FakeResponse(204),
+            FakeResponse(200, [{"id": "otp-1"}]),
+            FakeResponse(204),
+            _agent_user_response(),
+        ],
+    )
+    assert code == 0, err
+    assert out == "agent public key synced\n"
+    assert TOKEN not in out and TOKEN not in err
+    recorded = [(item.method, item.path) for item in transport.recorded]
+    assert recorded == [
+        ("GET", "/users"),
+        ("GET", f"/users/{USER_ID}/credentials/public-keys"),
+        ("DELETE", f"/users/{USER_ID}/credentials/public-keys/stale-key"),
+        ("DELETE", f"/users/{USER_ID}/credentials/public-keys/duplicate-key"),
+        ("GET", f"/users/{USER_ID}/credentials/public-keys"),
+        ("GET", f"/users/{USER_ID}/credentials/passwords"),
+        ("DELETE", f"/users/{USER_ID}/credentials/passwords/password-1"),
+        ("DELETE", f"/users/{USER_ID}/credentials/passwords/password-2"),
+        ("GET", f"/users/{USER_ID}/credentials/otp"),
+        ("DELETE", f"/users/{USER_ID}/credentials/otp/otp-1"),
+        ("PUT", f"/users/{USER_ID}"),
+    ]
+    assert not any(
+        item.path.endswith("/public-keys") and item.method == "POST" for item in transport.recorded
+    )
+    assert not any("roles" in item.path for item in transport.recorded)
+
+
+def test_sync_agent_key_replaces_stale_key_without_creating_user(tmp_path: Path) -> None:
+    key_path = _agent_key_file(tmp_path)
+    code, out, err, transport, _ = _run(
+        ["sync-agent-key", key_path],
+        [
+            _users_response(),
+            FakeResponse(
+                200,
+                [{"id": "stale-key", "openssh_public_key": "ssh-ed25519 AAAAother other"}],
+            ),
+            FakeResponse(204),
+            FakeResponse(201, {"id": "new-key", "label": "agent-coding"}),
+            *_final_key_responses("new-key", AGENT_KEY_PAIR + " warpgate-agent"),
+        ],
+    )
+    assert code == 0, err
+    assert out == "agent public key synced\n"
+    assert [item.method for item in transport.recorded[:4]] == ["GET", "GET", "DELETE", "POST"]
+    assert not any(item.method == "POST" and item.path == "/users" for item in transport.recorded)
+    assert transport.recorded[3].body == {
+        "label": "agent-coding",
+        "openssh_public_key": AGENT_KEY_PAIR,
+    }
+    assert TOKEN not in out and TOKEN not in err
+
+
+def test_sync_agent_key_rejects_invalid_or_missing_public_key_files(tmp_path: Path) -> None:
+    invalid_cases = (
+        "",
+        AGENT_KEY_PAIR + "\n" + AGENT_KEY_PAIR + "\n",
+        "ssh-rsa AAAAC3NzaC1yc2EAAAADAQABAAABAQ warpgate-agent\n",
+        "ssh-ed25519 not-base64! warpgate-agent\n",
+        "ssh-ed25519\n",
+    )
+    for index, text in enumerate(invalid_cases):
+        path = tmp_path / f"bad-{index}.pub"
+        path.write_text(text, encoding="utf-8")
+        code, out, err, transport, argv = _run(["sync-agent-key", str(path)], [])
+        assert code == 1, text
+        assert transport.recorded == []
+        assert out == ""
+        assert "agent public key" in err
+        assert TOKEN not in out and TOKEN not in err and TOKEN not in " ".join(argv)
+
+    missing = tmp_path / "missing.pub"
+    code, out, err, transport, _ = _run(["sync-agent-key", str(missing)], [])
+    assert code == 1
+    assert transport.recorded == []
+    assert "cannot read agent public key" in err
+    assert TOKEN not in out and TOKEN not in err
+
+
+def test_sync_agent_key_fails_closed_on_malformed_and_nonconverging_responses(
+    tmp_path: Path,
+) -> None:
+    key_path = _agent_key_file(tmp_path)
+    cases = [
+        [_users_response(), FakeResponse(200, {"not": "a-list"})],
+        [
+            _users_response(),
+            FakeResponse(200, [{"id": "key-id", "openssh_public_key": AGENT_KEY_PAIR}]),
+            FakeResponse(
+                200,
+                [
+                    {"id": "one", "openssh_public_key": AGENT_KEY_PAIR + " one"},
+                    {"id": "two", "openssh_public_key": AGENT_KEY_PAIR + " two"},
+                ],
+            ),
+        ],
+        [_users_response(), FakeResponse(500, {"error": "boom"})],
+    ]
+    for responses in cases:
+        code, out, err, transport, _ = _run(["sync-agent-key", key_path], responses)
+        assert code == 1
+        assert out == ""
+        assert "warpgate-access:" in err
+        assert TOKEN not in out and TOKEN not in err
+        assert AGENT_KEY_PAIR.split()[1] not in out and AGENT_KEY_PAIR.split()[1] not in err
+        assert all(TOKEN not in json.dumps(item.body or {}) for item in transport.recorded)
+
+
+def test_sync_agent_key_never_writes_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    key_path = _agent_key_file(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    def forbid_write(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("warpgate-access must not write files")
+
+    monkeypatch.setattr(Path, "write_text", forbid_write)
+    monkeypatch.setattr(Path, "write_bytes", forbid_write)
+    code, out, err, transport, _ = _run(
+        ["sync-agent-key", key_path],
+        [
+            _users_response(),
+            FakeResponse(
+                200,
+                [{"id": "key-id", "openssh_public_key": AGENT_KEY_PAIR + " warpgate-agent"}],
+            ),
+            *_final_key_responses(),
+        ],
+    )
+    assert code == 0, err
+    assert out == "agent public key synced\n"
+    assert TOKEN not in out and TOKEN not in err
+    assert transport.recorded
+    assert list(tmp_path.iterdir()) == [Path(key_path)]

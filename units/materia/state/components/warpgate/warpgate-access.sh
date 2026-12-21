@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Root-only Warpgate grant/revoke/status/known-host wrapper.
+# Root-only Warpgate grant/revoke/status/known-host/sync-agent-key wrapper.
 #
 # Runs on smortress as root via sudo (with the forwarded SSH agent so pam_rssh
 # can ask for a hardware touch when configured). The static admin token lives in

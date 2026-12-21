@@ -3982,8 +3982,9 @@ sudo systemctl start warpgate-bootstrap.service warpgate.service warpgate-gitops
 A fresh bootstrap regenerates Warpgate's SSH host and client keys. Complete the
 empty-state rebuild in this order after the supervisor and marker are up:
 rotate the bootstrap admin password and enroll TOTP with the Password+Totp
-policy (§5.31); recreate the `agent` SSH public-key user and broker `known_hosts`
-entry (§5.32); clear the RSA and ML-DSA client-key defaults so
+policy (§5.31); let `warpgate-agent-key.service` or the agent installer register
+the `agent` SSH public-key user and replace the broker `known_hosts` entry
+(§5.32); clear the RSA and ML-DSA client-key defaults so
 `client-ed25519` is the only default; recommit the newly generated
 `client-ed25519` public line as
 `units/platform/state/ssh/authorized-keys.d/warpgate` and redeploy the
@@ -4127,27 +4128,59 @@ sudo bootc upgrade --apply
 sudo systemctl reboot
 ```
 
-Create the agent's Warpgate SSH keypair as the `agent` user on smortress at
-`/var/home/agent/.ssh/id_ed25519_warpgate`; the directory is `0700`, the key
-is `0600`, and the private key never leaves the agent account or enters git,
-logs or the Warpgate admin token context:
+The agent account installer owns the smortress broker keypair and SSH host-alias
+config. `units/dotfiles/engine/state/scripts/install-agent-account.sh` creates
+or reuses `/var/home/agent/.ssh/id_ed25519_warpgate` as the `agent` user (the
+directory is `0700`, the private key is `0600`, and its public half is derived
+from the private key and installed `0644`), then renders
+`/var/home/agent/.ssh/config` through `agent-config.py ssh-config`. The private
+key never leaves the agent account or enters git, logs or the Warpgate admin
+token context. The managed config maps each Warpgate target hostname to the
+broker URL:
 
 ```sh
-sudo -u agent -H install -d -m 0700 /var/home/agent/.ssh
-sudo -u agent -H sh -c 'if [[ ! -e ~/.ssh/id_ed25519_warpgate ]]; then ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519_warpgate -C warpgate-agent; fi'
-sudo -u agent -H chmod 0600 /var/home/agent/.ssh/id_ed25519_warpgate
-cat /var/home/agent/.ssh/id_ed25519_warpgate.pub
+ssh smortress
+ssh smoresnet
+ssh smorespro
 ```
 
-In the Warpgate admin UI create a user named `agent`, add the printed public
-key as its SSH public-key credential, set the user's credential policy SSH to
-`PublicKey` only, and give it no password or TOTP fallback, no admin role and no
-access role; ensure no default role grants it a target. The sandbox's
-connection shape is:
+Each alias resolves to `HostName access.stonecat-jazz.ts.net`, `Port 2222`,
+`User agent:%n`, `IdentityFile ~/.ssh/id_ed25519_warpgate`,
+`IdentitiesOnly yes`, `UserKnownHostsFile ~/.ssh/known_hosts` and
+`StrictHostKeyChecking yes`; `%n` substitutes the target name. Inside the
+coding container, OpenSSH expands `~` from the image passwd entry (`/opt/data`)
+rather than `HOME`, so the smortress `agent-coding` Quadlet also mounts
+`/var/home/agent/.ssh` at `/opt/data/.ssh`; `ssh -G smortress` inside the
+container resolves the same managed config, broker key and `known_hosts`.
+`check-agent-boundary.sh` proves that mount and resolution on smortress
+alongside the credential checks. Check the resolved config with
+`ssh -G smortress`; the underlying full connection shape remains equivalent to:
 
 ```sh
 ssh -i ~/.ssh/id_ed25519_warpgate -p 2222 agent:<target>@access.stonecat-jazz.ts.net
 ```
+
+On smortress the Warpgate component's root `warpgate-agent-key.service` registers
+the public key automatically after `warpgate-bootstrap.service`,
+`warpgate.service` and `warpgate-gitops.service` at boot, and the agent
+installer starts it after key creation or rotation. It calls
+`warpgate-access.sh sync-agent-key`, which ensures Warpgate user `agent` exists
+with only that matching SSH public-key credential, SSH credential policy
+`PublicKey` only, and no password or TOTP fallback, no admin role and no access
+role, while leaving operator-managed role assignments untouched and ensuring no
+default role grants a target. Run or inspect the sync explicitly with:
+
+```sh
+sudo systemctl start warpgate-agent-key.service
+sudo journalctl -u warpgate-agent-key.service --no-pager
+sudo /var/lib/materia/scripts/warpgate-access.sh sync-agent-key /var/home/agent/.ssh/id_ed25519_warpgate.pub
+```
+
+The Warpgate admin UI may still be used to inspect the `agent` user and manage
+grants; no manual public-key copy-paste is required. To rotate the broker key,
+remove `/var/home/agent/.ssh/id_ed25519_warpgate` and its `.pub`, then rerun the
+installer as root. It generates a new pair, rewrites the config and starts the
+sync service, which replaces the stale Warpgate credential.
 
 The sandbox's only broker path is that `svc:access:2222` Service path. Seed its
 `~/.ssh/known_hosts` line for `[access.stonecat-jazz.ts.net]:2222` only after
@@ -4409,8 +4442,9 @@ the newly generated `client-ed25519` public line as
 smortress image, edge Ignition/live keys and laptop image before any grants;
 re-seed every target host key through `known-host` or the admin UI, update the
 agent's broker `known_hosts` line for the new Warpgate host key, recreate the
-admin password/TOTP policy and the `agent` SSH public-key user, and re-apply
-Warpgate GitOps roles/targets. Recordings from before the rebuild are gone if
+admin password/TOTP policy, let `warpgate-agent-key.service` or the agent
+installer register the `agent` SSH public-key user, and re-apply Warpgate GitOps
+roles/targets. Recordings from before the rebuild are gone if
 the state backup is unavailable.
 
 ### 5.34 Make smortress the first Warpgate root target and prove the grant window
@@ -4946,8 +4980,9 @@ safeguards to make a proof pass.
   A target rebuild/reinstall changes its SSH host key: delete the old
   `known-host` entry and add the verified new one; never change verification to
   `prompt` or `ignore`. A fresh Warpgate bootstrap regenerates `client-ed25519`,
-  requiring recommit and target redeploy per §5.34–§5.36 and agent broker
-  `known_hosts` replacement per §5.32.
+  requiring recommit and target redeploy per §5.34–§5.36; the boot
+  `warpgate-agent-key.service` re-registers the agent public key automatically,
+  while the agent broker `known_hosts` replacement remains manual per §5.32.
 
 ### 5.39 Three-target live acceptance matrix and proof status
 
@@ -5795,7 +5830,11 @@ TLS for `svc:agent` and forwards to `127.0.0.1:49374`. The agent's
 `opencode.json` has no built-in websearch provider and names only the
 host-specific `agent-tools` remote MCP server
 (`http://10.89.79.2:18014/mcp` on smortress and
-`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro).
+`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro). On smortress only,
+the same installer also provisions the coding agent's Warpgate broker SSH key
+and managed host-alias config (`ssh smortress`, `ssh smoresnet`, `ssh
+smorespro`), and `warpgate-agent-key.service` registers its public key on
+Warpgate user `agent`; see §5.32.
 
 The Quadlet sets `RunInit=true`, so Podman's minimal init runs as the
 container's PID 1 and reaps orphaned grandchildren from hooks and tool
