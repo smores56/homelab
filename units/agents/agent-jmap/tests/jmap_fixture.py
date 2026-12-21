@@ -1,10 +1,10 @@
 """Fake pinned-origin JMAP provider and loopback server harness.
 
 The fake speaks the JMAP wire shape the adapter expects: fixed-origin session
-discovery, batched API method calls, upload/download blobs and RFC 9661 Sieve
-methods. Every request is recorded so tests can assert the exact Authorization
-header, URL, using list and method arguments the shipped client sent. No test
-here opens a real network connection to Thundermail or needs a credential.
+discovery, batched API method calls and mail-folder methods. Every request is
+recorded so tests can assert the exact Authorization header, URL, using list and
+method arguments the shipped client sent. No test here opens a real network
+connection to Thundermail or needs a credential.
 """
 
 from __future__ import annotations
@@ -15,20 +15,17 @@ import http.client
 import json
 import socket
 import threading
-import urllib.parse
 from dataclasses import dataclass
 from typing import Any
 
 from homelab.agent_jmap import server
 from homelab.agent_jmap.jmap import (
     ACCOUNT,
-    BLOB_CAPABILITY,
     CORE_CAPABILITY,
     FALLBACK_SESSION_PATH,
     FIXED_ORIGIN,
     MAIL_CAPABILITY,
     SESSION_PATH,
-    SIEVE_CAPABILITY,
     JMAPClient,
 )
 
@@ -45,8 +42,6 @@ def default_session_payload() -> dict[str, Any]:
     capabilities = [
         CORE_CAPABILITY,
         MAIL_CAPABILITY,
-        SIEVE_CAPABILITY,
-        BLOB_CAPABILITY,
     ]
     return {
         "capabilities": {name: {"maxSizeUpload": 1000000} for name in capabilities},
@@ -129,24 +124,6 @@ def default_folders() -> list[dict[str, Any]]:
     ]
 
 
-def default_scripts() -> list[dict[str, Any]]:
-    return [
-        {"id": "s-main", "name": "main", "isActive": True, "blobId": "b-main"},
-        {"id": "s-human", "name": "human-rules", "isActive": False, "blobId": "b-human"},
-        {"id": "s-managed", "name": "managed", "isActive": False, "blobId": "b-managed"},
-        {"id": "s-agent", "name": "agent-rules", "isActive": False, "blobId": "b-agent"},
-    ]
-
-
-def default_blob_data() -> dict[str, bytes]:
-    return {
-        "b-main": b'require "include";\ninclude :personal "human-rules";\n',
-        "b-human": b'require ["fileinto"];\nfileinto "Projects";\n',
-        "b-managed": b"keep;\n",
-        "b-agent": b"keep;\n",
-    }
-
-
 class FakeTransport:
     """An in-memory JMAP provider with recorded requests and fault hooks."""
 
@@ -155,11 +132,7 @@ class FakeTransport:
         self.session_payload = default_session_payload()
         self.session_path = SESSION_PATH
         self.folders = default_folders()
-        self.scripts = default_scripts()
-        self.blob_data = default_blob_data()
-        self.upload_counter = 0
         self.folder_counter = 0
-        self.script_counter = 0
         self.raw_hook: Any = None
         self.api_hook: Any = None
         self.api_url = FIXED_ORIGIN + "/jmap/api/"
@@ -202,31 +175,6 @@ class FakeTransport:
             return 404, {}, b"{}"
         if method == "POST" and url == self.api_url:
             return self._api(call)
-        upload_prefix = FIXED_ORIGIN + "/jmap/upload/"
-        if method == "POST" and url.startswith(upload_prefix):
-            account = urllib.parse.urlsplit(url).path.removeprefix("/jmap/upload/").rstrip("/")
-            self.upload_counter += 1
-            blob_id = f"b-upload-{self.upload_counter}"
-            payload = bytes(body or b"")
-            self.blob_data[blob_id] = payload
-            content_type = headers.get("Content-Type", "application/octet-stream")
-            response = {
-                "accountId": urllib.parse.unquote(account),
-                "blobId": blob_id,
-                "type": content_type,
-                "size": len(payload),
-            }
-            return 201, {"content-type": "application/json"}, json.dumps(response).encode()
-        download_prefix = FIXED_ORIGIN + "/jmap/download/"
-        if method == "GET" and url.startswith(download_prefix):
-            parsed = urllib.parse.urlsplit(url)
-            parts = parsed.path.removeprefix("/jmap/download/").split("/")
-            if len(parts) < 2:
-                return 404, {}, b"{}"
-            blob_id = urllib.parse.unquote(parts[1])
-            if blob_id not in self.blob_data:
-                return 404, {}, b"{}"
-            return 200, {"content-type": "application/sieve"}, self.blob_data[blob_id]
         return 404, {"content-type": "application/json"}, b'{"error":"not found"}'
 
     def _api(self, call: dict[str, Any]) -> tuple[int, dict[str, str], bytes]:
@@ -297,77 +245,6 @@ class FakeTransport:
                     destroyed.append(folder_id)
                 response["destroyed"] = destroyed
             return response
-        if method == "SieveScript/get":
-            script_list = []
-            for script in self.scripts:
-                item = {
-                    "id": script["id"],
-                    "name": script["name"],
-                    "isActive": script["isActive"],
-                }
-                if script.get("blobId") is not None:
-                    item["blobId"] = script["blobId"]
-                script_list.append(item)
-            return {
-                "accountId": account,
-                "state": "sieve-state",
-                "list": script_list,
-                "notFound": [],
-            }
-        if method == "SieveScript/validate":
-            return {"error": None}
-        if method == "SieveScript/set":
-            response: dict[str, Any] = {"accountId": account, "newState": "sieve-state"}
-            if "onSuccessActivateScript" in arguments:
-                target = arguments["onSuccessActivateScript"]
-                for script in self.scripts:
-                    script["isActive"] = script["id"] == target
-            if arguments.get("onSuccessDeactivateScript") is True:
-                for script in self.scripts:
-                    script["isActive"] = False
-            if "create" in arguments:
-                created = {}
-                for key, spec in arguments["create"].items():
-                    self.script_counter += 1
-                    script_id = f"s-new-{self.script_counter}"
-                    self.scripts.append(
-                        {
-                            "id": script_id,
-                            "name": spec.get("name"),
-                            "isActive": False,
-                            "blobId": spec.get("blobId"),
-                        }
-                    )
-                    created[key] = {"id": script_id}
-                response["created"] = created
-            if "update" in arguments:
-                updated = {}
-                for script_id, patch in arguments["update"].items():
-                    for script in self.scripts:
-                        if script["id"] == script_id:
-                            if "blobId" in patch:
-                                script["blobId"] = patch["blobId"]
-                            updated[script_id] = None
-                response["updated"] = updated
-            if "destroy" in arguments:
-                destroyed = []
-                for script_id in arguments["destroy"]:
-                    self.scripts = [s for s in self.scripts if s["id"] != script_id]
-                    destroyed.append(script_id)
-                response["destroyed"] = destroyed
-            return response
-        if method == "Blob/get":
-            items = []
-            not_found = []
-            for blob_id in arguments.get("ids", []):
-                if blob_id in self.blob_data:
-                    item: dict[str, Any] = {"id": blob_id}
-                    if "data:asText" in arguments.get("properties", []):
-                        item["data:asText"] = self.blob_data[blob_id].decode("utf-8")
-                    items.append(item)
-                else:
-                    not_found.append(blob_id)
-            return {"list": items, "notFound": not_found}
         return {"accountId": account}
 
     def api_bodies(self, method: str) -> list[tuple[dict[str, Any], list[str]]]:

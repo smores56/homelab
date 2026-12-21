@@ -1,7 +1,7 @@
 # agent-jmap
 
-The secret-free-at-rest REST adapter in front of Thundermail's JMAP mail and
-Sieve API (`homelab-agent-jmap`, `homelab.agent_jmap`). The gateway's MCP broker
+The secret-free-at-rest REST adapter in front of Thundermail's JMAP mail API
+(`homelab-agent-jmap`, `homelab.agent_jmap`). The gateway's MCP broker
 holds the Thundermail app password and injects it as the private
 `x-thundermail-password` request header; the adapter transits that single value
 in memory to HTTP Basic against the pinned origin `https://mail.thundermail.com`
@@ -26,7 +26,7 @@ state file, keeps no state directory and has no audit sink.
 - Only one HTTPS origin is contacted, with a fresh `Authorization: Basic` header
   computed per request. HTTP 4xx provider responses and JMAP method/`SetError`
   failures become 4xx JSON errors with readable text; redirects, transport
-  failures, malformed session/API/blob responses and HTTP 5xx become 5xx JSON
+  failures, malformed session/API responses and HTTP 5xx become 5xx JSON
   faults without upstream bodies or credentials.
 
 ## Routes
@@ -38,17 +38,10 @@ state file, keeps no state directory and has no audit sink.
 | `POST /mail/folders` | Creates a mailbox from `{"name": "...", "parent_id": "..."}` (parent optional); rejects unknown fields and control characters |
 | `PATCH /mail/folders/{id}` | Renames a user mailbox from `{"name": "..."}`; refuses role/system mailboxes |
 | `DELETE /mail/folders/{id}` | Deletes an empty leaf user mailbox; refuses role/system, child-bearing and non-empty mailboxes and always sends `onDestroyRemoveEmails: false`, never `true` |
-| `GET /sieve/scripts` | Lists Sieve scripts as id, name and isActive |
-| `GET /sieve/scripts/{name}` | Returns id, name, isActive and the script source from the blob download URL (or RFC 9404 `Blob/get` when no download URL is advertised) |
-| `POST /sieve/validate` | Uploads `{"script": "..."}` and calls RFC 9661 `SieveScript/validate` without storing; returns `valid` or the `invalidSieve` description |
-| `PUT /sieve/scripts/{name}` | Uploads a non-empty script and creates or updates by unique name through `SieveScript/set`; surfaces `invalidSieve`; refuses `human-rules` and `managed` |
-| `POST /sieve/scripts/{name}/activate` | Activates the script with `onSuccessActivateScript`; refuses `human-rules` and `managed` |
-| `POST /sieve/scripts/deactivate` | Deactivates the active script with `onSuccessDeactivateScript`; refuses when the active script is `human-rules` or `managed` |
-| `DELETE /sieve/scripts/{name}` | Destroys an inactive script and surfaces `sieveIsActive` for the active script; refuses `human-rules` and `managed` |
 
-`human-rules` and `managed` remain readable through list/get. Deep paths, unknown
-methods, query strings and mutation, update/delete or import routes outside this
-table are 4xx/404/405 responses; there is no raw JMAP method or body passthrough.
+Deep paths, unknown methods, query strings and mutation, update/delete or
+import routes outside this table are 4xx/404/405 responses; there is no raw
+JMAP method or body passthrough.
 
 ## Image and deployment
 
@@ -77,14 +70,13 @@ ephemeral port with a fake provider transport.
 ## Authenticated read-only session probe before cutover
 
 The live proof must run this read-only probe with the existing Thundermail app
-password before the gateway cutover. It checks that the password
-authenticates to JMAP, that the session advertises the expected mail and Sieve
-capabilities, and that `Mailbox/get` and `SieveScript/get` succeed for the
-primary account without printing the secret or any mail/script content. Record
-the session URL, capabilities, account id and the method response outcomes
-(including any error type). If authentication fails or mail or Sieve JMAP is
-unavailable, stop before the gateway cutover and re-plan. Tests use fixtures and
-never require this credential.
+password before the gateway cutover. It checks that the password authenticates
+to JMAP, that the session advertises the expected mail capability, and that
+`Mailbox/get` succeeds for the primary account without printing the secret or
+any mail content. Record the session URL, capabilities, account id and the
+method response outcomes (including any error type). If authentication fails or
+mail JMAP is unavailable, stop before the gateway cutover and re-plan. Tests use
+fixtures and never require this credential.
 
 ```sh
 THUNDERMAIL_APP_PASSWORD_FILE=/path/to/decrypted-agent-thundermail-app-password \
@@ -98,7 +90,6 @@ import urllib.parse
 ORIGIN = "https://mail.thundermail.com"
 ACCOUNT = "smores@thundermail.com"
 MAIL = "urn:ietf:params:jmap:mail"
-SIEVE = "urn:ietf:params:jmap:sieve"
 password = open(os.environ["THUNDERMAIL_APP_PASSWORD_FILE"], encoding="utf-8").read().strip()
 auth = "Basic " + base64.b64encode(f"{ACCOUNT}:{password}".encode()).decode("ascii")
 
@@ -129,7 +120,7 @@ primary = session.get("primaryAccounts", {})
 accounts = session.get("accounts", {})
 print("capabilities", sorted(capabilities))
 print("primary_accounts", {
-    key: value for key, value in primary.items() if key in (MAIL, SIEVE)
+    key: value for key, value in primary.items() if key in (MAIL,)
 })
 def account_for(capability):
     if capability not in capabilities:
@@ -161,7 +152,7 @@ if (
     or api_url.netloc not in ("mail.thundermail.com", "mail.thundermail.com:443")
 ):
     raise SystemExit("session apiUrl left the fixed origin; stop before the gateway cutover")
-for capability, method in ((MAIL, "Mailbox/get"), (SIEVE, "SieveScript/get")):
+for capability, method in ((MAIL, "Mailbox/get"),):
     account = account_for(capability)
     if account is None:
         raise SystemExit(f"missing primary/account {capability}; stop before the gateway cutover")

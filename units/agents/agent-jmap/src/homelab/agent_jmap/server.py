@@ -15,7 +15,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, cast
 
-from . import folders, sieve
+from . import folders
 from .jmap import AdapterError, JMAPClient, RequestError
 
 LOG = logging.getLogger("agent-jmap")
@@ -147,26 +147,6 @@ class Handler(BaseHTTPRequestHandler):
             if method == "DELETE":
                 return ("mail_delete", parts[2])
             return None
-        if parts == ["sieve", "scripts"] and method == "GET":
-            return ("sieve_list", None)
-        if parts == ["sieve", "validate"] and method == "POST":
-            return ("sieve_validate", None)
-        if parts == ["sieve", "scripts", "deactivate"]:
-            if method == "POST":
-                return ("sieve_deactivate", None)
-            return None
-        if len(parts) == 3 and parts[:2] == ["sieve", "scripts"]:
-            if method == "GET":
-                return ("sieve_get", parts[2])
-            if method == "PUT":
-                return ("sieve_put", parts[2])
-            if method == "DELETE":
-                return ("sieve_delete", parts[2])
-            return None
-        if len(parts) == 4 and parts[:2] == ["sieve", "scripts"] and parts[3] == "activate":
-            if method == "POST":
-                return ("sieve_activate", parts[2])
-            return None
         return None
 
     @staticmethod
@@ -174,14 +154,6 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["mail", "folders"]:
             return True
         if len(parts) == 3 and parts[:2] == ["mail", "folders"]:
-            return True
-        if parts == ["sieve", "scripts"]:
-            return True
-        if parts == ["sieve", "validate"]:
-            return True
-        if len(parts) == 3 and parts[:2] == ["sieve", "scripts"]:
-            return True
-        if len(parts) == 4 and parts[:2] == ["sieve", "scripts"] and parts[3] == "activate":
             return True
         return False
 
@@ -191,16 +163,6 @@ class Handler(BaseHTTPRequestHandler):
             return "GET, POST"
         if len(parts) == 3 and parts[:2] == ["mail", "folders"]:
             return "PATCH, DELETE"
-        if parts == ["sieve", "scripts"]:
-            return "GET"
-        if parts == ["sieve", "validate"]:
-            return "POST"
-        if parts == ["sieve", "scripts", "deactivate"]:
-            return "POST"
-        if len(parts) == 3 and parts[:2] == ["sieve", "scripts"]:
-            return "GET, PUT, DELETE"
-        if len(parts) == 4 and parts[:2] == ["sieve", "scripts"] and parts[3] == "activate":
-            return "POST"
         return ""
 
     def _read_body(self) -> bytes:
@@ -232,17 +194,6 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError("request body must be a JSON object", 400)
         return parsed
 
-    def _optional_empty_object(self) -> None:
-        raw = self._read_body()
-        if not raw or not raw.strip():
-            return
-        try:
-            parsed = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            raise RequestError("request body is not valid JSON", 400) from None
-        if not isinstance(parsed, dict) or parsed:
-            raise RequestError("request body must be an empty JSON object", 400)
-
     def _run_route(self, route: tuple[str, Any], password: str) -> None:
         action, argument = route
         client = cast(AdapterServer, self.server).client
@@ -257,24 +208,6 @@ class Handler(BaseHTTPRequestHandler):
             )
         elif action == "mail_delete":
             self._json(200, folders.delete_folder(client, password, argument))
-        elif action == "sieve_list":
-            self._json(200, sieve.list_scripts(client, password))
-        elif action == "sieve_get":
-            self._json(200, sieve.get_script(client, password, argument))
-        elif action == "sieve_validate":
-            self._json(200, sieve.validate_script(client, password, self._json_body()))
-        elif action == "sieve_put":
-            self._json(
-                200,
-                sieve.put_script(client, password, argument, self._json_body()),
-            )
-        elif action == "sieve_activate":
-            self._json(200, sieve.activate_script(client, password, argument))
-        elif action == "sieve_deactivate":
-            self._optional_empty_object()
-            self._json(200, sieve.deactivate_script(client, password))
-        elif action == "sieve_delete":
-            self._json(200, sieve.delete_script(client, password, argument))
         else:
             raise RequestError("not found", 404)
 

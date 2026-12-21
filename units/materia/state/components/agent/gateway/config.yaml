@@ -1,5 +1,5 @@
 # The agentgateway MCP broker: federates the curated Immich album/asset and
-# Thundermail mail-folder/Sieve OpenAPI tool surfaces for the personal assistant.
+# Thundermail mail-folder OpenAPI tool surfaces for the personal assistant.
 # It holds the mounted
 # provider credentials and reaches only the internal Immich and JMAP bridges;
 # it has no public route. The egress proxy runs from egress.yaml on its own
@@ -72,10 +72,3 @@ mcp:
       - allow: 'mcp.tool.name == "mail_folder_create"'
       - allow: 'mcp.tool.name == "mail_folder_rename"'
       - allow: 'mcp.tool.name == "mail_folder_delete"'
-      - allow: 'mcp.tool.name == "sieve_script_list"'
-      - allow: 'mcp.tool.name == "sieve_script_get"'
-      - allow: 'mcp.tool.name == "sieve_script_validate"'
-      - allow: 'mcp.tool.name == "sieve_script_put"'
-      - allow: 'mcp.tool.name == "sieve_script_activate"'
-      - allow: 'mcp.tool.name == "sieve_script_deactivate"'
-      - allow: 'mcp.tool.name == "sieve_script_delete"'

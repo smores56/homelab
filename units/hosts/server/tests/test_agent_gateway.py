@@ -37,13 +37,6 @@ THUNDERMAIL_TOOLS = [
     "mail_folder_create",
     "mail_folder_rename",
     "mail_folder_delete",
-    "sieve_script_list",
-    "sieve_script_get",
-    "sieve_script_validate",
-    "sieve_script_put",
-    "sieve_script_activate",
-    "sieve_script_deactivate",
-    "sieve_script_delete",
 ]
 ALLOWED_TOOLS = [*IMMICH_TOOLS, *THUNDERMAIL_TOOLS]
 DEDICATED_NETWORKS = {
@@ -188,7 +181,7 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
         re.MULTILINE,
     )
     assert rules == ALLOWED_TOOLS
-    assert broker.count("- allow:") == len(ALLOWED_TOOLS) == 18
+    assert broker.count("- allow:") == len(ALLOWED_TOOLS) == 11
 
     immich_schema = json.loads(_text(repo_root, IMMICH_SCHEMA))
     assert immich_schema["openapi"].startswith("3.0")
@@ -218,26 +211,18 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
         ("/mail/folders", "post"): "mail_folder_create",
         ("/mail/folders/{id}", "patch"): "mail_folder_rename",
         ("/mail/folders/{id}", "delete"): "mail_folder_delete",
-        ("/sieve/scripts", "get"): "sieve_script_list",
-        ("/sieve/scripts/{name}", "get"): "sieve_script_get",
-        ("/sieve/scripts/{name}", "put"): "sieve_script_put",
-        ("/sieve/scripts/{name}", "delete"): "sieve_script_delete",
-        ("/sieve/validate", "post"): "sieve_script_validate",
-        ("/sieve/scripts/{name}/activate", "post"): "sieve_script_activate",
-        ("/sieve/scripts/deactivate", "post"): "sieve_script_deactivate",
     }
     assert sorted(thundermail_operations.values()) == sorted(THUNDERMAIL_TOOLS)
-    assert len(thundermail_operations) == len(set(thundermail_operations.values())) == 11
+    assert len(thundermail_operations) == len(set(thundermail_operations.values())) == 4
     assert set(thundermail_schema["paths"]) == {
         "/mail/folders",
         "/mail/folders/{id}",
-        "/sieve/scripts",
-        "/sieve/scripts/{name}",
-        "/sieve/scripts/{name}/activate",
-        "/sieve/scripts/deactivate",
-        "/sieve/validate",
     }
-    assert "calendar" not in thundermail_schema["info"]["description"].lower()
+    assert thundermail_schema["info"]["description"] == (
+        "Curated mail-folder operations exposed through agentgateway. The broker injects the "
+        "Thundermail password as the private x-thundermail-password header and the adapter "
+        "converts it to HTTP Basic per request; 4xx adapter responses are JSON errors."
+    )
     assert sorted([*immich_operations.values(), *thundermail_operations.values()]) == sorted(
         ALLOWED_TOOLS
     )
@@ -264,15 +249,17 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
     assert schemas["MailFolderRename"]["required"] == ["name"]
     assert schemas["MailFolderRename"]["additionalProperties"] is False
     assert set(schemas["MailFolderRename"]["properties"]) == {"name"}
-    assert schemas["SieveScriptBody"]["required"] == ["script"]
-    assert schemas["SieveScriptBody"]["additionalProperties"] is False
-    assert set(schemas["SieveScriptBody"]["properties"]) == {"script"}
-    assert not any(name.startswith("Calendar") for name in schemas)
+    assert set(schemas) == {
+        "MailFolderCreate",
+        "MailFolderRename",
+        "MailFolder",
+        "MailFolderList",
+        "Deleted",
+        "Error",
+    }
     request_bodies = {
         ("/mail/folders", "post"): "MailFolderCreate",
         ("/mail/folders/{id}", "patch"): "MailFolderRename",
-        ("/sieve/scripts/{name}", "put"): "SieveScriptBody",
-        ("/sieve/validate", "post"): "SieveScriptBody",
     }
     for (path, method), schema_name in request_bodies.items():
         request_body = thundermail_schema["paths"][path][method]["requestBody"]

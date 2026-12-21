@@ -805,7 +805,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     tools_needles = (
         "Mcp-Session-Id",
-        "tools 18",
+        "tools 11",
         "unlisted-tool-refused",
         "immich_album_list",
         "immich_album_create",
@@ -819,31 +819,18 @@ def run(ctx: Context, report: Report) -> None:
         '"body": {"albumName": scratch_album}',
         'set(value) == {"data"}',
         "cannot delete a system or role mail folder",
-        "Sieve script is read-only",
-        "sieveIsActive",
         "import http.client",
         "mail_folder_list",
         "mail_folder_create",
         "mail_folder_rename",
         "mail_folder_delete",
-        "sieve_script_list",
-        "sieve_script_get",
-        "sieve_script_validate",
-        "sieve_script_put",
-        "sieve_script_activate",
-        "sieve_script_deactivate",
-        "sieve_script_delete",
         "Mailbox/get",
-        "SieveScript/get",
         "materia-agent-thundermail-app-password",
         "session_http_status 200",
-        "human-rules",
-        "agent-rules",
-        "managed",
     )
     missing_tools = _missing(runbook, tools_needles)
     report.check(
-        "the runbook proves the MCP tools, JMAP probe and Sieve provisioning",
+        "the runbook proves the MCP tools and JMAP probe",
         not missing_tools,
         " ".join(missing_tools),
     )

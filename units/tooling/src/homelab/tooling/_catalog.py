@@ -77,7 +77,7 @@ APP_IMAGES: tuple[str, ...] = (
     # download.
     "assistant|built:units/agents/assistant/image/Containerfile",
     # The secret-free-at-rest Thundermail JMAP adapter (units/agents/agent-jmap): the
-    # gateway's curated mail-folder and Sieve REST target. Built here.
+    # gateway's curated mail-folder REST target. Built here.
     "agent-jmap|built:units/agents/agent-jmap/image/Containerfile",
     # The collector egress gate (units/agents/agent-egress): an allowlist proxy, the only
     # peer a browsing collector may reach. Built here because the policy and the
