@@ -220,6 +220,17 @@ def test_component_manifests_have_valid_schema_and_resource_references(
                 errors.append(
                     f'{label}: Type = "unit" needs a component .service or .timer resource'
                 )
+            if resolved is not None and resolved.suffix == ".service":
+                unit = parse_unit_file(resolved)
+                if (
+                    unit.value("Service", "Type") == "oneshot"
+                    and unit.value("Service", "RemainAfterExit") != "yes"
+                    and service.get("Oneshot") is not True
+                ):
+                    errors.append(
+                        f"{label}: paired oneshot unit without RemainAfterExit=yes "
+                        "must set Oneshot = true"
+                    )
             if "State" in service:
                 state = service["State"]
                 if not isinstance(state, str) or state not in SERVICE_STATES:

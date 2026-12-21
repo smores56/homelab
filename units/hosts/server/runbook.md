@@ -4172,7 +4172,10 @@ ssh -i ~/.ssh/id_ed25519_warpgate -p 2222 agent:<target>@access.stonecat-jazz.ts
 On smortress the Warpgate component's root `warpgate-agent-key.service` registers
 the public key automatically after `warpgate-bootstrap.service`,
 `warpgate.service` and `warpgate-gitops.service` at boot, and the agent
-installer starts it after key creation or rotation. It calls
+installer starts it after key creation or rotation. Its manifest row sets
+`Type = "unit"` and `Oneshot = true` to match the unit's non-`RemainAfterExit`
+handling; omitting `Oneshot = true` makes Materia treat the successful exit as
+a failed apply and roll back. It calls
 `warpgate-access.sh sync-agent-key`, which ensures Warpgate user `agent` exists
 with only that matching SSH public-key credential, SSH credential policy
 `PublicKey` only, and no password or TOTP fallback, no admin role and no access
