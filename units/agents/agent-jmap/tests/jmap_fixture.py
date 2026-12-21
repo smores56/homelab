@@ -1,15 +1,15 @@
 """Fake pinned-origin JMAP provider and loopback server harness.
 
 The fake speaks the JMAP wire shape the adapter expects: fixed-origin session
-discovery, batched API method calls and mail-folder methods. Every request is
-recorded so tests can assert the exact Authorization header, URL, using list and
-method arguments the shipped client sent. No test here opens a real network
-connection to Thundermail or needs a credential.
+discovery at ``https://api.fastmail.com``, a regional session-selected
+``apiUrl``, batched API method calls and mail-folder methods. Every request is
+recorded so tests can assert the exact Bearer Authorization header, URL, using
+list and method arguments the shipped client sent. No test here opens a real
+network connection to Fastmail or needs a credential.
 """
 
 from __future__ import annotations
 
-import base64
 import copy
 import http.client
 import json
@@ -20,22 +20,20 @@ from typing import Any
 
 from homelab.agent_jmap import server
 from homelab.agent_jmap.jmap import (
-    ACCOUNT,
     CORE_CAPABILITY,
     FALLBACK_SESSION_PATH,
-    FIXED_ORIGIN,
     MAIL_CAPABILITY,
+    SESSION_ORIGIN,
     SESSION_PATH,
     JMAPClient,
 )
 
-PASSWORD = "test-app-password"
+TOKEN = "test-api-token"
 OMIT = object()
 
 
-def expected_basic(password: str = PASSWORD) -> str:
-    token = base64.b64encode(f"{ACCOUNT}:{password}".encode()).decode("ascii")
-    return f"Basic {token}"
+def expected_bearer(token: str = TOKEN) -> str:
+    return f"Bearer {token}"
 
 
 def default_session_payload() -> dict[str, Any]:
@@ -47,20 +45,15 @@ def default_session_payload() -> dict[str, Any]:
         "capabilities": {name: {"maxSizeUpload": 1000000} for name in capabilities},
         "accounts": {
             "acct-1": {
-                "name": ACCOUNT,
+                "name": "Primary Account",
                 "isPersonal": True,
                 "isReadOnly": False,
                 "accountCapabilities": {name: {} for name in capabilities},
             }
         },
         "primaryAccounts": {name: "acct-1" for name in capabilities},
-        "apiUrl": "https://mail.thundermail.com/jmap/api/",
-        "uploadUrl": "https://mail.thundermail.com/jmap/upload/{accountId}/",
-        "downloadUrl": (
-            "https://mail.thundermail.com/jmap/download/{accountId}/{blobId}/{name}"
-            "?type={type}&accept={accept}"
-        ),
-        "username": ACCOUNT,
+        "apiUrl": "https://phl.api.fastmail.com/jmap/api/",
+        "username": "user@example.test",
         "state": "session-state",
     }
 
@@ -121,6 +114,15 @@ def default_folders() -> list[dict[str, Any]]:
             "totalEmails": 0,
             "unreadEmails": 0,
         },
+        {
+            "id": "f-custom-role",
+            "name": "Custom Role",
+            "role": "provider-custom-role",
+            "parentId": None,
+            "isSubscribed": False,
+            "totalEmails": 0,
+            "unreadEmails": 0,
+        },
     ]
 
 
@@ -135,7 +137,7 @@ class FakeTransport:
         self.folder_counter = 0
         self.raw_hook: Any = None
         self.api_hook: Any = None
-        self.api_url = FIXED_ORIGIN + "/jmap/api/"
+        self.api_url = "https://phl.api.fastmail.com/jmap/api/"
 
     def record(
         self,
@@ -165,8 +167,8 @@ class FakeTransport:
             override = self.raw_hook(method, url, headers, body)
             if override is not None:
                 return override
-        if url in (FIXED_ORIGIN + SESSION_PATH, FIXED_ORIGIN + FALLBACK_SESSION_PATH):
-            if url == FIXED_ORIGIN + self.session_path:
+        if url in (SESSION_ORIGIN + SESSION_PATH, SESSION_ORIGIN + FALLBACK_SESSION_PATH):
+            if url == SESSION_ORIGIN + self.session_path:
                 return (
                     200,
                     {"content-type": "application/json"},
@@ -300,7 +302,7 @@ class ServerHarness:
         body: Any = None,
         headers: dict[str, str] | None = None,
         header_items: list[tuple[str, str]] | None = None,
-        password: Any = PASSWORD,
+        token: Any = TOKEN,
     ) -> HttpResult:
         raw_body: bytes | None
         if isinstance(body, (dict, list)):
@@ -318,8 +320,8 @@ class ServerHarness:
         if header_items is not None:
             items.extend(header_items)
         else:
-            if password is not OMIT:
-                items.append(("x-thundermail-password", str(password)))
+            if token is not OMIT:
+                items.append(("x-fastmail-api-token", str(token)))
             for name, value in (headers or {}).items():
                 items.append((name, value))
         present = {name.lower() for name, _value in items}

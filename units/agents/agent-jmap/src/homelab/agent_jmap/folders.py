@@ -13,23 +13,6 @@ from .jmap import (
     raise_set_errors,
 )
 
-SYSTEM_ROLES = frozenset(
-    {
-        "all",
-        "archive",
-        "drafts",
-        "flagged",
-        "important",
-        "inbox",
-        "junk",
-        "saved",
-        "sent",
-        "spam",
-        "subscribed",
-        "templates",
-        "trash",
-    }
-)
 SYSTEM_NAMES = frozenset(
     {
         "all",
@@ -95,13 +78,13 @@ def _check_fields(body: dict[str, Any], allowed: frozenset[str]) -> None:
 
 def _normalize_folder(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
-        raise UpstreamError("Thundermail Mailbox/get returned a malformed mailbox", 502)
+        raise UpstreamError("Fastmail Mailbox/get returned a malformed mailbox", 502)
     folder_id = raw.get("id")
     if not isinstance(folder_id, str) or not folder_id:
-        raise UpstreamError("Thundermail Mailbox/get returned a mailbox without an id", 502)
+        raise UpstreamError("Fastmail Mailbox/get returned a mailbox without an id", 502)
     name = raw.get("name")
     if not isinstance(name, str):
-        raise UpstreamError("Thundermail Mailbox/get returned a mailbox without a name", 502)
+        raise UpstreamError("Fastmail Mailbox/get returned a mailbox without a name", 502)
     role = raw.get("role")
     parent_id = raw.get("parentId")
     total = raw.get("totalEmails", 0)
@@ -122,24 +105,24 @@ def _normalize_folder(raw: Any) -> dict[str, Any]:
 
 
 def _list_folders(
-    client: JMAPClient, session: Session, password: str, account: str
+    client: JMAPClient, session: Session, token: str, account: str
 ) -> list[dict[str, Any]]:
     response = client.call(
         session,
-        password,
+        token,
         MAIL_CAPABILITY,
         "Mailbox/get",
         {"accountId": account, "properties": list(FOLDER_PROPERTIES)},
     )
     listed = response.get("list")
     if not isinstance(listed, list):
-        raise UpstreamError("Thundermail Mailbox/get returned no list", 502)
+        raise UpstreamError("Fastmail Mailbox/get returned no list", 502)
     return [_normalize_folder(item) for item in listed]
 
 
 def _is_system(folder: dict[str, Any]) -> bool:
     role = folder.get("role")
-    if isinstance(role, str) and role.lower() in SYSTEM_ROLES:
+    if isinstance(role, str) and role:
         return True
     return folder["name"].lower() in SYSTEM_NAMES
 
@@ -151,26 +134,26 @@ def _find(folders: list[dict[str, Any]], folder_id: str) -> dict[str, Any]:
     raise RequestError(f"no such mail folder: {folder_id}", 404)
 
 
-def list_folders(client: JMAPClient, password: str) -> list[dict[str, Any]]:
-    session = client.session(password)
+def list_folders(client: JMAPClient, token: str) -> list[dict[str, Any]]:
+    session = client.session(token)
     account = session.primary_account(MAIL_CAPABILITY, "mail")
-    return _list_folders(client, session, password, account)
+    return _list_folders(client, session, token, account)
 
 
-def create_folder(client: JMAPClient, password: str, body: Any) -> dict[str, Any]:
+def create_folder(client: JMAPClient, token: str, body: Any) -> dict[str, Any]:
     parsed = _object(body)
     _check_fields(parsed, FOLDER_FIELDS)
     name = _validate_name(parsed.get("name"))
     parent_raw = parsed.get("parent_id")
     parent_id = None if parent_raw is None else _validate_id(parent_raw, "parent_id")
-    session = client.session(password)
+    session = client.session(token)
     account = session.primary_account(MAIL_CAPABILITY, "mail")
     mailbox: dict[str, Any] = {"name": name}
     if parent_id is not None:
         mailbox["parentId"] = parent_id
     response = client.call(
         session,
-        password,
+        token,
         MAIL_CAPABILITY,
         "Mailbox/set",
         {"accountId": account, "create": {"new": mailbox}},
@@ -179,10 +162,10 @@ def create_folder(client: JMAPClient, password: str, body: Any) -> dict[str, Any
     created = response.get("created")
     entry = created.get("new") if isinstance(created, dict) else None
     if not isinstance(entry, dict):
-        raise UpstreamError("Thundermail Mailbox/set created no mailbox", 502)
+        raise UpstreamError("Fastmail Mailbox/set created no mailbox", 502)
     folder_id = entry.get("id")
     if not isinstance(folder_id, str) or not folder_id:
-        raise UpstreamError("Thundermail Mailbox/set created a mailbox without an id", 502)
+        raise UpstreamError("Fastmail Mailbox/set created a mailbox without an id", 502)
     result = _normalize_folder(
         {
             "id": folder_id,
@@ -197,20 +180,20 @@ def create_folder(client: JMAPClient, password: str, body: Any) -> dict[str, Any
     return result
 
 
-def rename_folder(client: JMAPClient, password: str, folder_id: str, body: Any) -> dict[str, Any]:
+def rename_folder(client: JMAPClient, token: str, folder_id: str, body: Any) -> dict[str, Any]:
     folder_id = _validate_id(folder_id, "folder id")
     parsed = _object(body)
     _check_fields(parsed, RENAME_FIELDS)
     name = _validate_name(parsed.get("name"))
-    session = client.session(password)
+    session = client.session(token)
     account = session.primary_account(MAIL_CAPABILITY, "mail")
-    folders = _list_folders(client, session, password, account)
+    folders = _list_folders(client, session, token, account)
     target = _find(folders, folder_id)
     if _is_system(target):
         raise RequestError(f"cannot rename a system or role mail folder: {target['name']}", 403)
     response = client.call(
         session,
-        password,
+        token,
         MAIL_CAPABILITY,
         "Mailbox/set",
         {"accountId": account, "update": {folder_id: {"name": name}}},
@@ -221,11 +204,11 @@ def rename_folder(client: JMAPClient, password: str, folder_id: str, body: Any) 
     return result
 
 
-def delete_folder(client: JMAPClient, password: str, folder_id: str) -> dict[str, Any]:
+def delete_folder(client: JMAPClient, token: str, folder_id: str) -> dict[str, Any]:
     folder_id = _validate_id(folder_id, "folder id")
-    session = client.session(password)
+    session = client.session(token)
     account = session.primary_account(MAIL_CAPABILITY, "mail")
-    folders = _list_folders(client, session, password, account)
+    folders = _list_folders(client, session, token, account)
     target = _find(folders, folder_id)
     if _is_system(target):
         raise RequestError(f"cannot delete a system or role mail folder: {target['name']}", 403)
@@ -242,7 +225,7 @@ def delete_folder(client: JMAPClient, password: str, folder_id: str) -> dict[str
         )
     response = client.call(
         session,
-        password,
+        token,
         MAIL_CAPABILITY,
         "Mailbox/set",
         {
@@ -254,5 +237,5 @@ def delete_folder(client: JMAPClient, password: str, folder_id: str) -> dict[str
     raise_set_errors(response)
     destroyed = response.get("destroyed")
     if not isinstance(destroyed, list) or folder_id not in destroyed:
-        raise UpstreamError("Thundermail Mailbox/set did not confirm the deletion", 502)
+        raise UpstreamError("Fastmail Mailbox/set did not confirm the deletion", 502)
     return {"deleted": folder_id}

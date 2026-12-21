@@ -1,9 +1,10 @@
 """The fixed-address HTTP REST server for the secret-free-at-rest adapter.
 
 Production binds only ``10.89.77.3:18013`` and reads no environment overrides.
-Every non-health request requires exactly one valid private password header from
-the gateway; the header is converted to HTTP Basic per request and never logged,
-echoed, persisted or forwarded. ``GET /healthz`` is the only probe.
+Every non-health request requires exactly one valid private token header from
+the gateway; the header is converted to an Authorization Bearer value per
+request and never logged, echoed, persisted or forwarded. ``GET /healthz`` is
+the only probe.
 """
 
 from __future__ import annotations
@@ -22,40 +23,40 @@ LOG = logging.getLogger("agent-jmap")
 
 LISTEN_HOST = "10.89.77.3"
 LISTEN_PORT = 18013
-PASSWORD_HEADER = "x-thundermail-password"
+TOKEN_HEADER = "x-fastmail-api-token"
 HEALTH_PATH = "/healthz"
 MAX_BODY_BYTES = 1 << 20
 
 
-def password_from_header_values(values: list[str]) -> str:
+def token_from_header_values(values: list[str]) -> str:
     """Validate the single private header value without ever echoing it."""
     if not values:
-        raise RequestError("the x-thundermail-password header is missing", 400)
+        raise RequestError("the x-fastmail-api-token header is missing", 400)
     if len(values) != 1:
-        raise RequestError("duplicate x-thundermail-password headers", 400)
+        raise RequestError("duplicate x-fastmail-api-token headers", 400)
     value = values[0]
     if not isinstance(value, str) or not value or not value.strip():
-        raise RequestError("the x-thundermail-password header is empty", 400)
+        raise RequestError("the x-fastmail-api-token header is empty", 400)
     if value != value.strip() or any(ord(char) < 0x20 or ord(char) > 0x7E for char in value):
         raise RequestError(
-            "the x-thundermail-password header must be one ASCII value without control characters",
+            "the x-fastmail-api-token header must be one ASCII value without control characters",
             400,
         )
     return value
 
 
-def extract_password(headers: Any) -> str:
-    values = headers.get_all(PASSWORD_HEADER) or []
-    return password_from_header_values(values)
+def extract_token(headers: Any) -> str:
+    values = headers.get_all(TOKEN_HEADER) or []
+    return token_from_header_values(values)
 
 
 def _error(status: int, message: str) -> dict[str, Any]:
     return {"error": {"message": message, "type": "agent_jmap_error", "code": status}}
 
 
-def _redact(message: str, password: str) -> str:
-    if password and password in message:
-        return message.replace(password, "[redacted]")
+def _redact(message: str, token: str) -> str:
+    if token and token in message:
+        return message.replace(token, "[redacted]")
     return message
 
 
@@ -99,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, _error(500, "internal adapter error"))
 
     def _handle_route(self) -> None:
-        password = ""
+        token = ""
         try:
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
@@ -125,10 +126,10 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self._json(404, _error(404, "not found"))
                 return
-            password = extract_password(self.headers)
-            self._run_route(route, password)
+            token = extract_token(self.headers)
+            self._run_route(route, token)
         except AdapterError as exc:
-            self._json(exc.status, _error(exc.status, _redact(str(exc), password)))
+            self._json(exc.status, _error(exc.status, _redact(str(exc), token)))
         except Exception as exc:
             LOG.error("agent-jmap request failed: %s", type(exc).__name__)
             self._json(500, _error(500, "internal adapter error"))
@@ -194,20 +195,20 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError("request body must be a JSON object", 400)
         return parsed
 
-    def _run_route(self, route: tuple[str, Any], password: str) -> None:
+    def _run_route(self, route: tuple[str, Any], token: str) -> None:
         action, argument = route
         client = cast(AdapterServer, self.server).client
         if action == "mail_list":
-            self._json(200, folders.list_folders(client, password))
+            self._json(200, folders.list_folders(client, token))
         elif action == "mail_create":
-            self._json(201, folders.create_folder(client, password, self._json_body()))
+            self._json(201, folders.create_folder(client, token, self._json_body()))
         elif action == "mail_rename":
             self._json(
                 200,
-                folders.rename_folder(client, password, argument, self._json_body()),
+                folders.rename_folder(client, token, argument, self._json_body()),
             )
         elif action == "mail_delete":
-            self._json(200, folders.delete_folder(client, password, argument))
+            self._json(200, folders.delete_folder(client, token, argument))
         else:
             raise RequestError("not found", 404)
 

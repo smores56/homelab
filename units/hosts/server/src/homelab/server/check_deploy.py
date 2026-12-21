@@ -825,8 +825,12 @@ def run(ctx: Context, report: Report) -> None:
         "mail_folder_rename",
         "mail_folder_delete",
         "Mailbox/get",
-        "materia-agent-thundermail-app-password",
+        "materia-agent-fastmail-api-token",
+        "FASTMAIL_API_TOKEN_FILE",
+        "https://api.fastmail.com",
+        "Authorization: Bearer",
         "session_http_status 200",
+        "roles",
     )
     missing_tools = _missing(runbook, tools_needles)
     report.check(
@@ -839,8 +843,10 @@ def run(ctx: Context, report: Report) -> None:
         "sudo systemctl restart agent-config.service",
         "sudo systemctl restart agent-local.service",
         "sudo systemctl restart agentgateway.service",
-        "sudo systemctl restart agentgateway.service agent-mail-stream.service",
+        "sudo systemctl restart agent-mail-stream.service",
         "sudo systemctl start agent-collect-calendar.service",
+        "`agent-fastmail-api-token`",
+        "x-fastmail-api-token",
         "agentgateway-egress.service` is secret-free and does not restart",
         "agent-jmap.service` mounts no secret",
     )
@@ -897,6 +903,7 @@ def run(ctx: Context, report: Report) -> None:
         "`agentgateway-agents`",
         "`agentgateway-agents-egress.service` is secret-free",
         "`agent-immich-api-key`",
+        "`agent-fastmail-api-token`",
         "`agent-thundermail-app-password`",
         "`agentgateway-egress.service` is secret-free",
         "`agent-jmap` adapter is secret-free at rest",

@@ -1,6 +1,6 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-immich-api-key", "agent-simplefin-access-url", "agent-thundermail-app-password", "agent-tinyfish-api-key"]
+Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-fastmail-api-token", "agent-immich-api-key", "agent-simplefin-access-url", "agent-thundermail-app-password", "agent-tinyfish-api-key"]
 
 Scripts = ["agent-egress.sh", "agent-gateway-guard.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh"]
 
@@ -62,7 +62,7 @@ RestartedBy = ["agent-local.container", "agent-local.network", "agent-gateway.ne
 
 [[Services]]
 Service = "agentgateway.service"
-RestartedBy = ["agentgateway.container", "gateway/config.yaml", "gateway/immich.openapi.json", "gateway/thundermail.openapi.json", "agent-gateway.network", "agent-immich.network", "agent-jmap.network"]
+RestartedBy = ["agentgateway.container", "gateway/config.yaml", "gateway/immich.openapi.json", "gateway/fastmail.openapi.json", "agent-gateway.network", "agent-immich.network", "agent-jmap.network"]
 
 [[Services]]
 Service = "agentgateway-egress.service"

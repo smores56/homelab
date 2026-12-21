@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 from homelab.agent_jmap import server
-from homelab.agent_jmap.jmap import FIXED_ORIGIN, JMAPClient
+from homelab.agent_jmap.jmap import JMAPClient
 from jmap_fixture import (
     OMIT,
-    PASSWORD,
+    TOKEN,
     FakeTransport,
     ServerHarness,
-    expected_basic,
+    expected_bearer,
     raw_http,
 )
 
@@ -72,20 +72,20 @@ def test_production_source_never_binds_wildcard_or_reads_environment() -> None:
 
 def test_healthz_is_the_only_probe() -> None:
     with ServerHarness() as harness:
-        get = harness.request("GET", "/healthz", password=OMIT)
+        get = harness.request("GET", "/healthz", token=OMIT)
         assert get.status == 200
         assert get.body == {"status": "ok"}
         assert get.headers["content-type"] == "application/json"
         assert get.headers["cache-control"] == "no-store"
-        head = harness.request("HEAD", "/healthz", password=OMIT)
+        head = harness.request("HEAD", "/healthz", token=OMIT)
         assert head.status == 200
         assert head.raw == b""
-        post = harness.request("POST", "/healthz", password=OMIT, body=b"{}")
+        post = harness.request("POST", "/healthz", token=OMIT, body=b"{}")
         assert post.status == 405
         assert post.headers["allow"] == "GET"
-        assert harness.request("GET", "/healthz?x=1", password=OMIT).status == 400
+        assert harness.request("GET", "/healthz?x=1", token=OMIT).status == 400
         for path in ("/", "/mcp", "/tools", "/metrics", "/healthz/", "/readyz"):
-            assert harness.request("GET", path, password=OMIT).status == 404
+            assert harness.request("GET", path, token=OMIT).status == 404
         assert harness.transport.calls == []
 
 
@@ -94,15 +94,15 @@ def test_routes_reject_queries_and_unknown_methods_without_upstream() -> None:
         query = harness.request("GET", "/mail/folders?x=1")
         assert query.status == 400
         assert "query" in query.body["error"]["message"]
-        assert harness.request("PUT", "/mail/folders", password=OMIT).status == 405
-        allowed = harness.request("PUT", "/mail/folders", password=OMIT).headers["allow"]
+        assert harness.request("PUT", "/mail/folders", token=OMIT).status == 405
+        allowed = harness.request("PUT", "/mail/folders", token=OMIT).headers["allow"]
         assert allowed == "GET, POST"
         assert harness.transport.calls == []
 
 
 def test_missing_header_is_4xx_and_never_reaches_provider() -> None:
     with ServerHarness() as harness:
-        result = harness.request("GET", "/mail/folders", password=OMIT)
+        result = harness.request("GET", "/mail/folders", token=OMIT)
     assert result.status == 400
     assert result.body["error"]["code"] == 400
     assert "missing" in result.body["error"]["message"]
@@ -116,15 +116,15 @@ def test_duplicate_empty_and_whitespace_headers_are_refused(caplog) -> None:
                 "GET",
                 "/mail/folders",
                 header_items=[
-                    ("x-thundermail-password", "first-value"),
-                    ("x-thundermail-password", "second-value"),
+                    ("x-fastmail-api-token", "first-value"),
+                    ("x-fastmail-api-token", "second-value"),
                 ],
             )
             empty = harness.request(
-                "GET", "/mail/folders", header_items=[("x-thundermail-password", "")]
+                "GET", "/mail/folders", header_items=[("x-fastmail-api-token", "")]
             )
             whitespace = harness.request(
-                "GET", "/mail/folders", header_items=[("x-thundermail-password", "   ")]
+                "GET", "/mail/folders", header_items=[("x-fastmail-api-token", "   ")]
             )
         assert duplicate.status == 400
         assert "duplicate" in duplicate.body["error"]["message"]
@@ -140,11 +140,11 @@ def test_duplicate_empty_and_whitespace_headers_are_refused(caplog) -> None:
 def test_malformed_headers_fail_without_echoing_or_logging(caplog, capsys) -> None:
     with ServerHarness() as harness:
         with caplog.at_level(logging.DEBUG, logger="agent-jmap"):
-            non_ascii = harness.request("GET", "/mail/folders", password="super-secret-pässwörd")
+            non_ascii = harness.request("GET", "/mail/folders", token="super-secret-tökén")
             raw_request = (
                 b"POST /mail/folders HTTP/1.1\r\n"
                 b"Host: agent-jmap\r\n"
-                b"x-thundermail-password: bad\x01super-secret-value\r\n"
+                b"x-fastmail-api-token: bad\x01super-secret-value\r\n"
                 b"Content-Type: application/json\r\n"
                 b"Content-Length: 2\r\n"
                 b"Connection: close\r\n\r\n{}"
@@ -157,25 +157,28 @@ def test_malformed_headers_fail_without_echoing_or_logging(caplog, capsys) -> No
         combined = (
             caplog.text + captured.out + captured.err + non_ascii.raw.decode() + raw_result.decode()
         )
-        assert "super-secret-pässwörd" not in combined
+        assert "super-secret-tökén" not in combined
         assert "super-secret-value" not in combined
         assert harness.transport.calls == []
 
 
-def test_each_request_computes_basic_auth_per_request_without_logging(caplog, capsys) -> None:
-    first = "first-signing-password"
-    second = "second-signing-password"
+def test_each_request_computes_bearer_auth_per_request_without_logging(caplog, capsys) -> None:
+    first = "first-signing-token"
+    second = "second-signing-token"
     with ServerHarness() as harness:
         with caplog.at_level(logging.DEBUG, logger="agent-jmap"):
-            one = harness.request("GET", "/mail/folders", password=first)
-            two = harness.request("GET", "/mail/folders", password=second)
+            one = harness.request("GET", "/mail/folders", token=first)
+            two = harness.request("GET", "/mail/folders", token=second)
         assert one.status == 200
         assert two.status == 200
         assert len(harness.transport.calls) == 4
         auth = [call["headers"]["Authorization"] for call in harness.transport.calls]
-        assert auth[0] == auth[1] == expected_basic(first)
-        assert auth[2] == auth[3] == expected_basic(second)
-        assert all(call["url"].startswith(FIXED_ORIGIN) for call in harness.transport.calls)
+        assert auth[0] == auth[1] == expected_bearer(first)
+        assert auth[2] == auth[3] == expected_bearer(second)
+        assert all(
+            call["url"].startswith(("https://api.fastmail.com/", "https://phl.api.fastmail.com/"))
+            for call in harness.transport.calls
+        )
         captured = capsys.readouterr()
         combined = caplog.text + captured.out + captured.err + one.raw.decode() + two.raw.decode()
         assert first not in combined
@@ -193,35 +196,37 @@ def test_no_credential_or_state_is_persisted_in_cwd(
     assert list(tmp_path.rglob("*")) == []
     transport = FakeTransport()
     client = JMAPClient(transport)
-    session = client.session(PASSWORD)
-    assert PASSWORD not in repr(client.__dict__)
-    assert PASSWORD not in repr(session)
+    session = client.session(TOKEN)
+    assert TOKEN not in repr(client.__dict__)
+    assert TOKEN not in repr(session)
 
 
-def test_provider_error_containing_password_is_redacted(caplog, capsys) -> None:
+def test_provider_error_containing_token_is_redacted(caplog, capsys) -> None:
     transport = FakeTransport()
     transport.api_hook = lambda method, arguments, using: (
         "error",
-        {"type": "serverFail", "description": f"leaked {PASSWORD} in provider text"},
+        {"type": "serverFail", "description": f"leaked {TOKEN} in provider text"},
     )
     with ServerHarness(transport) as harness:
         with caplog.at_level(logging.DEBUG, logger="agent-jmap"):
             result = harness.request("GET", "/mail/folders")
         assert result.status == 400
-        assert PASSWORD not in result.raw.decode()
+        assert TOKEN not in result.raw.decode()
         assert "[redacted]" in result.body["error"]["message"]
         captured = capsys.readouterr()
-        assert PASSWORD not in caplog.text
-        assert PASSWORD not in captured.out + captured.err
-        # The upstream HTTP call did receive the Basic credential.
-        assert all(call["headers"]["Authorization"] == expected_basic() for call in transport.calls)
+        assert TOKEN not in caplog.text
+        assert TOKEN not in captured.out + captured.err
+        # The upstream HTTP call did receive the Bearer token.
+        assert all(
+            call["headers"]["Authorization"] == expected_bearer() for call in transport.calls
+        )
 
 
-def test_unexpected_exception_with_password_returns_fixed_500_without_leak(caplog, capsys) -> None:
+def test_unexpected_exception_with_token_returns_fixed_500_without_leak(caplog, capsys) -> None:
     transport = FakeTransport()
 
     def explode(method: str, url: str, headers: dict[str, str], body: bytes | None):
-        raise RuntimeError(f"secret {PASSWORD}")
+        raise RuntimeError(f"secret {TOKEN}")
 
     transport.raw_hook = explode
     with ServerHarness(transport) as harness:
@@ -235,26 +240,26 @@ def test_unexpected_exception_with_password_returns_fixed_500_without_leak(caplo
                 "code": 500,
             }
         }
-        assert PASSWORD not in result.raw.decode()
+        assert TOKEN not in result.raw.decode()
         assert "RuntimeError" in caplog.text
-        assert PASSWORD not in caplog.text
+        assert TOKEN not in caplog.text
         captured = capsys.readouterr()
-        assert PASSWORD not in captured.out + captured.err
+        assert TOKEN not in captured.out + captured.err
 
 
 def test_provider_401_is_4xx_json_without_upstream_body_or_secret() -> None:
     transport = FakeTransport()
     transport.raw_hook = lambda method, url, headers, body: (
         401,
-        {"www-authenticate": "Basic"},
-        b"upstream denied test-app-password",
+        {"www-authenticate": "Bearer"},
+        b"upstream denied test-api-token",
     )
     with ServerHarness(transport) as harness:
         result = harness.request("GET", "/mail/folders")
     assert result.status == 401
     assert result.body["error"]["code"] == 401
-    assert result.body["error"]["message"] == "Thundermail authentication failed"
-    assert PASSWORD not in result.raw.decode()
+    assert result.body["error"]["message"] == "Fastmail authentication failed"
+    assert TOKEN not in result.raw.decode()
     assert b"upstream denied" not in result.raw
 
 
@@ -265,7 +270,7 @@ def test_request_body_limits_are_refused() -> None:
             "/mail/folders",
             body=b"x",
             header_items=[
-                ("x-thundermail-password", PASSWORD),
+                ("x-fastmail-api-token", TOKEN),
                 ("Content-Type", "application/json"),
                 ("Content-Length", str(server.MAX_BODY_BYTES + 1)),
             ],
@@ -279,7 +284,7 @@ def test_bad_content_length_is_refused_without_hanging() -> None:
         raw_request = (
             b"POST /mail/folders HTTP/1.1\r\n"
             b"Host: agent-jmap\r\n"
-            b"x-thundermail-password: " + PASSWORD.encode() + b"\r\n"
+            b"x-fastmail-api-token: " + TOKEN.encode() + b"\r\n"
             b"Content-Length: nope\r\n"
             b"Connection: close\r\n\r\n"
         )

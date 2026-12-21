@@ -27,7 +27,10 @@ def test_image_has_no_secret_mount_state_or_root_runtime() -> None:
     assert "FROM ${PYTHON_BASE_IMAGE} AS wheels" in containerfile
     assert "uv build --wheel --out-dir /wheels units/agents/agent-jmap" in containerfile
     assert 'LABEL org.opencontainers.image.title="homelab agent-jmap"' in containerfile
-    assert "org.opencontainers.image.description=" in containerfile
+    assert (
+        'org.opencontainers.image.description="Secret-free-at-rest Fastmail JMAP REST adapter"'
+        in containerfile
+    )
     assert "USER 1000:1000" in containerfile
     assert 'ENTRYPOINT ["/app/venv/bin/python", "-m", "homelab.agent_jmap"]' in containerfile
     for forbidden in (
@@ -58,14 +61,31 @@ def test_source_declares_expected_guards_fixed_origin_and_no_state() -> None:
     server = (package / "server.py").read_text(encoding="utf-8")
     combined = "\n".join((jmap, folders, server))
 
-    assert 'FIXED_ORIGIN = "https://mail.thundermail.com"' in jmap
-    assert 'ACCOUNT = "smores@thundermail.com"' in jmap
-    assert '"Authorization": _basic(password)' in jmap
+    assert 'SESSION_ORIGIN = "https://api.fastmail.com"' in jmap
+    assert 'SESSION_HOST = "api.fastmail.com"' in jmap
+    assert "ACCOUNT" not in jmap
+    assert "_basic" not in jmap
+    assert "Basic" not in jmap
+    assert "base64" not in jmap
+    assert '"Authorization": _bearer(token)' in jmap
+    assert "Bearer " in jmap
     assert "300 <= status <= 399" in jmap
+    assert (
+        'REGIONAL_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.api\\.fastmail\\.com$")'
+        in jmap
+    )
+    assert "upload_url" not in jmap
+    assert "download_url" not in jmap
+    assert "uploadUrl" not in jmap
+    assert "downloadUrl" not in jmap
+    assert "fastmailusercontent.com" not in combined
     assert '"onDestroyRemoveEmails": False' in folders
-    assert 'PASSWORD_HEADER = "x-thundermail-password"' in server
+    assert "SYSTEM_ROLES" not in folders
+    assert "if isinstance(role, str) and role:" in folders
+    assert 'TOKEN_HEADER = "x-fastmail-api-token"' in server
     assert 'LISTEN_HOST = "10.89.77.3"' in server
     assert "LISTEN_PORT = 18013" in server
+    assert "Fastmail" in combined
 
     for forbidden in (
         "os.environ",
@@ -87,14 +107,22 @@ def test_source_declares_expected_guards_fixed_origin_and_no_state() -> None:
 def test_readme_records_live_read_only_session_probe() -> None:
     readme = (UNIT / "README.md").read_text(encoding="utf-8")
     assert "Authenticated read-only session probe before cutover" in readme
+    assert "FASTMAIL_API_TOKEN_FILE" in readme
     assert "/.well-known/jmap" in readme
     assert "/jmap/session" in readme
+    assert "https://api.fastmail.com" in readme
     assert "urn:ietf:params:jmap:mail" in readme
+    assert "Authorization: Bearer" in readme
+    assert "Mailbox/get" in readme
+    assert "roles" in readme
+    assert "apiUrl" in readme
+    assert "phl.api.fastmail.com" in readme
     assert "stop before the gateway cutover" in readme
     assert "never require this credential" in readme
+    assert "Fastmail" in readme
     for route in (
         "/mail/folders",
-        "x-thundermail-password",
+        "x-fastmail-api-token",
         "onDestroyRemoveEmails: false",
     ):
         assert route in readme, route

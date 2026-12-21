@@ -1,5 +1,5 @@
 # The agentgateway MCP broker: the only container that holds brokered provider
-# credentials (the Immich API key and the Thundermail app password). It serves
+# credentials (the Immich API key and the Fastmail API token). It serves
 # the assistant's single MCP endpoint on fixed
 # 10.89.75.2:18011 and reaches only the internal Immich and JMAP bridges; none
 # of its networks has a default route, so its credentials cannot be spent on
@@ -12,7 +12,7 @@
 # dropped, and /run/secrets is a tmpfs for the 0400 mounts. Configuration and
 # the curated OpenAPI schemas are component data resources mounted read-only.
 [Unit]
-Description=agentgateway MCP broker (Immich and Thundermail tools)
+Description=agentgateway MCP broker (Immich and Fastmail tools)
 Requires=agent-gateway-network.service agent-immich-network.service agent-jmap-network.service
 After=network-online.target agent-gateway-network.service agent-immich-network.service agent-jmap-network.service
 Wants=network-online.target
@@ -27,7 +27,7 @@ User=65532:65532
 Exec=--file /etc/agentgateway/config.yaml
 Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z
 Secret=materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=65532,gid=65532,mode=0400
-Secret=materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=65532,gid=65532,mode=0400
+Secret=materia-agent-fastmail-api-token,type=mount,target=/run/secrets/agent-fastmail-api-token,uid=65532,gid=65532,mode=0400
 ReadOnly=true
 # crun 1.31 stopped creating a mounted secret's mount point on a read-only
 # rootfs, so the directory the secret lands in is a tmpfs (podman #30301).

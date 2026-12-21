@@ -16,7 +16,7 @@ GATEWAY = f"{AGENT}/gateway"
 BROKER = f"{GATEWAY}/config.yaml"
 EGRESS = f"{GATEWAY}/egress.yaml"
 IMMICH_SCHEMA = f"{GATEWAY}/immich.openapi.json"
-THUNDERMAIL_SCHEMA = f"{GATEWAY}/thundermail.openapi.json"
+FASTMAIL_SCHEMA = f"{GATEWAY}/fastmail.openapi.json"
 POLICY = "units/platform/state/containers/policy.d/server.json"
 ASSISTANT_CONFIG = "units/hosts/server/state/rootfs/usr/share/homelab/agent/opencode.json"
 DIGEST_IMAGE = (
@@ -32,13 +32,13 @@ IMMICH_TOOLS = [
     "immich_album_remove_asset",
     "immich_asset_search",
 ]
-THUNDERMAIL_TOOLS = [
+FASTMAIL_TOOLS = [
     "mail_folder_list",
     "mail_folder_create",
     "mail_folder_rename",
     "mail_folder_delete",
 ]
-ALLOWED_TOOLS = [*IMMICH_TOOLS, *THUNDERMAIL_TOOLS]
+ALLOWED_TOOLS = [*IMMICH_TOOLS, *FASTMAIL_TOOLS]
 DEDICATED_NETWORKS = {
     "agent-gateway.network": "10.89.75.0/24",
     "agent-proxy.network": "10.89.78.0/24",
@@ -91,7 +91,7 @@ def _operations(schema: dict[str, Any]) -> dict[tuple[str, str], str]:
     }
 
 
-def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> None:
+def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     broker = _active(_text(repo_root, BROKER))
     assert _top_level_keys(broker) == ["config", "gateways", "mcp"]
@@ -123,20 +123,20 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
         "      host: 10.89.76.3:2283\n"
     ) in broker
     assert (
-        "  - name: thundermail\n"
+        "  - name: fastmail\n"
         "    openapi:\n"
         "      schema:\n"
-        "        file: /etc/agentgateway/thundermail.openapi.json\n"
+        "        file: /etc/agentgateway/fastmail.openapi.json\n"
         "      host: 10.89.77.3:18013\n"
         "    policies:\n"
         "      backendAuth:\n"
         "        credentials:\n"
         "        - location:\n"
         "            header:\n"
-        "              name: x-thundermail-password\n"
+        "              name: x-fastmail-api-token\n"
         '              prefix: ""\n'
         "          key:\n"
-        "            file: /run/secrets/agent-thundermail-app-password\n"
+        "            file: /run/secrets/agent-fastmail-api-token\n"
     ) in broker
     assert broker.count("  - name:") == 2
     assert "connect:" not in broker
@@ -203,30 +203,31 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
     )
     assert not any(path.startswith("/api/assets") for path in immich_schema["paths"])
 
-    thundermail_schema = json.loads(_text(repo_root, THUNDERMAIL_SCHEMA))
-    assert thundermail_schema["openapi"].startswith("3.0")
-    thundermail_operations = _operations(thundermail_schema)
-    assert thundermail_operations == {
+    fastmail_schema = json.loads(_text(repo_root, FASTMAIL_SCHEMA))
+    assert fastmail_schema["openapi"].startswith("3.0")
+    fastmail_operations = _operations(fastmail_schema)
+    assert fastmail_operations == {
         ("/mail/folders", "get"): "mail_folder_list",
         ("/mail/folders", "post"): "mail_folder_create",
         ("/mail/folders/{id}", "patch"): "mail_folder_rename",
         ("/mail/folders/{id}", "delete"): "mail_folder_delete",
     }
-    assert sorted(thundermail_operations.values()) == sorted(THUNDERMAIL_TOOLS)
-    assert len(thundermail_operations) == len(set(thundermail_operations.values())) == 4
-    assert set(thundermail_schema["paths"]) == {
+    assert sorted(fastmail_operations.values()) == sorted(FASTMAIL_TOOLS)
+    assert len(fastmail_operations) == len(set(fastmail_operations.values())) == 4
+    assert set(fastmail_schema["paths"]) == {
         "/mail/folders",
         "/mail/folders/{id}",
     }
-    assert thundermail_schema["info"]["description"] == (
+    assert fastmail_schema["info"]["title"] == "Homelab Fastmail gateway subset"
+    assert fastmail_schema["info"]["description"] == (
         "Curated mail-folder operations exposed through agentgateway. The broker injects the "
-        "Thundermail password as the private x-thundermail-password header and the adapter "
-        "converts it to HTTP Basic per request; 4xx adapter responses are JSON errors."
+        "Fastmail API token as the private x-fastmail-api-token header and the adapter sends "
+        "it as Authorization: Bearer per request; 4xx adapter responses are JSON errors."
     )
-    assert sorted([*immich_operations.values(), *thundermail_operations.values()]) == sorted(
+    assert sorted([*immich_operations.values(), *fastmail_operations.values()]) == sorted(
         ALLOWED_TOOLS
     )
-    for methods in thundermail_schema["paths"].values():
+    for methods in fastmail_schema["paths"].values():
         operations = {
             method.lower(): operation
             for method, operation in methods.items()
@@ -242,7 +243,7 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
                 == "#/components/schemas/Error"
             )
 
-    schemas = thundermail_schema["components"]["schemas"]
+    schemas = fastmail_schema["components"]["schemas"]
     assert schemas["MailFolderCreate"]["required"] == ["name"]
     assert schemas["MailFolderCreate"]["additionalProperties"] is False
     assert set(schemas["MailFolderCreate"]["properties"]) == {"name", "parent_id"}
@@ -262,13 +263,13 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
         ("/mail/folders/{id}", "patch"): "MailFolderRename",
     }
     for (path, method), schema_name in request_bodies.items():
-        request_body = thundermail_schema["paths"][path][method]["requestBody"]
+        request_body = fastmail_schema["paths"][path][method]["requestBody"]
         assert request_body["required"] is True
         assert (
             request_body["content"]["application/json"]["schema"]["$ref"]
             == f"#/components/schemas/{schema_name}"
         )
-    assert "/jmap" not in thundermail_schema["paths"]
+    assert "/jmap" not in fastmail_schema["paths"]
 
 
 def test_egress_config_is_tunnel_sni_pinned_without_an_os_port_443_socket() -> None:
@@ -347,8 +348,8 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert _directive(broker_text, "Secret") == [
         "materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,"
         "uid=65532,gid=65532,mode=0400",
-        "materia-agent-thundermail-app-password,type=mount,"
-        "target=/run/secrets/agent-thundermail-app-password,"
+        "materia-agent-fastmail-api-token,type=mount,"
+        "target=/run/secrets/agent-fastmail-api-token,"
         "uid=65532,gid=65532,mode=0400",
     ]
     assert _directive(broker_text, "Tmpfs") == ["/run/secrets:rw,nosuid,nodev,mode=0755"]
@@ -382,7 +383,7 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
         "/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z"
     ]
     assert _directive(proxy_text, "Secret") == []
-    assert "x-thundermail-password" not in _active(proxy_text)
+    assert "x-fastmail-api-token" not in _active(proxy_text)
     assert "x-api-key" not in _active(proxy_text)
     assert "backendAuth" not in _active(proxy_text)
     assert _directive(proxy_text, "ReadOnly") == ["true"]
@@ -440,7 +441,23 @@ def test_jmap_adapter_quadlet_is_secret_free_and_manifest_owned() -> None:
     }
     assert "0.0.0.0" not in active
     assert "/run/secrets" not in active
-    assert "mail.thundermail.com" not in active
+    assert "https://api.fastmail.com" in adapter_text
+    assert "api.fastmail.com" in adapter_text
+    assert "Fastmail" in adapter_text
+    assert "materia-agent-fastmail-api-token" not in adapter_text
+    namespace_mounts = sorted(
+        path.relative_to(repo_root).as_posix()
+        for path in (repo_root / MATERIA).glob("*/*.container")
+        if "materia-agent-fastmail-api-token" in path.read_text(encoding="utf-8")
+    )
+    assert namespace_mounts == [f"{AGENT}/agentgateway.container"]
+    broker_text = _text(repo_root, BROKER)
+    assert "name: fastmail" in broker_text
+    container_text = _text(repo_root, f"{AGENT}/agentgateway.container")
+    assert "Fastmail" in container_text
+    assert "materia-agent-fastmail-api-token" in container_text
+    network_text = _text(repo_root, f"{AGENT}/agent-jmap.network")
+    assert "api.fastmail.com" in network_text
 
     manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
     rows = {row["Service"]: row for row in manifest["Services"]}
@@ -448,7 +465,7 @@ def test_jmap_adapter_quadlet_is_secret_free_and_manifest_owned() -> None:
         "agentgateway.container",
         "gateway/config.yaml",
         "gateway/immich.openapi.json",
-        "gateway/thundermail.openapi.json",
+        "gateway/fastmail.openapi.json",
         "agent-gateway.network",
         "agent-immich.network",
         "agent-jmap.network",

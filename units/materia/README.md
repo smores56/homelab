@@ -267,7 +267,7 @@ collectors, mail stream, assistant updater and the feeds and agent-local backup
 profiles; the `host-jobs` component carries the GitHub capture,
 state and home snapshots, wallpapers backup profile and the tailnet Serve
 reconciler. The gateway broker is the only holder of the Immich API key and
-Thundermail app password, serves MCP at fixed `10.89.75.2:18011` on the
+Fastmail API token, serves MCP at fixed `10.89.75.2:18011` on the
 no-default-route `agent-gateway.network` (`10.89.75.0/24`), and reaches only the
 internal `agent-immich.network` (`10.89.76.0/24`, peer `immich-server`
 `10.89.76.3`) and `agent-jmap.network` (`10.89.77.0/24`, adapter

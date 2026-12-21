@@ -1,8 +1,10 @@
-# The secret-free-at-rest JMAP adapter image.
+# The secret-free-at-rest Fastmail JMAP adapter image.
 #
-# The adapter transits the broker-supplied Thundermail app password from the
-# private request header to HTTP Basic in memory; it holds no credential, no
-# state volume and no secret mount. The unit is stdlib-only on the shared
+# The adapter transits the broker-supplied Fastmail API token from the private
+# `x-fastmail-api-token` request header to `Authorization: Bearer` in memory; it
+# pins session discovery to https://api.fastmail.com and later requests to the
+# validated session-selected api.fastmail.com origin. It holds no credential,
+# no state volume and no secret mount. The unit is stdlib-only on the shared
 # python-base runtime, so the wheel build is the whole image.
 ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
 
@@ -18,7 +20,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM ${PYTHON_BASE_IMAGE}
 LABEL org.opencontainers.image.title="homelab agent-jmap" \
-      org.opencontainers.image.description="Secret-free-at-rest Thundermail JMAP REST adapter"
+      org.opencontainers.image.description="Secret-free-at-rest Fastmail JMAP REST adapter"
 
 COPY --from=wheels /wheels /tmp/wheels
 RUN --mount=type=cache,target=/root/.cache/uv \

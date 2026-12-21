@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Homelab Thundermail gateway subset",
+    "title": "Homelab Fastmail gateway subset",
     "version": "1.0.0",
-    "description": "Curated mail-folder operations exposed through agentgateway. The broker injects the Thundermail password as the private x-thundermail-password header and the adapter converts it to HTTP Basic per request; 4xx adapter responses are JSON errors."
+    "description": "Curated mail-folder operations exposed through agentgateway. The broker injects the Fastmail API token as the private x-fastmail-api-token header and the adapter sends it as Authorization: Bearer per request; 4xx adapter responses are JSON errors."
   },
   "paths": {
     "/mail/folders": {

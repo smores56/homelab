@@ -3,7 +3,7 @@
 Non-owning group for the first-party machine-scope agent stack:
 
 - `agent-egress` -- allowlist CONNECT egress proxy package and image.
-- `agent-jmap` -- secret-free-at-rest Thundermail JMAP adapter package and image.
+- `agent-jmap` -- secret-free-at-rest Fastmail JMAP adapter package and image.
 - `agent-runtime` -- shared Python 3.14 runtime image for agent workloads.
 - `assistant` -- personal assistant OpenCode runtime image derived from
   `agent-runtime`.

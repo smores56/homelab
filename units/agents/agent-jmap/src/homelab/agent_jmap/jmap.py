@@ -1,25 +1,28 @@
 """The pinned JMAP client: session discovery, batches and errors.
 
-Every request goes to the fixed origin ``https://mail.thundermail.com`` with
-HTTP Basic derived from the request's single accepted password header. The
-client refuses redirects, validates returned API/upload/download URLs against
-that origin, and never logs headers or raw upstream error bodies.
+Session discovery goes to the fixed ``https://api.fastmail.com`` origin. The
+session's ``apiUrl`` may name that host or exactly one regional label under
+``api.fastmail.com`` (for example ``phl.api.fastmail.com``); every later request
+is pinned to that validated session-selected origin. Requests use
+``Authorization: Bearer`` derived from the request's single accepted token
+header. The client refuses redirects, validates URLs strictly and never logs
+headers or raw upstream error bodies.
 """
 
 from __future__ import annotations
 
-import base64
 import http.client
 import json
+import re
 import ssl
 import urllib.parse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-FIXED_ORIGIN = "https://mail.thundermail.com"
-FIXED_HOST = "mail.thundermail.com"
-ACCOUNT = "smores@thundermail.com"
+SESSION_ORIGIN = "https://api.fastmail.com"
+SESSION_HOST = "api.fastmail.com"
+REGIONAL_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.api\.fastmail\.com$")
 SESSION_PATH = "/jmap/session"
 FALLBACK_SESSION_PATH = "/.well-known/jmap"
 CORE_CAPABILITY = "urn:ietf:params:jmap:core"
@@ -55,15 +58,18 @@ class TransportError(Exception):
 
 @dataclass(frozen=True)
 class Session:
-    """A validated JMAP session resource on the fixed origin."""
+    """A validated JMAP session resource with its pinned API origin."""
 
     api_url: str
-    upload_url: str | None
-    download_url: str | None
+    origin: str
     capabilities: frozenset[str]
     account_capabilities: Mapping[str, frozenset[str]]
     primary: Mapping[str, str]
     accounts: frozenset[str]
+
+    @property
+    def api_origin(self) -> str:
+        return self.origin
 
     def supports(self, capability: str, account_id: str | None = None) -> bool:
         if capability not in self.capabilities:
@@ -76,100 +82,142 @@ class Session:
 
     def primary_account(self, capability: str, label: str) -> str:
         if not self.supports(capability):
-            raise RequestError(f"Thundermail does not advertise the JMAP {label} capability", 400)
+            raise RequestError(f"Fastmail does not advertise the JMAP {label} capability", 400)
         account = self.primary.get(capability)
         if not isinstance(account, str) or not account:
-            raise RequestError(f"Thundermail has no primary account for JMAP {label}", 400)
+            raise RequestError(f"Fastmail has no primary account for JMAP {label}", 400)
         if account not in self.accounts:
-            raise UpstreamError(f"Thundermail named an unknown JMAP {label} account", 502)
+            raise UpstreamError(f"Fastmail named an unknown JMAP {label} account", 502)
         if not self.supports(capability, account):
             raise RequestError(
-                f"Thundermail does not advertise the JMAP {label} capability for the account",
+                f"Fastmail does not advertise the JMAP {label} capability for the account",
                 400,
             )
         return account
 
 
-def _basic(password: str) -> str:
-    token = base64.b64encode(f"{ACCOUNT}:{password}".encode()).decode("ascii")
-    return f"Basic {token}"
+def _bearer(token: str) -> str:
+    return f"Bearer {token}"
 
 
-def _origin_url(value: Any, label: str) -> str:
-    """Return an absolute URL on the fixed origin or refuse it.
+def _single_allowed_host(host: Any) -> bool:
+    if not isinstance(host, str):
+        return False
+    return host == SESSION_HOST or REGIONAL_HOST_RE.fullmatch(host) is not None
 
-    Relative paths beginning with one slash resolve against the fixed origin;
-    absolute URLs must carry the exact https origin. Other schemes, hosts,
-    ports, userinfo, fragments, backslashes and control or whitespace characters
-    are refused.
-    """
+
+def _malformed_url(value: str) -> bool:
+    return any(
+        ord(char) <= 0x20
+        or ord(char) == 0x7F
+        or 0x80 <= ord(char) <= 0x9F
+        or char.isspace()
+        or char == "\\"
+        for char in value
+    )
+
+
+def _fastmail_url(value: Any, label: str) -> tuple[str, str]:
+    """Return ``(origin, url)`` for an absolute URL on an allowed Fastmail API host."""
     if not isinstance(value, str) or not value.strip():
-        raise UpstreamError(f"Thundermail {label} URL is missing", 502)
-    text = value.strip()
-    if any(ord(char) <= 0x20 or ord(char) == 0x7F or char == "\\" for char in text):
-        raise UpstreamError(f"Thundermail {label} URL is malformed", 502)
+        raise UpstreamError(f"Fastmail {label} URL is missing", 502)
+    text = value
+    if _malformed_url(text) or "#" in text:
+        raise UpstreamError(f"Fastmail {label} URL is malformed", 502)
     if text.startswith("//"):
-        raise UpstreamError(f"Thundermail {label} URL is not on the fixed origin", 502)
-    candidate = FIXED_ORIGIN + text if text.startswith("/") else text
-    parsed = urllib.parse.urlsplit(candidate)
+        raise UpstreamError(f"Fastmail {label} URL is not on an allowed Fastmail API origin", 502)
+    parsed = urllib.parse.urlsplit(text)
+    host = parsed.hostname
     if (
         parsed.scheme != "https"
-        or parsed.hostname != FIXED_HOST
-        or parsed.netloc not in (FIXED_HOST, f"{FIXED_HOST}:443")
+        or not _single_allowed_host(host)
+        or parsed.netloc not in (host, f"{host}:443")
         or parsed.username is not None
         or parsed.password is not None
         or parsed.fragment
         or not parsed.path.startswith("/")
     ):
+        raise UpstreamError(f"Fastmail {label} URL is not on an allowed Fastmail API origin", 502)
+    return f"https://{host}", text
+
+
+def _api_url(value: Any) -> tuple[str, str]:
+    """Resolve and validate a session ``apiUrl``.
+
+    Relative paths beginning with one slash resolve only against the fixed
+    session origin; absolute URLs must be HTTPS on ``api.fastmail.com`` or
+    exactly one regional label under it.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise UpstreamError("Fastmail apiUrl URL is missing", 502)
+    text = value
+    if _malformed_url(text) or "#" in text:
+        raise UpstreamError("Fastmail apiUrl URL is malformed", 502)
+    if text.startswith("//"):
+        raise UpstreamError("Fastmail apiUrl URL is not on an allowed Fastmail API origin", 502)
+    candidate = SESSION_ORIGIN + text if text.startswith("/") else text
+    return _fastmail_url(candidate, "apiUrl")
+
+
+def _origin_url(value: Any, label: str, origin: str | None = None) -> str:
+    """Return an absolute URL on an allowed host, or pinned to exact ``origin``."""
+    if origin is None:
+        return _fastmail_url(value, label)[1]
+    parsed_origin = urllib.parse.urlsplit(origin)
+    if (
+        parsed_origin.scheme != "https"
+        or not _single_allowed_host(parsed_origin.hostname)
+        or parsed_origin.netloc != parsed_origin.hostname
+        or parsed_origin.path not in ("", "/")
+        or parsed_origin.query
+        or parsed_origin.fragment
+    ):
+        raise UpstreamError("Fastmail request origin is not an allowed API origin", 502)
+    resolved_origin, text = _fastmail_url(value, label)
+    if resolved_origin != origin:
         raise UpstreamError(
-            f"Thundermail {label} URL is not on the fixed origin {FIXED_ORIGIN}",
-            502,
+            f"Fastmail {label} URL is not on the session-selected origin {origin}", 502
         )
-    return candidate
+    return text
 
 
 def _parse_session(payload: Any) -> Session:
     if not isinstance(payload, dict):
-        raise UpstreamError("Thundermail session is not a JSON object", 502)
-    api_url = _origin_url(payload.get("apiUrl"), "apiUrl")
-    upload_raw = payload.get("uploadUrl")
-    download_raw = payload.get("downloadUrl")
-    upload_url = None if upload_raw is None else _origin_url(upload_raw, "uploadUrl")
-    download_url = None if download_raw is None else _origin_url(download_raw, "downloadUrl")
+        raise UpstreamError("Fastmail session is not a JSON object", 502)
+    api_origin, api_url = _api_url(payload.get("apiUrl"))
     raw_capabilities = payload.get("capabilities")
     if not isinstance(raw_capabilities, dict):
-        raise UpstreamError("Thundermail session has no capabilities object", 502)
+        raise UpstreamError("Fastmail session has no capabilities object", 502)
     capabilities = frozenset(key for key in raw_capabilities if isinstance(key, str) and key)
     raw_accounts = payload.get("accounts")
     if not isinstance(raw_accounts, dict):
-        raise UpstreamError("Thundermail session has no accounts object", 502)
+        raise UpstreamError("Fastmail session has no accounts object", 502)
     accounts = frozenset(key for key in raw_accounts if isinstance(key, str) and key)
     if len(accounts) != len(raw_accounts):
-        raise UpstreamError("Thundermail session has a malformed account id", 502)
+        raise UpstreamError("Fastmail session has a malformed account id", 502)
     account_capabilities: dict[str, frozenset[str]] = {}
     for account_id, raw_account in raw_accounts.items():
         if not isinstance(raw_account, dict):
-            raise UpstreamError("Thundermail session has a malformed account", 502)
+            raise UpstreamError("Fastmail session has a malformed account", 502)
         account_caps_raw = raw_account.get("accountCapabilities")
         if not isinstance(account_caps_raw, dict):
-            raise UpstreamError("Thundermail session account has no accountCapabilities", 502)
+            raise UpstreamError("Fastmail session account has no accountCapabilities", 502)
         account_capabilities[account_id] = frozenset(
             key for key in account_caps_raw if isinstance(key, str) and key
         )
     raw_primary = payload.get("primaryAccounts", {})
     if not isinstance(raw_primary, dict):
-        raise UpstreamError("Thundermail session has a malformed primaryAccounts map", 502)
+        raise UpstreamError("Fastmail session has a malformed primaryAccounts map", 502)
     primary: dict[str, str] = {}
     for capability, account_id in raw_primary.items():
         if not isinstance(capability, str) or not isinstance(account_id, str):
-            raise UpstreamError("Thundermail session has a malformed primaryAccounts entry", 502)
+            raise UpstreamError("Fastmail session has a malformed primaryAccounts entry", 502)
         if account_id and account_id not in accounts:
-            raise UpstreamError("Thundermail session names an unknown primary account", 502)
+            raise UpstreamError("Fastmail session names an unknown primary account", 502)
         primary[capability] = account_id
     return Session(
         api_url=api_url,
-        upload_url=upload_url,
-        download_url=download_url,
+        origin=api_origin,
         capabilities=capabilities,
         account_capabilities=account_capabilities,
         primary=primary,
@@ -203,13 +251,13 @@ def raise_set_errors(
         if entries is None:
             continue
         if not isinstance(entries, dict):
-            raise UpstreamError(f"Thundermail {section} response is malformed", 502)
+            raise UpstreamError(f"Fastmail {section} response is malformed", 502)
         for entry in entries.values():
             raise ProviderError(f"{section}: {_set_error_message(entry)}", 400)
 
 
 class HttpsTransport:
-    """One HTTPS connection per request to the already-validated fixed origin."""
+    """One HTTPS connection per request to an allowed Fastmail API host."""
 
     def __init__(self, timeout: float = 30.0) -> None:
         self.timeout = timeout
@@ -221,18 +269,18 @@ class HttpsTransport:
         headers: Mapping[str, str],
         body: bytes | None = None,
     ) -> tuple[int, dict[str, str], bytes]:
+        try:
+            origin, _validated = _fastmail_url(url, "request")
+        except UpstreamError:
+            raise TransportError(
+                "refusing to send a request off an allowed Fastmail API origin"
+            ) from None
         parsed = urllib.parse.urlsplit(url)
-        if (
-            parsed.scheme != "https"
-            or parsed.hostname != FIXED_HOST
-            or parsed.netloc not in (FIXED_HOST, f"{FIXED_HOST}:443")
-        ):
-            raise TransportError("refusing to send a request off the fixed origin")
         target = parsed.path or "/"
         if parsed.query:
             target += "?" + parsed.query
         connection = http.client.HTTPSConnection(
-            parsed.hostname, parsed.port or 443, timeout=self.timeout
+            origin.removeprefix("https://"), 443, timeout=self.timeout
         )
         try:
             connection.request(method, target, body=body, headers=dict(headers))
@@ -241,9 +289,7 @@ class HttpsTransport:
             response_headers = {name.lower(): value for name, value in response.getheaders()}
             return response.status, response_headers, payload
         except (OSError, http.client.HTTPException, ssl.SSLError) as exc:
-            raise TransportError(
-                f"Thundermail transport failed: {exc.__class__.__name__}"
-            ) from None
+            raise TransportError(f"Fastmail transport failed: {exc.__class__.__name__}") from None
         finally:
             connection.close()
 
@@ -251,8 +297,8 @@ class HttpsTransport:
 class JMAPClient:
     """Session discovery and batched JMAP calls.
 
-    The password is only accepted as a method argument and is never stored on
-    the client or a Session; every Authorization header is computed per call.
+    The token is only accepted as a method argument and is never stored on the
+    client or a Session; every Authorization header is computed per call.
     """
 
     def __init__(self, transport: Any = None) -> None:
@@ -260,15 +306,16 @@ class JMAPClient:
 
     def _request(
         self,
-        password: str,
+        origin: str,
+        token: str,
         method: str,
         url: str,
         headers: Mapping[str, str] | None = None,
         body: bytes | None = None,
     ) -> tuple[int, dict[str, str], bytes]:
-        target = _origin_url(url, "request")
+        target = _origin_url(url, "request", origin)
         request_headers = {
-            "Authorization": _basic(password),
+            "Authorization": _bearer(token),
             "Accept": "application/json",
         }
         if headers:
@@ -281,43 +328,45 @@ class JMAPClient:
             raise UpstreamError(str(exc), 502) from None
         except (OSError, http.client.HTTPException, ssl.SSLError) as exc:
             raise UpstreamError(
-                f"Thundermail transport failed: {exc.__class__.__name__}", 502
+                f"Fastmail transport failed: {exc.__class__.__name__}", 502
             ) from None
         if not isinstance(status, int) or not isinstance(response_body, (bytes, bytearray)):
-            raise UpstreamError("Thundermail transport returned a malformed response", 502)
+            raise UpstreamError("Fastmail transport returned a malformed response", 502)
         if 300 <= status <= 399:
-            raise UpstreamError("Thundermail redirect refused", 502)
+            raise UpstreamError("Fastmail redirect refused", 502)
         return status, response_headers, bytes(response_body)
 
     @staticmethod
     def _raise_http(status: int) -> None:
         if status in (401, 403):
-            raise ProviderError("Thundermail authentication failed", status)
+            raise ProviderError("Fastmail authentication failed", status)
         if 400 <= status < 500:
-            raise ProviderError(f"Thundermail rejected the request (HTTP {status})", status)
-        raise UpstreamError(f"Thundermail request failed (HTTP {status})", 502)
+            raise ProviderError(f"Fastmail rejected the request (HTTP {status})", status)
+        raise UpstreamError(f"Fastmail request failed (HTTP {status})", 502)
 
-    def session(self, password: str) -> Session:
+    def session(self, token: str) -> Session:
         """GET the fixed session resource, accepting no redirects."""
         last_status = 404
         for path in (SESSION_PATH, FALLBACK_SESSION_PATH):
-            status, _headers, body = self._request(password, "GET", FIXED_ORIGIN + path)
+            status, _headers, body = self._request(
+                SESSION_ORIGIN, token, "GET", SESSION_ORIGIN + path
+            )
             if status == 200:
                 try:
                     payload = json.loads(body.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError):
-                    raise UpstreamError("Thundermail session is not JSON", 502) from None
+                    raise UpstreamError("Fastmail session is not JSON", 502) from None
                 return _parse_session(payload)
             if status == 404:
                 last_status = status
                 continue
             self._raise_http(status)
-        raise ProviderError("Thundermail JMAP session was not found", last_status)
+        raise ProviderError("Fastmail JMAP session was not found", last_status)
 
     def call(
         self,
         session: Session,
-        password: str,
+        token: str,
         capability: str,
         method: str,
         arguments: Mapping[str, Any],
@@ -332,7 +381,8 @@ class JMAPClient:
         }
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         status, _headers, response_body = self._request(
-            password,
+            session.origin,
+            token,
             "POST",
             session.api_url,
             {"Content-Type": "application/json"},
@@ -343,24 +393,24 @@ class JMAPClient:
         try:
             response = json.loads(response_body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            raise UpstreamError("Thundermail API response is not JSON", 502) from None
+            raise UpstreamError("Fastmail API response is not JSON", 502) from None
         if not isinstance(response, dict):
-            raise UpstreamError("Thundermail API response is not an object", 502)
+            raise UpstreamError("Fastmail API response is not an object", 502)
         method_responses = response.get("methodResponses")
         if not isinstance(method_responses, list):
-            raise UpstreamError("Thundermail API response has no methodResponses", 502)
+            raise UpstreamError("Fastmail API response has no methodResponses", 502)
         selected: Any = None
         for item in method_responses:
             if isinstance(item, list) and len(item) == 3 and item[2] == call_id:
                 selected = item
                 break
         if selected is None:
-            raise UpstreamError("Thundermail API response has no matching call id", 502)
+            raise UpstreamError("Fastmail API response has no matching call id", 502)
         response_name, response_args, _response_id = selected
         if not isinstance(response_args, dict):
-            raise UpstreamError("Thundermail API method response is malformed", 502)
+            raise UpstreamError("Fastmail API method response is malformed", 502)
         if response_name == "error":
             raise _provider_error(response_args)
         if response_name != method:
-            raise UpstreamError("Thundermail API method response does not match", 502)
+            raise UpstreamError("Fastmail API method response does not match", 502)
         return response_args

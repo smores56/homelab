@@ -1,5 +1,5 @@
 # The agentgateway MCP broker: federates the curated Immich album/asset and
-# Thundermail mail-folder OpenAPI tool surfaces for the personal assistant.
+# Fastmail mail-folder OpenAPI tool surfaces for the personal assistant.
 # It holds the mounted
 # provider credentials and reaches only the internal Immich and JMAP bridges;
 # it has no public route. The egress proxy runs from egress.yaml on its own
@@ -41,23 +41,24 @@ mcp:
         set:
           Host: immich-server:2283
   # The JMAP adapter is reachable only at literal http://10.89.77.3:18013 on
-  # the internal agent-jmap bridge. backendAuth inserts the private password
-  # header and replaces any client-supplied value; do not add a post-auth
-  # requestHeaderModifier remove because it would strip the injected secret.
-  - name: thundermail
+  # the internal agent-jmap bridge. backendAuth inserts the private Fastmail
+  # API token header and replaces any client-supplied value; do not add a
+  # post-auth requestHeaderModifier remove because it would strip the injected
+  # secret.
+  - name: fastmail
     openapi:
       schema:
-        file: /etc/agentgateway/thundermail.openapi.json
+        file: /etc/agentgateway/fastmail.openapi.json
       host: 10.89.77.3:18013
     policies:
       backendAuth:
         credentials:
         - location:
             header:
-              name: x-thundermail-password
+              name: x-fastmail-api-token
               prefix: ""
           key:
-            file: /run/secrets/agent-thundermail-app-password
+            file: /run/secrets/agent-fastmail-api-token
   policies:
     mcpAuthorization:
       rules:

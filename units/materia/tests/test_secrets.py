@@ -22,6 +22,7 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
     "agent": {
         "agent-assistant-password",
         "agent-coding-github-token",
+        "agent-fastmail-api-token",
         "agent-immich-api-key",
         "agent-simplefin-access-url",
         "agent-thundermail-app-password",
@@ -55,7 +56,7 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     metadata = parse_vault_metadata(vault_path)
     assert metadata.unencrypted_paths == ()
     assert metadata.root_keys == ("components", "dotfiles", "hosts", "recovery", "tofu", "sops")
-    assert len(metadata.leaf_paths) == 37
+    assert len(metadata.leaf_paths) == 38
 
     declared = {
         name: tuple(

@@ -335,6 +335,26 @@ def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
         assert "publish_mail" not in path.read_text(encoding="utf-8"), path
 
 
+def test_fastmail_api_token_mounts_only_in_the_broker(repo_root: Path) -> None:
+    component = repo_root / AGENT
+    mounts: list[tuple[str, str]] = []
+    for path in sorted(component.iterdir()):
+        if path.is_file() and path.suffix in {".container", ".service"}:
+            for line in _lines(path.read_text(encoding="utf-8")):
+                if "materia-agent-fastmail-api-token" in line:
+                    mounts.append((path.name, line))
+    assert mounts == [
+        (
+            "agentgateway.container",
+            "Secret=materia-agent-fastmail-api-token,type=mount,"
+            "target=/run/secrets/agent-fastmail-api-token,uid=65532,gid=65532,mode=0400",
+        )
+    ]
+    assert "x-fastmail-api-token" in _text(repo_root, f"{AGENT}/gateway/config.yaml")
+    assert "x-fastmail-api-token" in _text(repo_root, f"{AGENT}/gateway/fastmail.openapi.json")
+    assert "https://api.fastmail.com" in _text(repo_root, f"{AGENT}/agent-jmap.container")
+
+
 def test_thundermail_collectors_are_parked_until_fastmail_migration(repo_root: Path) -> None:
     manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
     rows = {row["Service"]: row for row in manifest["Services"]}

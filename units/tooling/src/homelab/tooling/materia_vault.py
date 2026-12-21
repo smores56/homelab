@@ -31,6 +31,7 @@ RETIRED_SECRET_NAMES = (
     "beszel-agent-key",
     "beszel-agent-token",
     "agent-immich-api-key",
+    "agent-fastmail-api-token",
     "agent-thundermail-app-password",
     "agent-ui-assistant-password",
     "agent-assistant-password",

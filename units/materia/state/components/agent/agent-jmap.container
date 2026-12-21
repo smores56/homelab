@@ -1,12 +1,13 @@
-# The Thundermail JMAP REST adapter: secret-free at rest and credential-transiting
+# The Fastmail JMAP REST adapter: secret-free at rest and credential-transiting
 # in memory. It sits on the internal agent-jmap bridge at fixed
 # 10.89.77.3:18013, reachable only by the broker at 10.89.77.2, and uses the
-# filtered agent-egress bridge for its pinned https://mail.thundermail.com JMAP
-# origin. It mounts no secrets, publishes no port, keeps no state volume, reads
-# no origin/listen override and runs from a read-only root with every capability
+# filtered agent-egress bridge for its pinned https://api.fastmail.com session
+# origin and the validated session-selected regional api.fastmail.com origin.
+# It mounts no secrets, publishes no port, keeps no state volume, reads no
+# origin/listen override and runs from a read-only root with every capability
 # dropped.
 [Unit]
-Description=Thundermail JMAP REST adapter (mail bridge)
+Description=Fastmail JMAP REST adapter (mail bridge)
 Requires=agent-jmap-network.service agent-egress-network.service
 After=network-online.target agent-jmap-network.service agent-egress-network.service
 Wants=network-online.target

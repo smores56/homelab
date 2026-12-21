@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import pytest
-from homelab.agent_jmap.jmap import CORE_CAPABILITY, MAIL_CAPABILITY
-from jmap_fixture import FakeTransport, ServerHarness, expected_basic
+from homelab.agent_jmap.jmap import (
+    CORE_CAPABILITY,
+    MAIL_CAPABILITY,
+    SESSION_ORIGIN,
+    SESSION_PATH,
+)
+from jmap_fixture import FakeTransport, ServerHarness, expected_bearer
 
 
 def test_list_folders_returns_stable_ids_roles_parents_and_counts() -> None:
@@ -41,9 +46,11 @@ def test_list_folders_returns_stable_ids_roles_parents_and_counts() -> None:
             ],
         }
         assert using == [CORE_CAPABILITY, MAIL_CAPABILITY]
-        assert harness.transport.calls[0]["url"].startswith("https://mail.thundermail.com/")
+        assert harness.transport.calls[0]["url"] == SESSION_ORIGIN + SESSION_PATH
+        assert harness.transport.calls[1]["url"] == "https://phl.api.fastmail.com/jmap/api/"
         assert all(
-            call["headers"]["Authorization"] == expected_basic() for call in harness.transport.calls
+            call["headers"]["Authorization"] == expected_bearer()
+            for call in harness.transport.calls
         )
 
 
@@ -142,8 +149,10 @@ def test_rename_folder_updates_a_user_folder() -> None:
         }
 
 
-@pytest.mark.parametrize("folder_id", ["f-inbox", "f-archive"])
-def test_rename_refuses_role_folders_without_set(folder_id: str) -> None:
+@pytest.mark.parametrize("folder_id", ["f-inbox", "f-archive", "f-custom-role"])
+def test_rename_refuses_any_role_folder_including_unknown_roles_without_set(
+    folder_id: str,
+) -> None:
     transport = FakeTransport()
     with ServerHarness(transport) as harness:
         result = harness.request("PATCH", f"/mail/folders/{folder_id}", body={"name": "Renamed"})
@@ -202,6 +211,9 @@ def test_delete_refuses_children_non_empty_and_system_folders() -> None:
         assert "message" in non_empty.body["error"]["message"]
         system = harness.request("DELETE", "/mail/folders/f-inbox")
         assert system.status == 403
+        custom_role = harness.request("DELETE", "/mail/folders/f-custom-role")
+        assert custom_role.status == 403
+        assert "system or role" in custom_role.body["error"]["message"]
         missing = harness.request("DELETE", "/mail/folders/missing")
         assert missing.status == 404
     assert transport.api_bodies("Mailbox/set") == []
