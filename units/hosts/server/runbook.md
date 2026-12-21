@@ -5175,6 +5175,28 @@ interface-zone evidence plus public probes, honestly rather than invented.
   container and directory, restarted live services/GitOps and all three backup
   timers plus `materia-update.timer` active; live wrapper status retained only
   the older expired rows (scratch grant absent), GitOps 6 unchanged 0 errors.
+- **Agent broker provisioning and auto-registration.** On 2026-12-21 the
+  smortress installer from merged `main` (`cbc74425`) provisioned the managed
+  agent broker setup: `/var/home/agent/.ssh` `agent:agent 700`, config and
+  `id_ed25519_warpgate` `600`, public key `644`, `known_hosts` `640`, the
+  `agent-coding` Quadlet `Volume=/var/home/agent/.ssh:/opt/data/.ssh:rw`
+  mount, and the pinned `[access.stonecat-jazz.ts.net]:2222` broker entry in
+  `known_hosts`. Inside `agent-coding`, `ssh -G smortress` resolved
+  `agent:smortress`, `access.stonecat-jazz.ts.net:2222`,
+  `IdentityFile ~/.ssh/id_ed25519_warpgate`, `IdentitiesOnly yes`,
+  `StrictHostKeyChecking true` and `/opt/data/.ssh/known_hosts`. The booted
+  server image provides `warpgate-access sync-agent-key`; the 09:03–09:04Z
+  component apply logged `agent public key synced` but rolled back because the
+  manifest row omitted `Oneshot = true`. After the manifest fix (`0a53525a`,
+  PR #486) and regression test, the 19:45:00–19:45:02Z apply exited 0 and
+  installed/enabled `warpgate-agent-key.service`, which logged `agent public key
+  synced` at 19:45:01Z; `materia_last_run_success` is 1, `materia_last_run_rollback`
+  is 0, and a second apply exited 0. With the operator's temporary UI-granted
+  `smortress-root` assignment active, `ssh smortress` from `agent-coding`
+  returned `uid=0 root host=smortress`, while `ssh smoresnet` without a grant
+  returned rc 255 `Permission denied`; role grants stayed operator-managed and
+  touched only by the UI, and broker `known_hosts` stays manually seeded and
+  fail-closed.
 - **Final static checks.** The task's focused pytest command passed exit 0 on
   the final tree; `mise run check` exited 0 with platform 73 passed, server 182
   passed/1 skipped, tooling 603 passed and guards 138 passed (the runbook-only
