@@ -4254,9 +4254,10 @@ ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes \
   root@smortress true   # expected: Permission denied (publickey)
 ```
 
-The expected policy lines are `permitrootlogin prohibit-password`,
-`allowusers smores root`, and `authorizedkeysfile
-/etc/ssh/authorized_keys.d/%u`; the root file checksum matches the committed
+The expected policy lines are `permitrootlogin prohibit-password` (or the
+equivalent normalized `permitrootlogin without-password`), `allowusers smores`
+and `allowusers root` (sshd prints one line per allowed user), and
+`authorizedkeysfile /etc/ssh/authorized_keys.d/%u`; the root file checksum matches the committed
 Warpgate public line and the smores file is unchanged. The negative check
 proves the smores login key cannot authenticate root. Never weaken the loopback
 password denial or point root at the smores file.
@@ -4475,8 +4476,9 @@ sudo firewall-cmd --zone=public --list-services   # omits ssh; keeps mdns dhcpv6
 sudo firewall-cmd --zone=public --list-ports      # 22000/tcp 22000/udp
 ```
 
-The effective policy must report `permitrootlogin prohibit-password`,
-`passwordauthentication no`, `kbdinteractiveauthentication no`,
+The effective policy must report `permitrootlogin prohibit-password` (or
+`without-password`), `passwordauthentication no`,
+`kbdinteractiveauthentication no`,
 `permitemptypasswords no`, `pubkeyauthentication yes`, `allowusers root`,
 `authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate`, and the forwarding,
 X11, user-rc, MaxAuthTries and LoginGraceTime values above; the listener lines

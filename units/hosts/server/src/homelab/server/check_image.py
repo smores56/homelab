@@ -485,8 +485,12 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the build checks the effective per-user sshd policy",
-        ctx.has("grep -qx 'permitrootlogin prohibit-password'", CF)
-        and ctx.has("grep -qx 'allowusers smores root'", CF)
+        ctx.has("grep -qxE 'permitrootlogin (prohibit-password|without-password)'", CF)
+        and ctx.has(
+            'allowusers=$(sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk \'tolower($1) == "allowusers" { print tolower($2) }\' | sort | paste -sd, -)',
+            CF,
+        )
+        and ctx.has('test "$allowusers" = "root,smores"', CF)
         and ctx.has("grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u'", CF),
     )
     report.check(

@@ -499,7 +499,7 @@ def test_sshd_is_root_key_only_with_shared_warpgate_key_and_build_checks() -> No
         "! grep -rqEi '^[[:space:]]*ListenAddress[[:space:]]' /etc/ssh/sshd_config.d",
         "for addr in 203.0.113.7 127.0.0.1",
         'sshd -T -o HostKey="$tmp/hostkey" -C "user=root,host=localhost,addr=$addr"',
-        "'permitrootlogin prohibit-password'",
+        "grep -qxE 'permitrootlogin (prohibit-password|without-password)'",
         "'passwordauthentication no'",
         "'kbdinteractiveauthentication no'",
         "'permitemptypasswords no'",

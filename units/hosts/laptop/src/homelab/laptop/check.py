@@ -1295,12 +1295,13 @@ def check_sshd(ctx: Context) -> None:
         "! grep -rqEi '^[[:space:]]*ListenAddress[[:space:]]' /etc/ssh/sshd_config.d",
         "for addr in 203.0.113.7 127.0.0.1",
         'sshd -T -o HostKey="$tmp/hostkey" -C "user=root,host=localhost,addr=$addr"',
-        "for expected in 'permitrootlogin prohibit-password' 'passwordauthentication no' "
+        "for expected in 'passwordauthentication no' "
         "'kbdinteractiveauthentication no' 'permitemptypasswords no' "
         "'pubkeyauthentication yes' 'allowusers root' "
         "'authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate' 'x11forwarding no' "
         "'allowagentforwarding no' 'allowtcpforwarding no' 'allowstreamlocalforwarding no' "
         "'permituserrc no' 'maxauthtries 10' 'logingracetime 60'",
+        "grep -qxE 'permitrootlogin (prohibit-password|without-password)'",
         "grep -c '^listenaddress '",
         "grep -qx 'listenaddress \\[::\\]:22'",
         "grep -qx 'listenaddress 0\\.0\\.0\\.0:22'",

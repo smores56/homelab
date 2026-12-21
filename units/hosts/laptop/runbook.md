@@ -926,7 +926,7 @@ sudo firewall-cmd --zone=public --list-services   # omits ssh; keeps mdns dhcpv6
 sudo firewall-cmd --zone=public --list-ports      # 22000/tcp 22000/udp
 ```
 
-Expect `permitrootlogin prohibit-password`,
+Expect `permitrootlogin prohibit-password` (or `without-password`),
 `passwordauthentication no`, `kbdinteractiveauthentication no`,
 `permitemptypasswords no`, `pubkeyauthentication yes`, `allowusers root`,
 `authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate`, and the forwarding,
