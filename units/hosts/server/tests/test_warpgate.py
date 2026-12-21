@@ -360,6 +360,7 @@ def test_warpgate_manifest_host_assignment_and_docs(repo_root: Path) -> None:
         "warpgate-agent-key.service": {
             "Service": "warpgate-agent-key.service",
             "Type": "unit",
+            "Oneshot": True,
             "RestartedBy": ["warpgate-agent-key.service"],
         },
         "warpgate-backup-ssd.service": {

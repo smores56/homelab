@@ -26,6 +26,7 @@ RestartedBy = [
 [[Services]]
 Service = "warpgate-agent-key.service"
 Type = "unit"
+Oneshot = true
 RestartedBy = ["warpgate-agent-key.service"]
 
 [[Services]]
