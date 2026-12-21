@@ -10,6 +10,7 @@ RestartedBy = ["warpgate.container", "warpgate.yaml"]
 [[Services]]
 Service = "warpgate-bootstrap.service"
 Type = "unit"
+Oneshot = true
 RestartedBy = ["warpgate-bootstrap.service"]
 
 [[Services]]

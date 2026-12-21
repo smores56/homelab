@@ -344,6 +344,7 @@ def test_warpgate_manifest_host_assignment_and_docs(repo_root: Path) -> None:
         "warpgate-bootstrap.service": {
             "Service": "warpgate-bootstrap.service",
             "Type": "unit",
+            "Oneshot": True,
             "RestartedBy": ["warpgate-bootstrap.service"],
         },
         "warpgate-gitops.service": {
