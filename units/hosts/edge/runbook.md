@@ -731,16 +731,20 @@ the `svc:cache` Service on smortress, whose `/etc/caddy/site.env` upstream is
 authentication and the protected-branch write rule itself, so the edge adds no
 auth gate, client certificate, Authorization stripping or compression layer;
 blob uploads and downloads stream byte-exact. The server's `/v1/status`
-readiness endpoint is unauthenticated and answers `200`; the protected cache API
-answers `401` without a bearer token. The build-cache component on smortress,
-its storage age/quota policy and its GitHub OIDC configuration are recorded in
-the smortress runbook and the component docs.
+readiness endpoint is unauthenticated and answers `200`. The protected cache API
+requires `Mbx-Cache-Protocol: 1` and `Mbx-Cache-Namespace: smores56/homelab`
+before authorization: a bare request answers `426`, protocol without a namespace
+`400`, and both headers without a bearer token `401`. The build-cache component
+on smortress, its storage age/quota policy and its GitHub OIDC configuration are
+recorded in the smortress runbook and the component docs.
 
 Prove the public half once the Caddyfile and `site.env` are installed:
 
 ```sh
 curl -fsS https://cache.sammohr.dev/v1/status
 curl -sS -o /dev/null -w '%{http_code}\n' -X GET \
+  -H 'Mbx-Cache-Protocol: 1' \
+  -H 'Mbx-Cache-Namespace: smores56/homelab' \
   https://cache.sammohr.dev/v1/blobs/blake3/0000000000000000000000000000000000000000000000000000000000000000/0   # 401 without a bearer token
 ```
 
