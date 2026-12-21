@@ -292,7 +292,7 @@ the next normal apply. No network, root or new package dependency is needed.
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
 | Admin age identity | a passphrase-wrapped copy per machine, and a kit item; first recipient in `.sops.yaml` | the operator, for the central vault | `homelab-tooling secrets-operator rekey --rotate` after the recipient list changes; rekeys and re-encrypts the whole vault |
-| Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit | root on the host; the unattended reader of `sops-decrypt.service` and `materia-update.service` | same |
+| Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit on each host | root on the host; the unattended reader of `sops-decrypt.service`, `materia-update.service` and `gateway-update.service` | same |
 | Three YubiKey age recipients | the physical keys | their holder | `homelab-tooling secrets-operator rekey --rotate` with the new recipients |
 | `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `units/hosts/server/runbook.md`, "3.3 Rotate the smores account password" |
 | `luks-root` passphrase | a key slot on the OS disk, and the kit | the operator; Clevis (Tang + TPM2, threshold 2) is the unattended path | `cryptsetup luksAddKey` the new one, then remove the old slot |

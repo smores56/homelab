@@ -15,6 +15,11 @@ with:
 - `MATERIA_ATTRIBUTES=sops`
 - `MATERIA_SOPS__BASE_DIR=secrets`
 - `MATERIA_SOPS__VAULTS=vault.yml`
+- `SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt`
+
+Both mount `/var/lib/homelab/age` read-only at `/run/materia-age`; each host's
+root-only age identity at `/var/lib/homelab/age/keys.txt` is operator-staged
+from the recovery kit.
 
 The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 (`src/homelab/materia/`) and the pytest native contract suite (`tests/`).

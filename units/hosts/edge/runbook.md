@@ -106,6 +106,21 @@ here-document is in neither. `TS_AUTHKEY` is the preauthorized `tag:vps` key, ty
 once; the box keeps it root-only at `/etc/homelab/tailscale-authkey`, and the join
 unit re-runs on every boot until the node has enrolled.
 
+**Stage the age identity before the first Materia sync**: the controller's SOPS
+attribute lookup decrypts the central vault, so stage the unwrapped
+`AGE-SECRET-KEY-PQ-…` machine identity from the recovery kit root-only and start
+the controller if its first boot run already failed:
+
+```sh
+sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
+sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
+  /var/lib/homelab/age/keys.txt
+sudo systemctl start gateway-update.service
+```
+
+The central vault is encrypted to the shared machine recipient, so this identity
+can decrypt the whole vault.
+
 **A fresh or reinstalled edge boots degraded until Materia's first remote sync**:
 its Caddyfile, static site, `caddy-apply` program and copyparty/recovery units
 are Materia component state, so before the controller syncs them there are no
@@ -275,9 +290,14 @@ image moves, and greenboot judges that boot.
 **The controller reads the native source at `units/materia/state`.** The
 image's `gateway-update.service` sets
 `MATERIA_SOURCE_SUBPATH=units/materia/state`, keeps
-`MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts`, and passes the explicit SOPS
-settings `MATERIA_ATTRIBUTES=sops`, `MATERIA_SOPS__BASE_DIR=secrets` and
-`MATERIA_SOPS__VAULTS=vault.yml`. Because `:stable` is Materia v0.8.3, which
+`MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts`, sets
+`MATERIA_ATTRIBUTES=sops`, `MATERIA_SOPS__BASE_DIR=secrets`,
+`MATERIA_SOPS__VAULTS=vault.yml` and
+`SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt`, and mounts
+`/var/lib/homelab/age` read-only at `/run/materia-age`. The machine age identity
+must be the unwrapped `AGE-SECRET-KEY-…` line staged root-only at
+`/var/lib/homelab/age/keys.txt` (`## Bootstrap the fresh edge`). Because
+`:stable` is Materia v0.8.3, which
 validates `source_subpath` against the cache before it clones, an
 `ExecStartPre` in `gateway-update.service` seeds `/var/lib/materia/source` when
 `units/materia/state` is missing; the controller pulls that clone on every run.
