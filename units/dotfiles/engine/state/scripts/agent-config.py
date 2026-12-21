@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Render and repair the coding agent's credential-free OpenCode config.
+"""Render and repair the coding agent's credential-free OpenCode and SSH config.
 
 The coding container gets only the shared template plus the host-specific
 agent-tools MCP endpoint. Legacy direct-credential files and the old bashrc
 GH_TOKEN loader are removed here because they live in the agent-owned home that
-root must repair without following symlinks.
+root must repair without following symlinks. The SSH config maps Warpgate target
+aliases to the broker URL, port, user shape and broker key path.
 """
 
 from __future__ import annotations
@@ -24,6 +25,20 @@ LEGACY_FILES = (
     ".config/shell/env.sh",
 )
 SHELL_FILES = (".bashrc", ".bash_profile")
+WARPGATE_HOST = "access.stonecat-jazz.ts.net"
+WARPGATE_PORT = 2222
+WARPGATE_TARGETS = ("smortress", "smoresnet", "smorespro")
+WARPGATE_SSH_CONFIG = f"""# Managed by homelab install-agent-account.sh; local edits are replaced.
+# Each hostname is a Warpgate target; a grant decides whether it opens.
+Host {" ".join(WARPGATE_TARGETS)}
+    HostName {WARPGATE_HOST}
+    Port {WARPGATE_PORT}
+    User agent:%n
+    IdentityFile ~/.ssh/id_ed25519_warpgate
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.ssh/known_hosts
+"""
 
 
 def _safe_path(root: str, relative: str) -> str:
@@ -76,6 +91,10 @@ def render(template: str, host: str, destination: str, uid: int, gid: int) -> No
     config["mcp"] = mcp
     text = json.dumps(config, indent=2) + "\n"
     _atomic_write(destination, text, 0o644, uid, gid)
+
+
+def ssh_config(destination: str, uid: int, gid: int) -> None:
+    _atomic_write(destination, WARPGATE_SSH_CONFIG, 0o600, uid, gid)
 
 
 def strip_token_loader(text: str) -> str:
@@ -140,11 +159,15 @@ def main(argv: list[str]) -> int:
     if len(argv) == 6 and argv[0] == "render":
         render(argv[1], argv[2], argv[3], int(argv[4]), int(argv[5]))
         return 0
+    if len(argv) == 4 and argv[0] == "ssh-config":
+        ssh_config(argv[1], int(argv[2]), int(argv[3]))
+        return 0
     if len(argv) == 4 and argv[0] == "cleanup":
         cleanup(argv[1], int(argv[2]), int(argv[3]))
         return 0
     print(
         "usage: agent-config.py render TEMPLATE HOST DESTINATION UID GID\n"
+        "       agent-config.py ssh-config DESTINATION UID GID\n"
         "       agent-config.py cleanup HOME UID GID",
         file=sys.stderr,
     )

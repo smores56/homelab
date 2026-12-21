@@ -357,6 +357,11 @@ def test_warpgate_manifest_host_assignment_and_docs(repo_root: Path) -> None:
                 "gitops/targets.yaml",
             ],
         },
+        "warpgate-agent-key.service": {
+            "Service": "warpgate-agent-key.service",
+            "Type": "unit",
+            "RestartedBy": ["warpgate-agent-key.service"],
+        },
         "warpgate-backup-ssd.service": {
             "Service": "warpgate-backup-ssd.service",
             "Type": "unit",
@@ -759,6 +764,38 @@ def test_warpgate_access_service_owner_admin_and_agent_broker(repo_root: Path) -
     assert script.index("svc:access") < script.index("svc:terminal")
 
 
+def test_warpgate_agent_key_service_registers_pubkey_after_broker_boot(
+    repo_root: Path,
+) -> None:
+    unit = parse_unit_file(repo_root / WARPGATE / "warpgate-agent-key.service")
+    assert _tokens(unit.value("Unit", "Requires") or "") == {
+        "zfs-ready@state.service",
+        "warpgate-bootstrap.service",
+        "warpgate.service",
+    }
+    after = _tokens(unit.value("Unit", "After") or "")
+    assert {
+        "zfs-ready@state.service",
+        "warpgate-bootstrap.service",
+        "warpgate.service",
+        "warpgate-gitops.service",
+    } <= after
+    assert unit.value("Unit", "ConditionPathExists") == (
+        "/var/home/agent/.ssh/id_ed25519_warpgate.pub"
+    )
+    assert unit.value("Service", "Type") == "oneshot"
+    assert unit.value("Service", "RemainAfterExit") is None
+    assert unit.value("Service", "User") == "root"
+    assert unit.value("Service", "ExecStart") == (
+        "/var/lib/materia/scripts/warpgate-access.sh sync-agent-key "
+        "/var/home/agent/.ssh/id_ed25519_warpgate.pub"
+    )
+    assert unit.value("Install", "WantedBy") == "multi-user.target"
+    raw = _text(repo_root, WARPGATE + "/warpgate-agent-key.service")
+    assert "warpgate ssh public key" in raw.lower()
+    assert "warpgate-gitops" in raw
+
+
 def test_warpgate_access_wrapper_is_root_only_and_pipes_token_to_stdin(
     repo_root: Path,
 ) -> None:
@@ -817,6 +854,13 @@ def test_warpgate_agent_broker_wrapper_and_runbook_contract(repo_root: Path) -> 
         "warpgate-access.sh revoke agent smortress-root",
         "warpgate-access.sh status agent",
         "known-host HOST PORT KEY_TYPE KEY_BASE64",
+        "sync-agent-key",
+        "warpgate-agent-key.service",
+        "install-agent-account.sh",
+        "ssh-config",
+        "ssh smortress",
+        "ssh -G smortress",
+        "User agent:%n",
         "pam_rssh",
         "30 minutes",
         "admin UI",
@@ -834,6 +878,7 @@ def test_warpgate_agent_broker_wrapper_and_runbook_contract(repo_root: Path) -> 
     script = _text(repo_root, WARPGATE + "/warpgate-access.sh")
     assert "warpgate-access" in script
     assert "grant/revoke/status/known-host" in script
+    assert "sync-agent-key" in script
 
 
 def test_warpgate_vault_declarations_and_no_plaintext_secret(repo_root: Path) -> None:

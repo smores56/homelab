@@ -1,4 +1,4 @@
-"""Root-wrapper client for Warpgate role grants, revocations and known hosts.
+"""Root-wrapper client for Warpgate role grants, revocations, known hosts and the agent key.
 
 The wrapper reads the static admin token from the Podman secret and pipes it
 over stdin; this module sends it only in the ``X-Warpgate-Token`` request
@@ -28,6 +28,10 @@ ADMIN_PREFIX = "/@warpgate/admin/api"
 DEFAULT_CERT_PATH = Path("/var/lib/state/warpgate/tls.certificate.pem")
 DEFAULT_TIMEOUT = 30.0
 DURATION_PATTERN = re.compile(r"([0-9]+)([smhd])")
+DEFAULT_AGENT_PUBLIC_KEY = Path("/var/home/agent/.ssh/id_ed25519_warpgate.pub")
+AGENT_USERNAME = "agent"
+AGENT_DESCRIPTION = "Coding sandbox Warpgate SSH user"
+PUBLIC_KEY_PATTERN = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 
 
 class AccessError(RuntimeError):
@@ -194,13 +198,13 @@ class AdminClient:
                 close()
 
 
-def _resolve_named(
+def _find_named(
     client: AdminClient,
     endpoint: str,
     name_field: str,
     wanted: str,
     kind: str,
-) -> tuple[str, str]:
+) -> tuple[str, str] | None:
     if not isinstance(wanted, str) or not wanted:
         raise AccessError(f"{kind} name is empty")
     values = _expect_list(client.request_json("GET", endpoint, expected_statuses=(200,)), endpoint)
@@ -214,11 +218,22 @@ def _resolve_named(
             raise AccessError(f"{endpoint}: malformed entry")
         if item_name.casefold() == wanted.casefold():
             matches.append((item_id, item_name))
-    if not matches:
-        raise AccessError(f"{kind} not found: {wanted}")
     if len(matches) > 1:
         raise AccessError(f"{kind} is ambiguous: {wanted}")
-    return matches[0]
+    return matches[0] if matches else None
+
+
+def _resolve_named(
+    client: AdminClient,
+    endpoint: str,
+    name_field: str,
+    wanted: str,
+    kind: str,
+) -> tuple[str, str]:
+    match = _find_named(client, endpoint, name_field, wanted, kind)
+    if match is None:
+        raise AccessError(f"{kind} not found: {wanted}")
+    return match
 
 
 def resolve_user(client: AdminClient, username: str) -> tuple[str, str]:
@@ -374,6 +389,133 @@ def add_known_host(
     return valid_host, valid_port
 
 
+def _normalize_agent_public_key(public_key: str) -> str:
+    message = "agent public key must be one OpenSSH ed25519 line"
+    if not isinstance(public_key, str):
+        raise AccessError(message)
+    text = public_key.strip()
+    if not text or "\n" in text or "\r" in text:
+        raise AccessError(message)
+    fields = text.split()
+    if (
+        len(fields) < 2
+        or fields[0] != "ssh-ed25519"
+        or PUBLIC_KEY_PATTERN.fullmatch(fields[1]) is None
+    ):
+        raise AccessError(message)
+    return f"{fields[0]} {fields[1]}"
+
+
+def read_agent_public_key(path: Path | str) -> str:
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise AccessError(f"cannot read agent public key: {path}") from None
+    return _normalize_agent_public_key(text)
+
+
+def _public_key_pair(value: Any, endpoint: str) -> str:
+    if not isinstance(value, str):
+        raise AccessError(f"{endpoint}: malformed public key credential")
+    fields = value.split()
+    if len(fields) < 2:
+        raise AccessError(f"{endpoint}: malformed public key credential")
+    return f"{fields[0]} {fields[1]}"
+
+
+def _public_key_entries(client: AdminClient, endpoint: str) -> list[tuple[str, str]]:
+    raw = client.request_json("GET", endpoint, expected_statuses=(200,))
+    entries: list[tuple[str, str]] = []
+    for item in _expect_list(raw, endpoint):
+        if not isinstance(item, dict):
+            raise AccessError(f"GET {endpoint}: malformed public key credential")
+        key_id = item.get("id")
+        if not isinstance(key_id, str) or not key_id:
+            raise AccessError(f"GET {endpoint}: malformed public key credential")
+        pair = _public_key_pair(item.get("openssh_public_key"), f"GET {endpoint}")
+        entries.append((key_id, pair))
+    return entries
+
+
+def _credential_entries(client: AdminClient, user_id: str, kind: str) -> tuple[str, list[str]]:
+    endpoint = f"/users/{_quote_segment(user_id)}/credentials/{kind}"
+    raw = client.request_json("GET", endpoint, expected_statuses=(200,))
+    entries: list[str] = []
+    for item in _expect_list(raw, endpoint):
+        if not isinstance(item, dict):
+            raise AccessError(f"GET {endpoint}: malformed credential")
+        credential_id = item.get("id")
+        if not isinstance(credential_id, str) or not credential_id:
+            raise AccessError(f"GET {endpoint}: malformed credential")
+        entries.append(credential_id)
+    return endpoint, entries
+
+
+def sync_agent_key(client: AdminClient, public_key: str) -> None:
+    """Ensure Warpgate user ``agent`` has exactly the supplied SSH public key."""
+    normalized = _normalize_agent_public_key(public_key)
+    found = _find_named(client, "/users", "username", AGENT_USERNAME, "user")
+    if found is None:
+        created = client.request_json(
+            "POST",
+            "/users",
+            {"username": AGENT_USERNAME, "description": AGENT_DESCRIPTION},
+            expected_statuses=(201,),
+        )
+        created_user = _expect_mapping(created, "POST /users")
+        user_id = created_user.get("id")
+        if not isinstance(user_id, str) or not user_id:
+            raise AccessError("POST /users: malformed user")
+    else:
+        user_id, _ = found
+
+    endpoint = f"/users/{_quote_segment(user_id)}/credentials/public-keys"
+    entries = _public_key_entries(client, endpoint)
+    keep = next((key_id for key_id, pair in entries if pair == normalized), None)
+    for key_id, _ in entries:
+        if key_id == keep:
+            continue
+        client.request_json(
+            "DELETE",
+            f"{endpoint}/{_quote_segment(key_id)}",
+            expected_statuses=(204,),
+        )
+    if keep is None:
+        created_key = client.request_json(
+            "POST",
+            endpoint,
+            {"label": "agent-coding", "openssh_public_key": normalized},
+            expected_statuses=(201,),
+        )
+        _expect_mapping(created_key, f"POST {endpoint}")
+    final_entries = _public_key_entries(client, endpoint)
+    if len(final_entries) != 1 or final_entries[0][1] != normalized:
+        raise AccessError("agent public key credential did not converge")
+
+    for kind in ("passwords", "otp"):
+        credential_endpoint, credential_ids = _credential_entries(client, user_id, kind)
+        for credential_id in credential_ids:
+            client.request_json(
+                "DELETE",
+                f"{credential_endpoint}/{_quote_segment(credential_id)}",
+                expected_statuses=(204,),
+            )
+
+    updated = client.request_json(
+        "PUT",
+        f"/users/{_quote_segment(user_id)}",
+        {
+            "username": AGENT_USERNAME,
+            "description": AGENT_DESCRIPTION,
+            "credential_policy": {"ssh": ["PublicKey"]},
+            "rate_limit_bytes_per_second": None,
+            "allowed_ip_ranges": None,
+        },
+        expected_statuses=(200,),
+    )
+    _expect_mapping(updated, f"PUT /users/{_quote_segment(user_id)}")
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="warpgate-access",
@@ -403,6 +545,9 @@ def _build_parser() -> argparse.ArgumentParser:
     known.add_argument("port")
     known.add_argument("key_type")
     known.add_argument("key_base64")
+
+    sync_key = sub.add_parser("sync-agent-key", help="register the coding agent's SSH public key")
+    sync_key.add_argument("public_key", nargs="?", default=str(DEFAULT_AGENT_PUBLIC_KEY))
     return parser
 
 
@@ -438,6 +583,10 @@ def command(
                 if moment.tzinfo is None:
                     moment = moment.replace(tzinfo=UTC)
                 expires_at = moment.astimezone(UTC) + duration
+
+        public_key = ""
+        if args.command == "sync-agent-key":
+            public_key = read_agent_public_key(Path(args.public_key))
 
         if args.command == "known-host":
             valid = _validate_known_host(args.host, args.port, args.key_type, args.key_base64)
@@ -475,6 +624,9 @@ def command(
         elif args.command == "known-host":
             add_known_host(client, host, port, key_type, key_base64)
             out.write(f"known host added: {host}:{port} {key_type}\n")
+        elif args.command == "sync-agent-key":
+            sync_agent_key(client, public_key)
+            out.write("agent public key synced\n")
         return 0
     except (AccessError, ValueError) as exc:
         err.write(f"warpgate-access: {exc}\n")
