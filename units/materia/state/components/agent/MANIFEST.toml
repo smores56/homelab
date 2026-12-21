@@ -2,7 +2,7 @@
 # directly.
 Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-fastmail-api-token", "agent-fastmail-app-password", "agent-immich-api-key", "agent-simplefin-access-url", "agent-tinyfish-api-key"]
 
-Scripts = ["agent-egress.sh", "agent-gateway-guard.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh"]
+Scripts = ["agent-egress.sh", "agent-gateway-guard.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh", "agent-netavark-cleanup.sh"]
 
 [[Services]]
 Service = "source-watch.service"
@@ -50,7 +50,7 @@ RestartedBy = ["agent-collect.network"]
 
 [[Services]]
 Service = "agent-ffs-network.service"
-RestartedBy = ["agent-ffs.network"]
+RestartedBy = ["agent-ffs.network", "agent-netavark-cleanup.sh"]
 
 [[Services]]
 Service = "agent-model.service"
