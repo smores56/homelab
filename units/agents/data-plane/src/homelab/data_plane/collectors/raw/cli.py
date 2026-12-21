@@ -28,13 +28,13 @@ from ...errors import DataPlaneError, ValidationError
 from ..state import FeedState
 from .browsing_sync import collect_browsing_sync
 from .caldav import CalendarClient
+from .calendar import SOURCE_ID as CALENDAR_SOURCE
+from .calendar import collect_calendar
 from .feed import FeedRun
 from .finance import SOURCE_ID as FINANCE_SOURCE
 from .finance import collect_simplefin
 from .history import SOURCE_ID as BROWSING_SOURCE
 from .simplefin import AccessUrl, fetch_accountset
-from .thundermail import SOURCE_ID as THUNDERMAIL_SOURCE
-from .thundermail import collect_thundermail
 
 EXIT_REFUSED = 3
 
@@ -49,7 +49,7 @@ _WINDOW_CAP_DAYS = 45
 _SOURCE_IDS = {
     "finance": FINANCE_SOURCE,
     "browsing-sync": BROWSING_SOURCE,
-    "thundermail": THUNDERMAIL_SOURCE,
+    "calendar": CALENDAR_SOURCE,
 }
 
 
@@ -91,30 +91,30 @@ def _parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="source", required=True)
 
-    thundermail = subparsers.add_parser("thundermail", help="the Thundermail calendars over CalDAV")
-    thundermail.add_argument("--url", required=True, help="the CalDAV discovery URL")
-    thundermail.add_argument("--user", required=True, help="the account the credential belongs to")
-    thundermail.add_argument(
+    calendar = subparsers.add_parser("calendar", help="the Fastmail calendars over CalDAV")
+    calendar.add_argument("--url", required=True, help="the CalDAV discovery URL")
+    calendar.add_argument("--user", required=True, help="the account the credential belongs to")
+    calendar.add_argument(
         "--key-file",
         required=True,
         help="read the app password from this file on every request",
     )
-    thundermail.add_argument(
+    calendar.add_argument(
         "--feed",
         required=True,
         help="the feed directory that holds state.json",
     )
-    thundermail.add_argument(
+    calendar.add_argument(
         "--pages",
         default=None,
         help="the page tree for <collection>/<uid>.ics; defaults to --feed",
     )
-    thundermail.add_argument(
+    calendar.add_argument(
         "--allow-empty-collection",
         action="store_true",
         help="accept a recorded collection that lists no objects",
     )
-    thundermail.add_argument(
+    calendar.add_argument(
         "--allow-missing-collection",
         action="store_true",
         help="accept a recorded collection the home no longer lists",
@@ -224,8 +224,8 @@ def run(args: argparse.Namespace) -> int:
 
 
 def _collect(args: argparse.Namespace, state: FeedState, captured_at: str) -> FeedRun:
-    if args.source == "thundermail":
-        report = collect_thundermail(
+    if args.source == "calendar":
+        report = collect_calendar(
             CalendarClient(args.url, args.user, args.key_file),
             state,
             captured_at=captured_at,

@@ -1,4 +1,4 @@
-"""The Thundermail calendar pass: etag diff, absent-not-deleted, refusals.
+"""The Fastmail calendar pass: etag diff, absent-not-deleted, refusals.
 
 The fake is the one the transport suite already drives, so what a pass sends and
 what it leaves in the feed are the assertions. Every page is the provider's own
@@ -15,7 +15,7 @@ import pytest
 from caldav_fake import HOME, USER
 from homelab.data_plane.collectors.raw import cli
 from homelab.data_plane.collectors.raw.caldav import CalendarClient, TruncatedReport
-from homelab.data_plane.collectors.raw.thundermail import SOURCE_ID, collect_thundermail
+from homelab.data_plane.collectors.raw.calendar import SOURCE_ID, collect_calendar
 from homelab.data_plane.collectors.state import FeedState
 from homelab.data_plane.errors import PublishError
 
@@ -57,7 +57,7 @@ def pass_on(fake, key_file: Path, pages: Path, feeds: Path, **kwargs):
 
     client = CalendarClient(fake.url, USER, str(key_file))
     with FeedState(pages, state_root=feeds, source_id=SOURCE_ID) as state:
-        return collect_thundermail(client, state, captured_at=NOW, **kwargs)
+        return collect_calendar(client, state, captured_at=NOW, **kwargs)
 
 
 def ledger(feeds: Path) -> dict:
@@ -73,7 +73,7 @@ def test_a_first_pass_writes_one_page_per_object_and_a_ledger(serve, key_file, t
     assert (pages / "personal" / "e1.ics").read_bytes() == COFFEE
     assert (pages / "work" / "e2.ics").read_bytes() == STANDUP
     document = ledger(feeds)
-    assert document["source_id"] == "thundermail.calendar"
+    assert document["source_id"] == "fastmail.calendar"
     assert document["counts"] == {"objects": 2, "written": 2, "carried": 0, "deleted": 0}
     assert document["watermark"] == {"pass": "full", "collections": 2}
     assert sorted(document["pages"]) == ["personal/e1.ics", "work/e2.ics"]
@@ -242,7 +242,7 @@ def test_the_cli_publishes_nothing_on_a_dry_run(serve, key_file, tmp_path, capsy
             "--captured-at",
             NOW,
             "--dry-run",
-            "thundermail",
+            "calendar",
             "--url",
             fake.url,
             "--user",
@@ -269,7 +269,7 @@ def test_the_cli_refuses_a_vanished_collection_with_exit_3(serve, key_file, tmp_
     argv = [
         "--captured-at",
         NOW,
-        "thundermail",
+        "calendar",
         "--url",
         fake.url,
         "--user",
@@ -300,7 +300,7 @@ def test_the_cli_refuses_a_truncated_report_with_exit_3(serve, key_file, tmp_pat
 
     status = cli.main(
         [
-            "thundermail",
+            "calendar",
             "--url",
             fake.url,
             "--user",
@@ -323,13 +323,13 @@ def test_a_bad_credential_is_a_refusal_with_a_message_not_a_traceback(
     serve, tmp_path, capsys, credential
 ):
     fake = serve(calendars=calendars())
-    key_file = tmp_path / "agent-thundermail-app-password"
+    key_file = tmp_path / "agent-fastmail-app-password"
     if credential == "empty":
         key_file.write_text("\n", encoding="utf-8")
 
     status = cli.main(
         [
-            "thundermail",
+            "calendar",
             "--url",
             fake.url,
             "--user",

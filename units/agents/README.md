@@ -7,7 +7,7 @@ Non-owning group for the first-party machine-scope agent stack:
 - `agent-runtime` -- shared Python 3.14 runtime image for agent workloads.
 - `assistant` -- personal assistant OpenCode runtime image derived from
   `agent-runtime`.
-- `data-plane` -- portable, service-independent collector libraries and tests.
+- `data-plane` -- portable, service-independent collector libraries and tests, including the Fastmail IMAP mail stream and CalDAV calendar collectors.
 
 Each child directory is a full unit with its own `unit.toml`, canonical slots and
 unit documentation; `agent-runtime` and `assistant` are image-only contexts,

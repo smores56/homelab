@@ -131,7 +131,7 @@ def test_every_message_is_the_providers_own_bytes_unmodified(feed: Path) -> None
 
 def test_the_ledger_names_the_run_the_counts_and_the_folders_watermark(feed: Path) -> None:
     state = json.loads((feed / "INBOX/state.json").read_text(encoding="utf-8"))
-    assert state["source_id"] == "thundermail.mail", state
+    assert state["source_id"] == "fastmail.mail", state
     assert state["run_at"] == "2025-06-06T00:00:00+00:00", state
     assert state["watermark"] == {"uidvalidity": 7, "uid": 11}, state["watermark"]
     assert state["counts"] == {"objects": 2, "written": 2, "carried": 0, "deleted": 0}, state

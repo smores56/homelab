@@ -181,6 +181,7 @@ def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> Non
         re.MULTILINE,
     )
     assert rules == ALLOWED_TOOLS
+    assert not any("sieve" in name or "calendar" in name for name in rules)
     assert broker.count("- allow:") == len(ALLOWED_TOOLS) == 11
 
     immich_schema = json.loads(_text(repo_root, IMMICH_SCHEMA))
@@ -270,6 +271,7 @@ def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> Non
             == f"#/components/schemas/{schema_name}"
         )
     assert "/jmap" not in fastmail_schema["paths"]
+    assert not any("sieve" in path or "calendar" in path for path in fastmail_schema["paths"])
 
 
 def test_egress_config_is_tunnel_sni_pinned_without_an_os_port_443_socket() -> None:
@@ -445,6 +447,7 @@ def test_jmap_adapter_quadlet_is_secret_free_and_manifest_owned() -> None:
     assert "api.fastmail.com" in adapter_text
     assert "Fastmail" in adapter_text
     assert "materia-agent-fastmail-api-token" not in adapter_text
+    assert "agent-fastmail-app-password" not in adapter_text
     namespace_mounts = sorted(
         path.relative_to(repo_root).as_posix()
         for path in (repo_root / MATERIA).glob("*/*.container")

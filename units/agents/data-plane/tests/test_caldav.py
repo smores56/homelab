@@ -1,9 +1,9 @@
 """The CalDAV transport against a fake server on loopback.
 
-The fake speaks the same methods and XML Stalwart answers -- PROPFIND for the
-principal, home and collections, REPORT for the listing, GET for bytes -- so the
-requests the client sends and the objects it parses are what the assertions are
-about. Nothing here writes: the collector that will diff etags against a ledger
+The fake speaks the same methods and XML Fastmail's CalDAV service answers --
+PROPFIND for the principal, home and collections, REPORT for the listing, GET
+for bytes -- so the requests the client sends and the objects it parses are what
+the assertions are about. Nothing here writes: the collector that will diff etags against a ledger
 is a later task, and this suite pins only the read half.
 """
 

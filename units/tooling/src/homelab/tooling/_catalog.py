@@ -48,8 +48,9 @@ APP_IMAGES: tuple[str, ...] = (
     # Agent deployments (SDLC #711). agent-model is the local inference server;
     # `server-cuda` is the upstream moving tag for the CUDA server build.
     # agent-runtime is the generic Python 3.14 runtime with this repository's
-    # collector code baked in: those programs used to ride the bootc image and be
-    # bind-mounted in, which made an agent change an OS rebuild and a reboot.
+    # Fastmail mail-stream and calendar collector code baked in: those programs
+    # used to ride the bootc image and be bind-mounted in, which made an agent
+    # change an OS rebuild and a reboot.
     # b12602 is the first build carrying the merged Inkling 2 loop architecture
     # (llama.cpp PR #32694, merged 2026-11-20): the previous pin, b12464 of
     # 2026-11-17, cannot load an `inkling2_loop` GGUF at all.
@@ -67,9 +68,9 @@ APP_IMAGES: tuple[str, ...] = (
     # updates inappropriate.
     "warpgate|ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b",
     "agent-model|ghcr.io/ggml-org/llama.cpp:server-cuda",
-    # 7246da also carries the calendar feed (SDLC #983, #1207): the collector
-    # writes `feeds/calendar` itself, and the mail stream reports a successful
-    # republish instead of only a refusal. The package path inside the image is
+    # 7246da also carries the Fastmail calendar feed (SDLC #983, #1207): the
+    # collector writes `feeds/calendar` itself, and the mail stream reports a
+    # successful republish instead of only a refusal. The package path inside the image is
     # now `/usr/lib/data-plane`, the facade name having outlived the facade. The
     # f243233 build adds todo.txt-cli 2.14.0 and the `/usr/local/bin/todo`
     # wrapper (SDLC #1000). The build carries `units/agents/data-plane/src/homelab/data_plane` at

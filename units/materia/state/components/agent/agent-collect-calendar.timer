@@ -1,5 +1,5 @@
 [Unit]
-Description=Every two hours, collect the Thundermail calendars
+Description=Every two hours, collect the Fastmail calendars
 
 [Timer]
 # Two-hourly, off the mail pass on the same network: calendar edits are made by a

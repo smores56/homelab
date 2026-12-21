@@ -1,8 +1,9 @@
 """A CalDAV server on loopback, for the transport and the pass that reads it.
 
-The fake speaks the methods and XML Stalwart answers -- PROPFIND for the
-principal, home and collections, REPORT for the listing, GET for bytes -- so the
-requests a client sends and the objects it parses are what a suite asserts on.
+The fake speaks the methods and XML Fastmail's CalDAV service answers --
+PROPFIND for the principal, home and collections, REPORT for the listing, GET
+for bytes -- so the requests a client sends and the objects it parses are what a
+suite asserts on.
 Its calendars are plain dicts a test mutates between passes: change an ``etag``,
 drop an object or a whole collection, and the next pass sees exactly that.
 
@@ -17,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
 KEY = "test-app-password"
-USER = "smores@thundermail.com"
+USER = "sam.mohr@fastmail.com"
 BASE = "/dav/cal/"
 PRINCIPAL = "/principals/me/"
 HOME = "/dav/cal/smores/"

@@ -135,7 +135,7 @@ reference remains. The same check is part of the host static gate.
 | `immich` | `immich-db-password` | `immich-server`, `immich-postgres` |
 | `opdshelf` | `opdshelf-admin-password` | `opdshelf` |
 | `beszel` | `beszel-agent-key`, `beszel-agent-token` | `beszel-agent` |
-| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-fastmail-api-token`, `agent-immich-api-key`, `agent-simplefin-access-url`, `agent-thundermail-app-password`, `agent-tinyfish-api-key` | `agent-config`, `agent-collect-calendar`, `agent-collect-finance`, `agent-local`, `agent-mail-stream`, `agentgateway`, `agentgateway-agents` |
+| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-fastmail-api-token`, `agent-fastmail-app-password`, `agent-immich-api-key`, `agent-simplefin-access-url`, `agent-tinyfish-api-key` | `agent-config`, `agent-collect-calendar`, `agent-collect-finance`, `agent-local`, `agent-mail-stream`, `agentgateway`, `agentgateway-agents` |
 | `host-jobs` | `host-jobs-github-token` | `github-capture` |
 | `build-cache` | `build-cache-db-password`, `build-cache-db-url` | `build-cache-db`, `build-cache`, `build-cache-sweep` |
 | `warpgate` | `warpgate-encryption-key`, `warpgate-admin-password`, `warpgate-admin-token` | `warpgate-bootstrap.service`, `warpgate` |
@@ -192,15 +192,16 @@ Per-secret notes:
   then restart `agentgateway.service`. `agent-jmap.service` mounts no secret and
   does not restart; `agentgateway-egress.service` is secret-free and does not
   restart.
-- `agent` `agent-thundermail-app-password`: the retired Thundermail app password
-  remains only for the parked `agent-collect-calendar` / `agent-mail-stream`
-  collectors until the Fastmail collector migration removes it; the
-  `agentgateway` broker no longer mounts or injects it. After apply, restart
-  `agent-mail-stream.service`; the lazy `agent-collect-calendar.service` mounts
-  the updated secret on its next timer run (or an explicit start). The
-  `agent-jmap` adapter is secret-free at rest and receives the broker's Fastmail
-  token per request, so it does not restart; `agentgateway-egress.service` is
-  secret-free and does not restart.
+- `agent` `agent-fastmail-app-password`: a Fastmail app password with Mail and
+  Calendars access held only by the `agent` collectors (`agent-collect-calendar`
+  and `agent-mail-stream`) as a 0400 mounted Podman secret at
+  `/run/secrets/agent-fastmail-app-password`; the broker, `agent-jmap` adapter
+  and `agentgateway-egress` mount no copy. To rotate, remove or reissue the app
+  password in Fastmail, edit the vault without printing it, let the host apply
+  it, then restart `agent-mail-stream.service`; the lazy
+  `agent-collect-calendar.service` mounts the updated secret on its next timer
+  run (or an explicit start). `agent-jmap.service` mounts no secret and does not
+  restart; `agentgateway-egress.service` is secret-free and does not restart.
 - `agent` `agent-simplefin-access-url`: re-issue the access URL at SimpleFIN and let
   the next `agent-collect-finance.service` timer run read it.
 - `agent` `agent-tinyfish-api-key`: the personal assistant receives the key

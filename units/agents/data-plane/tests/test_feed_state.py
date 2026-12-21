@@ -19,7 +19,7 @@ from homelab.data_plane.collectors.state import ABSENCE_NO_TOMBSTONE, FeedState
 from homelab.data_plane.errors import PublishError
 
 STAMP = "2026-12-01T00:00:00+00:00"
-SOURCE = "thundermail.mail"
+SOURCE = "fastmail.mail"
 
 
 def feed(root, **kwargs):

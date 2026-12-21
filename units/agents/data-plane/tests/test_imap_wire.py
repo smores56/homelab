@@ -102,7 +102,7 @@ def test_an_unrelated_failure_is_unexpected() -> None:
     assert imap._classify(ValueError("not the wire")) == "unexpected"
 
 
-def test_the_watchers_leave_room_for_the_rest_of_the_account() -> None:
-    # The account allows 16 concurrent sessions across IMAP, POP3 and Sieve, so
-    # the watchers take half of it and the pass and a human keep the other half.
+def test_the_watcher_count_is_bounded_for_a_large_mailbox() -> None:
+    # The provider publishes no concurrent-session cap to divide; eight watchers
+    # keep the socket count bounded on a small personal account.
     assert imap.MAX_IDLE_FOLDERS == 8

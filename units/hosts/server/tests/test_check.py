@@ -279,9 +279,21 @@ def test_gateway_docs_carry_the_final_operations_contract(repo_root: Path) -> No
         "FASTMAIL_API_TOKEN_FILE",
         "https://api.fastmail.com",
         "Authorization: Bearer",
+        "no-sieve-calendar-tools",
+        "mail-folder-lifecycle",
+        "Sieve or calendar tool is exposed",
         "opencode service set env TINYFISH_API_KEY '<value>'",
         "sudo systemctl restart agent-mail-stream.service",
+        "agent-fastmail-app-password",
         "x-fastmail-api-token",
+        "imap.fastmail.com:993",
+        "https://caldav.fastmail.com/dav/",
+        "feeds-backup-$target.service",
+        "unit:feeds,verified",
+        "fastmail.mail",
+        "fastmail.calendar",
+        "scratch `--target` location",
+        "no on-host archive",
         "sudo rm -rf /var/lib/state/agent/media",
         "test ! -e /var/lib/state/agent/media",
         "forget --prune --host smortress --tag unit:agent-media",
@@ -300,6 +312,7 @@ def test_gateway_docs_carry_the_final_operations_contract(repo_root: Path) -> No
         "`agent-local`, `agent-mail-stream`, `agentgateway`" in secrets_doc
     )
     assert "`opencode service set env TINYFISH_API_KEY`" in secrets_doc
+    assert "`agent-fastmail-app-password`" in secrets_doc
     assert "Typed tools and the only web path" in texts["docs/agent-data-plane.md"]
     assert "Fixed-listener nftables guards" in texts["docs/agent-data-plane.md"]
     assert "/var/lib/state/agent/media" in texts["units/recovery/README.md"]

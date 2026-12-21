@@ -1,7 +1,7 @@
 """One IDLE command, end to end: what it reads, what it re-issues, how it ends.
 
-The provider ends an IDLE session it has held for 30 minutes with ``* BYE``, and
-RFC 2177 asks the client to re-issue IDLE before that. The exchange is hand
+A provider can end a long-held IDLE session with ``* BYE``, and RFC 2177 asks
+the client to re-issue IDLE at least every 29 minutes. The exchange is hand
 written on top of ``imaplib``'s socket, so ``idle_once`` is a seam a scripted
 connection drives: no mailbox, no network, one command.
 """

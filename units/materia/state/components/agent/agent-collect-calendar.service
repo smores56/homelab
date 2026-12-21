@@ -1,12 +1,13 @@
-# One calendar pass over the provider's CalDAV calendars: read the principal's
+# One calendar pass over Fastmail's CalDAV calendars: read the principal's
 # calendar home, list each collection's etags, and write the objects whose etag
 # moved as the provider's own `.ics` octets.
 #
-# The credential is an app password mounted as a Podman secret at uid 1000 mode
-# 0400: the command reads the file on every request and never a copy of the
-# value, so a rotation under a running pass is what the next request sees.
+# The credential is the Fastmail app password mounted as a Podman secret at uid
+# 1000 mode 0400: the command reads the file on every request and never a copy
+# of the value, so a rotation under a running pass is what the next request
+# sees.
 [Unit]
-Description=Collect the Thundermail calendars into the calendar feed
+Description=Collect the Fastmail calendars into the calendar feed
 Requires=zfs-ready@state.service agent-config.service agent-collect-network.service
 After=zfs-ready@state.service agent-config.service agent-collect-network.service network-online.target
 Wants=network-online.target
@@ -24,14 +25,14 @@ Environment="AGENT_COLLECT_HARDENING=--pull=always --read-only --cap-drop=all --
 Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect
 # crun 1.31 cannot create a mounted secret's mount point on a read-only rootfs
 # (podman #30301), so the directory it lands in is a tmpfs before it is mounted.
-Environment="AGENT_COLLECT_FLAGS=--secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400 --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755"
+Environment="AGENT_COLLECT_FLAGS=--secret materia-agent-fastmail-app-password,type=mount,target=/run/secrets/agent-fastmail-app-password,uid=1000,gid=1000,mode=0400 --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755"
 # The one read-write source mount a collector takes: `/srv/calendar` is the page
 # tree -- one `<collection>/<uid>.ics` per object, exactly the octets the server
 # served. The ledger is `/feeds/calendar`, and the pages go to `/pages`.
 Environment="AGENT_COLLECT_SOURCE=--volume /srv/calendar:/pages:z"
-# The URL is the discovery entry point, not a home: the pass asks the principal
+# The URL is Fastmail's discovery root, not a home: the pass asks the principal
 # for its calendar-home-set and refuses to send the credential to another origin.
-Environment="AGENT_COLLECT_ARGS=thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar --pages /pages"
+Environment="AGENT_COLLECT_ARGS=calendar --url https://caldav.fastmail.com/dav/ --user sam.mohr@fastmail.com --key-file /run/secrets/agent-fastmail-app-password --feed /feeds/calendar --pages /pages"
 ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-calendar \
   --network $AGENT_COLLECT_NETWORK \
   $AGENT_COLLECT_HARDENING \

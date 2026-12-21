@@ -53,9 +53,11 @@ comes from the JMAP session.
 
 Deep paths, unknown methods, query strings and mutation, update/delete or
 import routes outside this table are 4xx/404/405 responses; there is no raw
-JMAP method or body passthrough. Any non-empty mailbox role is treated as
-system/protected for rename and delete, including unknown or newly advertised
-roles outside the current provider set.
+JMAP method or body passthrough. There are no Sieve or calendar routes: Fastmail
+offers no supported ManageSieve or JMAP calendar API, filtering lives in its web
+UI, and read-only calendar data stays in the CalDAV collector feed. Any
+non-empty mailbox role is treated as system/protected for rename and delete,
+including unknown or newly advertised roles outside the current provider set.
 
 ## Image and deployment
 
