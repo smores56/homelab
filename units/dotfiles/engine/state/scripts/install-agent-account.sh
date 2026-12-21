@@ -33,9 +33,10 @@ owner's home private with a traverse-only ACL for the agent, gives the agent
 read-write ~/Documents and read-only visibility of the agent home, installs the
 owner's OpenCode and mise binaries plus the pinned agent-browser CLI and
 skill-data into the agent's home, writes the host-specific agent-tools MCP
-OpenCode config and key-free service config, removes legacy GitHub/TinyFish
-credential files, writes the rootless Podman Quadlet and -- on smortress -- the
-browser CDP gateway, and starts the agent's server. --image selects the
+OpenCode config, key-free service config and managed Warpgate SSH key/host-alias
+config, removes legacy GitHub/TinyFish credential files, writes the rootless
+Podman Quadlet and -- on smortress -- the browser CDP gateway and Warpgate key
+sync service trigger, and starts the agent's server. --image selects the
 container image (default ghcr.io/smores56/homelab/agent-runtime:latest);
 AGENT_BROWSER_VERSION selects the pinned agent-browser release (default 0.45.0).
 EOF
@@ -211,7 +212,9 @@ for path in "$agent_home" "$agent_home/.config" "$agent_home/.config/opencode" \
   "$agent_home/.local/bin" "$agent_home/.local/share" \
   "$agent_home/.local/share/containers" "$agent_home/.local/share/systemd" \
   "$agent_home/.local/share/systemd/user" "$agent_home/.opencode" \
-  "$agent_home/.opencode/bin"; do
+  "$agent_home/.opencode/bin" "$agent_home/.ssh" "$agent_home/.ssh/config" \
+  "$agent_home/.ssh/id_ed25519_warpgate" \
+  "$agent_home/.ssh/id_ed25519_warpgate.pub"; do
   refuse_symlink "$path"
 done
 
@@ -374,6 +377,43 @@ EOF
   rm -f "$policy_tmp"
 fi
 
+# The smortress coding sandbox's only broker path is the Warpgate SSH Service
+# (tag:smortress -> svc:access:2222). Provision its broker keypair and managed
+# host-alias config here so account repair and key rotation need no hand-run
+# commands or admin-UI copy-paste. The private key stays in the agent home; the
+# root Warpgate sync service registers the matching public half.
+if [ "$host" = smortress ]; then
+  agent_key=$agent_home/.ssh/id_ed25519_warpgate
+  agent_pub=${agent_key}.pub
+  if [ "$dry_run" = true ]; then
+    printf 'would: ensure agent Warpgate SSH key %s (ed25519, 0600) and derive .pub\n' "$agent_key"
+    printf 'would: write %s/.ssh/config (Warpgate targets smortress smoresnet smorespro)\n' "$agent_home"
+  else
+    run install -d -m 0700 -o agent -g "$agent_group" "$agent_home/.ssh"
+    if [ -e "$agent_key" ] && [ ! -f "$agent_key" ]; then
+      die "refusing non-regular Warpgate private key: $agent_key"
+    fi
+    if [ ! -e "$agent_key" ]; then
+      if [ -e "$agent_pub" ]; then
+        die "stale agent Warpgate public key without private key: $agent_pub"
+      fi
+      run ssh-keygen -q -t ed25519 -N "" -C warpgate-agent -f "$agent_key"
+    fi
+    run chown agent:"$agent_group" "$agent_key"
+    run chmod 0600 "$agent_key"
+    pub_tmp=$(mktemp)
+    if ! ssh-keygen -y -f "$agent_key" | sed 's/$/ warpgate-agent/' >"$pub_tmp" ||
+      [ ! -s "$pub_tmp" ]; then
+      rm -f "$pub_tmp"
+      die "cannot derive agent Warpgate public key from $agent_key"
+    fi
+    run install -m 0644 -o agent -g "$agent_group" "$pub_tmp" "$agent_pub"
+    rm -f "$pub_tmp"
+    python3 "$script_dir/agent-config.py" ssh-config \
+      "$agent_home/.ssh/config" "$(id -u agent)" "$(id -g agent)"
+  fi
+fi
+
 # The agent's 600 service.json and the owner's 600 remote-password carry the
 # same coding-server password. The password goes through a 600 scratch file,
 # never argv; the coding server's environment carries no upstream credential.
@@ -479,6 +519,12 @@ fi
 # inside it stays root-owned.
 run install -d -m 0755 -o agent -g "$agent_group" "$agent_home/.config/containers"
 run install -d -m 0755 -o root -g root "$agent_quadlet"
+# OpenSSH expands ~ from the image passwd entry (/opt/data), not HOME. Only
+# smortress has the managed Warpgate key/config, so only it mounts .ssh there.
+agent_ssh_volume=
+if [ "$host" = smortress ]; then
+  agent_ssh_volume="Volume=$agent_home/.ssh:/opt/data/.ssh:rw"
+fi
 if [ "$dry_run" = true ]; then
   printf 'would: write %s/agent-coding.container (image %s)\n' "$agent_quadlet" "$agent_image"
 else
@@ -514,6 +560,9 @@ Environment=PATH=$agent_local:$agent_home/.local/share/mise/shims:$agent_bin:/us
 Environment=AGENT_BROWSER_CDP=http://10.88.0.1:9223
 Volume=$agent_home:$agent_home:rw
 Volume=$owner_home/Documents:$owner_home/Documents:rw
+# OpenSSH expands ~ from the image passwd entry (/opt/data), not HOME; the
+# smortress mount exposes the managed broker key, config and known_hosts there.
+$agent_ssh_volume
 WorkingDir=$agent_home
 Exec=serve --service --hostname 0.0.0.0
 ReadOnly=false
@@ -653,6 +702,15 @@ run systemctl --user --machine="agent@.host" reset-failed agent-coding.service 2
 run systemctl --user --machine="agent@.host" start agent-coding.service
 if [ "$host" = smortress ]; then
   run systemctl --user --machine="agent@.host" start browser-cdp-proxy.socket
+fi
+if [ "$host" = smortress ]; then
+  if [ "$dry_run" = true ]; then
+    printf 'would: start warpgate-agent-key.service to register the agent public key\n'
+  elif systemctl cat warpgate-agent-key.service >/dev/null 2>&1; then
+    run systemctl start warpgate-agent-key.service
+  else
+    printf 'install-agent-account: warpgate-agent-key.service is not installed; Warpgate apply will register the agent public key\n'
+  fi
 fi
 
 printf 'install-agent-account: %s is ready in %s (group %s)\n' agent "$agent_home" "$agent_group"
