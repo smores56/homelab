@@ -822,41 +822,21 @@ sudo systemctl start materia-update.service
   The broker remounts the 0400 file and injects the new `x-api-key`.
   `agentgateway-egress.service` is secret-free and does not restart;
   `agent-jmap.service` mounts no secret.
-- `components.agent.agent-fastmail-api-token`: revoke the old Fastmail JMAP
-  Email-scope API token in Fastmail Settings → Privacy & Security, mint a
-  replacement JMAP token with Email scope for the broker, edit the vault without
-  printing it, let the host apply it, then restart the broker:
+- `components.agent.agent-thundermail-app-password`: reissue the app password
+  with JMAP mail and (when used) calendars permissions, edit the vault,
+  let the host apply it, then restart the broker and the long-running mail
+  collector:
 
   ```sh
-  sops --config .sops.yaml units/materia/state/secrets/vault.yml
-  mise run check
-  sudo systemctl restart agentgateway.service
-  ```
-
-  The broker remounts the 0400 file and injects the new `x-fastmail-api-token`
-  header to the secret-free-at-rest `agent-jmap` adapter, which converts it to
-  `Authorization: Bearer` per request against the pinned `https://api.fastmail.com`
-  session origin and its validated session-selected regional API origin.
-  `agent-jmap.service` mounts no secret and does not restart;
-  `agentgateway-egress.service` is secret-free and does not restart.
-- `components.agent.agent-thundermail-app-password`: the retired Thundermail app
-  password remains only for the parked `agent-collect-calendar` /
-  `agent-mail-stream` collectors until the Fastmail collector migration removes
-  it; the broker no longer mounts or injects it. Rotate it only if those parked
-  collectors are started before the migration: reissue the app password, edit
-  the vault, let the host apply it, then restart the long-running mail collector
-  and run the lazy calendar collector:
-
-  ```sh
-  sudo systemctl restart agent-mail-stream.service
+  sudo systemctl restart agentgateway.service agent-mail-stream.service
   sudo systemctl start agent-collect-calendar.service
   ```
 
   `agent-collect-calendar.service` is a lazy oneshot, so its next timer run (or
-  the explicit start above) mounts the updated secret. `agent-jmap.service`
-  mounts no secret and does not restart — it receives the broker's Fastmail API
-  token per request. `agentgateway-egress.service` is secret-free and does not
-  restart.
+  the explicit start above) mounts the updated secret; `agentgateway` remounts
+  the header credential it uses for `backendAuth`. `agent-jmap.service` mounts
+  no secret and does not restart — it receives the password per request from the
+  broker. `agentgateway-egress.service` is secret-free and does not restart.
 - `components.agent.agent-simplefin-access-url`: reissue the access URL at SimpleFIN
   and let the next `agent-collect-finance.service` timer run read it; no
   long-running container holds it.
@@ -2173,46 +2153,37 @@ scratch album or folder behind.
 
 The `agent-jmap` adapter is secret-free at rest and listens only on
 `10.89.77.3:18013`; its only listener and broker health probe were proved in
-§5.5. Run the authenticated, read-only Fastmail JMAP session probe before
-relying on the mail folder tools. It reads the token from the file named by
-`FASTMAIL_API_TOKEN_FILE` when set, or from the existing
-`materia-agent-fastmail-api-token` Podman secret otherwise, without printing
-it; it checks the fixed session origin, mail capability, primary mail account,
-the allowed `apiUrl` host, `Mailbox/get` and advertised mailbox roles. If mail
-JMAP is unavailable, stop before retiring the old media state or completing
-cutover and re-plan.
+§5.5. Run the authenticated, read-only Thundermail JMAP session probe before
+relying on the mail folder tools. It reads the existing app password from the
+Podman secret without printing it, checks the fixed session origin, mail
+capability and `Mailbox/get`. If mail JMAP is unavailable, stop before retiring
+the old media state or completing cutover and re-plan.
 
 ```sh
 sudo python3 - <<'PYJMAP'
+import base64
 import http.client
 import json
-import os
-import re
 import subprocess
 import urllib.parse
 
-SESSION_ORIGIN = "https://api.fastmail.com"
-SESSION_HOST = "api.fastmail.com"
-REGIONAL_HOST = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.api\.fastmail\.com$")
+ORIGIN = "https://mail.thundermail.com"
+ACCOUNT = "smores@thundermail.com"
 MAIL = "urn:ietf:params:jmap:mail"
-token_file = os.environ.get("FASTMAIL_API_TOKEN_FILE")
-if token_file:
-    with open(token_file, encoding="utf-8") as handle:
-        token = handle.read().strip()
-else:
-    token = subprocess.check_output(
-        [
-            "podman", "secret", "inspect", "--showsecret", "--format", "{{.Secret}}",
-            "materia-agent-fastmail-api-token",
-        ],
-        text=True,
-    ).strip()
-if not token:
-    raise SystemExit("Fastmail API token is empty")
+password = subprocess.check_output(
+    [
+        "podman", "secret", "inspect", "--showsecret", "--format", "{{.Secret}}",
+        "materia-agent-thundermail-app-password",
+    ],
+    text=True,
+).strip()
+if not password:
+    raise SystemExit("materia-agent-thundermail-app-password is empty")
+auth = "Basic " + base64.b64encode(f"{ACCOUNT}:{password}".encode()).decode("ascii")
 
-def request(host, method, path, body=None):
-    conn = http.client.HTTPSConnection(host, 443, timeout=30)
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+def request(method, path, body=None):
+    conn = http.client.HTTPSConnection("mail.thundermail.com", 443, timeout=30)
+    headers = {"Authorization": auth, "Accept": "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
     conn.request(method, path, body=body, headers=headers)
@@ -2223,15 +2194,15 @@ def request(host, method, path, body=None):
     return status, payload
 
 session_path = "/jmap/session"
-status, body = request(SESSION_HOST, "GET", session_path)
+status, body = request("GET", session_path)
 if status == 404:
     session_path = "/.well-known/jmap"
-    status, body = request(SESSION_HOST, "GET", session_path)
+    status, body = request("GET", session_path)
 print("session_http_status", status)
 if status != 200:
-    raise SystemExit("Fastmail JMAP session failed; stop before the gateway cutover")
+    raise SystemExit("Thundermail JMAP session failed; stop before the gateway cutover")
 session = json.loads(body)
-print("session_url", SESSION_ORIGIN + session_path)
+print("session_url", ORIGIN + session_path)
 capabilities = session.get("capabilities", {})
 primary = session.get("primaryAccounts", {})
 accounts = session.get("accounts", {})
@@ -2257,63 +2228,42 @@ def account_for(capability):
 raw_api_url = session.get("apiUrl")
 if not isinstance(raw_api_url, str) or not raw_api_url:
     raise SystemExit("session apiUrl missing; stop before the gateway cutover")
-if raw_api_url.startswith("/") and not raw_api_url.startswith("//"):
-    api_candidate = SESSION_ORIGIN + raw_api_url
-else:
-    api_candidate = raw_api_url
-api_url = urllib.parse.urlsplit(api_candidate)
-allowed_host = api_url.hostname == SESSION_HOST or (
-    isinstance(api_url.hostname, str)
-    and REGIONAL_HOST.fullmatch(api_url.hostname) is not None
+api_candidate = (
+    ORIGIN + raw_api_url
+    if raw_api_url.startswith("/") and not raw_api_url.startswith("//")
+    else raw_api_url
 )
+api_url = urllib.parse.urlsplit(api_candidate)
 if (
-    any(
-        ord(char) <= 0x20 or ord(char) == 0x7F or char == "\\"
-        for char in api_candidate
-    )
-    or "#" in api_candidate
-    or api_url.scheme != "https"
-    or not allowed_host
-    or api_url.netloc not in (api_url.hostname, f"{api_url.hostname}:443")
-    or api_url.username is not None
-    or api_url.password is not None
-    or not api_url.path.startswith("/")
+    api_url.scheme != "https"
+    or api_url.hostname != "mail.thundermail.com"
+    or api_url.netloc not in ("mail.thundermail.com", "mail.thundermail.com:443")
 ):
-    raise SystemExit("session apiUrl left the allowed Fastmail API origins; stop before the gateway cutover")
-api_host = api_url.hostname
-api_path = urllib.parse.urlunsplit(("", "", api_url.path, api_url.query, ""))
-print("api_url_origin", f"https://{api_host}", "api_url_path", api_url.path)
-account = account_for(MAIL)
-if account is None:
-    raise SystemExit("missing primary mail account; stop before the gateway cutover")
-payload = json.dumps({
-    "using": ["urn:ietf:params:jmap:core", MAIL],
-    "methodCalls": [["Mailbox/get", {"accountId": account}, "0"]],
-})
-status, body = request(api_host, "POST", api_path, body=payload)
-print("Mailbox/get", "http_status", status)
-if status != 200:
-    raise SystemExit("Mailbox/get failed; stop before the gateway cutover")
-method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
-if method_name == "error":
-    print("Mailbox/get", "error_type", arguments.get("type"))
-    raise SystemExit("Mailbox/get rejected; stop before the gateway cutover")
-print("Mailbox/get", "response_fields", sorted(arguments.keys()))
-roles = sorted({
-    mailbox["role"]
-    for mailbox in arguments.get("list", [])
-    if isinstance(mailbox, dict)
-    and isinstance(mailbox.get("role"), str)
-    and mailbox["role"]
-})
-print("Mailbox/get", "roles", roles)
+    raise SystemExit("session apiUrl left the fixed origin; stop before the gateway cutover")
+for capability, method in ((MAIL, "Mailbox/get"),):
+    account = account_for(capability)
+    if account is None:
+        raise SystemExit(f"missing primary/account {capability}; stop before the gateway cutover")
+    payload = json.dumps({
+        "using": ["urn:ietf:params:jmap:core", capability],
+        "methodCalls": [[method, {"accountId": account}, "0"]],
+    })
+    api_path = urllib.parse.urlunsplit(("", "", api_url.path or "/", api_url.query, ""))
+    status, body = request("POST", api_path, body=payload)
+    print(method, "http_status", status)
+    if status != 200:
+        raise SystemExit(f"{method} failed; stop before the gateway cutover")
+    method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
+    if method_name == "error":
+        print(method, "error_type", arguments.get("type"))
+        raise SystemExit(f"{method} rejected; stop before the gateway cutover")
+    print(method, "response_fields", sorted(arguments.keys()))
 PYJMAP
 ```
+
 Expected `session_http_status 200`, a `capabilities` list containing the mail
-capability, a primary account for it, an `api_url_origin` on `api.fastmail.com`
-or one regional `*.api.fastmail.com` label, and `Mailbox/get http_status 200`
-with its response fields and advertised mailbox `roles`. The script never prints
-the token or message content.
+capability, a primary account for it, and `Mailbox/get http_status 200` with its
+response fields. The script never prints the password or message content.
 
 The egress proxy admits only TLS SNI `agent.tinyfish.ai` pinned to
 `agent.tinyfish.ai:443` on CONNECT `10.89.78.2:18012`; the internal TLS 443 bind
@@ -4497,10 +4447,13 @@ The laptop's public firewalld zone
 removes the base's `ssh` service, so while firewalld is healthy the wired and
 wireless LAN and public interfaces admit no port 22; the zone keeps
 `mdns`, `dhcpv6-client` and Syncthing's `22000/tcp` and `22000/udp`.
-`tailscale0` remains in no firewalld zone: tailscaled runs with
-`netfilter-mode=on` and its own rules accept the tailnet path, gated by the
-tailnet ACL. Rebuild, publish, stage and reboot the laptop bootc image before
-any live proof, following the laptop runbook §11 and §12; do not leave
+`tailscale0` remains in no firewalld zone: firewalld classifies source zones
+before interface/default zones and applies the default public zone to unzoned
+interfaces, so the shipped source-bound `tailnet.xml` zone admits only `ssh`
+from Tailscale's IPv4 range `100.64.0.0/10` without binding `tailscale0`, while
+the tailnet ACL limits port 22 to `tag:smortress` and sshd accepts only
+Warpgate's root key. Rebuild, publish, stage and reboot the laptop bootc image
+before any live proof, following the laptop runbook §11 and §12; do not leave
 unrecorded hand edits on the running laptop:
 
 ```sh
@@ -4526,6 +4479,9 @@ sha256sum units/platform/state/ssh/authorized-keys.d/warpgate
 sudo firewall-cmd --state
 sudo firewall-cmd --zone=public --list-services   # omits ssh; keeps mdns dhcpv6-client
 sudo firewall-cmd --zone=public --list-ports      # 22000/tcp 22000/udp
+sudo firewall-cmd --zone=tailnet --list-all       # sources 100.64.0.0/10, only ssh, no interfaces
+sudo firewall-cmd --get-active-zones              # public owns wlp0s20f3/etc; tailnet has sources, no interface
+sudo nft list chain inet firewalld filter_INPUT_dispatch
 ```
 
 The effective policy must report `permitrootlogin prohibit-password` (or
@@ -4756,10 +4712,11 @@ safeguards to make a proof pass.
   laptop ships an always-on root-key-only sshd; it is reachable only over the
   tailnet from smortress while awake, and sleep/reboot can make grants
   temporarily unusable. Its public firewalld zone removes `ssh` and keeps
-  `mdns`, `dhcpv6-client` and Syncthing ports; `tailscale0` is in no zone while
-  tailscaled uses `netfilter-mode=on`. Response: check `sshd.service`,
-  `firewall-cmd --state`, `--zone=public --list-services`/`--list-ports`
-  after updates; stop `sshd` or restore the zone if firewalld fails; record the
+  `mdns`, `dhcpv6-client` and Syncthing ports; `tailscale0` stays
+  interface-unbound while the source-bound `tailnet` zone admits only `ssh` from
+  Tailscale's IPv4 range. Response: check `sshd.service`, `firewall-cmd --state`,
+  `--zone=public --list-services`/`--list-ports` and `--zone=tailnet --list-all`
+  after updates; stop `sshd` or restore the zones if firewalld fails; record the
   wake proof separately when a proof run catches the laptop asleep.
 - **Laptop root grant can pivot to Warpgate admin (accepted).** Root on the
   owner’s laptop can read browser sessions, Tailscale material and admin
@@ -4867,6 +4824,7 @@ nc -vz <laptop-lan-ip> 22
 sudo firewall-cmd --state
 sudo firewall-cmd --zone=public --list-services
 sudo firewall-cmd --zone=public --list-ports
+sudo firewall-cmd --zone=tailnet --list-all
 # Backup/restore drill plus ACL and live GitOps evidence are the commands in
 # §5.31–§5.37 and §5.39; no secrets or recording contents are printed.
 ```

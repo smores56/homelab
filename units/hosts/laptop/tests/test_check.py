@@ -379,6 +379,48 @@ def test_check_fails_when_public_zone_exposes_ssh(
     )
 
 
+def test_check_fails_when_tailnet_zone_binds_tailscale0(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def mutate(root: Path) -> None:
+        zone = root / "state/rootfs/usr/share/homelab/firewalld/zones/tailnet.xml"
+        zone.write_text(
+            zone.read_text(encoding="utf-8").replace(
+                '<service name="ssh"/>',
+                '<service name="ssh"/>\n  <interface name="tailscale0"/>',
+            ),
+            encoding="utf-8",
+        )
+
+    _assert_mutation_fails(
+        tmp_path,
+        capsys,
+        mutate,
+        "no shipped zone binds tailscale0, which Tailscale's own rules own",
+    )
+
+
+def test_check_fails_when_tailnet_zone_opens_another_service(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def mutate(root: Path) -> None:
+        zone = root / "state/rootfs/usr/share/homelab/firewalld/zones/tailnet.xml"
+        zone.write_text(
+            zone.read_text(encoding="utf-8").replace(
+                '<service name="ssh"/>',
+                '<service name="ssh"/>\n  <service name="mdns"/>',
+            ),
+            encoding="utf-8",
+        )
+
+    _assert_mutation_fails(
+        tmp_path,
+        capsys,
+        mutate,
+        "the tailnet zone admits only ssh from Tailscale's IPv4 range without binding tailscale0",
+    )
+
+
 def test_check_fails_when_sshd_dropin_allows_password(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

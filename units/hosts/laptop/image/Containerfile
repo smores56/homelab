@@ -254,8 +254,9 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
 # openssh-server is always installed and sshd.service enabled: the laptop is
 # Warpgate's third root target (design:host-access). The shipped 05 drop-in
 # allows root only by the shared Warpgate Ed25519 public key copied below, and
-# the public firewalld zone omits ssh so the listener is tailnet-only while
-# firewalld is healthy; tailscale0 is in no zone and the tailnet ACL grants
+# the public firewalld zone omits ssh while the source-bound tailnet zone admits
+# only ssh from Tailscale's IPv4 range without binding tailscale0, so the
+# listener is tailnet-only while firewalld is healthy; the tailnet ACL grants
 # only tag:smortress port 22.
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
     --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
@@ -573,16 +574,25 @@ RUN set -eux; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer; \
     test ! -e /usr/lib/systemd/system/deploy-page@.service
 
-# The firewall zone is a file the host owns no copy of: firewalld reads /etc and
-# /etc is never overlaid, so the image ships the zone and a unit installs it
-# before firewalld starts. The two asserts are what the enable cannot say -- that
-# the installer made it in and is executable, and that the enable is wanted by
-# firewalld rather than by a target, so a host that disabled firewalld does not
-# run a unit writing a file nothing reads.
+# The firewall zones are files the host owns no copy of: firewalld reads /etc
+# and /etc is never overlaid, so the image ships the zones and a unit installs
+# them before firewalld starts. The asserts are what the enable cannot say --
+# that the installer made it in and is executable, that the enable is wanted by
+# firewalld rather than by a target so a host that disabled firewalld does not
+# run a unit writing files nothing reads, and that the shipped public zone
+# omits ssh while the source-bound tailnet zone admits only ssh without binding
+# tailscale0.
 RUN set -eux; \
     test -x /usr/libexec/firewall-zones; \
     test -e /etc/systemd/system/firewalld.service.wants/firewall-zones.service; \
-    test ! -e /usr/share/homelab/firewalld/zones/tailscale.xml
+    test -s /usr/share/homelab/firewalld/zones/tailnet.xml; \
+    test ! -e /usr/share/homelab/firewalld/zones/tailscale.xml; \
+    grep -qx '  <source address="100.64.0.0/10"/>' /usr/share/homelab/firewalld/zones/tailnet.xml; \
+    grep -qx '  <service name="ssh"/>' /usr/share/homelab/firewalld/zones/tailnet.xml; \
+    test "$(grep -c '<service ' /usr/share/homelab/firewalld/zones/tailnet.xml)" -eq 1; \
+    test "$(grep -c '<port ' /usr/share/homelab/firewalld/zones/public.xml)" -eq 2; \
+    ! grep -q '<interface ' /usr/share/homelab/firewalld/zones/tailnet.xml; \
+    ! grep -q '<service name="ssh"/>' /usr/share/homelab/firewalld/zones/public.xml
 
 # Syncthing is a user service, so it is enabled globally rather than through the
 # system-unit list: a bootc build has no logged-in user to preset it for, and a

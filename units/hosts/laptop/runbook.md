@@ -243,10 +243,12 @@ ls -ld ~/Sync ~/Sync/todos   # ~/Sync is drwx------, not group-traversable
 ```
 
 The LAN is the path that works. The image's public zone opens 22000/tcp and
-22000/udp, so a peer on the same network dials in directly; `tailscale0` is in no
-zone because tailscaled runs with `netfilter-mode=on` and its own rules accept
-the tailnet, gated by the ACL. The ACL does not admit smortress → laptop on 22000
-today, so an off-LAN laptop syncs through a relay — slower, and still correct.
+22000/udp and owns the wired and wireless interfaces; `tailscale0` is
+interface-unbound, and the source-bound `tailnet` zone admits only `ssh` from
+Tailscale's IPv4 range (firewalld applies the default public zone to unzoned
+interfaces, so without that source zone the tailnet path is rejected). The ACL
+does not admit smortress → laptop on 22000 today, so an off-LAN laptop syncs
+through a relay — slower, and still correct.
 Both ends dialing out is what made a closed port look healthy: the phone's
 connections are `tcp-client`, so only the LAN rule ever mattered.
 
@@ -892,11 +894,14 @@ and loopback, including the wildcard listener pair.
 The public firewalld zone
 (`state/rootfs/usr/share/homelab/firewalld/zones/public.xml`) removes the
 base's `ssh` service while keeping `mdns`, `dhcpv6-client` and Syncthing's
-`22000/tcp` and `22000/udp`; `tailscale0` stays in no zone because tailscaled
-runs with `netfilter-mode=on` and its own rules accept the tailnet path, gated
-by the tailnet ACL. Rebuild, publish, stage and reboot the laptop bootc image
-with this change before any live proof, using §11 above (do not leave
-unrecorded hand edits):
+`22000/tcp` and `22000/udp`. `tailscale0` stays interface-unbound, but firewalld
+classifies source zones before interface/default zones and applies the default
+public zone to unzoned interfaces; the shipped source-bound tailnet zone
+(`tailnet.xml`) admits only `ssh` from Tailscale's IPv4 range `100.64.0.0/10`
+without binding `tailscale0`, while the tailnet ACL limits port 22 to
+`tag:smortress` and sshd accepts only Warpgate's root key. Rebuild, publish,
+stage and reboot the laptop bootc image with this change before any live proof,
+using §11 above (do not leave unrecorded hand edits):
 
 ```sh
 uv run --locked --all-packages python3 -m homelab.laptop.check
@@ -925,6 +930,9 @@ sha256sum units/platform/state/ssh/authorized-keys.d/warpgate
 sudo firewall-cmd --state
 sudo firewall-cmd --zone=public --list-services   # omits ssh; keeps mdns dhcpv6-client
 sudo firewall-cmd --zone=public --list-ports      # 22000/tcp 22000/udp
+sudo firewall-cmd --zone=tailnet --list-all       # sources 100.64.0.0/10, only ssh, no interfaces
+sudo firewall-cmd --get-active-zones              # public owns wlp0s20f3/etc; tailnet has sources, no interface
+sudo nft list chain inet firewalld filter_INPUT_dispatch
 ```
 
 Expect `permitrootlogin prohibit-password` (or `without-password`),

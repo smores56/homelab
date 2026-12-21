@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Tailnet</short>
+  <description>Admit only ssh from Tailscale's IPv4 range without binding tailscale0 to a zone. firewalld classifies source zones before interface/default zones and applies the default public zone to unzoned interfaces even when tailscaled's own netfilter rules accept the packet. Binding tailscale0 to a zone would change the interface policy; this source-scoped zone lets only the tailnet path reach sshd while public continues to own the wired and wireless interfaces without ssh. The tailnet ACL still limits port 22 to tag:smortress, and sshd accepts only Warpgate's root key.</description>
+  <source address="100.64.0.0/10"/>
+  <service name="ssh"/>
+</zone>

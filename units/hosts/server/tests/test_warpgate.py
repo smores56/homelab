@@ -647,7 +647,9 @@ def test_warpgate_laptop_target_runbook_contract(repo_root: Path) -> None:
         "firewall-cmd --zone=public --list-services",
         "omits ssh",
         "tailscale0",
-        "netfilter-mode=on",
+        "tailnet.xml",
+        "100.64.0.0/10",
+        "firewall-cmd --zone=tailnet --list-all",
         "100.66.148.78",
         'dst = ["smorespro:22"]',
         "tag:smortress",
@@ -690,7 +692,10 @@ def test_warpgate_laptop_target_runbook_contract(repo_root: Path) -> None:
         "/etc/ssh/authorized_keys.d/warpgate",
         "public.xml",
         "removes the base's `ssh` service",
+        "tailnet.xml",
+        "100.64.0.0/10",
         "firewall-cmd --zone=public --list-services",
+        "firewall-cmd --zone=tailnet --list-all",
         "firewall-cmd --state",
         "ListenAddress",
         "wildcard",
@@ -835,7 +840,7 @@ def test_warpgate_vault_declarations_and_no_plaintext_secret(repo_root: Path) ->
     metadata = parse_vault_metadata(repo_root / "units/materia/state/secrets/vault.yml")
     assert metadata.unencrypted_paths == ()
     assert metadata.components.get("warpgate") == tuple(sorted(WARPGATE_SECRETS))
-    assert len(metadata.leaf_paths) == 38
+    assert len(metadata.leaf_paths) == 37
 
     component_files = [path for path in (repo_root / WARPGATE).rglob("*") if path.is_file()]
     assert component_files

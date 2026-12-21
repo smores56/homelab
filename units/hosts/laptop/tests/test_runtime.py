@@ -369,9 +369,35 @@ def test_firewall_zones_install_copies_content_and_sets_mode(tmp_path: Path) -> 
     firewall_zones.install(source, destination)
     assert destination.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
     assert stat.S_IMODE(destination.stat().st_mode) == 0o644
-    assert firewall_zones.SOURCE == Path("/usr/share/homelab/firewalld/zones/public.xml")
-    assert firewall_zones.DESTINATION == Path("/etc/firewalld/zones/public.xml")
+    assert firewall_zones.ZONES == (
+        (
+            Path("/usr/share/homelab/firewalld/zones/public.xml"),
+            Path("/etc/firewalld/zones/public.xml"),
+        ),
+        (
+            Path("/usr/share/homelab/firewalld/zones/tailnet.xml"),
+            Path("/etc/firewalld/zones/tailnet.xml"),
+        ),
+    )
     assert firewall_zones.MODE == 0o644
+
+
+def test_firewall_zones_install_zones_installs_every_zone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed: list[tuple[Path, Path]] = []
+    monkeypatch.setattr(
+        firewall_zones,
+        "ZONES",
+        ((tmp_path / "public.xml", tmp_path / "etc/public.xml"),),
+    )
+    monkeypatch.setattr(
+        firewall_zones,
+        "install",
+        lambda source, destination: installed.append((source, destination)),
+    )
+    firewall_zones.install_zones()
+    assert installed == [(tmp_path / "public.xml", tmp_path / "etc/public.xml")]
 
 
 def test_firewall_zones_main_reports_failures(
@@ -379,7 +405,7 @@ def test_firewall_zones_main_reports_failures(
 ) -> None:
     assert firewall_zones.main(["--extra"]) == 2
 
-    def failing() -> None:
+    def failing(source: Path, destination: Path) -> None:
         raise OSError("read-only")
 
     monkeypatch.setattr(firewall_zones, "install", failing)

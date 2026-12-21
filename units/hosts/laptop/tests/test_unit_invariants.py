@@ -383,6 +383,14 @@ def test_services_firewall_tailscale_and_update_units() -> None:
     assert "ssh removed" in zone
     assert 'interface name="tailscale0"' not in zone
 
+    tailnet = _read("state/rootfs/usr/share/homelab/firewalld/zones/tailnet.xml")
+    assert tailnet.count("<source ") == 1
+    assert '<source address="100.64.0.0/10"/>' in tailnet
+    assert tailnet.count("<service ") == 1
+    assert '<service name="ssh"/>' in tailnet
+    assert "<port " not in tailnet
+    assert "<interface " not in tailnet
+
     operator = _read("state/rootfs/usr/lib/systemd/system/tailscale-operator.service")
     for expected in (
         "Type=oneshot",
@@ -418,6 +426,8 @@ def test_services_firewall_tailscale_and_update_units() -> None:
         "test -e /etc/systemd/system/firewalld.service.wants/firewall-zones.service"
         in containerfile
     )
+    assert "test -s /usr/share/homelab/firewalld/zones/tailnet.xml" in containerfile
+    assert "test ! -e /usr/share/homelab/firewalld/zones/tailscale.xml" in containerfile
     assert "test ! -e /usr/lib/systemd/system/deploy-page@.service" in containerfile
 
 

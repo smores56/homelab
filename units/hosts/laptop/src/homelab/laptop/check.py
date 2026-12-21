@@ -1122,6 +1122,7 @@ def check_services(ctx: Context) -> None:
     )
 
     zone = ctx.text("state/rootfs/usr/share/homelab/firewalld/zones/public.xml")
+    tailnet_zone = ctx.text("state/rootfs/usr/share/homelab/firewalld/zones/tailnet.xml")
     unit = ctx.repo_text("units/platform/state/systemd/units/firewall-zones.service.in")
     zone_ok = (
         '<port port="22000" protocol="tcp"/>' in zone
@@ -1134,6 +1135,19 @@ def check_services(ctx: Context) -> None:
         zone_ok,
         "the laptop's public zone opens Syncthing's ports and omits ssh from wired/wireless LAN",
     )
+    tailnet_zone_ok = (
+        tailnet_zone.count("<source ") == 1
+        and '<source address="100.64.0.0/10"/>' in tailnet_zone
+        and tailnet_zone.count("<service ") == 1
+        and '<service name="ssh"/>' in tailnet_zone
+        and "<port " not in tailnet_zone
+        and "<interface " not in tailnet_zone
+        and "<rule" not in tailnet_zone
+    )
+    ctx.record(
+        tailnet_zone_ok,
+        "the tailnet zone admits only ssh from Tailscale's IPv4 range without binding tailscale0",
+    )
 
     shim = ctx.unit("state/rootfs/usr/libexec/firewall-zones")
     shim_text = _read(shim)
@@ -1145,16 +1159,19 @@ def check_services(ctx: Context) -> None:
         in shim_text
         and '"/usr/share/homelab/firewalld/zones/public.xml"' in module
         and '"/etc/firewalld/zones/public.xml"' in module
+        and '"/usr/share/homelab/firewalld/zones/tailnet.xml"' in module
+        and '"/etc/firewalld/zones/tailnet.xml"' in module
         and "0o644" in module
         and has_line(unit, "Before=firewalld.service")
         and has_line(unit, "WantedBy=firewalld.service")
         and has_line(unit, "ExecStart=/usr/libexec/firewall-zones")
         and "units/platform/state/systemd/units/firewall-zones.service.in" in containerfile
         and "firewall-zones.service" in containerfile
+        and "test -s /usr/share/homelab/firewalld/zones/tailnet.xml" in containerfile
     )
     ctx.record(
         install_ok,
-        "the zone is installed before firewalld starts, and the image enables that unit",
+        "the zones are installed before firewalld starts, and the image enables that unit",
     )
 
     zone_hits: list[str] = []
