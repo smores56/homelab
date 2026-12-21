@@ -816,6 +816,8 @@ class EdgeCheck:
             "MATERIA_ATTRIBUTES=sops",
             "MATERIA_SOPS__BASE_DIR=secrets",
             "MATERIA_SOPS__VAULTS=vault.yml",
+            "SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt",
+            "--volume /var/lib/homelab/age:/run/materia-age:ro",
             "OnFailure=deploy-page@%n.service",
             "Requires=podman.socket",
             "[Install]",
@@ -826,6 +828,11 @@ class EdgeCheck:
         for needle in checks:
             if not _contains(service, needle):
                 return False
+        if not _has_line(
+            self.root / "etc/tmpfiles.d/homelab.conf",
+            "d /var/lib/homelab/age 0700 root root -",
+        ):
+            return False
         if not _contains(
             service,
             "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",

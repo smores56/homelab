@@ -42,6 +42,9 @@ ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/sta
 # MATERIA_SCRIPTS_DIR is the hostman install target. The executor's
 # scripts_dir override does not move installs, so they would land in the
 # container's ephemeral /usr/local/bin.
+# The controller decrypts the central vault with the operator-staged machine age
+# identity at /var/lib/homelab/age/keys.txt, mounted read-only below; no key is
+# image content.
 ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --network host \
   --security-opt label=disable \
@@ -55,7 +58,9 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --env MATERIA_ATTRIBUTES=sops \
   --env MATERIA_SOPS__BASE_DIR=secrets \
   --env MATERIA_SOPS__VAULTS=vault.yml \
+  --env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt \
   --volume /etc/materia:/etc/materia \
+  --volume /var/lib/homelab/age:/run/materia-age:ro \
   --volume /run/dbus/system_bus_socket:/run/dbus/system_bus_socket \
   --volume /run/podman/podman.sock:/run/podman/podman.sock \
   --volume /var/lib/materia:/var/lib/materia \

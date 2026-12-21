@@ -113,6 +113,8 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
         "MATERIA_ATTRIBUTES=sops",
         "MATERIA_SOPS__BASE_DIR=secrets",
         "MATERIA_SOPS__VAULTS=vault.yml",
+        "SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt",
+        "--volume /var/lib/homelab/age:/run/materia-age:ro",
         "OnFailure=deploy-page@%n.service",
         "Requires=podman.socket",
         "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",
@@ -151,6 +153,7 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
     assert "d /var/lib/materia 0755 root root -" in tmpfiles
     assert "d /var/lib/materia/scripts 0755 root root -" in tmpfiles
     assert "Z /var/lib/materia/scripts - - - -" in tmpfiles
+    assert "d /var/lib/homelab/age 0700 root root -" in tmpfiles
 
 
 def test_acl_grants_no_port_to_tagged_deploy_node(repo_root: Path) -> None:
