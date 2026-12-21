@@ -5,9 +5,10 @@
 # database migrations and access-control behavior make auto-updates
 # inappropriate, so there is no AutoUpdate=registry. Host networking is needed
 # for the smortress self-target and tailnet egress, while both listeners bind
-# loopback only and no port is published. The admin token holds every admin API
-# permission independent of any user session and stays in smortress root's
-# accepted blast radius.
+# loopback only and no port is published. `WARPGATE_PEER_ADDRESS` pins the
+# cluster peer address to the loopback HTTP listener instead of probing a
+# default route. The admin token holds every admin API permission independent
+# of any user session and stays in smortress root's accepted blast radius.
 [Unit]
 Description=Warpgate SSH/HTTP access broker
 Requires=zfs-ready@state.service warpgate-bootstrap.service
@@ -19,6 +20,7 @@ Image=ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7f
 ContainerName=warpgate
 Network=host
 User=1000:1000
+Environment=WARPGATE_PEER_ADDRESS=127.0.0.1:18020
 Exec=--skip-securing-files --config /etc/warpgate/warpgate.yaml run --enable-admin-token
 Secret=materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY
 Secret=materia-warpgate-admin-token,type=env,target=WARPGATE_ADMIN_TOKEN

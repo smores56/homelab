@@ -8,7 +8,9 @@
 # credentials, existing SSH host/client keys are preserved, and install_tls
 # writes the TLS pair. The image is pulled with --pull=always so a cold or
 # restored host still gets the pinned digest, and the admin password and
-# encryption key arrive as Podman environment secrets, never in argv.
+# encryption key arrive as Podman environment secrets, never in argv. The peer
+# address is pinned to loopback because the container has no route for
+# Warpgate's local-IP probe.
 [Unit]
 Description=Bootstrap Warpgate state and initial admin
 Requires=zfs-ready@state.service
@@ -23,6 +25,7 @@ ExecStartPre=/usr/bin/rm -f /var/lib/state/warpgate/bootstrap.yaml /var/lib/stat
 ExecStart=/usr/bin/podman run --rm --pull=always --network none --read-only \
   --user 1000:1000 --cap-drop=all --security-opt no-new-privileges \
   --tmpfs /tmp:rw,size=1g \
+  --env WARPGATE_PEER_ADDRESS=127.0.0.1:8888 \
   --volume /var/lib/state/warpgate:/var/lib/state/warpgate:z \
   --secret materia-warpgate-admin-password,type=env,target=WARPGATE_ADMIN_PASSWORD \
   --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY \
