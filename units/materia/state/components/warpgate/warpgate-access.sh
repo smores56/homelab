@@ -28,5 +28,7 @@ fi
 
 # Read the secret to stdout and hand it straight to the wrapper's stdin. The
 # podman argv names only the secret; the shell creates no intermediate file.
-"$podman_bin" secret inspect --showsecret --format '{{.Secret}}' "$secret" 2>/dev/null |
+# Podman's secret inspect report exposes the revealed value as SecretData; the
+# older .Secret template field fails on Podman 6.
+"$podman_bin" secret inspect --showsecret --format '{{.SecretData}}' "$secret" 2>/dev/null |
   /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli warpgate-access "$@"

@@ -765,7 +765,8 @@ def test_warpgate_access_wrapper_is_root_only_and_pipes_token_to_stdin(
     assert "if ((EUID != 0)); then" in script
     assert "must run as root" in script
     assert "materia-warpgate-admin-token" in script
-    assert "secret inspect --showsecret --format '{{.Secret}}'" in script
+    assert "secret inspect --showsecret --format '{{.SecretData}}'" in script
+    assert "{{.Secret}}" not in script
     assert (
         '/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli warpgate-access "$@"'
     ) in script
