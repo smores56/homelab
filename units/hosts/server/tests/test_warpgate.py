@@ -840,7 +840,7 @@ def test_warpgate_vault_declarations_and_no_plaintext_secret(repo_root: Path) ->
     metadata = parse_vault_metadata(repo_root / "units/materia/state/secrets/vault.yml")
     assert metadata.unencrypted_paths == ()
     assert metadata.components.get("warpgate") == tuple(sorted(WARPGATE_SECRETS))
-    assert len(metadata.leaf_paths) == 37
+    assert len(metadata.leaf_paths) == 38
 
     component_files = [path for path in (repo_root / WARPGATE).rglob("*") if path.is_file()]
     assert component_files
