@@ -243,8 +243,9 @@ the host-specific `agent-tools` remote MCP server
 `https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro, `oauth: false`,
 `codemode: false`), writes `service.json` with only the port, password and
 `SHELL=/bin/bash`, and removes legacy `~/.config/gh/token`,
-`~/.config/opencode/.env`, `~/.config/shell/env.sh` and the `.bashrc`
-`GH_TOKEN` loader from the agent home. On smortress only, the same installer
+`~/.config/opencode/.env`, `~/.config/shell/env.sh`, the `.bashrc`
+`GH_TOKEN` loader and stale mise-installed `gh` installs/shims from the agent
+home. On smortress only, the same installer
 also creates or reuses the coding agent's Warpgate broker keypair at
 `/var/home/agent/.ssh/id_ed25519_warpgate` (`0600`, with its public half
 derived from the private key) and renders `~/.ssh/config` through
