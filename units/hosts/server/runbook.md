@@ -1390,7 +1390,17 @@ sudo systemctl reboot
 
 The boot recreates the image units whose files changed; Materia recreates a
 component network whose file changed with its `NetworkDeleteOnStop=true`
-contract. Read the generator and the containers:
+contract. `agent-jmap.container` sets `Pull=always`, so starting or restarting
+the adapter resolves the published `ghcr.io/smores56/homelab/agent-jmap:latest`
+tag instead of reusing a stale local image until the next `podman auto-update`;
+`AutoUpdate=registry` remains alongside it. Confirm the generated unit carries
+the pull:
+
+```sh
+systemctl show agent-jmap.service -p ExecStart | grep -q -- '--pull always'
+```
+
+Read the generator and the containers:
 
 ```sh
 journalctl -b | grep -i quadlet-generator
