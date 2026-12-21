@@ -24,7 +24,7 @@ from urllib.parse import quote, unquote
 
 from ...errors import PublishError, ValidationError
 
-SOURCE_ID = "thundermail.mail"
+SOURCE_ID = "fastmail.mail"
 
 #: Why a folder's absence is recorded rather than read as deletion: the provider
 #: stopped listing it, which says nothing about its messages. The folder keeps
@@ -57,21 +57,20 @@ PAGE_METADATA = ("key", "flags", "message_id", "date", "captured_at")
 
 #: An account exposes a handful of folders. One thread and one socket per folder
 #: is the point of IDLE, but it must not scale with a mailbox that somehow grew
-#: thousands: past this the collector sweeps instead of idling. The account allows
-#: 16 concurrent sessions across IMAP, POP3 and Sieve, so the watchers take half
-#: of it and leave the rest to the pass connection and a human.
+#: thousands: past this the collector sweeps instead of idling. Eight watchers
+#: keep the socket count bounded on a small personal account.
 MAX_IDLE_FOLDERS = 8
 
-#: How long a connect, a command and a single unmatched read may wait. The
-#: provider ends an IDLE session it has held for 1800 s, so this is the socket's
-#: backstop and not the refresh: a socket silent that long is dead even though
-#: nothing said so.
+#: How long a connect, a command and a single unmatched read may wait. A long-IDLE
+#: session can be closed by the provider with ``* BYE`` after roughly 30 minutes,
+#: so this is the socket's backstop and not the refresh: a socket silent that long
+#: is dead even though nothing said so.
 IDLE_READ_TIMEOUT = 1800.0
 
-#: How long one IDLE command is held before the collector re-issues it. The
-#: provider's idle timeout is 1800 s and it ends such a session with ``* BYE``;
-#: re-issuing from this side is one command where a reconnect is a session, and a
-#: session is one of the account's 16.
+#: How long one IDLE command is held before the collector re-issues it. RFC 2177
+#: asks the client to re-issue IDLE at least every 29 minutes to avoid being
+#: logged off; 25 minutes stays inside that window and costs one command where a
+#: reconnect is a fresh login.
 IDLE_REFRESH = 1500.0
 
 #: Publication latency while events keep arriving: a folder that changes every

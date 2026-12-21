@@ -2,7 +2,7 @@
 
 The personal agent (`agent-local`) reads its datasets through the mounts below
 under `/opt/data` and `/srv/…`. Nothing is copied into the agent's own tree. A source that is a file is mounted where it already lives; a
-source that has no file — Thundermail mail and calendar, SimpleFIN, the browsing
+source that has no file — Fastmail mail and calendar, SimpleFIN, the browsing
 history — is written
 once, by its collector, into a feed. Every mount below is read-only except
 `todos/` and `notes/`, which are the only two directories an agent writes.

@@ -1,4 +1,4 @@
-"""Raw Thundermail calendar: the provider's own ``.ics`` octets, one page per object.
+"""Raw calendar collector: the provider's own ``.ics`` octets, one page per object.
 
 The transport (``raw/caldav.py``) says what the server answered; this pass decides
 what the feed holds. Three rules decide its shape:
@@ -27,7 +27,7 @@ from ..state import FeedState
 from .caldav import CalendarClient
 from .feed import ABSENCE_NO_TOMBSTONE, FeedRun, write_feed
 
-SOURCE_ID = "thundermail.calendar"
+SOURCE_ID = "fastmail.calendar"
 ICS_SUFFIX = ".ics"
 
 #: What a reader wants beside the bytes, read off the object's own content lines.
@@ -116,7 +116,7 @@ def _recorded(feed: FeedState) -> tuple[dict[str, list[Mapping[str, Any]]], dict
     return held, {row["object_id"]: row for row in rows}
 
 
-def collect_thundermail(
+def collect_calendar(
     client: CalendarClient,
     feed: FeedState,
     *,

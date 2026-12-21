@@ -25,9 +25,9 @@ def test_the_subcommands_are_the_api_collectors() -> None:
     # surface a unit can name: anything else here is a deleted collector back.
     completed = run_raw("--help")
     assert completed.returncode == 0
-    usage = next(line for line in completed.stdout.splitlines() if "{thundermail," in line)
+    usage = next(line for line in completed.stdout.splitlines() if "{calendar," in line)
     choices = usage.split("{", 1)[1].split("}", 1)[0]
-    assert choices == "thundermail,finance,browsing-sync"
+    assert choices == "calendar,finance,browsing-sync"
 
 
 def test_the_deleted_local_tree_and_maildir_subcommands_are_gone() -> None:
@@ -43,7 +43,7 @@ def test_the_collector_takes_no_replica_root(tmp_path: Path) -> None:
     # committed into it. A `--root` argparse still accepted is the first half of
     # it coming back.
     completed = run_raw(
-        "thundermail",
+        "calendar",
         "--url",
         "https://example.invalid/dav/",
         "--user",

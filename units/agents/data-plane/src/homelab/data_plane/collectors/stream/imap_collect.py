@@ -849,10 +849,9 @@ class ImapMailbox(Mailbox):
     def idle(self, on_change: Callable[[], None], stop: threading.Event) -> None:
         """Watch one selected folder until the caller stops it or the socket dies.
 
-        Each command is held for at most ``IDLE_REFRESH`` and then re-issued: the
-        provider ends a session it has held for 1800 s with ``* BYE``, and a
-        command from this side costs nothing where a reconnect costs a whole
-        session on an account that allows 16.
+        Each command is held for at most ``IDLE_REFRESH`` and then re-issued: RFC
+        2177 asks the client to re-issue IDLE before its 29-minute limit, and a
+        command from this side costs nothing where a reconnect is a fresh login.
         """
 
         sock = self._client.sock

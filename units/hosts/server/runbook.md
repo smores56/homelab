@@ -822,21 +822,42 @@ sudo systemctl start materia-update.service
   The broker remounts the 0400 file and injects the new `x-api-key`.
   `agentgateway-egress.service` is secret-free and does not restart;
   `agent-jmap.service` mounts no secret.
-- `components.agent.agent-thundermail-app-password`: reissue the app password
-  with JMAP mail and (when used) calendars permissions, edit the vault,
-  let the host apply it, then restart the broker and the long-running mail
-  collector:
+- `components.agent.agent-fastmail-api-token`: revoke the old Fastmail JMAP
+  Email-scope API token in Fastmail Settings → Privacy & Security, mint a
+  replacement JMAP token with Email scope for the broker, edit the vault without
+  printing it, let the host apply it, then restart the broker:
 
   ```sh
-  sudo systemctl restart agentgateway.service agent-mail-stream.service
+  sops --config .sops.yaml units/materia/state/secrets/vault.yml
+  mise run check
+  sudo systemctl restart agentgateway.service
+  ```
+
+  The broker remounts the 0400 file and injects the new `x-fastmail-api-token`
+  header to the secret-free-at-rest `agent-jmap` adapter, which converts it to
+  `Authorization: Bearer` per request against the pinned `https://api.fastmail.com`
+  session origin and its validated session-selected regional API origin.
+  `agent-jmap.service` mounts no secret and does not restart;
+  `agentgateway-egress.service` is secret-free and does not restart.
+- `components.agent.agent-fastmail-app-password`: the collectors-only Fastmail
+  app password (Mail and Calendars access) is held only by
+  `agent-mail-stream` and `agent-collect-calendar`; the broker and `agent-jmap`
+  adapter mount no copy. To rotate it, remove or reissue the app password in
+  Fastmail, edit the vault without printing it, let the host apply it, then
+  restart the long-running mail collector and run the lazy calendar collector:
+
+  ```sh
+  sops --config .sops.yaml units/materia/state/secrets/vault.yml
+  mise run check
+  sudo systemctl restart agent-mail-stream.service
   sudo systemctl start agent-collect-calendar.service
   ```
 
   `agent-collect-calendar.service` is a lazy oneshot, so its next timer run (or
-  the explicit start above) mounts the updated secret; `agentgateway` remounts
-  the header credential it uses for `backendAuth`. `agent-jmap.service` mounts
-  no secret and does not restart — it receives the password per request from the
-  broker. `agentgateway-egress.service` is secret-free and does not restart.
+  the explicit start above) mounts the updated secret. `agent-jmap.service`
+  mounts no secret and does not restart — it receives the broker's Fastmail API
+  token per request. `agentgateway-egress.service` is secret-free and does not
+  restart.
 - `components.agent.agent-simplefin-access-url`: reissue the access URL at SimpleFIN
   and let the next `agent-collect-finance.service` timer run read it; no
   long-running container holds it.
@@ -1466,6 +1487,28 @@ sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 
   grep -E 'agent(config|gateway|jmap|local|model|proxy|immich|egress|-tools)'
 ```
 
+The collector units stay parked until the cutover, but their definitions already
+dial Fastmail: `agent-mail-stream.service` runs the stream against
+`imap.fastmail.com:993` as `sam.mohr@fastmail.com` with
+`--password-file /run/secrets/agent-fastmail-app-password`, and
+`agent-collect-calendar.service` runs the `calendar` subcommand against the
+discovery root `https://caldav.fastmail.com/dav/` with the same collectors-only
+secret at `/run/secrets/agent-fastmail-app-password`. Only those two units mount
+`materia-agent-fastmail-app-password`; only `agentgateway` mounts
+`materia-agent-fastmail-api-token`. Prove the rendered definitions:
+
+```sh
+for unit in agent-mail-stream.service agent-collect-calendar.service; do
+  sudo grep -E 'imap\.fastmail\.com|caldav\.fastmail\.com|agent-fastmail-app-password' \
+    "/etc/containers/systemd/agent/$unit"
+done
+```
+
+Expected: the mail stream names `imap.fastmail.com:993` and
+`/run/secrets/agent-fastmail-app-password`; the calendar service names
+`https://caldav.fastmail.com/dav/` and the same secret path. The collectors stay
+on the public `systemd-agent-collect` bridge, so this adds no nftables rule.
+
 Recreate the image-shipped `agent-local.network` after a change to its options,
 then start the component services in dependency order. `agentgateway` starts
 first, then the secret-free egress proxy, the JMAP adapter, the model and the
@@ -2074,7 +2117,10 @@ if names != expected:
     raise SystemExit(f"unexpected tools: {names!r} != {expected!r}")
 if any("asset_delete" in name or "delete_asset" in name for name in names):
     raise SystemExit("asset deletion tool is exposed")
+if any("sieve" in name or "calendar" in name for name in names):
+    raise SystemExit("Sieve or calendar tool is exposed")
 print("tools", len(names))
+print("no-sieve-calendar-tools")
 expect_refused("immich_asset_delete", {}, None)
 print("unlisted-tool-refused")
 
@@ -2145,45 +2191,57 @@ unwraps array results from `{"data": ...}`, and treats an HTTP 4xx JSON
 `{"error": ...}` body as a failed call even when the gateway returns it as a
 normal MCP result.
 
-Expected output: `tools 11`, `unlisted-tool-refused`,
-`immich-list-search ...`, `immich-album-lifecycle`, and
-`mail-folder-lifecycle ...`. The script refuses asset-deletion names and
-system-role mail folder deletion with the expected refusal text, and leaves no
-scratch album or folder behind.
+Expected output: `tools 11`, `no-sieve-calendar-tools`,
+`unlisted-tool-refused`, `immich-list-search ...`, `immich-album-lifecycle`, and
+`mail-folder-lifecycle ...`. The script refuses asset-deletion names, any Sieve
+or calendar tool name, and system-role mail folder deletion with the expected
+refusal text, and leaves no scratch album or folder behind. The 11 tools are
+exactly the seven Immich tools plus the four Fastmail mail-folder tools;
+calendar reads stay on the collector feed and filtering stays in Fastmail's web
+UI.
 
 The `agent-jmap` adapter is secret-free at rest and listens only on
 `10.89.77.3:18013`; its only listener and broker health probe were proved in
-§5.5. Run the authenticated, read-only Thundermail JMAP session probe before
-relying on the mail folder tools. It reads the existing app password from the
-Podman secret without printing it, checks the fixed session origin, mail
-capability and `Mailbox/get`. If mail JMAP is unavailable, stop before retiring
-the old media state or completing cutover and re-plan.
+§5.5. Run the authenticated, read-only Fastmail JMAP session probe before
+relying on the mail folder tools. It reads the token from the file named by
+`FASTMAIL_API_TOKEN_FILE` when set, or from the existing
+`materia-agent-fastmail-api-token` Podman secret otherwise, without printing
+it; it checks the fixed session origin, mail capability, primary mail account,
+the allowed `apiUrl` host, `Mailbox/get` and advertised mailbox roles. If mail
+JMAP is unavailable, stop before retiring the old media state or completing
+cutover and re-plan.
 
 ```sh
 sudo python3 - <<'PYJMAP'
-import base64
 import http.client
 import json
+import os
+import re
 import subprocess
 import urllib.parse
 
-ORIGIN = "https://mail.thundermail.com"
-ACCOUNT = "smores@thundermail.com"
+SESSION_ORIGIN = "https://api.fastmail.com"
+SESSION_HOST = "api.fastmail.com"
+REGIONAL_HOST = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.api\.fastmail\.com$")
 MAIL = "urn:ietf:params:jmap:mail"
-password = subprocess.check_output(
-    [
-        "podman", "secret", "inspect", "--showsecret", "--format", "{{.Secret}}",
-        "materia-agent-thundermail-app-password",
-    ],
-    text=True,
-).strip()
-if not password:
-    raise SystemExit("materia-agent-thundermail-app-password is empty")
-auth = "Basic " + base64.b64encode(f"{ACCOUNT}:{password}".encode()).decode("ascii")
+token_file = os.environ.get("FASTMAIL_API_TOKEN_FILE")
+if token_file:
+    with open(token_file, encoding="utf-8") as handle:
+        token = handle.read().strip()
+else:
+    token = subprocess.check_output(
+        [
+            "podman", "secret", "inspect", "--showsecret", "--format", "{{.Secret}}",
+            "materia-agent-fastmail-api-token",
+        ],
+        text=True,
+    ).strip()
+if not token:
+    raise SystemExit("Fastmail API token is empty")
 
-def request(method, path, body=None):
-    conn = http.client.HTTPSConnection("mail.thundermail.com", 443, timeout=30)
-    headers = {"Authorization": auth, "Accept": "application/json"}
+def request(host, method, path, body=None):
+    conn = http.client.HTTPSConnection(host, 443, timeout=30)
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
     conn.request(method, path, body=body, headers=headers)
@@ -2194,15 +2252,15 @@ def request(method, path, body=None):
     return status, payload
 
 session_path = "/jmap/session"
-status, body = request("GET", session_path)
+status, body = request(SESSION_HOST, "GET", session_path)
 if status == 404:
     session_path = "/.well-known/jmap"
-    status, body = request("GET", session_path)
+    status, body = request(SESSION_HOST, "GET", session_path)
 print("session_http_status", status)
 if status != 200:
-    raise SystemExit("Thundermail JMAP session failed; stop before the gateway cutover")
+    raise SystemExit("Fastmail JMAP session failed; stop before the gateway cutover")
 session = json.loads(body)
-print("session_url", ORIGIN + session_path)
+print("session_url", SESSION_ORIGIN + session_path)
 capabilities = session.get("capabilities", {})
 primary = session.get("primaryAccounts", {})
 accounts = session.get("accounts", {})
@@ -2228,42 +2286,63 @@ def account_for(capability):
 raw_api_url = session.get("apiUrl")
 if not isinstance(raw_api_url, str) or not raw_api_url:
     raise SystemExit("session apiUrl missing; stop before the gateway cutover")
-api_candidate = (
-    ORIGIN + raw_api_url
-    if raw_api_url.startswith("/") and not raw_api_url.startswith("//")
-    else raw_api_url
-)
+if raw_api_url.startswith("/") and not raw_api_url.startswith("//"):
+    api_candidate = SESSION_ORIGIN + raw_api_url
+else:
+    api_candidate = raw_api_url
 api_url = urllib.parse.urlsplit(api_candidate)
+allowed_host = api_url.hostname == SESSION_HOST or (
+    isinstance(api_url.hostname, str)
+    and REGIONAL_HOST.fullmatch(api_url.hostname) is not None
+)
 if (
-    api_url.scheme != "https"
-    or api_url.hostname != "mail.thundermail.com"
-    or api_url.netloc not in ("mail.thundermail.com", "mail.thundermail.com:443")
+    any(
+        ord(char) <= 0x20 or ord(char) == 0x7F or char == "\\"
+        for char in api_candidate
+    )
+    or "#" in api_candidate
+    or api_url.scheme != "https"
+    or not allowed_host
+    or api_url.netloc not in (api_url.hostname, f"{api_url.hostname}:443")
+    or api_url.username is not None
+    or api_url.password is not None
+    or not api_url.path.startswith("/")
 ):
-    raise SystemExit("session apiUrl left the fixed origin; stop before the gateway cutover")
-for capability, method in ((MAIL, "Mailbox/get"),):
-    account = account_for(capability)
-    if account is None:
-        raise SystemExit(f"missing primary/account {capability}; stop before the gateway cutover")
-    payload = json.dumps({
-        "using": ["urn:ietf:params:jmap:core", capability],
-        "methodCalls": [[method, {"accountId": account}, "0"]],
-    })
-    api_path = urllib.parse.urlunsplit(("", "", api_url.path or "/", api_url.query, ""))
-    status, body = request("POST", api_path, body=payload)
-    print(method, "http_status", status)
-    if status != 200:
-        raise SystemExit(f"{method} failed; stop before the gateway cutover")
-    method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
-    if method_name == "error":
-        print(method, "error_type", arguments.get("type"))
-        raise SystemExit(f"{method} rejected; stop before the gateway cutover")
-    print(method, "response_fields", sorted(arguments.keys()))
+    raise SystemExit("session apiUrl left the allowed Fastmail API origins; stop before the gateway cutover")
+api_host = api_url.hostname
+api_path = urllib.parse.urlunsplit(("", "", api_url.path, api_url.query, ""))
+print("api_url_origin", f"https://{api_host}", "api_url_path", api_url.path)
+account = account_for(MAIL)
+if account is None:
+    raise SystemExit("missing primary mail account; stop before the gateway cutover")
+payload = json.dumps({
+    "using": ["urn:ietf:params:jmap:core", MAIL],
+    "methodCalls": [["Mailbox/get", {"accountId": account}, "0"]],
+})
+status, body = request(api_host, "POST", api_path, body=payload)
+print("Mailbox/get", "http_status", status)
+if status != 200:
+    raise SystemExit("Mailbox/get failed; stop before the gateway cutover")
+method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
+if method_name == "error":
+    print("Mailbox/get", "error_type", arguments.get("type"))
+    raise SystemExit("Mailbox/get rejected; stop before the gateway cutover")
+print("Mailbox/get", "response_fields", sorted(arguments.keys()))
+roles = sorted({
+    mailbox["role"]
+    for mailbox in arguments.get("list", [])
+    if isinstance(mailbox, dict)
+    and isinstance(mailbox.get("role"), str)
+    and mailbox["role"]
+})
+print("Mailbox/get", "roles", roles)
 PYJMAP
 ```
-
 Expected `session_http_status 200`, a `capabilities` list containing the mail
-capability, a primary account for it, and `Mailbox/get http_status 200` with its
-response fields. The script never prints the password or message content.
+capability, a primary account for it, an `api_url_origin` on `api.fastmail.com`
+or one regional `*.api.fastmail.com` label, and `Mailbox/get http_status 200`
+with its response fields and advertised mailbox `roles`. The script never prints
+the token or message content.
 
 The egress proxy admits only TLS SNI `agent.tinyfish.ai` pinned to
 `agent.tinyfish.ai:443` on CONNECT `10.89.78.2:18012`; the internal TLS 443 bind
@@ -2616,13 +2695,101 @@ access URL, entered in the application's own UI, and the Mozilla account's Sync
 session, created once inside a container because its reader has no UI. **The
 SimpleFIN access URL embeds the account credentials**: never paste it into a
 shell that logs. The mail and calendar collectors hold no session at all: both
-read Thundermail with an app password that the `agent` component's Materia
-secret mounts deliver.
+read Fastmail with the collectors-only app password that the `agent` component's
+Materia secret mount (`agent-fastmail-app-password`) delivers, dialling
+`imap.fastmail.com:993` and the CalDAV discovery root
+`https://caldav.fastmail.com/dav/` as `sam.mohr@fastmail.com`.
 
 **Every collector is personal-only**: the personal deployment is the only one,
 and no collector runs anywhere else. `uidvalidity changed` or `folders
 disappeared` is a refusal and not a deletion — the collector exits non-zero and a
 human reconciles it.
+
+#### Prepare the mail and calendar feed epoch before cutover
+
+The provider switch is a new feed epoch: Fastmail renumbers IMAP UIDVALIDITY and
+may change CalDAV collections, so old folder and calendar ledgers must not be
+mixed with Fastmail's. Run this operator procedure immediately before the final
+cutover commit that unparks `agent-mail-stream.service` and
+`agent-collect-calendar.timer` applies on smortress. A missing or failed
+snapshot, a failed stop, or a non-empty cleared tree stops the cutover.
+
+Take fresh snapshots of the `feeds` profile sources (`/raw/email`,
+`/raw/calendar`, `/state/agent/feeds`) on each repository now:
+
+```sh
+sudo bash -c '
+set -euo pipefail
+for target in ssd hdd r2; do
+  systemctl start "feeds-backup-$target.service"
+done
+'
+```
+
+Verify the latest verified `unit:feeds,verified` snapshot in all three
+repositories has exactly those three recorded paths; record only its ID, time
+and path list:
+
+```sh
+sudo bash -c '
+set -euo pipefail
+check_feeds_snapshot() {
+  local repository=$1 snapshot
+  snapshot=$(restic -r "$repository" \
+    --password-file /run/homelab/secrets/restic-password.yaml \
+    snapshots --json --no-lock --host smortress --tag unit:feeds,verified |
+    jq -r "sort_by(.time) | last
+      | select((.paths | sort) == [\"/raw/calendar\", \"/raw/email\", \"/state/agent/feeds\"])
+      | [.short_id, .time, (.paths | join(\",\"))] | @tsv")
+  test -n "$snapshot"
+  printf "%s\t%s\n" "$repository" "$snapshot"
+}
+for target in ssd hdd; do
+  check_feeds_snapshot "/var/lib/restic/$target/restic"
+done
+set -a
+. /run/homelab/secrets/r2-credentials.yaml
+set +a
+check_feeds_snapshot s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress
+'
+```
+
+Stop both collectors, then clear the contents of the old live ledger and page
+trees while keeping the dataset mount directories, with no on-host archive: a
+path under `/srv` falls outside the `feeds` backup sources and a path under
+`feeds` would stay agent-visible and repeatedly backed up. The verified
+pre-cutover snapshots under the existing profile retention are the only record
+of the retired pre-Fastmail epoch:
+
+```sh
+sudo systemctl stop agent-mail-stream.service \
+  agent-collect-calendar.timer agent-collect-calendar.service
+sudo bash -c '
+set -euo pipefail
+for directory in /var/lib/state/agent/feeds/mail \
+  /var/lib/state/agent/feeds/calendar /srv/email /srv/calendar; do
+  find "$directory" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+  test -z "$(find "$directory" -mindepth 1 -print -quit)"
+done
+'
+```
+
+After the cutover commit applies and both Fastmail collectors run their first
+passes, prove the new epoch: the mail folder ledger and calendar ledger name
+`fastmail.mail` and `fastmail.calendar`, and the mailbox document is whole:
+
+```sh
+sudo jq -r '.source_id' /var/lib/state/agent/feeds/mail/INBOX/state.json
+sudo jq -r '.source_id' /var/lib/state/agent/feeds/calendar/state.json
+sudo jq -e '.ok == true' /var/lib/state/agent/feeds/mail/state.json
+```
+
+Expected: `fastmail.mail`, `fastmail.calendar`, and `true` (the mailbox
+document is derived and carries no source id; its `INBOX` folder ledger does).
+**Recovery caveat:** pre-cutover `feeds` snapshots hold the retired pre-Fastmail
+provider epoch; restore one only to a scratch `--target` location as in §6.1 for
+inspection, never in place over `/srv/email`, `/srv/calendar` or
+`/var/lib/state/agent/feeds` while Fastmail feeds are live.
 
 **The browsing feed is read from Mozilla Sync, and the session file is the
 account's login**: `ffsclient` in the runtime image pulls the account's history
@@ -2893,6 +3060,12 @@ sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agen
 sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill credentials
 sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill restore agent-local --backend all
 ```
+
+The stopped writers include the Fastmail mail stream and calendar timer; the
+drill restores the `feeds` profile's `/raw/email`, `/raw/calendar` and
+`/state/agent/feeds` trees beside the other agent data. A restored pre-cutover
+`feeds` tree is the retired pre-Fastmail epoch and is for scratch inspection,
+never an in-place restore over live Fastmail feeds.
 
 `present and listable` or `readable` on any line is the finding: a container that
 can read `/run/homelab/secrets/restic-password.yaml`,
@@ -3485,6 +3658,14 @@ consumers:
 | `agent-collect.network` | `agent-collect-network.service` | `systemd-agent-collect` | `agent-egress-proxy`, `agent-collect-calendar`, `agent-collect-finance`, `agent-mail-stream` |
 | `agent-ffs.network` | `agent-ffs-network.service` | `systemd-agent-ffs` | `agent-egress-proxy`, `agent-collect-sync`, `agent-collect-calendar` |
 | `immich.network` | `immich-network.service` | `systemd-immich` | `immich-postgres`, `immich-valkey`, `immich-machine-learning`, `immich-server` |
+
+The public-egress collectors on `agent-collect.network` include the Fastmail mail
+stream (`agent-mail-stream`) and calendar collector (`agent-collect-calendar`),
+which dial `imap.fastmail.com:993` and `https://caldav.fastmail.com/dav/` with
+the collectors-only `agent-fastmail-app-password`; `agent-collect-calendar` and
+`agent-collect-sync` also appear on the `agent-ffs.network` consumer row.
+Recreating either bridge restarts only the consumers named in the table and
+keeps the Fastmail collector mounts at `/run/secrets/agent-fastmail-app-password`.
 
 #### Recover a missing shared network
 
@@ -4868,6 +5049,15 @@ The restore lands each recorded path under the target: `/raw/<group>` becomes
 `$drill/<unit>/raw/<group>` and `/state/<path>` becomes
 `$drill/<unit>/state/<path>`.
 
+**The mail and calendar feeds now belong to Fastmail.** The collectors dial
+`imap.fastmail.com:993` and `https://caldav.fastmail.com/dav/` with the
+collectors-only `agent-fastmail-app-password`; the broker holds only
+`agent-fastmail-api-token` for the JMAP mail-folder tools. A pre-cutover `feeds`
+snapshot restores the retired pre-Fastmail epoch, not current mail or calendar
+state: restore such a snapshot only to a scratch `--target` location (as in the
+drill loop above), never in place over `/srv/email`, `/srv/calendar` or
+`/var/lib/state/agent/feeds` while the Fastmail collectors are live.
+
 **A restored tree keeps the snapshot's ownership and has no label**, and the
 `chcon` is the line that is always required: the restore excludes
 `security.selinux`, so Podman would refuse the bind without it, and the `chown`
@@ -4955,6 +5145,11 @@ jq -e '.folders | length > 0' "$state/mail/state.json" >/dev/null
 
 The restored mail pages are at `$drill/feeds/raw/email`, the calendar pages at
 `$drill/feeds/raw/calendar`, and the ledgers at `$drill/feeds/state/agent/feeds`.
+After the Fastmail cutover, a current `feeds` backup's folder and calendar
+ledgers name `fastmail.mail` and `fastmail.calendar`; a pre-cutover snapshot
+keeps the retired pre-Fastmail provider epoch and is scratch-only, never an
+in-place restore over Fastmail feeds.
+
 It is not a restore unless all three agree: (a) at least one page the provider
 stopped listing in `calendar`, `finance` or `browsing` is still `present: true`
 with an `absent_since` and one of the three reasons — `provider-window`,

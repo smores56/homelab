@@ -23,7 +23,7 @@ from homelab.data_plane.collectors.state import (
 from homelab.data_plane.errors import PublishError, ValidationError
 
 STAMP = "2026-12-01T00:00:00+00:00"
-SOURCE = "thundermail.mail"
+SOURCE = "fastmail.mail"
 
 
 def policy(key: str, metadata: Mapping[str, Any], digest: str) -> str:

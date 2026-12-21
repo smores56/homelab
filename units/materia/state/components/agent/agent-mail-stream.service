@@ -4,16 +4,16 @@
 # after a sweep interval has elapsed. A one-shot run would either poll the whole
 # mailbox or miss the event that woke it.
 #
-# The collector dials the provider's own IMAPS host from the collectors' egress
-# network, which is the only network it has: it reaches the internet and nothing
-# else, so no deployment, gateway or model is on its path. It writes the mail
-# feed's state under state/agent-feeds and its pages under raw/email, and the
-# two mounts below are that ledger and its page tree.
+# The collector dials Fastmail's IMAPS host from the collectors' egress network,
+# which is the only network it has: it reaches the internet and nothing else, so
+# no deployment, gateway or model is on its path. It writes the mail feed's
+# state under state/agent-feeds and its pages under raw/email, and the two
+# mounts below are that ledger and its page tree.
 #
 # The peer is verified by name against the system trust store, so there is no
-# certificate to pin, no local server to wait for and nothing but the provider's
-# own endpoint on the far side of the socket.
-Description=Stream mail from the provider into the mail feed
+# certificate to pin, no local server to wait for and nothing but Fastmail's own
+# endpoint on the far side of the socket.
+Description=Stream mail from Fastmail into the mail feed
 Requires=zfs-ready@state.service agent-config.service agent-collect-network.service
 After=zfs-ready@state.service agent-config.service agent-collect-network.service network-online.target
 Wants=network-online.target
@@ -37,7 +37,7 @@ ExecStart=/usr/bin/podman run --rm --pull=always --replace --name agent-mail-str
   # crun 1.31 cannot create a mounted secret's mount point on a
   # read-only rootfs (podman #30301): the directory is a tmpfs first.
   --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755 \
-  --secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400 \
+  --secret materia-agent-fastmail-app-password,type=mount,target=/run/secrets/agent-fastmail-app-password,uid=1000,gid=1000,mode=0400 \
   --volume /var/lib/state/agent/feeds:/feeds:z \
   --volume /srv/email:/pages:z \
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
@@ -45,8 +45,8 @@ ExecStart=/usr/bin/podman run --rm --pull=always --replace --name agent-mail-str
   --entrypoint python3 \
   ghcr.io/smores56/homelab/agent-runtime:latest \
   -m homelab.data_plane.collectors.stream --root /feeds/mail --pages-root /pages \
-  --host mail.thundermail.com --port 993 --user smores@thundermail.com \
-  --password-file /run/secrets/agent-thundermail-app-password
+  --host imap.fastmail.com --port 993 --user sam.mohr@fastmail.com \
+  --password-file /run/secrets/agent-fastmail-app-password
 # There is no second ExecStart and no publisher: the pages the stream commits
 # are the raw email tree (/pages) and its ledger is under /feeds/mail. One page
 # per message under /pages at the address its date and bytes name, and one

@@ -1,15 +1,17 @@
-"""Read-only CalDAV transport for the Thundermail calendar feed.
+"""Read-only CalDAV transport for the Fastmail calendar feed.
 
-Stalwart's CalDAV lives at ``https://mail.thundermail.com/dav/cal/`` and takes
-the same app password as mail over HTTP Basic. A calendar is a collection; an
-event is one ``<uid>.ics`` resource inside it. This module is only the wire:
-discovery (principal, home, collections), one ``calendar-query`` listing of
-etags, and a ``GET`` for an object's bytes.
+Fastmail's CalDAV discovery root is ``https://caldav.fastmail.com/dav/`` and
+takes the collectors' app password over HTTP Basic. The client asks the root for
+the current user principal, the principal for its calendar home, and the home
+for its collections; a calendar is a collection and an event is one
+``<uid>.ics`` resource inside it. This module is only the wire: discovery
+(principal, home, collections), one ``calendar-query`` listing of etags, and a
+``GET`` for an object's bytes.
 
 It deliberately makes no decision about what a feed should contain. An etag is
 returned exactly as the server sent it; whether a changed etag means "fetch",
 whether a resource missing from a listing means "deleted", and what a page's
-metadata carries are the collector's calls (``raw/thundermail.py``). Keeping the
+metadata carries are the collector's calls (``raw/calendar.py``). Keeping the
 transport this narrow is what lets a pass diff etags against a ledger without
 re-reading bodies, and it is why this module never writes: absence and
 replication logic cannot be expressed in terms of a single response.

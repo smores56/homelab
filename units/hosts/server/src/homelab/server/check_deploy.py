@@ -831,6 +831,9 @@ def run(ctx: Context, report: Report) -> None:
         "Authorization: Bearer",
         "session_http_status 200",
         "roles",
+        "no-sieve-calendar-tools",
+        "mail-folder-lifecycle",
+        "Sieve or calendar tool is exposed",
     )
     missing_tools = _missing(runbook, tools_needles)
     report.check(
@@ -846,6 +849,7 @@ def run(ctx: Context, report: Report) -> None:
         "sudo systemctl restart agent-mail-stream.service",
         "sudo systemctl start agent-collect-calendar.service",
         "`agent-fastmail-api-token`",
+        "agent-fastmail-app-password",
         "x-fastmail-api-token",
         "agentgateway-egress.service` is secret-free and does not restart",
         "agent-jmap.service` mounts no secret",
@@ -855,6 +859,28 @@ def run(ctx: Context, report: Report) -> None:
         "the runbook rotates every credential and names the restarted readers",
         not missing_rotation,
         " ".join(missing_rotation),
+    )
+    fastmail_collector_needles = (
+        "imap.fastmail.com:993",
+        "https://caldav.fastmail.com/dav/",
+        "agent-fastmail-app-password",
+        "feeds-backup-$target.service",
+        "unit:feeds,verified",
+        "/raw/email",
+        "/raw/calendar",
+        "/state/agent/feeds",
+        'find "$directory" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +',
+        "mail/INBOX/state.json",
+        "fastmail.mail",
+        "fastmail.calendar",
+        "scratch `--target` location",
+        "no on-host archive",
+    )
+    missing_fastmail_collectors = _missing(runbook, fastmail_collector_needles)
+    report.check(
+        "the runbook documents the Fastmail collector endpoints and pre-cutover feed epoch",
+        not missing_fastmail_collectors,
+        " ".join(missing_fastmail_collectors),
     )
     cleanup_needles = (
         "sudo rm -rf /var/lib/state/agent/media",
@@ -904,7 +930,7 @@ def run(ctx: Context, report: Report) -> None:
         "`agentgateway-agents-egress.service` is secret-free",
         "`agent-immich-api-key`",
         "`agent-fastmail-api-token`",
-        "`agent-thundermail-app-password`",
+        "`agent-fastmail-app-password`",
         "`agentgateway-egress.service` is secret-free",
         "`agent-jmap` adapter is secret-free at rest",
         "`opencode service set env TINYFISH_API_KEY`",

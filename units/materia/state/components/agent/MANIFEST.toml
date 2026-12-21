@@ -1,6 +1,6 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-fastmail-api-token", "agent-immich-api-key", "agent-simplefin-access-url", "agent-thundermail-app-password", "agent-tinyfish-api-key"]
+Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-fastmail-api-token", "agent-fastmail-app-password", "agent-immich-api-key", "agent-simplefin-access-url", "agent-tinyfish-api-key"]
 
 Scripts = ["agent-egress.sh", "agent-gateway-guard.sh", "assistant-opencode-update.sh", "agent-opencode-update.sh"]
 
@@ -103,9 +103,11 @@ Disabled = true
 Oneshot = true
 RestartedBy = ["agent-collect-sync.service", "agent-ffs.network"]
 
-# Thundermail is retired and Fastmail is the provider. Park the Thundermail
-# mail and calendar collectors until the separate Fastmail migration lands so
-# their dead-provider failures do not roll back every Materia apply.
+# Fastmail is the provider, but the mail and calendar collectors stay parked
+# until the final cutover task lands after the operator verifies fresh Restic
+# snapshots of the feeds profile sources and clears the old live trees. Unpark
+# them only there so a merged Materia apply cannot start them against old
+# ledgers.
 [[Services]]
 Service = "agent-collect-calendar.service"
 Type = "unit"

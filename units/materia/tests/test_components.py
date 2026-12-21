@@ -337,6 +337,15 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     assert ffs.value("Network", "Internal") == "true"
 
     manifest = _manifest(state_root, "agent")
+    assert manifest.get("Secrets") == [
+        "agent-assistant-password",
+        "agent-coding-github-token",
+        "agent-fastmail-api-token",
+        "agent-fastmail-app-password",
+        "agent-immich-api-key",
+        "agent-simplefin-access-url",
+        "agent-tinyfish-api-key",
+    ]
     rows = _service_rows(manifest)
     assert rows["agent-local-network.service"]["RestartedBy"] == ["agent-local.network"]
     assert rows["agent-gateway-network.service"]["RestartedBy"] == [

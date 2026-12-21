@@ -141,7 +141,7 @@ def test_one_pass_writes_the_feed_a_page_per_message_and_a_ledger_naming_the_epo
     assert any((root / name).read_bytes().endswith(b"body 10\r\n") for name in pages)
 
     ledger = json.loads((feed / "state.json").read_text(encoding="utf-8"))
-    assert ledger["source_id"] == "thundermail.mail", ledger
+    assert ledger["source_id"] == "fastmail.mail", ledger
     assert ledger["watermark"] == {"uidvalidity": 7, "uid": 10}, ledger["watermark"]
     assert ledger["counts"] == {"objects": 3, "written": 3, "carried": 0, "deleted": 0}, ledger
     assert ledger["run_at"] == "2026-11-27T00:00:00+00:00", ledger
@@ -356,7 +356,7 @@ def test_a_page_keeps_the_messages_fields_and_not_the_folders_constants(root: Pa
         "message_id",
     ], page["metadata"]
     assert page["size"] == (root / page["address"]).stat().st_size, page
-    assert document["source_id"] == "thundermail.mail", document
+    assert document["source_id"] == "fastmail.mail", document
     assert document["watermark"] == {"uidvalidity": 7, "uid": 2}, document["watermark"]
 
 
@@ -369,14 +369,14 @@ def test_an_older_ledgers_per_page_constants_are_dropped_as_the_feed_is_carried(
     with FeedState(
         root,
         state_root=root / imap.folder_key("Archive"),
-        source_id="thundermail.mail",
+        source_id="fastmail.mail",
         address=imap.mail_page,
     ) as state:
         state.put(
             "1",
             b"old bytes",
             {
-                "source_id": "thundermail.mail",
+                "source_id": "fastmail.mail",
                 "folder": "Archive",
                 "key": "1",
                 "flags": ["\\Seen"],
@@ -535,7 +535,7 @@ def test_a_steady_pass_rewrites_the_index_without_reading_a_page(
 def test_a_ledger_written_by_the_folder_page_layout_is_refused_by_name(root: Path) -> None:
     # The ledger the deployed stream wrote before pages were stored by content: a
     # page key relative to the folder, and no address.
-    with FeedState(root / imap.folder_key("Archive"), source_id="thundermail.mail") as state:
+    with FeedState(root / imap.folder_key("Archive"), source_id="fastmail.mail") as state:
         state.put(
             "cur/1.eml",
             b"old bytes",

@@ -265,8 +265,8 @@ def test_calendar_pass_is_single_stage_with_mounted_secret(repo_root: Path) -> N
     starts = [line for line in _lines(calendar) if line.startswith(("ExecStart=", "ExecStartPre="))]
     assert len(starts) == 1
     assert (
-        'Environment="AGENT_COLLECT_ARGS=thundermail --url https://mail.thundermail.com/dav/cal/ '
-        "--user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password "
+        'Environment="AGENT_COLLECT_ARGS=calendar --url https://caldav.fastmail.com/dav/ '
+        "--user sam.mohr@fastmail.com --key-file /run/secrets/agent-fastmail-app-password "
         '--feed /feeds/calendar --pages /pages"'
     ) in calendar
     assert "Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect" in _lines(calendar)
@@ -275,9 +275,10 @@ def test_calendar_pass_is_single_stage_with_mounted_secret(repo_root: Path) -> N
     assert "--volume /srv/calendar:/pages:z" in calendar
     assert "/replica" not in calendar
     assert "sources/calendar" not in calendar
-    assert "--key-file /run/secrets/agent-thundermail-app-password" in calendar
+    assert "--key-file /run/secrets/agent-fastmail-app-password" in calendar
+    assert "Description=Collect the Fastmail calendars into the calendar feed" in calendar
     assert (
-        "--secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400"
+        "--secret materia-agent-fastmail-app-password,type=mount,target=/run/secrets/agent-fastmail-app-password,uid=1000,gid=1000,mode=0400"
         in calendar
     )
     assert "--tmpfs /run/secrets:rw,nosuid,nodev,mode=0755" in calendar
@@ -287,6 +288,7 @@ def test_calendar_pass_is_single_stage_with_mounted_secret(repo_root: Path) -> N
     assert "Unit=agent-collect-calendar.service" in _lines(timer)
     assert "Persistent=true" in _lines(timer)
     assert "OnCalendar=*-*-* 00/2:40:00" in _lines(timer)
+    assert "Description=Every two hours, collect the Fastmail calendars" in timer
 
 
 def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
@@ -298,7 +300,8 @@ def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
     assert "--volume /var/lib/state/agent/feeds:/feeds:z" in mail
     assert "--volume /srv/email:/pages:z" in mail
     assert "-m homelab.data_plane.collectors.stream --root /feeds/mail --pages-root /pages" in mail
-    assert "--host mail.thundermail.com --port 993 --user smores@thundermail.com" in mail
+    assert "--host imap.fastmail.com --port 993 --user sam.mohr@fastmail.com" in mail
+    assert "Description=Stream mail from Fastmail into the mail feed" in mail
     assert "sources/mail" not in mail
     assert "Requires=" in mail and "zfs-ready@state.service" in mail
     assert "After=" in mail and "zfs-ready@state.service" in mail
@@ -306,10 +309,10 @@ def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
     assert "--user 1000:1000" in mail
     assert "--cap-drop=all" in mail
     assert (
-        "--secret materia-agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400"
+        "--secret materia-agent-fastmail-app-password,type=mount,target=/run/secrets/agent-fastmail-app-password,uid=1000,gid=1000,mode=0400"
         in mail
     )
-    assert "--password-file /run/secrets/agent-thundermail-app-password" in mail
+    assert "--password-file /run/secrets/agent-fastmail-app-password" in mail
     assert "ConditionPathExists=" not in mail
     assert not re.search(r"cert\.pem|--ca-file", mail)
     assert not re.search(r"--volume [^ ]*quarantine", mail)
@@ -355,10 +358,36 @@ def test_fastmail_api_token_mounts_only_in_the_broker(repo_root: Path) -> None:
     assert "https://api.fastmail.com" in _text(repo_root, f"{AGENT}/agent-jmap.container")
 
 
-def test_thundermail_collectors_are_parked_until_fastmail_migration(repo_root: Path) -> None:
+def test_fastmail_app_password_mounts_only_in_collectors(repo_root: Path) -> None:
+    component = repo_root / AGENT
+    mentions = sorted(
+        path.name
+        for path in component.iterdir()
+        if path.is_file()
+        and path.suffix in {".container", ".service"}
+        and "materia-agent-fastmail-app-password" in path.read_text(encoding="utf-8")
+    )
+    assert mentions == [
+        "agent-collect-calendar.service",
+        "agent-mail-stream.service",
+    ]
+
+
+def test_fastmail_collectors_are_parked_until_cutover(repo_root: Path) -> None:
     manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
+    assert manifest["Secrets"] == [
+        "agent-assistant-password",
+        "agent-coding-github-token",
+        "agent-fastmail-api-token",
+        "agent-fastmail-app-password",
+        "agent-immich-api-key",
+        "agent-simplefin-access-url",
+        "agent-tinyfish-api-key",
+    ]
     rows = {row["Service"]: row for row in manifest["Services"]}
     assert rows["agent-collect-calendar.service"]["State"] == "inert"
+    assert rows["agent-collect-calendar.service"]["Disabled"] is True
+    assert rows["agent-collect-calendar.service"]["Oneshot"] is True
     assert rows["agent-collect-calendar.timer"]["State"] == "lazy"
     assert rows["agent-collect-calendar.timer"]["Disabled"] is True
     assert rows["agent-mail-stream.service"]["State"] == "lazy"
