@@ -4933,31 +4933,191 @@ safeguards to make a proof pass.
 Run this matrix as the operator after the server dependency rollout, vault
 secrets, GitOps apply and target image/key deployments. Record UTC dates and
 redacted command output/audit references; never record passwords, tokens,
-private keys, TOTP seeds or recording contents. **The implementation sandbox
-could not reach smortress, the edge, the laptop, the tailnet Svc path, SSH keys
-or the Warpgate service; every live cell below is therefore intentionally
-`not run (operator)` with no claimed timestamp.** Fill each cell with the date,
-result and redacted evidence when executed. The two known pre-live blockers are
-the operator-added `components.warpgate` ciphertexts in the central vault and
-replacing the committed placeholder public line with the live bootstrap
-`client-ed25519` output before publishing target images.
+private keys, TOTP seeds or recording contents. The live matrix below was
+executed on 2026-12-21 from the operator-authorized smortress temporary
+SSH/sudo session and the agent-coding sandbox; every live cell passed with the
+timestamps and redacted evidence in the proof record after the table. The sudo
+wrapper ran as root through that operator-authorized temporary smortress
+session; the interactive `pam_rssh` YubiKey touch path was not separately
+re-touched in this automated run, while the password+TOTP admin UI path was
+exercised directly. No second laptop-LAN host was available for a direct LAN
+port-22 probe, so laptop LAN closure is recorded from live firewalld/nft
+interface-zone evidence plus public probes, honestly rather than invented.
 
 | Acceptance row | smortress | edge | laptop |
 | --- | --- | --- | --- |
-| Admin password rotated, TOTP enrolled, HTTP policy Password+Totp, password-only admin login refused; owner-only `svc:access` 443/no Funnel | not run (operator) | n/a | n/a |
-| `svc:access` ACL: owner-only 443, `tag:smortress`-only 2222, no Funnel/public; `tag:vps`/`tag:probe`/`tag:untrusted` no new access | not run (operator) | not run (operator) | not run (operator) |
-| `status agent` empty; ungranted agent session denied/no authorized target | not run (operator) | not run (operator) | not run (operator) |
-| TOTP admin UI and sudo wrapper both grant `*-root`; root shell `id -u` = 0 from `agent-coding` | not run (operator) | not run (operator) | not run (operator); wake proof recorded separately if asleep |
-| Second session and reconnect inside the grant window | not run (operator) | not run (operator) | not run (operator) |
-| Active re-grant updates `expires_at` via PUT | not run (operator) | not run (operator) | not run (operator) |
-| Expiry: live session closes within Warpgate sweep window; new logins fail; root persistence not undone | not run (operator) | not run (operator) | not run (operator) |
-| Fresh grant then `revoke`: live session closes immediately; new logins fail | not run (operator) | not run (operator) | not run (operator) |
-| Audit/recordings show grant, update, expiry close, revoke and session events | not run (operator) | not run (operator) | not run (operator) |
-| Agent has no target credentials/keys; broker `known_hosts` seeded; target host key pre-seeded through `known-host`, unknown key refused under `AutoReject` | not run (operator) | not run (operator) | not run (operator) |
-| Negative direct path: smortress root reachable only via per-user root key, smores login key refused as root; edge public/host path closed; laptop LAN/public port 22 closed while firewalld healthy; from `agent-coding` direct TCP 22 to edge/laptop reachable via shared `tag:smortress` but direct SSH refused without a target key | not run (operator) | not run (operator) | not run (operator) |
-| GitOps service on running host exercised bounded healthcheck readiness, retry/start-limit, `Requires=zfs-ready`, `--pull=always` and SELinux mounts; clean `warpgate-gitops.service` apply journal | not run (operator) | n/a | n/a |
-| All three backup repositories contain verified `/state/warpgate`; cold restore drill opens DB/TLS with SOPS `WARPGATE_ENCRYPTION_KEY` and reaches stored target credentials | not run (operator) | n/a | n/a |
-| Required focused test suite and `test_backups.py`, `test_resticprofile.py`, `test_repository_contract.py`, `test_secrets.py`, `test_recovery_paths.py` counts pass (33 profiles/services, 8 templates/33 instances, 11 layout services, 37 vault leaves) | not run (operator) | n/a | n/a |
+| Admin password rotated, TOTP enrolled, HTTP policy Password+Totp, password-only admin login refused; owner-only `svc:access` 443/no Funnel | pass 04:02–04:05Z: password-only HTTP 401/`OtpNeeded`, password+TOTP 200, admin `http=Password+Totp`; live Serve 05:42Z owner-only 443/no Funnel | n/a (shared `svc:access`; non-owner tags denied) | n/a (shared `svc:access`; `group:owner` only) |
+| `svc:access` ACL: owner-only 443, `tag:smortress`-only 2222, no Funnel/public; `tag:vps`/`tag:probe`/`tag:untrusted` no new access | pass 05:42Z: live Serve status + ACL tests (owner 443, `tag:smortress` 2222, no Funnel/public) | pass static ACL/tests: no new `svc:access` or target grant from `tag:vps`/`tag:probe`/`tag:untrusted` | pass static ACL/tests: `group:owner` unchanged, no `tag:laptop`, only `tag:smortress` -> alias:22 |
+| `status agent` empty; ungranted agent session denied/no authorized target | pass: no active assignment at 06:28Z; no-grant probe 04:37:38Z rc 255 | pass 04:39:12Z rc 255; no active grant at 06:28Z | pass 06:26:18Z rc 255; revoked probe 06:26:14Z rc 255; no active grant 06:28Z |
+| TOTP admin UI and sudo wrapper both grant `*-root`; root shell `id -u` = 0 from `agent-coding` | pass: TOTP grant 04:25:48Z root; wrapper matrix 04:37:43Z root uid=0 | pass: TOTP 04:39:03Z root; wrapper matrix 04:39:17Z root uid=0 | pass: TOTP 06:26:08Z root; wrapper matrix 06:26:23Z root uid=0; awake/uptime 06:27:28Z |
+| Second session and reconnect inside the grant window | pass 04:37:43Z: live1/live2/reconnect all uid=0 host=smortress | pass 04:39:17Z: live1/live2/reconnect all uid=0 host=smoresnet | pass 06:26:23Z: live1/live2/reconnect all uid=0 host=smorespro |
+| Active re-grant updates `expires_at` via PUT | pass 04:37:44Z -> 06:37:44Z, PUT observed 04:37:48Z | pass 04:39:18Z -> 06:39:18Z, PUT observed 04:39:22Z | pass 06:26:24Z -> 08:26:24Z, PUT observed 06:26:28Z |
+| Expiry: live session closes within Warpgate sweep window; new logins fail; root persistence not undone | pass: expires 04:38:03Z, closed 04:38:08Z (5s), denied 04:38:09Z; target-side `sleep 120` processes survived | pass: expires 04:39:38Z, closed 04:39:43Z (5s), denied 04:39:44Z | pass: expires 06:26:44Z, closed 06:26:47Z (3s), denied 06:26:48Z |
+| Fresh grant then `revoke`: live session closes immediately; new logins fail | pass: grant 04:38:11Z, session 04:38:14Z, revoke 04:38:14Z, closed 04:38:14Z, denied 04:38:17Z, inactive | pass: grant 04:39:46Z, session 04:39:49Z, revoke 04:39:49Z, closed 04:39:50Z, denied 04:39:52Z, inactive | pass: grant 06:26:50Z, session 06:26:53Z, revoke 06:26:53Z, closed 06:26:54Z, denied 06:26:56Z, inactive |
+| Audit/recordings show grant, update, expiry close, revoke and session events | pass 06:28Z metadata: 6 target sessions, 6 `Terminal` recording rows; log families grant/expiry-change/revoke/session/recording | pass: 6 target sessions, 6 recording rows; same log families | pass: 8 target sessions, 8 recording rows; 3 AutoReject unknown-key events overall; no recording contents read |
+| Agent has no target credentials/keys; broker `known_hosts` seeded; target host key pre-seeded through `known-host`, unknown key refused under `AutoReject` | pass: broker `known_hosts` verified; target `127.0.0.1:22` seeded; AutoReject 04:25:39–53Z unknown rejected empty, readd root, revoke denied | pass: target `smoresnet:22` seeded; AutoReject 04:39:01–09Z unknown rejected empty, readd root, revoke denied | pass: target `smorespro:22` seeded 06:25:54Z; AutoReject 06:26:05–14Z unknown rejected empty, readd root, revoke denied; all 3 known-hosts at 06:28Z |
+| Negative direct path: smortress root reachable only via per-user root key, smores login key refused as root; edge public/host path closed; laptop LAN/public port 22 closed while firewalld healthy; from `agent-coding` direct TCP 22 to edge/laptop reachable via shared `tag:smortress` but direct SSH refused without a target key | pass 05:44:21Z: root key file 1 line sha256 `737b9f54…` matches Warpgate key; direct agent key and smores/operator key as root both rc255 denied; smores control uid 1001; sshd key-only | pass 04:40:20Z/04:41:22Z: tailnet TCP22 reachable 63ms; direct agent SSH auth rc255 denied; public `:443` open control vs `:22` closed/timeout; firewalld public no ssh, active zones public eth0 vs tailscale tailscale0 | pass 06:28:23Z: tailnet TCP22 reachable 34ms; direct default and agent Warpgate key auth rc255 denied; public `71.234.13.78:22` timeout from sandbox+smortress; firewalld public wlp0s20f3 services `dhcpv6-client mdns` ports only 22000/no ssh, tailnet source `100.64.0.0/10` only ssh/no interfaces, `tailscale0` no zone; no second LAN host available |
+| GitOps service on running host exercised bounded healthcheck readiness, retry/start-limit, `Requires=zfs-ready`, `--pull=always` and SELinux mounts; clean `warpgate-gitops.service` apply journal | pass 05:42:33–34Z/05:44:41Z: Requires zfs-ready+bootstrap+warpgate, StartLimit 120/3, Timeout 180, 30x2s healthcheck + 3x5s apply loops, `--pull=always`/network host/read-only/`:z` mounts/encryption secret; journal `6 unchanged, 0 errors`/`Nothing to apply`/Finished success; active/exited Result=success ExecMainStatus=0 | n/a | n/a |
+| All three backup repositories contain verified `/state/warpgate`; cold restore drill opens DB/TLS with SOPS `WARPGATE_ENCRYPTION_KEY` and reaches stored target credentials | pass 05:33–05:42Z: ssd `925ba627` 05:33:34Z, hdd `5384861d` 05:34:08Z, r2 `3db3254d` 05:35:43Z (30 files/4.773 MiB, tags `unit:warpgate,verified,host:smortress`, path `/state/warpgate`), tree includes marker/DB+WAL/TLS/12 recordings; cold restore scratch + `migrate-database 1000`/`config plan` 6 unchanged/`client-keys` exit 0; scratch stored-credential root shell `uid=0 host=smortress` 05:42:06Z; live restarted healthy, timers active | n/a | n/a |
+| Required focused test suite and `test_backups.py`, `test_resticprofile.py`, `test_repository_contract.py`, `test_secrets.py`, `test_recovery_paths.py` counts pass (33 profiles/services, 8 templates/33 instances, 11 layout services, 38 vault leaves at final main — 37 at approval plus the concurrent Fastmail JMAP leaf) | pass: focused pytest command exit 0; final `mise run check` exit 0; structural assertions 33 profiles/services, 8 templates/33 instances, 11 layout services, 38 vault leaves; current main expects 38 leaves in both `test_warpgate.py` and `test_secrets.py` | n/a | n/a |
+
+**Proof record (2026-12-21 UTC):**
+
+- **Images and rollout.** Server image `sha256:6ae8ee99…` (published from
+  `3ddf7d4e`) booted on smortress at 04:24Z with policy true, exact Warpgate
+  catalog digest `ghcr.io/warp-tech/warpgate@sha256:0105e9c3…` v0.32.0,
+  `/var/lib/state/warpgate` `1000:1000 750`, and `init-zpool` success. Materia
+  `warpgate-bootstrap.service` marker skip is `inactive/dead Result=success
+  ExecMainStatus=0` and `warpgate.service`/`warpgate-gitops.service` active;
+  `materia-update.service` after the `Oneshot = true` manifest fix finished
+  success 04:35:53–04:35:58Z at source `b2ea27fb`, caught up 04:36:42–04:36:45Z,
+  and `materia-update.timer` is active next 2026-12-22T04:34:39Z. Rotated
+  `warpgate-admin-password` Podman secret matches the root-only file by hash;
+  live wrapper sha256 `1ba0372f…`. The 04:24–04:27Z `materia-update.service`
+  attempt found the `Oneshot` omission and rolled back source to `6c1fd053`
+  before the fix; after the 04:35Z forward apply the fixed wrapper and secret
+  were restored and the failed rollback did not recur. The laptop image
+  `sha256:71f76b6515ed3842c4256c0c81f44c630711902297813a56e3e60283b2dc83c6`
+  (commit `47280ac8`) completed publish run `50736779827` at 05:48Z; `bootc
+  status` on smorespro at 06:28Z shows that booted `imageDigest`, rollback
+  `sha256:0beeae39…`, and uptime 3 min.
+- **Admin/auth and ACL.** At 04:02–04:05Z admin password was rotated, TOTP
+  enrolled, admin HTTP policy set to `Password+Totp` with `mfa_enforcement=Off`
+  for the key-only agent SSH path, password-only login returned HTTP 401
+  (`OtpNeeded`), password+TOTP returned 200, and agent user is SSH `PublicKey`
+  with one public key, zero roles/admin roles/default roles. Warpgate parameters
+  at 06:28Z are recordings enabled, `AutoReject`, MFA off; GitOps has the three
+  default-false roles (`smortress-root`, `smoresnet-root`, `smorespro-root`) and
+  no standing user-role assignments. `tailscale serve status` at 05:42Z shows
+  only tailnet-only `svc:access` HTTPS 443 -> `https+insecure://127.0.0.1:18020`
+  and TCP 2222 -> `127.0.0.1:18021`, with no Funnel/public listener; ACL tests
+  keep owner-only 443, `tag:smortress`-only 2222, and deny/unchanged sets for
+  `tag:vps`/`tag:probe`/`tag:untrusted`.
+- **TOTP + AutoReject proofs.** Smortress at 04:25:39–04:25:53Z: deleted its
+  known-host, TOTP admin session granted `smortress-root` active to 04:28:11Z,
+  unknown-known-host probe returned rc 255 empty output, wrapper re-added the
+  host key, the same grant opened a root shell `uid=0 host=smortress`, TOTP
+  revoke set status inactive, and the post-revoke probe returned rc 255
+  Permission denied. Edge at 04:38:54–04:39:09Z: deleted known-host, TOTP grant
+  active to 04:41:27Z, unknown probe rc 255 empty, re-added, same grant root
+  shell `uid=0 host=smoresnet`, revoke inactive, post-revoke rc 255 denied.
+  Laptop at 06:25:58–06:26:14Z: deleted known-host, TOTP grant active to
+  06:28:31Z, unknown probe rc 255 empty, re-added, same grant root shell
+  `uid=0 host=smorespro`, revoke inactive, post-revoke rc 255 denied.
+- **Grant-window matrices.** Smortress 04:37:37–04:38:19Z: no-grant probe 04:37:38Z
+  rc 255 denied; wrapper 30m grant expires 05:07:38Z; live1/live2 both opened
+  root at 04:37:43Z and reconnect returned root; active 2h re-grant updated
+  `expires_at` to 06:37:44Z (PUT observed 04:37:48Z); shorten to 15s updated to
+  04:38:03Z; expiry closed both sessions at 04:38:08Z (5s sweep), after-expiry
+  probe 04:38:09Z rc 255 denied, status expired; fresh grant 04:38:11Z, revoke1
+  session 04:38:14Z root, revoke 04:38:14Z closed it client rc 0, post-revoke
+  probe 04:38:17Z rc 255 denied, inactive. Edge 04:39:11–04:39:54Z: no-grant
+  probe 04:39:12Z rc 255; 30m grant expires 05:09:13Z; live1/live2/reconnect
+  04:39:17Z root; 2h update to 06:39:18Z (PUT observed 04:39:22Z); shorten to
+  04:39:38Z, both sessions closed 04:39:43Z (5s), after-expiry denial 04:39:44Z;
+  fresh grant 04:39:46Z, revoke1 session 04:39:49Z root, revoke 04:39:49Z
+  closed 04:39:50Z, denial 04:39:52Z, inactive. Laptop 06:26:17–06:26:59Z:
+  no-grant probe 06:26:18Z rc 255; 30m grant expires 06:56:18Z; live1/live2/
+  reconnect 06:26:23Z root; 2h update to 08:26:24Z (PUT observed 06:26:28Z);
+  shorten to 06:26:44Z, both sessions closed 06:26:47Z (3s), denial 06:26:48Z;
+  fresh grant 06:26:50Z, revoke1 session 06:26:53Z root, revoke 06:26:53Z
+  closed 06:26:54Z, denial 06:26:56Z, inactive. An earlier aborted smortress
+  helper run at 04:37:13Z created a 30m grant before the clean rerun; it was
+  revoked at 04:37:31Z (state inactive) and left no active grant. After the
+  smortress expiry proof, three target-side root `sleep 120` processes from
+  proxied sessions remained, confirming the documented residual that expiry
+  closes sessions but does not kill target-side work.
+- **Audit, recordings and known hosts.** Final admin metadata at 06:28Z:
+  parameters `recordings_enable=true`, `ssh_host_key_verification=AutoReject`,
+  `mfa_enforcement=Off`; admin HTTP `Password+Totp`; agent SSH `PublicKey` only
+  with 1 public key, 0 admin roles, 0 default roles; 3 default-false access
+  roles; known-hosts `127.0.0.1:22`, `smoresnet.stonecat-jazz.ts.net:22`,
+  `smorespro.stonecat-jazz.ts.net:22` (all `ssh-ed25519`); no active grant
+  (`smorespro-root` inactive, `smoresnet-root`/`smortress-root` expired). The
+  400-row log capture contains 11 `Granted access role`, 9 `Revoked access role`,
+  6 `Changed access role expiry`, 3 `Rejected untrusted host key (auto-reject
+  is enabled)`/`Host key is unknown`, and target-session/recording events; the
+  sessions API reports 20 target sessions (smortress 6, smoresnet 6, smorespro
+  8) and 20 `Terminal` recording metadata rows (smortress 6, smoresnet 6,
+  smorespro 8). Only metadata/counts were read; no recording contents were
+  inspected.
+- **Laptop firewall incident and fix.** The first live laptop image
+  (`sha256:0beeae39…`) had sshd active and key-only but tailnet TCP 22 was
+  refused because firewalld applies the default public zone to unzoned
+  `tailscale0` traffic even though tailscaled's `ts-input` chain accepted it;
+  `filter_INPUT_dispatch` jumped unzoned traffic to `filter_IN_public_to_HOST`
+  and rejected it. Commit `47280ac8` kept `tailscale0` interface-unbound and
+  added a source-bound `tailnet.xml` zone for `100.64.0.0/10` admitting only
+  `ssh`, installed with `public.xml` before firewalld; `laptop/check.py`,
+  `Containerfile` build asserts, tests and both runbooks were updated. After
+  the new image booted, live 06:27–06:28Z evidence shows active zones `public`
+  (`wlp0s20f3`, services `dhcpv6-client mdns`, ports only `22000/tcp 22000/udp`,
+  no rich rules) and `tailnet` (source `100.64.0.0/10`, service `ssh`, no
+  interfaces), `firewall-cmd --get-zone-of-interface=tailscale0` = `no zone`,
+  nft dispatch `ip saddr 100.64.0.0/10 jump filter_IN_tailnet_to_HOST` before
+  public, public allow only mDNS/dhcpv6/Syncthing, tailnet TCP 22 reachable
+  from sandbox (34–39ms), public `71.234.13.78:22` timed out from sandbox and
+  smortress, sshd listeners `0.0.0.0:22`/`[::]:22`, effective key-only policy
+  above, key file root:root 0644 1 line sha256 `737b9f54…` with no private
+  marker. Tailnet ACL restricts the source to `tag:smortress`; no second LAN
+  host was available for a direct LAN probe.
+- **Negative direct auth.** Smortress 05:44:21Z: direct root SSH to
+  `100.122.171.11` with the agent Warpgate user key rc 255 `Permission denied`;
+  direct root SSH with the operator smores key rc 255 `Permission denied`;
+  same operator key as `smores` control succeeded `uid=1001`; on-host root key
+  file is 1 line root:root 0644 sha256 `737b9f54…` and effective sshd policy is
+  `permitrootlogin prohibit-password`, password/kbd-interactive no, pubkey yes,
+  `authorizedkeysfile /etc/ssh/authorized_keys.d/%u`, `allowusers smores`/`root`.
+  Edge 04:40:20Z/04:41:22Z: tailnet TCP 22 reachable in 63ms; direct agent root
+  SSH with verified known_hosts rc 255 `Permission denied`; from smortress
+  public `192.236.188.99:443` OPEN control vs `:22` CLOSED_OR_TIMEOUT, edge
+  firewalld public services empty/ports `443/tcp 41641/udp`, active zones public
+  eth0 and tailscale tailscale0. Laptop 06:28:23Z: tailnet TCP 22 reachable in
+  34ms; direct default agent auth and direct agent Warpgate key auth both rc 255
+  `Permission denied`; public `71.234.13.78:22` timeout from sandbox and
+  smortress; live public/tailnet zone/nft evidence above.
+- **GitOps running service.** `systemctl show` at 05:44:41Z:
+  `Requires=...zfs-ready@state.service warpgate-bootstrap.service
+  warpgate.service`, `StartLimitIntervalSec=120`, `StartLimitBurst=3`,
+  `TimeoutStartSec=180`, `ActiveState=active SubState=exited Result=success
+  ExecMainStatus=0`; unit executes bounded 30x2s `healthcheck` and 3x5s
+  `config apply --yes` loops with `podman run --rm --pull=always --network host
+  --read-only --user 1000:1000 --cap-drop=all --security-opt
+  no-new-privileges`, state/config/gitops `:z` mounts and encryption-key
+  secret; live journal 05:42:33–34Z `6 unchanged, 0 errors`/`Nothing to
+  apply`/Finished success. Live container inspect confirms pinned digest, state
+  mount RW and config mount RO.
+- **Backup and cold restore drill.** On smortress 05:33–05:37Z all three
+  backup oneshots exited 0: SSD snapshot `925ba627` 05:33:34Z, HDD `5384861d`
+  05:34:08Z, R2 `3db3254d` 05:35:43Z, each 30 files/4.773 MiB with paths
+  `/state/warpgate` and tags `unit:warpgate,verified,host:smortress`; `ls
+  latest` trees include `.bootstrap-complete`, `db/db.sqlite3` + WAL/SHM, TLS
+  cert/key and 12 recording pairs (R2 listing 59 lines). Cold drill
+  05:40:30–05:42:43Z stopped gitops/warpgate/bootstrap and the three backup
+  timers, restored latest SSD snapshot to scratch `/var/lib/restic/ssd/drill/
+  warpgate` (58 files/dirs, 4.773 MiB), fixed `1000:1000 0750` +
+  `container_file_t`, verified marker 0600, DB+WAL nonempty, TLS cert/key
+  hashes match live, 12 recordings; pinned-image checks `migrate-database 1000`
+  exit 0, `config plan` `6 unchanged, 0 errors`, `client-keys` exit 0 with
+  `client-ed25519` default; started scratch container `warpgate-restore-drill`
+  against restored state with the same config/secrets, wrapper status/grant
+  read restored DB/TLS, agent SSH through Warpgate at 05:42:06Z returned
+  `uid=0 host=smortress` proving stored target credentials decrypt and connect
+  with the SOPS `WARPGATE_ENCRYPTION_KEY`, revoked inactive, removed scratch
+  container and directory, restarted live services/GitOps and all three backup
+  timers plus `materia-update.timer` active; live wrapper status retained only
+  the older expired rows (scratch grant absent), GitOps 6 unchanged 0 errors.
+- **Final static checks.** The task's focused pytest command passed exit 0 on
+  the final tree; `mise run check` exited 0 with platform 73 passed, server 182
+  passed/1 skipped, tooling 603 passed and guards 138 passed (the runbook-only
+  proof commit's affected selection; the earlier full feature gate on the
+  laptop firewall-fix tree published as `47280ac8` also passed laptop 128
+  passed/5 skipped and homelab 209 passed alongside its server 180 passed/1
+  skipped run). Structural counts 33
+  profiles/services, 8 templates/33 instances, 11 layout services, 38 vault
+  leaves; current main's `test_warpgate.py` and `test_secrets.py` both expect
+  38 leaves matching the concurrent Fastmail JMAP token already present on
+  main; no check or firewall/sshd/ACL assertion was weakened.
 
 Use this timestamped sequence for each target. From the operator laptop, open
 `ssh -A smortress` so the sudo wrapper runs on smortress and `pam_rssh` can
