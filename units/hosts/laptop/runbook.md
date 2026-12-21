@@ -863,3 +863,178 @@ stages later publishes. The compositor extension has its own publish and fetch
 path in section 7 (`gh workflow run publish-laptop-sysext.yml --ref main` for a
 manual publish, then `systemd-sysext status`); the laptop sysext recipe and pins
 stay under `units/hosts/laptop/state/sysext/`.
+
+## 12. Warpgate root target
+
+The laptop is Warpgate's third root target (`design:host-access`). The image
+installs `openssh-server` always and enables `sshd.service` at multi-user; no
+opt-in unit is needed, so the listener is up whenever the laptop is awake. Its
+shipped drop-in
+`units/hosts/laptop/state/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf`
+keeps root login key-only: `PermitRootLogin prohibit-password`,
+`PasswordAuthentication no`, `KbdInteractiveAuthentication no`,
+`PermitEmptyPasswords no`, `PubkeyAuthentication yes`, `AllowUsers root`,
+`X11Forwarding no`, `AllowAgentForwarding no`, `AllowTcpForwarding no`,
+`AllowStreamLocalForwarding no`, `PermitUserRC no`, `MaxAuthTries 10`,
+`LoginGraceTime 60` and
+`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate`, with the loopback
+`Match Address 127.0.0.1,::1` block last re-denying password and
+keyboard-interactive login so a base drop-in sorting after `05-` cannot
+re-enable it. The image copies only the shared Warpgate public key
+`units/platform/state/ssh/authorized-keys.d/warpgate` to
+`/etc/ssh/authorized_keys.d/warpgate` as root-owned 0644; no operator key and
+no private key is added. The drop-in sets no `ListenAddress`: sshd keeps its
+default wildcard listeners and firewalld plus the tailnet ACL own the network
+path. The image build proves the file's single Ed25519 line, absence of private
+material, `sshd -t` and the effective `sshd -T -C` policy from a public address
+and loopback, including the wildcard listener pair.
+
+The public firewalld zone
+(`state/rootfs/usr/share/homelab/firewalld/zones/public.xml`) removes the
+base's `ssh` service while keeping `mdns`, `dhcpv6-client` and Syncthing's
+`22000/tcp` and `22000/udp`; `tailscale0` stays in no zone because tailscaled
+runs with `netfilter-mode=on` and its own rules accept the tailnet path, gated
+by the tailnet ACL. Rebuild, publish, stage and reboot the laptop bootc image
+with this change before any live proof, using §11 above (do not leave
+unrecorded hand edits):
+
+```sh
+uv run --locked --all-packages python3 -m homelab.laptop.check
+uv run --locked --all-packages pytest units/hosts/laptop/tests -q
+# publish from main, then on the laptop:
+gh workflow run publish-laptop-image.yml --ref main   # from an operator checkout on main
+sudo bootc upgrade --check
+sudo systemctl start image-update.service
+rpm-ostree status
+cat ~/.local/state/bootc-update-pending
+sudo systemctl reboot
+```
+
+After the reboot, prove the live sshd, key file and public-zone removal:
+
+```sh
+systemctl is-active sshd.service
+sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1 \
+  | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|permitemptypasswords|pubkeyauthentication|allowusers|authorizedkeysfile|allowtcpforwarding|allowstreamlocalforwarding|allowagentforwarding|x11forwarding|permituserrc|maxauthtries|logingracetime) '
+sudo sshd -T | grep -E '^listenaddress '
+stat -c '%U:%G %a' /etc/ssh/authorized_keys.d/warpgate
+sudo wc -l /etc/ssh/authorized_keys.d/warpgate
+sudo sha256sum /etc/ssh/authorized_keys.d/warpgate
+sha256sum units/platform/state/ssh/authorized-keys.d/warpgate
+sudo firewall-cmd --state
+sudo firewall-cmd --zone=public --list-services   # omits ssh; keeps mdns dhcpv6-client
+sudo firewall-cmd --zone=public --list-ports      # 22000/tcp 22000/udp
+```
+
+Expect `permitrootlogin prohibit-password`,
+`passwordauthentication no`, `kbdinteractiveauthentication no`,
+`permitemptypasswords no`, `pubkeyauthentication yes`, `allowusers root`,
+`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate`, and the forwarding,
+X11, user-rc, MaxAuthTries and LoginGraceTime values above; expect
+`listenaddress [::]:22` and `listenaddress 0.0.0.0:22`; expect the key file
+root-owned 0644 with one matching Warpgate public line (and no private key).
+The committed key must be the live bootstrap's `client-ed25519` line from
+server runbook §5.34; if a fresh Warpgate bootstrap regenerated it, replace
+the committed placeholder with the live public line and redeploy this image
+before grants. Never add an operator key to that path. With firewalld healthy,
+a direct LAN or public connection to the laptop's port 22 is refused: from
+another LAN host `nc -vz <laptop-lan-ip> 22` fails, and a public probe fails.
+If firewalld is stopped, failed or its public zone is changed, the key-only
+sshd is reachable on LAN/public interfaces (still no password); stop `sshd` or
+restore the zone immediately, then check `firewall-cmd --state` and the public
+zone after every update and on suspicion. This is an accepted residual, not a
+tested network boundary.
+
+The tailnet policy in `units/tofu/state/tailscale.tf` names the laptop through
+a `hosts` alias `smorespro = "100.66.148.78"` and grants exactly
+`src = ["tag:smortress"]`, `dst = ["smorespro:22"]`; the laptop stays in
+`group:owner` and is not tagged, owner grants are unchanged, and `tag:vps`,
+`tag:probe` and `tag:untrusted` cannot reach the alias port 22. Apply the
+reviewed tailnet-policy change before grants. On a reinstall or address change,
+read `tailscale ip -4` on the laptop, update the `hosts.smorespro` value in
+`units/tofu/state/tailscale.tf`, the matching test assertion in
+`units/tofu/tests/test_tailnet_policy.py` and the server runbook §5.36, and
+re-apply the policy immediately; audit stale aliases so a reused old address
+cannot inherit the grant. Old-IP reuse is an accepted residual: a stale alias
+grants only TCP 22 to whatever later uses that address, and authentication
+still requires Warpgate's key.
+
+GitOps adds the non-default `smorespro-root` role and `smorespro` target
+(`host: smorespro.stonecat-jazz.ts.net`, `port: 22`, `username: root`,
+`auth: {kind: publickey}`, no host-key `ignore`/prompt setting); the other
+targets and roles are unchanged. Apply the component update, restart
+`warpgate-gitops.service`, confirm `client-ed25519` is still the only default
+client key, and pre-seed the laptop host key through `known-host` or the admin
+UI after verifying `/etc/ssh/ssh_host_ed25519_key.pub` (preferred) or a
+verified `ssh-keyscan -p 22 smorespro.stonecat-jazz.ts.net`:
+
+```sh
+sudo /var/lib/materia/scripts/warpgate-access.sh known-host \
+  smorespro.stonecat-jazz.ts.net 22 ssh-ed25519 BASE64_KEY
+```
+
+`AutoReject` refuses an unknown laptop host key and never prompts the agent. If
+the laptop is reinstalled or its host key changes, delete the old known-host
+entry in the admin UI (or admin API), add the verified new public line with
+`known-host`, and retry; never switch verification to prompt or ignore.
+
+Run the live proof from the agent sandbox (`agent-coding`), recording UTC
+timestamps, audit references and the known-host entry but never recordings'
+contents or secrets. With `warpgate-access.sh status agent` showing no standing
+assignment, the agent session is denied / reports no authorized target. Grant
+`smorespro-root` for a short window (for example `--ttl 2m`) through the admin
+UI or the sudo wrapper; a root shell opens while the laptop is awake. Open a
+second session and reconnect before expiry to prove the window allows multiple
+sessions. While active, update the expiry with a PUT via re-grant (or the admin
+UI) and observe the new `expires_at`; wait for expiry and confirm live sessions
+close within Warpgate's sweep window and new logins fail; grant freshly, open a
+session and `revoke` to confirm immediate live-session close. The laptop sleeps
+and may be unreachable; a grant works only while it is awake, and expiry still
+closes proxied sessions within the sweep once Warpgate runs. Inspect Warpgate's
+audit log and recordings for grant/update/expiry/revoke/session events. Expiry
+and revoke close only the proxied session; target-side root persistence is not
+undone.
+
+Prove the negative direct path from `agent-coding`: TCP 22 to the laptop is
+reachable because the sandbox shares `tag:smortress`, but
+`ssh -o BatchMode=yes -o ConnectTimeout=5 root@smorespro.stonecat-jazz.ts.net true`
+fails authentication because the sandbox has no target key. Confirm the agent
+never receives laptop private keys, Warpgate's private client key, the admin
+token or the encryption key, and confirm `tag:vps`, `tag:probe` and
+`tag:untrusted` cannot reach the laptop alias port 22.
+
+Accepted laptop residuals and responses: the always-on sshd adds surface on the
+daily driver; sleep/unreachable behavior means access waits for the laptop to
+wake; personal data is reachable during a root grant; a laptop root grant can
+compromise the owner's admin device and pivot to Warpgate admin or other owner
+assets (response: revoke the grant, rotate the Warpgate admin password/TOTP/
+static token as indicated, and rebuild or reimage the laptop if compromise is
+suspected); firewalld failure or a changed public zone exposes the key-only
+sshd on LAN/public interfaces (response: stop `sshd` or restore the firewall
+zone, check `firewall-cmd` and unit health after updates and on suspicion;
+never claim firewalld failure is prevented); a hosts-alias old-IP reuse can
+grant TCP 22 to a later device at the old address (response: update/audit the
+alias); and the smortress-root/Warpgate-admin collapse reaches the laptop
+target (root on smortress can read Warpgate's DB, encryption key, admin token
+and stored target keys; a compromised admin or static token grants access
+until revoked/rotated). The phone is excluded and is not a root target.
+
+**Operator control and recovery references.** Grants, revokes, status and
+known-host changes are controlled on smortress through the owner-only
+password+TOTP Warpgate admin UI or the root-only `warpgate-access.sh` wrapper
+behind `ssh -A smortress` + `sudo` (YubiKey touch preferred via `pam_rssh`;
+password and 30-minute cached sudo ticket fallback documented); the role is
+`smorespro-root`, one grant is a window permitting multiple sessions and
+reconnects, and TTL has no hard maximum. The exact wrapper commands, admin
+password/TOTP recovery, pinned-digest upgrade dry-run, backup/restore, digest
+provenance and accepted residuals are in `units/hosts/server/runbook.md`
+§5.30–§5.39. On a laptop reinstall, bootc rebuild or host-key rotation, after
+`tailscale ip -4` and any alias update, delete the stale Warpgate known-host
+entry and pre-seed the verified new
+`/etc/ssh/ssh_host_ed25519_key.pub` line with `known-host`; never switch
+host-key verification to prompt or ignore. A fresh Warpgate bootstrap changes
+`client-ed25519`, so recommit `units/platform/state/ssh/authorized-keys.d/warpgate`
+and redeploy this laptop image before grants. The live laptop rows of the
+three-target matrix in server runbook §5.39 are operator-run and must be
+timestamped on the estate; static checks and the unrun matrix status are
+recorded honestly in the feature proof note rather than claimed as live proof.

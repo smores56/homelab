@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from pathlib import Path
@@ -1070,6 +1071,63 @@ def test_checker_runs_against_shipped_rootfs_without_repository(
     assert "skip the base is a stream tag" in output
     assert "skip no secret, key or operator file is in the image" in output
     assert "skip the shipped zones are parsed by firewalld at build" in output
+
+
+def test_edge_ignition_keeps_operator_key_and_adds_warpgate_root_key(repo_root: Path) -> None:
+    butane = (repo_root / "units/hosts/edge/state/ignition/edge.bu").read_text(encoding="utf-8")
+    assert "ssh_authorized_keys_local:" in butane
+    assert "- units/platform/state/ssh/authorized-keys.d/smores" in butane
+    assert "- units/platform/state/ssh/authorized-keys.d/warpgate" in butane
+    assert butane.index("authorized-keys.d/smores") < butane.index("authorized-keys.d/warpgate")
+
+    rendered_text = (repo_root / "units/hosts/edge/state/ignition/edge.json").read_text(
+        encoding="utf-8"
+    )
+    for forbidden in (
+        "PRIVATE KEY",
+        "AGE-SECRET-KEY",
+        "tskey-",
+        "$6$",
+        "sops:",
+        "passwordHash",
+    ):
+        assert forbidden not in rendered_text, forbidden
+    rendered = json.loads(rendered_text)
+    users = rendered["passwd"]["users"]
+    assert [user["name"] for user in users] == ["root"]
+    assert "passwordHash" not in users[0]
+    smores = (
+        (repo_root / "units/platform/state/ssh/authorized-keys.d/smores")
+        .read_text(encoding="utf-8")
+        .strip()
+    )
+    warpgate = (
+        (repo_root / "units/platform/state/ssh/authorized-keys.d/warpgate")
+        .read_text(encoding="utf-8")
+        .strip()
+    )
+    assert users[0]["sshAuthorizedKeys"] == [smores, warpgate]
+    assert "PRIVATE KEY" not in smores + warpgate
+
+    dropin = (
+        repo_root / "units/hosts/edge/state/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf"
+    ).read_text(encoding="utf-8")
+    directive_lines = [
+        line.strip()
+        for line in dropin.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    for expected in (
+        "PasswordAuthentication no",
+        "KbdInteractiveAuthentication no",
+        "PermitRootLogin prohibit-password",
+        "PermitEmptyPasswords no",
+        "PubkeyAuthentication yes",
+        "AllowAgentForwarding no",
+    ):
+        assert expected in directive_lines, expected
+    assert "PermitRootLogin yes" not in directive_lines
+    assert "PasswordAuthentication yes" not in directive_lines
 
 
 def test_checker_cli_parses_help_and_rejects_bad_root() -> None:

@@ -138,6 +138,7 @@ reference remains. The same check is part of the host static gate.
 | `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-immich-api-key`, `agent-simplefin-access-url`, `agent-thundermail-app-password`, `agent-tinyfish-api-key` | `agent-config`, `agent-collect-calendar`, `agent-collect-finance`, `agent-local`, `agent-mail-stream`, `agentgateway`, `agentgateway-agents` |
 | `host-jobs` | `host-jobs-github-token` | `github-capture` |
 | `build-cache` | `build-cache-db-password`, `build-cache-db-url` | `build-cache-db`, `build-cache`, `build-cache-sweep` |
+| `warpgate` | `warpgate-encryption-key`, `warpgate-admin-password`, `warpgate-admin-token` | `warpgate-bootstrap.service`, `warpgate` |
 
 Rotate a runtime secret by editing the vault as the operator and committing the
 new ciphertext; the host applies it on the next `materia-update.service` run and
@@ -216,6 +217,43 @@ Per-secret notes:
   Add the Beszel agent's secrets").
 - `opdshelf-admin-password`: after the rollout, set the same password on the
   application's own admin user.
+- `warpgate` `warpgate-encryption-key`: a base64-encoded 32-byte key
+  (`openssl rand -base64 32`) that encrypts Warpgate's stored target
+  credentials in the SQLite database. It is passed only as the
+  `materia-warpgate-encryption-key` Podman environment secret during bootstrap,
+  steady operation, GitOps apply and recovery/upgrade containers, never in argv
+  or a config file. Keep it in SOPS custody with the state backup: restoring a
+  database without the matching key leaves stored target credentials
+  unreadable, and restoring with a different key is equally destructive. The
+  cold restore, rebuild-from-empty-state and pinned-release migration dry-run
+  are in `units/hosts/server/runbook.md` §5.33 and §5.37. Rotating the vault
+  value alone is destructive — either restore a matching key or rebuild/re-enter
+  target credentials — and a fresh bootstrap with a new key regenerates host
+  and client keys and requires recommitting the live `client-ed25519` public
+  line and redeploying targets before grants.
+- `warpgate` `warpgate-admin-password`: the initial password for the built-in
+  `admin` user, consumed only by `warpgate-bootstrap.service` from the
+  `materia-warpgate-admin-password` Podman environment secret. Rotate it through
+  the admin UI from the bootstrap value, enroll TOTP, set the admin HTTP
+  credential policy to require both `Password` and `Totp`, prove a
+  password-only admin login is refused, and update this vault leaf to the same
+  new password ciphertext; changing the vault alone does not change the
+  database user's password. If the password or TOTP is lost, Warpgate's
+  interactive `recover-access admin` container temporarily resets the HTTP
+  policy to password-only; immediately re-enroll TOTP, restore the
+  Password+Totp policy and repeat the password-only refusal proof (`runbook`
+  §5.31).
+- `warpgate` `warpgate-admin-token`: the static admin API token for
+  `--enable-admin-token`, held only as the `materia-warpgate-admin-token`
+  Podman environment secret and later read by the root-only grant wrapper. It
+  carries every admin API permission independent of any user session or TOTP,
+  stays in smortress root's accepted blast radius (root can read the token,
+  encryption key, DB, recordings and stored target client keys), and is never
+  placed in git, argv, logs or the agent context. Rotate it by updating the
+  vault, restaging the Podman secret through Materia apply and restarting
+  `warpgate.service`; the old token stops working once the process restarts.
+  Revoke active role assignments and review audit/recordings if token
+  compromise is suspected.
 - `build-cache` `build-cache-db-password` and `build-cache-db-url`: the URL
   must embed the same password and target role `mbx`, database `mbx_cache`, host
   `build-cache-db:5432`. The database container mounts the password as

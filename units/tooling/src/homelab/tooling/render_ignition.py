@@ -293,6 +293,10 @@ def _main(argv: list[str]) -> int:
             files_dir / "units/platform/state/ssh/authorized-keys.d/smores",
         )
         shutil.copyfile(
+            repo / "units/platform/state/ssh/authorized-keys.d/warpgate",
+            files_dir / "units/platform/state/ssh/authorized-keys.d/warpgate",
+        )
+        shutil.copyfile(
             repo / "units/platform/state/containers/cosign.pub",
             files_dir / "units/platform/state/containers/cosign.pub",
         )

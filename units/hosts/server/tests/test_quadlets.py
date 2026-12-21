@@ -8,8 +8,14 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+from homelab.tooling._catalog import APP_IMAGES, app_image_ref
+
 MATERIA = "units/materia/state/components"
 SERVER_STATE = "units/hosts/server/state"
+WARPGATE_IMAGE = (
+    "ghcr.io/warp-tech/warpgate@sha256:"
+    "0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b"
+)
 
 
 def _lines(text: str) -> list[str]:
@@ -443,12 +449,40 @@ def test_zot_config_mirror_and_policy(repo_root: Path, tooling_cli, layout) -> N
         "ghcr.io/ggml-org/llama.cpp",
         "ghcr.io/jdx/mbx-cache",
         "cr.agentgateway.dev/agentgateway",
+        "ghcr.io/warp-tech/warpgate",
     ):
         assert docker[repo][0]["type"] == "insecureAcceptAnything"
     assert "docker.io" not in docker
     assert "ghcr.io" not in docker
     assert not any(key.startswith("127.0.0.1:5000") for key in docker)
     assert docker["ghcr.io/smores56/homelab"][0]["type"] == "sigstoreSigned"
+
+
+def test_warpgate_catalog_policy_and_storage_row(repo_root: Path, tooling_cli) -> None:
+    assert app_image_ref("warpgate") == WARPGATE_IMAGE
+    assert f"warpgate|{WARPGATE_IMAGE}" in APP_IMAGES
+    assert not any(row.startswith("warpgate|ghcr.io/warp-tech/warpgate:") for row in APP_IMAGES)
+    policy = json.loads(
+        (repo_root / "units/platform/state/containers/policy.d/server.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert policy["ghcr.io/warp-tech/warpgate"] == [{"type": "insecureAcceptAnything"}]
+    assert "ghcr.io/warp-tech" not in policy
+    assert "ghcr.io" not in policy
+    assert (
+        tooling_cli("storage-layout", "mountpoint_for", "state/warpgate").stdout.strip()
+        == "/var/lib/state/warpgate"
+    )
+    assert tooling_cli("storage-layout", "dataset_owner_for", "state/warpgate").stdout.strip() == (
+        "1000:1000"
+    )
+    assert tooling_cli("storage-layout", "dataset_mode_for", "state/warpgate").stdout.strip() == (
+        "0750"
+    )
+    assert tooling_cli("storage-layout", "readiness_instance", "state/warpgate").stdout.strip() == (
+        "state"
+    )
 
 
 def test_no_retired_general_or_static_quadlets(repo_root: Path) -> None:

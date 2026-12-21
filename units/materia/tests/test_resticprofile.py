@@ -37,6 +37,7 @@ EXPECTED_PROFILES: dict[str, dict[str, list[str]]] = {
     "navidrome": {"music": ["/raw/music", "/state/navidrome"]},
     "opdshelf": {"books": ["/raw/books", "/state/opdshelf"]},
     "syncthing": {"files": ["/raw/files", "/state/syncthing"]},
+    "warpgate": {"warpgate": ["/state/warpgate"]},
 }
 
 
@@ -48,7 +49,7 @@ def _has_copy_section(value: Any) -> bool:
     return False
 
 
-def test_component_profiles_share_v2_target_mixins_and_declare_30_profiles(
+def test_component_profiles_share_v2_target_mixins_and_declare_33_profiles(
     state_root: Path,
 ) -> None:
     components_dir = state_root / "components"
@@ -89,7 +90,7 @@ def test_component_profiles_share_v2_target_mixins_and_declare_30_profiles(
             assert profile["use"] == [{"name": target, "UNIT": service}], (path, name)
             assert profile["backup"] == {"source": sources}, (path, name)
             total += 1
-    assert total == 30, f"expected 30 profiles, found {total}"
+    assert total == 33, f"expected 33 profiles, found {total}"
 
 
 def test_resticprofile_renders_and_shows_every_component_profile(

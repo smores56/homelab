@@ -375,11 +375,12 @@ def test_services_firewall_tailscale_and_update_units() -> None:
     for expected in (
         '<port port="22000" protocol="tcp"/>',
         '<port port="22000" protocol="udp"/>',
-        '<service name="ssh"/>',
         '<service name="mdns"/>',
         '<service name="dhcpv6-client"/>',
     ):
         assert expected in zone
+    assert '<service name="ssh"/>' not in zone
+    assert "ssh removed" in zone
     assert 'interface name="tailscale0"' not in zone
 
     operator = _read("state/rootfs/usr/lib/systemd/system/tailscale-operator.service")
@@ -408,6 +409,8 @@ def test_services_firewall_tailscale_and_update_units() -> None:
     assert re.search(r"^ +image-update\.timer \\$", containerfile, re.MULTILINE)
     assert re.search(r"^ +sysext-boot\.service \\$", containerfile, re.MULTILINE)
     assert re.search(r"^ +firewall-zones\.service \\$", containerfile, re.MULTILINE)
+    assert re.search(r"^ +sshd\.service \\$", containerfile, re.MULTILINE)
+    assert "test -e /etc/systemd/system/multi-user.target.wants/sshd.service" in containerfile
     assert "systemctl --global enable syncthing.service" in containerfile
     assert "systemctl --global enable bootc-update-reminder.service" in containerfile
     assert "speech-dispatcher.socket" in containerfile
@@ -416,6 +419,107 @@ def test_services_firewall_tailscale_and_update_units() -> None:
         in containerfile
     )
     assert "test ! -e /usr/lib/systemd/system/deploy-page@.service" in containerfile
+
+
+def test_sshd_is_root_key_only_with_shared_warpgate_key_and_build_checks() -> None:
+    dropin = _read("state/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf")
+    active = [
+        line.strip()
+        for line in dropin.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    for expected in (
+        "PasswordAuthentication no",
+        "KbdInteractiveAuthentication no",
+        "PermitRootLogin prohibit-password",
+        "PermitEmptyPasswords no",
+        "PubkeyAuthentication yes",
+        "AllowUsers root",
+        "AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate",
+        "X11Forwarding no",
+        "AllowAgentForwarding no",
+        "AllowTcpForwarding no",
+        "AllowStreamLocalForwarding no",
+        "PermitUserRC no",
+        "MaxAuthTries 10",
+        "LoginGraceTime 60",
+    ):
+        assert expected in active, expected
+    assert active[-5:] == [
+        "Match Address 127.0.0.1,::1",
+        "PasswordAuthentication no",
+        "KbdInteractiveAuthentication no",
+        "PermitRootLogin prohibit-password",
+        "PermitEmptyPasswords no",
+    ]
+    assert not any(re.match(r"^ListenAddress\b", line, re.IGNORECASE) for line in active)
+    assert not any(
+        re.match(
+            r"^(PasswordAuthentication|KbdInteractiveAuthentication|PermitEmptyPasswords)\s+yes$",
+            line,
+            re.IGNORECASE,
+        )
+        for line in active
+    )
+    assert not any(re.match(r"^PermitRootLogin\s+yes$", line, re.IGNORECASE) for line in active)
+    assert [line for line in active if line.lower().startswith("allowusers")] == ["AllowUsers root"]
+    assert "05-" in dropin
+    assert "first-obtained-value" in dropin
+    assert "90-enable-localhost-passwords.conf" in dropin
+
+    repo = UNIT.parents[2]
+    key_path = repo / "units/platform/state/ssh/authorized-keys.d/warpgate"
+    key = key_path.read_text(encoding="utf-8")
+    key_lines = key.splitlines()
+    assert len(key_lines) == 1
+    assert re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}(\s.*)?", key_lines[0])
+    assert "PRIVATE KEY" not in key
+    assert "sk-" not in key_lines[0]
+    smores = (
+        (repo / "units/platform/state/ssh/authorized-keys.d/smores")
+        .read_text(encoding="utf-8")
+        .strip()
+    )
+    assert key_lines[0] != smores
+
+    containerfile = _read("image/Containerfile")
+    for expected in (
+        "git tailscale firewalld openssh-server",
+        "COPY units/platform/state/ssh/authorized-keys.d/warpgate /etc/ssh/authorized_keys.d/warpgate",
+        "COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/build/warpgate.pub",
+        "chown root:root /etc/ssh/authorized_keys.d/warpgate",
+        "chmod 0644 /etc/ssh/sshd_config.d/05-tailnet-ssh.conf /etc/ssh/authorized_keys.d/warpgate",
+        'sshd -t -o HostKey="$tmp/hostkey"',
+        "cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/warpgate",
+        "test -s /etc/ssh/authorized_keys.d/warpgate",
+        "! grep -qvE '^ssh-ed25519 [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/warpgate",
+        'test "$(wc -l < /etc/ssh/authorized_keys.d/warpgate)" -eq 1',
+        "! grep -q 'PRIVATE KEY' /etc/ssh/authorized_keys.d/warpgate",
+        "! grep -q 'sk-' /etc/ssh/authorized_keys.d/warpgate",
+        "! grep -rqEi '^[[:space:]]*ListenAddress[[:space:]]' /etc/ssh/sshd_config.d",
+        "for addr in 203.0.113.7 127.0.0.1",
+        'sshd -T -o HostKey="$tmp/hostkey" -C "user=root,host=localhost,addr=$addr"',
+        "'permitrootlogin prohibit-password'",
+        "'passwordauthentication no'",
+        "'kbdinteractiveauthentication no'",
+        "'permitemptypasswords no'",
+        "'pubkeyauthentication yes'",
+        "'allowusers root'",
+        "'authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate'",
+        "'x11forwarding no'",
+        "'allowagentforwarding no'",
+        "'allowtcpforwarding no'",
+        "'allowstreamlocalforwarding no'",
+        "'permituserrc no'",
+        "'maxauthtries 10'",
+        "'logingracetime 60'",
+        "grep -c '^listenaddress '",
+        "grep -qx 'listenaddress \\[::\\]:22'",
+        "grep -qx 'listenaddress 0\\.0\\.0\\.0:22'",
+    ):
+        assert expected in containerfile, expected
+    assert "authorized-keys.d/smores" not in containerfile
+    assert "PermitRootLogin yes" not in dropin
 
 
 def test_tailscale_vendoring_and_package_order() -> None:
@@ -638,6 +742,7 @@ def test_image_package_set_and_flatpak_disable_contract() -> None:
         "git",
         "tailscale",
         "firewalld",
+        "openssh-server",
         "syncthing",
         "wl-clipboard",
     ]

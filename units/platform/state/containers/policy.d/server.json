@@ -109,6 +109,11 @@
             "type": "insecureAcceptAnything"
         }
     ],
+    "ghcr.io/warp-tech/warpgate": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
     "ghcr.io/stryan/materia": [
         {
             "type": "insecureAcceptAnything"

@@ -1,0 +1,62 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+Secrets = ["warpgate-encryption-key", "warpgate-admin-password", "warpgate-admin-token"]
+Scripts = ["warpgate-access.sh"]
+
+[[Services]]
+Service = "warpgate.service"
+RestartedBy = ["warpgate.container", "warpgate.yaml"]
+
+[[Services]]
+Service = "warpgate-bootstrap.service"
+Type = "unit"
+RestartedBy = ["warpgate-bootstrap.service"]
+
+[[Services]]
+Service = "warpgate-gitops.service"
+Type = "unit"
+RestartedBy = [
+  "warpgate-gitops.service",
+  "warpgate.yaml",
+  "gitops/roles.yaml",
+  "gitops/targets.yaml",
+]
+
+[[Services]]
+Service = "warpgate-backup-ssd.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["warpgate-backup-ssd.service", "profiles.toml"]
+
+[[Services]]
+Service = "warpgate-backup@warpgate-backup-ssd.timer"
+Type = "unit"
+RestartedBy = ["warpgate-backup@.timer"]
+
+[[Services]]
+Service = "warpgate-backup-hdd.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["warpgate-backup-hdd.service", "profiles.toml"]
+
+[[Services]]
+Service = "warpgate-backup@warpgate-backup-hdd.timer"
+Type = "unit"
+RestartedBy = ["warpgate-backup@.timer"]
+
+[[Services]]
+Service = "warpgate-backup-r2.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["warpgate-backup-r2.service", "profiles.toml"]
+
+[[Services]]
+Service = "warpgate-backup@warpgate-backup-r2.timer"
+Type = "unit"
+RestartedBy = ["warpgate-backup@.timer"]

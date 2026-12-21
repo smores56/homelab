@@ -48,6 +48,7 @@ BACKUP_SERVICES: dict[str, tuple[str, ...]] = {
     "navidrome": ("music",),
     "opdshelf": ("books",),
     "syncthing": ("files",),
+    "warpgate": ("warpgate",),
 }
 BACKUP_TARGETS = ("ssd", "hdd", "r2")
 
@@ -376,7 +377,7 @@ def test_every_component_resource_is_classified_and_owned(state_root: Path) -> N
     assert errors == [], "\n".join(errors)
 
 
-def test_backup_timers_are_seven_templates_with_30_concrete_instances(
+def test_backup_timers_are_eight_templates_with_33_concrete_instances(
     state_root: Path,
 ) -> None:
     errors: list[str] = []
@@ -500,6 +501,6 @@ def test_backup_timers_are_seven_templates_with_30_concrete_instances(
                     f"{row.get('RestartedBy')!r}, expected {[f'{component}-backup@.timer']!r}"
                 )
         total_instances += len(expected_instances)
-    if total_instances != 30:
-        errors.append(f"backup timer template instances total {total_instances}, expected 30")
+    if total_instances != 33:
+        errors.append(f"backup timer template instances total {total_instances}, expected 33")
     assert errors == [], "\n".join(errors)

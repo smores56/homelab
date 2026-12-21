@@ -242,6 +242,10 @@ def build_fixture(tmp_path: Path) -> Path:
         "ConditionPathExists=!{{SYSEXT_REQUIRED}}\nBefore=greetd.service\n"
         "ExecStart=/bin/timeout --kill-after=30 300 /usr/libexec/sysext-update\n",
     )
+    _write(
+        repo / "units/platform/state/ssh/authorized-keys.d/warpgate",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureKey fixture\n",
+    )
     _write(repo / "units/tooling/src/homelab/tooling/images.py", IMAGES_PROGRAM)
     _write(repo / "units/tooling/src/homelab/tooling/ci_tools.py", CI_TOOLS)
     _write(repo / "units/tooling/src/homelab/tooling/pins.py", PINS_PROGRAM)
@@ -351,6 +355,70 @@ def test_check_fails_on_a_plus_pin_mapping(
         capsys,
         mutate,
         "the shipped mapping is smores' per-key credentials",
+    )
+
+
+def test_check_fails_when_public_zone_exposes_ssh(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def mutate(root: Path) -> None:
+        zone = root / "state/rootfs/usr/share/homelab/firewalld/zones/public.xml"
+        zone.write_text(
+            zone.read_text(encoding="utf-8").replace(
+                '<service name="mdns"/>',
+                '<service name="ssh"/>\n  <service name="mdns"/>',
+            ),
+            encoding="utf-8",
+        )
+
+    _assert_mutation_fails(
+        tmp_path,
+        capsys,
+        mutate,
+        "public zone opens Syncthing's ports and omits ssh",
+    )
+
+
+def test_check_fails_when_sshd_dropin_allows_password(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def mutate(root: Path) -> None:
+        dropin = root / "state/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf"
+        dropin.write_text(
+            dropin.read_text(encoding="utf-8").replace(
+                "PasswordAuthentication no",
+                "PasswordAuthentication yes",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+    _assert_mutation_fails(
+        tmp_path,
+        capsys,
+        mutate,
+        "shipped sshd drop-in allows root only by Warpgate's key",
+    )
+
+
+def test_check_fails_when_sshd_key_build_check_disappears(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def mutate(root: Path) -> None:
+        containerfile = root / "image/Containerfile"
+        containerfile.write_text(
+            containerfile.read_text(encoding="utf-8").replace(
+                "cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/warpgate",
+                "true",
+            ),
+            encoding="utf-8",
+        )
+
+    _assert_mutation_fails(
+        tmp_path,
+        capsys,
+        mutate,
+        "ships only the shared Warpgate public key for root",
     )
 
 

@@ -3626,6 +3626,1197 @@ uv run --locked --all-packages pytest units/hosts/server/tests
 uv run --locked --all-packages pytest units/tooling/tests/test_storage_*.py -q
 ```
 
+### 5.30 Deploy the Warpgate component on smortress
+
+Warpgate is the temporary host-access broker. Its image is pinned by immutable
+OCI index digest,
+`ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b`,
+resolved from the reviewed upstream release tag `v0.32.0` (the GHCR tag is
+`0.32.0`, upstream commit `6e9188430b8f71f48b7e0d5183a8c7f594236a91`) on
+2026-12-20. The same immutable digest is recorded in the catalog comment,
+`warpgate.container`, `warpgate-bootstrap.service`, `warpgate-gitops.service`
+and their tests; changing any copy alone is a failed review. The catalog row lives in
+`units/tooling/src/homelab/tooling/_catalog.py`; the server policy accepts only
+the exact `ghcr.io/warp-tech/warpgate` repository, and `state/warpgate` maps to
+`/var/lib/state/warpgate` owned `1000:1000` at `0750`. The digest is a
+deliberate hold — there is no `AutoUpdate=registry` — because database
+migrations and access-control behavior make automatic updates inappropriate.
+
+First roll out the server bootc image carrying the catalog row, policy entry and
+storage row, and prove it before applying any Warpgate component state:
+
+```sh
+gh workflow run publish-server-image.yml
+gh run watch --repo smores56/homelab
+read -r ref     # the `pin: ` line from the run summary
+printf '%s\n' "$ref" > units/hosts/server/state/ignition/operator/derived-image
+```
+
+On smortress, stage and boot the deployment, then prove the booted image and
+layout:
+
+```sh
+sudo systemctl start image-update.service
+sudo bootc upgrade --apply
+sudo systemctl reboot
+# after reboot
+sudo bootc status --json
+jq -e '."transports"."docker"["ghcr.io/warp-tech/warpgate"][0].type == "insecureAcceptAnything"' /etc/containers/policy.json
+uv run --locked --all-packages homelab-tooling quadlet-images app-image-ref warpgate
+sudo /usr/libexec/init-zpool
+sudo stat -c '%u:%g %a %n' /var/lib/state/warpgate
+sudo zfs list tank/state
+```
+
+Expected: `bootc status` reports the booted image from the published
+`server:latest` digest, the policy entry prints `true`, `app-image-ref warpgate`
+prints `ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b`,
+`stat` prints `1000:1000 750 /var/lib/state/warpgate`, and `zfs list tank/state`
+shows no separate `tank/state/warpgate` dataset.
+
+Warpgate's SQLite database, generated TLS pair, SSH keys and recordings live
+under `/var/lib/state/warpgate`; the committed
+`/var/lib/materia/components/warpgate/warpgate.yaml` is mounted read-only at
+`/etc/warpgate/warpgate.yaml`. The component declares the three runtime-vault
+secrets `components.warpgate.warpgate-encryption-key` (base64 32-byte
+`openssl rand -base64 32`), `warpgate-admin-password` and
+`warpgate-admin-token` (`openssl rand -hex 32`). Edit the vault as the operator
+and apply component state:
+
+```sh
+sops --config .sops.yaml units/materia/state/secrets/vault.yml
+git add units/materia/state/secrets/vault.yml
+git commit -m 'chore(secrets): add Warpgate runtime secrets'
+sudo systemctl start materia-update.service
+```
+
+`warpgate-bootstrap.service` is a root oneshot gated by the marker
+`/var/lib/state/warpgate/.bootstrap-complete`, never by database existence. It
+removes any stale throwaway `bootstrap.yaml`, runs the pinned image as uid 1000
+with `--pull=always --network none --read-only`, the state mount labelled `:z`,
+and the admin-password and encryption-key Podman environment secrets, then
+runs `unattended-setup` with session recording on and target host-key
+verification `auto-reject`. After setup it verifies `db/db.sqlite3`,
+`tls.certificate.pem` and `tls.key.pem` are nonempty and owned by uid 1000,
+atomically writes the marker owned `1000:1000` mode `0600`, and removes the
+throwaway config. Any failure leaves the marker absent so the next start
+retries; retrying is safe because `create_user` logs an existing admin without
+replacing its credentials, existing SSH keys are preserved, and `install_tls`
+rewrites the TLS pair. The admin password is read from the Podman secret
+`WARPGATE_ADMIN_PASSWORD`, never from argv. The steady container then runs the
+same pinned digest with `--skip-securing-files --config
+/etc/warpgate/warpgate.yaml run --enable-admin-token`, the encryption-key and
+admin-token environment secrets, read-only rootfs, host network, no published
+ports, and loopback-only HTTP/SSH listeners (`127.0.0.1:18020`/`18021`).
+`--pull=always` lets a cold or restored host pull the digest without a local
+copy.
+
+Prove the bootstrap, container boundary and loopback listener:
+
+```sh
+systemctl is-active warpgate.service
+journalctl -u warpgate-bootstrap.service -b --no-pager
+sudo stat -c '%u:%g %a %n' /var/lib/state/warpgate/.bootstrap-complete \
+  /var/lib/state/warpgate/db/db.sqlite3 /var/lib/state/warpgate/tls.certificate.pem \
+  /var/lib/state/warpgate/tls.key.pem
+sudo podman inspect warpgate --format '{{.Config.Image}} {{.Config.User}} {{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.PortBindings}}'
+curl --cacert /var/lib/state/warpgate/tls.certificate.pem \
+  https://localhost:18020/@warpgate/api/info
+ss -ltnH | grep -E ':(18020|18021)\b'
+```
+
+Expected: `warpgate.service` is `active`; the bootstrap journal shows one
+unattended setup and the marker exists owned `1000:1000` mode `0600` with
+nonempty DB/TLS artifacts; the inspect line shows the pinned image, uid
+`1000:1000`, `host` network, `true` read-only rootfs, and no port bindings;
+the loopback `/api/info` probe answers and `ss` shows HTTP/SSH bound only on
+`127.0.0.1`. A later start skips the bootstrap once the marker exists. To
+prove the marker gate and interrupted-run retry, keep a copy of the state
+aside, remove only `.bootstrap-complete`, start the bootstrap again and confirm
+it succeeds while the admin user row remains; on a cold state directory remove
+the local image with `sudo podman rmi <digest>` and confirm the next bootstrap
+pulls the digest with `--pull=always`. The SQLite parameters seeded by
+bootstrap are readable with `sudo python3 -m sqlite3
+/var/lib/state/warpgate/db/db.sqlite3 'select * from parameters;'`; they show
+recording enabled and `auto_reject` host-key verification.
+
+**The static admin token is full admin-API authority independent of any user
+session.** `--enable-admin-token` reads `WARPGATE_ADMIN_TOKEN` from the
+`materia-warpgate-admin-token` Podman environment secret; every admin API
+permission is granted without a session or TOTP. It stays inside smortress
+root's accepted blast radius, is never placed in git, argv, logs or the agent
+context, and is rotated by editing `components.warpgate.warpgate-admin-token`
+ciphertext in `units/materia/state/secrets/vault.yml`, committing, running
+`sudo systemctl start materia-update.service` to restage the
+`materia-warpgate-admin-token` Podman secret, and restarting
+`warpgate.service`; the old token stops working after the restart.
+
+Read Warpgate's generated SSH client keys from the admin UI or the pinned
+image (the private halves stay encrypted in Warpgate's database; only public
+lines leave). The bootstrap initially marks `client-ed25519`, `client-rsa` and
+`client-mldsa44-ed25519` default; §5.34 selects `client-ed25519` as the single
+default before targets are applied:
+
+```sh
+sudo podman run --rm --pull=always --network none --read-only --user 1000:1000 \
+  --cap-drop=all --security-opt no-new-privileges --tmpfs /tmp:rw,size=1g \
+  --volume /var/lib/state/warpgate:/var/lib/state/warpgate:z \
+  --volume /var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z \
+  --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY \
+  ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b \
+  --skip-securing-files --config /etc/warpgate/warpgate.yaml client-keys
+```
+
+**Recovery from empty state.** Stop `warpgate.service`, `warpgate-bootstrap.service`
+and `warpgate-gitops.service`, move `/var/lib/state/warpgate` aside, and let
+the component recreate the empty state with the three vault secrets in place:
+
+```sh
+sudo systemctl stop warpgate-gitops.service warpgate.service warpgate-bootstrap.service
+sudo mv /var/lib/state/warpgate "/var/lib/state/warpgate.unrecoverable-$(date -u +%Y%m%dT%H%M%SZ)"
+sudo systemctl start warpgate-bootstrap.service warpgate.service warpgate-gitops.service
+```
+
+A fresh bootstrap regenerates Warpgate's SSH host and client keys. Complete the
+empty-state rebuild in this order after the supervisor and marker are up:
+rotate the bootstrap admin password and enroll TOTP with the Password+Totp
+policy (§5.31); recreate the `agent` SSH public-key user and broker `known_hosts`
+entry (§5.32); clear the RSA and ML-DSA client-key defaults so
+`client-ed25519` is the only default; recommit the newly generated
+`client-ed25519` public line as
+`units/platform/state/ssh/authorized-keys.d/warpgate` and redeploy the
+smortress image, edge Ignition/live keys and laptop image before any grants
+(§5.34–§5.36); re-seed every target host key through `known-host` or the admin
+UI; and verify the committed GitOps state is applied
+(`warpgate-gitops.service` journal). The committed public-key line is a valid placeholder until the first
+live bootstrap and its private half was discarded, so compare it with the live
+`client-keys` output and replace it before grants; never publish a non-live
+placeholder as the target key. The `WARPGATE_ENCRYPTION_KEY` in SOPS must
+accompany a restored database or stored target credentials are undecryptable;
+the key and state backups share custody and are never stored in plaintext in
+git. Restoring the state requires the matching encryption key, and a new key
+means re-entering target credentials. The full cold-restore and rebuild
+command sequence is in §5.33; the pinned release upgrade procedure is §5.37; the
+accepted residuals are §5.38 and the live acceptance matrix is §5.39.
+
+### 5.31 Expose the Warpgate admin UI and require password plus TOTP
+
+Warpgate's admin UI is reachable only at
+`https://access.stonecat-jazz.ts.net/@warpgate/admin` from an owner device or
+the phone on the tailnet. The Service `svc:access` is advertised only on
+`svc:access:443` and forwards to `https+insecure://127.0.0.1:18020`; the
+`group:owner` grant is the only grant, there is no Funnel, no public exposure
+and no host port. Never add another tag's grant to `svc:access`, and never
+publish the loopback admin listener directly.
+
+Apply the Tailscale policy and Serve component, then prove the route from an
+owner device and observe the absence of broader access:
+
+```sh
+# On smortress after the Tailscale policy and host-jobs Serve component apply:
+sudo tailscale serve status --json | jq '.Services["svc:access:443"]'
+# From an owner device on the tailnet:
+curl -fsS -o /dev/null -w '%{http_code}\n' https://access.stonecat-jazz.ts.net/@warpgate/admin
+```
+
+The status row shows `svc:access:443` forwarding to
+`https+insecure://127.0.0.1:18020`, and the owner request reaches the UI over
+the tailnet certificate. From a non-owner tagged device, `svc:access` is not
+reachable; there is no Funnel or public listener.
+
+On first login use the bootstrap `admin` account and the current
+`warpgate-admin-password` value from the vault (read it as the operator, never
+paste it into a ticket, shell history or log), then immediately rotate it in the
+admin UI. Update `components.warpgate.warpgate-admin-password` in
+`units/materia/state/secrets/vault.yml` to the same new value and commit the
+ciphertext, so a future recovery uses the current password rather than the
+bootstrap one. Enroll the admin account's TOTP credential from the account
+settings and store no TOTP secret in git or logs.
+
+Set the `admin` user's HTTP credential policy in the admin user settings to
+require both `Password` and `Totp`. Leave the global MFA switch off: enabling
+global MFA would block Warpgate's key-only SSH agent path, while the per-user
+HTTP policy is what gates the admin UI. Prove the policy by logging out and
+attempting an admin login with the password alone: it is refused/stopped at the
+TOTP challenge and grants no session; logging in with password and the enrolled
+TOTP reaches the admin UI. The phone's tailnet browser is the owner's emergency
+admin path and receives the same owner-only Service, password and TOTP gates.
+The initial bootstrap password works only until rotated; changing the vault
+afterward does not change the database password until this rotation or recovery
+step is applied.
+
+**Recover admin access if the password or TOTP is lost.** Stop
+`warpgate.service`, run Warpgate's own interactive `recover-access admin` on the
+pinned digest with the state and committed config mounted, then start the
+service again. The command adds a new password credential and temporarily sets
+the admin HTTP policy to password-only; it does not silently weaken the agent
+user or global MFA. Keep the owner-only Service limit in place and repair the
+policy immediately after logging in:
+
+```sh
+sudo systemctl stop warpgate.service
+sudo podman run -it --rm --pull=always --network none --read-only \
+  --user 1000:1000 --cap-drop=all --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=1g \
+  --volume /var/lib/state/warpgate:/var/lib/state/warpgate:z \
+  --volume /var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z \
+  --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY \
+  ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b \
+  --skip-securing-files --config /etc/warpgate/warpgate.yaml recover-access admin
+sudo systemctl start warpgate.service
+```
+
+Immediately log in over the owner-only Service, remove any stale TOTP
+credential and enroll a fresh TOTP credential if the old one is unavailable,
+reset the admin HTTP credential policy to require both `Password` and `Totp`,
+repeat the password-only refusal proof, and update
+`components.warpgate.warpgate-admin-password` in the vault to the new password
+ciphertext. Never paste the password, TOTP secret or recovery transcript into a
+ticket, shell history or log.
+
+### 5.32 Give the coding sandbox the broker path and operator grant control
+
+Warpgate's access Service carries both owner-only admin HTTPS on 443 and the
+coding sandbox's static SSH broker path on raw TCP 2222. The tailnet policy has
+exactly two grants on `svc:access`: `group:owner -> svc:access:443` (the admin
+UI) and `tag:smortress -> svc:access:2222` (the broker). No other tag reaches
+either port, there is no Funnel, and no public or host port is opened. The
+sandbox shares `tag:smortress` with smortress and therefore has direct TCP
+reach to edge/laptop port 22 once those future target grants exist; that tag
+is the shared host/sandbox identity, not a network boundary against future
+target grants. Targets accept only Warpgate's single client public key, the
+agent holds no target key, and the agent never receives a target key or the
+Warpgate admin token.
+
+The Serve reconciler declares both Service routes on smortress: the admin
+route `https+insecure://127.0.0.1:18020` on HTTPS 443 and the SSH broker route
+`tcp://127.0.0.1:18021` on TCP 2222:
+
+```sh
+tailscale serve --bg --service=svc:access --https=443 https+insecure://127.0.0.1:18020
+tailscale serve --bg --service=svc:access --tcp=2222 tcp://127.0.0.1:18021
+```
+
+The Serve script's
+`declared_services` list includes `svc:access`; stale Services it does not name
+are cleared, and neither declared route is Funnel. After applying the
+Tailscale policy and host-jobs component, verify on smortress:
+
+```sh
+sudo tailscale serve status --json | jq '.Services | with_entries(select(.key | startswith("svc:access")))'
+```
+
+The output shows `svc:access:443` forwarding to
+`https+insecure://127.0.0.1:18020` and `svc:access:2222` forwarding to
+`tcp://127.0.0.1:18021`. The policy's admitted set keeps `tag:vps`,
+`tag:probe` and `tag:untrusted` off both ports and gives `tag:smortress` only
+the 2222 broker port.
+
+The grant wrapper's Python module is baked into the server bootc image, not
+delivered by Materia component state. Publish the updated server image and
+upgrade/reboot smortress before the live wrapper proof:
+
+```sh
+gh workflow run publish-server-image.yml
+gh run watch --repo smores56/homelab
+# update units/hosts/server/state/ignition/operator/derived-image from the run summary
+sudo systemctl start image-update.service
+sudo bootc upgrade --apply
+sudo systemctl reboot
+```
+
+Create the agent's Warpgate SSH keypair as the `agent` user on smortress at
+`/var/home/agent/.ssh/id_ed25519_warpgate`; the directory is `0700`, the key
+is `0600`, and the private key never leaves the agent account or enters git,
+logs or the Warpgate admin token context:
+
+```sh
+sudo -u agent -H install -d -m 0700 /var/home/agent/.ssh
+sudo -u agent -H sh -c 'if [[ ! -e ~/.ssh/id_ed25519_warpgate ]]; then ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519_warpgate -C warpgate-agent; fi'
+sudo -u agent -H chmod 0600 /var/home/agent/.ssh/id_ed25519_warpgate
+cat /var/home/agent/.ssh/id_ed25519_warpgate.pub
+```
+
+In the Warpgate admin UI create a user named `agent`, add the printed public
+key as its SSH public-key credential, set the user's credential policy SSH to
+`PublicKey` only, and give it no password or TOTP fallback, no admin role and no
+access role; ensure no default role grants it a target. The sandbox's
+connection shape is:
+
+```sh
+ssh -i ~/.ssh/id_ed25519_warpgate -p 2222 agent:<target>@access.stonecat-jazz.ts.net
+```
+
+The sandbox's only broker path is that `svc:access:2222` Service path. Seed its
+`~/.ssh/known_hosts` line for `[access.stonecat-jazz.ts.net]:2222` only after
+comparing smortress's loopback `ssh-keyscan -p 18021 127.0.0.1` output with the
+Service-path scan from the sandbox; both must carry the same Warpgate host key:
+
+```sh
+ssh-keyscan -T 5 -p 18021 127.0.0.1
+ssh-keyscan -T 5 -p 2222 access.stonecat-jazz.ts.net
+sudo -u agent -H sh -c 'ssh-keyscan -T 5 -p 2222 access.stonecat-jazz.ts.net > ~/.ssh/known_hosts.tmp && grep -v "^#" ~/.ssh/known_hosts.tmp > ~/.ssh/known_hosts && chmod 0600 ~/.ssh/known_hosts && rm -f ~/.ssh/known_hosts.tmp'
+```
+
+The seeded entry must have the `[access.stonecat-jazz.ts.net]:2222` host
+pattern. On a broker rebuild, its generated host key changes: re-compare the
+loopback and Service scans, replace the agent's `known_hosts` line, and expect
+a mismatch to fail closed. Never disable `StrictHostKeyChecking` or
+`known_hosts`; an unknown broker key must fail rather than prompt.
+
+The root-only wrapper lives at `/var/lib/materia/scripts/warpgate-access.sh`.
+It refuses non-root callers, reads `materia-warpgate-admin-token` from the
+Podman secret `--showsecret` into a pipe (never argv, a file, an environment
+variable or a log), and runs the explicit image venv command
+`/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli warpgate-access`
+with the token on stdin. The CLI validates inputs, fails closed on non-2xx or
+malformed API responses, and talks HTTPS to `https://localhost:18020` using
+`/var/lib/state/warpgate/tls.certificate.pem` as the trust anchor with
+hostname verification enabled. Use it as root:
+
+```sh
+sudo /var/lib/materia/scripts/warpgate-access.sh grant agent smortress-root --ttl 30m
+sudo /var/lib/materia/scripts/warpgate-access.sh grant agent smortress-root --ttl 2h
+sudo /var/lib/materia/scripts/warpgate-access.sh grant agent smortress-root --permanent
+sudo /var/lib/materia/scripts/warpgate-access.sh revoke agent smortress-root
+sudo /var/lib/materia/scripts/warpgate-access.sh status agent
+sudo /var/lib/materia/scripts/warpgate-access.sh known-host HOST PORT KEY_TYPE KEY_BASE64
+```
+
+`grant` defaults to `--ttl 30m`, accepts any positive simple duration such as
+`30m` or `2h` with no hard maximum, and rejects zero, negative, invalid and
+mutually exclusive `--ttl`/`--permanent` combinations. An active assignment's
+re-grant updates its `expires_at` through the admin API; an absent, expired or
+revoked assignment is created/re-activated. `revoke` deletes the assignment
+(soft revocation) and closes the sessions admitted by that role synchronously.
+`status [USER]` resolves names to IDs and prints one line per assignment with
+user, role, expiry and `active`/`expired`/`inactive` state. For a user with no
+assignments, `status agent` prints an empty assignment list and no token.
+
+**One grant is a time window, not a per-session approval.** Warpgate's
+role-assignment `expires_at` lets the user open multiple sessions and reconnect
+while the window is open; there is no per-session approval. The TTL is soft
+discipline, not a hard maximum: keep it short for routine work and use
+`revoke` immediately when finished. Warpgate's sweep closes live proxied SSH
+sessions once `expires_at` passes and denies new logins; root persistence or
+target-side processes are not undone or killed by expiry or revocation.
+
+**Operator quick reference.** Both paths operate the same runtime role
+assignments, SSH known hosts and audit/recordings; GitOps never contains a
+user-role assignment.
+
+| Action | Password+TOTP admin UI (`https://access.stonecat-jazz.ts.net/@warpgate/admin`) | Root wrapper on smortress (from the operator laptop: `ssh -A smortress` then `sudo`) |
+| --- | --- | --- |
+| Grant a role for a window | Users page: assign `smortress-root`, `smoresnet-root` or `smorespro-root` to `agent` with an expiry | `sudo /var/lib/materia/scripts/warpgate-access.sh grant agent smortress-root --ttl 30m` (or `--ttl 2h` / `--permanent`; no hard maximum) |
+| Extend/change an active expiry (PUT) | Edit the active assignment's expiry so it moves forward | Re-run `grant agent <role> --ttl ...`; an active assignment is updated through PUT |
+| Revoke immediately (DELETE) | Delete/revoke the assignment | `sudo /var/lib/materia/scripts/warpgate-access.sh revoke agent <role>` |
+| Check assignments | Users page or `status` wrapper | `sudo /var/lib/materia/scripts/warpgate-access.sh status agent` |
+| Add or replace a target host key | SSH known-hosts page: delete old, add verified `ssh-ed25519` line | `sudo /var/lib/materia/scripts/warpgate-access.sh known-host HOST PORT KEY_TYPE KEY_BASE64` |
+| Observe sessions/recordings | Sessions, audit and recordings pages | Admin UI audit/recording views; `journalctl -u warpgate-bootstrap.service warpgate-gitops.service` on smortress |
+
+**Approval paths and touch.** The admin UI at
+`https://access.stonecat-jazz.ts.net/@warpgate/admin` is always available from
+the owner device or phone after password and TOTP, and can grant, revoke,
+change expiry and pre-seed known hosts directly. The sudo wrapper is the
+hardware-touch path: forward the SSH agent (`ssh -A`) so the existing
+`pam_rssh` sudo rule can ask for a YubiKey touch. Sudo PAM also falls back to a
+password and caches a sudo ticket for 30 minutes per TTY, so touch is the
+preferred factor, not a strict requirement; the admin UI password+TOTP path
+remains the fallback and can perform every operation itself. The static admin
+token used by the wrapper holds every admin API permission independent of any
+user session and is inside smortress root's accepted blast radius. A smortress
+root grant can read the token, encryption key, SQLite DB, recordings and stored
+target client keys, including keys that reach the edge/laptop outside Warpgate's
+TTL (the accepted smortress collapse).
+
+Pre-seed target host keys before granting, because the bootstrap sets target
+host-key verification to `AutoReject`: an unknown or wrong target key is
+rejected rather than prompting the agent. Obtain the target's public host key
+from the target's own `/etc/ssh/ssh_host_ed25519_key.pub` (preferred) or a
+verified `ssh-keyscan -p 22 HOST` line, verify it out-of-band, and add the
+public line with `known-host HOST PORT ssh-ed25519 KEY_BASE64` (for the local
+smortress target, `HOST=127.0.0.1 PORT=22`; edge and laptop use their tailnet
+names and port 22). To replace a changed or rebuilt target key, delete the old
+known-host entry in the admin UI SSH known-hosts page (or admin API), add the
+verified new line with `known-host`, and retry the connection; never switch
+verification to `prompt` or `ignore`.
+
+Live wrapper proof after the image rollout and component apply: run the
+wrapper as a non-root login user and confirm it refuses and cannot read the
+Podman secret; as root via sudo (preferred touch, with password/cached-ticket
+fallback documented) run `status agent` and confirm an empty assignment list
+with no token in output; check that no token appears in shell history, process
+argv or logs. A test/unknown target host key must be rejected under
+`AutoReject`, never turned into an agent prompt; `known-host` itself posts
+public key material only.
+
+### 5.33 Back up and restore Warpgate state
+
+Warpgate state is on the standard three-repository backup plane. The component
+owns `profiles.toml` with the same `ssd`, `hdd` and `r2` mixins as the other
+services and the `warpgate-ssd`, `warpgate-hdd` and `warpgate-r2` profiles,
+each with `UNIT = "warpgate"` and `source = ["/state/warpgate"]`.
+`warpgate-backup-{ssd,hdd,r2}.service` snapshot `tank/state` at
+`tank/state@resticprofile-warpgate-<repo>` and mount
+`/var/lib/state/.zfs/snapshot/resticprofile-warpgate-<repo>/warpgate` read-only
+at `/state/warpgate`; the shared `warpgate-backup@.timer` template drives one
+concrete timer instance per profile, with no concrete timer files. The
+backup plane's repositories are:
+
+- `ssd`: `/var/lib/restic/ssd/restic`, cache and local repository mount,
+  `--network none`;
+- `hdd`: `/var/lib/restic/hdd/restic`, cache and local repository mount,
+  `--network none`;
+- `r2`: `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`,
+  `--network host`, the read-only R2 credentials file and resolver mount.
+
+Each profile reads `/run/homelab/secrets/restic-password.yaml`, sets
+`one-file-system = true` and `host = "smortress"`, tags snapshots
+`unit:warpgate`, `verified` and `host:smortress`, runs check-after, retains
+daily 14 / weekly 8 / monthly 12 with prune after backup, and checks a
+`1/30` read-data subset. These are three of the shared 33 resticprofile
+profiles and 33 concrete backup services across eight backup components; the
+eight `<component>-backup@.timer` templates produce 33 concrete timer
+instances, and `storage.py` declares 11 restore-layout services including
+`warpgate` (`units/recovery/README.md` has the `warpgate` row).
+`test_resticprofile.py`, `test_backups.py`, `test_repository_contract.py`,
+`test_secrets.py` and `test_recovery_paths.py` assert those counts, the
+repository mixins and the restore row.
+
+The concrete service fields match the `beszel` pattern exactly: `User=root`,
+`CacheDirectory=restic`, `UMask=0077`, `Requires=zfs-ready@state.service
+sops-decrypt.service` plus `var-lib-restic-ssd.mount`/`var-lib-restic-hdd.mount`
+for the local repositories, `OnFailure=deploy-page@%n.service`, and `podman run
+--rm --pull=always --read-only --cap-drop=all --cap-add=DAC_OVERRIDE
+--security-opt label=disable --security-opt no-new-privileges` with read-only
+password/profile/snapshot mounts and a writable cache mount.
+`warpgate-backup-ssd.service` and `warpgate-backup-hdd.service` use
+`--network none`; `warpgate-backup-r2.service` uses `--network host` with
+read-only `r2-credentials.yaml` and `/run/systemd/resolve/resolv.conf`. Each
+manifest row carries `Type = "unit"`, `State = "lazy"`, `Disabled = true`,
+`Oneshot = true`; the timer instance rows carry only Service/Type/RestartedBy.
+`/var/lib/materia/components/warpgate` is git-tracked configuration and is not
+in the backup; only `/var/lib/state/warpgate` is backed up. That tree contains the encrypted SQLite database (including stored
+target credentials wrapped by `WARPGATE_ENCRYPTION_KEY`), TLS material,
+generated SSH keys, the bootstrap completion marker and session recordings.
+Recordings are sensitive and share the same state backup custody as the
+database; treat backups as secrets.
+
+Publish the server bootc image that carries the updated restore table, stage
+it and reboot smortress before live backup/restore verification:
+
+```sh
+gh workflow run publish-server-image.yml
+gh run watch --repo smores56/homelab
+# update units/hosts/server/state/ignition/operator/derived-image from the run summary
+sudo systemctl start image-update.service
+sudo bootc upgrade --apply
+sudo systemctl reboot
+```
+
+Enable and prove the three backup timer instances, or run the oneshots now:
+
+```sh
+sudo systemctl start warpgate-backup-ssd.service
+sudo systemctl start warpgate-backup-hdd.service
+sudo systemctl start warpgate-backup-r2.service
+sudo systemctl list-timers --all 'warpgate-backup@*'
+```
+
+For each repository, verify the newest snapshot carries
+`unit:warpgate,verified` and includes the state tree before relying on it:
+
+```sh
+restic -r /var/lib/restic/ssd/restic --password-file /run/homelab/secrets/restic-password.yaml \
+  snapshots --host smortress --tag 'unit:warpgate,verified'
+restic -r /var/lib/restic/ssd/restic --password-file /run/homelab/secrets/restic-password.yaml \
+  ls latest --host smortress --tag 'unit:warpgate,verified' | grep '^/state/warpgate/'
+```
+
+For `hdd`, replace the repository with `/var/lib/restic/hdd/restic`; for `r2`,
+source `/run/homelab/secrets/r2-credentials.yaml` first and use the R2
+repository URI.
+
+**Cold restore.** Stop Warpgate and all three timer writers before restoring:
+stop `warpgate.service`, `warpgate-bootstrap.service`,
+`warpgate-gitops.service` and
+`warpgate-backup@warpgate-backup-{ssd,hdd,r2}.timer`, then restore the newest
+`unit:warpgate,verified` snapshot into a scratch directory on the same host:
+
+```sh
+sudo systemctl stop warpgate-gitops.service warpgate.service warpgate-bootstrap.service
+sudo systemctl stop warpgate-backup@warpgate-backup-ssd.timer \
+  warpgate-backup@warpgate-backup-hdd.timer warpgate-backup@warpgate-backup-r2.timer
+drill=/var/lib/restic/ssd/drill/warpgate
+sudo rm -rf "$drill"
+sudo restic -r /var/lib/restic/ssd/restic \
+  --password-file /run/homelab/secrets/restic-password.yaml \
+  restore latest --host smortress --tag 'unit:warpgate,verified' \
+  --exclude-xattr security.selinux --target "$drill"
+sudo chown -R 1000:1000 "$drill/state/warpgate"
+sudo chmod 0750 "$drill/state/warpgate"
+sudo chcon -R -t container_file_t "$drill/state/warpgate"
+sudo test -s "$drill/state/warpgate/db/db.sqlite3"
+sudo stat -c '%u:%g %a %n' "$drill/state/warpgate/.bootstrap-complete" \
+  "$drill/state/warpgate/db/db.sqlite3" "$drill/state/warpgate/tls.certificate.pem" \
+  "$drill/state/warpgate/tls.key.pem"
+```
+
+Verify `db/db.sqlite3`, `tls.certificate.pem`, `tls.key.pem`,
+`.bootstrap-complete` and the recordings are present; preserve ownership
+`1000:1000` and mode `0750` for `/var/lib/state/warpgate`, relabel the restored
+tree `chcon -R -t container_file_t` if it will be mounted from a restored path,
+and move the old live state aside to
+`/var/lib/state/warpgate.unrecoverable-$(date -u +%Y%m%dT%H%M%SZ)` before
+moving `$drill/state/warpgate` into `/var/lib/state/warpgate`. The default copy
+mechanism is the ZFS snapshot; do not install `sqlite3` on the host or in the
+image — if an operator needs a manual database copy, use the host's `python3
+-m sqlite3`.
+
+**The SOPS `WARPGATE_ENCRYPTION_KEY` must accompany a restored database.**
+Restoring `db/db.sqlite3` without the matching runtime-vault
+`components.warpgate.warpgate-encryption-key` leaves stored target credentials
+undecryptable and target logins fail closed; restoring with a different key is
+equally destructive. Keep the key in SOPS custody with the state backup and
+never store it in plaintext in git or beside the backup. Decrypt and confirm
+the matching key is staged in the `materia-warpgate-encryption-key` Podman
+secret before starting `warpgate.service`; then start `warpgate.service`, check
+the loopback admin endpoint and admin UI, and verify an existing target
+connection uses the stored credentials. If the key is lost or mismatched,
+target credentials must be re-entered after a fresh setup.
+
+**Rebuild when backups are unavailable.** Stop Warpgate and its writers, move
+`/var/lib/state/warpgate` aside, put or restore all three runtime-vault secrets
+(especially a new `WARPGATE_ENCRYPTION_KEY`, `warpgate-admin-password` and
+`warpgate-admin-token`), commit the vault ciphertext, and let
+`materia-update.service` stage the Podman secrets. Then start
+`warpgate-bootstrap.service`, `warpgate.service` and `warpgate-gitops.service`
+so the existing component and pinned image recreate empty state:
+
+```sh
+sudo systemctl stop warpgate-gitops.service warpgate.service warpgate-bootstrap.service
+sudo mv /var/lib/state/warpgate "/var/lib/state/warpgate.unrecoverable-$(date -u +%Y%m%dT%H%M%SZ)"
+sudo systemctl start materia-update.service
+sudo systemctl start warpgate-bootstrap.service warpgate.service warpgate-gitops.service
+```
+
+A fresh bootstrap generates new SSH host and client keys: clear the RSA and
+ML-DSA client-key defaults so `client-ed25519` is the only default, recommit
+the newly generated `client-ed25519` public line as
+`units/platform/state/ssh/authorized-keys.d/warpgate` and redeploy the
+smortress image, edge Ignition/live keys and laptop image before any grants;
+re-seed every target host key through `known-host` or the admin UI, update the
+agent's broker `known_hosts` line for the new Warpgate host key, recreate the
+admin password/TOTP policy and the `agent` SSH public-key user, and re-apply
+Warpgate GitOps roles/targets. Recordings from before the rebuild are gone if
+the state backup is unavailable.
+
+### 5.34 Make smortress the first Warpgate root target and prove the grant window
+
+After the bootstrap runs, Warpgate has three default SSH client keys:
+`client-ed25519`, `client-rsa` and `client-mldsa44-ed25519`. A target with
+`auth: {kind: publickey}` and no `key_id` is offered every default key, so trim
+the set first: in the admin UI SSH Keys page (or the admin API) clear
+`is_default` on or delete `client-rsa` and `client-mldsa44-ed25519`, leaving
+`client-ed25519` as the sole default. Read the `client-ed25519` public line with
+the pinned `warpgate client-keys` command in §5.30 (or copy it from the admin
+UI) and commit that single OpenSSH Ed25519 public-key line as
+`units/platform/state/ssh/authorized-keys.d/warpgate`. The private half stays
+only in Warpgate's encrypted database: no private key, admin token, password or
+operator key enters git or this file. The committed line must be the live
+bootstrap's `client-ed25519` key; compare it with the live output and replace
+any pre-bootstrap line before publishing the server image. A fresh bootstrap
+regenerates host and client keys, so a rebuilt state requires recommitting the
+new `client-ed25519` public line and redeploying the smortress image plus the
+edge Ignition/live keys and laptop image before any grants.
+
+The smortress image now uses per-user authorized keys:
+`/etc/ssh/authorized_keys.d/root` is the shared Warpgate public key file
+(`units/platform/state/ssh/authorized-keys.d/warpgate`) and
+`/etc/ssh/authorized_keys.d/smores` is the existing operator key file. The
+drop-in sets `AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u`,
+`PermitRootLogin prohibit-password` and `AllowUsers smores root`, keeps
+passwords and keyboard-interactive off everywhere, and keeps the loopback Match
+block last re-denying passwords. The build fails if either key file is missing,
+empty, wrong type, FIDO, or contains private material, and if root's file does
+not match the shared Warpgate public file. Publish the updated server image,
+upgrade and reboot smortress, then prove the booted image before any target
+proof:
+
+```sh
+ssh smortress 'sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1' \
+  | grep -E '^(permitrootlogin|allowusers|authorizedkeysfile) '
+sudo ss -ltnp | grep -E ':(18020|18021)\b'
+sudo sha256sum /etc/ssh/authorized_keys.d/root
+sha256sum units/platform/state/ssh/authorized-keys.d/warpgate
+sudo grep -c . /etc/ssh/authorized_keys.d/smores
+ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes \
+  root@smortress true   # expected: Permission denied (publickey)
+```
+
+The expected policy lines are `permitrootlogin prohibit-password`,
+`allowusers smores root`, and `authorizedkeysfile
+/etc/ssh/authorized_keys.d/%u`; the root file checksum matches the committed
+Warpgate public line and the smores file is unchanged. The negative check
+proves the smores login key cannot authenticate root. Never weaken the loopback
+password denial or point root at the smores file.
+
+The committed GitOps files under
+`units/materia/state/components/warpgate/gitops/` define the non-default
+`smortress-root` role and the `smortress` target (`roles: [smortress-root]`,
+`host: 127.0.0.1`, `port: 22`, `username: root`, `auth: {kind: publickey}`,
+with no `ignore`/prompt host-key setting). `warpgate-gitops.service` is a
+manifest `Type = "unit"` host oneshot enabled at multi-user, requiring and
+ordered after `zfs-ready@state.service`, `warpgate-bootstrap.service` and
+`warpgate.service`; it has the bounded healthcheck readiness gate (30 attempts
+at 2-second intervals), retries apply at most 3 attempts 5 seconds apart,
+pulls the pinned image on every invocation, and mounts state read-write and
+config/GitOps read-only with SELinux labels and the encryption-key environment
+secret. Validate and inspect it on smortress; `config apply` writes roles and
+targets into the database and changes take effect without restarting the
+broker:
+
+```sh
+sudo systemctl status warpgate-gitops.service --no-pager
+sudo journalctl -u warpgate-gitops.service -b --no-pager
+sudo podman run --rm --pull=always --network host --read-only --user 1000:1000 \
+  --cap-drop=all --security-opt no-new-privileges --tmpfs /tmp:rw,size=1g \
+  --volume /var/lib/state/warpgate:/var/lib/state/warpgate:z \
+  --volume /var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z \
+  --volume /var/lib/materia/components/warpgate/gitops:/etc/warpgate/gitops:ro,z \
+  --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY \
+  ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b \
+  --skip-securing-files --config /etc/warpgate/warpgate.yaml \
+  config validate /etc/warpgate/gitops
+```
+
+The bootstrap sets target host-key verification to `AutoReject`, never
+`ignore`, `auto_accept` or `prompt`. Pre-seed the smortress target host key
+before granting by reading the target's
+`/etc/ssh/ssh_host_ed25519_key.pub` (second field is the base64 key) or a
+verified `ssh-keyscan -p 22 127.0.0.1`, and posting that public line through the
+root-only wrapper or the admin UI SSH known-hosts page:
+
+```sh
+sudo /var/lib/materia/scripts/warpgate-access.sh known-host 127.0.0.1 22 ssh-ed25519 BASE64_KEY
+```
+
+An unknown target host key is refused under `AutoReject` and never becomes an
+agent prompt. If the smortress host key changes after a rebuild or reinstall,
+delete the old known-host entry in the admin UI (or admin API), add the
+verified new public line with `known-host`, and retry; never switch verification
+to prompt or ignore.
+
+Run the full smortress grant-window proof from the agent sandbox as the
+operator (using the password+TOTP admin UI or the sudo wrapper with the
+YubiKey touch; the documented password/30-minute cached-sudo-ticket fallback is
+acceptable). Record observed UTC timestamps and screenshots/audit references
+without secrets. Confirm `client-ed25519` is the only default client key, the
+target host key is pre-seeded, and `/etc/ssh/authorized_keys.d/root` matches the
+committed public key. Then:
+
+1. With no role assignment (`warpgate-access.sh status agent` shows an empty
+   list), `ssh -i ~/.ssh/id_ed25519_warpgate -p 2222
+   agent:smortress@access.stonecat-jazz.ts.net` from `agent-coding` is denied /
+   has no authorized target.
+2. Grant `smortress-root` for 30 minutes (`warpgate-access.sh grant agent
+   smortress-root --ttl 30m` or the admin UI). From `agent-coding` the same
+   command opens a root shell on smortress (`id -u` prints `0`); open a second
+   session and reconnect while the window remains open, proving one grant allows
+   multiple/reconnected sessions and is not a per-session approval.
+3. While the assignment is active, update its expiry with `grant ... --ttl 2h`
+   (or the admin UI); the active assignment is updated through PUT and `status
+   agent` shows the new `expires_at`.
+4. Wait for `expires_at`; Warpgate's sweep closes the live proxied SSH sessions
+   within the sweep window and new logins fail. Record the expiry and close
+   times. Target-side processes are not killed and root persistence is not
+   undone by expiry.
+5. Grant freshly, open a session, then run `warpgate-access.sh revoke agent
+   smortress-root`; the live session closes immediately and new logins fail.
+6. Inspect Warpgate's audit log and session recordings for the grant, update,
+   expiry close, revoke and session events. Recordings are sensitive and share
+   state backup custody.
+7. Confirm the agent holds no target key: a direct unbrokered SSH attempt from
+   `agent-coding` to smortress root (and the smores-key-as-root negative check
+   above) fails or has no usable key. Never move Warpgate's private client key,
+   admin token or encryption key into the agent context.
+
+### 5.35 Add the smoresnet edge as a Warpgate root target
+
+The edge's root sshd accepts two public keys through Ignition's
+`ssh_authorized_keys_local`: the existing operator login key and the shared
+Warpgate public key `units/platform/state/ssh/authorized-keys.d/warpgate`.
+The rendered public `units/hosts/edge/state/ignition/edge.json` carries both in
+root's authorized keys and no secret or private key; a fresh install consumes
+it from first boot. An existing edge does not re-read Ignition, so install the
+same shared Warpgate public key into both paths its sshd reads
+(`/root/.ssh/authorized_keys` and `/root/.ssh/authorized_keys.d/ignition`) over
+the tailnet in the same reviewed change that lands the public key file,
+preserving the existing operator key and following
+`units/hosts/edge/runbook.md` ("Rotate keys on a running edge"). Verify a new
+root session before closing the old one. Never put an operator or Warpgate
+private key in Ignition or git.
+
+The edge sshd policy (`05-edge-hardening.conf`) keeps `PermitRootLogin
+prohibit-password`, `PasswordAuthentication no`, `PermitEmptyPasswords no`,
+`KbdInteractiveAuthentication no` and no agent forwarding, so root logs in by
+key only; the public firewalld zone still carries no `ssh` service and the
+edge remains public TLS with tailnet-only sshd. The tailnet policy adds exactly
+one edge grant for Warpgate: `src = ["tag:smortress"]`, `dst = ["tag:vps:22"]`;
+the owner grant and the edge's admitted Services stay unchanged, and
+`tag:vps`, `tag:probe` and `tag:untrusted` gain nothing. Because the coding
+sandbox shares `tag:smortress`, it can TCP-connect to the edge's port 22
+directly; the edge accepts only Warpgate's single `client-ed25519` key and the
+sandbox holds no target key, so the direct authentication proof below fails.
+That shared host-tag direct reach is an accepted residual.
+
+GitOps now has the non-default `smoresnet-root` role and the `smoresnet` target
+(`roles: [smoresnet-root]`, `host: smoresnet.stonecat-jazz.ts.net`, `port: 22`,
+`username: root`, `auth: {kind: publickey}`, no host-key `ignore`/prompt
+setting); the smortress target and role are unchanged. Apply the component
+update, restart `warpgate-gitops.service` (or let Materia's `RestartedBy` do
+it), confirm `client-ed25519` is still the only default client key, and check
+the service's journal for a clean apply. Pre-seed the edge target host key
+through `known-host` or the admin UI after verifying it against the edge's
+`/etc/ssh/ssh_host_ed25519_key.pub` (preferred) or a verified `ssh-keyscan -p
+22 smoresnet.stonecat-jazz.ts.net`, and record the entry:
+
+```sh
+sudo /var/lib/materia/scripts/warpgate-access.sh known-host \
+  smoresnet.stonecat-jazz.ts.net 22 ssh-ed25519 BASE64_KEY
+```
+
+An unknown edge target host key is refused under `AutoReject`, never turned
+into an agent prompt. If the edge is reinstalled or its host key changes,
+delete the old known-host entry in the admin UI (or admin API), add the
+verified new public line with `known-host`, and retry; never switch
+verification to prompt or ignore.
+
+Run the edge grant-window proof from `agent-coding` after `warpgate-access.sh
+status agent` shows no standing assignment. Confirm no grant denies the agent
+session / reports no authorized target. Grant `smoresnet-root` for a short
+window (for example `--ttl 2m`) through the admin UI or the sudo wrapper and
+open a root shell on smoresnet; open a second session and reconnect before
+expiry to prove the window permits multiple sessions. While active, update the
+expiry with a PUT via re-grant (or the admin UI) and observe the new
+`expires_at`; wait for expiry and confirm live sessions close within Warpgate's
+sweep window and new logins fail; then grant freshly, open a session and
+`revoke` it to confirm immediate live-session close. Inspect audit and
+recordings for the grant/update/expiry/revoke/session events without committing
+contents, and record UTC timestamps and the known-host entry.
+
+Prove the negative direct path from `agent-coding`: TCP 22 to
+`smoresnet.stonecat-jazz.ts.net` is reachable because the sandbox shares
+`tag:smortress`, but `ssh -o BatchMode=yes -o ConnectTimeout=5 root@smoresnet.stonecat-jazz.ts.net true`
+fails authentication because the sandbox has no target key. Confirm the agent
+never receives edge private keys, Warpgate's private client key, the admin
+token or the encryption key. Expiry and revoke close only the proxied session;
+target-side root persistence is not undone.
+
+### 5.36 Add the smorespro laptop as a Warpgate root target
+
+The laptop image now installs `openssh-server` always and enables
+`sshd.service` at multi-user. Its shipped drop-in
+`units/hosts/laptop/state/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf`
+sets `PermitRootLogin prohibit-password`, `PasswordAuthentication no`,
+`KbdInteractiveAuthentication no`, `PermitEmptyPasswords no`,
+`PubkeyAuthentication yes`, `AllowUsers root`, `X11Forwarding no`,
+`AllowAgentForwarding no`, `AllowTcpForwarding no`,
+`AllowStreamLocalForwarding no`, `PermitUserRC no`, `MaxAuthTries 10`,
+`LoginGraceTime 60` and
+`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate`, with the loopback
+`Match Address 127.0.0.1,::1` re-denial of password and keyboard-interactive
+auth last. The drop-in keeps the `05-` name because sshd's second parse
+re-reads only matching Match blocks with first-obtained-value semantics, so a
+later base drop-in such as `90-enable-localhost-passwords.conf` cannot re-enable
+password login. The image copies only the shared Warpgate public key
+`units/platform/state/ssh/authorized-keys.d/warpgate` to
+`/etc/ssh/authorized_keys.d/warpgate`, root-owned 0644, with no operator key
+and no private material; its build runs `sshd -t`, asserts the installed key is
+the same single Ed25519 line, and checks `sshd -T -C` from a public
+`203.0.113.7` address and loopback `127.0.0.1` for every effective directive
+above. The build also proves the effective listeners are the default wildcard
+pair (`listenaddress [::]:22` and `listenaddress 0.0.0.0:22`) with no
+`ListenAddress` in any drop-in: sshd itself listens wildcard, and firewalld
+plus the tailnet ACL own the network gate.
+
+The laptop's public firewalld zone
+(`units/hosts/laptop/state/rootfs/usr/share/homelab/firewalld/zones/public.xml`)
+removes the base's `ssh` service, so while firewalld is healthy the wired and
+wireless LAN and public interfaces admit no port 22; the zone keeps
+`mdns`, `dhcpv6-client` and Syncthing's `22000/tcp` and `22000/udp`.
+`tailscale0` remains in no firewalld zone: tailscaled runs with
+`netfilter-mode=on` and its own rules accept the tailnet path, gated by the
+tailnet ACL. Rebuild, publish, stage and reboot the laptop bootc image before
+any live proof, following the laptop runbook §11 and §12; do not leave
+unrecorded hand edits on the running laptop:
+
+```sh
+gh workflow run publish-laptop-image.yml --ref main
+# on smorespro:
+sudo bootc upgrade --check
+sudo systemctl start image-update.service
+rpm-ostree status
+sudo systemctl reboot
+```
+
+After the reboot, prove the effective policy and firewall on the laptop:
+
+```sh
+systemctl is-active sshd.service
+sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1 \
+  | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|permitemptypasswords|pubkeyauthentication|allowusers|authorizedkeysfile|allowtcpforwarding|allowstreamlocalforwarding|allowagentforwarding|x11forwarding|permituserrc|maxauthtries|logingracetime) '
+sudo sshd -T | grep -E '^listenaddress '
+stat -c '%U:%G %a' /etc/ssh/authorized_keys.d/warpgate
+sudo sha256sum /etc/ssh/authorized_keys.d/warpgate
+sha256sum units/platform/state/ssh/authorized-keys.d/warpgate
+sudo firewall-cmd --state
+sudo firewall-cmd --zone=public --list-services   # omits ssh; keeps mdns dhcpv6-client
+sudo firewall-cmd --zone=public --list-ports      # 22000/tcp 22000/udp
+```
+
+The effective policy must report `permitrootlogin prohibit-password`,
+`passwordauthentication no`, `kbdinteractiveauthentication no`,
+`permitemptypasswords no`, `pubkeyauthentication yes`, `allowusers root`,
+`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate`, and the forwarding,
+X11, user-rc, MaxAuthTries and LoginGraceTime values above; the listener lines
+are the two wildcard addresses; the key file is root-owned 0644, one line, and
+its checksum matches the committed Warpgate public key (and the live
+`client-ed25519` line from §5.34 — replace the committed placeholder with the
+live bootstrap key and redeploy the target key material before grants if a
+fresh Warpgate bootstrap regenerated it). Never add an operator key to that
+path. With firewalld healthy, a direct LAN or public connection to the
+laptop's port 22 is refused (`nc -vz <laptop-lan-ip> 22` from another LAN host
+fails, as does a public probe); if firewalld is stopped or its public zone is
+changed, stop `sshd` or restore the zone immediately and record the exposure.
+
+The tailnet policy adds a `hosts` alias `smorespro = "100.66.148.78"` (the
+laptop's current tailnet IPv4) and exactly one grant `src = ["tag:smortress"]`,
+`dst = ["smorespro:22"]` in `units/tofu/state/tailscale.tf`. The laptop stays
+in `group:owner` and gains no Tailscale tag, so existing owner grants are
+unchanged; `tag:vps`, `tag:probe` and `tag:untrusted` cannot reach the laptop
+alias port 22, and no other laptop port is granted. Apply the reviewed
+tailnet-policy change before grants. On a laptop reinstall or any address
+change, read the new address with `tailscale ip -4` on the laptop, update the
+`hosts.smorespro` value in `units/tofu/state/tailscale.tf`, the matching
+assertion in `units/tofu/tests/test_tailnet_policy.py` and this runbook, and
+re-apply the policy immediately; audit for stale aliases so a reused old
+address cannot inherit the `tag:smortress` port-22 grant. That old-IP reuse is
+an accepted residual: a stale alias grants only TCP 22 to whatever later uses
+the address, and authentication still requires Warpgate's key.
+
+GitOps now adds the non-default `smorespro-root` role and the `smorespro`
+target (`roles: [smorespro-root]`,
+`host: smorespro.stonecat-jazz.ts.net`, `port: 22`, `username: root`,
+`auth: {kind: publickey}`, with no `key_id` and no host-key `ignore`/prompt
+setting); the smortress and smoresnet roles/targets are unchanged. Apply the
+component update, restart `warpgate-gitops.service` (or let Materia's
+`RestartedBy` do it), confirm `client-ed25519` is still the only default
+client key, and check the service journal for a clean apply. Pre-seed the
+laptop target host key through `known-host` or the admin UI after verifying it
+against the laptop's `/etc/ssh/ssh_host_ed25519_key.pub` (preferred) or a
+verified `ssh-keyscan -p 22 smorespro.stonecat-jazz.ts.net`, and record the
+entry:
+
+```sh
+sudo /var/lib/materia/scripts/warpgate-access.sh known-host \
+  smorespro.stonecat-jazz.ts.net 22 ssh-ed25519 BASE64_KEY
+```
+
+An unknown laptop target host key is refused under `AutoReject`, never turned
+into an agent prompt. If the laptop is reinstalled or its host key changes,
+delete the old known-host entry in the admin UI (or admin API), add the
+verified new public line with `known-host`, and retry; never switch
+verification to prompt or ignore.
+
+Run the laptop grant-window proof from `agent-coding` after
+`warpgate-access.sh status agent` shows no standing assignment. With no grant,
+the agent session reports no authorized target / is denied. Grant
+`smorespro-root` for a short window (for example `--ttl 2m`) through the admin
+UI or the sudo wrapper and open a root shell when the laptop is awake; open a
+second session and reconnect before expiry to prove the window permits
+multiple sessions and reconnects. While active, update the expiry with a PUT
+via re-grant (or the admin UI) and observe the new `expires_at`; wait for
+expiry and confirm live sessions close within Warpgate's sweep window and new
+logins fail; then grant freshly, open a session and `revoke` it to confirm
+immediate live-session close. Inspect Warpgate's audit log and recordings for
+the grant/update/expiry/revoke/session events without committing contents, and
+record UTC timestamps and the known-host entry. The laptop sleeps and can be
+unreachable: a grant works only while it is awake, and expiry still closes
+proxied sessions within the sweep once Warpgate runs.
+
+Prove the negative direct path from `agent-coding`: TCP 22 to the laptop is
+reachable because the sandbox shares `tag:smortress`, but
+`ssh -o BatchMode=yes -o ConnectTimeout=5 root@smorespro.stonecat-jazz.ts.net true`
+fails authentication because the sandbox has no target key. Confirm the agent
+never receives laptop private keys, Warpgate's private client key, the admin
+token or the encryption key. Expiry and revoke close only the proxied session;
+target-side root persistence is not undone, and root on smortress can still
+reach Warpgate's DB, encryption key, admin token and stored target keys.
+
+The accepted laptop residuals and responses are: the always-on sshd is
+additional surface, accepted for remote access; the laptop must be awake for a
+grant and may be unreachable while asleep; personal data is reachable during a
+root grant; a laptop root grant can compromise the owner's admin device and
+pivot to Warpgate admin or other owner assets (response: revoke the grant,
+rotate the Warpgate admin password/TOTP/static token as indicated, and
+rebuild or reimage the laptop if compromise is suspected); a stopped or changed
+firewalld would expose the key-only sshd on LAN/public interfaces (response:
+stop `sshd` or restore the firewall zone, check `firewall-cmd` and unit health
+after laptop updates and on suspicion; this is not prevented and not a tested
+network boundary); a stale hosts alias can follow a reused old address
+(response: update the alias on reinstall/address change and audit stale
+aliases); and the smortress-root/Warpgate-admin collapse reaches the laptop
+target. The phone (`smoresphone`) is not a root target.
+
+### 5.37 Upgrade the pinned Warpgate release
+
+The image is a deliberate digest hold with no `AutoUpdate`. Every release bump
+is a reviewed commit, a restore-based migration dry-run and only then a
+maintenance rollout; never replace the digest with a moving tag. The current
+reviewed release is upstream tag `v0.32.0` (GHCR tag `0.32.0`, commit
+`6e9188430b8f71f48b7e0d5183a8c7f594236a91`) resolved to OCI index digest
+`sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b` on
+2026-12-20.
+
+Prepare the bump in a branch by resolving the new release’s immutable OCI
+index digest from its reviewed upstream tag and updating every copy together:
+
+- `units/tooling/src/homelab/tooling/_catalog.py` — the `warpgate|...` row and
+  its release/date/commit provenance comment;
+- `units/materia/state/components/warpgate/warpgate.container`,
+  `warpgate-bootstrap.service` and `warpgate-gitops.service` — the pinned
+  image in every podman command;
+- `units/hosts/server/tests/test_warpgate.py`,
+  `units/hosts/server/tests/test_quadlets.py` and
+  `units/materia/tests/test_components.py` — the exact digest assertions;
+- this runbook — the digest shown in the §5.30–§5.39 commands and provenance.
+
+Run the focused component checks and `mise run check` on a clean tree before
+asking for merge. On smortress, take fresh verified backups and test the new
+image against a restored copy before it ever touches the live database:
+
+```sh
+sudo systemctl start warpgate-backup-ssd.service warpgate-backup-hdd.service warpgate-backup-r2.service
+drill=/var/lib/restic/ssd/drill/warpgate-upgrade
+sudo rm -rf "$drill"
+sudo restic -r /var/lib/restic/ssd/restic \
+  --password-file /run/homelab/secrets/restic-password.yaml \
+  restore latest --host smortress --tag 'unit:warpgate,verified' \
+  --exclude-xattr security.selinux --target "$drill"
+sudo chown -R 1000:1000 "$drill/state/warpgate"
+sudo chmod 0750 "$drill/state/warpgate"
+sudo chcon -R -t container_file_t "$drill/state/warpgate"
+new=ghcr.io/warp-tech/warpgate@sha256:<new-oci-index-digest>
+sudo podman run --rm --pull=always --network none --read-only --user 1000:1000 \
+  --cap-drop=all --security-opt no-new-privileges --tmpfs /tmp:rw,size=1g \
+  --volume "$drill/state/warpgate":/var/lib/state/warpgate:z \
+  --volume /var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z \
+  --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY \
+  "$new" --skip-securing-files --config /etc/warpgate/warpgate.yaml \
+  migrate-database 1000
+sudo podman run --rm --pull=always --network none --read-only --user 1000:1000 \
+  --cap-drop=all --security-opt no-new-privileges --tmpfs /tmp:rw,size=1g \
+  --volume "$drill/state/warpgate":/var/lib/state/warpgate:z \
+  --volume /var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z \
+  --volume /var/lib/materia/components/warpgate/gitops:/etc/warpgate/gitops:ro,z \
+  --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY \
+  "$new" --skip-securing-files --config /etc/warpgate/warpgate.yaml \
+  config plan /etc/warpgate/gitops
+sudo podman run --rm --pull=always --network none --read-only --user 1000:1000 \
+  --cap-drop=all --security-opt no-new-privileges --tmpfs /tmp:rw,size=1g \
+  --volume "$drill/state/warpgate":/var/lib/state/warpgate:z \
+  --volume /var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z \
+  --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY \
+  "$new" --skip-securing-files --config /etc/warpgate/warpgate.yaml client-keys
+```
+
+`migrate-database 1000` applies all pending migrations to the scratch copy
+(the positive step count bounds how many pending migrations may run); `config
+plan` proves the new schema, committed GitOps and encryption key agree, and
+`client-keys` proves the restored database opens with the SOPS key. A scratch
+failure stops the upgrade. Do not run a destructive down migration as a test or
+routine rollback: `migrate-database -1` requires `--destructive`; the rollback
+is restoring the pre-upgrade verified snapshot with the matching
+`WARPGATE_ENCRYPTION_KEY` (§5.33) and reverting the release commit.
+
+After the scratch dry-run passes, merge the reviewed digest change. Publish the
+server bootc image carrying the updated catalog/tooling, stage it and reboot
+smortress as in §5.30, then let `materia-update.service` apply the updated
+component state. Startup runs the pending migrations on the live DB; verify the
+new digest in `podman inspect warpgate`, `systemctl is-active warpgate.service
+warpgate-gitops.service`, the bounded `warpgate-gitops.service` journal and
+loopback `/api/info`, then log in through the owner-only Service, confirm the
+existing targets and recordings are present, and run a short grant/revoke check
+through §5.39. If startup or GitOps apply fails, stop the services and restore
+the pre-upgrade verified snapshot using §5.33 rather than improvising schema
+rollback.
+
+### 5.38 Accepted Warpgate residuals and responses
+
+These are design boundaries, not claims that the estate prevents them. Each
+must stay documented in the runbook and feature; do not weaken checks or
+safeguards to make a proof pass.
+
+- **Smortress co-location collapse (accepted).** Root on smortress can read
+  Warpgate’s SQLite database, encryption key, static admin token, recordings
+  and stored target client keys, including edge/laptop keys usable outside
+  Warpgate’s TTL. Response: the trusted-but-fallible model; revoke/rotate and
+  rebuild if compromise is suspected, or move the broker to a non-grantable
+  host if the threat model changes.
+- **Host-tag direct reach (accepted).** The `agent-coding` sandbox shares
+  `tag:smortress`, so edge/laptop port 22 is directly TCP-reachable once those
+  grants exist. Targets accept only Warpgate’s single `client-ed25519` key and
+  the agent holds no target key. Response: keep the single-default key policy,
+  run the negative direct-auth proofs for both targets, and add a dedicated
+  broker identity if the trust model changes.
+- **Root persistence and target-side daemons (accepted).** Expiry and revoke
+  close Warpgate’s proxied SSH sessions and deny new logins; they do not kill
+  target daemons or undo files, units, users or key changes written during the
+  window. Response: short TTLs, prompt revoke, and explicit target review after
+  unusual grants.
+- **Prompt injection is out of scope (accepted).** Repositories, issues, mail
+  or web content that steer the agent into destructive root commands are
+  outside the trusted-but-fallible model. Response: change the trust model
+  before relying on host-root-with-TTL against hostile instructions.
+- **Admin UI or static admin token compromise (accepted).** The password+TOTP
+  admin login and the static admin token hold broad admin API authority; the
+  static token has every admin API permission independent of a user session and
+  can grant durable access. Response: revoke role assignments, rotate the
+  admin password/TOTP/static token through the vault and admin UI, restart
+  Warpgate, and review audit/recordings; never expose `svc:access` beyond
+  owner-only 443 / `tag:smortress` 2222 or publish Funnel/public access.
+- **Sudo touch fallback (accepted).** YubiKey touch via `pam_rssh` is preferred
+  for the wrapper, but sudo PAM can fall back to a password and caches a ticket
+  for 30 minutes per TTY; the TOTP admin UI can always grant as well. Response:
+  treat the wrapper as a convenience/approval preference, keep the admin UI
+  owner-only and password+TOTP protected, and clear cached sudo tickets when
+  finishing sensitive work.
+- **Edge public TLS with tailnet-only sshd (accepted).** The edge serves
+  public TLS web routes from its public image, while sshd is tailnet-only with
+  no public firewalld `ssh` service and root key login allows only Warpgate’s
+  key. Response: keep the public zone without `ssh`, verify the key-only sshd
+  policy and negative public/host/direct-sandbox auth proofs after every edge
+  change, and treat edge restart/reinstall as a target host-key replacement.
+- **Always-on laptop sshd, sleep and public-zone policy (accepted).** The
+  laptop ships an always-on root-key-only sshd; it is reachable only over the
+  tailnet from smortress while awake, and sleep/reboot can make grants
+  temporarily unusable. Its public firewalld zone removes `ssh` and keeps
+  `mdns`, `dhcpv6-client` and Syncthing ports; `tailscale0` is in no zone while
+  tailscaled uses `netfilter-mode=on`. Response: check `sshd.service`,
+  `firewall-cmd --state`, `--zone=public --list-services`/`--list-ports`
+  after updates; stop `sshd` or restore the zone if firewalld fails; record the
+  wake proof separately when a proof run catches the laptop asleep.
+- **Laptop root grant can pivot to Warpgate admin (accepted).** Root on the
+  owner’s laptop can read browser sessions, Tailscale material and admin
+  credentials and can forge approval actions. Response: revoke the grant,
+  rotate the Warpgate admin password/TOTP/static token as indicated, and
+  rebuild or reimage the laptop if compromise is suspected.
+- **Laptop firewalld failure exposes key-only sshd (accepted).** If firewalld
+  stops, fails or its public zone changes, port 22 is reachable on LAN/public
+  interfaces without the tailnet gate, still key-only and requiring Warpgate’s
+  key. This is not a tested network boundary. Response: stop `sshd` or restore
+  the zone immediately, check `firewall-cmd` and unit health, and record the
+  exposure.
+- **Hosts-alias old-IP reuse (accepted).** `smorespro = "100.66.148.78"` is a
+  static tailnet `hosts` alias; if the laptop is reinstalled or changes address
+  without updating the alias and policy tests, an old address keeps the
+  `tag:smortress` port-22 grant and could be reused by another device (still
+  requiring authentication). Response: read `tailscale ip -4` on reinstall or
+  any address change, update `units/tofu/state/tailscale.tf`,
+  `units/tofu/tests/test_tailnet_policy.py` and this runbook immediately, and
+  audit stale aliases.
+- **Backup, upgrade and key-change caveats (accepted).** Backups contain
+  recordings and stored target credentials; without the matching SOPS
+  `WARPGATE_ENCRYPTION_KEY` restored credentials are unusable. A pinned release
+  bump runs future SQLite migrations and needs the §5.37 scratch restore test.
+  A target rebuild/reinstall changes its SSH host key: delete the old
+  `known-host` entry and add the verified new one; never change verification to
+  `prompt` or `ignore`. A fresh Warpgate bootstrap regenerates `client-ed25519`,
+  requiring recommit and target redeploy per §5.34–§5.36 and agent broker
+  `known_hosts` replacement per §5.32.
+
+### 5.39 Three-target live acceptance matrix and proof status
+
+Run this matrix as the operator after the server dependency rollout, vault
+secrets, GitOps apply and target image/key deployments. Record UTC dates and
+redacted command output/audit references; never record passwords, tokens,
+private keys, TOTP seeds or recording contents. **The implementation sandbox
+could not reach smortress, the edge, the laptop, the tailnet Svc path, SSH keys
+or the Warpgate service; every live cell below is therefore intentionally
+`not run (operator)` with no claimed timestamp.** Fill each cell with the date,
+result and redacted evidence when executed. The two known pre-live blockers are
+the operator-added `components.warpgate` ciphertexts in the central vault and
+replacing the committed placeholder public line with the live bootstrap
+`client-ed25519` output before publishing target images.
+
+| Acceptance row | smortress | edge | laptop |
+| --- | --- | --- | --- |
+| Admin password rotated, TOTP enrolled, HTTP policy Password+Totp, password-only admin login refused; owner-only `svc:access` 443/no Funnel | not run (operator) | n/a | n/a |
+| `svc:access` ACL: owner-only 443, `tag:smortress`-only 2222, no Funnel/public; `tag:vps`/`tag:probe`/`tag:untrusted` no new access | not run (operator) | not run (operator) | not run (operator) |
+| `status agent` empty; ungranted agent session denied/no authorized target | not run (operator) | not run (operator) | not run (operator) |
+| TOTP admin UI and sudo wrapper both grant `*-root`; root shell `id -u` = 0 from `agent-coding` | not run (operator) | not run (operator) | not run (operator); wake proof recorded separately if asleep |
+| Second session and reconnect inside the grant window | not run (operator) | not run (operator) | not run (operator) |
+| Active re-grant updates `expires_at` via PUT | not run (operator) | not run (operator) | not run (operator) |
+| Expiry: live session closes within Warpgate sweep window; new logins fail; root persistence not undone | not run (operator) | not run (operator) | not run (operator) |
+| Fresh grant then `revoke`: live session closes immediately; new logins fail | not run (operator) | not run (operator) | not run (operator) |
+| Audit/recordings show grant, update, expiry close, revoke and session events | not run (operator) | not run (operator) | not run (operator) |
+| Agent has no target credentials/keys; broker `known_hosts` seeded; target host key pre-seeded through `known-host`, unknown key refused under `AutoReject` | not run (operator) | not run (operator) | not run (operator) |
+| Negative direct path: smortress root reachable only via per-user root key, smores login key refused as root; edge public/host path closed; laptop LAN/public port 22 closed while firewalld healthy; from `agent-coding` direct TCP 22 to edge/laptop reachable via shared `tag:smortress` but direct SSH refused without a target key | not run (operator) | not run (operator) | not run (operator) |
+| GitOps service on running host exercised bounded healthcheck readiness, retry/start-limit, `Requires=zfs-ready`, `--pull=always` and SELinux mounts; clean `warpgate-gitops.service` apply journal | not run (operator) | n/a | n/a |
+| All three backup repositories contain verified `/state/warpgate`; cold restore drill opens DB/TLS with SOPS `WARPGATE_ENCRYPTION_KEY` and reaches stored target credentials | not run (operator) | n/a | n/a |
+| Required focused test suite and `test_backups.py`, `test_resticprofile.py`, `test_repository_contract.py`, `test_secrets.py`, `test_recovery_paths.py` counts pass (33 profiles/services, 8 templates/33 instances, 11 layout services, 37 vault leaves) | not run (operator) | n/a | n/a |
+
+Use this timestamped sequence for each target. From the operator laptop, open
+`ssh -A smortress` so the sudo wrapper runs on smortress and `pam_rssh` can
+request the YubiKey touch, with the documented password/30-minute cached-ticket
+fallback. Record a UTC timestamp beside each step and keep session output free
+of secrets:
+
+```sh
+# On agent-coding: TARGET is smortress, smoresnet or smorespro; ROLE is
+# smortress-root, smoresnet-root or smorespro-root.
+date -u +%FT%TZ                         # no-grant probe
+ssh -i ~/.ssh/id_ed25519_warpgate -p 2222 "agent:${TARGET}@access.stonecat-jazz.ts.net"
+# Expect denial/no authorized target; then on smortress (via operator laptop
+# `ssh -A smortress`) run the wrapper as root and record UTC timestamps:
+#   sudo /var/lib/materia/scripts/warpgate-access.sh status agent
+#   sudo /var/lib/materia/scripts/warpgate-access.sh grant agent "${ROLE}" --ttl 30m
+date -u +%FT%TZ                         # open root shell; repeat for second session/reconnect
+#   sudo /var/lib/materia/scripts/warpgate-access.sh grant agent "${ROLE}" --ttl 2h
+#   sudo /var/lib/materia/scripts/warpgate-access.sh status agent   # new expires_at (PUT)
+date -u +%FT%TZ                         # wait for expires_at; record close within sweep + new login refused
+#   sudo /var/lib/materia/scripts/warpgate-access.sh grant agent "${ROLE}" --ttl 2m
+date -u +%FT%TZ                         # fresh root shell open
+#   sudo /var/lib/materia/scripts/warpgate-access.sh revoke agent "${ROLE}"
+date -u +%FT%TZ                         # live session closed immediately; new login refused
+```
+
+The negative and inspection commands to timestamp alongside the matrix are:
+
+```sh
+# smortress as the operator from a checkout: smores key cannot authenticate root
+ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes root@smortress true
+sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1 | grep -E '^(permitrootlogin|allowusers|authorizedkeysfile) '
+# Broker known_hosts and target host keys: compare loopback and Service scans,
+# then inspect the seeded [access.stonecat-jazz.ts.net]:2222 and target entries;
+# unknown target keys reject under AutoReject, never prompt.
+ssh-keyscan -T 5 -p 18021 127.0.0.1
+ssh-keyscan -T 5 -p 2222 access.stonecat-jazz.ts.net
+# Edge/laptop direct sandbox probes: TCP reach may succeed via shared tag, auth must fail.
+ssh -o BatchMode=yes -o ConnectTimeout=5 root@smoresnet.stonecat-jazz.ts.net true
+ssh -o BatchMode=yes -o ConnectTimeout=5 root@smorespro.stonecat-jazz.ts.net true
+# Laptop port 22 refusal from another LAN host and a public probe while
+# firewalld is healthy; firewall state is checked on the laptop itself:
+nc -vz <laptop-lan-ip> 22
+# On the laptop:
+sudo firewall-cmd --state
+sudo firewall-cmd --zone=public --list-services
+sudo firewall-cmd --zone=public --list-ports
+# Backup/restore drill plus ACL and live GitOps evidence are the commands in
+# §5.31–§5.37 and §5.39; no secrets or recording contents are printed.
+```
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
@@ -3643,18 +4834,18 @@ and `r2` reads the dotenv output with `set -a; . /run/homelab/secrets/r2-credent
 
 ```sh
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books beszel music wallpapers github feeds agent-local home; do
+for unit in files photos books beszel music wallpapers github feeds agent-local home warpgate; do
   sudo restic -r /var/lib/restic/ssd/restic \
     --password-file /run/homelab/secrets/restic-password.yaml \
     restore latest --host smortress --tag "unit:$unit,verified" \
     --exclude-xattr security.selinux --target "$drill/$unit"
 done
 # The table's owners: smores for the data plane and capture archive, the
-# assistant for its state, uid 1000 for the app-owned feeds, and root for the
-# root-running Beszel hub.
+# assistant for its state, uid 1000 for the app-owned feeds and the Warpgate
+# broker, and root for the root-running Beszel hub.
 sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github}
 sudo chown -R assistant:assistant "$drill/agent-local"
-sudo chown -R 1000:1000 "$drill/feeds"
+sudo chown -R 1000:1000 "$drill"/{feeds,warpgate}
 sudo chcon -R -t container_file_t "$drill"
 ```
 
@@ -3924,8 +5115,8 @@ freshness verifier exists beside it.
 ### 6.5 Back up, verify and retain the services
 
 Each component with backups owns one daily timer template,
-`<component>-backup@.timer` (seven components: `agent`, `host-jobs`, `beszel`,
-`immich`, `navidrome`, `opdshelf`, `syncthing`). The template sets
+`<component>-backup@.timer` (eight components: `agent`, `host-jobs`, `beszel`,
+`immich`, `navidrome`, `opdshelf`, `syncthing`, `warpgate`). The template sets
 `Unit=%i.service`, `OnCalendar=daily`, `Persistent=true`,
 `RandomizedDelaySec=900` and `WantedBy=timers.target`. Each profile still has
 its concrete oneshot service `<service>-backup-<target>.service` and a concrete
@@ -3990,7 +5181,7 @@ jobs.
 **Roll out the timer templates and prove them on the host.** After this change
 merges and `materia-update.service` has applied it, stop the old concrete timers
 (names without `@`) and remove their enabled `timers.target.wants` links, then
-prove the 30 new template instances are enabled and none of the old concrete
+prove the 33 new template instances are enabled and none of the old concrete
 timers remains:
 
 ```sh
@@ -4006,13 +5197,13 @@ sudo systemctl daemon-reload
 
 systemctl list-timers --all --no-pager '*-backup@*.timer'
 systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
-  grep -c '@.*-backup-'   # 30
+  grep -c '@.*-backup-'   # 33
 systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
-  grep -oE '[a-z-]+-backup@[a-z-]+\.timer' | xargs -r systemctl is-enabled   # 30 enabled
+  grep -oE '[a-z-]+-backup@[a-z-]+\.timer' | xargs -r systemctl is-enabled   # 33 enabled
 systemctl list-timers --all --no-pager '*-backup-*.timer' | grep -v '@'   # no output: old timers absent
 ```
 
-`list-timers` must show 30 rows naming
+`list-timers` must show 33 rows naming
 `<component>-backup@<service>-backup-<target>.timer`, each enabling its matching
 `<service>-backup-<target>.service` in the ACTIVATES column, with no old concrete
 timer loaded. At the next daily window, prove a

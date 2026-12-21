@@ -1,0 +1,39 @@
+# The Warpgate SSH/HTTP access broker. Its encrypted SQLite database, TLS pair,
+# generated SSH keys and session recordings live on /var/lib/state/warpgate;
+# the steady config is mounted read-only at /etc/warpgate/warpgate.yaml. The
+# digest is an explicit hold behind the reviewed v0.32.0 release because
+# database migrations and access-control behavior make auto-updates
+# inappropriate, so there is no AutoUpdate=registry. Host networking is needed
+# for the smortress self-target and tailnet egress, while both listeners bind
+# loopback only and no port is published. The admin token holds every admin API
+# permission independent of any user session and stays in smortress root's
+# accepted blast radius.
+[Unit]
+Description=Warpgate SSH/HTTP access broker
+Requires=zfs-ready@state.service warpgate-bootstrap.service
+After=network-online.target zfs-ready@state.service warpgate-bootstrap.service
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b
+ContainerName=warpgate
+Network=host
+User=1000:1000
+Exec=--skip-securing-files --config /etc/warpgate/warpgate.yaml run --enable-admin-token
+Secret=materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY
+Secret=materia-warpgate-admin-token,type=env,target=WARPGATE_ADMIN_TOKEN
+Volume=/var/lib/state/warpgate:/var/lib/state/warpgate:z
+Volume=/var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z
+ReadOnly=true
+Tmpfs=/tmp:rw,size=1g
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

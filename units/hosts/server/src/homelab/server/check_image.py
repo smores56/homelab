@@ -365,24 +365,35 @@ def run(ctx: Context, report: Report) -> None:
         "no address is exempt from the penalty counter",
         ctx.lacks("PerSourcePenaltyExemptList", dropin),
     )
+    dropin_directives = ctx.directive_text(dropin)
     report.check(
-        "ssh reads the image-shipped key file",
-        ctx.has("AuthorizedKeysFile /etc/ssh/authorized_keys.d/smores", dropin),
+        "ssh reads the per-user image-shipped key file",
+        ctx.has_line("AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u", dropin)
+        and "AuthorizedKeysFile /etc/ssh/authorized_keys.d/smores" not in dropin_directives,
     )
     report.check(
         "no authorised keys are delivered through /var",
-        "/var/lib/homelab" not in ctx.directive_text(dropin),
+        "/var/lib/homelab" not in dropin_directives,
     )
     report.check("ssh never accepts a password", ctx.has("PasswordAuthentication no", dropin))
     report.check(
         "ssh never re-enables a password for loopback",
-        "PasswordAuthentication yes" not in ctx.directive_text(dropin),
+        "PasswordAuthentication yes" not in dropin_directives,
     )
     report.check(
         "keyboard-interactive stays off", ctx.has("KbdInteractiveAuthentication no", dropin)
     )
-    report.check("root never logs in over ssh", ctx.has("PermitRootLogin no", dropin))
-    report.check("one account may log in", ctx.has("AllowUsers smores", dropin))
+    report.check(
+        "root logs in by key only",
+        ctx.has_line("PermitRootLogin prohibit-password", dropin)
+        and "PermitRootLogin no" not in dropin_directives
+        and "PermitRootLogin yes" not in dropin_directives,
+    )
+    report.check(
+        "exactly smores and root may log in",
+        ctx.has_line("AllowUsers smores root", dropin)
+        and "AllowUsers smores" not in dropin_directives.splitlines(),
+    )
     report.check("no TCP forwarding", ctx.has("AllowTcpForwarding no", dropin))
     report.check("no stream-local forwarding", ctx.has("AllowStreamLocalForwarding no", dropin))
     report.check(
@@ -394,56 +405,89 @@ def run(ctx: Context, report: Report) -> None:
     for option in ("verify-required", "touch-required"):
         report.check(
             f"ssh never pins sk signatures to {option}",
-            option not in ctx.directive_text(dropin),
+            option not in dropin_directives,
         )
     report.check(
         "the loopback block comes last and re-denies passwords",
         _loopback_block_last(ctx.text(dropin)),
     )
-    ak_match = re.search(r"^AuthorizedKeysFile[ \t]+([^\s]+)$", ctx.text(dropin), re.MULTILINE)
-    ak_path = ak_match.group(1) if ak_match else ""
-    report.check(
-        "the drop-in names one authorised-keys file",
-        sum(1 for line in ak_path.splitlines() if line) == 1 and bool(ak_path),
-    )
-    keys_file = (
-        f"units/platform/state/ssh/authorized-keys.d/{Path(ak_path).name}" if ak_path else ""
-    )
-    report.check(
-        "the image ships the file the drop-in points at",
-        bool(keys_file) and ctx.nonempty(keys_file),
-    )
-    if keys_file:
-        key_lines = ctx.lines(keys_file)
-        login_re = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+[=]{0,2}(\s.*)?$")
+    smores_key = "units/platform/state/ssh/authorized-keys.d/smores"
+    root_key = "units/platform/state/ssh/authorized-keys.d/warpgate"
+    login_re = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+[=]{0,2}(\s.*)?$")
+    ed25519_re = re.compile(r"^ssh-ed25519 [A-Za-z0-9+/]+[=]{0,2}(\s.*)?$")
+    report.check("the image ships the smores key file", ctx.nonempty(smores_key))
+    report.check("the image ships the Warpgate root key file", ctx.nonempty(root_key))
+    if ctx.nonempty(smores_key) and ctx.nonempty(root_key):
+        smores_lines = ctx.lines(smores_key)
+        root_lines = ctx.lines(root_key)
         report.check(
-            "the shipped key file carries only login key lines",
-            all(login_re.match(line) for line in key_lines),
+            "the smores key file carries only login key lines",
+            bool(smores_lines) and all(login_re.match(line) for line in smores_lines),
         )
-        report.check("the shipped key file carries no FIDO handle", ctx.lacks("sk-", keys_file))
         report.check(
-            "the shipped set is one key",
-            sum(1 for line in key_lines if re.match(r"^(ssh-ed25519|ecdsa-sha2-nistp384) ", line))
-            == 1,
+            "the smores set is one key",
+            sum(1 for line in smores_lines if login_re.match(line)) == 1,
+        )
+        report.check("the smores key file carries no FIDO handle", ctx.lacks("sk-", smores_key))
+        report.check(
+            "the Warpgate root key file is one OpenSSH Ed25519 public-key line",
+            len(root_lines) == 1 and ed25519_re.match(root_lines[0]) is not None,
+        )
+        report.check(
+            "the root key file carries no private key material",
+            "PRIVATE KEY" not in ctx.text(root_key),
+        )
+        report.check(
+            "the root key file is distinct from the smores key file",
+            ctx.text(root_key) != ctx.text(smores_key),
         )
     else:
-        report.check("the shipped key file carries only login key lines", False)
-        report.check("the shipped key file carries no FIDO handle", False)
-        report.check("the shipped set is one key", False)
+        report.check("the smores key file carries only login key lines", False)
+        report.check("the smores set is one key", False)
+        report.check("the smores key file carries no FIDO handle", False)
+        report.check("the Warpgate root key file is one OpenSSH Ed25519 public-key line", False)
+        report.check("the root key file carries no private key material", False)
+        report.check("the root key file is distinct from the smores key file", False)
     report.check(
-        "the image installs the key from the shared root",
+        "the image installs the smores key from the shared root",
         ctx.has(
             "COPY units/platform/state/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores",
             CF,
         ),
     )
     report.check(
-        "the build refuses an empty key file",
-        ctx.has("test -s /etc/ssh/authorized_keys.d/smores", CF),
+        "the image installs the Warpgate key as root's authorized key",
+        ctx.has(
+            "COPY units/platform/state/ssh/authorized-keys.d/warpgate /etc/ssh/authorized_keys.d/root",
+            CF,
+        ),
     )
     report.check(
-        "the build refuses a FIDO handle in the key file",
-        ctx.has("! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores", CF),
+        "root does not share the smores authorized key file",
+        not ctx.has(
+            "COPY units/platform/state/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/root",
+            CF,
+        ),
+    )
+    report.check(
+        "the build compares the root key with the shared Warpgate public key",
+        ctx.has("cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/root", CF),
+    )
+    report.check(
+        "the build refuses empty key files",
+        ctx.has("test -s /etc/ssh/authorized_keys.d/smores", CF)
+        and ctx.has("test -s /etc/ssh/authorized_keys.d/root", CF),
+    )
+    report.check(
+        "the build refuses a FIDO handle in both key files",
+        ctx.has("! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores", CF)
+        and ctx.has("! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/root", CF),
+    )
+    report.check(
+        "the build checks the effective per-user sshd policy",
+        ctx.has("grep -qx 'permitrootlogin prohibit-password'", CF)
+        and ctx.has("grep -qx 'allowusers smores root'", CF)
+        and ctx.has("grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u'", CF),
     )
     report.check(
         "ignition no longer writes an authorised-keys file",

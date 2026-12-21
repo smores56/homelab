@@ -860,16 +860,14 @@ def run(ctx: Context, report: Report) -> None:
         "r2-credentials.yaml",
         "no scheduled retention forgets",
         "The two local snapshot queries and the R2 snapshot query each print `[]`",
-        "prove the 30 new template instances",
-        "# 30 enabled",
-        "`list-timers` must show 30 rows",
+        "prove the 33 new template instances",
+        "# 33 enabled",
+        "`list-timers` must show 33 rows",
     )
     missing_cleanup = _missing(runbook, cleanup_needles)
     report.check(
-        "the runbook documents post-proof media cleanup and the 30-profile backup set",
-        not missing_cleanup
-        and "# 33" not in runbook
-        and "unit:agent-media,verified" not in runbook,
+        "the runbook documents post-proof media cleanup and the 33-profile backup set",
+        not missing_cleanup and "unit:agent-media,verified" not in runbook,
         " ".join(missing_cleanup),
     )
     recovery_needles = (

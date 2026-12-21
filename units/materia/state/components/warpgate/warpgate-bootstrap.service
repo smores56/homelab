@@ -1,0 +1,38 @@
+# First-boot bootstrap for Warpgate's encrypted SQLite state, admin user and
+# generated TLS/SSH material, gated by a completion marker rather than by
+# whether the database file exists. A partial run can leave a database behind,
+# so the marker is written atomically only after db/db.sqlite3 and the TLS pair
+# are verified nonempty and owned by uid 1000. Any failure leaves the marker
+# absent: the next start removes the throwaway generated config and retries.
+# Retrying is safe because create_user logs an existing admin and preserves its
+# credentials, existing SSH host/client keys are preserved, and install_tls
+# writes the TLS pair. The image is pulled with --pull=always so a cold or
+# restored host still gets the pinned digest, and the admin password and
+# encryption key arrive as Podman environment secrets, never in argv.
+[Unit]
+Description=Bootstrap Warpgate state and initial admin
+Requires=zfs-ready@state.service
+After=zfs-ready@state.service
+ConditionPathExists=!/var/lib/state/warpgate/.bootstrap-complete
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+ExecStartPre=/usr/bin/rm -f /var/lib/state/warpgate/bootstrap.yaml /var/lib/state/warpgate/.bootstrap-complete.tmp
+ExecStart=/usr/bin/podman run --rm --pull=always --network none --read-only \
+  --user 1000:1000 --cap-drop=all --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=1g \
+  --volume /var/lib/state/warpgate:/var/lib/state/warpgate:z \
+  --secret materia-warpgate-admin-password,type=env,target=WARPGATE_ADMIN_PASSWORD \
+  --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY \
+  ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b \
+  --skip-securing-files --config /var/lib/state/warpgate/bootstrap.yaml unattended-setup \
+  --data-path /var/lib/state/warpgate --http-port 8888 --ssh-port 2222 \
+  --listen-address 0.0.0.0 --record-sessions --host-key-verification auto-reject \
+  --external-host access.stonecat-jazz.ts.net
+ExecStartPost=/usr/bin/bash -ceu 'test -s /var/lib/state/warpgate/db/db.sqlite3 && test -s /var/lib/state/warpgate/tls.certificate.pem && test -s /var/lib/state/warpgate/tls.key.pem && test "$$(stat -c "%%u" /var/lib/state/warpgate/db/db.sqlite3)" = 1000 && test "$$(stat -c "%%u" /var/lib/state/warpgate/tls.certificate.pem)" = 1000 && test "$$(stat -c "%%u" /var/lib/state/warpgate/tls.key.pem)" = 1000 && tmp=/var/lib/state/warpgate/.bootstrap-complete.tmp && rm -f "$$tmp" && install -o 1000 -g 1000 -m 0600 /dev/null "$$tmp" && mv -f "$$tmp" /var/lib/state/warpgate/.bootstrap-complete && rm -f /var/lib/state/warpgate/bootstrap.yaml'
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

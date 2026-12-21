@@ -121,6 +121,7 @@ instead, is `docs/datasets.md`.
 | `feeds` | `/raw/email`, `/raw/calendar`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/lib/state/agent/feeds` |
 | `agent-local` | `/state/agent/local` | `/var/lib/state/agent/local` |
 | `home` | `/state/home` | `/var/lib/state/home` |
+| `warpgate` | `/state/warpgate` | `/var/lib/state/warpgate` |
 
 For each service the reader takes the newest snapshot tagged `unit:<service>`
 and `verified` off the one repository-wide mount and symlinks every snapshot

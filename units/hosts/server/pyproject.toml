@@ -13,9 +13,10 @@ module-name = "homelab.server"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-core"]
+dev = ["homelab-core", "homelab-materia"]
 
 [tool.uv.sources]
 homelab-core = { workspace = true }
+homelab-materia = { workspace = true }
 homelab-platform = { workspace = true }
 homelab-tooling = { workspace = true }

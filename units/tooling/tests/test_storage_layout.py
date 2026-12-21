@@ -164,6 +164,9 @@ def test_ownership_mode_and_acls() -> None:
     assert table.dataset_owner_for("state/beszel") == "root:root"
     assert table.dataset_mode_for("state/beszel") == "0750"
     assert table.dataset_owner_for("state/opdshelf") == "1000:1000"
+    assert table.dataset_owner_for("state/warpgate") == "1000:1000"
+    assert table.dataset_mode_for("state/warpgate") == "0750"
+    assert table.mountpoint_for("state/warpgate") == "/var/lib/state/warpgate"
     assert storage.DATASET_ACL_MODE == "passthrough"
     assert table.dataset_acl_for("raw/files") == "u:assistant:rX,u:core:rwX,u:smores:rwX"
     assert table.dataset_acl_for("raw/books") == "u:assistant:rX,u:core:rwX,u:smores:rX"
@@ -354,6 +357,7 @@ def test_service_table_and_snapshot_paths() -> None:
         "/state/agent/feeds",
     )
     assert table.service_paths_for("agent-local") == ("/state/agent/local",)
+    assert table.service_paths_for("warpgate") == ("/state/warpgate",)
     for missing in ("git", "agent-general"):
         with pytest.raises(KeyError):
             table.service_paths_for(missing)
@@ -398,7 +402,7 @@ def test_service_table_and_snapshot_paths() -> None:
             }
     assert set(storage.SERVICES) == set(storage.UNITS)
     assert len(storage.SERVICES) == len(set(storage.SERVICES))
-    assert len(storage.SERVICES) == 10
+    assert len(storage.SERVICES) == 11
     assert table.lifecycle_plan()[0] == "tank/raw /var/srv raw"
     assert table.service_plan() == StorageTable().service_plan()
     plan = table.service_plan()

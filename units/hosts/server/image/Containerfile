@@ -174,10 +174,16 @@ RUN set -eux; \
 # are the repository's, in units/platform/state/, and are installed below with the image path this
 # host gives them (SDLC #1024).
 COPY units/hosts/server/state/rootfs/ /
-# The one key sshd reads (design #767) comes from the shared root, not this
-# host's: the edge's first-boot Ignition reads the same file before either image
-# exists, so `units/platform/state/ssh` owns it and both consume it.
+# The keys sshd reads come from the shared root, not this host's: the edge's
+# first-boot Ignition reads the same files before either image exists, so
+# `units/platform/state/ssh` owns them and both consume them. sshd resolves
+# AuthorizedKeysFile per login name: smores reads the operator login key and
+# root reads only the shared Warpgate Ed25519 client public key.
 COPY units/platform/state/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores
+COPY units/platform/state/ssh/authorized-keys.d/warpgate /etc/ssh/authorized_keys.d/root
+# Build-check copy only; the build assertions below compare it with the
+# installed root file and remove it in the same layer.
+COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/build/warpgate.pub
 # The build-stage artifact: the PAM module the sudo stack loads.
 COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/security/libpam_rssh.so
 COPY units/hosts/server/state/systemd/ /usr/lib/systemd/system/
@@ -330,7 +336,7 @@ RUN set -eux; \
     chmod 0644 /usr/share/homelab/secrets.index.json; \
     chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest; \
     chmod 0600 /etc/homelab/secrets/*.yml; \
-    chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores; \
+    chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores /etc/ssh/authorized_keys.d/root; \
     chmod 0600 /etc/ssh/sudo_authorized_keys; \
     chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/11-agent-socket /etc/sudoers.d/20-sops-env; \
     visudo -cf /etc/sudoers.d/10-human-gate; \
@@ -341,13 +347,13 @@ RUN set -eux; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
     rm -f /etc/sudoers.d/coreos-sudo-group
 
-# The tailnet is the only route in and the key shipped in this image is the only
-# credential (design #767), so an sshd that refuses to parse would take the host
-# off the network with no recovery but a console. `sshd -t` parses the shipped
-# /etc/ssh/sshd_config, which includes the sshd_config.d drop-in; a container
-# build carries no host keys yet (sshd-keygen runs at first boot) and sshd
-# refuses to parse without one, so the check runs against a throwaway key that is
-# deleted in the same layer.
+# The tailnet is the only route in and the keys shipped in this image are the
+# only credentials (design #767), so an sshd that refuses to parse or a missing
+# per-user key file would take the host off the network with no recovery but a
+# console. `sshd -t` parses the shipped /etc/ssh/sshd_config, which includes the
+# sshd_config.d drop-in; a container build carries no host keys yet (sshd-keygen
+# runs at first boot) and sshd refuses to parse without one, so the check runs
+# against a throwaway key that is deleted in the same layer.
 RUN set -eux; \
     mkdir -p /run/sshd; \
     tmp=$(mktemp -d); \
@@ -356,8 +362,17 @@ RUN set -eux; \
       echo "the shipped sshd configuration does not parse; this build must not ship" >&2; \
       exit 1; \
     fi; \
-    keytype=$(awk '{print $1}' /etc/ssh/authorized_keys.d/smores); \
-    sshd -T -o HostKey="$tmp/hostkey" | awk -v t="$keytype" 'tolower($1) == "pubkeyacceptedalgorithms" { n = split(tolower($2), a, ","); for (i = 1; i <= n; i++) if (a[i] == t) found = 1 } END { exit !found }' || { echo "sshd does not accept the shipped login key type; this build would lock the host out" >&2; exit 1; }; \
+    cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/root || { echo "the shipped root key differs from the shared Warpgate public key" >&2; exit 1; }; \
+    rm -f /run/build/warpgate.pub; \
+    test -s /etc/ssh/authorized_keys.d/smores && test -s /etc/ssh/authorized_keys.d/root || { echo "a shipped ssh key file is missing or empty" >&2; exit 1; }; \
+    ! grep -qvE '^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/smores || { echo "the smores key file carries a type sshd will not use" >&2; exit 1; }; \
+    ! grep -qvE '^ssh-ed25519 [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/root || { echo "the root key file must be one OpenSSH Ed25519 public-key line" >&2; exit 1; }; \
+    test "$(wc -l < /etc/ssh/authorized_keys.d/root)" -eq 1 || { echo "the root key file must carry exactly one key line" >&2; exit 1; }; \
+    ! grep -q 'PRIVATE KEY' /etc/ssh/authorized_keys.d/smores /etc/ssh/authorized_keys.d/root || { echo "a shipped authorized-keys file carries private key material" >&2; exit 1; }; \
+    for keyfile in smores root; do keytype=$(awk '{print $1}' "/etc/ssh/authorized_keys.d/$keyfile"); sshd -T -o HostKey="$tmp/hostkey" | awk -v t="$keytype" 'tolower($1) == "pubkeyacceptedalgorithms" { n = split(tolower($2), a, ","); for (i = 1; i <= n; i++) if (a[i] == t) found = 1 } END { exit !found }' || { echo "sshd does not accept the shipped $keyfile login key type; this build would lock the host out" >&2; exit 1; }; done; \
+    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | grep -qx 'permitrootlogin prohibit-password' || { echo "effective sshd policy does not allow root by key only" >&2; exit 1; }; \
+    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | grep -qx 'allowusers smores root' || { echo "effective sshd policy does not allow exactly smores and root" >&2; exit 1; }; \
+    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u' || { echo "effective sshd policy does not read the per-user authorized key file" >&2; exit 1; }; \
     rm -rf "$tmp"
 
 # Host binaries: release artifacts with a pinned SHA-256, not distribution
@@ -523,6 +538,10 @@ RUN set -eux; \
     test -s /etc/ssh/authorized_keys.d/smores || { echo "the shipped ssh key file is missing or empty: it is the only key sshd reads (design #767)" >&2; exit 1; }; \
     ! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores || { echo "the shipped key file carries a FIDO handle; the image ships a plain login key (design #767)" >&2; exit 1; }; \
     ! grep -qvE '^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/smores || { echo "the shipped key file carries a type sshd will not use; the image ships only the login key types (design #767)" >&2; exit 1; }; \
+    test -s /etc/ssh/authorized_keys.d/root || { echo "the shipped root key file is missing or empty: it is the only key root sshd reads (design #767)" >&2; exit 1; }; \
+    ! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/root || { echo "the shipped root key file carries a FIDO handle; the image ships a plain login key" >&2; exit 1; }; \
+    ! grep -qvE '^ssh-ed25519 [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/root || { echo "the shipped root key file carries a type sshd will not use; the image ships only the login key types" >&2; exit 1; }; \
+    test "$(wc -l < /etc/ssh/authorized_keys.d/root)" -eq 1 || { echo "the shipped root key file must carry exactly one key line" >&2; exit 1; }; \
     test -f /usr/lib64/security/libpam_rssh.so || { echo "libpam_rssh.so is missing: it is sudo's touch factor (design #767)" >&2; exit 1; }; \
     test -f /usr/lib64/security/pam_faillock.so || { echo "pam_faillock.so is missing: it counts the sudo gate's failures (design #767)" >&2; exit 1; }; \
     test -f /usr/lib64/security/pam_unix.so || { echo "pam_unix.so is missing: it is the sudo gate's password fallback (design #767)" >&2; exit 1; }; \

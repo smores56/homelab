@@ -35,6 +35,11 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
     "navidrome": set(),
     "opdshelf": {"opdshelf-admin-password"},
     "syncthing": set(),
+    "warpgate": {
+        "warpgate-admin-password",
+        "warpgate-admin-token",
+        "warpgate-encryption-key",
+    },
     "zot": set(),
 }
 SENSITIVE_ENV_NAME = re.compile(
@@ -50,7 +55,7 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     metadata = parse_vault_metadata(vault_path)
     assert metadata.unencrypted_paths == ()
     assert metadata.root_keys == ("components", "dotfiles", "hosts", "recovery", "tofu", "sops")
-    assert len(metadata.leaf_paths) == 34
+    assert len(metadata.leaf_paths) == 37
 
     declared = {
         name: tuple(

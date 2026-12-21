@@ -146,6 +146,23 @@ if ! "$tailscale_bin" serve --bg --service=svc:agent-tools --https=443 http://12
   fail "could not advertise the agent MCP broker on svc:agent-tools https/443"
 fi
 
+# The Warpgate admin UI. The broker listens loopback HTTPS 18020 with its
+# generated self-signed certificate, so Serve terminates the tailnet
+# certificate for svc:access and proxies to the loopback listener with
+# https+insecure. Only group:owner has a grant on the Service (tailscale.tf);
+# there is no Funnel, no public route and no host port.
+if ! "$tailscale_bin" serve --bg --service=svc:access --https=443 https+insecure://127.0.0.1:18020; then
+  fail "could not advertise the Warpgate admin UI on svc:access https/443"
+fi
+
+# The coding sandbox's static SSH broker path: Warpgate's SSH listener on
+# loopback 18021 is published as raw TCP on the same Service's 2222 port.
+# Only tag:smortress holds the 2222 grant (tailscale.tf); the owner keeps only
+# the admin 443 grant, and neither port is Funnel or a public/host listener.
+if ! "$tailscale_bin" serve --bg --service=svc:access --tcp=2222 tcp://127.0.0.1:18021; then
+  fail "could not advertise the Warpgate SSH broker on svc:access tcp/2222"
+fi
+
 # The status is only needed to prune retired routes; if it cannot be read,
 # declare the core routes anyway and leave the pruning to a later run.
 status=$("$tailscale_bin" serve status --json) || {
@@ -195,7 +212,7 @@ done < <(
 # `svc:assistant` and other recordings of it `svc:assistant:443`, so a key is
 # reduced to the name it holds before it is compared. Only `Services` is read here -- the host
 # ports are the loop above.
-declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:dashboard svc:cache svc:agent-tools svc:terminal)
+declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:dashboard svc:cache svc:agent-tools svc:access svc:terminal)
 while IFS= read -r name; do
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue

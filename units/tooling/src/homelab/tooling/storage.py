@@ -48,6 +48,7 @@ DATASET_MOUNT: dict[str, str] = {
     "state/navidrome": "/var/lib/state/navidrome",
     "state/agent-local": "/var/lib/state/agent/local",
     "state/agent-feeds": "/var/lib/state/agent/feeds",
+    "state/warpgate": "/var/lib/state/warpgate",
 }
 
 #: Every table key in a deterministic order: data paths then state services.
@@ -69,6 +70,7 @@ DATASET_ORDER: tuple[str, ...] = (
     "state/navidrome",
     "state/agent-local",
     "state/agent-feeds",
+    "state/warpgate",
 )
 
 #: Parent datasets. A ZFS child cannot exist without its parent. `raw` and
@@ -103,6 +105,7 @@ DATASET_ROOT: dict[str, str] = {
     "state/navidrome": "state",
     "state/agent-local": "state",
     "state/agent-feeds": "state",
+    "state/warpgate": "state",
 }
 
 #: The documented T4 merge order: smallest first, largest last. Photos (the
@@ -229,6 +232,7 @@ UNITS: tuple[str, ...] = (
     "feeds",
     "agent-local",
     "home",
+    "warpgate",
 )
 
 #: Datasets deliberately in no unit. The state root itself is a container:
@@ -347,6 +351,7 @@ SERVICE_PATHS: dict[str, str] = {
     "feeds": "/raw/email /raw/calendar /state/agent/feeds",
     "agent-local": "/state/agent/local",
     "home": "/state/home",
+    "warpgate": "/state/warpgate",
 }
 SERVICE_HOOK: dict[str, str] = {
     "photos": "/var/lib/materia/scripts/immich-dump.sh",

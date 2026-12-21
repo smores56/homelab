@@ -60,6 +60,12 @@ APP_IMAGES: tuple[str, ...] = (
     # is pulled directly from its registry (not through Zot). It runs the same
     # digest-pinned image in two Quadlets with no registry auto-update.
     "agentgateway|cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695",
+    # Warpgate is the temporary host-access broker (design:host-access). Its
+    # release tag `0.32.0` was resolved to this immutable OCI index digest from
+    # ghcr.io/warp-tech/warpgate on 2026-12-20; it is a deliberate digest hold
+    # because database migrations and access-control behavior make automatic
+    # updates inappropriate.
+    "warpgate|ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b",
     "agent-model|ghcr.io/ggml-org/llama.cpp:server-cuda",
     # 7246da also carries the calendar feed (SDLC #983, #1207): the collector
     # writes `feeds/calendar` itself, and the mail stream reports a successful

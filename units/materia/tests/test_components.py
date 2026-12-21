@@ -142,6 +142,21 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "syncthing-gui-proxy.service",
         "profiles.toml",
     },
+    "warpgate": {
+        "MANIFEST.toml",
+        "warpgate.container",
+        "warpgate-bootstrap.service",
+        "warpgate-gitops.service",
+        "warpgate-access.sh",
+        "warpgate.yaml",
+        "profiles.toml",
+        "warpgate-backup-ssd.service",
+        "warpgate-backup-hdd.service",
+        "warpgate-backup-r2.service",
+        "warpgate-backup@.timer",
+        "gitops/roles.yaml",
+        "gitops/targets.yaml",
+    },
     "zot": {"MANIFEST.toml", "zot.container", "config.json"},
 }
 
@@ -186,6 +201,10 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     "opdshelf/opdshelf.container": "docker.io/koalilla/opds-server:latest",
     "syncthing/syncthing-hostcheck.container": ("ghcr.io/smores56/homelab/agent-runtime:latest"),
     "syncthing/syncthing.container": "docker.io/syncthing/syncthing:latest",
+    "warpgate/warpgate.container": (
+        "ghcr.io/warp-tech/warpgate@sha256:"
+        "0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b"
+    ),
     "zot/zot.container": "ghcr.io/project-zot/zot:latest",
 }
 MBX_CACHE_IMAGE = EXPECTED_CONTAINER_IMAGES["build-cache/build-cache.container"]

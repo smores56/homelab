@@ -37,6 +37,7 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `host-jobs` | smortress | GitHub capture, state and home snapshots, wallpapers backup profile, tailnet Serve reconciler, component `MANIFEST.toml` |
 | `zot` | smortress | pull-through registry cache container and `config.json`, component `MANIFEST.toml` |
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
+| `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config, `warpgate-backup-{ssd,hdd,r2}.service`, `warpgate-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `copyparty.service`, `recovery.service`, component `MANIFEST.toml` |
 
 `units/materia/state/secrets/vault.yml` is the single central SOPS vault:
@@ -129,6 +130,29 @@ systemd-analyze verify --recursive-errors=no \
 systemd-analyze calendar '*-*-* 04:30:00'
 uv run --locked --all-packages pytest units/materia/tests -k build_cache
 ```
+
+### warpgate
+
+`warpgate` is the smortress access broker component: the digest-pinned
+`warpgate.container` (deliberate hold, no `AutoUpdate=registry`), the
+completion-marker `warpgate-bootstrap.service` with artifact verification and
+retry, the enabled one-shot `warpgate-gitops.service` applying committed
+non-default `smortress-root`/`smoresnet-root`/`smorespro-root` roles and
+`smortress`/`smoresnet`/`smorespro` public-key targets, the read-only steady
+`warpgate.yaml`, and the root-only `warpgate-access.sh` wrapper for
+`grant`/`revoke`/`status`/`known-host` over the loopback admin API. Its SQLite
+database, TLS pair, generated SSH keys, bootstrap marker and recordings live
+under `/var/lib/state/warpgate`; the three runtime secrets
+(`warpgate-encryption-key`, `warpgate-admin-password`,
+`warpgate-admin-token`) are declared in the component manifest and installed
+as `materia-warpgate-*` Podman secrets. The `warpgate-{ssd,hdd,r2}` profiles
+back up `/state/warpgate` with the standard mixins, `warpgate-backup-*`
+services and `warpgate-backup@` timer instances; these are three of the shared
+33 profiles/services across eight backup components. Live deployment, admin
+TOTP/password rotation and recovery, operator grant/revoke/known-host steps,
+pinned-release upgrade, accepted residuals and the three-target proof matrix
+are in `units/hosts/server/runbook.md` §5.30–§5.39; secret custody, rotation
+and restore notes are in `docs/secrets.md`.
 
 ### Remaining components and packages
 

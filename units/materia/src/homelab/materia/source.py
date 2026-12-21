@@ -22,6 +22,7 @@ EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
         "zot",
         "host-jobs",
         "build-cache",
+        "warpgate",
     ),
     "smoresnet": ("gateway",),
 }

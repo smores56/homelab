@@ -1,0 +1,31 @@
+# Steady Warpgate configuration, mounted read-only at /etc/warpgate/warpgate.yaml.
+# It is separate from the throwaway bootstrap config: when the config file
+# already exists, Warpgate's setup path skips generating the TLS pair, so the
+# first boot runs unattended-setup against a generated config that installs
+# TLS and seeds the database parameters, then removes it. Both HTTP and SSH
+# listen on loopback only; Tailscale Serve fronts HTTP, and no address is
+# published on the host or LAN. The deprecated recordings and
+# ssh.host_key_verification keys are omitted because the bootstrap seeds the
+# recording and AutoReject parameters in the database.
+database_url: sqlite:/var/lib/state/warpgate/db
+external_host: access.stonecat-jazz.ts.net
+http:
+  listen: 127.0.0.1:18020
+  external_port: 443
+  certificate: /var/lib/state/warpgate/tls.certificate.pem
+  key: /var/lib/state/warpgate/tls.key.pem
+  trust_x_forwarded_headers: true
+ssh:
+  enable: true
+  listen: 127.0.0.1:18021
+  external_port: 2222
+mysql:
+  enable: false
+postgres:
+  enable: false
+kubernetes:
+  enable: false
+vnc:
+  enable: false
+rdp:
+  enable: false

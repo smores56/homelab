@@ -77,6 +77,27 @@ locals {
         dst    = ["tag:vps:22"]
       },
       {
+        # Warpgate's edge root target (runbook §5.35). The smortress tag is
+        # shared with the coding sandbox, so this also makes edge TCP 22
+        # reachable from the sandbox; the edge accepts only Warpgate's single
+        # client-ed25519 key and the sandbox holds no target key. No other edge
+        # port is granted, and the public firewall still carries no ssh service.
+        action = "accept"
+        src    = ["tag:smortress"]
+        dst    = ["tag:vps:22"]
+      },
+      {
+        # Warpgate's laptop root target (runbook §5.36). The laptop stays in
+        # group:owner, so a hosts alias names its tailnet address instead of a
+        # tag; this grants only TCP 22 from the smortress tag, which is shared
+        # with the coding sandbox. The laptop accepts only Warpgate's single
+        # client-ed25519 key and the sandbox holds no target key. No other
+        # laptop port is granted.
+        action = "accept"
+        src    = ["tag:smortress"]
+        dst    = ["smorespro:22"]
+      },
+      {
         # Tang's management path (units/hosts/tang/runbook.md §9): the owner reaches
         # the Pi's sshd and nothing else. Tang itself stays on the LAN, because
         # smortress's initrd cannot reach the tailnet and the tailscale zone
@@ -175,6 +196,26 @@ locals {
         ip  = ["443"]
       },
       {
+        # Warpgate's admin UI (runbook §5.31), owner-only: the broker binds
+        # loopback 127.0.0.1:18020 and Serve terminates TLS for the Service
+        # name, so the certificate and the tailnet group gate the UI. Never
+        # Funnel, never a public or host port, and never granted to another tag.
+        src = ["group:owner"]
+        dst = ["svc:access"]
+        ip  = ["443"]
+      },
+      {
+        # The coding sandbox's static Warpgate SSH broker path (runbook §5.32).
+        # tag:smortress is the shared host/sandbox identity, not a network
+        # boundary against future target grants: the sandbox also shares TCP
+        # reach to any target granted from tag:smortress, but targets accept
+        # only Warpgate's client key and the agent holds no target key. This
+        # grant opens only the broker's 2222 port, never the admin 443 port.
+        src = ["tag:smortress"]
+        dst = ["svc:access"]
+        ip  = ["2222"]
+      },
+      {
         # The names probe, from `.github/workflows/verify-fleet.yml`: a node
         # carrying tag:probe for the length of one run resolves the five names,
         # verifies each certificate and reads each application's status class. It
@@ -234,6 +275,17 @@ locals {
       },
     ]
 
+    # The laptop stays in group:owner (tagging it would remove its owner
+    # membership and the grants the owner uses from it), so the one Warpgate
+    # grant to the laptop names it through this hosts alias. Update the alias
+    # immediately when a laptop reinstall or tailnet address change moves it,
+    # and audit stale aliases: a stale old-IP alias keeps granting tag:smortress
+    # port 22 to whatever later reuses that address (still key-only; accepted
+    # residual, runbook §5.36).
+    hosts = {
+      smorespro = "100.66.148.78"
+    }
+
     # The advertisement is the host's own, so it approves itself: without an
     # auto-approver every re-advertise waits for the owner to approve it by hand
     # and the VIP stays dark until someone notices.
@@ -249,6 +301,7 @@ locals {
         "svc:dashboard"   = ["tag:smortress"]
         "svc:cache"       = ["tag:smortress"]
         "svc:agent-tools" = ["tag:smortress"]
+        "svc:access"      = ["tag:smortress"]
       }
     }
 
@@ -280,7 +333,10 @@ locals {
       # The host's own tag. The ACL cannot name a device by hostname (the
       # validator wants an address), and a hosts alias pins the tailnet IP, so
       # the destination is a tag: it survives a reinstall that hands the node a
-      # new address.
+      # new address. The coding sandbox shares this tag; it is a host/sandbox
+      # identity, not a network boundary against target grants: it reaches the
+      # agent broker, the edge root-target port and the laptop hosts-alias root
+      # port, where only Warpgate's key authenticates.
       "tag:smortress" = ["group:owner"]
     }
 
@@ -291,11 +347,11 @@ locals {
     tests = [
       {
         src    = var.tailscale_login
-        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:agent-tools:443"]
+        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:agent-tools:443", "svc:access:443"]
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:cache:443", "svc:agent-tools:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "smorespro:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:access:443", "svc:access:2222", "svc:cache:443", "svc:agent-tools:443"]
       },
       {
         # The edge reaches no host port at all. Its destinations are Service names
@@ -305,7 +361,7 @@ locals {
         # comment above says they cannot; what matters is that this list and the
         # accept test below name every Service the edge is granted.
         src  = "tag:vps"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:pi:22", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:agent-tools:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:pi:22", "smorespro:22", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:access:443", "svc:access:2222", "svc:agent-tools:443"]
       },
       {
         # The edge's admitted set, one Service per grant; a grant added above
@@ -328,7 +384,20 @@ locals {
         # edge login any rule admits -- the edge's login included, which is what
         # keeps the probe a reader of Services rather than a way into a host.
         src  = "tag:probe"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "smorespro:22", "svc:access:443", "svc:access:2222", "svc:agent-tools:443"]
+      },
+      {
+        # The host's own tag is shared by the coding sandbox and admits the
+        # agent SSH broker port on svc:access plus the edge root-target login
+        # (runbook §5.35) and the laptop hosts-alias root-target login (runbook
+        # §5.36); the admin port stays owner-only, and no other target port or
+        # Service is admitted.
+        src    = "tag:smortress"
+        accept = ["svc:access:2222", "tag:vps:22", "smorespro:22"]
+      },
+      {
+        src  = "tag:smortress"
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:agent:443", "svc:dashboard:443", "svc:access:443", "svc:cache:443", "svc:agent-tools:443"]
       },
     ]
   }
@@ -357,7 +426,7 @@ resource "tailscale_acl" "this" {
   # names a tag no device carries and a service the tailnet does not have, and
   # the validator refuses it: the route would close in the same apply that opens
   # it.
-  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.sync, tailscale_service.terminal, tailscale_service.agent, tailscale_service.dashboard, tailscale_service.cache, tailscale_service.agent_tools]
+  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.sync, tailscale_service.terminal, tailscale_service.agent, tailscale_service.dashboard, tailscale_service.cache, tailscale_service.agent_tools, tailscale_service.access]
 
   # This resource is the whole policy, not a patch: the provider refuses to
   # replace a policy it did not write unless that is said out loud, and the
@@ -479,4 +548,17 @@ resource "tailscale_service" "cache" {
 
   name  = "svc:cache"
   ports = ["tcp:443"]
+}
+
+# Warpgate's access Service: loopback 127.0.0.1:18020 serves the owner-only
+# admin UI on 443, and loopback 127.0.0.1:18021 serves the coding sandbox's
+# static SSH broker path on 2222. Serve terminates TLS for the Service name;
+# the owner grant is the only 443 authority and the tag:smortress grant is the
+# only 2222 authority. Neither is Funnel nor a host/public port; the broker's
+# password+TOTP admin policy is the second gate behind the tailnet grant.
+resource "tailscale_service" "access" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:access"
+  ports = ["tcp:443", "tcp:2222"]
 }

@@ -296,6 +296,10 @@ class FakeRepo:
             "ssh-ed25519 operator\n",
             encoding="utf-8",
         )
+        (root / "units/platform/state/ssh/authorized-keys.d/warpgate").write_text(
+            "ssh-ed25519 warpgate\n",
+            encoding="utf-8",
+        )
         (root / "units/materia/state/secrets/vault.yml").write_text("hosts: {}\n", encoding="utf-8")
         operator = root / "units/hosts/server/state/ignition/operator"
         (operator / "derived-image").write_text(

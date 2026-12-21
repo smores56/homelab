@@ -37,14 +37,16 @@ version: 1.7.0
 passwd:
   users:
     - name: root
-      # The one operator key, from the copy the image already ships (design
-      # #767) and byte-identical to the authorized_keys the retired hand
-      # bootstrap appended. Root logs in by key or not at all: the image's
-      # 05-edge-hardening.conf sets PermitRootLogin prohibit-password, and 22 is
-      # reachable on the public interface only until the tailnet join unit closes
-      # it.
+      # The operator login key and the shared Warpgate root client public key,
+      # both from the repository root the image ships (design #767). Root logs
+      # in by key or not at all: the image's 05-edge-hardening.conf sets
+      # PermitRootLogin prohibit-password, and 22 is reachable on the public
+      # interface only until the tailnet join unit closes it. The Warpgate key
+      # authenticates only the broker's target connection; the agent sandbox
+      # holds no target key.
       ssh_authorized_keys_local:
         - units/platform/state/ssh/authorized-keys.d/smores
+        - units/platform/state/ssh/authorized-keys.d/warpgate
 
 storage:
   # The autorebase units touch a marker in this directory, so Ignition creates it

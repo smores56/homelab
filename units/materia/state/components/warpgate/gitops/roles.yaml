@@ -1,0 +1,25 @@
+# Warpgate GitOps roles. Every role is non-default: the agent user gets a target
+# role only through an expiring role-assignment window, never at creation time.
+apiVersion: warpgate/v1
+kind: Role
+metadata:
+  name: smortress-root
+spec:
+  description: Temporary root shell on smortress through Warpgate
+  is_default: false
+---
+apiVersion: warpgate/v1
+kind: Role
+metadata:
+  name: smoresnet-root
+spec:
+  description: Temporary root shell on the smoresnet edge through Warpgate
+  is_default: false
+---
+apiVersion: warpgate/v1
+kind: Role
+metadata:
+  name: smorespro-root
+spec:
+  description: Temporary root shell on the smorespro laptop through Warpgate
+  is_default: false

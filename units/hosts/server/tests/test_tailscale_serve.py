@@ -99,7 +99,11 @@ for arg in args:
         tcp = arg.split("=", 1)[1]
     elif arg.startswith("--service="):
         service = arg.split("=", 1)[1]
-    elif arg.startswith("http://") or arg.startswith("tcp://"):
+    elif (
+        arg.startswith("http://")
+        or arg.startswith("https+insecure://")
+        or arg.startswith("tcp://")
+    ):
         target = arg
     elif arg.startswith("/"):
         target = arg
@@ -217,11 +221,15 @@ def test_core_routes_wallpaper_and_services_are_declared_last(
         "svc:dashboard:443": "http://127.0.0.1:8090",
         "svc:cache:443": "http://127.0.0.1:18080",
         "svc:agent-tools:443": "http://127.0.0.1:18015",
+        "svc:access:443": "https+insecure://127.0.0.1:18020",
+        "svc:access:2222": "tcp://127.0.0.1:18021",
         "svc:terminal:443": "http://127.0.0.1:8082",
     }
     assert {key: value["Proxy"] for key, value in state["Services"].items()} == expected_services
     log = tools["log"].read_text(encoding="utf-8").splitlines()
     assert log[0].startswith("serve --bg --https=443 http://127.0.0.1:2283")
+    assert "serve --bg --service=svc:access --https=443 https+insecure://127.0.0.1:18020" in log
+    assert "serve --bg --service=svc:access --tcp=2222 tcp://127.0.0.1:18021" in log
     assert any(f"--set-path=/wallpapers {tools['wallpapers']}" in line for line in log)
     service_lines = [index for index, line in enumerate(log) if "--service=" in line]
     assert service_lines
@@ -254,6 +262,8 @@ def test_stale_ports_and_services_are_pruned_once(repo_root: Path, tmp_path: Pat
             "svc:old:443": {"Proxy": "http://127.0.0.1:1"},
             "svc:agent-ui:443": {"Proxy": "http://127.0.0.1:2"},
             "svc:immich:443": {"Proxy": "http://127.0.0.1:2283"},
+            "svc:access:443": {"Proxy": "https+insecure://127.0.0.1:18020"},
+            "svc:access:2222": {"Proxy": "tcp://127.0.0.1:18021"},
         },
     }
     tools = _setup_tools(tmp_path, initial)
@@ -266,10 +276,13 @@ def test_stale_ports_and_services_are_pruned_once(repo_root: Path, tmp_path: Pat
     assert log.count("serve clear svc:old") == 1
     assert log.count("serve clear svc:agent-ui") == 1
     assert "serve clear svc:immich" not in log
+    assert "serve clear svc:access" not in log
     state = json.loads(tools["status"].read_text(encoding="utf-8"))
     assert "svc:old:443" not in state["Services"]
     assert "svc:agent-ui:443" not in state["Services"]
     assert "svc:immich:443" in state["Services"]
+    assert state["Services"]["svc:access:443"] == {"Proxy": "https+insecure://127.0.0.1:18020"}
+    assert state["Services"]["svc:access:2222"] == {"Proxy": "tcp://127.0.0.1:18021"}
 
 
 @requires_jq
@@ -334,22 +347,26 @@ def test_route_tables_match_reviewed_services_and_cli_contract(repo_root: Path) 
     assert block
     assert re.findall(r"\[(\d+)\]=(\d+)", block.group(1)) == [("443", "2283")]
     services = re.findall(
-        r"--service=(svc:[A-Za-z0-9._-]+) --https=443 http://127\.0\.0\.1:([0-9]+)",
+        r"--service=(svc:[A-Za-z0-9._-]+) --https=443 "
+        r"(http://127\.0\.0\.1:[0-9]+|https\+insecure://127\.0\.0\.1:18020)",
         script,
     )
     assert services == [
-        ("svc:opds", "8083"),
-        ("svc:immich", "2283"),
-        ("svc:navidrome", "4533"),
-        ("svc:assistant", "49376"),
-        ("svc:sync", "8385"),
-        ("svc:agent", "49374"),
-        ("svc:dashboard", "8090"),
-        ("svc:cache", "18080"),
-        ("svc:agent-tools", "18015"),
-        ("svc:terminal", "8082"),
+        ("svc:opds", "http://127.0.0.1:8083"),
+        ("svc:immich", "http://127.0.0.1:2283"),
+        ("svc:navidrome", "http://127.0.0.1:4533"),
+        ("svc:assistant", "http://127.0.0.1:49376"),
+        ("svc:sync", "http://127.0.0.1:8385"),
+        ("svc:agent", "http://127.0.0.1:49374"),
+        ("svc:dashboard", "http://127.0.0.1:8090"),
+        ("svc:cache", "http://127.0.0.1:18080"),
+        ("svc:agent-tools", "http://127.0.0.1:18015"),
+        ("svc:access", "https+insecure://127.0.0.1:18020"),
+        ("svc:terminal", "http://127.0.0.1:8082"),
     ]
     assert services[-1][0] == "svc:terminal"
+    assert services[-2][0] == "svc:access"
+    assert script.count("--service=svc:access --tcp=2222 tcp://127.0.0.1:18021") == 1
     index = re.search(r"^declared_services=\((.*)\)$", script, re.MULTILINE)
     assert index
     assert index.group(1).split() == [name for name, _ in services]
@@ -419,14 +436,18 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
         "svc:dashboard",
         "svc:cache",
         "svc:agent-tools",
+        "svc:access",
         "svc:terminal",
     ]
     occurrences = re.findall(
-        r"--service=(svc:[A-Za-z0-9._-]+) --https=443 http://127\.0\.0\.1:([0-9]+)",
+        r"--service=(svc:[A-Za-z0-9._-]+) --https=443 "
+        r"(http://127\.0\.0\.1:[0-9]+|https\+insecure://127\.0\.0\.1:18020)",
         script,
     )
     assert [name for name, _ in occurrences] == names
-    service_targets = {int(port) for _, port in occurrences}
+    service_targets = {int(target.rsplit(":", 1)[1]) for _, target in occurrences}
+    assert ("svc:access", "https+insecure://127.0.0.1:18020") in occurrences
+    assert "--service=svc:access --tcp=2222 tcp://127.0.0.1:18021" in script
     assert "--service=svc:opencode" not in script
     assert "--service=svc:opencode" not in names
     assert "svc:terminal" == names[-1]

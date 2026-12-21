@@ -364,6 +364,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "homelab-core" },
+    { name = "homelab-materia" },
 ]
 
 [package.metadata]
@@ -373,7 +374,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
+dev = [
+    { name = "homelab-core", editable = "units/homelab" },
+    { name = "homelab-materia", editable = "units/materia" },
+]
 
 [[package]]
 name = "homelab-tang"

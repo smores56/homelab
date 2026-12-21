@@ -193,6 +193,7 @@ def run(ctx: Context, report: Report) -> None:
         "ghcr.io/ggml-org/llama.cpp",
         "ghcr.io/jdx/mbx-cache",
         "cr.agentgateway.dev/agentgateway",
+        "ghcr.io/warp-tech/warpgate",
     ):
         report.check(
             f"policy allows the exact upstream repository {repo}",

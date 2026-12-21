@@ -50,6 +50,7 @@ EXPECTED_PROFILES = {
     "navidrome": {"music": ["/raw/music", "/state/navidrome"]},
     "opdshelf": {"books": ["/raw/books", "/state/opdshelf"]},
     "syncthing": {"files": ["/raw/files", "/state/syncthing"]},
+    "warpgate": {"warpgate": ["/state/warpgate"]},
 }
 LEGACY_RESTIC = (
     "units/hosts/server/state/scripts/restic-backup.sh",
@@ -196,7 +197,7 @@ def test_all_profiles_are_v2_mixins_for_exact_restore_units(repo_root: Path) -> 
                 }
                 total += 1
         assert set(profiles) == want
-    assert total == 30
+    assert total == 33
     first = next(iter(mixins_by_component.values()))
     assert all(mixins == first for mixins in mixins_by_component.values())
     for path in files:
@@ -221,7 +222,7 @@ def test_backup_services_bracket_recovery_points(repo_root: Path, tooling_cli, l
     ).stdout.strip()
     assert image_ref == f"docker.io/creativeprojects/resticprofile:{version}"
     services = sorted((repo_root / MATERIA).glob("*/*-backup-*.service"))
-    assert len(services) == 30
+    assert len(services) == 33
     for path in services:
         text = path.read_text(encoding="utf-8")
         assert image_ref in text
@@ -237,7 +238,7 @@ def test_backup_services_bracket_recovery_points(repo_root: Path, tooling_cli, l
     for relative in LEGACY_RESTIC:
         assert not (repo_root / relative).exists(), relative
     layout_services = _array(layout, "services")
-    assert len(layout_services) == 10
+    assert len(layout_services) == 11
     for path in (repo_root / MATERIA).glob("*/*-backup-*.service"):
         completed = tooling_cli(
             "storage-layout",

@@ -2,6 +2,6 @@
 # the component resources under components/ directly.
 [Hosts]
 [Hosts.smortress]
-Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "build-cache"]
+Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent", "zot", "host-jobs", "build-cache", "warpgate"]
 [Hosts.smoresnet]
 Components = ["gateway"]

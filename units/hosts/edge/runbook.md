@@ -139,13 +139,93 @@ server units are the component's, and the blob is the image's, so a rebuild
 restores them with no operator step beyond the image's own blob after the first
 sync (`units/recovery/README.md`).
 
-**A rotated operator key reaches a running edge only by hand**: the Ignition
-document is read at first boot, so `units/hosts/edge/state/ignition/edge.json` covers a fresh
-install and nothing re-reads it afterwards. To rotate the login key on a live box,
-replace it in both paths sshd reads (`/root/.ssh/authorized_keys` and
-`/root/.ssh/authorized_keys.d/ignition`) over the tailnet in the same change that
-lands the new key in Ignition, then verify a new session before dropping the old
-line.
+**Keys on a fresh edge arrive through Ignition; changes on a running edge are
+installed by hand.** `units/hosts/edge/state/ignition/edge.bu` lists both
+root authorized-key sources in `ssh_authorized_keys_local`: the operator key
+(`units/platform/state/ssh/authorized-keys.d/smores`) and the shared Warpgate
+client public key (`units/platform/state/ssh/authorized-keys.d/warpgate`). The
+rendered public `units/hosts/edge/state/ignition/edge.json` carries both lines
+in root's `sshAuthorizedKeys`, carries no secret or private key, and the image's
+`05-edge-hardening.conf` keeps root login key-only (`PermitRootLogin
+prohibit-password`, `PasswordAuthentication no`, `PermitEmptyPasswords no`) so
+the public path closes to SSH once the tailnet join completes.
+
+The Ignition document is read at first boot only, so it covers a fresh install
+and nothing re-reads it afterwards. To add the shared Warpgate public key to an
+already-running box over the tailnet, in the same reviewed change that lands
+`units/platform/state/ssh/authorized-keys.d/warpgate`, install that public line
+into both paths sshd reads (`/root/.ssh/authorized_keys` and
+`/root/.ssh/authorized_keys.d/ignition`), preserving the existing operator key,
+then open and verify a new root session before closing the old one. This never
+writes a private key and is safe to re-run because it skips an existing line:
+
+```sh
+warpgate_key=$(cat units/platform/state/ssh/authorized-keys.d/warpgate)
+ssh root@smoresnet.stonecat-jazz.ts.net "install -d -m 0700 /root/.ssh /root/.ssh/authorized_keys.d; for f in /root/.ssh/authorized_keys /root/.ssh/authorized_keys.d/ignition; do touch \"\$f\"; grep -qxF '$warpgate_key' \"\$f\" || printf '%s\n' '$warpgate_key' >> \"\$f\"; done"
+ssh root@smoresnet.stonecat-jazz.ts.net true
+```
+
+**Rotating keys, both operator and Warpgate:** add the new public line to both
+`/root/.ssh/authorized_keys` and `/root/.ssh/authorized_keys.d/ignition` over
+the tailnet, open and verify a new root session, and only then remove the old
+line from both paths. For the operator key, update
+`units/platform/state/ssh/authorized-keys.d/smores` and the rendered Ignition in
+the same reviewed change. For the Warpgate client key (a fresh bootstrap or
+rebuilt Warpgate state generates a new `client-ed25519`), read the new public
+line, recommit `units/platform/state/ssh/authorized-keys.d/warpgate`, and
+redeploy the smortress image, edge Ignition/live keys and laptop image before
+any grants; then install the new Warpgate line into both edge paths, verify the
+Warpgate target connection and a new root session, remove the old line, and
+re-seed or replace the edge's `known-host` entry in Warpgate as needed. The
+private half stays only in Warpgate's encrypted database.
+
+**Host-tag direct reach residual:** the coding sandbox shares `tag:smortress`,
+and the tailnet policy grants `tag:smortress -> tag:vps:22` for the Warpgate
+edge target. The sandbox can therefore TCP-connect to the edge's port 22
+directly, but the edge accepts only Warpgate's single `client-ed25519` key and
+the sandbox holds no target key: a direct
+`ssh -o BatchMode=yes root@smoresnet.stonecat-jazz.ts.net` from the sandbox
+fails authentication. The edge stays public TLS with tailnet-only, root-key-only
+sshd; the public firewall zone still carries no `ssh` service, and `tag:vps`,
+`tag:probe` and `tag:untrusted` gain no host port.
+
+**Operating the edge target after rollout.** Grants, revokes, status and
+known-host changes are controlled on smortress through the owner-only
+password+TOTP Warpgate admin UI (`https://access.stonecat-jazz.ts.net/@warpgate/admin`)
+or the root-only `warpgate-access.sh` wrapper invoked over `ssh -A smortress`
+plus `sudo` (YubiKey touch preferred via `pam_rssh`; password and 30-minute
+cached sudo ticket fallback documented). The role is `smoresnet-root`; one
+grant is a time window allowing multiple sessions and reconnects, with no hard
+TTL maximum, and expiry/revoke close only the proxied session—root persistence
+on the edge is not undone. See `units/hosts/server/runbook.md` §5.30–§5.39 for
+the exact commands, digest pin, backup/restore and upgrade procedures. Pre-seed
+the edge host key with
+`sudo /var/lib/materia/scripts/warpgate-access.sh known-host smoresnet.stonecat-jazz.ts.net 22 ssh-ed25519 BASE64_KEY`
+after verifying it against the edge's `/etc/ssh/ssh_host_ed25519_key.pub` or a
+verified `ssh-keyscan`; `AutoReject` refuses an unknown key. On an edge
+reinstall or host-key rotation, delete the old known-host entry in the admin UI
+(or admin API), add the verified new line, and retry; never switch
+verification to `prompt` or `ignore`. A fresh Warpgate bootstrap also generates
+a new `client-ed25519` key, so replace `units/platform/state/ssh/authorized-keys.d/warpgate`,
+redeploy the edge image/Ignition and live keys per the rotation procedure
+above, and re-seed/replace the target host-key entry before grants.
+
+Accepted edge residuals and responses: public TLS web routes remain public
+while sshd is tailnet-only with no public `ssh` service; the sandbox’s shared
+`tag:smortress` gives direct TCP 22 reach but no target key, so negative
+direct-auth proof is required; root on smortress can read Warpgate’s DB,
+encryption key, admin token and stored target keys (smortress collapse/cross-
+target TTL bypass); expiry and revoke do not kill target daemons or undo root
+changes; prompt injection is out of scope; a compromised admin or static token
+can grant access until revoked/rotated; and the verification is
+trusted-but-fallible rather than hostile-root containment.
+
+**Proof status.** The edge rows of the three-target live acceptance matrix are
+in `units/hosts/server/runbook.md` §5.39. This checkout records only static
+checks and the operator commands; live grant/expiry/revoke, negative
+direct-auth, public/host-path refusal and known-host observations must be
+timestamped on smoresnet by the operator and are not claimed as run from a
+sandbox.
 
 What it refuses, before writing anything: an `SMORTRESS_FQDN` with no tailnet
 domain, a missing `EDGE_ACME_EMAIL`, a key that is not `tskey-`-shaped, a secret

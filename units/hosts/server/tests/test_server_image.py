@@ -290,11 +290,11 @@ def test_sshd_pam_sudoers_and_firewall_policy(repo_root: Path) -> None:
     ]
     directives = "\n".join(directive_lines)
     for expected in (
-        "AuthorizedKeysFile /etc/ssh/authorized_keys.d/smores",
+        "AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u",
         "PasswordAuthentication no",
         "KbdInteractiveAuthentication no",
-        "PermitRootLogin no",
-        "AllowUsers smores",
+        "PermitRootLogin prohibit-password",
+        "AllowUsers smores root",
         "AllowTcpForwarding no",
         "AllowStreamLocalForwarding no",
         "AllowAgentForwarding yes",
@@ -304,6 +304,10 @@ def test_sshd_pam_sudoers_and_firewall_policy(repo_root: Path) -> None:
         "AcceptEnv LANG LC_*",
     ):
         assert expected in directives
+    assert "AuthorizedKeysFile /etc/ssh/authorized_keys.d/smores" not in directives
+    assert "PermitRootLogin no" not in directives
+    assert "PermitRootLogin yes" not in directives
+    assert "AllowUsers smores" not in directive_lines
     assert "ListenAddress" not in directives
     assert "PasswordAuthentication yes" not in directives
     assert "verify-required" not in directives
@@ -352,6 +356,52 @@ def test_sshd_pam_sudoers_and_firewall_policy(repo_root: Path) -> None:
         '<port port="22000" protocol="tcp"/>',
         '<port port="22000" protocol="udp"/>',
     ]
+
+
+def test_root_and_smores_authorized_keys_are_distinct_and_root_installs_the_warpgate_public_key(
+    repo_root: Path,
+) -> None:
+    smores = _text(repo_root, "units/platform/state/ssh/authorized-keys.d/smores")
+    warpgate = _text(repo_root, "units/platform/state/ssh/authorized-keys.d/warpgate")
+    smores_lines = smores.splitlines()
+    root_lines = warpgate.splitlines()
+    assert len(smores_lines) == 1
+    assert len(root_lines) == 1
+    assert re.fullmatch(
+        r"^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+={0,2}(\s.*)?$", smores_lines[0]
+    )
+    assert re.fullmatch(r"^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(\s.*)?$", root_lines[0])
+    for key in (smores, warpgate):
+        assert "PRIVATE KEY" not in key
+        assert "sk-ssh-ed25519" not in key
+    assert smores != warpgate
+
+    containerfile = _text(repo_root, CF)
+    for expected in (
+        "COPY units/platform/state/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores",
+        "COPY units/platform/state/ssh/authorized-keys.d/warpgate /etc/ssh/authorized_keys.d/root",
+        "COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/build/warpgate.pub",
+        "chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores /etc/ssh/authorized_keys.d/root",
+        "cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/root",
+        "test -s /etc/ssh/authorized_keys.d/smores",
+        "test -s /etc/ssh/authorized_keys.d/root",
+        "! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/root",
+        "grep -qx 'permitrootlogin prohibit-password'",
+        "grep -qx 'allowusers smores root'",
+        "grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u'",
+        'sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1',
+    ):
+        assert expected in containerfile, expected
+    assert (
+        "COPY units/platform/state/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/root"
+        not in containerfile
+    )
+    assert "sha256" not in root_lines[0]
+    assert path_key_comment_is_safe(root_lines[0])
+
+
+def path_key_comment_is_safe(line: str) -> bool:
+    return bool(re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [A-Za-z0-9_.@-]+)?", line))
 
 
 def test_tmpfiles_watchdog_and_boot_verdict(repo_root: Path) -> None:

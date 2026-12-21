@@ -1126,13 +1126,13 @@ def check_services(ctx: Context) -> None:
     zone_ok = (
         '<port port="22000" protocol="tcp"/>' in zone
         and '<port port="22000" protocol="udp"/>' in zone
-        and '<service name="ssh"/>' in zone
+        and '<service name="ssh"/>' not in zone
         and '<service name="mdns"/>' in zone
         and '<service name="dhcpv6-client"/>' in zone
     )
     ctx.record(
         zone_ok,
-        "the laptop's public zone opens Syncthing's port and keeps the base's services",
+        "the laptop's public zone opens Syncthing's ports and omits ssh from wired/wireless LAN",
     )
 
     shim = ctx.unit("state/rootfs/usr/libexec/firewall-zones")
@@ -1204,6 +1204,115 @@ def check_services(ctx: Context) -> None:
         "sudo tailscale up --operator=smores" in runbook
         and "sudo tailscale set --operator=smores" in runbook,
         "the runbook grants operator on first join and on an existing host",
+    )
+
+
+def check_sshd(ctx: Context) -> None:
+    containerfile = ctx.text("image/Containerfile")
+    code = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
+    service_ok = (
+        re.search(r"(^|\s)openssh-server(\s|;|\\)", code, re.MULTILINE) is not None
+        and re.search(r"^ +sshd\.service \\$", code, re.MULTILINE) is not None
+        and "test -e /etc/systemd/system/multi-user.target.wants/sshd.service" in code
+        and "test -x /usr/sbin/sshd" in code
+    )
+    ctx.record(
+        service_ok,
+        "the laptop installs openssh-server and enables sshd.service at multi-user",
+    )
+
+    dropin = ctx.text("state/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf")
+    active = [line.strip() for line in directives(dropin)]
+    expected = [
+        "PasswordAuthentication no",
+        "KbdInteractiveAuthentication no",
+        "PermitRootLogin prohibit-password",
+        "PermitEmptyPasswords no",
+        "PubkeyAuthentication yes",
+        "AllowUsers root",
+        "AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate",
+        "X11Forwarding no",
+        "AllowAgentForwarding no",
+        "AllowTcpForwarding no",
+        "AllowStreamLocalForwarding no",
+        "PermitUserRC no",
+        "MaxAuthTries 10",
+        "LoginGraceTime 60",
+    ]
+    match_tail = [
+        "Match Address 127.0.0.1,::1",
+        "PasswordAuthentication no",
+        "KbdInteractiveAuthentication no",
+        "PermitRootLogin prohibit-password",
+        "PermitEmptyPasswords no",
+    ]
+    dropin_ok = (
+        bool(dropin)
+        and all(line in active for line in expected)
+        and active[-len(match_tail) :] == match_tail
+        and not any(re.match(r"^ListenAddress\b", line, re.I) for line in active)
+        and not any(
+            re.match(
+                r"^(PasswordAuthentication|KbdInteractiveAuthentication|PermitEmptyPasswords)\s+yes$",
+                line,
+                re.I,
+            )
+            for line in active
+        )
+        and not any(re.match(r"^PermitRootLogin\s+yes$", line, re.I) for line in active)
+        and [line for line in active if line.lower().startswith("allowusers")]
+        == ["AllowUsers root"]
+        and "05-" in dropin
+        and "first-obtained-value" in dropin
+    )
+    ctx.record(
+        dropin_ok,
+        "the shipped sshd drop-in allows root only by Warpgate's key and denies password/loopback overrides",
+    )
+
+    key_text = ctx.repo_text("units/platform/state/ssh/authorized-keys.d/warpgate")
+    key_lines = key_text.splitlines()
+    key_ok = (
+        len(key_lines) == 1
+        and re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}(\s.*)?", key_lines[0]) is not None
+        and "PRIVATE KEY" not in key_text
+        and "sk-" not in key_text
+    )
+    build_needles = [
+        "COPY units/platform/state/ssh/authorized-keys.d/warpgate /etc/ssh/authorized_keys.d/warpgate",
+        "COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/build/warpgate.pub",
+        "chown root:root /etc/ssh/authorized_keys.d/warpgate",
+        "chmod 0644 /etc/ssh/sshd_config.d/05-tailnet-ssh.conf /etc/ssh/authorized_keys.d/warpgate",
+        'sshd -t -o HostKey="$tmp/hostkey"',
+        "cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/warpgate",
+        "test -s /etc/ssh/authorized_keys.d/warpgate",
+        "! grep -qvE '^ssh-ed25519 [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/warpgate",
+        'test "$(wc -l < /etc/ssh/authorized_keys.d/warpgate)" -eq 1',
+        "! grep -q 'PRIVATE KEY' /etc/ssh/authorized_keys.d/warpgate",
+        "! grep -q 'sk-' /etc/ssh/authorized_keys.d/warpgate",
+        "! grep -rqEi '^[[:space:]]*ListenAddress[[:space:]]' /etc/ssh/sshd_config.d",
+        "for addr in 203.0.113.7 127.0.0.1",
+        'sshd -T -o HostKey="$tmp/hostkey" -C "user=root,host=localhost,addr=$addr"',
+        "for expected in 'permitrootlogin prohibit-password' 'passwordauthentication no' "
+        "'kbdinteractiveauthentication no' 'permitemptypasswords no' "
+        "'pubkeyauthentication yes' 'allowusers root' "
+        "'authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate' 'x11forwarding no' "
+        "'allowagentforwarding no' 'allowtcpforwarding no' 'allowstreamlocalforwarding no' "
+        "'permituserrc no' 'maxauthtries 10' 'logingracetime 60'",
+        "grep -c '^listenaddress '",
+        "grep -qx 'listenaddress \\[::\\]:22'",
+        "grep -qx 'listenaddress 0\\.0\\.0\\.0:22'",
+    ]
+    build_ok = (
+        key_ok
+        and all(needle in containerfile for needle in build_needles)
+        and "authorized-keys.d/smores" not in code
+    )
+    ctx.record(
+        build_ok,
+        "the laptop image ships only the shared Warpgate public key for root and proves effective sshd policy at build time",
     )
 
 
@@ -2007,6 +2116,7 @@ SECTIONS: tuple[Callable[[Context], None], ...] = (
     check_onepassword,
     check_pins,
     check_services,
+    check_sshd,
     check_session,
     check_shell,
     check_signing,
