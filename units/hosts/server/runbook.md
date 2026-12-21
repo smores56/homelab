@@ -735,7 +735,7 @@ git push
 After the pull request merges and the host has run `materia-update.service`:
 
 ```sh
-pw=$(sudo podman secret inspect --showsecret --format '{{.Secret}}' materia-immich-db-password)
+pw=$(sudo podman secret inspect --showsecret --format '{{.SecretData}}' materia-immich-db-password)
 sudo podman exec -i immich-postgres psql -U immich -d immich \
   -v pw="$pw" -c "ALTER USER immich WITH PASSWORD :'pw'" >/dev/null
 unset pw
@@ -1911,7 +1911,7 @@ are gone; `tailscale-serve` prunes them on its next run.
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
 cfg=$(umask 077; mktemp)
-sudo podman secret inspect --showsecret --format '{{.Secret}}' \
+sudo podman secret inspect --showsecret --format '{{.SecretData}}' \
   materia-agent-assistant-password |
   sed 's/^/user = "opencode:/; s/$/"/' >"$cfg"
 curl -fsS -K "$cfg" -o /dev/null https://assistant.<tailnet>.ts.net/api/info
@@ -2233,7 +2233,7 @@ if token_file:
 else:
     token = subprocess.check_output(
         [
-            "podman", "secret", "inspect", "--showsecret", "--format", "{{.Secret}}",
+            "podman", "secret", "inspect", "--showsecret", "--format", "{{.SecretData}}",
             "materia-agent-fastmail-api-token",
         ],
         text=True,
@@ -2612,14 +2612,23 @@ def post(payload):
     response = conn.getresponse()
     body = response.read().decode()
     session = response.getheader("Mcp-Session-Id") or session
-    if response.status >= 300:
-        raise SystemExit(f"MCP HTTP {response.status}: {body[:200]}")
     if not body:
+        if response.status >= 300:
+            raise SystemExit(f"MCP HTTP {response.status}")
         return {}
     if response.getheader("Content-Type", "").startswith("text/event-stream"):
         messages = [json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")]
-        return messages[-1] if messages else {}
-    return json.loads(body)
+        reply = messages[-1] if messages else {}
+    else:
+        try:
+            reply = json.loads(body)
+        except json.JSONDecodeError:
+            reply = None
+    if response.status >= 300:
+        if isinstance(reply, dict) and "error" in reply:
+            return reply
+        raise SystemExit(f"MCP HTTP {response.status}: {body[:200]}")
+    return reply if reply is not None else {}
 
 def rpc(method, params=None):
     return post({"jsonrpc": "2.0", "id": counter + 1, "method": method, "params": params or {}})

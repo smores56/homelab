@@ -243,8 +243,9 @@ the host-specific `agent-tools` remote MCP server
 `https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro, `oauth: false`,
 `codemode: false`), writes `service.json` with only the port, password and
 `SHELL=/bin/bash`, and removes legacy `~/.config/gh/token`,
-`~/.config/opencode/.env`, `~/.config/shell/env.sh` and the `.bashrc`
-`GH_TOKEN` loader from the agent home. Local Git is for clone, edit and commit;
+`~/.config/opencode/.env`, `~/.config/shell/env.sh`, the `.bashrc`
+`GH_TOKEN` loader and stale mise-installed `gh` installs/shims from the agent
+home. Local Git is for clone, edit and commit;
 GitHub branch, file, pull-request and issue work uses the brokered `agent-tools`
 MCP GitHub tools, and web search uses its `search` tool. TinyFish
 `fetch_content`, browser, monitor, dataset, deep-research, profile and wallet

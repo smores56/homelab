@@ -10,7 +10,8 @@ Type = "unit"
 State = "lazy"
 Disabled = true
 Oneshot = true
-RestartedBy = ["github-capture.service", "github-capture.sh"]
+# No RestartedBy: a full capture can outlast a Materia apply's service timeout.
+# The weekly timer and the runbook's manual start own execution.
 
 [[Services]]
 Service = "github-capture.timer"

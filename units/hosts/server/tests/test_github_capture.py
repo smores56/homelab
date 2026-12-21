@@ -399,7 +399,9 @@ def test_capture_missing_secret_fails_closed(repo_root: Path, tmp_path: Path) ->
     assert failed.returncode != 0
     assert "Podman secret materia-host-jobs-github-token is missing or unreadable" in failed.stderr
     log = spec["podman_log"].read_text(encoding="utf-8")  # type: ignore[union-attr]
-    assert "secret inspect --showsecret --format {{.Secret}} materia-host-jobs-github-token" in log
+    assert (
+        "secret inspect --showsecret --format {{.SecretData}} materia-host-jobs-github-token" in log
+    )
     assert "--entrypoint" not in log
 
 
@@ -438,7 +440,8 @@ def test_capture_container_boundary_and_secret_mount(repo_root: Path, tmp_path: 
     assert completed_custom.returncode == 0, completed_custom.stderr
     custom_log = custom["podman_log"].read_text(encoding="utf-8")  # type: ignore[union-attr]
     assert (
-        "secret inspect --showsecret --format {{.Secret}} materia-custom-github-token" in custom_log
+        "secret inspect --showsecret --format {{.SecretData}} materia-custom-github-token"
+        in custom_log
     )
     assert (
         "--secret materia-custom-github-token,type=mount,target=/run/secrets/github-token"
@@ -615,7 +618,7 @@ def test_capture_script_and_host_job_unit_contracts(repo_root: Path) -> None:
     assert not any("1000" in line or "--user" in line for line in unit.splitlines())
     script = _text(repo_root, SCRIPT)
     assert "github_token_secret=${GITHUB_CAPTURE_SECRET:-materia-host-jobs-github-token}" in script
-    assert "secret inspect --showsecret --format" in script
+    assert "secret inspect --showsecret --format '{{.SecretData}}'" in script
     assert (
         '--secret "$github_token_secret,type=mount,target=$token_file,uid=$uid,gid=$gid,mode=0400"'
         in script

@@ -317,6 +317,19 @@ def test_agent_config_cleanup_removes_legacy_credentials_and_loader(
     for path in legacy_files:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("placeholder\n", encoding="utf-8")
+    mise_home = home / ".local/share/mise"
+    gh_install = mise_home / "installs/gh/2.107.0"
+    gh_download = mise_home / "downloads/gh"
+    gh_shim = mise_home / "shims/gh"
+    for directory in (gh_install, gh_download, gh_shim.parent):
+        directory.mkdir(parents=True, exist_ok=True)
+    (gh_install / "bin").write_text("placeholder\n", encoding="utf-8")
+    (gh_download / "archive").write_text("placeholder\n", encoding="utf-8")
+    gh_shim.symlink_to("/usr/bin/false")
+    keep_install = mise_home / "installs/jq/1.7.1"
+    keep_shim = mise_home / "shims/jq"
+    keep_install.mkdir(parents=True)
+    keep_shim.write_text("keep\n", encoding="utf-8")
     bashrc = home / ".bashrc"
     bashrc.write_text(
         "\n".join(
@@ -354,6 +367,10 @@ def test_agent_config_cleanup_removes_legacy_credentials_and_loader(
     assert completed.returncode == 0, completed.stderr
     for path in legacy_files:
         assert not path.exists(), path
+    assert not gh_install.parent.exists()
+    assert not gh_download.exists()
+    assert not gh_shim.exists() and not gh_shim.is_symlink()
+    assert keep_install.is_dir() and keep_shim.is_file()
     cleaned = bashrc.read_text(encoding="utf-8")
     assert "export KEEP=1" in cleaned
     assert "alias ll='ls -l'" in cleaned
@@ -385,6 +402,34 @@ def test_agent_config_cleanup_refuses_legacy_symlink(repo_root: Path, tmp_path: 
     assert completed.returncode != 0
     assert "refusing symlinked agent path" in completed.stderr
     assert outside.read_text(encoding="utf-8") == "do not delete\n"
+
+
+def test_agent_config_cleanup_refuses_symlinked_mise_gh_install(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    home = tmp_path / "home"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("do not delete\n", encoding="utf-8")
+    link = home / ".local/share/mise/installs/gh"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(outside)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(_script(repo_root, "agent-config.py")),
+            "cleanup",
+            str(home),
+            str(os.getuid()),
+            str(os.getgid()),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode != 0
+    assert "refusing symlinked agent path" in completed.stderr
+    assert (outside / "keep").read_text(encoding="utf-8") == "do not delete\n"
 
 
 def test_boundary_script_checks_agent_tools_mcp_and_guard(repo_root: Path) -> None:
