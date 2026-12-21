@@ -38,9 +38,8 @@ it lives and an API source is read from its feed, so nothing is collected twice.
 The personal assistant (`agent-local`) reaches managed operations through one
 remote MCP server named `gateway` at `http://10.89.75.2:18011/mcp` on the sealed
 `agent-gateway.network` bridge. The `agentgateway` broker federates the curated
-Immich album/asset surface (no asset deletion), Thundermail mail-folder and
-Sieve management through the secret-free-at-rest `agent-jmap` adapter, and
-capability-gated calendar listing plus structured event creation; the broker is
+Immich album/asset surface (no asset deletion) and Thundermail mail-folder
+management through the secret-free-at-rest `agent-jmap` adapter; the broker is
 the only container holding the Immich key and Thundermail app password and has
 no default route. Fixed-listener nftables guards loaded with the gateway and
 proxy network units drop host-originated and non-assistant routed traffic to the

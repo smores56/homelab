@@ -1,4 +1,4 @@
-"""The pinned JMAP client: origins, redirects, batches, blobs and error mapping."""
+"""The pinned JMAP client: origins, redirects, batches and error mapping."""
 
 from __future__ import annotations
 
@@ -8,13 +8,11 @@ import pytest
 from homelab.agent_jmap import jmap
 from homelab.agent_jmap.jmap import (
     ACCOUNT,
-    BLOB_CAPABILITY,
     CORE_CAPABILITY,
     FALLBACK_SESSION_PATH,
     FIXED_ORIGIN,
     MAIL_CAPABILITY,
     SESSION_PATH,
-    SIEVE_CAPABILITY,
     AdapterError,
     HttpsTransport,
     JMAPClient,
@@ -46,7 +44,6 @@ def test_session_discovery_uses_fixed_origin_and_basic_auth() -> None:
     assert session.upload_url is not None
     assert session.download_url is not None
     assert MAIL_CAPABILITY in session.capabilities
-    assert SIEVE_CAPABILITY in session.capabilities
     assert session.primary_account(MAIL_CAPABILITY, "mail") == "acct-1"
     assert len(transport.calls) == 1
     call = transport.calls[0]
@@ -61,7 +58,7 @@ def test_session_falls_back_to_well_known_when_direct_path_is_absent() -> None:
     transport.session_path = FALLBACK_SESSION_PATH
     client = JMAPClient(transport)
     session = client.session(PASSWORD)
-    assert session.primary_account(SIEVE_CAPABILITY, "Sieve") == "acct-1"
+    assert session.primary_account(MAIL_CAPABILITY, "mail") == "acct-1"
     assert [call["url"] for call in transport.calls] == [
         FIXED_ORIGIN + SESSION_PATH,
         FIXED_ORIGIN + FALLBACK_SESSION_PATH,
@@ -185,7 +182,6 @@ def test_batch_call_sends_using_account_and_basic_header() -> None:
         MAIL_CAPABILITY,
         "Mailbox/get",
         {"accountId": "acct-1", "properties": ["id", "name"]},
-        extra_using=(BLOB_CAPABILITY,),
     )
     assert response["accountId"] == "acct-1"
     assert len(transport.calls) == 1
@@ -195,7 +191,7 @@ def test_batch_call_sends_using_account_and_basic_header() -> None:
     assert call["headers"]["Authorization"] == expected_basic()
     assert call["headers"]["Content-Type"] == "application/json"
     payload = json.loads(call["body"].decode())
-    assert payload["using"] == [CORE_CAPABILITY, MAIL_CAPABILITY, BLOB_CAPABILITY]
+    assert payload["using"] == [CORE_CAPABILITY, MAIL_CAPABILITY]
     assert payload["methodCalls"] == [
         ["Mailbox/get", {"accountId": "acct-1", "properties": ["id", "name"]}, "0"]
     ]
@@ -287,96 +283,6 @@ def test_transport_faults_are_upstream_502() -> None:
     assert raised.value.status == 502
     assert "OSError" in str(raised.value)
     assert "secret-path-error" not in str(raised.value)
-
-
-def test_upload_and_download_expand_templates_on_fixed_origin() -> None:
-    transport = FakeTransport()
-    client = JMAPClient(transport)
-    session = client.session(PASSWORD)
-    transport.calls.clear()
-    blob_id = client.upload_blob(session, PASSWORD, "acct-1", b"keep;\n")
-    assert blob_id == "b-upload-1"
-    upload = transport.calls[0]
-    assert upload["method"] == "POST"
-    assert upload["url"] == FIXED_ORIGIN + "/jmap/upload/acct-1/"
-    assert upload["headers"]["Authorization"] == expected_basic()
-    assert upload["headers"]["Content-Type"] == "application/sieve"
-    assert upload["body"] == b"keep;\n"
-
-    transport.calls.clear()
-    body = client.download_blob(session, PASSWORD, "acct-1", blob_id, name="agent rules.sieve")
-    assert body == b"keep;\n"
-    download = transport.calls[0]
-    assert download["method"] == "GET"
-    assert download["url"].startswith(FIXED_ORIGIN + "/jmap/download/acct-1/b-upload-1/")
-    assert "{" not in download["url"]
-    assert "type=application%2Fsieve" in download["url"]
-    assert "accept=application%2Fsieve" in download["url"]
-    assert download["headers"]["Authorization"] == expected_basic()
-    assert download["headers"]["Accept"] == "application/sieve"
-
-
-def test_missing_blob_urls_and_unknown_placeholders_are_faults() -> None:
-    payload = default_session_payload()
-    del payload["uploadUrl"]
-    del payload["downloadUrl"]
-    session = _parse_session(payload)
-    transport = FakeTransport()
-    client = JMAPClient(transport)
-    with pytest.raises(UpstreamError):
-        client.upload_blob(session, PASSWORD, "acct-1", b"keep;\n")
-    with pytest.raises(UpstreamError):
-        client.download_blob(session, PASSWORD, "acct-1", "b-main")
-
-    payload = default_session_payload()
-    payload["uploadUrl"] = FIXED_ORIGIN + "/jmap/upload/{unknown}/"
-    session = _parse_session(payload)
-    with pytest.raises(UpstreamError):
-        client.upload_blob(session, PASSWORD, "acct-1", b"keep;\n")
-    assert transport.calls == []
-
-
-def test_blob_get_uses_rfc_9404_method_and_handles_missing() -> None:
-    payload = default_session_payload()
-    del payload["downloadUrl"]
-    session = _parse_session(payload)
-    transport = FakeTransport()
-    client = JMAPClient(transport)
-    transport.calls.clear()
-    item = client.blob_get(session, PASSWORD, "acct-1", "b-main")
-    assert item["id"] == "b-main"
-    assert item["data:asText"].startswith('require "include";')
-    args, using = transport.api_bodies("Blob/get")[0]
-    assert using == [CORE_CAPABILITY, BLOB_CAPABILITY]
-    assert args == {
-        "accountId": "acct-1",
-        "ids": ["b-main"],
-        "properties": ["data:asText", "size"],
-    }
-    with pytest.raises(ProviderError) as raised:
-        client.blob_get(session, PASSWORD, "acct-1", "b-missing")
-    assert raised.value.status == 404
-
-
-def test_blob_get_malformed_or_missing_data_is_fault() -> None:
-    payload = default_session_payload()
-    del payload["downloadUrl"]
-    session = _parse_session(payload)
-
-    transport = FakeTransport()
-    transport.api_hook = lambda method, arguments, using: ("Blob/get", {"list": "bad"})
-    client = JMAPClient(transport)
-    with pytest.raises(UpstreamError):
-        client.blob_get(session, PASSWORD, "acct-1", "b-main")
-
-    transport = FakeTransport()
-    transport.api_hook = lambda method, arguments, using: (
-        "Blob/get",
-        {"list": [{"id": "b-main"}]},
-    )
-    client = JMAPClient(transport)
-    with pytest.raises(UpstreamError):
-        client.blob_get(session, PASSWORD, "acct-1", "b-main")
 
 
 def test_account_selection_requires_capability_primary_and_account_capability() -> None:

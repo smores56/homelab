@@ -97,13 +97,6 @@ def test_routes_reject_queries_and_unknown_methods_without_upstream() -> None:
         assert harness.request("PUT", "/mail/folders", password=OMIT).status == 405
         allowed = harness.request("PUT", "/mail/folders", password=OMIT).headers["allow"]
         assert allowed == "GET, POST"
-        deactivate_get = harness.request("GET", "/sieve/scripts/deactivate", password=OMIT)
-        assert deactivate_get.status == 405
-        assert deactivate_get.headers["allow"] == "POST"
-        activate_get = harness.request("GET", "/sieve/scripts/x/activate", password=OMIT)
-        assert activate_get.status == 405
-        assert activate_get.headers["allow"] == "POST"
-        assert harness.request("GET", "/sieve/validate", password=OMIT).status == 405
         assert harness.transport.calls == []
 
 
@@ -269,7 +262,7 @@ def test_request_body_limits_are_refused() -> None:
     with ServerHarness() as harness:
         too_big = harness.request(
             "POST",
-            "/sieve/validate",
+            "/mail/folders",
             body=b"x",
             header_items=[
                 ("x-thundermail-password", PASSWORD),
@@ -284,7 +277,7 @@ def test_request_body_limits_are_refused() -> None:
 def test_bad_content_length_is_refused_without_hanging() -> None:
     with ServerHarness() as harness:
         raw_request = (
-            b"POST /sieve/validate HTTP/1.1\r\n"
+            b"POST /mail/folders HTTP/1.1\r\n"
             b"Host: agent-jmap\r\n"
             b"x-thundermail-password: " + PASSWORD.encode() + b"\r\n"
             b"Content-Length: nope\r\n"

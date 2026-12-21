@@ -212,15 +212,16 @@ def run(ctx: Context, report: Report) -> None:
                 "`gateway` MCP",
                 "Immich",
                 "mail_folder_",
-                "sieve_script_",
-                "calendar_event_create",
+                "provider web UI",
+                "not through a gateway tool",
                 "Built-in `websearch`",
                 "public or general",
                 "never put `/srv` content",
                 "`webfetch`",
                 "remain the source for",
             )
-        ),
+        )
+        and "calendar_" not in instructions,
     )
 
     report.check(

@@ -1,4 +1,4 @@
-"""Secret-free-at-rest REST adapter for Thundermail's JMAP mail and Sieve API.
+"""Secret-free-at-rest REST adapter for Thundermail's JMAP mail API.
 
 The broker injects the app password in the private ``x-thundermail-password``
 header per request; the adapter turns it into HTTP Basic against the fixed

@@ -1,4 +1,4 @@
-"""The pinned JMAP client: session discovery, batches, blobs and errors.
+"""The pinned JMAP client: session discovery, batches and errors.
 
 Every request goes to the fixed origin ``https://mail.thundermail.com`` with
 HTTP Basic derived from the request's single accepted password header. The
@@ -11,7 +11,6 @@ from __future__ import annotations
 import base64
 import http.client
 import json
-import re
 import ssl
 import urllib.parse
 from collections.abc import Mapping, Sequence
@@ -25,11 +24,6 @@ SESSION_PATH = "/jmap/session"
 FALLBACK_SESSION_PATH = "/.well-known/jmap"
 CORE_CAPABILITY = "urn:ietf:params:jmap:core"
 MAIL_CAPABILITY = "urn:ietf:params:jmap:mail"
-SIEVE_CAPABILITY = "urn:ietf:params:jmap:sieve"
-BLOB_CAPABILITY = "urn:ietf:params:jmap:blob"
-CALENDAR_CAPABILITY = "urn:ietf:params:jmap:calendars"
-
-_PLACEHOLDER = re.compile(r"\{([A-Za-z][A-Za-z0-9]*)\}")
 
 
 class AdapterError(Exception):
@@ -183,17 +177,6 @@ def _parse_session(payload: Any) -> Session:
     )
 
 
-def _expand_template(template: str, values: Mapping[str, str], label: str) -> str:
-    placeholders = set(_PLACEHOLDER.findall(template))
-    unknown = placeholders - set(values)
-    if unknown:
-        raise UpstreamError(f"Thundermail session {label} URL has an unknown placeholder", 502)
-    expanded = template
-    for key, value in values.items():
-        expanded = expanded.replace("{" + key + "}", urllib.parse.quote(value, safe=""))
-    return _origin_url(expanded, label)
-
-
 def _set_error_message(entry: Any) -> str:
     if not isinstance(entry, dict):
         return str(entry)
@@ -266,7 +249,7 @@ class HttpsTransport:
 
 
 class JMAPClient:
-    """Session discovery, batched JMAP calls and blob transfer.
+    """Session discovery and batched JMAP calls.
 
     The password is only accepted as a method argument and is never stored on
     the client or a Session; every Authorization header is computed per call.
@@ -339,12 +322,10 @@ class JMAPClient:
         method: str,
         arguments: Mapping[str, Any],
         call_id: str = "0",
-        extra_using: Sequence[str] = (),
     ) -> dict[str, Any]:
         using: list[str] = [CORE_CAPABILITY]
-        for capability_name in (capability, *extra_using):
-            if capability_name and capability_name not in using:
-                using.append(capability_name)
+        if capability and capability not in using:
+            using.append(capability)
         payload = {
             "using": using,
             "methodCalls": [[method, dict(arguments), call_id]],
@@ -383,102 +364,3 @@ class JMAPClient:
         if response_name != method:
             raise UpstreamError("Thundermail API method response does not match", 502)
         return response_args
-
-    def upload_blob(
-        self,
-        session: Session,
-        password: str,
-        account_id: str,
-        data: bytes,
-        content_type: str = "application/sieve",
-    ) -> str:
-        if session.upload_url is None:
-            raise UpstreamError("Thundermail session has no uploadUrl", 502)
-        target = _expand_template(session.upload_url, {"accountId": account_id}, "uploadUrl")
-        status, _headers, response_body = self._request(
-            password,
-            "POST",
-            target,
-            {"Content-Type": content_type},
-            data,
-        )
-        if not 200 <= status < 300:
-            self._raise_http(status)
-        try:
-            payload = json.loads(response_body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            raise UpstreamError("Thundermail upload response is not JSON", 502) from None
-        if not isinstance(payload, dict):
-            raise UpstreamError("Thundermail upload response is not an object", 502)
-        blob_id = payload.get("blobId")
-        if not isinstance(blob_id, str) or not blob_id:
-            raise UpstreamError("Thundermail upload response has no blobId", 502)
-        return blob_id
-
-    def download_blob(
-        self,
-        session: Session,
-        password: str,
-        account_id: str,
-        blob_id: str,
-        name: str = "script.sieve",
-        content_type: str = "application/sieve",
-    ) -> bytes:
-        if session.download_url is None:
-            raise UpstreamError("Thundermail session has no downloadUrl", 502)
-        target = _expand_template(
-            session.download_url,
-            {
-                "accountId": account_id,
-                "blobId": blob_id,
-                "name": name,
-                "type": content_type,
-                "accept": content_type,
-            },
-            "downloadUrl",
-        )
-        status, _headers, body = self._request(
-            password,
-            "GET",
-            target,
-            {"Accept": content_type},
-        )
-        if status != 200:
-            self._raise_http(status)
-        return body
-
-    def blob_get(
-        self,
-        session: Session,
-        password: str,
-        account_id: str,
-        blob_id: str,
-        as_text: bool = True,
-    ) -> dict[str, Any]:
-        """Fetch a blob through the RFC 9404 Blob/get method."""
-        property_name = "data:asText" if as_text else "data:asBase64"
-        response = self.call(
-            session,
-            password,
-            BLOB_CAPABILITY,
-            "Blob/get",
-            {
-                "accountId": account_id,
-                "ids": [blob_id],
-                "properties": [property_name, "size"],
-            },
-            extra_using=(BLOB_CAPABILITY,),
-        )
-        not_found = response.get("notFound")
-        if isinstance(not_found, list) and blob_id in not_found:
-            raise ProviderError("blob not found", 404)
-        listed = response.get("list")
-        if not isinstance(listed, list):
-            raise UpstreamError("Thundermail Blob/get returned no list", 502)
-        for item in listed:
-            if isinstance(item, dict) and item.get("id") == blob_id:
-                data = item.get(property_name)
-                if not isinstance(data, str):
-                    raise UpstreamError("Thundermail Blob/get returned no data", 502)
-                return item
-        raise ProviderError("blob not found", 404)

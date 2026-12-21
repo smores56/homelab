@@ -823,7 +823,7 @@ sudo systemctl start materia-update.service
   `agentgateway-egress.service` is secret-free and does not restart;
   `agent-jmap.service` mounts no secret.
 - `components.agent.agent-thundermail-app-password`: reissue the app password
-  with JMAP mail, Sieve and (when used) calendars permissions, edit the vault,
+  with JMAP mail and (when used) calendars permissions, edit the vault,
   let the host apply it, then restart the broker and the long-running mail
   collector:
 
@@ -1920,10 +1920,8 @@ in a query.
 
 The gateway broker serves one MCP endpoint at
 `http://10.89.75.2:18011/mcp`. From the assistant container, list tools and run
-safe read/write probes. Run the §5.19 Sieve provisioning first: the Sieve call
-lifecycle expects `main` active, uses a scratch script, and reactivates the
-previous active script at the end. All scratch names carry a timestamp; the
-script prints only counts and field names, never mail or script content.
+safe read/write probes. All scratch names carry a timestamp; the script prints
+only counts and field names, never mail content.
 
 ```sh
 sudo podman exec -i agent-local python3 - <<'PYMCP'
@@ -1942,13 +1940,7 @@ MAIL = [
     "mail_folder_list", "mail_folder_create", "mail_folder_rename",
     "mail_folder_delete",
 ]
-SIEVE = [
-    "sieve_script_list", "sieve_script_get", "sieve_script_validate",
-    "sieve_script_put", "sieve_script_activate", "sieve_script_deactivate",
-    "sieve_script_delete",
-]
-CALENDAR = ["calendar_list", "calendar_event_create"]
-BASE = IMMICH + MAIL + SIEVE
+BASE = IMMICH + MAIL
 stamp = str(int(time.time()))
 session = None
 counter = 0
@@ -2077,13 +2069,12 @@ listing = rpc("tools/list")
 if "error" in listing:
     raise SystemExit(f"tools/list failed: {listing['error']}")
 names = sorted(item["name"] for item in listing.get("result", {}).get("tools", []))
-has_calendar = "calendar_list" in names
-expected = sorted(BASE + (CALENDAR if has_calendar else []))
+expected = sorted(BASE)
 if names != expected:
     raise SystemExit(f"unexpected tools: {names!r} != {expected!r}")
 if any("asset_delete" in name or "delete_asset" in name for name in names):
     raise SystemExit("asset deletion tool is exposed")
-print("tools", len(names), "calendar", has_calendar)
+print("tools", len(names))
 expect_refused("immich_asset_delete", {}, None)
 print("unlisted-tool-refused")
 
@@ -2145,70 +2136,6 @@ if not isinstance(renamed_folder, dict) or renamed_folder.get("id") != folder_id
 call("mail_folder_delete", {"path": {"id": folder_id}})
 print("mail-folder-lifecycle", len(folders))
 
-scripts = list_data(call("sieve_script_list"), "sieve_script_list")
-previous_active = next(
-    (s.get("name") for s in scripts if isinstance(s, dict) and s.get("isActive")),
-    None,
-)
-if previous_active is None or previous_active in ("human-rules", "managed"):
-    raise SystemExit("no writable active Sieve script; run §5.19 provisioning first")
-validated = call("sieve_script_validate", {"body": {"script": "keep;"}})
-if not isinstance(validated, dict) or validated.get("valid") is not True:
-    raise SystemExit("sieve_script_validate did not return valid true")
-expect_refused(
-    "sieve_script_put",
-    {"path": {"name": "human-rules"}, "body": {"script": "keep;"}},
-    "Sieve script is read-only",
-)
-scratch_sieve = f"homelab-gateway-proof-{stamp}"
-call("sieve_script_put", {
-    "path": {"name": scratch_sieve},
-    "body": {"script": "keep;"},
-})
-got_script = call("sieve_script_get", {"path": {"name": scratch_sieve}})
-if not isinstance(got_script, dict) or got_script.get("script") != "keep;":
-    raise SystemExit("sieve_script_get did not return the scratch script")
-call("sieve_script_activate", {"path": {"name": scratch_sieve}})
-expect_refused(
-    "sieve_script_delete",
-    {"path": {"name": scratch_sieve}},
-    "sieveIsActive",
-)
-call("sieve_script_deactivate", {})
-call("sieve_script_delete", {"path": {"name": scratch_sieve}})
-call("sieve_script_activate", {"path": {"name": previous_active}})
-print("sieve-script-lifecycle", len(scripts), "restored", previous_active)
-
-if has_calendar:
-    calendars = list_data(call("calendar_list"), "calendar_list")
-    if not calendars:
-        raise SystemExit("calendar_list did not return a non-empty list")
-    target_calendar = next(
-        (
-            calendar for calendar in calendars
-            if isinstance(calendar, dict) and calendar.get("isDefault")
-        ),
-        calendars[0],
-    )
-    if not isinstance(target_calendar, dict) or not isinstance(target_calendar.get("id"), str):
-        raise SystemExit("calendar_list entries have no id")
-    created_event = call("calendar_event_create", {
-        "path": {"calendar_id": target_calendar["id"]},
-        "body": {
-            "summary": "homelab gateway proof",
-            "start": "2030-01-01T12:00:00Z",
-            "end": "2030-01-01T12:15:00Z",
-        },
-    })
-    if (
-        not isinstance(created_event, dict)
-        or created_event.get("calendarId") != target_calendar["id"]
-    ):
-        raise SystemExit("calendar_event_create did not return the created event")
-    print("calendar-list-create", len(calendars))
-else:
-    print("calendar-tools-omitted")
-
 PYMCP
 ```
 
@@ -2218,29 +2145,19 @@ unwraps array results from `{"data": ...}`, and treats an HTTP 4xx JSON
 `{"error": ...}` body as a failed call even when the gateway returns it as a
 normal MCP result.
 
-Expected output: `tools 20 calendar True` (or `tools 18 calendar False` only when
-the live session probe omitted the two calendar tools), `unlisted-tool-refused`,
-`immich-list-search ...`, `immich-album-lifecycle`,
-`mail-folder-lifecycle ...`, `sieve-script-lifecycle ... restored main`, and
-`calendar-list-create ...` (or `calendar-tools-omitted`). The script refuses
-asset-deletion names, system-role mail folder deletion, protected Sieve writes
-and active-script deletion with the expected refusal text, and leaves no scratch
-album, folder or script behind. The calendar proof event is intentionally left
-on the selected calendar; remove `homelab gateway proof` at 2030-01-01 in the
-Thundermail calendar UI if it should not remain.
+Expected output: `tools 11`, `unlisted-tool-refused`,
+`immich-list-search ...`, `immich-album-lifecycle`, and
+`mail-folder-lifecycle ...`. The script refuses asset-deletion names and
+system-role mail folder deletion with the expected refusal text, and leaves no
+scratch album or folder behind.
 
 The `agent-jmap` adapter is secret-free at rest and listens only on
 `10.89.77.3:18013`; its only listener and broker health probe were proved in
 §5.5. Run the authenticated, read-only Thundermail JMAP session probe before
-relying on the mail, Sieve or calendar tools. It reads the existing app password
-from the Podman secret without printing it, checks the fixed session origin,
-mail and Sieve capabilities, `Mailbox/get` and `SieveScript/get`, records whether
-`urn:ietf:params:jmap:calendars` is advertised, and runs `Calendar/get` only when
-it is. If mail or Sieve JMAP is unavailable, stop before retiring the old media
-state or completing cutover and re-plan; if the calendar capability is absent,
-omit `calendar_list` and `calendar_event_create` from the gateway schema and
-`mcpAuthorization` before starting the broker, and expect the 18 non-calendar
-tool names and `calendar-tools-omitted` above.
+relying on the mail folder tools. It reads the existing app password from the
+Podman secret without printing it, checks the fixed session origin, mail
+capability and `Mailbox/get`. If mail JMAP is unavailable, stop before retiring
+the old media state or completing cutover and re-plan.
 
 ```sh
 sudo python3 - <<'PYJMAP'
@@ -2253,8 +2170,6 @@ import urllib.parse
 ORIGIN = "https://mail.thundermail.com"
 ACCOUNT = "smores@thundermail.com"
 MAIL = "urn:ietf:params:jmap:mail"
-SIEVE = "urn:ietf:params:jmap:sieve"
-CALENDAR = "urn:ietf:params:jmap:calendars"
 password = subprocess.check_output(
     [
         "podman", "secret", "inspect", "--showsecret", "--format", "{{.Secret}}",
@@ -2293,7 +2208,7 @@ primary = session.get("primaryAccounts", {})
 accounts = session.get("accounts", {})
 print("capabilities", sorted(capabilities))
 print("primary_accounts", {
-    key: value for key, value in primary.items() if key in (MAIL, SIEVE, CALENDAR)
+    key: value for key, value in primary.items() if key in (MAIL,)
 })
 def account_for(capability):
     if capability not in capabilities:
@@ -2325,7 +2240,7 @@ if (
     or api_url.netloc not in ("mail.thundermail.com", "mail.thundermail.com:443")
 ):
     raise SystemExit("session apiUrl left the fixed origin; stop before the gateway cutover")
-for capability, method in ((MAIL, "Mailbox/get"), (SIEVE, "SieveScript/get")):
+for capability, method in ((MAIL, "Mailbox/get"),):
     account = account_for(capability)
     if account is None:
         raise SystemExit(f"missing primary/account {capability}; stop before the gateway cutover")
@@ -2343,32 +2258,12 @@ for capability, method in ((MAIL, "Mailbox/get"), (SIEVE, "SieveScript/get")):
         print(method, "error_type", arguments.get("type"))
         raise SystemExit(f"{method} rejected; stop before the gateway cutover")
     print(method, "response_fields", sorted(arguments.keys()))
-calendar_account = account_for(CALENDAR)
-print("calendar_capability_present", calendar_account is not None)
-if calendar_account is not None:
-    payload = json.dumps({
-        "using": ["urn:ietf:params:jmap:core", CALENDAR],
-        "methodCalls": [["Calendar/get", {"accountId": calendar_account}, "0"]],
-    })
-    api_path = urllib.parse.urlunsplit(("", "", api_url.path or "/", api_url.query, ""))
-    status, body = request("POST", api_path, body=payload)
-    print("Calendar/get", "http_status", status)
-    if status != 200:
-        raise SystemExit("Calendar/get failed; stop or omit calendar tools before the gateway cutover")
-    method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
-    if method_name == "error":
-        print("Calendar/get", "error_type", arguments.get("type"))
-        raise SystemExit("Calendar/get rejected; stop or omit calendar tools before the gateway cutover")
-    print("Calendar/get", "response_fields", sorted(arguments.keys()))
 PYJMAP
 ```
 
 Expected `session_http_status 200`, a `capabilities` list containing the mail
-and Sieve capabilities, a primary account for each, `Mailbox/get http_status 200`
-and `SieveScript/get http_status 200` with their response fields,
-`calendar_capability_present True` (or `False`), and when present a 200
-`Calendar/get`. The script never prints the password, script content or message
-content.
+capability, a primary account for it, and `Mailbox/get http_status 200` with its
+response fields. The script never prints the password or message content.
 
 The egress proxy admits only TLS SNI `agent.tinyfish.ai` pinned to
 `agent.tinyfish.ai:443` on CONNECT `10.89.78.2:18012`; the internal TLS 443 bind
@@ -3146,85 +3041,6 @@ extension left is the laptop's: its key staging is `units/hosts/laptop/runbook.m
 "Stage the sysext verity key", and its operator surface, verification, upgrade
 and rollback are that runbook's "7. The compositor's extension". The general
 design is `docs/conventions.md` and `units/hosts/laptop/README.md`.
-
-### 5.19 Provision the agent's Sieve scripts (#1266)
-
-The agent's Sieve tools write only `main` and `agent-rules`; `human-rules` is
-the owner's and `managed` is Stalwart's own (both are protected: the adapter
-refuses changes to them, and the server generates `managed` from the account's
-managed rules). Provision the other three once, in the Stalwart admin UI under
-the account's Sieve scripts:
-
-- `human-rules`: the owner's rules, empty (`keep;`) until there are any.
-- `agent-rules`: the agent's rules, empty (`keep;`).
-- `main`: the active script, and the only one that runs:
-
-```
-require ["include", "fileinto", "reject"];
-include :personal :optional "managed";
-include :personal "human-rules";
-include :personal "agent-rules";
-```
-
-`include` only works if every included name exists, which is why the three are
-created together; `:optional` keeps a missing `managed` from breaking
-evaluation. Activate `main` in the same panel.
-
-Verify from the host through the assistant container on the gateway bridge,
-once the broker and `agent-jmap` adapter are running (§5.5):
-
-```sh
-sudo podman exec -i agent-local python3 - <<'PYEOF'
-import http.client
-import json
-
-conn = http.client.HTTPConnection("10.89.75.2", 18011, timeout=30)
-session = None
-
-def post(payload):
-    global session
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-    }
-    if session:
-        headers["Mcp-Session-Id"] = session
-    conn.request("POST", "/mcp", body=json.dumps(payload), headers=headers)
-    response = conn.getresponse()
-    body = response.read().decode()
-    session = response.getheader("Mcp-Session-Id") or session
-    if response.status >= 300:
-        raise SystemExit(f"MCP HTTP {response.status}: {body}")
-    if not body:
-        return {}
-    if response.getheader("Content-Type", "").startswith("text/event-stream"):
-        messages = [
-            json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")
-        ]
-        return messages[-1] if messages else {}
-    return json.loads(body)
-
-post({
-    "jsonrpc": "2.0", "id": 1, "method": "initialize",
-    "params": {
-        "protocolVersion": "2025-03-26", "capabilities": {},
-        "clientInfo": {"name": "homelab-proof", "version": "0.1"},
-    },
-})
-post({"jsonrpc": "2.0", "method": "notifications/initialized"})
-result = post({
-    "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-    "params": {"name": "sieve_script_list", "arguments": {}},
-})
-print(json.dumps(result, indent=2, sort_keys=True))
-# expect every provisioned name with only main active
-PYEOF
-```
-
-`main` is trusted to keep its includes: the agent owns that script, and a
-rewrite that drops them turns the owner's rules off without an error. The
-§5.6 gateway probe exercises the full scratch Sieve lifecycle and restores the
-previously active script after the refusal checks.
 
 ### 5.21 Soft reboot: what it resets, and forcing a full one
 

@@ -6,7 +6,7 @@
 # no origin/listen override and runs from a read-only root with every capability
 # dropped.
 [Unit]
-Description=Thundermail JMAP REST adapter (mail, Sieve and calendar bridge)
+Description=Thundermail JMAP REST adapter (mail bridge)
 Requires=agent-jmap-network.service agent-egress-network.service
 After=network-online.target agent-jmap-network.service agent-egress-network.service
 Wants=network-online.target
