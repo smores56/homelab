@@ -23,7 +23,6 @@ from homelab.agent_jmap import server
 from homelab.agent_jmap.jmap import (
     ACCOUNT,
     BLOB_CAPABILITY,
-    CALENDAR_CAPABILITY,
     CORE_CAPABILITY,
     FALLBACK_SESSION_PATH,
     FIXED_ORIGIN,
@@ -48,7 +47,6 @@ def default_session_payload() -> dict[str, Any]:
         MAIL_CAPABILITY,
         SIEVE_CAPABILITY,
         BLOB_CAPABILITY,
-        CALENDAR_CAPABILITY,
     ]
     return {
         "capabilities": {name: {"maxSizeUpload": 1000000} for name in capabilities},
@@ -140,27 +138,6 @@ def default_scripts() -> list[dict[str, Any]]:
     ]
 
 
-def default_calendars() -> list[dict[str, Any]]:
-    return [
-        {
-            "id": "cal-work",
-            "name": "Work",
-            "isDefault": True,
-            "isVisible": True,
-            "isSubscribed": True,
-            "timeZone": "Etc/UTC",
-        },
-        {
-            "id": "cal-private",
-            "name": "Private",
-            "isDefault": False,
-            "isVisible": True,
-            "isSubscribed": True,
-            "timeZone": None,
-        },
-    ]
-
-
 def default_blob_data() -> dict[str, bytes]:
     return {
         "b-main": b'require "include";\ninclude :personal "human-rules";\n',
@@ -180,12 +157,9 @@ class FakeTransport:
         self.folders = default_folders()
         self.scripts = default_scripts()
         self.blob_data = default_blob_data()
-        self.calendars = default_calendars()
-        self.events: list[dict[str, Any]] = []
         self.upload_counter = 0
         self.folder_counter = 0
         self.script_counter = 0
-        self.event_counter = 0
         self.raw_hook: Any = None
         self.api_hook: Any = None
         self.api_url = FIXED_ORIGIN + "/jmap/api/"
@@ -381,53 +355,6 @@ class FakeTransport:
                     self.scripts = [s for s in self.scripts if s["id"] != script_id]
                     destroyed.append(script_id)
                 response["destroyed"] = destroyed
-            return response
-        if method == "Calendar/get":
-            return {
-                "accountId": account,
-                "state": "calendar-state",
-                "list": copy.deepcopy(self.calendars),
-                "notFound": [],
-            }
-        if method == "CalendarEvent/set":
-            response: dict[str, Any] = {
-                "accountId": account,
-                "newState": "calendar-state",
-            }
-            if "create" in arguments:
-                created = {}
-                for key, spec in arguments["create"].items():
-                    calendar_ids = spec.get("calendarIds") if isinstance(spec, dict) else None
-                    if not isinstance(calendar_ids, dict) or not calendar_ids:
-                        response["notCreated"] = {
-                            key: {
-                                "type": "invalidProperties",
-                                "description": "calendarIds is required",
-                            }
-                        }
-                        return response
-                    known = {calendar["id"] for calendar in self.calendars}
-                    unknown = [cid for cid in calendar_ids if cid not in known]
-                    if unknown:
-                        response["notCreated"] = {
-                            key: {
-                                "type": "invalidProperties",
-                                "description": f"unknown calendar: {unknown[0]}",
-                            }
-                        }
-                        return response
-                    self.event_counter += 1
-                    event_id = f"evt-{self.event_counter}"
-                    self.events.append({"id": event_id, **copy.deepcopy(spec)})
-                    created[key] = {"id": event_id}
-                response["created"] = created
-            if "update" in arguments or "destroy" in arguments:
-                response["notDestroyed"] = {
-                    "unexpected": {
-                        "type": "forbidden",
-                        "description": "adapter must not update or destroy events",
-                    }
-                }
             return response
         if method == "Blob/get":
             items = []

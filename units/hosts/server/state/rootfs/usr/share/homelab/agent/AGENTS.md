@@ -20,9 +20,8 @@ Markdown under `/srv/files/notes`. The vault is for reading only.
 ## Tools
 
 - `gateway` MCP: Immich album and asset tools (no asset deletion), mail folder
-  management (`mail_folder_*`), Sieve script management (`sieve_script_*`), and
-  calendar listing plus structured event creation (`calendar_list`,
-  `calendar_event_create`) when the provider exposes calendars.
+  management (`mail_folder_*`), and Sieve script management
+  (`sieve_script_*`).
 - Built-in `websearch` (TinyFish provider) is the only web path. Use it only
   for public or general terms; never put `/srv` content, paths, emails,
   private notes or other private data in a query. Do not use `webfetch`,

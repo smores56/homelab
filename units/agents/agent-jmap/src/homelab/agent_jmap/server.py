@@ -15,7 +15,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, cast
 
-from . import calendars, folders, sieve
+from . import folders, sieve
 from .jmap import AdapterError, JMAPClient, RequestError
 
 LOG = logging.getLogger("agent-jmap")
@@ -167,12 +167,6 @@ class Handler(BaseHTTPRequestHandler):
             if method == "POST":
                 return ("sieve_activate", parts[2])
             return None
-        if parts == ["calendars"] and method == "GET":
-            return ("calendar_list", None)
-        if len(parts) == 3 and parts[0] == "calendars" and parts[2] == "events":
-            if method == "POST":
-                return ("calendar_create", parts[1])
-            return None
         return None
 
     @staticmethod
@@ -188,10 +182,6 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 3 and parts[:2] == ["sieve", "scripts"]:
             return True
         if len(parts) == 4 and parts[:2] == ["sieve", "scripts"] and parts[3] == "activate":
-            return True
-        if parts == ["calendars"]:
-            return True
-        if len(parts) == 3 and parts[0] == "calendars" and parts[2] == "events":
             return True
         return False
 
@@ -210,10 +200,6 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 3 and parts[:2] == ["sieve", "scripts"]:
             return "GET, PUT, DELETE"
         if len(parts) == 4 and parts[:2] == ["sieve", "scripts"] and parts[3] == "activate":
-            return "POST"
-        if parts == ["calendars"]:
-            return "GET"
-        if len(parts) == 3 and parts[0] == "calendars" and parts[2] == "events":
             return "POST"
         return ""
 
@@ -289,13 +275,6 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, sieve.deactivate_script(client, password))
         elif action == "sieve_delete":
             self._json(200, sieve.delete_script(client, password, argument))
-        elif action == "calendar_list":
-            self._json(200, calendars.list_calendars(client, password))
-        elif action == "calendar_create":
-            self._json(
-                201,
-                calendars.create_event(client, password, argument, self._json_body()),
-            )
         else:
             raise RequestError("not found", 404)
 

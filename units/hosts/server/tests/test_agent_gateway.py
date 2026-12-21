@@ -44,8 +44,6 @@ THUNDERMAIL_TOOLS = [
     "sieve_script_activate",
     "sieve_script_deactivate",
     "sieve_script_delete",
-    "calendar_list",
-    "calendar_event_create",
 ]
 ALLOWED_TOOLS = [*IMMICH_TOOLS, *THUNDERMAIL_TOOLS]
 DEDICATED_NETWORKS = {
@@ -190,7 +188,7 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
         re.MULTILINE,
     )
     assert rules == ALLOWED_TOOLS
-    assert broker.count("- allow:") == len(ALLOWED_TOOLS) == 20
+    assert broker.count("- allow:") == len(ALLOWED_TOOLS) == 18
 
     immich_schema = json.loads(_text(repo_root, IMMICH_SCHEMA))
     assert immich_schema["openapi"].startswith("3.0")
@@ -227,11 +225,9 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
         ("/sieve/validate", "post"): "sieve_script_validate",
         ("/sieve/scripts/{name}/activate", "post"): "sieve_script_activate",
         ("/sieve/scripts/deactivate", "post"): "sieve_script_deactivate",
-        ("/calendars", "get"): "calendar_list",
-        ("/calendars/{calendar_id}/events", "post"): "calendar_event_create",
     }
     assert sorted(thundermail_operations.values()) == sorted(THUNDERMAIL_TOOLS)
-    assert len(thundermail_operations) == len(set(thundermail_operations.values())) == 13
+    assert len(thundermail_operations) == len(set(thundermail_operations.values())) == 11
     assert set(thundermail_schema["paths"]) == {
         "/mail/folders",
         "/mail/folders/{id}",
@@ -240,13 +236,12 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
         "/sieve/scripts/{name}/activate",
         "/sieve/scripts/deactivate",
         "/sieve/validate",
-        "/calendars",
-        "/calendars/{calendar_id}/events",
     }
+    assert "calendar" not in thundermail_schema["info"]["description"].lower()
     assert sorted([*immich_operations.values(), *thundermail_operations.values()]) == sorted(
         ALLOWED_TOOLS
     )
-    for path, methods in thundermail_schema["paths"].items():
+    for methods in thundermail_schema["paths"].values():
         operations = {
             method.lower(): operation
             for method, operation in methods.items()
@@ -261,10 +256,6 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
                 error["content"]["application/json"]["schema"]["$ref"]
                 == "#/components/schemas/Error"
             )
-        if path.startswith("/calendars"):
-            assert (
-                "delete" not in operations and "patch" not in operations and "put" not in operations
-            )
 
     schemas = thundermail_schema["components"]["schemas"]
     assert schemas["MailFolderCreate"]["required"] == ["name"]
@@ -276,17 +267,12 @@ def test_broker_config_exposes_only_curated_immich_and_thundermail_targets() -> 
     assert schemas["SieveScriptBody"]["required"] == ["script"]
     assert schemas["SieveScriptBody"]["additionalProperties"] is False
     assert set(schemas["SieveScriptBody"]["properties"]) == {"script"}
-    event = schemas["CalendarEventCreate"]
-    assert event["required"] == ["summary", "start", "end"]
-    assert event["additionalProperties"] is False
-    assert set(event["properties"]) == {"summary", "start", "end", "description", "location"}
-    assert "ical" not in event["properties"] and "ics" not in event["properties"]
+    assert not any(name.startswith("Calendar") for name in schemas)
     request_bodies = {
         ("/mail/folders", "post"): "MailFolderCreate",
         ("/mail/folders/{id}", "patch"): "MailFolderRename",
         ("/sieve/scripts/{name}", "put"): "SieveScriptBody",
         ("/sieve/validate", "post"): "SieveScriptBody",
-        ("/calendars/{calendar_id}/events", "post"): "CalendarEventCreate",
     }
     for (path, method), schema_name in request_bodies.items():
         request_body = thundermail_schema["paths"][path][method]["requestBody"]

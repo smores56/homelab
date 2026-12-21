@@ -1,5 +1,6 @@
-# The agentgateway MCP broker: federates the curated Immich and Thundermail
-# OpenAPI tool surfaces for the personal assistant. It holds the mounted
+# The agentgateway MCP broker: federates the curated Immich album/asset and
+# Thundermail mail-folder/Sieve OpenAPI tool surfaces for the personal assistant.
+# It holds the mounted
 # provider credentials and reaches only the internal Immich and JMAP bridges;
 # it has no public route. The egress proxy runs from egress.yaml on its own
 # assistant-only proxy bridge because v1.8.1 tunnel-mode CONNECT is
@@ -78,5 +79,3 @@ mcp:
       - allow: 'mcp.tool.name == "sieve_script_activate"'
       - allow: 'mcp.tool.name == "sieve_script_deactivate"'
       - allow: 'mcp.tool.name == "sieve_script_delete"'
-      - allow: 'mcp.tool.name == "calendar_list"'
-      - allow: 'mcp.tool.name == "calendar_event_create"'

@@ -27,7 +27,6 @@ CORE_CAPABILITY = "urn:ietf:params:jmap:core"
 MAIL_CAPABILITY = "urn:ietf:params:jmap:mail"
 SIEVE_CAPABILITY = "urn:ietf:params:jmap:sieve"
 BLOB_CAPABILITY = "urn:ietf:params:jmap:blob"
-CALENDAR_CAPABILITY = "urn:ietf:params:jmap:calendars"
 
 _PLACEHOLDER = re.compile(r"\{([A-Za-z][A-Za-z0-9]*)\}")
 

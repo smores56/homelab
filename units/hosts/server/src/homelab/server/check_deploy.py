@@ -805,8 +805,7 @@ def run(ctx: Context, report: Report) -> None:
     )
     tools_needles = (
         "Mcp-Session-Id",
-        "tools 20 calendar True",
-        "calendar-tools-omitted",
+        "tools 18",
         "unlisted-tool-refused",
         "immich_album_list",
         "immich_album_create",
@@ -834,13 +833,8 @@ def run(ctx: Context, report: Report) -> None:
         "sieve_script_activate",
         "sieve_script_deactivate",
         "sieve_script_delete",
-        "calendar_list",
-        "calendar_event_create",
         "Mailbox/get",
         "SieveScript/get",
-        "Calendar/get",
-        "urn:ietf:params:jmap:calendars",
-        "calendar_capability_present",
         "materia-agent-thundermail-app-password",
         "session_http_status 200",
         "human-rules",

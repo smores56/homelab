@@ -213,14 +213,14 @@ def run(ctx: Context, report: Report) -> None:
                 "Immich",
                 "mail_folder_",
                 "sieve_script_",
-                "calendar_event_create",
                 "Built-in `websearch`",
                 "public or general",
                 "never put `/srv` content",
                 "`webfetch`",
                 "remain the source for",
             )
-        ),
+        )
+        and "calendar_" not in instructions,
     )
 
     report.check(

@@ -1947,7 +1947,6 @@ SIEVE = [
     "sieve_script_put", "sieve_script_activate", "sieve_script_deactivate",
     "sieve_script_delete",
 ]
-CALENDAR = ["calendar_list", "calendar_event_create"]
 BASE = IMMICH + MAIL + SIEVE
 stamp = str(int(time.time()))
 session = None
@@ -2077,13 +2076,12 @@ listing = rpc("tools/list")
 if "error" in listing:
     raise SystemExit(f"tools/list failed: {listing['error']}")
 names = sorted(item["name"] for item in listing.get("result", {}).get("tools", []))
-has_calendar = "calendar_list" in names
-expected = sorted(BASE + (CALENDAR if has_calendar else []))
+expected = sorted(BASE)
 if names != expected:
     raise SystemExit(f"unexpected tools: {names!r} != {expected!r}")
 if any("asset_delete" in name or "delete_asset" in name for name in names):
     raise SystemExit("asset deletion tool is exposed")
-print("tools", len(names), "calendar", has_calendar)
+print("tools", len(names))
 expect_refused("immich_asset_delete", {}, None)
 print("unlisted-tool-refused")
 
@@ -2179,36 +2177,6 @@ call("sieve_script_delete", {"path": {"name": scratch_sieve}})
 call("sieve_script_activate", {"path": {"name": previous_active}})
 print("sieve-script-lifecycle", len(scripts), "restored", previous_active)
 
-if has_calendar:
-    calendars = list_data(call("calendar_list"), "calendar_list")
-    if not calendars:
-        raise SystemExit("calendar_list did not return a non-empty list")
-    target_calendar = next(
-        (
-            calendar for calendar in calendars
-            if isinstance(calendar, dict) and calendar.get("isDefault")
-        ),
-        calendars[0],
-    )
-    if not isinstance(target_calendar, dict) or not isinstance(target_calendar.get("id"), str):
-        raise SystemExit("calendar_list entries have no id")
-    created_event = call("calendar_event_create", {
-        "path": {"calendar_id": target_calendar["id"]},
-        "body": {
-            "summary": "homelab gateway proof",
-            "start": "2030-01-01T12:00:00Z",
-            "end": "2030-01-01T12:15:00Z",
-        },
-    })
-    if (
-        not isinstance(created_event, dict)
-        or created_event.get("calendarId") != target_calendar["id"]
-    ):
-        raise SystemExit("calendar_event_create did not return the created event")
-    print("calendar-list-create", len(calendars))
-else:
-    print("calendar-tools-omitted")
-
 PYMCP
 ```
 
@@ -2218,29 +2186,21 @@ unwraps array results from `{"data": ...}`, and treats an HTTP 4xx JSON
 `{"error": ...}` body as a failed call even when the gateway returns it as a
 normal MCP result.
 
-Expected output: `tools 20 calendar True` (or `tools 18 calendar False` only when
-the live session probe omitted the two calendar tools), `unlisted-tool-refused`,
+Expected output: `tools 18`, `unlisted-tool-refused`,
 `immich-list-search ...`, `immich-album-lifecycle`,
-`mail-folder-lifecycle ...`, `sieve-script-lifecycle ... restored main`, and
-`calendar-list-create ...` (or `calendar-tools-omitted`). The script refuses
-asset-deletion names, system-role mail folder deletion, protected Sieve writes
-and active-script deletion with the expected refusal text, and leaves no scratch
-album, folder or script behind. The calendar proof event is intentionally left
-on the selected calendar; remove `homelab gateway proof` at 2030-01-01 in the
-Thundermail calendar UI if it should not remain.
+`mail-folder-lifecycle ...`, and `sieve-script-lifecycle ... restored main`.
+The script refuses asset-deletion names, system-role mail folder deletion,
+protected Sieve writes and active-script deletion with the expected refusal
+text, and leaves no scratch album, folder or script behind.
 
 The `agent-jmap` adapter is secret-free at rest and listens only on
 `10.89.77.3:18013`; its only listener and broker health probe were proved in
 §5.5. Run the authenticated, read-only Thundermail JMAP session probe before
-relying on the mail, Sieve or calendar tools. It reads the existing app password
-from the Podman secret without printing it, checks the fixed session origin,
-mail and Sieve capabilities, `Mailbox/get` and `SieveScript/get`, records whether
-`urn:ietf:params:jmap:calendars` is advertised, and runs `Calendar/get` only when
-it is. If mail or Sieve JMAP is unavailable, stop before retiring the old media
-state or completing cutover and re-plan; if the calendar capability is absent,
-omit `calendar_list` and `calendar_event_create` from the gateway schema and
-`mcpAuthorization` before starting the broker, and expect the 18 non-calendar
-tool names and `calendar-tools-omitted` above.
+relying on the mail and Sieve tools. It reads the existing app password from the
+Podman secret without printing it, checks the fixed session origin, mail and
+Sieve capabilities, and `Mailbox/get` and `SieveScript/get`. If mail or Sieve
+JMAP is unavailable, stop before retiring the old media state or completing
+cutover and re-plan.
 
 ```sh
 sudo python3 - <<'PYJMAP'
@@ -2254,7 +2214,6 @@ ORIGIN = "https://mail.thundermail.com"
 ACCOUNT = "smores@thundermail.com"
 MAIL = "urn:ietf:params:jmap:mail"
 SIEVE = "urn:ietf:params:jmap:sieve"
-CALENDAR = "urn:ietf:params:jmap:calendars"
 password = subprocess.check_output(
     [
         "podman", "secret", "inspect", "--showsecret", "--format", "{{.Secret}}",
@@ -2293,7 +2252,7 @@ primary = session.get("primaryAccounts", {})
 accounts = session.get("accounts", {})
 print("capabilities", sorted(capabilities))
 print("primary_accounts", {
-    key: value for key, value in primary.items() if key in (MAIL, SIEVE, CALENDAR)
+    key: value for key, value in primary.items() if key in (MAIL, SIEVE)
 })
 def account_for(capability):
     if capability not in capabilities:
@@ -2343,32 +2302,13 @@ for capability, method in ((MAIL, "Mailbox/get"), (SIEVE, "SieveScript/get")):
         print(method, "error_type", arguments.get("type"))
         raise SystemExit(f"{method} rejected; stop before the gateway cutover")
     print(method, "response_fields", sorted(arguments.keys()))
-calendar_account = account_for(CALENDAR)
-print("calendar_capability_present", calendar_account is not None)
-if calendar_account is not None:
-    payload = json.dumps({
-        "using": ["urn:ietf:params:jmap:core", CALENDAR],
-        "methodCalls": [["Calendar/get", {"accountId": calendar_account}, "0"]],
-    })
-    api_path = urllib.parse.urlunsplit(("", "", api_url.path or "/", api_url.query, ""))
-    status, body = request("POST", api_path, body=payload)
-    print("Calendar/get", "http_status", status)
-    if status != 200:
-        raise SystemExit("Calendar/get failed; stop or omit calendar tools before the gateway cutover")
-    method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
-    if method_name == "error":
-        print("Calendar/get", "error_type", arguments.get("type"))
-        raise SystemExit("Calendar/get rejected; stop or omit calendar tools before the gateway cutover")
-    print("Calendar/get", "response_fields", sorted(arguments.keys()))
 PYJMAP
 ```
 
 Expected `session_http_status 200`, a `capabilities` list containing the mail
-and Sieve capabilities, a primary account for each, `Mailbox/get http_status 200`
-and `SieveScript/get http_status 200` with their response fields,
-`calendar_capability_present True` (or `False`), and when present a 200
-`Calendar/get`. The script never prints the password, script content or message
-content.
+and Sieve capabilities, a primary account for each, and `Mailbox/get http_status
+200` and `SieveScript/get http_status 200` with their response fields. The script
+never prints the password, script content or message content.
 
 The egress proxy admits only TLS SNI `agent.tinyfish.ai` pinned to
 `agent.tinyfish.ai:443` on CONNECT `10.89.78.2:18012`; the internal TLS 443 bind
