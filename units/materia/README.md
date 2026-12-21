@@ -264,10 +264,10 @@ broker `agentgateway` and secret-free egress proxy `agentgateway-egress`, the
 agent-facing MCP broker `agentgateway-agents` and its secret-free egress adapter
 `agentgateway-agents-egress`, the secret-free-at-rest JMAP adapter `agent-jmap`,
 collectors, mail stream, assistant updater and the feeds and agent-local backup
-profiles. The `agent-mail-stream` and `agent-collect-calendar` collectors remain
-parked in `MANIFEST.toml` until the cutover task and dial Fastmail's
-`imap.fastmail.com:993` and `https://caldav.fastmail.com/dav/` endpoints with
-the collectors-only Fastmail app password; the `host-jobs` component carries the GitHub capture,
+profiles. The `agent-mail-stream` and `agent-collect-calendar` collectors are
+enabled after the cutover and dial Fastmail's `imap.fastmail.com:993` and
+`https://caldav.fastmail.com/dav/` endpoints with the collectors-only Fastmail
+app password; the `host-jobs` component carries the GitHub capture,
 state and home snapshots, wallpapers backup profile and the tailnet Serve
 reconciler. The gateway broker is the only holder of the Immich API key and
 Fastmail API token, serves MCP at fixed `10.89.75.2:18011` on the

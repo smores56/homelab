@@ -373,7 +373,7 @@ def test_fastmail_app_password_mounts_only_in_collectors(repo_root: Path) -> Non
     ]
 
 
-def test_fastmail_collectors_are_parked_until_cutover(repo_root: Path) -> None:
+def test_fastmail_collectors_are_enabled_after_cutover(repo_root: Path) -> None:
     manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
     assert manifest["Secrets"] == [
         "agent-assistant-password",
@@ -385,13 +385,13 @@ def test_fastmail_collectors_are_parked_until_cutover(repo_root: Path) -> None:
         "agent-tinyfish-api-key",
     ]
     rows = {row["Service"]: row for row in manifest["Services"]}
-    assert rows["agent-collect-calendar.service"]["State"] == "inert"
+    assert rows["agent-collect-calendar.service"]["State"] == "lazy"
     assert rows["agent-collect-calendar.service"]["Disabled"] is True
     assert rows["agent-collect-calendar.service"]["Oneshot"] is True
-    assert rows["agent-collect-calendar.timer"]["State"] == "lazy"
-    assert rows["agent-collect-calendar.timer"]["Disabled"] is True
-    assert rows["agent-mail-stream.service"]["State"] == "lazy"
-    assert rows["agent-mail-stream.service"]["Disabled"] is True
+    assert "State" not in rows["agent-collect-calendar.timer"]
+    assert "Disabled" not in rows["agent-collect-calendar.timer"]
+    assert "State" not in rows["agent-mail-stream.service"]
+    assert "Disabled" not in rows["agent-mail-stream.service"]
 
 
 def test_collector_services_have_standalone_shapes(repo_root: Path) -> None:
@@ -484,7 +484,7 @@ def test_collector_manifest_entries_and_timers(repo_root: Path) -> None:
     for name in ("sync", "calendar", "finance"):
         service_row = services[f"agent-collect-{name}.service"]
         assert service_row["Type"] == "unit"
-        assert service_row["State"] == ("inert" if name == "calendar" else "lazy")
+        assert service_row["State"] == "lazy"
         assert service_row["Disabled"] is True
         assert service_row["Oneshot"] is True
         timer_row = services[f"agent-collect-{name}.timer"]
