@@ -183,6 +183,21 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(
     ):
         assert entries[key]["mode"] == "copy"
         assert entries[key]["permissions"] == "0644"
+    for relative in (
+        "plugin.toml",
+        "init.ts",
+        "index.ts",
+        "rpc.ts",
+        "lib/activity.ts",
+        "lib/context.ts",
+        "lib/relay.ts",
+        "lib/runtime.ts",
+        "lib/state.ts",
+        "lib/tools.ts",
+    ):
+        entry = entries[f"~/.config/opencode/plugins/one-coordinator/{relative}"]
+        assert entry["mode"] == "copy", relative
+        assert entry["permissions"] == "0644", relative
     assert entries["~/.config/eza/theme.yml"]["mode"] == "absent"
     for key in (
         "~/.local/bin/opencode",

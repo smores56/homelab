@@ -198,6 +198,9 @@ ensure_subid /etc/subgid subgid
 for path in "$agent_home" "$agent_home/.config" "$agent_home/.config/opencode" \
   "$agent_home/.config/opencode/.env" "$agent_home/.config/opencode/opencode.json" \
   "$agent_home/.config/opencode/AGENTS.md" "$agent_home/.config/opencode/service.json" \
+  "$agent_home/.config/opencode/plugins" \
+  "$agent_home/.config/opencode/plugins/one-coordinator" \
+  "$agent_home/.config/opencode/plugins/one-coordinator/lib" \
   "$agent_home/.config/gh" "$agent_home/.config/gh/token" \
   "$agent_home/.agent-browser" "$agent_home/.agent-browser/skill-data" \
   "$agent_home/.config/shell" "$agent_home/.config/shell/env.sh" \
@@ -390,6 +393,12 @@ for source in \
   "$script_dir/agent-config.py"; do
   [ -r "$source" ] || die "missing $source"
 done
+one_coordinator_plugin_src=$common_home/.config/opencode/plugins/one-coordinator
+one_coordinator_plugin_files="plugin.toml init.ts index.ts rpc.ts lib/activity.ts lib/context.ts lib/relay.ts lib/runtime.ts lib/state.ts lib/tools.ts"
+for relative in $one_coordinator_plugin_files; do
+  [ -r "$one_coordinator_plugin_src/$relative" ] ||
+    die "missing $one_coordinator_plugin_src/$relative"
+done
 run install -d -m 0755 -o agent -g "$agent_group" \
   "$agent_home/.config/shell" "$agent_home/.config/shell/opencode"
 if [ "$dry_run" = true ]; then
@@ -407,6 +416,14 @@ run install -m 0644 -o agent -g "$agent_group" \
 run install -m 0755 -o agent -g "$agent_group" \
   "$common_home/.config/shell/opencode/bash" \
   "$agent_home/.config/shell/opencode/bash"
+run install -d -m 0755 -o agent -g "$agent_group" \
+  "$agent_config/plugins" "$agent_config/plugins/one-coordinator" \
+  "$agent_config/plugins/one-coordinator/lib"
+for relative in $one_coordinator_plugin_files; do
+  run install -m 0644 -o agent -g "$agent_group" \
+    "$one_coordinator_plugin_src/$relative" \
+    "$agent_config/plugins/one-coordinator/$relative"
+done
 
 if [ "$dry_run" = true ]; then
   printf 'would: write %s (port 49374) from %s\n' "$agent_service" "$owner_password"

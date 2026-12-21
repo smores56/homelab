@@ -499,3 +499,189 @@ in progress is left alone. When it moved the dotfiles checkout it runs
 five-minute limit; a refusal or a timeout writes the marker the prompt shows.
 A failed run is a failed unit or a line in
 `~/Library/Logs/git-fetch.log`; a dead registration is skipped.
+
+## One coordinator live proof
+
+Scratch OpenCode server runs on `OpenCode 2.5.1` (`opencode v2.5.1`) with an
+isolated `HOME`/`XDG_*` tree and a mock model provider. The local plugin folder
+is auto-discovered under `~/.config/opencode/plugins/one-coordinator` with no
+`opencode.json` plugin entry. Commands are summarized with task/session IDs,
+statuses and outcomes only; no snapshots, transcripts, raw report bodies, file
+contents or secrets are recorded here.
+
+### Core server proof
+
+- `python3 /tmp/opencode/proof_core_scenarios.py`: passed. Coordinator
+  `ses_d698a9394ffekrh5BNHh3Jiefw` (neutral folder) drove the task ledger.
+  `test_task_ledger_transitions`: `t1` queued→dropped; claiming it done again
+  was refused; filtered `list_tasks` matched. `test_finish_task_refuses_active_or_blocked_worker`:
+  `t2` refused done while waiting-permission; `t9` refused done while busy;
+  after permission resolution and its report, `t2` closed done with worker
+  session `ses_d698a3fcbffeF25stXllCrr497` retained and unarchived.
+  `test_delegate_bounded_prompt`: `t2` prompt was 723 characters, carried its
+  task brief, named note, boundaries and report contract, and omitted the
+  global brief and unnamed note. `test_worker_permissions_explicit`: with host
+  `session.permissions = "autoaccept"`, `t2` worker `ses_d698a3fcbffeF25stXllCrr497`
+  was a top-level `[t2] Write A` session in canonical `repo-a` with explicit
+  edit/shell `ask` rules and produced one real waiting-permission prompt.
+  `test_delegate_canonical_and_overlap_lock`: writer `t3`
+  (`ses_d698a318affetS31PMvZGsCBX0`) held `repo-a`; attempts `t4` (descendant),
+  `t5` (equal) and `t6` (ancestor) were refused naming the overlapping open
+  writer; read worker `t7` (`ses_d698a1762ffeq3lqCGpe4EumFf`) shared `repo-a`;
+  writer `t8` (`ses_d698a10abffeXlK3v3SaBd3edg`) succeeded in sibling `repo-b`.
+  `test_delegate_serialized_race`: concurrent `t10`/`t11` delegates on `repo-c`
+  left one open (`t10`/`ses_d6989fd9fffeoqYxAXg03rPYnL`) and one queued
+  (`t11`), with the other call refused for overlap.
+  `test_follow_up_preserves_seen_ids` and `test_report_relay_dedupe_bounds`:
+  `t8` stored and indexed round 1 and bounded/truncated round 2 once each,
+  retained 2 seen message IDs across `follow_up`, delivered labelled untrusted
+  previews with `read_report`/`finish_task` guidance, omitted full report text
+  from snapshots and notices, and `read_report` returned full stored text with
+  untrusted framing. `test_brief_note_tools`: partial brief update preserved
+  other fields, empty update was refused, recall matched case-insensitively and
+  omitted non-matches, and forget removed a known note once and rejected the
+  unknown ID.
+- `python3 /tmp/opencode/proof_active_block.py` (`test_active_block_freshness`): passed. Coordinator
+  `ses_d698a9394ffe70Zws3lXLV0cEg` received exactly one
+  `<context key="coordinator.active">` block on normal turns (908 characters),
+  on the tool continuation immediately after `set_brief`, and on the next turn
+  with the updated goal/step; queued brief text, note bodies and report text
+  were absent. Non-coordinator session
+  `ses_d698a54ccffeKxBryT3FJ1g9HM` received no block. Native
+  `POST /api/session/ses_d698a9394ffe70Zws3lXLV0cEg/compact` returned 200 and
+  emitted one native compaction summary request; the first post-compaction
+  coordinator request still received the fresh block. Worker
+  `ses_d698a634fffeQjk8WvDk6z4dWW` owned `t2` round 1.
+- `python3 /tmp/opencode/test_task7_live.py` (`test_notices_outbox_reconcile`, `test_coordinator_target_validation`): passed. Coordinator
+  `ses_d698a3668ffed7hiA6c0phYVWH` drove worker `t1`
+  (`ses_d698a6c20ffeuQOM9rdRkdmLPu`, write): two waiting-permission episodes
+  enqueued and delivered one notice each across rounds 1–2, and
+  `test_coordinator_target_validation` refused archived `ses_d698a3325ffem7qwTQxkQ5mCLU`,
+  worker `t1` and a missing session with `invalid_target` while preserving the
+  selected coordinator. Worker `t2` (`ses_d698a5f8fffeL4UAsDXVLtFE07`, write)
+  produced two waiting-question episodes with one notice each; worker `t3`
+  (`ses_d698a52c9ffexZYNnaSwvbER66`, read) produced two error episodes with one
+  notice each. Deleting the first coordinator cleared only the pointer, kept
+  brief/notes/4 tasks/reports, and left `t4` (`ses_d698a3bb6ffePNB99yNK6Ky7re`)
+  report notice pending with attempts and lastError; selecting new coordinator
+  `ses_d698a3668ffed7hiA6c0phYVWH` flushed pending notices to zero and cleared
+  `relayError`.
+- `python3 /tmp/opencode/test_task7_restart.py` (`test_notices_outbox_reconcile` restart recovery): passed. Seeded coordinator
+  `ses_d698a9004ffeWaM9DeQ5LvDEv0`; startup reconcile captured unreported
+  `t1` (`ses_d698a8ffdffeFcmXHkJztbeQmX`) once as report ready, marked
+  `t2` error (`ses_d698a8e37ffee83ZRirdSp09S5`, one notice), retained open
+  missing worker `t3` (`ses_d698a8c66ffe77GxFNjkb3QChB`) as Session gone,
+  cleared stale `t4` blocked episode (`ses_d698a8d89ffeSNylxeZ0xaVNhS`), left
+  ghost report `t5` readable as incomplete body. A server restart added no
+  duplicate report or notice; `follow_up` on `t4` re-entered waiting-permission
+  and delivered one new notice.
+
+### GUI and deployment proof
+
+Local environment: `opencode v2.5.1` CLI server half; no OpenCode Desktop/Rune
+host is installed in the `agent-coding` container. The contract `1.22` plugin
+API reference was used for manifest and Rune API preflight; it does not
+replace the operator-run desktop proof below.
+
+Manifest/API preflight (contract 1.22 reference):
+
+- Local root `plugin.toml` shape is documented with `id = "one-coordinator"`,
+  `name`, `version`, `contract = "1.22"`, `entry = "init.ts"` and only
+  `capabilities = ["server-rpc"]`; no package build or `opencode.json` entry.
+- Reference 1.22 documents `plugin.defineWindow`, `ctx.AddPanel` with
+  `mobile: { title, order, kind: "drawer", icon }`, server-scoped
+  `Server.RpcAsync(..., { server })`, `Server.OnEvent(prefix, { server })`,
+  `Sessions.Get(sessionId, server)`, `Sessions.List({ server, directory })`,
+  `Tabs.Open({ server, sessionId })`, synchronous `AddTitlebarItem.show`,
+  `AddCommand`, `Layout.TogglePanel`, `ctx.FocusChanged`, `ctx.Disposing`, and
+  the built-in `ui.*` widgets used (`box/row/col`, `text`, `markdown`,
+  `badge`, `button`, `tabs`, `segmented`, `table`, `collapsible`, `field`,
+  `loader`) with semantic tokens only.
+- Static contracts reject custom theme/shader/CSS/`ui.hex`/dialog/popover/
+  full-window/sidebar-slot APIs, `Sessions.SetOwner`, hidden rows and extra
+  capabilities.
+- Information hierarchy contracts require Overview to lead with actionable
+  **Needs you** and **Reports to review** sections before **Big picture**,
+  annotate each Needs-you row with its reason and directory, use compact
+  timestamps, give Worker and Working-on distinct table columns, show note
+  source badges and filter counts, and suppress zero tab badges.
+
+Local deployment checks:
+
+- `uv run --locked --all-packages pytest units/dotfiles/engine/tests/test_one_coordinator.py units/dotfiles/engine/tests/test_configs.py units/dotfiles/engine/tests/test_agent_scripts.py -q`:
+  exit code 0, 46 collected tests passed (16 one-coordinator contracts, 17
+  config contracts, 13 agent-script contracts).
+- `bash -n units/dotfiles/engine/tests/apply-lane.sh` exit 0; `shellcheck`
+  on `apply-lane.sh` and `install-agent-account.sh` exit 0.
+- `python3 /tmp/opencode/verify_deployed_server.py`: passed. Ten load-time
+  plugin files were copied at mode `0644` under an isolated
+  `~/.config/opencode/plugins/one-coordinator` with no `opencode.json` plugin
+  entry; `opencode v2.5.1` `serve` started, `snapshot` returned coordinator
+  null, and neutral session `ses_d69760617ffez5EyenUX2xijWZ` was accepted by
+  `setCoordinator` and returned by `snapshot`. This proves auto-discovery and
+  the server half with manifest/window files and fixed owner-style copies; it
+  does not exercise Rune.
+- Plugin folder copy coverage enumerates all 10 `.ts`/`.toml` load-time files
+  and matches both owner `dotfiles.toml` `mode = "copy"`/`0644` entries and
+  the agent installer list. The installer dry-run plans agent-owned `0755`
+  directories for `plugins`, `one-coordinator` and `lib`, and agent-owned
+  `0644` copies for every file; a planted symlink at the agent `plugins`
+  directory is refused before pre-check passes. `apply-lane.sh` asserts fixed
+  owner copies are mode `644`.
+
+Operator-run Rune proof (UNRESOLVED — required before claiming live GUI proof):
+
+No OpenCode Desktop/Rune host or privileged owner/agent deployment run is
+available in this container. `test_panel_read_only_overview_workers_notes` and
+`test_panel_native_controls` were not run; the scenarios below remain
+unverified and are recorded as unresolved for operator execution.
+
+- Deployment/loading: owner Rune desktop loads the fixed `0644` copies from
+  `~/.config/opencode/plugins/one-coordinator` without a build step or
+  `opencode.json` plugin entry; the agent-owned coding-server config under
+  `/var/home/agent/.config/opencode/plugins/one-coordinator` is seeded by
+  `install-agent-account.sh` as agent-owned `0644` copies and the running
+  agent OpenCode server loads the server half; manifest `contract = "1.22"`
+  and `capabilities = ["server-rpc"]` are accepted without extra capability.
+- Coordinator setup/core loop: a neutral-folder session selected with
+  `Coordinator: Use this session` appears in snapshot/panel/titlebar; neutral
+  setup/recovery applies with no auto-selection or routine rotation. Brief and
+  note tools, `t1` write / `t2` read / `t3` queued tasks, top-level worker
+  titles/directories, bounded briefs, overlap/ancestor/descendant and
+  race/read-share/separate-writer delegates, `follow_up` seen IDs, explicit
+  worker permissions overriding host `session.permissions = "autoaccept"`
+  with a native user-resolved permission prompt, worker/non-coordinator tool
+  refusal, and `finish_task` busy/blocked refusal without deletion, archival
+  or stop remain to be observed against the desktop host; the equivalent
+  server scenarios passed in the core scratch proof above.
+- Relay/outbox/recovery: report body-before-index, bounded untrusted preview
+  wake, duplicate-event/follow-up suppression, `read_report` framing,
+  snapshot preview-only privacy, one notice per waiting-permission/question/
+  error episode, failed-wake retry/flush and deleted-pointer preservation,
+  invalid-target refusal, startup reconcile once/no duplicates, stale-marker
+  clearing and later re-entry notice, missing worker `Session gone`,
+  `relayError` surfacing/clearing, and ignoring queued/closed tasks remain to
+  be observed in the integrated Rune build; the core scratch proof passed
+  these server behaviors.
+- Context, compaction and native controls: outgoing coordinator requests
+  before/after brief, tool continuation, non-coordinator/auxiliary absence,
+  first request after native automatic compaction, fresh active block and
+  exclusions remain to be inspected in the operator build (core scratch proof
+  passed native `POST /api/session/{id}/compact` and post-compaction
+  freshness). Rune proof must confirm the Coordinator tab sits beside built-in
+  Review/Browser/Terminal, narrow window folds into the native More drawer with
+  no full-screen/sidebar takeover, Overview/Workers/Notes render in empty/
+  no-coordinator/populated/error states with exact host status badges (Queued,
+  Needs you, Working, Error, Report ready, Idle, Done/Dropped, Session gone),
+  relay-error/pending warnings, bounded previews, notes filter and read-only
+  behavior; missing-session Needs-you rows are badge-only with no Open action;
+  click-through calls server-scoped `Tabs.Open` only for open live workers
+  (queued/closed/missing do nothing); titlebar counts/toggle work from
+  coordinator and worker sessions with neutral setup label; command selection
+  and recovery after deletion work; refresh on mount/focus/active-server
+  change/`rpc.one-coordinator.changed`/`Sessions.Changed` without ledger
+  refetch on host status; server switching scopes RPC/events/titlebar/panel;
+  and light/dark themes show native widgets/tokens with no custom styling,
+  `Sessions.SetOwner`, hidden rows or extra capability.
+
+Gate: `mise run check` exit code 0, summary line `Finished in 17.7ms` (138 root, 136 engine, 579 tooling and 209 homelab tests passed; format, lint, types, guards and home layout checks passed).

@@ -25,6 +25,18 @@ exclude = ["__pycache__", ".agents/**"]
 # as a copy. A helper one imports needs its own copy entry; the rest of the
 # plugin tree stays linked.
 "~/.config/opencode/plugins/idle-compact/index.ts" = { mode = "copy", permissions = "0644" }
+# one-coordinator loads both halves and every helper from its folder; keep the
+# whole load-time tree as fixed copies for the owner's Rune desktop.
+"~/.config/opencode/plugins/one-coordinator/plugin.toml" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/init.ts" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/index.ts" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/rpc.ts" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/lib/activity.ts" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/lib/context.ts" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/lib/relay.ts" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/lib/runtime.ts" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/lib/state.ts" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/plugins/one-coordinator/lib/tools.ts" = { mode = "copy", permissions = "0644" }
 # lazygit on macOS reads ~/Library/Application Support unless XDG_CONFIG_HOME is set.
 "~/.config/lazygit/config.yml" = { variants = [
   { os = "macos", target = "~/Library/Application Support/lazygit/config.yml" },

@@ -116,8 +116,62 @@ def test_install_agent_dry_run_plans_with_canonical_homes(repo_root: Path, tmp_p
         "(agent-tools MCP https://agent-tools.stonecat-jazz.ts.net/mcp)" in completed.stdout
     )
     assert "would: remove legacy agent GitHub/TinyFish credential files" in completed.stdout
+    plugin_dest = f"{agent}/.config/opencode/plugins/one-coordinator"
+    assert (
+        f"would: install -d -m 0755 -o agent -g agent "
+        f"{agent}/.config/opencode/plugins {plugin_dest} {plugin_dest}/lib"
+    ) in completed.stdout
+    plugin_src = (
+        _script(repo_root, "install-agent-account.sh").resolve().parents[5]
+        / "units/dotfiles/common/state/home/.config/opencode/plugins/one-coordinator"
+    )
+    for relative in (
+        "plugin.toml",
+        "init.ts",
+        "index.ts",
+        "rpc.ts",
+        "lib/activity.ts",
+        "lib/context.ts",
+        "lib/relay.ts",
+        "lib/runtime.ts",
+        "lib/state.ts",
+        "lib/tools.ts",
+    ):
+        assert (
+            f"would: install -m 0644 -o agent -g agent "
+            f"{plugin_src / relative} {plugin_dest}/{relative}"
+        ) in completed.stdout
     lines = (tmp_path / "tooling.log").read_text(encoding="utf-8").splitlines()
     assert lines[:2] == ["home-layout check smores", "home-layout path agent"]
+
+
+def test_install_agent_plugin_symlink_precheck_and_copies(repo_root: Path, tmp_path: Path) -> None:
+    install = _script(repo_root, "install-agent-account.sh").read_text(encoding="utf-8")
+    precheck = install.split('for path in "$agent_home"', 1)[1].split(
+        'refuse_symlink "$path"\ndone', 1
+    )[0]
+    for path in (
+        '"$agent_home/.config/opencode"',
+        '"$agent_home/.config/opencode/plugins"',
+        '"$agent_home/.config/opencode/plugins/one-coordinator"',
+        '"$agent_home/.config/opencode/plugins/one-coordinator/lib"',
+    ):
+        assert path in precheck, path
+    assert "one_coordinator_plugin_files" in install
+    assert '"$one_coordinator_plugin_src/$relative"' in install
+    assert '"$agent_config/plugins/one-coordinator/$relative"' in install
+    assert 'run install -m 0644 -o agent -g "$agent_group"' in install
+    assert 'die "missing $one_coordinator_plugin_src/$relative"' in install
+
+    env, _owner, agent = _install_env(tmp_path)
+    plugins = agent / ".config/opencode/plugins"
+    plugins.parent.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    plugins.symlink_to(outside)
+    completed = _run_script(repo_root, tmp_path, "install-agent-account.sh", "--dry-run", env=env)
+    assert completed.returncode == 1
+    assert f"refusing symlinked path: {plugins}" in completed.stdout + completed.stderr
 
 
 def test_install_agent_dry_run_refuses_drifted_owner_before_any_plan(
