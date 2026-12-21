@@ -353,7 +353,8 @@ RUN set -eux; \
 # console. `sshd -t` parses the shipped /etc/ssh/sshd_config, which includes the
 # sshd_config.d drop-in; a container build carries no host keys yet (sshd-keygen
 # runs at first boot) and sshd refuses to parse without one, so the check runs
-# against a throwaway key that is deleted in the same layer.
+# against a throwaway key that is deleted in the same layer. OpenSSH 10 prints
+# CamelCase keywords in `sshd -T`, so exact matches lowercase the output first.
 RUN set -eux; \
     mkdir -p /run/sshd; \
     tmp=$(mktemp -d); \
@@ -370,10 +371,10 @@ RUN set -eux; \
     test "$(wc -l < /etc/ssh/authorized_keys.d/root)" -eq 1 || { echo "the root key file must carry exactly one key line" >&2; exit 1; }; \
     ! grep -q 'PRIVATE KEY' /etc/ssh/authorized_keys.d/smores /etc/ssh/authorized_keys.d/root || { echo "a shipped authorized-keys file carries private key material" >&2; exit 1; }; \
     for keyfile in smores root; do keytype=$(awk '{print $1}' "/etc/ssh/authorized_keys.d/$keyfile"); sshd -T -o HostKey="$tmp/hostkey" | awk -v t="$keytype" 'tolower($1) == "pubkeyacceptedalgorithms" { n = split(tolower($2), a, ","); for (i = 1; i <= n; i++) if (a[i] == t) found = 1 } END { exit !found }' || { echo "sshd does not accept the shipped $keyfile login key type; this build would lock the host out" >&2; exit 1; }; done; \
-    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | grep -qxE 'permitrootlogin (prohibit-password|without-password)' || { echo "effective sshd policy does not allow root by key only" >&2; exit 1; }; \
+    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk '{ print tolower($0) }' | grep -qxE 'permitrootlogin (prohibit-password|without-password)' || { echo "effective sshd policy does not allow root by key only" >&2; exit 1; }; \
     allowusers=$(sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk 'tolower($1) == "allowusers" { print tolower($2) }' | sort | paste -sd, -); \
     test "$allowusers" = "root,smores" || { echo "effective sshd policy does not allow exactly smores and root" >&2; exit 1; }; \
-    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u' || { echo "effective sshd policy does not read the per-user authorized key file" >&2; exit 1; }; \
+    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk '{ print tolower($0) }' | grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u' || { echo "effective sshd policy does not read the per-user authorized key file" >&2; exit 1; }; \
     rm -rf "$tmp"
 
 # Host binaries: release artifacts with a pinned SHA-256, not distribution

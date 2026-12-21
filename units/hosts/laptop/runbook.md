@@ -915,8 +915,9 @@ After the reboot, prove the live sshd, key file and public-zone removal:
 ```sh
 systemctl is-active sshd.service
 sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1 \
+  | tr '[:upper:]' '[:lower:]' \
   | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|permitemptypasswords|pubkeyauthentication|allowusers|authorizedkeysfile|allowtcpforwarding|allowstreamlocalforwarding|allowagentforwarding|x11forwarding|permituserrc|maxauthtries|logingracetime) '
-sudo sshd -T | grep -E '^listenaddress '
+sudo sshd -T | tr '[:upper:]' '[:lower:]' | grep -E '^listenaddress '
 stat -c '%U:%G %a' /etc/ssh/authorized_keys.d/warpgate
 sudo wc -l /etc/ssh/authorized_keys.d/warpgate
 sudo sha256sum /etc/ssh/authorized_keys.d/warpgate

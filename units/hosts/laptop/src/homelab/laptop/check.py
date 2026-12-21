@@ -1302,13 +1302,15 @@ def check_sshd(ctx: Context) -> None:
         "'allowagentforwarding no' 'allowtcpforwarding no' 'allowstreamlocalforwarding no' "
         "'permituserrc no' 'maxauthtries 10' 'logingracetime 60'",
         "grep -qxE 'permitrootlogin (prohibit-password|without-password)'",
-        "grep -c '^listenaddress '",
-        "grep -qx 'listenaddress \\[::\\]:22'",
-        "grep -qx 'listenaddress 0\\.0\\.0\\.0:22'",
+        "listeners=$(sshd -T -o HostKey=\"$tmp/hostkey\" | awk '{ print tolower($0) }')",
+        "test \"$(printf '%s\\n' \"$listeners\" | grep -c '^listenaddress ')\" -eq 2",
+        "printf '%s\\n' \"$listeners\" | grep -qx 'listenaddress \\[::\\]:22'",
+        "printf '%s\\n' \"$listeners\" | grep -qx 'listenaddress 0\\.0\\.0\\.0:22'",
     ]
     build_ok = (
         key_ok
         and all(needle in containerfile for needle in build_needles)
+        and containerfile.count("awk '{ print tolower($0) }'") == 2
         and "authorized-keys.d/smores" not in code
     )
     ctx.record(

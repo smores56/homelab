@@ -385,7 +385,9 @@ COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/build/warpgate.pub
 # address (no base drop-in re-enables password or root-password login), and the
 # effective listenaddress lines prove the default wildcard pair with no
 # base-drop-in ListenAddress override: firewalld's public zone and the tailnet
-# ACL gate the network path, not an sshd bind address.
+# ACL gate the network path, not an sshd bind address. OpenSSH 10 prints
+# CamelCase keywords and values in `sshd -T`, so exact matches lowercase the
+# output first.
 RUN set -eux; \
     chown root:root /etc/ssh/authorized_keys.d/warpgate; \
     chmod 0644 /etc/ssh/sshd_config.d/05-tailnet-ssh.conf /etc/ssh/authorized_keys.d/warpgate; \
@@ -402,15 +404,16 @@ RUN set -eux; \
     ! grep -q 'sk-' /etc/ssh/authorized_keys.d/warpgate || { echo "the Warpgate key file carries a FIDO handle; the target uses a plain Ed25519 key" >&2; exit 1; }; \
     ! grep -rqEi '^[[:space:]]*ListenAddress[[:space:]]' /etc/ssh/sshd_config.d || { echo "an sshd drop-in sets ListenAddress; the laptop keeps the default wildcard listener and firewalld gates the network path" >&2; exit 1; }; \
     for addr in 203.0.113.7 127.0.0.1; do \
-      effective=$(sshd -T -o HostKey="$tmp/hostkey" -C "user=root,host=localhost,addr=$addr"); \
+      effective=$(sshd -T -o HostKey="$tmp/hostkey" -C "user=root,host=localhost,addr=$addr" | awk '{ print tolower($0) }'); \
       for expected in 'passwordauthentication no' 'kbdinteractiveauthentication no' 'permitemptypasswords no' 'pubkeyauthentication yes' 'allowusers root' 'authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate' 'x11forwarding no' 'allowagentforwarding no' 'allowtcpforwarding no' 'allowstreamlocalforwarding no' 'permituserrc no' 'maxauthtries 10' 'logingracetime 60'; do \
         printf '%s\n' "$effective" | grep -qx "$expected" || { echo "effective sshd policy from $addr lacks: $expected" >&2; exit 1; }; \
       done; \
       printf '%s\n' "$effective" | grep -qxE 'permitrootlogin (prohibit-password|without-password)' || { echo "effective sshd policy from $addr does not allow root by key only" >&2; exit 1; }; \
     done; \
-    test "$(sshd -T -o HostKey="$tmp/hostkey" | grep -c '^listenaddress ')" -eq 2 || { echo "effective sshd listener is not the default wildcard pair; the tailnet-only path relies on firewalld" >&2; exit 1; }; \
-    sshd -T -o HostKey="$tmp/hostkey" | grep -qx 'listenaddress \[::\]:22' || { echo "effective sshd does not listen on the default IPv6 wildcard" >&2; exit 1; }; \
-    sshd -T -o HostKey="$tmp/hostkey" | grep -qx 'listenaddress 0\.0\.0\.0:22' || { echo "effective sshd does not listen on the default IPv4 wildcard" >&2; exit 1; }; \
+    listeners=$(sshd -T -o HostKey="$tmp/hostkey" | awk '{ print tolower($0) }'); \
+    test "$(printf '%s\n' "$listeners" | grep -c '^listenaddress ')" -eq 2 || { echo "effective sshd listener is not the default wildcard pair; the tailnet-only path relies on firewalld" >&2; exit 1; }; \
+    printf '%s\n' "$listeners" | grep -qx 'listenaddress \[::\]:22' || { echo "effective sshd does not listen on the default IPv6 wildcard" >&2; exit 1; }; \
+    printf '%s\n' "$listeners" | grep -qx 'listenaddress 0\.0\.0\.0:22' || { echo "effective sshd does not listen on the default IPv4 wildcard" >&2; exit 1; }; \
     rm -rf "$tmp"
 
 # The 1Password app is a pinned payload in the runtime extension, and its recipe

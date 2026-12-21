@@ -4245,6 +4245,7 @@ proof:
 
 ```sh
 ssh smortress 'sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1' \
+  | tr '[:upper:]' '[:lower:]' \
   | grep -E '^(permitrootlogin|allowusers|authorizedkeysfile) '
 sudo ss -ltnp | grep -E ':(18020|18021)\b'
 sudo sha256sum /etc/ssh/authorized_keys.d/root
@@ -4466,8 +4467,9 @@ After the reboot, prove the effective policy and firewall on the laptop:
 ```sh
 systemctl is-active sshd.service
 sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1 \
+  | tr '[:upper:]' '[:lower:]' \
   | grep -E '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|permitemptypasswords|pubkeyauthentication|allowusers|authorizedkeysfile|allowtcpforwarding|allowstreamlocalforwarding|allowagentforwarding|x11forwarding|permituserrc|maxauthtries|logingracetime) '
-sudo sshd -T | grep -E '^listenaddress '
+sudo sshd -T | tr '[:upper:]' '[:lower:]' | grep -E '^listenaddress '
 stat -c '%U:%G %a' /etc/ssh/authorized_keys.d/warpgate
 sudo sha256sum /etc/ssh/authorized_keys.d/warpgate
 sha256sum units/platform/state/ssh/authorized-keys.d/warpgate
@@ -4799,7 +4801,7 @@ The negative and inspection commands to timestamp alongside the matrix are:
 ```sh
 # smortress as the operator from a checkout: smores key cannot authenticate root
 ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes root@smortress true
-sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1 | grep -E '^(permitrootlogin|allowusers|authorizedkeysfile) '
+sudo sshd -T -C user=root,host=localhost,addr=127.0.0.1 | tr '[:upper:]' '[:lower:]' | grep -E '^(permitrootlogin|allowusers|authorizedkeysfile) '
 # Broker known_hosts and target host keys: compare loopback and Service scans,
 # then inspect the seeded [access.stonecat-jazz.ts.net]:2222 and target entries;
 # unknown target keys reject under AutoReject, never prompt.

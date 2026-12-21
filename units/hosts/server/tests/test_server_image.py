@@ -386,10 +386,10 @@ def test_root_and_smores_authorized_keys_are_distinct_and_root_installs_the_warp
         "test -s /etc/ssh/authorized_keys.d/smores",
         "test -s /etc/ssh/authorized_keys.d/root",
         "! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/root",
-        "grep -qxE 'permitrootlogin (prohibit-password|without-password)'",
+        "awk '{ print tolower($0) }' | grep -qxE 'permitrootlogin (prohibit-password|without-password)'",
         'allowusers=$(sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk \'tolower($1) == "allowusers" { print tolower($2) }\' | sort | paste -sd, -)',
         'test "$allowusers" = "root,smores"',
-        "grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u'",
+        "awk '{ print tolower($0) }' | grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u'",
         'sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1',
     ):
         assert expected in containerfile, expected

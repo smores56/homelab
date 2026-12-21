@@ -513,11 +513,13 @@ def test_sshd_is_root_key_only_with_shared_warpgate_key_and_build_checks() -> No
         "'permituserrc no'",
         "'maxauthtries 10'",
         "'logingracetime 60'",
-        "grep -c '^listenaddress '",
-        "grep -qx 'listenaddress \\[::\\]:22'",
-        "grep -qx 'listenaddress 0\\.0\\.0\\.0:22'",
+        "listeners=$(sshd -T -o HostKey=\"$tmp/hostkey\" | awk '{ print tolower($0) }')",
+        "test \"$(printf '%s\\n' \"$listeners\" | grep -c '^listenaddress ')\" -eq 2",
+        "printf '%s\\n' \"$listeners\" | grep -qx 'listenaddress \\[::\\]:22'",
+        "printf '%s\\n' \"$listeners\" | grep -qx 'listenaddress 0\\.0\\.0\\.0:22'",
     ):
         assert expected in containerfile, expected
+    assert containerfile.count("awk '{ print tolower($0) }'") == 2
     assert "authorized-keys.d/smores" not in containerfile
     assert "PermitRootLogin yes" not in dropin
 
