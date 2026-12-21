@@ -1487,13 +1487,13 @@ sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 
   grep -E 'agent(config|gateway|jmap|local|model|proxy|immich|egress|-tools)'
 ```
 
-The collector units stay parked until the cutover, but their definitions already
-dial Fastmail: `agent-mail-stream.service` runs the stream against
-`imap.fastmail.com:993` as `sam.mohr@fastmail.com` with
-`--password-file /run/secrets/agent-fastmail-app-password`, and
-`agent-collect-calendar.service` runs the `calendar` subcommand against the
-discovery root `https://caldav.fastmail.com/dav/` with the same collectors-only
-secret at `/run/secrets/agent-fastmail-app-password`. Only those two units mount
+Both Fastmail collector units are enabled after the cutover:
+`agent-mail-stream.service` runs the stream against `imap.fastmail.com:993` as
+`sam.mohr@fastmail.com` with `--password-file
+/run/secrets/agent-fastmail-app-password`, and `agent-collect-calendar.service`
+runs the `calendar` subcommand against the discovery root
+`https://caldav.fastmail.com/dav/` with the same collectors-only secret at
+`/run/secrets/agent-fastmail-app-password`. Only those two units mount
 `materia-agent-fastmail-app-password`; only `agentgateway` mounts
 `materia-agent-fastmail-api-token`. Prove the rendered definitions:
 
@@ -1507,7 +1507,9 @@ done
 Expected: the mail stream names `imap.fastmail.com:993` and
 `/run/secrets/agent-fastmail-app-password`; the calendar service names
 `https://caldav.fastmail.com/dav/` and the same secret path. The collectors stay
-on the public `systemd-agent-collect` bridge, so this adds no nftables rule.
+on the public `systemd-agent-collect` bridge, so this adds no nftables rule;
+`agent-mail-stream.service` and `agent-collect-calendar.timer` are enabled, and
+`agent-collect-calendar.service` remains a lazy oneshot.
 
 Recreate the image-shipped `agent-local.network` after a change to its options,
 then start the component services in dependency order. `agentgateway` starts
@@ -2710,7 +2712,7 @@ human reconciles it.
 The provider switch is a new feed epoch: Fastmail renumbers IMAP UIDVALIDITY and
 may change CalDAV collections, so old folder and calendar ledgers must not be
 mixed with Fastmail's. Run this operator procedure immediately before the final
-cutover commit that unparks `agent-mail-stream.service` and
+cutover commit that enables `agent-mail-stream.service` and
 `agent-collect-calendar.timer` applies on smortress. A missing or failed
 snapshot, a failed stop, or a non-empty cleared tree stops the cutover.
 
@@ -2790,6 +2792,25 @@ document is derived and carries no source id; its `INBOX` folder ledger does).
 provider epoch; restore one only to a scratch `--target` location as in §6.1 for
 inspection, never in place over `/srv/email`, `/srv/calendar` or
 `/var/lib/state/agent/feeds` while Fastmail feeds are live.
+
+After the cutover commit applies, prove the collector units and live feed trees:
+
+```sh
+sudo systemctl is-active agent-mail-stream.service agent-collect-calendar.timer
+sudo systemctl is-enabled agent-mail-stream.service agent-collect-calendar.timer
+sudo test -s /var/lib/state/agent/feeds/mail/recent.jsonl && echo recent-ok
+sudo test -n "$(sudo find /srv/email -type f -print -quit)" && echo mail-pages-ok
+sudo test -s /var/lib/state/agent/feeds/calendar/state.json && echo calendar-ledger-ok
+sudo test -n "$(sudo find /srv/calendar -type f -name '*.ics' -print -quit)" && echo calendar-pages-ok
+sudo jq -e '.ok == true' /var/lib/state/agent/feeds/mail/state.json
+```
+
+Expected: `active` and `active`, `enabled` and `enabled`, `recent-ok`,
+`mail-pages-ok`, `calendar-ledger-ok`, `calendar-pages-ok`, and `true`.
+Collector service recovery uses `sudo systemctl restart agent-mail-stream.service`
+and `sudo systemctl start agent-collect-calendar.service`; a refusal such as
+`uidvalidity changed` or `folders disappeared` is a stop for human
+reconciliation, never permission to delete or mix feed ledgers.
 
 **The browsing feed is read from Mozilla Sync, and the session file is the
 account's login**: `ffsclient` in the runtime image pulls the account's history

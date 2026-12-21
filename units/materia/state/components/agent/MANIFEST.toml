@@ -103,15 +103,10 @@ Disabled = true
 Oneshot = true
 RestartedBy = ["agent-collect-sync.service", "agent-ffs.network"]
 
-# Fastmail is the provider, but the mail and calendar collectors stay parked
-# until the final cutover task lands after the operator verifies fresh Restic
-# snapshots of the feeds profile sources and clears the old live trees. Unpark
-# them only there so a merged Materia apply cannot start them against old
-# ledgers.
 [[Services]]
 Service = "agent-collect-calendar.service"
 Type = "unit"
-State = "inert"
+State = "lazy"
 Disabled = true
 Oneshot = true
 RestartedBy = ["agent-collect-calendar.service", "agent-ffs.network", "agent-collect.network"]
@@ -132,8 +127,6 @@ RestartedBy = ["agent-collect-sync.timer"]
 [[Services]]
 Service = "agent-collect-calendar.timer"
 Type = "unit"
-State = "lazy"
-Disabled = true
 RestartedBy = ["agent-collect-calendar.timer"]
 
 [[Services]]
@@ -144,8 +137,6 @@ RestartedBy = ["agent-collect-finance.timer"]
 [[Services]]
 Service = "agent-mail-stream.service"
 Type = "unit"
-State = "lazy"
-Disabled = true
 RestartedBy = ["agent-mail-stream.service", "agent-collect.network"]
 
 [[Services]]
