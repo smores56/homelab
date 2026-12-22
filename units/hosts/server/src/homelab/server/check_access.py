@@ -490,6 +490,17 @@ def run(ctx: Context, report: Report) -> None:
 
     cils = sorted(path.name for path in ctx.glob(f"{ROOTFS}/usr/share/selinux/**/*.cil"))
     report.check("the one local policy module is the model map", cils == ["homelab.cil"])
+    home_read = f"{ROOTFS}/usr/share/selinux/homelab/homelab.cil"
+    report.check(
+        "the local policy lets sshd-session read home_root_t for agent forwarding",
+        all(
+            ctx.has(rule, home_read)
+            for rule in (
+                "(allow sshd_session_t home_root_t (dir (getattr search open read lock ioctl)))",
+                "(allow sshd_session_t home_root_t (lnk_file (getattr read)))",
+            )
+        ),
+    )
     report.check(
         "no policy loader unit ships", not ctx.exists(f"{SYSTEMD}/selinux-sudo-rssh.service")
     )

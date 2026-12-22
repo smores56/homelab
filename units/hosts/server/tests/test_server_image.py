@@ -342,6 +342,16 @@ def test_ignition_boundary_and_data_formatting(repo_root: Path) -> None:
     assert "After=systemd-cryptsetup@data.service" in zpool
 
 
+def test_sshd_agent_forwarding_policy_reads_home_root(repo_root: Path) -> None:
+    policy = _text(
+        repo_root, "units/hosts/server/state/rootfs/usr/share/selinux/homelab/homelab.cil"
+    )
+    assert (
+        "(allow sshd_session_t home_root_t (dir (getattr search open read lock ioctl)))" in policy
+    )
+    assert "(allow sshd_session_t home_root_t (lnk_file (getattr read)))" in policy
+
+
 def test_sshd_pam_sudoers_and_firewall_policy(repo_root: Path) -> None:
     dropin = _text(
         repo_root, "units/hosts/server/state/rootfs/etc/ssh/sshd_config.d/05-tailnet-ssh.conf"
