@@ -9,6 +9,8 @@ upstream reference, with a version tag as the deliberate hold.
 from __future__ import annotations
 
 APP_REPO = "ghcr.io/smores56/homelab"
+PYTHON_BASE = "python-base"
+PYTHON_BASE_DOCKERFILE = "units/python-base/image/Containerfile"
 
 # name|upstream reference, in table order.
 APP_IMAGES: tuple[str, ...] = (
@@ -117,9 +119,10 @@ PUBLISH_PLAN_ORDER: tuple[str, ...] = (
     "recovery",
 )
 
-# A derived image builds FROM its base row's tag, so the base row's inputs are
-# the derived row's inputs too, and the caller builds base rows first.
+# A derived image builds FROM its base image's tag, so the base image's inputs
+# are the derived row's inputs too, and the caller builds base rows first.
 DERIVES_FROM: dict[str, str] = {
+    "agent-runtime": PYTHON_BASE,
     "assistant": "agent-runtime",
 }
 
@@ -173,6 +176,8 @@ def app_image_matches(ref: str) -> bool:
 
 
 def built_dockerfile(name: str) -> str:
+    if name == PYTHON_BASE:
+        return PYTHON_BASE_DOCKERFILE
     built = app_image_built(name)
     if built is None:
         raise KeyError(name)

@@ -350,6 +350,13 @@ class PlaneCatalog:
 
     def _built_image_inputs(self) -> tuple[tuple[str, Target], ...]:
         entries: list[tuple[str, Target]] = []
+        # python-base is a published base image outside the app matrix.
+        python_base = Target(
+            "app-image", "app-image", _catalog.PYTHON_BASE, ("python-base-image",), "none"
+        )
+        for path in self.tracked:
+            if path.startswith("units/python-base/"):
+                entries.append((path, python_base))
         names = list(_catalog.PUBLISH_PLAN_ORDER)
         for name in names:
             try:
@@ -369,7 +376,7 @@ class PlaneCatalog:
                     entries.append((f"{base}/**", target))
                 else:
                     entries.append((base, target))
-            # A derived image inherits its base row's inputs.
+            # A derived image inherits its base image's inputs.
             for child, base in _catalog.DERIVES_FROM.items():
                 if child == name:
                     try:
@@ -379,13 +386,6 @@ class PlaneCatalog:
                     for pattern, base_target in list(entries):
                         if base_target.name == base:
                             entries.append((pattern, target))
-        # python-base is a published base image outside the app matrix.
-        python_base = Target(
-            "app-image", "app-image", "python-base", ("python-base-image",), "none"
-        )
-        for path in self.tracked:
-            if path.startswith("units/python-base/"):
-                entries.append((path, python_base))
         recovery = Target("app-image", "app-image", "recovery", ("recovery-image",), "none")
         for path in self.tracked:
             if path.startswith("units/recovery/"):

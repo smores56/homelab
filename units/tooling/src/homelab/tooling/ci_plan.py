@@ -112,9 +112,9 @@ def _image_rows(repo: Path) -> list[ImageRow]:
             pass
     rows: list[ImageRow] = [
         ImageRow(
-            name="python-base",
-            dockerfile="units/python-base/image/Containerfile",
-            pin_prefix="units/python-base/image/Containerfile",
+            name=_catalog.PYTHON_BASE,
+            dockerfile=_catalog.PYTHON_BASE_DOCKERFILE,
+            pin_prefix=_catalog.PYTHON_BASE_DOCKERFILE,
             platforms="linux/amd64,linux/arm64",
             input_patterns=("units/python-base/**", *publish.PUBLISH_SHARED_INPUTS),
             derived=False,

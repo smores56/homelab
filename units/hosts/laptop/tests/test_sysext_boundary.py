@@ -387,6 +387,34 @@ def test_boundary_refuses_collision_between_two_layer_manifests(tmp_path: Path) 
     assert "/usr/share/umbriel/config.toml" in proc.stderr
 
 
+def test_boundary_accepts_staged_host_layer_against_its_own_manifest(tmp_path: Path) -> None:
+    from homelab.tooling.modules import render_host_text
+
+    payload = tmp_path / "payload"
+    stage = _run(
+        STAGE,
+        "--host",
+        "laptop",
+        "--layer",
+        "laptop-session-apps",
+        "--out",
+        str(payload),
+    )
+    assert stage.returncode == 0, stage.stderr
+    image = _write(tmp_path / "Containerfile", render_host_text(REPO, "laptop"))
+    proc = _run(
+        BOUNDARY,
+        "--host",
+        "laptop",
+        "--image",
+        str(image),
+        "--payload",
+        f"laptop-session-apps={payload}",
+    )
+
+    assert proc.returncode == 0, proc.stderr
+
+
 def test_boundary_refuses_generated_payload_collision_with_image(tmp_path: Path) -> None:
     payload = tmp_path / "payload"
     _write(payload / "usr/share/umbriel/config.toml", "payload\n")
