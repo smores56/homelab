@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from homelab.boot_helper.storage import StorageTable
 from homelab.recovery.snapshots import LEGACY_LIVE_PATHS, view_path
-from homelab.tooling.storage import StorageTable
 
 DIRECTORY_ROW = re.compile(r"^\| service \| snapshot paths \| live paths \|$")
 

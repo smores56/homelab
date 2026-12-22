@@ -192,6 +192,7 @@ uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
 uv run --locked --all-packages homelab-tooling check-sops-drift
 uv run --locked --all-packages homelab-tooling check-plane-graph
 uv run --locked --all-packages homelab-tooling check-home-layout
+uv run --locked --all-packages homelab-tooling change-impact --check
 uv run --locked --all-packages pytest \
   units/homelab/tests/test_workspace_dependencies.py \
   units/homelab/tests/test_task_sources.py \

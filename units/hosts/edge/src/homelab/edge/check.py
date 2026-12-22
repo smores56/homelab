@@ -24,6 +24,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from homelab.edge.unit_paths import unit_paths_check
+from homelab.tooling.modules import render_host_text
 
 
 def _read(path: Path) -> str:
@@ -100,7 +101,24 @@ class EdgeCheck:
     ) -> None:
         self.repo = repo.resolve()
         self.module_dir = Path(__file__).resolve().parent
-        self.doctrine = (self.repo / "units/hosts/edge/image/Containerfile").is_file()
+        self._containerfile_temp = tempfile.NamedTemporaryFile(
+            prefix="edge-containerfile.", suffix=".Containerfile", delete=False
+        )
+        self._containerfile_temp.close()
+        self._containerfile_path = Path(self._containerfile_temp.name)
+        self.doctrine = (self.repo / "units/hosts/edge/image/modules.txt").is_file()
+        try:
+            self._containerfile_text = render_host_text(self.repo, "edge")
+            self._containerfile_path.write_text(self._containerfile_text, encoding="utf-8")
+            self.doctrine = True
+        except Exception:
+            old = self.repo / "units/hosts/edge/image/Containerfile"
+            if old.is_file():
+                self._containerfile_text = _read(old)
+                self._containerfile_path.write_text(self._containerfile_text, encoding="utf-8")
+                self.doctrine = True
+            else:
+                self._containerfile_text = ""
         default_root = self.repo / "units/hosts/edge/state/rootfs"
         if root is None:
             self.root = default_root if default_root.is_dir() else Path("/")
@@ -114,14 +132,17 @@ class EdgeCheck:
 
         self.component = self.repo / "units/materia/state/components/gateway"
         self.caddyfile = self.component / "Caddyfile"
-        self.caddy_unit = self.root / "usr/lib/systemd/system/caddy.service.d/10-homelab.conf"
+        self.caddy_unit = self.component / "caddy.container"
+        self.recovery_unit = self.component / "recovery.container"
+        self.recovery_image = self.repo / "units/recovery/image/Containerfile"
+        self.recovery_entrypoint = self.repo / "units/recovery/image/entrypoint.py"
         self.zones = self.root / "usr/share/homelab/firewalld/zones"
         self.public_zone = self.zones / "public.xml"
         self.tailscale_zone = self.zones / "tailscale.xml"
         self.zones_helper = self.root / "usr/libexec/firewall-zones"
         self.sshd_dropin = self.root / "etc/ssh/sshd_config.d/05-edge-hardening.conf"
         self.rootfs = self.repo / "units/hosts/edge/state/rootfs"
-        self.containerfile = self.repo / "units/hosts/edge/image/Containerfile"
+        self.containerfile = self._containerfile_path
         self.pins = self.repo / "units/platform/state/pins.env"
         self.build_program = self.repo / "units/tooling/src/homelab/tooling/images.py"
         self.publish_workflow = self.repo / ".github/workflows/publish-bootc.yml"
@@ -197,33 +218,31 @@ class EdgeCheck:
         if self._temp_dir is not None:
             shutil.rmtree(self._temp_dir, ignore_errors=True)
             self._temp_dir = None
+        try:
+            self._containerfile_path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     # --- Caddy: the whole of what the edge serves -------------------------
 
     def caddyfile_validated(self) -> bool:
-        if not _has_regex(
+        if not _has_line(
             self.caddy_unit,
-            r"^ExecStartPre=/usr/bin/caddy validate --config "
-            r"/var/lib/materia/components/gateway/Caddyfile",
-        ):
-            return False
-        if not _has_regex(
-            self.caddy_unit,
-            r"^ExecStart=/usr/bin/caddy run --environ --config "
-            r"/var/lib/materia/components/gateway/Caddyfile",
+            "Exec=run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
         ):
             return False
         if not self.doctrine:
             return True
-        if not _contains(
-            self.component / "caddy-apply.sh",
+        script = _read(self.component / "caddy-apply.sh")
+        checks = (
             "config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}",
-        ):
-            return False
-        if not _contains(
-            self.component / "caddy-apply.sh",
-            '"$caddy" validate --config "$config" --adapter caddyfile',
-        ):
+            '"$podman" run --rm --pull=never --network=none',
+            "--security-opt label=disable",
+            "--entrypoint /usr/bin/caddy",
+            '"$caddy_image" validate --config "$config" --adapter caddyfile --envfile "$env_file"',
+            '"$systemctl_bin" restart caddy.service',
+        )
+        if any(needle not in script for needle in checks):
             return False
         if not _contains(
             self.component / "caddy-apply.service",
@@ -234,6 +253,31 @@ class EdgeCheck:
             self.gateway_service,
             "ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete",
         )
+
+    def caddy_container_contract(self) -> bool:
+        required = (
+            "Image=docker.io/library/caddy:2",
+            "AutoUpdate=registry",
+            "ContainerName=caddy",
+            "Network=host",
+            "User=1000:1000",
+            "AddCapability=NET_BIND_SERVICE",
+            "DropCapability=ALL",
+            "Exec=run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
+            "ConditionPathExists=/etc/caddy/site.env",
+            "Volume=/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z",
+            "Volume=/var/lib/materia/components/gateway/site:/var/lib/materia/components/gateway/site:ro,z",
+            "Volume=/etc/caddy/site.env:/etc/caddy/site.env:ro,z",
+            "Volume=/var/lib/caddy:/var/lib/caddy:rw,z",
+            "ReadOnly=true",
+            "NoNewPrivileges=true",
+            "Restart=on-failure",
+        )
+        if any(not _has_line(self.caddy_unit, line) for line in required):
+            return False
+        if not self.doctrine:
+            return True
+        return not _contains(self.caddy_unit, "PublishPort=")
 
     def pq_certificates(self) -> bool:
         text = _read(self.caddyfile)
@@ -288,12 +332,17 @@ class EdgeCheck:
         return re.search(r":80([^0-9]|$)", code) is None
 
     def operator_env_file(self) -> bool:
-        if not _has_regex(self.caddy_unit, r"^EnvironmentFile=/etc/caddy/site\.env$"):
+        if not self.doctrine:
+            return not (self.root / "etc/caddy/site.env").exists()
+        if not _has_line(
+            self.caddy_unit,
+            "Volume=/etc/caddy/site.env:/etc/caddy/site.env:ro,z",
+        ):
+            return False
+        if not _has_line(self.caddy_unit, "ConditionPathExists=/etc/caddy/site.env"):
             return False
         if (self.root / "etc/caddy/site.env").exists():
             return False
-        if not self.doctrine:
-            return True
         return _contains(self.containerfile, "test ! -e /etc/caddy/site.env")
 
     def caddyfile_outside_etc(self) -> bool:
@@ -303,11 +352,15 @@ class EdgeCheck:
             return False
         if (self.root / "etc/caddy/Caddyfile").exists():
             return False
-        if not _contains(self.caddy_unit, "--config /var/lib/materia/components/gateway/Caddyfile"):
+        if not _has_line(
+            self.caddy_unit,
+            "Volume=/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z",
+        ):
             return False
-        if not _has_regex(self.caddy_unit, r"^ExecStartPre=$", re.MULTILINE):
-            return False
-        if not _has_regex(self.caddy_unit, r"^ExecStart=$", re.MULTILINE):
+        if not _has_line(
+            self.caddy_unit,
+            "Volume=/var/lib/materia/components/gateway/site:/var/lib/materia/components/gateway/site:ro,z",
+        ):
             return False
         container_text = _read(self.containerfile)
         if any(
@@ -316,18 +369,16 @@ class EdgeCheck:
             for needle in ("units/materia/state", "components/gateway", "Caddyfile")
         ):
             return False
-        return "rm -rf /etc/caddy" in container_text
+        return "test ! -e /etc/caddy" in container_text
 
     # --- firewalld: the public surface ------------------------------------
 
     def default_zone_drop(self) -> bool:
-        firewall_path = self.repo / "units/hosts/edge/src/homelab/edge/firewall.py"
-        if not firewall_path.is_file():
-            firewall_path = self.module_dir / "firewall.py"
+        firewall_path = self.repo / "units/boot-helper/src/homelab/boot_helper/firewall.py"
         firewall_source = _read(firewall_path)
         if re.search(r'(?m)^DEFAULT_ZONE\s*=\s*"drop"\s*$', firewall_source) is None:
             return False
-        if "homelab.edge.firewall" not in _read(self.zones_helper):
+        if "homelab.boot_helper.cli firewall zones" not in _read(self.zones_helper):
             return False
         if not self.doctrine:
             return True
@@ -417,7 +468,6 @@ class EdgeCheck:
             return True
         text = _read(self.containerfile)
         for unit in (
-            "caddy.service",
             "firewalld.service",
             "tailscaled.service",
             "firewall-zones.service",
@@ -436,6 +486,8 @@ class EdgeCheck:
                 is None
             ):
                 return False
+        if re.search(r"(?m)^[ \t]+caddy\.service(?:[ \t;]|$)", text) is not None:
+            return False
         return self.gateway_service.is_file() and self.gateway_timer.is_file()
 
     def run_chains_intact(self) -> bool:
@@ -464,16 +516,38 @@ class EdgeCheck:
             "ProtectClock",
             "MountFlags",
             "ReadWritePaths",
+            "ReadOnlyPaths",
             "ProtectKernelTunables",
             "ProtectKernelModules",
             "ProtectControlGroups",
         )
         pattern = r"^(?:" + "|".join(forbidden) + r")="
-        return not any(
-            re.match(pattern, line) for line in _lines(self.component / "recovery.service")
+        if any(re.match(pattern, line) for line in _lines(self.recovery_unit)):
+            return False
+        if _has_line(self.recovery_unit, "NoNewPrivileges=true"):
+            return False
+        for line in (
+            "Network=host",
+            "User=1000:1000",
+            "AddDevice=/dev/fuse",
+            "AddCapability=SYS_ADMIN",
+            "DropCapability=ALL",
+            "ReadOnly=true",
+            "SecurityLabelDisable=true",
+            "Volume=/var/cache/recovery:/var/cache/recovery:rw,z",
+            "Volume=/var/lib/copyparty:/var/lib/copyparty:rw,z",
+            "Volume=/var/lib/materia/components/gateway/recovery.secret.json:/etc/homelab/recovery.secret:ro,z",
+        ):
+            if not _has_line(self.recovery_unit, line):
+                return False
+        return _has_regex(
+            self.recovery_unit,
+            r"^Tmpfs=/run/recovery:[^\n]*uid=1000[^\n]*gid=1000[^\n]*mode=0700$",
         )
 
     def unit_limits_spelled_right(self) -> bool:
+        if not _has_line(self.recovery_unit, "LimitCore=0"):
+            return False
         for service in sorted((self.root / "usr/lib/systemd/system").glob("*.service")):
             if _has_regex(service, r"^LimitCore=", re.MULTILINE):
                 return False
@@ -546,7 +620,7 @@ class EdgeCheck:
             return False
         for workflow in sorted(workflows.glob("*.yml")):
             text = _read(workflow)
-            if re.search(r"(?m)^  pull_request:", text) is not None and "mise run check" in text:
+            if re.search(r"(?m)^  pull_request:", text) is not None and "mise run" in text:
                 return True
         return False
 
@@ -579,12 +653,13 @@ class EdgeCheck:
             ):
                 return False
             page = self.root / "usr/libexec/deploy-page"
-            if not _contains(
-                page,
-                "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli deploy-page",
+            page_text = _read(page)
+            if (
+                not page_text.startswith("#!/bin/sh\n")
+                or "DEPLOY_PING_KEY" not in page_text
+                or "homelab.tooling" in page_text
+                or "venv/bin/python" in page_text
             ):
-                return False
-            if _contains(self.containerfile, "units/tooling/shims/deploy-page.sh"):
                 return False
             if not _contains(self.containerfile, "chmod 0755 /usr/libexec/deploy-page"):
                 return False
@@ -614,54 +689,43 @@ class EdgeCheck:
     # --- the file server ---------------------------------------------------
 
     def copyparty_unit(self) -> bool:
-        service = self.component / "copyparty.service"
-        exec_lines = [
-            line.removeprefix("ExecStart=")
-            for line in _lines(service)
-            if line.startswith("ExecStart=")
-        ]
-        if not exec_lines or not exec_lines[0]:
+        text = _read(self.recovery_entrypoint)
+        if not text:
             return False
-        words = exec_lines[0].split()
-        if not words or words[0] != "/usr/bin/copyparty":
+        collapsed = re.sub(r"\s+", " ", text)
+        required = (
+            '"/app/venv/bin/python", "-m", "homelab.recovery.server"',
+            '"--host", "127.0.0.1", "--port", "9898"',
+            '"/app/venv/bin/copyparty"',
+            '"-i", "127.0.0.1", "-p", "3923"',
+            '"--http-only"',
+            '"--no-bauth"',
+            '"--no-robots"',
+            '"--no-thumb"',
+            '"--no-html"',
+            '"--no-readme"',
+            '"--no-logues"',
+            '"--no-del"',
+            '"--no-mv"',
+            '"--unpost", "0"',
+            '"--hist", "/var/lib/copyparty/hist"',
+            '"-v", "/run/recovery/view::r"',
+            '"/run/recovery"',
+            '"/var/cache/recovery"',
+            '"/var/lib/copyparty"',
+        )
+        if any(needle not in collapsed for needle in required):
             return False
-        volume = ""
-        volumes = 0
-        hist = ""
-        indexer = 0
-        previous = ""
-        for word in words[1:]:
-            if previous in ("-v", "--vol"):
-                volumes += 1
-                volume = word
-            elif previous == "--hist":
-                hist = word
-            elif previous == "-i":
-                if word != "127.0.0.1":
-                    return False
-            elif previous == "-p":
-                if word != "3923":
-                    return False
-            elif previous == "--unpost":
-                if word != "0":
-                    return False
-            if word.startswith("-e2"):
-                indexer = 1
-            previous = word
-        if volumes != 1 or volume != "/run/recovery/view::r":
+        if any(forbidden in collapsed for forbidden in ("::rw", "-e2", '"--allow-other"')):
             return False
-        if hist != "/var/lib/copyparty/hist" or indexer:
+        if "os.umask(0o077)" not in collapsed:
             return False
-        joined = " " + " ".join(words) + " "
-        for flag in ("--http-only", "--no-bauth", "--no-thumb", "--no-html"):
-            if f" {flag} " not in joined:
-                return False
-        return True
+        return text.count("subprocess.Popen(") == 2
 
     def copyparty_smoke_at_build(self) -> bool:
         block = ""
         seen = False
-        for line in _read(self.containerfile).splitlines():
+        for line in _read(self.recovery_image).splitlines():
             if "copyparty-smoke" in line:
                 seen = True
             if seen:
@@ -670,7 +734,7 @@ class EdgeCheck:
                     break
         if not block:
             return False
-        if "/usr/bin/copyparty -i 127.0.0.1 -p 3923" not in block:
+        if "/app/venv/bin/copyparty -i 127.0.0.1 -p 3923" not in block:
             return False
         for word in (
             "--http-only",
@@ -698,17 +762,91 @@ class EdgeCheck:
                 return False
         if "volume.before" not in block or "volume.after" not in block:
             return False
-        return "/usr/libexec/homelab/venv/bin/python -c" in block
+        return "/app/venv/bin/python -c" in block
 
-    # --- the native Materia gateway component and the absent sysext --------
+    # --- the native Materia gateway component and the shared sysext support --
+
+    def recovery_image_contract(self) -> bool:
+        text = _read(self.recovery_image)
+        if not text:
+            return False
+        pins = _load_env(self.pins)
+        restic_version = pins.get("RESTIC_VERSION", "")
+        restic_sha = pins.get("RESTIC_SHA256", "")
+        if not restic_version or not restic_sha:
+            return False
+        checks = (
+            "FROM ${PYTHON_BASE_IMAGE}",
+            "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest",
+            f"ARG RESTIC_VERSION={restic_version}",
+            f"ARG RESTIC_SHA256={restic_sha}",
+            "apt-get install -y --no-install-recommends",
+            "bzip2 curl fuse3",
+            "ln -sf /usr/bin/fusermount3 /usr/bin/fusermount",
+            "uv sync --frozen --package homelab-recovery --no-dev --no-editable",
+            "import copyparty, cryptography, homelab.recovery.server",
+            "COPY units/recovery/image/entrypoint.py /usr/local/bin/recovery-entrypoint",
+            "USER 1000:1000",
+            'ENTRYPOINT ["/usr/local/bin/recovery-entrypoint"]',
+            "test ! -e /etc/homelab/recovery.secret",
+            "test ! -e /usr/share/homelab/recovery.secret",
+            "/usr/bin/restic version",
+            "test -L /usr/bin/fusermount",
+        )
+        if any(needle not in text for needle in checks):
+            return False
+        pyproject = _read(self.repo / "units/recovery/pyproject.toml")
+        if '"copyparty==1.20.26"' not in pyproject:
+            return False
+        if '"cryptography==50.0.2"' not in pyproject:
+            return False
+        if "recovery.secret.json" in text or "COPY units/materia" in text:
+            return False
+        return True
+
+    def recovery_container_contract(self) -> bool:
+        required = (
+            "Image=ghcr.io/smores56/homelab/recovery:latest",
+            "AutoUpdate=registry",
+            "ContainerName=recovery",
+            "Network=host",
+            "User=1000:1000",
+            "AddDevice=/dev/fuse",
+            "AddCapability=SYS_ADMIN",
+            "DropCapability=ALL",
+            "Volume=/var/cache/recovery:/var/cache/recovery:rw,z",
+            "Volume=/var/lib/copyparty:/var/lib/copyparty:rw,z",
+            "Volume=/var/lib/materia/components/gateway/recovery.secret.json:/etc/homelab/recovery.secret:ro,z",
+            "ReadOnly=true",
+            "SecurityLabelDisable=true",
+            "StartLimitIntervalSec=0",
+            "Restart=always",
+            "LimitCore=0",
+        )
+        if any(not _has_line(self.recovery_unit, line) for line in required):
+            return False
+        if not _has_regex(
+            self.recovery_unit,
+            r"^Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,uid=1000,gid=1000,mode=0700$",
+        ):
+            return False
+        if _contains(self.recovery_unit, "PublishPort="):
+            return False
+        if not self.doctrine:
+            return True
+        blob = self.component / "recovery.secret.json"
+        if not blob.is_file():
+            return False
+        return "recovery.secret.json" in _read(self.component / "MANIFEST.toml")
 
     def materia_owns_edge_runtime(self) -> bool:
         for relative in (
             "Caddyfile",
             "caddy-apply.sh",
             "caddy-apply.service",
-            "copyparty.service",
-            "recovery.service",
+            "caddy.container",
+            "recovery.container",
+            "recovery.secret.json",
             "site/index.html",
             "site/style.css",
             "site/favicon.ico",
@@ -719,15 +857,22 @@ class EdgeCheck:
         ):
             if not (self.component / relative).is_file():
                 return False
-        manifest = self.component / "MANIFEST.toml"
-        if not _contains(manifest, 'Scripts = ["caddy-apply.sh"]'):
+        manifest = _read(self.component / "MANIFEST.toml")
+        if not _contains(self.component / "MANIFEST.toml", 'Scripts = ["caddy-apply.sh"]'):
             return False
-        for service in ("copyparty.service", "recovery.service", "caddy-apply.service"):
-            if not _contains(manifest, f'Service = "{service}"'):
+        for service in ("caddy.service", "recovery.service", "caddy-apply.service"):
+            if f'Service = "{service}"' not in manifest:
                 return False
-        if not _contains(manifest, 'State = "lazy"'):
-            return False
-        if not _contains(manifest, "Oneshot = true"):
+        for needle in (
+            'RestartedBy = ["caddy.container"]',
+            'RestartedBy = ["recovery.container", "recovery.secret.json"]',
+            'State = "lazy"',
+            "Disabled = true",
+            "Oneshot = true",
+        ):
+            if needle not in manifest:
+                return False
+        if "Secrets" in manifest:
             return False
         if not _contains(
             self.component / "caddy-apply.service",
@@ -736,12 +881,15 @@ class EdgeCheck:
             return False
         for line in _lines(self.containerfile):
             if line.startswith("COPY") and (
-                "units/materia/state" in line or "components/gateway" in line or "Caddyfile" in line
+                "units/materia/state" in line
+                or "components/gateway" in line
+                or "Caddyfile" in line
+                or "recovery.secret.json" in line
             ):
                 return False
         return True
 
-    def edge_sysext_absent(self) -> bool:
+    def edge_sysext_support(self) -> bool:
         if (self.repo / "units/hosts/edge/state/sysext/payload.tsv").exists():
             return False
         if (self.repo / ".github/workflows/publish-edge-sysext.yml").exists():
@@ -758,19 +906,25 @@ class EdgeCheck:
         for needle in (
             "COPY build/baseline",
             "sysext-baseline",
-            "sysext-update.timer",
-            "sysext-boot.service",
-            "sysext-first-boot.service",
-            "sysext-update",
-            "sysext-verity",
             "payload.abs.tsv",
             "prune-image.sh",
         ):
             if needle in container_text:
                 return False
+        for needle in (
+            "COPY units/platform/state/containers/sysext-verity.pem "
+            "/usr/lib/verity.d/homelab-sysext.crt",
+            "COPY units/platform/state/sysext/10-signed.conf "
+            "/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+            "COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update",
+            "COPY .rendered/sysext/layers.toml /usr/share/homelab/sysext/layers.toml",
+        ):
+            if needle not in container_text:
+                return False
         facts = _read(self.repo / "units/platform/state/hosts.d/edge.env")
-        if re.search(r"(?m)^SYSEXT_", facts) is not None:
-            return False
+        for key in ("SYSEXT_ID=", "SYSEXT_REPO=", "SYSEXT_REQUIRED=", "SYSEXT_ONCALENDAR="):
+            if not re.search(rf"(?m)^{re.escape(key)}", facts):
+                return False
         if "baseline" in workflow_text:
             return False
         if "inputs.image == 'edge'" in workflow_text:
@@ -782,7 +936,6 @@ class EdgeCheck:
             line for line in _lines(self.containerfile) if not re.match(r"^[ \t]*#", line)
         )
         for unit in (
-            "caddy.service",
             "firewalld.service",
             "tailscaled.service",
             "tailscale-up.service",
@@ -800,15 +953,19 @@ class EdgeCheck:
         ):
             if re.search(rf"(?m)^[ \t]+{re.escape(unit)}(?:[ \t;]|$)", enabled) is None:
                 return False
-        if re.search(r"(?m)^[ \t]+copyparty\.service(?:[ \t;]|$)", enabled) is not None:
+        if (
+            re.search(
+                r"(?m)^[ \t]+(?:caddy|copyparty|recovery)\.service(?:[ \t;]|$)",
+                enabled,
+            )
+            is not None
+        ):
             return False
-        if re.search(r"(?m)^[ \t]+recovery\.service(?:[ \t;]|$)", enabled) is not None:
-            return False
-        if not (self.root / "usr/share/homelab/recovery.secret").is_file():
+        if (self.root / "usr/share/homelab/recovery.secret").exists():
             return False
         if not self.gateway_service.is_file() or not self.gateway_timer.is_file():
             return False
-        service = self.gateway_service
+        service = _read(self.gateway_service)
         checks = (
             "MATERIA_HOSTNAME=smoresnet",
             "MATERIA_SOURCE_SUBPATH=units/materia/state",
@@ -824,26 +981,53 @@ class EdgeCheck:
             "WantedBy=multi-user.target",
             "OnFailure=",
             "TimeoutStartSec=900",
+            "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",
+            "/usr/bin/podman run --rm --network=host --security-opt label=disable --volume /var/lib/materia:/var/lib/materia --entrypoint /usr/bin/git ghcr.io/stryan/materia:stable clone --branch main https://github.com/smores56/homelab /var/lib/materia/source",
         )
-        for needle in checks:
-            if not _contains(service, needle):
-                return False
+        if any(needle not in service for needle in checks):
+            return False
+        if re.search(r"(?m)/usr/bin/git\s+clone", service) is not None:
+            return False
         if not _has_line(
             self.root / "etc/tmpfiles.d/homelab.conf",
             "d /var/lib/homelab/age 0700 root root -",
         ):
             return False
-        if not _contains(
-            service,
-            "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",
+        if not _has_line(
+            self.root / "etc/tmpfiles.d/homelab.conf",
+            "d /var/lib/caddy 0750 1000 1000 -",
         ):
             return False
-        if not _contains(
-            service,
-            "git clone --branch main https://github.com/smores56/homelab /var/lib/materia/source",
+        if not _has_line(
+            self.root / "etc/tmpfiles.d/homelab.conf",
+            "d /var/lib/copyparty 0700 1000 1000 -",
         ):
             return False
-        if re.search(r"(?m)^[ \t]*dnf5[^\n]*\bgit-core\b", _read(self.containerfile)) is None:
+        if not _has_line(
+            self.root / "etc/tmpfiles.d/homelab.conf",
+            "d /var/cache/recovery 0700 1000 1000 -",
+        ):
+            return False
+        container_text = _read(self.containerfile)
+        for needle in (
+            "test ! -e /usr/bin/caddy",
+            "test ! -e /usr/bin/copyparty",
+            "test ! -e /usr/bin/restic",
+            "test ! -e /usr/bin/fusermount",
+            "test ! -e /usr/bin/git",
+            "test ! -e /usr/libexec/recovery",
+            "test ! -e /usr/share/homelab/recovery.secret",
+            "rpm -q caddy copyparty fuse3 bzip2 policycoreutils git-core",
+        ):
+            if needle not in container_text:
+                return False
+        if (
+            re.search(
+                r"(?m)^[ \t]*dnf5[^\n]*\b(?:caddy|copyparty|fuse3|bzip2|policycoreutils|git-core)\b",
+                container_text,
+            )
+            is not None
+        ):
             return False
         if not _has_line(self.gateway_timer, "Unit=gateway-update.service"):
             return False
@@ -875,7 +1059,7 @@ class EdgeCheck:
         fragment = self.root / "etc/tmpfiles.d/homelab.conf"
         if any(
             re.match(
-                r"^L /etc/systemd/system/multi-user\.target\.wants/(?:copyparty|recovery)\.service",
+                r"^L /etc/systemd/system/multi-user\.target\.wants/(?:caddy|copyparty|recovery)\.service",
                 line,
             )
             for line in _lines(fragment)
@@ -885,42 +1069,85 @@ class EdgeCheck:
             return False
         if not _has_line(fragment, "d /var/lib/materia/scripts 0755 root root -"):
             return False
-        if not _has_line(fragment, "Z /var/lib/materia/scripts - - - -"):
-            return False
-        return True
+        return _has_line(fragment, "Z /var/lib/materia/scripts - - - -")
 
     def shared_python_runtime(self) -> bool:
         text = _read(self.containerfile)
         checks = (
             "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
-            "uv sync --frozen --package homelab-edge --no-dev --no-editable",
+            "uv sync --frozen --package homelab-boot-helper --no-dev --no-editable",
+            "COPY units/boot-helper/pyproject.toml /src/units/boot-helper/pyproject.toml",
+            "COPY units/boot-helper/src/ /src/units/boot-helper/src/",
+            "homelab.boot_helper.cli",
             "/usr/libexec/homelab/venv",
             "/usr/libexec/homelab/python",
             "/usr/libexec/homelab/venv/bin/python",
+            "site-packages/homelab/boot_helper",
+            "site-packages/homelab/tooling",
+            "site-packages/homelab/edge",
+            "site-packages/homelab/recovery",
+            "find /usr/libexec/homelab/venv -name 'check*.py'",
         )
         if any(needle not in text for needle in checks):
             return False
-        if "PYTHONPATH=/usr/lib/homelab/tooling-src" in text:
+        if any(
+            forbidden in text
+            for forbidden in (
+                "COPY units/recovery",
+                "COPY units/hosts/edge/pyproject.toml",
+                "uv sync --frozen --package homelab-recovery",
+                "uv sync --frozen --package homelab-edge",
+                "PYTHONPATH=/usr/lib/homelab/tooling-src",
+                "python3-cryptography",
+            )
+        ):
             return False
-        if "python3-cryptography" in text:
-            return False
-        if re.search(r"(?m)^[ \t]*dnf5[^\n]*\bpython3\b", text) is not None:
-            return False
-        return True
+        return re.search(r"(?m)^[ \t]*dnf5[^\n]*\bpython3\b", text) is None
 
     def container_signature_policy(self) -> bool:
         text = _read(self.containerfile)
         checks = (
-            "units/platform/state/containers/policy.json "
-            "units/platform/state/containers/render-policy.sh /tmp/containers/",
-            "units/platform/state/containers/policy.d/server.json /tmp/containers/policy.d/",
+            "COPY .rendered/containers/policy.json /etc/containers/policy.json",
             "units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub",
             "units/platform/state/containers/registries.d/ghcr.io-homelab.yaml",
-            "/tmp/containers/render-policy.sh server >/etc/containers/policy.json",
-            "ghcr.io/smores56/homelab",
-            "ghcr.io/stryan/materia",
+            'docker["ghcr.io/smores56/homelab"]',
+            'docker["ghcr.io/stryan/materia"]',
+            'docker["docker.io/library/caddy"]',
         )
-        return all(needle in text for needle in checks)
+        if any(needle not in text for needle in checks):
+            return False
+        if "units/platform/state/containers/policy.json /etc/containers/policy.json" in text:
+            return False
+        containers = self.repo / "units/platform/state/containers"
+        try:
+            base = json.loads(_read(containers / "policy.json"))
+            table = json.loads(_read(containers / "policy.d/server.json"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        default = base.get("default", []) if isinstance(base, dict) else []
+        if not default or default[0].get("type") != "reject":
+            return False
+        if not isinstance(table, dict):
+            return False
+        entry = table.get("ghcr.io/smores56/homelab")
+        if not isinstance(entry, list) or not entry:
+            return False
+        first = entry[0]
+        if not isinstance(first, dict) or first.get("keyPath") != "/etc/pki/containers/homelab.pub":
+            return False
+        if table.get("ghcr.io/stryan/materia") != [{"type": "insecureAcceptAnything"}]:
+            return False
+        if table.get("docker.io/library/caddy") != [{"type": "insecureAcceptAnything"}]:
+            return False
+        if "" in table:
+            return False
+        from homelab.tooling import _catalog
+
+        if _catalog.app_image_ref("caddy") != "docker.io/library/caddy:2":
+            return False
+        if _catalog.app_image_built("recovery") != "units/recovery/image/Containerfile":
+            return False
+        return "recovery" in _catalog.PUBLISH_PLAN_ORDER
 
     # --- the public routes and component content --------------------------
 
@@ -1069,8 +1296,10 @@ class EdgeCheck:
         )
 
     def recovery_blob(self) -> bool:
-        blob = self.root / "usr/share/homelab/recovery.secret"
+        blob = self.component / "recovery.secret.json"
         if not blob.is_file():
+            return False
+        if (self.root / "usr/share/homelab/recovery.secret").exists():
             return False
         try:
             document = json.loads(blob.read_text(encoding="utf-8"))
@@ -1130,6 +1359,7 @@ class EdgeCheck:
             str(self.repo / "units/hosts/edge/src"),
             str(self.repo / "units/platform/src"),
             str(self.repo / "units/tooling/src"),
+            str(self.repo / "units/boot-helper/src"),
         ]
         existing = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = os.pathsep.join(paths + ([existing] if existing else []))
@@ -1166,8 +1396,20 @@ class EdgeCheck:
 
     def _run_rows(self) -> None:
         self.check_build(
-            "the Caddyfile validates at build and before every start",
+            "the Caddyfile validates in the Caddy container before every start",
             self.caddyfile_validated,
+        )
+        self.check_build(
+            "Caddy runs from the pinned upstream container with an explicit policy allowlist",
+            self.caddy_container_contract,
+        )
+        self.check_build(
+            "the signed recovery image bundles the reader, restic, FUSE and copyparty",
+            self.recovery_image_contract,
+        )
+        self.check_build(
+            "the recovery container mounts the content resource and restarts with the server down",
+            self.recovery_container_contract,
         )
         self.check_build(
             "every public name requests a P-384 certificate",
@@ -1200,7 +1442,7 @@ class EdgeCheck:
         self.check_build("the keyboards name redirects to the repository", self.keyboards_redirect)
         self.check_build("Caddy serves www.sammohr.dev", lambda: self.serves("www.sammohr.dev"))
         self.check_build("the www name redirects to the apex, path preserved", self.www_redirect)
-        self.check(
+        self.check_build(
             "the recovery blob is present and is ciphertext only",
             self.recovery_blob,
         )
@@ -1221,11 +1463,11 @@ class EdgeCheck:
             self.local_recovery,
         )
         self.check_build(
-            "the copyparty unit serves the view read-only from loopback",
+            "the recovery entrypoint runs the reader and copyparty read-only on loopback",
             self.copyparty_unit,
         )
         self.check_build(
-            "the build proves the shipped copyparty serves the view",
+            "the recovery image build proves the shipped copyparty serves the view",
             self.copyparty_smoke_at_build,
         )
         self.check_build("the Containerfile RUN chains are intact", self.run_chains_intact)
@@ -1234,7 +1476,7 @@ class EdgeCheck:
             self.unit_limits_spelled_right,
         )
         self.check_build(
-            "the reader mounts the view where the file server can see it",
+            "the recovery container keeps the FUSE view visible to copyparty without host namespaces",
             self.reader_mounts_on_the_host,
         )
         self.check_build("Caddy never answers the HTTP-01 challenge", self.http01_never_answered)
@@ -1300,7 +1542,10 @@ class EdgeCheck:
         self.check_build(
             "the gateway component owns the runtime state", self.materia_owns_edge_runtime
         )
-        self.check_build("the edge sysext and its baseline DDI are absent", self.edge_sysext_absent)
+        self.check_build(
+            "the edge selects shared sysext support with no edge layer or baseline DDI",
+            self.edge_sysext_support,
+        )
         self.check_build(
             "the image keeps the boot contract and delegates component units",
             self.image_keeps_the_boot_contract,

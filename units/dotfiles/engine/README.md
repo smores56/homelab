@@ -87,9 +87,7 @@ The historical checkout at `~/Repos/github.com/smores56/dotfiles` is a
 compatibility redirect: the bootstrap links it to `homelab/units/dotfiles/engine/state`
 when the path is free. A real checkout there is left alone, because it may hold
 work; remove it when it is clean, and every command that names the old path
-resolves through the link afterwards. Machines still on the old
-`units/user/state` layout are migrated manually by the operator from the private
-`~/Documents` checklist; old-root records are foreign to pruning, and no
+resolves through the link afterwards. Records from another checkout or old root are foreign to pruning; no
 compatibility shim, legacy path exception or committed migration command is
 shipped.
 
@@ -161,7 +159,7 @@ no two machines' private groups overlap: work and personal share only `common`.
 | --- | --- | --- |
 | `common` | all | fish, mitos, zellij, yazi, lazygit, gh, `sdlc`, the shared env, global mise config, and the terminal font installer |
 | `personal` | smortress, smorespro | personal git identity, the tailnet `smortress` route, and the `r`/`gc`/`sm`/`sn` helpers |
-| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio), the runtime extension's Luciole, GTK3 dark base and native Zen, the native 1Password app (`design:credential-boundary` owns Zen and 1Password), the OpenCode AppImage, wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
+| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio, OpenCode), the Syncthing user service, the runtime layers' Luciole, GTK3 dark base and native Zen, the native 1Password app (`design:credential-boundary` owns Zen and 1Password), wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
 | `desktop-macos` | smoreswork | AeroSpace, the screenshot helper, Zellij.app, macOS defaults, the zsh login shell and the non-work casks |
 | `work` | smoreswork | work env and git identity, work remotes over https, Claude Code (rules, settings, skills, `ccline`), Docker Desktop; no personal vault outputs |
 
@@ -236,29 +234,39 @@ sit beside it, unmanaged.
 
 The `agent-coding` container on smortress and smorespro is separate from that
 owner environment: it has no `gh`, GitHub PAT, `GH_TOKEN`, TinyFish key or
-`/run/secrets` mount. `install-agent-account.sh` renders the agent's
-`opencode.json` from the common template without built-in websearch and adds
-the host-specific `agent-tools` remote MCP server
+`/run/secrets` mount. The Materia `principals` component owns the `agent`
+identity, private home, linger and cross-principal ACLs on both hosts (plus the
+`assistant` identity on smortress), and the `agent`/`agent-laptop` components
+seed the coding home. `agent-home-seed.service` (smortress) and
+`agent-laptop-setup.service` (smorespro) install the shared
+`templates/coding/opencode.json` without built-in websearch and with the
+host-specific `agent-tools` remote MCP server
 (`http://10.89.79.2:18014/mcp` on smortress,
 `https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro, `oauth: false`,
-`codemode: false`), writes `service.json` with only the port, password and
-`SHELL=/bin/bash`, and removes legacy `~/.config/gh/token`,
+`codemode: false`), the pinned `mise-agent.toml` profile, the one-coordinator
+plugin and shell wrapper, and `service.json` from the component's
+`agent-coding-password` Podman secret with only the port, password and
+`SHELL=/bin/bash`. The profile pins OpenCode `2.6.6` and agent-browser
+`0.45.0`; mise installs them in the agent's own data tree and the seed links
+`~/.local/bin/opencode` and `~/.local/bin/agent-browser` to those pinned
+paths. The seed removes legacy `~/.config/gh/token`,
 `~/.config/opencode/.env`, `~/.config/shell/env.sh`, the `.bashrc`
-`GH_TOKEN` loader and stale mise-installed `gh` installs/shims from the agent
-home. On smortress only, the same installer
-also creates or reuses the coding agent's Warpgate broker keypair at
+`GH_TOKEN` loader, stale mise-installed `gh` installs/shims and the old
+`~/.opencode/bin` updater. On smortress only, the same service also creates or
+reuses the coding agent's Warpgate broker keypair at
 `/var/home/agent/.ssh/id_ed25519_warpgate` (`0600`, with its public half
-derived from the private key) and renders `~/.ssh/config` through
-`agent-config.py ssh-config`: the hostnames `smortress`, `smoresnet` and
-`smorespro` map to `access.stonecat-jazz.ts.net:2222` as `User agent:%n` with
-the broker key, `IdentitiesOnly yes`, `StrictHostKeyChecking yes` and
-`~/.ssh/known_hosts`. The smortress `agent-coding` Quadlet also mounts
-`/var/home/agent/.ssh` at `/opt/data/.ssh` because OpenSSH expands `~` from the
-image passwd entry (`/opt/data`) rather than `HOME`, so `ssh smortress` reads
-the managed config, broker key and `known_hosts` inside the container;
-`check-agent-boundary.sh` verifies that mount and alias resolution. The enabled
+derived from the private key) and installs the component's managed
+`templates/coding/ssh-config.txt` as `~/.ssh/config`: the hostnames
+`smortress`, `smoresnet` and `smorespro` map to
+`access.stonecat-jazz.ts.net:2222` as `User agent:%n` with the broker key,
+`IdentitiesOnly yes`, `StrictHostKeyChecking yes` and `~/.ssh/known_hosts`.
+The smortress `agent-coding` Quadlet also mounts `/var/home/agent/.ssh` at
+`/opt/data/.ssh` because OpenSSH expands `~` from the image passwd entry
+(`/opt/data`) rather than `HOME`, so `ssh smortress` reads the managed config,
+broker key and `known_hosts` inside the container; `check-agent-boundary.sh`
+verifies that mount and alias resolution. The enabled
 `warpgate-agent-key.service` registers the public key on Warpgate user `agent`
-after broker boot, and the installer starts it after key creation or rotation.
+after broker boot, and the seed starts it after key creation or rotation.
 The `smorespro` coding agent has no `svc:access:2222` grant and gets no broker
 key/config. Local Git is for clone, edit and commit;
 GitHub branch, file, pull-request and issue work uses the brokered `agent-tools`
@@ -278,7 +286,9 @@ merges the
 `~/.claude/skills`.
 
 On a personal machine `opencode` is a shim in `~/.local/bin`: it runs the owner's
-installed binary against this machine's agent server at `127.0.0.1:49374` with
+mise-managed `opencode` shim (`~/.local/share/mise/shims/opencode`, falling back
+to `~/.opencode/bin/opencode`) against this machine's agent server at
+`127.0.0.1:49374` with
 the coding password above, so it works with the tailnet down.
 `OPENCODE_REMOTE=1` (or an explicit `--server`) opts into
 `https://agent.stonecat-jazz.ts.net`; `smortress` always uses its local
@@ -306,35 +316,45 @@ query filter. The script is root-run because the negative checks use `runuser`,
 `getfacl`, `podman inspect` and the proxy journal. The setup and proof live in
 the owner's checkout; review them before running with `sudo`.
 
-The laptop GUI is OpenCode. `opencode-desktop` runs the stable OpenCode AppImage
-from `~/.local/opt/opencode-desktop` over all three servers: this machine's
-agent service at 49374, the coding server at `agent.*`, and the assistant. It
-exports `OPENCODE_NO_LOCAL_SERVER=1` so the app never starts a coding server as
-the owner, and `opencode-desktop-seed` writes the three HTTP entries and their
-passwords into OpenCode's SQLite store before launch (`OPENCODE_DESKTOP_DATA_DIR`
-overrides the store directory; the stable channel uses `rune-opencode.stable`).
-A fresh store selects this machine's local agent server for Home; a remote or
-assistant selection the user makes later is kept, and a store the running app
-holds is left for the next launch. The retired Rune, Desktop and Dev clients'
-launcher, seed helper, desktop entry and icons are pruned, and the pre-dotfiles
-hook refuses an apply that would retire the Dev entry until the stable AppImage
-is in its new location.
+The laptop GUI is OpenCode desktop, Flathub's `ai.opencode.opencode` app
+declared in the desktop-linux mise profile, with the `github:sst/opencode` CLI
+on the host as a mise user tool (`ubi` was removed from mise). The app's state
+lives under `~/.var/app/ai.opencode.opencode`; the dotfiles apply retires the
+old AppImage launcher, seed helper, desktop entry and custom icons through
+absent entries, along with the older Rune and Dev clients.
 
 Each server carries one project: its own home (the coding server's is the
 `agent` account's home). `sh units/dotfiles/engine/state/scripts/prune-opencode-projects.sh` names it `agent` on the
 coding server, `assistant` on the assistant, and `laptop` on the laptop's local
 server, then deletes every other project row (OpenCode has no project-delete
-API; the helper writes the server database). The bootstrap hook runs it; OpenCode's
-seed leaves the servers' project rows alone. The
+API; the helper writes the server database). The bootstrap hook runs it and
+leaves the servers' own project stores alone. The
 assistant's database lives under `/var/lib/state/agent/local` (mode 0750,
 `core:core`), so its cleanup prints one `sudo -u core` command on smortress
 instead of running it; running as `core` keeps the database and its WAL files
 with their owner.
 
-OpenCode is the AppImage under `~/.local/opt/opencode-desktop`, started by
-`opencode-desktop` from the `desktop-linux` group. The app owns its updates, so
-mise never installs or pins it. The laptop image carries FUSE 2 for the AppImage
-mount.
+OpenCode desktop is the Flathub `ai.opencode.opencode` Flatpak declared in the
+`desktop-linux` mise profile; the host CLI is `github:sst/opencode`. The Flathub
+manifest (checked in the migration spike) shares network, home, `/media`, `/mnt`
+and `/run/media`, IPC, Wayland/X11, pulseaudio and DRI, sets `ELECTRON_TRASH=gio`
+and `XCURSOR_PATH`, prepends `~/.local/bin` to `PATH` in its launcher, and talks
+to `org.freedesktop.Flatpak`. Shell commands spawned inside the app run in the
+sandbox; use `flatpak-spawn --host <command>` for installed host tools, or
+disable that with `flatpak override --user
+--no-talk-name=org.freedesktop.Flatpak ai.opencode.opencode`. Extra filesystem
+and environment needs use `flatpak override --user --filesystem=<path>
+ai.opencode.opencode` or `flatpak override --user --env=KEY=VALUE
+ai.opencode.opencode`; storage stays under `~/.var/app/ai.opencode.opencode`.
+The image no longer carries FUSE 2. The agent account's tools come from the
+Materia-seeded `mise-agent.toml` profile (OpenCode `2.6.6` and agent-browser
+`0.45.0`) and are linked under `~/.local/bin`; the old weekly updater and
+`~/.opencode/bin` copy are retired.
+
+Syncthing on the laptop is the mise user tool `aqua:syncthing/syncthing` run by
+the `desktop-linux` profile's `dev.mise.syncthing.service` (rendered by
+`mise bootstrap` from `~/.local/share/mise/shims/syncthing`), not an image
+package enabled globally.
 
 OpenCode provides its own browser control, so the dotfiles no longer start a
 dedicated agent browser profile or register a local browse MCP server. Zen and
@@ -352,7 +372,7 @@ data under `~/.var/app`; old native app data and AppImages are left in place
 until a person verifies the Flatpak replacements and cleans them up with the
 laptop runbook's fresh-install checks.
 
-The Linux desktop's file manager is Luciole, shipped by the runtime extension.
+The Linux desktop's file manager is Luciole, shipped by the runtime layers.
 It is the `inode/directory` handler (`Mod+O` opens it through
 `umbriel-run-or-raise`) and the FileChooser portal backend via
 `~/.config/xdg-desktop-portal/portals.conf`, which keeps Umbriel's default
@@ -486,9 +506,9 @@ MISE_ENV=macos,desktop-macos,work mise lock --global --platform macos-arm64
 ```
 
 Run the gate with `mise run check`: it selects the affected workspace tests
-plus the lint and static checks in every scenario. The user workflow scopes it
-with `MISE_SCOPE=user` so only user-scope unit tests run; machine CI sets
-`MISE_SCOPE=machine`. Run user unit tests directly with
+plus the lint and static checks in every scenario. The single CI gate scopes
+its user child jobs with `MISE_SCOPE=user` so only user-scope unit tests run;
+its machine test children set `MISE_SCOPE=machine`. Run user unit tests directly with
 `mise run //units/dotfiles/engine:test` or
 `uv run --locked --all-packages pytest units/dotfiles/engine/tests`.
 
@@ -628,7 +648,7 @@ Local deployment checks:
   exit code 0, 46 collected tests passed (16 one-coordinator contracts, 17
   config contracts, 13 agent-script contracts).
 - `bash -n units/dotfiles/engine/tests/apply-lane.sh` exit 0; `shellcheck`
-  on `apply-lane.sh` and `install-agent-account.sh` exit 0.
+  on `apply-lane.sh` and the Materia agent seed scripts exit 0.
 - `python3 /tmp/opencode/verify_deployed_server.py`: passed. Ten load-time
   plugin files were copied at mode `0644` under an isolated
   `~/.config/opencode/plugins/one-coordinator` with no `opencode.json` plugin
@@ -638,12 +658,11 @@ Local deployment checks:
   the server half with manifest/window files and fixed owner-style copies; it
   does not exercise Rune.
 - Plugin folder copy coverage enumerates all 10 `.ts`/`.toml` load-time files
-  and matches both owner `dotfiles.toml` `mode = "copy"`/`0644` entries and
-  the agent installer list. The installer dry-run plans agent-owned `0755`
-  directories for `plugins`, `one-coordinator` and `lib`, and agent-owned
-  `0644` copies for every file; a planted symlink at the agent `plugins`
-  directory is refused before pre-check passes. `apply-lane.sh` asserts fixed
-  owner copies are mode `644`.
+  and matches both owner `dotfiles.toml` `mode = "copy"`/`0644` entries and the
+  `templates/coding/plugins/one-coordinator` tree in both Materia agent
+  components. The component seeds reset the plugin directory and install
+  agent-owned `0644` copies for every load-time file. `apply-lane.sh` asserts
+  fixed owner copies are mode `644`.
 
 Operator-run Rune proof (UNRESOLVED — required before claiming live GUI proof):
 
@@ -656,9 +675,10 @@ unverified and are recorded as unresolved for operator execution.
   `~/.config/opencode/plugins/one-coordinator` without a build step or
   `opencode.json` plugin entry; the agent-owned coding-server config under
   `/var/home/agent/.config/opencode/plugins/one-coordinator` is seeded by
-  `install-agent-account.sh` as agent-owned `0644` copies and the running
-  agent OpenCode server loads the server half; manifest `contract = "1.22"`
-  and `capabilities = ["server-rpc"]` are accepted without extra capability.
+  `agent-home-seed.service` / `agent-laptop-setup.service` as agent-owned
+  `0644` copies and the running agent OpenCode server loads the server half;
+  manifest `contract = "1.22"` and `capabilities = ["server-rpc"]` are accepted
+  without extra capability.
 - Coordinator setup/core loop: a neutral-folder session selected with
   `Coordinator: Use this session` appears in snapshot/panel/titlebar; neutral
   setup/recovery applies with no auto-selection or routine rotation. Brief and

@@ -20,12 +20,22 @@ def _workflow_files(root: Path) -> list[Path]:
     return [*sorted(workflows.glob("*.yml")), *sorted(workflows.glob("*.yaml"))]
 
 
+def _action_files(root: Path) -> list[Path]:
+    actions = root / ".github" / "actions"
+    if not actions.is_dir():
+        return []
+    return [
+        *sorted(actions.rglob("action.yml")),
+        *sorted(actions.rglob("action.yaml")),
+    ]
+
+
 def _command(args: list[str]) -> int:
     del args
     root = git_toplevel()
     if root is None:
         return 1
-    files = _workflow_files(root)
+    files = [*_workflow_files(root), *_action_files(root)]
     if not files:
         print("no workflow files under .github/workflows")
         return 0

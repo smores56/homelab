@@ -8,6 +8,7 @@ RestartedBy = ["navidrome.container", "navidrome.network"]
 Service = "navidrome-network.service"
 RestartedBy = ["navidrome.network"]
 
+# BEGIN GENERATED BACKUP SERVICES (homelab-tooling backups render)
 [[Services]]
 Service = "music-backup-ssd.service"
 Type = "unit"
@@ -46,3 +47,4 @@ RestartedBy = ["music-backup-r2.service", "profiles.toml"]
 Service = "navidrome-backup@music-backup-r2.timer"
 Type = "unit"
 RestartedBy = ["navidrome-backup@.timer"]
+# END GENERATED BACKUP SERVICES

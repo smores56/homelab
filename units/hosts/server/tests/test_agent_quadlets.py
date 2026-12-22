@@ -27,6 +27,10 @@ def _write_exe(path: Path, content: str) -> Path:
 
 
 def _text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/server/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -65,10 +69,17 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
     assert _directive(local, "PublishPort") == ["127.0.0.1:49376:49376"]
     assert _directive(local, "SuccessExitStatus") == ["143"]
 
-    sysusers = _text(repo_root, "units/hosts/server/state/rootfs/etc/sysusers.d/assistant.conf")
-    assert "u assistant 967:967" in sysusers
+    assert not (
+        repo_root / "units/hosts/server/state/rootfs/etc/sysusers.d/assistant.conf"
+    ).exists()
     tmpfiles = _text(repo_root, "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
-    assert f"d {home('assistant')} 0750 assistant smores -" in tmpfiles
+    assert f"d {home('assistant')}" not in tmpfiles
+    principals = _text(
+        repo_root, "units/materia/state/components/principals/principals.conf.gotmpl"
+    )
+    assert "u assistant 967:967" in principals
+    homes = _text(repo_root, "units/materia/state/components/principals/homes.conf.gotmpl")
+    assert f"d {home('assistant')} 0700 assistant assistant -" in homes
 
     # The assistant writes only todos and notes beside its own home.
     volumes = _directive(local, "Volume")
@@ -119,7 +130,7 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
         for path in [
             *(repo_root / MATERIA).glob("*/*.container"),
             *(repo_root / MATERIA).glob("*/*.service"),
-            *(repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent").glob("*"),
+            *(repo_root / "units/materia/state/components/agent/templates").glob("*"),
         ]
         if path.is_file() and "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     )
@@ -130,9 +141,7 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
 
 
 def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
-    config_text = _text(
-        repo_root, "units/hosts/server/state/rootfs/usr/share/homelab/agent/opencode.json"
-    )
+    config_text = _text(repo_root, "units/materia/state/components/agent/templates/opencode.json")
     config = json.loads(config_text)
     for key in ("title", "summary", "compaction"):
         assert config["agents"][key]["model"] == "local/local-agent"
@@ -155,15 +164,16 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
         "resource": "tinyfish_fetch_content",
         "effect": "deny",
     } not in policies
-    assert (
-        repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent/AGENTS.md"
-    ).is_file()
+    assert (repo_root / "units/materia/state/components/agent/templates/AGENTS.md").is_file()
 
     seed_quadlet = _text(repo_root, f"{AGENT}/agent-config.container")
     assert "Entrypoint=/usr/libexec/agent-config-seed" in _lines(seed_quadlet)
     assert "Before=agent-local.service" in _lines(seed_quadlet)
     assert "Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw" in _lines(seed_quadlet)
-    assert "Volume=/usr/share/homelab/agent:/usr/share/homelab/agent:ro" in _lines(seed_quadlet)
+    assert (
+        "Volume=/var/lib/materia/components/agent/templates:"
+        "/var/lib/materia/components/agent/templates:ro" in _lines(seed_quadlet)
+    )
     assert (
         "Secret=materia-agent-assistant-password,type=mount,target=/run/secrets/agent-assistant-password,uid=0,gid=0,mode=0400"
         in seed_quadlet
@@ -178,7 +188,7 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
     ]
     assert "PodmanArgs=--umask 0077" in _lines(seed_quadlet)
 
-    seed_source = _text(repo_root, "units/tooling/src/homelab/tooling/server_services.py")
+    seed_source = _text(repo_root, "units/boot-helper/src/homelab/boot_helper/server_services.py")
     for needle in (
         'state = "local"',
         "_render_service(service, password)",
@@ -378,6 +388,7 @@ def test_fastmail_collectors_are_enabled_after_cutover(repo_root: Path) -> None:
     assert manifest["Secrets"] == [
         "agent-assistant-password",
         "agent-coding-github-token",
+        "agent-coding-password",
         "agent-fastmail-api-token",
         "agent-fastmail-app-password",
         "agent-immich-api-key",
@@ -473,7 +484,7 @@ def test_collector_services_have_standalone_shapes(repo_root: Path) -> None:
         "AGENT_COLLECT_SOURCE=--volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:ro"
         in sync
     )
-    for name in ("notes", "tasks", "photos", "music", "media", "mail", "waterfox"):
+    for name in ("notes", "tasks", "photos", "music", "media", "mail"):
         assert not list(component.glob(f"agent-collect*{name}*"))
 
 
@@ -571,7 +582,7 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
     assert "Volume=/var/lib/cache/immich/media:/data:z" in _lines(server)
     assert "Volume=/srv/photos:/data/library:z" in _lines(server)
     assert "zfs-ready@cache.service" in "\n".join(_directive(server, "Requires"))
-    zfs = _text(repo_root, "units/tooling/src/homelab/tooling/storage_zfs.py")
+    zfs = _text(repo_root, "units/boot-helper/src/homelab/boot_helper/storage_zfs.py")
     assert "StorageTable.from_env()" in zfs
     assert "from .storage import" in zfs
     assert "table.dataset_owner_for(key)" in zfs

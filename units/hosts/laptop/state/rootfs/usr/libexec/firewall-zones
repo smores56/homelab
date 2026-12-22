@@ -1,3 +1,21 @@
 #!/bin/sh
-# Thin shim: the zone installer runs from the image's installed Python.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.laptop.firewall_zones "$@"
+# Install the laptop's firewalld zones where firewalld reads them.
+set -u
+
+if [ "$#" -ne 0 ]; then
+  printf 'usage: firewall-zones\n' >&2
+  exit 2
+fi
+
+for zone in public tailnet; do
+  source=/usr/share/homelab/firewalld/zones/$zone.xml
+  destination=/etc/firewalld/zones/$zone.xml
+  if ! mkdir -p "${destination%/*}" 2>/dev/null; then
+    printf 'firewall-zones: cannot create %s\n' "${destination%/*}" >&2
+    exit 1
+  fi
+  if ! cp "$source" "$destination" 2>/dev/null || ! chmod 0644 "$destination" 2>/dev/null; then
+    printf 'firewall-zones: cannot install %s\n' "$destination" >&2
+    exit 1
+  fi
+done

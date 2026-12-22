@@ -14,12 +14,20 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 from homelab.tang.check import _lan_zone_ok, _read_shell_vars
 from homelab.tooling.images import BUILD_HOSTS
+from homelab.tooling.modules import (
+    boot_input_files,
+    load_boot_allowlist,
+    load_selection,
+    render_host_text,
+    stage_build_context,
+)
 
 TANG = Path("units/hosts/tang")
 PLATFORM = Path("units/platform")
@@ -181,55 +189,174 @@ def test_rendered_plane_stages_only_and_joins_tailnet_with_operator_key(
     assert "RandomizedDelaySec=15m" in timer
 
 
-def test_containerfile_consumes_shared_python_base_and_venv(repo_root: Path) -> None:
-    containerfile = (repo_root / TANG / "image/Containerfile").read_text()
-    assert "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest" in containerfile
-    assert "FROM ${PYTHON_BASE_IMAGE} AS python-runtime" in containerfile
-    assert "uv sync --frozen --package homelab-tang --no-dev --no-editable" in containerfile
-    assert "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in containerfile
-    assert (
-        "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python"
-        in containerfile
-    )
-    assert (
-        "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
-        in containerfile
-    )
-    assert (
-        "PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin"
-        in containerfile
-    )
-    assert re.search(r"uv|python-base", containerfile)
-    assert "install tang jq python3" not in containerfile
-    assert "dnf5 -y --setopt=install_weak_deps=False install tang;" in containerfile
-    assert "jq -e" not in containerfile
-    assert "PYTHONPATH=/usr/lib/homelab/tooling-src" not in containerfile
-    assert "COPY units/hosts/tang/state/rootfs/ /" in containerfile
-    assert (
-        "/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli expected-thumbprint"
-        in containerfile
-    )
-    assert "/usr/libexec/homelab/venv/bin/python /run/build/units/render_units.py" in containerfile
+def test_tang_selection_is_the_tiny_module_set_without_python_base(repo_root: Path) -> None:
+    selection = [module.name for module in load_selection(repo_root, "tang")]
+    assert selection == [
+        "core-boot",
+        "local-auth",
+        "tailnet",
+        "firewall",
+        "update-plane",
+        "container-policy",
+        "sysext-support",
+    ]
+    assert "boot-helper-runtime" not in selection
+    allowlist = load_boot_allowlist(repo_root, "tang")
+    assert allowlist is not None
+    assert "units/python-base/image/Containerfile" not in allowlist.sources
+    files = boot_input_files(repo_root, "tang")
+    assert not any(path.startswith("units/python-base/") for path in files)
+    assert not any(path.startswith("units/hosts/tang/src/") for path in files)
+    assert not any(path.startswith("units/boot-helper/") for path in files)
 
 
-def test_remaining_shell_is_only_the_documented_thin_shims(repo_root: Path) -> None:
+def test_containerfile_ships_rendered_units_and_policy_without_python(repo_root: Path) -> None:
+    containerfile = render_host_text(repo_root, "tang")
+    non_comment = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
+    for forbidden in (
+        "python-runtime",
+        "PYTHON_BASE_IMAGE",
+        "uv sync",
+        "/usr/libexec/homelab/venv",
+        "/usr/libexec/homelab/python",
+        "PYTHONPATH",
+        "homelab-tooling",
+        "homelab.tooling",
+        "homelab.boot_helper",
+        "jq ",
+        "python3",
+    ):
+        assert forbidden not in non_comment, forbidden
+    assert "dnf5 -y --setopt=install_weak_deps=False install tang;" in non_comment
+    assert "COPY units/hosts/tang/state/rootfs/ /" in non_comment
+    assert "COPY .rendered/systemd/ /usr/lib/systemd/system/" in non_comment
+    assert "COPY .rendered/containers/policy.json /etc/containers/policy.json" in non_comment
+    assert "COPY .rendered/sysext/layers.toml /usr/share/homelab/sysext/layers.toml" in non_comment
+    assert "test ! -e /usr/libexec/homelab;" in non_comment
+    assert "render_units.py" not in non_comment
+    assert "render-policy.sh" not in non_comment
+
+
+def test_tang_enables_only_the_boot_units_and_masks_vendor_updaters(repo_root: Path) -> None:
+    containerfile = render_host_text(repo_root, "tang")
+    non_comment = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
+    joined = re.sub(r"\\\s*\n\s*", " ", non_comment)
+    enable = re.search(r"systemctl enable ([^;]+);", joined)
+    assert enable is not None
+    assert sorted(enable.group(1).split()) == sorted(
+        [
+            "tangd.socket",
+            "tailscaled.service",
+            "tailscale-up.service",
+            "firewall-tailscale.service",
+            "image-update.timer",
+            "firewalld.service",
+        ]
+    )
+    assert "systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer;" in (
+        non_comment
+    )
+    assert "test ! -e /etc/homelab/tailscale-authkey;" in non_comment
+    assert "test -z \"$(find /var/db/tang -name '*.jwk' -print -quit)\"" in non_comment
+    assert "test -x /usr/libexec/expected-thumbprint" in non_comment
+    assert "test -x /usr/libexec/firewall-bind;" in non_comment
+    assert "ExecStart=/usr/bin/bootc upgrade" in non_comment
+    assert "LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey" in non_comment
+
+
+def test_sysext_support_ships_trust_and_empty_layers_without_units(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    rendered = render_host_text(repo_root, "tang")
+    non_comment = "\n".join(
+        line for line in rendered.splitlines() if not line.lstrip().startswith("#")
+    )
+    for needle in (
+        "COPY units/platform/state/containers/sysext-verity.pem "
+        "/usr/lib/verity.d/homelab-sysext.crt",
+        "COPY units/platform/state/sysext/10-signed.conf "
+        "/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+        "COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update",
+        "COPY .rendered/sysext/layers.toml /usr/share/homelab/sysext/layers.toml",
+        "test -e /usr/lib/verity.d/homelab-sysext.crt;",
+        "test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf;",
+        "test -x /usr/libexec/sysext-update;",
+        "grep -qxF 'layers = []' /usr/share/homelab/sysext/layers.toml;",
+        "test ! -e /usr/lib/systemd/system/sysext-update.service;",
+        "test ! -e /usr/lib/systemd/system/sysext-update.timer;",
+        "test ! -e /usr/lib/systemd/system/sysext-boot.service;",
+        "test ! -e /usr/lib/systemd/system/sysext-first-boot.service;",
+    ):
+        assert needle in non_comment, needle
+
+    layer_script = repo_root / PLATFORM / "state/sysext/layer.py"
+    output = tmp_path / "layers.toml"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(layer_script),
+            "config",
+            "--repo",
+            str(repo_root),
+            "--host",
+            "tang",
+            "--out",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert tomllib.loads(output.read_text(encoding="utf-8")) == {"host": "tang", "layers": []}
+
+    context = tmp_path / "context"
+    stage_build_context(repo_root, "tang", rendered, context)
+    staged_units = sorted(path.name for path in (context / ".rendered/systemd").iterdir())
+    assert staged_units == [
+        "firewall-tailscale.service",
+        "image-update.service",
+        "image-update.timer",
+        "tailscale-up.service",
+    ]
+    assert (context / ".rendered/sysext/layers.toml").read_text(encoding="utf-8") == (
+        output.read_text(encoding="utf-8")
+    )
+
+
+def test_remaining_shell_is_only_documented_static_helpers(repo_root: Path) -> None:
     unit = repo_root / TANG
     assert sorted(path.relative_to(unit).as_posix() for path in unit.rglob("*.sh")) == []
     libexec = unit / "state/rootfs/usr/libexec"
-    assert [path.name for path in libexec.iterdir()] == ["firewall-bind"]
-    shim = libexec / "firewall-bind"
-    assert os.access(shim, os.X_OK)
-    assert shim.read_text() == (
-        "#!/bin/sh\n"
-        "# Thin boot shim: the binding logic is homelab.tang.firewall_bind, executed from\n"
-        "# the image's installed workspace venv after /usr is mounted.\n"
-        'exec /usr/libexec/homelab/venv/bin/python -m homelab.tang.firewall_bind "$@"\n'
-    )
-    containerfile = (unit / "image/Containerfile").read_text()
-    assert (
-        "'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli "
-        'expected-thumbprint "$@"\'' in containerfile
-    )
+    assert sorted(path.name for path in libexec.iterdir()) == [
+        "expected-thumbprint",
+        "firewall-bind",
+    ]
+    for name, needles in {
+        "firewall-bind": (
+            "ip link show tailscale0",
+            "firewall-cmd --zone=tailscale --add-interface=tailscale0",
+            "firewall-cmd --permanent --zone=tailscale --add-interface=tailscale0",
+        ),
+        "expected-thumbprint": (
+            "keys_dir=/var/db/tang",
+            "expected=/etc/homelab/expected-thumbprint",
+            "sha256sum",
+        ),
+    }.items():
+        helper = libexec / name
+        assert os.access(helper, os.X_OK)
+        text = helper.read_text(encoding="utf-8")
+        assert text.startswith("#!/bin/sh\n")
+        assert "python" not in text
+        assert "homelab.tooling" not in text
+        assert "homelab.boot_helper" not in text
+        for needle in needles:
+            assert needle in text, (name, needle)
 
 
 def test_policy_rejects_by_default_and_trusts_only_homelab_repositories(repo_root: Path) -> None:
@@ -252,12 +379,17 @@ def test_policy_rejects_by_default_and_trusts_only_homelab_repositories(repo_roo
     }
     assert rendered["default"][0]["type"] == "reject"
     assert "" not in rendered["transports"]["docker"]
-    containerfile = (repo_root / TANG / "image/Containerfile").read_text()
-    assert "units/platform/state/containers/policy.json" in containerfile
-    assert "units/platform/state/containers/policy.d/tang.json" in containerfile
-    assert "/etc/pki/containers/homelab.pub" in containerfile
-    assert "/etc/containers/policy.json" in containerfile
-    assert 'policy["default"][0]["type"] == "reject"' in containerfile
+    containerfile = render_host_text(repo_root, "tang")
+    non_comment = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
+    assert "COPY .rendered/containers/policy.json /etc/containers/policy.json" in non_comment
+    assert "COPY units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub" in (
+        non_comment
+    )
+    assert "/etc/containers/policy.json" in non_comment
+    assert "policy.d/tang.json" not in non_comment
+    assert "render-policy.sh" not in non_comment
 
 
 def test_build_program_knows_the_tang_host_and_arm64_base(repo_root: Path) -> None:
@@ -265,7 +397,7 @@ def test_build_program_knows_the_tang_host_and_arm64_base(repo_root: Path) -> No
     assert config.host == "tang"
     assert config.base_var == "BASE_IMAGE"
     assert config.pins_files == ("units/hosts/tang/state/pins.env",)
-    assert config.containerfile == "units/hosts/tang/image/Containerfile"
+    assert not hasattr(config, "containerfile")
     assert config.platform == "linux/arm64"
     assert "TAILSCALE_VERSION" in config.pins
     assert "TAILSCALE_SHA256_ARM64" in config.pins

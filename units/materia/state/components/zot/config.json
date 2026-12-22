@@ -75,10 +75,6 @@
               "destination": "/docker-images"
             },
             {
-              "prefix": "/chromedp/headless-shell",
-              "destination": "/docker-images"
-            },
-            {
               "prefix": "/library/postgres",
               "destination": "/docker-images"
             }

@@ -13,6 +13,7 @@ from homelab.tooling.scope import discover_unit_directories, filter_affected_tas
 
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "units" / "tooling" / "src"
+HELPER_SRC = REPO / "units" / "boot-helper" / "src"
 
 
 def write_unit(repo: Path, name: str, scope: str) -> None:
@@ -134,7 +135,7 @@ def test_filter_affected_tasks_cli_emits_selected_tasks(tmp_path: Path) -> None:
     write_unit(repo, "dotfiles/other", "user")
     write_unit(repo, "agents/agent-egress", "machine")
     write_unit(repo, "dotfiles/work", "user")
-    env = {"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}
+    env = {"PYTHONPATH": f"{SRC}:{HELPER_SRC}", "PATH": "/usr/bin:/bin"}
     result = subprocess.run(
         [
             sys.executable,
@@ -184,7 +185,7 @@ def test_filter_affected_tasks_cli_emits_selected_tasks(tmp_path: Path) -> None:
 def test_source_tree_cli_lists_and_filters_without_workspace_packages(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     write_unit(repo, "agents/agent-egress", "machine")
-    env = {"PYTHONPATH": str(SRC), "PATH": "/usr/bin:/bin"}
+    env = {"PYTHONPATH": f"{SRC}:{HELPER_SRC}", "PATH": "/usr/bin:/bin"}
     listed = subprocess.run(
         [sys.executable, "-S", "-m", "homelab.tooling.cli", "--list"],
         env=env,

@@ -34,7 +34,7 @@ WRITE_CREDENTIALS = re.compile(
 )
 PULL_REQUEST_TARGET = re.compile(r"^[ \t]*pull_request_target[ \t]*:", re.MULTILINE)
 PULL_REQUEST = re.compile(r"^[ \t]*pull_request(?:_[a-z]+)?[ \t]*:", re.MULTILINE)
-LOCAL_WORKFLOW = re.compile(r"uses:[ \t]+\./(\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml)")
+LOCAL_REF = re.compile(r"uses:[ \t]+\./([A-Za-z0-9_./-]+)")
 
 
 def _workflow_files(root: Path) -> list[Path]:
@@ -44,17 +44,39 @@ def _workflow_files(root: Path) -> list[Path]:
     return [*sorted(workflows.glob("*.yml")), *sorted(workflows.glob("*.yaml"))]
 
 
+def _action_files(root: Path) -> list[Path]:
+    actions = root / ".github" / "actions"
+    if not actions.is_dir():
+        return []
+    return [
+        *sorted(actions.rglob("action.yml")),
+        *sorted(actions.rglob("action.yaml")),
+    ]
+
+
+def _resolve_local(root: Path, reference: str) -> Path | None:
+    target = root / reference
+    if target.is_file():
+        return target
+    if target.is_dir():
+        for name in ("action.yml", "action.yaml"):
+            candidate = target / name
+            if candidate.is_file():
+                return candidate
+    return None
+
+
 def _command(args: list[str]) -> int:
     del args
     root = git_toplevel()
     if root is None:
         return 1
-    files = _workflow_files(root)
-    if not files:
+    workflows = _workflow_files(root)
+    if not workflows:
         print("no workflow files under .github/workflows")
         return 0
     status = 0
-    for path in files:
+    for path in workflows:
         relative = path.relative_to(root).as_posix()
         try:
             text = path.read_text(encoding="utf-8")
@@ -68,7 +90,8 @@ def _command(args: list[str]) -> int:
             status = 1
 
     reachable: set[str] = set()
-    for path in files:
+    queue: list[str] = []
+    for path in workflows:
         relative = path.relative_to(root).as_posix()
         try:
             text = path.read_text(encoding="utf-8")
@@ -76,18 +99,34 @@ def _command(args: list[str]) -> int:
             continue
         if PULL_REQUEST.search(text) is None:
             continue
-        reachable.add(relative)
-        reachable.update(LOCAL_WORKFLOW.findall(text))
+        if relative not in reachable:
+            reachable.add(relative)
+            queue.append(relative)
+
+    while queue:
+        relative = queue.pop(0)
+        path = root / relative
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for reference in LOCAL_REF.findall(text):
+            resolved = _resolve_local(root, reference)
+            if resolved is None:
+                kind = "workflow" if reference.startswith(".github/workflows/") else "action"
+                print(
+                    f"{reference}: a pull_request workflow uses a local {kind} that is not here",
+                    file=sys.stderr,
+                )
+                status = 1
+                continue
+            target_relative = resolved.relative_to(root).as_posix()
+            if target_relative not in reachable:
+                reachable.add(target_relative)
+                queue.append(target_relative)
 
     for relative in sorted(reachable):
         path = root / relative
-        if not path.is_file():
-            print(
-                f"{relative}: a pull_request workflow uses a local workflow that is not here",
-                file=sys.stderr,
-            )
-            status = 1
-            continue
         try:
             text = path.read_text(encoding="utf-8")
         except OSError:

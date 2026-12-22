@@ -1,8 +1,8 @@
-"""The publish and classifier commands.
+"""The publish planning and reporting commands.
 
-`publish-scope`, `classify-push`, `publish-plan`, `publish-inputs` and
-`reboot-report` share the one Containerfile/payload derivation in `_publish.py`
-and the one image catalog in `_catalog.py`.
+`publish-scope`, `publish-plan`, `publish-inputs` and `reboot-report` share the
+one Containerfile/payload derivation in `_publish.py` and the one image catalog
+in `_catalog.py`; the umbrella workflow planner lives in `ci_plan.py`.
 """
 
 from __future__ import annotations
@@ -186,105 +186,6 @@ def publish_scope(args: list[str]) -> int:
     return run_command(_publish_scope_impl, args)
 
 
-# --- classify-push -----------------------------------------------------------
-
-
-def _classify_push_impl(args: list[str]) -> int:
-    del args
-    event = os.environ.get("GITHUB_EVENT_NAME", "")
-    host = os.environ.get("HOST", "")
-    artifact = os.environ.get("ARTIFACT", "")
-    before = os.environ.get("BEFORE", "")
-    sha = os.environ.get("SHA", "")
-
-    image = False
-    sysext = False
-
-    def by_artifact() -> None:
-        nonlocal image, sysext
-        if artifact == "image":
-            image = True
-        elif artifact == "sysext":
-            sysext = True
-        elif artifact == "both":
-            image = True
-            sysext = True
-        else:
-            die("classify-push", f"unknown artifact: {artifact}", 2)
-
-    def commit_exists(repo: Path, rev: str) -> bool:
-        proc = subprocess.run(
-            ["git", "-C", str(repo), "cat-file", "-e", f"{rev}^{{commit}}"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-        return proc.returncode == 0
-
-    if event != "push":
-        print(
-            f"::notice::classify-push: a {event or 'unknown event'} publishes the artifact it names",
-            file=sys.stderr,
-        )
-        by_artifact()
-    else:
-        if not host:
-            die("classify-push", "HOST is unset", 2)
-        if not sha:
-            die("classify-push", "SHA is unset", 2)
-        repo = require_git_repo_root("classify-push")
-        if not before or re.fullmatch(r"0+", before) or not commit_exists(repo, before):
-            proc = subprocess.run(
-                ["git", "-C", str(repo), "merge-base", "origin/main", sha],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            before = proc.stdout.strip() if proc.returncode == 0 else ""
-        if not before or before == sha:
-            print(
-                "::notice::classify-push: no usable push range; publishing both artifacts",
-                file=sys.stderr,
-            )
-            image = True
-            sysext = True
-        else:
-            proc = subprocess.run(
-                ["git", "-C", str(repo), "diff", "--no-renames", "--name-only", before, sha],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if proc.returncode != 0:
-                die("classify-push", f"cannot diff {before}..{sha}", 2)
-            paths = [line for line in proc.stdout.splitlines() if line]
-            try:
-                scope = derive_scope(repo, host)
-            except DerivationError as exc:
-                print(f"publish-scope: {exc}", file=sys.stderr)
-                die("classify-push", f"the classifier failed for {before}..{sha}", 2)
-            counts = {"boot": 0, "runtime": 0, "both": 0, "neither": 0}
-            for path in paths:
-                counts[scope.scope_of(path)] += 1
-            image = (counts["boot"] + counts["both"]) > 0
-            sysext = (counts["runtime"] + counts["both"]) > 0
-
-    image_value = "true" if image else "false"
-    sysext_value = "true" if sysext else "false"
-    output = f"image={image_value}\nsysext={sysext_value}\n"
-    github_output = os.environ.get("GITHUB_OUTPUT", "")
-    if github_output:
-        with open(github_output, "a", encoding="utf-8") as handle:
-            handle.write(output)
-    else:
-        sys.stdout.write(output)
-    return 0
-
-
-def classify_push(args: list[str]) -> int:
-    return run_command(_classify_push_impl, args)
-
-
 # --- publish-plan ------------------------------------------------------------
 
 
@@ -307,7 +208,7 @@ PUBLISH_SHARED_INPUTS: tuple[str, ...] = (
     ".dockerignore",
     ".github/actions/sign-image/**",
     ".github/workflows/publish-image.yml",
-    ".github/workflows/publish-images.yml",
+    ".github/workflows/publish.yml",
 )
 
 
@@ -711,73 +612,86 @@ def _reboot_report_impl(args: list[str]) -> int:
     offenders = 0
     scope_cache: dict[str, PublishScope | DerivationError] = {}
     limit = 500
+    workflow = "publish.yml"
+    jobs_cache: dict[str, list[object]] = {}
 
-    for host in hosts:
-        workflow = f"publish-{host}-image.yml"
-        list_text = _gh_capture(
-            [
-                "run",
-                "list",
-                "--workflow",
-                workflow,
-                "--branch",
-                "main",
-                "--limit",
-                str(limit),
-                "--json",
-                "attempt,conclusion,createdAt,databaseId,event,headSha,url",
-            ],
-            f"gh run list failed for {workflow}",
+    list_text = _gh_capture(
+        [
+            "run",
+            "list",
+            "--workflow",
+            workflow,
+            "--branch",
+            "main",
+            "--limit",
+            str(limit),
+            "--json",
+            "attempt,conclusion,createdAt,databaseId,event,headSha,url",
+        ],
+        f"gh run list failed for {workflow}",
+    )
+    try:
+        all_runs = json.loads(list_text)
+    except json.JSONDecodeError:
+        _reboot_error(f"gh run list failed for {workflow}")
+    if not isinstance(all_runs, list):
+        _reboot_error(f"gh run list failed for {workflow}")
+    if len(all_runs) >= limit:
+        print(
+            f"reboot-report: {workflow} returned the {limit}-run limit; older runs are not read",
+            file=sys.stderr,
+        )
+    selected_runs = [
+        run
+        for run in all_runs
+        if isinstance(run, dict)
+        and run.get("event") in ("push", "workflow_dispatch")
+        and run.get("conclusion") == "success"
+        and str(run.get("createdAt", ""))[:10] >= since
+    ]
+    selected_runs.sort(
+        key=lambda run: (
+            str(run.get("headSha", "")),
+            run.get("attempt") if isinstance(run.get("attempt"), int) else 0,
+        )
+    )
+
+    def host_jobs(run_id: str) -> list[object]:
+        if run_id in jobs_cache:
+            return jobs_cache[run_id]
+        jobs_text = _gh_capture(
+            ["run", "view", run_id, "--json", "jobs"],
+            f"gh run view failed for {run_id}",
         )
         try:
-            run_list = json.loads(list_text)
+            parsed_jobs = json.loads(jobs_text)
         except json.JSONDecodeError:
-            _reboot_error(f"gh run list failed for {workflow}")
-        if not isinstance(run_list, list):
-            _reboot_error(f"gh run list failed for {workflow}")
-        if len(run_list) >= limit:
-            print(
-                f"reboot-report: {workflow} returned the {limit}-run limit; older runs are not read",
-                file=sys.stderr,
-            )
-        selected_runs = [
-            run
-            for run in run_list
-            if isinstance(run, dict)
-            and run.get("event") in ("push", "workflow_dispatch")
-            and run.get("conclusion") == "success"
-            and str(run.get("createdAt", ""))[:10] >= since
-        ]
-        selected_runs.sort(
-            key=lambda run: (
-                str(run.get("headSha", "")),
-                run.get("attempt") if isinstance(run.get("attempt"), int) else 0,
-            )
-        )
+            _reboot_error(f"gh run view failed for {run_id}")
+        jobs = parsed_jobs.get("jobs", []) if isinstance(parsed_jobs, dict) else []
+        cached = list(jobs) if isinstance(jobs, list) else []
+        jobs_cache[run_id] = cached
+        return cached
+
+    for host in hosts:
         seen_sha: set[str] = set()
         for run in selected_runs:
-            run_id = run.get("databaseId")
+            run_id = str(run.get("databaseId"))
             sha = str(run.get("headSha", ""))
             if sha in seen_sha:
                 continue
-            jobs_text = _gh_capture(
-                ["run", "view", str(run_id), "--json", "jobs"],
-                f"gh run view failed for {run_id}",
-            )
-            try:
-                parsed_jobs = json.loads(jobs_text)
-            except json.JSONDecodeError:
-                _reboot_error(f"gh run view failed for {run_id}")
-            jobs = parsed_jobs.get("jobs", []) if isinstance(parsed_jobs, dict) else []
+            jobs = host_jobs(run_id)
             conclusion = "missing"
-            for job in jobs if isinstance(jobs, list) else []:
+            host_pattern = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(host)}(?![A-Za-z0-9_-])")
+            for job in jobs:
                 if not isinstance(job, dict):
                     continue
                 name = str(job.get("name", ""))
-                key = re.sub(r"^[^/]* / ", "", name)
-                if key in (publish_job, "publish"):
-                    conclusion = job.get("conclusion") or "missing"
-                    break
+                if publish_job not in name and not name.endswith("publish"):
+                    continue
+                if host_pattern.search(name) is None:
+                    continue
+                conclusion = job.get("conclusion") or "missing"
+                break
             if conclusion in ("skipped", "missing"):
                 continue
             seen_sha.add(sha)
@@ -804,7 +718,7 @@ def _reboot_report_impl(args: list[str]) -> int:
                     scope_cache[host] = scope
                 if isinstance(scope, DerivationError):
                     print(f"publish-scope: {scope}", file=sys.stderr)
-                    _reboot_error(f"the classifier failed for {sha}")
+                    _reboot_error(f"the publish scope derivation failed for {sha}")
                 boot_rows = [path for path in paths if scope.scope_of(path) in ("boot", "both")]
                 runtime_rows = [
                     path for path in paths if scope.scope_of(path) in ("runtime", "both")
@@ -927,9 +841,8 @@ def _reboot_report_impl(args: list[str]) -> int:
                     + f"\n{total - len(bare_rows)} of the {total} publish(es) that week "
                     "changed a boot path and are not listed.\n\n"
                     "A publish with no boot path is a dispatch, which bypasses "
-                    ".github/workflows/classify-push.yml, or a run from before it. "
-                    "This issue is closed by the first run whose window covers the week "
-                    "with no offender.\n"
+                    "the publish plan, or a run from before it. This issue is closed "
+                    "by the first run whose window covers the week with no offender.\n"
                 )
                 handle = tempfile.NamedTemporaryFile(
                     "w",
@@ -994,7 +907,6 @@ def reboot_report(args: list[str]) -> int:
 
 
 COMMANDS = {
-    "classify-push": classify_push,
     "publish-plan": publish_plan,
     "publish-scope": publish_scope,
     "publish-inputs": publish_inputs,

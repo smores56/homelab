@@ -1,0 +1,158 @@
+# Host boot-contract allowlist for edge.
+#
+# `sources`, `destinations`, `packages` and `enabled_units` are the
+# declared boot scope. A change that grows the boot set must edit this
+# file in the same commit; change-impact --check fails on undeclared growth
+# and on stale references left behind after a file, unit or package moves.
+
+schema = 1
+host = "edge"
+
+modules = [
+  "core-boot",
+  "boot-helper-runtime",
+  "local-auth",
+  "tailnet",
+  "firewall",
+  "update-plane",
+  "container-policy",
+  "materia-runtime",
+  "sysext-support",
+]
+
+sources = [
+  "units/hosts/edge/image/modules.txt",
+  "units/platform/state/modules/Containerfile.in",
+  "units/hosts/edge/image/boot-allowlist.toml",
+  "units/hosts/edge/image/fragments/**",
+  "units/platform/state/hosts.d/edge.env",
+  "units/platform/state/modules/core-boot/**",
+  "units/platform/state/systemd/units/**",
+  "units/platform/state/greenboot/**",
+  "units/platform/state/shell/**",
+  "units/platform/src/homelab/platform/render_units.py",
+  "units/platform/state/modules/boot-helper-runtime/**",
+  "pyproject.toml",
+  "uv.lock",
+  "units/python-base/image/**",
+  "units/boot-helper/pyproject.toml",
+  "units/boot-helper/src/**",
+  "units/platform/state/modules/local-auth/**",
+  "units/platform/state/ssh/**",
+  "units/platform/state/sudoers/**",
+  "units/platform/state/modules/tailnet/**",
+  "units/platform/state/modules/firewall/**",
+  "units/platform/state/modules/update-plane/**",
+  "units/platform/state/notify/**",
+  "units/platform/state/systemd/units/image-update*.in",
+  "units/platform/state/modules/container-policy/**",
+  "units/platform/state/containers/**",
+  "units/platform/state/modules/materia-runtime/**",
+  "units/platform/state/modules/sysext-support/**",
+  "units/platform/state/containers/sysext-verity.pem",
+  "units/platform/state/sysext/**",
+  "units/platform/state/systemd/units/sysext-*.in",
+  "units/platform/state/systemd/units/firewall-zones.service.in",
+  "units/hosts/edge/state/sysext/layers/**",
+  "units/hosts/edge/state/rootfs/**",
+  "units/hosts/edge/state/systemd/**",
+  "units/hosts/edge/state/scripts/**",
+  "units/hosts/edge/pyproject.toml",
+  "units/recovery/pyproject.toml",
+  "units/recovery/src/**",
+  "units/platform/state/pins.env",
+  ".containerignore",
+  "units/python-base/image/Containerfile",
+  "units/tooling/src/homelab/tooling/images.py",
+  "units/tooling/src/homelab/tooling/publish.py",
+  "units/tooling/src/homelab/tooling/_publish.py",
+  "units/tooling/src/homelab/tooling/_core.py",
+  "units/tooling/src/homelab/tooling/ci_plan.py",
+  "units/tooling/src/homelab/tooling/cli.py",
+  "units/tooling/src/homelab/tooling/modules.py",
+  ".github/workflows/publish-bootc.yml",
+  ".github/workflows/publish.yml",
+]
+
+destinations = [
+  "/etc/containers/policy.json",
+  "/etc/containers/registries.d/ghcr.io-homelab.yaml",
+  "/etc/greenboot/assertions.d/10-health.sh",
+  "/etc/greenboot/check/required.d/10-health.sh",
+  "/etc/pki/containers/homelab.pub",
+  "/etc/ssh/sshd_config.d/05-edge-hardening.conf",
+  "/etc/tmpfiles.d/homelab.conf",
+  "/usr/lib/systemd/system/boot-counter-arm.service",
+  "/usr/lib/systemd/system/boot-counter.service",
+  "/usr/lib/systemd/system/boot-rw.service",
+  "/usr/lib/systemd/system/deploy-page@.service",
+  "/usr/lib/systemd/system/firewall-prejoin.service",
+  "/usr/lib/systemd/system/firewall-public.service",
+  "/usr/lib/systemd/system/firewall-tailscale.service",
+  "/usr/lib/systemd/system/firewall-zones.service",
+  "/usr/lib/systemd/system/gateway-update.service",
+  "/usr/lib/systemd/system/gateway-update.timer",
+  "/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf",
+  "/usr/lib/systemd/system/image-update.service",
+  "/usr/lib/systemd/system/image-update.timer",
+  "/usr/lib/systemd/system/sysext-boot.service",
+  "/usr/lib/systemd/system/sysext-first-boot.service",
+  "/usr/lib/systemd/system/sysext-update.service",
+  "/usr/lib/systemd/system/sysext-update.timer",
+  "/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+  "/usr/lib/systemd/system/tailscale-up.service",
+  "/usr/lib/verity.d/homelab-sysext.crt",
+  "/usr/libexec/boot-counter",
+  "/usr/libexec/deploy-page",
+  "/usr/libexec/firewall-bind",
+  "/usr/libexec/firewall-prejoin",
+  "/usr/libexec/firewall-zones",
+  "/usr/libexec/homelab/python/**",
+  "/usr/libexec/homelab/venv/**",
+  "/usr/libexec/lib/shell/payload.bash",
+  "/usr/libexec/lib/shell/tsv.bash",
+  "/usr/libexec/sysext-update",
+  "/usr/libexec/update-restart",
+  "/usr/share/homelab/boot-counter.cfg",
+  "/usr/share/homelab/firewalld/zones/public.xml",
+  "/usr/share/homelab/firewalld/zones/tailscale.xml",
+  "/usr/share/homelab/sysext/layers.toml",
+]
+
+packages = ["greenboot"]
+
+enabled_units = [
+  "boot-counter-arm.service",
+  "boot-counter.service",
+  "boot-rw.service",
+  "firewall-prejoin.service",
+  "firewall-public.service",
+  "firewall-tailscale.service",
+  "firewall-zones.service",
+  "firewalld.service",
+  "gateway-update.service",
+  "gateway-update.timer",
+  "greenboot-healthcheck.service",
+  "image-update.timer",
+  "podman.socket",
+  "sysext-boot.service",
+  "sysext-first-boot.service",
+  "sysext-update.timer",
+  "tailscale-up.service",
+  "tailscaled.service",
+]
+
+[[legacy]]
+path = "/usr/libexec/homelab/python/**"
+kind = "full-tooling"
+reason = "pre-existing full workspace tooling in the bootc build; boot-helper-split trims it to the helper runtime"
+
+[[legacy]]
+path = "/usr/libexec/homelab/venv/**"
+kind = "full-tooling"
+reason = "pre-existing full workspace tooling in the bootc build; boot-helper-split trims it to the helper runtime"
+
+[[legacy]]
+path = "content:uv sync --frozen --package"
+kind = "full-tooling"
+reason = "pre-existing full-tooling marker in rendered bootc build; boot-helper-split removes it"

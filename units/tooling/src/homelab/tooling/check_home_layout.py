@@ -18,10 +18,10 @@ from pathlib import Path
 from ._checks import resolve_repo
 from .home_layout import HOME_ROOT, home
 
-CENTRAL_MODULE = "units/tooling/src/homelab/tooling/home_layout.py"
+CENTRAL_MODULE = "units/boot-helper/src/homelab/boot_helper/_common.py"
 _NATIVE_FILES = {
-    "units/materia/state/components/principals/principals.conf": "u",
-    "units/materia/state/components/principals/homes.conf": "dir",
+    "units/materia/state/components/principals/principals.conf.gotmpl": "u",
+    "units/materia/state/components/principals/homes.conf.gotmpl": "dir",
 }
 _SKIP_DIRS = frozenset(
     {

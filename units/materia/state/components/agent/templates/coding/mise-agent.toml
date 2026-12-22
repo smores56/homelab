@@ -1,0 +1,10 @@
+# The coding agent account's mise profile. The Materia agent components install
+# this profile as ~agent/.config/mise/config.toml; tests keep the component
+# copies equal to this source. User tools stay pinned through mise instead of
+# an owner-home copy or an ad-hoc updater unit.
+
+min_version = "2026.12.13"
+
+[tools]
+"github:sst/opencode" = { version = "2.6.6", platforms = ["linux-x64"] }
+"github:vercel-labs/agent-browser" = { version = "0.45.0", bin = "agent-browser" }

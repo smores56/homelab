@@ -41,6 +41,7 @@ FILE_SUFFIXES = {
     ".mount",
     ".target",
     ".conf",
+    ".container",
 }
 TMPFILES_CREATE_TYPES = re.compile(r"^[dDvqQpLcbC]$")
 
@@ -65,6 +66,11 @@ def unit_paths(directories: Iterable[Path]) -> list[str]:
             except OSError:
                 continue
             for line in lines:
+                if line.startswith("Volume=") and unit_file.suffix == ".container":
+                    source = line.removeprefix("Volume=").split(":", 1)[0]
+                    if source.startswith("/"):
+                        found.add(_strip_trailing_slash(source))
+                    continue
                 match = PATH_KEYS_RE.match(line)
                 if match is None:
                     continue

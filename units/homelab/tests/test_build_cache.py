@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 WORKFLOWS = REPO / ".github" / "workflows"
-CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
 
 def _instructions(text: str) -> list[str]:
@@ -47,25 +49,24 @@ def test_root_mise_config_caches_env_tree_checks_and_guards() -> None:
 
 
 def test_check_workflows_cache_mise_downloads_and_remote_tasks() -> None:
-    for name in ("ci.yml", "user.yml"):
-        text = (WORKFLOWS / name).read_text(encoding="utf-8")
-        assert f"uses: {CACHE_ACTION}" in text, name
-        assert "path: ~/.cache/mise/downloads-cas" in text, name
-        assert (
-            "key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}"
-            in text
-        ), name
-        assert "jdx/mise-action@" in text, name
-        assert "cache: false" in text, name
-        assert "cache_key:" not in text, name
-        assert "id-token: write" in text, name
-        assert "MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev" in text, name
-        assert "MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab" in text, name
-        assert "MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev" in text, name
-    user = (WORKFLOWS / "user.yml").read_text(encoding="utf-8")
-    assert user.count(f"uses: {CACHE_ACTION}") == 3
-    assert "path: ${{ runner.temp }}/mise-cache" in user
-    assert "-e MISE_CACHE_DIR=/root/.cache/mise" in user
+    assert not (WORKFLOWS / "ci.yml").exists()
+    assert not (WORKFLOWS / "user.yml").exists()
+    text = (WORKFLOWS / "check.yml").read_text(encoding="utf-8")
+    assert re.search(r"uses: actions/cache@[0-9a-f]{40}\b", text)
+    assert "path: ~/.cache/mise/downloads-cas" in text
+    assert (
+        "key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}"
+        in text
+    )
+    assert "jdx/mise-action@" in text
+    assert "cache: false" in text
+    assert "cache_key:" not in text
+    assert "id-token: write" in text
+    assert "MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev" in text
+    assert "MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab" in text
+    assert "MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev" in text
+    assert "path: ${{ runner.temp }}/mise-cache" in text
+    assert "-e MISE_CACHE_DIR=/root/.cache/mise" in text
 
 
 def test_containerfiles_cache_uv_and_apt_without_disabling_uv_cache() -> None:
@@ -91,11 +92,26 @@ def test_containerfiles_cache_uv_and_apt_without_disabling_uv_cache() -> None:
         # python-base builds otherwise fight over apt's lock in a shared cache.
         assert "--mount=type=cache,target=/var/cache/apt,sharing=locked" in text, unit
         assert "--mount=type=cache,target=/var/lib/apt/lists,sharing=locked" in text, unit
-    for unit in ("hosts/server", "hosts/edge", "hosts/laptop", "hosts/tang"):
-        text = (REPO / "units" / unit / "image" / "Containerfile").read_text(encoding="utf-8")
-        assert "--mount=type=cache,target=/var/cache/dnf,sharing=locked" in text, unit
-        assert "--mount=type=cache,target=/var/cache/libdnf5,sharing=locked" in text, unit
-        assert "dnf5 clean all" not in text, unit
+
+    def rendered_host(host: str) -> str:
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(REPO / "units/tooling/src")
+        proc = subprocess.run(
+            [sys.executable, "-m", "homelab.tooling.cli", "render-host", host],
+            cwd=REPO,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout
+
+    for host in ("server", "edge", "laptop", "tang"):
+        text = rendered_host(host)
+        assert "--mount=type=cache,target=/var/cache/dnf,sharing=locked" in text, host
+        assert "--mount=type=cache,target=/var/cache/libdnf5,sharing=locked" in text, host
+        assert "dnf5 clean all" not in text, host
 
 
 def test_publish_image_caches_every_buildx_build_in_github_actions() -> None:
@@ -103,9 +119,11 @@ def test_publish_image_caches_every_buildx_build_in_github_actions() -> None:
     assert "uses: docker/setup-buildx-action@" in reusable
     assert 'cache_from="type=gha,scope=${NAME}"' in reusable
     assert 'cache_to="type=gha,mode=max,scope=${NAME}"' in reusable
-    assert reusable.count("docker buildx build") == 3
-    assert reusable.count('--cache-from "$cache_from"') == 3
-    assert reusable.count('--cache-to "$cache_to"') == 3
+    builds = re.findall(r"docker buildx build(?:[^\n]*\\\n)*[^\n]*", reusable)
+    assert builds
+    for build in builds:
+        assert '--cache-from "$cache_from"' in build
+        assert '--cache-to "$cache_to"' in build
 
 
 def test_publish_bootc_wires_buildah_registry_cache() -> None:

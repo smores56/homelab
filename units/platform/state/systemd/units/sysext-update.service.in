@@ -1,5 +1,5 @@
 [Unit]
-Description=Apply the runtime system extension
+Description=Apply the runtime system extensions
 After=network-online.target systemd-tmpfiles-setup.service
 Wants=network-online.target
 # The merge replaces files under /usr while the host runs, so it must not
@@ -13,10 +13,11 @@ OnFailure=deploy-page@%n.service
 
 [Service]
 Type=oneshot
-# The release is public, so the fetch needs no secret. The page does, and a host
-# that pages nothing renders no page lines at all: an empty fact is not a value,
-# and a check nobody declared is what the notify check refuses.
-Environment=SYSEXT_NAME={{SYSEXT_NAME}}
+# The releases are public, so the fetch needs no secret. The page does, and a
+# host that pages nothing renders no page lines at all. The updater iterates
+# every configured layer independently, stages only changed layers, runs one
+# signed refresh and restores only a failing layer's previous image.
+Environment=SYSEXT_CONFIG=/usr/share/homelab/sysext/layers.toml
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}
 {{#if PLANE_PAGE}}
 Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}

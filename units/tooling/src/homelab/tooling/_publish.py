@@ -1,8 +1,11 @@
-"""One derivation of Containerfile inputs, publish scopes, and payload rows.
+"""One derivation of module selections, publish scopes, and payload rows.
 
-The host image sets, their COPY sources, the publish plan's per-row inputs and
-the push classifier all start here. Keeping the derivation in one place is what
-keeps a boot path from being classified two different ways by two programs.
+The host image sets come from each host's modules.txt selection and declared
+boot-contract allowlist (the selected module trees, host fragments, pins and
+build inputs, never arbitrary Containerfile COPY sources); app image rows still
+derive their COPY sources. The publish plan and the scope report share this one
+derivation so a boot path is never classified two different ways by two
+programs.
 """
 
 from __future__ import annotations
@@ -11,10 +14,12 @@ import glob
 import os
 import re
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from homelab.tooling._core import glob_match
+from homelab.tooling.modules import ModuleError, boot_patterns, load_catalog, load_selection
 
 HOSTS = ("server", "edge", "laptop", "tang")
 
@@ -167,69 +172,71 @@ def derive_scope(
 ) -> PublishScope:
     if host not in HOSTS:
         raise DerivationError(f"unknown host: {host}")
-    image_definition = f".github/workflows/publish-{host}-image.yml"
-    sysext_caller = f".github/workflows/publish-{host}-sysext.yml"
+    umbrella = ".github/workflows/publish.yml"
+    sysext_caller = umbrella
     if not image_workflow:
-        image_workflow = image_definition
+        image_workflow = umbrella
     if not sysext_workflow:
         sysext_workflow = sysext_caller
     sysext_shared = ".github/workflows/publish-sysext.yml"
-    containerfile = f"units/hosts/{host}/image/Containerfile"
-    manifest = f"units/hosts/{host}/state/sysext/payload.tsv"
+    shell_manifest = f"units/hosts/{host}/state/sysext/payload.tsv"
+    layers_root = repo / f"units/hosts/{host}/state/sysext/layers"
+    layer_manifests = sorted(layers_root.glob("*/manifest.toml")) if layers_root.is_dir() else []
 
-    if not _readable(_repo_path(repo, containerfile)):
-        raise DerivationError(f"cannot read {containerfile}")
+    try:
+        catalog = load_catalog(repo)
+        selection = load_selection(repo, host, catalog)
+        boot = list(boot_patterns(repo, host))
+    except ModuleError as exc:
+        raise DerivationError(str(exc)) from exc
+    # Keep the selected module names visible to the scope derivation even when
+    # a pattern list is all a caller needs: one selection manifest is the record.
+    selected_modules = tuple(module.name for module in selection)
+    if not selected_modules:
+        raise DerivationError(f"host {host} selects no modules")
     if not _readable(_repo_path(repo, image_workflow)):
         raise DerivationError(f"cannot read {image_workflow}")
 
-    manifest_readable = _readable(_repo_path(repo, manifest))
+    manifest_readable = _readable(_repo_path(repo, shell_manifest))
     payload_rows: list[tuple[str, str]] = []
     if manifest_readable:
-        payload_rows = parse_payload_rows(_repo_path(repo, manifest))
+        payload_rows.extend(parse_payload_rows(_repo_path(repo, shell_manifest)))
+    for layer_manifest in layer_manifests:
+        try:
+            data = tomllib.loads(layer_manifest.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            raise DerivationError(f"cannot read layer manifest {layer_manifest}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise DerivationError(f"malformed layer manifest: {layer_manifest}")
+        source_raw = data.get("source_dir", ".")
+        payload_raw = data.get("payload", "payload.tsv")
+        if not isinstance(source_raw, str) or not isinstance(payload_raw, str):
+            raise DerivationError(f"malformed layer manifest: {layer_manifest}")
+        source_dir = (layer_manifest.parent / source_raw).resolve()
+        payload_path = (source_dir / payload_raw).resolve()
+        try:
+            payload_path.relative_to(repo.resolve())
+        except ValueError as exc:
+            raise DerivationError(f"layer payload escapes the repository: {payload_path}") from exc
+        if payload_path.is_file():
+            payload_rows.extend(parse_payload_rows(payload_path))
 
-    has_extension = manifest_readable
+    has_extension = manifest_readable or bool(layer_manifests)
     if has_extension:
         for file in (sysext_workflow, sysext_shared):
             if not _readable(_repo_path(repo, file)):
                 raise DerivationError(f"cannot read {file}")
 
-    boot_patterns: list[str] = [containerfile]
-    for token in copy_sources(_repo_path(repo, containerfile)):
-        for expanded in expand_source(token, repo):
-            directory = token.endswith("/")
-            source = expanded[:-1] if expanded.endswith("/") else expanded
-            if directory or (repo / source).is_dir():
-                boot_patterns.append(f"{source}/**")
-            else:
-                boot_patterns.append(source)
-
-    boot_patterns.extend(
-        (
-            ".containerignore",
-            "units/platform/state/pins.env",
-            # Every host build consumes the shared python-base runtime layer.
-            "units/python-base/**",
-            # The build and boot-hash programs, and the shared derivation they
-            # read: a fix to any of them must republish the host image.
-            "units/tooling/src/homelab/tooling/images.py",
-            "units/tooling/src/homelab/tooling/publish.py",
-            "units/tooling/src/homelab/tooling/_publish.py",
-            "units/tooling/src/homelab/tooling/_core.py",
-            "units/tooling/src/homelab/tooling/cli.py",
-            "units/tooling/src/homelab/tooling/render_ignition.py",
-            ".github/workflows/publish-bootc.yml",
-            ".github/actions/sign-image/**",
-            image_definition,
-        )
-    )
-    if _readable(_repo_path(repo, f"units/hosts/{host}/state/pins.env")):
-        boot_patterns.append(f"units/hosts/{host}/state/pins.env")
+    boot_patterns_list: list[str] = list(boot)
+    boot_patterns_list.append(umbrella)
+    boot_patterns_list.append(f"units/hosts/{host}/image/modules.txt")
 
     runtime_patterns: list[str] = []
     if has_extension:
         runtime_patterns.extend(
             (
                 f"units/hosts/{host}/state/sysext/**",
+                "units/platform/state/sysext/**",
                 f"units/platform/state/hosts.d/{host}.env",
                 sysext_shared,
                 sysext_caller,
@@ -243,7 +250,7 @@ def derive_scope(
         image_workflow=image_workflow,
         sysext_workflow=sysext_workflow,
         has_extension=has_extension,
-        boot_patterns=_dedupe(boot_patterns),
+        boot_patterns=_dedupe(boot_patterns_list),
         runtime_patterns=tuple(runtime_patterns),
     )
 
@@ -251,18 +258,16 @@ def derive_scope(
 def workflow_complaints(scope: PublishScope) -> list[str]:
     complaints: list[str] = []
     image_text = _repo_path(scope.repo, scope.image_workflow).read_text(encoding="utf-8")
-    if "uses: ./.github/workflows/classify-push.yml" not in image_text:
-        complaints.append(f"{scope.image_workflow} has no classifier")
-    if "needs.classify.outputs.image == 'true'" not in image_text:
-        complaints.append(f"{scope.image_workflow} does not gate its image job on the classifier")
+    if "plan-publish" not in image_text:
+        complaints.append(f"{scope.image_workflow} has no publish plan")
+    if "uses: ./.github/workflows/publish-bootc.yml" not in image_text:
+        complaints.append(f"{scope.image_workflow} does not call the shared bootc definition")
+    if "uses: ./.github/workflows/publish-image.yml" not in image_text:
+        complaints.append(f"{scope.image_workflow} does not call the shared image definition")
     if scope.has_extension:
         sysext_text = _repo_path(scope.repo, scope.sysext_workflow).read_text(encoding="utf-8")
-        if "uses: ./.github/workflows/classify-push.yml" not in sysext_text:
-            complaints.append(f"{scope.sysext_workflow} has no classifier")
-        if "needs.classify.outputs.sysext == 'true'" not in sysext_text:
-            complaints.append(
-                f"{scope.sysext_workflow} does not gate its sysext job on the classifier"
-            )
+        if "uses: ./.github/workflows/publish-sysext.yml" not in sysext_text:
+            complaints.append(f"{scope.sysext_workflow} does not call the shared sysext definition")
     return complaints
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from homelab.tooling import warpgate_access
+from homelab.boot_helper import warpgate_access
 
 TOKEN = "synthetic-warpgate-admin-token-do-not-print"
 NOW = datetime(2026, 12, 21, 12, 0, 0, tzinfo=UTC)

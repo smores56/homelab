@@ -1,6 +1,6 @@
 # The shell style, in the one file both the formatter and an editor read.
 # `shfmt` takes its options from here, so `shfmt -d` with no flags is the whole
-# instruction -- locally and in .github/workflows/ci.yml -- and two spaces with
+# instruction -- locally and in .github/workflows/check.yml -- and two spaces with
 # indented case bodies is the shape every script already has.
 root = true
 

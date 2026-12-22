@@ -1,0 +1,7 @@
+# Tailscale is the only payload in the laptop network layer. The Fedora
+# package supplies the distribution integration files (its firewalld service
+# metadata and package paths) while tailscale-payload.sh overlays the pinned
+# upstream binaries and the layer's authored tailscaled/operator units and
+# tmpfiles replace the package scriptlet effects. No other network payload
+# belongs here; the user-tools task handles its retirement separately.
+tailscale

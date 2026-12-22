@@ -1,0 +1,9 @@
+# The outbound bridge for the laptop's secret-free egress relay. IPv6 is
+# disabled so the relay has one IPv4 path to the central broker's Tailscale
+# Serve endpoint.
+[Unit]
+Description=Agent laptop egress network (filtered public route)
+
+[Network]
+IPv6=false
+NetworkDeleteOnStop=true

@@ -455,14 +455,14 @@ def test_every_indexed_output_resolves_in_the_central_vault(repo_root: Path) -> 
     assert "operator" not in index
     outputs = index.get("outputs", [])
     assert outputs
-    assert index.get("bundles") == {output["name"]: "vault.yml" for output in outputs}
-    bundle_file = bundle_path(repo_root, "vault.yml")
+    assert index.get("bundles") == {output["name"]: "boot-secrets" for output in outputs}
+    bundle_file = bundle_path(repo_root, "boot-secrets")
     assert bundle_file == repo_root / CENTRAL_VAULT
     assert bundle_file.is_file() and bundle_file.stat().st_size > 0
     paths = tooling_secrets.yaml_key_paths(bundle_file.read_text(encoding="utf-8"))
     bad: list[str] = []
     for output in outputs:
-        assert output["bundle"] == "vault.yml"
+        assert output["bundle"] == "boot-secrets"
         if tuple(output["key"].split(".")) not in paths:
             bad.append(f"{output['name']}({output['bundle']}:{output['key']})")
     assert bad == []
@@ -472,8 +472,52 @@ def test_boot_decrypt_extracts_every_manifest_output(tmp_path: Path, repo_root: 
     key_file = os.environ.get("SOPS_AGE_KEY_FILE", "")
     if not key_file or not os.access(key_file, os.R_OK):
         pytest.skip("no age identity: SOPS_AGE_KEY_FILE is unset or unreadable")
-    if shutil.which("sops") is None:
-        pytest.skip("sops is not installed")
+    for binary in ("sops", "age", "age-keygen"):
+        if shutil.which(binary) is None:
+            pytest.skip(f"{binary} is not installed")
+    derived = run(["age-keygen", "-y", key_file])
+    assert derived.returncode == 0, derived.stderr
+    recipient = derived.stdout.strip()
+    assert RECIPIENT.fullmatch(recipient), recipient
+    bundle = tmp_path / "boot-secrets"
+    env = os.environ.copy()
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    env.update(
+        {
+            "SOPS_AGE_KEY_FILE": key_file,
+            "PYTHONPATH": os.pathsep.join(
+                part
+                for part in (
+                    str(repo_root / "units/tooling/src"),
+                    str(repo_root / "units/boot-helper/src"),
+                    existing_pythonpath,
+                )
+                if part
+            ),
+        }
+    )
+    rendered = run(
+        [
+            sys.executable,
+            "-m",
+            "homelab.tooling.cli",
+            "boot-secrets",
+            "render",
+            "--repo",
+            str(repo_root),
+            "--vault",
+            str(repo_root / CENTRAL_VAULT),
+            "--recipient",
+            recipient,
+            "--out",
+            str(bundle),
+        ],
+        cwd=repo_root,
+        env=env,
+    )
+    assert rendered.returncode == 0, rendered.stderr
+    assert bundle.read_bytes().startswith(b"age-encryption.org/")
+
     manifest = (
         repo_root
         / "units"
@@ -486,43 +530,26 @@ def test_boot_decrypt_extracts_every_manifest_output(tmp_path: Path, repo_root: 
         / "homelab"
         / "secrets.manifest"
     )
-    src = tmp_path / "src"
     run_dir = tmp_path / "run"
     copied = tmp_path / "secrets.manifest"
-    src.mkdir()
     user = subprocess.run(["id", "-un"], capture_output=True, text=True, check=True).stdout.strip()
     group = subprocess.run(["id", "-gn"], capture_output=True, text=True, check=True).stdout.strip()
     rows: list[str] = []
-    bundles: set[str] = set()
     for line in manifest.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         parts = line.split()
-        if len(parts) >= 7:
-            parts[3] = user
-            parts[4] = group
-            bundles.add(parts[1])
-        else:
-            parts[1] = user
-            parts[2] = group
-            bundles.add(parts[0])
+        assert parts[1] == "boot-secrets", line
+        parts[3] = user
+        parts[4] = group
         rows.append(" ".join(parts))
     copied.write_text("\n".join(rows) + "\n", encoding="utf-8")
-    for bundle in sorted(bundles):
-        shutil.copyfile(bundle_path(repo_root, bundle), src / bundle)
-    env = os.environ.copy()
-    existing_pythonpath = env.get("PYTHONPATH", "")
     env.update(
         {
-            "SMORTRESS_AGE_KEY": key_file,
-            "SMORTRESS_SECRETS_SRC": str(src),
-            "SMORTRESS_SECRETS_DST": str(run_dir),
+            "SMORTRESS_BOOT_SECRETS": str(bundle),
+            "SMORTRESS_BOOT_SECRETS_DST": str(run_dir),
             "HOMELAB_SECRETS_MANIFEST": str(copied),
-            "PYTHONPATH": os.pathsep.join(
-                part
-                for part in (str(repo_root / "units" / "tooling" / "src"), existing_pythonpath)
-                if part
-            ),
+            "SMORTRESS_AGE_KEY": key_file,
         }
     )
     result = run(

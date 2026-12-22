@@ -9,6 +9,10 @@ from pathlib import Path
 
 
 def _repo_text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/edge/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "edge")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -118,7 +122,8 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
         "OnFailure=deploy-page@%n.service",
         "Requires=podman.socket",
         "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",
-        "git clone --branch main https://github.com/smores56/homelab /var/lib/materia/source",
+        "--entrypoint /usr/bin/git ghcr.io/stryan/materia:stable clone --branch main https://github.com/smores56/homelab /var/lib/materia/source",
+        "--volume /var/lib/materia:/var/lib/materia",
         "ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete",
         "WantedBy=multi-user.target",
     ):
@@ -132,7 +137,9 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
     assert re.search(r"^[ \t]+gateway-update\.timer \\$", containerfile, re.MULTILINE)
     assert re.search(r"^[ \t]+podman\.socket \\$", containerfile, re.MULTILINE)
     assert "COPY units/hosts/edge/state/systemd/ /usr/lib/systemd/system/" in containerfile
-    assert "policycoreutils git-core;" in containerfile
+    assert "/usr/bin/git clone" not in service
+    assert "install caddy copyparty" not in containerfile
+    assert "test ! -e /usr/bin/git" in containerfile
 
     out = tmp_path / "edge-plane"
     render_plane(out)
@@ -142,7 +149,7 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
         "sysext-first-boot.service",
         "sysext-update.timer",
     ):
-        assert not (out / name).exists()
+        assert (out / name).is_file()
     assert not (repo_root / "units/hosts/edge/state/sysext/payload.tsv").exists()
 
     tmpfiles = (
@@ -195,13 +202,13 @@ def test_prejoin_window_ships_runs_helper_and_marker_decides(repo_root: Path) ->
     containerfile = _repo_text(repo_root, "units/hosts/edge/image/Containerfile")
     assert "      firewall-prejoin.service \\" in containerfile
     assert re.search(r"^ConditionPathExists", unit, re.MULTILINE) is None
-    firewall = _repo_text(repo_root, "units/hosts/edge/src/homelab/edge/firewall.py")
+    firewall = _repo_text(repo_root, "units/boot-helper/src/homelab/boot_helper/firewall.py")
     assert "/var/lib/homelab/tailscale-enrolled" in firewall
-    assert "homelab.edge.firewall prejoin" in helper.read_text(encoding="utf-8")
+    assert "homelab.boot_helper.cli firewall prejoin" in helper.read_text(encoding="utf-8")
 
 
 def test_prejoin_helper_opens_and_closes_runtime_ssh_only(repo_root: Path) -> None:
-    firewall = _repo_text(repo_root, "units/hosts/edge/src/homelab/edge/firewall.py")
+    firewall = _repo_text(repo_root, "units/boot-helper/src/homelab/boot_helper/firewall.py")
     assert "--add-service=ssh" in firewall
     assert "--remove-service=ssh" in firewall
     assert "--permanent" not in firewall

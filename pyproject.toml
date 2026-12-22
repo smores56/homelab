@@ -28,6 +28,7 @@ exclude = [
   "units/python-base",
   "units/agents/agent-runtime",
   "units/agents/assistant",
+  "units/agents/browser",
 ]
 
 [tool.uv]

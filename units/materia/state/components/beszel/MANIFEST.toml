@@ -14,6 +14,7 @@ RestartedBy = ["beszel.network"]
 Service = "beszel-agent.service"
 RestartedBy = ["beszel-agent.container"]
 
+# BEGIN GENERATED BACKUP SERVICES (homelab-tooling backups render)
 [[Services]]
 Service = "beszel-backup-ssd.service"
 Type = "unit"
@@ -52,3 +53,4 @@ RestartedBy = ["beszel-backup-r2.service", "profiles.toml"]
 Service = "beszel-backup@beszel-backup-r2.timer"
 Type = "unit"
 RestartedBy = ["beszel-backup@.timer"]
+# END GENERATED BACKUP SERVICES

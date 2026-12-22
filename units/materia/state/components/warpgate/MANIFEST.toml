@@ -29,6 +29,7 @@ Type = "unit"
 Oneshot = true
 RestartedBy = ["warpgate-agent-key.service"]
 
+# BEGIN GENERATED BACKUP SERVICES (homelab-tooling backups render)
 [[Services]]
 Service = "warpgate-backup-ssd.service"
 Type = "unit"
@@ -67,3 +68,4 @@ RestartedBy = ["warpgate-backup-r2.service", "profiles.toml"]
 Service = "warpgate-backup@warpgate-backup-r2.timer"
 Type = "unit"
 RestartedBy = ["warpgate-backup@.timer"]
+# END GENERATED BACKUP SERVICES

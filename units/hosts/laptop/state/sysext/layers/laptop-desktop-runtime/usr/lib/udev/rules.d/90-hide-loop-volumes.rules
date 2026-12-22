@@ -1,0 +1,7 @@
+# The bootc image and the runtime layers are loop devices. udisks presents
+# their partitions and dm-verity mappers as volumes, so every update leaves
+# read-only "MB Volume" entries in Luciole's devices view. UDISKS_IGNORE makes
+# udisks set HintIgnore, which gvfs's volume monitor skips before anything else.
+# A real drive, or a LUKS container on one, never matches either rule.
+SUBSYSTEM=="block", KERNEL=="loop*", ENV{UDISKS_IGNORE}="1"
+SUBSYSTEM=="block", ENV{DM_UUID}=="CRYPT-VERITY-*", ENV{UDISKS_IGNORE}="1"

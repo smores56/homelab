@@ -5,8 +5,9 @@
 # grants the `ffs` label, and CONNECT is additionally gated on the TLS SNI in
 # the first ClientHello, so a permitted CONNECT cannot be steered at another name.
 #
-# The policy is a file in the booted image, mounted read-only: what a collector
-# may reach is a reviewed fact of the image, not something a container can edit.
+# The policy is the agent component's native resource, mounted read-only: what a
+# collector may reach is reviewed with the component source, not something a
+# container can edit.
 # The grants are the hosts `ffsclient` dials: the Firefox Accounts endpoints, the
 # token exchange, and the per-account storage node the token server answers with.
 # Nothing is published; the only client is the address `agent-collect@sync` is
@@ -24,7 +25,7 @@ ContainerName=agent-egress-proxy
 Network=agent-ffs.network:ip=10.89.73.2
 Network=agent-collect.network
 Exec=proxy --policy /etc/homelab/agent/egress-policy.json --source ffs --listen 0.0.0.0:3128
-Volume=/usr/share/homelab/agent/egress-policy.json:/etc/homelab/agent/egress-policy.json:ro
+Volume=/var/lib/materia/components/agent/templates/egress-policy.json:/etc/homelab/agent/egress-policy.json:ro,z
 ReadOnly=true
 Tmpfs=/tmp:rw,size=8m
 NoNewPrivileges=true

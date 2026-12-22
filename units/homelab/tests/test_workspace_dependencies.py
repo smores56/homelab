@@ -539,6 +539,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
     assert {unit.distribution for unit in units} == {
         "homelab-agent-egress",
         "homelab-agent-jmap",
+        "homelab-boot-helper",
         "homelab-core",
         "homelab-data-plane",
         "homelab-edge",
@@ -556,6 +557,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
     owners = build_ownership_map(units)
     assert owners["homelab.agent_egress"] == "homelab-agent-egress"
     assert owners["homelab.agent_jmap"] == "homelab-agent-jmap"
+    assert owners["homelab.boot_helper"] == "homelab-boot-helper"
     assert owners["homelab.core"] == "homelab-core"
     assert owners["homelab.data_plane"] == "homelab-data-plane"
     assert owners["homelab.recovery"] == "homelab-recovery"

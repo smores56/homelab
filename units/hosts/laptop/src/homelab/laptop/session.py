@@ -1,6 +1,6 @@
 """The image-owned login wrapper: merged compositor, or a login shell fallback.
 
-The disk unlock is the only authentication, so a missing runtime extension never
+The disk unlock is the only authentication, so a missing runtime layers never
 adds a password prompt. greetd starts this wrapper directly, so mise's [env]
 never reaches the compositor: put the dotfiles overrides and Flatpak's exported
 desktop entries in the session environment here, before any app inherits it.

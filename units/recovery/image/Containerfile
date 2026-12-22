@@ -1,0 +1,124 @@
+# Repository-built, cosign-signed recovery/copyparty runtime for the public edge.
+#
+# One container namespace carries the reader, restic, FUSE, bzip2 and copyparty
+# because a non-root FUSE mount is visible only to the user that mounted it.
+# Running both programs in one container keeps the mount in the same view
+# without allow_other or a bootc-frozen fuse.conf. The image is published as
+# ghcr.io/smores56/homelab/recovery:latest by .github/workflows/publish.yml and
+# the gateway component mounts the public ciphertext blob read-only from a
+# Materia content resource.
+
+ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest
+
+FROM ${PYTHON_BASE_IMAGE}
+
+# The defaults are a copy of units/platform/state/pins.env: publish-image.yml
+# calls docker build with no --build-arg, so an ARG default is the only pin the
+# published image sees, and the recovery unit test holds them equal.
+ARG RESTIC_VERSION=0.19.1
+ARG RESTIC_SHA256=f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c
+
+LABEL org.opencontainers.image.title="homelab recovery" \
+      org.opencontainers.image.description="Edge recovery reader, restic and copyparty in one FUSE-visible namespace" \
+      org.opencontainers.image.source="https://github.com/smores56/homelab" \
+      org.opencontainers.image.base.name="${PYTHON_BASE_IMAGE}"
+
+# fuse3 supplies fusermount3; restic's go-fuse calls the unversioned name.
+# bzip2 is kept in the runtime image alongside restic, and the reader package
+# plus copyparty live in one venv so both share the same non-root uid.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      bzip2 curl fuse3; \
+    rm -rf /var/lib/apt/lists/*; \
+    curl -fsSLo /tmp/restic.bz2 \
+      "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2"; \
+    echo "${RESTIC_SHA256}  /tmp/restic.bz2" | sha256sum -c -; \
+    bzip2 -dc /tmp/restic.bz2 > /usr/bin/restic; \
+    chmod 0755 /usr/bin/restic; \
+    ln -sf /usr/bin/fusermount3 /usr/bin/fusermount; \
+    rm -f /tmp/restic.bz2; \
+    test -x /usr/bin/restic; \
+    test -x /usr/bin/bzip2; \
+    test -L /usr/bin/fusermount; \
+    test -x /usr/bin/fusermount3; \
+    /usr/bin/restic version
+
+# The reader package and copyparty share the one venv and the frozen workspace
+# lock; copyparty is a package dependency so its Jinja2 closure is pinned by
+# uv.lock rather than resolved from PyPI at image build time.
+COPY pyproject.toml uv.lock /src/
+COPY units/recovery/pyproject.toml /src/units/recovery/pyproject.toml
+COPY units/recovery/src/ /src/units/recovery/src/
+WORKDIR /src
+ENV UV_PROJECT_ENVIRONMENT=/app/venv \
+    UV_NO_PROGRESS=1
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
+    install -d -m 0755 /app; \
+    uv sync --frozen --package homelab-recovery --no-dev --no-editable \
+      --python /usr/libexec/homelab/python/current/bin/python3.14; \
+    /app/venv/bin/python -c 'import copyparty, cryptography, homelab.recovery.server; assert cryptography.__version__ == "50.0.2"'; \
+    test -x /app/venv/bin/copyparty; \
+    test ! -e /app/venv/lib/python3.14/site-packages/homelab/tooling; \
+    test -z "$(find /app/venv -name 'check*.py' -print -quit)"
+
+# The entrypoint supervises the reader and copyparty as the same uid 1000; the
+# writable host mounts are the cache and copyparty state, while the decrypted
+# view lives only in a /run tmpfs. No recovery blob is baked into this image.
+COPY units/recovery/image/entrypoint.py /usr/local/bin/recovery-entrypoint
+RUN set -eux; \
+    chmod 0755 /usr/local/bin/recovery-entrypoint; \
+    install -d -m 0700 -o 1000 -g 1000 /var/cache/recovery /var/lib/copyparty; \
+    test ! -e /etc/homelab/recovery.secret; \
+    test ! -e /usr/share/homelab/recovery.secret
+
+# The file server's runtime proof: the reader's flags and parser are checked
+# above, and this holds what the flags are for. The view is a FUSE mount whose
+# entries are symlinks out of it, so the scratch volume is exactly that shape --
+# one entry, a symlink to a real directory outside the volume -- and the
+# assertions are the request surface the browsers and DAV clients use, plus the
+# one fact a read-only mount cannot survive losing: nothing is written into it.
+# Measured on 1.20.26; if a future package stops following the view's symlinks,
+# stops answering ranges or WebDAV, or starts writing into the volume, this
+# fails the build rather than a public page that reads as empty.
+RUN set -eux; \
+    smoke=$(mktemp -d /tmp/copyparty-smoke.XXXXXX); \
+    vol=$smoke/view; hist=$smoke/hist; corpus=$smoke/corpus; \
+    mkdir -p "$vol" "$hist" "$corpus/state"; \
+    printf 'recovery\n' >"$corpus/state/file.txt"; \
+    ln -s "$corpus/state" "$vol/state"; \
+    find "$vol" "$corpus" -mindepth 1 -printf '%p\n' | sort >"$smoke/volume.before"; \
+    trap 'kill "${pid:-}" 2>/dev/null || true; rm -rf "$smoke"' EXIT; \
+    XDG_CONFIG_HOME=$smoke/config HOME=$smoke /app/venv/bin/copyparty -i 127.0.0.1 -p 3923 \
+      --http-only --no-bauth --no-robots --no-thumb --no-html --no-readme --no-logues \
+      --no-del --no-mv --unpost 0 --hist "$hist" -v "$vol::r" \
+      >"$smoke/log" 2>&1 & \
+    pid=$!; \
+    up=''; i=0; \
+    while test "$i" -lt 50; do \
+      if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3923/ 2>/dev/null; then up=1; break; fi; \
+      i=$((i + 1)); sleep 0.2; \
+    done; \
+    test -n "$up" || { echo "copyparty did not answer on 127.0.0.1:3923 within 10 s: the recovery view would have no file server" >&2; cat "$smoke/log" >&2; exit 1; }; \
+    curl -fsS http://127.0.0.1:3923/state/ | grep -q file.txt || { echo "copyparty does not list the directory the view's symlink points at: an unlocked reader would serve an empty page" >&2; exit 1; }; \
+    test "$(curl -fsS http://127.0.0.1:3923/state/file.txt)" = recovery || { echo "copyparty does not serve the file the view's symlink points at: every download would 404" >&2; exit 1; }; \
+    test "$(curl -sS -o /dev/null -w '%{http_code}' -r 0-3 http://127.0.0.1:3923/state/file.txt)" = 206 || { echo "copyparty no longer answers a Range request with 206: an interrupted download could only restart from zero" >&2; exit 1; }; \
+    test "$(curl -sS -o /dev/null -w '%{http_code}' -X PROPFIND -H 'Depth: 1' http://127.0.0.1:3923/state/)" = 207 || { echo "copyparty no longer answers PROPFIND Depth: 1 with 207: no WebDAV client could list the view" >&2; exit 1; }; \
+    curl -fsS -o "$smoke/state.zip" 'http://127.0.0.1:3923/state/?zip' || { echo "copyparty does not archive the linked directory: folder download is part of the view" >&2; exit 1; }; \
+    /app/venv/bin/python -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); sys.exit(0 if any(n.endswith("file.txt") for n in names) else 1)' "$smoke/state.zip" || { echo "the folder zip does not carry the linked file: the archive is not the tree the view serves" >&2; exit 1; }; \
+    find "$vol" "$corpus" -mindepth 1 -printf '%p\n' | sort >"$smoke/volume.after"; \
+    cmp -s "$smoke/volume.before" "$smoke/volume.after" || { echo "copyparty wrote into the served volume: it is a read-only FUSE mount, so an index, a thumbnail cache or a history file inside it is a write path into the corpus" >&2; diff -u "$smoke/volume.before" "$smoke/volume.after" >&2 || true; exit 1; }
+
+ENV HOME=/var/lib/copyparty \
+    XDG_CONFIG_HOME=/var/lib/copyparty/.config \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH=/app/venv/bin:/usr/libexec/homelab/python/current/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+USER 1000:1000
+WORKDIR /var/lib/copyparty
+
+ENTRYPOINT ["/usr/local/bin/recovery-entrypoint"]

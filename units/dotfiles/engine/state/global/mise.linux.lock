@@ -2,6 +2,30 @@
 
 lockfile_version = 5
 
+[conda-packages.linux-arm64."_openmp_mutex-4.5-20_gnu@c0a10c7ebd82c33a94bf80669094e8e6"]
+url = "https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda"
+checksum = "sha256:a2527b1d81792a0ccd2c05850960df119c2b6d8f5fdec97f2db7d25dc23b1068"
+
+[conda-packages.linux-arm64."libgcc-16.2.0-h205dda4_8@c0a10c7ebd82c33a94bf80669094e8e6"]
+url = "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_8.conda"
+checksum = "sha256:23180b598e71bbd7d6ed41e39255bc22678ad049e456853004339a88ff761dad"
+
+[conda-packages.linux-arm64."libgomp-16.2.0-h8acb6b2_8@c0a10c7ebd82c33a94bf80669094e8e6"]
+url = "https://conda.anaconda.org/conda-forge/linux-aarch64/libgomp-16.2.0-h8acb6b2_8.conda"
+checksum = "sha256:061bd6bc2573b0fde5132382ebd4dc1a60b37f8124d4f73e96682187e38e05f7"
+
+[conda-packages.linux-x64."_openmp_mutex-4.5-20_gnu@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda"
+checksum = "sha256:1dd3fffd892081df9726d7eb7e0dea6198962ba775bd88842135a4ddb4deb3c9"
+
+[conda-packages.linux-x64."libgcc-16.2.0-ha9f2e26_8@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_8.conda"
+checksum = "sha256:95d27d2942f5fc6e381bfd5e3113476aa67e92a79f74c482685fb423cc114618"
+
+[conda-packages.linux-x64."libgomp-16.2.0-he0feb66_8@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_8.conda"
+checksum = "sha256:66aa3729152f1bad108959d3000dd2bdb21115cf0a126a74c8b063acc8af5edd"
+
 [[tools."aqua:FiloSottile/age"]]
 version = "1.4.0"
 backend = "aqua:FiloSottile/age"
@@ -66,6 +90,55 @@ url = "https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.da
 url_api = "https://api.github.com/repos/getsops/sops/releases/assets/486808198"
 provenance = "cosign"
 
+[[tools."aqua:zellij-org/zellij"]]
+version = "0.46.1"
+backend = "aqua:zellij-org/zellij"
+specifiers = ["0.46.1"]
+
+[tools."aqua:zellij-org/zellij"."platforms.linux-arm64"]
+checksum = "sha256:f2ff1bc9dddda79d7c019dfb17f95b3c8a180b1fb2011ee339c6882711ae9bbd"
+checksum_source = "mise-versions"
+url = "https://github.com/zellij-org/zellij/releases/download/v0.46.1/zellij-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/zellij-org/zellij/releases/assets/786102743"
+
+[tools."aqua:zellij-org/zellij"."platforms.linux-x64"]
+checksum = "sha256:5bbfb977f383b78e9c3cc9342511f9a84d05f2283fb53f158737dcea2d59e2a6"
+checksum_source = "mise-versions"
+url = "https://github.com/zellij-org/zellij/releases/download/v0.46.1/zellij-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/zellij-org/zellij/releases/assets/786116478"
+
+[tools."aqua:zellij-org/zellij"."platforms.macos-arm64"]
+checksum = "sha256:97ace8e179b98576debd963870424cf208e1ef4fc9bd6180e3c73ff1d798087d"
+checksum_source = "mise-versions"
+url = "https://github.com/zellij-org/zellij/releases/download/v0.46.1/zellij-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/zellij-org/zellij/releases/assets/786127642"
+
+[[tools."conda:wl-clipboard-rs"]]
+version = "0.9.5"
+backend = "conda:wl-clipboard-rs"
+specifiers = ["0.9.5"]
+
+[tools."conda:wl-clipboard-rs".options]
+channel = "conda-forge"
+
+[tools."conda:wl-clipboard-rs"."platforms.linux-arm64"]
+checksum = "sha256:84f2d0f430421f2467e53acd28e3c06adc215b7ea118439b15ff42cd513b30a1"
+url = "https://conda.anaconda.org/conda-forge/linux-aarch64/wl-clipboard-rs-0.9.5-he721ab3_1.conda"
+conda_deps = [
+    "libgcc-16.2.0-h205dda4_8@c0a10c7ebd82c33a94bf80669094e8e6",
+    "_openmp_mutex-4.5-20_gnu@c0a10c7ebd82c33a94bf80669094e8e6",
+    "libgomp-16.2.0-h8acb6b2_8@c0a10c7ebd82c33a94bf80669094e8e6",
+]
+
+[tools."conda:wl-clipboard-rs"."platforms.linux-x64"]
+checksum = "sha256:41edcb69209a66e0791bee9a28945958095ca5146299679b9e3450f68244dcf4"
+url = "https://conda.anaconda.org/conda-forge/linux-64/wl-clipboard-rs-0.9.5-hf19af3b_1.conda"
+conda_deps = [
+    "libgcc-16.2.0-ha9f2e26_8@5ccb58a007fe5626d5765256a0c18b6f",
+    "_openmp_mutex-4.5-20_gnu@5ccb58a007fe5626d5765256a0c18b6f",
+    "libgomp-16.2.0-he0feb66_8@5ccb58a007fe5626d5765256a0c18b6f",
+]
+
 [[tools."github:olastor/age-plugin-fido2-hmac"]]
 version = "0.6.0"
 backend = "github:olastor/age-plugin-fido2-hmac"
@@ -80,3 +153,26 @@ checksum = "sha256:fd8cca85a8b7d901ead515ff2133f9f4bc005866be8916c75a35c0182243f
 checksum_source = "mise-versions"
 url = "https://github.com/olastor/age-plugin-fido2-hmac/releases/download/v0.6.0/age-plugin-fido2-hmac-v0.6.0-linux-amd64.tar.gz"
 url_api = "https://api.github.com/repos/olastor/age-plugin-fido2-hmac/releases/assets/829166467"
+
+[[tools."github:sst/opencode"]]
+version = "2.6.6"
+backend = "github:sst/opencode"
+specifiers = ["2.6.6"]
+
+[tools."github:sst/opencode"."platforms.linux-arm64"]
+checksum = "sha256:503b9673ef2d38ff0ac9253388b9eb51a239d7d11af2fc8388d9872e0a67bba2"
+url = "https://github.com/sst/opencode/releases/download/v2.6.6/opencode-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/sst/opencode/releases/assets/909543376"
+provenance = "github-attestations"
+
+[tools."github:sst/opencode"."platforms.linux-x64"]
+checksum = "sha256:66c939505a2f03124afbe472501be419ab12c41458563ae09932c8bc6aa5072e"
+url = "https://github.com/sst/opencode/releases/download/v2.6.6/opencode-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/sst/opencode/releases/assets/909543584"
+provenance = "github-attestations"
+
+[tools."github:sst/opencode"."platforms.macos-arm64"]
+checksum = "sha256:bb743972e90a818371c432e7076646b7fb2872b94c8b3ebd31717de4c636253d"
+url = "https://github.com/sst/opencode/releases/download/v2.6.6/opencode-darwin-arm64.zip"
+url_api = "https://api.github.com/repos/sst/opencode/releases/assets/909541954"
+provenance = "github-attestations"

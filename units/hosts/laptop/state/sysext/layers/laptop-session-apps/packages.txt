@@ -1,0 +1,11 @@
+# Direct app RPMs carried by the session-apps layer. Their Fedora dependency
+# closure (GTK4, Qt/Quickshell, wlroots, portal libraries and the rest) is
+# resolved into laptop-desktop-runtime, so this table lists only the packages
+# whose files belong to this layer.
+umbriel-nightly
+xdg-desktop-portal-umbriel-nightly
+ghostty
+ghostty-terminfo
+luciole
+adw-gtk3-theme
+noctalia

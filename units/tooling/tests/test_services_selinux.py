@@ -161,55 +161,10 @@ def test_module_repair_failure_propagates_without_refresh(fixture: dict[str, Pat
     assert "semodule --refresh" not in Path(fixture["log"]).read_text(encoding="utf-8")
 
 
-def test_converged_port_store_is_read_once_and_never_written(
-    fixture: dict[str, Path],
-) -> None:
-    Path(fixture["ports"]).write_text(
-        "SELinux Port Type              Proto    Port Number\n"
-        "\n"
-        "http_port_t                    tcp      80, 443, 8385, 8384\n",
-        encoding="utf-8",
-    )
-    result = run_helper(fixture, "ports")
-    assert result.returncode == 0, result.stderr
-    assert Path(fixture["log"]).read_text(encoding="utf-8").splitlines() == ["semanage port -l"]
-    assert result.stdout == "" and result.stderr == ""
-
-
-def test_missing_port_labels_take_add_in_declared_order(fixture: dict[str, Path]) -> None:
-    Path(fixture["ports"]).write_text(
-        "http_port_t                    tcp      80, 443\n", encoding="utf-8"
-    )
-    result = run_helper(fixture, "ports")
-    assert result.returncode == 0, result.stderr
-    assert Path(fixture["log"]).read_text(encoding="utf-8").splitlines() == [
-        "semanage port -l",
-        "semanage port -a -t http_port_t -p tcp 8385",
-        "semanage port -a -t http_port_t -p tcp 8384",
-    ]
-
-
-def test_defined_elsewhere_falls_through_to_modify(fixture: dict[str, Path]) -> None:
-    Path(fixture["ports"]).write_text(
-        "http_port_t                    tcp      80, 443, 8384\n"
-        "unreserved_port_t              tcp      8385\n",
-        encoding="utf-8",
-    )
-    result = run_helper(fixture, "ports", ADD_FAIL="8385")
-    assert result.returncode == 0, result.stderr
-    log = Path(fixture["log"]).read_text(encoding="utf-8")
-    assert log.splitlines() == [
-        "semanage port -l",
-        "semanage port -a -t http_port_t -p tcp 8385",
-        "semanage port -m -t http_port_t -p tcp 8385",
-    ]
-    assert "8384" not in log
-
-
 def test_unknown_mode_is_a_usage_error_not_a_write(fixture: dict[str, Path]) -> None:
     result = run_helper(fixture, "nope")
     assert result.returncode == 2
-    assert "usage: selinux-policy-converge module|ports" in result.stderr
+    assert "usage: selinux-policy-converge module" in result.stderr
     assert Path(fixture["log"]).read_text(encoding="utf-8") == ""
 
 
@@ -217,14 +172,13 @@ def test_boot_units_invoke_the_helper_with_their_mode_and_order() -> None:
     module_unit = (REPO / "units/hosts/server/state/systemd/selinux-nvidia-map.service").read_text(
         encoding="utf-8"
     )
-    port_unit = (REPO / "units/hosts/server/state/systemd/selinux-caddy-proxy.service").read_text(
-        encoding="utf-8"
-    )
-    containerfile = (REPO / "units/hosts/server/image/Containerfile").read_text(encoding="utf-8")
+    from homelab.tooling.modules import render_host_text
+
+    containerfile = render_host_text(REPO, "server")
     assert "ExecStart=/usr/libexec/selinux-policy-converge module" in module_unit
     assert "Before=agent-model.service" in module_unit
-    assert "ExecStart=/usr/libexec/selinux-policy-converge ports" in port_unit
-    assert "Before=syncthing-gui-proxy.service" in port_unit
-    assert "After=selinux-nvidia-map.service" in port_unit
+    assert not (REPO / "units/hosts/server/state/systemd/selinux-caddy-proxy.service").exists()
     assert "selinux-nvidia-map.service" in containerfile
-    assert "selinux-caddy-proxy.service" in containerfile
+    assert "selinux-caddy-proxy.service" not in containerfile
+    assert "semanage port" not in containerfile
+    assert "8385" not in containerfile and "8384" not in containerfile

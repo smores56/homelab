@@ -26,6 +26,8 @@ sudo -k; sudo true
 faillock --user smores --reset
 sudo tailscale up --operator=smores
 sudo tailscale set --operator=smores
+sudo udevadm control --reload
+sudo udevadm trigger --subsystem-match=block
 ```
 
 unplugged
@@ -36,7 +38,7 @@ Unlock using system authentication
 Keep 1Password in the system tray
 YubiKey
 zen
-state/sysext/1password.env
+layers/laptop-credential-apps/1password.env
 Inserting the key while
 the lock screen is already showing may not take effect until the next lock
 `/opt/1Password/1password --silent`
@@ -58,13 +60,33 @@ xdg-mime query default text/calendar
 xdg-mime query default x-scheme-handler/webcal
 org.freedesktop.impl.portal.FileChooser=luciole;gtk
 fastmail-caldav-password
-~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage
+mise bootstrap
+dev.mise.syncthing.service
+flatpak info --show-permissions ai.opencode.opencode
+flatpak run ai.opencode.opencode
+flatpak-spawn --host
 
 ## Owner-home normalization
 
 homelab-tooling home-layout check smores
 sudo usermod --home {home("smores")} smores
 sudo usermod --home {home("agent")} agent
+
+## 13. Materia host provisioning and health
+
+The laptop is a Materia host, not an exception.
+sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
+sudo install -m 0600 -o root -g root /path/to/kit-age-identity /var/lib/homelab/age/keys.txt
+sudo systemctl start materia-update.service
+sudo install -d -m 0700 -o root -g root /etc/homelab
+sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'
+sudo systemctl restart tailscale-up.service
+/var/lib/materia/first-sync.complete
+sudo journalctl -b -u materia-update.service --no-pager -n 80
+sudo git -C /var/lib/materia/source rev-parse HEAD
+sudo test -f /var/lib/materia/components/agent-laptop/MANIFEST.toml && echo synced
+a failed sync does not block the local shell
+drift
 """
 
 README = """# Fixture laptop
@@ -77,6 +99,11 @@ state/rootfs/usr/libexec/firewall-zones
 state/rootfs/usr/bin/homelab-tooling
 state/rootfs/usr/bin/start-session
 state/scripts/sysext-update.sh
+Materia host
+/var/lib/homelab/age/keys.txt
+/etc/homelab/tailscale-authkey
+/var/lib/materia/first-sync.complete
+agent-laptop
 """
 
 POLICY_JSON = """{
@@ -91,6 +118,15 @@ POLICY_JSON = """{
       ],
       "ghcr.io/smores56/homelab-platform/laptop": [
         {"keyPath": "/etc/pki/containers/homelab.pub"}
+      ],
+      "ghcr.io/smores56/homelab": [
+        {"keyPath": "/etc/pki/containers/homelab.pub"}
+      ],
+      "ghcr.io/stryan/materia": [
+        {"type": "insecureAcceptAnything"}
+      ],
+      "cr.agentgateway.dev/agentgateway": [
+        {"type": "insecureAcceptAnything"}
       ]
     }
   }
@@ -109,32 +145,46 @@ test "$(stat -c %G "$payload/opt/1Password/1Password-BrowserSupport")" = onepass
 test "$(stat -c %G "$payload/opt/1Password/1password-mcp")" = onepassword-mcp
 test "$(readlink "$payload/usr/bin/1password")" = /opt/1Password/1password
 test "$(readlink "$payload/usr/bin/1password-mcp")" = /opt/1Password/1password-mcp
-hashFiles(format('units/hosts/{0}/state/sysext/zen.env', inputs.host))
-units/hosts/$HOST/state/sysext/zen-payload.sh
---config "units/hosts/$HOST/state/sysext/zen.env"
-hashFiles(format('units/hosts/{0}/state/sysext/1password.env', inputs.host))
-units/hosts/$HOST/state/sysext/onepassword-payload.sh
+units/platform/state/sysext/zen-payload.sh
+--config "$SOURCE_DIR/zen.env"
+units/platform/state/sysext/onepassword-payload.sh
+--config "/repo/$SOURCE_REL/1password.env"
 roots+=("$payload/opt")
+units/platform/state/sysext/tailscale-payload.sh
+--config "$SOURCE_DIR/tailscale.env"
+--closure-dir
+--image-packages
+layer.py" image-packages
+CLOSURE=$CLOSURE
 """
 
 PUBLISH_BOOTC = r"""uses: ./.github/actions/install-ci-tools
-digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
-echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"
+BASE_DIGEST: ${{ inputs.base_digest }}
+echo "BASE_DIGEST=$BASE_DIGEST" >>"$GITHUB_ENV"
 laptop) . units/hosts/laptop/state/pins.env; base=$BASE_IMAGE ;;
 PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE"
 """
 
-PUBLISH_LAPTOP_IMAGE = r"""uses: ./.github/workflows/classify-push.yml
+PUBLISH_UMBRELLA = r"""plan-publish
 uses: ./.github/workflows/publish-bootc.yml
-image: laptop
-    if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'
+uses: ./.github/workflows/publish-sysext.yml
+host: ${{ matrix.host }}
+layer: ${{ matrix.layer }}
+base_digest: ${{ matrix.base_digest }}
+"""
+
+PLANNER_PROGRAM = r"""units/hosts/laptop/state/pins.env
+BASE_IMAGE
+"skopeo"
+"{{.Digest}}"
 """
 
 IMAGES_PROGRAM = """BASE = f"docker://{base_image}"
 DIGEST = f"BASE_DIGEST={base_digest}"
-context = repo
-CONTAINERFILE = f"{context}/{config.containerfile}"
-CONTEXT = str(context)
+rendered = render_host_text(repo, host)
+temp_context = tempfile.TemporaryDirectory(prefix=f"homelab-build-{host}.")
+containerfile = stage_build_context(repo, host, rendered, Path(temp_context.name))
+command.extend(["-f", str(containerfile), "-t", image, str(Path(temp_context.name))])
 pins_files=("units/platform/state/pins.env", "units/hosts/laptop/state/pins.env")
 """
 
@@ -143,10 +193,7 @@ _need_pin(pins, "COSIGN_SHA256")
 _need_pin(pins, "COSIGN_ARM64_SHA256")
 """
 
-PINS_PROGRAM = """NYM_SHA256_AMD64 = "x"
-curl_opts = []
-if host == "laptop":
-    pass
+PINS_PROGRAM = """BASE = ""
 """
 
 ONEPASSWORD_RECIPE = r"""#!/bin/sh
@@ -189,6 +236,19 @@ def build_fixture(tmp_path: Path) -> Path:
     unit.mkdir(parents=True)
     for slot in ("image", "state", "src"):
         shutil.copytree(UNIT / slot, unit / slot, symlinks=True)
+    repo_root = UNIT.parents[2]
+    shutil.copytree(
+        repo_root / "units/platform/state/modules",
+        repo / "units/platform/state/modules",
+    )
+    shutil.copytree(
+        repo_root / "units/platform/state/containers/policy.d",
+        repo / "units/platform/state/containers/policy.d",
+    )
+    shutil.copytree(
+        repo_root / "units/materia/state",
+        repo / "units/materia/state",
+    )
     shutil.copy2(UNIT / "unit.toml", unit / "unit.toml")
     shutil.copy2(UNIT / "pyproject.toml", unit / "pyproject.toml")
     _write(unit / "runbook.md", RUNBOOK)
@@ -240,7 +300,8 @@ def build_fixture(tmp_path: Path) -> Path:
     _write(
         repo / "units/platform/state/systemd/units/sysext-first-boot.service.in",
         "ConditionPathExists=!{{SYSEXT_REQUIRED}}\nBefore=greetd.service\n"
-        "ExecStart=/bin/timeout --kill-after=30 300 /usr/libexec/sysext-update\n",
+        "ExecStart=/usr/bin/timeout --kill-after=30 300 /usr/libexec/sysext-update --first-boot\n"
+        "TimeoutStartSec=360\nExecStartPost=/usr/bin/test -e {{SYSEXT_REQUIRED}}\n",
     )
     _write(
         repo / "units/platform/state/ssh/authorized-keys.d/warpgate",
@@ -249,16 +310,36 @@ def build_fixture(tmp_path: Path) -> Path:
     _write(repo / "units/tooling/src/homelab/tooling/images.py", IMAGES_PROGRAM)
     _write(repo / "units/tooling/src/homelab/tooling/ci_tools.py", CI_TOOLS)
     _write(repo / "units/tooling/src/homelab/tooling/pins.py", PINS_PROGRAM)
+    _write(repo / "units/tooling/src/homelab/tooling/ci_plan.py", PLANNER_PROGRAM)
     _write(
-        repo / "units/hosts/laptop/state/sysext/onepassword-payload.sh",
+        repo / "units/platform/state/sysext/onepassword-payload.sh",
         ONEPASSWORD_RECIPE,
         executable=True,
     )
-    _write(repo / "units/hosts/laptop/state/sysext/zen-payload.sh", ZEN_RECIPE, executable=True)
+    _write(repo / "units/platform/state/sysext/zen-payload.sh", ZEN_RECIPE, executable=True)
+    _write(
+        repo / "units/platform/state/sysext/10-signed.conf",
+        "[Service]\nExecStart=\n"
+        "ExecStart=/usr/bin/systemd-sysext refresh --image-policy=root=signed\n",
+    )
+    _write(
+        repo / "units/platform/state/sysext/sysext-update.sh",
+        "#!/bin/sh\n"
+        'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli sysext-update "$@"\n',
+        executable=True,
+    )
     _write(repo / ".github/workflows/publish-sysext.yml", PUBLISH_SYSEXT)
     _write(repo / ".github/workflows/publish-bootc.yml", PUBLISH_BOOTC)
-    _write(repo / ".github/workflows/publish-laptop-image.yml", PUBLISH_LAPTOP_IMAGE)
+    _write(repo / ".github/workflows/publish.yml", PUBLISH_UMBRELLA)
     _write(repo / ".containerignore", "units/tofu/state/.terraform\n")
+    platform_sysext = repo_root / "units/platform/state/sysext"
+    for name in ("rpm-payload.sh", "build.sh", "label.sh", "tailscale-payload.sh"):
+        target = repo / "units/platform/state/sysext" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(platform_sysext / name, target)
+    updater = repo / "units/boot-helper/src/homelab/boot_helper/sysext_update.py"
+    updater.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(repo_root / "units/boot-helper/src/homelab/boot_helper/sysext_update.py", updater)
     return unit
 
 
@@ -447,7 +528,7 @@ def test_check_fails_when_sshd_key_build_check_disappears(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def mutate(root: Path) -> None:
-        containerfile = root / "image/Containerfile"
+        containerfile = root / "image/fragments/host.Containerfile"
         containerfile.write_text(
             containerfile.read_text(encoding="utf-8").replace(
                 "cmp -s /run/build/warpgate.pub /etc/ssh/authorized_keys.d/warpgate",
@@ -499,7 +580,7 @@ def test_check_fails_on_tooling_src_or_pythonpath_regression(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = build_fixture(tmp_path)
-    containerfile = root / "image/Containerfile"
+    containerfile = root / "image/fragments/host.Containerfile"
     containerfile.write_text(
         containerfile.read_text(encoding="utf-8")
         + "\nENV PYTHONPATH=/usr/lib/homelab/tooling-src\n",
@@ -515,7 +596,7 @@ def test_check_fails_on_updater_shim_regression(
 ) -> None:
     def mutate(root: Path) -> None:
         _write(
-            root / "state/scripts/sysext-update.sh",
+            root.parents[2] / "units/platform/state/sysext/sysext-update.sh",
             "#!/bin/sh\n"
             "PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 "
             '-m homelab.tooling.cli sysext-update "$@"\n',

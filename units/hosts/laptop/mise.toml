@@ -19,6 +19,6 @@ sources = [
   "^unit.toml",
   "^pyproject.toml",
   "../../../.github/workflows/publish-sysext.yml",
-  "../../../.github/workflows/publish-laptop-sysext.yml",
+  "../../../.github/workflows/publish.yml",
   "../../../.github/workflows/publish-bootc.yml",
 ]

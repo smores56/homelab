@@ -213,3 +213,23 @@ def test_unit_paths_check_reports_row_shape_and_missing_paths(tmp_path: Path) ->
     assert any("two rows, the second at line" in line for line in emitted)
     assert any("has a fourth field" in line for line in emitted)
     assert "FAIL /var/lib/no-reason: the row is unused: no unit names the path" in emitted
+
+
+def test_unit_paths_scans_container_volumes_and_env_files(tmp_path: Path) -> None:
+    root = tmp_path / "units/hosts/edge/state/rootfs/usr/lib/systemd/system"
+    _write(
+        root / "gateway.container",
+        """[Container]
+Image=docker.io/library/caddy:2
+EnvironmentFile=/etc/caddy/site.env
+Volume=/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z
+Volume=/var/lib/caddy:/var/lib/caddy:rw,z
+Tmpfs=/run/runtime:rw,size=1m
+AddDevice=/dev/fuse
+""",
+    )
+    assert paths.unit_paths([root]) == [
+        "/etc/caddy/site.env",
+        "/var/lib/caddy",
+        "/var/lib/materia/components/gateway/Caddyfile",
+    ]

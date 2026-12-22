@@ -43,54 +43,78 @@ policy profiles or user-domain policy configs.
 
 `homelab-tooling secrets-operator edit <output>` runs as the operator, never as
 root — root holds the machine key. `homelab-tooling secrets-operator stage
-<output>` re-installs the central `vault.yml` at `/var/lib/homelab/secrets`,
-restarts `sops-decrypt.service` and names the consumers to restart.
-`homelab-tooling secrets-operator rotate <output>` only re-wraps the central
-vault with a new SOPS data key: it changes no credential. "edit + stage" below
-means those two steps, with a new value from the provider first. `list` prints
-the indexed outputs and `verify` runs the keyless policy, index and manifest
-checks.
+<output>` projects the indexed `hosts.server` leaves into the age-encrypted
+boot bundle at `/var/lib/homelab/boot-secrets`, restarts `sops-decrypt.service`
+and names the consumers to restart. `homelab-tooling boot-secrets render` is
+the explicit generator behind that step: it accepts `--vault FILE` (the
+central SOPS vault) or `--input FILE` (operator JSON), `--recipient` (defaults
+to the canonical machine recipient), refuses to overwrite an existing output
+without `--force`, and never prints or writes a decrypted value.
+`homelab-tooling secrets-operator rotate <output>` re-wraps the central vault
+with a new SOPS data key and stages a fresh boot bundle: it changes no
+credential. "edit + stage" below means those two steps, with a new value from
+the provider first. `list` prints the indexed outputs and `verify` runs the
+keyless policy, index and manifest checks.
 
-## The host's boot ciphertext
+## The host's encrypted boot bundle
 
-The boot outputs are the `hosts.server` namespace of the central vault,
-ciphertext for five recipients — the machine age identity (the unattended
-reader, staged root-only at `/var/lib/homelab/age/keys.txt` from the kit), the
-admin identity and the three YubiKeys. The server image copies the encrypted
-vault as `/etc/homelab/secrets/vault.yml`, `secrets-seed` copies a missing
-`vault.yml` once without overwriting a host-staged rotation and retires an
-unlisted old `boot.json` (or another unlisted pre-cutover ciphertext), and
-`sops-decrypt` extracts the indexed `hosts.server` paths. All five recipients
-decrypt the whole file; a decrypted output lands `root:root 0400` under
-`/run/homelab/secrets`.
+The boot outputs are the `hosts.server` namespace of the central vault. The
+vault remains the one tracked ciphertext for all unit-owner namespaces and
+five recipients — the machine age identity, the admin identity and the three
+YubiKeys. `homelab-tooling boot-secrets render` decrypts only the indexed
+`hosts.server` leaves as the operator, renders their manifest shapes in memory
+and encrypts the resulting boot-only bundle to the machine recipient (or an
+explicit `--recipient`). The ciphertext is written mode `0600` to a root-only
+host destination; the server image and module trees bake neither `vault.yml`,
+`/etc/homelab/secrets/vault.yml` nor `secrets.index.json`.
 
-**1A delivery boundary.** Because the estate has one ciphertext file, the
-server image also carries the encrypted `tofu`, `recovery`, `dotfiles.engine`
-and shared assistant values inside `vault.yml`. That adds no decryption
-capability: the same five recipients and the machine age identity already
-covered every previous store, and the machine identity already read the
-repository checkout. The host still extracts only the indexed `hosts.server`
-outputs at boot.
+**Provisioning and staging.** Before rendering Ignition, run
+`homelab-tooling boot-secrets render` from the operator checkout with the
+admin `SOPS_AGE_KEY_FILE`. It writes the ciphertext to
+`units/hosts/server/state/ignition/operator/boot-secrets` by default;
+`render-ignition` embeds that ciphertext at `/var/lib/homelab/boot-secrets`
+(root:root `0600`) in the install Ignition. On the running host
+`homelab-tooling secrets-operator stage <output>` writes the same kind of
+bundle atomically to `/var/lib/homelab/boot-secrets`; a rotation replaces only
+that file, so no `bootc` rebuild is required. `sops-decrypt` reads the
+host-staged bundle and the image's
+`/usr/share/homelab/secrets.manifest`, decrypts with the machine identity at
+`/var/lib/homelab/age/keys.txt` (staged root-only from the kit), and writes the
+exact manifest set `root:root 0400` under `/run/homelab/secrets`. A missing
+identity, bundle or manifest, an age failure, or a bundle/manifest set
+mismatch fails closed without printing plaintext.
 
-**Cutover note.** Before an image cutover that seeds `vault.yml`, the operator
-reconciles any uncommitted host-staged boot rotation (`/var/lib/homelab/secrets/boot.json`
-on a pre-cutover host, or a staged `/var/lib/homelab/secrets/vault.yml`) into
-`units/materia/state/secrets/vault.yml` and stages it; the seed only copies
-missing files, never overwrites a staged `vault.yml`, and retires an unlisted
-old `boot.json` into `/var/lib/homelab/secrets.retired`.
+**Delivery boundary.** The runtime central vault still holds `tofu`,
+`recovery`, `dotfiles.engine`, shared assistant and component values for
+Materia consumers and operator tooling. It is never copied into the server
+image; only the small boot-only bundle is projected for the host, and its
+ciphertext carries no key. The machine identity remains the unattended reader
+of the host-staged bundle.
+
+**Cutover note.** Reconcile any old host-staged rotation into
+`units/materia/state/secrets/vault.yml`, run `boot-secrets render` (or
+`secrets-operator stage`) with the operator identity, then stage the machine
+age identity at `/var/lib/homelab/age/keys.txt` and restart
+`sops-decrypt.service`. The old `/var/lib/homelab/secrets` store and
+`/etc/homelab/secrets` seed are no longer read; remove stale copies after the
+new decrypt proves `/run/homelab/secrets/restic-password.yaml`.
 
 The table is rendered from `units/secrets/state/index.json` by
 `homelab-tooling secrets-index table`: edit the index, never the table, and
-`uv run pytest units/secrets/tests` fails while the two disagree.
+`uv run pytest units/secrets/tests` fails while the two disagree. The
+`profiles.toml` consumers named below are generated from the single backup
+spec at `units/tooling/src/homelab/tooling/backups.py`; edit that spec and run
+`uv run --locked --all-packages homelab-tooling backups render`, never the
+generated native profiles or backup services by hand.
 
 <!-- BEGIN GENERATED: secrets table (homelab-tooling secrets-index table) -->
 | Secret | Where it lives | Installed as | Read by |
 | --- | --- | --- | --- |
-| `restic-password.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.restic.password`, value | `root:root` `0400` | `units/materia/state/components/agent/profiles.toml` |
-| `r2-credentials.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.r2`, env | `root:root` `0400` | `units/materia/state/components/agent/profiles.toml` |
-| `tailscale.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.tailscale`, document | `root:root` `0400` | `units/platform/state/systemd/units/tailscale-up.service.in` |
-| `smores-password-hash.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.smores.password_hash`, value | `root:root` `0400` | `units/tooling/src/homelab/tooling/render_ignition.py` |
-| `notifications.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.notifications`, document | `root:root` `0400` | `units/tooling/src/homelab/tooling/notify.py` |
+| `restic-password.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.restic.password`, value; projected into `boot-secrets` | `root:root` `0400` | `units/materia/state/components/agent/profiles.toml` |
+| `r2-credentials.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.r2`, env; projected into `boot-secrets` | `root:root` `0400` | `units/materia/state/components/agent/profiles.toml` |
+| `tailscale.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.tailscale`, document; projected into `boot-secrets` | `root:root` `0400` | `units/platform/state/systemd/units/tailscale-up.service.in` |
+| `smores-password-hash.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.smores.password_hash`, value; projected into `boot-secrets` | `root:root` `0400` | `units/tooling/src/homelab/tooling/render_ignition.py` |
+| `notifications.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.notifications`, document; projected into `boot-secrets` | `root:root` `0400` | `units/boot-helper/src/homelab/boot_helper/notify.py` |
 <!-- END GENERATED: secrets table -->
 
 ### Rotating what `edit + stage` does not cover
@@ -135,7 +159,8 @@ reference remains. The same check is part of the host static gate.
 | `immich` | `immich-db-password` | `immich-server`, `immich-postgres` |
 | `opdshelf` | `opdshelf-admin-password` | `opdshelf` |
 | `beszel` | `beszel-agent-key`, `beszel-agent-token` | `beszel-agent` |
-| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-fastmail-api-token`, `agent-fastmail-app-password`, `agent-immich-api-key`, `agent-simplefin-access-url`, `agent-tinyfish-api-key` | `agent-config`, `agent-collect-calendar`, `agent-collect-finance`, `agent-local`, `agent-mail-stream`, `agentgateway`, `agentgateway-agents` |
+| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-coding-password`, `agent-fastmail-api-token`, `agent-fastmail-app-password`, `agent-immich-api-key`, `agent-simplefin-access-url`, `agent-tinyfish-api-key` | `agent-config`, `agent-collect-calendar`, `agent-collect-finance`, `agent-local`, `agent-mail-stream`, `agentgateway`, `agentgateway-agents`, `agent-home-seed.sh` |
+| `agent-laptop` | `agent-laptop-coding-password` | `agent-laptop-setup.sh` |
 | `host-jobs` | `host-jobs-github-token` | `github-capture` |
 | `build-cache` | `build-cache-db-password`, `build-cache-db-url` | `build-cache-db`, `build-cache`, `build-cache-sweep` |
 | `warpgate` | `warpgate-encryption-key`, `warpgate-admin-password`, `warpgate-admin-token` | `warpgate-bootstrap.service`, `warpgate` |
@@ -162,6 +187,16 @@ Per-secret notes:
   owned by assistant uid/gid `967`. The user-machine output
   `~/.config/opencode/assistant-password` binds to this same key; there is no
   duplicate dotfiles leaf.
+- `agent` `agent-coding-password` and `agent-laptop` `agent-laptop-coding-password`:
+  the coding-server remote password written into the agent's 0600
+  `~/.config/opencode/service.json` by `agent-home-seed.service` on smortress and
+  `agent-laptop-setup.service` on smorespro through
+  `podman secret inspect --showsecret`; neither script puts the value in argv
+  or logs. Both leaves mirror the `dotfiles.engine.opencode.remote_password`
+  value so the owner's existing remote CLI password keeps working. Rotate by
+  editing all three leaves together (without printing them) and restarting
+  `agent-home-seed.service` on smortress or `agent-laptop-setup.service` on
+  smorespro; the coding container restarts with the new `service.json`.
 - `agent` `agent-coding-github-token`: a GitHub PAT distinct from
   `host-jobs-github-token`, held only by the `agentgateway-agents` coding-agent
   MCP broker as a 0400 mounted Podman secret and injected as `Authorization:
@@ -175,18 +210,18 @@ Per-secret notes:
   `sops --config .sops.yaml units/materia/state/secrets/vault.yml` to update
   `components.agent.agent-coding-github-token` without printing it, run
   `mise run check`, let the host apply the vault, then restart
-  `agentgateway-agents.service`. `agentgateway-agents-egress.service` is
-  secret-free and does not restart.
+  `agentgateway-agents.service`.
+  `agentgateway-agents-egress.service` is secret-free and does not restart.
 - `agent` `agent-immich-api-key`: held only by the `agentgateway` MCP broker as
   a 0400 mounted Podman secret and injected as `x-api-key`; after the vault edit
   is applied, restart `agentgateway.service`. `agentgateway-egress.service` is
   secret-free and does not restart, and `agent-jmap.service` mounts no secret.
 - `agent` `agent-fastmail-api-token`: a Fastmail JMAP API token with Email scope
   held only by the `agentgateway` MCP broker as a 0400 mounted Podman secret and
-  injected as the private `x-fastmail-api-token` header to the secret-free-at-rest
-  `agent-jmap` adapter, which sends it as `Authorization: Bearer` only to the
-  pinned `https://api.fastmail.com` session origin and the validated
-  session-selected regional `api.fastmail.com` origin. To rotate, revoke the old
+  injected as the private `x-fastmail-api-token` header. The
+  `agent-jmap` adapter is secret-free at rest, and sends it as
+  `Authorization: Bearer` only to the pinned `https://api.fastmail.com` session
+  origin and the validated session-selected regional `api.fastmail.com` origin. To rotate, revoke the old
   token in Fastmail Settings → Privacy & Security, mint a replacement JMAP token
   with Email scope, edit the vault without printing it, let the host apply it,
   then restart `agentgateway.service`. `agent-jmap.service` mounts no secret and
@@ -286,8 +321,8 @@ The host, the edge, the recovery reader and GitHub environments are sinks, never
 | `tofu.cloudflare.api_tokens.platform_zone_ro` | the central vault; `CLOUDFLARE_PLAN_API_TOKEN` in `cloudflare-plan`, which allows any branch | re-issue, edit the vault, `gh secret set --env cloudflare-plan` |
 | `tofu.cloudflare.r2_access_keys.tofu_state_rw.{access_key_id,secret_access_key}` | the central vault; `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY` in `cloudflare`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | re-issue the R2 token, edit the vault, `gh secret set --env cloudflare` |
 | `tofu.cloudflare.r2_access_keys.tofu_state_ro.{access_key_id,secret_access_key}` | the central vault; `R2_STATE_READONLY_ACCESS_KEY_ID` / `R2_STATE_READONLY_SECRET_ACCESS_KEY` in `cloudflare-plan` | re-issue, edit the vault, `gh secret set --env cloudflare-plan` |
-| `hosts.server.r2.{access_key_id,secret_access_key}` | the central vault, the single backup R2 copy; extracted by the host's `sops-decrypt` into `r2-credentials.yaml` for the agent restic profile | re-issue, edit `hosts.server.r2`, stage `r2-credentials.yaml`; no duplicate operator key exists |
-| `recovery.cloudflare.r2_access_keys.restic_backup_ro.{access_key_id,secret_access_key}` | the central vault; sealed into the edge's public blob at `units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret`, ciphertext until the family password decrypts it; the kit carries the same read-only token | re-issue, edit the vault, regenerate the blob (`units/recovery/README.md`), rebuild and deploy |
+| `hosts.server.r2.{access_key_id,secret_access_key}` | the central vault, the single backup R2 copy; projected into the host-staged boot bundle and decrypted by `sops-decrypt` into `r2-credentials.yaml` for the agent restic profile | re-issue, edit `hosts.server.r2`, stage `r2-credentials.yaml` (no bootc rebuild); no duplicate operator key exists |
+| `recovery.cloudflare.r2_access_keys.restic_backup_ro.{access_key_id,secret_access_key}` | the central vault; sealed into the edge's public blob at `units/materia/state/components/gateway/recovery.secret.json`, ciphertext until the family password decrypts it; the kit carries the same read-only token | re-issue, edit the vault, regenerate the blob (`units/recovery/README.md`), rebuild and deploy |
 
 `homelab-tooling tofu-cloudflare` reads `tofu.cloudflare.api_tokens.platform_zone_rw`
 and `tofu.cloudflare.r2_access_keys.tofu_state_rw` from the central vault when
@@ -343,7 +378,7 @@ the next normal apply. No network, root or new package dependency is needed.
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
 | Admin age identity | a passphrase-wrapped copy per machine, and a kit item; first recipient in `.sops.yaml` | the operator, for the central vault | `homelab-tooling secrets-operator rekey --rotate` after the recipient list changes; rekeys and re-encrypts the whole vault |
-| Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit on each host | root on the host; the unattended reader of `sops-decrypt.service`, `materia-update.service` and `gateway-update.service` | same |
+| Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit on each host | root on the host; the unattended reader of the host-staged boot bundle (`sops-decrypt.service`), `materia-update.service` and `gateway-update.service` | same |
 | Three YubiKey age recipients | the physical keys | their holder | `homelab-tooling secrets-operator rekey --rotate` with the new recipients |
 | `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `units/hosts/server/runbook.md`, "3.3 Rotate the smores account password" |
 | `luks-root` passphrase | a key slot on the OS disk, and the kit | the operator; Clevis (Tang + TPM2, threshold 2) is the unattended path | `cryptsetup luksAddKey` the new one, then remove the old slot |
@@ -364,16 +399,18 @@ vault keys and consumers stay inside their component.
 
 That is metadata only: none of it proves a holder can decrypt. The test that
 decrypts needs `SOPS_AGE_KEY_FILE` set to an identity that is a recipient — the
-admin identity, staged by the operator — and reports a skip when it is unset or
-unreadable, never a pass. With one,
+admin identity, staged by the operator — and `age`, `age-keygen` and `sops`
+installed; it reports a skip when any is unset or unreadable, never a pass.
+With them,
 `units/secrets/tests/test_policy.py::test_boot_decrypt_extracts_every_manifest_output`
-copies the indexed central vault and the manifest rewritten with the caller's
-uid/gid into a temporary directory, runs
-`python -m homelab.tooling.cli sops-decrypt` against that copy, and asserts
-that the extracted `restic-password.yaml`, `r2-credentials.yaml` and
-`notifications.yaml` are non-empty and that the R2 env document carries
-`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_DEFAULT_REGION=auto`. It
-never prints a decrypted value.
+derives that identity's age recipient, runs `homelab-tooling boot-secrets
+render` from the central vault into a temporary age-encrypted bundle, rewrites
+the manifest with the caller's uid/gid, runs `python -m homelab.tooling.cli
+sops-decrypt` against the bundle, and asserts the extracted
+`restic-password.yaml`, `r2-credentials.yaml` and `notifications.yaml` are
+non-empty and the R2 env document carries `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY` and `AWS_DEFAULT_REGION=auto`. It never prints a
+decrypted value.
 
 ## GitHub settings no token here can set
 
@@ -387,18 +424,24 @@ never prints a decrypted value.
 ## Rules an operator cannot infer
 
 - The manifest and the index land together: the manifest is rendered from
-  `units/secrets/state/index.json`, a boot output the manifest does not name is
-  never extracted, and every row's bundle is `vault.yml`. The decrypt compares
-  the listed bundles with the ciphertext directory and fails, taking every
-  consumer down and rolling the deployment back, when they disagree.
-- `/etc/homelab/secrets.manifest` is a copy — do not hand-edit it. Adding a boot
-  secret is one commit: an index entry, its key under `hosts.server` in the
-  central vault, and the consumer that reads it. Adding a runtime secret is one
-  commit: the key under its component in the vault, the `Secrets = [...]`
-  declaration, and the consuming resource inside that component.
-- The ciphertext the image carries under `/etc/homelab/secrets` is a seed only:
-  `secrets-seed` copies a missing `vault.yml` once and never overwrites a
-  bundle the host already has, so a rotation stays a host write.
+  `units/secrets/state/index.json` and every output row names bundle
+  `boot-secrets` while its key resolves under `hosts.server` in the central
+  vault. The rendered bundle is generated, never tracked; the decrypt compares
+  its output set with the image manifest and fails closed when they disagree.
+- `units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest` is the
+  image author and `/run/homelab/secrets` is the tmpfs decrypt target; nothing
+  is hand-copied under `/etc/homelab/secrets`. Adding a boot secret is one
+  commit for its index entry, its key under `hosts.server` in the central
+  vault and its consumer, plus `boot-secrets render` / `secrets-operator
+  stage` to rotate it on hosts. Adding a runtime secret is one commit: the key
+  under its component in the vault, the `Secrets = [...]` declaration, and the
+  consuming resource inside that component.
+- The host bundle at `/var/lib/homelab/boot-secrets` is the only boot
+  ciphertext on the host. `boot-secrets render` refuses to overwrite an
+  existing file without `--force`, refuses symlinks, and
+  `secrets-operator stage` replaces it atomically after rendering; rotating a
+  value never needs an image rebuild. No host image or module bakes a seed of
+  the central vault.
 - `hosts.server.r2` is the single backup credential. Edit it in the central
   vault and stage `r2-credentials.yaml`; there is no derived operator copy.
 - Nothing about the agent's GitHub write path is a GitHub App, and no

@@ -79,7 +79,9 @@ def test_state_root_is_the_exact_native_materia_source(state_root: Path) -> None
             continue
         if path.name in FORBIDDEN_STATE_NAMES:
             errors.append(f"{relative}: non-native unit/project/doc file in state/")
-        if path.suffix in FORBIDDEN_STATE_SUFFIXES:
+        if path.suffix in FORBIDDEN_STATE_SUFFIXES and not (
+            path.suffix == ".md" and path.name == "AGENTS.md" and "templates" in path.parts
+        ):
             errors.append(f"{relative}: non-native file extension in state/")
         if path.stat().st_size == 0:
             errors.append(f"{relative}: native resource is empty")
@@ -112,8 +114,9 @@ def test_root_manifest_host_assignments_and_component_layout(state_root: Path) -
         assert tuple(components) == expected
 
     assigned = [name for expected in EXPECTED_HOSTS.values() for name in expected]
-    assert len(assigned) == len(set(assigned))
-    assert expected_components() == sorted(assigned)
+    shared = {name for name in set(assigned) if assigned.count(name) > 1}
+    assert shared <= {"principals"}
+    assert expected_components() == sorted(set(assigned))
 
     components_dir = state_root / "components"
     entries = sorted(components_dir.iterdir(), key=lambda path: path.name)

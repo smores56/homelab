@@ -225,6 +225,8 @@ def test_synthetic_render_writes_fixture_values_mode_0600(butane: Butane, tmp_pa
     assert "A" * 43 in text
     assert "ghcr.io/smores56/homelab/server@sha256:" + "0" * 64 in text
     assert f"home_dir: '{home('smores')}'" in text
+    assert "path: /var/lib/homelab/boot-secrets" in text
+    assert "local: units/hosts/server/state/ignition/operator/boot-secrets" in text
     assert "@SMORES_HOME@" not in text
     assert "@SMORES_PASSWORD_HASH@" not in text
     assert "@DISK_BY_ID@" not in text
@@ -315,6 +317,7 @@ class FakeRepo:
             "ssh-ed25519 operator\n",
             encoding="utf-8",
         )
+        (operator / "boot-secrets").write_bytes(b"FAKEAGE1\noperator-bundle\n")
         self.smortress_template = (
             "variant: fcos\n"
             "users:\n"
@@ -494,6 +497,29 @@ def test_operator_file_is_required_before_reading_values(
     )
     assert rc == 1
     assert f"missing or empty operator file: {disk}" in err
+
+
+def test_ignition_render_requires_the_encrypted_boot_bundle_input(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_repo: FakeRepo,
+    butane: Butane,
+    tmp_path: Path,
+) -> None:
+    bundle = fake_repo.root / "units/hosts/server/state/ignition/operator/boot-secrets"
+    bundle.unlink()
+    sops = tmp_path / "sops"
+    write_executable(sops, "#!/bin/sh\nexit 0\n")
+    rc, _out, err = run_direct(
+        monkeypatch,
+        capsys,
+        fake_repo,
+        butane,
+        ["--check"],
+        env={"SOPS_BIN": str(sops)},
+    )
+    assert rc == 1
+    assert f"missing or empty operator file: {bundle}" in err
 
 
 @pytest.mark.parametrize(

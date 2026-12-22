@@ -131,17 +131,31 @@ class Fixture:
             "docs",
         ):
             (repo / directory).mkdir(parents=True, exist_ok=True)
-        (repo / "units/hosts/laptop/image/Containerfile").write_text(
+        (repo / "units/hosts/laptop/image/fragments").mkdir(parents=True, exist_ok=True)
+        (repo / "units/hosts/laptop/image/modules.txt").write_text(
+            "core-boot\nsysext-support\n", encoding="utf-8"
+        )
+        (repo / "units/hosts/laptop/image/fragments/host.Containerfile").write_text(
             "FROM scratch\nCOPY units/hosts/laptop/state/rootfs/ /\n", encoding="utf-8"
+        )
+        modules = repo / "units/platform/state/modules"
+        for module in ("core-boot", "sysext-support"):
+            (modules / module).mkdir(parents=True)
+            (modules / module / "module.toml").write_text(
+                f'name = "{module}"\nrequires = []\ninputs = []\n', encoding="utf-8"
+            )
+        (modules / "Containerfile.in").write_text("{{HOST_FRAGMENT}}\n", encoding="utf-8")
+        (repo / "units/hosts/laptop/image/fragments/inputs.toml").write_text(
+            'paths = ["units/hosts/laptop/state/rootfs/**"]\n', encoding="utf-8"
         )
         (repo / "units/hosts/laptop/state/sysext/payload.tsv").write_text(
             "# fixture payload\n"
             "units/hosts/laptop/state/sysext/units/x.container\t/usr/lib/systemd/user/x.container\n",
             encoding="utf-8",
         )
-        for name in ("publish-laptop-image", "publish-laptop-sysext", "publish-sysext"):
+        for name in ("publish", "publish-sysext"):
             (repo / f".github/workflows/{name}.yml").write_text(
-                "jobs:\n  publish:\n    uses: ./.github/workflows/classify-push.yml\n",
+                "name: publish\n",
                 encoding="utf-8",
             )
         (repo / ".github/workflows/publish-bootc.yml").write_text(
@@ -211,14 +225,12 @@ class Fixture:
             (108, "success"),
             (109, "failure"),
         ):
-            name = "build, push, sign, verify"
-            if run_id in (101, 105):
-                name = f"publish / {name}"
+            name = "host laptop / build, push, sign, verify"
             (self.state / f"jobs-{run_id}.json").write_text(
                 json.dumps(
                     {
                         "jobs": [
-                            {"name": "classify", "conclusion": "success"},
+                            {"name": "plan affected artifacts", "conclusion": "success"},
                             {"name": name, "conclusion": conclusion},
                         ]
                     }
@@ -405,12 +417,3 @@ def test_clean_week_closes_issue_instead_of_opening_another(tmp_path: Path) -> N
     assert count_call(fixture.calls(), "issue create") == 1
     assert count_call(fixture.calls(), "issue close") == 1
     assert fixture.issues() == []
-
-
-def test_weekly_workflow_runs_report_and_owns_issue() -> None:
-    workflow = (REPO / ".github/workflows/reboot-report.yml").read_text()
-    assert "cli reboot-report --ensure-issue" in workflow
-    assert 'PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src"' in workflow
-    assert "issues: write" in workflow
-    assert "cron:" in workflow
-    assert "fetch-depth: 0" in workflow

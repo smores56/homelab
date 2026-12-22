@@ -17,7 +17,7 @@ assistant image derives from `agent-runtime`, so `assistant` consumes
 `gh` CLI or GitHub/TinyFish credentials; GitHub and search actions use the
 brokered `agent-tools` MCP server instead.
 
-`.github/workflows/publish-images.yml` plans this row from its Containerfile and
+`.github/workflows/publish.yml` plans this row from its Containerfile and
 COPY sources and builds, signs and publishes
 `ghcr.io/smores56/homelab/agent-runtime:latest` through `publish-image.yml`.
 Its catalog row and derived-image relationship live in

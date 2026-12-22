@@ -8,8 +8,8 @@
 # what is probed — so the shared check has no host in it.
 #
 # The edge no longer ships a baseline sysext: its Caddy configuration, static
-# site, caddy-apply, copyparty and recovery units come from Materia on the first
-# successful sync. The controller's ExecStartPost writes the marker named below,
+# site, caddy-apply and the caddy/recovery Quadlets come from Materia on the
+# first successful sync. The controller's ExecStartPost writes the marker named below,
 # greenboot-healthcheck.service is ordered after the controller, and the boot
 # verdict waits for the marker before probing the names this deployment owns.
 # A pending sync is therefore never a rollback trigger; a failed sync pages via
@@ -89,17 +89,14 @@ assertions() {
   probe_advisory opds.sammohr.dev
   probe_advisory recovery.sammohr.dev
 
-  # The application services the Materia component owns must be active before
-  # the routes can be believed; caddy is the image's package unit with the
-  # component-pointing drop-in, recovery and copyparty come from the sync.
+  # The two application services the Materia gateway component owns must be
+  # active before the routes can be believed: both are Quadlet-generated units
+  # running the upstream Caddy image and the signed recovery/copyparty image.
   if ! systemctl is-active --quiet caddy; then
     report caddy "not active"
   fi
   if ! systemctl is-active --quiet recovery; then
     report recovery "not active"
-  fi
-  if ! systemctl is-active --quiet copyparty; then
-    report copyparty "not active"
   fi
 
   # The tailnet is how the operator reaches this box at all: sshd listens there

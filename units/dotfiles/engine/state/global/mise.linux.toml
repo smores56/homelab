@@ -4,6 +4,14 @@
 # host selects only personal and still gets these.
 
 [tools]
+# The terminal session tool, installed as a user tool on Linux as on macOS.
+"aqua:zellij-org/zellij" = { version = "0.46.1", platforms = ["linux-x64", "linux-arm64"] }
+# Wayland clipboard CLI; conda-forge builds the Rust wl-copy, wl-paste and wl-clip
+# binaries for Linux only.
+"conda:wl-clipboard-rs" = { version = "0.9.5", os = ["linux"], platforms = ["linux-x64", "linux-arm64"] }
+# OpenCode CLI for owner shells and agent workflows. mise removed the former
+# ubi:sst/opencode backend; github:sst/opencode resolves the same release assets.
+"github:sst/opencode" = { version = "2.6.6", platforms = ["linux-x64", "linux-arm64"] }
 # Resource TUI. aqua's btop assets are linux-only from 1.4.6 on.
 "aqua:aristocratos/btop" = { version = "1.4.8", platforms = ["linux-x64", "linux-arm64"] }
 # The SOPS reader and its age identities: smortress holds the cipher.

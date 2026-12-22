@@ -153,29 +153,36 @@ def expected_upstream_sources_for_unit(unit: str, graph: dict[str, Any]) -> list
 
     expected: list[str] = []
     seen_dependencies: set[str] = set()
+    pending: list[str] = []
     for project in unit_projects:
         dependencies = project.get("dependencies", [])
         if not isinstance(dependencies, list) or not all(
             isinstance(dependency, str) for dependency in dependencies
         ):
             raise ValueError(f"mise task graph project for {unit_root} has invalid dependencies")
-        for dependency_id in dependencies:
-            if dependency_id in seen_dependencies:
-                continue
-            seen_dependencies.add(dependency_id)
-            dependency = projects_by_id.get(dependency_id)
-            if dependency is None:
-                raise ValueError(
-                    f"mise task graph project {unit_root} depends on unknown {dependency_id}"
-                )
-            dependency_root = dependency.get("root")
-            if not isinstance(dependency_root, str):
-                raise ValueError(f"mise task graph project {dependency_id} has no root")
-            relative_root = posixpath.relpath(posixpath.normpath(dependency_root), unit_root)
-            for pattern in CANONICAL_UPSTREAM_PATTERNS:
-                expanded = f"{relative_root}/{pattern}"
-                if expanded not in expected:
-                    expected.append(expanded)
+        pending.extend(dependencies)
+    while pending:
+        dependency_id = pending.pop(0)
+        if dependency_id in seen_dependencies:
+            continue
+        seen_dependencies.add(dependency_id)
+        dependency = projects_by_id.get(dependency_id)
+        if dependency is None:
+            raise ValueError(
+                f"mise task graph project {unit_root} depends on unknown {dependency_id}"
+            )
+        dependency_root = dependency.get("root")
+        if not isinstance(dependency_root, str):
+            raise ValueError(f"mise task graph project {dependency_id} has no root")
+        relative_root = posixpath.relpath(posixpath.normpath(dependency_root), unit_root)
+        for pattern in CANONICAL_UPSTREAM_PATTERNS:
+            expanded = f"{relative_root}/{pattern}"
+            if expanded not in expected:
+                expected.append(expanded)
+        nested = dependency.get("dependencies", [])
+        if not isinstance(nested, list) or not all(isinstance(item, str) for item in nested):
+            raise ValueError(f"mise task graph project {dependency_id} has invalid dependencies")
+        pending.extend(item for item in nested if item not in seen_dependencies)
     return expected
 
 

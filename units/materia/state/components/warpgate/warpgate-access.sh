@@ -31,4 +31,4 @@ fi
 # Podman's secret inspect report exposes the revealed value as SecretData; the
 # older .Secret template field fails on Podman 6.
 "$podman_bin" secret inspect --showsecret --format '{{.SecretData}}' "$secret" 2>/dev/null |
-  /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli warpgate-access "$@"
+  /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli warpgate-access "$@"

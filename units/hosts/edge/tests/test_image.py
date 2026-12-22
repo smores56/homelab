@@ -30,9 +30,11 @@ def check_template(tmp_path_factory: pytest.TempPathFactory, repo_root: Path) ->
         "units/hosts/edge/image",
         "units/hosts/edge/state",
         "units/materia/state/components/gateway",
+        "units/recovery",
         "units/platform/state",
         "units/platform/src/homelab/platform",
         "units/tooling/src",
+        "units/boot-helper/src",
     ):
         _copy_path(repo_root / relative, base / relative)
     for relative in (
@@ -45,8 +47,9 @@ def check_template(tmp_path_factory: pytest.TempPathFactory, repo_root: Path) ->
         _copy_path(repo_root / relative, base / relative)
     workflows = base / ".github/workflows"
     workflows.mkdir(parents=True, exist_ok=True)
-    (workflows / "ci.yml").write_text(
-        "name: ci\non:\n  pull_request:\njobs:\n  check:\n    steps:\n      - run: mise run check\n",
+    (workflows / "check.yml").write_text(
+        "name: check\non:\n  pull_request:\njobs:\n  plan:\n    steps:\n"
+        "      - run: mise run plan-check\n",
         encoding="utf-8",
     )
     (workflows / "publish-bootc.yml").write_text(
@@ -74,8 +77,28 @@ def run_check(repo: Path, *, root: Path | None = None, lint: str = "no") -> tupl
     return code, "\n".join(output)
 
 
+def _containerfile_sources(repo: Path) -> list[Path]:
+    paths = sorted((repo / "units/hosts/edge/image/fragments").glob("*.Containerfile"))
+    modules = repo / "units/platform/state/modules"
+    for module in sorted(modules.iterdir()):
+        paths.extend(sorted((module / "fragments").glob("*.Containerfile")))
+    return paths or [repo / "units/hosts/edge/image/Containerfile"]
+
+
 def _mutate(repo: Path, path: str, operation: str, *arguments: str) -> None:
     target = repo / path
+    if path == "units/hosts/edge/image/Containerfile" and not target.exists():
+        target = repo / "units/hosts/edge/image/fragments/host.Containerfile"
+        if operation == "sub":
+            matched = False
+            for source in _containerfile_sources(repo):
+                text = source.read_text(encoding="utf-8")
+                updated, count = re.subn(arguments[0], arguments[1], text, flags=re.MULTILINE)
+                if count:
+                    matched = True
+                    source.write_text(updated, encoding="utf-8")
+            assert matched, f"mutation pattern {arguments[0]!r} did not match any source"
+            return
     if operation == "touch":
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
@@ -102,11 +125,11 @@ def _mutate(repo: Path, path: str, operation: str, *arguments: str) -> None:
 MUTATIONS = [
     (
         "caddy stop validation",
-        "the Caddyfile validates at build and before every start",
-        "units/hosts/edge/state/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf",
+        "the Caddyfile validates in the Caddy container before every start",
+        "units/materia/state/components/gateway/caddy-apply.sh",
         "sub",
-        r"^ExecStartPre=/usr/bin/caddy validate[^\n]*\n?",
-        "",
+        r"--security-opt label=disable",
+        "--security-opt label=sandbox",
     ),
     (
         "caddy p384 key dropped",
@@ -474,9 +497,9 @@ MUTATIONS = [
     (
         "unit stops reading env file",
         "the Caddy environment file is the operator's, at /etc/caddy/site.env",
-        "units/hosts/edge/state/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf",
+        "units/materia/state/components/gateway/caddy.container",
         "sub",
-        r"^EnvironmentFile=/etc/caddy/site\.env$\n?",
+        r"^ConditionPathExists=/etc/caddy/site\.env$\n?",
         "",
     ),
     (
@@ -488,7 +511,7 @@ MUTATIONS = [
     (
         "default zone becomes public",
         "the default firewalld zone is drop",
-        "units/hosts/edge/src/homelab/edge/firewall.py",
+        "units/boot-helper/src/homelab/boot_helper/firewall.py",
         "sub",
         r'DEFAULT_ZONE = "drop"',
         'DEFAULT_ZONE = "public"',
@@ -596,7 +619,7 @@ MUTATIONS = [
     (
         "no pull request workflow",
         "a pull_request workflow runs this checker on the edge tree",
-        ".github/workflows/ci.yml",
+        ".github/workflows/check.yml",
         "sub",
         r"^  pull_request:\n?",
         "",
@@ -613,25 +636,24 @@ MUTATIONS = [
         "deploy-page shim uses removed tooling path",
         "the daily image update ships",
         "units/hosts/edge/state/rootfs/usr/libexec/deploy-page",
-        "sub",
-        r"exec /usr/libexec/homelab/venv/bin/python -m homelab\.tooling\.cli deploy-page",
-        "exec env PYTHONPATH=/usr/lib/homelab/tooling-src python3 -m homelab.tooling.cli deploy-page",
+        "append",
+        'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli deploy-page "$@"',
     ),
     (
         "edge policy copies unrendered base",
         "the image ships the rendered containers signature policy",
-        "units/hosts/edge/image/Containerfile",
+        "units/platform/state/modules/container-policy/fragments/edge.Containerfile",
         "sub",
-        r"/tmp/containers/render-policy\.sh server >/etc/containers/policy\.json",
-        "cp /tmp/containers/policy.json /etc/containers/policy.json",
+        r"COPY \.rendered/containers/policy\.json /etc/containers/policy\.json",
+        "COPY units/platform/state/containers/policy.json /etc/containers/policy.json",
     ),
     (
         "edge policy loses materia trust",
         "the image ships the rendered containers signature policy",
-        "units/hosts/edge/image/Containerfile",
+        "units/platform/state/containers/policy.d/server.json",
         "sub",
-        r"ghcr\.io/stryan/materia",
-        "ghcr.io/stryan/other",
+        r'"ghcr\.io/stryan/materia"',
+        '"ghcr.io/stryan/other"',
     ),
     (
         "image update timer poll",
@@ -691,9 +713,9 @@ MUTATIONS = [
     (
         "caddy unit stops naming storage",
         "every path the units name is created before boot",
-        "units/hosts/edge/state/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf",
+        "units/materia/state/components/gateway/caddy.container",
         "sub",
-        r"^ReadWritePaths=/var/lib/caddy$\n?",
+        r"^Volume=/var/lib/caddy:/var/lib/caddy:rw,z$\n?",
         "",
     ),
     (
@@ -714,59 +736,59 @@ MUTATIONS = [
     ),
     (
         "copyparty view writable",
-        "the copyparty unit serves the view read-only from loopback",
-        "units/materia/state/components/gateway/copyparty.service",
+        "the recovery entrypoint runs the reader and copyparty read-only on loopback",
+        "units/recovery/image/entrypoint.py",
         "sub",
-        r"/run/recovery/view::r",
-        "/run/recovery/view::rw",
+        r'"/run/recovery/view::r"',
+        '"/run/recovery/view::rw"',
     ),
     (
         "copyparty reads credentials",
-        "the copyparty unit serves the view read-only from loopback",
-        "units/materia/state/components/gateway/copyparty.service",
+        "the recovery entrypoint runs the reader and copyparty read-only on loopback",
+        "units/recovery/image/entrypoint.py",
         "sub",
-        r" --no-bauth",
+        r'"--no-bauth",\n',
         "",
     ),
     (
         "copyparty indexes view",
-        "the copyparty unit serves the view read-only from loopback",
-        "units/materia/state/components/gateway/copyparty.service",
+        "the recovery entrypoint runs the reader and copyparty read-only on loopback",
+        "units/recovery/image/entrypoint.py",
         "sub",
-        r" -v /run/recovery/view::r",
-        " -e2dsa -v /run/recovery/view::r",
+        r'"-v",',
+        '"-e2dsa",\n    "-v",',
     ),
     (
         "copyparty thumbnails in view",
-        "the copyparty unit serves the view read-only from loopback",
-        "units/materia/state/components/gateway/copyparty.service",
+        "the recovery entrypoint runs the reader and copyparty read-only on loopback",
+        "units/recovery/image/entrypoint.py",
         "sub",
-        r" --no-thumb",
+        r'"--no-thumb",\n',
         "",
     ),
     (
         "copyparty history inside view",
-        "the copyparty unit serves the view read-only from loopback",
-        "units/materia/state/components/gateway/copyparty.service",
+        "the recovery entrypoint runs the reader and copyparty read-only on loopback",
+        "units/recovery/image/entrypoint.py",
         "sub",
-        r"--hist /var/lib/copyparty/hist",
-        "--hist /run/recovery/view/.hist",
+        r'"/var/lib/copyparty/hist"',
+        '"/run/recovery/view/.hist"',
     ),
     (
         "copyparty renders html",
-        "the copyparty unit serves the view read-only from loopback",
-        "units/materia/state/components/gateway/copyparty.service",
+        "the recovery entrypoint runs the reader and copyparty read-only on loopback",
+        "units/recovery/image/entrypoint.py",
         "sub",
-        r" --no-html",
+        r'"--no-html",\n',
         "",
     ),
     (
         "copyparty leaves loopback",
-        "the copyparty unit serves the view read-only from loopback",
-        "units/materia/state/components/gateway/copyparty.service",
+        "the recovery entrypoint runs the reader and copyparty read-only on loopback",
+        "units/recovery/image/entrypoint.py",
         "sub",
-        r"-i 127\.0\.0\.1",
-        "-i 0.0.0.0",
+        r'"-i",\n    "127\.0\.0\.1",\n    "-p",',
+        '"-i",\n    "0.0.0.0",\n    "-p",',
     ),
     (
         "gate forwards family password",
@@ -778,8 +800,8 @@ MUTATIONS = [
     ),
     (
         "reader private mount namespace",
-        "the reader mounts the view where the file server can see it",
-        "units/materia/state/components/gateway/recovery.service",
+        "the recovery container keeps the FUSE view visible to copyparty without host namespaces",
+        "units/materia/state/components/gateway/recovery.container",
         "append",
         "ProtectSystem=strict",
     ),
@@ -815,32 +837,33 @@ MUTATIONS = [
     ),
     (
         "edge sysext payload returns",
-        "the edge sysext and its baseline DDI are absent",
+        "the edge selects shared sysext support with no edge layer or baseline DDI",
         "units/hosts/edge/state/sysext/payload.tsv",
         "touch",
     ),
     (
         "edge sysext workflow returns",
-        "the edge sysext and its baseline DDI are absent",
+        "the edge selects shared sysext support with no edge layer or baseline DDI",
         ".github/workflows/publish-edge-sysext.yml",
         "touch",
     ),
     (
         "edge sysext facts return",
-        "the edge sysext and its baseline DDI are absent",
+        "the edge selects shared sysext support with no edge layer or baseline DDI",
         "units/platform/state/hosts.d/edge.env",
-        "append",
-        "SYSEXT_NAME=edge",
+        "sub",
+        r"^SYSEXT_REPO=.*\n?",
+        "",
     ),
     (
         "signed sysext dropin returns",
-        "the edge sysext and its baseline DDI are absent",
+        "the edge selects shared sysext support with no edge layer or baseline DDI",
         "units/hosts/edge/state/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
         "touch",
     ),
     (
         "baseline ddi returns",
-        "the edge sysext and its baseline DDI are absent",
+        "the edge selects shared sysext support with no edge layer or baseline DDI",
         "units/hosts/edge/image/Containerfile",
         "append",
         "COPY build/baseline/ /run/build/baseline/",
@@ -918,12 +941,52 @@ MUTATIONS = [
         "",
     ),
     (
+        "caddy image drifts from policy allowlist",
+        "the image ships the rendered containers signature policy",
+        "units/platform/state/containers/policy.d/server.json",
+        "sub",
+        r'"docker\.io/library/caddy"',
+        '"docker.io/library/other"',
+    ),
+    (
+        "recovery container loses restart policy",
+        "the recovery container mounts the content resource and restarts with the server down",
+        "units/materia/state/components/gateway/recovery.container",
+        "sub",
+        r"^Restart=always$\n?",
+        "Restart=no\n",
+    ),
+    (
+        "recovery blob mounted writable",
+        "the recovery container mounts the content resource and restarts with the server down",
+        "units/materia/state/components/gateway/recovery.container",
+        "sub",
+        r"recovery\.secret\.json:/etc/homelab/recovery\.secret:ro,z",
+        "recovery.secret.json:/etc/homelab/recovery.secret:rw,z",
+    ),
+    (
+        "recovery image drops FUSE compatibility",
+        "the signed recovery image bundles the reader, restic, FUSE and copyparty",
+        "units/recovery/image/Containerfile",
+        "sub",
+        r"ln -sf /usr/bin/fusermount3 /usr/bin/fusermount;",
+        "",
+    ),
+    (
+        "recovery image forgets copyparty dependency",
+        "the signed recovery image bundles the reader, restic, FUSE and copyparty",
+        "units/recovery/pyproject.toml",
+        "sub",
+        r'"copyparty==1\.20\.26",\s*',
+        "",
+    ),
+    (
         "edge image drops git-core",
         "the image keeps the boot contract and delegates component units",
         "units/hosts/edge/image/Containerfile",
         "sub",
-        r"policycoreutils git-core;",
-        "policycoreutils;",
+        r"policycoreutils git-core >/dev/null",
+        "policycoreutils >/dev/null",
     ),
     (
         "controller sops attributes removed",
@@ -986,37 +1049,37 @@ MUTATIONS = [
         "the image consumes the shared Python runtime and workspace venv",
         "units/hosts/edge/image/Containerfile",
         "sub",
-        r"uv sync --frozen --package homelab-edge --no-dev --no-editable",
-        "uv sync --package homelab-edge",
+        r"uv sync --frozen --package homelab-boot-helper --no-dev --no-editable",
+        "uv sync --package homelab-boot-helper",
     ),
     (
         "distro python installed",
         "the image consumes the shared Python runtime and workspace venv",
         "units/hosts/edge/image/Containerfile",
         "sub",
-        r"fuse3 bzip2 policycoreutils",
-        "fuse3 python3 bzip2 policycoreutils",
+        r"install greenboot;",
+        "install greenboot python3;",
     ),
     (
         "build stops proving copyparty",
-        "the build proves the shipped copyparty serves the view",
-        "units/hosts/edge/image/Containerfile",
+        "the recovery image build proves the shipped copyparty serves the view",
+        "units/recovery/image/Containerfile",
         "sub",
         r"^.*copyparty-smoke.*\n?",
         "",
     ),
     (
         "smoke mounts view writable",
-        "the build proves the shipped copyparty serves the view",
-        "units/hosts/edge/image/Containerfile",
+        "the recovery image build proves the shipped copyparty serves the view",
+        "units/recovery/image/Containerfile",
         "sub",
-        r'::r"',
-        '::rw"',
+        r'-v "\$vol::r"',
+        '-v "$vol::rw"',
     ),
     (
         "smoke stops disabling thumbnails",
-        "the build proves the shipped copyparty serves the view",
-        "units/hosts/edge/image/Containerfile",
+        "the recovery image build proves the shipped copyparty serves the view",
+        "units/recovery/image/Containerfile",
         "sub",
         r"--no-thumb ",
         "",

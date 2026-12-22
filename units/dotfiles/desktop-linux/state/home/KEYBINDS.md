@@ -102,7 +102,8 @@ O `inode/directory`. `Mod+E` and `Mod+C` raise or launch Fastmail through
 `umbriel-run-or-raise`; the Flatpak is the default mailto, calendar-file and
 webcal handler, and its desktop app has no calendar-only switch so both chords
 open the one Fastmail window. `cmd-ctrl-c` opens Calendar.app.
-`Mod+A` opens OpenCode from its AppImage under `~/.local/opt/opencode-desktop`.
+`Mod+A` opens OpenCode desktop from Flathub `ai.opencode.opencode`; the OpenCode
+CLI on the host is the mise `github:sst/opencode` shim.
 `cmd-ctrl-a` opens the Claude desktop app.
 `Mod+O` opens Luciole, the extension's file manager and the `inode/directory`
 handler; Luciole is also the FileChooser portal backend, so portal Open and

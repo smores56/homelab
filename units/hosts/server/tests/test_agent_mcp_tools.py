@@ -60,6 +60,10 @@ def _active(text: str) -> str:
 
 
 def _text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/server/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 

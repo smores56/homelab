@@ -28,7 +28,7 @@ class Snapshot:
 #: `<mountpoint>/.zfs/snapshot/<backend>` path carries the mountpoint. A
 #: snapshot taken between the state move and the service plane adds `/state`
 #: under `/lib`, so both its live trees are keys. The values are the service
-#: paths `units/tooling/src/homelab/tooling/storage.py` declares; a tree the
+#: paths `units/boot-helper/src/homelab/boot_helper/storage.py` declares; a tree the
 #: table does not back up has no entry and is never mapped.
 #:
 #: Keep the map until the resticprofile retention (keep-daily 14, keep-weekly 8,

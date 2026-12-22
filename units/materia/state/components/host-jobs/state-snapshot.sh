@@ -21,7 +21,7 @@ set -euo pipefail
 zfs_bin=${ZFS_BIN:-zfs}
 podman_bin=${PODMAN_BIN:-podman}
 # The state root dataset init-zpool mounts at /var/lib/state
-# (units/tooling/src/homelab/tooling/storage.py): every state service is a
+# (units/boot-helper/src/homelab/boot_helper/storage.py): every state service is a
 # directory in it, so `-r` is one point in time across all of them.
 state_dataset=${STATE_DATASET:-tank/state}
 hold=${SNAPSHOT_HOLD:-autoupdate}

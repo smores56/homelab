@@ -13,15 +13,23 @@
 set -eu
 umask 077
 
-real=$HOME/.opencode/bin/opencode
+real=${OPENCODE_BIN:-}
+if [ -z "$real" ]; then
+    for candidate in "$HOME/.local/share/mise/shims/opencode" "$HOME/.opencode/bin/opencode"; do
+        if [ -x "$candidate" ]; then
+            real=$candidate
+            break
+        fi
+    done
+fi
 config=${XDG_CONFIG_HOME:-$HOME/.config}
 local_url=http://127.0.0.1:49374
 remote_url=${OPENCODE_REMOTE_URL:-https://agent.stonecat-jazz.ts.net}
 password_file=$config/opencode/remote-password
 
-if [ ! -x "$real" ]; then
-    printf 'opencode: no binary at %s\n' "$real" >&2
-    printf 'opencode: install it with the curl installer\n' >&2
+if [ -z "$real" ] || [ ! -x "$real" ]; then
+    printf 'opencode: no binary at %s\n' "$HOME/.local/share/mise/shims/opencode" >&2
+    printf 'opencode: install it with mise install\n' >&2
     exit 1
 fi
 

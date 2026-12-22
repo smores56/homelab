@@ -166,7 +166,7 @@ def test_dotfiles_state_prunes_foreign_records_but_preserves_live_roots(
     assert "config/gh/config.yml" not in (state / "groups/home.toml").read_text(encoding="utf-8")
 
 
-def test_dotfiles_state_treats_old_user_root_and_parent_sources_as_foreign(
+def test_dotfiles_state_treats_old_root_and_parent_sources_as_foreign(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from homelab.dotfiles import dotfiles_state
@@ -182,24 +182,24 @@ def test_dotfiles_state_treats_old_user_root_and_parent_sources_as_foreign(
         str(home / ".config/gh"),
         [(str(common / ".config/gh/config.yml"), str(home / ".config/gh/config.yml"))],
     )
-    old_user = layout["checkout"] / "old/units/user/state/common/.config/gh"
+    old_root = layout["checkout"] / "old/state/common/.config/gh"
     (layout["checkout"] / "old").mkdir(parents=True)
     # This source starts with the engine path string but resolves outside it.
     record(
         state / "literal.toml",
-        f"{engine}/../../old/units/user/state/common/.config/gh",
+        f"{engine}/../../old/state/common/.config/gh",
         str(home / ".config/gh"),
-        [(str(old_user / "config.yml"), str(home / ".config/gh/config.yml"))],
+        [(str(old_root / "config.yml"), str(home / ".config/gh/config.yml"))],
     )
     record(
-        state / "old-user.toml",
-        str(old_user),
+        state / "old-root.toml",
+        str(old_root),
         str(home / ".config/gh"),
-        [(str(old_user / "config.yml"), str(home / ".config/gh/config.yml"))],
+        [(str(old_root / "config.yml"), str(home / ".config/gh/config.yml"))],
     )
     assert dotfiles_state.main([]) == 0
     assert not (state / "literal.toml").exists()
-    assert not (state / "old-user.toml").exists()
+    assert not (state / "old-root.toml").exists()
     assert (state / "live.toml").is_file()
 
 
@@ -803,6 +803,22 @@ def test_opencode_projects_renames_home_and_deletes_extras(
     assert sessions == [("s1",)]
 
 
+def test_opencode_projects_prefers_the_mise_shim_over_legacy_binary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homelab.dotfiles import opencode_projects
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    legacy = tmp_path / ".opencode/bin/opencode"
+    legacy.parent.mkdir(parents=True)
+    write_executable(legacy, "#!/bin/sh\n")
+    assert opencode_projects._opencode_bin() == legacy
+    shim = tmp_path / ".local/share/mise/shims/opencode"
+    shim.parent.mkdir(parents=True)
+    write_executable(shim, "#!/bin/sh\n")
+    assert opencode_projects._opencode_bin() == shim
+
+
 def test_opencode_projects_refuses_missing_home(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -966,6 +982,13 @@ def test_bootstrap_remove_zellij_copy_and_git_maintenance(
     monkeypatch.setenv("HOMELAB_DOTFILES_STATE", str(state))
     bootstrap.remove_zellij_copy()
     assert local.exists()
+    shim = home / ".local/share/mise/shims/zellij"
+    shim.parent.mkdir(parents=True)
+    write_executable(shim, "#!/bin/sh\nexit 0\n")
+    bootstrap.remove_zellij_copy()
+    assert not local.exists()
+    local.write_text("copy", encoding="utf-8")
+    shim.unlink()
     (home / "Applications/Zellij.app").mkdir(parents=True)
     bootstrap.remove_zellij_copy()
     assert not local.exists()

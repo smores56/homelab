@@ -1,0 +1,17 @@
+# The session applications layer: Umbriel, its portal, the fallback config,
+# the Noctalia session shell, Luciole, the adw-gtk3 theme and the Ghostty
+# terminal that rides the app layer because Flathub does not ship it.
+# The loop-hide udev rule belongs to the system runtime layer
+# (laptop-desktop-runtime), not this app layer; see its manifest udev_reload.
+name = "laptop-session-apps"
+description = "Umbriel compositor and portal, fallback config, Noctalia shell, Luciole, theme and Ghostty terminal"
+required = true
+capability = "/usr/bin/start-umbriel"
+requires = ["laptop-desktop-runtime"]
+reload_manager = true
+restart_units = []
+reload_or_restart_units = []
+enable_units = []
+sysusers = false
+tmpfiles = false
+udev_reload = false

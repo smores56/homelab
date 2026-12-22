@@ -31,5 +31,24 @@
                 "type": "matchRepository"
             }
         }
+    ],
+    "ghcr.io/smores56/homelab": [
+        {
+            "type": "sigstoreSigned",
+            "keyPath": "/etc/pki/containers/homelab.pub",
+            "signedIdentity": {
+                "type": "matchRepository"
+            }
+        }
+    ],
+    "ghcr.io/stryan/materia": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "cr.agentgateway.dev/agentgateway": [
+        {
+            "type": "insecureAcceptAnything"
+        }
     ]
 }

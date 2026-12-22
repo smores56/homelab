@@ -1,4 +1,3 @@
 #!/bin/sh
-# Boot glue: systemd ExecStart names this path; the pre-join ssh window decision
-# lives in homelab.edge.firewall and runs on the installed workspace venv Python.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.edge.firewall prejoin "$@"
+# Thin shim: the pre-join firewall helper lives in the tiny boot-contract helper runtime.
+exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli firewall prejoin "$@"

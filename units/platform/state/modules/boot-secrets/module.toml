@@ -1,0 +1,6 @@
+name = "boot-secrets"
+description = "Server-only boot secret contract: decrypts the host-staged age-encrypted boot bundle."
+requires = ["core-boot", "boot-helper-runtime"]
+fragments = []
+inputs = []
+files = []

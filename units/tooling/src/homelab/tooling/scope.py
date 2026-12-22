@@ -1,6 +1,6 @@
 """Filter affected workspace test tasks by the owning unit's declared scope.
 
-The machine and user gates share one affected selector; each gate passes its
+The machine and user lanes share one affected selector; each lane passes its
 scope so a machine job never runs a user-scope unit's tests and a user job
 never runs a machine-scope unit's tests.
 """
@@ -22,7 +22,8 @@ UNIT_TASK = re.compile(r"^//(?P<unit>units/[^:]+):(?P<task>.+)$")
 
 # Keep this stdlib-only copy of the grouped-unit discovery rules in step with
 # units/homelab/src/homelab/core/units.py: source-tree CLI invocations run with
-# only units/tooling/src on PYTHONPATH and have no workspace packages installed.
+# only units/boot-helper/src and units/tooling/src on PYTHONPATH and have no workspace
+# packages installed.
 
 
 def _unit_id(repo_root: Path, unit_dir: Path) -> str:

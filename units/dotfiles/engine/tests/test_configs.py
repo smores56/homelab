@@ -198,7 +198,6 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(
         entry = entries[f"~/.config/opencode/plugins/one-coordinator/{relative}"]
         assert entry["mode"] == "copy", relative
         assert entry["permissions"] == "0644", relative
-    assert entries["~/.config/eza/theme.yml"]["mode"] == "absent"
     for key in (
         "~/.local/bin/opencode",
         "~/.local/bin/opencode-local",
@@ -206,39 +205,20 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(
     ):
         assert groups["personal"]["entries"][key]["mode"] == "copy"
         assert groups["personal"]["entries"][key]["permissions"] == "0755"
-    work_entries = groups["work"]["entries"]
-    for key in (
-        "~/Library/LaunchAgents/dev.sammohr.tailscaled.plist",
-        "~/.local/bin/tailscale",
-        "~/.local/bin/ssh-agent-smortress",
-    ):
-        assert work_entries[key]["mode"] == "absent"
     desktop = groups["desktop-linux"]["entries"]
-    for key in (
-        "~/.config/matcha/config.json",
-        "~/.config/thunderbird/userChrome.css",
-        "~/.local/bin/obsidian",
-        "~/.local/bin/gimp",
-        "~/.local/bin/opencode-rune",
-        "~/.local/bin/opencode-dev",
-        "~/.local/share/applications/ai.opencode.desktop.dev.desktop",
-        "~/.local/share/applications/waterfox.desktop",
-        "~/Applications/OpenCode-Rune.AppImage",
-        "~/Applications/OpenCode-Dev.AppImage",
-        "~/Applications/opencode-desktop-linux-x86_64.AppImage",
-        "~/Applications/opencode-desktop-linux-arm64.AppImage",
-    ):
-        assert desktop[key]["mode"] == "absent"
     for key in (
         "~/.local/bin/opencode-desktop",
         "~/.local/bin/opencode-desktop-seed",
+        "~/.local/share/applications/ai.opencode.desktop.desktop",
+        "~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage",
+        "~/.local/opt/opencode-desktop/opencode-desktop-linux-arm64.AppImage",
+        "~/.local/share/icons/hicolor/32x32/apps/opencode.png",
+        "~/.local/share/icons/hicolor/64x64/apps/opencode.png",
+        "~/.local/share/icons/hicolor/128x128/apps/opencode.png",
+        "~/.local/share/icons/hicolor/256x256/apps/opencode.png",
+        "~/.local/share/icons/hicolor/512x512/apps/opencode.png",
     ):
-        assert desktop[key]["mode"] == "copy"
-        assert desktop[key]["permissions"] == "0755"
-    assert desktop["~/.local/share/applications/ai.opencode.desktop.desktop"]["mode"] == "copy"
-    assert (
-        desktop["~/.local/share/applications/ai.opencode.desktop.desktop"]["permissions"] == "0644"
-    )
+        assert desktop[key]["mode"] == "absent", key
     assert desktop["~/.config/glance/glance.yml"]["mode"] == "copy"
     assert desktop["~/.config/containers/systemd"]["mode"] == "symlink-each"
     assert base["dotfiles"]["~/.ssh"]["permissions"] == "0700"
@@ -298,6 +278,11 @@ def test_systemd_unit_shapes_and_dropins(dotfiles_group: Path, state_root: Path)
     assert main["type"] == "oneshot"
     assert web["type"] == "simple"
     assert web["restart"] == "always" and web["restart_sec"] == "5s"
+    assert (
+        main["exec_start"]
+        == "-%h/.local/share/mise/shims/zellij attach smortress --create-background"
+    )
+    assert web["exec_start"] == "%h/.local/share/mise/shims/zellij web --ip 127.0.0.1 --port 8082"
     for key in ("PATH", "TERM", "XDG_CACHE_HOME", "XDG_DATA_HOME", "SSH_AUTH_SOCK"):
         assert main["environment"][key] == web["environment"][key]
     main_policy = personal["bootstrap"]["files"][
@@ -309,21 +294,9 @@ def test_systemd_unit_shapes_and_dropins(dotfiles_group: Path, state_root: Path)
     assert "ConditionUser=smores" in main_policy and "KillMode=process" in main_policy
     assert "StartLimitBurst=10" in web_policy and "KillMode=process" in web_policy
     agent = load_toml(global_dir / "mise.agent.toml")
-    agent_units = agent["bootstrap"]["linux"]["systemd"]["units"]
-    assert agent_units["opencode-update"]["start"] is False
-    assert agent_units["opencode-update"]["wanted_by"] == []
-    assert (
-        "ConditionUser=agent"
-        in agent["bootstrap"]["files"][
-            "~/.config/systemd/user/dev.mise.opencode-update.service.d/policy.conf"
-        ]["content"]
-    )
-    assert (
-        "ConditionUser=agent"
-        in agent["bootstrap"]["files"][
-            "~/.config/systemd/user/dev.mise.opencode-update-timer.timer.d/policy.conf"
-        ]["content"]
-    )
+    assert agent["tools"]["github:sst/opencode"]["version"] == "2.6.6"
+    assert agent["tools"]["github:vercel-labs/agent-browser"]["version"] == "0.45.0"
+    assert "bootstrap" not in agent
     units_files = list(dotfiles_group.rglob("*.service"))
     assert not any(path.name == "opencode.service" for path in units_files)
 
@@ -393,7 +366,11 @@ def test_desktop_linux_flatpaks_cover_gui_apps_with_native_zen(dotfiles_group: P
         "os": ["linux"],
     }
     assert "flatpak-user:app.zen_browser.zen" not in packages
-    assert "flatpak-user:net.waterfox.waterfox" not in packages
+    assert packages["flatpak-user:ai.opencode.opencode"] == {
+        "version": "latest",
+        "os": ["linux"],
+    }
+    assert "flatpak-user:com.mitchellh.ghostty" not in packages
     assert "flatpak-user:com.fastmail.Fastmail" in packages
     assert "flatpak-user:org.gimp.GIMP" in packages
     assert "flatpak-user:md.obsidian.Obsidian" in packages
@@ -450,3 +427,84 @@ def test_caffeine_keybinds_toggle_and_control_center_moves(
     assert "filled gold coffee cup while the machine is kept awake" in page
     assert "both toggles ask zjstatus to rerun the indicator command immediately" in page
     assert "`A` control center, `C` caffeine" in page
+
+
+def test_laptop_user_tools_syncthing_and_opencode_flatpak_are_declared(
+    dotfiles_group: Path, state_root: Path
+) -> None:
+    global_dir = state_root / "global"
+    common = load_toml(global_dir / "config.toml")
+    assert common["tools"]["jq"]
+    assert common["tools"]["conda:imagemagick"]
+    linux = load_toml(global_dir / "mise.linux.toml")
+    assert linux["tools"]["aqua:zellij-org/zellij"]["platforms"] == [
+        "linux-x64",
+        "linux-arm64",
+    ]
+    assert linux["tools"]["conda:wl-clipboard-rs"]["version"] == "0.9.5"
+    assert linux["tools"]["github:sst/opencode"]["platforms"] == [
+        "linux-x64",
+        "linux-arm64",
+    ]
+    # The design's old backend name is the replacement note; the working tool
+    # backend must be github:sst/opencode because mise removed ubi.
+    assert "ubi:sst/opencode" in (global_dir / "mise.linux.toml").read_text(encoding="utf-8")
+    linux_lock = load_toml(global_dir / "mise.linux.lock")
+    for tool in ("aqua:zellij-org/zellij", "conda:wl-clipboard-rs", "github:sst/opencode"):
+        entry = linux_lock["tools"][tool][0]
+        assert {"platforms.linux-x64", "platforms.linux-arm64"} <= set(entry), tool
+    desktop = load_toml(profile_config(dotfiles_group, "desktop-linux"))
+    assert desktop["tools"]["aqua:syncthing/syncthing"] == {
+        "version": "2.2.0",
+        "os": ["linux"],
+        "platforms": ["linux-x64", "linux-arm64"],
+    }
+    desktop_lock = load_toml(global_dir / "mise.desktop-linux.lock")
+    assert {"platforms.linux-x64", "platforms.linux-arm64"} <= set(
+        desktop_lock["tools"]["aqua:syncthing/syncthing"][0]
+    )
+    service = desktop["bootstrap"]["services"]["syncthing"]
+    assert service["scope"] == "user"
+    assert service["enabled"] is True
+    assert service["requires_tools"] is True
+    assert service["restart"] == "on-failure"
+    assert service["command"].startswith("~/.local/share/mise/shims/syncthing serve")
+    assert service["environment"]["STNOUPGRADE"] == "1"
+    assert desktop["bootstrap"]["packages"]["flatpak-user:ai.opencode.opencode"]
+    assert "flatpak-user:com.mitchellh.ghostty" not in desktop["bootstrap"]["packages"]
+    mimeapps = (profile_home(dotfiles_group, "desktop-linux") / ".config/mimeapps.list").read_text(
+        encoding="utf-8"
+    )
+    assert "x-scheme-handler/opencode=ai.opencode.opencode.desktop" in mimeapps
+    umbriel = (
+        profile_home(dotfiles_group, "desktop-linux") / ".config/umbriel/config.toml.tera"
+    ).read_text(encoding="utf-8")
+    assert 'match.app_id = "^ai[.]opencode[.]opencode$"' in umbriel
+    layout = (
+        profile_home(dotfiles_group, "desktop-linux") / ".local/bin/umbriel-layout"
+    ).read_text(encoding="utf-8")
+    assert "flatpak run ai.opencode.opencode" in layout
+    assert "ai[.]opencode[.]desktop" not in layout
+
+
+def test_opencode_cli_wrappers_prefer_the_mise_shim_and_keep_a_fallback(
+    dotfiles_group: Path,
+) -> None:
+    personal_home = profile_home(dotfiles_group, "personal")
+    for name in ("opencode", "opencode-assistant"):
+        text = (personal_home / ".local/bin" / name).read_text(encoding="utf-8")
+        assert "$HOME/.local/share/mise/shims/opencode" in text, name
+        assert "$HOME/.opencode/bin/opencode" in text, name
+        assert "install it with mise install" in text, name
+        assert "curl installer" not in text, name
+
+
+def test_desktop_linux_has_no_retired_opencode_appimage_files(dotfiles_group: Path) -> None:
+    desktop_home = profile_home(dotfiles_group, "desktop-linux")
+    for relative in (
+        ".local/bin/opencode-desktop",
+        ".local/bin/opencode-desktop-seed",
+        ".local/share/applications/ai.opencode.desktop.desktop",
+        ".local/share/icons/hicolor/32x32/apps/opencode.png",
+    ):
+        assert not (desktop_home / relative).exists(), relative

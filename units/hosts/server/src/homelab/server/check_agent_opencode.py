@@ -14,46 +14,110 @@ ASSISTANT_SYSUSERS = f"{ROOTFS}/etc/sysusers.d/assistant.conf"
 AGENT_TMPFILES = f"{ROOTFS}/etc/tmpfiles.d/homelab.conf"
 OPENCODE_SERVE = "units/materia/state/components/host-jobs/tailscale-serve.sh"
 MATERIA_AGENT = "units/materia/state/components/agent"
+MATERIA_PRINCIPALS = "units/materia/state/components/principals"
 TILDE_HOME = "~" + "/"
 
 
 def run(ctx: Context, report: Report) -> None:
     report.check(
-        "the image gives the coding agent its own group",
-        ctx.has_line("g agent 968", AGENT_SYSUSERS),
+        "the image ships no coding-agent account definition",
+        not ctx.exists(AGENT_SYSUSERS),
     )
     report.check(
-        "the image creates the coding agent outside the owner's group",
+        "the image ships no assistant account definition",
+        not ctx.exists(ASSISTANT_SYSUSERS),
+    )
+    report.check(
+        "the image creates no agent home or linger row",
+        ctx.lacks("agent agent -", AGENT_TMPFILES) and ctx.lacks("linger/agent", AGENT_TMPFILES),
+    )
+    report.check(
+        "the image creates no assistant home row",
+        ctx.lacks("assistant assistant -", AGENT_TMPFILES)
+        and ctx.lacks("assistant smores -", AGENT_TMPFILES),
+    )
+    report.check(
+        "the principals component declares the coding agent identity",
         ctx.has_line(
             f'u agent 968:968 "Coding agent" {home("agent")} /usr/sbin/nologin',
-            AGENT_SYSUSERS,
+            f"{MATERIA_PRINCIPALS}/principals.conf.gotmpl",
         ),
     )
     report.check(
-        "the image creates the agent's private home",
-        ctx.has_line(f"d {home('agent')} 0700 agent agent -", AGENT_TMPFILES),
-    )
-    report.check(
-        "the image creates the assistant and its private home with canonical paths",
-        ctx.has_line(
+        "the principals component declares the assistant identity on smortress",
+        ctx.has(
             f'u assistant 967:967 "Personal assistant" {home("assistant")} /usr/sbin/nologin',
-            ASSISTANT_SYSUSERS,
+            f"{MATERIA_PRINCIPALS}/principals.conf.gotmpl",
         )
-        and ctx.has_line(f"d {home('assistant')} 0750 assistant smores -", AGENT_TMPFILES),
+        and "materia.hostname" in ctx.text(f"{MATERIA_PRINCIPALS}/principals.conf.gotmpl"),
     )
     report.check(
-        "the image lingers the agent",
-        ctx.has_line("f /var/lib/systemd/linger/agent 0644 root root -", AGENT_TMPFILES),
+        "the principals component owns homes, linger and ACLs through tmpfiles",
+        ctx.has_line(
+            f"d {home('agent')} 0700 agent agent -",
+            f"{MATERIA_PRINCIPALS}/homes.conf.gotmpl",
+        )
+        and ctx.has_line(
+            "f /var/lib/systemd/linger/agent 0644 root root -",
+            f"{MATERIA_PRINCIPALS}/homes.conf.gotmpl",
+        )
+        and ctx.has_line(
+            f"d {home('assistant')} 0700 assistant assistant -",
+            f"{MATERIA_PRINCIPALS}/homes.conf.gotmpl",
+        ),
+    )
+    report.check(
+        "the principals apply service delegates to systemd-sysusers and systemd-tmpfiles",
+        ctx.has_line(
+            "ExecStart=/usr/bin/systemd-sysusers /var/lib/materia/components/principals/principals.conf",
+            f"{MATERIA_PRINCIPALS}/principals-apply.service",
+        )
+        and ctx.has_line(
+            "ExecStart=/usr/bin/systemd-tmpfiles --create /var/lib/materia/components/principals/homes.conf",
+            f"{MATERIA_PRINCIPALS}/principals-apply.service",
+        ),
+    )
+    report.check(
+        "the principals manifest owns its templates, scripts and apply service",
+        all(
+            name in ctx.text(f"{MATERIA_PRINCIPALS}/MANIFEST.toml")
+            for name in (
+                "principals.conf",
+                "homes.conf",
+                "principals-apply.service",
+                "principals-subuid.sh",
+                "principals-acl.sh",
+                "principals-check.sh",
+            )
+        ),
+    )
+    report.check(
+        "the agent component seeds the coding agent home and rootless Quadlet",
+        ctx.nonempty(f"{MATERIA_AGENT}/agent-home-seed.sh")
+        and ctx.nonempty(f"{MATERIA_AGENT}/agent-home-seed.service")
+        and ctx.has("agent-home-seed.sh", f"{MATERIA_AGENT}/MANIFEST.toml")
+        and ctx.has("templates/coding/opencode.json", f"{MATERIA_AGENT}/MANIFEST.toml")
+        and ctx.has(
+            "templates/coding/agent-coding.container.txt", f"{MATERIA_AGENT}/MANIFEST.toml"
+        ),
+    )
+    report.check(
+        "the agent seed is ordered after the principals apply service",
+        ctx.has("After=principals-apply.service", f"{MATERIA_AGENT}/agent-home-seed.service")
+        and ctx.has(
+            "Requires=principals-apply.service", f"{MATERIA_AGENT}/agent-home-seed.service"
+        ),
+    )
+    report.check(
+        "the browser CDP gateway is a system component unit",
+        ctx.nonempty(f"{MATERIA_AGENT}/browser-cdp-proxy.socket")
+        and ctx.nonempty(f"{MATERIA_AGENT}/browser-cdp-proxy.service"),
+    )
+    report.check(
+        "the browser CDP gateway socket binds the podman bridge",
+        ctx.has_line("ListenStream=10.88.0.1:9223", f"{MATERIA_AGENT}/browser-cdp-proxy.socket"),
     )
 
-    report.check(
-        "the agent component installs the OpenCode update wrapper",
-        ctx.nonempty(f"{MATERIA_AGENT}/agent-opencode-update.sh"),
-    )
-    report.check(
-        "the agent component manifest lists the OpenCode update wrapper",
-        ctx.has("agent-opencode-update.sh", f"{MATERIA_AGENT}/MANIFEST.toml"),
-    )
     report.check(
         "the image ships no retired OpenCode update service",
         not ctx.exists(f"{ROOTFS}/usr/lib/systemd/user/opencode-update.service"),
@@ -154,11 +218,13 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the publish workflow does not watch agent-opencode",
-        ctx.lacks("units/agents/agent-opencode", ".github/workflows/publish-images.yml"),
+        ctx.lacks("units/agents/agent-opencode", ".github/workflows/publish.yml"),
     )
     report.check(
         "the config seed no longer creates the container volume",
-        ctx.lacks("opencode/opt/opencode", "units/tooling/src/homelab/tooling/server_services.py"),
+        ctx.lacks(
+            "opencode/opt/opencode", "units/boot-helper/src/homelab/boot_helper/server_services.py"
+        ),
     )
     report.check(
         "the config Quadlet no longer orders the container",
@@ -193,8 +259,14 @@ def run(ctx: Context, report: Report) -> None:
         ctx.lacks(f"shared `{TILDE_HOME}Repos`", RUNBOOK),
     )
     report.check(
-        "the runbook names the mise-declared OpenCode update timer",
-        ctx.has("dev.mise.opencode-update-timer.timer", RUNBOOK),
+        "the runbook names the Materia agent seed and tool pin",
+        ctx.has("agent-home-seed.service", RUNBOOK)
+        and ctx.has("mise-agent.toml", RUNBOOK)
+        and ctx.has("2.6.6", RUNBOOK),
+    )
+    report.check(
+        "the runbook names the principals drift check",
+        ctx.has("/var/lib/materia/scripts/principals-check.sh", RUNBOOK),
     )
     report.check(
         "the runbook runs the boundary proof",

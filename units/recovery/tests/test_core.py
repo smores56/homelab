@@ -156,6 +156,12 @@ class CoreTests(unittest.TestCase):
         self.assertIsNone(parse_basic("Basic !!!"))
         self.assertIsNone(parse_basic("Basic " + base64.b64encode(b"nocolon").decode()))
 
+    def test_default_config_reads_only_the_component_mount(self) -> None:
+        self.assertEqual(
+            Config().blob_paths,
+            (Path("/etc/homelab/recovery.secret"),),
+        )
+
     def test_unlock_builds_the_service_view_and_selects_latest(self) -> None:
         self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
         self.assertTrue(self.reader.is_unlocked())

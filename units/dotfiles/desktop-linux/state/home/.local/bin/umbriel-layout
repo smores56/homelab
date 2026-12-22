@@ -157,7 +157,7 @@ facts_filter() {
         | ( [ $views[] | select(((.app_id // "") | ascii_downcase) == ($class | ascii_downcase)) ] | .[0] // null ) as $browser
         | ( [ $views[] | select((.app_id // "") | test("^dev[.]zellij[.]Zellij$"; "i")) ] | .[0] // null ) as $zellij
         | ( ( [ $views[] | select(
-                  (.app_id // "") | test("^ai[.]opencode[.]desktop$"; "i")
+                  (.app_id // "") | test("^ai[.]opencode[.]opencode$"; "i")
                 ) ] | .[0] )
             // ( [ $views[] | select((.title // "") | test("^OpenCode$"; "i")) ] | .[0] )
             // null ) as $rune
@@ -230,7 +230,7 @@ ids_present() {
         | [ .[] | select(((.title // "") | startswith(".zj-panel")) | not) ] as $views
         | (any($views[]; (((.app_id // "") | ascii_downcase) == ($class | ascii_downcase)))
            and any($views[]; ((.app_id // "") | test("^dev[.]zellij[.]Zellij$"; "i")))
-           and any($views[]; (((.app_id // "") | test("^ai[.]opencode[.]desktop$"; "i"))
+           and any($views[]; (((.app_id // "") | test("^ai[.]opencode[.]opencode$"; "i"))
                              or ((.title // "") | test("^OpenCode$"; "i")))))
     ' >/dev/null 2>&1
 }
@@ -273,7 +273,7 @@ if [ -z "$z_id" ]; then
     zellij-terminal main >/dev/null 2>&1 &
 fi
 if [ -z "$r_id" ]; then
-    opencode-desktop >/dev/null 2>&1 &
+    flatpak run ai.opencode.opencode >/dev/null 2>&1 &
 fi
 
 # Launch all three at once, then take the final snapshot together. The poll

@@ -1,3 +1,139 @@
 #!/bin/sh
-# Thin shim: the DisplayPort re-probe runs from the image's installed Python.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.laptop.dp_edid_reprobe "$@"
+# Re-probe DisplayPort connectors whose EDID did not read at boot.
+set -u
+
+LOG_PREFIX=dp-edid-reprobe
+EDID_HEADER=00ffffffffffff00
+drm_root=${DP_EDID_DRM_ROOT:-/sys/class/drm}
+window=${DP_EDID_WINDOW:-10}
+fast_for=${DP_EDID_FAST_FOR:-2}
+
+if [ "$#" -ne 0 ]; then
+  printf 'usage: %s\n' "$LOG_PREFIX" >&2
+  exit 2
+fi
+
+now_ns() {
+  date +%s%N
+}
+
+edid_reads() {
+  [ -r "$1" ] || return 1
+  header=$(od -An -tx1 -N8 "$1" 2>/dev/null | tr -d ' \n')
+  [ "$header" = "$EDID_HEADER" ]
+}
+
+read_status() {
+  tr -d '[:space:]' <"$1/status" 2>/dev/null || true
+}
+
+probe() {
+  if ! printf 'detect\n' >"$1/status" 2>/dev/null; then
+    printf '%s: cannot write detect to %s\n' "$LOG_PREFIX" "${1##*/}" >&2
+  fi
+}
+
+connectors() {
+  for connector in "$drm_root"/card*-DP-[0-9]; do
+    if [ -e "$connector/status" ] && [ -e "$connector/edid" ]; then
+      printf '%s\n' "$connector"
+    fi
+  done
+}
+
+contains() {
+  value=$1
+  needle=$2
+  old_ifs=$IFS
+  IFS='
+'
+  for item in $value; do
+    if [ "$item" = "$needle" ]; then
+      IFS=$old_ifs
+      return 0
+    fi
+  done
+  IFS=$old_ifs
+  return 1
+}
+
+add_waiting() {
+  if ! contains "$waiting" "$1"; then
+    waiting="${waiting}${1}
+"
+  fi
+}
+
+remove_waiting() {
+  updated=""
+  old_ifs=$IFS
+  IFS='
+'
+  for item in $waiting; do
+    if [ "$item" != "$1" ]; then
+      updated="${updated}${item}
+"
+    fi
+  done
+  IFS=$old_ifs
+  waiting=$updated
+}
+
+started=$(now_ns)
+seen=0
+waiting=""
+window_ns=$((window * 1000000000))
+fast_ns=$((fast_for * 1000000000))
+
+while [ $(( $(now_ns) - started )) -lt "$window_ns" ]; do
+  old_ifs=$IFS
+  IFS='
+'
+  for connector in $(connectors); do
+    IFS=$old_ifs
+    seen=1
+    if edid_reads "$connector/edid"; then
+      remove_waiting "$connector"
+      continue
+    fi
+    status=$(read_status "$connector")
+    if [ "$status" = connected ] || contains "$waiting" "$connector"; then
+      add_waiting "$connector"
+      probe "$connector"
+    fi
+    old_ifs=$IFS
+    IFS='
+'
+  done
+  IFS=$old_ifs
+
+  if [ "$seen" -eq 1 ] && [ -z "$waiting" ]; then
+    exit 0
+  fi
+  if [ $(( $(now_ns) - started )) -lt "$fast_ns" ]; then
+    sleep 0.25
+  else
+    sleep 1
+  fi
+done
+
+if [ -z "$waiting" ]; then
+  printf '%s: no DisplayPort connector appeared in %ss\n' "$LOG_PREFIX" "$window" >&2
+  exit 0
+fi
+
+old_ifs=$IFS
+IFS='
+'
+for connector in $(printf '%s' "$waiting" | sort); do
+  IFS=$old_ifs
+  status=$(read_status "$connector")
+  printf '%s: %s still has no EDID after %ss (status %s)\n' \
+    "$LOG_PREFIX" "${connector##*/}" "$window" "$status" >&2
+  old_ifs=$IFS
+  IFS='
+'
+done
+IFS=$old_ifs
+printf '%s: the session will take the fallback mode; restart greetd to retry\n' "$LOG_PREFIX" >&2
+exit 1

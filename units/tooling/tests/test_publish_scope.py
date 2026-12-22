@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from homelab.tooling._publish import copy_sources, derive_scope, expand_source, machine_tracked
+from homelab.tooling._publish import copy_sources, derive_scope, machine_tracked
 
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "units" / "tooling" / "src"
@@ -51,7 +51,12 @@ def test_tree_derives_sets_and_callers_delegate() -> None:
 
 def test_scope_of_path_is_the_artifact_it_can_change() -> None:
     cases = [
-        ("server", "boot", "units/hosts/server/image/Containerfile"),
+        ("server", "boot", "units/hosts/server/image/modules.txt"),
+        ("server", "boot", "units/hosts/server/image/fragments/host.Containerfile"),
+        ("server", "boot", "units/platform/state/modules/Containerfile.in"),
+        ("server", "boot", "units/platform/state/modules/core-boot/module.toml"),
+        ("server", "boot", "units/platform/state/modules/hardware-nvidia/module.toml"),
+        ("laptop", "neither", "units/platform/state/modules/hardware-nvidia/module.toml"),
         ("server", "boot", "units/hosts/server/state/rootfs/etc/pam.d/sudo"),
         ("server", "boot", "units/hosts/server/state/systemd/sops-decrypt.service"),
         (
@@ -64,17 +69,27 @@ def test_scope_of_path_is_the_artifact_it_can_change() -> None:
             "boot",
             "units/hosts/server/state/rootfs/usr/lib/systemd/user/agent-image-update.service",
         ),
-        ("server", "boot", "units/materia/state/secrets/vault.yml"),
+        ("server", "neither", "units/materia/state/secrets/vault.yml"),
         ("server", "boot", "units/tooling/src/homelab/tooling/images.py"),
         ("server", "boot", "units/tooling/src/homelab/tooling/_publish.py"),
         ("server", "boot", "units/tooling/src/homelab/tooling/cli.py"),
         ("server", "boot", ".github/workflows/publish-bootc.yml"),
+        ("server", "boot", ".github/workflows/publish.yml"),
+        ("server", "boot", "units/tooling/src/homelab/tooling/ci_plan.py"),
+        ("laptop", "both", ".github/workflows/publish.yml"),
         ("server", "boot", "units/platform/state/pins.env"),
         ("server", "boot", "units/python-base/image/Containerfile"),
-        ("server", "boot", "units/python-base/README.md"),
+        ("server", "neither", "units/python-base/README.md"),
         ("server", "neither", "units/materia/state/components/agent/agent-local.container"),
-        ("server", "boot", "units/tooling/src/homelab/tooling/sysext_update.py"),
-        ("server", "boot", "units/tooling/src/homelab/tooling/storage.py"),
+        ("server", "neither", "units/tooling/src/homelab/tooling/sysext_update.py"),
+        ("server", "boot", "units/boot-helper/src/homelab/boot_helper/sysext_update.py"),
+        ("server", "boot", "units/boot-helper/src/homelab/boot_helper/storage.py"),
+        (
+            "server",
+            "boot",
+            "units/platform/state/modules/boot-helper-runtime/scripts/deploy-page",
+        ),
+        ("server", "neither", "units/tooling/src/homelab/tooling/storage.py"),
         ("server", "neither", "units/hosts/laptop/state/sysext/build.sh"),
         ("server", "neither", ".github/workflows/publish-sysext.yml"),
         ("server", "neither", "units/hosts/server/state/sysext/payload.tsv"),
@@ -83,22 +98,36 @@ def test_scope_of_path_is_the_artifact_it_can_change() -> None:
         ("server", "neither", "units/tooling/tests/test_cli.py"),
         (
             "server",
-            "boot",
+            "neither",
             "units/agents/data-plane/src/homelab/data_plane/collectors/raw/browsing_sync.py",
         ),
-        ("server", "boot", "units/homelab/src/homelab/core/proxy_core.py"),
+        ("server", "neither", "units/homelab/src/homelab/core/proxy_core.py"),
         ("server", "neither", "units/secrets/tests/test_policy.py"),
         ("server", "neither", "docs/conventions.md"),
-        ("edge", "boot", "units/hosts/edge/image/Containerfile"),
-        ("tang", "boot", "units/hosts/tang/image/Containerfile"),
-        ("laptop", "boot", "units/hosts/laptop/image/Containerfile"),
+        ("edge", "boot", "units/hosts/edge/image/modules.txt"),
+        ("tang", "boot", "units/hosts/tang/image/modules.txt"),
+        ("laptop", "boot", "units/hosts/laptop/image/modules.txt"),
+        ("laptop", "boot", "units/platform/state/modules/desktop-login/module.toml"),
         ("laptop", "boot", "units/hosts/laptop/state/rootfs/etc/profile"),
         ("laptop", "boot", "units/hosts/laptop/state/scripts/sysext-update.sh"),
         ("laptop", "runtime", "units/hosts/laptop/state/sysext/build.sh"),
         ("laptop", "runtime", "units/hosts/laptop/state/sysext/stage.sh"),
-        ("laptop", "runtime", "units/hosts/laptop/state/sysext/payload.tsv"),
-        ("laptop", "runtime", "units/hosts/laptop/state/sysext/usr/share/umbriel/config.toml"),
-        ("laptop", "both", "units/hosts/laptop/state/sysext/packages.txt"),
+        (
+            "laptop",
+            "both",
+            "units/hosts/laptop/state/sysext/layers/laptop-session-apps/payload.tsv",
+        ),
+        (
+            "laptop",
+            "both",
+            "units/hosts/laptop/state/sysext/layers/laptop-session-apps/usr/share/umbriel/config.toml",
+        ),
+        (
+            "laptop",
+            "both",
+            "units/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/packages.txt",
+        ),
+        ("laptop", "both", "units/hosts/laptop/state/sysext/layers/laptop-network/tailscale.env"),
     ]
     for host, expected, path in cases:
         proc = run_cli(["publish-scope", "--host", host, path])
@@ -123,33 +152,39 @@ def test_copy_source_parser_handles_continuations_stage_flags_and_destinations(
     assert copy_sources(containerfile, allow_add=True) == ["first.txt", "second.txt", "extra"]
 
 
-def test_each_host_boot_set_derives_from_its_containerfile_copies() -> None:
-    for host in ("server", "edge", "laptop", "tang"):
-        containerfile = REPO / "units" / "hosts" / host / "image" / "Containerfile"
-        sources = copy_sources(containerfile)
-        assert sources, host
-        assert all(not token.startswith("--") for token in sources), host
+def test_each_host_boot_set_derives_from_its_module_selection() -> None:
+    from homelab.tooling.modules import HOSTS, load_catalog, load_selection
+
+    catalog = load_catalog(REPO)
+    selected = {
+        host: {module.name for module in load_selection(REPO, host, catalog)} for host in HOSTS
+    }
+    for host in HOSTS:
         scope = derive_scope(REPO, host)
-        for token in sources:
-            for expanded in expand_source(token, REPO):
-                source = expanded[:-1] if expanded.endswith("/") else expanded
-                probe = (
-                    f"{source}/fixture"
-                    if token.endswith("/") or (REPO / source).is_dir()
-                    else source
-                )
-                assert scope.scope_of(probe) in ("boot", "both"), (host, token, probe)
+        assert scope.scope_of(f"units/hosts/{host}/image/modules.txt") == "boot"
+        assert scope.scope_of("units/platform/state/modules/Containerfile.in") == "boot"
+        assert scope.scope_of(f"units/hosts/{host}/image/fragments/host.Containerfile") == "boot"
+        for module in selected[host]:
+            assert scope.scope_of(f"units/platform/state/modules/{module}/module.toml") == "boot"
+        for module in set(catalog) - selected[host]:
+            assert scope.scope_of(f"units/platform/state/modules/{module}/module.toml") == "neither"
+    assert (
+        derive_scope(REPO, "server").scope_of(
+            "units/agents/data-plane/src/homelab/data_plane/__init__.py"
+        )
+        == "neither"
+    )
 
 
 def test_payload_rows_are_runtime() -> None:
-    manifest = REPO / "units/hosts/laptop/state/sysext/payload.tsv"
     sources = []
-    for line in manifest.read_text(encoding="utf-8").splitlines():
-        if not line or line.lstrip().startswith("#"):
-            continue
-        source = line.split("\t", 1)[0]
-        if source:
-            sources.append(source)
+    for manifest in sorted((REPO / "units/hosts/laptop/state/sysext/layers").glob("*/payload.tsv")):
+        for line in manifest.read_text(encoding="utf-8").splitlines():
+            if not line or line.lstrip().startswith("#"):
+                continue
+            source = line.split("\t", 1)[0]
+            if source:
+                sources.append(source)
     assert sources
     proc = run_cli(
         ["publish-scope", "--host", "laptop", "--paths", "-", "--json"],
@@ -157,13 +192,16 @@ def test_payload_rows_are_runtime() -> None:
     )
     assert proc.returncode == 0, proc.stderr
     doc = json.loads(proc.stdout)
-    assert {row["scope"] for row in doc["paths"]} == {"runtime"}
+    # Layer files are both runtime payload sources and image build inputs: the
+    # image generates its layer config from the same manifest tree.
+    assert {row["scope"] for row in doc["paths"]} == {"both"}
 
 
 def test_sets_only_laptop_has_a_runtime_set() -> None:
     laptop = run_cli(["publish-scope", "--sets", "--host", "laptop"])
     assert laptop.returncode == 0
-    assert "boot\tunits/hosts/laptop/image/Containerfile\n" in laptop.stdout
+    assert "boot\tunits/hosts/laptop/image/modules.txt\n" in laptop.stdout
+    assert "boot\tunits/platform/state/modules/Containerfile.in\n" in laptop.stdout
     assert "runtime\tunits/hosts/laptop/state/sysext/**\n" in laptop.stdout
     stage = run_cli(
         ["publish-scope", "--host", "laptop", "units/hosts/laptop/state/sysext/stage.sh"]
@@ -174,21 +212,10 @@ def test_sets_only_laptop_has_a_runtime_set() -> None:
     assert server.returncode == 0
     assert "\truntime\t" not in server.stdout
     assert "runtime\t" not in server.stdout
-    assert "units/hosts/server/state/sysext" not in server.stdout
+    assert "\truntime\tunits/hosts/server/state/sysext" not in server.stdout
 
 
-def test_two_triggers_are_separate_files() -> None:
-    image = (REPO / ".github/workflows/publish-laptop-image.yml").read_text()
-    sysext = (REPO / ".github/workflows/publish-laptop-sysext.yml").read_text()
-    assert "publish-sysext" not in image
-    assert "units/hosts/server/state/rootfs/**" not in sysext
-    assert "uses: ./.github/workflows/publish-bootc.yml" in image
-    assert "uses: ./.github/workflows/publish-sysext.yml" in sysext
-    assert "host: laptop" in sysext
-
-
-def test_each_host_caller_delegates_to_classifier() -> None:
-    docs = REPO / ".github/workflows"
+def test_each_host_has_a_valid_publish_scope() -> None:
     for host in ("server", "edge", "laptop", "tang"):
         driver = run_cli(["publish-scope", "--check", "--host", host])
         assert driver.returncode == 0, (host, driver.stderr)
@@ -199,20 +226,6 @@ def test_each_host_caller_delegates_to_classifier() -> None:
         )
         if host != "laptop":
             assert ", 0 runtime, 0 both, " in driver.stdout
-        caller = (docs / f"publish-{host}-image.yml").read_text()
-        assert "uses: ./.github/workflows/classify-push.yml" in caller
-        assert "\n    paths:" not in caller
-        assert f"host: {host}" in caller
-        assert "artifact: image" in caller
-        assert "needs.classify.outputs.image == 'true'" in caller
-    sysext = (docs / "publish-laptop-sysext.yml").read_text()
-    assert "uses: ./.github/workflows/classify-push.yml" in sysext
-    assert "\n    paths:" not in sysext
-    assert "host: laptop" in sysext
-    assert "artifact: sysext" in sysext
-    assert "needs.classify.outputs.sysext == 'true'" in sysext
-    for host in ("server", "edge", "tang"):
-        assert not (docs / f"publish-{host}-sysext.yml").exists()
 
 
 def test_unknown_host_is_refused() -> None:
@@ -224,9 +237,9 @@ def test_unknown_host_is_refused() -> None:
 def test_paths_file_and_json(tmp_path: Path) -> None:
     paths = tmp_path / "paths"
     paths.write_text(
-        "units/hosts/laptop/image/Containerfile\n"
+        "units/hosts/laptop/image/modules.txt\n"
         "units/hosts/laptop/state/sysext/build.sh\n"
-        "units/hosts/laptop/state/sysext/packages.txt\n"
+        "units/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/packages.txt\n"
         "docs/conventions.md\n"
         "no/such/path\n",
         encoding="utf-8",
@@ -234,17 +247,19 @@ def test_paths_file_and_json(tmp_path: Path) -> None:
     proc = run_cli(["publish-scope", "--host", "laptop", "--paths", str(paths)])
     assert proc.returncode == 0, proc.stderr
     lines = proc.stdout.splitlines()
-    assert "boot\tunits/hosts/laptop/image/Containerfile" in lines
+    assert "boot\tunits/hosts/laptop/image/modules.txt" in lines
     assert "runtime\tunits/hosts/laptop/state/sysext/build.sh" in lines
-    assert "both\tunits/hosts/laptop/state/sysext/packages.txt" in lines
+    assert (
+        "both\tunits/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/packages.txt" in lines
+    )
     assert "neither\tdocs/conventions.md" in lines
     assert "neither\tno/such/path" in lines
 
     no_newline = tmp_path / "no-newline"
-    no_newline.write_text("units/hosts/laptop/image/Containerfile", encoding="utf-8")
+    no_newline.write_text("units/hosts/laptop/image/modules.txt", encoding="utf-8")
     proc = run_cli(["publish-scope", "--host", "laptop", "--paths", str(no_newline)])
     assert proc.returncode == 0
-    assert proc.stdout == "boot\tunits/hosts/laptop/image/Containerfile\n"
+    assert proc.stdout == "boot\tunits/hosts/laptop/image/modules.txt\n"
 
     proc = run_cli(
         ["publish-scope", "--host", "laptop", "--paths", "-", "--json"],
@@ -255,9 +270,12 @@ def test_paths_file_and_json(tmp_path: Path) -> None:
     assert doc["host"] == "laptop"
     assert doc["counts"] == {"boot": 1, "runtime": 1, "both": 1, "neither": 2}
     scopes = {row["path"]: row["scope"] for row in doc["paths"]}
-    assert scopes["units/hosts/laptop/image/Containerfile"] == "boot"
+    assert scopes["units/hosts/laptop/image/modules.txt"] == "boot"
     assert scopes["units/hosts/laptop/state/sysext/build.sh"] == "runtime"
-    assert scopes["units/hosts/laptop/state/sysext/packages.txt"] == "both"
+    assert (
+        scopes["units/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/packages.txt"]
+        == "both"
+    )
     assert scopes["docs/conventions.md"] == "neither"
     assert scopes["no/such/path"] == "neither"
 
@@ -281,13 +299,18 @@ def test_laptop_runbook_is_neither() -> None:
 
 
 def test_workflow_fixtures_complaints(tmp_path: Path) -> None:
-    good = tmp_path / "classify.yml"
+    good = tmp_path / "publish.yml"
     good.write_text(
-        "on:\n  push:\n    branches: [main]\n"
-        "jobs:\n  classify:\n    uses: ./.github/workflows/classify-push.yml\n"
-        "  publish:\n    needs: classify\n"
-        "    if: needs.classify.outputs.image == 'true' || "
-        "needs.classify.outputs.sysext == 'true'\n",
+        "jobs:\n"
+        "  plan:\n"
+        "    steps:\n"
+        "      - run: python3 -m homelab.tooling.cli plan-publish\n"
+        "  publish-base:\n"
+        "    uses: ./.github/workflows/publish-image.yml\n"
+        "  publish-hosts:\n"
+        "    uses: ./.github/workflows/publish-bootc.yml\n"
+        "  publish-sysext:\n"
+        "    uses: ./.github/workflows/publish-sysext.yml\n",
         encoding="utf-8",
     )
     for flag in ("--image-workflow", "--sysext-workflow"):
@@ -296,34 +319,19 @@ def test_workflow_fixtures_complaints(tmp_path: Path) -> None:
 
     silent = tmp_path / "silent.yml"
     silent.write_text(
-        "on:\n  push:\n    branches: [main]\n"
-        "jobs:\n  publish:\n    runs-on: ubuntu-latest\n"
-        "    steps:\n      - run: true\n",
+        "jobs:\n  publish:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n",
         encoding="utf-8",
     )
     proc = run_cli(["publish-scope", "--check", "--image-workflow", str(silent)])
     assert proc.returncode != 0
-    assert "has no classifier" in proc.stderr
-    assert "does not gate its image job on the classifier" in proc.stderr
-
-
-def test_classifier_workflow_wiring() -> None:
-    workflow = (REPO / ".github/workflows/classify-push.yml").read_text()
-    assert "fetch-depth: 0" in workflow
-    assert "persist-credentials: false" in workflow
-    assert (
-        'PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli classify-push'
-        in workflow
-    )
-    assert "HOST: ${{ inputs.host }}" in workflow
-    assert "ARTIFACT: ${{ inputs.artifact }}" in workflow
-    assert "BEFORE: ${{ inputs.before }}" in workflow
-    assert "SHA: ${{ inputs.sha }}" in workflow
+    assert "has no publish plan" in proc.stderr
+    assert "does not call the shared bootc definition" in proc.stderr
+    assert "does not call the shared image definition" in proc.stderr
 
 
 def test_machine_tracked_excludes_the_user_units() -> None:
     tracked = machine_tracked(REPO)
-    assert "units/hosts/server/image/Containerfile" in tracked
+    assert "units/hosts/server/image/modules.txt" in tracked
     assert not any(path.startswith("units/dotfiles/") for path in tracked)
 
 
@@ -333,12 +341,12 @@ def test_machine_tracked_excludes_grouped_user_units_in_git_fixture(tmp_path: Pa
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     for relative in (
         "units/dotfiles/work/state/file",
-        "units/hosts/server/image/Containerfile",
+        "units/hosts/server/image/modules.txt",
     ):
         path = repo / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(repo), "add", "-f", "."], check=True)
     tracked = machine_tracked(repo)
-    assert "units/hosts/server/image/Containerfile" in tracked
+    assert "units/hosts/server/image/modules.txt" in tracked
     assert not any(path.startswith("units/dotfiles/") for path in tracked)

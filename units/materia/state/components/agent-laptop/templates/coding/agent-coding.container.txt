@@ -1,0 +1,39 @@
+# Rootless coding server for the agent's user manager. The Quadlet is installed
+# root-owned so the agent cannot widen the mounts; only its home and ~/Documents
+# are shared with the host.
+[Unit]
+Description=OpenCode coding server (agent, private netns)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/smores56/homelab/agent-runtime:latest
+ContainerName=agent-coding
+AutoUpdate=registry
+Network=pasta
+PublishPort=127.0.0.1:49374:49374
+UserNS=keep-id:uid=1000,gid=1000
+User=1000:1000
+RunInit=true
+Entrypoint=/var/home/agent/.local/bin/opencode
+SecurityLabelDisable=true
+Environment=HOME=/var/home/agent
+Environment=SHELL=/bin/bash
+Environment=TERM=xterm-256color
+Environment=PATH=/var/home/agent/.local/bin:/var/home/agent/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+Volume=/var/home/agent:/var/home/agent:rw
+Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw
+WorkingDir=/var/home/agent
+Exec=serve --service --hostname 0.0.0.0
+ReadOnly=false
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+UMask=0002
+
+[Install]
+WantedBy=default.target

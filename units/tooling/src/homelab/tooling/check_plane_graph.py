@@ -17,11 +17,18 @@ EXCLUDED_INSTALL = re.compile(r":[ \t]*(?:test|!|\[|grep)")
 
 
 def _containerfile_of(host: str) -> str:
-    if host == "server":
-        return "units/hosts/server/image/Containerfile"
-    if host == "edge":
-        return "units/hosts/edge/image/Containerfile"
+    if host in ("server", "edge"):
+        return f"units/hosts/{host}/image/Containerfile"
     raise ValueError(host)
+
+
+def _containerfile_text(repo: Path, host: str) -> str:
+    try:
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo, host)
+    except Exception:
+        return _read_text(repo / _containerfile_of(host))
 
 
 def _resolve_target(target: str, unit: str) -> str:
@@ -54,10 +61,12 @@ def _secret_has_producer(repo: Path, host: str, path: str) -> bool:
 
 def _installed(repo: Path, containerfile: str, binary: str) -> bool:
     name = binary.rsplit("/", 1)[-1]
-    target = repo / containerfile
-    try:
-        text = target.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
+    if containerfile.startswith("units/hosts/"):
+        host = containerfile.split("/")[2]
+        text = _containerfile_text(repo, host)
+    else:
+        text = _read_text(repo / containerfile)
+    if not text:
         return False
     lines = text.splitlines()
     for lineno, line in enumerate(lines, 1):
@@ -195,7 +204,7 @@ def _command(args: list[str]) -> int:
                             f"{containerfile} installs no such helper",
                         )
 
-            container_text = _read_text(repo / containerfile)
+            container_text = _containerfile_text(repo, host)
             for unit in sorted(out.glob("*.timer"), key=lambda item: item.name):
                 if not unit.is_file():
                     continue

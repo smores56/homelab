@@ -11,14 +11,6 @@ root = "../../work/state/home"
 exclude = [".agents/**"]
 
 [dotfile_groups.work.entries]
-# The retired personal tailscale and ssh-agent route must never return to the
-# work Mac; the loaded jobs are booted out by the final hook.
-"~/Library/LaunchAgents/dev.sammohr.tailscaled.plist" = { mode = "absent", variants = [{ os = "macos" }] }
-"~/Library/LaunchAgents/dev.sammohr.git-fetch.plist" = { mode = "absent", variants = [{ os = "macos" }] }
-"~/Library/LaunchAgents/dev.sammohr.ssh-agent.plist" = { mode = "absent", variants = [{ os = "macos" }] }
-"~/.local/bin/tailscale" = { mode = "absent", variants = [{ os = "macos" }] }
-"~/.local/bin/tailscaled" = { mode = "absent", variants = [{ os = "macos" }] }
-"~/.local/bin/ssh-agent-smortress" = { mode = "absent", variants = [{ os = "macos" }] }
 "~/.config/git/machine.inc" = { mode = "template" }
 "~/.claude/ccline/palettes/active.toml" = { source = ".claude/ccline/palettes/active.toml", mode = "template" }
 # Claude Code rewrites settings.json, so only the keys this repo owns merge in;

@@ -133,6 +133,7 @@ RUN set -eux; \
 # installed under the name `git` so the capture's PATH resolves to it, and the
 # helper under the name the unit's GIT_ASKPASS names.
 COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/
+COPY units/boot-helper/src/homelab/boot_helper/ /usr/lib/homelab/tooling-src/homelab/boot_helper/
 RUN set -eux; \
     install -d -m 0755 /usr/libexec/github-backup; \
     printf '%s\n' '#!/bin/sh' \

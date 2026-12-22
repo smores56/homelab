@@ -1,14 +1,18 @@
 # materia
 
 Native Materia deployment source for the homelab estate. `state/` is the exact
-hand-maintained Materia source root: root `MANIFEST.toml`, `components/<name>/`
-with each component's `MANIFEST.toml`, native resources and `profiles.toml`,
-and the SOPS `secrets/vault.yml`. Nothing non-native (`unit.toml`, tests,
-Python or docs) lives under `state/`; components are edited directly with no
-renderer or parallel state model.
+native Materia source root: root `MANIFEST.toml`, `components/<name>/` with
+each component's `MANIFEST.toml`, native resources and `profiles.toml`, and the
+SOPS `secrets/vault.yml`. Nothing non-native (`unit.toml`, tests, Python or
+docs) lives under `state/`. Backup service units, timer templates,
+`profiles.toml` files and the generated backup block in each component
+`MANIFEST.toml` are rendered from the single declarative spec in
+`units/tooling/src/homelab/tooling/backups.py` and checked in under the
+component tree; the rest of the native tree remains hand-maintained with no
+parallel runtime state model.
 
-The server and edge Materia controllers read the source subdirectory over Git
-with:
+The server, edge and laptop Materia controllers read the source subdirectory
+over Git with:
 
 - `MATERIA_SOURCE_SUBPATH=units/materia/state`
 - `MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts`
@@ -17,9 +21,13 @@ with:
 - `MATERIA_SOPS__VAULTS=vault.yml`
 - `SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt`
 
-Both mount `/var/lib/homelab/age` read-only at `/run/materia-age`; each host's
-root-only age identity at `/var/lib/homelab/age/keys.txt` is operator-staged
-from the recovery kit.
+Each controller mounts `/var/lib/homelab/age` read-only at `/run/materia-age`;
+each host's root-only age identity at `/var/lib/homelab/age/keys.txt` is
+operator-staged from the recovery kit, never baked into the bootc image. The
+laptop (`smorespro`) syncs after `network-online.target` on a persistent daily
+timer, with `tailscale-up.service` enrolling from operator-staged
+`/etc/homelab/tailscale-authkey`; its sync failure leaves the local shell
+usable and writes no `/var/lib/materia/first-sync.complete` marker.
 
 The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 (`src/homelab/materia/`) and the pytest native contract suite (`tests/`).
@@ -31,14 +39,16 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `opdshelf` | smortress | `opdshelf.container`, `opdshelf.network`, `books-backup-{ssd,hdd,r2}.service`, `opdshelf-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
 | `beszel` | smortress | hub and agent containers, network, `beszel-backup-{ssd,hdd,r2}.service`, `beszel-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
 | `navidrome` | smortress | container, network, `music-backup-{ssd,hdd,r2}.service`, `navidrome-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
-| `syncthing` | smortress | sync and host-check containers, GUI proxy service, `files-backup-{ssd,hdd,r2}.service`, `syncthing-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
+| `syncthing` | smortress | sync, host-check and GUI proxy Caddy containers, `Caddyfile`, `files-backup-{ssd,hdd,r2}.service`, `syncthing-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
 | `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, `photos-backup-{ssd,hdd,r2}.service`, `immich-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
-| `agent` | smortress | assistant, model, gateway broker and egress proxy, JMAP adapter, egress-proxy, browser, config and source-watch containers, shared networks, collectors, mail stream, assistant updater, feeds and agent-local backup services and `profiles.toml`, component `MANIFEST.toml` |
+| `principals` | smortress, smorespro | shared `principals.conf` and `homes.conf` host-templated identities (`agent` on both, `assistant` on smortress), homes, linger, named ACLs, `principals-apply.service`, `principals-subuid.sh`, `principals-acl.sh` and fail-closed `principals-check.sh`, component `MANIFEST.toml` |
+| `agent` | smortress | assistant, model, gateway broker and egress proxy, JMAP adapter, egress-proxy, browser, config and source-watch containers, `templates/` (`AGENTS.md`, `opencode.json`, `egress-policy.json`, `watch-roots.json`, `hledger-accounts.json`, `coding/`), shared networks, collectors, mail stream, assistant updater, `agent-home-seed.service`, browser CDP socket proxy, feeds and agent-local backup services and `profiles.toml`, component `MANIFEST.toml` |
 | `host-jobs` | smortress | GitHub capture, state and home snapshots, wallpapers backup profile, tailnet Serve reconciler, component `MANIFEST.toml` |
 | `zot` | smortress | pull-through registry cache container and `config.json`, component `MANIFEST.toml` |
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
 | `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config, `warpgate-backup-{ssd,hdd,r2}.service`, `warpgate-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
-| `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `copyparty.service`, `recovery.service`, component `MANIFEST.toml` |
+| `agent-laptop` | smorespro | `agent-laptop-setup.service` and `templates/coding/` rootless `agent-coding` Quadlet, pinned mise profile, one-coordinator plugin and code config, plus the `agent-laptop-agentgateway{,-egress}.container` MCP broker/relay and its `agent-laptop-{tools,tools-egress,egress}.network` bridges; component `MANIFEST.toml` |
+| `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `caddy.container`, `recovery.container`, `recovery.secret.json`, component `MANIFEST.toml` |
 
 `units/materia/state/secrets/vault.yml` is the single central SOPS vault:
 `components.<component>.<secret>` holds component-scoped runtime secrets and the
@@ -46,6 +56,25 @@ other unit-owner roots hold host, dotfiles, tofu and recovery credentials.
 `docs/secrets.md` owns the credential rows, namespaces and rotation; live apply,
 upgrade and proof steps stay in `units/hosts/server/runbook.md` and
 `units/hosts/edge/runbook.md`.
+
+## Backup generator
+
+The declarative backup spec lives in
+`units/tooling/src/homelab/tooling/backups.py` and owns the component/services
+table, dataset roots, `ssd`/`hdd`/`r2` targets, hooks, timer template and
+retention. Render the checked-in native artifacts or fail on drift:
+
+```sh
+uv run --locked --all-packages homelab-tooling backups render
+uv run --locked --all-packages homelab-tooling backups check
+```
+
+`backups render` writes the concrete backup services, component timer
+templates, `profiles.toml` files and generated manifest backup blocks, and
+removes stale managed backup files. `backups check` and
+`units/materia/tests/test_backups.py` fail on any byte drift or stale generated
+artifact; the service, profile, timer, hook and `RestartedBy` contracts stay
+native in `state/` and are not duplicated in a parallel runtime plane.
 
 ## Local checks
 
@@ -160,9 +189,12 @@ and restore notes are in `docs/secrets.md`.
 
 - `gateway`: the Materia tests, `python3 -m homelab.edge.check` and
   `uv run --locked --all-packages pytest units/hosts/edge/tests` cover the Caddyfile,
-  apply program and edge units.
+  apply program, caddy/recovery Quadlets and edge units.
 - `agent` and `host-jobs`: the Materia tests cover them; the agent runtime drill
   and data-plane checks remain in the server tests.
+- `agent-laptop`: the Materia tests cover the manifest, native networks and
+  gateway configs; `uv run --locked --all-packages pytest units/hosts/laptop/tests`
+  covers the laptop manifest, controller and staged-key contract.
 - `zot`: the Materia tests cover the pull-through cache config.
 - Application packages: `units/agents/agent-jmap/README.md` and
   `units/agents/agent-egress/README.md` document their run commands, state and
@@ -249,9 +281,10 @@ The Syncthing vault is `/srv/files`; identity and configuration are
 `/var/lib/state/syncthing/config`, and version history is
 `/var/lib/state/syncthing/versions`. Syncthing runs on the host network because
 sync is not HTTP; the GUI listens only on `127.0.0.1:8384` and is fronted by the
-component-owned proxy and Tailscale Serve as `svc:sync`. The component installs
-and starts the proxy beside the host-check so a host-check restart cannot leave
-the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
+component-owned `syncthing-gui-proxy.container` (upstream Caddy on the host
+network, bound to loopback `127.0.0.1:8385`) and Tailscale Serve as `svc:sync`.
+The component installs and starts the proxy beside the host-check so a
+host-check restart cannot leave the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
 `/state/syncthing` with the `unit:files` and `verified` tags, and the
 `files-backup-{ssd,hdd,r2}` services and their `syncthing-backup@` timer
 instances are active component resources that take their own ZFS snapshot around
@@ -261,12 +294,25 @@ path, pause the peers, and designate a primary first (`units/hosts/server/runboo
 
 ### agent and host-jobs
 
+The `principals` component is the shared source for the host agent identities
+and home grants. Its `principals.conf.gotmpl` renders `agent` (uid/gid 968) on
+both `smortress` and `smorespro`, adding `assistant` (uid/gid 967) only on
+smortress; `homes.conf.gotmpl` creates the private homes and linger file and
+the owner/agent and Documents named ACLs. `principals-apply.service` runs
+`systemd-sysusers`, `principals-subuid.sh` for the agent's 65536-ID subordinate
+ranges, `systemd-tmpfiles --create`, `principals-acl.sh` to apply and recursively
+enforce the Documents ACLs and clear inherited container-store ACLs, and
+`principals-check.sh` as a fail-closed live drift check. The agent seed
+services carry `Requires=`/`After=principals-apply.service`, and the apply
+service is ordered before `agent-config.service`, `agent-local.service` and
+the laptop setup service.
+
 The `agent` component carries the personal assistant, local model, gateway
 broker `agentgateway` and secret-free egress proxy `agentgateway-egress`, the
 agent-facing MCP broker `agentgateway-agents` and its secret-free egress adapter
 `agentgateway-agents-egress`, the secret-free-at-rest JMAP adapter `agent-jmap`,
-collectors, mail stream, assistant updater and the feeds and agent-local backup
-profiles. The `agent-mail-stream` and `agent-collect-calendar` collectors are
+collectors, mail stream, assistant updater, `agent-home-seed.service` and the
+feeds and agent-local backup profiles. The `agent-mail-stream` and `agent-collect-calendar` collectors are
 enabled after the cutover and dial Fastmail's `imap.fastmail.com:993` and
 `https://caldav.fastmail.com/dav/` endpoints with the collectors-only Fastmail
 app password; the `host-jobs` component carries the GitHub capture,
@@ -359,11 +405,14 @@ quota and HTTPS/OIDC checks are in `units/hosts/server/runbook.md` §5.29 and
 ### gateway
 
 `gateway` is the edge's only component: the `Caddyfile`, personal-site assets,
-`caddy-apply.sh` and its lazy service, `copyparty.service` and `recovery.service`.
-The edge image keeps the boot contract and the controller; `gateway-update.service`
-syncs the component at boot and `gateway-update.timer` at 04:30. The live edge
-procedure is `units/hosts/edge/runbook.md`, and the reader's design, at-rest
-guarantees and drill are in [`units/recovery/README.md`](../recovery/README.md).
+`caddy-apply.sh` and its lazy service, the upstream Caddy Quadlet
+(`caddy.container`), the signed recovery/copyparty Quadlet
+(`recovery.container`) and the public ciphertext blob content resource
+(`recovery.secret.json`). The edge image keeps the boot contract and the
+controller; `gateway-update.service` syncs the component at boot and
+`gateway-update.timer` at 04:30. The live edge procedure is
+`units/hosts/edge/runbook.md`, and the reader's design, at-rest guarantees and
+drill are in [`units/recovery/README.md`](../recovery/README.md).
 
 ## Tests
 

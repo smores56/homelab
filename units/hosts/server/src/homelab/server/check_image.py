@@ -71,7 +71,6 @@ def run(ctx: Context, report: Report) -> None:
         "SOPS_SHA256",
         "AGE_SHA256",
         "RESTIC_SHA256",
-        "ZELLIJ_SHA256",
         "BUTANE_SHA256",
         "COSIGN_SHA256",
     ):
@@ -110,12 +109,12 @@ def run(ctx: Context, report: Report) -> None:
         "the publish workflow resolves a base digest",
         ctx.has("BASE_DIGEST", ".github/workflows/publish-bootc.yml"),
     )
+    pins_program = ctx.text("units/tooling/src/homelab/tooling/pins.py")
     report.check(
         "nothing rewrites a base pin",
-        ctx.has(
-            'WRITABLE_PIN_KEYS = ("NYM_VERSION", "NYM_SHA256_AMD64", "NYM_SHA256_ARM64")',
-            "units/tooling/src/homelab/tooling/pins.py",
-        ),
+        "WRITABLE_PIN_KEYS" not in pins_program
+        and "_rewrite_pins" not in pins_program
+        and "--write" not in pins_program,
     )
     report.check(
         "Containerfile installs the public key",
@@ -141,44 +140,105 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check("Containerfile enables the image update timer", ctx.has("image-update.timer", CF))
     report.check(
-        "the image installs the pinned zellij binary",
-        ctx.has("install -m 0755 /tmp/zellij /usr/bin/zellij", CF),
+        "the image installs no Zellij binary or download",
+        ctx.lacks("install -m 0755 /tmp/zellij /usr/bin/zellij", CF)
+        and ctx.lacks("zellij-x86_64-unknown-linux-musl.tar.gz", CF),
     )
     report.check(
-        "the image downloads the static musl build",
-        ctx.has("zellij-x86_64-unknown-linux-musl.tar.gz", CF),
-    )
-    report.check(
-        "the image pins the upstream Zellij release",
-        ctx.has("ZELLIJ_VERSION=0.46.1", "units/platform/state/pins.env"),
-    )
-    report.check(
-        "the image pins the Zellij binary hash",
-        ctx.has(
-            "ZELLIJ_SHA256=9310e14d31621ff23fc14bed2244e348f72bafe6c75f2871825d0f4708fb6ce7",
-            "units/platform/state/pins.env",
-        ),
-    )
-    report.check(
-        "the Containerfile takes the zellij release argument", ctx.has("ARG ZELLIJ_VERSION", CF)
-    )
-    report.check(
-        "the Containerfile takes the zellij hash argument", ctx.has("ARG ZELLIJ_SHA256", CF)
-    )
-    report.check(
-        "the Containerfile verifies the zellij hash",
-        ctx.has('echo "${ZELLIJ_SHA256}  /tmp/zellij" | sha256sum -c -', CF),
+        "the image carries no Zellij pin",
+        ctx.lacks("ZELLIJ_VERSION", "units/platform/state/pins.env")
+        and ctx.lacks("ZELLIJ_SHA256", "units/platform/state/pins.env"),
     )
     images_py = ctx.text("units/tooling/src/homelab/tooling/images.py")
     report.check(
-        "the build passes the zellij pins",
-        '"ZELLIJ_VERSION"' in images_py and '"ZELLIJ_SHA256"' in images_py,
+        "the build passes no Zellij pins",
+        '"ZELLIJ_VERSION"' not in images_py and '"ZELLIJ_SHA256"' not in images_py,
     )
     report.check(
-        "the image ships the browser's CJK font", ctx.has("google-noto-sans-cjk-vf-fonts", CF)
+        "the image installs no host Syncthing proxy package or configuration",
+        ctx.lacks("syncthing-gui.Caddyfile", CF)
+        and ctx.lacks("install caddy", CF)
+        and not ctx.exists(f"{ROOTFS}/usr/share/homelab/syncthing-gui.Caddyfile")
+        and not ctx.exists(f"{SYSTEMD}/selinux-caddy-proxy.service"),
     )
-    report.check("the image ships no runtime extension updater", ctx.lacks("sysext-update", CF))
-    report.check("the image ships no sysext trust anchor", ctx.lacks("homelab-sysext.crt", CF))
+    report.check(
+        "the Syncthing GUI proxy runs as a Materia Caddy container on loopback",
+        ctx.has_line(
+            "Image=docker.io/library/caddy:2", f"{MATERIA}/syncthing/syncthing-gui-proxy.container"
+        )
+        and ctx.has_line("Network=host", f"{MATERIA}/syncthing/syncthing-gui-proxy.container")
+        and ctx.has_line(
+            "Volume=/var/lib/materia/components/syncthing/Caddyfile:/etc/caddy/Caddyfile:ro",
+            f"{MATERIA}/syncthing/syncthing-gui-proxy.container",
+        )
+        and ctx.has("bind 127.0.0.1", f"{MATERIA}/syncthing/Caddyfile")
+        and ctx.has("http://:8385", f"{MATERIA}/syncthing/Caddyfile")
+        and ctx.has("reverse_proxy 127.0.0.1:8384", f"{MATERIA}/syncthing/Caddyfile"),
+    )
+    report.check(
+        "the image installs no host CJK font package or font mount",
+        ctx.lacks("google-noto-sans-cjk-vf-fonts", CF)
+        and ctx.lacks("fonts-noto", CF)
+        and ctx.lacks("Volume=/usr/share/fonts", f"{MATERIA}/agent/browser.container"),
+    )
+    report.check(
+        "the browser container runs the derived signed image with loopback CDP",
+        ctx.has_line(
+            "Image=ghcr.io/smores56/homelab/browser:latest", f"{MATERIA}/agent/browser.container"
+        )
+        and ctx.has_line("PublishPort=127.0.0.1:9222:9222", f"{MATERIA}/agent/browser.container"),
+    )
+    report.check(
+        "the derived browser image bakes Noto CJK and proves fontconfig sees it",
+        ctx.has("FROM ${BROWSER_BASE_IMAGE}", "units/agents/browser/image/Containerfile")
+        and ctx.has("fonts-noto-cjk", "units/agents/browser/image/Containerfile")
+        and ctx.has("fc-cache -f", "units/agents/browser/image/Containerfile")
+        and ctx.has("fc-list :lang=zh", "units/agents/browser/image/Containerfile"),
+    )
+    report.check(
+        "the agent templates live in the agent component, not the image rootfs",
+        all(
+            not ctx.exists(f"{ROOTFS}/usr/share/homelab/agent/{name}")
+            for name in (
+                "AGENTS.md",
+                "egress-policy.json",
+                "hledger-accounts.json",
+                "opencode.json",
+                "watch-roots.json",
+            )
+        )
+        and all(
+            ctx.nonempty(f"{MATERIA}/agent/templates/{name}")
+            for name in (
+                "AGENTS.md",
+                "egress-policy.json",
+                "hledger-accounts.json",
+                "opencode.json",
+                "watch-roots.json",
+            )
+        ),
+    )
+    report.check(
+        "the host image carries no git-core package for mirror verification",
+        ctx.lacks("git-core", CF),
+    )
+    report.check(
+        "the image ships the shared runtime layer updater",
+        ctx.has("COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update", CF),
+    )
+    report.check(
+        "the image ships the sysext trust anchor and signed policy",
+        ctx.has(
+            "COPY units/platform/state/containers/sysext-verity.pem "
+            "/usr/lib/verity.d/homelab-sysext.crt",
+            CF,
+        )
+        and ctx.has(
+            "COPY units/platform/state/sysext/10-signed.conf "
+            "/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+            CF,
+        ),
+    )
     report.check(
         "the image ships no terminal user unit sources",
         all(
@@ -205,7 +265,7 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has("test -x /usr/bin/semodule", CF),
     )
     report.check(
-        "Containerfile asserts semanage for the baked ports",
+        "Containerfile asserts semanage for the scripts directory label",
         ctx.has("test -x /usr/bin/semanage", CF),
     )
     report.check(
@@ -217,15 +277,8 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has("semodule -N -X 400 -i /usr/share/selinux/homelab/homelab.cil", CF),
     )
     report.check(
-        "the build labels 8385 then 8384 without reloading",
-        ctx.has("for port in 8385 8384; do", CF),
-    )
-    report.check(
-        "the build takes the idempotent add-or-modify port pair",
-        ctx.has(
-            'semanage port -N -a -t http_port_t -p tcp "$port" || semanage port -N -m -t http_port_t -p tcp "$port"',
-            CF,
-        ),
+        "the build labels no GUI proxy ports in the SELinux store",
+        ctx.lacks("semanage port", CF) and ctx.lacks("8384", CF) and ctx.lacks("8385", CF),
     )
     report.check(
         "the build labels the Materia scripts dir bin_t",
@@ -260,10 +313,6 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has("semodule -lfull | grep -E '^[[:space:]]*400[[:space:]]+homelab", CF),
     )
     report.check(
-        "the build verifies both ports are http_port_t tcp",
-        ctx.has("if (n == 8384) p8384 = 1; if (n == 8385) p8385 = 1", CF),
-    )
-    report.check(
         "Containerfile masks the vendor bootc update timer",
         ctx.has("bootc-fetch-apply-updates.timer", CF),
     )
@@ -279,9 +328,17 @@ def run(ctx: Context, report: Report) -> None:
         and ctx.has("FROM ${PYTHON_BASE_IMAGE} AS python-runtime", CF),
     )
     report.check(
-        "Containerfile builds the host dependency closure from the frozen workspace lock",
-        "uv sync --frozen --package homelab-server --no-dev --no-editable"
-        in ctx.containerfile_text(),
+        "Containerfile builds only the tiny boot-helper closure from the frozen workspace lock",
+        "uv sync --frozen --package homelab-boot-helper --no-dev --no-editable"
+        in ctx.containerfile_text()
+        and "--package homelab-server" not in ctx.containerfile_text(),
+    )
+    report.check(
+        "the runtime venv carries no check module and no full tooling package",
+        "find /usr/libexec/homelab/venv -name 'check*.py'" in ctx.containerfile_text()
+        and "! -e /usr/libexec/homelab/venv/lib/python3.14/site-packages/homelab/tooling"
+        in ctx.containerfile_text()
+        and "site-packages/homelab/boot_helper" in ctx.containerfile_text(),
     )
     report.check(
         "Containerfile copies the shared runtime and venv into the final image",
@@ -309,13 +366,21 @@ def run(ctx: Context, report: Report) -> None:
         ctx.lacks("/usr/lib/homelab/tooling-src", CF),
     )
     report.check(
-        "Containerfile shims exec the installed venv Python",
-        ctx.has("exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli", CF)
+        "Containerfile shims exec the boot-helper CLI from the installed venv",
+        ctx.has("exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli", CF)
+        and ctx.lacks("homelab.tooling.cli", CF)
         and ctx.lacks("PYTHONPATH=/usr/lib/homelab/tooling-src", CF),
     )
     report.check(
-        "Containerfile renders the boot plane through the installed platform package",
-        ctx.has("python -m homelab.platform.render_units", CF),
+        "Containerfile receives the rendered boot plane and policy from the build context",
+        ctx.has("COPY .rendered/systemd/ /usr/lib/systemd/system/", CF)
+        and ctx.has("COPY .rendered/containers/policy.json /etc/containers/policy.json", CF)
+        and ctx.lacks("render_units.py", CF)
+        and ctx.lacks("render-policy.sh", CF),
+    )
+    report.check(
+        "no host check module is imported by the image build",
+        ctx.lacks("homelab.server.check", CF) and ctx.lacks("homelab.*.check", CF),
     )
 
     # No Cloudflare SSH route may return.
@@ -810,13 +875,13 @@ session include system-auth"""
         )
         report.check("an off-table application reference is refused", not app_refs_ok([upstream]))
 
-    # Laptop sysext release derivation stays declared rather than hand-written.
-    build_sh = ctx.text("units/hosts/laptop/state/sysext/build.sh")
+    # Sysext release derivation stays declared rather than hand-written.
+    build_sh = ctx.text("units/platform/state/sysext/build.sh")
     sysext_ok = True
     if build_sh or ctx.exists(".github/workflows/publish-sysext.yml"):
         sysext_ok = (
             "--release-image" in build_sh
-            and "extension-release.$host" in build_sh
+            and "extension-release.d/$LAYER_EXTENSION_RELEASE" in build_sh
             and "SYSEXT_VERSION_ID" not in ctx.search("units/platform/state/hosts.d")
             and ctx.has('--release-image "$RELEASE"', ".github/workflows/publish-sysext.yml")
         )

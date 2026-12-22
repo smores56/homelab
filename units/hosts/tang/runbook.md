@@ -174,7 +174,7 @@ the recorded value.
   install -d -m 0700 /tmp/tang-restore
   cp -a /path/to/attachments/. /tmp/tang-restore/
   printf '%s\n' '<thumbprint from §1>' >/tmp/tang-restore.expected
-  uv run --locked --all-packages homelab-tooling expected-thumbprint \
+  units/hosts/tang/state/rootfs/usr/libexec/expected-thumbprint \
     --keys-dir /tmp/tang-restore --expected /tmp/tang-restore.expected
   tar -C /tmp/tang-restore -cf - . >/tmp/jwk-set.tar   # the set, names unchanged
   scp /tmp/jwk-set.tar smores@10.0.0.193:/tmp/jwk-set.tar
@@ -274,24 +274,23 @@ prints, which drops the `thp` pin, so a regen silently downgrades the binding.
 # on the operator machine, in the repository
 cd "$homelab"
 git switch main && git pull --ff-only
-PYTHONPATH=units/hosts/tang/src:units/platform/src:units/tooling/src python3 -m homelab.tang.check
+PYTHONPATH=units/hosts/tang/src:units/platform/src:units/tooling/src:units/boot-helper/src python3 -m homelab.tang.check
 uv run --locked --all-packages pytest units/hosts/tang/tests
 uv run --locked --all-packages homelab-tooling build-image tang          # local proof; needs podman and binfmt for arm64
 ```
 
-The image consumes the shared `units/python-base` runtime in a `python-runtime`
-stage and copies `/usr/libexec/homelab/python` plus the workspace venv at
-`/usr/libexec/homelab/venv` into the Fedora IoT image. The tang shims and build
-validation run from that venv Python; no distribution `python3` or `jq` is
-installed. Publish `units/python-base` before this image when the shared runtime
-changes. The static check is also runnable inside the workspace environment as
-`uv run --locked --all-packages python -m homelab.tang.check`.
+The rendered Fedora IoT image has no Python runtime, `uv`, venv, `jq` or
+workspace tooling. Build-context staging renders the boot-plane units and
+signature policy before the build, so the image only copies the rendered files
+and the two standalone shell helpers (`firewall-bind` and
+`expected-thumbprint`). The static check is also runnable inside the workspace
+environment as `uv run --locked --all-packages python -m homelab.tang.check`.
 
 CI publishes on any change under `units/hosts/tang/`, or by hand:
 
 ```sh
 # on the operator machine
-gh workflow run publish-tang-image.yml
+gh workflow run publish.yml
 gh run watch
 ```
 
@@ -312,6 +311,11 @@ sudo systemctl start image-update.service
 sudo bootc status                  # the staged deployment over the booted one
 sudo systemctl reboot             # only when smortress is not due
 ```
+
+The shared `sysext-support` module also installs the verity trust anchor,
+signed drop-in, updater entry point and an empty layer configuration. Tang
+ships no layers and no runtime Python, so no sysext units are rendered or
+enabled and the Pi still stages only its bootc update.
 
 The rendered `image-update.service` runs `bootc upgrade` with no `--apply`, so
 this stages and returns; §9 and §10 cover the window and boot verdict.
@@ -427,8 +431,8 @@ uses, and copy it, the public key and the registries.d entry to the Pi:
   units/platform/state/containers/render-policy.sh tang >"$tmp/policy.json"
   install -m 0644 units/platform/state/containers/cosign.pub "$tmp/homelab.pub"
   install -m 0644 units/platform/state/containers/registries.d/ghcr.io-homelab.yaml "$tmp/ghcr.io-homelab.yaml"
-  # jq is installed by the derived image, not by stock IoT, so the policy is
-  # proved here, on the machine that has it, and the Pi only compares bytes.
+  # The image carries no jq; the policy is proved here, on the operator
+  # machine, and the Pi only compares bytes.
   jq -e '.default[0].type == "reject"' "$tmp/policy.json" >/dev/null
   jq -e --arg k "$tmp/homelab.pub" \
     '.transports.docker["ghcr.io/smores56/homelab"][0]
@@ -755,7 +759,7 @@ read, and the card's serial must not be the Debian card's.
   cp /path/to/wifi-psk /tmp/tang-kit/wifi-psk
   cp /path/to/password-hash /tmp/tang-kit/password-hash
   printf '%s\n' '<thumbprint from §1>' >/tmp/tang-restore.expected
-  uv run --locked --all-packages homelab-tooling expected-thumbprint \
+  units/hosts/tang/state/rootfs/usr/libexec/expected-thumbprint \
     --keys-dir /tmp/tang-restore --expected /tmp/tang-restore.expected
   shopt -s nullglob dotglob
   keys=(/tmp/tang-restore/*.jwk)

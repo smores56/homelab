@@ -64,8 +64,8 @@ gh secret list --env server-image        # COSIGN_PASSWORD, COSIGN_PRIVATE_KEY
 ```
 
 ```sh
-gh workflow run publish-server-image.yml
-gh run watch "$(gh run list --workflow publish-server-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh workflow run publish.yml
+gh run watch "$(gh run list --workflow publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 read -r ref     # the `pin: ` line from the run summary: .../server:latest
 printf '%s\n' "$ref" >units/hosts/server/state/ignition/operator/derived-image
 ```
@@ -101,9 +101,23 @@ shred -u /tmp/homelab-kit/root-recovery-passphrase \
 rmdir /tmp/homelab-kit
 ```
 
-The account hash (`["hosts"]["server"]["smores"]["password_hash"]` in
-`units/materia/state/secrets/vault.yml`) is not an operator file: it ships as
-ciphertext, minted by 3.3.
+The account hash (`["hosts"]["server"]["smores"]["password_hash"]`) and the
+rest of the boot-only leaves live in
+`units/materia/state/secrets/vault.yml`; none is an operator plaintext file.
+Project them into the host-staged age-encrypted boot bundle before rendering
+Ignition (the renderer requires this ciphertext file):
+
+```sh
+export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
+uv run --locked --all-packages homelab-tooling boot-secrets render
+stat -c '%a %n' units/hosts/server/state/ignition/operator/boot-secrets   # 600
+```
+
+`boot-secrets render` decrypts only the indexed `hosts.server` leaves as the
+operator, encrypts them to the canonical machine age recipient, refuses to
+overwrite without `--force`, and never prints a value. `render-ignition`
+embeds that ciphertext at `/var/lib/homelab/boot-secrets` (root:root `0600`),
+so no vault, runtime index or plaintext enters the installer or image.
 
 ### 1.4 Render Ignition and install
 
@@ -202,8 +216,10 @@ the update units and the Materia controller are image content. The application
 runtime workloads — the collectors, backup services and timers, the tailnet
 Serve reconciler, the Immich dump, the GitHub capture, the pre-update snapshot
 and every workload Quadlet and component config — are native Materia component
-state under `units/materia/state/`, applied by `materia-update.service`. The image ships
-no runtime extension and no first-boot fetch. Prove the plane after the first boot:
+state under `units/materia/state/`, applied by `materia-update.service`. The image
+ships no runtime layer (the shared `sysext-support` trust anchor, signed drop-in,
+updater and empty layer configuration are harmless no-ops); there is no
+first-boot layer fetch. Prove the plane after the first boot:
 
 ```sh
 systemctl list-timers 'agent-collect-*' --all --no-pager
@@ -249,7 +265,12 @@ sudo lsinitrd /boot/ostree/*/initramfs-*.img | grep -E '/etc/luks|/etc/crypttab'
 
 ### 1.7 Stage the age identity and prove the decrypt unit
 
+The Ignition render staged the encrypted boot bundle at
+`/var/lib/homelab/boot-secrets`; stage the machine age identity from the
+recovery kit and restart the decrypt unit:
+
 ```sh
+sudo stat -c '%a %U:%G %n' /var/lib/homelab/boot-secrets   # 600 root:root
 sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
 sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
   /var/lib/homelab/age/keys.txt
@@ -257,8 +278,12 @@ sudo systemctl restart sops-decrypt.service
 sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
 ```
 
-The file must be the unwrapped `AGE-SECRET-KEY-…` identity, not the kit container:
-`stat -c '%a %U'` prints `600 root`.
+The identity file must be the unwrapped `AGE-SECRET-KEY-…` identity, not the
+kit container: `stat -c '%a %U'` prints `600 root`. `sops-decrypt` reads
+`/var/lib/homelab/boot-secrets` and `/usr/share/homelab/secrets.manifest`,
+decrypts with that identity, and writes the exact manifest set under
+`/run/homelab/secrets` with `root:root 0400` modes. A missing key, bundle or
+manifest or a bundle/manifest set mismatch fails closed.
 
 ### 1.8 Configure and open the HDD
 
@@ -398,24 +423,34 @@ and a database migration are not restored.
 The paths the fleet shares are named `homelab` now (`/run/homelab`,
 `/var/lib/homelab`, `/usr/share/homelab`, `/etc/homelab`, and
 `/etc/pki/containers/homelab.pub`), and one cosign key serves every host. `/run` is
-tmpfs, so the decrypt target needs no step; the ciphertext store, the retired set and
-the operator's files under `/etc` are state, and the image reads them at the new path
-from its first boot. Move them in the same window as the switch, then prove the
-decrypt:
+tmpfs, so the decrypt target needs no step. The boot ciphertext is the single
+root-only file `/var/lib/homelab/boot-secrets`; the machine age identity,
+`hdd-device` and agent state under `/etc/homelab` are state, and the image
+reads them at the new paths from first boot. Render and install a fresh
+bundle from the central vault, move only the non-ciphertext state, and prove
+the decrypt:
 
 ```sh
+export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
+uv run --locked --all-packages homelab-tooling boot-secrets render --force
+sudo install -d -m 0711 /var/lib/homelab
+sudo install -d -m 0700 /var/lib/homelab/age
+sudo install -m 0600 -o root -g root units/hosts/server/state/ignition/operator/boot-secrets \
+  /var/lib/homelab/boot-secrets
 sudo systemctl stop sops-decrypt.service
-sudo install -d -m 0700 /var/lib/homelab/secrets
-sudo mv /var/lib/smortress/secrets/. /var/lib/homelab/secrets/
-sudo mv /var/lib/smortress/secrets.retired /var/lib/homelab/secrets.retired 2>/dev/null || true
-sudo rmdir /var/lib/smortress                 # fails if a file was left behind: read `ls -A`
-sudo install -d -m 0700 /etc/homelab
-sudo mv /etc/smortress/. /etc/homelab/        # secrets/vault.yml, secrets.manifest, hdd-device, agent/
-sudo rmdir /etc/smortress                     # fails if a file was left behind: read `ls -A`
+sudo install -d -m 0755 /etc/homelab
+sudo mv /etc/smortress/hdd-device /etc/homelab/
+sudo mv /etc/smortress/agent /etc/homelab/
 sudo rm -f /etc/tmpfiles.d/smortress.conf
 sudo systemctl start sops-decrypt.service
 sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
 ```
+
+Once `decrypt-ok` prints, remove the retired `/var/lib/smortress` and
+`/etc/smortress` state and any `/var/lib/homelab/secrets` or
+`/etc/homelab/secrets` copies; the host reads only the staged bundle and the
+image manifest. The machine age identity stays at
+`/var/lib/homelab/age/keys.txt`; stage it from the kit if missing.
 
 **`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd` reads
 `/etc/homelab/hdd-device`, and a device file left behind leaves the HDD closed at
@@ -436,15 +471,15 @@ sudo find /etc/systemd/system -xtype l -delete
 ```
 
 **The image is the SELinux policy source now.** The build installs
-`homelab.cil` at priority 400 and labels tcp/8384 and tcp/8385 `http_port_t` in
+`homelab.cil` at priority 400 and labels the Materia scripts directory `bin_t` in
 the image's `/etc/selinux` store, then links it with `semodule -N --refresh`
-(`units/hosts/server/image/Containerfile`). bootc generates `/usr/etc` from that store, so a
+(the selected modules under `units/platform/state/modules/` and server host fragments). bootc generates `/usr/etc` from that store, so a
 fresh deployment's default and a healthy host's `/etc/selinux` are the same
 bytes. ostree's deployment finalizer has nothing to rebuild, though it relinks
 `policy.35` while it finalizes a staged deployment: the mtime moves and the
 sha256 does not.
-`selinux-nvidia-map.service` and `selinux-caddy-proxy.service` no longer write on
-every boot: both invoke `/usr/libexec/selinux-policy-converge`, which reads the
+`selinux-nvidia-map.service` no longer writes on
+every boot: it invokes `/usr/libexec/selinux-policy-converge`, which reads the
 store and repairs only a missing piece.
 
 The first deployment that carries this change takes a **full reboot**, not a soft
@@ -483,7 +518,7 @@ in this host's `/etc`. When a store is already missing a piece or still differs,
 The pool is named `tank` now. Datasets, mountpoints and every snapshot path stay
 exactly as they are, so nothing below the pool changes: `raw/*` and `state/*` keep
 their names and `/var/srv` and `/var/lib` keep their trees. The pool is the
-storage table's (`units/tooling/src/homelab/tooling/storage.py`), and the image's scrub
+storage table's (`units/boot-helper/src/homelab/boot_helper/storage.py`), and the image's scrub
 instance and the boot check are the only other places that spell it.
 
 Do the rename on the **current** image, in one window with nothing holding a
@@ -669,12 +704,30 @@ uv run --locked --all-packages homelab-tooling secrets-operator stage r2-credent
 uv run --locked --all-packages homelab-tooling secrets-operator verify
 ```
 
-Before an image cutover that seeds the central vault, reconcile any host-staged
-boot rotation (`/var/lib/homelab/secrets/boot.json` on a pre-cutover host, or a
-staged `/var/lib/homelab/secrets/vault.yml`) into
-`units/materia/state/secrets/vault.yml` and stage it. `secrets-seed` copies a
-missing `vault.yml` once without overwriting a staged rotation and retires an
-unlisted old `boot.json` into `/var/lib/homelab/secrets.retired`.
+`secrets-operator stage` projects the indexed leaves from the central vault,
+installs the fresh age-encrypted bundle atomically at
+`/var/lib/homelab/boot-secrets` (root:root `0600`), and restarts
+`sops-decrypt.service`; it names the consumers to restart. A value rotation
+therefore needs no `bootc` rebuild or image publish. For an explicit input
+workflow, or to render locally before installing by hand:
+
+```sh
+uv run --locked --all-packages homelab-tooling boot-secrets render
+# or: boot-secrets render --input /path/to/operator-input.json --force --out /tmp/boot-secrets
+sudo install -m 0600 -o root -g root units/hosts/server/state/ignition/operator/boot-secrets \
+  /var/lib/homelab/boot-secrets
+sudo systemctl restart sops-decrypt.service
+sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
+```
+
+`boot-secrets render` refuses an existing output without `--force` and refuses
+symlinks; the operator output under `state/ignition/operator/` is gitignored
+and is never committed. The machine age identity remains staged from the kit
+at `/var/lib/homelab/age/keys.txt`; losing the bundle never requires an image
+rollback, only re-rendering and restarting the decrypt unit. Before an image
+cutover, reconcile any old host-staged rotation into
+`units/materia/state/secrets/vault.yml` first, then render and stage the new
+bundle.
 
 ### 3.2 Add an output the index does not name
 
@@ -689,10 +742,12 @@ uv run --locked --all-packages homelab-tooling secrets-operator verify          
 uv run --locked --all-packages homelab-tooling secrets-check --shadow      # manifest matches the index
 ```
 
-Only a secret whose *manifest line* changes needs the image and a reboot. A hand
-edit of `/etc/homelab/secrets.manifest` is neither needed nor kept: bootc merges
-`/etc` once per deployment, so the image's `/usr/share` copy is the author and the
-seed rewrites the read copy on every boot.
+Only a secret whose *manifest line* changes needs a new image and reboot. The
+manifest is image content at `/usr/share/homelab/secrets.manifest`, rendered
+from the index; there is no `/etc/homelab/secrets.manifest` copy or seed. A
+value-only or rotation change edits the central vault, stages the boot bundle
+at `/var/lib/homelab/boot-secrets` and restarts the decrypt/consumers without a
+`bootc` rebuild.
 
 ### 3.3 Rotate the smores account password
 
@@ -922,10 +977,10 @@ class, so it is also the operator's tool during an outage; `--dry-run` prints th
 plan without contacting anything:
 
 ```sh
-PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet --dry-run                     # the nine entries and the CAA row
-PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet                               # one verdict
-FLEET_CERT_MIN_DAYS=100000 PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet     # every certificate leg, red
-CAA_ZONE=example.com PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-caa            # a zone with no CAA, a notice
+PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet --dry-run                     # the nine entries and the CAA row
+PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet                               # one verdict
+FLEET_CERT_MIN_DAYS=100000 PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet     # every certificate leg, red
+CAA_ZONE=example.com PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-caa            # a zone with no CAA, a notice
 ```
 
 `verify-caa` prints a `note` and exits 0 until the zone's `CAA` records exist;
@@ -934,16 +989,16 @@ its exit status folds into the fleet verdict.
 ### 4.3 Create the deploy plane's check
 
 One dead-man check covers the deploy plane: a clean image update pings it, and
-a run of a deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
-`hosts.server.notifications` in `units/materia/state/secrets/vault.yml`, which the decrypt unit writes to
-`/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads that key
-from there. Give the check a period and grace that outlast
-one update window, and seed the secret the way 3.2 seeds any other:
+a run of a deploy unit that fails pages it. The URL is the `smortress-deploy:`
+line of `hosts.server.notifications` in the central vault, which
+`secrets-operator stage` projects into the host-staged bundle; the decrypt unit
+writes it to `/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads
+that key from there. Give the check a period and grace that outlast one update
+window, and seed the secret the way 3.2 seeds any other:
 
 ```sh
 sops --config .sops.yaml units/materia/state/secrets/vault.yml  # hosts.server.notifications: smortress-deploy: <ping url>
 uv run --locked --all-packages homelab-tooling secrets-operator stage notifications.yaml
-sudo systemctl restart sops-decrypt.service
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
 ```
 
@@ -1349,7 +1404,7 @@ and nothing is copied or signed for them. Only the four images this repository
 builds ride the signed publish path:
 
 ```sh
-gh workflow run publish-images.yml --repo smores56/homelab
+gh workflow run publish.yml --repo smores56/homelab
 gh run watch --repo smores56/homelab
 ```
 
@@ -1468,7 +1523,7 @@ jq -e '.transports.docker["cr.agentgateway.dev/agentgateway"][0].type == "insecu
 ```
 
 Expected output is `true`. Confirm the signed `agent-jmap`, `assistant` and
-`agent-runtime` images have been published by `publish-images.yml` (§5.1).
+`agent-runtime` images have been published by `publish.yml` (§5.1).
 
 Preflight the dedicated bridge subnets before Materia creates them; every
 existing Podman network and every container address must avoid the blocks and
@@ -1556,7 +1611,7 @@ Every `is-active` row prints `active`; the model server and the personal
 assistant answer `Up`. The assistant is an OpenCode server serving its session
 API and WebUI from the entrypoint's volume-resident binary; the image bootstrap
 is the fallback. The data plane is `smores:smores` and the assistant state is
-`assistant:assistant`, both `0750`; the app-owned feeds stay `1000:1000`.
+`assistant:assistant`; the assistant host home is `0700 assistant:assistant` and the state dataset root is `0750`, while the app-owned feeds stay `1000:1000`.
 A `Permission denied` under `/opt/data` means a restore left the
 tree root-owned: `chown -R assistant:assistant` it, never widen the mode.
 
@@ -1565,12 +1620,12 @@ seed installs `opencode.json` and `AGENTS.md` `0444` every time, replacing an
 edit to the live copy. `service.json` is refreshed the same way. The
 local model authenticates nothing, so the OpenCode login shell is the proof.
 
-The template also fixes the assistant's surface: policies deny every provider
-except `local`, every MCP server except `gateway`, every skill, the browser,
-rune, subagent and `webfetch` tools; built-in `websearch` with provider
-`tinyfish` is enabled; the built-in build, plan, general and explore agents are
-disabled. Policies apply after a client's session approvals, so the desktop app
-cannot grant the browser to an assistant session.
+The agent component template also fixes the assistant's surface: policies
+deny every provider except `local`, every MCP server except `gateway`, every
+skill, the browser, rune, subagent and `webfetch` tools; built-in `websearch`
+with provider `tinyfish` is enabled; the built-in build, plan, general and
+explore agents are disabled. Policies apply after a client's session approvals,
+so the desktop app cannot grant the browser to an assistant session.
 
 ```sh
 sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json
@@ -2905,45 +2960,6 @@ past the twenty-visit window. A pass whose `sync_modified` never moves is a
 rejected session (`check-session` above) or a refused hostname -- `sudo
 journalctl -u agent-egress-proxy` names the host the policy did not grant.
 
-**The retired browser's data is deleted only after that proof**, and by hand,
-because it is the irreversible half: the profile is a copy of the account's
-session and nothing in the tree references it any more.
-
-```sh
-# The profile holds `signedInUser.json`, `logins.json` and `key4.db`: deleting it
-# revokes this host from the account by removing the only copy of its session.
-sudo rm -rf /var/lib/state/agent/local/quarantine/waterfox-profile \
-  /var/lib/state/agent/local/quarantine/waterfox
-sudo rm -f /var/lib/state/agent/local/quarantine/waterfox-seed.tar.gz
-# The retired agent-waterfox units are gone from the tree; drop any leftover
-# links by hand.
-sudo find /etc/systemd/system -maxdepth 2 -name '*waterfox*' -print -delete
-sudo podman rm -f agent-waterfox 2>/dev/null || true
-```
-
-The bridge those units used is renamed in this change: the tree ships
-`agent-ffs.network` (podman network `systemd-agent-ffs`, policy label `ffs`)
-because the only client left is `agent-collect@sync`, which reads the account
-with `ffsclient`. A live host still has the old bridge's
-`systemd-agent-waterfox-network.service` unit and its `systemd-agent-waterfox`
-network, and Podman refuses two bridges on one subnet, so the old one goes
-first, after the update and before the new units start:
-
-```sh
-sudo systemctl stop agent-collect@sync.service agent-egress-proxy.service
-sudo systemctl stop systemd-agent-waterfox-network.service
-sudo systemctl reset-failed systemd-agent-waterfox-network.service 2>/dev/null || true
-sudo systemctl daemon-reload
-sudo podman network ls --format '{{.Name}}' | grep -qx systemd-agent-waterfox \
-  && sudo podman network rm systemd-agent-waterfox
-sudo systemctl start agent-egress-proxy.service agent-collect@sync.service
-```
-
-The proxy restarts because its `Network=` moved: a running container keeps the
-bridge it was created on. Its policy label moved too, so the image's document
-and the unit's `--source ffs` agree; a document still keyed `waterfox` is a
-startup refusal, not a silently empty allowlist.
-
 ### 5.8 Verify the assistant's WebUI
 
 The assistant is one process: the OpenCode server serves the session API and the
@@ -3091,14 +3107,14 @@ sudo rm /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 ### 5.10 Run the agent runtime drill
 
 ```sh
-PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli agent-runtime-drill --dry-run mounts        # plan only, unprivileged
+PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli agent-runtime-drill --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop agent-collect-finance.timer \
   agent-collect-calendar.timer agent-collect-sync.timer
 sudo systemctl stop agent-mail-stream.service syncthing.service
 sudo systemctl stop agent-local.service
-sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill mounts
-sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill credentials
-sudo env PYTHONPATH="$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill restore agent-local --backend all
+sudo env PYTHONPATH="$PWD/units/boot-helper/src:$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill mounts
+sudo env PYTHONPATH="$PWD/units/boot-helper/src:$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill credentials
+sudo env PYTHONPATH="$PWD/units/boot-helper/src:$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill restore agent-local --backend all
 ```
 
 The stopped writers include the Fastmail mail stream and calendar timer; the
@@ -3120,9 +3136,12 @@ sudo rm -rf /var/lib/restic/ssd/drill/ssd-agent-*
 
 ### 5.11 Reseed the assistant's config
 
-The templates are copied once, so a template change needs the copies removed;
-the seed recreates them and refreshes `service.json` in the same pass. Nothing in
-the seeded documents is migrated in place.
+The templates live in the agent component under
+`units/materia/state/components/agent/templates/` and are mounted read-only at
+`/var/lib/materia/components/agent/templates/`. Each seed refreshes
+`opencode.json`, `AGENTS.md` and `service.json`; the hledger account mapping is
+copied once and an edited copy is kept. Nothing in the seeded documents is
+migrated in place.
 
 ```sh
 sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json \
@@ -3192,7 +3211,7 @@ taking the restore point out from under a rollback. `state-snapshot.sh` only eve
 releases its own tag on snapshots older than the three it keeps.
 
 A rollback that works is then a fix, not a state to live in: correct the row in
-`homelab-tooling quadlet-images`. A built row needs `publish-images.yml`; a
+`homelab-tooling quadlet-images`. A built row needs `publish.yml`; a
 third-party row moves on the next pull through Zot. If the image must stay where
 it is, put the version in the row beside the reason -- that is what a hold is
 for:
@@ -3247,13 +3266,18 @@ sudo podman exec agent-local python3 -c \
 `/opt/data/watch/changes.jsonl` covers edits to `/srv/files` and never a feed: a
 silent watcher says nothing about a collector, which is why every feed carries its
 own `state.json`.
-### 5.17 The laptop's runtime extension
+### 5.17 The laptop's runtime layers
 
-The server has no runtime extension. The only signed runtime
-extension left is the laptop's: its key staging is `units/hosts/laptop/runbook.md`,
-"Stage the sysext verity key", and its operator surface, verification, upgrade
-and rollback are that runbook's "7. The compositor's extension". The general
-design is `docs/conventions.md` and `units/hosts/laptop/README.md`.
+The server has no runtime layer. Every host image now carries the shared
+`sysext-support` module (trust anchor, signed drop-in, updater timer/service,
+first-boot template and generated empty layer config), which is a no-op here.
+The only layers today are the laptop's `laptop-desktop-runtime`,
+`laptop-session-apps`, `laptop-credential-apps` and `laptop-network`: their key
+staging is
+`units/hosts/laptop/runbook.md`, "Stage the sysext verity key", and its operator
+surface, verification, upgrade and rollback are that runbook's "7. The
+compositor's extension". The general design is `docs/conventions.md` and
+`units/hosts/laptop/README.md`.
 
 ### 5.21 Soft reboot: what it resets, and forcing a full one
 
@@ -3273,16 +3297,16 @@ sysctls, firmware or the bootloader; a change to any of those is exactly what
 
 **SELinux policy is part of the gate.** bootc compares the compiled
 `etc/selinux/targeted/policy/policy.*` of the booted and staged deployments, so
-the image bakes the local `homelab` module at priority 400 and the 8384/8385
-`http_port_t` labels and links the store before it ships. The image default under
-`/usr/etc` and a healthy host's `/etc` are then byte-identical. The two boot
-units (`selinux-nvidia-map.service` and `selinux-caddy-proxy.service`) only
-invoke `/usr/libexec/selinux-policy-converge`, whose own transaction is
-conditional: it writes only a missing module or port label, logs why, and
-reloads the policy before the container starts, so a converged host adds
-nothing. The first deployment that carries this change still takes one full
-reboot, because the policy the old host booted differs from the new image
-default; after that boot the two copies must match (§1.13).
+the image bakes the local `homelab` module at priority 400 and the Materia
+scripts directory `bin_t` label and links the store before it ships. The image
+default under `/usr/etc` and a healthy host's `/etc` are then byte-identical.
+The boot unit `selinux-nvidia-map.service` only invokes
+`/usr/libexec/selinux-policy-converge`, whose own transaction is conditional: it
+writes only a missing module, logs why, and reloads the policy before the
+container starts, so a converged host adds nothing. The first deployment that
+carries this change still takes one full reboot, because the policy the old host
+booted differs from the new image default; after that boot the two copies must
+match (§1.13).
 
 The file is nonetheless relinked at every shutdown that finalizes a staged
 deployment.
@@ -3479,7 +3503,7 @@ row in the storage table. This is the boot-plane landing; the hub and agent
 components are the next subsections.
 
 Wait for the host-plane pull request to be green and for
-`publish-server-image` to finish, then:
+`publish.yml` to finish, then:
 
 ```sh
 sudo systemctl start image-update.service
@@ -3554,7 +3578,7 @@ git commit -m "feat(beszel): add the agent key and token"
 git push
 ```
 
-After the pull request is green and `publish-server-image` has finished, on the
+After the pull request is green and `publish.yml` has finished, on the
 host:
 
 ```sh
@@ -3640,7 +3664,7 @@ sudo journalctl -u materia-update.service -b --no-pager | tail -80
 systemctl status navidrome.service navidrome-network.service --no-pager
 ```
 
-Apply the image that carries the retirement (`publish-server-image` on the merge
+Apply the image that carries the retirement (`publish.yml` on the merge
 commit) before the pruning proof, so the old
 `/usr/share/containers/systemd/navidrome.*` copies are gone as well.
 
@@ -3831,11 +3855,13 @@ and import.
 
 The storage helpers (`storage-layout`, `init-zpool`, `zfs-ready`,
 `apply-cache-quota`, `init-data-luks`, `open-hdd` and `fix-crypttab`) are
-`homelab-tooling` commands; the image installs the tooling source under
-`/usr/lib/homelab/tooling-src` and keeps each historical `/usr/libexec/<command>`
-path as a tiny shim that runs
-`PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli <command> "$@"`
-so existing systemd units and host-jobs scripts keep their contracts.
+`homelab.boot_helper.cli` commands; the image installs only the tiny
+`homelab-boot-helper` package in `/usr/libexec/homelab/venv` and keeps each
+historical `/usr/libexec/<command>` path as a tiny shim that runs
+`exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli <command> "$@"`
+so existing systemd units and host-jobs scripts keep their contracts. The
+image carries no `check*.py` module, no `/usr/lib/homelab/tooling-src`, and no
+full `homelab-tooling` CLI.
 
 Blob cleanup is the `blobs` tmpfiles rule: `systemd-tmpfiles-clean.timer` runs
 `systemd-tmpfiles --clean` daily, and the age-by selector `aA:30d` considers
@@ -3904,7 +3930,7 @@ First roll out the server bootc image carrying the catalog row, policy entry and
 storage row, and prove it before applying any Warpgate component state:
 
 ```sh
-gh workflow run publish-server-image.yml
+gh workflow run publish.yml
 gh run watch --repo smores56/homelab
 read -r ref     # the `pin: ` line from the run summary
 printf '%s\n' "$ref" > units/hosts/server/state/ignition/operator/derived-image
@@ -4038,7 +4064,7 @@ sudo systemctl start warpgate-bootstrap.service warpgate.service warpgate-gitops
 A fresh bootstrap regenerates Warpgate's SSH host and client keys. Complete the
 empty-state rebuild in this order after the supervisor and marker are up:
 rotate the bootstrap admin password and enroll TOTP with the Password+Totp
-policy (§5.31); let `warpgate-agent-key.service` or the agent installer register
+policy (§5.31); let `agent-home-seed.service` or `warpgate-agent-key.service` register
 the `agent` SSH public-key user and replace the broker `known_hosts` entry
 (§5.32); clear the RSA and ML-DSA client-key defaults so
 `client-ed25519` is the only default; recommit the newly generated
@@ -4176,7 +4202,7 @@ delivered by Materia component state. Publish the updated server image and
 upgrade/reboot smortress before the live wrapper proof:
 
 ```sh
-gh workflow run publish-server-image.yml
+gh workflow run publish.yml
 gh run watch --repo smores56/homelab
 # update units/hosts/server/state/ignition/operator/derived-image from the run summary
 sudo systemctl start image-update.service
@@ -4184,12 +4210,12 @@ sudo bootc upgrade --apply
 sudo systemctl reboot
 ```
 
-The agent account installer owns the smortress broker keypair and SSH host-alias
-config. `units/dotfiles/engine/state/scripts/install-agent-account.sh` creates
-or reuses `/var/home/agent/.ssh/id_ed25519_warpgate` as the `agent` user (the
-directory is `0700`, the private key is `0600`, and its public half is derived
-from the private key and installed `0644`), then renders
-`/var/home/agent/.ssh/config` through `agent-config.py ssh-config`. The private
+The Materia `agent` component owns the smortress broker keypair and SSH
+host-alias config. `agent-home-seed.service` creates or reuses
+`/var/home/agent/.ssh/id_ed25519_warpgate` as the `agent` user (the directory is
+`0700`, the private key is `0600`, and its public half is derived from the
+private key and installed `0644`), then installs the component's managed
+`templates/coding/ssh-config.txt` as `/var/home/agent/.ssh/config`. The private
 key never leaves the agent account or enters git, logs or the Warpgate admin
 token context. The managed config maps each Warpgate target hostname to the
 broker URL:
@@ -4218,8 +4244,8 @@ ssh -i ~/.ssh/id_ed25519_warpgate -p 2222 agent:<target>@access.stonecat-jazz.ts
 
 On smortress the Warpgate component's root `warpgate-agent-key.service` registers
 the public key automatically after `warpgate-bootstrap.service`,
-`warpgate.service` and `warpgate-gitops.service` at boot, and the agent
-installer starts it after key creation or rotation. Its manifest row sets
+`warpgate.service` and `warpgate-gitops.service` at boot, and
+`agent-home-seed.service` starts it after key creation or rotation. Its manifest row sets
 `Type = "unit"` and `Oneshot = true` to match the unit's non-`RemainAfterExit`
 handling; omitting `Oneshot = true` makes Materia treat the successful exit as
 a failed apply and roll back. It calls
@@ -4262,7 +4288,7 @@ The root-only wrapper lives at `/var/lib/materia/scripts/warpgate-access.sh`.
 It refuses non-root callers, reads `materia-warpgate-admin-token` from the
 Podman secret `--showsecret` into a pipe (never argv, a file, an environment
 variable or a log), and runs the explicit image venv command
-`/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli warpgate-access`
+`/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli warpgate-access`
 with the token on stdin. The CLI validates inputs, fails closed on non-2xx or
 malformed API responses, and talks HTTPS to `https://localhost:18020` using
 `/var/lib/state/warpgate/tls.certificate.pem` as the trust anchor with
@@ -4400,7 +4426,7 @@ Publish the server bootc image that carries the updated restore table, stage
 it and reboot smortress before live backup/restore verification:
 
 ```sh
-gh workflow run publish-server-image.yml
+gh workflow run publish.yml
 gh run watch --repo smores56/homelab
 # update units/hosts/server/state/ignition/operator/derived-image from the run summary
 sudo systemctl start image-update.service
@@ -4501,8 +4527,8 @@ the newly generated `client-ed25519` public line as
 smortress image, edge Ignition/live keys and laptop image before any grants;
 re-seed every target host key through `known-host` or the admin UI, update the
 agent's broker `known_hosts` line for the new Warpgate host key, recreate the
-admin password/TOTP policy, let `warpgate-agent-key.service` or the agent
-installer register the `agent` SSH public-key user, and re-apply Warpgate GitOps
+admin password/TOTP policy, let `agent-home-seed.service` or `warpgate-agent-key.service` register
+the `agent` SSH public-key user, and re-apply Warpgate GitOps
 roles/targets. Recordings from before the rebuild are gone if
 the state backup is unavailable.
 
@@ -4752,7 +4778,7 @@ before any live proof, following the laptop runbook §11 and §12; do not leave
 unrecorded hand edits on the running laptop:
 
 ```sh
-gh workflow run publish-laptop-image.yml --ref main
+gh workflow run publish.yml --ref main
 # on smorespro:
 sudo bootc upgrade --check
 sudo systemctl start image-update.service
@@ -5424,7 +5450,7 @@ copy `$drill` itself.
 `feeds` is its own restore unit (`/raw/email`, `/raw/calendar`,
 `/state/agent/feeds`), not part of a gateway's state: it is the only copy of the
 calendar, finance, browsing and mail sources, and
-`units/tooling/src/homelab/tooling/storage.py` says why. Those sources supply no
+`units/boot-helper/src/homelab/boot_helper/storage.py` says why. Those sources supply no
 tombstone, so a feed keeps a page the provider stopped listing and records when
 and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
 folder's ledger disagreeing with the mailbox document or with the page bytes in
@@ -5501,7 +5527,7 @@ hours before the R2 run, and writes `smores56`'s repositories, issues, pull
 requests, releases, discussions, wikis and gists into `/var/srv/github/github`.
 The dataset is the `github` restore unit, so its history is already in the
 three backup repositories. A capture runs as the dataset's owner -- `smores`, the account
-`units/tooling/src/homelab/tooling/storage.py` names and `init-zpool` applies -- reads
+`units/boot-helper/src/homelab/boot_helper/storage.py` names and `init-zpool` applies -- reads
 the PAT from the unit credential
 `github-token`, and never writes the token into the archive: `git` is given the
 clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
@@ -5533,8 +5559,11 @@ their work, and each keeps the previous manifest:
   keeps its head and the new name is added beside it, so the archive grows a
   duplicate until it is removed by hand.
 - `is not a git repository` — a clone did not finish, and the tool cannot fetch
-  into the wreck either: it exits rather than repairing it. Remove that one
-  directory under `github/repositories/<name>/` and re-run.
+  into the wreck either: it exits rather than repairing it. The mirror check
+  runs inside the same pinned `agent-runtime` image as the capture, as the
+  dataset's owner, in a read-only no-network container, so the host image needs
+  no `git` or `setpriv`. Remove that one directory under
+  `github/repositories/<name>/` and re-run.
 - `refusing to replace the previous manifest` (a repository lost its head, or the
   count fell) — a fetch broke, or a directory under `repositories/` was removed.
   The archive holds the last good capture until a run passes.
@@ -5553,7 +5582,7 @@ their work, and each keeps the previous manifest:
 
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G
-(`units/tooling/src/homelab/tooling/storage.py`). Watch the first run and correct the
+(`units/boot-helper/src/homelab/boot_helper/storage.py`). Watch the first run and correct the
 quota from `zfs list tank/raw/github` once it is done: the next run
 fetches deltas, so the first is also the widest R2 upload this unit will cause.
 
@@ -5609,12 +5638,24 @@ sudo zfs destroy tank/raw@resticprofile-photos-ssd
 sudo zfs destroy tank/state@resticprofile-photos-ssd
 ```
 
-The profiles themselves are the source: one `<service>-<target>` profile per
-service and repository in `/var/lib/materia/components/<component>/profiles.toml`.
-Validate a profile with `resticprofile --config <profiles.toml> --name
-<profile> show` or preview a run with `resticprofile --dry-run --config
-<profiles.toml> --name <profile> backup`; no host driver, lifecycle record or
-freshness verifier exists beside it.
+The single declarative backup spec is the source:
+`units/tooling/src/homelab/tooling/backups.py` declares components, services,
+dataset roots, `ssd`/`hdd`/`r2` targets, hooks, timer template and retention.
+Regenerate the checked-in native `profiles.toml`, concrete service units,
+timer templates and manifest backup blocks with:
+
+```sh
+uv run --locked --all-packages homelab-tooling backups render
+uv run --locked --all-packages homelab-tooling backups check
+```
+
+`backups check` and `units/materia/tests/test_backups.py` fail on byte drift or
+stale generated files; edit the spec, never the generated files. One
+`<service>-<target>` profile per service and repository lives in
+`/var/lib/materia/components/<component>/profiles.toml`. Validate a profile
+with `resticprofile --config <profiles.toml> --name <profile> show` or preview
+a run with `resticprofile --dry-run --config <profiles.toml> --name <profile> backup`;
+no host driver, lifecycle record or freshness verifier exists beside it.
 
 ### 6.5 Back up, verify and retain the services
 
@@ -5730,25 +5771,28 @@ timer-template change; do not add a wrapper or helper script.
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
 `dev.mise.zellij-web.service` and `dev.mise.zellij-main-timer.timer` are
-mise-managed user units declared in `units/dotfiles/personal/state/mise.personal.toml`; the server
-image ships `/usr/bin/zellij`, pinned in `units/platform/state/pins.env` and checked
-against the binary's published sha256 at build time, and the image's tmpfiles
-fragment lingers the owner so the manager starts at boot with no login. `mise bootstrap`
-writes the units under `~/.config/systemd/user` and owns their enablement,
-restarts, removal and drift status; the systemd directives the mise schema has
-no key for (`ConditionUser=smores`, `KillMode=process`, and the start-limit
-pair for the web unit) live in mise-managed drop-ins beside them. Serve
-terminates TLS for `svc:terminal` and forwards to `127.0.0.1:8082`, so the
-unit rename has no route impact.
+mise-managed user units declared in `units/dotfiles/personal/state/mise.personal.toml`.
+Zellij is the owner's mise-installed tool (`aqua:zellij-org/zellij` in the
+global Linux mise config), and both units run it through the owner's shim at
+`%h/.local/share/mise/shims/zellij`; the server image ships no `/usr/bin/zellij`
+and no Zellij pin. The image's tmpfiles fragment lingers the owner so the
+manager starts at boot with no login. `mise bootstrap` writes the units under
+`~/.config/systemd/user` and owns their enablement, restarts, removal and drift
+status; the systemd directives the mise schema has no key for
+(`ConditionUser=smores`, `KillMode=process`, and the start-limit pair for the
+web unit) live in mise-managed drop-ins beside them. Serve terminates TLS for
+`svc:terminal` and forwards to `127.0.0.1:8082`, so the unit rename has no route
+impact.
 
 The owner's `smortress` session is not this unit's: a zellij session ends with its
 last pane or with a quit, and creating it only when the web server started left
 a box with nothing for a remote session manager to list — the pane shows
 sessions that exist, so an empty box has nothing to attach to.
-`dev.mise.zellij-main-timer.timer` runs `zellij attach smortress
---create-background` every 30 seconds whether or not anything is attached, so
-`smortress` exists from boot and comes back after it is closed. Both units carry
-the same `Environment=PATH=` declaration, because a session server inherits the
+`dev.mise.zellij-main-timer.timer` runs the owner's mise shim
+(`%h/.local/share/mise/shims/zellij attach smortress --create-background`) every
+30 seconds whether or not anything is attached, so `smortress` exists from boot
+and comes back after it is closed. Both units carry the same
+`Environment=PATH=` declaration, because a session server inherits the
 environment of whatever created it and its panes exec the shell the owner's
 config names; a run of the timer on a live session is one IPC status query and
 exits. To make a deliberate `zellij kill-session smortress` stick instead of
@@ -5779,14 +5823,14 @@ so the command must run as the owner with the owner's home — `-H` is what make
 work from a root shell.
 
 ```sh
-sudo -u smores -H /usr/bin/zellij web --create-token --token-name operator
-sudo -u smores -H /usr/bin/zellij web --list-tokens
+sudo -u smores -H ~smores/.local/share/mise/shims/zellij web --create-token --token-name operator
+sudo -u smores -H ~smores/.local/share/mise/shims/zellij web --list-tokens
 ```
 
 A token does not expire, so rotation is a revoke and a mint:
 
 ```sh
-sudo -u smores -H /usr/bin/zellij web --revoke-token operator
+sudo -u smores -H ~smores/.local/share/mise/shims/zellij web --revoke-token operator
 ```
 
 The host-local proof is the server, its owner, the session list and the
@@ -5797,7 +5841,7 @@ whether the server is running or not.
 sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
   systemctl --user is-active dev.mise.zellij-web.service
 curl -fsS http://127.0.0.1:8082/info/version
-sudo -u smores -H /usr/bin/zellij list-sessions    # smortress
+sudo -u smores -H ~smores/.local/share/mise/shims/zellij list-sessions    # smortress
 tailscale serve status --json | jq '.Services["svc:terminal:443"]'
 ```
 
@@ -5833,8 +5877,8 @@ The token store returns whatever tokens it held at capture, and a token does not
 expire; a revoked or lost one is re-minted by the documented command:
 
 ```sh
-sudo -u smores -H /usr/bin/zellij web --create-token --token-name operator
-sudo -u smores -H /usr/bin/zellij web --list-tokens
+sudo -u smores -H ~smores/.local/share/mise/shims/zellij web --create-token --token-name operator
+sudo -u smores -H ~smores/.local/share/mise/shims/zellij web --list-tokens
 ```
 
 Store the printed token in the password manager again, never in this repository.
@@ -5895,14 +5939,20 @@ OpenCode app. The server runs as the agent in a rootless Podman Quadlet
 `/srv`, `~/Sync` and the owner's `~/Repos` are absent, so the
 coding server is not a reader of the personal data plane. The agent works in
 its own checkouts under its home. The old direct `opencode.service` is masked
-for the agent so it cannot start a second listener. The binary is the agent's
-own (`~/.opencode/bin/opencode`, installed with OpenCode's curl installer and
-refreshed weekly by the mise-declared `dev.mise.opencode-update-timer.timer` in
-the agent's manager, installed from `units/dotfiles/engine/state/global/mise.agent.toml` by
-`units/dotfiles/engine/state/scripts/install-agent-account.sh`); the wrapper proves the candidate
-inside the runtime image and restores `opencode.last-good` if it cannot run or
-serve. The Quadlet mounts the agent home into the generic runtime image, so the
-dynamically linked binary finds its libc. A second weekly timer runs
+for the agent so it cannot start a second listener. The Materia `agent`
+component's `agent-home-seed.service` installs the rootless
+`agent-coding.container`, the root-owned `mise-agent.toml` profile
+(`units/dotfiles/engine/state/global/mise.agent.toml`), and the pinned tools
+through mise: OpenCode `2.6.6` to
+`~/.local/share/mise/installs/github-sst-opencode/2.6.6/opencode` and
+agent-browser `0.45.0` to
+`~/.local/share/mise/installs/github-vercel-labs-agent-browser/0.45.0/agent-browser`.
+The seed links `~/.local/bin/opencode` and `~/.local/bin/agent-browser` to
+those pinned paths, seeds the one-coordinator plugin and shell wrapper from the
+component's `templates/coding/`, and writes the coding password from the
+`agent-coding-password` Podman secret into 600 `service.json` without putting
+the value in argv. The Quadlet mounts the agent home into the generic runtime
+image, so the dynamically linked binary finds its libc. A weekly timer runs
 `podman auto-update` in the agent's rootless store, and the Quadlet's
 `AutoUpdate=registry` restarts the container when the runtime tag moves.
 `serve --service` reads `~/.config/opencode/service.json` for the port and
@@ -5912,10 +5962,11 @@ TLS for `svc:agent` and forwards to `127.0.0.1:49374`. The agent's
 host-specific `agent-tools` remote MCP server
 (`http://10.89.79.2:18014/mcp` on smortress and
 `https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro). On smortress only,
-the same installer also provisions the coding agent's Warpgate broker SSH key
-and managed host-alias config (`ssh smortress`, `ssh smoresnet`, `ssh
+`agent-home-seed.service` also provisions the coding agent's Warpgate broker
+SSH key and managed host-alias config (`ssh smortress`, `ssh smoresnet`, `ssh
 smorespro`), and `warpgate-agent-key.service` registers its public key on
-Warpgate user `agent`; see §5.32.
+Warpgate user `agent`; see §5.32. Its unit also runs the agent CDP system
+socket `browser-cdp-proxy.socket` on the podman bridge `10.88.0.1:9223`.
 
 The Quadlet sets `RunInit=true`, so Podman's minimal init runs as the
 container's PID 1 and reaps orphaned grandchildren from hooks and tool
@@ -5941,12 +5992,13 @@ either tree to `container_file_t` would reach the whole home and the Podman
 store itself. The user split and the two mounts are the boundary, and the
 sandbox claim is not one this host makes.
 
-Rootless podman needs a subordinate UID/GID range for the agent; the dotfiles
-installer adds the next free 65536 block after every existing range when
-`/etc/subuid`/`/etc/subgid` have no `agent` entry, so the agent never shares the
-owner's mapping. If the agent's rootless store was created under a different
-graph driver (the `overlay overwritten by vfs` warning), reset that empty store
-once:
+Rootless podman needs a subordinate UID/GID range for the agent; the
+`principals` component's `principals-subuid.sh` adds the next free 65536 block
+after every existing range when `/etc/subuid`/`/etc/subgid` have no `agent`
+entry, adopts a valid existing block, and fails closed on a malformed or
+overlapping row so the agent never shares the owner's mapping. If the agent's
+rootless store was created under a different graph driver (the `overlay
+overwritten by vfs` warning), reset that empty store once:
 
 ```sh
 sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
@@ -5967,52 +6019,82 @@ The Service is declared in `units/tofu/state/tailscale.tf`; apply the tailnet po
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 
-The image's sysusers/tmpfiles create the `agent` (uid/gid 968) and `assistant`
-(uid/gid 967) accounts with their own groups and homes; the owner's home mode,
-the `~/Documents` ACL, the binary, the service config and the Quadlet come from
-`units/dotfiles/engine/state/scripts/install-agent-account.sh`, run as root. The
-owner's `~/Repos` is not shared.
-Stop a manually started `opencode serve` before the installer: it is not a
-unit, so the script can stop the old units but not that process, and the
-Quadlet cannot publish `49374` while it holds the port. `ss -ltn | grep 49374`
-must print nothing first.
+The image no longer defines the `agent` or `assistant` accounts. The Materia
+`principals` component declares `agent` (uid/gid 968) on both hosts and
+`assistant` (uid/gid 967) on smortress with private groups and homes;
+`principals-apply.service` runs `systemd-sysusers`, `principals-subuid.sh`,
+`systemd-tmpfiles --create` for the homes and named ACLs, `principals-acl.sh`
+and the read-only `principals-check.sh`. `agent-home-seed.service` is ordered
+after it and installs the coding agent's config, pinned mise tools, Quadlet and
+rootless password. The owner's `~/Repos` is not shared. Verify live state and
+drift after `materia update` with:
 
-`units/tooling/src/homelab/tooling/storage.py` declares the dataset owners and the assistant's read ACLs
+```sh
+getent passwd agent assistant
+id agent
+stat -c '%a %U:%G %n' /var/home/agent /var/home/assistant /var/home/smores /var/home/smores/Documents
+sudo /var/lib/materia/scripts/principals-check.sh
+sudo systemctl status principals-apply.service agent-home-seed.service --no-pager
+```
+
+A manual re-seed or migration stops the coding container first and then checks
+for a manually started `opencode serve`: the unit stop does not catch a
+hand-started process, and the Quadlet cannot publish `49374` while any process
+holds it. `ss -ltn | grep 49374` must print nothing first.
+
+```sh
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
+  systemctl --user stop agent-coding.service
+ss -ltn | grep 49374 || true
+```
+
+### 7.3.1 Principal adoption, retire, rename and UID/GID migration
+
+`systemd-sysusers` is create/add-only. `principals-check.sh` fails closed on a
+wrong UID/GID, home owner or mode, missing or extra ACL, unexpected
+supplementary group, missing linger file or malformed subuid range; it never
+mutates an account. Adopt an existing account once before landing its row by
+stopping dependent services, backing up state, and recording the live values.
+For any change, stop `agent-coding.service` in the agent manager and
+`agent-home-seed.service`/`agent-home-seed` dependents, and back up
+`/var/home/agent`, `/var/home/assistant` and `/var/lib/state/agent/local` (see
+the recovery sections above). Then:
+
+- **Wrong primary or supplementary group:** `sudo usermod -g agent agent` and
+  `sudo usermod -G "" agent`; the check rejects extra groups.
+- **Wrong home path:** use `sudo usermod --home /var/home/agent agent` only
+  (never `-m`; `/home` resolves to `/var/home`); repair the owner with
+  `sudo usermod --home /var/home/smores smores` only after verifying
+  `homelab-tooling home-layout check smores agent assistant`.
+- **Retire a principal:** remove its row from the component, stop its services,
+  back up its home and state, then remove the account with `sudo userdel` and
+  the reviewed home tree; removal is never automatic on component pruning.
+- **Rename or change UID/GID:** stop every dependent service and user manager,
+  back up the home/state, update ownership recursively with
+  `chown -R -h`/`usermod -u` or `groupmod -g`, update component pins, re-run
+  `sudo systemctl start principals-apply.service` through `materia update`, and
+  prove with `principals-check.sh` and the boundary script. Do not let the
+  apply service silently rewrite an existing identity.
+
+`units/boot-helper/src/homelab/boot_helper/storage.py` declares the dataset owners and the assistant's read ACLs
 and re-applies them at every boot. The boundary is the Unix user split, not a
 data UID.
 
 
-Install and configure it as the agent, not root: the binary, the service config
-and the session database all follow `HOME`, and `-H` is what makes that the
-agent's home. Stop the unit before the `service set` commands: changing a
-setting stops the background server itself, and a systemd-owned server would be
-restarted by `Restart=always` before the new config is in place. On a host whose
-`service.json` already exists, copy its password to the agent's home to keep
-paired clients working; otherwise generate a password and update the dotfiles
-secret below. `units/dotfiles/engine/state/scripts/install-agent-account.sh` is
-the normal path: it reads the owner's 600 `remote-password` and writes the
-agent's 600 `service.json` with only the port, password and `SHELL`
-environment, without the value in argv. It also renders the key-free
-`opencode.json` with the host-specific `agent-tools` MCP endpoint and removes
+The agent's `service.json` is written by `agent-home-seed.service` from the
+`agent-coding-password` Podman secret (mirrored from the central vault's
+`components.agent.agent-coding-password`), with only the port, password and
+`SHELL=/bin/bash` environment. It renders the key-free `opencode.json` with the
+host-specific `agent-tools` MCP endpoint from the component templates, removes
 legacy GitHub/TinyFish credential files and the old `.bashrc` `GH_TOKEN`
-loader. If the owner's `remote-password` is absent, run
-`units/dotfiles/engine/state/scripts/decrypt-secrets.sh` first; never put a
-provider key in the agent service. The coding agent has no `gh`, GitHub PAT or
-TinyFish key: GitHub and web search come only through the brokered
-`agent-tools` MCP server. Do not run
-`opencode service set env TINYFISH_API_KEY '<value>'` for the agent service;
-that command remains only for an owner desktop service outside the coding
-agent. Use the manual commands below only as a fallback.
-
-```sh
-sudo -u agent -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  systemctl --user stop agent-coding.service
-sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set port 49374
-sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set password "$(openssl rand -hex 24)"
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  systemctl --user start agent-coding.service
-```
+loader, and installs the pinned mise tools. Never put a provider key in the
+agent service; the coding agent has no `gh`, GitHub PAT or TinyFish key.
+GitHub and web search come only through the brokered `agent-tools` MCP server.
+Do not run `opencode service set env TINYFISH_API_KEY '<value>'` for the agent
+service; that command remains only for an owner desktop service outside the
+coding agent. A template or pin change is applied by updating the component
+and letting `materia update` restart `agent-home-seed.service`, not by curling
+another binary by hand.
 
 The owner's desktop service may carry the TinyFish provider key in the owner's
 own account and password manager; the agent service never does. The
@@ -6030,7 +6112,7 @@ stores the tailnet URL.
 
 ```sh
 sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  /var/home/agent/.opencode/bin/opencode pair \
+  /var/home/agent/.local/bin/opencode pair \
   --url https://agent.<tailnet>.ts.net
 ```
 

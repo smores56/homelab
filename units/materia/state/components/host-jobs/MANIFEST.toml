@@ -49,6 +49,7 @@ Service = "tailscale-serve.service"
 Type = "unit"
 RestartedBy = ["tailscale-serve.service", "tailscale-serve.sh", "tailscale-cli.sh"]
 
+# BEGIN GENERATED BACKUP SERVICES (homelab-tooling backups render)
 [[Services]]
 Service = "wallpapers-backup-ssd.service"
 Type = "unit"
@@ -165,3 +166,4 @@ RestartedBy = ["home-backup-r2.service", "profiles.toml"]
 Service = "host-jobs-backup@home-backup-r2.timer"
 Type = "unit"
 RestartedBy = ["host-jobs-backup@.timer"]
+# END GENERATED BACKUP SERVICES

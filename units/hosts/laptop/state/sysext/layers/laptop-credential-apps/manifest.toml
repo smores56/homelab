@@ -1,0 +1,18 @@
+# Native credential apps: 1Password under /opt with its setuid sandbox and
+# setgid browser/MCP helpers, and Zen under /opt with launcher, icons,
+# force-install policy and native-messaging manifests. The bootc image keeps
+# the authentication boundary: PAM, polkit action, the onepassword/onepassword-mcp
+# GIDs 1500/1501 sysusers declaration, /etc/1password/custom_allowed_browsers
+# and the Fedora library closure used by the layer is in desktop-runtime.
+name = "laptop-credential-apps"
+description = "1Password and Zen native /opt trees with launchers, icons, policies and native-messaging manifests"
+required = true
+capability = "/usr/bin/1password"
+requires = ["laptop-desktop-runtime"]
+reload_manager = false
+restart_units = []
+reload_or_restart_units = []
+enable_units = []
+sysusers = false
+tmpfiles = false
+udev_reload = false

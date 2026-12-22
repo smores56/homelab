@@ -9,13 +9,20 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
 from homelab.tooling import _catalog
 from homelab.tooling._core import die, load_shell_env, repo_root, run_command
-from homelab.tooling._publish import HOSTS, DerivationError, derive_scope
+from homelab.tooling._publish import HOSTS, DerivationError
+from homelab.tooling.modules import (
+    ModuleError,
+    boot_input_files,
+    render_host_text,
+    stage_build_context,
+)
 
 # --- boot-inputs -------------------------------------------------------------
 
@@ -25,34 +32,28 @@ def _boot_inputs_help() -> str:
 
   homelab-tooling boot-inputs --host <host> [--base <digest>] [--arg NAME=VALUE]... [--list]
 
-The boot set is the classifier's verdict, not a second list: every tracked path
-goes through homelab-tooling publish-scope, and the ones it calls boot or both
-are hashed. A resolved base digest and every resolved build argument (--arg)
-change the image's bytes without changing a tracked file, so the label carries
-them.
+The boot set is derived from the host's boot-contract allowlist (or the
+selected modules' declarations when a minimal tree has no allowlist yet): the
+shared Containerfile template, selected module trees, host image fragments,
+pins and declared host/module inputs. Unselected modules, workspace source,
+docs, check code and runtime-only trees are not hashed. A resolved base digest
+and every resolved build argument (--arg) change the image's bytes without
+changing a tracked file, so the label carries them.
 
 --list prints the file list instead of the digest, for the tests and a human."""
 
 
-def _tracked_files(repo: Path) -> list[str]:
-    proc = subprocess.run(
-        ["git", "-C", str(repo), "ls-files"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise DerivationError("not a git checkout")
-    files = [line for line in proc.stdout.splitlines() if line]
-    files.sort(key=lambda item: os.fsencode(item))
-    return files
-
-
 def _boot_file_list(repo: Path, host: str) -> list[str]:
-    scope = derive_scope(repo, host)
-    files = [path for path in _tracked_files(repo) if scope.scope_of(path) in ("boot", "both")]
+    try:
+        files = boot_input_files(repo, host)
+    except ModuleError as exc:
+        raise DerivationError(str(exc)) from exc
+    workflow = ".github/workflows/publish.yml"
+    if (repo / workflow).is_file() and workflow not in files:
+        files.append(workflow)
+        files.sort(key=os.fsencode)
     if not files:
-        raise DerivationError(f"the classifier calls no tracked path boot for {host}")
+        raise DerivationError(f"no boot input files for {host}")
     return files
 
 
@@ -139,7 +140,6 @@ class BuildHost:
     base_var: str
     pins_files: tuple[str, ...]
     pins_name: str
-    containerfile: str
     pins: tuple[str, ...]
     next_step: str
     platform: str = ""
@@ -151,7 +151,6 @@ BUILD_HOSTS: dict[str, BuildHost] = {
         base_var="UCORE_IMAGE",
         pins_files=("units/platform/state/pins.env",),
         pins_name="units/platform/state/pins.env",
-        containerfile="units/hosts/server/image/Containerfile",
         pins=(
             "SOPS_VERSION",
             "SOPS_SHA256",
@@ -159,8 +158,6 @@ BUILD_HOSTS: dict[str, BuildHost] = {
             "AGE_SHA256",
             "RESTIC_VERSION",
             "RESTIC_SHA256",
-            "ZELLIJ_VERSION",
-            "ZELLIJ_SHA256",
             "PAM_RSSH_VERSION",
             "PAM_RSSH_COMMIT",
         ),
@@ -171,7 +168,6 @@ BUILD_HOSTS: dict[str, BuildHost] = {
         base_var="EDGE_IMAGE",
         pins_files=("units/platform/state/pins.env",),
         pins_name="units/platform/state/pins.env",
-        containerfile="units/hosts/edge/image/Containerfile",
         pins=("RESTIC_VERSION", "RESTIC_SHA256"),
         next_step="the host tracks :latest, so the edge install names that tag",
     ),
@@ -182,14 +178,7 @@ BUILD_HOSTS: dict[str, BuildHost] = {
         # laptop wins for its own variables.
         pins_files=("units/platform/state/pins.env", "units/hosts/laptop/state/pins.env"),
         pins_name="units/platform/state/pins.env and units/hosts/laptop/state/pins.env",
-        containerfile="units/hosts/laptop/image/Containerfile",
-        pins=(
-            "NYM_VERSION",
-            "NYM_SHA256_AMD64",
-            "NYM_SHA256_ARM64",
-            "TAILSCALE_VERSION",
-            "TAILSCALE_SHA256_AMD64",
-        ),
+        pins=(),
         next_step="the laptop's bootc switch takes :latest, which the publish workflow moves",
     ),
     "tang": BuildHost(
@@ -197,7 +186,6 @@ BUILD_HOSTS: dict[str, BuildHost] = {
         base_var="BASE_IMAGE",
         pins_files=("units/hosts/tang/state/pins.env",),
         pins_name="units/hosts/tang/state/pins.env",
-        containerfile="units/hosts/tang/image/Containerfile",
         pins=("TAILSCALE_VERSION", "TAILSCALE_SHA256_ARM64"),
         platform="linux/arm64",
         next_step="the runbook stages the update and a person reboots the Pi",
@@ -210,10 +198,11 @@ def _build_help() -> str:
 
   homelab-tooling build-image [server|edge|laptop|tang] [--cache-repo REPO]   # server is the default
 
-One program builds every artifact and the host argument selects which: the
-build context is always the repository root, because the signature policy, its
-registry table, the public key and the sudoers gate live in units/platform/state/
-and no host tree contains them.
+One program builds every artifact and the host argument selects which. At build
+time it renders the host Containerfile from the shared module template, the
+host's modules.txt selection and host fragments, stages only the selected inputs
+into a temporary build context, and points the engine at that context. No
+rendered Containerfile is committed to the repository.
 
 --cache-repo REPO enables Buildah's layered remote cache and passes REPO to both
 --cache-from and --cache-to. It is for an authenticated CI build (or local
@@ -249,6 +238,10 @@ def _build_image_impl(args: list[str]) -> int:
         host = "server"
     config = BUILD_HOSTS[host]
     repo = repo_root()
+    try:
+        rendered = render_host_text(repo, host)
+    except ModuleError as exc:
+        die("build-image", str(exc), 2)
     values = dict(os.environ)
     for rel in config.pins_files:
         try:
@@ -269,7 +262,6 @@ def _build_image_impl(args: list[str]) -> int:
             1,
         )
     base_image = values.get(config.base_var, "")
-    context = repo
     engine = values.get("ENGINE") or "podman"
     if shutil.which(engine) is None:
         die("build-image", f"{engine} is not installed; install it or set ENGINE", 1)
@@ -379,18 +371,22 @@ def _build_image_impl(args: list[str]) -> int:
     )
     if cache_repo:
         command.extend(["--layers", "--cache-from", cache_repo, "--cache-to", cache_repo])
-    command.extend(
-        [
-            "-f",
-            f"{context}/{config.containerfile}",
-            "-t",
-            image,
-            str(context),
-        ]
-    )
-    proc = subprocess.run(command, check=False)
-    if proc.returncode != 0:
-        return proc.returncode
+    try:
+        temp_context = tempfile.TemporaryDirectory(prefix=f"homelab-build-{host}.")
+    except OSError as exc:
+        die("build-image", f"cannot create the temporary build context: {exc}", 1)
+    try:
+        context_dir = Path(temp_context.name)
+        try:
+            containerfile = stage_build_context(repo, host, rendered, context_dir)
+        except ModuleError as exc:
+            die("build-image", str(exc), 1)
+        command.extend(["-f", str(containerfile), "-t", image, str(context_dir)])
+        proc = subprocess.run(command, check=False)
+        if proc.returncode != 0:
+            return proc.returncode
+    finally:
+        temp_context.cleanup()
 
     print(f"built {image} on {base_image}@{base_digest}")
     github_output = values.get("GITHUB_OUTPUT", "")

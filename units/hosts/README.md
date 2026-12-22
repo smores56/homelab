@@ -4,7 +4,7 @@ Non-owning group for the four machine-scope host boot contracts:
 
 - `server` -- `smortress`, the derived uCore bootc server image and boot contract.
 - `edge` -- `smoresnet`, the public VPS bootc image and gateway controller host.
-- `laptop` -- `smorespro`, the laptop bootc image and signed runtime extension.
+- `laptop` -- `smorespro`, the laptop bootc image and signed runtime layers.
 - `tang` -- `smorespi`, the arm64 Fedora IoT Tang server image.
 
 Each child directory is a full `host` unit with its own `unit.toml`, `README.md`,

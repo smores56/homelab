@@ -165,8 +165,19 @@ def _home_path() -> Path:
     return Path(os.environ.get("HOME", str(Path.home())))
 
 
+def _opencode_bin() -> Path:
+    home = _home_path()
+    for candidate in (
+        home / ".local" / "share" / "mise" / "shims" / "opencode",
+        home / ".opencode" / "bin" / "opencode",
+    ):
+        if os.access(candidate, os.X_OK):
+            return candidate
+    return home / ".local" / "share" / "mise" / "shims" / "opencode"
+
+
 def _name_api(url: str, password_file: Path, directory: str, name: str) -> int:
-    opencode = _home_path() / ".opencode" / "bin" / "opencode"
+    opencode = _opencode_bin()
     if not (os.access(password_file, os.R_OK) and os.access(opencode, os.X_OK)):
         return 0
     password = password_file.read_text(encoding="utf-8").rstrip("\r\n")
@@ -197,7 +208,7 @@ def _name_api(url: str, password_file: Path, directory: str, name: str) -> int:
 
 def _assistant_project_count() -> str | None:
     password_file = _home_path() / ".config" / "opencode" / "assistant-password"
-    opencode = _home_path() / ".opencode" / "bin" / "opencode"
+    opencode = _opencode_bin()
     if not (os.access(password_file, os.R_OK) and os.access(opencode, os.X_OK)):
         return None
     password = password_file.read_text(encoding="utf-8").rstrip("\r\n")

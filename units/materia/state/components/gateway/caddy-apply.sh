@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Apply the Caddy configuration the Materia gateway component just installed.
 #
-# The Caddyfile and the static site are Materia component content, and
-# the drop-in that points caddy.service at them stays in the image, so a sync
-# replaces files under a running Caddy: nothing re-reads them until this runs.
-# The gateway component's caddy-apply.service is triggered by Materia when one of
-# its resources changes. Three steps, in this order, and each is the reason the
-# next is safe:
+# The Caddyfile, the static site and the operator's site.env are mounted into
+# the upstream Caddy container from the gateway component. A sync replaces files
+# under the running container, so nothing re-reads them until this runs. The
+# component's caddy-apply.service is triggered by Materia when one of its
+# resources changes. Three steps, in this order, and each is why the next is
+# safe:
 #
-#   1. validate -- caddy parses the installed file with the operator's
-#      environment. A file that does not parse stops here, so the configuration
+#   1. validate -- run `caddy validate` inside a one-shot container from the
+#      pinned upstream image with the installed Caddyfile and site.env mounted
+#      read-only. A file that does not parse stops here, so the configuration
 #      the box is serving stays the one it was serving and the failed run pages.
-#   2. load -- `systemctl restart caddy.service`, not a reload: the file sets
-#      `admin off`, the packaged unit's ExecReload is cleared with the rest of
-#      its Exec lines, and a reload would be a success that changed nothing.
+#   2. load -- `systemctl restart caddy.service`, the Quadlet's generated unit,
+#      not a reload: the file sets `admin off`, so there is no admin API and a
+#      reload would be a success that changed nothing.
 #   3. probe -- the names this deployment owns answer with the answer each one
 #      owns, on the box's own 443, through the same handler a stranger reaches.
 #      A name that does not answer fails the run. The application names proxied
@@ -23,16 +24,17 @@
 #      readiness endpoint, so its probe fails the apply when the route is wrong.
 #
 # The operator's bootstrap validates and restarts Caddy for the first install;
-# afterwards a resource change in the gateway component makes Materia restart the
-# lazy caddy-apply.service through its RestartedBy trigger.
+# afterwards a resource change in the gateway component makes Materia restart
+# the lazy caddy-apply.service through its RestartedBy trigger.
 #
-# The knobs exist for units/edge/tests/test_caddy_apply.py; the unit supplies none.
+# The knobs exist for units/hosts/edge/tests/test_caddy_apply.py; the unit supplies none.
 set -euo pipefail
 
 say() { printf 'caddy-apply: %s\n' "$*"; }
 warn() { printf 'caddy-apply: %s\n' "$*" >&2; }
 
-caddy=${CADDY_BIN:-/usr/bin/caddy}
+podman=${PODMAN_BIN:-podman}
+caddy_image=${CADDY_IMAGE:-docker.io/library/caddy:2}
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}
@@ -41,28 +43,30 @@ address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
 names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev cache.sammohr.dev)
 
 # The operator's file carries the ACME address and the Service upstreams, so it
-# is part of whether the config parses at all. Without it caddy.service is
-# skipped by its own ConditionPathExists: nothing is running to replace, and a
-# sync that landed before the bootstrap is a step not taken yet, not a fault.
+# is part of whether the config parses at all. Without it caddy.container is
+# skipped by its ConditionPathExists: nothing is running to replace, and a sync
+# that landed before the bootstrap is a step not taken yet, not a fault.
 if [[ ! -r $env_file ]]; then
   say "$env_file is absent: caddy.service is skipped until the bootstrap stages it; nothing to apply"
   exit 0
 fi
 
-# The environment systemd hands caddy.service, so what is parsed here is what
-# will run.
-set -a
-# shellcheck source=/dev/null
-. "$env_file"
-set +a
-
-"$caddy" validate --config "$config" --adapter caddyfile || {
+# Validate inside the same image the Quadlet runs, with the exact files it
+# mounts. --pull=never keeps an unavailable registry from becoming a config
+# apply failure when the locally cached image is already present.
+"$podman" run --rm --pull=never --network=none \
+  --security-opt label=disable \
+  --volume "$config:$config:ro" \
+  --volume "$env_file:$env_file:ro" \
+  --entrypoint /usr/bin/caddy \
+  "$caddy_image" validate --config "$config" --adapter caddyfile --envfile "$env_file" || {
   warn "$config does not validate: caddy keeps the configuration it is running"
   exit 1
 }
 
-# Type=notify: the restart returns once caddy has loaded the file and signalled
-# readiness, so the probes below ask the new process.
+# The Quadlet is generated from caddy.container; restarting its systemd unit
+# replaces the container with the mounted config, then readiness returns once
+# caddy has loaded it and signalled readiness.
 "$systemctl_bin" restart caddy.service
 
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/caddy-apply.XXXXXX")

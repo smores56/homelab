@@ -1,0 +1,29 @@
+# The laptop's secret-free agentgateway egress relay: same digest-pinned
+# upstream image as the local MCP broker. It serves only the fixed local tools
+# bridge address and forwards exact /mcp to the central broker over TLS; it
+# mounts no secret and has no public listener.
+[Unit]
+Description=agent-laptop agentgateway MCP egress relay
+Requires=agent-laptop-tools-egress-network.service agent-laptop-egress-network.service
+After=network-online.target agent-laptop-tools-egress-network.service agent-laptop-egress-network.service
+Wants=network-online.target
+
+[Container]
+Image=cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
+ContainerName=agent-laptop-agentgateway-egress
+Network=agent-laptop-tools-egress.network:ip=10.89.80.3
+Network=agent-laptop-egress.network
+User=65532:65532
+Exec=--file /etc/agentgateway/agents-egress.yaml
+Volume=/var/lib/materia/components/agent-laptop/gateway:/etc/agentgateway:ro,z
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+#!/bin/sh
+# OpenCode's configured shell. The agent's shell tool runs a non-interactive
+# bash, which reads no rc file, so source the shared environment before every
+# command; interactive terminals stay on the user's own shell.
+case ${1:-} in
+    -c)
+        env=$HOME/.config/shell/env.sh
+        # shellcheck source=/dev/null
+        [ -r "$env" ] && . "$env"
+        # The browser container agent-browser attaches to, through the host proxy.
+        export AGENT_BROWSER_CDP=http://10.88.0.1:9223
+        exec /bin/bash -c "$2"
+        ;;
+    *)
+        shell=${SHELL:-/bin/bash}
+        [ "$shell" = "$0" ] && shell=/bin/bash
+        exec "$shell" "$@"
+        ;;
+esac

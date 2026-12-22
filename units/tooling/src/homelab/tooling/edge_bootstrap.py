@@ -149,8 +149,8 @@ def _main(argv: list[str]) -> int:
     state_dir = env_default("EDGE_STATE_DIR", "/var/lib/homelab")
     caddy_dir = env_default("EDGE_CADDY_DIR", "/etc/caddy")
     caddy_config = env_default("EDGE_CADDY_CONFIG", "/var/lib/materia/components/gateway/Caddyfile")
-    caddy_group = env_default("EDGE_CADDY_GROUP", "caddy")
-    caddy_user = env_default("EDGE_CADDY_USER", "caddy")
+    caddy_group = env_default("EDGE_CADDY_GROUP", "1000")
+    caddy_user = env_default("EDGE_CADDY_USER", "1000")
     caddy_home = env_default("EDGE_CADDY_HOME", "/var/lib/caddy")
     ssh_dir = env_default("EDGE_SSH_DIR", "/etc/ssh")
     site_env = f"{caddy_dir}/site.env"
@@ -159,7 +159,8 @@ def _main(argv: list[str]) -> int:
     tailnet_wait = int(env_default("EDGE_TAILNET_WAIT", "30"))
     tailscale_bin = env_default("TAILSCALE_BIN", "tailscale")
     systemctl_bin = env_default("SYSTEMCTL_BIN", "systemctl")
-    caddy_bin = env_default("CADDY_BIN", "caddy")
+    podman_bin = env_default("PODMAN_BIN", "podman")
+    caddy_image = env_default("CADDY_IMAGE", "docker.io/library/caddy:2")
     ssh_keygen_bin = env_default("SSH_KEYGEN_BIN", "ssh-keygen")
 
     uid_proc = run(["id", "-u"], capture=True)
@@ -241,28 +242,46 @@ def _main(argv: list[str]) -> int:
     if missing:
         _die(f"stdin is missing {' '.join(missing)} and there is no file to keep")
 
-    caddy_env = os.environ.copy()
-    caddy_env.update(
-        {
-            "SMORTRESS_FQDN": fqdn,
-            "EDGE_ACME_EMAIL": acme_email,
-            "IMMICH_UPSTREAM": immich_upstream,
-            "OPDS_UPSTREAM": opds_upstream,
-            "CACHE_UPSTREAM": cache_upstream,
-        }
-    )
+    validate = [
+        podman_bin,
+        "run",
+        "--rm",
+        "--pull=missing",
+        "--network=none",
+        "--security-opt",
+        "label=disable",
+        "--volume",
+        f"{caddy_config}:{caddy_config}:ro",
+        "--env",
+        f"SMORTRESS_FQDN={fqdn}",
+        "--env",
+        f"EDGE_ACME_EMAIL={acme_email}",
+        "--env",
+        f"IMMICH_UPSTREAM={immich_upstream}",
+        "--env",
+        f"OPDS_UPSTREAM={opds_upstream}",
+        "--env",
+        f"CACHE_UPSTREAM={cache_upstream}",
+        "--entrypoint",
+        "/usr/bin/caddy",
+        caddy_image,
+        "validate",
+        "--config",
+        caddy_config,
+        "--adapter",
+        "caddyfile",
+    ]
     try:
         validated = subprocess.run(
-            [caddy_bin, "validate", "--config", caddy_config, "--adapter", "caddyfile"],
+            validate,
             stdout=subprocess.DEVNULL,
-            env=caddy_env,
             check=False,
         )
         validated_rc = validated.returncode
     except OSError:
         validated_rc = 127
     if validated_rc != 0:
-        _die(f"{caddy_bin} refused {caddy_config} with these values; {site_env} is unchanged")
+        _die(f"caddy refused {caddy_config} with these values; {site_env} is unchanged")
 
     ensure_dir(caddy_dir, 0o755, f"cannot create {caddy_dir}")
     try:
@@ -308,10 +327,10 @@ def _main(argv: list[str]) -> int:
         os.chmod(caddy_home, 0o750)
     except (OSError, ValueError):
         _die(f"cannot create {caddy_home} for {caddy_group}")
-    restarted = run([systemctl_bin, "restart", "caddy"], capture=False)
+    restarted = run([systemctl_bin, "restart", "caddy.service"], capture=False)
     if restarted.returncode != 0:
-        _die("cannot restart caddy")
-    _say(f"wrote {site_env} (0640 root:{caddy_group}) and restarted caddy")
+        _die("cannot restart caddy.service")
+    _say(f"wrote {site_env} (0640 root:{caddy_group}) and restarted caddy.service")
 
     ensure_dir(secrets_dir, 0o700, f"cannot create {secrets_dir}")
     for key in DOCUMENT_KEYS:
@@ -439,7 +458,7 @@ def _main(argv: list[str]) -> int:
     _note(f"  {node_id_file}  the tailnet node ID, pinned by ID and not by name")
     _say("still the operator's")
     _note(
-        "  1. PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet "
+        "  1. PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet "
         "from a checkout: the three public names over TLS,"
     )
     _note("     each answering as its own application, with certificates above 14 days.")

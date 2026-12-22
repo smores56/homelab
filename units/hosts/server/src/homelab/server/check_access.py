@@ -383,6 +383,7 @@ def _ignition(ctx: Context, report: Report) -> None:
 def _secrets(ctx: Context, report: Report) -> None:
     manifest = f"{ROOTFS}/usr/share/homelab/secrets.manifest"
     vault = "units/materia/state/secrets/vault.yml"
+    server_services = "units/boot-helper/src/homelab/boot_helper/server_services.py"
     report.check("the central vault is committed ciphertext", ctx.nonempty(vault))
     report.check(
         "the central vault is SOPS-encrypted",
@@ -390,27 +391,51 @@ def _secrets(ctx: Context, report: Report) -> None:
     )
     report.check("the central vault is ciphertext", ctx.has("ENC[", vault))
     report.check("the central vault has no plaintext canary", ctx.lacks("sops-decrypt-ok", vault))
+    report.check(
+        "the boot bundle renderer exists",
+        ctx.nonempty("units/tooling/src/homelab/tooling/boot_secrets.py"),
+    )
     for line in ctx.lines(manifest):
         if re.match(r"^[ \t]*(#|$)", line):
             continue
         tokens = line.split()
         if len(tokens) >= 7:
             name, bundle = tokens[0], tokens[1]
-            report.check(f"{name} names the central vault", bundle == "vault.yml")
-            report.check(
-                f"{name} has committed ciphertext",
-                ctx.nonempty(vault),
-            )
+            report.check(f"{name} names the boot bundle", bundle == "boot-secrets")
     report.check(
-        "the boot decrypt reads the host ciphertext",
+        "the boot decrypt reads the host-staged encrypted bundle",
+        ctx.has('BOOT_BUNDLE_PATH = "/var/lib/homelab/boot-secrets"', server_services)
+        and ctx.has('"SMORTRESS_BOOT_SECRETS",', server_services)
+        and ctx.has('_env("SMORTRESS_SECRETS_SRC", BOOT_BUNDLE_PATH)', server_services),
+    )
+    report.check(
+        "the boot decrypt uses the staged machine age identity",
         ctx.has(
-            'SMORTRESS_SECRETS_SRC", "/var/lib/homelab/secrets"',
-            "units/tooling/src/homelab/tooling/server_services.py",
+            'age_key = _env("SMORTRESS_AGE_KEY", "/var/lib/homelab/age/keys.txt")',
+            server_services,
         ),
     )
     report.check(
-        "the boot decrypt seeds the host copy first",
-        ctx.has("ExecStartPre=/usr/libexec/secrets-seed", f"{SYSTEMD}/sops-decrypt.service"),
+        "the boot decrypt invokes age on the staged ciphertext",
+        ctx.has('[age_bin, "--decrypt", "--identity", age_key, src]', server_services),
+    )
+    report.check(
+        "the boot decrypt reads the bootc-owned manifest",
+        ctx.has('BOOT_MANIFEST_PATH = "/usr/share/homelab/secrets.manifest"', server_services)
+        and ctx.has('_env("HOMELAB_SECRETS_MANIFEST", BOOT_MANIFEST_PATH)', server_services),
+    )
+    report.check(
+        "the decrypt unit runs only the bundle decrypt",
+        ctx.has("ExecStart=/usr/libexec/sops-decrypt", f"{SYSTEMD}/sops-decrypt.service")
+        and ctx.lacks("secrets-seed", f"{SYSTEMD}/sops-decrypt.service"),
+    )
+    report.check(
+        "the image bakes neither the central vault nor the runtime secrets index",
+        ctx.lacks("units/materia/state/secrets/vault.yml", CF)
+        and ctx.lacks("/etc/homelab/secrets/vault.yml", CF)
+        and ctx.lacks("secrets.index.json", CF)
+        and ctx.lacks("/usr/libexec/secrets-index", CF)
+        and ctx.lacks("/usr/libexec/secrets-seed", CF),
     )
     report.check("the manifest ships at the bootc-owned path", ctx.nonempty(manifest))
     report.check(
@@ -421,34 +446,6 @@ def _secrets(ctx: Context, report: Report) -> None:
         ctx.has(
             "chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest",
             CF,
-        ),
-    )
-    report.check(
-        "the seed reads the bootc-owned manifest",
-        ctx.has(
-            "SMORTRESS_SECRETS_IMAGE_MANIFEST",
-            "units/tooling/src/homelab/tooling/server_services.py",
-        ),
-    )
-    report.check(
-        "the seed's image manifest default is the bootc path",
-        ctx.has(
-            "/usr/share/homelab/secrets.manifest",
-            "units/tooling/src/homelab/tooling/server_services.py",
-        ),
-    )
-    report.check(
-        "the seed refreshes the manifest the decrypt reads",
-        ctx.has(
-            'HOMELAB_SECRETS_MANIFEST", "/etc/homelab/secrets.manifest"',
-            "units/tooling/src/homelab/tooling/server_services.py",
-        ),
-    )
-    report.check(
-        "the boot decrypt still reads the /etc copy",
-        ctx.has(
-            'HOMELAB_SECRETS_MANIFEST", "/etc/homelab/secrets.manifest"',
-            "units/tooling/src/homelab/tooling/server_services.py",
         ),
     )
     report.check(
@@ -509,29 +506,33 @@ def run(ctx: Context, report: Report) -> None:
         ),
     )
     report.check(
-        "the port unit converges rather than labels",
-        ctx.has(
-            "ExecStart=/usr/libexec/selinux-policy-converge ports",
-            f"{SYSTEMD}/selinux-caddy-proxy.service",
-        ),
+        "no SELinux port-label unit ships",
+        not ctx.exists(f"{SYSTEMD}/selinux-caddy-proxy.service"),
     )
     report.check(
-        "the image copies the tooling package for the converge helper",
+        "the Syncthing GUI proxy runs unconfined without a port label",
+        ctx.has_line(
+            "SecurityLabelDisable=true", f"{MATERIA}/syncthing/syncthing-gui-proxy.container"
+        )
+        and ctx.has_line("Network=host", f"{MATERIA}/syncthing/syncthing-gui-proxy.container"),
+    )
+    report.check(
+        "the image copies the tiny boot-helper runtime for the converge helper",
         ctx.has(
             "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv", CF
         )
-        and ctx.has("exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli", CF),
+        and ctx.has("exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli", CF),
     )
     report.check(
         "the image installs the converge helper shim",
         ctx.has(
-            "for command in access-lockdown secrets-seed sops-decrypt selinux-policy-converge user-password; do",
+            "for command in access-lockdown sops-decrypt selinux-policy-converge user-password data-health; do",
             CF,
         ),
     )
     report.check(
         "the converge helper is present",
-        ctx.nonempty("units/tooling/src/homelab/tooling/server_services.py"),
+        ctx.nonempty("units/boot-helper/src/homelab/boot_helper/server_services.py"),
     )
     report.check(
         "no boot unit writes the policy store unconditionally",
@@ -551,7 +552,7 @@ def run(ctx: Context, report: Report) -> None:
     totp_excludes = [
         "units/hosts/server/src/homelab/server/**",
         "units/hosts/server/tests/**",
-        "units/hosts/server/image/Containerfile",
+        "units/hosts/server/image/**",
         "units/hosts/laptop/src/**",
         "units/hosts/laptop/tests/**",
     ]
@@ -568,11 +569,11 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the storage table names no tenant dataset",
-        ctx.lacks("state/apps", "units/tooling/src/homelab/tooling/storage.py"),
+        ctx.lacks("state/apps", "units/boot-helper/src/homelab/boot_helper/storage.py"),
     )
     report.check(
         "the storage table names no tenant owner",
-        ctx.lacks("apps:apps", "units/tooling/src/homelab/tooling/storage.py"),
+        ctx.lacks("apps:apps", "units/boot-helper/src/homelab/boot_helper/storage.py"),
     )
     report.check(
         "the image enables no tenant readiness instance", ctx.lacks("zfs-ready@state-apps", CF)
@@ -676,7 +677,7 @@ def run(ctx: Context, report: Report) -> None:
     report.check("the image enables the data formatting oneshot", ctx.has("data-init.service", CF))
     report.check(
         "the image installs the data formatting helper",
-        ctx.has("exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli", CF)
+        ctx.has("exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli", CF)
         and ctx.has(
             "storage-layout init-zpool zfs-ready apply-cache-quota init-data-luks open-hdd fix-crypttab",
             CF,
@@ -684,23 +685,23 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the data key is generated on the host",
-        ctx.has("os.urandom(64)", "units/tooling/src/homelab/tooling/storage_luks.py"),
+        ctx.has("os.urandom(64)", "units/boot-helper/src/homelab/boot_helper/storage_luks.py"),
     )
     report.check(
         "the data key is root-only",
-        ctx.has('"chmod", "0400"', "units/tooling/src/homelab/tooling/storage_luks.py"),
+        ctx.has('"chmod", "0400"', "units/boot-helper/src/homelab/boot_helper/storage_luks.py"),
     )
     report.check(
         "the data partition is formatted by the oneshot",
-        ctx.has('"luksFormat"', "units/tooling/src/homelab/tooling/storage_luks.py"),
+        ctx.has('"luksFormat"', "units/boot-helper/src/homelab/boot_helper/storage_luks.py"),
     )
     report.check(
         "the data crypttab entry stays out of the initramfs",
-        ctx.lacks("x-initrd.attach", "units/tooling/src/homelab/tooling/storage_luks.py"),
+        ctx.lacks("x-initrd.attach", "units/boot-helper/src/homelab/boot_helper/storage_luks.py"),
     )
     report.check(
         "the data crypttab entry cannot block boot",
-        ctx.has("luks,discard,nofail", "units/tooling/src/homelab/tooling/storage_luks.py"),
+        ctx.has("luks,discard,nofail", "units/boot-helper/src/homelab/boot_helper/storage_luks.py"),
     )
     report.check(
         "HDD unlock cannot block boot",

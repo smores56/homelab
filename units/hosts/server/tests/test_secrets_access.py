@@ -11,6 +11,10 @@ import pytest
 
 
 def _text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/server/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -39,7 +43,7 @@ def test_secrets_manifest_and_password_unit(repo_root: Path) -> None:
             if line.split() and line.split()[0] == name
         ]
         assert len(rows) == 1, name
-        assert rows[0][1:3] == ["vault.yml", key], name
+        assert rows[0][1:3] == ["boot-secrets", key], name
         assert rows[0][3:] == ["root", "root", "0400", output], name
     assert "agent-github-token.yaml" not in manifest
     assert not (repo_root / "units/hosts/server/state/rootfs/etc/homelab/secrets.manifest").exists()
@@ -55,9 +59,11 @@ def test_secrets_manifest_and_password_unit(repo_root: Path) -> None:
     assert "usermod -p" not in unit
 
     sops_unit = _text(repo_root, "units/hosts/server/state/systemd/sops-decrypt.service")
-    assert "ExecStartPre=/usr/libexec/secrets-seed" in sops_unit
+    assert "ExecStartPre=" not in sops_unit
+    assert "secrets-seed" not in sops_unit
+    assert "ExecStart=/usr/libexec/sops-decrypt" in sops_unit
     assert "After=local-fs.target" in sops_unit
-    services = _text(repo_root, "units/tooling/src/homelab/tooling/server_services.py")
+    services = _text(repo_root, "units/boot-helper/src/homelab/boot_helper/server_services.py")
     assert '["chpasswd", "-e"]' in services
     assert "usermod -p" not in services
     assert 'account = "smores"' in services
@@ -75,7 +81,7 @@ def test_check_access_secrets_verifies_the_central_vault_metadata(
     output = capsys.readouterr().out
     assert "ok   the central vault is SOPS-encrypted" in output
     assert "ok   the central vault is ciphertext" in output
-    assert "ok   restic-password.yaml names the central vault" in output
+    assert "ok   restic-password.yaml names the boot bundle" in output
 
 
 def test_containerfile_verifies_pinned_binaries_and_shims(repo_root: Path) -> None:
@@ -84,15 +90,29 @@ def test_containerfile_verifies_pinned_binaries_and_shims(repo_root: Path) -> No
         'echo "${SOPS_SHA256}  /tmp/sops" | sha256sum -c -',
         'echo "${AGE_SHA256}  /tmp/age.tar.gz" | sha256sum -c -',
         'echo "${RESTIC_SHA256}  /tmp/restic.bz2" | sha256sum -c -',
-        'echo "${ZELLIJ_SHA256}  /tmp/zellij" | sha256sum -c -',
         "chmod 0600 /etc/ssh/sudo_authorized_keys",
-        "chmod 0600 /etc/homelab/secrets/*.yml",
-        "COPY units/materia/state/secrets/vault.yml /etc/homelab/secrets/vault.yml",
         "chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest",
         "test -e /etc/ssh/sudo_authorized_keys",
         "! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores",
     ):
         assert expected in text, expected
+    for forbidden in (
+        "units/materia/state/secrets/vault.yml",
+        "/etc/homelab/secrets/vault.yml",
+        "secrets.index.json",
+        "/usr/libexec/secrets-index",
+        "/usr/libexec/secrets-seed",
+    ):
+        assert forbidden not in text, forbidden
+    for command in (
+        "access-lockdown",
+        "sops-decrypt",
+        "selinux-policy-converge",
+        "user-password",
+        "data-health",
+    ):
+        assert command in text, command
+    assert "secrets-seed" not in text
 
 
 def test_access_bootstrap_marks_wired_interfaces_and_fails_before_claim(

@@ -30,6 +30,10 @@ def _write_exe(path: Path, content: str) -> Path:
 
 
 def _text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/server/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -91,6 +95,8 @@ if entrypoint is None:
     entrypoint = positionals.pop(0)
 if entrypoint.endswith("/bin/cat") or entrypoint == "cat":
     os.execvpe("cat", ["cat", *positionals], container_env)
+if entrypoint in ("/bin/sh", "sh"):
+    os.execvpe(entrypoint, [entrypoint, *positionals], container_env)
 os.execvpe(os.environ["STUB_TOOL"], [os.environ["STUB_TOOL"], *positionals], container_env)
 """
 
@@ -189,7 +195,6 @@ def _setup_capture(
         "GITHUB_CAPTURE_ROOT": str(root),
         "GITHUB_CAPTURE_MOUNTINFO": str(mountinfo),
         "GITHUB_CAPTURE_PATH": str(tool_path),
-        "GITHUB_CAPTURE_GIT": real_git,
         "GITHUB_CAPTURE_VERSION_FILE": str(tmp_path / "version"),
         "GITHUB_CAPTURE_ASKPASS": str(askpass),
         "GITHUB_CAPTURE_SHIM_DIR": str(tmp_path / "shim"),
@@ -198,7 +203,6 @@ def _setup_capture(
         "PODMAN_LOG": str(podman_log),
         "PODMAN_SECRET_TOKEN": TOKEN,
         "STUB_TOOL": str(tool_path),
-        "GITHUB_CAPTURE_SETPRIV": str(bin_dir / "setpriv"),
     }
     if extra_env:
         env.update(extra_env)
@@ -572,7 +576,7 @@ def test_capture_compares_with_previous_manifest_and_keeps_it_on_regression(
     assert manifest.read_text(encoding="utf-8") == before
 
 
-def test_capture_derives_account_from_dataset_and_reads_git_as_owner(
+def test_capture_derives_account_from_dataset_and_verifies_git_in_the_compose_container(
     repo_root: Path, tmp_path: Path
 ) -> None:
     spec = _setup_capture(repo_root, tmp_path)
@@ -586,25 +590,25 @@ def test_capture_derives_account_from_dataset_and_reads_git_as_owner(
         "--secret materia-host-jobs-github-token,type=mount,target=/run/secrets/github-token,uid=4242,gid=4343,mode=0400"
         in tool_line
     )
-
-    logged = _setup_capture(repo_root, tmp_path / "logged")
-    git_log = tmp_path / "logged/git.log"
-    logger = _write_exe(
-        tmp_path / "logged/git-logger",
-        "#!/usr/bin/env bash\n"
-        f'printf "%s %s\\n" "$(id -u)" "$*" >>"{git_log}"\n'
-        f'exec "{logged["real_git"]}" "$@"\n',
-    )
-    completed_logged = _capture(repo_root, logged, GITHUB_CAPTURE_GIT=str(logger))
-    assert completed_logged.returncode == 0, completed_logged.stderr
-    lines = git_log.read_text(encoding="utf-8").splitlines()
-    assert any(
-        line.endswith(
-            f"-C {logged['root']}/github/repositories/alpha/repository rev-parse --git-dir"
-        )
-        for line in lines
-    )
-    assert '"$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups' in _text(repo_root, SCRIPT)
+    # Mirror verification runs in the same pinned image, as the dataset's owner,
+    # with no network and the dataset read-only, so the host needs neither git
+    # nor setpriv.
+    assert "--entrypoint /bin/sh" in log
+    for needle in (
+        "--pull=never",
+        "--read-only",
+        "--network none",
+        "--user 4242:4343",
+        f"--volume {spec['root']}:{spec['root']}:ro",
+        "rev-parse --git-dir",
+        "rev-parse --verify -q HEAD",
+        "for-each-ref",
+    ):
+        assert needle in log, needle
+    script = _text(repo_root, SCRIPT)
+    assert "setpriv" not in script
+    assert "GITHUB_CAPTURE_GIT" not in script
+    assert "git_read" not in script
 
 
 def test_capture_script_and_host_job_unit_contracts(repo_root: Path) -> None:
@@ -625,6 +629,8 @@ def test_capture_script_and_host_job_unit_contracts(repo_root: Path) -> None:
     )
     assert "root_uid" in script
     assert "GITHUB_CAPTURE_(UID|GID)" not in script
+    assert "GITHUB_CAPTURE_GIT" not in script
+    assert "setpriv" not in script
     manifest = _text(repo_root, MANIFEST)
     assert 'Secrets = ["host-jobs-github-token"]' in manifest
     assert 'Service = "github-capture.service"' in manifest

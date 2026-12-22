@@ -53,9 +53,9 @@ def run_checker(repo_root: Path) -> subprocess.CompletedProcess[str]:
 def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     tree = tmp_path / "repo"
     for directory in (
-        "units/hosts/server/image",
+        "units/hosts/server/image/fragments",
         "units/hosts/server/state/rootfs/usr/share/homelab",
-        "units/hosts/edge/image",
+        "units/hosts/edge/image/fragments",
         "units/hosts/edge/state",
     ):
         (tree / directory).mkdir(parents=True)
@@ -65,19 +65,21 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     shutil.copytree(
         repo_root / "units/platform/state/hosts.d", tree / "units/platform/state/hosts.d"
     )
+    shutil.copytree(
+        repo_root / "units/platform/state/modules", tree / "units/platform/state/modules"
+    )
+    for host in ("server", "edge"):
+        shutil.copy2(
+            repo_root / f"units/hosts/{host}/image/modules.txt",
+            tree / f"units/hosts/{host}/image/modules.txt",
+        )
+        for fragment in (repo_root / f"units/hosts/{host}/image/fragments").glob("*"):
+            shutil.copy2(fragment, tree / f"units/hosts/{host}/image/fragments" / fragment.name)
     renderer_target = tree / "units/platform/src/homelab/platform"
     renderer_target.mkdir(parents=True)
     shutil.copy2(
         repo_root / "units/platform/src/homelab/platform/render_units.py",
         renderer_target / "render_units.py",
-    )
-    shutil.copy2(
-        repo_root / "units/hosts/server/image/Containerfile",
-        tree / "units/hosts/server/image/Containerfile",
-    )
-    shutil.copy2(
-        repo_root / "units/hosts/edge/image/Containerfile",
-        tree / "units/hosts/edge/image/Containerfile",
     )
     shutil.copy2(
         repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest",
@@ -115,10 +117,13 @@ def test_failure_hook_without_shipped_target_fails(repo_root: Path, tmp_path: Pa
 
 def test_helper_image_does_not_install_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    containerfile = tree / "units/hosts/edge/image/Containerfile"
-    containerfile.write_text(
-        containerfile.read_text().replace("/usr/libexec/boot-counter", "/usr/libexec/nothing")
-    )
+    for containerfile in [
+        *sorted((tree / "units/hosts/edge/image/fragments").glob("*.Containerfile")),
+        *sorted((tree / "units/platform/state/modules").glob("*/fragments/*.Containerfile")),
+    ]:
+        containerfile.write_text(
+            containerfile.read_text().replace("/usr/libexec/boot-counter", "/usr/libexec/nothing")
+        )
     proc = run_checker(tree)
     assert proc.returncode != 0
     assert "installs no such helper" in combined(proc)
@@ -126,7 +131,7 @@ def test_helper_image_does_not_install_fails(repo_root: Path, tmp_path: Path):
 
 def test_timer_image_never_enables_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    containerfile = tree / "units/hosts/edge/image/Containerfile"
+    containerfile = tree / "units/hosts/edge/image/fragments/host.Containerfile"
     containerfile.write_text(
         containerfile.read_text().replace("image-update.timer", "nothing.timer")
     )

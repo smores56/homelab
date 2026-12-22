@@ -14,4 +14,4 @@
 smortress-deploy	5m	15m	pushover:high,email	units/platform/state/hosts.d/server.env
 smoresnet-fleet	1d	6h	pushover:high,email	.github/workflows/verify-fleet.yml
 smoresnet-boot	1d	6h	pushover:emergency,email	units/platform/state/hosts.d/edge.env
-smortress-data	15m	45m	pushover:high,email	units/tooling/src/homelab/tooling/data_health.py
+smortress-data	15m	45m	pushover:high,email	units/boot-helper/src/homelab/boot_helper/data_health.py

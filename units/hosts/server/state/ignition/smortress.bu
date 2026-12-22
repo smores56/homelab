@@ -13,10 +13,11 @@
 # command appends `ip=dhcp rd.neednet=1` so dracut can reach Tang before root
 # is opened; no mutable network manager unit or sync unit is configured here.
 #
-# Rendered by the render-ignition tooling command. No secret enters this file (design
-# #701): the only key slots are the Clevis binding and a key the host generates
-# for itself. The render is still mode 0600 because it carries the account
-# password hash; FCOS removes /boot/ignition after provisioning.
+# Rendered by the render-ignition tooling command. No plaintext secret enters
+# this file (design #701): the Clevis key slots stay empty, the account hash is
+# the same ciphertext published in the vault, and the boot secret bundle is an
+# age-encrypted host artifact. The render is still mode 0600 because of the
+# account password hash; FCOS removes /boot/ignition after provisioning.
 variant: fcos
 version: 1.7.0
 
@@ -42,6 +43,10 @@ storage:
   directories:
     - path: /etc/ucore-autorebase
       mode: 0754
+    # The tmpfiles rule creates the same 0711 tree after boot; Ignition must
+    # not create it 0755 first while staging the encrypted boot bundle child.
+    - path: /var/lib/homelab
+      mode: 0711
   # The authorised-key directory that used to sit under /var/lib/homelab is gone
   # with the Ignition-delivered key set (design #767): the key ships in the image
   # at /etc/ssh/authorized_keys.d/smores. /var/lib/homelab itself stays, at 0711
@@ -115,6 +120,15 @@ storage:
       overwrite: true
       contents:
         local: units/platform/state/containers/registries.d/ghcr.io-homelab.yaml
+    # The host-staged age-encrypted boot-only secret bundle. Only ciphertext
+    # enters Ignition; the machine age identity comes from the recovery kit
+    # after first boot (units/hosts/server/runbook.md 1.7). overwrite: false
+    # keeps any host-staged rotation authoritative if Ignition ever runs again.
+    - path: /var/lib/homelab/boot-secrets
+      mode: 0600
+      overwrite: false
+      contents:
+        local: units/hosts/server/state/ignition/operator/boot-secrets
 
 systemd:
   units:

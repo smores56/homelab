@@ -52,7 +52,7 @@ def _runtime_stage_dnf(text: str) -> list[str] | None:
     return [line for line in lines[last + 1 :] if "dnf" in line]
 
 
-def _runtime_installs_only_caddy(text: str) -> bool:
+def _runtime_installs_only_greenboot(text: str) -> bool:
     dnf_lines = _runtime_stage_dnf(text)
     if dnf_lines is None:
         return False
@@ -64,10 +64,7 @@ def _runtime_installs_only_caddy(text: str) -> bool:
             line.strip(),
         ):
             continue
-        if (
-            "--setopt=install_weak_deps=False install caddy greenboot git-core google-noto-sans-cjk-vf-fonts;"
-            in line
-        ):
+        if "--setopt=install_weak_deps=False install greenboot;" in line:
             continue
         if "dnf5 clean all;" in line or "rm -rf /var/cache/dnf /var/cache/libdnf5" in line:
             continue
@@ -77,12 +74,10 @@ def _runtime_installs_only_caddy(text: str) -> bool:
 
 def _state_tree_copy_sources(sources: list[str]) -> list[str]:
     prefixes = ("units/materia/state", "units/hosts/laptop/state/sysext")
-    allowed = {"units/materia/state/secrets/vault.yml"}
     return [
         source
         for source in sources
-        if source not in allowed
-        and any(source == prefix or source.startswith(prefix + "/") for prefix in prefixes)
+        if any(source == prefix or source.startswith(prefix + "/") for prefix in prefixes)
     ]
 
 
@@ -117,8 +112,8 @@ def _quadlet_autoupdates(ctx: Context, path: str) -> bool:
 
 def run(ctx: Context, report: Report) -> None:
     report.check(
-        "the runtime stage installs only the proxy, git, boot and font packages",
-        _runtime_installs_only_caddy(ctx.containerfile_text()),
+        "the runtime stage installs only the boot package",
+        _runtime_installs_only_greenboot(ctx.containerfile_text()),
     )
     base_fixture = (
         "FROM ${BASE_IMAGE} AS sudo-build\n"
@@ -128,23 +123,26 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "a named final stage is still the runtime stage",
-        _runtime_installs_only_caddy(base_fixture),
+        _runtime_installs_only_greenboot(base_fixture),
     )
-    install_line = (
-        "    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core "
-        "google-noto-sans-cjk-vf-fonts; \\\n"
-    )
+    install_line = "    dnf5 -y --setopt=install_weak_deps=False install greenboot; \\\n"
     report.check(
-        "the runtime stage's four package names are accepted",
-        _runtime_installs_only_caddy(base_fixture + install_line),
+        "the runtime stage's greenboot package is accepted",
+        _runtime_installs_only_greenboot(base_fixture + install_line),
     )
     report.check(
         "an unlisted package name in the runtime stage is refused",
-        not _runtime_installs_only_caddy(
+        not _runtime_installs_only_greenboot(
             base_fixture
             + install_line
-            + "    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core "
-            "google-noto-sans-cjk-vf-fonts pam; \\\n"
+            + "    dnf5 -y --setopt=install_weak_deps=False install greenboot pam; \\\n"
+        ),
+    )
+    report.check(
+        "a removed host package in the runtime stage is refused",
+        not _runtime_installs_only_greenboot(
+            base_fixture + "    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot "
+            "git-core google-noto-sans-cjk-vf-fonts; \\\n"
         ),
     )
 
@@ -155,8 +153,8 @@ def run(ctx: Context, report: Report) -> None:
         (completed.stdout + completed.stderr).strip(),
     )
     deploy_files = (
-        "units/tooling/src/homelab/tooling/deploy_page.py",
-        "units/tooling/src/homelab/tooling/notify.py",
+        "units/platform/state/modules/boot-helper-runtime/scripts/deploy-page",
+        "units/boot-helper/src/homelab/boot_helper/notify.py",
         f"{ROOTFS}/usr/share/homelab/deploy-units.txt",
         "units/platform/state/systemd/units/image-update.service.in",
         "units/platform/state/systemd/units/image-update.timer.in",
@@ -165,7 +163,6 @@ def run(ctx: Context, report: Report) -> None:
         "units/platform/state/systemd/units/boot-rw.service.in",
         "units/platform/state/systemd/units/deploy-page@.service.in",
         "units/platform/state/hosts.d/server.env",
-        "units/materia/state/secrets/vault.yml",
     )
     present = [relative for relative in deploy_files if ctx.exists(relative)]
     unpublished: list[str] = [
@@ -275,7 +272,9 @@ def run(ctx: Context, report: Report) -> None:
     report.check(
         "the agent socket publisher lives under the user runtime dir",
         ctx.has("XDG_RUNTIME_DIR", agent_sock)
-        or ctx.has("XDG_RUNTIME_DIR", "units/hosts/server/src/homelab/server/ssh_agent_sock.py"),
+        or ctx.has(
+            "XDG_RUNTIME_DIR", "units/boot-helper/src/homelab/boot_helper/ssh_agent_sock.py"
+        ),
     )
     report.check(
         "the agent socket publisher is handed the directory, not a home path",
@@ -342,7 +341,7 @@ def run(ctx: Context, report: Report) -> None:
             not _quadlet_autoupdates(ctx, str(fixture)),
         )
 
-    template_file = f"{ROOTFS}/usr/share/homelab/agent/opencode.json"
+    template_file = f"{MATERIA}/agent/templates/opencode.json"
     report.check(
         "image rootfs carries the assistant config template",
         ctx.nonempty(template_file),
@@ -442,7 +441,7 @@ def run(ctx: Context, report: Report) -> None:
         for path in [
             *ctx.glob("units/hosts/server/state/quadlet/*.container"),
             *ctx.glob(f"{MATERIA}/*/*.container"),
-            *ctx.glob(f"{ROOTFS}/usr/share/homelab/agent/*.json"),
+            *ctx.glob(f"{MATERIA}/agent/templates/*.json"),
         ]
         if "agent-tinyfish-api-key" in ctx.text(path)
     )
@@ -480,17 +479,17 @@ def run(ctx: Context, report: Report) -> None:
         report.check(f"image enables {unit}", ctx.has(unit, CF))
     report.check(
         "agent config is installed read-only",
-        ctx.has("0o444", "units/tooling/src/homelab/tooling/server_services.py"),
+        ctx.has("0o444", "units/boot-helper/src/homelab/boot_helper/server_services.py"),
     )
     report.check(
         "image rootfs carries the hledger account mapping",
-        ctx.nonempty(f"{ROOTFS}/usr/share/homelab/agent/hledger-accounts.json"),
+        ctx.nonempty(f"{MATERIA}/agent/templates/hledger-accounts.json"),
     )
     report.check(
         "the hledger mapping is seeded once and never overwritten",
         ctx.has(
             "if not os.path.lexists(accounts_destination):",
-            "units/tooling/src/homelab/tooling/server_services.py",
+            "units/boot-helper/src/homelab/boot_helper/server_services.py",
         ),
     )
     report.check(
@@ -660,7 +659,7 @@ def run(ctx: Context, report: Report) -> None:
         "10.89.77.0/24",
         "10.89.79.0/24",
         "10.89.80.0/24",
-        "publish-images.yml",
+        "publish.yml",
     )
     missing_preflight = _missing(runbook, preflight_needles)
     report.check(

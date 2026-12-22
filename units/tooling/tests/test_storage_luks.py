@@ -11,10 +11,11 @@ import textwrap
 from pathlib import Path
 
 import pytest
-from homelab.tooling import storage_crypttab, storage_luks
+from homelab.boot_helper import storage_crypttab, storage_luks
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TOOLING_SRC = REPO_ROOT / "units/tooling/src"
+HELPER_SRC = REPO_ROOT / "units/boot-helper/src"
 
 
 def write_script(path: Path, body: str) -> Path:
@@ -25,7 +26,9 @@ def write_script(path: Path, body: str) -> Path:
 
 def run_cli(command: str, args: list[str] | None = None) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(TOOLING_SRC) + os.pathsep + env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        str(TOOLING_SRC) + os.pathsep + str(HELPER_SRC) + os.pathsep + env.get("PYTHONPATH", "")
+    )
     return subprocess.run(
         [sys.executable, "-m", "homelab.tooling.cli", command, *(args or [])],
         env=env,
@@ -392,11 +395,11 @@ def test_fix_crypttab_cli_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_luks_source_keeps_the_access_check_contract() -> None:
-    source = (TOOLING_SRC / "homelab/tooling/storage_luks.py").read_text()
+    source = (HELPER_SRC / "homelab/boot_helper/storage_luks.py").read_text()
     assert "os.urandom(64)" in source
     assert '"chmod", "0400"' in source
     assert '"luksFormat"' in source
     assert "luks,discard,nofail" in source
     assert "x-initrd.attach" not in source
-    crypttab_source = (TOOLING_SRC / "homelab/tooling/storage_crypttab.py").read_text()
+    crypttab_source = (HELPER_SRC / "homelab/boot_helper/storage_crypttab.py").read_text()
     assert "x-initrd" in crypttab_source
