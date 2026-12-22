@@ -13,10 +13,9 @@
 # guards drift from the server's: the argument lived in one file and a pointer
 # to it in the other.
 #
-# The caller owns the trigger: publish-server-image.yml, publish-edge-image.yml,
-# publish-laptop-image.yml and publish-tang-image.yml name their host and
-# artifact for .github/workflows/classify-push.yml, which classifies the push
-# range. This definition never sees a pull_request.
+# The caller owns the trigger: publish.yml plans which host images a push or
+# dispatch needs and passes each host with the base digest the plan resolved.
+# This definition never sees a pull_request.
 #
 # The image name is turned into a path, a file to source and an argument to the
 # build only after the `validate` job's `case` has whitelisted it, and it reaches
@@ -29,6 +28,10 @@ on:
     inputs:
       image:
         description: "server, edge, laptop, or tang"
+        required: true
+        type: string
+      base_digest:
+        description: "the moving base stream's resolved sha256 digest from the publish plan"
         required: true
         type: string
 
@@ -62,6 +65,7 @@ jobs:
         # build script that takes any argument.
         env:
           IMAGE: ${{ inputs.image }}
+          BASE_DIGEST: ${{ inputs.base_digest }}
         run: |
           case "$IMAGE" in
             server | edge | laptop | tang) ;;
@@ -70,6 +74,10 @@ jobs:
               exit 1
               ;;
           esac
+          if [[ ! $BASE_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            printf '::error::invalid base digest %s\n' "$BASE_DIGEST"
+            exit 1
+          fi
 
   publish:
     name: build, push, sign, verify
@@ -94,18 +102,18 @@ jobs:
           sudo apt-get install -y --no-install-recommends podman skopeo
       - name: laptop static checks
         # units/hosts/laptop/src/homelab/laptop/check.py holds this host's invariants
-        # (base-tag doctrine, the package set, the PAM stacks, NymVPN
-        # vendoring); it ran before the build in the laptop's own workflow and
+        # (base-tag doctrine, the package set, the PAM stacks, the sysext
+        # layer boundary); it ran before the build in the laptop's own workflow and
         # keeps that place here.
         if: inputs.image == 'laptop'
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/hosts/laptop/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.laptop.check
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/hosts/laptop/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.laptop.check
       - name: tang static checks
         # units/hosts/tang/src/homelab/tang/check.py holds this host's invariants: the
         # arm64 base, the vendored Tailscale pin, the two Tang listeners'
         # allowlists, the stage-only update window and the policy the host
         # trusts its own updates with.
         if: inputs.image == 'tang'
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/hosts/tang/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tang.check
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/hosts/tang/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tang.check
       - uses: ./.github/actions/install-ci-tools
         with:
           # The tang image is arm64 and this runner is arm64, so it takes the
@@ -129,14 +137,13 @@ jobs:
           mkdir -p "$HOME/.config/containers"
           printf '%s' '{"default":[{"type":"insecureAcceptAnything"}]}' \
             >"$HOME/.config/containers/policy.json"
-      - name: resolve the base digest
-        # The base tracks a uCore stream tag, so the digest is whatever the tag
-        # names when the build starts. Resolve it here rather than inside the
-        # build: a registry failure fails the job before anything is built, and
-        # the run summary and the image label both name the digest that build ran
-        # on. The tag moves, so this digest is a record, not a pin.
+      - name: record the base digest from the plan
+        # The plan job resolves the moving base stream once per affected host;
+        # this job records that digest in the image label and run summary and
+        # never resolves a second digest that could race the plan's.
         env:
           IMAGE: ${{ inputs.image }}
+          BASE_DIGEST: ${{ inputs.base_digest }}
         run: |
           set -euo pipefail
           . units/platform/state/pins.env
@@ -148,21 +155,19 @@ jobs:
             laptop) . units/hosts/laptop/state/pins.env; base=$BASE_IMAGE ;;
             tang) . units/hosts/tang/state/pins.env; base=$BASE_IMAGE ;;
           esac
-          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
-          if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::cannot resolve the base digest of $base: $digest"
-            exit 1
-          fi
-          echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"
+          echo "BASE_DIGEST=$BASE_DIGEST" >>"$GITHUB_ENV"
           {
             echo "### Base image"
             echo
             echo "- \`$base\` (stream tag)"
-            echo "- \`${base}@${digest}\` (resolved by this run)"
+            echo "- \`${base}@${BASE_DIGEST}\` (resolved by the plan)"
             echo
           } >>"$GITHUB_STEP_SUMMARY"
-          echo "base: ${base}@${digest}"
+          echo "base: ${base}@${BASE_DIGEST}"
       - name: wait for the shared python-base image
+        # The tang image has no Python runtime stage and never pulls
+        # python-base, so it must not wait on that publish.
+        if: inputs.image != 'tang'
         # A host push and the python-base publish start together on main, and
         # the first bootstrap has no tag yet. The build resolves the default
         # PYTHON_BASE_IMAGE from GHCR, so wait for the published tag before
@@ -196,7 +201,7 @@ jobs:
         env:
           IMAGE: ${{ inputs.image }}
           REGISTRY_AUTH_FILE: ${{ runner.temp }}/build-auth.json
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE" --cache-repo "ghcr.io/smores56/homelab/${IMAGE}-build-cache"
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE" --cache-repo "ghcr.io/smores56/homelab/${IMAGE}-build-cache"
       - name: lint the built image
         # The image's own unit check, run inside the image so the base's bootc
         # judges it. `systemd-analyze verify` has no whole-root mode (it exits

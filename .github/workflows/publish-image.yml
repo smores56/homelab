@@ -71,7 +71,7 @@ jobs:
           DOCKERFILE: ${{ inputs.dockerfile }}
           CONTEXT: ${{ inputs.context }}
           PIN_PREFIX: ${{ inputs.pin_prefix }}
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli publish-inputs
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli publish-inputs
 
   publish:
     name: build, sign, verify

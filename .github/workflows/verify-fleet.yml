@@ -69,7 +69,7 @@ jobs:
       # whole fleet's.
       - name: probe the fleet
         id: probe
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli verify-fleet
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli verify-fleet
       # The account must still hold the checks the repository declares. A check
       # deleted in the dashboard, or one recreated with the wrong period, is a
       # page that will never arrive; this is the only place anything compares the
@@ -82,7 +82,7 @@ jobs:
         id: assert
         env:
           HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_READ_KEY }}
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli notify-sync --assert
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli notify-sync --assert
       # `always()` because the ping is the report, not a gate: a red probe must
       # still page, and a probe that never ran (a join that failed) is a red run the
       # operator should hear about. The URL carries the capability, so it is never
@@ -111,8 +111,8 @@ jobs:
           # A failed assertion pages too: the check it names is the one whose
           # period or existence is now in doubt.
           if [[ $PROBE_OUTCOME == success && $ASSERT_OUTCOME == success ]]; then
-            PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli notify-ping smoresnet-fleet success --require
+            PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli notify-ping smoresnet-fleet success --require
           else
-            PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli notify-ping smoresnet-fleet fail --require
+            PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli notify-ping smoresnet-fleet fail --require
           fi
           echo "pinged Healthchecks: $PROBE_OUTCOME"

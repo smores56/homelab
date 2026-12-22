@@ -1,0 +1,137 @@
+# One publish umbrella for every artifact this repository builds (design:runtime
+# realignment). A main push, dispatch or the laptop pair's schedule runs a single
+# plan job; it maps the change onto host images (with the base stream resolved
+# to a digest once), sysext layers, and base/derived application images. Parallel
+# matrices then call the generic reusable build definitions, with base images
+# ahead of the images that derive FROM their tags and host images behind the
+# shared application/base publish.
+name: publish
+
+on:
+  push:
+    branches: [main]
+  # Terra rebuilds the pair up to four times a day, so the schedule is its
+  # cadence, half an hour behind it. The plan selects only sysext layers on a
+  # schedule: a night the pair did not move resolves the same NEVRA and
+  # publishes nothing.
+  schedule:
+    - cron: "30 0,6,12,18 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "resolve and compare sysext layers, publish nothing"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  plan:
+    name: plan affected artifacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      base_matrix: ${{ steps.plan.outputs.base_matrix }}
+      base_count: ${{ steps.plan.outputs.base_count }}
+      derived_matrix: ${{ steps.plan.outputs.derived_matrix }}
+      derived_count: ${{ steps.plan.outputs.derived_count }}
+      sysext_matrix: ${{ steps.plan.outputs.sysext_matrix }}
+      sysext_count: ${{ steps.plan.outputs.sysext_count }}
+      host_matrix: ${{ steps.plan.outputs.host_matrix }}
+      host_count: ${{ steps.plan.outputs.host_count }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # The plan diffs the pushed range and reads the moving base streams.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: install skopeo for the host base digests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+      - name: plan the affected artifacts
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            workflow_dispatch) select=(--all) ;;
+            schedule) select=(--schedule) ;;
+            *) select=(--changed "$BEFORE" "$SHA") ;;
+          esac
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
+            python3 -m homelab.tooling.cli plan-publish "${select[@]}" \
+              --github-output >>"$GITHUB_OUTPUT"
+
+  publish-base:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.base_count != '0'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.base_matrix) }}
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      name: ${{ matrix.name }}
+      dockerfile: ${{ matrix.dockerfile }}
+      pin_prefix: ${{ matrix.pin_prefix }}
+      platforms: ${{ matrix.platforms }}
+    secrets: inherit
+
+  # Rows whose Containerfile builds FROM another row's tag. That tag moves in
+  # this run, so derived images run after every base row that could move it.
+  publish-derived:
+    name: ${{ matrix.name }}
+    needs: [plan, publish-base]
+    if: >
+      always() && needs.plan.outputs.derived_count != '0' &&
+      needs.publish-base.result != 'failure' && needs.publish-base.result != 'cancelled'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.derived_matrix) }}
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      name: ${{ matrix.name }}
+      dockerfile: ${{ matrix.dockerfile }}
+      pin_prefix: ${{ matrix.pin_prefix }}
+      platforms: ${{ matrix.platforms }}
+    secrets: inherit
+
+  publish-sysext:
+    name: ${{ matrix.host }} ${{ matrix.layer }} sysext
+    needs: plan
+    if: needs.plan.outputs.sysext_count != '0'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.sysext_matrix) }}
+    uses: ./.github/workflows/publish-sysext.yml
+    with:
+      host: ${{ matrix.host }}
+      layer: ${{ matrix.layer }}
+      dry_run: ${{ inputs.dry_run || false }}
+    secrets: inherit
+
+  publish-hosts:
+    name: host image ${{ matrix.image }}
+    needs: [plan, publish-base]
+    if: >
+      always() && needs.plan.outputs.host_count != '0' &&
+      needs.publish-base.result != 'failure' && needs.publish-base.result != 'cancelled'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.host_matrix) }}
+    uses: ./.github/workflows/publish-bootc.yml
+    with:
+      image: ${{ matrix.image }}
+      base_digest: ${{ matrix.base_digest }}
+    secrets: inherit

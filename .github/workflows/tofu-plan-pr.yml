@@ -49,11 +49,11 @@ name: tofu-plan-pr
 # The homelab-tooling check-pr-secret-boundary command asserts these guards
 # statically, and the pytest suite in units/tofu/tests asserts the credential split.
 #
-# The plan is `ci.yml`'s `plan` job, and `ci.yml` holds the pull request trigger:
-# `check` is the one required check and needs this job, so the plan's verdict
-# reaches it through `needs` rather than sitting beside it as a second required
-# check. The job's own guard is what makes a docs-only pull request cheap: no
-# units/tofu/state/ change means no plan and no credential.
+# The plan is `check.yml`'s `tofu-plan` child, and `check.yml` holds the pull
+# request trigger: `check` is the one required check and needs this job, so the
+# plan's verdict reaches it through `needs` rather than sitting beside it as a
+# second required check. The job's own guard is what makes a docs-only pull
+# request cheap: no units/tofu/state/ change means no plan and no credential.
 # The homelab-tooling check-pr-secret-boundary command follows a caller into this
 # file, so the secret rule still polices it even though nothing here says
 # `pull_request`.
@@ -155,7 +155,7 @@ jobs:
       - name: assert only locked providers and no remote module
         # guard: provider-allowlist
         if: steps.guard.outputs.run == 'true'
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
 
       # The header's claim, observed: a write with each credential must come
       # back 403. Every attempt below is chosen so that a credential which could
