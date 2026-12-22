@@ -70,7 +70,7 @@ jobs:
             rm -f -- "$path"
           done
           tar -xzf /tmp/runtime-tree.tar.gz -C .
-          rm -f .runtime-publish-tree.*.b64 .github/workflows/runtime-publish-materialize.yml
+          rm -f .runtime-publish-tree.*.b64
           git add -A
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'chore: materialize runtime realignment tree'
           git push origin HEAD:smores/runtime-realignment
