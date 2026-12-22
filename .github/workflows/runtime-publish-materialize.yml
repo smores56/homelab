@@ -18,9 +18,11 @@ jobs:
       - name: Materialize exact integration tree
         shell: bash
         run: |
-          set -euo pipefail
-          cat .runtime-publish-tree.*.b64 | base64 -d > /tmp/runtime-tree.tar.gz
-          for path in \
+          set +e
+          (
+            set -euo pipefail
+            cat .runtime-publish-tree.*.b64 | base64 -d > /tmp/runtime-tree.tar.gz
+            for path in \
             .github/workflows/ci.yml
             .github/workflows/classify-push.yml
             .github/workflows/pins-watch-laptop.yml
@@ -67,10 +69,18 @@ jobs:
             units/tooling/tests/test_publish_classify.py
             units/tooling/tests/test_services_secrets_seed.py
             units/tooling/tests/test_workflows_scope.py; do
-            rm -f -- "$path"
-          done
-          tar -xzf /tmp/runtime-tree.tar.gz -C .
-          rm -f .runtime-publish-tree.*.b64
-          git add -A
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'chore: materialize runtime realignment tree'
-          git push origin HEAD:smores/runtime-realignment
+              rm -f -- "$path"
+            done
+            tar -xzf /tmp/runtime-tree.tar.gz -C .
+            rm -f .runtime-publish-tree.*.b64
+            git add -A
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'chore: materialize runtime realignment tree'
+            git push origin HEAD:smores/runtime-realignment
+          ) > /tmp/materialize.log 2>&1
+          rc=$?
+          if [ "$rc" -eq 0 ]; then
+            exit 0
+          fi
+          text="$(tail -c 6000 /tmp/materialize.log | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')"
+          echo "::error title=materialize-failed::$text"
+          exit "$rc"
