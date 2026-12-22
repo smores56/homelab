@@ -550,10 +550,10 @@ restarts it only when one of those resources changes. The apply program:
 1. exits 0 without starting Caddy while `/etc/caddy/site.env` is absent (a fresh
    sync before `edge-bootstrap` is a step not taken yet, not a fault);
 2. validates the installed Caddyfile and `site.env` with `caddy validate` inside
-   a one-shot upstream Caddy container from the same cached image
-   (`--pull=never --network=none`, read-only mounts), so a parse error leaves the
-   running configuration in service and fails the run into
-   `OnFailure=deploy-page@%n.service`;
+   a one-shot upstream Caddy container from the same image, pulling that image
+   when it is not cached yet (`--network=none` for the container, read-only
+   mounts), so a parse error leaves the running configuration in service and
+   fails the run into `OnFailure=deploy-page@%n.service`;
 3. restarts `caddy.service`, the Quadlet generated from `caddy.container` (the
    file sets `admin off`, so a restart is the only load); and
 4. asks every owned name for the status and redirect target it owns, failing if

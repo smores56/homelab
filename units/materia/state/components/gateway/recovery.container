@@ -11,6 +11,10 @@
 # absent because fusermount3 is setuid. SecurityLabelDisable keeps the host's
 # SELinux policy from hiding /dev/fuse and the mount point from the container
 # while the container itself remains read-only with only the declared volumes.
+#
+# Podman rejects uid/gid on a tmpfs mount, so the mount is root-owned sticky
+# 1777; the container runs as the single uid 1000 and its umask 077 keeps every
+# file and mountpoint it creates under /run/recovery private to that uid.
 [Unit]
 Description=Smores recovery reader and copyparty file server
 Wants=network-online.target
@@ -29,7 +33,7 @@ DropCapability=ALL
 Volume=/var/cache/recovery:/var/cache/recovery:rw,z
 Volume=/var/lib/copyparty:/var/lib/copyparty:rw,z
 Volume=/var/lib/materia/components/gateway/recovery.secret.json:/etc/homelab/recovery.secret:ro,z
-Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,uid=1000,gid=1000,mode=0700
+Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,mode=1777
 ReadOnly=true
 SecurityLabelDisable=true
 

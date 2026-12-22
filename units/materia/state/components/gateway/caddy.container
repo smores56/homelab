@@ -9,7 +9,9 @@
 #
 # caddy-apply.service validates a Caddyfile change in a one-shot container from
 # this image before restarting this Quadlet. The Caddyfile sets `admin off`, so
-# a restart is the only load path.
+# a restart is the only load path. The apply service can run before this unit
+# starts, so its validation pulls the image on a fresh host rather than assuming
+# this container already cached it.
 [Unit]
 Description=Caddy public ingress for the edge
 ConditionPathExists=/etc/caddy/site.env
