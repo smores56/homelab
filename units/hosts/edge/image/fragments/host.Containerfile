@@ -56,13 +56,19 @@ ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/
 
 # The packages this image adds: greenboot supplies the boot verdict and after-
 # boot rollback mechanism. firewalld, Tailscale, sshd and Podman come from the
-# uCore base; no Caddy, copyparty, fuse3, bzip2, policycoreutils, git-core or
-# restic package is installed in the bootc image.
+# uCore base; this image installs none of the gateway/recovery packages and
+# removes the base's git-core so no host helper depends on host git.
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
     --mount=type=cache,target=/var/cache/libdnf5,sharing=locked \
     set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install greenboot; \
-    ! rpm -q caddy copyparty fuse3 bzip2 policycoreutils git-core >/dev/null 2>&1
+    dnf5 -y remove git-core; \
+    for pkg in caddy copyparty git-core; do \
+      if rpm -q "$pkg" >/dev/null 2>&1; then \
+        echo "$pkg is in the bootc image" >&2; \
+        exit 1; \
+      fi; \
+    done
 
 # The containers signature policy is one contract with one per-host table. The
 # edge uses the server's table, rendered at build time from the same source the

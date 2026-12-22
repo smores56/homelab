@@ -985,8 +985,8 @@ MUTATIONS = [
         "the image keeps the boot contract and delegates component units",
         "units/hosts/edge/image/Containerfile",
         "sub",
-        r"policycoreutils git-core >/dev/null",
-        "policycoreutils >/dev/null",
+        r"for pkg in caddy copyparty git-core; do",
+        "for pkg in caddy copyparty; do",
     ),
     (
         "controller sops attributes removed",
