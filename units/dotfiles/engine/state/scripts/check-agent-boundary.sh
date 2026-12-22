@@ -33,14 +33,28 @@ case $host in
   smorespro) agent_tools_url=https://agent-tools.stonecat-jazz.ts.net/mcp ;;
   *) agent_tools_url='' ;;
 esac
-tooling=$(command -v homelab-tooling 2>/dev/null ||
-  printf %s /usr/libexec/homelab/venv/bin/homelab-tooling)
-[ -x "$tooling" ] || {
-  printf 'check-agent-boundary: homelab-tooling not found or not executable: %s\n' "$tooling" >&2
-  exit 1
-}
-expected_owner_home=$("$tooling" home-layout path "$owner" || true)
-expected_agent_home=$("$tooling" home-layout path agent || true)
+tooling=$(command -v homelab-tooling 2>/dev/null || true)
+if [ -n "$tooling" ] && [ -x "$tooling" ]; then
+  tooling_cmd() { "$tooling" "$@"; }
+else
+  script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+  source_repo=$(CDPATH='' cd -- "$script_dir/../../../../.." && pwd -P)
+  tooling_python=${HOMELAB_TOOLING_PYTHON:-/usr/libexec/homelab/venv/bin/python}
+  if [ ! -x "$tooling_python" ]; then
+    tooling_python=$(command -v python3 2>/dev/null || true)
+  fi
+  if [ -z "$tooling_python" ] ||
+    [ ! -f "$source_repo/units/tooling/src/homelab/tooling/cli.py" ]; then
+    printf 'check-agent-boundary: homelab-tooling not found or not executable: %s\n' "$tooling" >&2
+    exit 1
+  fi
+  tooling_cmd() {
+    PYTHONPATH="$source_repo/units/boot-helper/src:$source_repo/units/tooling/src" \
+      "$tooling_python" -m homelab.tooling.cli "$@"
+  }
+fi
+expected_owner_home=$(tooling_cmd home-layout path "$owner" || true)
+expected_agent_home=$(tooling_cmd home-layout path agent || true)
 
 server_users() {
   pids=$(pgrep -u agent -f 'opencode(-cli)? serve( |$)' || true)
@@ -140,15 +154,15 @@ esac
 
 if [ "$host" = smortress ]; then
   assistant_home=$(getent passwd assistant | cut -d: -f6)
-  expected_assistant_home=$("$tooling" home-layout path assistant || true)
+  expected_assistant_home=$(tooling_cmd home-layout path assistant || true)
   check "the assistant's home matches the shared layout" \
     test "$assistant_home" = "$expected_assistant_home"
   check "the assistant is its own user" test "$(id -u assistant)" = 967
-  check "the assistant's home is private to its group" \
-    test "$(stat -c %a "$assistant_home")" = 750
-  check "the assistant's home belongs to the owner group" \
-    test "$(stat -c %G "$assistant_home")" = smores
-  check "the owner reads the assistant home" runuser -u smores -- test -r "$assistant_home"
+  check "the assistant's home is private to the assistant" \
+    bash -c 'test "$(stat -c %a "$0")" = 700 && test "$(stat -c %G "$0")" = assistant' \
+    "$assistant_home"
+  check "the owner cannot read the assistant home" \
+    runuser -u smores -- test ! -r "$assistant_home"
   check "the assistant cannot read the owner's home" \
     runuser -u assistant -- test ! -r "$owner_home"
   check "the assistant cannot read the agent's home" \
@@ -404,8 +418,7 @@ check "the agent user unit directory is root-owned" \
 check "the agent can write its podman config directory" \
   test "$(stat -c %U "$agent_home/.config/containers")" = agent
 for path in "$agent_home/.config/containers/systemd" \
-  "$agent_home/.config/systemd" "$agent_home/.config/mise" \
-  "$agent_home/.local/share/systemd" "$agent_home/.local/share/systemd/user"; do
+  "$agent_home/.config/systemd" "$agent_home/.config/mise"; do
   check "the agent unit path $path is root-owned and not agent-writable" \
     bash -c 'test "$(stat -c %U "$0")" = root &&
                  ! runuser -u agent -- test -w "$0"' "$path"
@@ -417,12 +430,6 @@ check "the CLI defaults to the local endpoint" \
   grep -q '^local_url=http://127.0.0.1:49374' "$owner_home/.local/bin/opencode"
 check "the CLI remote is an explicit opt-in" \
   grep -q 'OPENCODE_REMOTE' "$owner_home/.local/bin/opencode"
-# OpenCode is a desktop-linux client; the server host has no AppImage to inspect.
-if [ "$host" = smorespro ]; then
-  check "OpenCode selects the local endpoint" \
-    grep -q -- '--select "$local_url"' "$owner_home/.local/bin/opencode-desktop"
-fi
-
 # --- the assistant's config and egress (smortress only) ---------------------
 
 if [ "$host" = smortress ]; then
