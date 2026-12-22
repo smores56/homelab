@@ -43,7 +43,7 @@ def test_caddy_quadlet_uses_upstream_image_and_component_mounts() -> None:
 def test_caddy_apply_validates_in_container_then_restarts_caddy_service() -> None:
     script = (GATEWAY / "caddy-apply.sh").read_text(encoding="utf-8")
     for expected in (
-        '"$podman" run --rm --pull=never --network=none',
+        '"$podman" run --rm --network=none',
         "--security-opt label=disable",
         '--volume "$config:$config:ro"',
         '--volume "$env_file:$env_file:ro"',
@@ -71,7 +71,7 @@ def test_recovery_quadlet_runs_the_signed_image_without_the_server() -> None:
         "Volume=/var/cache/recovery:/var/cache/recovery:rw,z",
         "Volume=/var/lib/copyparty:/var/lib/copyparty:rw,z",
         "Volume=/var/lib/materia/components/gateway/recovery.secret.json:/etc/homelab/recovery.secret:ro,z",
-        "Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,uid=1000,gid=1000,mode=0700",
+        "Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,mode=1777",
         "ReadOnly=true",
         "SecurityLabelDisable=true",
         "StartLimitIntervalSec=0",

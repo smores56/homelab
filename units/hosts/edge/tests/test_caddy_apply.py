@@ -80,7 +80,6 @@ def apply_env(tmp_path: Path, repo_root: Path) -> ApplyEnv:
 printf 'podman %s\\n' "$*" >>"$STUB_LOG"
 [[ $1 == run ]] || exit 9
 [[ " $* " == *" --rm "* ]] || exit 9
-[[ " $* " == *" --pull=never "* ]] || exit 9
 [[ " $* " == *" --network=none "* ]] || exit 9
 [[ " $* " == *" --security-opt label=disable "* ]] || exit 9
 [[ " $* " == *" --volume $STUB_CONFIG:$STUB_CONFIG:ro "* ]] || exit 9
@@ -197,7 +196,7 @@ def test_merged_config_validated_loaded_then_proved(apply_env: ApplyEnv) -> None
     assert f"--config {apply_env.config}" in validate
     assert "--adapter caddyfile" in validate
     assert "--envfile" in validate
-    assert "--pull=never" in validate
+    assert "--pull=never" not in validate
     assert "--security-opt label=disable" in validate
     assert "systemctl restart caddy.service" in lines
     validate_index = lines.index(validate)

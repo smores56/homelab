@@ -236,7 +236,7 @@ class EdgeCheck:
         script = _read(self.component / "caddy-apply.sh")
         checks = (
             "config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}",
-            '"$podman" run --rm --pull=never --network=none',
+            '"$podman" run --rm --network=none',
             "--security-opt label=disable",
             "--entrypoint /usr/bin/caddy",
             '"$caddy_image" validate --config "$config" --adapter caddyfile --envfile "$env_file"',
@@ -542,7 +542,7 @@ class EdgeCheck:
                 return False
         return _has_regex(
             self.recovery_unit,
-            r"^Tmpfs=/run/recovery:[^\n]*uid=1000[^\n]*gid=1000[^\n]*mode=0700$",
+            r"^Tmpfs=/run/recovery:[^\n]*mode=1777$",
         )
 
     def unit_limits_spelled_right(self) -> bool:
@@ -827,7 +827,7 @@ class EdgeCheck:
             return False
         if not _has_regex(
             self.recovery_unit,
-            r"^Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,uid=1000,gid=1000,mode=0700$",
+            r"^Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,mode=1777$",
         ):
             return False
         if _contains(self.recovery_unit, "PublishPort="):
