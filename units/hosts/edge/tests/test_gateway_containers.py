@@ -23,7 +23,7 @@ def test_caddy_quadlet_uses_upstream_image_and_component_mounts() -> None:
         "User=1000:1000",
         "AddCapability=NET_BIND_SERVICE",
         "DropCapability=ALL",
-        "Exec=run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
+        "Exec=caddy run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
         "ConditionPathExists=/etc/caddy/site.env",
         "Volume=/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z",
         "Volume=/var/lib/materia/components/gateway/site:/var/lib/materia/components/gateway/site:ro,z",

@@ -41,7 +41,7 @@ AutoUpdate=registry
 ContainerName=syncthing-gui-proxy
 Network=host
 User=1000:1000
-Exec=run --config /etc/caddy/Caddyfile --adapter caddyfile
+Exec=caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
 Environment=HOME=/var/lib/caddy
 Environment=XDG_CONFIG_HOME=/var/lib/caddy/.config
 Environment=XDG_DATA_HOME=/var/lib/caddy/.local/share
