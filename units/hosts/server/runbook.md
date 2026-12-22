@@ -5966,7 +5966,10 @@ host-specific `agent-tools` remote MCP server
 SSH key and managed host-alias config (`ssh smortress`, `ssh smoresnet`, `ssh
 smorespro`), and `warpgate-agent-key.service` registers its public key on
 Warpgate user `agent`; see §5.32. Its unit also runs the agent CDP system
-socket `browser-cdp-proxy.socket` on the podman bridge `10.88.0.1:9223`.
+socket `browser-cdp-proxy.socket` on the podman bridge `10.88.0.1:9223`. The
+proxy service runs `systemd-socket-proxyd` through `/bin/sh` so SELinux places
+it in `initrc_t`, whose domain can bind the podman-bridge port and exec the
+pinned proxy binary.
 
 The Quadlet sets `RunInit=true`, so Podman's minimal init runs as the
 container's PID 1 and reaps orphaned grandchildren from hooks and tool

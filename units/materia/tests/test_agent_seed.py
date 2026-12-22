@@ -264,7 +264,10 @@ def test_browser_cdp_gateway_is_system_units_and_old_personal_units_are_gone(
     assert "WantedBy=sockets.target" in socket
     assert "Requires=browser-cdp-proxy.socket" in service
     assert "After=browser-cdp-proxy.socket browser.service" in service
-    assert "ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:9222" in service
+    assert (
+        'ExecStart=/bin/sh -c "exec /usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:9222"'
+        in service
+    )
 
     manifest = tomllib.loads(_read(repo_root, state_root / "components/agent/MANIFEST.toml"))
     rows = {row["Service"]: row for row in manifest["Services"]}
