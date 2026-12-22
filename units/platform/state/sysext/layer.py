@@ -748,10 +748,23 @@ def _check_rows_and_files(
     _check_image_quadlets(installed, quadlets, bad_quadlets, boundary)
     installed_names = {posixpath.basename(path) for path in installed}
 
+    # A staged payload directory is the complete tree for its layer: it
+    # already carries that layer's authored rows plus pinned releases. Skip
+    # the matching static manifest so checking the staged layer against the
+    # host's other layers and image does not count its own rows twice.
+    explicit_labels = {
+        (spec.split("=", 1)[0] if "=" in spec else f"payload{index}")
+        for index, spec in enumerate(payload_args, 1)
+    } | {
+        (spec.split("=", 1)[0] if "=" in spec else f"files{index}")
+        for index, spec in enumerate(files_args, 1)
+    }
     layer_rows: list[tuple[str, list[tuple[str, str]]]] = []
     if host:
         layer_objects = load_layers(repo, host)
         for layer in layer_objects:
+            if layer.name in explicit_labels:
+                continue
             rows = parse_payload_rows(layer.payload)
             layer_rows.append((layer.name, rows))
     for manifest in manifests:

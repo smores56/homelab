@@ -195,7 +195,7 @@ def test_two_halves_write_separate_matrix_outputs() -> None:
     )
     assert derived.returncode == 0
     assert "derived_matrix=" in derived.stdout
-    assert "derived_count=1" in derived.stdout
+    assert "derived_count=2" in derived.stdout
 
 
 def test_plan_refuses_bad_arguments_and_missing_rows(tmp_path: Path) -> None:

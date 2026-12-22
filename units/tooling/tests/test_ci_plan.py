@@ -69,11 +69,10 @@ def test_publish_plan_orders_base_before_derived_and_carries_inputs() -> None:
         "python-base",
         "agent-egress",
         "agent-jmap",
-        "agent-runtime",
         "browser",
         "recovery",
     ]
-    assert [row["name"] for row in plan["derived"]] == ["assistant"]
+    assert [row["name"] for row in plan["derived"]] == ["agent-runtime", "assistant"]
     python_base = plan["base"][0]
     assert python_base["platforms"] == "linux/amd64,linux/arm64"
     assert python_base["dockerfile"] == "units/python-base/image/Containerfile"
@@ -85,7 +84,7 @@ def test_publish_plan_orders_base_before_derived_and_carries_inputs() -> None:
         {"host": "laptop", "layer": "laptop-network"},
         {"host": "laptop", "layer": "laptop-session-apps"},
     ]
-    assert plan["counts"] == {"base": 6, "derived": 1, "sysext": 4, "hosts": 4}
+    assert plan["counts"] == {"base": 5, "derived": 2, "sysext": 4, "hosts": 4}
 
 
 def test_publish_contract_change_rebuilds_hosts_and_app_images() -> None:
@@ -107,7 +106,7 @@ def test_publish_contract_change_rebuilds_hosts_and_app_images() -> None:
             ["plan-publish", "--path", ".github/workflows/publish.yml", *ALL_BASE, "--json"]
         ).stdout
     )
-    assert app["counts"] == {"base": 6, "derived": 1, "sysext": 4, "hosts": 4}
+    assert app["counts"] == {"base": 5, "derived": 2, "sysext": 4, "hosts": 4}
 
 
 def test_changed_paths_select_only_the_affected_image_and_its_dependents() -> None:
@@ -124,7 +123,7 @@ def test_changed_paths_select_only_the_affected_image_and_its_dependents() -> No
     assert plan["base"] == []
     assert [row["name"] for row in plan["derived"]] == ["assistant"]
 
-    base = run_cli(
+    runtime = run_cli(
         [
             "plan-publish",
             "--path",
@@ -132,10 +131,24 @@ def test_changed_paths_select_only_the_affected_image_and_its_dependents() -> No
             "--json",
         ]
     )
+    assert runtime.returncode == 0, runtime.stderr
+    plan = json.loads(runtime.stdout)
+    assert plan["base"] == []
+    assert [row["name"] for row in plan["derived"]] == ["agent-runtime", "assistant"]
+
+    base = run_cli(
+        [
+            "plan-publish",
+            "--path",
+            "units/python-base/image/Containerfile",
+            *ALL_BASE,
+            "--json",
+        ]
+    )
     assert base.returncode == 0, base.stderr
     plan = json.loads(base.stdout)
-    assert [row["name"] for row in plan["base"]] == ["agent-runtime"]
-    assert [row["name"] for row in plan["derived"]] == ["assistant"]
+    assert [row["name"] for row in plan["base"]] == ["python-base"]
+    assert [row["name"] for row in plan["derived"]] == ["agent-runtime", "assistant"]
 
 
 def test_empty_affected_paths_produce_empty_valid_matrices() -> None:
@@ -224,7 +237,7 @@ def test_first_push_without_a_predecessor_publishes_every_artifact() -> None:
     )
     assert proc.returncode == 0, proc.stderr
     plan = json.loads(proc.stdout)
-    assert plan["counts"] == {"base": 6, "derived": 1, "sysext": 4, "hosts": 4}
+    assert plan["counts"] == {"base": 5, "derived": 2, "sysext": 4, "hosts": 4}
 
 
 def test_publish_plan_refuses_bad_arguments() -> None:
