@@ -610,6 +610,8 @@ def test_principals_declarations_and_image_absence(repo_root: Path, state_root: 
     assert "a+ /var/home/smores - - - - u:agent:--x,m::--x" in homes
     assert "d /var/home/smores/Documents 0700 smores smores -" in homes
     assert "d /var/home/agent 0700 agent agent -" in homes
+    assert "a+ /var/home/agent - - - - u:smores:r-X" in homes
+    assert "A+ /var/home/agent" not in homes
     assert "f /var/lib/systemd/linger/agent 0644 root root -" in homes
     assert "d /var/home/assistant 0700 assistant assistant -" in homes
     assert 'm_facts "materia.hostname"' in homes
