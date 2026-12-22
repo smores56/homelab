@@ -61,17 +61,26 @@ PAM_RSSH_COMMIT=eee
 def build_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     (repo / "units/hosts/server/state/rootfs/etc").mkdir(parents=True)
-    (repo / "units/hosts/server/image").mkdir(parents=True)
-    (repo / "units/hosts/server/image/Containerfile").write_text(
+    (repo / "units/hosts/server/image/fragments").mkdir(parents=True)
+    (repo / "units/hosts/server/image/modules.txt").write_text(
+        "core-boot\nsysext-support\n", encoding="utf-8"
+    )
+    (repo / "units/hosts/server/image/fragments/host.Containerfile").write_text(
         "FROM scratch\nCOPY units/hosts/server/state/rootfs/ /\n", encoding="utf-8"
     )
+    modules = repo / "units/platform/state/modules"
+    (modules / "core-boot").mkdir(parents=True)
+    (modules / "core-boot/module.toml").write_text(
+        'name = "core-boot"\nrequires = []\ninputs = []\n', encoding="utf-8"
+    )
+    (modules / "sysext-support").mkdir(parents=True)
+    (modules / "sysext-support/module.toml").write_text(
+        'name = "sysext-support"\nrequires = []\ninputs = []\n', encoding="utf-8"
+    )
+    (modules / "Containerfile.in").write_text("{{HOST_FRAGMENT}}\n", encoding="utf-8")
     (repo / "units/hosts/server/state/rootfs/etc/profile").write_text("base\n", encoding="utf-8")
     (repo / ".github/workflows").mkdir(parents=True)
-    (repo / ".github/workflows/publish-server-image.yml").write_text(
-        "jobs:\n  publish:\n    uses: ./.github/workflows/classify-push.yml\n"
-        "    if: needs.classify.outputs.image == 'true'\n",
-        encoding="utf-8",
-    )
+    (repo / ".github/workflows/publish.yml").write_text("name: publish\n", encoding="utf-8")
     (repo / "units/platform/state/hosts.d").mkdir(parents=True)
     (repo / "units/platform/state").mkdir(parents=True, exist_ok=True)
     (repo / "units/platform/state/pins.env").write_text(SERVER_PINS, encoding="utf-8")
@@ -155,9 +164,13 @@ def test_build_image_invokes_engine_with_pins_digest_labels_and_context(
     ]
     assert "SOPS_VERSION=1.0.0" in args
     assert "PAM_RSSH_COMMIT=eee" in args
-    assert args[-1] == str(build_repo)
+    assert args[-1] != str(build_repo)
+    assert not Path(args[-1]).exists()
     assert "-f" in args
-    assert str(build_repo / "units/hosts/server/image/Containerfile") in args
+    rendered_containerfile = Path(args[args.index("-f") + 1])
+    assert rendered_containerfile.name == "Containerfile"
+    assert build_repo not in rendered_containerfile.parents
+    assert not (build_repo / "units/hosts/server/image/Containerfile").exists()
     assert "-t" in args
     assert "ghcr.io/example/server:latest" in args
     revision_labels = [arg for arg in args if arg.startswith("org.opencontainers.image.revision=")]
@@ -196,13 +209,14 @@ def test_build_image_remote_cache_flags_use_layers_for_buildah(
     assert "--layers" in args
     assert args[args.index("--cache-from") + 1] == repo
     assert args[args.index("--cache-to") + 1] == repo
-    assert args[-1] == str(build_repo)
+    assert args[-1] != str(build_repo)
+    assert not Path(args[-1]).exists()
 
 
 def test_build_image_laptop_and_tang_platforms(tmp_path: Path) -> None:
     engine = fake_engine(tmp_path)
     for host, expected_platform, extra_arg in (
-        ("laptop", None, "NYM_VERSION="),
+        ("laptop", None, "BASE_IMAGE=quay.io/fedora/fedora-bootc:45"),
         ("tang", "linux/arm64", "TAILSCALE_SHA256_ARM64="),
     ):
         log = tmp_path / f"{host}.log"
@@ -222,7 +236,10 @@ def test_build_image_laptop_and_tang_platforms(tmp_path: Path) -> None:
         else:
             assert "--platform" in args
             assert args[args.index("--platform") + 1] == expected_platform
-        assert any(arg.startswith(extra_arg) for arg in args), (host, args)
+        if host == "laptop":
+            assert extra_arg in args, args
+        else:
+            assert any(arg.startswith(extra_arg) for arg in args), (host, args)
 
 
 def test_build_image_help_and_unknown_host(build_repo: Path) -> None:

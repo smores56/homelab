@@ -10,6 +10,7 @@ RestartedBy = ["opdshelf.container", "opdshelf.network"]
 Service = "opdshelf-network.service"
 RestartedBy = ["opdshelf.network"]
 
+# BEGIN GENERATED BACKUP SERVICES (homelab-tooling backups render)
 [[Services]]
 Service = "books-backup-ssd.service"
 Type = "unit"
@@ -48,3 +49,4 @@ RestartedBy = ["books-backup-r2.service", "profiles.toml"]
 Service = "opdshelf-backup@books-backup-r2.timer"
 Type = "unit"
 RestartedBy = ["opdshelf-backup@.timer"]
+# END GENERATED BACKUP SERVICES

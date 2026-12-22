@@ -18,7 +18,7 @@ Run the edge unit suite and the static checker from the repository root:
 uv run --locked --all-packages pytest units/hosts/edge/tests
 uv run --locked --all-packages python -m homelab.edge.check
 # CI's system Python runs the stdlib-only checker without uv:
-PYTHONPATH=units/hosts/edge/src:units/platform/src:units/tooling/src python3 -m homelab.edge.check
+PYTHONPATH=units/hosts/edge/src:units/platform/src:units/boot-helper/src:units/tooling/src python3 -m homelab.edge.check
 ```
 
 Pass `--root DIR` to check a shipped rootfs and `--no-lint` to skip the optional
@@ -32,8 +32,8 @@ The reference it renders is the published tag, `.../edge:latest`, because the
 deployment tracks that tag from the first boot on.
 
 ```sh
-gh workflow run publish-edge-image.yml
-gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh workflow run publish.yml
+gh run watch "$(gh run list --workflow publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 read -r EDGE_REF                     # paste the `pin: ` line: .../edge:latest
 export EDGE_REF
 uv run --locked --all-packages homelab-tooling render-ignition --no-account --check          # prints: butane accepted
@@ -68,7 +68,7 @@ exists. One missing `ReadWritePaths` target is a unit that dies in namespace set
 with `226/NAMESPACE`:
 
 ```sh
-systemd-tmpfiles --cat-config | grep -E '/var/lib/(caddy|homelab)'
+systemd-tmpfiles --cat-config | grep -E '/(var/lib/(caddy|homelab|copyparty)|var/cache/recovery)'
 ```
 
 **A reinstall destroys the node identity**: mint a fresh single-use preauthorized
@@ -88,13 +88,14 @@ Ignition document and nothing else, and firewalld publishes 22 until
 `tailscale-up.service` has joined the tailnet.
 
 ```sh
-# The CLI is stdlib-only; copy the tooling package to the fresh box because
-# there is no checkout on the live ISO yet.
-scp -r units/tooling/src root@192.236.188.99:/root/tooling-src          # the box's address
+# The CLI is stdlib-only; copy the helper and tooling packages to the fresh
+# box because there is no checkout on the live ISO yet.
+scp -r units/boot-helper/src root@192.236.188.99:/root/boot-helper-src     # the box's address
+scp -r units/tooling/src root@192.236.188.99:/root/tooling-src
 scp <kit>/ssh_host_ed25519_key <kit>/ssh_host_ed25519_key.pub \
   root@192.236.188.99:/root/kit/
 ssh root@192.236.188.99
-PYTHONPATH=/root/tooling-src SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net EDGE_ACME_EMAIL=you@example.com \
+PYTHONPATH=/root/boot-helper-src:/root/tooling-src SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net EDGE_ACME_EMAIL=you@example.com \
   python3 -m homelab.tooling.cli edge-bootstrap <<'EOF'
 TS_AUTHKEY=tskey-auth-…
 EOF
@@ -122,22 +123,26 @@ The central vault is encrypted to the shared machine recipient, so this identity
 can decrypt the whole vault.
 
 **A fresh or reinstalled edge boots degraded until Materia's first remote sync**:
-its Caddyfile, static site, `caddy-apply` program and copyparty/recovery units
-are Materia component state, so before the controller syncs them there are no
-routes and no recovery services. `gateway-update.service` runs at boot
+its Caddyfile, static site, `caddy-apply` program, Caddy and recovery Quadlets
+and the public ciphertext blob are Materia component state, so before the
+controller syncs them there are no routes and no recovery container. `gateway-update.service` runs at boot
 with the published repository over HTTPS and writes
 `/var/lib/materia/first-sync.complete` only after a successful sync;
 `greenboot-healthcheck.service` is ordered after the controller and waits for
 that marker before probing the routes and services. A failed sync pages through
 `OnFailure=deploy-page@%n.service`, and `gateway-update.timer` retries at 04:30.
-The image ships **no edge sysext and no baseline DDI**: the first boot no longer
-requires a complete offline edge runtime.
+The image ships **no edge layer and no baseline DDI**: the shared
+`sysext-support` module gives the edge the trust anchor, signed drop-in, updater
+timer/service and first-boot template with an empty layer configuration, so the
+unit is a harmless no-op until layers exist. The first boot does not require a
+complete offline edge runtime.
 
-**A popped edge yields no corpus access until the sync lands**: the reader's
-program and the encrypted R2 credential are image content, the reader and file
-server units are the component's, and the blob is the image's, so a rebuild
-restores them with no operator step beyond the image's own blob after the first
-sync (`units/recovery/README.md`).
+**A popped edge yields no corpus access until the sync lands**: the reader and
+file server run from the signed recovery/copyparty image pulled by its Quadlet,
+Caddy runs from the upstream image, and the gateway component carries both
+Quadlets and the public ciphertext content resource. A rebuild restores them
+after the first sync with no operator step beyond staging the age identity
+(`units/recovery/README.md`).
 
 **Keys on a fresh edge arrive through Ignition; changes on a running edge are
 installed by hand.** `units/hosts/edge/state/ignition/edge.bu` lists both
@@ -229,7 +234,8 @@ sandbox.
 
 What it refuses, before writing anything: an `SMORTRESS_FQDN` with no tailnet
 domain, a missing `EDGE_ACME_EMAIL`, a key that is not `tskey-`-shaped, a secret
-carrying whitespace, and `caddy validate` on the values about to be installed.
+carrying whitespace, and `caddy validate` inside the pinned Caddy container on
+the values about to be installed.
 
 A re-run converges the derived files and leaves every secret already written alone;
 a value for a file that holds a different one is refused, and `--force` is what
@@ -245,9 +251,9 @@ uv run --locked --all-packages homelab-tooling verify-fleet
 so while the record is proxied or points elsewhere the order fails and Caddy keeps
 retrying. A new box or an `edge_ipv4` change is followed by a wait, not a config
 edit. A 502 on `recovery` while `photos` works is the reader or the file server
-on this box, never the tailnet: both are loopback services on this host, and
-`systemctl status recovery.service copyparty.service` names
-which one stopped.
+on this box, never the tailnet: the reader and file server run in the one
+`recovery.service` Quadlet container, and `systemctl status recovery.service`
+or `sudo podman logs recovery` names which process stopped.
 
 **10 TB/month is a null-route, not a throttle**: over the allowance RackNerd
 suspends the service, which takes both public names down while every tailnet route
@@ -292,23 +298,26 @@ design, including why the pieces are shaped this way, is
 
 | Unit | Port | Job |
 | --- | --- | --- |
-| `recovery.service` | `127.0.0.1:9898` | decrypt the blob, unlock, `GET /auth`, `GET /health`, `POST /lock` |
-| `copyparty.service` | `127.0.0.1:3923` | list, stream, archive and speak WebDAV over the view, read-only |
+| `recovery.service` | `127.0.0.1:9898` and `127.0.0.1:3923` | `recovery.container`: reader decrypts the blob, unlocks the view and answers `GET /auth`, `GET /health`, `POST /lock`; copyparty lists, streams, archives and speaks WebDAV over `/run/recovery/view`, read-only |
 
-Both run as `User=caddy`, because a non-root FUSE mount is visible only to the
-mounting user: the same user is what makes the view readable without
-`allow_other` and without the bootc-frozen `/etc/fuse.conf`. The reader carries
-**no** `ProtectSystem`, `PrivateTmp` or `ReadWritePaths` -- each of those gives
-the unit a private mount namespace, and a restic mount inside one is invisible to
-the file server -- and `python3 -m homelab.edge.check` refuses a unit that regains one.
-The file server keeps its full sandbox: it mounts nothing.
+Both processes run as uid/gid `1000` in the single `recovery.container`
+namespace, so the non-root FUSE mount is visible to copyparty without
+`allow_other` and without the bootc-frozen `/etc/fuse.conf`. The container rootfs
+is read-only and mounts only `/var/cache/recovery`, `/var/lib/copyparty`, the
+public ciphertext blob read-only at `/etc/homelab/recovery.secret`, and a
+`/run/recovery` tmpfs; `/dev/fuse`, `CAP_SYS_ADMIN`, `SecurityLabelDisable=true`
+and `LimitCore=0` complete the contract. `Restart=always` and the cached signed
+image keep the reader serving when smortress is off, and `python3 -m
+homelab.edge.check` refuses a unit that adds a private host mount namespace or
+host secrets.
 
-The reader's only credential is
-`/usr/share/homelab/recovery.secret`, the public ciphertext blob in the image;
-`/etc/homelab/recovery.secret` overrides it when an operator has put one there.
-No file on this box holds the family password: it arrives with each request and
-is used to derive the blob's key, and only a hash of the request header is kept. `/var/cache/recovery`
-is restic's cache and holds the repository's encrypted pack and index copies only.
+The reader's only credential is the public ciphertext content resource
+`/var/lib/materia/components/gateway/recovery.secret.json`, mounted read-only
+at `/etc/homelab/recovery.secret`; no image carries a blob and there is no
+override path. No file on this box holds the family password: it arrives with
+each request and is used to derive the blob's key, and only a hash of the
+request header is kept. `/var/cache/recovery` is restic's cache and holds the
+repository's encrypted pack and index copies only.
 
 Prove the reader locally before blaming the network:
 
@@ -317,17 +326,17 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9898/health   # 200
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3923/   # 404 until the first unlock builds the view
 curl -sI https://recovery.sammohr.dev | head -3
 # HTTP/2 401 and WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"
-systemctl status recovery.service copyparty.service
-journalctl -b -u recovery.service -u copyparty.service -n 30 --no-pager
+systemctl status recovery.service
+journalctl -b -u recovery.service -n 30 --no-pager
 ```
 
-After a login, the view exists on this host and the operator can read it without
-a browser:
+After a login, the view exists inside the recovery container and the operator
+can read it without a browser:
 
 ```sh
-findmnt /run/recovery/mnt          # the restic FUSE mount, mounted on the host
-sudo ls /run/recovery/view         # /raw, /state, ... one per service path
-sudo ls /run/recovery/view/raw | head
+sudo podman exec recovery findmnt /run/recovery/mnt   # the restic FUSE mount, in-container
+sudo podman exec recovery ls /run/recovery/view       # /raw, /state, ... one per service path
+sudo podman exec recovery ls /run/recovery/view/raw | head
 ```
 
 `/lock` is how the mount is dropped without a reboot -- authenticated, so it is
@@ -350,8 +359,8 @@ edge, and stops there: the box with the least rollback is deployed by a dispatch
 never by a merge. Review the digest the publish run printed, then release it:
 
 ```sh
-gh workflow run publish-edge-image.yml --repo smores56/homelab --ref main
-gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
+gh workflow run publish.yml --repo smores56/homelab --ref main
+gh run watch "$(gh run list --workflow publish.yml --limit 1 \
   --json databaseId --jq '.[0].databaseId')"
 ```
 
@@ -382,7 +391,7 @@ validates `source_subpath` against the cache before it clones, an
 `ExecStartPre` in `gateway-update.service` seeds `/var/lib/materia/source` when
 `units/materia/state` is missing; the controller pulls that clone on every run.
 The image itself is built from the shared `units/python-base` runtime and
-workspace venv layer in `units/hosts/edge/image/Containerfile`. After the rebuilt
+workspace venv layer in the selected `boot-helper-runtime` module fragment under `units/platform/state/modules/`. After the rebuilt
 image applies, verify the persisted controller checkout at
 `/var/lib/materia/source` refreshed and the gateway component synced:
 
@@ -391,7 +400,7 @@ systemctl cat gateway-update.service | grep MATERIA_SOURCE_SUBPATH  # expect uni
 sudo systemctl start gateway-update.service
 sudo journalctl -b -u gateway-update.service --no-pager -n 80
 ls -l /var/lib/materia/first-sync.complete
-sudo git -C /var/lib/materia/source rev-parse HEAD
+sudo podman run --rm --network=none --security-opt label=disable --volume /var/lib/materia:/var/lib/materia --entrypoint /usr/bin/git ghcr.io/stryan/materia:stable -C /var/lib/materia/source rev-parse HEAD
 sudo test -f /var/lib/materia/components/gateway/MANIFEST.toml && echo synced
 ```
 
@@ -484,8 +493,8 @@ assertions wait inside their 120 s budget for
 `/var/lib/materia/first-sync.complete`, then require `bootstrap.sammohr.dev`
 answering `302`, `sammohr.dev` answering `200`, `resume.sammohr.dev` answering
 `302`, `keyboards.sammohr.dev` answering `301`, `mta-sts.sammohr.dev` answering
-`200` for its policy path, `caddy`, `recovery` and `copyparty` active, and the
-tailnet joined. The names Caddy proxies to smortress (`photos.sammohr.dev`,
+`200` for its policy path, `caddy` and `recovery` active, and the tailnet
+joined. The names Caddy proxies to smortress (`photos.sammohr.dev`,
 `opds.sammohr.dev`, `recovery.sammohr.dev`) are probed once and printed as
 advisory lines; their status is the upstream's, so it never fails the boot. **A
 red verdict** is that unit exiting non-zero with the check's own report lines
@@ -508,25 +517,30 @@ new one: there is nothing to unblock on the box.
 
 ### The Caddy runtime comes from Materia
 
-The Caddy configuration, static site, `caddy-apply` program and the
-copyparty/recovery units are Materia component state, not image content and not a
-sysext. `units/materia/state/components/gateway/` is the `gateway` component, and
+The Caddy configuration, static site, `caddy-apply` program, the Caddy and
+recovery Quadlets and the public ciphertext content resource are Materia
+component state, not image content and not a sysext.
+`units/materia/state/components/gateway/` is the `gateway` component, and
 `gateway-update.service` installs that repository tree from
 `https://github.com/smores56/homelab` at subpath `units/materia/state` for `smoresnet`.
 The image keeps the boot contract: firewalld, the tailnet join, the boot
-counter, sshd, the reader program/blob, the Materia controller and the greenboot
-ordering drop-in. A route, site, apply-program or unit change is a Materia sync,
-not an image rebuild and no reboot.
+counter, sshd, the Materia controller and the greenboot ordering drop-in; it
+carries no Caddy, recovery or copyparty program or blob. A route, site,
+apply-program or unit change is a Materia sync, not an image rebuild and no
+reboot.
 
-**The first boot is network-first.** With no edge sysext and no baseline DDI,
+**The first boot is network-first.** With no edge layer and no baseline DDI,
 the controller's first successful run is what puts the component files under
 `/var/lib/materia/components/gateway/`, installs `caddy-apply.sh` under
-`/var/lib/materia/scripts/` and enables the component units. It writes
+`/var/lib/materia/scripts/` and makes the `caddy.service` and `recovery.service`
+Quadlets available to Podman's systemd generator. It writes
 `/var/lib/materia/first-sync.complete` only after that run exits 0; until then
 the edge may boot degraded, and greenboot waits for the marker instead of
 requiring a complete offline runtime. `gateway-update.timer` runs the same
 controller at 04:30 `America/New_York` (with a 300 s randomized delay) for
-steady-state changes.
+steady-state changes. `caddy.service` is skipped until `edge-bootstrap` stages
+`/etc/caddy/site.env`; the signed `recovery.container` image is pulled once and
+then runs from the local Podman cache with `Restart=always`.
 
 **A resource change restarts the lazy apply unit.** The component manifest
 declares `caddy-apply.service` as a disabled lazy oneshot and lists the Caddyfile,
@@ -535,11 +549,13 @@ restarts it only when one of those resources changes. The apply program:
 
 1. exits 0 without starting Caddy while `/etc/caddy/site.env` is absent (a fresh
    sync before `edge-bootstrap` is a step not taken yet, not a fault);
-2. runs `caddy validate` on `/var/lib/materia/components/gateway/Caddyfile` with
-   `/etc/caddy/site.env`, so a parse error leaves the running configuration in
-   service and fails the run into `OnFailure=deploy-page@%n.service`;
-3. restarts `caddy.service` (the unit clears `ExecReload`, the file sets
-   `admin off`, so a restart is the only load); and
+2. validates the installed Caddyfile and `site.env` with `caddy validate` inside
+   a one-shot upstream Caddy container from the same cached image
+   (`--pull=never --network=none`, read-only mounts), so a parse error leaves the
+   running configuration in service and fails the run into
+   `OnFailure=deploy-page@%n.service`;
+3. restarts `caddy.service`, the Quadlet generated from `caddy.container` (the
+   file sets `admin off`, so a restart is the only load); and
 4. asks every owned name for the status and redirect target it owns, failing if
    one is wrong: `cache.sammohr.dev` is an owned name that must answer `200` on
    mbx-cache's unauthenticated `/v1/status` readiness endpoint, while `photos`,
@@ -566,13 +582,13 @@ sudo systemctl start gateway-update.service
 journalctl -b -u gateway-update.service --no-pager -n 80
 ```
 
-The component units are enabled by Materia (`copyparty.service`,
-`recovery.service`), and `caddy-apply.service` is lazy and disabled. A unit
-change is verified with `systemctl status`, not by hand-enabling it. The
-component's install is under `/var/lib/materia/components/gateway/` with Caddy's
-drop-in pointing at `/var/lib/materia/components/gateway/Caddyfile`; an old
-`/usr/share/homelab/Caddyfile`, `/var/lib/extensions/edge.sysext.raw` or
-`/usr/libexec/caddy-apply` is not part of the current deployment.
+The component's `caddy.service` and `recovery.service` are generated from
+`caddy.container` and `recovery.container`; `caddy-apply.service` is lazy and
+disabled. A unit change is verified with `systemctl status`, not by hand-enabling
+it. The component's install is under `/var/lib/materia/components/gateway/`, and
+the Quadlets mount its `Caddyfile`, `site/` and `recovery.secret.json` read-only;
+an old host Caddy drop-in, `/usr/share/homelab/Caddyfile`, `/usr/share/homelab/recovery.secret`
+or `/usr/libexec/caddy-apply` is not part of the current deployment.
 
 ### Daily deploy and greenboot rollback drill (edge)
 
@@ -614,7 +630,7 @@ only; on the box that can afford a reboot, leave it, reboot, and read the three
 commands above — the counter spent, `bootc status` showing the previous
 deployment, and then a green boot after the removal that puts
 `boot_success=1 boot_counter=3` back. A slower equivalent without a drill file is
-`systemctl mask caddy` followed by a reboot, unmasked afterwards.
+`systemctl mask caddy.service` followed by a reboot, unmasked afterwards.
 
 ### Soft reboot, and forcing a full one
 

@@ -518,6 +518,6 @@ def test_session_main_forwards_arguments(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_sysext_update_command_is_installed_in_tooling() -> None:
-    from homelab.tooling import sysext_update
+    from homelab.boot_helper import sysext_update
 
     assert sysext_update.COMMANDS["sysext-update"] is not None

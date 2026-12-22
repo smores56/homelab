@@ -1,4 +1,0 @@
-#!/bin/sh
-# Boot glue: systemd ExecStart names this path; the reader lives in
-# homelab.recovery.server and runs on the installed workspace venv Python.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.recovery.server "$@"

@@ -10,10 +10,10 @@ from .check import Context, Report
 MATERIA_AGENT = "units/materia/state/components/agent"
 RUNBOOK = "units/hosts/server/runbook.md"
 ASSISTANT_QUADLET = f"{MATERIA_AGENT}/agent-local.container"
-ASSISTANT_SEED = "units/tooling/src/homelab/tooling/server_services.py"
+ASSISTANT_SEED = "units/boot-helper/src/homelab/boot_helper/server_services.py"
 ASSISTANT_SEED_QUADLET = f"{MATERIA_AGENT}/agent-config.container"
-ASSISTANT_CONFIG = "units/hosts/server/state/rootfs/usr/share/homelab/agent/opencode.json"
-ASSISTANT_INSTRUCTIONS = "units/hosts/server/state/rootfs/usr/share/homelab/agent/AGENTS.md"
+ASSISTANT_CONFIG = f"{MATERIA_AGENT}/templates/opencode.json"
+ASSISTANT_INSTRUCTIONS = f"{MATERIA_AGENT}/templates/AGENTS.md"
 UPDATER_SCRIPT = f"{MATERIA_AGENT}/assistant-opencode-update.sh"
 
 
@@ -260,7 +260,8 @@ def run(ctx: Context, report: Report) -> None:
             ASSISTANT_SEED_QUADLET,
         )
         and ctx.has_line(
-            "Volume=/usr/share/homelab/agent:/usr/share/homelab/agent:ro",
+            "Volume=/var/lib/materia/components/agent/templates:"
+            "/var/lib/materia/components/agent/templates:ro",
             ASSISTANT_SEED_QUADLET,
         ),
     )

@@ -1,5 +1,5 @@
-# Luciole is the graphical file manager, Ghostty the fallback terminal (Zellij
-# is the primary), Zen the browser, Fastmail the mail and calendar app.
+# Luciole is the graphical file manager, Ghostty the terminal, Zen the browser,
+# OpenCode desktop the coding client, and Fastmail the mail and calendar app.
 # Deployed as a copy, not a symlink: xdg-mime and the desktop apps rewrite this
 # file in place, and a symlink would dirty the checkout.
 [Default Applications]
@@ -13,7 +13,7 @@ x-scheme-handler/terminal=com.mitchellh.ghostty.desktop
 x-scheme-handler/mailto=com.fastmail.Fastmail.desktop
 text/calendar=com.fastmail.Fastmail.desktop
 x-scheme-handler/webcal=com.fastmail.Fastmail.desktop
-x-scheme-handler/opencode=ai.opencode.desktop.desktop
+x-scheme-handler/opencode=ai.opencode.opencode.desktop
 x-scheme-handler/obsidian=md.obsidian.Obsidian.desktop
 image/x-xcf=org.gimp.GIMP.desktop
 application/pdf=org.gnome.Evince.desktop

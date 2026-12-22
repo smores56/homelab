@@ -19,9 +19,11 @@ from homelab.materia.vault import parse_vault_metadata
 from homelab.tooling import materia_vault
 
 EXPECTED_SECRETS: dict[str, set[str]] = {
+    "agent-laptop": {"agent-laptop-coding-password"},
     "agent": {
         "agent-assistant-password",
         "agent-coding-github-token",
+        "agent-coding-password",
         "agent-fastmail-api-token",
         "agent-fastmail-app-password",
         "agent-immich-api-key",
@@ -35,6 +37,7 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
     "immich": {"immich-db-password"},
     "navidrome": set(),
     "opdshelf": {"opdshelf-admin-password"},
+    "principals": set(),
     "syncthing": set(),
     "warpgate": {
         "warpgate-admin-password",
@@ -56,7 +59,7 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     metadata = parse_vault_metadata(vault_path)
     assert metadata.unencrypted_paths == ()
     assert metadata.root_keys == ("components", "dotfiles", "hosts", "recovery", "tofu", "sops")
-    assert len(metadata.leaf_paths) == 38
+    assert len(metadata.leaf_paths) == 40
 
     declared = {
         name: tuple(

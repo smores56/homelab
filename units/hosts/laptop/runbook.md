@@ -191,13 +191,15 @@ sudo tailscale set --operator=smores
 
 ## Tailscale version and the PQ handshake
 
-The image vendors Tailscale 1.106.4 because Fedora 45's package is 1.102.5, and
-v1.106 is the first release whose WireGuard handshake adds ML-KEM-768. The
-package stays installed for `tailscaled.service`, whose firewall-mode default
-this host runs; the pinned tarball replaces only the two binaries in `/usr/bin`,
-so `rpm -V tailscale` reporting them as modified is expected. After
-`bootc upgrade`, prove the version and, on a connection to a peer that is also
-v1.106+, the hybrid protocol:
+The `laptop-network` layer stages Tailscale 1.106.4 because Fedora 45 ships
+1.102.5, and v1.106 is the first release whose WireGuard handshake adds
+ML-KEM-768. The layer's `tailscale.env` pins the tarball and the publish stages
+`/usr/bin/tailscale` and `/usr/bin/tailscaled`; the layer authors
+`tailscaled.service` with `TS_DEBUG_FIREWALL_MODE=nftables` beside firewalld and
+the source-bound tailnet zone, plus the operator-grant oneshot, and enables both
+from its manifest. There is no Tailscale RPM in the image, so `rpm -V tailscale`
+has nothing to report. After the layer updates, prove the version and, on a
+connection to a peer that is also v1.106+, the hybrid protocol:
 
 ```sh
 tailscale version
@@ -220,9 +222,13 @@ the grant belongs to `smores` alone.
 
 ## 5. Join the Syncthing cluster
 
-The image ships the package and enables the user unit globally, so the service
-starts at the first login with nothing to type. The GUI is loopback only:
-`http://127.0.0.1:8384`.
+Syncthing is a mise user tool (`aqua:syncthing/syncthing`) rather than an image
+package. The `desktop-linux` mise profile declares the user service
+`dev.mise.syncthing.service`; `mise bootstrap` installs the binary and renders
+the unit, which runs
+`~/.local/share/mise/shims/syncthing serve --no-browser --no-restart --logflags=0`
+at login with `STNOUPGRADE=1`. The image no longer carries the package or a
+global enablement. The GUI is loopback only: `http://127.0.0.1:8384`.
 
 1. Add smortress as a device by the ID its own GUI shows under Actions → Show ID,
    with the address `tcp://smortress:22000`. The identity is
@@ -238,7 +244,7 @@ starts at the first login with nothing to type. The GUI is loopback only:
    incremental.
 
 ```sh
-systemctl --user status syncthing
+systemctl --user status dev.mise.syncthing.service
 ls -ld ~/Sync ~/Sync/todos   # ~/Sync is drwx------, not group-traversable
 ```
 
@@ -258,11 +264,11 @@ paths are on `/var` (check that `findmnt -T /var/srv/files` and
 not exist yet, so remove the empty dir dotfiles made:
 
 ```sh
-systemctl --user stop syncthing
+systemctl --user stop dev.mise.syncthing.service
 rmdir ~/Sync
 sudo mv /var/srv/files ~/Sync
-syncthing cli config folders files path set ~/Sync
-systemctl --user start syncthing
+~/.local/share/mise/shims/syncthing cli config folders files path set ~/Sync
+systemctl --user start dev.mise.syncthing.service
 ```
 
 **Never run the old per-directory layout (`notes` and `vault` as two folders) on one
@@ -314,22 +320,32 @@ the servers pass `--apply`.
 
 ## 7. The compositor's extension
 
-Umbriel and its portal ride the runtime system extension, not the image
-(SDLC #1265), so the compositor updates without an image build or a reboot. The
-image ships the login contract (greetd, `start-session`) and the Fedora
-dependency closure; the single `laptop.sysext.raw` extension ships the
-compositor, the portal, Ghostty, Luciole, the GTK3 dark base, the user units,
-the fallback config, the pinned 1Password app under `/opt` from
-`state/sysext/1password.env`, and native Zen under `/opt/zen` from the pin in
-`units/hosts/laptop/state/sysext/zen.env`. The image keeps 1Password's
-PAM/polkit/sysusers contract, policy and browser allowlist. Section 9 covers
-both apps and their policy, manifests and allowlist; the design is in
-`README.md`.
+The runtime plane is four system-extension layers, not image content
+(SDLC #1265), so desktop, session, credential and network payloads update
+without an image build or a reboot: `laptop-desktop-runtime.sysext.raw` (the
+desktop/session runtime stack, shared Fedora closure, application PipeWire and
+speech sockets, loop-hide udev rule and tmpfiles), `laptop-session-apps.sysext.raw`
+(Umbriel, its portal, Noctalia, Ghostty, Luciole, `adw-gtk3-theme`, the session
+terminals and the fallback config), `laptop-credential-apps.sysext.raw` (native
+1Password under `/opt` from `state/sysext/layers/laptop-credential-apps/1password.env`,
+and Zen under `/opt/zen` from `.../zen.env` with its launcher, desktop entry,
+icons, policy and native-messaging manifests), and `laptop-network.sysext.raw`
+(Tailscale only, from `.../layers/laptop-network/tailscale.env`, with its daemon
+and operator units). The image ships the login contract (greetd,
+`start-session`) and the boot/network/firmware boundary. Every host carries the
+shared `sysext-support` module (trust anchor, signed drop-in, updater
+timer/service, first-boot unit and generated layer config); the laptop is the
+only host with layers today and the other three are harmless no-ops until a
+layer manifest is added under `units/hosts/<host>/state/sysext/layers/`. The
+image keeps 1Password's PAM/polkit/sysusers contract, policy and browser
+allowlist. Section 9 covers both apps and their policy, manifests and allowlist;
+the design is in `README.md`.
 
 #### Stage the sysext verity key
 
-`publish-sysext.yml` signs the laptop's runtime extension with
-`SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in the `server-image` environment.
+The shared `publish-sysext.yml` definition signs each named layer (the laptop's
+four layers) with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in the
+`server-image` environment.
 Generate the pair once, stage both, and keep the private half in the recovery
 kit:
 
@@ -340,7 +356,8 @@ gh secret set SYSEXT_VERITY_KEY --env server-image < sysext-key.pem
 gh secret set SYSEXT_VERITY_CERT --env server-image < sysext-cert.pem
 ```
 
-The certificate's public half ships in the laptop image's verity trust store
+The certificate's public half ships in every host image's verity trust store
+through the shared `sysext-support` module
 (`/usr/lib/verity.d/homelab-sysext.crt`); rotating it is a bootc change, not a
 sysext change. The publish job refuses an empty pair with this heading as the
 pointer back to the staging step.
@@ -349,10 +366,13 @@ pointer back to the staging step.
 
 ```sh
 systemd-sysext status
-#   laptop        /var/lib/extensions/laptop.sysext.raw
-#                 /usr/bin/start-umbriel  (the host fact SYSEXT_REQUIRED)
-rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty|luciole|adw-gtk3-theme'
-#   none is an RPM install: they live in the DDI, so this prints nothing
+#   laptop-desktop-runtime  /var/lib/extensions/laptop-desktop-runtime.sysext.raw
+#   laptop-session-apps     /var/lib/extensions/laptop-session-apps.sysext.raw
+#   laptop-credential-apps  /var/lib/extensions/laptop-credential-apps.sysext.raw
+#   laptop-network          /var/lib/extensions/laptop-network.sysext.raw
+#   the merged tree also carries /usr/bin/start-umbriel (SYSEXT_REQUIRED)
+rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty|luciole|adw-gtk3-theme|noctalia'
+#   none is an RPM install: they live in the DDIs, so this prints nothing
 journalctl -u sysext-update.service -b   # the last nightly run
 ```
 
@@ -371,8 +391,10 @@ the session keeps the compositor it started with. Log out and in to run the new
 one, or `sudo systemctl restart greetd` from a TTY.
 
 A merge that adds a udev rule changes nothing until udev reads it: the rule
-applies to a device at boot or on the next trigger. After this extension's
-loop-volume rule lands, reload udev or reboot:
+applies to a device at boot or on the next trigger. The loop-hide rule belongs
+to `laptop-desktop-runtime`; the updater reloads udev and retriggers block
+devices after a changed desktop-runtime merge, so this is already done for you.
+After a manual install or to re-check by hand:
 
 ```sh
 sudo udevadm control --reload
@@ -382,11 +404,12 @@ sudo udevadm trigger --subsystem-match=block
 ### The boot fetched it, or the boot gave a shell
 
 `sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
-a boot whose merged tree lacks it runs `/usr/libexec/sysext-update` before
-greetd, bounded to five minutes. A boot before the extension has ever landed is
-the normal case for a fresh install; a boot after a bad DDI is the failure case.
-Either way a fetch that cannot finish gives `start-session`'s fallback, a login
-shell as `smores`, and the 04:00 timer retries.
+a boot whose merged tree lacks it runs `/usr/libexec/sysext-update --first-boot`
+before greetd, bounded to five minutes, fetching and probing all four required
+layer capabilities before the login. A boot before the extensions have ever
+landed is the normal case for a fresh install; a boot after a bad DDI is the
+failure case. Either way a fetch that cannot finish gives `start-session`'s
+fallback, a login shell as `smores`, and the 04:00 timer retries.
 
 ```sh
 systemctl status sysext-first-boot.service
@@ -398,39 +421,46 @@ systemctl status sysext-update.timer         # the retry
 
 ### Roll back a bad extension
 
-A fetch that replaces an installed image keeps the previous one beside it, as
-`laptop.sysext.raw.prev`. No reboot and no deployment is involved.
+Each layer has its own `.prev`; a fetch that replaces an installed layer keeps
+its previous copy beside it as `<host>-<layer>.sysext.raw.prev`. During a timer or
+first-boot update the updater probes each changed layer after one signed
+refresh, and automatically restores only a failing layer's `.prev`, refreshes
+and probes again; no reboot and no deployment is involved. A healthy layer is
+left at its new version. For example, roll back only the desktop runtime layer:
 
 ```sh
-ls -l /var/lib/extensions/laptop.sysext.raw*
+ls -l /var/lib/extensions/laptop-desktop-runtime.sysext.raw*
 # with the SAME policy the updater uses: the default accepts an image whose
 # signature could not be validated, which would gate nothing
-sudo cp /var/lib/extensions/laptop.sysext.raw.prev /var/lib/extensions/laptop.sysext.raw
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed
+sudo cp /var/lib/extensions/laptop-desktop-runtime.sysext.raw.prev \
+  /var/lib/extensions/laptop-desktop-runtime.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=signed
 sudo systemctl restart greetd     # or log out and in
 ```
 
-A host that has only ever had one image installed has no `.prev` -- the fetch
-that put it there replaced nothing. There is no earlier image to go back to:
-delete it so the next boot fetches a current one, and the timer installs the
-next publish regardless.
+The same steps work for `laptop-session-apps`, `laptop-credential-apps` and
+`laptop-network`, independently. A layer that has only ever had one image
+installed has no `.prev` -- the fetch that put it there replaced nothing. There
+is no earlier image to go back to: delete it so the next first-boot/timer run
+fetches a current one, and the timer installs the next publish regardless.
 
 ```sh
-sudo rm /var/lib/extensions/laptop.sysext.raw
+sudo rm /var/lib/extensions/laptop-desktop-runtime.sysext.raw
 sudo systemctl restart sysext-first-boot.service
 ```
 
 A DDI that fails to merge at boot is installed and not merged -- the shell is
 what starts. `systemd-sysext status` shows it present, and the journal names the
-reason (a signature, a `VERSION_ID`, an `ARCHITECTURE`); copying `.prev` back or
-deleting the file is the way out. `bootc rollback` is for the image, never for
-the extension: `/var/lib/extensions` is shared by every deployment.
+reason (a signature, a `VERSION_ID`, an `ARCHITECTURE`); the updater's automatic
+rollback or copying `.prev` back, or deleting the file, is the way out.
+`bootc rollback` is for the image, never for the extension:
+`/var/lib/extensions` is shared by every deployment.
 
 ### After a Fedora release upgrade
 
-The DDI names `ID=fedora`, `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches
-those as exact strings, so the old release's extension does not merge on the new
-one. The first boot of a new Fedora release reaches the shell until
+Each DDI's `extension-release.<host>-<layer>` names `ID=fedora`, `VERSION_ID=45` and
+`ARCHITECTURE`, and systemd matches those as exact strings, so the old release's
+extensions do not merge on the new one. The first boot of a new Fedora release reaches the shell until
 `SYSEXT_RELEASE_IMAGE` (and the base in `units/hosts/laptop/state/pins.env`) names the new
 release, that push publishes the new release's extension, and the timer installs
 it; that is expected, not a failure. Check `systemd-sysext status` -- an extension that is present but
@@ -454,8 +484,8 @@ Then, in the session:
 | Check | Command / action |
 | --- | --- |
 | Power-on prompts | LUKS is the only one; no greeter, no keyring prompt |
-| Session | the compositor starts; the first boot fetches its extension before greetd (`systemd-sysext status` lists `laptop`) |
-| Terminal | Mod+T or Mod+Return opens a Zellij window whose pane runs fish |
+| Session | the compositor starts; the first boot fetches all four required layers before greetd (`systemd-sysext status` lists `laptop-desktop-runtime`, `laptop-session-apps`, `laptop-credential-apps`, `laptop-network`) |
+| Terminal | Mod+T or Mod+Return opens a Ghostty window; Mod+T launches the dotfiles Zellij session in it, and Zellij is a mise user tool |
 | Passwordless keyring | see below, once |
 | WiFi | connects on its own; `nmcli device status` |
 | Bluetooth | Noctalia's control center toggles it; `bluetoothctl` |
@@ -471,7 +501,6 @@ Then, in the session:
 | Polkit | a privileged app shows Noctalia's auth prompt |
 | Lock/idle | wait 10 minutes, or `noctalia msg session lock` |
 | Tailscale | `sudo tailscale up --operator=smores` on a fresh node; if it is already joined, `sudo tailscale set --operator=smores` (no prefs reset); then `tailscale status` |
-| NymVPN | `sudo nym-vpnc status` answers, `systemctl status nym-vpnd` is active; the daemon logs to `/var/log/nym-vpnd/nym-vpnd.log`, not the journal. A "DNS intercepted" warning with the tunnel down is worth a look at `resolvectl status` |
 | Firmware | `fwupdmgr get-updates` |
 
 Keyring, once, before any app stores a secret. Autologin gives no PAM
@@ -543,18 +572,6 @@ than rewriting the link in place.
   you need to know which base a build used, and the rollback is the answer to a
   base that misbehaves.
 
-## If NymVPN wedges the network
-
-A network wedge right after a NymVPN change is its daemon, not the routing
-policy. Stop it and routing and DNS come back:
-
-```sh
-sudo systemctl stop nym-vpnd
-```
-
-Its config and state live in `/var/lib/nym-vpnd`, never in `/etc`, and a crash
-loop shows up in `/var/log/nym-vpnd/nym-vpnd.log` rather than `journalctl`.
-
 ## If image pulls start failing
 
 The shipped policy rejects anything without a valid signature for
@@ -563,9 +580,17 @@ machine-local file. From a TTY:
 
 ```sh
 sudo cp /etc/containers/policy.json /etc/containers/policy.json.bak
-sudo jq '.transports.docker["ghcr.io/smores56/homelab/laptop"] =
-  [{"type":"insecureAcceptAnything"}]' \
-  /etc/containers/policy.json >/tmp/p.json
+sudo /usr/libexec/homelab/venv/bin/python - <<'POLICY_EOF'
+import json
+path = "/etc/containers/policy.json"
+with open(path) as handle:
+    policy = json.load(handle)
+policy["transports"]["docker"]["ghcr.io/smores56/homelab/laptop"] = [
+    {"type": "insecureAcceptAnything"}
+]
+with open("/tmp/p.json", "w") as handle:
+    json.dump(policy, handle, indent=2)
+POLICY_EOF
 sudo mv /tmp/p.json /etc/containers/policy.json
 ```
 
@@ -629,7 +654,7 @@ Three limits to notice before starting. `/etc` reverts to the previous
 deployment's copy, so a PAM, sudoers or logind edit made since is not in effect
 after the rollback. `/var` is not part of a deployment at all, so a rollback
 does not undo anything written there -- the same split as the servers. The
-compositor rides the runtime extension, not the image (`## 7`), so a rollback
+compositor rides the runtime layers, not the image (`## 7`), so a rollback
 does not move it either: `bootc rollback` is never the answer to a bad DDI.
 
 **The boot menu is hidden with a zero timeout**, so a deployment that does not
@@ -641,14 +666,17 @@ is for.
 
 The 1Password app and the browser are native, not Flatpaks: a Flatpak cannot use
 system authentication, the browser link or the SSH agent. The 1Password app
-rides the single `laptop.sysext.raw` under `/opt`, installed from the
-hash-pinned vendor RPM in `units/hosts/laptop/state/sysext/1password.env`; the image keeps
-the PAM/polkit/sysusers contract, the polkit action, the browser allowlist and
-the Fedora dependency closure. The vendor auto-update repository is deliberately
-not shipped, so the sysext pin is the update path. Zen is staged into the
-same runtime extension under `/opt/zen` from the release tarball pinned in
-`units/hosts/laptop/state/sysext/zen.env`; `units/hosts/laptop/state/sysext/zen-payload.sh`
-verifies and unpacks it, and the image installs none of it.
+rides `laptop-credential-apps.sysext.raw` under `/opt`, installed from the
+hash-pinned vendor RPM in
+`units/hosts/laptop/state/sysext/layers/laptop-credential-apps/1password.env`;
+the image keeps the PAM/polkit/sysusers contract, the polkit action, the browser
+allowlist and `laptop-desktop-runtime` owns the Fedora dependency closure. The
+vendor auto-update repository is deliberately not shipped, so the sysext pin is
+the update path. Zen is staged into the same credential layer under `/opt/zen`
+from the release tarball pinned in
+`units/hosts/laptop/state/sysext/layers/laptop-credential-apps/zen.env`;
+`units/platform/state/sysext/zen-payload.sh` verifies and unpacks it, and the
+image installs none of it.
 
 ### Sign in and turn on system authentication
 
@@ -701,7 +729,7 @@ browser** on.
 
 The image ships `zen` and `zen-bin` in
 `/etc/1password/custom_allowed_browsers` because 1Password's built-in list only
-names Firefox, and the runtime extension ships native-messaging manifests under
+names Firefox, and the runtime layers ship native-messaging manifests under
 `/usr/lib64/mozilla/native-messaging-hosts/` and
 `/usr/lib/mozilla/native-messaging-hosts/`. If the extension says the app is
 untrusted after an app update, confirm those files still name
@@ -721,12 +749,6 @@ The app accepts the browser helper only when its effective GID is a normal group
 reason, so a host that reports anything else is running an older deployment:
 switch to the current image rather than calling `groupmod`.
 
-Waterfox is retired; remove any old user Flatpak left behind:
-
-```sh
-flatpak uninstall --user net.waterfox.waterfox
-```
-
 ### Moving a pin
 
 Both pins are manual because neither vendor ships a Fedora package. On a release:
@@ -739,29 +761,30 @@ sha256sum zen.linux-x86_64.tar.xz
 ```
 
 For 1Password set `ONEPASSWORD_VERSION`, `ONEPASSWORD_RPM_URL` and
-`ONEPASSWORD_SHA256_AMD64` in `units/hosts/laptop/state/sysext/1password.env`; the
-`publish-laptop-sysext.yml` timer publishes the extension with the new RPM, so
-no image rebuild or reboot is needed. The RPM's own repository file is never
-shipped on purpose: the sysext pin is the update path, never dnf. For Zen set
-`ZEN_VERSION`, `ZEN_URL` and `ZEN_SHA256_AMD64` in
-`units/hosts/laptop/state/sysext/zen.env` and let `publish-laptop-sysext.yml`
-republish the extension.
+`ONEPASSWORD_SHA256_AMD64` in
+`units/hosts/laptop/state/sysext/layers/laptop-credential-apps/1password.env`;
+the `publish.yml` timer publishes the credential layer with the new
+RPM, so no image rebuild or reboot is needed. The RPM's own repository file is
+never shipped on purpose: the sysext pin is the update path, never dnf. For Zen
+set `ZEN_VERSION`, `ZEN_URL` and `ZEN_SHA256_AMD64` in
+`units/hosts/laptop/state/sysext/layers/laptop-credential-apps/zen.env` and let
+`publish.yml` republish the credential layer. Tailscale moves the
+same way: set `TAILSCALE_VERSION` and `TAILSCALE_SHA256_AMD64` in
+`units/hosts/laptop/state/sysext/layers/laptop-network/tailscale.env` and let the
+timer republish `laptop-network`.
 
 ## 10. Fresh-install Flatpak cutover and verification
 
 The desktop GUI apps are user Flatpaks installed by the `desktop-linux` mise
-profile, so this is a fresh start rather than an automatic migration. The
-dotfiles apply removes the retired mail client's old dotfile-managed config and
-desktop entries through its absent entries, while any old mail profile
-directory outside the dotfiles is left untouched.
+profile.
 
-The OpenCode AppImage lives at
-`~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage`; a host
-coming from OpenCode Dev moves the downloaded file there before applying, and
-the pre-dotfiles hook refuses an apply that would retire the Dev entry before
-the stable AppImage exists.
+OpenCode desktop is the Flathub application `ai.opencode.opencode`, declared
+in the `desktop-linux` mise profile, and the OpenCode CLI is the mise user tool
+`github:sst/opencode`. The dotfiles apply retires the old AppImage launcher,
+seed helper, desktop entry and custom icons through absent entries; there is no
+pre-dotfiles AppImage hook any more.
 
-After the image and extension are current and `d` (or
+After the image and runtime layers are current and `d` (or
 `mise bootstrap --prune-dotfiles --yes`) has applied the dotfiles, run these
 checks in the session and record their output in the feature review.
 
@@ -771,7 +794,7 @@ checks in the session and record their output in the feature review.
 flatpak remotes --user                     # flathub in the user installation
 flatpak list --app --user                  # Bazaar, Steam, Discord, Krita, VLC,
                                            # Transmission, Evince, Obsidian, GIMP,
-                                           # Fastmail, MuseScore Studio
+                                           # Fastmail, MuseScore Studio, OpenCode
 flatpak list --user --columns=application  # also shows the GTK3 dark extension
 systemctl --user list-timers dev.mise.flatpak-update-timer.timer
 systemctl --user status dev.mise.flatpak-update-timer.timer
@@ -816,21 +839,44 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   grep -A9 '^\[calendar\.account\.fastmail\]' ~/.config/noctalia/config.toml
   ```
 
-- OpenCode launches from its AppImage:
+- OpenCode desktop is the Flathub Flatpak and the CLI is the mise shim:
 
   ```sh
-  ls -l ~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage
-  opencode-desktop   # or Mod+A; the OpenCode window opens
+  flatpak info --show-permissions ai.opencode.opencode
+  flatpak run ai.opencode.opencode   # or Mod+A; the OpenCode window opens
+  ~/.local/share/mise/shims/opencode --version
+  flatpak-spawn --host -- flatpak --version   # host tool from a sandboxed shell
   ```
+
+  The Flathub manifest was verified in the migration spike: its `run.sh`
+  prepends `~/.local/bin` to `PATH` and execs through the zypak wrapper; it
+  shares network, home, `/media`, `/mnt` and `/run/media`, IPC, Wayland/X11,
+  pulseaudio and DRI, and talks to `org.freedesktop.Flatpak`. App state lives
+  under `~/.var/app/ai.opencode.opencode`. Shell commands started inside the
+  app run in the sandbox, so host commands use `flatpak-spawn --host <command>`;
+  disabling host commands is `flatpak override --user
+  --no-talk-name=org.freedesktop.Flatpak ai.opencode.opencode`. Extra
+  filesystem or environment needs use `flatpak override --user
+  --filesystem=<path> ai.opencode.opencode` or `flatpak override --user
+  --env=KEY=VALUE ai.opencode.opencode` (the manifest already sets
+  `ELECTRON_TRASH=gio` and `XCURSOR_PATH`). The CLI on the host is
+  `~/.local/share/mise/shims/opencode`; the `agent` account's `~/.local/bin/opencode`
+  and `~/.local/bin/agent-browser` links come from
+  `agent-laptop-setup.service`, which installs the pinned
+  `templates/coding/mise-agent.toml` profile (OpenCode `2.6.6`, agent-browser
+  `0.45.0`) and seeds the coding home after `principals-apply.service`.
 
 ## 11. Rebuild, publish and stage the laptop image
 
 The image builds from the repository root through the shared builder and
-consumes the published `units/python-base` runtime and built workspace wheels
-(`ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, built in
-the `python-runtime` stage into `/usr/libexec/homelab/venv`). When the shared
-python-base runtime or workspace wheels changed, make sure the matching
-python-base image is published first. Then validate from the repository root:
+consumes the published `units/python-base` runtime plus the tiny
+`homelab-boot-helper` package (`ARG
+PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, built in the
+`python-runtime` stage into `/usr/libexec/homelab/venv`). The venv carries no
+`check*.py` module and no full `homelab-tooling`; the boot helpers are static
+shell or `homelab.boot_helper.cli`. When the shared python-base runtime or
+boot-helper changed, make sure the matching python-base image is published
+first. Then validate from the repository root:
 
 ```sh
 uv run --locked --all-packages python3 -m homelab.laptop.check
@@ -839,11 +885,11 @@ uv run --locked --all-packages homelab-tooling build-image laptop   # local buil
 ```
 
 Publish from `main` with a push or a dispatched workflow; the caller delegates
-the shared classifier and bootc publish definition, signs the pushed digest and
+the umbrella publish plan and bootc publish definition, signs the pushed digest and
 moves `:latest`:
 
 ```sh
-gh workflow run publish-laptop-image.yml --ref main
+gh workflow run publish.yml --ref main
 ```
 
 A host already tracking `ghcr.io/smores56/homelab/laptop:latest` stages the new
@@ -861,8 +907,8 @@ sudo systemctl reboot                          # applies the staged update
 A host still on another handle switches once to
 `ghcr.io/smores56/homelab/laptop:latest` with
 `sudo bootc switch ghcr.io/smores56/homelab/laptop:latest`. The daily timer
-stages later publishes. The compositor extension has its own publish and fetch
-path in section 7 (`gh workflow run publish-laptop-sysext.yml --ref main` for a
+stages later publishes. The runtime layers have their own publish and fetch
+path in section 7 (`gh workflow run publish.yml --ref main` for a
 manual publish, then `systemd-sysext status`); the laptop sysext recipe and pins
 stay under `units/hosts/laptop/state/sysext/`.
 
@@ -907,7 +953,7 @@ using §11 above (do not leave unrecorded hand edits):
 uv run --locked --all-packages python3 -m homelab.laptop.check
 uv run --locked --all-packages pytest units/hosts/laptop/tests -q
 # publish from main, then on the laptop:
-gh workflow run publish-laptop-image.yml --ref main   # from an operator checkout on main
+gh workflow run publish.yml --ref main   # from an operator checkout on main
 sudo bootc upgrade --check
 sudo systemctl start image-update.service
 rpm-ostree status
@@ -1047,3 +1093,134 @@ and redeploy this laptop image before grants. The live laptop rows of the
 three-target matrix in server runbook §5.39 are operator-run and must be
 timestamped on the estate; static checks and the unrun matrix status are
 recorded honestly in the feature proof note rather than claimed as live proof.
+
+## 13. Materia host provisioning, first sync, health and drift
+
+The laptop is a Materia host, not an exception. It runs the rootful Podman
+socket, the `materia-update.service`/`materia-update.timer` controller and the
+same central runtime vault as the server and edge; the `laptop` image selection
+includes `materia-runtime` and `container-policy` and selects no
+`boot-secrets`/boot-vault module. Credentials, the machine age identity and the
+tailscale auth key are operator-staged outside the image, never baked into a
+build. The shared `principals` component declares the laptop's `agent`
+account, private home, linger, subordinate UID/GID ranges and ACLs. The
+laptop's `agent-laptop` component seeds the rootless agent-coding Quadlet,
+pinned mise profile (`mise-agent.toml`: OpenCode 2.6.6 and agent-browser
+0.45.0), one-coordinator plugin, credential-free OpenCode config and
+`agent-laptop-coding-password` service secret, plus the secret-free
+agentgateway/MCP relay for the reviewed GitHub and TinyFish MCP tools; it ships
+no server-only assistant, local model or collector.
+
+### Stage the machine age identity
+
+Stage the unwrapped `AGE-SECRET-KEY-PQ-…` machine identity from the recovery
+kit root-only before the first sync. The controller mounts
+`/var/lib/homelab/age` read-only at `/run/materia-age` and sets
+`SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt`; the central vault is encrypted to
+this shared machine recipient, so it can decrypt the runtime vault after
+`network-online.target`:
+
+```sh
+sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
+sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
+  /var/lib/homelab/age/keys.txt
+sudo stat -c '%a %U:%G %n' /var/lib/homelab/age /var/lib/homelab/age/keys.txt
+```
+
+If the first boot controller already failed before the key was staged, start
+it by hand once the key is in place:
+
+```sh
+sudo systemctl start materia-update.service
+sudo journalctl -b -u materia-update.service --no-pager -n 80
+```
+
+### Stage the tailscale auth key
+
+Mint a preauthorized key for the laptop (the node stays untagged owner-member,
+so no `--advertise-tags` is passed) and enter it on stdin, never in argv or
+shell history. `tailscale-up.service` reads it as a systemd credential at
+`/etc/homelab/tailscale-authkey`, skips until the file exists, and writes
+`/var/lib/homelab/tailscale-enrolled` only after a successful join:
+
+```sh
+sudo install -d -m 0700 -o root -g root /etc/homelab
+sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the key, then Ctrl-D
+sudo systemctl restart tailscale-up.service
+systemctl status tailscale-up.service tailscaled.service --no-pager
+tailscale status
+```
+
+If the node was already joined manually, keep the auth key staged for future
+re-enrollment and skip the restart; `sudo tailscale set --operator=smores`
+re-asserts the operator grant as before. The staged key is never image content:
+the build asserts `/etc/homelab/tailscale-authkey` and
+`/var/lib/homelab/age/keys.txt` are absent.
+
+### First sync versus login
+
+`materia-update.service` is enabled at multi-user and ordered after
+`network-online.target`, `tailscale-up.service`, `tailscaled.service` and
+`podman.socket`; it is not ordered before or after `greetd.service`, so a slow
+or offline network and a failed SOPS decrypt or git pull **does not block the local shell**.
+The unit has no `OnFailure=deploy-page` target on this laptop, and a failure
+writes no marker because `ExecStartPost` only runs after a
+successful controller exit. `materia-update.timer` is persistent and runs daily
+at 05:00 `America/New_York` with a 300-second delay, so a missed window while
+asleep catches up and a failed sync is retried; `sudo systemctl start
+materia-update.service` is the manual retry. `agent-laptop` component services
+and the rootless agent-coding user manager come up only after the component has
+synced and require the network/first sync; local login and the fallback shell
+remain usable before and without them. A successful first sync writes
+`/var/lib/materia/first-sync.complete`; never create that marker by hand.
+
+### Health and drift checks
+
+Run these read-only checks after provisioning, after a rebuild and during
+troubleshooting:
+
+```sh
+systemctl is-active podman.socket materia-update.timer tailscale-up.service tailscaled.service
+systemctl is-enabled podman.socket materia-update.service materia-update.timer tailscale-up.service
+systemctl status materia-update.service --no-pager -l
+sudo journalctl -b -u materia-update.service --no-pager -n 80
+sudo systemctl show -p Result -p ExecMainStatus materia-update.service
+ls -l /var/lib/materia/first-sync.complete
+sudo git -C /var/lib/materia/source rev-parse HEAD
+sudo test -f /var/lib/materia/components/agent-laptop/MANIFEST.toml && echo synced
+sudo stat -c '%a %U:%G %n' /var/lib/homelab/age/keys.txt /etc/homelab/tailscale-authkey
+systemctl is-active principals-apply.service agent-laptop-setup.service \
+  agent-laptop-agentgateway.service agent-laptop-agentgateway-egress.service 2>/dev/null || true
+sudo /var/lib/materia/scripts/principals-check.sh
+sudo stat -c '%a %U:%G %n' /var/home/agent /var/home/smores /var/home/smores/Documents
+tailscale status
+```
+
+Expected health: every enabled unit is `active`/`enabled`, `podman.socket` is
+`active`, the controller result is `success` with status `0`, both staged keys
+are root-only (`0600`), the marker exists, and the source HEAD is a commit that
+contains `units/materia/state/components/agent-laptop/MANIFEST.toml`. A drift
+check is a read-only comparison of the local applied revision with the remote
+main branch and the central vault metadata:
+
+```sh
+remote=$(git ls-remote https://github.com/smores56/homelab refs/heads/main | cut -f1)
+applied=$(sudo git -C /var/lib/materia/source rev-parse HEAD)
+test "$applied" = "$remote" && echo source-current || echo "source-drift local=$applied remote=$remote"
+sudo diff -ru /var/lib/materia/components/agent-laptop /var/lib/materia/source/units/materia/state/components/agent-laptop \
+  >/dev/null && echo component-current || echo "component-drift (or not synced yet)"
+```
+
+On an operator checkout of this repository, the same static drift checks run:
+
+```sh
+uv run --locked --all-packages homelab-tooling materia-vault check
+uv run --locked --all-packages python3 -m homelab.laptop.check
+```
+
+A failed first sync is a runtime fault, not a reason to reboot: fix the staged
+key permissions, network/tailnet or repository reachability and run
+`sudo systemctl start materia-update.service`. If the timer fired while offline,
+the next boot or manual start is the retry. A unit that is failed while the
+local shell is healthy is the expected degraded state; investigate its journal
+rather than bypassing the marker.

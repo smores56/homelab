@@ -1,0 +1,7 @@
+# Authored credential-app files. The 1Password RPM's desktop file/icons and its
+# /opt tree are staged by onepassword-payload.sh, and Zen's /opt tree, launcher,
+# icons and policy are staged by zen-payload.sh; these rows add the host-local
+# desktop entry and the native-messaging manifests layered over them.
+units/hosts/laptop/state/sysext/layers/laptop-credential-apps/usr/share/applications/zen.desktop	/usr/share/applications/zen.desktop
+units/hosts/laptop/state/sysext/layers/laptop-credential-apps/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json	/usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json
+units/hosts/laptop/state/sysext/layers/laptop-credential-apps/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json	/usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json

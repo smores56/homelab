@@ -90,10 +90,19 @@ APP_IMAGES: tuple[str, ...] = (
     # peer a browsing collector may reach. Built here because the policy and the
     # checks that enforce it are ours.
     "agent-egress|built:units/agents/agent-egress/image/Containerfile",
-    # The disposable browser agents drive (units/hosts/server/state/systemd/browser.container):
-    # upstream headless Chromium with a CDP socket, through the Zot cache like
-    # every other third-party row.
-    "browser|docker.io/chromedp/headless-shell:latest",
+    # The disposable browser agents drive (units/materia/state/components/agent/browser.container):
+    # upstream headless Chromium with a CDP socket plus the Noto CJK font face,
+    # built here so the font is signed/published with the browser image rather
+    # than installed in the host bootc image.
+    "browser|built:units/agents/browser/image/Containerfile",
+    # The edge public ingress (units/materia/state/components/gateway/caddy.container).
+    # The official Caddy 2.x moving tag tracks the major release line; the
+    # Caddyfile requires 2.6+ for its P-384 tls block. The host policy allows
+    # this exact upstream repository, never bare docker.io.
+    "caddy|docker.io/library/caddy:2",
+    # The edge recovery reader and copyparty file server, built in this
+    # repository and signed by the publish workflow (units/recovery/image).
+    "recovery|built:units/recovery/image/Containerfile",
 )
 
 INFRA_IMAGES: tuple[str, ...] = ("zot|ghcr.io/project-zot/zot:latest",)
@@ -104,6 +113,8 @@ PUBLISH_PLAN_ORDER: tuple[str, ...] = (
     "agent-jmap",
     "agent-runtime",
     "assistant",
+    "browser",
+    "recovery",
 )
 
 # A derived image builds FROM its base row's tag, so the base row's inputs are

@@ -1,17 +1,14 @@
-"""Tang operator and runtime commands migrated from units/hosts/tang/state/scripts.
+"""Tang operator commands migrated from units/hosts/tang/state/scripts.
 
 ``tang-render-ignition`` avoids colliding with the deploy lane's
 ``render-ignition`` command: it renders only ``units/hosts/tang/state/ignition/tang.bu``.
-``expected-thumbprint`` is also installed on the Tang image as a tiny shim so
-the runbook can prove the staged key set on the Pi without copying a script.
+The staged-key checker is a standalone shell helper in the Tang image and the
+operator checkout, so the image carries no Python or tooling CLI for it.
 """
 
 from __future__ import annotations
 
-import argparse
-import base64
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -19,14 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping
 from pathlib import Path
-
-THUMBPRINT_MEMBERS = {
-    "EC": ("crv", "kty", "x", "y"),
-    "RSA": ("e", "kty", "n"),
-    "oct": ("k", "kty"),
-}
 
 RENDER_USAGE = """usage: homelab-tooling tang-render-ignition [--check] [--operator-dir DIR] [--output FILE]
   --check         validate the rendered document with butane; write nothing
@@ -42,102 +32,6 @@ PROVISION_USAGE = """usage: homelab-tooling provision-sd [--media DEVICE] [--ima
 
 class _RenderError(Exception):
     """A rendered-input or template validation failure."""
-
-
-def thumbprint(jwk: Mapping[str, object]) -> str:
-    members = THUMBPRINT_MEMBERS.get(jwk.get("kty"))
-    if members is None:
-        raise ValueError(f"unsupported key type {jwk.get('kty')!r}")
-    missing = [name for name in members if name not in jwk]
-    if missing:
-        raise ValueError(f"missing {', '.join(missing)}")
-    canonical = json.dumps(
-        {name: jwk[name] for name in members}, separators=(",", ":"), sort_keys=True
-    )
-    digest = hashlib.sha256(canonical.encode()).digest()
-    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
-
-
-def can_sign(jwk: Mapping[str, object]) -> bool:
-    operations = jwk.get("key_ops") or []
-    return isinstance(operations, list) and "sign" in operations and "verify" in operations
-
-
-def file_stem(path: Path) -> str:
-    name = path.name[1:] if path.name.startswith(".") else path.name
-    return name.removesuffix(".jwk")
-
-
-def read_keys(keys_dir: str) -> list[tuple[Path, dict[str, object]]]:
-    directory = Path(keys_dir)
-    try:
-        paths = sorted(
-            path for path in directory.iterdir() if path.is_file() and path.name.endswith(".jwk")
-        )
-    except OSError as error:
-        raise ValueError(f"cannot read {directory}: {error.strerror}") from error
-    if not paths:
-        raise ValueError(f"no .jwk files in {directory}")
-    keys: list[tuple[Path, dict[str, object]]] = []
-    for path in paths:
-        try:
-            jwk = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError) as error:
-            raise ValueError(f"cannot read {path}: {error}") from error
-        if not isinstance(jwk, dict):
-            raise ValueError(f"cannot read {path}: not a JSON object")
-        keys.append((path, jwk))
-    return keys
-
-
-def expected_thumbprint_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="verify a Tang key set against an expected advert thumbprint"
-    )
-    parser.add_argument("--keys-dir", default="/var/db/tang")
-    parser.add_argument("--expected", default="/etc/homelab/expected-thumbprint")
-    args = parser.parse_args(argv)
-
-    try:
-        keys = read_keys(args.keys_dir)
-        advertised: list[tuple[Path, str]] = []
-        for path, jwk in keys:
-            derived = thumbprint(jwk)
-            if derived != file_stem(path):
-                raise ValueError(
-                    f"{path.name} is named {file_stem(path)} but its thumbprint is {derived}"
-                )
-            if not path.name.startswith(".") and can_sign(jwk):
-                advertised.append((path, derived))
-        if not advertised:
-            raise ValueError(f"no advertised signing key in {args.keys_dir}")
-        try:
-            expected = "".join(Path(args.expected).read_text().split())
-        except OSError as error:
-            raise ValueError(f"cannot read {args.expected}: {error.strerror}") from error
-        if not expected:
-            raise ValueError(f"{args.expected} is empty")
-        for path, derived in advertised:
-            if derived == expected:
-                print(f"{expected} matches {path.name}")
-                return 0
-        carried = ", ".join(f"{derived} ({path.name})" for path, derived in advertised)
-        raise ValueError(
-            f"{args.expected} holds {expected}; advertised signing keys carry {carried}"
-        )
-    except ValueError as error:
-        print(f"expected-thumbprint: {error}", file=sys.stderr)
-        return 1
-
-
-def expected_thumbprint(argv: list[str]) -> int:
-    try:
-        return expected_thumbprint_main(argv)
-    except SystemExit as error:
-        code = error.code
-        if code is None:
-            return 0
-        return code if isinstance(code, int) else 1
 
 
 def _repo_root() -> Path:
@@ -539,7 +433,6 @@ def provision_sd(argv: list[str], host_dir: Path | None = None) -> int:
 
 
 COMMANDS = {
-    "expected-thumbprint": expected_thumbprint,
     "provision-sd": provision_sd,
     "tang-render-ignition": tang_render_ignition,
 }

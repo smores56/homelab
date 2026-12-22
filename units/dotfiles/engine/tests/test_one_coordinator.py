@@ -13,7 +13,6 @@ from pathlib import Path
 
 PLUGIN_REL = Path("units/dotfiles/common/state/home/.config/opencode/plugins/one-coordinator")
 DOTFILES_TOML_REL = Path("units/dotfiles/engine/state/global/conf.d/dotfiles.toml")
-INSTALLER_REL = Path("units/dotfiles/engine/state/scripts/install-agent-account.sh")
 OPENCODE_CONFIG_REL = Path("units/dotfiles/common/state/home/.config/opencode/opencode.json")
 
 
@@ -613,20 +612,28 @@ def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
         assert entry["mode"] == "copy", relative
         assert entry["permissions"] == "0644", relative
 
-    installer = (repo_root / INSTALLER_REL).read_text(encoding="utf-8")
-    match = re.search(r'^one_coordinator_plugin_files="([^"]+)"$', installer, re.M)
-    assert match, "installer must enumerate the one-coordinator load-time files"
-    agent_files = set(match.group(1).split())
-    assert agent_files == load_files
-    assert "for relative in $one_coordinator_plugin_files; do" in installer
-    assert '"$one_coordinator_plugin_src/$relative"' in installer
-    assert '"$agent_config/plugins/one-coordinator/$relative"' in installer
-    assert 'run install -m 0644 -o agent -g "$agent_group"' in installer
-    assert (
-        'run install -d -m 0755 -o agent -g "$agent_group" \\\n'
-        '  "$agent_config/plugins" "$agent_config/plugins/one-coordinator" \\\n'
-        '  "$agent_config/plugins/one-coordinator/lib"'
-    ) in installer
+    component_root = repo_root / "units/materia/state/components"
+    for component, script in (
+        ("agent", "agent-home-seed.sh"),
+        ("agent-laptop", "agent-laptop-setup.sh"),
+    ):
+        template_plugin = component_root / component / "templates/coding/plugins/one-coordinator"
+        template_files = {
+            path.relative_to(template_plugin).as_posix()
+            for path in template_plugin.rglob("*")
+            if path.is_file()
+        }
+        assert template_files == load_files, component
+        for relative in load_files:
+            assert (template_plugin / relative).read_text(encoding="utf-8") == (
+                plugin / relative
+            ).read_text(encoding="utf-8")
+        installer = (component_root / component / script).read_text(encoding="utf-8")
+        assert "plugins/one-coordinator" in installer
+        assert "find . -type f" in installer
+        assert 'install_file "$plugin_source/$relative"' in installer
+        assert '".config/opencode/plugins/one-coordinator/$relative"' in installer
+        assert 'reset_dir ".config/opencode/plugins"' in installer
 
     opencode_text = (repo_root / OPENCODE_CONFIG_REL).read_text(encoding="utf-8")
     assert "one-coordinator" not in opencode_text

@@ -1,0 +1,4 @@
+# Authored session files. The compositor, portal, terminal, file manager,
+# theme and shell themselves arrive from packages.txt; the fallback config is
+# layered over the Umbriel RPM's upstream copy so the repository copy wins.
+units/hosts/laptop/state/sysext/layers/laptop-session-apps/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml

@@ -1,0 +1,16 @@
+[Unit]
+Description=Apply declarative host principals
+After=local-fs.target systemd-sysusers.service systemd-tmpfiles-setup.service
+Before=agent-home-seed.service agent-laptop-setup.service agent-config.service agent-local.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemd-sysusers /var/lib/materia/components/principals/principals.conf
+ExecStart=/var/lib/materia/scripts/principals-subuid.sh
+ExecStart=/usr/bin/systemd-tmpfiles --create /var/lib/materia/components/principals/homes.conf
+ExecStart=/var/lib/materia/scripts/principals-acl.sh
+ExecStart=/var/lib/materia/scripts/principals-check.sh
+
+[Install]
+WantedBy=multi-user.target

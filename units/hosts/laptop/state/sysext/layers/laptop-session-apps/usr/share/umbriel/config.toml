@@ -1,0 +1,21 @@
+# The laptop's fallback configuration, for a host that has no user-specific
+# Umbriel config. It is self-contained: every command below ships in the image
+# or runtime layers, so the session works without a dotfiles checkout.
+
+[general]
+# Noctalia is the session shell. 1Password's own Start at login XDG autostart
+# entry starts it in silent mode, so Umbriel does not launch a second instance.
+autostart = ["noctalia"]
+
+[keybinds]
+# Ghostty, Noctalia, Luciole, 1Password and Zen ride the runtime layers; the
+# dotfiles own only this key table. Zellij is a mise user tool and launches
+# from the dotfiles shell, not this fallback key table.
+"Mod+T" = { action = "spawn ghostty", repeat = false }
+"Mod+Return" = { action = "spawn ghostty", repeat = false }
+"Mod+B" = "spawn zen"
+"Mod+D" = "spawn luciole"
+"Mod+Space" = "spawn noctalia msg panel-toggle launcher"
+"Mod+Shift+Space" = { action = "spawn /usr/bin/1password --quick-access", repeat = false }
+"Mod+L" = "spawn noctalia msg session lock"
+"Mod+Shift+E" = "session-quit skip-confirmation"

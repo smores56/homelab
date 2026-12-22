@@ -11,6 +11,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TOOLING_SRC = REPO_ROOT / "units/tooling/src"
+HELPER_SRC = REPO_ROOT / "units/boot-helper/src"
 
 
 def write_script(path: Path, body: str) -> Path:
@@ -39,7 +40,9 @@ def run_cli(
         "HOME_STATE_CAPTURE_ROOT",
     ):
         env.pop(key, None)
-    env["PYTHONPATH"] = str(TOOLING_SRC) + os.pathsep + env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        str(TOOLING_SRC) + os.pathsep + str(HELPER_SRC) + os.pathsep + env.get("PYTHONPATH", "")
+    )
     if path_prefix is not None:
         env["PATH"] = f"{path_prefix}{os.pathsep}{env['PATH']}"
     for key, value in (env_extra or {}).items():

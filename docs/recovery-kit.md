@@ -37,11 +37,11 @@ runbook named below is where each row is spent.
 | New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 |
 | New 980 data LUKS passphrase | offline unlock of the data pool (`tank`) | T2 |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 |
-| sysext verity private key + certificate | re-signs the laptop's runtime extension by hand, and the public half is the only thing its merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
+| sysext verity private key + certificate | re-signs the laptop's runtime layer DDIs by hand, and the public half is the only thing its merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
 | Tang JWK key set + thumbprint | every `.jwk` under `/var/db/tang`, as file attachments on this item with names unchanged: the signing key whose private `d` signs the advert, the exchange key whose private `d` derives the Clevis secret, and any retired key (leading `.`) a still-bound token names. The advert thumbprint is a custom field. This is the second factor for every Clevis-bound disk; losing it means regenerating the set and re-binding each token at a console (`units/hosts/tang/runbook.md` §5) | T5 |
 | Tang rebuild inputs | the SmoresNet WiFi PSK and the `smores` account's sha512crypt hash (`hosts.server.smores.password_hash` in the central vault), as file attachments named `wifi-psk` and `password-hash`. The renderer reads them from `units/hosts/tang/state/ignition/operator/` on every card write, and a re-image cannot recover them from the image; the runbook attaches them before the Debian card is retired (`units/hosts/tang/runbook.md` §1 and §11) | T5 |
 | Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
-| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>`, `verified` and `host:smortress`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (`/raw/photos`, `/state/immich`), the names `units/tooling/src/homelab/tooling/storage.py` declares. A snapshot from before SDLC #1380 T2..T4 recorded `/<group>` and `/lib/<path>` (`/photos`, `/lib/immich/postgres`), and one from before 2026-11-30 recorded `<mountpoint>/.zfs/snapshot/<backend>`; the reader maps both to the stable paths (`units/recovery/README.md`), and a restore reads the snapshot's own paths | T3 |
+| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>`, `verified` and `host:smortress`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (`/raw/photos`, `/state/immich`), the names `units/boot-helper/src/homelab/boot_helper/storage.py` declares. A snapshot from before SDLC #1380 T2..T4 recorded `/<group>` and `/lib/<path>` (`/photos`, `/lib/immich/postgres`), and one from before 2026-11-30 recorded `<mountpoint>/.zfs/snapshot/<backend>`; the reader maps both to the stable paths (`units/recovery/README.md`), and a restore reads the snapshot's own paths | T3 |
 | R2 read-only recovery token | sealed with the restic password in the edge's public blob (`units/recovery/README.md`); cannot delete offsite data | T4 |
 | Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login, and no setup beyond the URL. The username is `sam@sammohr.dev`; the family password is the only credential, and it is also what decrypts the blob that holds the restic password and the read-only R2 token | T4 |
 | RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 |
@@ -63,7 +63,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Rejoin the edge to the tailnet with a new `tag:vps` key | `units/hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
 | Unlock the laptop's disk and repair its sudo gate | `units/hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo, polkit and the lock screen" |
 | Re-sign a derived image when CI is unavailable | `units/hosts/server/runbook.md`, "1.2 Sign and publish the image" |
-| Re-sign the laptop's runtime extension by hand, or retire the key that signed one | this page, "The runtime extension's key"; `units/hosts/laptop/runbook.md`, "Stage the sysext verity key" and "The compositor's extension" |
+| Re-sign the laptop's runtime layers by hand, or retire the key that signed one | this page, "The runtime layers' key"; `units/hosts/laptop/runbook.md`, "Stage the sysext verity key" and "The compositor's extension" |
 | Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `units/hosts/tang/runbook.md`, "5. The Tang keys" ("Restore the key set from the kit") and "11. The key-restore and cutover drill" |
 
 Bitwarden item: **homelab core recovery**. Custom fields for short values;
@@ -80,10 +80,11 @@ way, with the data key file as the existing key.
 
 Three independent destinations and nothing else: `ssd` and `hdd` are local
 repositories on their own disks (`/var/lib/restic/ssd`, `/var/lib/restic/hdd`)
-and `r2` is the bucket above. One password opens all three. Each component
-ships one resticprofile profile per service and repository (`<service>-ssd`,
-`<service>-hdd`, `<service>-r2`) in its `profiles.toml`, using three target
-mixins, and each runs the upstream
+and `r2` is the bucket above. One password opens all three. The single
+backup spec at `units/tooling/src/homelab/tooling/backups.py` renders each
+component's service units, timer template, manifest backup block and
+resticprofile profiles (`<service>-ssd`, `<service>-hdd`, `<service>-r2`) in
+its `profiles.toml`, using three target mixins, and each runs the upstream
 `docker.io/creativeprojects/resticprofile:0.35.0` image, held at the
 CI-tested release while the v2 mixin format is a preview. There is no `copy`:
 each target is its own job and timer, so R2 never depends on a local repository
@@ -96,7 +97,8 @@ starting, mounts the `.zfs/snapshot/resticprofile-<service>-<target>` tree
 read-only at the stable `/raw/<group>` and `/state/<path>` paths, and destroys
 the snapshot on exit, including on failure. The container has no host ZFS
 access. A snapshot is tagged `unit:<service>`, `verified` and
-`host:smortress`; the services are the layout's, not a second list.
+`host:smortress`; the services are the backup spec's, and the layout derives
+its restore units and paths from that same spec rather than a second list.
 
 Two couplings this plane does not have, and did not regain:
 
@@ -115,19 +117,22 @@ The legacy repositories (`/var/backup/restic`, the `restic-backup` R2 bucket and
 its `trees/*` sub-repositories) are read-only migration sources: nothing writes
 them any more, and their kit rows stay until they are retired.
 
-## The runtime extension's key
+## The runtime layers' key
 
-The laptop's runtime plane is a signed `systemd-sysext` DDI, and verity has no revocation
-list: what makes an extension trustworthy is the certificate baked into the image
-it merges onto. The server's image ships its runtime directly and the edge has no
-runtime extension: its Caddy configuration, static site and application units
-come from Materia. Three items, three homes, and no private key in this repository:
+Runtime layers are signed `systemd-sysext` DDIs (the laptop currently has four
+layers: `laptop-desktop-runtime`, `laptop-session-apps`,
+`laptop-credential-apps`, `laptop-network`; the other hosts have none yet), and verity has no
+revocation list: what makes an extension trustworthy is the certificate baked
+into every host image through the shared `sysext-support` module. The server's
+runtime is image content or native Materia component state; the edge's Caddy
+configuration, static site and application units come from Materia. Three items,
+three homes, and no private key in this repository:
 
 | Item | Where it lives | What it does |
 | --- | --- | --- |
-| Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a DDI; `publish-laptop-sysext.yml` reaches the reusable `publish-sysext.yml` definition as the routine user |
-| Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate the laptop checks a DDI's signature against |
-| Trust anchor | `units/platform/state/containers/sysext-verity.pem`, which the laptop image installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
+| Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a layer DDI; `.github/workflows/publish.yml` reaches the reusable `publish-sysext.yml` definition as the routine user |
+| Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate every host checks a layer DDI's signature against |
+| Trust anchor | `units/platform/state/containers/sysext-verity.pem`, which every host image installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
 
 Staging the pair in the `server-image` environment is
 `units/hosts/laptop/runbook.md`, "Stage the sysext verity key".
@@ -143,39 +148,41 @@ this row's drill. A throwaway `--key`/`--cert` pair is refused under
 `root=signed`, which is the point of the anchor and not a recovery path.
 
 ```sh
-units/hosts/laptop/state/sysext/build.sh --host laptop --source units/hosts/laptop/state/sysext \
-  --out /tmp/sysext --key sysext-key.pem --cert sysext-cert.pem \
+units/platform/state/sysext/build.sh --host laptop --layer laptop-session-apps \
+  --source build/sysext/payload --out /tmp/sysext \
+  --key sysext-key.pem --cert sysext-cert.pem \
   --release-image quay.io/fedora/fedora-bootc:45
-sudo install -m 0644 /tmp/sysext/laptop.sysext.raw /var/lib/extensions/laptop.sysext.raw
+sudo install -m 0644 /tmp/sysext/laptop-session-apps.sysext.raw \
+  /var/lib/extensions/laptop-session-apps.sysext.raw
 sudo systemd-sysext refresh --image-policy=root=signed
-sudo systemctl daemon-reload
 ```
 
-The recipe needs `systemd-repart` with `erofs-utils` and a Fedora SELinux policy on
-the building machine: the labels are the payload's, and a builder without them
-produces a DDI that downgrades the directories it merges under. Copy the live file
-to `.prev` first if the hand landing is meant to be revertible — the updater does
-that on every run, and a hand install that skips it costs the plane its rollback
-target.
+The shared recipe needs `systemd-repart` with `erofs-utils` and a Fedora SELinux
+policy on the building machine: the labels are the layer payload's, applied per
+layer, and a builder without them produces a DDI that downgrades the directories
+it merges under. Copy the live file to that layer's `.prev` first if the hand
+landing is meant to be revertible — the updater does that on every run, and a
+hand install that skips it costs the layer its rollback target.
 
 **Retire the key.** A leaked private key signs a DDI the laptop will merge, so the
 answer is a new pair in this order:
 
 1. Replace `units/platform/state/containers/sysext-verity.pem` with the new certificate and rebuild
-   the laptop image. The anchor is image content, so the laptop trusts the new key only
-   after its own bootc reboot (`units/hosts/laptop/runbook.md` §6).
+   every host image. The anchor is image content shipped by `sysext-support`, so
+   each host trusts the new key only after its own bootc reboot.
 2. Set `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in `server-image` to the new
-   pair and republish the laptop's sysext release, so the asset is signed by the key
-   the laptop is moving to.
-3. Until the laptop has rebooted, its merge still accepts the old signature. A
+   pair and republish each layer release, so the assets are signed by the key the
+   hosts are moving to.
+3. Until a host has rebooted, its merge still accepts the old signature. A
    release asset can be deleted, but the anchor is the only thing that revokes:
    nothing else in the plane can refuse a signature it was built to trust.
 4. Remove the old pair from the kit and from the CI secrets in the same pass, and
    record the rotation in the table above and on the paper copy.
 
-On the laptop running content it should not, copying `.prev` back or removing the
-live file and refreshing (`units/hosts/laptop/runbook.md`, "Roll back a bad extension")
-leaves it on the image alone. That removes what was merged; it does not repair the
+On a host running layer content it should not, the updater restores the failing
+layer's `.prev` automatically; copying `.prev` back or removing the live file and
+refreshing (`units/hosts/laptop/runbook.md`, "Roll back a bad extension") leaves
+the plane on the image alone. That removes what was merged; it does not repair the
 anchor.
 
 ## Drill

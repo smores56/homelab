@@ -1,0 +1,8 @@
+# Declarative host principals. systemd-sysusers is create/add-only: a live UID,
+# GID or name change is an explicit runbook migration, never an automatic edit.
+g agent 968
+u agent 968:968 "Coding agent" /var/home/agent /usr/sbin/nologin
+{{ if eq (m_facts "materia.hostname") "smortress" }}
+g assistant 967
+u assistant 967:967 "Personal assistant" /var/home/assistant /usr/sbin/nologin
+{{ end }}

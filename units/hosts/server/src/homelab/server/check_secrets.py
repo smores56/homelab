@@ -15,13 +15,13 @@ DEPLOY_UNITS = f"{ROOTFS}/usr/share/homelab/deploy-units.txt"
 SELF_SKIPPING = {
     "tailscale-up.service",
     "access-bootstrap.service",
+    "sysext-first-boot.service",
 }
 UNLISTED_WHY = {
     "cryptsetup-hdd.service",
     "tailscale-ssh-off.service",
     "nvidia-cdi.service",
     "selinux-nvidia-map.service",
-    "selinux-caddy-proxy.service",
     "boot-rw.service",
     "boot-counter.service",
     "boot-counter-arm.service",
@@ -37,6 +37,9 @@ UNLISTED_WHY = {
     "zfs-ready@raw-github.service",
     "zfs-ready@cache.service",
     "cache-quota.service",
+    # sysext-boot is a day-one no-op on this host because it configures no
+    # layers; a layer fault cannot be fixed by rolling back the bootc image.
+    "sysext-boot.service",
 }
 
 
@@ -127,34 +130,34 @@ def _secret_tmpfs_ok(ctx: Context) -> list[str]:
 def run(ctx: Context, report: Report) -> None:
     manifest = f"{ROOTFS}/usr/share/homelab/secrets.manifest"
     report.check(
-        "the account hash is a central-vault manifest value",
+        "the account hash is a boot-bundle manifest value",
         ctx.has_re(
             manifest,
-            r"^smores-password-hash\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.smores\.password_hash[ \t]+root[ \t]+root[ \t]+0400[ \t]+value$",
+            r"^smores-password-hash\.yaml[ \t]+boot-secrets[ \t]+hosts\.server\.smores\.password_hash[ \t]+root[ \t]+root[ \t]+0400[ \t]+value$",
             flags=re.MULTILINE,
         ),
     )
     report.check(
-        "the restic password is a central-vault manifest value",
+        "the restic password is a boot-bundle manifest value",
         ctx.has_re(
             manifest,
-            r"^restic-password\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.restic\.password[ \t]+root[ \t]+root[ \t]+0400[ \t]+value$",
+            r"^restic-password\.yaml[ \t]+boot-secrets[ \t]+hosts\.server\.restic\.password[ \t]+root[ \t]+root[ \t]+0400[ \t]+value$",
             flags=re.MULTILINE,
         ),
     )
     report.check(
-        "the host R2 pair is a central-vault manifest env document",
+        "the host R2 pair is a boot-bundle manifest env document",
         ctx.has_re(
             manifest,
-            r"^r2-credentials\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.r2[ \t]+root[ \t]+root[ \t]+0400[ \t]+env$",
+            r"^r2-credentials\.yaml[ \t]+boot-secrets[ \t]+hosts\.server\.r2[ \t]+root[ \t]+root[ \t]+0400[ \t]+env$",
             flags=re.MULTILINE,
         ),
     )
     report.check(
-        "the tailscale key is a central-vault manifest document",
+        "the tailscale key is a boot-bundle manifest document",
         ctx.has_re(
             manifest,
-            r"^tailscale\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.tailscale[ \t]+root[ \t]+root[ \t]+0400[ \t]+document$",
+            r"^tailscale\.yaml[ \t]+boot-secrets[ \t]+hosts\.server\.tailscale[ \t]+root[ \t]+root[ \t]+0400[ \t]+document$",
             flags=re.MULTILINE,
         ),
     )
@@ -164,6 +167,11 @@ def run(ctx: Context, report: Report) -> None:
             "units/materia/state/secrets/vault.yml",
             "units/tooling/src/homelab/tooling/render_ignition.py",
         ),
+    )
+    report.check(
+        "the boot-bundle tooling projects the indexed boot leaves",
+        ctx.nonempty("units/tooling/src/homelab/tooling/boot_secrets.py")
+        and ctx.has("boot-secrets", "units/tooling/src/homelab/tooling/boot_secrets.py"),
     )
     operator_pattern = "units/hosts/server/state/ignition/operator/smores-password-hash"
     required_elsewhere = False
@@ -210,11 +218,43 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has("ExecStart=/usr/libexec/user-password", password_unit),
     )
     report.check(
-        "the image installs the password guard",
+        "the image installs the password guard without the retired seed",
         ctx.has(
-            "for command in access-lockdown secrets-seed sops-decrypt selinux-policy-converge user-password; do",
+            "for command in access-lockdown sops-decrypt selinux-policy-converge user-password data-health; do",
             CF,
+        )
+        and ctx.lacks("secrets-seed", CF),
+    )
+    report.check(
+        "the server image bakes no runtime vault or secrets index",
+        ctx.lacks("units/materia/state/secrets/vault.yml", CF)
+        and ctx.lacks("/etc/homelab/secrets/vault.yml", CF)
+        and ctx.lacks("secrets.index.json", CF)
+        and ctx.lacks("/usr/libexec/secrets-index", CF),
+    )
+    report.check(
+        "the boot decrypt reads the host-staged age bundle and manifest",
+        ctx.has(
+            'BOOT_BUNDLE_PATH = "/var/lib/homelab/boot-secrets"',
+            "units/boot-helper/src/homelab/boot_helper/server_services.py",
+        )
+        and ctx.has(
+            'BOOT_MANIFEST_PATH = "/usr/share/homelab/secrets.manifest"',
+            "units/boot-helper/src/homelab/boot_helper/server_services.py",
+        )
+        and ctx.has(
+            'age_key = _env("SMORTRESS_AGE_KEY", "/var/lib/homelab/age/keys.txt")',
+            "units/boot-helper/src/homelab/boot_helper/server_services.py",
+        )
+        and ctx.has(
+            '[age_bin, "--decrypt", "--identity", age_key, src]',
+            "units/boot-helper/src/homelab/boot_helper/server_services.py",
         ),
+    )
+    report.check(
+        "the boot decrypt unit runs only the bundle decrypt",
+        ctx.has("ExecStart=/usr/libexec/sops-decrypt", f"{SYSTEMD}/sops-decrypt.service")
+        and ctx.lacks("secrets-seed", f"{SYSTEMD}/sops-decrypt.service"),
     )
     report.check(
         "the password unit carries no usermod of its own",
@@ -222,21 +262,25 @@ def run(ctx: Context, report: Report) -> None:
     )
     report.check(
         "the guard applies the hash through chpasswd",
-        ctx.has('["chpasswd", "-e"]', "units/tooling/src/homelab/tooling/server_services.py"),
+        ctx.has(
+            '["chpasswd", "-e"]', "units/boot-helper/src/homelab/boot_helper/server_services.py"
+        ),
     )
     report.check(
         "the hash never reaches argv",
-        ctx.lacks("usermod -p", "units/tooling/src/homelab/tooling/server_services.py"),
+        ctx.lacks("usermod -p", "units/boot-helper/src/homelab/boot_helper/server_services.py"),
     )
     report.check(
         "the guard changes only smores",
-        ctx.has('account = "smores"', "units/tooling/src/homelab/tooling/server_services.py"),
+        ctx.has(
+            'account = "smores"', "units/boot-helper/src/homelab/boot_helper/server_services.py"
+        ),
     )
     report.check(
         "the guard refuses a non-sha512crypt value",
         ctx.has(
             "does not hold a sha512crypt hash",
-            "units/tooling/src/homelab/tooling/server_services.py",
+            "units/boot-helper/src/homelab/boot_helper/server_services.py",
         ),
     )
     zone = f"{ROOTFS}/etc/firewalld/zones/tailscale.xml"
@@ -339,6 +383,8 @@ def run(ctx: Context, report: Report) -> None:
             report.ok(f"the image installs /usr/libexec/{program} as a tooling shim")
         elif ctx.has(f"units/hosts/server/state/scripts/{program}.sh", CF):
             report.ok(f"the image installs /usr/libexec/{program} from the host tree")
+        elif ctx.has(f"scripts/{program} /usr/libexec/{program}", CF):
+            report.ok(f"the image installs /usr/libexec/{program} from the boot-helper module")
         else:
             report.check(
                 f"the image installs /usr/libexec/{program}",
@@ -368,18 +414,22 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has('install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"', CF),
     )
     report.check(
-        "the image installs units/tooling/shims/deploy-page.sh",
-        ctx.has("for command in deploy-page data-health secrets-index; do", CF)
-        and ctx.has("exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli", CF),
+        "the image ships the static deploy-page shell helper only",
+        ctx.has(
+            "COPY units/platform/state/modules/boot-helper-runtime/scripts/deploy-page /usr/libexec/deploy-page",
+            CF,
+        )
+        and ctx.lacks("secrets-index", CF)
+        and ctx.lacks("homelab.tooling.cli", CF),
     )
 
     for unit in ("boot-counter-arm.service", "image-update.timer"):
         report.check(f"image enables {unit}", ctx.has(unit, CF))
     report.check(
-        "notifications is a central-vault manifest document",
+        "notifications is a boot-bundle manifest document",
         ctx.has_re(
             manifest,
-            r"^notifications\.yaml[ \t]+vault\.yml[ \t]+hosts\.server\.notifications[ \t]+root[ \t]+root[ \t]+0400[ \t]+document$",
+            r"^notifications\.yaml[ \t]+boot-secrets[ \t]+hosts\.server\.notifications[ \t]+root[ \t]+root[ \t]+0400[ \t]+document$",
             flags=re.MULTILINE,
         ),
     )

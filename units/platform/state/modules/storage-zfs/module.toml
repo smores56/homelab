@@ -1,0 +1,14 @@
+name = "storage-zfs"
+description = "Storage, LUKS, ZFS pool and dataset helper commands."
+requires = ["core-boot", "boot-helper-runtime"]
+fragments = ["fragments/server.Containerfile"]
+inputs = []
+files = [
+  "/usr/libexec/storage-layout",
+  "/usr/libexec/init-zpool",
+  "/usr/libexec/zfs-ready",
+  "/usr/libexec/apply-cache-quota",
+  "/usr/libexec/init-data-luks",
+  "/usr/libexec/open-hdd",
+  "/usr/libexec/fix-crypttab",
+]

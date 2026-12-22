@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from homelab.server import ssh_agent_sock
+from homelab.boot_helper import ssh_agent_sock
 from homelab.server.check import Context
 from homelab.tooling.home_layout import home
 
@@ -19,6 +19,10 @@ CF = "units/hosts/server/image/Containerfile"
 
 
 def _text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/server/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -27,27 +31,81 @@ def test_containerfile_uses_shared_python_runtime_and_frozen_venv(repo_root: Pat
     required = [
         "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest",
         "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
-        "uv sync --frozen --package homelab-server --no-dev --no-editable",
+        "uv sync --frozen --package homelab-boot-helper --no-dev --no-editable",
         "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv",
         "--python /usr/libexec/homelab/python/current/bin/python3.14",
         "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python",
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv",
         "ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin",
-        "/usr/libexec/homelab/venv/bin/python -m homelab.platform.render_units",
-        "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli",
+        "COPY .rendered/systemd/ /usr/lib/systemd/system/",
+        "COPY .rendered/containers/policy.json /etc/containers/policy.json",
+        "exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli",
+        "site-packages/homelab/boot_helper",
+        "find /usr/libexec/homelab/venv -name 'check*.py'",
+        "site-packages/homelab/tooling",
     ]
     for needle in required:
         assert needle in text, needle
+    assert "homelab.tooling.cli" not in text
+    assert "homelab.server.check" not in text
+    assert "render_units.py" not in text
+    assert "render-policy.sh" not in text
     assert "/usr/lib/homelab/tooling-src" not in text
     assert "PYTHONPATH=" not in text
     assert "units/dotfiles" not in text
     assert not re.search(r"\b(?:dnf5?|apt-get).*install[^\n]*\bpython3\b", text)
 
 
-def test_containerfile_seeds_the_central_vault(repo_root: Path) -> None:
+def test_containerfile_moves_runtime_tools_and_fonts_out_of_bootc(repo_root: Path) -> None:
     text = _text(repo_root, CF)
-    assert "COPY units/materia/state/secrets/vault.yml /etc/homelab/secrets/vault.yml" in text
-    assert "chmod 0600 /etc/homelab/secrets/*.yml" in text
+    for forbidden in (
+        "caddy",
+        "git-core",
+        "google-noto-sans-cjk-vf-fonts",
+        "ZELLIJ_VERSION",
+        "ZELLIJ_SHA256",
+        "/usr/bin/zellij",
+        "syncthing-gui.Caddyfile",
+        "selinux-caddy-proxy.service",
+        "/usr/share/homelab/agent/",
+    ):
+        assert forbidden not in text, forbidden
+    browser = _text(repo_root, "units/agents/browser/image/Containerfile")
+    assert "FROM ${BROWSER_BASE_IMAGE}" in browser
+    assert "fonts-noto-cjk" in browser
+    assert "fc-cache -f" in browser
+    assert "fc-list :lang=zh" in browser
+    quadlet = _text(repo_root, "units/materia/state/components/agent/browser.container")
+    assert "Image=ghcr.io/smores56/homelab/browser:latest" in quadlet
+    assert "PublishPort=127.0.0.1:9222:9222" in quadlet
+    assert "Volume=/usr/share/fonts" not in quadlet
+    templates = repo_root / "units/materia/state/components/agent/templates"
+    for name in (
+        "AGENTS.md",
+        "egress-policy.json",
+        "hledger-accounts.json",
+        "opencode.json",
+        "watch-roots.json",
+    ):
+        assert (templates / name).is_file(), name
+        assert not (
+            repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent" / name
+        ).exists(), name
+
+
+def test_containerfile_bakes_no_runtime_vault_or_secrets_index(repo_root: Path) -> None:
+    text = _text(repo_root, CF)
+    for forbidden in (
+        "units/materia/state/secrets/vault.yml",
+        "/etc/homelab/secrets/vault.yml",
+        "secrets.index.json",
+        "/usr/libexec/secrets-index",
+        "/usr/libexec/secrets-seed",
+        "secrets-seed",
+        "secrets-index",
+    ):
+        assert forbidden not in text, forbidden
+    assert "chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest" in text
 
 
 def test_containerfile_retains_image_guards_and_helpers(repo_root: Path) -> None:
@@ -121,23 +179,21 @@ def test_materia_controller_subpath_and_environment(repo_root: Path) -> None:
     assert "--env MATERIA_ROLLBACK__KIND=service" in unit
 
 
-def test_state_scripts_are_thin_venv_shims(repo_root: Path) -> None:
+def test_state_scripts_are_static_shell_helpers(repo_root: Path) -> None:
     expected = {
-        "boot-counter.sh": "boot-counter-install",
-        "access-bootstrap.sh": "access-bootstrap",
-        "update-restart.sh": "update-restart",
+        "boot-counter.sh": "boot_counter",
+        "access-bootstrap.sh": "firewall-cmd",
+        "update-restart.sh": "SoftRebootsCount",
     }
-    for name, command in expected.items():
+    for name, needle in expected.items():
         path = repo_root / "units/hosts/server/state/scripts" / name
         text = path.read_text(encoding="utf-8")
         assert path.stat().st_mode & 0o111
         assert text.startswith("#!/bin/sh\n")
-        assert (
-            f'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli {command} "$@"'
-            in text
-        )
+        assert needle in text
+        assert "homelab.tooling.cli" not in text
+        assert "venv/bin/python" not in text
         assert "PYTHONPATH" not in text
-        assert len(text.splitlines()) <= 4
 
 
 def test_ssh_agent_sock_shim_and_module(repo_root: Path) -> None:
@@ -146,8 +202,8 @@ def test_ssh_agent_sock_shim_and_module(repo_root: Path) -> None:
     assert shim.stat().st_mode & 0o111
     assert text.splitlines() == [
         "#!/bin/sh",
-        "# Thin shim: the forwarded-agent publisher lives in homelab.server.ssh_agent_sock.",
-        'exec /usr/libexec/homelab/venv/bin/python -m homelab.server.ssh_agent_sock "$@"',
+        "# Thin shim: the forwarded-agent publisher lives in the boot helper runtime.",
+        'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli ssh-agent-sock "$@"',
     ]
     service = _text(
         repo_root, "units/hosts/server/state/rootfs/usr/lib/systemd/user/ssh-agent-sock.service"
@@ -158,7 +214,7 @@ def test_ssh_agent_sock_shim_and_module(repo_root: Path) -> None:
     assert "Environment=AGENT_DIR=%h/.ssh/agent" in service
     assert "PathChanged=%h/.ssh/agent" in path_unit
     assert "XDG_RUNTIME_DIR" in (
-        repo_root / "units/hosts/server/src/homelab/server/ssh_agent_sock.py"
+        repo_root / "units/boot-helper/src/homelab/boot_helper/ssh_agent_sock.py"
     ).read_text(encoding="utf-8")
 
 
@@ -251,6 +307,12 @@ def test_ignition_boundary_and_data_formatting(repo_root: Path) -> None:
     assert not re.search(r"^\s*- name: data$", ignition, re.MULTILINE)
     assert "@SMORES_PASSWORD_HASH@" in ignition
     assert "home_dir: '@SMORES_HOME@'" in ignition
+    assert "path: /var/lib/homelab/boot-secrets" in ignition
+    assert "mode: 0600" in ignition
+    assert "local: units/hosts/server/state/ignition/operator/boot-secrets" in ignition
+    # The parent directory is 0711 before tmpfiles sees it, not Ignition's 0755 default.
+    assert "  directories:\n" in ignition
+    assert "    - path: /var/lib/homelab\n      mode: 0711" in ignition
     passwd_users = ignition.split("passwd:", 1)[1].split("storage:", 1)[0]
     assert home("smores") not in passwd_users
     # Negative fixture: the template must not bake in the installer default.
@@ -258,6 +320,7 @@ def test_ignition_boundary_and_data_formatting(repo_root: Path) -> None:
     renderer = _text(repo_root, "units/tooling/src/homelab/tooling/render_ignition.py")
     assert renderer.count('"--decrypt"') == 1
     assert "units/materia/state/secrets/vault.yml" in renderer
+    assert "boot-secrets" in renderer
     for stale in (
         "root-recovery-passphrase",
         "data-recovery-passphrase",
@@ -266,7 +329,7 @@ def test_ignition_boundary_and_data_formatting(repo_root: Path) -> None:
     ):
         assert stale not in renderer
 
-    storage_luks = _text(repo_root, "units/tooling/src/homelab/tooling/storage_luks.py")
+    storage_luks = _text(repo_root, "units/boot-helper/src/homelab/boot_helper/storage_luks.py")
     assert '"luksFormat"' in storage_luks
     assert "os.urandom(64)" in storage_luks
     assert "x-initrd.attach" not in storage_luks
@@ -411,8 +474,6 @@ def test_tmpfiles_watchdog_and_boot_verdict(repo_root: Path) -> None:
         "d /var/lib/homelab 0711 root root -",
         "d /var/lib/materia/scripts 0755 root root -",
         "Z /var/lib/materia/scripts - - - -",
-        f"d {home('agent')} 0700 agent agent -",
-        "f /var/lib/systemd/linger/agent 0644 root root -",
         "f /var/lib/systemd/linger/smores 0644 root root -",
         "L /etc/systemd/user/timers.target.wants/agent-image-update.timer",
         "d /var/lib/cache/zot 0750 root root -",
@@ -421,6 +482,13 @@ def test_tmpfiles_watchdog_and_boot_verdict(repo_root: Path) -> None:
     ):
         assert expected in tmpfiles
     assert "/var/lib/homelab/sudo" not in tmpfiles
+    assert f"d {home('agent')}" not in tmpfiles
+    assert f"d {home('assistant')}" not in tmpfiles
+    assert "linger/agent" not in tmpfiles
+    for account in ("agent", "assistant"):
+        assert not (
+            repo_root / f"units/hosts/server/state/rootfs/etc/sysusers.d/{account}.conf"
+        ).exists()
     assert "systemd/user" not in tmpfiles or "zellij-" not in tmpfiles
     assert not (repo_root / "units/hosts/server/state/rootfs/etc/sysctl.d/10-panic.conf").exists()
     watchdog = _text(
@@ -518,7 +586,7 @@ def test_syncthing_gui_proxy_is_loopback_only_with_host_rewrite(
 ) -> None:
     caddyfile = _text(
         repo_root,
-        "units/hosts/server/state/rootfs/usr/share/homelab/syncthing-gui.Caddyfile",
+        "units/materia/state/components/syncthing/Caddyfile",
     )
     assert "http://:8385" in caddyfile
     assert "bind 127.0.0.1" in caddyfile
@@ -526,20 +594,23 @@ def test_syncthing_gui_proxy_is_loopback_only_with_host_rewrite(
     assert "header_up Host 127.0.0.1:8384" in caddyfile
     assert "admin off" in caddyfile
     assert "auto_https off" in caddyfile
-    service = _text(
+    proxy = _text(
         repo_root,
-        "units/materia/state/components/syncthing/syncthing-gui-proxy.service",
+        "units/materia/state/components/syncthing/syncthing-gui-proxy.container",
     )
-    assert (
-        "ExecStartPre=/usr/bin/caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile --adapter caddyfile"
-        in service
-    )
-    assert (
-        "ExecStart=/usr/bin/caddy run --config /usr/share/homelab/syncthing-gui.Caddyfile --adapter caddyfile"
-        in service
-    )
-    assert "User=caddy" in service
-    assert "CapabilityBoundingSet=" in service
+    assert "Image=docker.io/library/caddy:2" in proxy
+    assert "AutoUpdate=registry" in proxy
+    assert "Network=host" in proxy
+    assert "Exec=run --config /etc/caddy/Caddyfile --adapter caddyfile" in proxy
+    assert "Volume=/var/lib/materia/components/syncthing/Caddyfile:/etc/caddy/Caddyfile:ro" in proxy
+    assert "Requires=syncthing-hostcheck.service" in proxy
+    assert "SecurityLabelDisable=true" in proxy
+    assert "ReadOnly=true" in proxy
+    assert "DropCapability=ALL" in proxy
+    assert not (
+        repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/syncthing-gui.Caddyfile"
+    ).exists()
+    assert not (repo_root / "units/hosts/server/state/systemd/selinux-caddy-proxy.service").exists()
     serve = _text(
         repo_root,
         "units/materia/state/components/host-jobs/tailscale-serve.sh",

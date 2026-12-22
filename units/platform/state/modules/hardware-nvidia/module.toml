@@ -1,0 +1,6 @@
+name = "hardware-nvidia"
+description = "NVIDIA CDI and SELinux mapping units for the server GPU host."
+requires = ["core-boot", "update-plane"]
+fragments = ["fragments/server.Containerfile"]
+inputs = []
+files = []

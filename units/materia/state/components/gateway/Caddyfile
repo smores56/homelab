@@ -1,12 +1,9 @@
 # The edge's Caddyfile (design #939, T4), owned by the hand-maintained Materia
-# gateway component and installed at /var/lib/materia/components/gateway/Caddyfile.
-# caddy.service is told the path through
-# /usr/lib/systemd/system/caddy.service.d/10-homelab.conf: bootc merges a
-# host's /etc once and keeps what it finds there, while the component is
-# delivered by Materia on every sync. The environment values it
-# substitutes are the operator's, in /etc/caddy/site.env (0640 root:caddy,
-# written by edge-bootstrap), and the unit that runs this file is skipped while
-# that file is absent.
+# gateway component and mounted into the upstream Caddy container at
+# /etc/caddy/Caddyfile by caddy.container. The environment values it substitutes
+# are the operator's, in /etc/caddy/site.env (0640 root:1000, written by
+# edge-bootstrap), mounted read-only and loaded with Caddy's --envfile; the
+# Quadlet is skipped while that file is absent.
 {
 	# One ACME address for both names; Let's Encrypt uses it for expiry notices
 	# only. The zone's `CAA` pin is at the CA level, `letsencrypt.org` for both

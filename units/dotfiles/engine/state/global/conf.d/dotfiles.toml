@@ -49,9 +49,6 @@ exclude = ["__pycache__", ".agents/**"]
 "~/.config/ghostty/config" = { mode = "template" }
 "~/.config/ghostty/theme" = { mode = "template" }
 "~/.config/git/delta.inc" = { mode = "template" }
-# Noctalia's eza template wrote this, and eza reads it unasked; eza now uses
-# the terminal's ANSI colors.
-"~/.config/eza/theme.yml" = { mode = "absent", variants = [{ os = "linux" }] }
 # Templates keep their real name where the templating sits only in values, so
 # the editors highlight the source as the file it renders.
 "~/.config/mitos/themes/active.toml" = { source = ".config/mitos/themes/active.toml", mode = "template" }

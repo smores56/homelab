@@ -1,3 +1,14 @@
 #!/bin/sh
-# Thin shim: the login wrapper runs from the image's installed Python.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.laptop.session "$@"
+# The image-owned login wrapper: merged compositor, or a login shell fallback.
+set -u
+
+data_home=${XDG_DATA_HOME:-${HOME:-}/.local/share}
+data_dirs=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+XDG_DATA_DIRS="$data_home:$data_home/flatpak/exports/share:/var/lib/flatpak/exports/share:$data_dirs"
+export XDG_DATA_DIRS
+
+if [ -x /usr/bin/start-umbriel ]; then
+  exec /usr/bin/start-umbriel "$@"
+fi
+printf 'umbriel is not installed; starting a login shell\n' >&2
+exec /bin/sh -l

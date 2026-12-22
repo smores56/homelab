@@ -20,10 +20,6 @@ _env_front() {
   PATH=$1${_env_rest:+:$_env_rest}
 }
 
-# The opencode installer writes its binary to ~/.opencode/bin and adds nothing
-# to PATH itself; it follows the wrappers and shims fronted below.
-[ -d "$HOME/.opencode/bin" ] && _env_front "$HOME/.opencode/bin"
-
 # ~/.local/bin first so a wrapper (opencode, sdlc) wins over a tool of the same
 # name; mise shims next, which is how every shell resolves the pinned tools.
 _env_front "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims"

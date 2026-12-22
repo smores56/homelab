@@ -27,8 +27,9 @@ manager, index URL, third-party dependency or trust store. It runs as numeric
 The policy document and deployment belong to the server/agent units, not this
 unit:
 
-- The JSON policy is `units/hosts/server/state/rootfs/usr/share/homelab/agent/egress-policy.json`.
-  The `agent` component's `agent-egress-proxy.container` mounts it read-only at
+- The JSON policy is `units/materia/state/components/agent/templates/egress-policy.json`.
+  The `agent` component's `agent-egress-proxy.container` mounts it read-only from
+  `/var/lib/materia/components/agent/templates/egress-policy.json` at
   `/etc/homelab/agent/egress-policy.json` and runs
   `proxy --policy /etc/homelab/agent/egress-policy.json --source ffs --listen 0.0.0.0:3128`.
 - The network-wide nftables egress policy, its renderer and the bridge are

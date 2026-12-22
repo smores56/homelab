@@ -69,7 +69,7 @@ jobs:
 
       - name: assert only locked providers and no remote module
         # guard: provider-allowlist
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
+        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
 
       - name: init (R2 state backend)
         env:

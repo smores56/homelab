@@ -1,0 +1,15 @@
+# Apply the laptop runtime state repository on a clock and after resume. The
+# boot-start of materia-update.service is the first-sync path; the timer is the
+# steady state and catches up a missed window because a laptop sleeps.
+[Unit]
+Description=Apply the Materia laptop state repository
+Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/laptop/runbook.md
+
+[Timer]
+OnCalendar=*-*-* 05:00:00 America/New_York
+RandomizedDelaySec=300
+Persistent=true
+Unit=materia-update.service
+
+[Install]
+WantedBy=timers.target

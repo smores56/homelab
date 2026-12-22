@@ -1,0 +1,53 @@
+# The laptop desktop/session runtime stack and the shared Fedora closure.
+# Every package here is extracted into this layer; RPM scriptlets do not run in
+# a sysext build, so manifest sysusers/tmpfiles/udev_reload and enable_units /
+# enable_user_units are the explicit scriptlet effects.
+pipewire
+wireplumber
+pipewire-alsa
+pipewire-pulseaudio
+pipewire-utils
+alsa-ucm
+rtkit
+alsa-lib
+mesa-dri-drivers
+mesa-vulkan-drivers
+mesa-libEGL
+mesa-libgbm
+libglvnd-egl
+libva-intel-media-driver
+default-fonts-core-sans
+dconf
+gsettings-desktop-schemas
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+xdg-desktop-portal-gnome
+gtk3
+gtk4
+libadwaita
+nss
+atk
+at-spi2-atk
+libdrm
+gdk-pixbuf2
+libuuid
+libxshmfence
+gtk4-layer-shell
+ncurses-term
+gnome-keyring
+libsecret
+power-profiles-daemon
+thermald
+upower
+libinput
+speech-dispatcher
+speech-dispatcher-espeak-ng
+speech-dispatcher-utils
+xdg-user-dirs
+xdg-utils
+gvfs
+udisks2
+xorg-x11-server-Xwayland
+xwayland-satellite
+wlroots
+dbus-tools

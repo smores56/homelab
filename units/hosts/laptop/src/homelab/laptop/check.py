@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -138,7 +139,18 @@ class Context:
         return self.repo / rel
 
     def text(self, rel: str) -> str:
-        return _read(self.unit(rel))
+        target = self.unit(rel)
+        if rel == "image/Containerfile" and not target.is_file():
+            try:
+                from homelab.tooling.modules import render_host_text
+
+                return render_host_text(self.repo, "laptop")
+            except Exception:
+                old = self.repo / "units/hosts/laptop/image/Containerfile"
+                if old.is_file():
+                    return _read(old)
+                return ""
+        return _read(target)
 
     def repo_text(self, rel: str) -> str:
         return _read(self.repo_path(rel))
@@ -156,6 +168,44 @@ class Context:
         if detail:
             for line in detail.splitlines():
                 print(f"     {line}")
+
+
+DESKTOP_LAYER = "laptop-desktop-runtime"
+SESSION_LAYER = "laptop-session-apps"
+CREDENTIAL_LAYER = "laptop-credential-apps"
+NETWORK_LAYER = "laptop-network"
+LAYER_NAMES = (DESKTOP_LAYER, SESSION_LAYER, CREDENTIAL_LAYER, NETWORK_LAYER)
+
+
+def _layer_rel(layer: str, *parts: str) -> str:
+    return "/".join(("state/sysext/layers", layer, *parts))
+
+
+def _layer_manifest(ctx: Context, layer: str) -> dict[str, object]:
+    try:
+        data = tomllib.loads(ctx.text(_layer_rel(layer, "manifest.toml")))
+    except (tomllib.TOMLDecodeError, AttributeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _layer_packages(ctx: Context, layer: str) -> list[str]:
+    return sorted(
+        line.strip()
+        for line in ctx.text(_layer_rel(layer, "packages.txt")).splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
+def _layer_payload(ctx: Context, layer: str) -> str:
+    return ctx.text(_layer_rel(layer, "payload.tsv"))
+
+
+def _manifest_units(manifest: dict[str, object], key: str) -> list[str]:
+    raw = manifest.get(key, [])
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, str)]
 
 
 def _walk_files(paths: list[Path]) -> list[Path]:
@@ -250,22 +300,24 @@ def check_containerfile(ctx: Context) -> None:
         "the image consumes the published shared python-base runtime",
     )
     ctx.record(
-        "uv sync --frozen --package homelab-laptop --no-dev --no-editable" in containerfile
+        "uv sync --frozen --package homelab-boot-helper --no-dev --no-editable" in containerfile
         and "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python"
         in containerfile
         and "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
-        in containerfile,
-        "the host dependency closure is built in the python-runtime stage and copied into the image",
+        in containerfile
+        and "site-packages/homelab/boot_helper" in containerfile
+        and "find /usr/libexec/homelab/venv -name 'check*.py'" in containerfile
+        and "site-packages/homelab/tooling" in containerfile,
+        "the boot-helper closure is built in the python-runtime stage and copied into the image",
     )
-    tooling_shim = ctx.unit("state/rootfs/usr/bin/homelab-tooling")
     ctx.record(
         re.search(r"^ENV PATH=.*usr/libexec/homelab/venv/bin", containerfile, re.MULTILINE)
         is not None
-        and tooling_shim.is_file()
-        and os.access(tooling_shim, os.X_OK)
-        and "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli"
-        in _read(tooling_shim),
-        "the image sets the workspace venv on PATH and ships the homelab-tooling shim",
+        and not ctx.exists("state/rootfs/usr/bin/homelab-tooling")
+        and "test ! -e /usr/bin/homelab-tooling" in containerfile
+        and "homelab.tooling.cli" not in containerfile
+        and "homelab.laptop.check" not in containerfile,
+        "the image sets the helper venv on PATH and ships no homelab-tooling shim",
     )
     ctx.record(
         "/usr/lib/homelab/tooling-src" not in containerfile and "PYTHONPATH=" not in containerfile,
@@ -279,11 +331,19 @@ def check_containerfile(ctx: Context) -> None:
         "the build program resolves the base digest and passes it",
     )
 
-    publish_workflow = ctx.repo_text(".github/workflows/publish-laptop-image.yml")
+    publish_workflow = ctx.repo_text(".github/workflows/publish.yml")
     bootc_workflow = ctx.repo_text(".github/workflows/publish-bootc.yml")
+    planner = ctx.repo_text("units/tooling/src/homelab/tooling/ci_plan.py")
     caller_ok = (
-        "skopeo inspect --format '{{.Digest}}' \"docker://$base\"" in bootc_workflow
-        and "BASE_DIGEST=$digest" in bootc_workflow
+        "units/hosts/laptop/state/pins.env" in planner
+        and "BASE_IMAGE" in planner
+        and '"skopeo"' in planner
+        and "{{.Digest}}" in planner
+        and "plan-publish" in publish_workflow
+        and "uses: ./.github/workflows/publish-bootc.yml" in publish_workflow
+        and "base_digest: ${{ matrix.base_digest }}" in publish_workflow
+        and "BASE_DIGEST: ${{ inputs.base_digest }}" in bootc_workflow
+        and "BASE_DIGEST=$BASE_DIGEST" in bootc_workflow
         and "GITHUB_ENV" in bootc_workflow
         and re.search(
             r"laptop\)[^\n]*pins\.env[^\n]*base=\$BASE_IMAGE",
@@ -291,29 +351,23 @@ def check_containerfile(ctx: Context) -> None:
         )
         is not None
         and 'build-image "$IMAGE"' in bootc_workflow
-        and "uses: ./.github/workflows/publish-bootc.yml" in publish_workflow
-        and "image: laptop" in publish_workflow
-        and "uses: ./.github/workflows/classify-push.yml" in publish_workflow
-        and re.search(
-            r"needs\.classify\.outputs\.image == 'true'.*refs/heads/main",
-            publish_workflow,
-        )
-        is not None
     )
     ctx.record(
         caller_ok,
-        "the laptop's caller triggers the shared definition, which builds through it",
-        "the caller or publish-bootc.yml stopped resolving this host's base and building "
-        "through the one program",
+        "the umbrella publish plan resolves this host's base and the shared definition "
+        "builds through it",
+        "the publish plan or publish-bootc.yml stopped resolving this host's base and "
+        "building through the one program",
     )
 
     ctx.record(
-        "context = repo" in build_program
-        and 'f"{context}/{config.containerfile}"' in build_program
-        and "str(context)" in build_program,
-        "the build program builds from the repository root",
-        "the build context is not $repo, and the Containerfile copies "
-        "units/platform/state/, which is not under the unit itself",
+        "render_host_text(repo, host)" in build_program
+        and "stage_build_context" in build_program
+        and "tempfile.TemporaryDirectory" in build_program
+        and "str(containerfile)" in build_program,
+        "the build program renders the host into a temporary build context",
+        "build-image must render from modules into a temporary context; "
+        "no rendered Containerfile is checked in",
     )
 
     ignore_text = ctx.repo_text(".containerignore")
@@ -324,25 +378,26 @@ def check_containerfile(ctx: Context) -> None:
         "provider cache",
     )
 
-    zellij = ctx.text("state/sysext/zellij.env")
-    zellij_gnu = (
-        "install -m 0755 zellij /usr/bin/zellij" not in containerfile
-        and has_line(zellij, "ZELLIJ_ASSET=zellij-x86_64-unknown-linux-gnu")
-        and "zellij-x86_64-unknown-linux-musl" not in zellij
+    code_lines = "\n".join(line for line in lines if not line.lstrip().startswith("#")).lower()
+    removed_packages = re.search(
+        r"(^|\s)(imagemagick|jq|syncthing|wl-clipboard|fuse|fuse-libs|zellij)(\s|;|\\)",
+        code_lines,
+        re.MULTILINE,
     )
     ctx.record(
-        zellij_gnu,
-        "the terminal is the GNU Zellij build, shipped by the extension",
+        removed_packages is None
+        and "test ! -e /usr/bin/wl-copy" in containerfile
+        and "test ! -e /usr/bin/wl-paste" in containerfile
+        and "test ! -e /usr/lib64/libfuse.so.2" in containerfile
+        and "test ! -e /usr/bin/fusermount" in containerfile
+        and not ctx.exists(_layer_rel(SESSION_LAYER, "zellij.env")),
+        "the bootc image carries none of the moved user tools, the AppImage FUSE2 pair, or the old Zellij layer pin",
+        removed_packages.group(0) if removed_packages is not None else "",
     )
 
     tmpfiles = ctx.text("state/rootfs/usr/lib/tmpfiles.d/homelab.conf")
     flatpak_ok = (
-        re.search(
-            r"^ +(.* )?gnome-keyring libsecret flatpak[ ;]",
-            containerfile,
-            re.MULTILINE,
-        )
-        is not None
+        re.search(r"^[ \t]+(?:.* )?flatpak[ ;\\]", containerfile, re.MULTILINE) is not None
         and has_line(tmpfiles, "d /var/lib/flatpak 0755 root root -")
         and "test -x /usr/bin/flatpak" in containerfile
         and "rm -f /usr/share/polkit-1/rules.d/org.freedesktop.Flatpak.rules" in containerfile
@@ -357,7 +412,6 @@ def check_containerfile(ctx: Context) -> None:
         "system-scope installs",
     )
 
-    code_lines = "\n".join(line for line in lines if not line.lstrip().startswith("#")).lower()
     moved_gui = re.search(
         r"rpmfusion|steam|discord|krita|vlc|transmission|evince|thunderbird|thunar|tumbler",
         code_lines,
@@ -365,6 +419,28 @@ def check_containerfile(ctx: Context) -> None:
     ctx.record(
         moved_gui is None,
         "the image carries no RPM Fusion setup or moved native GUI apps",
+    )
+    moved_stack = re.search(
+        r"noctalia|umbriel-nightly|xdg-desktop-portal-umbriel|ghostty|luciole|adw-gtk3-theme|"
+        r"pipewire|wireplumber|alsa-ucm|speech-dispatcher|mesa-dri-drivers|libva-intel-media-driver|"
+        r"default-fonts-core-sans|gsettings-desktop-schemas|gnome-keyring|libsecret|"
+        r"gtk4-layer-shell|ncurses-term|gvfs|udisks2|power-profiles-daemon|thermald|upower|"
+        r"libinput|xdg-user-dirs|xdg-utils|xwayland-satellite|xorg-x11-server-xwayland|"
+        r"dbus-tools|terra-release|terra-gpg-keys|download --arch=\"\$\(uname -m\)\".*--resolve",
+        code_lines,
+    )
+    ctx.record(
+        moved_stack is None
+        and "COPY units/hosts/laptop/state/sysext/packages.txt" not in containerfile,
+        "the bootc image carries none of the desktop/session/credential/network runtime "
+        "stack or the old Terra closure transaction",
+        moved_stack.group(0) if moved_stack is not None else "",
+    )
+    ctx.record(
+        "test -x /usr/bin/notify-send" in containerfile
+        and "test ! -e /usr/bin/wl-copy" in containerfile
+        and "test ! -e /usr/bin/wl-paste" in containerfile,
+        "the reminder notifier stays in the image and the clipboards are not bootc packages",
     )
 
 
@@ -391,15 +467,16 @@ def check_display(ctx: Context) -> None:
 
     shim = ctx.unit("state/rootfs/usr/libexec/dp-edid-reprobe")
     shim_text = _read(shim)
-    module = ctx.text("src/homelab/laptop/dp_edid_reprobe.py")
     reprobe_ok = (
         shim.is_file()
         and os.access(shim, os.X_OK)
-        and "exec /usr/libexec/homelab/venv/bin/python -m homelab.laptop.dp_edid_reprobe"
-        in shim_text
-        and 'EDID_HEADER = "00ffffffffffff00"' in module
-        and 'write_text("detect\\n"' in module
-        and "return 1" in module
+        and shim_text.startswith("#!/bin/sh\n")
+        and "homelab.laptop.dp_edid_reprobe" not in shim_text
+        and "venv/bin/python" not in shim_text
+        and "EDID_HEADER=00ffffffffffff00" in shim_text
+        and "printf 'detect\\n'" in shim_text
+        and "still has no EDID" in shim_text
+        and "exit 1" in shim_text
     )
     ctx.record(
         reprobe_ok,
@@ -569,7 +646,8 @@ def check_escalation(ctx: Context) -> None:
     )
 
     shipped_paths = [
-        ctx.unit("image/Containerfile"),
+        ctx.unit("image/fragments"),
+        ctx.repo_path("units/platform/state/modules"),
         ctx.unit("state/pins.env"),
         ctx.unit("state/rootfs"),
         ctx.unit("README.md"),
@@ -587,7 +665,8 @@ def check_escalation(ctx: Context) -> None:
     )
 
     crypt_roots = [
-        ctx.unit("image/Containerfile"),
+        ctx.unit("image/fragments"),
+        ctx.repo_path("units/platform/state/modules"),
         ctx.unit("state/rootfs"),
         ctx.unit("README.md"),
         ctx.unit("runbook.md"),
@@ -629,105 +708,9 @@ def check_escalation(ctx: Context) -> None:
     )
 
 
-def check_nymvpn(ctx: Context) -> None:
-    pins = load_env(ctx.unit("state/pins.env"))
-    version = (pins or {}).get("NYM_VERSION", "")
-    amd = (pins or {}).get("NYM_SHA256_AMD64", "")
-    arm = (pins or {}).get("NYM_SHA256_ARM64", "")
-    pin_ok = (
-        pins is not None
-        and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) is not None
-        and re.fullmatch(r"[0-9a-f]{64}", amd) is not None
-        and re.fullmatch(r"[0-9a-f]{64}", arm) is not None
-    )
-    ctx.record(
-        pin_ok,
-        "the NymVPN pin is a stable version and two tarball hashes",
-        f"{version} {amd} {arm}" if not pin_ok else "",
-    )
-
-    containerfile = ctx.text("image/Containerfile")
-    fetch_ok = (
-        "nym-vpn-core-v${NYM_VERSION}_linux_${arch}.tar.gz" in containerfile
-        and "sha256sum -c -" in containerfile
-        and "aarch64)" in containerfile
-        and "--location" in containerfile
-        and "--strip-components=1" in containerfile
-    )
-    ctx.record(
-        fetch_ok,
-        "the Containerfile fetches the pinned tarball per arch and verifies its hash",
-    )
-    ctx.record(
-        "install -m 0755 /tmp/nym/nym-vpnd /tmp/nym/nym-vpnc /tmp/nym/nym-socks5-proxy "
-        "/usr/bin/" in containerfile,
-        "the Containerfile installs exactly the daemon, CLI and SOCKS5 proxy",
-    )
-
-    unit = ctx.text("state/rootfs/usr/lib/systemd/system/nym-vpnd.service")
-    unit_ok = (
-        has_line(unit, "ExecStart=/usr/bin/nym-vpnd run-as-service")
-        and has_line(unit, "NoNewPrivileges=true")
-        and has_line(unit, "ProtectSystem=strict")
-        and has_line(unit, "StateDirectory=nym-vpnd")
-        and has_line(unit, "LimitCORE=0")
-        and "WantedBy=multi-user.target" in unit.splitlines()
-        and re.search(r"^ +nym-vpnd\.service \\$", containerfile, re.MULTILINE) is not None
-    )
-    ctx.record(
-        unit_ok,
-        "the shipped daemon unit is hardened and enabled by the build",
-    )
-
-    resolved_ok = (
-        re.search(r"^After=.*systemd-resolved\.service", unit, re.MULTILINE) is not None
-        and re.search(r"^Wants=.*systemd-resolved\.service", unit, re.MULTILINE) is not None
-        and "systemd-resolved nftables" in containerfile
-        and "systemd-resolved.service" in containerfile
-        and "NYM_DNS_MODULE" not in unit
-    )
-    ctx.record(
-        resolved_ok,
-        "the daemon is ordered after systemd-resolved, which the image installs and enables",
-    )
-    ctx.record(
-        "nft delete table inet nym" in unit and "vendor-manifest" in containerfile,
-        "the unit clears a stale kill-switch and the build records the vendor binaries",
-    )
-
-    policy = ctx.text("state/rootfs/usr/share/polkit-1/actions/com.nymvpn.vpnd.unix-access.policy")
-    policy_ok = (
-        "com.nymvpn.vpnd.unix-access" in policy
-        and "<allow_active>auth_admin</allow_active>" in policy
-        and "auth_self" not in policy
-    )
-    ctx.record(
-        policy_ok,
-        "the baked polkit action demands admin auth, never the caller's own",
-    )
-    sysusers_dir = ctx.unit("state/rootfs/usr/lib/sysusers.d")
-    nym_group = any(
-        re.search(r"^g\s+nym-vpn", _read(path), re.MULTILINE)
-        for path in sorted(sysusers_dir.glob("*.conf"))
-        if sysusers_dir.is_dir()
-    )
-    ctx.record(
-        not nym_group,
-        "no nym-vpn group gives passwordless control of a root daemon",
-    )
-
-    pins_program = ctx.repo_text("units/tooling/src/homelab/tooling/pins.py")
-    ctx.record(
-        "NYM_SHA256_AMD64" in pins_program
-        and "curl_opts = [" in pins_program
-        and 'if host == "laptop"' in pins_program,
-        "the one refresh program watches the NymVPN pin, laptop branch and bounded fetches",
-    )
-
-
 def check_onepassword(ctx: Context) -> None:
     pins_text = ctx.text("state/pins.env")
-    onepassword_path = "state/sysext/1password.env"
+    onepassword_path = _layer_rel(CREDENTIAL_LAYER, "1password.env")
     onepassword_text = ctx.text(onepassword_path)
     images_program = ctx.repo_text("units/tooling/src/homelab/tooling/images.py")
     pin_ok = (
@@ -759,10 +742,10 @@ def check_onepassword(ctx: Context) -> None:
         pin_ok,
         "the 1Password RPM is pinned in the sysext env, not the image's pins",
         "the app is not an image package: its version, URL, sha256 and key URL belong in "
-        "units/hosts/laptop/state/sysext/1password.env",
+        "units/hosts/laptop/state/sysext/layers/laptop-credential-apps/1password.env",
     )
 
-    zen_text = ctx.text("state/sysext/zen.env")
+    zen_text = ctx.text(_layer_rel(CREDENTIAL_LAYER, "zen.env"))
     zen_version_match = re.search(r"^ZEN_VERSION=(.*)$", zen_text, re.MULTILINE)
     zen_url_match = re.search(r"^ZEN_URL=(.*)$", zen_text, re.MULTILINE)
     zen_version = zen_version_match.group(1).strip() if zen_version_match else ""
@@ -777,8 +760,9 @@ def check_onepassword(ctx: Context) -> None:
     ctx.record(
         zen_ok,
         "the Zen tarball is version-, URL- and hash-pinned in the extension",
-        "the extension pin lives in units/hosts/laptop/state/sysext/zen.env; pins.env keeps "
-        "image pins only",
+        "the extension pin lives in "
+        "units/hosts/laptop/state/sysext/layers/laptop-credential-apps/zen.env; "
+        "pins.env keeps image pins only",
     )
 
     containerfile = ctx.text("image/Containerfile")
@@ -803,7 +787,7 @@ def check_onepassword(ctx: Context) -> None:
         "the build proves the 1Password app and its auto-update repo are not in the image",
     )
 
-    recipe = ctx.repo_path("units/hosts/laptop/state/sysext/onepassword-payload.sh")
+    recipe = ctx.repo_path("units/platform/state/sysext/onepassword-payload.sh")
     recipe_text = _read(recipe)
     recipe_ok = (
         recipe.is_file()
@@ -871,7 +855,7 @@ def check_onepassword(ctx: Context) -> None:
         "PipeAuthError(NoCreds); 1500/1501 clear smores' GID 1000",
     )
 
-    zen_payload = ctx.repo_path("units/hosts/laptop/state/sysext/zen-payload.sh")
+    zen_payload = ctx.repo_path("units/platform/state/sysext/zen-payload.sh")
     zen_payload_text = _read(zen_payload)
     zen_recipe_ok = (
         zen_payload.is_file()
@@ -892,9 +876,8 @@ def check_onepassword(ctx: Context) -> None:
         "launcher, icons and policy",
     )
     zen_workflow_ok = (
-        re.search(r"hashFiles\(format\('[^']*sysext/zen\.env'", workflow) is not None
-        and "units/hosts/$HOST/state/sysext/zen-payload.sh" in workflow
-        and re.search(r'--config "[^"]*sysext/zen\.env"', workflow) is not None
+        "units/platform/state/sysext/zen-payload.sh" in workflow
+        and re.search(r'--config "\$SOURCE_DIR/zen\.env"', workflow) is not None
     )
     ctx.record(
         zen_workflow_ok,
@@ -952,19 +935,20 @@ def check_onepassword(ctx: Context) -> None:
         "1Password's allowlist names both Zen process names",
     )
 
-    payload = ctx.text("state/sysext/payload.tsv")
+    payload = _layer_payload(ctx, CREDENTIAL_LAYER)
     manifests = [
         "usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json",
         "usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json",
     ]
     manifest_ok = True
     for rel in manifests:
-        manifest_text = ctx.text(f"state/sysext/{rel}")
+        manifest_text = ctx.text(_layer_rel(CREDENTIAL_LAYER, rel))
         if (
             '"path": "/opt/1Password/1Password-BrowserSupport"' not in manifest_text
             or '"allowed_extensions": ["{d634138d-c276-4fc8-924b-40a0ea21d284}"]'
             not in manifest_text
-            or f"units/hosts/laptop/state/sysext/{rel}\t/{rel}" not in payload
+            or f"units/hosts/laptop/state/sysext/layers/{CREDENTIAL_LAYER}/{rel}\t/{rel}"
+            not in payload
         ):
             manifest_ok = False
     rootfs_manifests = [
@@ -980,20 +964,20 @@ def check_onepassword(ctx: Context) -> None:
         "{d634138d-c276-4fc8-924b-40a0ea21d284}",
     )
 
-    desktop = ctx.text("state/sysext/usr/share/applications/zen.desktop")
+    desktop = ctx.text(_layer_rel(CREDENTIAL_LAYER, "usr/share/applications/zen.desktop"))
     ctx.record(
         has_line(desktop, "Exec=/usr/bin/zen %u")
         and has_line(desktop, "StartupWMClass=zen")
         and has_line(desktop, "Icon=zen")
         and (
-            "units/hosts/laptop/state/sysext/usr/share/applications/zen.desktop\t"
-            "/usr/share/applications/zen.desktop"
+            f"units/hosts/laptop/state/sysext/layers/{CREDENTIAL_LAYER}/"
+            "usr/share/applications/zen.desktop\t/usr/share/applications/zen.desktop"
         )
         in payload,
         "the extension ships the native Zen desktop entry launching from /usr/bin",
     )
 
-    zen_policy = ctx.text("state/sysext/zen/distribution/policies.json")
+    zen_policy = ctx.text(_layer_rel(CREDENTIAL_LAYER, "zen/distribution/policies.json"))
     ctx.record(
         re.search(
             r'"installation_mode"\s*:\s*"force_installed"',
@@ -1015,7 +999,7 @@ def check_onepassword(ctx: Context) -> None:
         and "Keep 1Password in the system tray" in runbook
         and "YubiKey" in runbook
         and "zen" in runbook
-        and "sysext/1password.env" in runbook
+        and "layers/laptop-credential-apps/1password.env" in runbook
     )
     ctx.record(
         runbook_ok,
@@ -1023,7 +1007,7 @@ def check_onepassword(ctx: Context) -> None:
         "the system-unlock secret is memory-only; without Keep 1Password in the system "
         "tray, locking quits the app and the key is discarded",
     )
-    config = ctx.text("state/sysext/usr/share/umbriel/config.toml")
+    config = ctx.text(_layer_rel(SESSION_LAYER, "usr/share/umbriel/config.toml"))
     ctx.record(
         '"Mod+Shift+Space" = { action = "spawn /usr/bin/1password --quick-access", '
         "repeat = false }" in config,
@@ -1082,20 +1066,13 @@ def check_pins(ctx: Context) -> None:
         f"{installer_path}",
     )
 
-    build_program = ctx.repo_text("units/tooling/src/homelab/tooling/images.py")
-    zellij = ctx.text("state/sysext/zellij.env")
-    zellij_pin_ok = (
-        re.search(r"^ZELLIJ_", pins_text, re.MULTILINE) is None
-        and re.search(r"^ZELLIJ_TAG=v", zellij, re.MULTILINE) is not None
-        and 'pins_files=("units/platform/state/pins.env", "units/hosts/laptop/state/pins.env")'
-        in build_program
-    )
+    extra_pins = set(pins) - {"FEDORA_VERSION", "BASE_IMAGE"}
     ctx.record(
-        zellij_pin_ok,
-        "the terminal release is the extension's pin and images.py loads "
-        "units/platform/state/pins.env first",
-        "units/hosts/laptop/state/pins.env names a ZELLIJ_ variable, the extension pin is "
-        "missing, or images.py no longer loads units/platform/state/pins.env first",
+        not extra_pins
+        and not ctx.exists(_layer_rel(SESSION_LAYER, "zellij.env"))
+        and re.search(r"^ZELLIJ_", pins_text, re.MULTILINE) is None,
+        "the laptop pins file and session layer carry only the base tag, with no stale release pin",
+        "extra pins: " + ", ".join(sorted(extra_pins)) if extra_pins else "",
     )
 
     facts = ctx.repo_text("units/platform/state/hosts.d/laptop.env")
@@ -1112,13 +1089,13 @@ def check_services(ctx: Context) -> None:
     containerfile = ctx.text("image/Containerfile")
     tmpfiles = ctx.text("state/rootfs/usr/lib/tmpfiles.d/homelab.conf")
     syncthing_ok = (
-        re.search(r"^ +(.* )?syncthing[ ;]", containerfile, re.MULTILINE) is not None
-        and "systemctl --global enable syncthing.service" in containerfile
+        re.search(r"^ +(.* )?syncthing[ ;]", containerfile, re.MULTILINE) is None
+        and "systemctl --global enable syncthing.service" not in containerfile
         and "/var/srv/files" not in tmpfiles
     )
     ctx.record(
         syncthing_ok,
-        "syncthing is installed and enabled globally, and the image declares no file root",
+        "syncthing is absent from the bootc image and global enablements, and the image declares no file root",
     )
 
     zone = ctx.text("state/rootfs/usr/share/homelab/firewalld/zones/public.xml")
@@ -1151,21 +1128,21 @@ def check_services(ctx: Context) -> None:
 
     shim = ctx.unit("state/rootfs/usr/libexec/firewall-zones")
     shim_text = _read(shim)
-    module = ctx.text("src/homelab/laptop/firewall_zones.py")
     install_ok = (
         shim.is_file()
         and os.access(shim, os.X_OK)
-        and "exec /usr/libexec/homelab/venv/bin/python -m homelab.laptop.firewall_zones"
-        in shim_text
-        and '"/usr/share/homelab/firewalld/zones/public.xml"' in module
-        and '"/etc/firewalld/zones/public.xml"' in module
-        and '"/usr/share/homelab/firewalld/zones/tailnet.xml"' in module
-        and '"/etc/firewalld/zones/tailnet.xml"' in module
-        and "0o644" in module
+        and shim_text.startswith("#!/bin/sh\n")
+        and "homelab.laptop.firewall_zones" not in shim_text
+        and "venv/bin/python" not in shim_text
+        and "for zone in public tailnet" in shim_text
+        and "source=/usr/share/homelab/firewalld/zones/$zone.xml" in shim_text
+        and "destination=/etc/firewalld/zones/$zone.xml" in shim_text
+        and "chmod 0644" in shim_text
         and has_line(unit, "Before=firewalld.service")
         and has_line(unit, "WantedBy=firewalld.service")
         and has_line(unit, "ExecStart=/usr/libexec/firewall-zones")
-        and "units/platform/state/systemd/units/firewall-zones.service.in" in containerfile
+        and "COPY .rendered/systemd/ /usr/lib/systemd/system/" in containerfile
+        and "render_units.py" not in containerfile
         and "firewall-zones.service" in containerfile
         and "test -s /usr/share/homelab/firewalld/zones/tailnet.xml" in containerfile
     )
@@ -1185,8 +1162,12 @@ def check_services(ctx: Context) -> None:
         "no shipped zone binds tailscale0, which Tailscale's own rules own",
     )
 
-    operator = ctx.text("state/rootfs/usr/lib/systemd/system/tailscale-operator.service")
+    operator = ctx.text(
+        _layer_rel(NETWORK_LAYER, "usr/lib/systemd/system/tailscale-operator.service")
+    )
     tailscaled_dropins = ctx.unit("state/rootfs/usr/lib/systemd/system/tailscaled.service.d")
+    network_manifest = _layer_manifest(ctx, NETWORK_LAYER)
+    network_enables = _manifest_units(network_manifest, "enable_units")
     operator_ok = (
         has_line(operator, "Type=oneshot")
         and has_line(operator, "ExecStart=/usr/bin/tailscale set --operator=smores")
@@ -1199,21 +1180,26 @@ def check_services(ctx: Context) -> None:
             "ExecStartPost=.*tailscale set --operator" in _read(path)
             for path in _walk_files([tailscaled_dropins])
         )
-        and re.search(r"^ +tailscale-operator\.service \\$", containerfile, re.MULTILINE)
-        is not None
+        and "multi-user.target:tailscale-operator.service" in network_enables
+        and "multi-user.target:tailscaled.service" in network_enables
+        and re.search(r"^ +tailscale-(operator|scaled)\.service \\$", containerfile, re.MULTILINE)
+        is None
     )
     ctx.record(
         operator_ok,
-        "the Tailscale operator grant is a state-gated oneshot, not a tailscaled hook",
+        "the Tailscale operator grant is a state-gated network-layer oneshot, enabled from its manifest",
     )
 
+    desktop_packages = _layer_packages(ctx, DESKTOP_LAYER)
     xdg_ok = (
-        re.search(r"(^|\s)xdg-user-dirs(\s|$)", containerfile) is not None
-        and re.search(r"(^|\s)xdg-utils(\s|$)", containerfile) is not None
+        "xdg-user-dirs" in desktop_packages
+        and "xdg-utils" in desktop_packages
+        and re.search(r"(^|\s)xdg-user-dirs(\s|$)", containerfile) is None
+        and re.search(r"(^|\s)xdg-utils(\s|$)", containerfile) is None
     )
     ctx.record(
         xdg_ok,
-        "the image declares the Tailnet widget's xdg helpers",
+        "the desktop runtime layer declares the Tailnet widget's xdg helpers",
     )
 
     runbook = ctx.text("runbook.md")
@@ -1221,6 +1207,10 @@ def check_services(ctx: Context) -> None:
         "sudo tailscale up --operator=smores" in runbook
         and "sudo tailscale set --operator=smores" in runbook,
         "the runbook grants operator on first join and on an existing host",
+    )
+    ctx.record(
+        "dev.mise.syncthing.service" in runbook and "mise bootstrap" in runbook,
+        "the runbook documents the mise-managed Syncthing user service",
     )
 
 
@@ -1341,40 +1331,43 @@ def check_session(ctx: Context) -> None:
     link_ok = (
         config_link.is_symlink()
         and os.readlink(config_link) == "/usr/share/umbriel/config.toml"
-        and ctx.exists("state/sysext/usr/share/umbriel/config.toml")
+        and ctx.exists(_layer_rel(SESSION_LAYER, "usr/share/umbriel/config.toml"))
         and ctx.unit("state/rootfs/etc/greetd/config.toml").is_file()
         and not ctx.unit("state/rootfs/etc/greetd/config.toml").is_symlink()
-        and not ctx.exists("state/sysext/usr/share/greetd/config.toml")
+        and not ctx.exists(_layer_rel(SESSION_LAYER, "usr/share/greetd/config.toml"))
         and ctx.unit("state/rootfs/usr/bin/start-session").is_file()
         and os.access(ctx.unit("state/rootfs/usr/bin/start-session"), os.X_OK)
     )
     ctx.record(
         link_ok,
-        "the Umbriel config is the extension's; the login contract is the image's",
+        "the Umbriel config is the session layer's; the login contract is the image's",
     )
 
-    config = ctx.text("state/sysext/usr/share/umbriel/config.toml")
+    config = ctx.text(_layer_rel(SESSION_LAYER, "usr/share/umbriel/config.toml"))
     ctx.record(
         'autostart = ["noctalia"]' in config,
         "the fallback Umbriel config leaves 1Password to its own XDG autostart",
     )
 
     shim_text = ctx.text("state/rootfs/usr/bin/start-session")
-    module = ctx.text("src/homelab/laptop/session.py")
     session_env_ok = (
-        "exec /usr/libexec/homelab/venv/bin/python -m homelab.laptop.session" in shim_text
-        and '"XDG_DATA_HOME"' in module
-        and '"XDG_DATA_DIRS"' in module
-        and 'DEFAULT_DATA_DIRS = "/usr/local/share:/usr/share"' in module
-        and "flatpak/exports/share" in module
-        and "/var/lib/flatpak/exports/share" in module
+        shim_text.startswith("#!/bin/sh\n")
+        and "homelab.laptop.session" not in shim_text
+        and "venv/bin/python" not in shim_text
+        and "XDG_DATA_HOME" in shim_text
+        and "XDG_DATA_DIRS" in shim_text
+        and "/usr/local/share:/usr/share" in shim_text
+        and "flatpak/exports/share" in shim_text
+        and "/var/lib/flatpak/exports/share" in shim_text
+        and "/usr/bin/start-umbriel" in shim_text
+        and "/bin/sh -l" in shim_text
     )
     ctx.record(
         session_env_ok,
         "the session wrapper exposes the dotfiles and Flatpak desktop entries",
     )
     ctx.record(
-        "spawn zellij terminal -c main" in config
+        "spawn ghostty" in config
         and "spawn zen" in config
         and "spawn luciole" in config
         and "wezterm" not in config,
@@ -1382,9 +1375,13 @@ def check_session(ctx: Context) -> None:
     )
 
     containerfile = ctx.text("image/Containerfile")
+    code = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
     ctx.record(
-        re.search(r"\sImageMagick jq", containerfile) is not None,
-        "the image declares the console's image and JSON tools",
+        re.search(r"(^|\s)(imagemagick|jq)(\s|;|\\)", code, re.MULTILINE | re.IGNORECASE) is None
+        and re.search(r"(^|\s)wl-clipboard(\s|;|\\)", code, re.MULTILINE) is None,
+        "the image carries no ImageMagick, jq or wl-clipboard packages",
     )
     ctx.record(
         re.search(
@@ -1395,78 +1392,97 @@ def check_session(ctx: Context) -> None:
         is None,
         "no package the session never calls",
     )
+
+    desktop_manifest = _layer_manifest(ctx, DESKTOP_LAYER)
+    desktop_packages = _layer_packages(ctx, DESKTOP_LAYER)
+    desktop_user_units = _manifest_units(desktop_manifest, "enable_user_units")
     pulse_ok = (
-        re.search(r"^ +pipewire .*pipewire-pulseaudio", containerfile, re.MULTILINE) is not None
-        and "test -L /etc/systemd/user/sockets.target.wants/pipewire-pulse.socket" in containerfile
+        all(
+            name in desktop_packages
+            for name in ("pipewire", "wireplumber", "pipewire-alsa", "pipewire-pulseaudio")
+        )
+        and "sockets.target:pipewire-pulse.socket" in desktop_user_units
+        and "sockets.target:pipewire.socket" in desktop_user_units
+        and "default.target:wireplumber.service" in desktop_user_units
+        and re.search(r"\bpipewire\b", code) is None
     )
     ctx.record(
         pulse_ok,
-        "the image ships the PulseAudio server the session's clients expect",
+        "the desktop runtime layer carries PipeWire, its PulseAudio front end and preset links",
     )
     speech_ok = (
-        re.search(
-            r"^ +(.* )?speech-dispatcher speech-dispatcher-espeak-ng",
-            containerfile,
-            re.MULTILINE,
+        all(
+            name in desktop_packages
+            for name in (
+                "speech-dispatcher",
+                "speech-dispatcher-espeak-ng",
+                "speech-dispatcher-utils",
+            )
         )
-        is not None
-        and re.search(r"systemctl --global enable .*speech-dispatcher\.socket", containerfile)
-        is not None
-        and "test -f /usr/lib64/libspeechd.so.2" in containerfile
-        and "test -x /usr/lib64/speech-dispatcher-modules/sd_espeak-ng" in containerfile
+        and "sockets.target:speech-dispatcher.socket" in desktop_user_units
+        and "speech-dispatcher" not in code
     )
     ctx.record(
         speech_ok,
-        "the image gives the browser a speech-dispatcher to talk to",
+        "the desktop runtime layer gives the browser a speech-dispatcher to talk to",
     )
     vaapi_ok = (
-        re.search(r"^ +libva-intel-media-driver", containerfile, re.MULTILINE) is not None
-        and "test -f /usr/lib64/dri/iHD_drv_video.so" in containerfile
-        and "test -f /usr/lib64/libva.so.2" in containerfile
+        all(
+            name in desktop_packages
+            for name in (
+                "mesa-dri-drivers",
+                "mesa-libEGL",
+                "libglvnd-egl",
+                "libva-intel-media-driver",
+            )
+        )
+        and "libva-intel-media-driver" not in code
     )
     ctx.record(
         vaapi_ok,
-        "the image ships the iHD VA-API driver Xe needs",
-    )
-    clipboard_ok = (
-        re.search(r"^ +(.* )?wl-clipboard[ ;]", containerfile, re.MULTILINE) is not None
-        and "test -x /usr/bin/wl-copy" in containerfile
-        and "test -x /usr/bin/wl-paste" in containerfile
+        "the desktop runtime layer ships the mesa and iHD VA-API stack Xe needs",
     )
     ctx.record(
-        clipboard_ok,
-        "the image ships the Wayland clipboard tools fish calls",
+        re.search(r"^ +(.* )?wl-clipboard[ ;]", containerfile, re.MULTILINE) is None
+        and "test ! -e /usr/bin/wl-copy" in containerfile
+        and "test ! -e /usr/bin/wl-paste" in containerfile,
+        "the Wayland clipboard tools are mise user tools, not image packages",
     )
 
-    packages = ctx.text("state/sysext/packages.txt")
+    packages = ctx.text(_layer_rel(SESSION_LAYER, "packages.txt"))
     package_names = sorted(
         line.strip()
         for line in packages.splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     )
+    session_manifest = _layer_manifest(ctx, SESSION_LAYER)
     pair_ok = (
         "umbriel-nightly" in package_names
         and "xdg-desktop-portal-umbriel-nightly" in package_names
-        and "COPY units/hosts/laptop/state/sysext/packages.txt" in containerfile
-        and 'download --arch="$(uname -m)" --arch=noarch' in containerfile
+        and "noctalia" in package_names
+        and session_manifest.get("capability") == "/usr/bin/start-umbriel"
+        and "COPY units/hosts/laptop/state/sysext/packages.txt" not in containerfile
         and re.search(r"^ +(.* )?umbriel-nightly[ ;]", containerfile, re.MULTILINE) is None
         and "test -x /usr/bin/umbriel" not in containerfile
         and re.search(r"^ +niri[ ;]", containerfile, re.MULTILINE) is None
     )
     ctx.record(
         pair_ok,
-        "the image resolves the pair's closure; the sysext carries the pair",
+        "the session layer carries the Umbriel pair and Noctalia while the image carries none",
     )
     ghostty_ok = (
         "ghostty" in package_names
         and "ghostty-terminfo" in package_names
-        and re.search(r"^ +(.* )?gtk4-layer-shell[ ;]", containerfile, re.MULTILINE) is not None
-        and re.search(r"^ +(.* )?ncurses-term[ ;]", containerfile, re.MULTILINE) is not None
+        and "gtk4-layer-shell" in desktop_packages
+        and "ncurses-term" in desktop_packages
+        and desktop_manifest.get("closure") is True
+        and re.search(r"^ +(.* )?gtk4-layer-shell[ ;]", containerfile, re.MULTILINE) is None
+        and re.search(r"^ +(.* )?ncurses-term[ ;]", containerfile, re.MULTILINE) is None
         and "test -x /usr/bin/ghostty" not in containerfile
     )
     ctx.record(
         ghostty_ok,
-        "the backup terminal rides the extension with its closure in the image",
+        "the backup terminal rides the session layer with its closure in the desktop runtime layer",
     )
 
     expected_packages = sorted(
@@ -1475,13 +1491,16 @@ def check_session(ctx: Context) -> None:
             "ghostty",
             "ghostty-terminfo",
             "luciole",
+            "noctalia",
             "umbriel-nightly",
             "xdg-desktop-portal-umbriel-nightly",
         ]
     )
     lusiole_ok = (
         package_names == expected_packages
-        and re.search(r"^ +(.* )?gvfs udisks2", containerfile, re.MULTILINE) is not None
+        and "gvfs" in desktop_packages
+        and "udisks2" in desktop_packages
+        and re.search(r"^ +(.* )?gvfs udisks2", containerfile, re.MULTILINE) is None
         and re.search(
             r"^ +(.* )?(luciole|adw-gtk3-theme)[ ;]",
             containerfile,
@@ -1491,11 +1510,14 @@ def check_session(ctx: Context) -> None:
     )
     ctx.record(
         lusiole_ok,
-        "the extension carries Luciole and the GTK3 dark base while the GUI apps are Flatpaks",
+        "the session layer carries Luciole, the GTK3 dark base and Noctalia while GUI apps are Flatpaks",
     )
     ctx.record(
-        'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' in containerfile,
-        "the image deletes only the named RPMs, not their dependency subpackages",
+        'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' not in containerfile
+        and "COPY units/hosts/laptop/state/sysext/packages.txt" not in containerfile
+        and "terra-release" not in code
+        and "terra-gpg-keys" not in code,
+        "the bootc image no longer resolves or deletes the Terra package closure",
     )
 
     runbook = ctx.text("runbook.md")
@@ -1513,31 +1535,37 @@ def check_session(ctx: Context) -> None:
         and "xdg-mime query default x-scheme-handler/webcal" in runbook
         and "org.freedesktop.impl.portal.FileChooser=luciole;gtk" in runbook
         and "fastmail-caldav-password" in runbook
-        and f"{TILDE_HOME}.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage"
-        in runbook
+        and "flatpak info --show-permissions ai.opencode.opencode" in runbook
+        and "flatpak run ai.opencode.opencode" in runbook
+        and "flatpak-spawn --host" in runbook
     )
     ctx.record(
         fresh_install_ok,
         "the runbook carries the fresh-install Flatpak verification",
     )
 
-    rule = ctx.text("state/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules")
-    payload = ctx.text("state/sysext/payload.tsv")
+    rule = ctx.text(_layer_rel(DESKTOP_LAYER, "usr/lib/udev/rules.d/90-hide-loop-volumes.rules"))
+    desktop_payload = _layer_payload(ctx, DESKTOP_LAYER)
     ctx.record(
         bool(rule)
         and 'KERNEL=="loop*"' in rule
         and 'ENV{DM_UUID}=="CRYPT-VERITY-*"' in rule
         and 'ENV{UDISKS_IGNORE}="1"' in rule
-        and "/usr/lib/udev/rules.d/90-hide-loop-volumes.rules" in payload,
-        "the image's loop volumes are hidden from Luciole",
+        and "/usr/lib/udev/rules.d/90-hide-loop-volumes.rules" in desktop_payload
+        and desktop_manifest.get("udev_reload") is True
+        and "udevadm control --reload" in runbook
+        and "udevadm trigger" in runbook,
+        "the image's loop volumes are hidden from Luciole by the desktop layer's udev rule, "
+        "which the updater reloads and the runbook documents",
     )
     dbus_ok = (
-        re.search(r"^ +(.* )?dbus-tools[ ;]", containerfile, re.MULTILINE) is not None
-        and "test -x /usr/bin/dbus-update-activation-environment" in containerfile
+        "dbus-tools" in desktop_packages
+        and re.search(r"^ +(.* )?dbus-tools[ ;]", containerfile, re.MULTILINE) is None
+        and "test -x /usr/bin/dbus-update-activation-environment" not in containerfile
     )
     ctx.record(
         dbus_ok,
-        "the image ships the D-Bus tool start-umbriel's environment import runs",
+        "the desktop runtime layer ships the D-Bus tool start-umbriel's environment import runs",
     )
 
     greetd = ctx.text("state/rootfs/etc/greetd/config.toml")
@@ -1712,6 +1740,35 @@ def check_signing(ctx: Context) -> None:
             == "/etc/pki/containers/homelab.pub",
             "policy.json keeps the old repository for rollback",
         )
+        ctx.record(
+            at(
+                policy,
+                "transports",
+                "docker",
+                "ghcr.io/smores56/homelab",
+                0,
+                "keyPath",
+            )
+            == "/etc/pki/containers/homelab.pub",
+            "policy.json trusts signed homelab images including the agent runtime",
+        )
+        ctx.record(
+            at(policy, "transports", "docker", "ghcr.io/stryan/materia", 0, "type")
+            == "insecureAcceptAnything",
+            "policy.json allows the Materia controller image",
+        )
+        ctx.record(
+            at(
+                policy,
+                "transports",
+                "docker",
+                "cr.agentgateway.dev/agentgateway",
+                0,
+                "type",
+            )
+            == "insecureAcceptAnything",
+            "policy.json allows the pinned agentgateway images",
+        )
 
     registries_path = "units/platform/state/containers/registries.d/ghcr.io-homelab.yaml"
     registries = ctx.repo_text(registries_path)
@@ -1745,13 +1802,18 @@ def check_sysext(ctx: Context) -> None:
         )
         and has_line(
             containerfile,
-            "COPY units/platform/src/homelab/platform/render_units.py "
-            "units/platform/state/systemd/units/sysext-*.in "
-            "units/platform/state/systemd/units/image-update*.in /run/build/units/",
-        ),
-        "the image ships the merge's trust anchor and renders the sysext units",
+            "COPY units/platform/state/sysext/10-signed.conf "
+            "/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+        )
+        and has_line(containerfile, "COPY .rendered/systemd/ /usr/lib/systemd/system/")
+        and has_line(
+            containerfile,
+            "COPY .rendered/sysext/layers.toml /usr/share/homelab/sysext/layers.toml",
+        )
+        and "render_units.py" not in containerfile,
+        "the image ships the merge's trust anchor, rendered units and layer config",
     )
-    dropin = ctx.text("state/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf")
+    dropin = ctx.repo_text("units/platform/state/sysext/10-signed.conf")
     ctx.record(
         has_line(
             dropin,
@@ -1776,15 +1838,23 @@ def check_sysext(ctx: Context) -> None:
 
     facts = ctx.repo_text("units/platform/state/hosts.d/laptop.env")
     first_boot = ctx.repo_text("units/platform/state/systemd/units/sysext-first-boot.service.in")
+    manifests = {layer: _layer_manifest(ctx, layer) for layer in LAYER_NAMES}
+    session_module = ctx.text("src/homelab/laptop/session.py")
     boot_fetch_ok = (
         has_line(facts, "SYSEXT_REQUIRED=/usr/bin/start-umbriel")
         and has_line(first_boot, "ConditionPathExists=!{{SYSEXT_REQUIRED}}")
         and has_line(first_boot, "Before=greetd.service")
-        and "timeout --kill-after=30 300 /usr/libexec/sysext-update" in first_boot
+        and "timeout --kill-after=30 300 /usr/libexec/sysext-update --first-boot" in first_boot
+        and has_line(first_boot, "TimeoutStartSec=360")
+        and has_line(first_boot, "ExecStartPost=/usr/bin/test -e {{SYSEXT_REQUIRED}}")
+        and "starting a login shell" in session_module
+        and 'command = [shell, "-l"]' in session_module
+        and all(manifests[layer].get("required") is True for layer in LAYER_NAMES)
     )
     ctx.record(
         boot_fetch_ok,
-        "the boot fetch is gated on the compositor and ordered before greetd",
+        "the boot fetch covers all four required layers, is bounded before greetd, "
+        "and start-session falls back to a login shell",
     )
 
     bootc_workflow = ctx.repo_text(".github/workflows/publish-bootc.yml")
@@ -1799,18 +1869,20 @@ def check_sysext(ctx: Context) -> None:
         "no image ships a baseline and CI signs none",
     )
 
-    shim = ctx.unit("state/scripts/sysext-update.sh")
+    shim = ctx.repo_path("units/platform/state/sysext/sysext-update.sh")
     shim_text = _read(shim)
     updater_ok = (
         re.search(r"^ *sysext-boot\.service( |\\)", containerfile, re.MULTILINE) is not None
         and has_line(
             containerfile,
-            "COPY units/hosts/laptop/state/scripts/sysext-update.sh /usr/libexec/sysext-update",
+            "COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update",
         )
-        and 'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli sysext-update "$@"'
+        and 'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli sysext-update "$@"'
         in shim_text
+        and "homelab.tooling.cli" not in shim_text
         and "/usr/lib/homelab/tooling-src" not in containerfile
         and "PYTHONPATH=" not in containerfile
+        and shim.is_file()
         and os.access(shim, os.X_OK)
     )
     ctx.record(
@@ -1823,70 +1895,171 @@ def check_sysext(ctx: Context) -> None:
         "the image carries systemd-dissect for the updater",
     )
 
+    layer_manifests_ok = (
+        all(
+            ctx.exists(_layer_rel(layer, "manifest.toml"))
+            and manifests[layer].get("name") == layer
+            and manifests[layer].get("required") is True
+            and isinstance(manifests[layer].get("capability"), str)
+            and str(manifests[layer].get("capability", "")).startswith("/")
+            for layer in LAYER_NAMES
+        )
+        and manifests[SESSION_LAYER].get("requires") == [DESKTOP_LAYER]
+        and manifests[CREDENTIAL_LAYER].get("requires") == [DESKTOP_LAYER]
+    )
+    ctx.record(
+        layer_manifests_ok,
+        "all four laptop layer manifests exist, are required, and declare their capability and dependencies",
+    )
+
+    updater = ctx.repo_text("units/boot-helper/src/homelab/boot_helper/sysext_update.py")
+    desktop_manifest = manifests[DESKTOP_LAYER]
+    network_manifest = manifests[NETWORK_LAYER]
+    scriptlet_ok = (
+        desktop_manifest.get("sysusers") is True
+        and desktop_manifest.get("tmpfiles") is True
+        and desktop_manifest.get("udev_reload") is True
+        and desktop_manifest.get("closure") is True
+        and bool(_manifest_units(desktop_manifest, "enable_units"))
+        and bool(_manifest_units(desktop_manifest, "enable_user_units"))
+        and network_manifest.get("tmpfiles") is True
+        and bool(_manifest_units(network_manifest, "enable_units"))
+        and "systemd-sysusers" in updater
+        and "systemd-tmpfiles" in updater
+        and "udevadm" in updater
+        and "enable_user_units" in updater
+        and "EXTENSION_RELOAD_OR_RESTART_UNITS" in updater
+    )
+    ctx.record(
+        scriptlet_ok,
+        "the runtime layers declare explicit sysusers, tmpfiles, udev-reload, preset "
+        "enablement and unit lifecycle effects for the updater to apply",
+    )
+
+    rpm_payload = ctx.repo_text("units/platform/state/sysext/rpm-payload.sh")
+    build_recipe = ctx.repo_text("units/platform/state/sysext/build.sh")
+    label_ok = (
+        "cpio -idm" in rpm_payload
+        and "cp -a --" in rpm_payload
+        and '"$self_dir/label.sh"' in build_recipe
+        and build_recipe.index('"$self_dir/label.sh"') < build_recipe.index("--make-ddi=sysext")
+    )
+    ctx.record(
+        label_ok,
+        "RPM extraction preserves setuid/setgid modes and every layer is SELinux-labeled before packing",
+    )
+
     workflow = ctx.repo_text(".github/workflows/publish-sysext.yml")
+    caller = ctx.repo_text(".github/workflows/publish.yml")
+    publish_ok = (
+        "plan-publish" in caller
+        and "uses: ./.github/workflows/publish-sysext.yml" in caller
+        and "host: ${{ matrix.host }}" in caller
+        and "layer: ${{ matrix.layer }}" in caller
+        and "--closure-dir" in workflow
+        and "--image-packages" in workflow
+        and 'layer.py" image-packages' in workflow
+        and "CLOSURE=$CLOSURE" in workflow
+        and "zellij-payload.sh" not in workflow
+        and "zellij.env" not in workflow
+        and all(
+            f"units/platform/state/sysext/{name}" in workflow
+            for name in (
+                "onepassword-payload.sh",
+                "zen-payload.sh",
+                "tailscale-payload.sh",
+            )
+        )
+    )
+    ctx.record(
+        publish_ok,
+        "the publish workflow builds every layer and stages each layer's pinned releases and shared closure",
+    )
+
     onepassword_workflow_ok = (
-        bool(ctx.text("state/sysext/1password.env").strip())
-        and re.search(r"hashFiles\(format\('[^']*sysext/1password\.env'", workflow) is not None
-        and "units/hosts/$HOST/state/sysext/onepassword-payload.sh" in workflow
+        bool(ctx.text(_layer_rel(CREDENTIAL_LAYER, "1password.env")).strip())
+        and "units/platform/state/sysext/onepassword-payload.sh" in workflow
+        and re.search(r'--config "/repo/\$SOURCE_REL/1password\.env"', workflow) is not None
         and 'roots+=("$payload/opt")' in workflow
     )
     ctx.record(
         onepassword_workflow_ok,
-        "the extension carries the pinned 1Password RPM payload under /opt",
+        "the credential layer carries the pinned 1Password RPM payload under /opt",
     )
 
 
 def check_tailscale(ctx: Context) -> None:
-    pins = load_env(ctx.unit("state/pins.env"))
+    pins = load_env(ctx.unit(_layer_rel(NETWORK_LAYER, "tailscale.env")))
     version = (pins or {}).get("TAILSCALE_VERSION", "")
     sha = (pins or {}).get("TAILSCALE_SHA256_AMD64", "")
     pin_ok = (
         pins is not None
         and re.fullmatch(r"1\.(10[6-9]|[2-9][0-9])\.[0-9]+", version) is not None
         and re.fullmatch(r"[0-9a-f]{64}", sha) is not None
+        and (load_env(ctx.unit("state/pins.env")) or {}).get("TAILSCALE_VERSION") is None
     )
     ctx.record(
         pin_ok,
-        "the Tailscale pin is >=1.106 and carries a tarball hash",
+        "the Tailscale pin is >=1.106, carries a tarball hash and lives in the network layer",
         f"{version} {sha}" if not pin_ok else "",
     )
     containerfile = ctx.text("image/Containerfile")
-    tarball_ok = (
-        "git tailscale firewalld" in containerfile
-        and "tailscale_${TAILSCALE_VERSION}_${ts_arch}.tgz" in containerfile
-        and "sha256sum -c -" in containerfile
-        and 'install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}/tailscale" '
-        "/usr/bin/tailscale"
-        in containerfile
-        and 'install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}/tailscaled" '
-        "/usr/bin/tailscaled"
-        in containerfile
-        and 'test "$(/usr/bin/tailscale version | head -n1)" = "$TAILSCALE_VERSION"'
-        in containerfile
-        and 'test "$(/usr/bin/tailscaled --version | head -n1)" = "$TAILSCALE_VERSION"'
-        in containerfile
+    code = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
+    manifest = _layer_manifest(ctx, NETWORK_LAYER)
+    network_payload = _layer_payload(ctx, NETWORK_LAYER)
+    network_packages = _layer_packages(ctx, NETWORK_LAYER)
+    tailscaled = ctx.text(_layer_rel(NETWORK_LAYER, "usr/lib/systemd/system/tailscaled.service"))
+    tmpfiles = ctx.text(_layer_rel(NETWORK_LAYER, "usr/lib/tmpfiles.d/homelab-laptop-network.conf"))
+    recipe = ctx.repo_path("units/platform/state/sysext/tailscale-payload.sh")
+    recipe_text = _read(recipe)
+    workflow = ctx.repo_text(".github/workflows/publish-sysext.yml")
+    layer_ok = (
+        network_packages == ["tailscale"]
+        and "units/platform/state/sysext/tailscale-payload.sh" in workflow
+        and '--config "$SOURCE_DIR/tailscale.env"' in workflow
+        and recipe.is_file()
+        and os.access(recipe, os.X_OK)
+        and "TAILSCALE_VERSION" in recipe_text
+        and "TAILSCALE_SHA256_AMD64" in recipe_text
+        and "sha256sum" in recipe_text
+        and "install -m 0755" in recipe_text
     )
     ctx.record(
-        tarball_ok,
-        "the Containerfile keeps the Fedora package and replaces its binaries from the "
-        "hash-pinned tarball",
+        layer_ok,
+        "the network layer carries only Tailscale and stages its pinned tarball into /usr/bin",
     )
-    package_line = 0
-    tarball_line = 0
-    for number, line in enumerate(containerfile.splitlines(), 1):
-        if "git tailscale firewalld" in line and not package_line:
-            package_line = number
-        if "tailscale_${TAILSCALE_VERSION}_${ts_arch}.tgz" in line and not tarball_line:
-            tarball_line = number
-    ctx.record(
-        package_line > 0 and tarball_line > 0 and package_line < tarball_line,
-        "the pinned binaries are installed after the package",
-        f"package line {package_line or 'none'}, tarball line {tarball_line or 'none'}",
+    units_ok = (
+        manifest.get("capability") == "/usr/bin/tailscale"
+        and manifest.get("tmpfiles") is True
+        and "multi-user.target:tailscaled.service" in _manifest_units(manifest, "enable_units")
+        and "multi-user.target:tailscale-operator.service"
+        in _manifest_units(manifest, "enable_units")
+        and "/usr/lib/systemd/system/tailscaled.service" in network_payload
+        and "/usr/lib/systemd/system/tailscale-operator.service" in network_payload
+        and "/usr/lib/tmpfiles.d/homelab-laptop-network.conf" in network_payload
+        and "TS_DEBUG_FIREWALL_MODE=nftables" in tailscaled
+        and "After=network-pre.target systemd-resolved.service firewalld.service" in tailscaled
+        and "StateDirectory=tailscale" in tailscaled
+        and "d /var/lib/tailscale 0700 root root -" in tmpfiles
+        and not ctx.exists("state/rootfs/usr/lib/systemd/system/tailscaled.service")
+        and not ctx.exists("state/rootfs/usr/lib/systemd/system/tailscale-operator.service")
+        and not ctx.exists("state/rootfs/usr/lib/systemd/system/tailscaled.service.d")
+        and not any(
+            "tailscale" in line.lower()
+            and "tailscale.xml" not in line
+            and "tailscale-up.service" not in line
+            and "tailscale-authkey" not in line
+            and "tailscale-enrolled" not in line
+            for line in code.splitlines()
+        )
+        and re.search(r"TAILSCALE_|tailscale_\$\{TAILSCALE_VERSION\}", code) is None
     )
     ctx.record(
-        not ctx.exists("state/rootfs/usr/lib/systemd/system/tailscaled.service")
-        and re.search(r"^ +tailscaled\.service \\$", containerfile, re.MULTILINE) is not None,
-        "the tree ships no tailscaled unit and the package's is enabled at build",
+        units_ok,
+        "the network layer owns tailscaled and the operator unit with nftables/firewalld integration, "
+        "explicit enablement and state tmpfiles, and the image carries none of it",
     )
 
 
@@ -2016,8 +2189,12 @@ def check_updates(ctx: Context) -> None:
         and has_line(reminder_unit, "WantedBy=default.target")
         and reminder_shim.is_file()
         and os.access(reminder_shim, os.X_OK)
-        and "exec /usr/libexec/homelab/venv/bin/python -m homelab.laptop.bootc_update_reminder"
-        in shim_text
+        and shim_text.startswith("#!/bin/sh\n")
+        and "rpm-ostree status --json" in shim_text
+        and "notify-send --app-name=bootc" in shim_text
+        and "MARKER_NAME=bootc-update-pending" in shim_text
+        and "homelab.laptop.bootc_update_reminder" not in shim_text
+        and "venv/bin/python" not in shim_text
         and re.search(
             r"^ +systemctl --global enable bootc-update-reminder\.service;",
             containerfile,
@@ -2034,23 +2211,23 @@ def check_updates(ctx: Context) -> None:
         "greetd's autologin session has no login shell for /etc/profile.d",
     )
 
-    module = ctx.text("src/homelab/laptop/bootc_update_reminder.py")
     other_writers = [
         str(path)
         for path in _walk_files([ctx.unit("state/rootfs"), ctx.unit("src/homelab/laptop")])
         if "bootc-update-pending" in _read(path)
         and path
         not in (
+            reminder_shim,
             ctx.unit("src/homelab/laptop/bootc_update_reminder.py"),
             ctx.unit("src/homelab/laptop/check.py"),
         )
     ]
     reminder_logic_ok = (
-        '"rpm-ostree"' in module
-        and '"--json"' in module
-        and '"notify-send"' in module
-        and '"--app-name=bootc"' in module
-        and 'MARKER_NAME = "bootc-update-pending"' in module
+        "rpm-ostree status --json" in shim_text
+        and "jq -r" in shim_text
+        and "notify-send --app-name=bootc" in shim_text
+        and "MARKER_NAME=bootc-update-pending" in shim_text
+        and 'REBOOT_COMMAND="sudo systemctl reboot"' in shim_text
         and not other_writers
     )
     ctx.record(
@@ -2064,6 +2241,235 @@ def check_updates(ctx: Context) -> None:
         f"{TILDE_HOME}.local/state/bootc-update-pending" in runbook
         and f"{TILDE_HOME}.local/state/bootc-update-pending" in readme,
         "the docs name the marker path the reminder writes",
+    )
+
+
+def check_materia_host(ctx: Context) -> None:
+    """The laptop is a full Materia host: controller, keys and agent component."""
+
+    containerfile = ctx.text("image/Containerfile")
+    modules = [
+        line.strip()
+        for line in ctx.text("image/modules.txt").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    manifest = ctx.repo_text("units/materia/state/MANIFEST.toml")
+    component = ctx.repo_text("units/materia/state/components/agent-laptop/MANIFEST.toml")
+    component_root = ctx.repo_path("units/materia/state/components/agent-laptop")
+    resources = (
+        [path.relative_to(component_root).as_posix() for path in _walk_files([component_root])]
+        if component_root.is_dir()
+        else []
+    )
+    host_manifest_ok = (
+        "[Hosts.smorespro]" in manifest
+        and 'Components = ["principals", "agent-laptop"]' in manifest
+        and "agent-laptop" in component
+        and "materia-runtime" in modules
+        and "container-policy" in modules
+        and "boot-secrets" not in modules
+        and "tailnet" not in modules
+    )
+    ctx.record(
+        host_manifest_ok,
+        "smorespro is a Materia host with agent-laptop and no boot-vault/tailnet module",
+        f"modules={modules}",
+    )
+
+    required_resources = {
+        "MANIFEST.toml",
+        "agent-laptop-setup.service",
+        "agent-laptop-setup.sh",
+        "templates/coding/AGENTS.md",
+        "templates/coding/agent-coding.container.txt",
+        "templates/coding/mise-agent.toml",
+        "templates/coding/opencode.json",
+        "templates/coding/shell/opencode/bash",
+        "agent-laptop-agentgateway.container",
+        "agent-laptop-agentgateway-egress.container",
+        "agent-laptop-tools.network",
+        "agent-laptop-tools-egress.network",
+        "agent-laptop-egress.network",
+        "gateway/agents.yaml",
+        "gateway/agents-egress.yaml",
+    }
+    resources_ok = required_resources <= set(resources)
+    server_only = [
+        name
+        for name in resources
+        if any(
+            token in name.lower()
+            for token in ("assistant", "llama", "agent-model", "agent-collect", "browser")
+        )
+    ]
+    secrets_declared = 'Secrets = ["agent-laptop-coding-password"]' in component
+    config_ok = (
+        '"type": "remote"'
+        in ctx.repo_text(
+            "units/materia/state/components/agent-laptop/templates/coding/opencode.json"
+        )
+        and "agent-tools.stonecat-jazz.ts.net/mcp"
+        in ctx.repo_text(
+            "units/materia/state/components/agent-laptop/templates/coding/opencode.json"
+        )
+        and 'mcp.tool.name == "search"'
+        in ctx.repo_text("units/materia/state/components/agent-laptop/gateway/agents.yaml")
+        and "agent-tools.stonecat-jazz.ts.net:443"
+        in ctx.repo_text("units/materia/state/components/agent-laptop/gateway/agents-egress.yaml")
+    )
+    ctx.record(
+        resources_ok and not server_only and secrets_declared and config_ok,
+        "agent-laptop is laptop-tailored with rootless agent-coding seeding, coding password and secret-free MCP gateways",
+        f"missing={sorted(required_resources - set(resources))} server_only={server_only}",
+    )
+
+    service = ctx.text("state/systemd/materia-update.service")
+    timer = ctx.text("state/systemd/materia-update.timer")
+    tailscale_up = ctx.text("state/systemd/tailscale-up.service")
+    tmpfiles = ctx.text("state/rootfs/usr/lib/tmpfiles.d/homelab.conf")
+    fragment = ctx.repo_text(
+        "units/platform/state/modules/materia-runtime/fragments/laptop.Containerfile"
+    )
+    controller_ok = (
+        "MATERIA_HOSTNAME=smorespro" in service
+        and "MATERIA_SOURCE_SUBPATH=units/materia/state" in service
+        and "MATERIA_SOURCE__URL=https://github.com/smores56/homelab" in service
+        and "MATERIA_ROLLBACK__KIND=service" in service
+        and "MATERIA_ATTRIBUTES=sops" in service
+        and "MATERIA_SOPS__BASE_DIR=secrets" in service
+        and "MATERIA_SOPS__VAULTS=vault.yml" in service
+        and "SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt" in service
+        and "--volume /var/lib/homelab/age:/run/materia-age:ro" in service
+        and "MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts" in service
+        and "Requires=podman.socket" in service
+        and "After=network-online.target" in service
+        and "Wants=network-online.target" in service
+        and "ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete" in service
+        and "TimeoutStartSec=900" in service
+        and "WantedBy=multi-user.target" in service
+        and "OnFailure=" not in service
+        and "deploy-page" not in service
+        and "Before=greetd.service" not in service
+        and "Before=graphical.target" not in service
+        and "OnCalendar=*-*-* 05:00:00 America/New_York" in timer
+        and "RandomizedDelaySec=300" in timer
+        and "Persistent=true" in timer
+        and "Unit=materia-update.service" in timer
+        and "WantedBy=timers.target" in timer
+        and "LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey" in tailscale_up
+        and "ConditionPathExists=/etc/homelab/tailscale-authkey" in tailscale_up
+        and "ConditionPathExists=!/var/lib/homelab/tailscale-enrolled" in tailscale_up
+        and "After=network-online.target sysext-boot.service sysext-first-boot.service tailscaled.service firewalld.service"
+        in tailscale_up
+        and "ExecStartPre=/usr/bin/install -d -m 0700 /var/lib/homelab" in tailscale_up
+        and "--hostname=smorespro" in tailscale_up
+        and "--ssh=false" in tailscale_up
+        and "ExecStartPost=/usr/bin/touch /var/lib/homelab/tailscale-enrolled" in tailscale_up
+        and "Before=greetd.service" not in tailscale_up
+    )
+    ctx.record(
+        controller_ok,
+        "the Materia controller pulls the central vault after network and failure cannot block the local shell",
+        "service/timer/tailscale-up ordering or provisioning keys drifted",
+    )
+
+    image_ok = (
+        "policycoreutils podman" in containerfile
+        and "COPY units/hosts/laptop/state/systemd/ /usr/lib/systemd/system/" in containerfile
+        and "test -x /usr/bin/podman" in containerfile
+        and "test -f /usr/lib/systemd/system/materia-update.service" in containerfile
+        and "test -e /etc/systemd/system/multi-user.target.wants/materia-update.service"
+        in containerfile
+        and "test -e /etc/systemd/system/timers.target.wants/materia-update.timer" in containerfile
+        and "test -L /etc/systemd/system/sockets.target.wants/podman.socket" in containerfile
+        and "test -f /etc/selinux/targeted/policy/policy.35" in containerfile
+        and "test ! -e /var/lib/homelab/age/keys.txt" in containerfile
+        and "test ! -e /etc/homelab/tailscale-authkey" in containerfile
+        and "semanage fcontext -N -a -t bin_t '/var/lib/materia/scripts(/.*)?'" in fragment
+        and "semodule -N --refresh" in fragment
+        and "semanage fcontext -l" in fragment
+        and has_line(tmpfiles, "d /var/lib/materia 0700 root root -")
+        and has_line(tmpfiles, "d /var/lib/materia/scripts 0755 root root -")
+        and has_line(tmpfiles, "Z /var/lib/materia/scripts - - - -")
+        and has_line(tmpfiles, "d /var/lib/homelab 0700 root root -")
+        and has_line(tmpfiles, "d /var/lib/homelab/age 0700 root root -")
+    )
+    ctx.record(
+        image_ok,
+        "the laptop bootc image carries Podman socket, controller units, SELinux labels and tmpfiles state dirs",
+    )
+
+    policy_path = ctx.repo_path("units/platform/state/containers/policy.d/laptop.json")
+    policy_ok = False
+    try:
+        policy = json.loads(_read(policy_path))
+        docker = policy["transports"]["docker"] if "transports" in policy else policy
+        policy_ok = (
+            docker["ghcr.io/stryan/materia"] == [{"type": "insecureAcceptAnything"}]
+            and docker["cr.agentgateway.dev/agentgateway"] == [{"type": "insecureAcceptAnything"}]
+            and docker["ghcr.io/smores56/homelab"][0]["keyPath"]
+            == "/etc/pki/containers/homelab.pub"
+        )
+    except (OSError, KeyError, TypeError, json.JSONDecodeError):
+        policy_ok = False
+    ctx.record(
+        policy_ok,
+        "the laptop container policy trusts Materia, the agentgateway image and signed homelab images",
+    )
+
+    secret_pattern = r"AGE-SECRET-KEY-|tskey-auth-|BEGIN [A-Z ]*PRIVATE KEY"
+    secret_hits = _contains_any(
+        [
+            ctx.unit("state/rootfs"),
+            ctx.unit("state/systemd"),
+            ctx.unit("image/fragments"),
+        ],
+        secret_pattern,
+    )
+    component_secret_hits = (
+        _contains_any([component_root], r"AGE-SECRET-KEY-|tskey-auth-|BEGIN [A-Z ]*PRIVATE KEY")
+        if component_root.is_dir()
+        else []
+    )
+    no_image_secrets = (
+        not secret_hits
+        and not component_secret_hits
+        and not ctx.exists("state/rootfs/var/lib/homelab/age/keys.txt")
+        and not ctx.exists("state/rootfs/etc/homelab/tailscale-authkey")
+        and "test ! -e /var/lib/homelab/age/keys.txt" in containerfile
+        and "test ! -e /etc/homelab/tailscale-authkey" in containerfile
+        and "test ! -e /var/lib/homelab/tailscale-enrolled" in containerfile
+    )
+    ctx.record(
+        no_image_secrets,
+        "no machine age identity, tailscale auth key, private key or first-sync marker enters the image",
+        "\n".join(secret_hits + component_secret_hits),
+    )
+
+    runbook = ctx.text("runbook.md")
+    readme = ctx.text("README.md")
+    docs_ok = (
+        "Materia host" in runbook
+        and "/var/lib/homelab/age/keys.txt" in runbook
+        and "sudo install -m 0600 -o root -g root" in runbook
+        and "/etc/homelab/tailscale-authkey" in runbook
+        and "sudo systemctl start materia-update.service" in runbook
+        and "sudo systemctl restart tailscale-up.service" in runbook
+        and "/var/lib/materia/first-sync.complete" in runbook
+        and "sudo journalctl -b -u materia-update.service --no-pager" in runbook
+        and "sudo git -C /var/lib/materia/source rev-parse HEAD" in runbook
+        and "sudo test -f /var/lib/materia/components/agent-laptop/MANIFEST.toml" in runbook
+        and "does not block the local shell" in runbook
+        and "drift" in runbook.lower()
+        and "Materia host" in readme
+        and "/var/lib/homelab/age/keys.txt" in readme
+        and "/etc/homelab/tailscale-authkey" in readme
+        and "/var/lib/materia/first-sync.complete" in readme
+        and "agent-laptop" in readme
+    )
+    ctx.record(
+        docs_ok,
+        "the laptop runbook and README document Materia provisioning, first sync, health and drift checks",
     )
 
 
@@ -2132,7 +2538,6 @@ SECTIONS: tuple[Callable[[Context], None], ...] = (
     check_containerfile,
     check_display,
     check_escalation,
-    check_nymvpn,
     check_onepassword,
     check_pins,
     check_services,
@@ -2144,6 +2549,7 @@ SECTIONS: tuple[Callable[[Context], None], ...] = (
     check_tailscale,
     check_unlock,
     check_updates,
+    check_materia_host,
     check_home_layout,
 )
 

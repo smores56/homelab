@@ -1,4 +1,116 @@
 #!/bin/sh
-# Boot glue: systemd ExecStart names this path; the failure pager lives in
-# homelab.tooling.deploy_page and runs on the installed workspace venv Python.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli deploy-page "$@"
+# Report a unit's outcome to the healthchecks check that watches it.
+set -u
+
+PROG=deploy-page
+
+usage() {
+  printf 'usage: deploy-page [--ok|--fail] <unit>\n' >&2
+  exit 2
+}
+
+mode=fail
+if [ "$#" -gt 0 ]; then
+  case $1 in
+    --ok) mode=ok; shift ;;
+    --fail) mode=fail; shift ;;
+  esac
+fi
+if [ "$#" -ne 1 ]; then
+  usage
+fi
+unit=$1
+
+key=${DEPLOY_PING_KEY:-}
+if [ -z "$key" ]; then
+  printf '%s: no DEPLOY_PING_KEY; not paging %s\n' "$PROG" "$unit" >&2
+  exit 0
+fi
+document=${DEPLOY_PING_SECRET:-/run/homelab/secrets/notifications.yaml}
+
+url=$(
+  awk -v key="$key" '
+    function trim(s) {
+      sub(/^[ \t\v\f\r]+/, "", s)
+      sub(/[ \t\v\f\r]+$/, "", s)
+      return s
+    }
+    {
+      line = $0
+      sub(/^[ \t\v\f\r]+/, "", line)
+      if (substr(line, 1, length(key)) != key) next
+      rest = substr(line, length(key) + 1)
+      if (rest !~ /^[ \t\v\f\r]*:/) next
+      sub(/^[ \t\v\f\r]*:[ \t\v\f\r]*/, "", rest)
+      sub(/[ \t\v\f\r]#.*$/, "", rest)
+      rest = trim(rest)
+      if (length(rest) >= 2) {
+        first = substr(rest, 1, 1)
+        last = substr(rest, length(rest), 1)
+        if ((first == "\"" || first == "'\''") && last == first) {
+          rest = substr(rest, 2, length(rest) - 2)
+        }
+      }
+      if (rest != "") {
+        print rest
+        exit
+      }
+    }
+  ' "$document" 2>/dev/null || true
+)
+if [ -z "$url" ]; then
+  printf "%s: no '%s' url in %s; not paging %s\n" "$PROG" "$key" "$document" "$unit" >&2
+  exit 0
+fi
+
+if ! body=$(mktemp "${TMPDIR:-/tmp}/deploy-page-XXXXXX" 2>/dev/null); then
+  exit 1
+fi
+cleanup() { rm -f "$body"; }
+trap cleanup EXIT HUP INT TERM
+chmod 0600 "$body" || exit 1
+
+notify() {
+  action=$1
+  notify_url=$url
+  if [ "$action" != success ]; then
+    notify_url=${notify_url%/}
+    notify_url="$notify_url/$action"
+  fi
+  escaped=$(printf '%s' "$notify_url" | sed 's/\\/\\\\/g; s/"/\\"/g')
+  timeout=${NOTIFY_TIMEOUT:-10}
+  curl_bin=${DEPLOY_CURL_BIN:-curl}
+  if [ -r "$body" ]; then
+    status=0
+    printf 'url = "%s"\n' "$escaped" |
+      "$curl_bin" --fail --silent --show-error --max-time "$timeout" \
+        --data-binary "@$body" --config - >/dev/null 2>&1 || status=$?
+  else
+    printf '%s: cannot read the body at %s; pinging without it\n' "$PROG" "$body" >&2
+    status=0
+    printf 'url = "%s"\n' "$escaped" |
+      "$curl_bin" --fail --silent --show-error --max-time "$timeout" \
+        --config - >/dev/null 2>&1 || status=$?
+  fi
+  if [ "$status" -ne 0 ]; then
+    printf "%s: could not notify '%s' (%s)\n" "$PROG" "$key" "$action" >&2
+  fi
+  return 0
+}
+
+if [ "$mode" = ok ]; then
+  printf '%s ok\n' "$unit" >"$body" || exit 1
+  notify success
+  exit 0
+fi
+systemctl_bin=${DEPLOY_SYSTEMCTL_BIN:-systemctl}
+output=""
+if command -v "$systemctl_bin" >/dev/null 2>&1 || [ -x "$systemctl_bin" ]; then
+  output=$("$systemctl_bin" status --no-pager --lines=20 "$unit" 2>&1 || true)
+fi
+{
+  printf '%s failed\n\n' "$unit"
+  printf '%s' "$output"
+} >"$body" || exit 1
+notify fail
+exit 0

@@ -72,8 +72,10 @@ def remove_zellij_copy() -> None:
     path = home() / ".local" / "bin" / "zellij"
     if not path.is_file() or path.is_symlink():
         return
+    shim = data_dir() / "mise" / "shims" / "zellij"
     if (
         not os.access("/usr/bin/zellij", os.X_OK)
+        and not (shim.is_file() and os.access(shim, os.X_OK))
         and not (home() / "Applications" / "Zellij.app").is_dir()
     ):
         return

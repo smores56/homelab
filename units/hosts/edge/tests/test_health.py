@@ -257,19 +257,20 @@ def test_greenboot_ordered_after_controller(health_env: HealthEnv) -> None:
     assert "Wants=gateway-update.service" in dropin
     assert "After=gateway-update.service" in dropin
     assert "TimeoutStartSec=600" in dropin
-    containerfile = (health_env.repo_root / "units/hosts/edge/image/Containerfile").read_text(
-        encoding="utf-8"
-    )
+    from homelab.tooling.modules import render_host_text
+
+    containerfile = render_host_text(health_env.repo_root, "edge")
     assert (
         "greenboot-healthcheck.service.d/10-materia.conf" in containerfile
         or "COPY units/hosts/edge/state/rootfs/ /" in containerfile
     )
 
 
-def test_recovery_and_file_server_services_must_be_active(health_env: HealthEnv) -> None:
+def test_caddy_and_recovery_services_must_be_active(health_env: HealthEnv) -> None:
     recovery = health_env.run(STUB_INACTIVE="recovery")
     assert recovery.returncode != 0
     assert "recovery: not active" in _combined(recovery)
-    copyparty = health_env.run(STUB_INACTIVE="copyparty")
-    assert copyparty.returncode != 0
-    assert "copyparty: not active" in _combined(copyparty)
+    assertions = health_env.assertions.read_text(encoding="utf-8")
+    assert "is-active --quiet copyparty" not in assertions
+    unaffected = health_env.run(STUB_INACTIVE="copyparty")
+    assert unaffected.returncode == 0, _combined(unaffected)

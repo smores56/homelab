@@ -8,7 +8,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 
-from homelab.tooling.notify import notify_document, notify_ping, notify_url
+from homelab.boot_helper.notify import notify_document, notify_ping, notify_url
 
 
 def _command(args: list[str]) -> int:

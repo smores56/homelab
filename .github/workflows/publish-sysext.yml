@@ -1,27 +1,28 @@
-# Builds, signs and publishes one host's runtime system extension (SDLC #1234).
+# Builds, signs and publishes one named sysext layer of a host. The umbrella
+# publish.yml plans which layers changed and fans this reusable definition out
+# across its sysext matrix.
 #
-# The DDI is the runtime contract: workload units, Quadlets, user units and their
-# configs under /usr, and a payload's /opt tree, never /etc. `units/hosts/laptop/state/sysext/build.sh`
-# stages the host's payload tree, adds `usr/lib/extension-release.d/extension-release.<host>`
-# from the host facts, and runs `systemd-repart --make-ddi=sysext`; the verity
-# signature is inside the image and is verified by `systemd-sysext` at merge time.
+# Layer naming and recipes are manifest-driven: a layer lives under
+# units/hosts/<host>/state/sysext/layers/<layer>/manifest.toml, its asset is
+# <host>-<layer>.sysext.raw (the host-qualified layer name), its extension
+# release file matches, and its release stream is sysext-<host>-<layer>-latest. Each
+# layer has its own digest, `.prev` rollback copy and metadata line; changing
+# one layer never republishes another.
 #
-# Only the laptop still carries an extension. Its payload is
-# `units/hosts/laptop/state/sysext/payload.tsv`, staged by units/hosts/laptop/state/sysext/stage.sh: the
-# workflow never names a tree, so it cannot publish something the manifest does
-# not declare, and units/hosts/laptop/state/sysext/check-boundary.sh decides whether the
-# manifest crosses the image's line in CI rather than here.
-#
-# This definition never sees a pull request: the verity key is a secret and the
-# release write is a push-path action. The host's updater fetches
-# `releases/download/sysext-<host>-latest/<host>.sysext.raw`.
+# The strict boundary check refuses /etc payloads and file collisions with the
+# bootc image or another layer before anything is built. The verity signature
+# inside the DDI is what the host checks at merge time.
 name: publish-sysext
 
 on:
   workflow_call:
     inputs:
       host:
-        description: "laptop"
+        description: "server | edge | laptop | tang"
+        required: true
+        type: string
+      layer:
+        description: "the host-qualified layer name"
         required: true
         type: string
       dry_run:
@@ -29,130 +30,116 @@ on:
         required: false
         type: boolean
         default: false
-  workflow_dispatch:
-    inputs:
-      host:
-        description: "laptop"
-        required: true
-        type: choice
-        options: [laptop]
-      dry_run:
-        description: "resolve and compare, publish nothing"
-        required: false
-        type: boolean
-        default: false
-
 permissions:
   contents: read
 
 concurrency:
-  group: "publish-sysext-${{ inputs.host }}"
+  group: "publish-sysext-${{ inputs.host }}-${{ inputs.layer }}"
   cancel-in-progress: false
 
 jobs:
   validate:
-    name: validate the inputs
+    name: validate the layer inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
     outputs:
-      # Empty for a host with no RPM payload: its payload is the repository's
-      # own files, and there is nothing to resolve or compare.
       changed: ${{ steps.pair.outputs.changed }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: refuse a host this workflow does not build
+      - name: refuse an unknown host or layer and check the strict boundary
         env:
           HOST: ${{ inputs.host }}
+          LAYER: ${{ inputs.layer }}
         run: |
           set -euo pipefail
           case "$HOST" in
-            laptop) ;;
+            server | edge | laptop | tang) ;;
             *)
               printf '::error::unknown host %s\n' "$HOST"
               exit 1
               ;;
           esac
-          test -r "units/hosts/$HOST/state/sysext/payload.tsv" || {
-            printf '::error::units/hosts/%s/state/sysext/payload.tsv is missing\n' "$HOST"
+          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          eval "$resolved"
+          test -r "$PAYLOAD_MANIFEST" || {
+            printf '::error::layer %s has no payload manifest\n' "$LAYER"
             exit 1
           }
           boundary="units/hosts/$HOST/state/rootfs/usr/share/homelab/deploy-units.txt"
-          args=(--manifest "units/hosts/$HOST/state/sysext/payload.tsv"
-                --image "units/hosts/$HOST/image/Containerfile")
+          image="$RUNNER_TEMP/$HOST-Containerfile"
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli render-host "$HOST" --out "$image"
+          args=(--host "$HOST" --image "$image")
           [[ -r $boundary ]] && args+=(--boundary "$boundary")
-          "units/hosts/$HOST/state/sysext/check-boundary.sh" "${args[@]}"
+          "units/platform/state/sysext/check-boundary.sh" "${args[@]}"
       - name: resolve the current package set and compare it with the published one
         id: pair
-        # A host with a package table carries a third-party nightly, whose NEVRA
-        # Terra prunes, so the pair is resolved from its repodata instead of
-        # pinned. It is resolved here, where no secret is in scope, so a dispatch
-        # can prove the comparison -- and the no-op it decides -- without the
-        # ability to publish anything.
-        if: ${{ hashFiles(format('units/hosts/{0}/state/sysext/packages.txt', inputs.host)) != '' }}
         env:
           HOST: ${{ inputs.host }}
+          LAYER: ${{ inputs.layer }}
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
-          # The release the extension must match is the tag of the image the
-          # payload and the target policy come from, so there is no host fact
-          # to disagree with it.
+          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          eval "$resolved"
           release_name=${RELEASE##*/}
           releasever=${release_name##*:}
           work=$RUNNER_TEMP/pair
           install -d "$work/published"
-          # cpio is the extractor's one package the release image may not carry,
-          # and rpm2cpio ships with rpm.
-          docker run --rm -e HOST -e "RELEASEVER=$releasever" \
-            -e "ARCH=$(uname -m)" -v "$PWD:/repo:ro" -v "$work:/pair" "$RELEASE" \
-            bash -ec '
-              dnf5 -y install -q cpio
-              exec "/repo/units/hosts/$HOST/state/sysext/terra-pair.sh" --releasever "$RELEASEVER" \
-                --arch "$ARCH" --packages "/repo/units/hosts/$HOST/state/sysext/packages.txt" \
-                --payload /pair/payload --nevra "/pair/$HOST.nevra"'
-          # The container wrote as root; the line and the digest below are the
-          # runner user's.
-          sudo chown -R "$(id -u):$(id -g)" "$work"
-          # The published line is the pair *and* what the DDI is made of. The
-          # pair alone would make a row, a recipe fix, a host-fact edit or a
-          # Fedora release bump compare equal and never ship -- the image carries
-          # the extension's files, not its rows -- while the inputs alone would
-          # rebuild a DDI Terra did not move.
-          printf ' inputs=%s\n' "$("units/hosts/$HOST/state/sysext/payload-inputs.sh" --host "$HOST")" \
-            >>"$work/$HOST.nevra"
+          if [[ $CLOSURE == 1 ]]; then
+            image="$RUNNER_TEMP/$HOST-Containerfile"
+            PYTHONPATH="$PWD/units/boot-helper/src:$PWD/units/tooling/src" python3 -m homelab.tooling.cli render-host "$HOST" --out "$image"
+            python3 "$PWD/units/platform/state/sysext/layer.py" image-packages --image "$image" \
+              >"$work/image-packages.txt"
+          fi
+          if [[ -n $PACKAGES_FILE && -r $PACKAGES_FILE ]] && \
+            grep -qE '^[[:space:]]*[^#[:space:]]' "$PACKAGES_FILE"; then
+            packages_rel=$(realpath --relative-to="$PWD" "$PACKAGES_FILE")
+            docker run --rm -e HOST -e "RELEASEVER=$releasever" \
+              -e "PACKAGES_REL=$packages_rel" -e "LAYER=$LAYER" \
+              -e "CLOSURE=$CLOSURE" -e "ARCH=$(uname -m)" -e WORK=/work \
+              -v "$PWD:/repo:ro" -v "$work:/work" "$RELEASE" \
+              bash -ec '
+                dnf5 -y install -q cpio
+                args=(--releasever "$RELEASEVER" --arch "$ARCH" \
+                  --packages "/repo/$PACKAGES_REL" \
+                  --payload "$WORK/payload" --nevra "$WORK/$LAYER.nevra")
+                if [[ ${CLOSURE:-0} == 1 ]]; then
+                  rpm -qa --qf "%{NAME}\n" | LC_ALL=C sort -u >"$WORK/base-packages.txt"
+                  LC_ALL=C sort -u "$WORK/image-packages.txt" "$WORK/base-packages.txt" \
+                    >"$WORK/excluded-packages.txt"
+                  args+=(--resolve --closure-dir "$(dirname -- "$(dirname -- "/repo/$PACKAGES_REL")")" \
+                    --image-packages "$WORK/excluded-packages.txt")
+                fi
+                exec "/repo/units/platform/state/sysext/terra-pair.sh" "${args[@]}"'
+            sudo chown -R "$(id -u):$(id -g)" "$work"
+          else
+            : >"$work/$LAYER.nevra"
+          fi
+          printf ' inputs=%s\n' "$("units/platform/state/sysext/payload-inputs.sh" --host "$HOST" --layer "$LAYER")" \
+            >>"$work/$LAYER.nevra"
           changed=true
-          # No published line is the first publish; the same line is a night with
-          # nothing to do. The DDI itself is not reproducible, so the inputs are
-          # what an unchanged run is judged by.
-          if gh release download "sysext-$HOST-latest" --pattern "$HOST.nevra" \
+          if gh release download "$LAYER_RELEASE_TAG" --pattern "$LAYER.nevra" \
             --dir "$work/published" 2>/dev/null &&
-            cmp -s "$work/published/$HOST.nevra" "$work/$HOST.nevra"; then
+            cmp -s "$work/published/$LAYER.nevra" "$work/$LAYER.nevra"; then
             changed=false
             printf '::notice::%s is unchanged at %s; nothing to build\n' \
-              "$HOST" "$(cat "$work/$HOST.nevra")"
+              "$LAYER" "$(cat "$work/$LAYER.nevra")"
           fi
           printf 'changed=%s\n' "$changed" >>"$GITHUB_OUTPUT"
 
   publish:
     name: build, sign and publish
     needs: validate
-    # Only main is a release: the signing key lives in the environment, and a
-    # dispatch from a branch must not move the release or use the key (the image
-    # callers guard the same way). `dry_run` is what a branch run uses, and an
-    # unchanged pair is a night with nothing to do: the build never starts, so it
-    # costs the resolution and no signature.
     if: ${{ github.ref == 'refs/heads/main' && !inputs.dry_run && needs.validate.outputs.changed != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: server-image
     permissions:
-      # The release asset is transport; the verity signature inside the DDI is
-      # what the host checks at merge time.
       contents: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -164,140 +151,166 @@ jobs:
           sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr
 
       - name: resolve the current package set into the payload
-        # The same resolution the validate job compared: a host whose payload is
-        # the repository's own files has no package table and nothing to do here.
-        if: ${{ hashFiles(format('units/hosts/{0}/state/sysext/packages.txt', inputs.host)) != '' }}
         env:
           HOST: ${{ inputs.host }}
+          LAYER: ${{ inputs.layer }}
           RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
-          # The same release tag the validate job compared and the image the
-          # target policy came from.
+          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          eval "$resolved"
           release_name=${RELEASE##*/}
           releasever=${release_name##*:}
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work"
-          # The extraction and the signature check run where the key lives: the
-          # Fedora release image has dnf5, rpm and the keyring path, and cpio is
-          # the one package the extractor needs that it may not carry.
-          docker run --rm -e HOST -e "RELEASEVER=$releasever" \
-            -e "ARCH=$(uname -m)" -v "$GITHUB_WORKSPACE:/repo" "$RELEASE" \
-            bash -ec '
-              dnf5 -y install -q cpio
-              exec "/repo/units/hosts/$HOST/state/sysext/terra-pair.sh" --releasever "$RELEASEVER" \
-                --arch "$ARCH" --packages "/repo/units/hosts/$HOST/state/sysext/packages.txt" \
-                --payload /repo/build/sysext/payload \
-                --nevra "/repo/build/sysext/$HOST.nevra"'
-          # The container wrote as root, and the recipe that follows is the
-          # runner user's (build.sh is elevated separately, and only for the
-          # labels it sets).
-          sudo chown -R "$(id -u):$(id -g)" "$work"
-          # The same line the validate job compared and the next run will
-          # compare: the pair and the inputs the DDI is made of.
-          printf ' inputs=%s\n' "$("units/hosts/$HOST/state/sysext/payload-inputs.sh" --host "$HOST")" \
-            >>"$work/$HOST.nevra"
+          if [[ $CLOSURE == 1 ]]; then
+            image="$RUNNER_TEMP/$HOST-Containerfile"
+            PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli render-host "$HOST" --out "$image"
+            python3 "$PWD/units/platform/state/sysext/layer.py" image-packages --image "$image" \
+              >"$work/image-packages.txt"
+          fi
+          if [[ -n $PACKAGES_FILE && -r $PACKAGES_FILE ]] && \
+            grep -qE '^[[:space:]]*[^#[:space:]]' "$PACKAGES_FILE"; then
+            packages_rel=$(realpath --relative-to="$PWD" "$PACKAGES_FILE")
+            docker run --rm -e HOST -e "RELEASEVER=$releasever" -e "PACKAGES_REL=$packages_rel" \
+              -e "LAYER=$LAYER" -e "CLOSURE=$CLOSURE" -e "ARCH=$(uname -m)" -e WORK=/work \
+              -v "$GITHUB_WORKSPACE:/repo" -v "$work:/work" "$RELEASE" \
+              bash -ec '
+                dnf5 -y install -q cpio
+                args=(--releasever "$RELEASEVER" --arch "$ARCH" \
+                  --packages "/repo/$PACKAGES_REL" \
+                  --payload "$WORK/payload" --nevra "$WORK/$LAYER.nevra")
+                if [[ ${CLOSURE:-0} == 1 ]]; then
+                  rpm -qa --qf "%{NAME}\n" | LC_ALL=C sort -u >"$WORK/base-packages.txt"
+                  LC_ALL=C sort -u "$WORK/image-packages.txt" "$WORK/base-packages.txt" \
+                    >"$WORK/excluded-packages.txt"
+                  args+=(--resolve --closure-dir "$(dirname -- "$(dirname -- "/repo/$PACKAGES_REL")")" \
+                    --image-packages "$WORK/excluded-packages.txt")
+                fi
+                exec "/repo/units/platform/state/sysext/terra-pair.sh" "${args[@]}"'
+            sudo chown -R "$(id -u):$(id -g)" "$work"
+          else
+            : >"$work/$LAYER.nevra"
+          fi
+          printf ' inputs=%s\n' "$("units/platform/state/sysext/payload-inputs.sh" --host "$HOST" --layer "$LAYER")" \
+            >>"$work/$LAYER.nevra"
 
-      - name: stage the zellij release the extension carries
-        # The laptop terminal is not the image's: its pin names the GNU release,
-        # this puts it in the same payload tree stage.sh layers the rows over, and
-        # the image installs none. A host with no pin skips it.
-        if: ${{ hashFiles(format('units/hosts/{0}/state/sysext/zellij.env', inputs.host)) != '' }}
+      - name: stage the layer's pinned releases and authored rows
         env:
           HOST: ${{ inputs.host }}
-        run: |
-          set -euo pipefail
-          work=$GITHUB_WORKSPACE/build/sysext
-          install -d "$work/payload"
-          "units/hosts/$HOST/state/sysext/zellij-payload.sh" \
-            --config "units/hosts/$HOST/state/sysext/zellij.env" --payload "$work/payload"
-
-      - name: stage the pinned 1Password RPM the extension carries
-        # 1Password's app is not image content: its pinned vendor RPM is
-        # extracted into the same payload tree as the Terra set and the Zellij
-        # release, and the image keeps only its PAM/polkit/groups closure. The
-        # RPM's %post never runs in a sysext build, so the recipe reproduces the
-        # /usr/bin symlinks, chrome-sandbox 4755 and the setgid helper groups
-        # (fixed GIDs 1500/1501, matching the image's sysusers.d). The container
-        # gets those group names so chgrp writes the numeric GIDs the merged
-        # payload carries; the payload tree stays owned by the runner. A host
-        # with no pin skips it.
-        if: ${{ hashFiles(format('units/hosts/{0}/state/sysext/1password.env', inputs.host)) != '' }}
-        env:
-          HOST: ${{ inputs.host }}
+          LAYER: ${{ inputs.layer }}
           RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
+          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          eval "$resolved"
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work/payload"
-          docker run --rm -e HOST -v "$GITHUB_WORKSPACE:/repo" "$RELEASE" \
-            bash -ec '
-              dnf5 -y install -q cpio
-              groupadd --gid 1500 onepassword
-              groupadd --gid 1501 onepassword-mcp
-              "/repo/units/hosts/$HOST/state/sysext/onepassword-payload.sh" \
-                --config "/repo/units/hosts/$HOST/state/sysext/1password.env" \
-                --payload /repo/build/sysext/payload
-              payload=/repo/build/sysext/payload
-              test "$(stat -c %a "$payload/opt/1Password/chrome-sandbox")" = 4755
-              test "$(stat -c %G "$payload/opt/1Password/1Password-BrowserSupport")" = onepassword
-              test "$(stat -c %G "$payload/opt/1Password/1password-mcp")" = onepassword-mcp
-              test "$(readlink "$payload/usr/bin/1password")" = /opt/1Password/1password
-              test "$(readlink "$payload/usr/bin/1password-mcp")" = /opt/1Password/1password-mcp
-              test "$(readlink "$payload/opt/1Password/onepassword-mcp")" = /opt/1Password/1password-mcp
-              test ! -e "$payload/etc"
-              test ! -e "$payload/etc/yum.repos.d/1password.repo"
-            '
-
-      - name: stage the zen release the extension carries
-        # The browser is not the image's: the host's pin names the version,
-        # tarball URL and sha256, this unpacks it under /opt/zen with its
-        # /usr launcher, icons and force-install policy in the same payload tree
-        # stage.sh layers the rows over, and the image installs none. A host with
-        # no pin skips it.
-        if: ${{ hashFiles(format('units/hosts/{0}/state/sysext/zen.env', inputs.host)) != '' }}
-        env:
-          HOST: ${{ inputs.host }}
-        run: |
-          set -euo pipefail
-          work=$GITHUB_WORKSPACE/build/sysext
-          install -d "$work/payload"
-          "units/hosts/$HOST/state/sysext/zen-payload.sh" \
-            --config "units/hosts/$HOST/state/sysext/zen.env" --payload "$work/payload"
+          if [[ -r $SOURCE_DIR/1password.env ]]; then
+            source_rel=$(realpath --relative-to="$PWD" "$SOURCE_DIR")
+            docker run --rm -e HOST -e "SOURCE_REL=$source_rel" -v "$GITHUB_WORKSPACE:/repo" "$RELEASE" \
+              bash -ec '
+                dnf5 -y install -q cpio
+                groupadd --gid 1500 onepassword
+                groupadd --gid 1501 onepassword-mcp
+                "/repo/units/platform/state/sysext/onepassword-payload.sh" \
+                  --config "/repo/$SOURCE_REL/1password.env" \
+                  --payload /repo/build/sysext/payload
+                payload=/repo/build/sysext/payload
+                test "$(stat -c %a "$payload/opt/1Password/chrome-sandbox")" = 4755
+                test "$(stat -c %G "$payload/opt/1Password/1Password-BrowserSupport")" = onepassword
+                test "$(stat -c %G "$payload/opt/1Password/1password-mcp")" = onepassword-mcp
+                test "$(readlink "$payload/usr/bin/1password")" = /opt/1Password/1password
+                test "$(readlink "$payload/usr/bin/1password-mcp")" = /opt/1Password/1password-mcp
+                test "$(readlink "$payload/opt/1Password/onepassword-mcp")" = /opt/1Password/1password-mcp
+                test ! -e "$payload/etc"
+                test ! -e "$payload/etc/yum.repos.d/1password.repo"
+              '
+          fi
+          if [[ -r $SOURCE_DIR/zen.env ]]; then
+            "units/platform/state/sysext/zen-payload.sh" \
+              --config "$SOURCE_DIR/zen.env" --payload "$work/payload"
+          fi
+          if [[ -r $SOURCE_DIR/tailscale.env ]]; then
+            "units/platform/state/sysext/tailscale-payload.sh" \
+              --config "$SOURCE_DIR/tailscale.env" --payload "$work/payload"
+          fi
+          "units/platform/state/sysext/stage.sh" --host "$HOST" --layer "$LAYER" --out "$work/payload"
+          image="$RUNNER_TEMP/$HOST-Containerfile"
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli render-host "$HOST" --out "$image"
+          "units/platform/state/sysext/check-boundary.sh" --host "$HOST" --image "$image" \
+            --payload "$LAYER=$work/payload"
 
       - name: prove the payload's libraries resolve inside the host image's rootfs
-        # The one check kept (SDLC #1265): a nightly that grew a library the image
-        # lacks would otherwise publish a compositor that cannot start, and the
-        # failure would land at the next login instead of here. The payload's
-        # executables live under both /usr and an RPM's /opt hierarchy, so the
-        # search covers both.
-        #
-        # The host image is published per commit, so its history is past Docker's
-        # 125-layer import cap and no `docker pull` of it completes on a runner
-        # (2026-12-11). The check needs the image's files, not Docker's record of
-        # them: extract the rootfs with skopeo, whose own format has no such cap,
-        # and run the loader from that tree. Nothing is imported into the daemon.
-        if: ${{ hashFiles(format('units/hosts/{0}/state/sysext/packages.txt', inputs.host)) != '' }}
         env:
           HOST: ${{ inputs.host }}
+          LAYER: ${{ inputs.layer }}
+          RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
+          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          eval "$resolved"
+          [[ -n $PACKAGES_FILE && -r $PACKAGES_FILE ]] || exit 0
           # shellcheck disable=SC1090  # the path is the host input
           . "units/platform/state/hosts.d/$HOST.env"
           rootfs=$RUNNER_TEMP/host-rootfs
           mkdir -p "$rootfs"
           skopeo copy --retry-times 2 "docker://$IMAGE_REPO:latest" "dir:$RUNNER_TEMP/host-image"
-          # The dir transport keeps the layers in order and names them by digest
-          # without the algorithm prefix, so extract every one over a single
-          # rootfs and let the deepest copy win, which is what an overlay would.
           for layer in $(jq -r '.layers[].digest | sub("^sha256:"; "")' "$RUNNER_TEMP/host-image/manifest.json"); do
             tar -xzf "$RUNNER_TEMP/host-image/$layer" -C "$rootfs" \
               --exclude='dev/*' --exclude='proc/*' --exclude='sys/*' 2>/dev/null || true
           done
           payload=$GITHUB_WORKSPACE/build/sysext/payload
-          export LD_LIBRARY_PATH="/payload/usr/lib64:/payload/usr/lib:/payload/opt/lib64:/payload/opt/lib:$rootfs/usr/lib64:$rootfs/usr/lib"
-          # ld.so honours the ELF interpreter's own path only when it exists;
-          # a loader from a stripped tree still needs its cache to find libc.
+          # The runtime dependency closure lives in the closure owner layer, not
+          # in the image. For a sibling layer, build that closure payload into a
+          # temporary directory so the proof resolves the same libraries the
+          # merged plane will carry.
+          closure_payload=''
+          closure_layer=$("units/platform/state/sysext/layer.py" closure --repo "$PWD" --host "$HOST")
+          if [[ -n $closure_layer && "$closure_layer" != "$LAYER" ]]; then
+            closure_resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$closure_layer")
+            eval "$closure_resolved"
+            if [[ -n $PACKAGES_FILE && -r $PACKAGES_FILE ]] && \
+              grep -qE '^[[:space:]]*[^#[:space:]]' "$PACKAGES_FILE"; then
+              closure_work=$RUNNER_TEMP/closure-work
+              install -d "$closure_work"
+              image="$RUNNER_TEMP/$HOST-Containerfile"
+              PYTHONPATH="$PWD/units/boot-helper/src:$PWD/units/tooling/src" python3 -m homelab.tooling.cli render-host "$HOST" --out "$image"
+              python3 "$PWD/units/platform/state/sysext/layer.py" image-packages --image "$image" \
+                >"$closure_work/image-packages.txt"
+              packages_rel=$(realpath --relative-to="$PWD" "$PACKAGES_FILE")
+              release_name=${RELEASE##*/}
+              releasever=${release_name##*:}
+              docker run --rm -e "RELEASEVER=$releasever" -e "PACKAGES_REL=$packages_rel" \
+                -e CLOSURE=1 -e "ARCH=$(uname -m)" -e WORK=/work \
+                -v "$PWD:/repo:ro" -v "$closure_work:/work" "$RELEASE" \
+                bash -ec '
+                  dnf5 -y install -q cpio
+                  rpm -qa --qf "%{NAME}\n" | LC_ALL=C sort -u >"$WORK/base-packages.txt"
+                  LC_ALL=C sort -u "$WORK/image-packages.txt" "$WORK/base-packages.txt" \
+                    >"$WORK/excluded-packages.txt"
+                  exec "/repo/units/platform/state/sysext/terra-pair.sh" \
+                    --releasever "$RELEASEVER" --arch "$ARCH" \
+                    --packages "/repo/$PACKAGES_REL" \
+                    --payload "$WORK/payload" --nevra "$WORK/closure.nevra" \
+                    --resolve --closure-dir "$(dirname -- "$(dirname -- "/repo/$PACKAGES_REL")")" \
+                    --image-packages "$WORK/excluded-packages.txt"'
+              sudo chown -R "$(id -u):$(id -g)" "$closure_work"
+              closure_payload=$closure_work/payload
+            fi
+          fi
+          lib_dirs=(
+            "$payload/usr/lib64" "$payload/usr/lib" "$payload/opt/lib64" "$payload/opt/lib"
+          )
+          if [[ -n $closure_payload ]]; then
+            lib_dirs+=(
+              "$closure_payload/usr/lib64" "$closure_payload/usr/lib"
+              "$closure_payload/opt/lib64" "$closure_payload/opt/lib"
+            )
+          fi
+          lib_dirs+=("$rootfs/usr/lib64" "$rootfs/lib64" "$rootfs/usr/lib" "$rootfs/lib")
+          LD_LIBRARY_PATH=$(IFS=:; printf '%s' "${lib_dirs[*]}")
+          export LD_LIBRARY_PATH
           "$rootfs/usr/sbin/ldconfig" -r "$rootfs" 2>/dev/null || true
           roots=("$payload/usr")
           if [[ -d $payload/opt ]]; then
@@ -307,33 +320,27 @@ jobs:
           status=0
           for file in "${files[@]}"; do
             "$rootfs/usr/bin/ldd" "$file" 2>/dev/null | grep -q "not found" || continue
-            printf "::error::%s needs a library this image lacks\n" "$file"
+            printf "::error::%s needs a library this host image and runtime closure lack\n" "$file"
             status=1
           done
           exit $status
 
       - name: take the target policy from the release the host runs
-        # The payload carries the target's SELinux labels and those come from the
-        # target's policy (units/hosts/laptop/state/sysext/label.sh): a build without it can only
-        # produce an image that downgrades the host's /usr. The runner has no
-        # Fedora policy, so it is read out of the same Fedora release the host
-        # runs -- never from a copy committed here, which would drift.
         env:
           RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
           out=$RUNNER_TEMP/policy
           install -d "$out"
-          # A bootc release ships the policy installed, so this is a create and a
-          # copy: nothing runs, and no package transaction can fail midway.
           id=$(docker create "$RELEASE")
           trap 'docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
           docker cp "$id:/etc/selinux/targeted/contexts/files/file_contexts" \
             "$out/file_contexts"
           test -s "$out/file_contexts"
-      - name: build, sign and publish the sysext
+      - name: build, sign and publish the sysext layer
         env:
           HOST: ${{ inputs.host }}
+          LAYER: ${{ inputs.layer }}
           SYSEXT_VERITY_KEY: ${{ secrets.SYSEXT_VERITY_KEY }}
           SYSEXT_VERITY_CERT: ${{ secrets.SYSEXT_VERITY_CERT }}
           GH_TOKEN: ${{ github.token }}
@@ -341,9 +348,8 @@ jobs:
         run: |
           set -euo pipefail
           trap 'code=$?; printf "::error::publish failed at line %s with %s\n" "$LINENO" "$code"; exit $code' ERR
-          # A missing pair would otherwise fail deep inside the recipe with a
-          # status that says nothing: an unsigned image is not a publish to retry
-          # blindly.
+          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          eval "$resolved"
           for name in SYSEXT_VERITY_KEY SYSEXT_VERITY_CERT; do
             [[ -n ${!name} ]] || {
               printf '::error::%s is empty: stage it per units/hosts/laptop/runbook.md, Stage the sysext verity key\n' "$name"
@@ -353,17 +359,12 @@ jobs:
           umask 077
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work"
-          # The staging tree and the DDI live on the runner's filesystem, and the
-          # labels are xattrs in the security namespace: only a privileged writer
-          # can set those, so the recipe runs elevated and the result is handed
-          # back before the release upload.
           policy=$RUNNER_TEMP/policy
           printf '%s\n' "$SYSEXT_VERITY_KEY" >"$work/key.pem"
           printf '%s\n' "$SYSEXT_VERITY_CERT" >"$work/cert.pem"
-          "units/hosts/$HOST/state/sysext/stage.sh" --host "$HOST" --out "$work/payload"
           set +e
-          sudo "units/hosts/$HOST/state/sysext/build.sh" --host "$HOST" --source "$work/payload" \
-            --out "$work" --key "$work/key.pem" --cert "$work/cert.pem" \
+          sudo "units/platform/state/sysext/build.sh" --host "$HOST" --layer "$LAYER" \
+            --source "$work/payload" --out "$work" --key "$work/key.pem" --cert "$work/cert.pem" \
             --release-image "$RELEASE" \
             --file-contexts "$policy/file_contexts" \
             2>&1 | tee "$work/build.log"
@@ -376,15 +377,11 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$work"
           (
             cd "$work"
-            sha256sum "$HOST.sysext.raw" >"$HOST.sysext.raw.sha256"
+            sha256sum "$LAYER_ASSET" >"$LAYER_ASSET.sha256"
           )
-          tag="sysext-$HOST-latest"
-          upload=("$work/$HOST.sysext.raw" "$work/$HOST.sysext.raw.sha256")
-          # The resolved pair, published beside the DDI: the next night compares
-          # against it, so a pair that did not move builds nothing. A host whose
-          # payload is the repository's own files has no such line.
-          if [[ -s $work/$HOST.nevra ]]; then upload+=("$work/$HOST.nevra"); fi
+          tag=$LAYER_RELEASE_TAG
+          upload=("$work/$LAYER_ASSET" "$work/$LAYER_ASSET.sha256" "$work/$LAYER.nevra")
           gh release view "$tag" >/dev/null 2>&1 ||
-            gh release create "$tag" --prerelease --title "sysext $HOST" \
-              --notes "The signed $HOST runtime system extension."
+            gh release create "$tag" --prerelease --title "sysext $LAYER" \
+              --notes "The signed $LAYER runtime system extension."
           gh release upload "$tag" "${upload[@]}" --clobber

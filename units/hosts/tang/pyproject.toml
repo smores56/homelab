@@ -2,18 +2,19 @@
 name = "homelab-tang"
 version = "0.0.1"
 requires-python = ">=3.14"
-dependencies = ["homelab-platform", "homelab-tooling"]
+dependencies = []
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
+source-exclude = ["check*.py"]
 module-name = "homelab.tang"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-core"]
+dev = ["homelab-core", "homelab-platform", "homelab-tooling"]
 
 [tool.uv.sources]
 homelab-core = { workspace = true }

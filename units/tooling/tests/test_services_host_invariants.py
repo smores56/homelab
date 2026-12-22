@@ -12,6 +12,16 @@ REPO = TESTS.parents[2]
 
 
 def text(relative: str) -> str:
+    parts = Path(relative).parts
+    if (
+        len(parts) == 5
+        and parts[:2] == ("units", "hosts")
+        and parts[2] in {"server", "edge", "laptop", "tang"}
+        and parts[3:] == ("image", "Containerfile")
+    ):
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(REPO, parts[2])
     return (REPO / relative).read_text(encoding="utf-8")
 
 
@@ -20,7 +30,6 @@ def test_tooling_exposes_every_service_and_tang_command() -> None:
     expected = {
         "access-lockdown",
         "agent-config-seed",
-        "secrets-seed",
         "sops-decrypt",
         "selinux-policy-converge",
         "syncthing-hostcheck",
@@ -28,11 +37,12 @@ def test_tooling_exposes_every_service_and_tang_command() -> None:
         "source-watch",
         "github-backup-git",
         "github-backup-askpass",
-        "expected-thumbprint",
         "provision-sd",
+        "boot-secrets",
         "tang-render-ignition",
     }
     assert expected <= set(commands)
+    assert "secrets-seed" not in commands
 
 
 def test_server_and_runtime_images_install_tooling_shims() -> None:
@@ -41,14 +51,27 @@ def test_server_and_runtime_images_install_tooling_shims() -> None:
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv" in server
     )
     assert (
-        "for command in access-lockdown secrets-seed sops-decrypt "
-        "selinux-policy-converge user-password; do" in server
+        "for command in access-lockdown sops-decrypt "
+        "selinux-policy-converge user-password data-health; do" in server
     )
-    assert "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli" in server
+    assert "secrets-seed" not in server
+    assert "exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli" in server
+    assert "homelab.tooling.cli" not in server
+    assert (
+        "COPY units/platform/state/modules/boot-helper-runtime/scripts/deploy-page "
+        "/usr/libexec/deploy-page" in server
+    )
+    assert "secrets-index" not in server
+    assert "units/materia/state/secrets/vault.yml" not in server
+    assert "secrets.index.json" not in server
     runtime = text("units/agents/agent-runtime/image/Containerfile")
     assert (
         "COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/"
         in runtime
+    )
+    assert (
+        "COPY units/boot-helper/src/homelab/boot_helper/ "
+        "/usr/lib/homelab/tooling-src/homelab/boot_helper/" in runtime
     )
     assert "for command in source-watch syncthing-hostcheck agent-config-seed; do" in runtime
     assert "github-backup-git" in runtime and "github-backup-askpass" in runtime
@@ -60,11 +83,10 @@ def test_systemd_units_keep_the_usr_libexec_contract() -> None:
     assert "ExecStart=/usr/libexec/selinux-policy-converge module" in text(
         "units/hosts/server/state/systemd/selinux-nvidia-map.service"
     )
-    assert "ExecStart=/usr/libexec/selinux-policy-converge ports" in text(
-        "units/hosts/server/state/systemd/selinux-caddy-proxy.service"
-    )
+    assert not (REPO / "units/hosts/server/state/systemd/selinux-caddy-proxy.service").exists()
     sops = text("units/hosts/server/state/systemd/sops-decrypt.service")
-    assert "ExecStartPre=/usr/libexec/secrets-seed" in sops
+    assert "ExecStartPre=" not in sops
+    assert "secrets-seed" not in sops
     assert "ExecStart=/usr/libexec/sops-decrypt" in sops
     assert "ExecStart=/usr/libexec/user-password" in text(
         "units/hosts/server/state/systemd/user-password.service"
@@ -72,9 +94,7 @@ def test_systemd_units_keep_the_usr_libexec_contract() -> None:
 
 
 def test_source_watch_roots_config_and_quadlet_contract() -> None:
-    config = json.loads(
-        text("units/hosts/server/state/rootfs/usr/share/homelab/agent/watch-roots.json")
-    )
+    config = json.loads(text("units/materia/state/components/agent/templates/watch-roots.json"))
     assert config["roots"] == [{"source": "files", "path": "/srv/files"}]
     quadlet = text("units/materia/state/components/agent/source-watch.container")
     assert "WantedBy=multi-user.target" in quadlet
@@ -85,11 +105,16 @@ def test_source_watch_roots_config_and_quadlet_contract() -> None:
     assert "agent-config.service" in quadlet
     assert "Volume=/var/lib/state/agent/local/watch:/var/lib/state/agent/local/watch:rw" in quadlet
     assert "Volume=/srv/files:/srv/files:ro" in quadlet
+    assert (
+        "Volume=/var/lib/materia/components/agent/templates/watch-roots.json:"
+        "/var/lib/materia/components/agent/templates/watch-roots.json:ro"
+    ) in quadlet
+    assert "Exec=--roots /var/lib/materia/components/agent/templates/watch-roots.json" in quadlet
     assert "ReadOnly=true" in quadlet
     assert "DropCapability=ALL" in quadlet
     assert "SecurityLabelDisable=true" in quadlet
     assert 'os.path.join(home, "watch")' in text(
-        "units/tooling/src/homelab/tooling/server_services.py"
+        "units/boot-helper/src/homelab/boot_helper/server_services.py"
     )
     assert "Entrypoint=/usr/libexec/source-watch" in quadlet
     manifest = text("units/materia/state/components/agent/MANIFEST.toml")
@@ -110,25 +135,31 @@ def test_syncthing_hostcheck_quadlet_and_proxy_contract() -> None:
     assert "Volume=/var/lib/state/syncthing/config:/var/lib/state/syncthing/config:ro" in quadlet
     assert "AddCapability=" not in quadlet
     assert "TimeoutStartSec=360" in quadlet
-    proxy = text("units/materia/state/components/syncthing/syncthing-gui-proxy.service")
+    proxy = text("units/materia/state/components/syncthing/syncthing-gui-proxy.container")
+    assert "Image=docker.io/library/caddy:2" in proxy
+    assert "Network=host" in proxy
     assert "Requires=syncthing-hostcheck.service" in proxy
     assert "After=" in proxy and "syncthing-hostcheck.service" in proxy
-    assert "Requires=selinux-caddy-proxy.service" in proxy
+    assert "SecurityLabelDisable=true" in proxy
+    assert "selinux-caddy-proxy" not in proxy
+    assert "Volume=/var/lib/materia/components/syncthing/Caddyfile:/etc/caddy/Caddyfile:ro" in proxy
 
 
-def test_tang_image_installs_the_expected_thumbprint_shim() -> None:
+def test_tang_image_installs_the_expected_thumbprint_helper() -> None:
     containerfile = text("units/hosts/tang/image/Containerfile")
-    assert (
-        "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
-        in containerfile
-    )
-    assert (
-        "exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli expected-thumbprint"
-        in containerfile
-    )
+    assert "python-runtime" not in containerfile
+    assert "PYTHON_BASE_IMAGE" not in containerfile
+    assert "uv sync" not in containerfile
+    assert "/usr/libexec/homelab/venv" not in containerfile
     assert "test -x /usr/libexec/expected-thumbprint" in containerfile
+    helper = text("units/hosts/tang/state/rootfs/usr/libexec/expected-thumbprint")
+    assert helper.startswith("#!/bin/sh\n")
+    assert "python" not in helper
+    assert "homelab.tooling" not in helper
     runbook = text("units/hosts/tang/runbook.md")
     assert "sudo /usr/libexec/expected-thumbprint" in runbook
+    assert "units/hosts/tang/state/rootfs/usr/libexec/expected-thumbprint" in runbook
+    assert "homelab-tooling expected-thumbprint" not in runbook
     assert "homelab-tooling tang-render-ignition --check" in runbook
     assert "homelab-tooling provision-sd" in runbook
     assert "units/hosts/tang/state/scripts/" not in runbook
@@ -147,9 +178,27 @@ def test_shared_python_runtime_and_consumers_stay_under_usr() -> None:
     base = text("units/python-base/image/Containerfile")
     assert "install -d -m 0755 /usr/libexec/homelab/python" in base
     assert "UV_PYTHON_INSTALL_DIR=/usr/libexec/homelab/python" in base
-    for host in ("server", "edge", "laptop", "tang"):
+    for host in ("server", "edge", "laptop"):
         containerfile = text(f"units/hosts/{host}/image/Containerfile")
         assert (
             "COPY --from=python-runtime /usr/libexec/homelab/python "
             "/usr/libexec/homelab/python" in containerfile
         ), host
+        assert "site-packages/homelab/boot_helper" in containerfile, host
+        assert "find /usr/libexec/homelab/venv -name 'check*.py'" in containerfile, host
+        assert "site-packages/homelab/tooling" in containerfile, host
+    tang = text("units/hosts/tang/image/Containerfile")
+    assert "python-runtime" not in tang
+    assert "/usr/libexec/homelab/venv" not in tang
+    assert "homelab.tooling" not in tang
+
+
+def test_server_boot_inputs_exclude_runtime_vault_and_secrets_index() -> None:
+    from homelab.tooling.modules import boot_input_files
+
+    inputs = boot_input_files(REPO, "server")
+    assert "units/materia/state/secrets/vault.yml" not in inputs
+    assert not any(path.startswith("units/materia/state/secrets/") for path in inputs)
+    assert "units/secrets/state/index.json" not in inputs
+    assert "units/platform/state/modules/boot-secrets/module.toml" in inputs
+    assert "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest" in inputs

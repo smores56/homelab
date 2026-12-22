@@ -1,0 +1,6 @@
+name = "desktop-login"
+description = "Greeter login, desktop session enablement and update reminders."
+requires = ["core-boot", "local-auth", "firewall"]
+fragments = ["fragments/reminder.Containerfile"]
+inputs = []
+files = []

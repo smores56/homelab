@@ -2,7 +2,7 @@
 
 The bootc image for the smorespro laptop: Fedora's minimal `fedora-bootc` base
 plus an Umbriel session with the Noctalia shell. Built, signed, and published to
-`ghcr.io/smores56/homelab/laptop` by `.github/workflows/publish-laptop-image.yml`.
+`ghcr.io/smores56/homelab/laptop` by `.github/workflows/publish.yml`.
 
 This host tree was its own repository, `smorespro-image`, until SDLC #1011
 merged it into `homelab`; the merge commit carries that repository's
@@ -14,28 +14,29 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 | File | Owns |
 | --- | --- |
-| `state/pins.env` | every external reference this image owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual image pins. The shared CI pins (cosign) keep one copy in `units/platform/state/pins.env`; the extension's pins are `state/sysext/zellij.env`, `state/sysext/1password.env` and `state/sysext/zen.env` |
-| `image/Containerfile` | the derived image: one explicit package set, the Flatpak runtime, the Fedora closure for the extension's 1Password and Zen payloads, config copy, unit enables, `bootc container lint`; it consumes the published `units/python-base` runtime and builds the workspace venv in a `python-runtime` stage |
-| `state/rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the key-only root sshd drop-in and public firewalld zone without `ssh` for the Warpgate target, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, and the thin POSIX shims for the runtime modules |
-| `state/sysext/` | the laptop's runtime extension recipe (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config, the loop-volume-hiding udev rule, the native Zen desktop entry and native-messaging manifests), `packages.txt` for the single extension package set (the Umbriel pair, Ghostty and its terminfo, Luciole and the GTK3 dark base), `zellij.env` for the terminal release, `1password.env` for the pinned 1Password vendor RPM, `zen.env` for the browser tarball, `zen/distribution/policies.json` for its force-install policy, `usr/` for the authored files themselves, and the recipe scripts `stage.sh`, `check-boundary.sh`, `label.sh`, `build.sh`, `payload-inputs.sh`, `terra-pair.sh`, `rpm-payload.sh`, `zellij-payload.sh`, `onepassword-payload.sh` and `zen-payload.sh`. `publish-laptop-sysext.yml` / `publish-sysext.yml` stage and sign this recipe |
-| `state/scripts/sysext-update.sh` | the thin POSIX shim copied to `/usr/libexec/sysext-update`; it execs the installed venv's `homelab.tooling.cli sysext-update` |
+| `state/pins.env` | every external reference this image owns: the `FEDORA_VERSION` knob the base tag follows. The shared CI pins (cosign) keep one copy in `units/platform/state/pins.env`; the runtime layers' pins are `state/sysext/layers/laptop-credential-apps/1password.env` and `zen.env`, and `state/sysext/layers/laptop-network/tailscale.env`. User tools and desktop Flatpaks are declared and locked in the dotfiles mise profiles |
+| `image/modules.txt` + `image/fragments/` | the host's module selection and host-specific Containerfile deltas; `homelab-tooling` renders them with the shared template and selected modules into a temporary build context at build time (no Containerfile is committed). The derived image keeps the boot/login/network/firmware contract, the Flatpak client with its masked system helper, config copy, unit enables and `bootc container lint`; the desktop/session runtime stack and its dependency closure live in the sysext layers, never the image. It consumes the published `units/python-base` runtime and builds the workspace venv in a `python-runtime` stage |
+| `state/rootfs/` | files copied into `/`: greetd autologin, portal override, the key-only root sshd drop-in and public/tailnet firewalld zones for the Warpgate target, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, the boot tmpfiles, and the thin POSIX shims for the runtime modules |
+| `state/systemd/` | the laptop's image-owned controller units copied to `/usr/lib/systemd/system/`: `materia-update.service`/`materia-update.timer` for the rootful Materia host and `tailscale-up.service` for the operator-staged tailscale auth key |
+| `state/sysext/` | the laptop's four runtime system-extension layers (SDLC #1265): `layers/laptop-desktop-runtime`, `layers/laptop-session-apps`, `layers/laptop-credential-apps` and `layers/laptop-network`, each with its own `manifest.toml`, `payload.tsv`, `packages.txt` and pins/authored files (`1password.env`, `zen.env`, `zen/distribution/policies.json`, `tailscale.env`); the shared recipe scripts live in `units/platform/state/sysext/` and the laptop scripts are compatibility entry points. `publish.yml` / `publish-sysext.yml` stage and sign each layer as `<host>-<layer>.sysext.raw` with its own release stream, digest and `.prev` |
+| shared `units/platform/state/modules/sysext-support/` | the verity trust anchor, signed `systemd-sysext` drop-in, `/usr/libexec/sysext-update` shim, updater/first-boot units and rendered per-host layer config; selected by every host |
 | `src/homelab/laptop/` | the host Python package: runtime modules `bootc_update_reminder.py`, `dp_edid_reprobe.py`, `firewall_zones.py` and `session.py`, plus the static check driver `check.py` |
 | `tests/` | broad behavior pytest suites over the image, sysext recipe, pins, runtime modules and shell-shim contracts |
-| `homelab-tooling build-image laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `units/platform/state/` |
-| `homelab-tooling refresh-pins laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
+| `homelab-tooling build-image laptop` | at the repository root, beside every other host's: the local build, which renders the host into a temporary context and never pushes or signs. The temporary context carries the selected module sources, the host fragments and every COPY source the rendered image names |
+| `homelab-tooling refresh-pins laptop` | also at the repository root: resolves the moving base tag and prints its current digest, or reports it with `--check`; it never writes a pins file |
 | `runbook.md` | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, rotating the shared FIDO2 mapping used by login, sudo and polkit, the reboot that applies a staged update, the compositor extension's inspection and rollback, the image rebuild/publish/stage rollout, the fresh-install Flatpak verification, and the Warpgate root-target rollout, firewall/key checks and proof sequence (§12) |
 | `python3 -m homelab.laptop.check` | the one static-check driver (also runnable as `uv run --locked --all-packages python3 -m homelab.laptop.check` from the repository root); the pytest suite under `tests/` checks its behavior and the unit invariants whenever the laptop tree changes |
 
 ## Rules
 
 - The image is self-contained for the login, not for the desktop. The fallback
-  Umbriel config (`state/sysext/usr/share/umbriel/config.toml`, behind the
-  `/etc/umbriel/config.toml` symlink) starts only what this Containerfile
-  installs, so a host that has never seen `dotfiles` still gets a usable session;
-  `dotfiles` layers an interactive environment on top, and nothing here reads
-  it. The compositor and the portal themselves arrive with the extension, and
-  `start-session` (the thin shim for `homelab.laptop.session`) falls back to a
-  login shell when it is not there.
+  Umbriel config (`state/sysext/layers/laptop-session-apps/usr/share/umbriel/config.toml`,
+  behind the `/etc/umbriel/config.toml` symlink) starts only what the image and
+  runtime layers install, so a host that has never seen `dotfiles` still gets a
+  usable session; `dotfiles` layers an interactive environment on top, and
+  nothing here reads it. The compositor and the portal themselves arrive with
+  the session layer, and `start-session` (the thin shim for
+  `homelab.laptop.session`) falls back to a login shell when it is not there.
 - The base tracks the `fedora-bootc` release tag (`FEDORA_VERSION=45` in
   `state/pins.env`), not a digest. Quay garbage-collects the manifests behind
   that tag within hours, so a pinned digest rots into `manifest unknown`: three
@@ -63,6 +64,36 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 - Host packages only come from this repository. `rpm-ostree install` on the
   running laptop is never the answer.
 
+## Materia host
+
+The laptop is a Materia host, not an exception: it runs the rootful Podman
+socket, the `materia-update.service`/`materia-update.timer` controller and the
+central runtime vault on the same terms as smortress and the edge. The image
+module selection keeps `materia-runtime` and `container-policy`, builds the
+`bin_t` label for `/var/lib/materia/scripts`, installs `policycoreutils` and
+`podman`, and selects no `boot-secrets` module and no boot-vault module. The controller pulls
+`https://github.com/smores56/homelab` at `units/materia/state` after
+`network-online.target`, decrypts the central vault with SOPS using the
+operator-staged, root-only machine age identity at `/var/lib/homelab/age/keys.txt`,
+and writes `/var/lib/materia/first-sync.complete` only after a successful sync.
+`tailscale-up.service` reads the operator-staged tailscale auth key at
+`/etc/homelab/tailscale-authkey` as a systemd credential and writes
+`/var/lib/homelab/tailscale-enrolled` after a successful join. Neither key nor
+the first-sync marker ever enters the image.
+
+The shared `principals` component declares the laptop's `agent` principal,
+private home, linger, subordinate IDs and ACLs, and the laptop's native
+`agent-laptop` Materia component seeds the rootless agent-coding Quadlet,
+pinned mise tools, one-coordinator plugin, credential-free OpenCode config and
+its `agent-laptop-coding-password` secret, plus the secret-free
+agentgateway/MCP relay for the reviewed GitHub and TinyFish MCP tools; it
+contains no server-only assistant, local model or collector. The
+controller is intentionally not ordered against greetd, so network unavailability
+or a failed sync leaves the local shell and login usable; the persistent timer
+and `sudo systemctl start materia-update.service` retry it. Health and drift
+checks are in `runbook.md` §13 and the static checks cover the manifest,
+controller unit, staged keys and failure ordering.
+
 ## Rebuilds
 
 Nothing rebuilds the image on a schedule. A build happens when this repository
@@ -72,43 +103,45 @@ base needs no refresh step: the next build picks up whatever
 image. The compositor's extension is the one artifact with a cadence of its own
 (below).
 
-The image's Python runtime and built unit wheels come from the shared
-`units/python-base` base image through the `python-runtime` stage: `image/Containerfile`
-takes `ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, runs
-`uv sync --frozen --package homelab-laptop --no-dev --no-editable` into
-`/usr/libexec/homelab/venv`, and copies `/usr/libexec/homelab/python` plus that venv into
-the final image with the venv on `PATH`. Publish the matching python-base image
-when the shared runtime changes, then rebuild this image. The static checks are:
+The image's Python runtime comes from the shared `units/python-base` base image
+through the `python-runtime` stage: the selected `boot-helper-runtime` module
+fragment takes `ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`,
+stages only the tiny `units/boot-helper` package, runs `uv sync --frozen
+--package homelab-boot-helper --no-dev --no-editable` into
+`/usr/libexec/homelab/venv`, and copies `/usr/libexec/homelab/python` plus that
+venv into the final image with the venv on `PATH`. No `check*.py` module or full
+`homelab-tooling` package reaches the venv or image. Publish the matching
+python-base image when the shared runtime changes, then rebuild this image. The
+static checks are:
 
 ```sh
 uv run --locked --all-packages python3 -m homelab.laptop.check
 uv run --locked --all-packages pytest units/hosts/laptop/tests -q
 ```
 
-A NymVPN release is the one thing worth moving by hand:
+The base tag needs no refresh step. To see the digest the tag currently
+resolves to:
 
 ```sh
-uv run --locked --all-packages homelab-tooling refresh-pins laptop          # the base tag's current digest, informationally
-uv run --locked --all-packages homelab-tooling refresh-pins laptop --check  # is there a newer NymVPN release?
-uv run --locked --all-packages homelab-tooling refresh-pins laptop --write  # move that pin
+uv run --locked --all-packages homelab-tooling refresh-pins laptop
+uv run --locked --all-packages homelab-tooling refresh-pins laptop --check
 ```
 
-then commit the `state/pins.env` change. The scheduled watcher opens an issue
-when `--check` sees a newer release; it has nothing to say about the base.
+Neither command writes anything; the laptop pins file carries only
+`FEDORA_VERSION` and `BASE_IMAGE`, and the scheduled pin watcher is gone.
 
 ## Runtime and remaining shell files
 
 The final image copies the shared `units/python-base` runtime under
-`/usr/libexec/homelab/python` and the workspace venv under `/usr/libexec/homelab/venv`,
-with `/usr/libexec/homelab/venv/bin` first on the image `PATH`. bootc does not
-project that image `ENV PATH` into host sessions, so `/usr/bin/homelab-tooling`
-is a thin shim for the operator CLI. Every host command invokes that installed
-venv Python; there is no distro Python dependency and no
-`PYTHONPATH`/tooling-source-tree assumption. Runtime logic lives in Python under
-`src/homelab/laptop/`.
+`/usr/libexec/homelab/python` and the tiny boot-helper venv under
+`/usr/libexec/homelab/venv`, with `/usr/libexec/homelab/venv/bin` first on the
+image `PATH`. There is no `/usr/bin/homelab-tooling` and no distro Python
+dependency or `PYTHONPATH`/tooling-source-tree assumption. The bootc reminder,
+DP EDID re-probe, firewall zone install and session wrapper are standalone
+POSIX shell; only `sysext-update.sh` execs the helper venv.
 
-Only these thin POSIX shims remain under `state/`, and each is documented here
-with its reason:
+Only these runtime shell files remain under `state/`, and each is documented
+here with its reason:
 
 | Shell file | Reason |
 | --- | --- |
@@ -117,7 +150,8 @@ with its reason:
 | `state/rootfs/usr/libexec/firewall-zones` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.firewall_zones`; fixed unit `ExecStart=` path before firewalld |
 | `state/rootfs/usr/bin/homelab-tooling` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli "$@"`; bootc does not apply the image `ENV PATH` to host sessions, so `/usr/bin` makes the operator CLI reachable in every shell |
 | `state/rootfs/usr/bin/start-session` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.laptop.session`; greetd invokes the fixed wrapper path for the session |
-| `state/scripts/sysext-update.sh` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli sysext-update "$@"`; copied to `/usr/libexec/sysext-update` for the rendered sysext units |
+| `units/platform/state/sysext/sysext-update.sh` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli sysext-update "$@"`; copied to `/usr/libexec/sysext-update` by `sysext-support` for every host |
+| `state/scripts/sysext-update.sh` | legacy compatibility entry point beside the shared updater shim; the image copies `units/platform/state/sysext/sysext-update.sh` through `sysext-support` |
 
 ## Updates
 
@@ -166,21 +200,39 @@ cat ~/.local/state/bootc-update-pending           # what the fresh session was t
 
 `runbook.md` walks the same thing with a hand at the keyboard.
 
-## The compositor's runtime extension
+## The compositor's runtime layers
 
-Umbriel, its portal, Ghostty, Luciole and the GTK3 dark base are a signed system
-extension, not image content (SDLC #1265). The image keeps the login contract
-(greetd, `start-session`, the `/etc/umbriel/config.toml` symlink) and the Fedora
-dependency closure the packages link against; the extension carries
-`/usr/bin/umbriel`, the portal, the user units, the fallback config,
-`/usr/bin/ghostty`, `/usr/bin/luciole` and `adw-gtk3-theme`. A compositor,
-terminal or extension payload update is therefore two things the laptop does on
-its own -- the scheduled publish and the next fetch -- plus one login for the
-compositor, with no image build and no reboot.
+The runtime plane is four signed system-extension layers, not image content
+(SDLC #1265): `laptop-desktop-runtime` carries the non-login desktop/session
+runtime stack and the shared Fedora closure (PipeWire/WirePlumber/ALSA, mesa/VA-API,
+fonts, portals, GTK/NSS/at-spi/gdk-pixbuf/libdrm, keyring/libsecret,
+power/thermald/upower/libinput, speech-dispatcher, xdg-user-dirs/utils, gvfs/udisks2,
+xwayland, Noctalia/session libraries, the loop-hide udev rule and its tmpfiles);
+`laptop-session-apps` carries Umbriel, `xdg-desktop-portal-umbriel`, the fallback
+config, Noctalia, Luciole, `adw-gtk3-theme` and Ghostty;
+`laptop-credential-apps` carries the native 1Password and Zen `/opt` trees,
+launchers, icons, policies and native-messaging manifests; `laptop-network`
+carries only Tailscale (the pinned binaries, daemon and operator units, and
+state tmpfiles). The image keeps the login contract (greetd, `start-session`,
+the `/etc/umbriel/config.toml` symlink) and the network/firmware boundary. A
+compositor, terminal or extension payload update is therefore two things the
+laptop does on its own -- the scheduled publish and the next fetch -- plus one
+login for the compositor, with no image build and no reboot.
+
+Zellij, jq, ImageMagick, wl-clipboard, Syncthing and the OpenCode CLI are mise
+user tools declared in the dotfiles global and Linux tool tables (`github:sst/opencode`,
+which replaces the removed `ubi:sst/opencode` backend). Syncthing is
+also rendered as the `desktop-linux` user service `dev.mise.syncthing.service`
+(`mise bootstrap` installs it from `~/.local/share/mise/shims/syncthing`) rather
+than an image package or a global enablement. Ghostty is not on Flathub (the
+spike found no `com.mitchellh.ghostty` appstream entry), so it stays in
+`laptop-session-apps` with `ghostty-terminfo`; the fallback terminal binding is
+`spawn ghostty`.
 
 The GUI apps Flathub ships are user Flatpaks declared in the desktop-linux mise
 profile, not extension or image packages. The profile adds the user Flathub
-remote, installs Bazaar as the storefront and the desktop app set, and manages
+remote, installs Bazaar as the storefront and the desktop app set (including
+`ai.opencode.opencode` for OpenCode desktop), and manages
 the `dev.mise.flatpak-update-timer.timer` user timer whose service runs
 `flatpak update --user --noninteractive --assumeyes` daily; `XDG_DATA_DIRS`
 exposes the user and system Flatpak desktop entries to the session. Luciole is
@@ -188,52 +240,84 @@ the default `inode/directory` handler and the FileChooser portal backend; the
 dotfiles `portals.conf` selects `luciole;gtk` for that interface and keeps
 `default=umbriel;gtk` for the others. Fastmail is one of those Flatpaks: it is
 the default mailto, calendar-file and webcal handler and the `Mod+E`/`Mod+C`
-app. Noctalia's calendar keeps its Fastmail CalDAV file credential. A udev rule
-in the extension marks the image's loop partitions and dm-verity mappers
-`UDISKS_IGNORE`, so Luciole's devices view lists real drives and not the
-read-only volumes every update leaves behind.
+app. Noctalia's calendar keeps its Fastmail CalDAV file credential. The desktop-runtime layer's udev rule marks the image's loop partitions and
+dm-verity mappers `UDISKS_IGNORE`, so Luciole's devices view lists real drives
+and not the read-only volumes every update leaves behind. It belongs to the
+system runtime layer rather than an app layer; the updater reloads udev and
+retriggers block devices after a changed desktop-runtime merge, and the runbook
+documents the manual reload.
 
-The single `laptop.sysext.raw` stream is also the home of the native 1Password
-and Zen apps: `design:credential-boundary` owns both, and both ride the
-extension under `/opt`. 1Password comes from the pinned vendor RPM in
-`state/sysext/1password.env` (its app under `/opt/1Password`, the `/usr/bin` symlinks
-and its desktop file and icons); the image keeps the PAM/polkit/sysusers
-contract, the polkit action, the browser allowlist and its Fedora dependency
-closure. Zen rides it under `/opt/zen` with its launcher, desktop entry,
-icons, native-messaging manifests and force-install policy, staged from
-`state/sysext/zen.env`. OpenCode remains the separate self-updating AppImage
-under `~/.local/opt/opencode-desktop`.
+`laptop-credential-apps` is the home of the native 1Password and Zen apps:
+`design:credential-boundary` owns both, and both ride the layer under `/opt`.
+1Password comes from the pinned vendor RPM in
+`state/sysext/layers/laptop-credential-apps/1password.env` (its app under
+`/opt/1Password`, the `/usr/bin` symlinks and its desktop file and icons); the
+image keeps the PAM/polkit/sysusers contract (including the fixed 1500/1501
+helper GIDs), the polkit action, the browser allowlist and `rpm-payload.sh`
+preserves the setuid/setgid modes while `build.sh` labels every layer from the
+target SELinux policy. Zen rides it under `/opt/zen` with its launcher, desktop
+entry, icons, native-messaging manifests and force-install policy, staged from
+`state/sysext/layers/laptop-credential-apps/zen.env`. OpenCode desktop is the
+Flathub `ai.opencode.opencode` app declared in the `desktop-linux` mise profile;
+its old AppImage launcher, seed helper and icons are absent entries removed by
+an apply, and the image no longer carries FUSE 2. Its Flathub sandbox shares
+home, `/media`, `/mnt`, `/run/media` and the network, runs shell commands in the
+sandbox (`flatpak-spawn --host` reaches host tools; disabling that is
+`flatpak override --user --no-talk-name=org.freedesktop.Flatpak
+ai.opencode.opencode`), and stores state in `~/.var/app/ai.opencode.opencode`;
+extra filesystem or environment settings use `flatpak override --user
+--filesystem=...` or `--env=...`.
 
 ### Recipe
 
-`units/hosts/laptop/state/sysext/stage.sh --host laptop --out build/sysext` copies the
-`payload.tsv` rows into a `/usr` tree: `<source from the repository root>
-<path in the payload>`, tab-separated; a destination ending in `/` keeps the
-source's basename and every destination is under `/usr`. `check-boundary.sh`
-holds that table to the image boundary: it refuses a row the image also
-installs, a row or Quadlet unit in the host's deploy wait list
-(`deploy-units.txt`, which carries greenboot's required set), and an image
-Quadlet whose unit is not the boot path, because the extension merges above
-`/usr` and `/opt`.
+`units/platform/state/sysext/stage.sh --host laptop --layer laptop-session-apps --out build/sysext`
+resolves the named layer manifest and copies its `payload.tsv` rows into a
+`/usr` tree: `<source from the repository root> <path in the payload>`,
+tab-separated; a destination ending in `/` keeps the source's basename and every
+destination is under `/usr` or `/opt` (`/etc` is forbidden). Each layer has its
+own host-qualified asset `<host>-<layer>.sysext.raw`,
+`extension-release.<host>-<layer>`, release stream and `.prev`; `layer.py` and
+the shared scripts enforce the convention. Check
+`units/platform/state/sysext/check-boundary.sh --host laptop --image <Containerfile>`
+loads every layer manifest and any generated payload file lists: it refuses a
+path the image also installs, a file path shipped by another layer (directories
+may overlap), a `/etc` path, a row or Quadlet unit in the host's deploy wait
+list (`deploy-units.txt`, which carries greenboot's required set), and an image
+Quadlet whose unit is not the boot path, because the extensions merge above
+`/usr` and `/opt`. Collisions fail CI and publish.
 
 The package table (`packages.txt`) resolves its current signed RPMs at publish
-time: `terra-pair.sh` writes the resolved set to `laptop.nevra`, and
-`rpm-payload.sh` extracts each verified RPM's `/usr` and optional `/opt` trees
-into the same payload directory, dropping `/etc`, `/var` and `/run`. `stage.sh`
-layers the repository's `/usr`-only rows over that tree so an authored file wins
-over the RPM's copy while the `/opt` hierarchy keeps the package's modes and
-symlinks. Pinned releases outside an RPM are staged before those rows:
-`zellij-payload.sh` from `state/sysext/zellij.env`; `onepassword-payload.sh` from
-`state/sysext/1password.env` (verifying its URL, sha256 and RPM signature,
-extracting `/usr` and `/opt` through `rpm-payload.sh`, reproducing the RPM
-`%post`'s `/usr/bin` symlinks and MCP backwards-compat alias, applying
-`chrome-sandbox` 4755 and the helper groups that a sysext build never runs,
-without shipping the vendor auto-update repo); and `zen-payload.sh` from
-`state/sysext/zen.env` (verifying the tarball and landing
-`/opt/zen`, its `/usr/bin/zen` launcher, desktop entry, icons,
-force-install policy and native-messaging manifests). The payload carries files
-only: the laptop has no unit or Quadlet rows to stage, so there are no unit
-lists, Quadlet digests or apply hooks.
+time: `terra-pair.sh` writes the resolved set to `<host>-<layer>.nevra`. The
+`laptop-desktop-runtime` layer is the closure owner (`closure = true`): its
+`terra-pair.sh --resolve --closure-dir --image-packages` invocation resolves the
+dependency closure of every sibling layer's package table and extracts
+transitive packages that neither a layer table nor the bootc image (its base
+plus explicit image packages) already provides, while sibling layers extract
+only their directly listed RPMs. `rpm-payload.sh` extracts each verified RPM's `/usr` and
+optional `/opt` trees into the layer payload, dropping `/etc`, `/var` and
+`/run`. `stage.sh` layers the repository's `/usr`-only rows over that tree so an
+authored file wins over the RPM's copy while the `/opt` hierarchy keeps the
+package's modes and symlinks. Pinned releases outside an RPM are staged before
+those rows: `onepassword-payload.sh` from
+`state/sysext/layers/laptop-credential-apps/1password.env` (verifying its
+URL, sha256 and RPM signature, extracting `/usr` and `/opt` through
+`rpm-payload.sh`, reproducing the RPM `%post`'s `/usr/bin` symlinks and MCP
+backwards-compat alias, applying `chrome-sandbox` 4755 and the helper groups
+that a sysext build never runs, without shipping the vendor auto-update repo);
+`zen-payload.sh` from
+`state/sysext/layers/laptop-credential-apps/zen.env` (verifying the tarball and
+landing `/opt/zen`, its `/usr/bin/zen` launcher, desktop entry, icons,
+force-install policy and native-messaging manifests); and `tailscale-payload.sh`
+from `state/sysext/layers/laptop-network/tailscale.env` (verifying the tarball
+and landing `/usr/bin/tailscale` and `/usr/bin/tailscaled`, with the daemon,
+operator unit and tmpfiles authored in the network layer). The payloads carry
+files and binaries only: unit lifecycle and enablement are declared by the layer
+manifest metadata, `enable_units` and `enable_user_units`, never by an `/etc`
+payload or apply hook. Scriptlet effects that RPM `%post`/`%preun` would run are
+explicit: the desktop layer's `sysusers`, `tmpfiles` and `udev_reload` flags and
+the network layer's `tmpfiles` flag run after a changed merge; setuid/setgid
+modes survive cpio extraction and `label.sh` labels each layer with the target
+policy before packing.
 
 ### Labels
 
@@ -251,89 +335,110 @@ filesystem stores.
 ### Build
 
 ```sh
-units/hosts/laptop/state/sysext/build.sh --host laptop --source build/sysext/payload \
-  --out /tmp/sysext --key verity-key.pem --cert verity-cert.pem \
-  --release-image quay.io/fedora/fedora-bootc:45
+units/platform/state/sysext/build.sh --host laptop --layer laptop-session-apps \
+  --source build/sysext/payload --out /tmp/sysext --key verity-key.pem \
+  --cert verity-cert.pem --release-image quay.io/fedora/fedora-bootc:45
 ```
 
 `--source` is a `/usr` tree (it must contain `usr/`); an optional `opt/` tree is
-copied with it and labeled with the rest of the stage. The recipe adds
-`usr/lib/extension-release.d/extension-release.laptop` from the host facts in
-`units/platform/state/hosts.d/`, runs `systemd-repart --make-ddi=sysext`, and
-writes `laptop.sysext.raw`. The verity signature is inside the DDI, so the
+copied with it and labeled with the rest of the stage. The recipe resolves the
+named layer manifest, adds
+`usr/lib/extension-release.d/extension-release.<host>-<layer>` from the host facts in
+`units/platform/state/hosts.d/` and the manifest's declared
+`EXTENSION_RELOAD_MANAGER` / `EXTENSION_RESTART_UNITS` /
+`EXTENSION_RELOAD_OR_RESTART_UNITS` metadata, labels the stage from the target
+policy, runs `systemd-repart --make-ddi=sysext`, and writes
+`<host>-<layer>.sysext.raw`. The verity signature is inside the DDI, so the
 release asset is transport only; the host's merge verifies authorship. No host
 image ships a signed baseline DDI.
 
-**Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
-12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The
-shared definition validates the host and runs `check-boundary.sh`, resolves the
-current signed package set from the release repos and Terra's repodata (a NEVRA
-URL is pruned, so a pin rots), stages the pinned 1Password RPM through
-`units/hosts/laptop/state/sysext/onepassword-payload.sh` (which
-verifies its URL, sha256 and signature, extracts `/usr` and `/opt`, and
-reproduces the RPM `%post`'s symlinks, setuid sandbox and setgid helper groups
-without shipping the vendor repo), stages the pinned Zellij release, stages the
-pinned Zen tarball into `/opt/zen` with its launcher, icons and policy,
-and compares the set and input digest (`payload-inputs.sh`, which covers every
-file under `units/hosts/laptop/state/sysext/`, the manifest sources and host facts)
-with the `laptop.nevra` line published beside the DDI: an unchanged set builds
-nothing. A moved payload runs `ldd` against the published laptop image before
-signing, so an update that grew a library the image lacks fails the publish
-instead of the login. The build takes `file_contexts` from the Fedora release
-the host runs, stages, labels and builds the DDI in a privileged step, and signs
-with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` from the `server-image`
-environment. It publishes the prerelease `sysext-laptop-latest` with
-`laptop.sysext.raw`, `laptop.sysext.raw.sha256` and `laptop.nevra`, and never
-runs for a pull request: the key is a secret and the release write is a
-push-path action.
+**Publish.** `.github/workflows/publish.yml` runs at 00:30, 06:30,
+12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. Its
+matrix invokes the shared definition once per layer (`laptop-desktop-runtime`,
+`laptop-session-apps`, `laptop-credential-apps`, `laptop-network`). The shared
+definition validates the host and runs `check-boundary.sh --host` (so every
+layer manifest and generated payload is compared), resolves the current signed
+package set from the release repos and Terra's repodata (a NEVRA URL is pruned,
+so a pin rots), stages the pinned releases owned by that layer through
+`onepassword-payload.sh`, `zen-payload.sh` and `tailscale-payload.sh`, and
+compares the set and input digest
+(`payload-inputs.sh`, which covers the layer manifest, the host source tree,
+the shared `units/platform/state/sysext/` recipes, the manifest sources, host
+facts and sibling package tables for the closure owner) with the `<host>-<layer>.nevra`
+line published beside the DDI: an unchanged layer builds nothing. A moved payload
+runs `ldd` before signing against the host image rootfs plus the closure layer's
+payload, so an update that grew a library the runtime closure lacks fails the
+publish instead of the login. The build takes `file_contexts`
+from the Fedora release the host runs, stages, labels and builds the DDI in a
+privileged step, and signs with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT`
+from the `server-image` environment. It publishes the prerelease
+`sysext-<host>-<layer>-latest` with `<host>-<layer>.sysext.raw`, `<host>-<layer>.sysext.raw.sha256`
+and `<host>-<layer>.nevra`, and never runs for a pull request: the key is a secret and
+the release write is a push-path action.
 
 **Acquisition.** A boot whose merged tree does not carry `/usr/bin/start-umbriel`
-fetches the extension before greetd starts: `sysext-first-boot.service`
-is conditioned on that capability, runs `/usr/libexec/sysext-update` under a
-five-minute bound, and greetd is ordered behind it. The DDI lands on persistent
-`/var`, so every later boot merges it with no network at all and the condition
-is false. A boot that cannot fetch -- no network, or a fetch that overruns the
-bound -- starts `start-session`, which runs `/bin/sh -l` as `smores`, and the
-04:00 timer tries again; nothing needs a hand. There is no baseline copy in the
-image: the fetch is the acquisition.
+fetches all four required layers before greetd starts:
+`sysext-first-boot.service` is conditioned on that capability, runs
+`/usr/libexec/sysext-update --first-boot` under a five-minute bound, probes every
+required layer's capability, and greetd is ordered behind it. The DDIs land on
+persistent `/var`, so every later boot merges them with no network at all and
+the condition is false. A boot that cannot fetch -- no network, or a fetch that
+overruns the bound -- starts `start-session`, which runs `/bin/sh -l` as
+`smores`, and the 04:00 timer tries again; nothing needs a hand. There is no
+baseline copy in the image: the fetch is the acquisition.
 
-**Apply.** There is no apply hook and no unit list: the payload is files and
-binaries under `/usr` and `/opt`, not units to start. The nightly merge replaces
-`/usr` under a live session, the session keeps the compositor it started with,
-and the next login runs the new one. `systemctl restart greetd` applies it
-immediately, from a TTY.
+**Apply.** Each layer's manifest declares any unit lifecycle in its release
+metadata (`EXTENSION_RELOAD_MANAGER=1`, `EXTENSION_RESTART_UNITS=...`,
+`EXTENSION_RELOAD_OR_RESTART_UNITS=...`); `enable_units` writes
+`/etc/systemd/system/<target>.wants` symlinks and `enable_user_units` writes
+`/etc/systemd/user/<target>.wants` symlinks, so layered unit enablement never
+ships an `/etc` payload (the desktop layer enables PipeWire, WirePlumber and the
+speech-dispatcher socket for the user manager; the network layer enables
+`tailscaled.service` and `tailscale-operator.service`). The updater applies the
+declared scriptlet effects after a changed layer merges: `systemd-sysusers` and
+`systemd-tmpfiles --create` for the desktop/network layers' accounts and state
+directories, and `udevadm control --reload` plus a block-device change trigger
+for the desktop layer's loop-hide rule. The layers carry only files and binaries
+under `/usr` and `/opt`: the nightly merge replaces them under a live session,
+the session keeps the compositor it started with, and the next logout/login (or
+`systemctl restart greetd` from a TTY) runs the new one.
 
-`sysext-update.timer` runs `homelab.tooling.cli sysext-update` for the host's
-`SYSEXT_ONCALENDAR`: on the timer it fetches the release, checks the published
-sha256 and leaves the installed image untouched when the digest did not move,
-verifies the extension's release file matches this host's os-release before
-moving the rollback, installs the new DDI atomically beside
-`laptop.sysext.raw.prev`, merges with
-`systemd-sysext refresh --image-policy=root=signed`, and probes the merged
-release file. `sysext-boot.service` runs the same program with `--boot`: it
-merges the image already on disk, fetches nothing, and probes the merged release
-file.
+`sysext-update.timer` runs `homelab.boot_helper.cli sysext-update` for the host's
+`SYSEXT_ONCALENDAR`: on the timer it compares each configured layer's release
+stream and published sha256, leaves an installed layer untouched when its digest
+did not move, verifies each release file matches this host's os-release before
+moving that layer's rollback, installs changed DDIs atomically beside their
+layer `.prev`, runs one `systemd-sysext refresh --image-policy=root=signed`,
+and probes every changed layer's merged release file and metadata. A probe
+failure restores only that layer's `.prev`, refreshes and probes again. Each
+layer's files are `<host>-<layer>.sysext.raw` and `<host>-<layer>.sysext.raw.prev`
+(`laptop-desktop-runtime`, `laptop-session-apps`, `laptop-credential-apps`,
+`laptop-network`). `sysext-boot.service` runs the same program with `--boot`:
+it refuses to fetch and merges the layers already on disk under the same
+policy.
 
-**Recovery.** The merge verifies the DDI's verity signature against the trust
+**Recovery.** The merge verifies each DDI's verity signature against the trust
 anchor the image ships, so a bad or unsigned DDI does not merge and the shell
-starts. A fetch that replaced an installed image keeps the previous one at
-`/var/lib/extensions/laptop.sysext.raw.prev`; copy it back and refresh:
+starts. A fetch that replaced an installed layer keeps the previous one at
+`/var/lib/extensions/<host>-<layer>.sysext.raw.prev`; the updater automatically restores
+the failing layer, or copy it back and refresh (the example uses the desktop
+runtime layer; any of the four layers is identical):
 
 ```sh
-sudo cp /var/lib/extensions/laptop.sysext.raw.prev \
-  /var/lib/extensions/laptop.sysext.raw
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed
+sudo cp /var/lib/extensions/laptop-desktop-runtime.sysext.raw.prev \
+  /var/lib/extensions/laptop-desktop-runtime.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=signed
 ```
 
 then log out and in again (or, from a TTY, `sudo systemctl restart greetd`). A
-host that has only ever had one image installed has no `.prev`: delete the file
-and the next boot's fetch replaces it. No bootc action is involved either way:
-the extension is not a deployment, and `bootc rollback` does not move it.
-`runbook.md` section 7 walks the same steps with a hand at the keyboard.
+layer that has only ever had one image installed has no `.prev`: delete its file
+and the next first-boot/timer fetch replaces it. No bootc action is involved
+either way: the extension is not a deployment, and `bootc rollback` does not
+move it. `runbook.md` section 7 walks the same steps with a hand at the keyboard.
 
-**The Fedora release gap.** `extension-release.laptop` carries `ID=fedora`,
-`VERSION_ID=45` and `ARCHITECTURE`, and systemd matches all three as exact
-strings. A Fedora release upgrade (or a different architecture) makes the
+**The Fedora release gap.** Each `extension-release.<host>-<layer>` carries
+`ID=fedora`, `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches all three as
+exact strings. A Fedora release upgrade (or a different architecture) makes the
 installed DDI silently not merge, so the first boot of the new release reaches
 the shell until `SYSEXT_RELEASE_IMAGE` (and the base in
 `units/hosts/laptop/state/pins.env`) names the new release, that push publishes the new
@@ -350,42 +455,46 @@ from Fedora 45 updates at the same moment; the image's
 `/usr/share/image-manifest/package-manifest` are how a given build is identified
 after the fact.
 
-Five exceptions, all absent from Fedora:
+The exceptions and layer apps:
 
-- NymVPN publishes no RPM (`.deb`, AUR, AppImage, Flatpak and a shell installer
-  only), so the Containerfile vendors the pinned release tarball: the daemon and
-  the CLI, checked against the per-architecture sha256 in `pins.env`.
-  `homelab-tooling refresh-pins` is what moves that pin.
 - 1Password publishes an RPM but no Fedora package, and its Flatpak cannot use
   system authentication, the browser link or the SSH agent. The native,
-  hash-pinned stable-channel RPM is a payload of the laptop sysext under
-  `/opt/1Password`, pinned in `state/sysext/1password.env`; the image installs its
-  Fedora dependency closure and owns the PAM/polkit/sysusers contract, policy
-  and browser allowlist. The vendor auto-update repo is never shipped, so the
-  sysext pin is the update path.
-- Zen Browser publishes no RPM. The laptop's runtime extension unpacks its
-  hash-pinned release tarball into `/opt/zen` because a Flatpak browser cannot
-  connect to the native 1Password app; Zen uses its `~/.zen` profile. The
-  version, tarball URL and sha256 live in `state/sysext/zen.env`, and
-  `units/hosts/laptop/state/sysext/zen-payload.sh` stages the tree, `/usr/bin/zen`,
+  hash-pinned stable-channel RPM is a payload of `laptop-credential-apps` under
+  `/opt/1Password`, pinned in
+  `state/sysext/layers/laptop-credential-apps/1password.env`; the desktop-runtime
+  layer owns the Fedora dependency closure and the image owns the
+  PAM/polkit/sysusers contract, policy and browser allowlist. The vendor
+  auto-update repo is never shipped, so the sysext pin is the update path.
+- Zen Browser publishes no RPM. `laptop-credential-apps` unpacks its hash-pinned
+  release tarball into `/opt/zen` because a Flatpak browser cannot connect to the
+  native 1Password app; Zen uses its `~/.zen` profile. The version, tarball URL
+  and sha256 live in
+  `state/sysext/layers/laptop-credential-apps/zen.env`, and
+  `units/platform/state/sysext/zen-payload.sh` stages the tree, `/usr/bin/zen`,
   desktop entry, icons, force-install policy and native-messaging manifests at
   publish time. The image installs none of it.
-- Zellij publishes no RPM, but upstream 0.46.1 ships the desktop terminal
-  (`zellij terminal`): the extension stages the upstream GNU tarball.
-  `state/sysext/zellij.env` pins the release, the publish verifies it against the
-  `.sha256sum` the release published beside it, and the image installs no
-  zellij. The custom zellij-build line is no longer used.
-- Umbriel, its portal, Ghostty and Luciole ship no Fedora package; they come
-  from Terra. The nightly Umbriel/portal pair, Ghostty and stable Luciole ride
-  the runtime extension, and the image owns only their Fedora dependency
-  closure (`gtk4-layer-shell`, `ncurses-term`, `gvfs` and `udisks2`) so the
-  publish's `ldd` gate passes. Ghostty's palette, font and opacity are a
+- Umbriel, its portal, Ghostty, Luciole and Noctalia ship no Fedora package;
+  they come from Fedora/Terra. Umbriel/portal, Noctalia, Ghostty, Luciole and
+  `adw-gtk3-theme` ride `laptop-session-apps`, while
+  `laptop-desktop-runtime` owns their shared dependency closure
+  (`gtk4-layer-shell`, `ncurses-term`, `gvfs`, `udisks2`, GTK/NSS and the rest)
+  so the publish's `ldd` gate passes. Ghostty's palette, font and opacity are a
   dotfile; Luciole is the default directory handler and FileChooser backend.
+  Ghostty remains here because the spike found Flathub does not ship it.
+- Tailscale publishes no matching Fedora package at the pinned 1.106 release:
+  `laptop-network`'s package table names `tailscale` for the distribution
+  integration files, stages the hash-pinned upstream tarball as
+  `/usr/bin/tailscale` and `/usr/bin/tailscaled` over it, authors the
+  daemon/operator units and enables both;
+  `state/sysext/layers/laptop-network/tailscale.env` is the pin. The image keeps
+  NetworkManager, Wi-Fi/Bluetooth firmware, systemd-resolved, nftables, firewalld
+  and the source-bound tailnet zone.
 
-ImageMagick and jq come from Fedora; the compositor, portal, Ghostty, Luciole,
-`adw-gtk3-theme` and the pinned 1Password and Zen apps ride the extension. Bazaar,
-Fastmail, MuseScore Studio and the other GUI apps are user Flatpaks. Old native app data and the
-retired Obsidian and GIMP AppImages are left in place until the fresh-install
-verification in
-[`runbook.md`](runbook.md#10-fresh-install-flatpak-cutover-and-verification)
-confirms the replacements.
+Zellij, jq, ImageMagick, wl-clipboard, Syncthing and the OpenCode CLI are mise
+user tools; the compositor, portal, Noctalia, Ghostty, Luciole, `adw-gtk3-theme`
+and the pinned 1Password and Zen apps ride the layers. Bazaar, Fastmail,
+MuseScore Studio, OpenCode desktop and the other GUI apps are user Flatpaks. The
+OpenCode Flatpak sandbox and filesystem/override verification lives in
+[`runbook.md`](runbook.md#10-fresh-install-flatpak-cutover-and-verification);
+old native app data and retired AppImages are left in place until a person
+verifies the replacements.

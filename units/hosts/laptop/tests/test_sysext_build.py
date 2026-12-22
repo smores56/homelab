@@ -20,6 +20,9 @@ BUILD = SYSEXT / "build.sh"
 LABEL = SYSEXT / "label.sh"
 INPUTS = SYSEXT / "payload-inputs.sh"
 SHELL_DIR = REPO / "units" / "platform" / "state" / "shell"
+LAYER = "laptop-session-apps"
+ASSET = f"{LAYER}.sysext.raw"
+EXTENSION_RELEASE = f"extension-release.{LAYER}"
 
 FC = """\
 /usr(/.*)?\tsystem_u:object_r:usr_t:s0
@@ -232,6 +235,8 @@ def test_build_refuses_source_that_is_not_usr_tree(tmp_path: Path) -> None:
         BUILD,
         "--host",
         "laptop",
+        "--layer",
+        LAYER,
         "--source",
         str(tmp_path),
         "--out",
@@ -257,6 +262,8 @@ def test_build_refuses_release_image_without_numeric_tag(tmp_path: Path) -> None
         BUILD,
         "--host",
         "laptop",
+        "--layer",
+        LAYER,
         "--source",
         str(tmp_path / "src"),
         "--out",
@@ -278,6 +285,8 @@ def test_build_requires_release_image(tmp_path: Path) -> None:
         BUILD,
         "--host",
         "laptop",
+        "--layer",
+        LAYER,
         "--source",
         str(tmp_path),
         "--out",
@@ -320,6 +329,8 @@ WantedBy=multi-user.target
         BUILD,
         "--host",
         "laptop",
+        "--layer",
+        LAYER,
         "--source",
         str(src),
         "--out",
@@ -333,7 +344,7 @@ WantedBy=multi-user.target
     )
 
     assert proc.returncode == 0, proc.stderr
-    raw = tmp_path / "out/laptop.sysext.raw"
+    raw = tmp_path / "out" / ASSET
     assert raw.is_file() and raw.stat().st_size > 0
     listing = subprocess.run(
         ["sfdisk", "-d", str(raw)],
@@ -348,7 +359,7 @@ WantedBy=multi-user.target
         [
             "dump.erofs",
             f"--offset={start * 512}",
-            "--path=/usr/lib/extension-release.d/extension-release.laptop",
+            f"--path=/usr/lib/extension-release.d/{EXTENSION_RELEASE}",
             str(raw),
         ],
         text=True,
@@ -379,6 +390,8 @@ def test_built_extension_signature_answers_systemd_userspace_check(tmp_path: Pat
         BUILD,
         "--host",
         "laptop",
+        "--layer",
+        LAYER,
         "--source",
         str(src),
         "--out",
@@ -391,7 +404,7 @@ def test_built_extension_signature_answers_systemd_userspace_check(tmp_path: Pat
         "quay.io/fedora/fedora-bootc:45",
     )
     assert proc.returncode == 0, proc.stderr
-    raw = tmp_path / "out/laptop.sysext.raw"
+    raw = tmp_path / "out" / ASSET
 
     start, size = _sig_partition(raw)
     with raw.open("rb") as handle:
@@ -457,6 +470,8 @@ def test_build_stores_payload_labels_in_ddi(tmp_path: Path) -> None:
         BUILD,
         "--host",
         "laptop",
+        "--layer",
+        LAYER,
         "--source",
         str(src),
         "--out",
@@ -472,7 +487,7 @@ def test_build_stores_payload_labels_in_ddi(tmp_path: Path) -> None:
     )
 
     assert proc.returncode == 0, proc.stderr
-    raw = tmp_path / "out/laptop.sysext.raw"
+    raw = tmp_path / "out" / ASSET
     start = _partition_start(raw)
     for path in (
         "/usr/lib/systemd/system/work.service",
@@ -494,17 +509,30 @@ def test_build_stores_payload_labels_in_ddi(tmp_path: Path) -> None:
 
 
 def test_payload_inputs_digest_is_stable_and_laptop_only() -> None:
-    first = _run(INPUTS, "--host", "laptop")
-    assert first.returncode == 0, first.stderr
-    assert re.fullmatch(r"[0-9a-f]{64}", first.stdout.strip())
-    second = _run(INPUTS, "--host", "laptop")
-    assert second.returncode == 0, second.stderr
-    assert second.stdout == first.stdout
+    layers = (
+        "laptop-desktop-runtime",
+        "laptop-session-apps",
+        "laptop-credential-apps",
+        "laptop-network",
+    )
+    digests: dict[str, str] = {}
+    for layer in layers:
+        first = _run(INPUTS, "--host", "laptop", "--layer", layer)
+        assert first.returncode == 0, first.stderr
+        assert re.fullmatch(r"[0-9a-f]{64}", first.stdout.strip())
+        second = _run(INPUTS, "--host", "laptop", "--layer", layer)
+        assert second.returncode == 0, second.stderr
+        assert second.stdout == first.stdout
+        digests[layer] = first.stdout.strip()
+    assert len(set(digests.values())) == len(layers)
 
+    missing_layer = _run(INPUTS, "--host", "laptop")
+    assert missing_layer.returncode == 2
+    assert "--layer is required" in missing_layer.stderr
     for host in ("server", "edge", "tang"):
         proc = _run(INPUTS, "--host", host)
         assert proc.returncode == 2
-        assert "no payload tree" in proc.stderr
+        assert "no sysext layers are defined" in proc.stderr
 
 
 def _expected_digest(repo: Path, relative_paths: list[str]) -> str:
@@ -523,10 +551,12 @@ def _payload_inputs_fixture(tmp_path: Path) -> tuple[Path, list[str], Path]:
         destination = repo / "units/platform/state/shell" / source.name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
+    platform_sysext = repo / "units/platform/state/sysext"
+    shutil.copytree(REPO / "units/platform/state/sysext", platform_sysext)
     shutil.copy2(INPUTS, sysext / "payload-inputs.sh")
     _write(repo / "units/platform/state/hosts.d/laptop.env", "SYSEXT_ID=fedora\n")
     _write(repo / ".github/workflows/publish-sysext.yml", "")
-    _write(repo / ".github/workflows/publish-laptop-sysext.yml", "")
+    _write(repo / ".github/workflows/publish.yml", "")
     external = _write(repo / "units/hosts/laptop/state/extra.container", "# a\n")
     in_tree = _write(sysext / "in-tree.container", "# in tree\n")
     _write(
@@ -538,11 +568,15 @@ def _payload_inputs_fixture(tmp_path: Path) -> tuple[Path, list[str], Path]:
     discovered = sorted(
         path.relative_to(repo).as_posix() for path in sysext.rglob("*") if path.is_file()
     )
+    platform = sorted(
+        path.relative_to(repo).as_posix() for path in platform_sysext.rglob("*") if path.is_file()
+    )
     inputs = [
         *discovered,
+        *platform,
         "units/platform/state/hosts.d/laptop.env",
         ".github/workflows/publish-sysext.yml",
-        ".github/workflows/publish-laptop-sysext.yml",
+        ".github/workflows/publish.yml",
         external.relative_to(repo).as_posix(),
         in_tree.relative_to(repo).as_posix(),
     ]

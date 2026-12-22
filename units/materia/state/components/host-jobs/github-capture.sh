@@ -26,7 +26,6 @@ owner=${GITHUB_OWNER:-smores56}
 # installs.
 image=${GITHUB_CAPTURE_IMAGE:-}
 podman_bin=${PODMAN_BIN:-podman}
-setpriv_bin=${GITHUB_CAPTURE_SETPRIV:-setpriv}
 
 # The container runs as the account that owns the dataset, read from the dataset
 # root below. The unit itself is root -- a rootful podman cannot start from a user
@@ -44,22 +43,6 @@ setpriv_bin=${GITHUB_CAPTURE_SETPRIV:-setpriv}
 tool=${GITHUB_CAPTURE_PATH:-/usr/libexec/github-backup/github-backup}
 version_file=${GITHUB_CAPTURE_VERSION_FILE:-/usr/libexec/github-backup/version}
 shim_dir=${GITHUB_CAPTURE_SHIM_DIR:-/usr/libexec/github-backup}
-git_bin=${GITHUB_CAPTURE_GIT:-/usr/bin/git}
-
-# The host's git reading a mirror the capture wrote, as the account that owns
-# it: this driver is root for podman, and git treats another account's
-# repository as dubious ownership and refuses it. Dropping to the owner is the
-# answer rather than an exemption -- the mirror is theirs, and an operator who
-# runs this program as that account (the drills do) keeps the same path.
-git_read() { # <dir> <arguments...>
-  local dir=$1
-  shift
-  if ((EUID == uid)); then
-    "$git_bin" -C "$dir" "$@"
-  else
-    "$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups -- "$git_bin" -C "$dir" "$@"
-  fi
-}
 askpass=${GITHUB_CAPTURE_ASKPASS:-/usr/libexec/github-backup/askpass}
 stat_bin=${GITHUB_CAPTURE_STAT:-stat}
 container_path=$shim_dir:${GITHUB_CAPTURE_CONTAINER_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
@@ -174,7 +157,6 @@ container=(
   # leaves /tmp as the only place a cache (git-lfs's, python's) can go.
   -e HOME=/tmp
   -e PATH="$container_path"
-  -e GIT_REAL="$git_bin"
   -e GIT_ASKPASS="$askpass"
   -e GIT_TERMINAL_PROMPT=0
   -e GIT_CONFIG_GLOBAL=/dev/null
@@ -259,35 +241,76 @@ if grep -qE '^git returned [1-9]' "$log"; then
 fi
 
 # A failed clone also leaves a directory, and the tool reports that as success
-# too, so every mirror is asked whether git agrees it is one. This is the host's
-# git, not the container's: the check reads the mounted tree after the run and
-# writes nothing to it.
-for dir in "$out"/repositories/*/repository; do
-  [[ -d $dir ]] || continue
-  if ! git_read "$dir" rev-parse --git-dir >/dev/null 2>&1; then
-    echo "github-capture: $dir is not a git repository; a clone did not finish" >&2
+# too, so every mirror is asked whether git agrees it is one. The bootc image no
+# longer ships git or a host toolchain: the verification runs inside the same
+# pinned runtime image as the capture, as the dataset's owner, with no network
+# and the dataset mounted read-only. One container answers for every mirror. The
+# script emits name, head and ref count as tab-separated rows; an invalid mirror
+# exits non-zero and its message is shown to the operator.
+# shellcheck disable=SC2016  # the verification script is passed literally to sh inside the container
+verify_script='
+set -eu
+root=$1
+for dir in "$root"/*/repository; do
+  [ -d "$dir" ] || continue
+  if ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "$dir is not a git repository; a clone did not finish" >&2
     exit 1
   fi
+  name=${dir%/repository}
+  name=${name##*/}
+  if head=$(git -C "$dir" rev-parse --verify -q HEAD 2>/dev/null); then
+    :
+  else
+    head=null
+  fi
+  refs=$(git -C "$dir" for-each-ref 2>/dev/null | wc -l)
+  printf "%s\t%s\t%s\n" "$name" "$head" "$refs"
 done
+'
+# shellcheck disable=SC2054  # the comma in --tmpfs is podman's own flag syntax
+verify_args=(
+  run --rm
+  --pull=never
+  --read-only
+  --security-opt label=disable
+  --cap-drop=all
+  --security-opt no-new-privileges
+  --network none
+  --user "$uid:$gid"
+  --tmpfs /tmp:rw,size=64m
+  --volume "$root:$root:ro"
+  -e HOME=/tmp
+  -e PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  -e GIT_CONFIG_GLOBAL=/dev/null
+  -e GIT_CONFIG_SYSTEM=/dev/null
+  --entrypoint /bin/sh
+)
+verify_log=$(mktemp)
+if ! verified=$("$podman_bin" "${verify_args[@]}" "$image" -c "$verify_script" sh "$out/repositories" 2>"$verify_log"); then
+  echo "github-capture: the git mirror verification failed:" >&2
+  cat "$verify_log" >&2
+  rm -f "$verify_log"
+  exit 1
+fi
+rm -f "$verify_log"
 
 # An empty repository has no head and is not a failure. The ref count is what
 # separates it from a fetch that broke, for the drill and for the comparison
 # below.
 count=0
 entries=''
-for dir in "$out"/repositories/*/repository; do
-  [[ -d $dir ]] || continue
-  name=$(basename -- "$(dirname -- "$dir")")
-  if head=$(git_read "$dir" rev-parse --verify -q HEAD 2>/dev/null); then
-    value="\"$head\""
-  else
+while IFS=$'\t' read -r name head refs; do
+  [[ -n $name ]] || continue
+  if [[ $head == null ]]; then
     value=null
+  else
+    value="\"$head\""
   fi
-  refs=$(git_read "$dir" for-each-ref 2>/dev/null | wc -l)
   count=$((count + 1))
   [[ -n $entries ]] && entries+=','
   entries+=$'\n'"    \"$name\": {\"head\": $value, \"refs\": $refs}"
-done
+done <<<"$verified"
 
 # A capture that found nothing did not capture: the account always has
 # repositories, so a zero count means the token lost its scope or every clone

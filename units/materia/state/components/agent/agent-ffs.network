@@ -8,22 +8,12 @@
 # address and sends the target host inside CONNECT, so no name is ever resolved
 # here, and Podman ignores `--dns` on an internal bridge anyway.
 #
-# The bridge is named for what crosses it now: `ffs` is Firefox Sync, the account
-# `agent-collect-sync.service` reads with `ffsclient`, and that collector is its only
-# client. It was named after the headless browser that the Sync collector
-# replaced, so a live host still has the old bridge's generated
-# `systemd-agent-waterfox-network.service`: delete it before the new unit starts,
-# because Podman refuses two bridges on one subnet
-# (`units/server/runbook.md`, "Collector sign-ins").
-#
-# The subnet is explicit because the proxy is addressed by the value the reader is
-# given before it starts, and a name would have to be resolved by a resolver this
-# bridge does not have. It is the block the deleted browser never used, taken now
-# rather than reusing the old bridge's own: a stopped service leaves the bridge's
-# definition in /etc/containers/networks, and netavark refuses a new bridge on a
-# subnet a stale definition still names. A fresh block makes that rename apply
-# without deleting a root-owned network by hand. 10.89.74.0/24 stays retired for
-# the same reason: Podman refuses two bridges on one subnet.
+# The bridge is named for what crosses it: `ffs` is Firefox Sync, the account
+# `agent-collect-sync.service` reads with `ffsclient`, and that collector is its
+# only client. The subnet is explicit because the proxy is addressed by the
+# value the reader is given before it starts, and a name would have to be
+# resolved by a resolver this bridge does not have. It is a dedicated block and
+# 10.89.74.0/24 stays retired: Podman refuses two bridges on one subnet.
 [Unit]
 Description=Smortress browsing-collector network (no egress; allowlist proxy only)
 

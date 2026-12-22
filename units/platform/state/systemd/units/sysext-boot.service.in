@@ -1,16 +1,17 @@
 [Unit]
-Description=Apply the runtime system extension already on disk
-# The boot half of the plane (SDLC #1246). The timer installs a new release;
-# this unit makes sure the extension the host already has is merged and verified
-# before anything that could use its files runs. The boot's own merge happens
-# before this unit, but the signed-only policy and the post-merge probe do not.
+Description=Apply the runtime system extensions already on disk
+# The boot half of the plane. Each configured layer is merged and probed by
+# the signed-only policy before anything that could use its files runs. The
+# boot's own merge happens before this unit; the explicit policy and the
+# post-merge probes are what this adds. A host with no configured layers is a
+# harmless no-op.
 #
 # `After=systemd-sysext.service` is the image's merge and
 # `systemd-tmpfiles-setup.service` writes the tmpfiles links the host owns.
 # `Before=timers.target` makes the merged /usr visible before the timers start.
 #
 # No Wants= on the network stack and no network ordering: this path reads the
-# file under /var/lib/extensions and never fetches, so it must not wait behind a
+# files under /var/lib/extensions and never fetches, so it must not wait behind a
 # link the plane does not need.
 #
 # DefaultDependencies=no because the defaults order a service After=basic.target,
@@ -30,11 +31,7 @@ Type=oneshot
 # Nothing pulls this in later, so its state is the record: active means the pass
 # ran, and OnFailure above is what a failed one pages through.
 RemainAfterExit=yes
-# The same facts the timer's service supplies: one program, and the release it
-# reads named by the host rather than compiled in. No page secret here -- the
-# unit the failure hook names carries its own, and this run is early enough that
-# the decrypt unit may not have written the document yet.
-Environment=SYSEXT_NAME={{SYSEXT_NAME}}
+Environment=SYSEXT_CONFIG=/usr/share/homelab/sysext/layers.toml
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}
 ExecStart=/usr/libexec/sysext-update --boot
 TimeoutStartSec=1800

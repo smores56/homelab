@@ -11,13 +11,17 @@ from pathlib import Path
 SHARED_CHECK = "units/platform/state/greenboot/required.d/10-health.sh"
 ASSERTIONS = "units/platform/state/greenboot/assertions.d/server/10-health.sh"
 WANTED = "units/platform/state/greenboot/check/wanted.d/10-data.sh"
-PROBE = "units/tooling/src/homelab/tooling/data_health.py"
+PROBE = "units/boot-helper/src/homelab/boot_helper/data_health.py"
 DROP_IN = "units/hosts/server/state/systemd/greenboot-healthcheck.service.d/10-timeout.conf"
 REQUIRED_LIST = "units/hosts/server/state/rootfs/usr/share/homelab/greenboot-units.txt"
 DEPLOY_LIST = "units/hosts/server/state/rootfs/usr/share/homelab/deploy-units.txt"
 
 
 def _text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/server/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 

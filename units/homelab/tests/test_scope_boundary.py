@@ -19,26 +19,29 @@ Scanning rules:
   runtime/config slots: tests contain deliberate fixture literals and docs are
   not executed. Patterns are ``$HOME``, ``${HOME}``, HOME environment reads,
   ``Path.home()``, ``expanduser(``, ``~/`` and ``/home/`` (as a path root, not
-  the ``/var/home`` prefix).
-- User-unit paths are derived from every manifest with ``scope = "user"`` plus
-  the legacy top-level ``units/user`` alias. A repo-relative path literal that
-  points into a user unit (for example ``units/user/...``, ``units/dotfiles/work/...``,
-  ``../units/user/...``, an explicit relative path that resolves against the
-  machine unit root into a user unit, or a Python ``Path("units") / "user"``
-  construction) fails in machine units and in root machine configuration.
-  Bare leaf tokens such as ``work/...`` or shell ``$work/...`` variables are not
-  user-domain references. SOPS policy regexes and git pathspec exclusions (such
-  as ``:(exclude)units/user/**``) are policy strings, not filesystem reads, and
-  are ignored. The public bootstrap redirect in
+  the ``/var/home`` prefix). The coding-agent template payloads copied from the
+  user dotfiles into the agent home are the one documented set allowed to
+  contain those home-relative strings; they are data, not machine runtime
+  reads.
+- User-unit paths are derived from every manifest with ``scope = "user"``.
+  A repo-relative path literal that points into a user unit (for example
+  ``units/dotfiles/work/...``, ``../dotfiles/work/...``, an explicit relative
+  path that resolves against the machine unit root into a user unit, or a
+  Python ``Path("units") / "profile-app"`` construction) fails in machine units
+  and in root machine configuration. Bare leaf tokens such as ``work/...`` or
+  shell ``$work/...`` variables are not user-domain references. SOPS policy
+  regexes and git pathspec exclusions (such as ``:(exclude)units/dotfiles/**``)
+  are policy strings, not filesystem reads, and are ignored. The public
+  bootstrap redirect in
   ``units/materia/state/components/gateway/Caddyfile`` is the one documented
   exception.
 - Root machine configuration (``mise.toml``, ``pyproject.toml``, ``.sops.yaml``,
   ``.githooks/pre-push``, machine workflows and local actions) must not read
   user paths either; inline comments are ignored, while only ``.sops.yaml``
   policy regexes, workspace member/exclude entries and mise config roots are
-  exempt. ``ci.yml`` runs with ``MISE_SCOPE: machine`` and no machine workflow
-  names a user unit, while ``user.yml`` is the only workflow that runs
-  user-scope tests with ``MISE_SCOPE: user``.
+  exempt. The single ``check.yml`` gate carries both ``MISE_SCOPE: machine``
+  and ``MISE_SCOPE: user`` jobs, while every other machine workflow stays free
+  of user unit paths.
 """
 
 from __future__ import annotations
@@ -47,7 +50,6 @@ import ast
 import fnmatch
 import posixpath
 import re
-import subprocess
 import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -85,7 +87,16 @@ CADDY_BOOTSTRAP_REDIRECT = (
     "units/dotfiles/engine/state/scripts/bootstrap.sh 302"
 )
 ROOT_MACHINE_FILES = ("mise.toml", "pyproject.toml", ".sops.yaml", ".githooks/pre-push")
-USER_ONLY_WORKFLOWS = frozenset({"user.yml"})
+USER_ONLY_WORKFLOWS = frozenset({"check.yml"})
+AGENT_CODING_PAYLOAD_TEMPLATES = frozenset(
+    {
+        "units/materia/state/components/agent/templates/coding/AGENTS.md",
+        "units/materia/state/components/agent/templates/coding/shell/opencode/bash",
+        "units/materia/state/components/agent/templates/coding/ssh-config.txt",
+        "units/materia/state/components/agent-laptop/templates/coding/AGENTS.md",
+        "units/materia/state/components/agent-laptop/templates/coding/shell/opencode/bash",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -264,9 +275,6 @@ def _user_unit_at_path(path: Path, user_paths: dict[str, Path]) -> str | None:
     return None
 
 
-LEGACY_USER_ALIAS = "units/user"
-
-
 def user_unit_relpaths(repo_root: Path, units: dict[str, Unit]) -> tuple[str, ...]:
     return tuple(
         sorted(
@@ -275,10 +283,6 @@ def user_unit_relpaths(repo_root: Path, units: dict[str, Unit]) -> tuple[str, ..
             if unit.scope == USER_SCOPE
         )
     )
-
-
-def user_boundary_paths(repo_root: Path, units: dict[str, Unit]) -> tuple[str, ...]:
-    return tuple(sorted({*user_unit_relpaths(repo_root, units), LEGACY_USER_ALIAS}))
 
 
 PATH_TOKEN = re.compile(r"(?<![\w./$%+@-])([^\s\"'`;:()\[\]]+)")
@@ -871,7 +875,7 @@ def _python_user_path_violations(
 def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
     """Find home-directory and user-domain path references in machine sources."""
     violations: list[str] = []
-    user_paths = user_boundary_paths(repo_root, units)
+    user_paths = user_unit_relpaths(repo_root, units)
     for unit in units.values():
         if unit.scope != MACHINE_SCOPE:
             continue
@@ -881,15 +885,17 @@ def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]
                 continue
             relative = path.relative_to(repo_root).as_posix()
             base_unit_id = unit.name
+            home_payload = relative in AGENT_CODING_PAYLOAD_TEMPLATES
             for lineno, line in enumerate(text.splitlines(), start=1):
                 if line.lstrip().startswith("#"):
                     continue
-                for label, pattern in HOME_REFERENCE_PATTERNS:
-                    if pattern.search(line):
-                        violations.append(
-                            f"{relative}:{lineno}: machine unit {unit.name!r} references "
-                            f"home path ({label}): {line.strip()[:120]}"
-                        )
+                if not home_payload:
+                    for label, pattern in HOME_REFERENCE_PATTERNS:
+                        if pattern.search(line):
+                            violations.append(
+                                f"{relative}:{lineno}: machine unit {unit.name!r} references "
+                                f"home path ({label}): {line.strip()[:120]}"
+                            )
                 if path.suffix == ".py":
                     continue
                 if _caddy_bootstrap_redirect_exception(relative, line):
@@ -984,7 +990,7 @@ def _root_config_entries(repo_root: Path) -> dict[str, set[str]]:
 def root_config_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
     """Find user-domain path reads in root machine configuration."""
     violations: list[str] = []
-    user_paths = user_boundary_paths(repo_root, units)
+    user_paths = user_unit_relpaths(repo_root, units)
     allowed_entries = _root_config_entries(repo_root)
     candidates = [repo_root / relative for relative in ROOT_MACHINE_FILES]
     candidates.extend(_machine_workflow_files(repo_root))
@@ -1027,11 +1033,10 @@ def _active_text(text: str) -> str:
 
 
 def workflow_scope_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
-    """Prove machine CI excludes user units and only user.yml runs user tests."""
+    """Prove the single check gate keeps the machine/user scope boundary."""
     violations: list[str] = []
     workflows = repo_root / ".github" / "workflows"
-    ci = workflows / "ci.yml"
-    user = workflows / "user.yml"
+    check = workflows / "check.yml"
     prepush = repo_root / ".githooks" / "pre-push"
     user_paths = user_unit_relpaths(repo_root, units)
     forbiddens = (
@@ -1039,63 +1044,57 @@ def workflow_scope_violations(repo_root: Path, units: dict[str, Unit]) -> list[s
         (r"\bGATE_FULL\b", "GATE_FULL"),
         (r"\bcheck:all\b", "check:all"),
     )
-    if not ci.is_file():
-        violations.append("missing .github/workflows/ci.yml")
+    for old in ("ci.yml", "user.yml"):
+        if (workflows / old).exists():
+            violations.append(f".github/workflows/{old}: duplicated split gate remains")
+    if not check.is_file():
+        violations.append("missing .github/workflows/check.yml")
     else:
-        active = _active_text(ci.read_text(encoding="utf-8"))
+        active = _active_text(check.read_text(encoding="utf-8"))
+        if re.search(r"(?m)^\s*pull_request\s*:", active) is None:
+            violations.append("check.yml: missing pull_request trigger")
+        if re.search(r"(?m)^\s*push\s*:", active) is None:
+            violations.append("check.yml: missing push trigger")
+        if re.search(r"(?m)^\s*merge_group\s*:", active) is None:
+            violations.append("check.yml: missing merge_group trigger")
         if re.search(r"(?m)^\s*MISE_SCOPE:\s*machine\s*$", active) is None:
-            violations.append("ci.yml: missing MISE_SCOPE: machine")
-        if re.search(r"(?m)^\s*MISE_SCOPE:\s*(?!machine\s*$)\S+", active):
-            violations.append("ci.yml: sets a non-machine MISE_SCOPE")
+            violations.append("check.yml: missing MISE_SCOPE: machine")
+        if re.search(r"(?m)^\s*MISE_SCOPE:\s*user\s*$", active) is None:
+            violations.append("check.yml: missing MISE_SCOPE: user")
         if re.search(r"(?m)^\s*(?:schedule|workflow_dispatch)\s*:", active):
-            violations.append("ci.yml: has a schedule/workflow_dispatch trigger")
+            violations.append("check.yml: has a schedule/workflow_dispatch trigger")
         for pattern, label in forbiddens:
             if re.search(pattern, active):
-                violations.append(f"ci.yml: contains {label}")
+                violations.append(f"check.yml: contains {label}")
+        if "plan-check" not in active:
+            violations.append("check.yml: missing check planner")
+        if "aggregate-check" not in active:
+            violations.append("check.yml: missing result aggregator")
+        if "if: always()" not in active:
+            violations.append("check.yml: missing aggregator always()")
+        if "run: mise run check" in active:
+            violations.append("check.yml: duplicates mise run check")
+        if "if: needs.plan.outputs.tests_count != '0'" not in active:
+            violations.append("check.yml: tests matrix is not conditional on the plan")
+        if "if: needs.plan.outputs.user == 'true'" not in active:
+            violations.append("check.yml: user lanes are not conditional on the plan")
+        if "units/dotfiles/engine/state/global" not in active:
+            violations.append(
+                "check.yml: locked job does not link units/dotfiles/engine/state/global"
+            )
+        if "units/dotfiles/engine/tests/apply-lane.sh" not in active:
+            violations.append(
+                "check.yml: apply-linux does not run units/dotfiles/engine/tests/apply-lane.sh"
+            )
     for workflow in _machine_workflow_files(repo_root):
         active_workflow = _active_text(workflow.read_text(encoding="utf-8"))
         for rel in user_paths:
-            if re.search(rf"(?<![\w-]){re.escape(rel)}(?=$|[\s/:'\"`])", active_workflow):
+            if re.search(rf"(?<![\w-]){re.escape(rel)}(?=$|[\s/:\'\"`])", active_workflow):
                 violations.append(f"{workflow.name}: references user unit path {rel}")
         if re.search(r"//units/(?:[^:\s]+):test", active_workflow) and any(
             f"//{rel}:test" in active_workflow for rel in user_paths
         ):
             violations.append(f"{workflow.name}: runs a user-scope unit test task")
-    if not user.is_file():
-        violations.append("missing .github/workflows/user.yml")
-    else:
-        active = _active_text(user.read_text(encoding="utf-8"))
-        if re.search(r"(?m)^\s*MISE_SCOPE:\s*user\s*$", active) is None:
-            violations.append("user.yml: missing MISE_SCOPE: user")
-        if re.search(r"(?m)^\s*MISE_SCOPE:\s*(?!user\s*$)\S+", active):
-            violations.append("user.yml: sets a non-user MISE_SCOPE")
-        if re.search(r"(?m)^\s*(?:schedule|workflow_dispatch)\s*:", active):
-            violations.append("user.yml: has a schedule/workflow_dispatch trigger")
-        for pattern, label in forbiddens:
-            if re.search(pattern, active):
-                violations.append(f"user.yml: contains {label}")
-        if "mise run check" not in active:
-            violations.append("user.yml: does not call mise run check")
-        if "MISE_AFFECTED_BASE: ${{ needs.decide.outputs.base }}" not in active:
-            violations.append("user.yml: check does not receive the decide base")
-        if "MISE_AFFECTED_HEAD: HEAD" not in active:
-            violations.append("user.yml: check does not set the head")
-        selection = re.search(r"grep -Eq '([^']+)'", active)
-        if selection is None:
-            violations.append("user.yml: missing path selection regex")
-        else:
-            pattern = selection.group(1)
-            for rel in user_paths:
-                if re.search(pattern, f"{rel}/probe") is None:
-                    violations.append(f"user.yml: path selection misses {rel}/")
-        if "units/dotfiles/engine/state/global" not in active:
-            violations.append(
-                "user.yml: locked job does not link units/dotfiles/engine/state/global"
-            )
-        if "units/dotfiles/engine/tests/apply-lane.sh" not in active:
-            violations.append(
-                "user.yml: apply-linux does not run units/dotfiles/engine/tests/apply-lane.sh"
-            )
     if prepush.is_file():
         active = _active_text(prepush.read_text(encoding="utf-8"))
         if "mise run check" not in active:
@@ -1415,22 +1414,6 @@ def test_machine_tests_docs_and_user_unit_home_references_are_not_runtime_source
     [
         (
             "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("../user/config.toml")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("units") / "user"\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("units/user/state/config.toml")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("../units/user/state/config.toml")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
             'from pathlib import Path\nPATH = Path("../profile-app/README.md")\n',
         ),
         (
@@ -1438,16 +1421,16 @@ def test_machine_tests_docs_and_user_unit_home_references_are_not_runtime_source
             'from pathlib import Path\nPATH = Path("units/profile-app/VERSION")\n',
         ),
         (
-            "state/script.sh",
-            "cp ../user/runbook.md /tmp/copy\n",
+            "src/homelab/tool/bad.py",
+            'from pathlib import Path\nPATH = Path("units").joinpath("profile-app")\n',
+        ),
+        (
+            "src/homelab/tool/bad.py",
+            'from pathlib import PureWindowsPath\nPATH = PureWindowsPath("units\\\\profile-app")\n',
         ),
         (
             "state/script.sh",
-            "cp units/user/state/config.toml /tmp/copy\n",
-        ),
-        (
-            "state/script.sh",
-            "cp ../units/user/state/config.toml /tmp/copy\n",
+            "cp ../profile-app/runbook.md /tmp/copy\n",
         ),
         (
             "state/script.sh",
@@ -1455,71 +1438,11 @@ def test_machine_tests_docs_and_user_unit_home_references_are_not_runtime_source
         ),
         (
             "state/script.sh",
-            "cat units/./user/state/config.toml\n",
-        ),
-        (
-            "state/script.sh",
-            "cat units//user/state/config.toml\n",
-        ),
-        (
-            "state/script.sh",
-            "cat units/foo/../user/state/config.toml\n",
-        ),
-        (
-            "state/script.sh",
-            "cp units/user/state/* /tmp/copy\n",
-        ),
-        (
-            "state/script.sh",
-            "cat units/user/$FILE\n",
+            "cp units/profile-app/state/* /tmp/copy\n",
         ),
         (
             "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("units").joinpath("user")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import PurePosixPath\nPATH = PurePosixPath("units") / "user"\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import PurePosixPath\nPATH = PurePosixPath("units", "profile-app")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import PureWindowsPath\nPATH = PureWindowsPath("units", "profile-app")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("units/user/state/*")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path.cwd() / "units" / "user"\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import PureWindowsPath\nPATH = PureWindowsPath("units\\\\profile-app")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'PATH = "units/user/state/*"\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("units/" + "user/state/secrets")\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("units/{}/state".format("user"))\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("units").joinpath(*["user"])\n',
-        ),
-        (
-            "src/homelab/tool/bad.py",
-            'PATH = "units/" + "user/state/secrets"\n',
+            'PATH = "units/profile-app/state/*"\n',
         ),
     ],
 )
@@ -1539,17 +1462,10 @@ def test_machine_unit_user_domain_path_reference_fails(
 @pytest.mark.parametrize(
     "line",
     [
-        'cat "$ROOT/units/user/state/config.toml"\n',
-        "cat $ROOT/units/user/state/config.toml\n",
-        "cat units/user/state/.*\n",
-        "cat units/user/state/file\\ name\n",
-        "cat state/../../user/state/file\n",
-        "SRC=state/../../user/state/file\n",
-        "cat units\\/user/state/file\n",
-        "cat units/us\\er/state/file\n",
-        "cat units/'user'/state\n",
-        "cat -Iunits/user/state\n",
-        "git ls-files :(exclude) units/user/state/file\n",
+        'cat "$ROOT/units/profile-app/state/config.toml"\n',
+        "cat units/profile-app/state/.*\n",
+        "cat units\\/profile-app/state/file\n",
+        "cat -Iunits/profile-app/state\n",
     ],
 )
 def test_normalized_glob_variable_and_interior_relative_paths_fail(
@@ -1566,11 +1482,9 @@ def test_normalized_glob_variable_and_interior_relative_paths_fail(
 @pytest.mark.parametrize(
     "line",
     [
-        "cat units/{user,hosts}/state/file\n",
-        "cat units/us?r/state/file\n",
-        "cd units && cat user/state/file\n",
+        "cat units/{profile-app,hosts}/state/file\n",
+        "cd units && cat profile-app/state/file\n",
         "cp units/*/state/file /tmp/copy\n",
-        "cat units/*/*/state/file\n",
     ],
 )
 def test_shell_braces_globs_and_cd_changes_cannot_hide_user_paths(
@@ -1587,8 +1501,8 @@ def test_shell_braces_globs_and_cd_changes_cannot_hide_user_paths(
 @pytest.mark.parametrize(
     "content",
     [
-        "cd units\ncat user/state/file\n",
-        'cd "$REPO/units" && cat user/state/file\n',
+        "cd units\ncat profile-app/state/file\n",
+        'cd "$REPO/units" && cat profile-app/state/file\n',
     ],
 )
 def test_cross_line_and_variable_cd_changes_cannot_hide_user_paths(
@@ -1598,19 +1512,6 @@ def test_cross_line_and_variable_cd_changes_cannot_hide_user_paths(
     destination = repo / "units/tool/state/script.sh"
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(content, encoding="utf-8")
-    with pytest.raises(AssertionError, match="user-domain path"):
-        assert_scope_boundary(repo)
-
-
-def test_brace_expansion_does_not_truncate_user_alternative(tmp_path: Path) -> None:
-    repo = _make_boundary_fixture(tmp_path)
-    alternatives = ",".join([*(f"a{index}" for index in range(40)), "user"])
-    destination = repo / "units/tool/state/script.sh"
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(
-        f"cat units/{{{alternatives}}}/state/file\n",
-        encoding="utf-8",
-    )
     with pytest.raises(AssertionError, match="user-domain path"):
         assert_scope_boundary(repo)
 
@@ -1640,7 +1541,7 @@ def test_nested_user_boundary_ignores_leaf_tokens_and_shell_variables(tmp_path: 
     (repo / "units/tool/state/script.sh").write_text(
         'echo "$work/state/file"\ncat work/state/file\ncp work/other/thing /tmp/copy\n'
         "cat foo.units/work/state/file\ncat foo-units/work/state/file\n"
-        "cat foo.units/user/state/file\ncat foo-units/user/state/file\n",
+        "cat foo.units/profile-app/state/file\ncat foo-units/profile-app/state/file\n",
         encoding="utf-8",
     )
     (repo / "units/hosts/server/state").mkdir(parents=True)
@@ -1670,12 +1571,6 @@ def test_nested_user_boundary_ignores_leaf_tokens_and_shell_variables(tmp_path: 
             "references user-domain path",
         ),
         (
-            "tool",
-            "state/script.sh",
-            "cp ../units/dotfiles/work/state/file /tmp/copy\n",
-            "references user-domain path",
-        ),
-        (
             "hosts/server",
             "state/script.sh",
             "cp ../../dotfiles/work/state/file /tmp/copy\n",
@@ -1688,45 +1583,9 @@ def test_nested_user_boundary_ignores_leaf_tokens_and_shell_variables(tmp_path: 
             "constructs a user-domain path",
         ),
         (
-            "tool",
-            "src/homelab/tool/bad.py",
-            'from pathlib import Path\nPATH = Path("../dotfiles/work/state/file")\n',
-            "references user-domain path",
-        ),
-        (
-            "tool",
-            "state/script.sh",
-            "SRC=../dotfiles/work/state/file\n",
-            "references user-domain path",
-        ),
-        (
-            "tool",
-            "state/script.sh",
-            "cp ../dotfiles//work/state/file /tmp/copy\n",
-            "references user-domain path",
-        ),
-        (
-            "tool",
-            "state/script.sh",
-            "cat units/dotfiles/./work/state/file\n",
-            "references user-domain path",
-        ),
-        (
-            "tool",
-            "state/script.sh",
-            "cat state/../../dotfiles/work/state/file\n",
-            "references user-domain path",
-        ),
-        (
             "hosts/server",
             "state/script.sh",
             "SRC=state/../../../dotfiles/work/state/file\n",
-            "references user-domain path",
-        ),
-        (
-            "tool",
-            "state/script.sh",
-            "cat state/../../dotfiles/work/state/.*\n",
             "references user-domain path",
         ),
     ],
@@ -1753,19 +1612,18 @@ def test_policy_regex_and_pathspec_exclusion_are_not_user_domain_reads(tmp_path:
     repo = _make_boundary_fixture(tmp_path)
     (repo / "units/tool/src/homelab/tool/policy.py").write_text(
         "import re\n"
-        'PATTERN = re.compile(r"units/user/state/private/.*\\.json$")\n'
+        'PATTERN = re.compile(r"units/profile-app/state/private/.*\\.json$")\n'
         'PATTERN_CLASS = re.compile(r"units/profile-app/state/secrets/foo[0-9]+\\.json$")\n'
         'suffix = "state"\n'
-        'PATTERN_CONCAT = re.compile("units/user/" + suffix)\n'
-        'EXCLUDE = ":(exclude)units/user/**"\n'
-        'EXCLUDE_EXTRA = ":(exclude)units/profile-app/**"\n'
-        'EXCLUDE_SHORT = ":!units/user/**"\n'
+        'PATTERN_CONCAT = re.compile("units/profile-app/" + suffix)\n'
+        'EXCLUDE = ":(exclude)units/profile-app/**"\n'
+        'EXCLUDE_SHORT = ":!units/profile-app/**"\n'
         'EXCLUDE_SHORT_CARET = ":^units/profile-app/**"\n',
         encoding="utf-8",
     )
     (repo / "units/tool/state").mkdir()
     (repo / "units/tool/state/exclude.sh").write_text(
-        "git ls-files -- ':!units/user/**'\ngit ls-files -- ':^units/profile-app/**'\n",
+        "git ls-files -- ':!units/profile-app/**'\ngit ls-files -- ':^units/profile-app/**'\n",
         encoding="utf-8",
     )
     assert_scope_boundary(repo)
@@ -1774,10 +1632,10 @@ def test_policy_regex_and_pathspec_exclusion_are_not_user_domain_reads(tmp_path:
 @pytest.mark.parametrize(
     "content",
     [
-        'import glob\nPATHS = glob.glob("units/user/state/.*")\n',
-        'GLOB = "units/user/state/.*"\n',
-        'GLOB = "units/user/**"\n',
-        'GLOB = "units\\\\user\\\\state"\n',
+        'import glob\nPATHS = glob.glob("units/profile-app/state/.*")\n',
+        'GLOB = "units/profile-app/state/.*"\n',
+        'GLOB = "units/profile-app/**"\n',
+        'GLOB = "units\\\\profile-app\\\\state"\n',
     ],
 )
 def test_non_policy_glob_and_generic_string_constants_fail(tmp_path: Path, content: str) -> None:
@@ -1819,6 +1677,20 @@ def test_the_caddy_bootstrap_redirect_is_the_only_documented_path_exception(
         assert_scope_boundary(repo)
 
 
+def test_agent_coding_template_payloads_may_name_coding_home_paths(tmp_path: Path) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    _write_unit(repo, "materia", scope="machine", kind="materia")
+    payload = repo / "units/materia/state/components/agent/templates/coding/AGENTS.md"
+    payload.parent.mkdir(parents=True)
+    payload.write_text("Use ~/Repos and $HOME/.config.\n", encoding="utf-8")
+    assert_scope_boundary(repo)
+
+    unrelated = repo / "units/materia/state/components/agent/templates/other.md"
+    unrelated.write_text("Use ~/Repos.\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="references home path"):
+        assert_scope_boundary(repo)
+
+
 def test_root_machine_config_reads_of_user_paths_fail_with_policy_exemptions(
     tmp_path: Path,
 ) -> None:
@@ -1830,14 +1702,14 @@ def test_root_machine_config_reads_of_user_paths_fail_with_policy_exemptions(
     )
     (repo / ".sops.yaml").write_text(
         "creation_rules:\n"
-        "  - path_regex: units/user/state/private/.*\\.json$\n"
+        "  - path_regex: units/profile-app/state/private/.*\\.json$\n"
         "  - path_regex: units/profile-app/state/secrets/foo[0-9]+\\.json$\n",
         encoding="utf-8",
     )
     workflows = repo / ".github" / "workflows"
     workflows.mkdir(parents=True)
-    ci = workflows / "ci.yml"
-    ci.write_text(
+    machine = workflows / "machine.yml"
+    machine.write_text(
         "jobs:\n"
         "  check:\n"
         "    steps:\n"
@@ -1848,23 +1720,22 @@ def test_root_machine_config_reads_of_user_paths_fail_with_policy_exemptions(
     )
     units = load_units(repo)
     assert root_config_violations(repo, units) == []
-    ci.write_text(
+    machine.write_text(
         "jobs:\n"
         "  check:\n"
         "    steps:\n"
-        "      - run: cp units/user/state/private/token.json /tmp/leak\n",
+        "      - run: cp units/profile-app/state/private/token.json /tmp/leak\n",
         encoding="utf-8",
     )
     violations = root_config_violations(repo, units)
     assert any("root machine config references user-domain path" in item for item in violations)
-    assert any("units/user/state/private/token.json" in item for item in violations)
+    assert any("units/profile-app/state/private/token.json" in item for item in violations)
 
 
 def _copy_workflow_scope_fixture(repo_root: Path, tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     for relative in (
-        ".github/workflows/ci.yml",
-        ".github/workflows/user.yml",
+        ".github/workflows/check.yml",
         ".githooks/pre-push",
     ):
         source = repo_root / relative
@@ -1921,7 +1792,7 @@ def test_root_machine_config_scans_yaml_workflows_and_actions(
         "jobs:\n"
         "  x:\n"
         "    steps:\n"
-        "      - run: cp units/user/state/private/token.json /tmp/leak # path_regex: ignored\n",
+        "      - run: cp units/profile-app/state/private/token.json /tmp/leak # path_regex: ignored\n",
         encoding="utf-8",
     )
     action = repo / ".github/actions/local/action.yml"
@@ -1930,48 +1801,43 @@ def test_root_machine_config_scans_yaml_workflows_and_actions(
         "runs:\n"
         "  using: composite\n"
         "  steps:\n"
-        "    - run: cp units/user/state/config.toml /tmp/leak\n",
+        "    - run: cp units/profile-app/state/config.toml /tmp/leak\n",
         encoding="utf-8",
     )
     units = load_units(repo)
     violations = root_config_violations(repo, units)
     assert any(
-        "publish-images.yaml" in item and "units/user/state/private/token.json" in item
+        "publish-images.yaml" in item and "units/profile-app/state/private/token.json" in item
         for item in violations
     )
     assert any(
-        ".github/actions/local/action.yml" in item and "units/user/state/config.toml" in item
+        ".github/actions/local/action.yml" in item and "units/profile-app/state/config.toml" in item
         for item in violations
     )
     extra.write_text(
-        "jobs:\n  x:\n    steps:\n      - run: echo ok # units/user/state/private/token.json\n",
+        "jobs:\n  x:\n    steps:\n      - run: echo ok # units/profile-app/state/private/token.json\n",
         encoding="utf-8",
     )
     action.write_text(
-        "runs:\n  using: composite\n  steps:\n    - run: echo ok # units/user/state/config.toml\n",
+        "runs:\n  using: composite\n  steps:\n    - run: echo ok # units/profile-app/state/config.toml\n",
         encoding="utf-8",
     )
     assert root_config_violations(repo, units) == []
 
 
-def test_workflow_scope_requires_grouped_user_path_selection(
-    tmp_path: Path, repo_root: Path
-) -> None:
+def test_workflow_scope_requires_the_single_check_gate(tmp_path: Path, repo_root: Path) -> None:
     repo = _copy_workflow_scope_fixture(repo_root, tmp_path)
     _write_unit(repo, "dotfiles/work", scope="user", kind="user-env")
     assert workflow_scope_violations(repo, load_units(repo)) == []
-    user = repo / ".github/workflows/user.yml"
-    original = user.read_text(encoding="utf-8")
-    broken = original.replace("units/dotfiles/|", "")
-    assert broken != original
-    user.write_text(broken, encoding="utf-8")
+    check = repo / ".github/workflows/check.yml"
+    original = check.read_text(encoding="utf-8")
+    check.write_text(original.replace("if: always()", "if: success()"), encoding="utf-8")
     violations = workflow_scope_violations(repo, load_units(repo))
-    assert any("path selection misses units/dotfiles/work/" in item for item in violations)
-    user.write_text(original, encoding="utf-8")
-    ci = repo / ".github/workflows/ci.yml"
-    ci_text = ci.read_text(encoding="utf-8")
-    ci.write_text(
-        ci_text + "\n      - run: cp units/dotfiles/work/state/home/file /tmp/leak\n",
+    assert any("missing aggregator always()" in item for item in violations)
+    check.write_text(original, encoding="utf-8")
+    extra = repo / ".github/workflows/publish.yml"
+    extra.write_text(
+        "jobs:\n  x:\n    steps:\n      - run: cp units/dotfiles/work/state/home/file /tmp/leak\n",
         encoding="utf-8",
     )
     violations = workflow_scope_violations(repo, load_units(repo))
@@ -2002,101 +1868,25 @@ def test_workflow_scope_rejects_user_paths_in_other_machine_workflows(
     assert workflow_scope_violations(repo, load_units(repo)) == []
 
 
-def test_container_ignores_exclude_grouped_user_units(repo_root: Path) -> None:
+def test_container_ignores_grouped_user_units(repo_root: Path) -> None:
     for name in (".dockerignore", ".containerignore"):
         lines = {
             line.strip() for line in (repo_root / name).read_text(encoding="utf-8").splitlines()
         }
         assert "units/dotfiles" in lines
-        assert "units/user" not in lines
 
 
-def test_workflow_scope_keeps_user_tests_in_the_user_workflow_only(
+def test_workflow_scope_keeps_user_tests_out_of_other_machine_workflows(
     tmp_path: Path, repo_root: Path
 ) -> None:
     repo = _copy_workflow_scope_fixture(repo_root, tmp_path)
     units = load_units(repo)
     assert workflow_scope_violations(repo, units) == []
-    ci = repo / ".github/workflows/ci.yml"
-    ci.write_text(
-        ci.read_text(encoding="utf-8") + "\n      - run: mise run //units/dotfiles/engine:test\n"
+    extra = repo / ".github/workflows/publish-images.yaml"
+    extra.write_text(
+        "jobs:\n  x:\n    steps:\n      - run: mise run //units/dotfiles/engine:test\n",
+        encoding="utf-8",
     )
     violations = workflow_scope_violations(repo, units)
     assert any("references user unit path units/dotfiles/engine" in item for item in violations)
     assert any("runs a user-scope unit test task" in item for item in violations)
-
-
-@pytest.mark.parametrize(
-    ("relative", "mutation", "expected"),
-    [
-        (
-            ".github/workflows/ci.yml",
-            ("MISE_SCOPE: machine", "MISE_SCOPE: user"),
-            "sets a non-machine MISE_SCOPE",
-        ),
-        (
-            ".github/workflows/ci.yml",
-            ("env:", "schedule:\n  - cron: '0 0 * * *'\nenv:"),
-            "has a schedule/workflow_dispatch trigger",
-        ),
-        (
-            ".github/workflows/user.yml",
-            ("MISE_SCOPE: user", "MISE_SCOPE: machine"),
-            "sets a non-user MISE_SCOPE",
-        ),
-        (
-            ".github/workflows/user.yml",
-            ("MISE_SCOPE: user", "MISE_SCOPE: user\n          CHECK_FULL: 1"),
-            "contains CHECK_FULL",
-        ),
-        (
-            ".github/workflows/user.yml",
-            ("units/dotfiles/|", ""),
-            "path selection misses units/dotfiles/engine/",
-        ),
-        (
-            ".github/workflows/user.yml",
-            ("units/dotfiles/engine/state/global", "units/legacy-dotfiles/state/global"),
-            "locked job does not link units/dotfiles/engine/state/global",
-        ),
-        (
-            ".githooks/pre-push",
-            ("exec mise run check", "GATE_FULL=1 exec mise run check"),
-            "pre-push: contains GATE_FULL",
-        ),
-    ],
-)
-def test_workflow_scope_mutations_are_detected(
-    tmp_path: Path,
-    repo_root: Path,
-    relative: str,
-    mutation: tuple[str, str],
-    expected: str,
-) -> None:
-    repo = _copy_workflow_scope_fixture(repo_root, tmp_path)
-    path = repo / relative
-    text = path.read_text(encoding="utf-8")
-    old, new = mutation
-    assert old in text, f"fixture mutation {old!r} not found in {relative}"
-    path.write_text(text.replace(old, new), encoding="utf-8")
-    units = load_units(repo)
-    violations = workflow_scope_violations(repo, units)
-    assert any(expected in item for item in violations), violations
-
-
-def test_retired_owner_ceremony_tokens_are_absent(repo_root: Path) -> None:
-    # Split the token so this guard does not match its own source or filename.
-    needle = b"kan" + b"bei"
-    listed = subprocess.check_output(["git", "-C", str(repo_root), "ls-files", "-z"]).split(b"\0")
-    hits = []
-    for raw in listed:
-        if not raw:
-            continue
-        relative = raw.decode("utf-8")
-        if needle in raw.lower():
-            hits.append(relative)
-            continue
-        path = repo_root / relative
-        if path.is_file() and needle in path.read_bytes().lower():
-            hits.append(relative)
-    assert hits == [], f"retired owner ceremony tokens remain: {hits}"

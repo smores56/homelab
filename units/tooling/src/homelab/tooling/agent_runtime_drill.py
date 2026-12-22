@@ -15,8 +15,9 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from homelab.boot_helper.storage import StorageTable
+
 from ._common import CliExit, bash_quote, env_default, last_line, repo_root
-from .storage import StorageTable
 
 PROG = "agent-runtime-drill"
 RESTICPROFILE_IMAGE = "docker.io/creativeprojects/resticprofile:0.35.0"

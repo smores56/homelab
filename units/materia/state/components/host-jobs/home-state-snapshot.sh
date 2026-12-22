@@ -14,7 +14,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd -- "$here/../../../.." && pwd)
 # The script may be installed by Materia under /var/lib/materia/scripts while
 # the shared table stays image-owned at /usr/libexec/storage-layout, a shim to
-# `homelab-tooling storage-layout`. STORAGE_LAYOUT overrides the command path.
+# `homelab-boot-helper storage-layout`. STORAGE_LAYOUT overrides the command path.
 layout=${STORAGE_LAYOUT:-}
 storage_layout() {
   if [[ -n $layout ]]; then
@@ -22,7 +22,7 @@ storage_layout() {
   elif [[ -x /usr/libexec/storage-layout ]]; then
     /usr/libexec/storage-layout "$@"
   else
-    PYTHONPATH="$repo/units/tooling/src" python3 -m homelab.tooling.cli storage-layout "$@"
+    PYTHONPATH="$repo/units/boot-helper/src" python3 -m homelab.boot_helper.cli storage-layout "$@"
   fi
 }
 

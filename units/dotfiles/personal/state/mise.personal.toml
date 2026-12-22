@@ -5,17 +5,18 @@
 repos_root = "~/Repos"
 repos_depth = "3"
 
-# The web terminal and its session keeper (units/hosts/server/runbook.md §7.1). The
-# server image ships /usr/bin/zellij; these mise-declared units let the owner's
-# manager run the terminal and keep `smortress` alive without an image unit
-# owning their enablement or drift. systemd directives the schema has no key for
-# live in the drop-ins below.
+# The web terminal and its session keeper (units/hosts/server/runbook.md §7.1).
+# Zellij is the owner's mise-installed tool (`aqua:zellij-org/zellij` in
+# mise.linux.toml); these mise-declared units let the owner's manager run the
+# terminal through the owner's mise shim and keep `smortress` alive without an
+# image unit owning their enablement or drift. systemd directives the schema has
+# no key for live in the drop-ins below.
 [bootstrap.linux.systemd.units.zellij-main]
 description = "keep the owner's smortress zellij session alive"
 type = "oneshot"
 working_directory = "%h"
 environment = { PATH = "%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin", TERM = "xterm-256color", XDG_CACHE_HOME = "%h/.cache", XDG_DATA_HOME = "%h/.local/share", SSH_AUTH_SOCK = "%t/agent-forwarded" }
-exec_start = "-/usr/bin/zellij attach smortress --create-background"
+exec_start = "-%h/.local/share/mise/shims/zellij attach smortress --create-background"
 standard_error = "null"
 start = false
 wanted_by = []
@@ -32,7 +33,7 @@ description = "zellij web terminal"
 type = "simple"
 working_directory = "%h"
 environment = { PATH = "%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin", TERM = "xterm-256color", XDG_CACHE_HOME = "%h/.cache", XDG_DATA_HOME = "%h/.local/share", SSH_AUTH_SOCK = "%t/agent-forwarded" }
-exec_start = "/usr/bin/zellij web --ip 127.0.0.1 --port 8082"
+exec_start = "%h/.local/share/mise/shims/zellij web --ip 127.0.0.1 --port 8082"
 restart = "always"
 restart_sec = "5s"
 

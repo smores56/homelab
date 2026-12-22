@@ -2,21 +2,22 @@
 name = "homelab-edge"
 version = "0.0.1"
 requires-python = ">=3.14"
-dependencies = ["homelab-platform", "homelab-recovery", "homelab-tooling"]
+dependencies = ["homelab-boot-helper"]
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
+source-exclude = ["check*.py"]
 module-name = "homelab.edge"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-core"]
+dev = ["homelab-core", "homelab-platform", "homelab-tooling"]
 
 [tool.uv.sources]
+homelab-boot-helper = { workspace = true }
 homelab-core = { workspace = true }
 homelab-platform = { workspace = true }
-homelab-recovery = { workspace = true }
 homelab-tooling = { workspace = true }

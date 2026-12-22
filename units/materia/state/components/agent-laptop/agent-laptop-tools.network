@@ -1,0 +1,10 @@
+# The sealed bridge for the laptop agent's local MCP broker listener
+# (10.89.79.0/24). There is no default route and IPv6 is disabled.
+[Unit]
+Description=Agent laptop MCP tools network (no egress)
+
+[Network]
+Subnet=10.89.79.0/24
+Options=no_default_route=true
+IPv6=false
+NetworkDeleteOnStop=true

@@ -7,9 +7,8 @@ import re
 from pathlib import Path
 
 import pytest
-from homelab.tooling import storage
-from homelab.tooling.cli import main
-from homelab.tooling.storage import (
+from homelab.boot_helper import storage
+from homelab.boot_helper.storage import (
     DATASET_MOUNT,
     DATASET_ORDER,
     DATASET_ROOTS,
@@ -17,6 +16,7 @@ from homelab.tooling.storage import (
     StorageTable,
     path_canonical,
 )
+from homelab.tooling.cli import main
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -482,7 +482,7 @@ def test_retired_tenant_rows_are_gone_from_every_table() -> None:
     assert table.project_quota_for("/var/lib/cache/apps/containers") == ""
     assert table.project_id_for("/var/lib/cache/apps/containers") == ""
     assert table.path_owner_for("/var/lib/cache/apps") == "1000:1000"
-    source = (REPO_ROOT / "units/tooling/src/homelab/tooling/storage.py").read_text()
+    source = (REPO_ROOT / "units/boot-helper/src/homelab/boot_helper/storage.py").read_text()
     assert "state/apps" not in source
     assert "apps:apps" not in source
 
@@ -707,7 +707,9 @@ def test_storage_layout_cli_uses_env_roots(
 
 
 def test_containerfile_installs_tooling_source_and_command_shims() -> None:
-    containerfile = (REPO_ROOT / "units/hosts/server/image/Containerfile").read_text()
+    from homelab.tooling.modules import render_host_text
+
+    containerfile = render_host_text(REPO_ROOT, "server")
     assert (
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile
@@ -717,5 +719,5 @@ def test_containerfile_installs_tooling_source_and_command_shims() -> None:
         "init-data-luks open-hdd fix-crypttab; do"
     ) in containerfile
     assert (
-        'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli %s "$@"'
+        'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli %s "$@"'
     ) in containerfile

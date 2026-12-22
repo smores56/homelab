@@ -219,3 +219,133 @@ def test_exempt_workflow_may_not_hold_write_credentials(tmp_path: Path):
     proc = run_checker(repo)
     assert proc.returncode != 0
     assert "the pre-merge plan may hold only the read-only credentials" in combined(proc)
+
+
+def add_action(repo: Path, name: str, text: str) -> None:
+    directory = repo / ".github" / "actions" / name
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "action.yml").write_text(text)
+
+
+def test_pr_workflow_follows_local_composite_action_secrets(tmp_path: Path):
+    repo = git_repo(tmp_path)
+    add_workflow(
+        repo,
+        "check.yml",
+        """\
+on:
+  pull_request:
+jobs:
+  check:
+    steps:
+      - uses: ./.github/actions/demo
+""",
+    )
+    add_action(
+        repo,
+        "demo",
+        """\
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo ${{ secrets.R2_STATE_ACCESS_KEY_ID }}
+""",
+    )
+    proc = run_checker(repo)
+    assert proc.returncode != 0
+    assert (
+        ".github/actions/demo/action.yml: pull_request workflow references "
+        "secrets.R2_STATE_ACCESS_KEY_ID" in combined(proc)
+    )
+
+
+def test_pr_workflow_follows_transitive_composite_actions(tmp_path: Path):
+    repo = git_repo(tmp_path)
+    add_workflow(
+        repo,
+        "check.yml",
+        """\
+on:
+  pull_request:
+jobs:
+  check:
+    steps:
+      - uses: ./.github/actions/outer
+""",
+    )
+    add_action(
+        repo,
+        "outer",
+        """\
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/inner
+""",
+    )
+    add_action(
+        repo,
+        "inner",
+        """\
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
+""",
+    )
+    proc = run_checker(repo)
+    assert proc.returncode != 0
+    assert (
+        ".github/actions/inner/action.yml: pull_request workflow references "
+        "secrets.TAILSCALE_OAUTH_CLIENT_SECRET" in combined(proc)
+    )
+
+
+def test_missing_local_composite_action_fails(tmp_path: Path):
+    repo = git_repo(tmp_path)
+    add_workflow(
+        repo,
+        "check.yml",
+        """\
+on:
+  pull_request:
+jobs:
+  check:
+    steps:
+      - uses: ./.github/actions/missing
+""",
+    )
+    proc = run_checker(repo)
+    assert proc.returncode != 0
+    assert "a pull_request workflow uses a local action that is not here" in combined(proc)
+
+
+def test_composite_action_with_only_github_token_passes(tmp_path: Path):
+    repo = git_repo(tmp_path)
+    add_workflow(
+        repo,
+        "check.yml",
+        """\
+on:
+  pull_request:
+jobs:
+  check:
+    steps:
+      - uses: ./.github/actions/demo
+""",
+    )
+    add_action(
+        repo,
+        "demo",
+        """\
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo ${{ secrets.GITHUB_TOKEN }}
+""",
+    )
+    proc = run_checker(repo)
+    assert proc.returncode == 0, combined(proc)

@@ -55,7 +55,7 @@ REPOSITORY = (
 ENDPOINT = "https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com"
 USERNAME = "sam@sammohr.dev"
 REGION = "auto"
-BLOB_PATH = Path("units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret")
+BLOB_PATH = Path("units/materia/state/components/gateway/recovery.secret.json")
 
 VAULT_PATH = Path("units/materia/state/secrets/vault.yml")
 RESTIC_EXTRACT = '["hosts"]["server"]["restic"]["password"]'

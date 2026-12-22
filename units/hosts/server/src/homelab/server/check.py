@@ -193,7 +193,27 @@ class Context:
         return self.root / relative
 
     def text(self, relative: str | Path, *, base: Path | None = None) -> str:
-        return _read_text(self.path(relative, base=base))
+        target = self.path(relative, base=base)
+        if not target.exists():
+            try:
+                parts = target.relative_to(self.root).parts
+            except ValueError:
+                parts = ()
+            if (
+                len(parts) == 5
+                and parts[:2] == ("units", "hosts")
+                and parts[3:] == ("image", "Containerfile")
+            ):
+                try:
+                    from homelab.tooling.modules import ModuleError, render_host_text
+
+                    try:
+                        return render_host_text(self.root, parts[2])
+                    except ModuleError:
+                        return ""
+                except ImportError:
+                    return ""
+        return _read_text(target)
 
     def lines(self, relative: str | Path, *, base: Path | None = None) -> list[str]:
         return self.text(relative, base=base).splitlines()
@@ -307,9 +327,20 @@ class Context:
                 return candidate
         return self.root / "units/platform/src"
 
+    def _repo_boot_helper_src(self) -> Path:
+        for root in (self.root, self._module_root):
+            candidate = root / "units/boot-helper/src"
+            if candidate.is_dir():
+                return candidate
+        return self.root / "units/boot-helper/src"
+
     def _env_with_paths(self) -> dict[str, str]:
         env = dict(os.environ)
-        paths = [str(self._repo_tooling_src()), str(self._repo_platform_src())]
+        paths = [
+            str(self._repo_tooling_src()),
+            str(self._repo_platform_src()),
+            str(self._repo_boot_helper_src()),
+        ]
         existing = env.get("PYTHONPATH")
         if existing:
             paths.append(existing)
@@ -507,6 +538,25 @@ class Context:
         return sources
 
     def copy_source_exists(self, source: str) -> bool:
+        if source.startswith(".rendered/"):
+            if source.rstrip("/") == ".rendered/systemd":
+                return (
+                    self.path("units/platform/src/homelab/platform/render_units.py").is_file()
+                    and self.path("units/platform/state/hosts.d/server.env").is_file()
+                    and self.path("units/platform/state/systemd/units").is_dir()
+                )
+            if source == ".rendered/containers/policy.json":
+                return (
+                    self.path("units/platform/state/containers/render-policy.sh").is_file()
+                    and self.path("units/platform/state/containers/policy.json").is_file()
+                    and self.path("units/platform/state/containers/policy.d/server.json").is_file()
+                )
+            if source == ".rendered/sysext/layers.toml":
+                return (
+                    self.path("units/platform/state/sysext/layer.py").is_file()
+                    and self.path("units/hosts/server/state/sysext/layers").is_dir()
+                )
+            return False
         if any(char in source for char in "*?["):
             return bool(list(self.root.glob(source)))
         return (self.root / source).exists()

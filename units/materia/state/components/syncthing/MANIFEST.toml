@@ -10,9 +10,9 @@ RestartedBy = ["syncthing-hostcheck.container"]
 
 [[Services]]
 Service = "syncthing-gui-proxy.service"
-Type = "unit"
-RestartedBy = ["syncthing-hostcheck.container"]
+RestartedBy = ["syncthing-gui-proxy.container", "Caddyfile", "syncthing-hostcheck.container"]
 
+# BEGIN GENERATED BACKUP SERVICES (homelab-tooling backups render)
 [[Services]]
 Service = "files-backup-ssd.service"
 Type = "unit"
@@ -51,3 +51,4 @@ RestartedBy = ["files-backup-r2.service", "profiles.toml"]
 Service = "syncthing-backup@files-backup-r2.timer"
 Type = "unit"
 RestartedBy = ["syncthing-backup@.timer"]
+# END GENERATED BACKUP SERVICES

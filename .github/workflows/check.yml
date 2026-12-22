@@ -1,0 +1,617 @@
+# One PR/push/merge-group gate and one required check (design:runtime
+# realignment). The plan job always runs: it resolves the diff base, runs
+# mise's affected selection, and marks which conditional lanes apply. The
+# statics, security guards and change-impact guards are always-on children;
+# affected tests, the user-scope lanes and the read-only tofu plan are
+# conditional on the plan. The final `check` job is the only required check and
+# fails on plan or child failure/cancellation or an unexpected skip.
+name: check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: plan affected checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.select.outputs.base }}
+      tests_matrix: ${{ steps.plan.outputs.tests_matrix }}
+      tests_count: ${{ steps.plan.outputs.tests_count }}
+      user_tests_matrix: ${{ steps.plan.outputs.user_tests_matrix }}
+      user_tests_count: ${{ steps.plan.outputs.user_tests_count }}
+      user: ${{ steps.plan.outputs.user }}
+      tofu: ${{ steps.plan.outputs.tofu }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: select the diff base and changed paths
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          changed=$RUNNER_TEMP/changed
+          : >"$changed"
+          base=''
+          case "$EVENT" in
+            pull_request) base=$BASE_SHA ;;
+            push) base=$BEFORE ;;
+            merge_group) base=$MERGE_BASE_SHA ;;
+          esac
+          if [[ -n $base && ! $base =~ ^0+$ ]]; then
+            compare=$(git merge-base "$base" HEAD) || {
+              printf '::error::%s has no merge base with HEAD\n' "$base"
+              exit 2
+            }
+            base=$compare
+          else
+            base=''
+          fi
+          if [[ -z $base ]] && git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+            base=$(git merge-base HEAD origin/main 2>/dev/null || true)
+          fi
+          if [[ -z $base ]]; then
+            base=$(git rev-parse --verify -q HEAD~1 2>/dev/null || true)
+          fi
+          if [[ -z $base ]]; then
+            printf '::error::no diff base: pass a pull request or push base, fetch origin/main, or use a commit with a parent\n' >&2
+            exit 2
+          fi
+          git diff --name-only "$base" HEAD >"$changed"
+          printf 'base=%s\n' "$base" >>"$GITHUB_OUTPUT"
+          printf 'changed paths (%s):\n' "$(wc -l <"$changed")"
+          if [[ -s $changed ]]; then
+            sed 's/^/  /' "$changed"
+          fi
+      - name: plan affected tests and lanes
+        id: plan
+        env:
+          BASE: ${{ steps.select.outputs.base }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          affected=$RUNNER_TEMP/affected.json
+          mise run --affected --affected-base "$BASE" --affected-head HEAD --affected-json test >"$affected"
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
+            python3 -m homelab.tooling.cli plan-check \
+              --changed-file "$RUNNER_TEMP/changed" \
+              --affected-json "$affected" \
+              --event "$EVENT" --github-output >>"$GITHUB_OUTPUT"
+
+  format:
+    name: format
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: check Python formatting
+        env:
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
+        run: mise run format
+
+  lint-ruff:
+    name: lint:ruff
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: lint Python
+        env:
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
+        run: mise run lint:ruff
+
+  ty:
+    name: ty
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: type-check the tree
+        env:
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
+        run: mise run ty
+
+  lint-shell:
+    name: lint:shell
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: check shell formatting and lint
+        env:
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
+        run: mise run lint:shell
+
+  actionlint:
+    name: actionlint
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: lint GitHub workflows
+        env:
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
+        run: mise run lint:actions
+
+  action-pins:
+    name: action pins
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: scan every workflow and composite action for SHA pins
+        run: mise exec -- uv run --locked --all-packages homelab-tooling check-action-pins
+
+  pr-secret-boundary:
+    name: PR secret boundary
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: check the PR secret boundary through local workflows and actions
+        run: mise exec -- uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
+
+  owner-guard:
+    name: owner guard
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: reject a non-owner edit to the code deciding this check
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "$BASE" HEAD >"$RUNNER_TEMP/changed"
+          mise exec -- uv run --locked --all-packages homelab-tooling \
+            check-ci-owner-guard "$ACTOR" "$OWNER" <"$RUNNER_TEMP/changed"
+
+  change-impact:
+    name: change impact and reboot impact
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: classify the diff and run the structural plane guards
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "$BASE" HEAD >"$RUNNER_TEMP/changed"
+          mise exec -- uv run --locked --all-packages homelab-tooling \
+            change-impact --paths "$RUNNER_TEMP/changed" --check --github-output
+
+  guards:
+    name: remaining guards
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: run drift, plane, layout and workspace guards
+        run: |
+          set -euo pipefail
+          mise exec -- uv run --locked --all-packages homelab-tooling check-sops-drift
+          mise exec -- uv run --locked --all-packages homelab-tooling check-plane-graph
+          mise exec -- uv run --locked --all-packages homelab-tooling check-home-layout
+          mise exec -- uv run --locked --all-packages pytest \
+            units/homelab/tests/test_workspace_dependencies.py \
+            units/homelab/tests/test_task_sources.py \
+            units/homelab/tests/test_scope_boundary.py \
+            units/homelab/tests/test_build_cache.py
+
+  tests:
+    name: tests (${{ matrix.task }})
+    needs: plan
+    if: needs.plan.outputs.tests_count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.tests_matrix) }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: run the affected machine test task
+        env:
+          TASK: ${{ matrix.task }}
+          MISE_SCOPE: machine
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
+        run: mise run "$TASK"
+
+  user-tests:
+    name: user tests (${{ matrix.task }})
+    needs: plan
+    if: needs.plan.outputs.user_tests_count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.user_tests_matrix) }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: run the affected user test task
+        env:
+          TASK: ${{ matrix.task }}
+          MISE_SCOPE: user
+          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
+          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
+          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
+        run: mise run "$TASK"
+
+  user-locked:
+    name: user locked tool install
+    needs: plan
+    if: needs.plan.outputs.user == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+            disable_tools: ""
+          - os: ubuntu-24.04-arm
+            sha256: cd01b6306bb8e9fc9d5620b8ef9715b48462e1d7e064b65a1bf0f32e3368535f
+            disable_tools: github:olastor/age-plugin-fido2-hmac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/mise/downloads-cas
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-locked-${{ hashFiles('units/dotfiles/engine/state/global/*.lock', 'units/dotfiles/engine/state/mise.build.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: ${{ matrix.sha256 }}
+          install: false
+          cache: false
+      - name: link the global config and select profiles the way a machine does
+        run: |
+          mkdir -p "$HOME/.config"
+          ln -s "$PWD/units/dotfiles/engine/state/global" "$HOME/.config/mise"
+          printf 'env = ["desktop-linux", "personal"]\n' > units/dotfiles/engine/state/global/miserc.local.toml
+      - name: install the locked global tools
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/units/dotfiles/engine/state
+          MISE_DISABLE_TOOLS: ${{ matrix.disable_tools }}
+        run: cd units/dotfiles/engine/state && mise install --locked
+
+  user-apply-linux:
+    name: user Fedora apply lane
+    needs: plan
+    if: needs.plan.outputs.user == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: cache mise downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/mise-cache
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-apply-${{ hashFiles('units/dotfiles/engine/state/global/*.lock', 'units/dotfiles/engine/state/mise.build.lock') }}
+          restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          install: false
+          cache: false
+      - name: install podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+      - name: apply into a throwaway HOME on Fedora
+        run: |
+          mkdir -p "$RUNNER_TEMP/mise-cache"
+          podman run --rm \
+            -e HOME=/root -e TERM=dumb -e MISE_CACHE_DIR=/root/.cache/mise \
+            -v "$RUNNER_TEMP/mise-cache:/root/.cache/mise" \
+            -v "$PWD:/src:ro" \
+            -v "$(command -v mise):/usr/local/bin/mise:ro" \
+            -w /src fedora:43 \
+            sh -euxc 'dnf install -y git >/dev/null
+                      sh units/dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'
+
+  tofu-plan:
+    name: tofu plan
+    needs: plan
+    if: needs.plan.outputs.tofu == 'true'
+    uses: ./.github/workflows/tofu-plan-pr.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      pull-requests: write
+
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - plan
+      - format
+      - lint-ruff
+      - ty
+      - lint-shell
+      - actionlint
+      - action-pins
+      - pr-secret-boundary
+      - owner-guard
+      - change-impact
+      - guards
+      - tests
+      - user-tests
+      - user-locked
+      - user-apply-linux
+      - tofu-plan
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: validate the plan and every child result
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PLAN_TESTS_COUNT: ${{ needs.plan.outputs.tests_count }}
+          PLAN_USER_TESTS_COUNT: ${{ needs.plan.outputs.user_tests_count }}
+          PLAN_USER: ${{ needs.plan.outputs.user }}
+          PLAN_TOFU: ${{ needs.plan.outputs.tofu }}
+          RESULT_FORMAT: ${{ needs.format.result }}
+          RESULT_LINT_RUFF: ${{ needs.lint-ruff.result }}
+          RESULT_TY: ${{ needs.ty.result }}
+          RESULT_LINT_SHELL: ${{ needs.lint-shell.result }}
+          RESULT_ACTIONLINT: ${{ needs.actionlint.result }}
+          RESULT_ACTION_PINS: ${{ needs.action-pins.result }}
+          RESULT_PR_SECRET_BOUNDARY: ${{ needs.pr-secret-boundary.result }}
+          RESULT_OWNER_GUARD: ${{ needs.owner-guard.result }}
+          RESULT_CHANGE_IMPACT: ${{ needs.change-impact.result }}
+          RESULT_GUARDS: ${{ needs.guards.result }}
+          RESULT_TESTS: ${{ needs.tests.result }}
+          RESULT_USER_TESTS: ${{ needs.user-tests.result }}
+          RESULT_USER_LOCKED: ${{ needs.user-locked.result }}
+          RESULT_USER_APPLY_LINUX: ${{ needs.user-apply-linux.result }}
+          RESULT_TOFU_PLAN: ${{ needs.tofu-plan.result }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli \
+            aggregate-check \
+            --plan-result "$PLAN_RESULT" \
+            --plan-value "tests_count=$PLAN_TESTS_COUNT" \
+            --plan-value "user_tests_count=$PLAN_USER_TESTS_COUNT" \
+            --plan-value "user=$PLAN_USER" \
+            --plan-value "tofu=$PLAN_TOFU" \
+            --result "format=$RESULT_FORMAT" \
+            --result "lint-ruff=$RESULT_LINT_RUFF" \
+            --result "ty=$RESULT_TY" \
+            --result "lint-shell=$RESULT_LINT_SHELL" \
+            --result "actionlint=$RESULT_ACTIONLINT" \
+            --result "action-pins=$RESULT_ACTION_PINS" \
+            --result "pr-secret-boundary=$RESULT_PR_SECRET_BOUNDARY" \
+            --result "owner-guard=$RESULT_OWNER_GUARD" \
+            --result "change-impact=$RESULT_CHANGE_IMPACT" \
+            --result "guards=$RESULT_GUARDS" \
+            --result "tests=$RESULT_TESTS" \
+            --result "user-tests=$RESULT_USER_TESTS" \
+            --result "user-locked=$RESULT_USER_LOCKED" \
+            --result "user-apply-linux=$RESULT_USER_APPLY_LINUX" \
+            --result "tofu-plan=$RESULT_TOFU_PLAN"

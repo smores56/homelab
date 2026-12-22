@@ -1,0 +1,24 @@
+# Task sources replace the root collection default wholesale, so restate the
+# canonical local and `^glob` entries and add only non-upstream files this
+# unit's suites read: the platform renderer inputs and the host image fragments.
+[tasks.test]
+description = "Run this unit's pytest suite"
+sources = [
+  "src/**",
+  "tests/**",
+  "state/**",
+  "image/**",
+  "unit.toml",
+  "pyproject.toml",
+  "../../uv.lock",
+  "../../pyproject.toml",
+  "^src/**",
+  "^tests/fixtures/**",
+  "^state/**",
+  "^image/**",
+  "^unit.toml",
+  "^pyproject.toml",
+  "../../units/hosts/**",
+  "../../units/platform/**",
+  "../../units/tooling/src/**",
+]

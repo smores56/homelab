@@ -4,9 +4,10 @@
 # It is a Quadlet of the runtime image (SDLC #1241): /usr/libexec/agent-config-seed
 # is units/agent-runtime/image/Containerfile's, with the bash and python that image
 # carries, and the bootc image ships neither the program nor this file. The
-# templates it copies stay the bootc image's, mounted from the rootfs: they are
-# what an operator's copy starts from, reviewed beside the docs that explain them,
-# and a program change must not be the way they change.
+# templates are the agent component's native resources under
+# /var/lib/materia/components/agent/templates/, mounted read-only: they are what
+# an operator's copy starts from, reviewed beside the docs that explain them, and
+# a software change must not be the way they change.
 #
 # Seeding is a `cp -n` and a JSON write, and the password is passed on a file
 # descriptor rather than in argv, so the value never reaches a process table or a
@@ -58,9 +59,9 @@ Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw
 # The assistant password is a Podman secret mounted at the path the seed reads.
 Secret=materia-agent-assistant-password,type=mount,target=/run/secrets/agent-assistant-password,uid=0,gid=0,mode=0400
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
-# The templates, the hledger account mapping and the roots list: image content,
-# read where it ships.
-Volume=/usr/share/homelab/agent:/usr/share/homelab/agent:ro
+# The templates, the hledger account mapping and the roots list: native Materia
+# component content, mounted read-only at the path the seed reads.
+Volume=/var/lib/materia/components/agent/templates:/var/lib/materia/components/agent/templates:ro
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL

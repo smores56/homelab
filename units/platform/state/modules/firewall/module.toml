@@ -1,0 +1,6 @@
+name = "firewall"
+description = "Firewalld zones and host firewall helper units."
+requires = ["core-boot"]
+fragments = ["fragments/edge.Containerfile", "fragments/laptop.Containerfile", "fragments/server.Containerfile", "fragments/tang.Containerfile"]
+inputs = []
+files = []

@@ -13,6 +13,7 @@ from typing import Any
 STATE_RELATIVE = Path("units/materia/state")
 EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
     "smortress": (
+        "principals",
         "opdshelf",
         "beszel",
         "navidrome",
@@ -25,6 +26,7 @@ EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
         "warpgate",
     ),
     "smoresnet": ("gateway",),
+    "smorespro": ("principals", "agent-laptop"),
 }
 ALLOWED_ROOT_SECTIONS = frozenset(
     {"Hosts", "Roles", "Overrides", "Extensions", "Remotes", "Snippets"}
@@ -45,7 +47,7 @@ SERVICE_FIELDS = frozenset(
     }
 )
 SERVICE_STATES = frozenset({"normal", "lazy", "inert"})
-UNIT_SUFFIXES = frozenset({".service", ".timer"})
+UNIT_SUFFIXES = frozenset({".service", ".timer", ".socket"})
 QUADLET_SUFFIXES = frozenset(
     {".container", ".network", ".volume", ".pod", ".build", ".image", ".kube"}
 )
@@ -76,6 +78,7 @@ DATA_SUFFIXES = frozenset(
         ".html",
         ".css",
         ".js",
+        ".ts",
         ".svg",
         ".png",
         ".jpg",
@@ -87,7 +90,7 @@ DATA_SUFFIXES = frozenset(
     }
 )
 BINARY_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".ico", ".woff", ".woff2"})
-DATA_FILENAMES = frozenset({"Caddyfile"})
+DATA_FILENAMES = frozenset({"Caddyfile", "bash"})
 SECRET_TOKEN = re.compile(r"(?<![A-Za-z0-9_-])materia-[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
@@ -206,7 +209,11 @@ def is_safe_relative_resource(name: str) -> bool:
 def resolve_resource(component_dir: Path, name: str) -> Path | None:
     if not isinstance(name, str) or not name.strip():
         return None
-    for candidate in (name, template_name(name)):
+    candidates = [name, f"{name}.gotmpl"]
+    template = template_name(name)
+    if template is not None:
+        candidates.extend((template, f"{template}.gotmpl"))
+    for candidate in candidates:
         if not candidate:
             continue
         path = PurePosixPath(candidate)
@@ -238,5 +245,7 @@ def classify_resource(relative_path: str) -> str:
     if suffix in TEMPLATE_SUFFIXES:
         return "template"
     if suffix in DATA_SUFFIXES or path.name in DATA_FILENAMES:
+        return "data"
+    if suffix == ".md" and path.name == "AGENTS.md" and "templates" in path.parts:
         return "data"
     return "unknown"

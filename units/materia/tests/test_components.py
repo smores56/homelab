@@ -17,6 +17,25 @@ from homelab.materia.source import (
 from homelab.tooling._catalog import app_image_matches
 
 REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
+    "agent-laptop": {
+        "MANIFEST.toml",
+        "agent-laptop-setup.service",
+        "agent-laptop-setup.sh",
+        "templates/coding/AGENTS.md",
+        "templates/coding/agent-coding.container.txt",
+        "templates/coding/mise-agent.toml",
+        "templates/coding/opencode.json",
+        "templates/coding/plugins/one-coordinator/plugin.toml",
+        "templates/coding/plugins/one-coordinator/index.ts",
+        "templates/coding/shell/opencode/bash",
+        "agent-laptop-agentgateway.container",
+        "agent-laptop-agentgateway-egress.container",
+        "agent-laptop-tools.network",
+        "agent-laptop-tools-egress.network",
+        "agent-laptop-egress.network",
+        "gateway/agents.yaml",
+        "gateway/agents-egress.yaml",
+    },
     "agent": {
         "MANIFEST.toml",
         "agent-local.container",
@@ -60,11 +79,36 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-collect-finance.service",
         "agent-collect-finance.timer",
         "agent-mail-stream.service",
-        "agent-opencode-update.sh",
+        "agent-home-seed.service",
+        "agent-home-seed.sh",
+        "browser-cdp-proxy.socket",
+        "browser-cdp-proxy.service",
+        "templates/coding/AGENTS.md",
+        "templates/coding/agent-coding.container.txt",
+        "templates/coding/mise-agent.toml",
+        "templates/coding/opencode.json",
+        "templates/coding/plugins/one-coordinator/plugin.toml",
+        "templates/coding/plugins/one-coordinator/index.ts",
+        "templates/coding/shell/opencode/bash",
+        "templates/coding/ssh-config.txt",
         "assistant-opencode-update.sh",
         "assistant-opencode-update.service",
         "assistant-opencode-update.timer",
         "profiles.toml",
+        "templates/AGENTS.md",
+        "templates/egress-policy.json",
+        "templates/hledger-accounts.json",
+        "templates/opencode.json",
+        "templates/watch-roots.json",
+    },
+    "principals": {
+        "MANIFEST.toml",
+        "principals.conf.gotmpl",
+        "homes.conf.gotmpl",
+        "principals-apply.service",
+        "principals-acl.sh",
+        "principals-check.sh",
+        "principals-subuid.sh",
     },
     "beszel": {
         "MANIFEST.toml",
@@ -87,8 +131,9 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "Caddyfile",
         "caddy-apply.sh",
         "caddy-apply.service",
-        "copyparty.service",
-        "recovery.service",
+        "caddy.container",
+        "recovery.container",
+        "recovery.secret.json",
         "site/index.html",
         "site/style.css",
         "site/favicon.ico",
@@ -138,9 +183,10 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
     },
     "syncthing": {
         "MANIFEST.toml",
+        "Caddyfile",
         "syncthing.container",
         "syncthing-hostcheck.container",
-        "syncthing-gui-proxy.service",
+        "syncthing-gui-proxy.container",
         "profiles.toml",
     },
     "warpgate": {
@@ -163,6 +209,14 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
 }
 
 EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
+    "agent-laptop/agent-laptop-agentgateway.container": (
+        "cr.agentgateway.dev/agentgateway@sha256:"
+        "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+    ),
+    "agent-laptop/agent-laptop-agentgateway-egress.container": (
+        "cr.agentgateway.dev/agentgateway@sha256:"
+        "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+    ),
     "agent/agent-config.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
     "agent/agent-egress-proxy.container": "ghcr.io/smores56/homelab/agent-egress:latest",
     "agent/agent-local.container": "ghcr.io/smores56/homelab/assistant:latest",
@@ -184,7 +238,7 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     ),
     "agent/agent-jmap.container": "ghcr.io/smores56/homelab/agent-jmap:latest",
     "agent/agent-model.container": "ghcr.io/ggml-org/llama.cpp:server-cuda",
-    "agent/browser.container": "docker.io/chromedp/headless-shell:latest",
+    "agent/browser.container": "ghcr.io/smores56/homelab/browser:latest",
     "agent/source-watch.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
     "beszel/beszel-agent.container": "docker.io/henrygd/beszel-agent:alpine",
     "beszel/beszel.container": "docker.io/henrygd/beszel:latest",
@@ -193,6 +247,8 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
         "ghcr.io/jdx/mbx-cache@sha256:"
         "752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7"
     ),
+    "gateway/caddy.container": "docker.io/library/caddy:2",
+    "gateway/recovery.container": "ghcr.io/smores56/homelab/recovery:latest",
     "immich/immich-machine-learning.container": (
         "ghcr.io/immich-app/immich-machine-learning:release"
     ),
@@ -202,6 +258,7 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     "navidrome/navidrome.container": "docker.io/navidrome/navidrome:latest",
     "opdshelf/opdshelf.container": "docker.io/koalilla/opds-server:latest",
     "syncthing/syncthing-hostcheck.container": ("ghcr.io/smores56/homelab/agent-runtime:latest"),
+    "syncthing/syncthing-gui-proxy.container": "docker.io/library/caddy:2",
     "syncthing/syncthing.container": "docker.io/syncthing/syncthing:latest",
     "warpgate/warpgate.container": (
         "ghcr.io/warp-tech/warpgate@sha256:"
@@ -342,6 +399,7 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     assert manifest.get("Secrets") == [
         "agent-assistant-password",
         "agent-coding-github-token",
+        "agent-coding-password",
         "agent-fastmail-api-token",
         "agent-fastmail-app-password",
         "agent-immich-api-key",
@@ -426,8 +484,19 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     ]
     assert rows["agent-egress-proxy.service"]["RestartedBy"] == [
         "agent-egress-proxy.container",
+        "templates/egress-policy.json",
         "agent-ffs.network",
         "agent-collect.network",
+    ]
+    assert rows["source-watch.service"]["RestartedBy"] == [
+        "source-watch.container",
+        "templates/watch-roots.json",
+    ]
+    assert rows["agent-config.service"]["RestartedBy"] == [
+        "agent-config.container",
+        "templates/AGENTS.md",
+        "templates/hledger-accounts.json",
+        "templates/opencode.json",
     ]
 
     nft = (component / "agent-egress.nft").read_text(encoding="utf-8")
@@ -611,15 +680,13 @@ def test_build_cache_network_sweep_and_timer_policy(state_root: Path) -> None:
 def test_gateway_component_manifest_and_units(state_root: Path) -> None:
     component = state_root / "components" / "gateway"
     rows = _service_rows(_manifest(state_root, "gateway"))
-    assert rows["copyparty.service"] == {
-        "Service": "copyparty.service",
-        "Type": "unit",
-        "RestartedBy": ["copyparty.service"],
+    assert rows["caddy.service"] == {
+        "Service": "caddy.service",
+        "RestartedBy": ["caddy.container"],
     }
     assert rows["recovery.service"] == {
         "Service": "recovery.service",
-        "Type": "unit",
-        "RestartedBy": ["recovery.service"],
+        "RestartedBy": ["recovery.container", "recovery.secret.json"],
     }
     caddy = rows["caddy-apply.service"]
     assert caddy == {
@@ -644,13 +711,40 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
         _unit(state_root, "gateway", "caddy-apply.service").value("Service", "ExecStart")
         == "/var/lib/materia/scripts/caddy-apply.sh"
     )
-    copyparty = _unit(state_root, "gateway", "copyparty.service").value("Service", "ExecStart")
-    assert copyparty is not None and copyparty.startswith("/usr/bin/copyparty -i 127.0.0.1 -p 3923")
-    assert (
-        _unit(state_root, "gateway", "recovery.service").value("Service", "ExecStart")
-        == "/usr/libexec/recovery --host 127.0.0.1 --port 9898"
+    caddy = _unit(state_root, "gateway", "caddy.container")
+    assert caddy.value("Container", "Image") == "docker.io/library/caddy:2"
+    assert caddy.value("Container", "AutoUpdate") == "registry"
+    assert caddy.value("Container", "Network") == "host"
+    assert caddy.value("Container", "User") == "1000:1000"
+    assert caddy.value("Container", "AddCapability") == "NET_BIND_SERVICE"
+    assert caddy.value("Container", "DropCapability") == "ALL"
+    assert caddy.value("Container", "ReadOnly") == "true"
+    assert caddy.values("Container", "Volume") == (
+        "/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z",
+        "/var/lib/materia/components/gateway/site:/var/lib/materia/components/gateway/site:ro,z",
+        "/etc/caddy/site.env:/etc/caddy/site.env:ro,z",
+        "/var/lib/caddy:/var/lib/caddy:rw,z",
+    )
+    recovery = _unit(state_root, "gateway", "recovery.container")
+    assert recovery.value("Container", "Image") == "ghcr.io/smores56/homelab/recovery:latest"
+    assert recovery.value("Container", "AutoUpdate") == "registry"
+    assert recovery.value("Container", "Network") == "host"
+    assert recovery.value("Container", "User") == "1000:1000"
+    assert recovery.value("Container", "AddDevice") == "/dev/fuse"
+    assert recovery.value("Container", "AddCapability") == "SYS_ADMIN"
+    assert recovery.value("Container", "DropCapability") == "ALL"
+    assert recovery.value("Container", "ReadOnly") == "true"
+    assert recovery.value("Container", "SecurityLabelDisable") == "true"
+    assert recovery.value("Service", "Restart") == "always"
+    assert recovery.value("Service", "LimitCore") == "0"
+    assert recovery.values("Container", "Volume") == (
+        "/var/cache/recovery:/var/cache/recovery:rw,z",
+        "/var/lib/copyparty:/var/lib/copyparty:rw,z",
+        "/var/lib/materia/components/gateway/recovery.secret.json:/etc/homelab/recovery.secret:ro,z",
     )
     assert (component / "Caddyfile").is_file()
+    assert (component / "recovery.secret.json").is_file()
+    assert "Secrets" not in _manifest(state_root, "gateway")
 
 
 def test_host_jobs_component_units_and_scripts(state_root: Path) -> None:
@@ -745,12 +839,29 @@ def test_syncthing_component_units_and_hostcheck_proxy(state_root: Path) -> None
     assert hostcheck.value("Container", "Image") == (
         "ghcr.io/smores56/homelab/agent-runtime:latest"
     )
-    proxy = _unit(state_root, "syncthing", "syncthing-gui-proxy.service")
+    proxy = _unit(state_root, "syncthing", "syncthing-gui-proxy.container")
+    assert proxy.value("Container", "Image") == "docker.io/library/caddy:2"
+    assert proxy.value("Container", "AutoUpdate") == "registry"
+    assert proxy.value("Container", "Network") == "host"
+    assert proxy.value("Container", "User") == "1000:1000"
+    assert proxy.value("Container", "SecurityLabelDisable") == "true"
+    assert proxy.value("Container", "ReadOnly") == "true"
+    assert proxy.value("Container", "DropCapability") == "ALL"
+    assert proxy.value("Container", "Volume") == (
+        "/var/lib/materia/components/syncthing/Caddyfile:/etc/caddy/Caddyfile:ro"
+    )
     requires = {token for value in proxy.values("Unit", "Requires") for token in value.split()}
     assert "syncthing-hostcheck.service" in requires
+    assert "selinux-caddy-proxy.service" not in requires
     rows = _service_rows(_manifest(state_root, "syncthing"))
-    assert rows["syncthing-gui-proxy.service"]["RestartedBy"] == ["syncthing-hostcheck.container"]
-    assert (component / "syncthing-gui-proxy.service").is_file()
+    assert rows["syncthing-gui-proxy.service"]["RestartedBy"] == [
+        "syncthing-gui-proxy.container",
+        "Caddyfile",
+        "syncthing-hostcheck.container",
+    ]
+    assert (component / "syncthing-gui-proxy.container").is_file()
+    assert (component / "Caddyfile").is_file()
+    assert not (component / "syncthing-gui-proxy.service").exists()
 
 
 def test_zot_component_pull_through_cache(state_root: Path) -> None:
@@ -777,7 +888,6 @@ def test_zot_component_pull_through_cache(state_root: Path) -> None:
         "/syncthing/syncthing",
         "/navidrome/navidrome",
         "/creativeprojects/resticprofile",
-        "/chromedp/headless-shell",
         "/library/postgres",
         "/immich-app/immich-server",
         "/immich-app/immich-machine-learning",

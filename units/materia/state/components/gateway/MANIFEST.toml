@@ -3,14 +3,12 @@
 Scripts = ["caddy-apply.sh"]
 
 [[Services]]
-Service = "copyparty.service"
-Type = "unit"
-RestartedBy = ["copyparty.service"]
+Service = "caddy.service"
+RestartedBy = ["caddy.container"]
 
 [[Services]]
 Service = "recovery.service"
-Type = "unit"
-RestartedBy = ["recovery.service"]
+RestartedBy = ["recovery.container", "recovery.secret.json"]
 
 [[Services]]
 Service = "caddy-apply.service"

@@ -5,12 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from homelab.tooling.cli import main
-from homelab.tooling.storage import (
+from homelab.boot_helper.storage import (
     StorageTable,
     podman_volume_specs,
     unit_logical_lines,
 )
+from homelab.tooling.cli import main
 
 
 def test_immutable_datasets_may_only_be_mounted_read_only() -> None:
@@ -237,18 +237,18 @@ def test_quota_and_acl_partition_invariants() -> None:
 
 
 def storage_quotas() -> dict[str, str]:
-    from homelab.tooling import storage
+    from homelab.boot_helper import storage
 
     return storage.PROJECT_QUOTA
 
 
 def storage_path_acl_keys() -> tuple[str, ...]:
-    from homelab.tooling import storage
+    from homelab.boot_helper import storage
 
     return tuple(storage.PATH_ACL)
 
 
 def storage_dataset_acl_keys() -> tuple[str, ...]:
-    from homelab.tooling import storage
+    from homelab.boot_helper import storage
 
     return tuple(storage.DATASET_ROOT_ACL)

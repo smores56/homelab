@@ -1,0 +1,65 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+#
+# The laptop's own agent component. The rootless agent-coding sandbox is kept as
+# a template and credential-free OpenCode config for the agent user manager;
+# the agentgateway pair below fronts the reviewed GitHub and TinyFish MCP tool
+# surface without putting provider credentials on the laptop. The central
+# broker keeps its keys server-side until laptop-scoped vault leaves are
+# encrypted for the machine age identity.
+Secrets = ["agent-laptop-coding-password"]
+
+Scripts = ["agent-laptop-setup.sh"]
+
+[[Services]]
+Service = "agent-laptop-setup.service"
+Type = "unit"
+RestartedBy = [
+  "agent-laptop-setup.service",
+  "agent-laptop-setup.sh",
+  "templates/coding/AGENTS.md",
+  "templates/coding/agent-coding.container.txt",
+  "templates/coding/mise-agent.toml",
+  "templates/coding/opencode.json",
+  "templates/coding/plugins/one-coordinator/index.ts",
+  "templates/coding/plugins/one-coordinator/init.ts",
+  "templates/coding/plugins/one-coordinator/lib/activity.ts",
+  "templates/coding/plugins/one-coordinator/lib/context.ts",
+  "templates/coding/plugins/one-coordinator/lib/relay.ts",
+  "templates/coding/plugins/one-coordinator/lib/runtime.ts",
+  "templates/coding/plugins/one-coordinator/lib/state.ts",
+  "templates/coding/plugins/one-coordinator/lib/tools.ts",
+  "templates/coding/plugins/one-coordinator/plugin.toml",
+  "templates/coding/plugins/one-coordinator/rpc.ts",
+  "templates/coding/shell/opencode/bash",
+]
+
+[[Services]]
+Service = "agent-laptop-tools-network.service"
+RestartedBy = ["agent-laptop-tools.network"]
+
+[[Services]]
+Service = "agent-laptop-tools-egress-network.service"
+RestartedBy = ["agent-laptop-tools-egress.network"]
+
+[[Services]]
+Service = "agent-laptop-egress-network.service"
+RestartedBy = ["agent-laptop-egress.network"]
+
+[[Services]]
+Service = "agent-laptop-agentgateway.service"
+RestartedBy = [
+  "agent-laptop-agentgateway.container",
+  "gateway/agents.yaml",
+  "agent-laptop-tools.network",
+  "agent-laptop-tools-egress.network",
+]
+
+[[Services]]
+Service = "agent-laptop-agentgateway-egress.service"
+RestartedBy = [
+  "agent-laptop-agentgateway-egress.container",
+  "gateway/agents-egress.yaml",
+  "agent-laptop-tools-egress.network",
+  "agent-laptop-egress.network",
+]

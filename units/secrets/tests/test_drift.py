@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import re
 import shutil
 import subprocess
@@ -151,33 +150,6 @@ def test_a_tracked_symlink_is_not_read_as_a_ciphertext(drift_fixture: Path) -> N
         ]
     )
     assert result.returncode == 0, result.stderr
-
-
-def _checker_source() -> str:
-    module = importlib.import_module("homelab.tooling.secrets")
-    return Path(module.__file__).read_text(encoding="utf-8")
-
-
-def test_the_comparison_fetches_and_pins_nothing_from_dotfiles(repo_root: Path) -> None:
-    del repo_root
-    checker = _checker_source()
-    for token in ("dotfiles_ref", "smores56/dotfiles", "git fetch"):
-        assert token not in checker
-
-
-def test_the_comparison_runs_the_keyless_policy_check(repo_root: Path) -> None:
-    del repo_root
-    checker = _checker_source()
-    assert "policy_check(repo, None" in checker
-
-
-def test_the_ci_check_job_runs_the_drift_guards(repo_root: Path) -> None:
-    workflow = (repo_root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    match = re.search(r"(?ms)^  check:\n.*?(?=^  [a-z-]+:\n|\Z)", workflow)
-    assert match is not None
-    job = match.group(0)
-    assert "check-sops-drift" in job
-    assert "check-plane-graph" in job
 
 
 def test_a_config_with_an_edited_recipient_fails(drift_fixture: Path) -> None:

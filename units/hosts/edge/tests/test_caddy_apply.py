@@ -75,12 +75,18 @@ def apply_env(tmp_path: Path, repo_root: Path) -> ApplyEnv:
         encoding="utf-8",
     )
     _script(
-        stub / "caddy",
+        stub / "podman",
         """#!/usr/bin/env bash
-printf 'caddy %s\\n' "$*" >>"$STUB_LOG"
-[[ $1 == validate ]] || exit 9
-[[ " $* " == *" --config $STUB_CONFIG "* ]] || exit 9
-[[ -n ${IMMICH_UPSTREAM:-} ]] || exit 9
+printf 'podman %s\\n' "$*" >>"$STUB_LOG"
+[[ $1 == run ]] || exit 9
+[[ " $* " == *" --rm "* ]] || exit 9
+[[ " $* " == *" --pull=never "* ]] || exit 9
+[[ " $* " == *" --network=none "* ]] || exit 9
+[[ " $* " == *" --security-opt label=disable "* ]] || exit 9
+[[ " $* " == *" --volume $STUB_CONFIG:$STUB_CONFIG:ro "* ]] || exit 9
+[[ " $* " == *" --volume $STUB_ENV_FILE:$STUB_ENV_FILE:ro "* ]] || exit 9
+[[ " $* " == *" --entrypoint /usr/bin/caddy "* ]] || exit 9
+[[ " $* " == *" validate --config $STUB_CONFIG --adapter caddyfile --envfile $STUB_ENV_FILE "* ]] || exit 9
 exit "${STUB_VALIDATE_RC:-0}"
 """,
     )
@@ -122,11 +128,13 @@ printf '%s' "$code"
         {
             "STUB_LOG": str(log),
             "STUB_CONFIG": str(config),
+            "STUB_ENV_FILE": str(env_file),
             "STUB_ANSWERS": str(answers),
             "PATH": f"{stub}:{os.environ['PATH']}",
-            "CADDY_BIN": str(stub / "caddy"),
+            "PODMAN_BIN": str(stub / "podman"),
             "SYSTEMCTL_BIN": str(stub / "systemctl"),
             "CURL_BIN": str(stub / "curl"),
+            "CADDY_IMAGE": "docker.io/library/caddy:2",
             "CADDY_CONFIG": str(config),
             "CADDY_ENV_FILE": str(env_file),
         }
@@ -183,8 +191,14 @@ def test_merged_config_validated_loaded_then_proved(apply_env: ApplyEnv) -> None
     proc = apply_env.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
     lines = apply_env.log_lines()
-    validate = f"caddy validate --config {apply_env.config} --adapter caddyfile"
-    assert validate in lines
+    validate_lines = [line for line in lines if line.startswith("podman ") and " validate " in line]
+    assert len(validate_lines) == 1
+    validate = validate_lines[0]
+    assert f"--config {apply_env.config}" in validate
+    assert "--adapter caddyfile" in validate
+    assert "--envfile" in validate
+    assert "--pull=never" in validate
+    assert "--security-opt label=disable" in validate
     assert "systemctl restart caddy.service" in lines
     validate_index = lines.index(validate)
     restart_index = lines.index("systemctl restart caddy.service")
@@ -362,7 +376,7 @@ def test_no_operator_env_has_nothing_to_apply(apply_env: ApplyEnv) -> None:
     apply_env.env_file.unlink()
     proc = apply_env.run()
     assert proc.returncode == 0
-    assert not any(line.startswith("caddy ") for line in apply_env.log_lines())
+    assert not any(line.startswith("podman ") for line in apply_env.log_lines())
     assert "nothing to apply" in proc.stdout + proc.stderr
 
 
@@ -377,5 +391,6 @@ def test_gateway_component_ships_program_and_service(apply_env: ApplyEnv) -> Non
     facts = (apply_env.repo_root / "units/platform/state/hosts.d/edge.env").read_text(
         encoding="utf-8"
     )
-    assert not any(line.startswith("SYSEXT_") for line in facts.splitlines())
+    for key in ("SYSEXT_ID", "SYSEXT_REPO", "SYSEXT_REQUIRED", "SYSEXT_ONCALENDAR"):
+        assert any(line.startswith(f"{key}=") for line in facts.splitlines()), key
     assert not (apply_env.repo_root / "units/hosts/edge/state/sysext/payload.tsv").exists()

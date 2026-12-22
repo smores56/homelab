@@ -183,7 +183,13 @@ def _main(argv: list[str]) -> int:
         else:
             _require_file(repo / "units/platform/state/containers/cosign.pub")
             operator = repo / "units/hosts/server/state/ignition/operator"
-            for name in ("derived-image", "disk", "tang-thumbprint", "ssh_authorized_keys"):
+            for name in (
+                "derived-image",
+                "disk",
+                "tang-thumbprint",
+                "ssh_authorized_keys",
+                "boot-secrets",
+            ):
                 _require_file(operator / name)
             if shutil.which(sops_bin) is None:
                 _die("sops is not installed; install sops or set SOPS_BIN")
@@ -308,10 +314,18 @@ def _main(argv: list[str]) -> int:
                 "homelab-fixture\n",
                 encoding="utf-8",
             )
+            (files_dir / "units/hosts/server/state/ignition/operator/boot-secrets").write_text(
+                "age-encryption.org/v1\n--- synthetic-fixture-not-a-key ---\n",
+                encoding="utf-8",
+            )
         elif not no_account:
             shutil.copyfile(
                 repo / "units/hosts/server/state/ignition/operator/ssh_authorized_keys",
                 files_dir / "units/hosts/server/state/ignition/operator/ssh_authorized_keys",
+            )
+            shutil.copyfile(
+                repo / "units/hosts/server/state/ignition/operator/boot-secrets",
+                files_dir / "units/hosts/server/state/ignition/operator/boot-secrets",
             )
 
         work = tmp / template.name

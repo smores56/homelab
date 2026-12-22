@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from homelab.tooling import server_services
+from homelab.boot_helper import server_services
 
 TESTS = Path(__file__).resolve().parent
 REPO = TESTS.parents[2]

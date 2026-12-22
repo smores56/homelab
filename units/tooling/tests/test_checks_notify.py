@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from homelab.tooling.notify import notify_url
+from homelab.boot_helper.notify import notify_url
 
 CURL_STUB = """\
 #!/usr/bin/env bash

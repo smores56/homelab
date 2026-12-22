@@ -1,0 +1,6 @@
+# Authored system policy and runtime directories for the desktop/session
+# runtime layer. Package payloads are staged by terra-pair.sh before these rows
+# land; the authored tmpfiles file is the explicit replacement for the tmpfiles
+# %post effects of the moved RPMs.
+units/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/usr/lib/udev/rules.d/90-hide-loop-volumes.rules	/usr/lib/udev/rules.d/90-hide-loop-volumes.rules
+units/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/usr/lib/tmpfiles.d/homelab-laptop-desktop.conf	/usr/lib/tmpfiles.d/homelab-laptop-desktop.conf

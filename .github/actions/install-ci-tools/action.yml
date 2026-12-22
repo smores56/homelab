@@ -23,6 +23,6 @@ runs:
       env:
         INSTALL_TOOLS: ${{ inputs.tools }}
       run: |
-        PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" \
+        PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
           python3 -m homelab.tooling.cli install-ci-tools "$RUNNER_TEMP/bin"
         echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"

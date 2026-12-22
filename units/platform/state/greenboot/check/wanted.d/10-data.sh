@@ -5,7 +5,7 @@
 # failure, but it does not spend the boot counter on it. A LUKS or pool fault is
 # not the deployment's and a rollback cannot fix it; a red required check here
 # would reboot a sick host until the counter ran out. The page is
-# data-health.timer's job (the homelab-tooling data-health command), which probes
+# data-health.timer's job (the `homelab.boot_helper.cli data-health` command), which probes
 # the same set on a clock.
 set -u
 

@@ -74,12 +74,12 @@
             "type": "insecureAcceptAnything"
         }
     ],
-    "ghcr.io/jdx/mbx-cache": [
+    "docker.io/library/caddy": [
         {
             "type": "insecureAcceptAnything"
         }
     ],
-    "docker.io/chromedp/headless-shell": [
+    "ghcr.io/jdx/mbx-cache": [
         {
             "type": "insecureAcceptAnything"
         }

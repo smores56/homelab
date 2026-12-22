@@ -232,9 +232,9 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
     assert "Qwen4" in model
 
     config = json.loads(
-        (
-            repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent/opencode.json"
-        ).read_text(encoding="utf-8")
+        (repo_root / "units/materia/state/components/agent/templates/opencode.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert config["model"] == "local/local-agent"
     assert config["providers"]["local"]["settings"]["baseURL"] == "http://agent-model:8080/v1"
@@ -281,7 +281,7 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
         path.relative_to(repo_root).as_posix()
         for path in [
             *_container_files(repo_root),
-            *(repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent").glob("*.json"),
+            *(repo_root / "units/materia/state/components/agent/templates").glob("*.json"),
         ]
         if "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     ]
@@ -306,9 +306,9 @@ def test_egress_proxy_policy_and_firefox_sync_allowlist(repo_root: Path) -> None
         for volume in _directive(proxy, "Volume")
     )
     data = json.loads(
-        (
-            repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/agent/egress-policy.json"
-        ).read_text(encoding="utf-8")
+        (repo_root / "units/materia/state/components/agent/templates/egress-policy.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert list(data["sources"]) == ["ffs"]
     assert data["sources"]["ffs"]["allow"] == [
@@ -381,7 +381,6 @@ def test_zot_config_mirror_and_policy(repo_root: Path, tooling_cli, layout) -> N
         "/syncthing/syncthing",
         "/navidrome/navidrome",
         "/creativeprojects/resticprofile",
-        "/chromedp/headless-shell",
         "/library/postgres",
         "/immich-app/immich-server",
         "/immich-app/immich-machine-learning",
@@ -441,7 +440,6 @@ def test_zot_config_mirror_and_policy(repo_root: Path, tooling_cli, layout) -> N
         "docker.io/syncthing/syncthing",
         "docker.io/navidrome/navidrome",
         "docker.io/creativeprojects/resticprofile",
-        "docker.io/chromedp/headless-shell",
         "docker.io/library/postgres",
         "ghcr.io/immich-app/immich-server",
         "ghcr.io/immich-app/immich-machine-learning",
@@ -521,18 +519,18 @@ def test_server_storage_units_and_cache_quota(repo_root: Path) -> None:
     hdd = (systemd / "var-lib-restic-hdd.mount").read_text(encoding="utf-8")
     assert "noexec,nofail" in hdd
     assert "JobTimeoutSec=45" in hdd and "TimeoutSec=30" in hdd
-    containerfile = (repo_root / "units/hosts/server/image/Containerfile").read_text(
-        encoding="utf-8"
-    )
+    from homelab.tooling.modules import render_host_text
+
+    containerfile = render_host_text(repo_root, "server")
     assert "zfs-ready@raw-files.service" in containerfile
     assert "cache-quota.service" in containerfile
     assert "-noexec" not in containerfile
 
 
 def test_no_application_unit_is_enabled_at_build_time(repo_root: Path) -> None:
-    containerfile = (repo_root / "units/hosts/server/image/Containerfile").read_text(
-        encoding="utf-8"
-    )
+    from homelab.tooling.modules import render_host_text
+
+    containerfile = render_host_text(repo_root, "server")
     assert not re.search(r"systemctl enable (?:immich|opdshelf|syncthing)", containerfile)
     policy = json.loads(
         subprocess.run(

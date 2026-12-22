@@ -71,11 +71,10 @@ exit "${STUB_SYSTEMCTL_EXIT:-0}"
 """,
     )
     _script(
-        bin_dir / "caddy",
+        bin_dir / "podman",
         """#!/bin/sh
-printf '%s\\n' "$*" >>"$FAKE_LOG/caddy-calls"
-printf '%s\\n' "${EDGE_ACME_EMAIL:-}" "${IMMICH_UPSTREAM:-}" \\
-  "${OPDS_UPSTREAM:-}" "${CACHE_UPSTREAM:-}" >>"$FAKE_LOG/caddy-env"
+printf '%s\\n' "$*" >>"$FAKE_LOG/podman-calls"
+printf '%s\\n' "$@" >>"$FAKE_LOG/podman-args"
 exit "${STUB_CADDY_EXIT:-0}"
 """,
     )
@@ -121,8 +120,8 @@ def bootstrap_env(
     log.mkdir()
     for name in (
         "systemctl-calls",
-        "caddy-calls",
-        "caddy-env",
+        "podman-calls",
+        "podman-args",
         "bootc-calls",
         "ostree-calls",
         "tailscale-calls",
@@ -291,13 +290,22 @@ def test_validated_values_are_about_to_be_installed(
     bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
 ) -> None:
     _assert_ok(_bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key)))
-    caddy_env = (bootstrap_env.log / "caddy-env").read_text(encoding="utf-8").splitlines()
-    assert "ops@example.com" in caddy_env
-    assert "https://immich.stonecat-jazz.ts.net" in caddy_env
-    assert "https://opds.stonecat-jazz.ts.net" in caddy_env
-    assert "https://cache.stonecat-jazz.ts.net" in caddy_env
-    calls = (bootstrap_env.log / "caddy-calls").read_text(encoding="utf-8").splitlines()
-    assert f"validate --config {bootstrap_env.caddy_config} --adapter caddyfile" in calls
+    args = (bootstrap_env.log / "podman-args").read_text(encoding="utf-8").splitlines()
+    assert "SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net" in args
+    assert "EDGE_ACME_EMAIL=ops@example.com" in args
+    assert "IMMICH_UPSTREAM=https://immich.stonecat-jazz.ts.net" in args
+    assert "OPDS_UPSTREAM=https://opds.stonecat-jazz.ts.net" in args
+    assert "CACHE_UPSTREAM=https://cache.stonecat-jazz.ts.net" in args
+    calls = (bootstrap_env.log / "podman-calls").read_text(encoding="utf-8").splitlines()
+    assert len(calls) == 1
+    call = calls[0]
+    assert "--pull=missing" in call
+    assert "--network=none" in call
+    assert "--security-opt label=disable" in call
+    assert f"--volume {bootstrap_env.caddy_config}:{bootstrap_env.caddy_config}:ro" in call
+    assert "--entrypoint /usr/bin/caddy" in call
+    assert "docker.io/library/caddy:2" in call
+    assert f"validate --config {bootstrap_env.caddy_config} --adapter caddyfile" in call
 
 
 def test_bad_auth_key_resolved_before_writing(
@@ -510,7 +518,7 @@ def test_kit_host_key_installed_and_services_restarted(
     assert public_fields[:2] == derived[:2]
     calls = (bootstrap_env.log / "systemctl-calls").read_text(encoding="utf-8")
     assert "restart sshd " in calls
-    assert "restart caddy " in calls
+    assert "restart caddy.service " in calls
 
 
 def test_no_host_key_keeps_sshd_generated(
@@ -599,4 +607,4 @@ def test_caddy_home_exists_before_restart(
     assert home.stat().st_uid == os.getuid()
     assert home.stat().st_gid == os.getgid()
     calls = (bootstrap_env.log / "systemctl-calls").read_text(encoding="utf-8")
-    assert "restart caddy" in calls
+    assert "restart caddy.service" in calls

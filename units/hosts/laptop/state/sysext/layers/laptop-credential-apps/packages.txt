@@ -1,0 +1,3 @@
+# 1Password and Zen are pinned out-of-repository payloads staged by
+# onepassword-payload.sh (1password.env) and zen-payload.sh (zen.env), not
+# Fedora RPMs. Their Fedora library closure lives in laptop-desktop-runtime.

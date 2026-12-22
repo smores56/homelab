@@ -1,8 +1,8 @@
 # Reports the bootc image publishes that no boot path justified (SDLC #1333, T4).
 #
-# The classifier routes a push, so a publish is supposed to mean a boot path
-# changed. A dispatch bypasses the classifier, and a publish from before it did
-# not: this weekly run reads the last week's pushes, classifies each one, and
+# The publish plan routes a push, so a publish is supposed to mean a boot path
+# changed. A dispatch bypasses the plan, and a publish from before it did not:
+# this weekly run reads the last week's publishes, classifies each commit, and
 # keeps one open issue for the week that had a publish with no boot path. The
 # issue's title carries the week, so the next run rewrites it instead of opening
 # a second one, and a clean week closes it.
@@ -10,8 +10,7 @@ name: reboot-report
 
 on:
   schedule:
-    # Monday, after the week's pushes and scheduled publishes. The pins watcher
-    # runs the same hour and does not interact with this.
+    # Monday, after the week's pushes and scheduled publishes.
     - cron: "23 6 * * 1"
   workflow_dispatch:
 
@@ -43,4 +42,4 @@ jobs:
           set -euo pipefail
           # Eight days back covers the week that just ended in full, whatever
           # weekday this run lands on.
-          PYTHONPATH="$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli reboot-report --ensure-issue --since "$(date -u -d '8 days ago' +%F)"
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli reboot-report --ensure-issue --since "$(date -u -d '8 days ago' +%F)"

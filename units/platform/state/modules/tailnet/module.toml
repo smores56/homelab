@@ -1,0 +1,9 @@
+name = "tailnet"
+description = "Tailscale binaries, join units and tailnet firewall support."
+requires = ["core-boot"]
+fragments = ["fragments/edge.Containerfile", "fragments/server.Containerfile", "fragments/tang.Containerfile"]
+inputs = []
+files = [
+  "/usr/bin/tailscale",
+  "/usr/bin/tailscaled",
+]

@@ -14,7 +14,8 @@ import re
 import sys
 from collections.abc import Callable
 
-HOME_ROOT = "/var/home"
+from homelab.boot_helper._common import HOME_ROOT
+
 _ACCOUNT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*\Z")
 _USAGE = "usage: homelab-tooling home-layout <root|path USER|check USER...>"
 

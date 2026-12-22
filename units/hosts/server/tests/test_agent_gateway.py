@@ -18,7 +18,7 @@ EGRESS = f"{GATEWAY}/egress.yaml"
 IMMICH_SCHEMA = f"{GATEWAY}/immich.openapi.json"
 FASTMAIL_SCHEMA = f"{GATEWAY}/fastmail.openapi.json"
 POLICY = "units/platform/state/containers/policy.d/server.json"
-ASSISTANT_CONFIG = "units/hosts/server/state/rootfs/usr/share/homelab/agent/opencode.json"
+ASSISTANT_CONFIG = "units/materia/state/components/agent/templates/opencode.json"
 DIGEST_IMAGE = (
     "cr.agentgateway.dev/agentgateway@sha256:"
     "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
@@ -56,6 +56,10 @@ def _active(text: str) -> str:
 
 
 def _text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/server/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 

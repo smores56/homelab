@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 DECLARATION = Path("units/platform/state/notify/checks.tsv")
-DATA_HEALTH = Path("units/tooling/src/homelab/tooling/data_health.py")
+DATA_HEALTH = Path("units/boot-helper/src/homelab/boot_helper/data_health.py")
 EDGE_ENV = Path("units/platform/state/hosts.d/edge.env")
 VERIFY_FLEET = Path(".github/workflows/verify-fleet.yml")
 MANIFEST = Path("units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest")
@@ -39,7 +39,7 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     for directory in (
         "units/platform/state/notify",
         "units/platform/state/hosts.d",
-        "units/tooling/src/homelab/tooling",
+        "units/boot-helper/src/homelab/boot_helper",
         "units/hosts/server/state/rootfs/usr/share/homelab",
         "units/hosts/edge",
         "units/secrets/state",

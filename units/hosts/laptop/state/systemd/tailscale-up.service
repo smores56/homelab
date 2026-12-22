@@ -1,0 +1,31 @@
+# Enroll smorespro in the tailnet with the operator-staged auth key. The key is
+# read as a systemd credential, never argv or the environment; the unit skips
+# cleanly when no key is staged yet and re-runs until the enrolled marker is
+# written. Tailscale SSH is off; the node keeps its own key-only sshd.
+#
+# This service is deliberately unordered against greetd.service: a missing key
+# or offline network leaves the local shell usable, and the marker is written
+# only after a successful join. The network sysext layer supplies tailscaled and
+# tailscale-operator after sysext-first-boot fetches and merges it; this unit
+# lives in the boot image and waits for that merge before requiring tailscaled.
+[Unit]
+Description=Enroll smorespro in the tailnet
+Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/laptop/runbook.md
+Requires=firewalld.service tailscaled.service
+After=network-online.target sysext-boot.service sysext-first-boot.service tailscaled.service firewalld.service
+Wants=network-online.target
+ConditionPathExists=/etc/homelab/tailscale-authkey
+ConditionPathExists=!/var/lib/homelab/tailscale-enrolled
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The parent directory is root-only tmpfiles state; ensure it exists before the
+# credential is read and the marker is written.
+ExecStartPre=/usr/bin/install -d -m 0700 /var/lib/homelab
+LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey
+ExecStart=/usr/bin/tailscale up --hostname=smorespro --accept-routes=false --ssh=false --auth-key=file:${CREDENTIALS_DIRECTORY}/tailscale-authkey
+ExecStartPost=/usr/bin/touch /var/lib/homelab/tailscale-enrolled
+
+[Install]
+WantedBy=multi-user.target

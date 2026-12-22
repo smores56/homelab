@@ -26,10 +26,10 @@ def test_the_bundle_paths_resolve_every_indexed_output(repo_root: Path) -> None:
     central = repo_root / "units/materia/state/secrets/vault.yml"
     assert central.is_file(), "units/materia/state/secrets/vault.yml"
     assert central.stat().st_size > 0
-    assert index.get("bundles") == {output["name"]: "vault.yml" for output in outputs}
+    assert index.get("bundles") == {output["name"]: "boot-secrets" for output in outputs}
     paths = yaml_key_paths(central.read_text(encoding="utf-8"))
     for output in outputs:
-        assert output["bundle"] == "vault.yml"
+        assert output["bundle"] == "boot-secrets"
         assert bundle_path(repo_root, output["bundle"]) == central
         assert tuple(output["key"].split(".")) in paths, output["key"]
 
@@ -68,7 +68,7 @@ def test_the_document_table_is_checked_against_the_index(repo_root: Path) -> Non
     assert "output(s) render" in result.stdout
 
 
-def test_the_rendered_table_names_the_central_vault_path(repo_root: Path) -> None:
+def test_the_rendered_table_names_the_central_vault_and_boot_bundle(repo_root: Path) -> None:
     result = run(
         [sys.executable, "-m", "homelab.tooling.cli", "secrets-index", "table"],
         cwd=repo_root,
@@ -77,6 +77,7 @@ def test_the_rendered_table_names_the_central_vault_path(repo_root: Path) -> Non
     rows = [line for line in result.stdout.splitlines() if line.startswith("| `")]
     assert rows
     assert all("`units/materia/state/secrets/vault.yml`" in row for row in rows)
+    assert all("projected into `boot-secrets`" in row for row in rows)
     assert "`hosts.server.smores.password_hash`" in result.stdout
 
 
@@ -120,7 +121,7 @@ sops:
         encoding="utf-8",
     )
     index = {
-        "bundles": {str(output["name"]): "vault.yml"},
+        "bundles": {str(output["name"]): "boot-secrets"},
         "outputs": [output],
     }
     (repo / "units/secrets/state").mkdir(parents=True)
@@ -137,7 +138,7 @@ sops:
         (
             {
                 "name": "restic-password.yaml",
-                "bundle": "vault.yml",
+                "bundle": "boot-secrets",
                 "key": "hosts.server.restic.password",
                 "uid": "smores",
                 "gid": "smores",
@@ -149,7 +150,7 @@ sops:
         (
             {
                 "name": "ssh.yaml",
-                "bundle": "vault.yml",
+                "bundle": "boot-secrets",
                 "key": "dotfiles.engine.ssh.smortress_private_key",
                 "uid": "root",
                 "gid": "root",
@@ -161,7 +162,7 @@ sops:
         (
             {
                 "name": "whole.yaml",
-                "bundle": "vault.yml",
+                "bundle": "boot-secrets",
                 "key": "*",
                 "uid": "root",
                 "gid": "root",

@@ -89,11 +89,10 @@ exit "${STUB_SYSTEMCTL_EXIT:-0}"
 """,
         )
         write_executable(
-            self.bin / "caddy",
+            self.bin / "podman",
             r"""#!/usr/bin/env bash
-printf '%s\n' "$*" >>"$FAKE_LOG/caddy-calls"
-printf '%s\n' "${EDGE_ACME_EMAIL:-}" "${IMMICH_UPSTREAM:-}" \
-  "${OPDS_UPSTREAM:-}" "${CACHE_UPSTREAM:-}" >>"$FAKE_LOG/caddy-env"
+printf '%s\n' "$*" >>"$FAKE_LOG/podman-calls"
+printf '%s\n' "$@" >>"$FAKE_LOG/podman-args"
 exit "${STUB_CADDY_EXIT:-0}"
 """,
         )
@@ -104,7 +103,7 @@ printf '%s\n' "$*" >>"$FAKE_LOG/tailscale-calls"
 cat "${FAKE_TAILSCALE_DOC:?}"
 """,
         )
-        for name in ("systemctl-calls", "caddy-calls", "caddy-env", "tailscale-calls"):
+        for name in ("systemctl-calls", "podman-calls", "podman-args", "tailscale-calls"):
             (self.log / name).write_text("", encoding="utf-8")
 
     def write_tailscale(self, state: str, node_id: str) -> None:
@@ -129,6 +128,8 @@ cat "${FAKE_TAILSCALE_DOC:?}"
             "EDGE_CADDY_GROUP": self.caddy_group,
             "EDGE_CADDY_USER": self.caddy_user,
             "EDGE_CADDY_HOME": str(self.caddy_home),
+            "PODMAN_BIN": str(self.bin / "podman"),
+            "CADDY_IMAGE": "docker.io/library/caddy:2",
             "EDGE_TAILNET_WAIT": "0",
             "SMORTRESS_FQDN": "smortress.stonecat-jazz.ts.net",
             "EDGE_ACME_EMAIL": "ops@example.com",
@@ -240,7 +241,8 @@ def test_site_env_carries_upstreams_derived_from_tailnet_domain(edge: EdgeHarnes
 
 def test_site_env_is_0640_root_group(edge: EdgeHarness) -> None:
     module_text = MODULE.read_text(encoding="utf-8")
-    assert '"EDGE_CADDY_GROUP", "caddy"' in module_text
+    assert '"EDGE_CADDY_GROUP", "1000"' in module_text
+    assert '"EDGE_CADDY_USER", "1000"' in module_text
     edge.run_ok(standard_document(), "--host-key", str(edge.kit))
     site = edge.caddy_dir / "site.env"
     assert mode_of(site) == "640"
@@ -262,18 +264,25 @@ def test_caddy_validates_before_replacing_site_env(edge: EdgeHarness) -> None:
 
 def test_validated_values_are_the_ones_about_to_be_installed(edge: EdgeHarness) -> None:
     edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    env_lines = edge.log_text("caddy-env").splitlines()
+    args = edge.log_text("podman-args").splitlines()
     for value in (
-        "ops@example.com",
-        "https://immich.stonecat-jazz.ts.net",
-        "https://opds.stonecat-jazz.ts.net",
-        "https://cache.stonecat-jazz.ts.net",
+        "SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net",
+        "EDGE_ACME_EMAIL=ops@example.com",
+        "IMMICH_UPSTREAM=https://immich.stonecat-jazz.ts.net",
+        "OPDS_UPSTREAM=https://opds.stonecat-jazz.ts.net",
+        "CACHE_UPSTREAM=https://cache.stonecat-jazz.ts.net",
     ):
-        assert value in env_lines
-    assert (
-        f"validate --config {edge.caddy_config} --adapter caddyfile"
-        in edge.log_text("caddy-calls").splitlines()
-    )
+        assert value in args
+    calls = edge.log_text("podman-calls").splitlines()
+    assert len(calls) == 1
+    call = calls[0]
+    assert "--pull=missing" in call
+    assert "--network=none" in call
+    assert "--security-opt label=disable" in call
+    assert f"--volume {edge.caddy_config}:{edge.caddy_config}:ro" in call
+    assert "--entrypoint /usr/bin/caddy" in call
+    assert "docker.io/library/caddy:2" in call
+    assert f"validate --config {edge.caddy_config} --adapter caddyfile" in call
 
 
 def test_key_that_is_not_tskey_shaped_is_refused_before_writes(edge: EdgeHarness) -> None:
@@ -426,7 +435,7 @@ def test_kit_host_key_installed_at_standard_paths_and_sshd_restarted(edge: EdgeH
     assert " ".join(public.read_text(encoding="utf-8").split()[:2]) == " ".join(derived.split()[:2])
     calls = edge.log_text("systemctl-calls")
     assert "restart sshd " in calls
-    assert "restart caddy " in calls
+    assert "restart caddy.service " in calls
 
 
 def test_no_host_key_keeps_what_sshd_generated(edge: EdgeHarness) -> None:
@@ -474,7 +483,10 @@ def test_commit_that_is_not_40_hex_is_refused(edge: EdgeHarness) -> None:
 def test_summary_names_probe_and_tofu_ordering(edge: EdgeHarness) -> None:
     proc = edge.run_ok(standard_document(), "--host-key", str(edge.kit))
     text = combined(proc)
-    assert "PYTHONPATH=units/tooling/src python3 -m homelab.tooling.cli verify-fleet" in text
+    assert (
+        "PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet"
+        in text
+    )
     assert "units/tofu/state/terraform.tfvars" in text
 
 
@@ -486,7 +498,7 @@ def test_caddy_home_exists_before_service_restarted(edge: EdgeHarness) -> None:
         f"{pwd.getpwuid(edge.caddy_home.stat().st_uid).pw_name}:"
         f"{grp.getgrgid(edge.caddy_home.stat().st_gid).gr_name}"
     )
-    assert "restart caddy" in edge.log_text("systemctl-calls")
+    assert "restart caddy.service" in edge.log_text("systemctl-calls")
 
 
 def test_help_and_unknown_flag(edge: EdgeHarness) -> None:

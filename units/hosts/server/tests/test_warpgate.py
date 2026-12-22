@@ -32,6 +32,10 @@ WARPGATE_SECRETS = [
 
 
 def _text(repo_root: Path, relative: str) -> str:
+    if relative == "units/hosts/server/image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -716,7 +720,7 @@ def test_warpgate_laptop_target_runbook_contract(repo_root: Path) -> None:
         "smorespro.stonecat-jazz.ts.net 22 ssh-ed25519 BASE64_KEY",
         "AutoReject",
         "never switch verification to prompt or ignore",
-        "gh workflow run publish-laptop-image.yml --ref main",
+        "gh workflow run publish.yml --ref main",
         "sudo bootc upgrade --check",
         "sudo systemctl start image-update.service",
         "rpm-ostree status",
@@ -812,7 +816,7 @@ def test_warpgate_access_wrapper_is_root_only_and_pipes_token_to_stdin(
     assert "secret inspect --showsecret --format '{{.SecretData}}'" in script
     assert "{{.Secret}}" not in script
     assert (
-        '/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli warpgate-access "$@"'
+        '/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli warpgate-access "$@"'
     ) in script
     assert "|" in script
     assert "<<<" not in script
@@ -857,7 +861,7 @@ def test_warpgate_agent_broker_wrapper_and_runbook_contract(repo_root: Path) -> 
         "known-host HOST PORT KEY_TYPE KEY_BASE64",
         "sync-agent-key",
         "warpgate-agent-key.service",
-        "install-agent-account.sh",
+        "agent-home-seed.service",
         "ssh-config",
         "ssh smortress",
         "ssh -G smortress",
@@ -886,7 +890,7 @@ def test_warpgate_vault_declarations_and_no_plaintext_secret(repo_root: Path) ->
     metadata = parse_vault_metadata(repo_root / "units/materia/state/secrets/vault.yml")
     assert metadata.unencrypted_paths == ()
     assert metadata.components.get("warpgate") == tuple(sorted(WARPGATE_SECRETS))
-    assert len(metadata.leaf_paths) == 38
+    assert len(metadata.leaf_paths) == 40
 
     component_files = [path for path in (repo_root / WARPGATE).rglob("*") if path.is_file()]
     assert component_files

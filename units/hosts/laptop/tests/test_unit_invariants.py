@@ -12,9 +12,35 @@ from pathlib import Path
 from homelab.laptop.check import directives, has_line, parse_shell_env
 
 UNIT = Path(__file__).resolve().parents[1]
+LAYERS = UNIT / "state" / "sysext" / "layers"
+DESKTOP_LAYER = "laptop-desktop-runtime"
+SESSION_LAYER = "laptop-session-apps"
+CREDENTIAL_LAYER = "laptop-credential-apps"
+NETWORK_LAYER = "laptop-network"
+LAYER_NAMES = (DESKTOP_LAYER, SESSION_LAYER, CREDENTIAL_LAYER, NETWORK_LAYER)
+
+
+def _layer_rel(layer: str, *parts: str) -> str:
+    return "/".join(("state/sysext/layers", layer, *parts))
+
+
+def _layer_packages(layer: str) -> list[str]:
+    return sorted(
+        line.strip()
+        for line in _read(_layer_rel(layer, "packages.txt")).splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
+def _layer_payload(layer: str) -> str:
+    return _read(_layer_rel(layer, "payload.tsv"))
 
 
 def _read(rel: str) -> str:
+    if rel == "image/Containerfile":
+        from homelab.tooling.modules import render_host_text
+
+        return render_host_text(UNIT.parents[2], "laptop")
     return (UNIT / rel).read_text(encoding="utf-8")
 
 
@@ -26,12 +52,13 @@ def _env(rel: str) -> dict[str, str]:
 
 def _copied_rows() -> list[tuple[str, str]]:
     rows: list[tuple[str, str]] = []
-    for line in _read("state/sysext/payload.tsv").splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        fields = line.split("\t")
-        assert len(fields) == 2, line
-        rows.append((fields[0], fields[1]))
+    for layer in LAYER_NAMES:
+        for line in _layer_payload(layer).splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            fields = line.split("\t")
+            assert len(fields) == 2, line
+            rows.append((fields[0], fields[1]))
     return rows
 
 
@@ -42,16 +69,24 @@ def test_unit_metadata_and_workspace_contract() -> None:
     project = tomllib.loads(_read("pyproject.toml"))
     assert project["project"]["name"] == "homelab-laptop"
     assert project["project"]["requires-python"] == ">=3.14"
-    assert set(project["project"]["dependencies"]) == {"homelab-platform", "homelab-tooling"}
-    assert project["dependency-groups"]["dev"] == ["homelab-core"]
+    assert set(project["project"]["dependencies"]) == {"homelab-boot-helper"}
+    assert project["dependency-groups"]["dev"] == [
+        "homelab-core",
+        "homelab-platform",
+        "homelab-tooling",
+    ]
     backend = project["tool"]["uv"]["build-backend"]
-    assert backend == {"module-name": "homelab.laptop", "namespace": True}
+    assert backend == {
+        "module-name": "homelab.laptop",
+        "namespace": True,
+        "source-exclude": ["check*.py"],
+    }
 
     mise = tomllib.loads(_read("mise.toml"))
     test_task = mise["tasks"]["test"]
     assert test_task["description"]
     assert "../../../.github/workflows/publish-sysext.yml" in test_task["sources"]
-    assert "../../../.github/workflows/publish-laptop-sysext.yml" in test_task["sources"]
+    assert "../../../.github/workflows/publish.yml" in test_task["sources"]
     assert "../../../.github/workflows/publish-bootc.yml" in test_task["sources"]
 
     package = UNIT / "src/homelab/laptop"
@@ -90,7 +125,7 @@ def test_containerfile_consumes_shared_python_base_and_builds_workspace_venv() -
         "FROM ${PYTHON_BASE_IMAGE} AS python-runtime",
         "FROM ${BASE_IMAGE}",
     ]
-    assert "uv sync --frozen --package homelab-laptop --no-dev --no-editable" in text
+    assert "uv sync --frozen --package homelab-boot-helper --no-dev --no-editable" in text
     assert "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in text
     assert (
         "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python" in text
@@ -104,15 +139,23 @@ def test_containerfile_consumes_shared_python_base_and_builds_workspace_venv() -
     assert "/usr/lib/homelab/tooling-src" not in text
     assert "PYTHONPATH=" not in text
     assert (
-        "COPY units/hosts/laptop/state/sysext/packages.txt /run/build/packages.txt" in text
+        "COPY units/hosts/laptop/state/sysext/packages.txt" not in text
         and "COPY units/hosts/laptop/state/rootfs/ /" in text
-        and "COPY units/hosts/laptop/state/scripts/sysext-update.sh /usr/libexec/sysext-update"
+        and "COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update" in text
+        and "COPY units/platform/state/containers/sysext-verity.pem "
+        "/usr/lib/verity.d/homelab-sysext.crt"
         in text
+        and "COPY .rendered/sysext/layers.toml /usr/share/homelab/sysext/layers.toml" in text
     )
-    assert "/usr/libexec/homelab/venv/bin/python /run/build/units/render_units.py" in text
+    assert "COPY .rendered/systemd/ /usr/lib/systemd/system/" in text
+    assert "render_units.py" not in text
     assert "test -x /usr/libexec/homelab/venv/bin/python" in text
-    assert "test -x /usr/bin/homelab-tooling" in text
-    assert "import homelab.laptop.check, homelab.platform.render_units, homelab.tooling.cli" in text
+    assert "test ! -e /usr/bin/homelab-tooling" in text
+    assert "site-packages/homelab/boot_helper" in text
+    assert "find /usr/libexec/homelab/venv -name 'check*.py'" in text
+    assert "site-packages/homelab/tooling" in text
+    assert "homelab.tooling.cli" not in text
+    assert "homelab.laptop.check" not in text
     assert "bootc container lint" in text
     assert not re.search(r"(^|[^/-])dnf\s", text, re.MULTILINE)
     assert not re.search(r"curl .*\|\s*(ba)?sh", text)
@@ -121,24 +164,27 @@ def test_containerfile_consumes_shared_python_base_and_builds_workspace_venv() -
     assert "test -x /usr/bin/notify-send" in text
     assert "test -x /usr/bin/systemd-dissect" in text
     assert "test -x /usr/libexec/sysext-update" in text
-    assert "test -x /usr/bin/dbus-update-activation-environment" in text
     assert "test ! -e /usr/bin/kitty" in text
     assert "test ! -e /usr/bin/niri" in text
     assert "test ! -e /usr/bin/niri-session" in text
     assert "test ! -e /usr/bin/1password" in text
     assert "test ! -e /opt/1Password" in text
     assert "test -x /usr/bin/flatpak" in text
-    assert "test -x /usr/bin/wl-copy" in text
-    assert "test -x /usr/bin/wl-paste" in text
-    assert "test -x /usr/bin/xwayland-satellite" in text
-    assert "test -x /usr/bin/Xwayland" in text
-    assert "test -f /usr/lib64/libwlroots-0.20.so" in text
-    assert "test -f /usr/lib64/dri/iHD_drv_video.so" in text
-    assert "test -f /usr/lib64/libva.so.2" in text
-    assert "test -f /usr/lib64/libspeechd.so.2" in text
-    assert "test -f /usr/lib64/libgtk4-layer-shell.so.0" in text
-    assert "test -f /usr/lib64/libfuse.so.2" in text
+    assert "test ! -e /usr/bin/wl-copy" in text
+    assert "test ! -e /usr/bin/wl-paste" in text
+    assert "test ! -e /usr/lib64/libfuse.so.2" in text
+    assert "test ! -e /usr/bin/fusermount" in text
     assert "test -f /usr/lib64/security/pam_u2f.so" in text
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    assert (
+        re.search(
+            r"(^|\s)(imagemagick|jq|syncthing|wl-clipboard|fuse|fuse-libs|zellij)(\s|;|\\)",
+            code,
+            re.MULTILINE | re.IGNORECASE,
+        )
+        is None
+    )
+    assert "test -x /usr/bin/notify-send" in text
     assert "systemctl set-default graphical.target" in text
     assert "systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer" in text
     assert "flatpak-system-helper.service" in text
@@ -151,20 +197,17 @@ def test_base_tag_pins_and_extension_pins_stay_separate() -> None:
     assert pins["BASE_IMAGE"] == "quay.io/fedora/fedora-bootc:45"
     assert "@sha256:" not in pins["BASE_IMAGE"]
     assert not pins["BASE_IMAGE"].endswith(":latest")
-    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", pins["NYM_VERSION"])
-    assert re.fullmatch(r"[0-9a-f]{64}", pins["NYM_SHA256_AMD64"])
-    assert re.fullmatch(r"[0-9a-f]{64}", pins["NYM_SHA256_ARM64"])
-    assert re.fullmatch(r"1\.(10[6-9]|[2-9][0-9])\.[0-9]+", pins["TAILSCALE_VERSION"])
-    assert re.fullmatch(r"[0-9a-f]{64}", pins["TAILSCALE_SHA256_AMD64"])
-    for forbidden in ("IMAGE_REPO=", "COSIGN_", "ZELLIJ_", "ONEPASSWORD_", "ZEN_"):
+    assert set(pins) == {"FEDORA_VERSION", "BASE_IMAGE"}
+    tailscale = _env(_layer_rel(NETWORK_LAYER, "tailscale.env"))
+    assert re.fullmatch(r"1\.(10[6-9]|[2-9][0-9])\.[0-9]+", tailscale["TAILSCALE_VERSION"])
+    assert re.fullmatch(r"[0-9a-f]{64}", tailscale["TAILSCALE_SHA256_AMD64"])
+    for forbidden in ("IMAGE_REPO=", "COSIGN_", "ZELLIJ_", "ONEPASSWORD_", "ZEN_", "TAILSCALE_"):
         assert forbidden not in _read("state/pins.env")
+    assert not (UNIT / "state/sysext/layers/laptop-session-apps/zellij.env").exists()
+    assert not (UNIT / "state/sysext/zellij-payload.sh").exists()
+    assert not (UNIT.parents[2] / "units/platform/state/sysext/zellij-payload.sh").exists()
 
-    zellij = _env("state/sysext/zellij.env")
-    assert zellij["ZELLIJ_ASSET"] == "zellij-x86_64-unknown-linux-gnu"
-    assert "musl" not in _read("state/sysext/zellij.env")
-    assert zellij["ZELLIJ_TAG"].startswith("v")
-
-    onepassword = _env("state/sysext/1password.env")
+    onepassword = _env("state/sysext/layers/laptop-credential-apps/1password.env")
     assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", onepassword["ONEPASSWORD_VERSION"])
     assert onepassword["ONEPASSWORD_RPM_URL"].endswith(".x86_64.rpm")
     assert (
@@ -174,7 +217,7 @@ def test_base_tag_pins_and_extension_pins_stay_separate() -> None:
     assert re.fullmatch(r"[0-9a-f]{64}", onepassword["ONEPASSWORD_SHA256_AMD64"])
     assert onepassword["ONEPASSWORD_KEY_URL"].endswith(".asc")
 
-    zen = _env("state/sysext/zen.env")
+    zen = _env("state/sysext/layers/laptop-credential-apps/zen.env")
     assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[a-z]?", zen["ZEN_VERSION"])
     assert zen["ZEN_URL"] == (
         "https://github.com/zen-browser/desktop/releases/download/"
@@ -183,42 +226,23 @@ def test_base_tag_pins_and_extension_pins_stay_separate() -> None:
     assert re.fullmatch(r"[0-9a-f]{64}", zen["ZEN_SHA256_AMD64"])
 
 
-def test_nyvpn_vendoring_and_hardened_unit() -> None:
+def test_retired_network_daemon_and_fuse_payloads_are_absent() -> None:
     containerfile = _read("image/Containerfile")
-    assert "nym-vpn-core-v${NYM_VERSION}_linux_${arch}.tar.gz" in containerfile
-    assert "sha256sum -c -" in containerfile
-    assert "aarch64)" in containerfile
-    assert "--location" in containerfile
-    assert "--strip-components=1" in containerfile
-    assert (
-        "install -m 0755 /tmp/nym/nym-vpnd /tmp/nym/nym-vpnc "
-        "/tmp/nym/nym-socks5-proxy /usr/bin/" in containerfile
+    assert "vendor-manifest" not in containerfile
+    assert "test ! -e /usr/lib64/libfuse.so.2" in containerfile
+    assert "test ! -e /usr/bin/fusermount" in containerfile
+    services = sorted(
+        path.name for path in (UNIT / "state/rootfs/usr/lib/systemd/system").glob("*.service")
     )
-    assert "vendor-manifest" in containerfile
-    assert "nym-vpnd.service" in containerfile
-    unit = _read("state/rootfs/usr/lib/systemd/system/nym-vpnd.service")
-    for expected in (
-        "ExecStart=/usr/bin/nym-vpnd run-as-service",
-        "NoNewPrivileges=true",
-        "ProtectSystem=strict",
-        "StateDirectory=nym-vpnd",
-        "LimitCORE=0",
-        "WantedBy=multi-user.target",
-    ):
-        assert expected in unit.splitlines()
-    assert re.search(r"^After=.*systemd-resolved\.service", unit, re.MULTILINE)
-    assert re.search(r"^Wants=.*systemd-resolved\.service", unit, re.MULTILINE)
-    assert "NYM_DNS_MODULE" not in unit
-    assert "nft delete table inet nym" in unit
-    policy = _read("state/rootfs/usr/share/polkit-1/actions/com.nymvpn.vpnd.unix-access.policy")
-    assert "com.nymvpn.vpnd.unix-access" in policy
-    assert "<allow_active>auth_admin</allow_active>" in policy
-    assert "auth_self" not in policy
-    sysusers = list((UNIT / "state/rootfs/usr/lib/sysusers.d").glob("*.conf"))
-    assert not any(
-        re.search(r"^g\s+nym-vpn", path.read_text(encoding="utf-8"), re.MULTILINE)
-        for path in sysusers
+    assert services == ["dp-edid-reprobe.service"]
+    policies = sorted(
+        path.name for path in (UNIT / "state/rootfs/usr/share/polkit-1/actions").glob("*")
     )
+    assert policies == ["com.1password.1Password.policy"]
+    sysusers = sorted(
+        path.name for path in (UNIT / "state/rootfs/usr/lib/sysusers.d").glob("*.conf")
+    )
+    assert sysusers == ["onepassword.conf"]
 
 
 def test_pam_stacks_sudoers_gate_and_fido2_mapping() -> None:
@@ -300,7 +324,7 @@ def test_pam_stacks_sudoers_gate_and_fido2_mapping() -> None:
     assert not re.search(r"^ +(pcsc-lite|pcscd|opensc) ", containerfile, re.MULTILINE)
     # The only NOPASSWD mention in shipped unit files is the build refusal itself.
     shipped = [
-        UNIT / "image/Containerfile",
+        *sorted((UNIT / "image/fragments").glob("*.Containerfile")),
         UNIT / "state/pins.env",
         *sorted((UNIT / "state/rootfs").rglob("*")),
     ]
@@ -320,8 +344,12 @@ def test_display_session_and_login_contract() -> None:
     config_link = UNIT / "state/rootfs/etc/umbriel/config.toml"
     assert config_link.is_symlink()
     assert os.readlink(config_link) == "/usr/share/umbriel/config.toml"
-    assert (UNIT / "state/sysext/usr/share/umbriel/config.toml").is_file()
-    assert not (UNIT / "state/sysext/usr/share/umbriel/config.toml").is_symlink()
+    assert (
+        UNIT / "state/sysext/layers/laptop-session-apps/usr/share/umbriel/config.toml"
+    ).is_file()
+    assert not (
+        UNIT / "state/sysext/layers/laptop-session-apps/usr/share/umbriel/config.toml"
+    ).is_symlink()
 
     greetd = _read("state/rootfs/etc/greetd/config.toml")
     assert "[initial_session]" in greetd.splitlines()
@@ -331,11 +359,11 @@ def test_display_session_and_login_contract() -> None:
     assert "agreety" not in greetd
     assert not (UNIT / "state/rootfs/usr/lib/sysusers.d/greeter.conf").exists()
 
-    config = _read("state/sysext/usr/share/umbriel/config.toml")
+    config = _read("state/sysext/layers/laptop-session-apps/usr/share/umbriel/config.toml")
     assert 'autostart = ["noctalia"]' in config
     assert "/usr/bin/1password --silent" not in config
     for binding in (
-        "spawn zellij terminal -c main",
+        "spawn ghostty",
         "spawn zen",
         "spawn luciole",
         "spawn /usr/bin/1password --quick-access",
@@ -391,7 +419,7 @@ def test_services_firewall_tailscale_and_update_units() -> None:
     assert "<port " not in tailnet
     assert "<interface " not in tailnet
 
-    operator = _read("state/rootfs/usr/lib/systemd/system/tailscale-operator.service")
+    operator = _read(_layer_rel(NETWORK_LAYER, "usr/lib/systemd/system/tailscale-operator.service"))
     for expected in (
         "Type=oneshot",
         "ExecStart=/usr/bin/tailscale set --operator=smores",
@@ -402,8 +430,34 @@ def test_services_firewall_tailscale_and_update_units() -> None:
     ):
         assert expected in operator.splitlines()
     assert not re.search(r"^(Restart|PartOf)=", operator, re.MULTILINE)
+    tailscaled = _read(_layer_rel(NETWORK_LAYER, "usr/lib/systemd/system/tailscaled.service"))
+    for expected in (
+        "Type=notify",
+        "ExecStartPre=-/usr/bin/tailscaled --cleanup",
+        "Environment=TS_DEBUG_FIREWALL_MODE=nftables",
+        "After=network-pre.target systemd-resolved.service firewalld.service",
+        "RuntimeDirectory=tailscale",
+        "StateDirectory=tailscale",
+        "CacheDirectory=tailscale",
+        "WantedBy=multi-user.target",
+    ):
+        assert expected in tailscaled.splitlines()
     assert not (UNIT / "state/rootfs/usr/lib/systemd/system/tailscaled.service").exists()
+    assert not (UNIT / "state/rootfs/usr/lib/systemd/system/tailscale-operator.service").exists()
     assert not (UNIT / "state/rootfs/usr/lib/systemd/system/tailscaled.service.d").exists()
+    network = tomllib.loads(_read(_layer_rel(NETWORK_LAYER, "manifest.toml")))
+    assert "multi-user.target:tailscaled.service" in network["enable_units"]
+    assert "multi-user.target:tailscale-operator.service" in network["enable_units"]
+    assert network["tmpfiles"] is True
+    desktop = tomllib.loads(_read(_layer_rel(DESKTOP_LAYER, "manifest.toml")))
+    assert desktop["sysusers"] is True
+    assert desktop["tmpfiles"] is True
+    assert desktop["udev_reload"] is True
+    assert desktop["closure"] is True
+    assert "sockets.target:speech-dispatcher.socket" in desktop["enable_user_units"]
+    assert "sockets.target:pipewire-pulse.socket" in desktop["enable_user_units"]
+    assert "multi-user.target:power-profiles-daemon.service" in desktop["enable_units"]
+    assert "multi-user.target:thermald.service" in desktop["enable_units"]
 
     reminder = _read("state/rootfs/usr/lib/systemd/user/bootc-update-reminder.service")
     assert "Type=oneshot" in reminder.splitlines()
@@ -412,16 +466,20 @@ def test_services_firewall_tailscale_and_update_units() -> None:
     assert "WantedBy=default.target" in reminder.splitlines()
 
     containerfile = _read("image/Containerfile")
-    assert re.search(r"^ +tailscaled\.service \\$", containerfile, re.MULTILINE)
-    assert re.search(r"^ +tailscale-operator\.service \\$", containerfile, re.MULTILINE)
+    code = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
+    assert re.search(r"^ +tailscaled\.service \\$", code, re.MULTILINE) is None
+    assert re.search(r"^ +tailscale-operator\.service \\$", code, re.MULTILINE) is None
     assert re.search(r"^ +image-update\.timer \\$", containerfile, re.MULTILINE)
     assert re.search(r"^ +sysext-boot\.service \\$", containerfile, re.MULTILINE)
     assert re.search(r"^ +firewall-zones\.service \\$", containerfile, re.MULTILINE)
     assert re.search(r"^ +sshd\.service \\$", containerfile, re.MULTILINE)
     assert "test -e /etc/systemd/system/multi-user.target.wants/sshd.service" in containerfile
-    assert "systemctl --global enable syncthing.service" in containerfile
+    assert "systemctl --global enable syncthing.service" not in containerfile
+    assert "syncthing" not in code
     assert "systemctl --global enable bootc-update-reminder.service" in containerfile
-    assert "speech-dispatcher.socket" in containerfile
+    assert "speech-dispatcher.socket" not in code
     assert (
         "test -e /etc/systemd/system/firewalld.service.wants/firewall-zones.service"
         in containerfile
@@ -494,7 +552,7 @@ def test_sshd_is_root_key_only_with_shared_warpgate_key_and_build_checks() -> No
 
     containerfile = _read("image/Containerfile")
     for expected in (
-        "git tailscale firewalld openssh-server",
+        "git firewalld openssh-server",
         "COPY units/platform/state/ssh/authorized-keys.d/warpgate /etc/ssh/authorized_keys.d/warpgate",
         "COPY units/platform/state/ssh/authorized-keys.d/warpgate /run/build/warpgate.pub",
         "chown root:root /etc/ssh/authorized_keys.d/warpgate",
@@ -536,33 +594,37 @@ def test_sshd_is_root_key_only_with_shared_warpgate_key_and_build_checks() -> No
 
 def test_tailscale_vendoring_and_package_order() -> None:
     containerfile = _read("image/Containerfile")
-    assert "git tailscale firewalld" in containerfile
-    assert "tailscale_${TAILSCALE_VERSION}_${ts_arch}.tgz" in containerfile
-    assert "sha256sum -c -" in containerfile
-    assert (
-        'install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}/tailscale" '
-        "/usr/bin/tailscale" in containerfile
+    code = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
     )
-    assert (
-        'install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}/tailscaled" '
-        "/usr/bin/tailscaled" in containerfile
+    assert not any(
+        "tailscale" in line.lower()
+        and "tailscale.xml" not in line
+        and "tailscale-up.service" not in line
+        and "tailscale-authkey" not in line
+        and "tailscale-enrolled" not in line
+        for line in code.splitlines()
     )
-    assert 'test "$(/usr/bin/tailscale version | head -n1)" = "$TAILSCALE_VERSION"' in containerfile
-    assert (
-        'test "$(/usr/bin/tailscaled --version | head -n1)" = "$TAILSCALE_VERSION"' in containerfile
-    )
-    package_line = next(
-        number
-        for number, line in enumerate(containerfile.splitlines(), 1)
-        if "git tailscale firewalld" in line
-    )
-    tarball_line = next(
-        number
-        for number, line in enumerate(containerfile.splitlines(), 1)
-        if "tailscale_${TAILSCALE_VERSION}_${ts_arch}.tgz" in line
-    )
-    assert package_line < tarball_line
+    assert "git tailscale firewalld" not in code
+    assert "test -s /usr/share/homelab/firewalld/zones/tailnet.xml" in containerfile
+    network = _read(_layer_rel(NETWORK_LAYER, "manifest.toml"))
+    assert 'name = "laptop-network"' in network
+    assert 'capability = "/usr/bin/tailscale"' in network
+    assert "required = true" in network
+    assert "tmpfiles = true" in network
+    assert "multi-user.target:tailscaled.service" in network
+    assert "multi-user.target:tailscale-operator.service" in network
+    assert "tailscale" in _read(_layer_rel(NETWORK_LAYER, "tailscale.env"))
+    network_packages = _layer_packages(NETWORK_LAYER)
+    assert network_packages == ["tailscale"]
     assert not (UNIT / "state/rootfs/usr/lib/systemd/system/tailscaled.service").exists()
+    assert not (UNIT / "state/rootfs/usr/lib/systemd/system/tailscale-operator.service").exists()
+    tailscale = _read(_layer_rel(NETWORK_LAYER, "usr/lib/systemd/system/tailscaled.service"))
+    assert "Environment=TS_DEBUG_FIREWALL_MODE=nftables" in tailscale
+    assert "After=network-pre.target systemd-resolved.service firewalld.service" in tailscale
+    tmpfiles = _read(_layer_rel(NETWORK_LAYER, "usr/lib/tmpfiles.d/homelab-laptop-network.conf"))
+    assert "d /var/lib/tailscale 0700 root root -" in tmpfiles
+    assert "d /var/cache/tailscale 0700 root root -" in tmpfiles
 
 
 def test_sysext_recipe_payload_and_native_app_payload_boundaries() -> None:
@@ -570,45 +632,85 @@ def test_sysext_recipe_payload_and_native_app_payload_boundaries() -> None:
     assert rows
     destinations = [destination for _source, destination in rows]
     assert len(destinations) == len(set(destinations))
-    for source, destination in rows:
-        assert source.startswith("units/hosts/laptop/state/sysext/"), source
-        assert (UNIT.parents[2] / source).is_file(), source
-        assert destination.startswith("/usr/"), destination
-        assert not destination.startswith("/etc/"), destination
-    assert len(rows) == 5
+    for layer in LAYER_NAMES:
+        prefix = f"units/hosts/laptop/state/sysext/layers/{layer}/"
+        layer_rows = [
+            (source, destination) for source, destination in rows if source.startswith(prefix)
+        ]
+        assert layer_rows, layer
+        for source, destination in layer_rows:
+            assert (UNIT.parents[2] / source).is_file(), source
+            assert destination.startswith("/usr/"), destination
+            assert not destination.startswith("/etc/"), destination
+    assert len(rows) == 9
     assert "/usr/lib/udev/rules.d/90-hide-loop-volumes.rules" in destinations
     assert "/usr/share/applications/zen.desktop" in destinations
+    assert "/usr/lib/systemd/system/tailscaled.service" in destinations
+    assert "/usr/lib/tmpfiles.d/homelab-laptop-desktop.conf" in destinations
+    assert "/usr/lib/tmpfiles.d/homelab-laptop-network.conf" in destinations
 
-    packages = sorted(
-        line.strip()
-        for line in _read("state/sysext/packages.txt").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    )
-    assert packages == sorted(
+    desktop_packages = _layer_packages(DESKTOP_LAYER)
+    for package in (
+        "pipewire",
+        "wireplumber",
+        "alsa-ucm",
+        "rtkit",
+        "mesa-dri-drivers",
+        "libva-intel-media-driver",
+        "default-fonts-core-sans",
+        "dconf",
+        "gsettings-desktop-schemas",
+        "gnome-keyring",
+        "libsecret",
+        "power-profiles-daemon",
+        "thermald",
+        "upower",
+        "libinput",
+        "speech-dispatcher",
+        "xdg-user-dirs",
+        "xdg-utils",
+        "gvfs",
+        "udisks2",
+        "xorg-x11-server-Xwayland",
+        "xwayland-satellite",
+        "gtk3",
+        "nss",
+        "at-spi2-atk",
+        "gdk-pixbuf2",
+        "gtk4-layer-shell",
+        "ncurses-term",
+    ):
+        assert package in desktop_packages, package
+    session_packages = _layer_packages(SESSION_LAYER)
+    assert session_packages == sorted(
         [
-            "umbriel-nightly",
-            "xdg-desktop-portal-umbriel-nightly",
+            "adw-gtk3-theme",
             "ghostty",
             "ghostty-terminfo",
             "luciole",
-            "adw-gtk3-theme",
+            "noctalia",
+            "umbriel-nightly",
+            "xdg-desktop-portal-umbriel-nightly",
         ]
     )
+    assert _layer_packages(CREDENTIAL_LAYER) == []
+    assert _layer_packages(NETWORK_LAYER) == ["tailscale"]
 
-    rule = _read("state/sysext/usr/lib/udev/rules.d/90-hide-loop-volumes.rules")
+    rule = _read(_layer_rel(DESKTOP_LAYER, "usr/lib/udev/rules.d/90-hide-loop-volumes.rules"))
     assert 'KERNEL=="loop*"' in rule
     assert 'ENV{DM_UUID}=="CRYPT-VERITY-*"' in rule
     assert 'ENV{UDISKS_IGNORE}="1"' in rule
 
-    onepassword = _read("state/sysext/1password.env")
+    onepassword = _read(_layer_rel(CREDENTIAL_LAYER, "1password.env"))
     assert "ONEPASSWORD_VERSION=" in onepassword
     assert "ONEPASSWORD_RPM_URL=" in onepassword
     assert "ONEPASSWORD_SHA256_AMD64=" in onepassword
     assert "ONEPASSWORD_KEY_URL=" in onepassword
-    assert "ZEN_" in _read("state/sysext/zen.env")
-    assert "ZELLIJ_" in _read("state/sysext/zellij.env")
+    assert "ZEN_" in _read(_layer_rel(CREDENTIAL_LAYER, "zen.env"))
+    assert not (UNIT / "state/sysext/layers/laptop-session-apps/zellij.env").exists()
+    assert "TAILSCALE_VERSION=" in _read(_layer_rel(NETWORK_LAYER, "tailscale.env"))
 
-    policies = _read("state/sysext/zen/distribution/policies.json")
+    policies = _read(_layer_rel(CREDENTIAL_LAYER, "zen/distribution/policies.json"))
     assert '"installation_mode": "force_installed"' in policies
     assert '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' in policies
     assert "https://addons.mozilla.org/" in policies
@@ -616,13 +718,16 @@ def test_sysext_recipe_payload_and_native_app_payload_boundaries() -> None:
         "usr/lib64/mozilla/native-messaging-hosts/com.1password.1password.json",
         "usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json",
     ]
-    payload_text = _read("state/sysext/payload.tsv")
+    payload_text = _layer_payload(CREDENTIAL_LAYER)
     for rel in manifests:
-        manifest = _read(f"state/sysext/{rel}")
+        manifest = _read(_layer_rel(CREDENTIAL_LAYER, rel))
         assert '"path": "/opt/1Password/1Password-BrowserSupport"' in manifest
         assert '"allowed_extensions": ["{d634138d-c276-4fc8-924b-40a0ea21d284}"]' in manifest
-        assert f"units/hosts/laptop/state/sysext/{rel}\t/{rel}" in payload_text
-    desktop = _read("state/sysext/usr/share/applications/zen.desktop")
+        assert (
+            f"units/hosts/laptop/state/sysext/layers/{CREDENTIAL_LAYER}/{rel}\t/{rel}"
+            in payload_text
+        )
+    desktop = _read(_layer_rel(CREDENTIAL_LAYER, "usr/share/applications/zen.desktop"))
     assert "Exec=/usr/bin/zen %u" in desktop.splitlines()
     assert "StartupWMClass=zen" in desktop.splitlines()
     assert "Icon=zen" in desktop.splitlines()
@@ -632,9 +737,6 @@ def test_sysext_recipe_payload_and_native_app_payload_boundaries() -> None:
     assert not list((UNIT / "state/rootfs").rglob("com.1password.1password.json"))
     assert not (UNIT / "state/rootfs/opt/zen").exists()
     assert not (UNIT / "state/rootfs/usr/share/applications/zen.desktop").exists()
-    assert not (UNIT / "state/sysext/waterfox.env").exists()
-    assert not (UNIT / "state/sysext/waterfox-payload.sh").exists()
-    assert not (UNIT / "state/sysext/usr/lib64/waterfox").exists()
     containerfile = _read("image/Containerfile")
     code = "\n".join(
         line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
@@ -647,14 +749,13 @@ def test_sysext_recipe_payload_and_native_app_payload_boundaries() -> None:
     assert "test ! -e /etc/yum.repos.d/1password.repo" in containerfile
 
 
-def test_only_tiny_documented_shim_shell_files_remain() -> None:
+def test_only_documented_runtime_shell_files_remain() -> None:
     expected = {
-        "state/rootfs/usr/libexec/bootc-update-reminder": ("homelab.laptop.bootc_update_reminder"),
-        "state/rootfs/usr/libexec/dp-edid-reprobe": "homelab.laptop.dp_edid_reprobe",
-        "state/rootfs/usr/libexec/firewall-zones": "homelab.laptop.firewall_zones",
-        "state/rootfs/usr/bin/homelab-tooling": "homelab.tooling.cli",
-        "state/rootfs/usr/bin/start-session": "homelab.laptop.session",
-        "state/scripts/sysext-update.sh": "homelab.tooling.cli sysext-update",
+        "state/rootfs/usr/libexec/bootc-update-reminder",
+        "state/rootfs/usr/libexec/dp-edid-reprobe",
+        "state/rootfs/usr/libexec/firewall-zones",
+        "state/rootfs/usr/bin/start-session",
+        "state/scripts/sysext-update.sh",
     }
     discovered: set[str] = set()
     for path in sorted((UNIT / "state").rglob("*")):
@@ -666,66 +767,33 @@ def test_only_tiny_documented_shim_shell_files_remain() -> None:
         text = path.read_text(encoding="utf-8", errors="ignore")
         if text.startswith("#!/bin/sh") or text.startswith("#!/usr/bin/env bash"):
             discovered.add(relative)
-    assert discovered == set(expected)
-    for relative, module in expected.items():
+    assert discovered == expected
+    shim = UNIT / "state/scripts/sysext-update.sh"
+    shim_text = shim.read_text(encoding="utf-8")
+    assert shim_text.splitlines()[-1] == (
+        'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli sysext-update "$@"'
+    )
+    assert not (UNIT / "state/rootfs/usr/bin/homelab-tooling").exists()
+    for relative in expected - {"state/scripts/sysext-update.sh"}:
         path = UNIT / relative
         mode = stat.S_IMODE(path.stat().st_mode)
         assert mode & 0o111, relative
         text = path.read_text(encoding="utf-8")
-        lines = text.splitlines()
-        assert lines[0] == "#!/bin/sh", relative
-        assert len(lines) <= 4, relative
-        assert f'exec /usr/libexec/homelab/venv/bin/python -m {module} "$@"' in lines[-1], relative
-        assert not re.search(r"\b(if|then|for|while|case)\b", "\n".join(lines[1:]))
+        assert text.startswith("#!/bin/sh\n"), relative
+        assert "venv/bin/python" not in text, relative
+        assert "homelab.tooling" not in text, relative
+        assert "homelab.laptop." not in text, relative
 
 
 def test_image_package_set_and_flatpak_disable_contract() -> None:
     containerfile = _read("image/Containerfile")
+    code = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
     packages = [
-        "noctalia",
         "greetd",
-        "dbus-tools",
-        "xorg-x11-server-Xwayland",
-        "xwayland-satellite",
-        "xdg-desktop-portal",
-        "xdg-desktop-portal-gtk",
-        "xdg-desktop-portal-gnome",
-        "pipewire",
-        "wireplumber",
-        "pipewire-alsa",
-        "pipewire-pulseaudio",
-        "pipewire-utils",
-        "alsa-ucm",
-        "rtkit",
-        "speech-dispatcher",
-        "speech-dispatcher-espeak-ng",
-        "speech-dispatcher-utils",
-        "mesa-dri-drivers",
-        "mesa-vulkan-drivers",
-        "mesa-libEGL",
-        "mesa-libgbm",
-        "libglvnd-egl",
-        "libva-intel-media-driver",
-        "default-fonts-core-sans",
         "glibc-langpack-en",
-        "dconf",
-        "gsettings-desktop-schemas",
-        "gnome-keyring",
-        "libsecret",
         "flatpak",
-        "gtk3",
-        "nss",
-        "alsa-lib",
-        "atk",
-        "at-spi2-atk",
-        "libdrm",
-        "gdk-pixbuf2",
-        "libuuid",
-        "libxshmfence",
-        "gtk4-layer-shell",
-        "ncurses-term",
-        "fuse",
-        "fuse-libs",
         "NetworkManager-wifi",
         "NetworkManager-bluetooth",
         "wpa_supplicant",
@@ -738,6 +806,49 @@ def test_image_package_set_and_flatpak_disable_contract() -> None:
         "pamu2fcfg",
         "fprintd",
         "fprintd-pam",
+        "plymouth",
+        "plymouth-system-theme",
+        "libnotify",
+        "git",
+        "firewalld",
+        "openssh-server",
+        "policycoreutils",
+        "podman",
+    ]
+    start = containerfile.index("dnf5 -y --setopt=install_weak_deps=False install \\\n      greetd")
+    install_block = containerfile[
+        start : containerfile.index("    printf '[Daemon]\\nTheme=bgrt\\n'", start)
+    ]
+    for package in packages:
+        assert re.search(rf"(^|\s){re.escape(package)}(\s|;|\\)", install_block), package
+    for moved in (
+        "noctalia",
+        "dbus-tools",
+        "xorg-x11-server-Xwayland",
+        "xwayland-satellite",
+        "xdg-desktop-portal",
+        "pipewire",
+        "wireplumber",
+        "alsa-ucm",
+        "rtkit",
+        "speech-dispatcher",
+        "mesa-dri-drivers",
+        "libva-intel-media-driver",
+        "default-fonts-core-sans",
+        "dconf",
+        "gsettings-desktop-schemas",
+        "gnome-keyring",
+        "libsecret",
+        "gtk3",
+        "nss",
+        "atk",
+        "at-spi2-atk",
+        "libdrm",
+        "gdk-pixbuf2",
+        "libuuid",
+        "libxshmfence",
+        "gtk4-layer-shell",
+        "ncurses-term",
         "power-profiles-daemon",
         "thermald",
         "upower",
@@ -746,44 +857,63 @@ def test_image_package_set_and_flatpak_disable_contract() -> None:
         "xdg-utils",
         "gvfs",
         "udisks2",
-        "plymouth",
-        "plymouth-system-theme",
+        "tailscale",
+        "umbriel-nightly",
+        "luciole",
+        "adw-gtk3-theme",
+        "ghostty",
+        "fuse",
+        "fuse-libs",
         "ImageMagick",
         "jq",
-        "libnotify",
-        "git",
-        "tailscale",
-        "firewalld",
-        "openssh-server",
         "syncthing",
         "wl-clipboard",
-    ]
-    start = containerfile.index(
-        "dnf5 -y --setopt=install_weak_deps=False install \\\n      noctalia"
-    )
-    install_block = containerfile[
-        start : containerfile.index("    printf '[Daemon]\\nTheme=bgrt\\n'", start)
-    ]
-    for package in packages:
-        assert re.search(rf"(^|\s){re.escape(package)}(\s|;|\\)", install_block), package
+    ):
+        assert not re.search(rf"(^|\s){re.escape(moved)}(\s|;|\\)", install_block), moved
+        assert not re.search(rf"^\s+{re.escape(moved)}[ ;\\]", code, re.MULTILINE), moved
     assert "rm -f /usr/share/polkit-1/rules.d/org.freedesktop.Flatpak.rules" in containerfile
     assert "readlink /etc/systemd/system/flatpak-system-helper.service" in containerfile
-    assert 'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' in containerfile
+    assert 'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' not in containerfile
+    assert "rm -f /tmp/deps/" not in containerfile
+    assert "download --resolve" not in containerfile
+    assert "terra-release" not in containerfile
     assert "d /var/lib/flatpak 0755 root root -" in _read(
         "state/rootfs/usr/lib/tmpfiles.d/homelab.conf"
     )
     forbidden = re.search(
         r"tuned-ppd|playerctl|brightnessctl|grim|slurp|gvfs-mtp|"
         r"iwlwifi-mvm-firmware|rsync|alsa-utils|foot|tuigreet",
-        containerfile,
+        code,
     )
     assert forbidden is None
     assert (
         re.search(
             r"rpmfusion|steam|discord|krita|vlc|transmission|evince|thunderbird|thunar|tumbler",
-            "\n".join(
-                line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
-            ).lower(),
+            code.lower(),
         )
         is None
+    )
+
+
+def test_docs_document_user_tools_flatpak_spike_and_syncthing_service() -> None:
+    runbook = _read("runbook.md")
+    readme = _read("README.md")
+    for needle in (
+        "ai.opencode.opencode",
+        "flatpak-spawn --host",
+        "--no-talk-name=org.freedesktop.Flatpak",
+        "--filesystem=",
+        "~/.var/app/ai.opencode.opencode",
+    ):
+        assert needle in runbook, needle
+    for needle in (
+        "github:sst/opencode",
+        "com.mitchellh.ghostty",
+        "dev.mise.syncthing.service",
+        "mise bootstrap",
+    ):
+        assert needle in readme, needle
+    assert "Ghostty remains" in readme
+    assert "spawn ghostty" in _read(
+        "state/sysext/layers/laptop-session-apps/usr/share/umbriel/config.toml"
     )

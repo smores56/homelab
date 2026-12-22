@@ -24,19 +24,6 @@ run = '''
 checkout="{{ mise_config_dir | canonicalize | dirname }}"
 group_root=$(CDPATH='' cd -- "$checkout/../.." && pwd -P)
 common_home="$group_root/common/state/home"
-# The dotfiles step retires OpenCode Dev and cleans up its old ~/Applications
-# AppImage. Do not take away the last GUI: a host that still has the Dev entry
-# or an old AppImage must already carry the stable AppImage in its new home.
-opencode_appimage=$HOME/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage
-if [ ! -x "$opencode_appimage" ] &&
-    { [ -e "$HOME/.local/share/applications/ai.opencode.desktop.dev.desktop" ] ||
-      [ -x "$HOME/Applications/OpenCode-Dev.AppImage" ] ||
-      [ -x "$HOME/Applications/opencode-desktop-linux-x86_64.AppImage" ] ||
-      [ -x "$HOME/Applications/opencode-desktop-linux-arm64.AppImage" ]; }; then
-    printf 'bootstrap: move the OpenCode AppImage to %s before the apply retires OpenCode Dev\n' \
-        "$opencode_appimage" >&2
-    exit 1
-fi
 # The repo's fish startup moved to conf.d; unlink the old link before mise shell
 # activation writes its own config.fish. Remove our own link or a dangling one,
 # never another checkout's live file.

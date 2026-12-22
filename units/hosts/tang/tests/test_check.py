@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-PLATFORM_STATE_DIRS = ("containers", "hosts.d", "greenboot", "systemd")
+PLATFORM_STATE_DIRS = ("modules", "containers", "hosts.d", "greenboot", "systemd", "sysext")
 
 
 def run_tang_check(root: Path) -> subprocess.CompletedProcess[str]:
@@ -25,6 +25,7 @@ def run_tang_check(root: Path) -> subprocess.CompletedProcess[str]:
             str(root / "units/hosts/tang/src"),
             str(root / "units/platform/src"),
             str(root / "units/tooling/src"),
+            str(root / "units/boot-helper/src"),
         ]
     )
     return subprocess.run(
@@ -43,6 +44,8 @@ def make_fixture(repo_root: Path, destination: Path) -> Path:
             repo_root / "units/platform/state" / name,
             destination / "units/platform/state" / name,
         )
+    shutil.copytree(repo_root / "units/tooling/src", destination / "units/tooling/src")
+    shutil.copytree(repo_root / "units/boot-helper/src", destination / "units/boot-helper/src")
     renderer = destination / "units/platform/src/homelab/platform"
     renderer.mkdir(parents=True)
     shutil.copy2(
@@ -51,16 +54,16 @@ def make_fixture(repo_root: Path, destination: Path) -> Path:
     )
     workflows = destination / ".github/workflows"
     workflows.mkdir(parents=True)
-    (workflows / "publish-tang-image.yml").write_text(
-        "name: publish-tang-image\n"
+    (workflows / "publish.yml").write_text(
+        "name: publish\n"
         "jobs:\n"
-        "  classify:\n"
-        "    uses: ./.github/workflows/classify-push.yml\n"
-        "  publish:\n"
-        "    if: needs.classify.outputs.image == 'true'\n"
-        "    uses: ./.github/workflows/publish-bootc.yml\n"
-        "    with:\n"
-        "      image: tang\n",
+        "  plan:\n"
+        "    steps:\n"
+        "      - run: python3 -m homelab.tooling.cli plan-publish\n"
+        "  publish-app:\n"
+        "    uses: ./.github/workflows/publish-image.yml\n"
+        "  publish-hosts:\n"
+        "    uses: ./.github/workflows/publish-bootc.yml\n",
         encoding="utf-8",
     )
     return destination
@@ -268,45 +271,107 @@ MUTATIONS: Mutations = [
         '"type": "insecureAcceptAnything"',
     ),
     (
-        "the runtime venv layer is dropped",
-        "the Containerfile consumes the shared python-base runtime and builds the workspace venv",
-        "units/hosts/tang/image/Containerfile",
-        "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv",
-        "# runtime venv layer dropped",
+        "the Python helper runtime sneaks into the tang selection",
+        "the tang image selects only the approved boot modules without the Python helper runtime",
+        "units/hosts/tang/image/modules.txt",
+        "sysext-support\n",
+        "sysext-support\nboot-helper-runtime\n",
     ),
     (
-        "the boot shim stops using the venv Python",
-        "the boot shims and validation exec the installed venv Python",
+        "the sysext trust anchor disappears",
+        "sysext-support installs the trust anchor, signed policy, updater entry "
+        "point and an empty layer config",
+        "units/platform/state/modules/sysext-support/fragments/support.Containerfile",
+        "COPY units/platform/state/containers/sysext-verity.pem "
+        "/usr/lib/verity.d/homelab-sysext.crt",
+        "# trust anchor removed",
+    ),
+    (
+        "tang starts rendering sysext units it has no runtime for",
+        "the plane renders only this host's tailscale bind/join and update pair",
+        "units/platform/state/hosts.d/tang.env",
+        'PLANE_TEMPLATES="image-update*.in tailscale-up.service.in firewall-tailscale.service.in"',
+        'PLANE_TEMPLATES="image-update*.in tailscale-up.service.in '
+        'firewall-tailscale.service.in sysext-*.in"',
+    ),
+    (
+        "a sysext unit is enabled without a layer or runtime",
+        "tang enables no sysext units because it has no layers or runtime Python",
+        "units/hosts/tang/image/fragments/host.Containerfile",
+        "firewall-tailscale.service image-update.timer firewalld.service;",
+        "firewall-tailscale.service image-update.timer firewalld.service sysext-update.timer;",
+    ),
+    (
+        "the rendered unit copy is dropped",
+        "the image build asserts the boot contract, rendered units and policy",
+        "units/platform/state/modules/core-boot/fragments/render-units-tang.Containerfile",
+        "COPY .rendered/systemd/ /usr/lib/systemd/system/",
+        "# rendered unit copy dropped",
+    ),
+    (
+        "a python runtime sneaks back into the image",
+        "the image carries no Python, uv, venv, jq or workspace tooling",
+        "units/platform/state/modules/core-boot/fragments/render-units-tang.Containerfile",
+        "COPY .rendered/systemd/ /usr/lib/systemd/system/",
+        "COPY .rendered/systemd/ /usr/lib/systemd/system/\nRUN python3 -V",
+    ),
+    (
+        "the firewall helper goes back to Python",
+        "the boot helpers are standalone POSIX shell scripts",
         "units/hosts/tang/state/rootfs/usr/libexec/firewall-bind",
-        'exec /usr/libexec/homelab/venv/bin/python -m homelab.tang.firewall_bind "$@"',
-        'exec python3 -m homelab.tang.firewall_bind "$@"',
+        "PROG=firewall-bind",
+        "PROG=firewall-bind\nexec /usr/libexec/homelab/venv/bin/python -m homelab.tang.firewall_bind "
+        '"$@"',
     ),
     (
-        "the thumbprint shim restores the old PYTHONPATH",
-        "the boot shims and validation exec the installed venv Python",
-        "units/hosts/tang/image/Containerfile",
-        'exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli expected-thumbprint "$@"',
-        "PYTHONPATH=/usr/lib/homelab/tooling-src exec python3 -m homelab.tooling.cli "
-        'expected-thumbprint "$@"',
+        "the thumbprint helper goes back to tooling Python",
+        "the boot helpers are standalone POSIX shell scripts",
+        "units/hosts/tang/state/rootfs/usr/libexec/expected-thumbprint",
+        "PROG=expected-thumbprint",
+        "PROG=expected-thumbprint\nexec /usr/libexec/homelab/venv/bin/python -m "
+        'homelab.tooling.cli expected-thumbprint "$@"',
     ),
     (
         "a build assertion disappears",
-        "the image build asserts the boot contract, shared runtime and rendered units",
+        "the image build asserts the boot contract, rendered units and policy",
         "units/hosts/tang/image/Containerfile",
         "test -x /usr/libexec/firewall-bind; ",
         "",
     ),
     (
-        "the publish caller names another image",
+        "the publish caller names another definition",
         "the caller is a thin trigger that asks the shared definition for tang",
-        ".github/workflows/publish-tang-image.yml",
-        "image: tang",
-        "image: edge",
+        ".github/workflows/publish.yml",
+        "uses: ./.github/workflows/publish-bootc.yml",
+        "uses: ./.github/workflows/publish-image.yml",
     ),
 ]
 
 
+def test_checker_refuses_a_layer_on_the_tang_host(repo_root: Path, tmp_path: Path) -> None:
+    tree = make_fixture(repo_root, tmp_path / "tree")
+    layer = tree / "units/hosts/tang/state/sysext/layers/tang-extra/manifest.toml"
+    layer.parent.mkdir(parents=True)
+    layer.write_text('name = "tang-extra"\ndescription = "fixture"\n', encoding="utf-8")
+    proc = run_tang_check(tree)
+    assert proc.returncode != 0, proc.stdout + proc.stderr
+    assert "FAIL tang enables no sysext units because it has no layers or runtime Python" in (
+        proc.stdout.splitlines()
+    )
+
+
 def apply_mutation(tree: Path, relative: str, old: str | None, new: str | None) -> None:
+    if relative == "units/hosts/tang/image/Containerfile":
+        sources = sorted((tree / "units/hosts/tang/image/fragments").glob("*.Containerfile"))
+        for module in sorted((tree / "units/platform/state/modules").iterdir()):
+            sources.extend(sorted((module / "fragments").glob("*.Containerfile")))
+        assert old is not None and new is not None
+        for source in sources:
+            text = source.read_text(encoding="utf-8")
+            if old in text:
+                source.write_text(text.replace(old, new), encoding="utf-8")
+                return
+        raise AssertionError(f"{old!r} not in tang containerfile sources")
     path = tree / relative
     if old is None and new is None:
         path.unlink()

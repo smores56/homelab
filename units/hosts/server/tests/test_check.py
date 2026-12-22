@@ -17,7 +17,7 @@ from homelab.server.check_deploy import (
     _docs_with_placeholders,
     _docs_with_stale_live_commands,
     _missing,
-    _runtime_installs_only_caddy,
+    _runtime_installs_only_greenboot,
     _state_tree_copy_sources,
 )
 from homelab.server.check_image import _loopback_block_last, _update_upgrades_the_deployment
@@ -154,12 +154,14 @@ def test_runtime_stage_package_guard_accepts_only_the_reviewed_install() -> None
         "FROM ${BASE_IMAGE} AS sudo-build\nRUN dnf install -y git\nFROM ${BASE_IMAGE} AS runtime\n"
     )
     install = (
-        "    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot "
-        "git-core google-noto-sans-cjk-vf-fonts; \\\n"
-        "    dnf5 clean all;\n"
+        "    dnf5 -y --setopt=install_weak_deps=False install greenboot; \\\n    dnf5 clean all;\n"
     )
-    assert _runtime_installs_only_caddy(base + install)
-    assert not _runtime_installs_only_caddy(base + install + "    dnf5 install pam;\n")
+    assert _runtime_installs_only_greenboot(base + install)
+    assert not _runtime_installs_only_greenboot(base + install + "    dnf5 install pam;\n")
+    assert not _runtime_installs_only_greenboot(
+        base + "    dnf5 -y --setopt=install_weak_deps=False install caddy "
+        "git-core google-noto-sans-cjk-vf-fonts; \\\n"
+    )
 
 
 def test_copy_source_existence_fixture(tmp_path: Path) -> None:
@@ -178,7 +180,9 @@ def test_state_tree_copy_source_guard_ignores_code_and_refuses_state() -> None:
     assert (
         _state_tree_copy_sources(["units/materia/src/", "units/hosts/laptop/pyproject.toml"]) == []
     )
-    assert _state_tree_copy_sources(["units/materia/state/secrets/vault.yml"]) == []
+    assert _state_tree_copy_sources(["units/materia/state/secrets/vault.yml"]) == [
+        "units/materia/state/secrets/vault.yml"
+    ]
     assert _state_tree_copy_sources(
         [
             "units/materia/state/MANIFEST.toml",

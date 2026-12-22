@@ -1,0 +1,7 @@
+core-boot
+local-auth
+tailnet
+firewall
+update-plane
+container-policy
+sysext-support

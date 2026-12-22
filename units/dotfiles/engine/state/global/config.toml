@@ -42,6 +42,7 @@ opentofu = "1.13.11"
 "aqua:coreos/butane" = "0.29.0"
 python = "3.15.3"
 gh = "2.107.0"
+# jq and ImageMagick are user tools; the laptop bootc image no longer packages them or wl-clipboard.
 jq = "1.8.2"
 yq = "4.54.3"
 ripgrep = "16.0.0"

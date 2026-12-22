@@ -1,0 +1,14 @@
+[Unit]
+Description=Seed the laptop coding agent home and rootless coding server
+Requires=principals-apply.service
+Wants=network-online.target
+After=principals-apply.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/var/lib/materia/scripts/agent-laptop-setup.sh
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

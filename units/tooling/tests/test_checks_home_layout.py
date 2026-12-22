@@ -8,7 +8,7 @@ import pytest
 from homelab.tooling.check_home_layout import home_layout_findings
 from homelab.tooling.cli import main
 
-CENTRAL = "units/tooling/src/homelab/tooling/home_layout.py"
+CENTRAL = "units/boot-helper/src/homelab/boot_helper/_common.py"
 
 
 def write(repo: Path, relative: str, text: str) -> None:
@@ -115,17 +115,23 @@ def test_principals_component_rows_are_validated_when_present(tmp_path: Path) ->
     # Negative fixtures: stale-root rows in the future principals component.
     write(
         repo,
-        "units/materia/state/components/principals/principals.conf",
+        "units/materia/state/components/principals/principals.conf.gotmpl",
         'u agent 968:968 "Coding agent" /home/agent /usr/sbin/nologin\n',
     )
     write(
         repo,
-        "units/materia/state/components/principals/homes.conf",
+        "units/materia/state/components/principals/homes.conf.gotmpl",
         "d /home/assistant 0750 assistant smores -\n",
     )
     text = "\n".join(home_layout_findings(repo))
-    assert "principals.conf:1:" in text and "expected /var/home/agent actual /home/agent" in text
-    assert "homes.conf:1:" in text and "expected /var/home/assistant actual /home/assistant" in text
+    assert (
+        "principals.conf.gotmpl:1:" in text
+        and "expected /var/home/agent actual /home/agent" in text
+    )
+    assert (
+        "homes.conf.gotmpl:1:" in text
+        and "expected /var/home/assistant actual /home/assistant" in text
+    )
 
 
 def test_excluded_paths_and_state_capture_paths_pass(tmp_path: Path) -> None:

@@ -6,7 +6,7 @@ state) and `tank/cache` at `/var/lib/cache` (rebuildable data). A `raw/<group>`,
 `state/<service>` or `cache/<tree>` below one is a directory inside that root,
 not a dataset of its own; the pool name is not part of a dataset's identity.
 All raw content is in `tank/raw`; service state is in `tank/state`, one
-directory per service. `units/tooling/src/homelab/tooling/storage.py` is the
+directory per service. `units/boot-helper/src/homelab/boot_helper/storage.py` is the
 single table that names every dataset and state path, its mountpoint, owner,
 mode, quota and restore unit. There is one restore table: `service_paths`, which names
 the stable snapshot paths (`/raw/...`, `/state/...`) each Restic service walks; a

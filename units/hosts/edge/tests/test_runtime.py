@@ -8,16 +8,21 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from homelab.edge import firewall
+from homelab.boot_helper import firewall
 
 SHIMS = {
-    "units/hosts/edge/state/rootfs/usr/libexec/firewall-bind": ("homelab.edge.firewall bind"),
-    "units/hosts/edge/state/rootfs/usr/libexec/firewall-prejoin": ("homelab.edge.firewall prejoin"),
-    "units/hosts/edge/state/rootfs/usr/libexec/firewall-zones": ("homelab.edge.firewall zones"),
-    "units/hosts/edge/state/rootfs/usr/libexec/deploy-page": ("homelab.tooling.cli deploy-page"),
-    "units/hosts/edge/state/rootfs/usr/libexec/recovery": "homelab.recovery.server",
-    "units/hosts/edge/state/scripts/boot-counter.sh": ("homelab.tooling.cli boot-counter-install"),
-    "units/hosts/edge/state/scripts/update-restart.sh": ("homelab.tooling.cli update-restart"),
+    "units/hosts/edge/state/rootfs/usr/libexec/firewall-bind": (
+        "homelab.boot_helper.cli firewall bind"
+    ),
+    "units/hosts/edge/state/rootfs/usr/libexec/firewall-prejoin": (
+        "homelab.boot_helper.cli firewall prejoin"
+    ),
+    "units/hosts/edge/state/rootfs/usr/libexec/firewall-zones": (
+        "homelab.boot_helper.cli firewall zones"
+    ),
+    "units/hosts/edge/state/rootfs/usr/libexec/deploy-page": None,
+    "units/hosts/edge/state/scripts/boot-counter.sh": None,
+    "units/hosts/edge/state/scripts/update-restart.sh": None,
 }
 
 
@@ -35,10 +40,14 @@ def test_every_shell_file_is_a_documented_thin_shim(repo_root: Path) -> None:
         text = path.read_text(encoding="utf-8")
         lines = text.splitlines()
         assert lines[0] == "#!/bin/sh"
-        assert any(
-            line.startswith("exec /usr/libexec/homelab/venv/bin/python -m ") and module in line
-            for line in lines
-        )
+        if module is not None:
+            assert any(
+                line.startswith("exec /usr/libexec/homelab/venv/bin/python -m ") and module in line
+                for line in lines
+            )
+        else:
+            assert "exec /usr/libexec/homelab/venv/bin/python" not in text
+            assert "homelab.tooling" not in text
         assert "PYTHONPATH" not in text
         assert "/usr/lib/homelab/tooling-src" not in text
         readme_name = relative.removeprefix("units/hosts/edge/")
@@ -410,7 +419,7 @@ def test_firewall_cli_usage_errors() -> None:
 
 def test_rootfs_shims_pass_arguments_to_venv_module(repo_root: Path) -> None:
     for relative, module in SHIMS.items():
-        if "state/scripts/" in relative:
+        if module is None or "state/scripts/" in relative:
             continue
         text = (repo_root / relative).read_text(encoding="utf-8")
         assert f'-m {module} "$@"' in text

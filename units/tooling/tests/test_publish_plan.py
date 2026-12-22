@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +36,8 @@ def test_all_rows_are_the_tree_application_images() -> None:
             "units/agents/agent-jmap/image/Containerfile",
             "units/agents/agent-runtime/image/Containerfile",
             "units/agents/assistant/image/Containerfile",
+            "units/agents/browser/image/Containerfile",
+            "units/recovery/image/Containerfile",
         ],
         capture_output=True,
         text=True,
@@ -51,7 +52,7 @@ def test_all_rows_are_the_tree_application_images() -> None:
     assert proc.returncode == 0, proc.stderr
     rows = [line.split("\t", 1)[1] for line in proc.stdout.splitlines()]
     assert sorted(rows) == sorted(dockerfiles)
-    assert len(rows) == 4
+    assert len(rows) == 6
 
 
 def test_plan_selects_rows_from_copy_sources() -> None:
@@ -124,7 +125,7 @@ def test_dispatch_and_first_push_build_every_row() -> None:
     all_rows = run_cli(["publish-plan", "--all"])
     assert all_rows.returncode == 0
     want = len(all_rows.stdout.splitlines())
-    assert want == 4
+    assert want == 6
     head = subprocess.run(
         ["git", "-C", str(REPO), "rev-parse", "HEAD"],
         capture_output=True,
@@ -173,12 +174,6 @@ def test_unchanged_range_and_machine_readable_formats() -> None:
     assert "assistant\tunits/agents/agent-runtime/image/Containerfile" in inputs.stdout
 
 
-def test_caller_matrix_comes_from_plan_outputs() -> None:
-    matrix = (REPO / ".github/workflows/publish-images.yml").read_text()
-    assert "matrix: ${{ fromJSON(needs.plan.outputs.base_matrix) }}" in matrix
-    assert "          - name:" not in matrix
-
-
 def test_two_halves_write_separate_matrix_outputs() -> None:
     proc = run_cli(
         ["publish-plan", "--all", "--only", "base", "--prefix", "base", "--github-output"]
@@ -223,54 +218,3 @@ def test_plan_refuses_bad_arguments_and_missing_rows(tmp_path: Path) -> None:
     missing = run_cli(["publish-plan", "--all"], cwd=tmp_path)
     assert missing.returncode == 2
     assert "the row 'agent-egress' builds from" in missing.stderr
-
-
-def _glob_regex(pattern: str) -> re.Pattern[str]:
-    parts = ["^"]
-    for char in pattern:
-        if char == "*":
-            parts.append(".*")
-        elif char == "?":
-            parts.append(".")
-        else:
-            parts.append(re.escape(char))
-    parts.append("$")
-    return re.compile("".join(parts))
-
-
-def test_trigger_filter_and_plan_name_the_same_paths() -> None:
-    matrix = (REPO / ".github/workflows/publish-images.yml").read_text()
-    filters: list[str] = []
-    in_paths = False
-    for line in matrix.splitlines():
-        if line == "    paths:":
-            in_paths = True
-            continue
-        if in_paths:
-            if line.startswith("  workflow_dispatch:"):
-                break
-            match = re.match(r'\s+- "(.*)"$', line)
-            if match:
-                filters.append(match.group(1))
-    assert filters
-
-    proc = run_cli(["publish-plan", "--inputs"])
-    assert proc.returncode == 0
-    patterns = sorted({line.split("\t", 1)[1] for line in proc.stdout.splitlines() if "\t" in line})
-    filter_res = [(_glob_regex(f), f) for f in filters]
-    pattern_res = [_glob_regex(p) for p in patterns]
-    tracked = subprocess.run(
-        ["git", "-C", str(REPO), "ls-files"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    mismatches = []
-    for path in tracked:
-        if not path:
-            continue
-        claimed = any(not f.startswith("!") and rx.match(path) for rx, f in filter_res)
-        mapped = any(rx.match(path) for rx in pattern_res)
-        if claimed != mapped:
-            mismatches.append((path, "trigger only" if claimed else "plan only"))
-    assert mismatches == []

@@ -1,0 +1,12 @@
+core-boot
+boot-helper-runtime
+boot-secrets
+storage-zfs
+local-auth
+tailnet
+firewall
+update-plane
+container-policy
+materia-runtime
+sysext-support
+hardware-nvidia

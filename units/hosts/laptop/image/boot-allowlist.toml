@@ -1,0 +1,187 @@
+# Host boot-contract allowlist for laptop.
+#
+# `sources`, `destinations`, `packages` and `enabled_units` are the
+# declared boot scope. A change that grows the boot set must edit this
+# file in the same commit; change-impact --check fails on undeclared growth
+# and on stale references left behind after a file, unit or package moves.
+
+schema = 1
+host = "laptop"
+
+modules = [
+  "core-boot",
+  "boot-helper-runtime",
+  "local-auth",
+  "firewall",
+  "update-plane",
+  "container-policy",
+  "materia-runtime",
+  "sysext-support",
+  "desktop-login",
+]
+
+sources = [
+  "units/hosts/laptop/image/modules.txt",
+  "units/platform/state/modules/Containerfile.in",
+  "units/hosts/laptop/image/boot-allowlist.toml",
+  "units/hosts/laptop/image/fragments/**",
+  "units/platform/state/hosts.d/laptop.env",
+  "units/platform/state/modules/core-boot/**",
+  "units/platform/state/systemd/units/**",
+  "units/platform/state/greenboot/**",
+  "units/platform/state/shell/**",
+  "units/platform/src/homelab/platform/render_units.py",
+  "units/platform/state/modules/boot-helper-runtime/**",
+  "units/platform/state/modules/local-auth/**",
+  "units/platform/state/ssh/**",
+  "units/platform/state/sudoers/**",
+  "units/platform/state/modules/firewall/**",
+  "units/platform/state/modules/update-plane/**",
+  "units/platform/state/notify/**",
+  "units/platform/state/systemd/units/image-update*.in",
+  "units/platform/state/modules/container-policy/**",
+  "units/platform/state/containers/**",
+  "units/platform/state/modules/materia-runtime/**",
+  "units/platform/state/modules/sysext-support/**",
+  "units/platform/state/containers/sysext-verity.pem",
+  "units/platform/state/sysext/**",
+  "units/platform/state/systemd/units/sysext-*.in",
+  "units/platform/state/systemd/units/firewall-zones.service.in",
+  "units/platform/state/modules/desktop-login/**",
+  "units/hosts/laptop/state/sysext/layers/**",
+  "units/hosts/laptop/state/rootfs/**",
+  "units/hosts/laptop/state/systemd/**",
+  "units/hosts/laptop/state/scripts/sysext-update.sh",
+  "units/hosts/laptop/state/pins.env",
+  "units/platform/state/pins.env",
+  ".containerignore",
+  "units/python-base/image/Containerfile",
+  "units/tooling/src/homelab/tooling/images.py",
+  "units/tooling/src/homelab/tooling/publish.py",
+  "units/tooling/src/homelab/tooling/_publish.py",
+  "units/tooling/src/homelab/tooling/_core.py",
+  "units/tooling/src/homelab/tooling/ci_plan.py",
+  "units/tooling/src/homelab/tooling/cli.py",
+  "units/tooling/src/homelab/tooling/modules.py",
+  ".github/workflows/publish-bootc.yml",
+  ".github/workflows/publish.yml",
+  "pyproject.toml",
+  "uv.lock",
+  "units/python-base/image/**",
+  "units/boot-helper/pyproject.toml",
+  "units/boot-helper/src/**",
+]
+
+destinations = [
+  "/etc/1password/custom_allowed_browsers",
+  "/etc/containers/policy.json",
+  "/etc/containers/registries.d/ghcr.io-homelab.yaml",
+  "/etc/greetd/config.toml",
+  "/etc/pam.d/login",
+  "/etc/pam.d/polkit-1",
+  "/etc/pam.d/sudo",
+  "/etc/pki/containers/homelab.pub",
+  "/etc/plymouth/plymouthd.conf",
+  "/etc/ssh/authorized_keys.d/warpgate",
+  "/etc/ssh/sshd_config.d/05-tailnet-ssh.conf",
+  "/etc/sudoers.d/10-human-gate",
+  "/etc/sudoers.d/20-sops-env",
+  "/etc/u2f_mappings",
+  "/etc/umbriel/config.toml",
+  "/usr/bin/start-session",
+  "/usr/lib/bootc/kargs.d/10-plymouth.toml",
+  "/usr/lib/systemd/system/dp-edid-reprobe.service",
+  "/usr/lib/systemd/system/firewall-zones.service",
+  "/usr/lib/systemd/system/greetd.service.d/10-dp-edid-reprobe.conf",
+  "/usr/lib/systemd/system/image-update.service",
+  "/usr/lib/systemd/system/image-update.timer",
+  "/usr/lib/systemd/system/materia-update.service",
+  "/usr/lib/systemd/system/materia-update.timer",
+  "/usr/lib/systemd/system/tailscale-up.service",
+  "/usr/lib/systemd/system/plymouth-quit.service.d/10-retain-splash.conf",
+  "/usr/lib/systemd/system/sysext-boot.service",
+  "/usr/lib/systemd/system/sysext-first-boot.service",
+  "/usr/lib/systemd/system/sysext-update.service",
+  "/usr/lib/systemd/system/sysext-update.timer",
+  "/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+  "/usr/lib/systemd/user/bootc-update-reminder.service",
+  "/usr/lib/sysusers.d/onepassword.conf",
+  "/usr/lib/tmpfiles.d/homelab.conf",
+  "/usr/lib/verity.d/homelab-sysext.crt",
+  "/usr/libexec/bootc-update-reminder",
+  "/usr/libexec/dp-edid-reprobe",
+  "/usr/libexec/firewall-zones",
+  "/usr/libexec/homelab/python/**",
+  "/usr/libexec/homelab/venv/**",
+  "/usr/libexec/lib/shell/payload.bash",
+  "/usr/libexec/lib/shell/tsv.bash",
+  "/usr/libexec/sysext-update",
+  "/usr/share/homelab/firewalld/zones/public.xml",
+  "/usr/share/homelab/firewalld/zones/tailnet.xml",
+  "/usr/share/homelab/grub/custom.cfg",
+  "/usr/share/image-manifest/package-manifest",
+  "/usr/share/polkit-1/actions/com.1password.1Password.policy",
+  "/usr/share/homelab/sysext/layers.toml",
+]
+
+packages = [
+  "NetworkManager-bluetooth",
+  "NetworkManager-wifi",
+  "bluez",
+  "firewalld",
+  "flatpak",
+  "fprintd",
+  "fprintd-pam",
+  "git",
+  "glibc-langpack-en",
+  "greetd",
+  "iwlwifi-mld-firmware",
+  "libnotify",
+  "nftables",
+  "openssh-server",
+  "pam-u2f",
+  "podman",
+  "policycoreutils",
+  "pamu2fcfg",
+  "plymouth",
+  "plymouth-system-theme",
+  "systemd-container",
+  "systemd-resolved",
+  "wpa_supplicant",
+]
+
+enabled_units = [
+  "bootc-update-reminder.service",
+  "dp-edid-reprobe.service",
+  "firewall-zones.service",
+  "firewalld.service",
+  "greetd.service",
+  "image-update.timer",
+  "materia-update.service",
+  "materia-update.timer",
+  "podman.socket",
+  "plymouth-quit-wait.service",
+  "plymouth-quit.service",
+  "plymouth-start.service",
+  "sshd.service",
+  "sysext-boot.service",
+  "sysext-first-boot.service",
+  "sysext-update.timer",
+  "systemd-resolved.service",
+  "tailscale-up.service",
+]
+
+[[legacy]]
+path = "/usr/libexec/homelab/python/**"
+kind = "full-tooling"
+reason = "pre-existing full workspace tooling in the bootc build; boot-helper-split trims it to the helper runtime"
+
+[[legacy]]
+path = "/usr/libexec/homelab/venv/**"
+kind = "full-tooling"
+reason = "pre-existing full workspace tooling in the bootc build; boot-helper-split trims it to the helper runtime"
+
+[[legacy]]
+path = "content:uv sync --frozen --package"
+kind = "full-tooling"
+reason = "pre-existing full-tooling marker in rendered bootc build; boot-helper-split removes it"

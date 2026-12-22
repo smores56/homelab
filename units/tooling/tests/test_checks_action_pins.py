@@ -47,7 +47,7 @@ def test_pinned_remote_and_local_references_pass(tmp_path: Path):
     repo = git_repo(tmp_path)
     add_workflow(
         repo,
-        "ci.yml",
+        "check.yml",
         f"""\
 jobs:
   check:
@@ -72,7 +72,7 @@ def test_unpinned_tag_fails_with_file_and_line(tmp_path: Path):
     repo = git_repo(tmp_path)
     add_workflow(
         repo,
-        "ci.yml",
+        "check.yml",
         """\
 jobs:
   check:
@@ -84,7 +84,7 @@ jobs:
     assert proc.returncode != 0
     output = combined(proc)
     assert (
-        ".github/workflows/ci.yml:4: action is not pinned to a full SHA: actions/checkout@v5"
+        ".github/workflows/check.yml:4: action is not pinned to a full SHA: actions/checkout@v5"
         in output
     )
     assert "pin every action to a 40-character commit SHA" in output
@@ -94,7 +94,7 @@ def test_quoted_and_dash_list_references_are_checked(tmp_path: Path):
     repo = git_repo(tmp_path)
     add_workflow(
         repo,
-        "ci.yaml",
+        "check.yaml",
         f"""\
 jobs:
   check:
@@ -106,3 +106,48 @@ jobs:
     proc = run_checker(repo)
     assert proc.returncode != 0
     assert "actions/setup-python@v5" in combined(proc)
+
+
+def add_action(repo: Path, name: str, text: str) -> None:
+    directory = repo / ".github" / "actions" / name
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "action.yml").write_text(text)
+
+
+def test_composite_action_uses_are_checked_for_sha_pins(tmp_path: Path) -> None:
+    repo = git_repo(tmp_path)
+    add_action(
+        repo,
+        "demo",
+        """\
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v5
+""",
+    )
+    proc = run_checker(repo)
+    assert proc.returncode != 0
+    assert (
+        ".github/actions/demo/action.yml:4: action is not pinned to a full SHA: "
+        "actions/checkout@v5" in combined(proc)
+    )
+
+
+def test_pinned_composite_action_passes(tmp_path: Path) -> None:
+    repo = git_repo(tmp_path)
+    add_action(
+        repo,
+        "demo",
+        f"""\
+runs:
+  using: composite
+  steps:
+    - uses: {PINNED} # v5
+    - uses: ./.github/actions/other
+    - shell: bash
+      run: echo ok
+""",
+    )
+    proc = run_checker(repo)
+    assert proc.returncode == 0, combined(proc)

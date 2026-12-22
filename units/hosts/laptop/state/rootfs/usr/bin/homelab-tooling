@@ -1,2 +1,0 @@
-#!/bin/sh
-exec /usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli "$@"

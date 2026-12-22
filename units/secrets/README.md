@@ -9,22 +9,25 @@ boot-output index and metadata under `state/`:
   `hosts`, `recovery`, `tofu`) plus the `sops` metadata block. Server boot
   outputs live under `hosts.server` (`restic-password.yaml`,
   `r2-credentials.yaml`, `tailscale.yaml`, `smores-password-hash.yaml`,
-  `notifications.yaml`); the server image copies the encrypted vault as
-  `/etc/homelab/secrets/vault.yml` as its sole seed.
+  `notifications.yaml`); the runtime vault stays for Materia consumers and
+  operator tooling, never baked into a server image.
 - `state/index.json`: plaintext owner and consumer registry for every boot
-  output. It names each output's bundle token (`vault.yml`), dotted key, owner,
-  group, mode, shape and consumer.
+  output. It names each output's bundle token (`boot-secrets`), dotted key,
+  owner, group, mode, shape and consumer.
   `units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest` is
   rendered from it, never hand-edited, and the table in `docs/secrets.md` is
   rendered from the same index.
 
-**Cutover note.** Before an image cutover that seeds `vault.yml`, the operator
-reconciles any uncommitted host-staged boot rotation
-(`/var/lib/homelab/secrets/boot.json` on a pre-cutover host, or a staged
-`/var/lib/homelab/secrets/vault.yml`) into
-`units/materia/state/secrets/vault.yml` and stages it. `secrets-seed` copies a
-missing `vault.yml` once, never overwrites a staged rotation, and retires an
-unlisted old `boot.json` into `/var/lib/homelab/secrets.retired`.
+`homelab-tooling boot-secrets render` projects the indexed `hosts.server`
+leaves from the central vault (or `--input` operator JSON) into an
+age-encrypted boot-only bundle. It decrypts only those leaves in memory,
+encrypts to the canonical machine age recipient (or explicit `--recipient`),
+refuses to overwrite an existing bundle without `--force`, refuses symlinks,
+and never prints or persists a decrypted value. The default operator output
+path is `units/hosts/server/state/ignition/operator/boot-secrets` (gitignored);
+`render-ignition` embeds that ciphertext at `/var/lib/homelab/boot-secrets`
+for a fresh install, and `secrets-operator stage` installs a fresh bundle
+root-only on a running host.
 
 The repository-root `.sops.yaml` is the canonical platform policy render. Its
 one creation rule covers only `units/materia/state/secrets/vault.yml` with the
@@ -47,25 +50,34 @@ uv run --locked --all-packages homelab-tooling secrets-operator stage <output-or
 uv run --locked --all-packages homelab-tooling secrets-operator rotate <output>
 uv run --locked --all-packages homelab-tooling secrets-operator rekey [--rotate]
 uv run --locked --all-packages homelab-tooling secrets-operator verify
+uv run --locked --all-packages homelab-tooling boot-secrets render
+uv run --locked --all-packages homelab-tooling boot-secrets check
 uv run --locked --all-packages homelab-tooling secrets-check --shadow
 uv run --locked --all-packages homelab-tooling secrets-index table --check
 ```
 
 `sops --config .sops.yaml units/materia/state/secrets/vault.yml` opens the
 central vault only with an operator age identity. `secrets-operator edit`,
-`stage` and `rotate` operate on the central vault and install
-`/var/lib/homelab/secrets/vault.yml`. `secrets-index table` regenerates the
-table in `docs/secrets.md`; edit `state/index.json` and then the rendering,
-never a row by hand.
+`stage` and `rotate` operate on the central vault; `stage` projects the boot
+bundle and installs `/var/lib/homelab/boot-secrets` root-only. The host's
+`sops-decrypt` decrypts that staged bundle with
+`/var/lib/homelab/age/keys.txt` into `/run/homelab/secrets` using the image's
+`/usr/share/homelab/secrets.manifest`. Rotating a boot value requires only the
+operator edit and stage, then restarting the bundle consumers; no `bootc`
+rebuild is needed. `secrets-index table` regenerates the table in
+`docs/secrets.md`; edit `state/index.json` and then the rendering, never a row
+by hand.
 
 The policy and drift checks are keyless and never decrypt:
 
 ```sh
 uv run --locked --all-packages homelab-tooling sops-policy check --repo .
 uv run --locked --all-packages homelab-tooling check-sops-drift
+uv run --locked --all-packages homelab-tooling boot-secrets check
 uv run pytest units/secrets/tests
 ```
 
 The keyed boot-decrypt test in `tests/` runs only when `SOPS_AGE_KEY_FILE`
-names a readable operator identity; without one it reports a skip. Never print
-a decrypted value while operating these files.
+names a readable operator identity and `sops`, `age` and `age-keygen` are
+available; without them it reports a skip. Never print a decrypted value while
+operating these files.

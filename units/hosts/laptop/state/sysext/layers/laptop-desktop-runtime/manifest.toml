@@ -1,0 +1,44 @@
+# The non-login desktop and session runtime stack: audio, graphics, portals,
+# fonts, keyring, power/device services, xwayland and the shared session
+# libraries. It is the closure owner for the other package-bearing layers:
+# terra-pair resolves every laptop layer's RPM dependency closure into this
+# layer so no shared library shadows the bootc image or a peer layer.
+name = "laptop-desktop-runtime"
+description = "Non-login desktop and session runtime stack and shared library closure"
+required = true
+capability = "/usr/bin/pipewire"
+closure = true
+requires = []
+reload_manager = true
+restart_units = []
+reload_or_restart_units = [
+  "power-profiles-daemon.service",
+  "thermald.service",
+  "upower.service",
+  "udisks2.service",
+  "rtkit-daemon.service",
+]
+enable_units = [
+  "multi-user.target:power-profiles-daemon.service",
+  "multi-user.target:thermald.service",
+  "multi-user.target:upower.service",
+  "multi-user.target:udisks2.service",
+  "multi-user.target:rtkit-daemon.service",
+]
+# The RPM presets are not replayed by a sysext build; these explicit user
+# links are the preset effect for the session sockets and pipewire services.
+enable_user_units = [
+  "sockets.target:pipewire.socket",
+  "sockets.target:pipewire-pulse.socket",
+  "sockets.target:speech-dispatcher.socket",
+  "default.target:wireplumber.service",
+]
+# Scriptlet effects are applied explicitly after the merge: package
+# /usr/lib/sysusers.d and /usr/lib/tmpfiles.d files create the accounts and
+# /var directories, the authored tmpfiles file covers the remaining dirs,
+# and the udev rule is reloaded and block devices retriggered. Setuid/setgid
+# bits come from cpio's mode preservation and SELinux labels from build.sh's
+# per-layer label pass.
+sysusers = true
+tmpfiles = true
+udev_reload = true

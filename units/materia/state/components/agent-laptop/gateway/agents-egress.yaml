@@ -1,0 +1,29 @@
+# The laptop's secret-free MCP relay. It forwards exact /mcp requests to the
+# central agent-tools broker over TLS, so no GitHub token or TinyFish key is
+# mounted on the laptop. The LAN bridge is only the outbound path: no listener
+# accepts connections from outside the local tools bridge.
+config:
+  adminAddr: "off"
+  readinessAddr: "off"
+  statsAddr: "off"
+  storage:
+    mode: readOnly
+  session:
+    key: disabled
+gateways:
+  agent-tools:
+    port: 18016
+    bindAddress: 10.89.80.3
+routes:
+- gateways: [agent-tools]
+  matches:
+  - path:
+      exact: /mcp
+  backends:
+  - host: agent-tools.stonecat-jazz.ts.net:443
+    policies:
+      backendTLS:
+        hostname: agent-tools.stonecat-jazz.ts.net
+      requestHeaderModifier:
+        set:
+          Host: agent-tools.stonecat-jazz.ts.net

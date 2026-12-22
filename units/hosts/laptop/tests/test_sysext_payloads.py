@@ -17,9 +17,18 @@ UNIT = REPO / "units" / "hosts" / "laptop"
 SYSEXT = UNIT / "state" / "sysext"
 RPM_PAYLOAD = SYSEXT / "rpm-payload.sh"
 ONEPASSWORD = SYSEXT / "onepassword-payload.sh"
-ZELLIJ = SYSEXT / "zellij-payload.sh"
 ZEN = SYSEXT / "zen-payload.sh"
+TAILSCALE = SYSEXT / "tailscale-payload.sh"
 STAGE = SYSEXT / "stage.sh"
+LAYERS = SYSEXT / "layers"
+DESKTOP_LAYER = LAYERS / "laptop-desktop-runtime"
+SESSION_LAYER = LAYERS / "laptop-session-apps"
+CREDENTIAL_LAYER = LAYERS / "laptop-credential-apps"
+NETWORK_LAYER = LAYERS / "laptop-network"
+ONEPASSWORD_CONFIG = CREDENTIAL_LAYER / "1password.env"
+ZEN_CONFIG = CREDENTIAL_LAYER / "zen.env"
+ZEN_POLICY = CREDENTIAL_LAYER / "zen" / "distribution" / "policies.json"
+TAILSCALE_CONFIG = NETWORK_LAYER / "tailscale.env"
 ICON_SIZES = (16, 32, 48, 64, 128)
 
 
@@ -461,7 +470,7 @@ def test_onepassword_payload_extracts_app_reproduces_post_and_keeps_etc_out(
 
 
 def test_laptop_onepassword_pin_passes_config_check() -> None:
-    config = SYSEXT / "1password.env"
+    config = ONEPASSWORD_CONFIG
 
     proc = _run(ONEPASSWORD, "--config", str(config), "--check")
 
@@ -469,7 +478,7 @@ def test_laptop_onepassword_pin_passes_config_check() -> None:
 
 
 def test_onepassword_payload_refuses_url_and_version_disagreement(tmp_path: Path) -> None:
-    config = SYSEXT / "1password.env"
+    config = ONEPASSWORD_CONFIG
     bad = _rewrite_env(
         config,
         tmp_path / "bad.env",
@@ -486,7 +495,7 @@ def test_onepassword_payload_refuses_url_and_version_disagreement(tmp_path: Path
 
 
 def test_onepassword_payload_refuses_malformed_sha256(tmp_path: Path) -> None:
-    config = SYSEXT / "1password.env"
+    config = ONEPASSWORD_CONFIG
     bad = _rewrite_env(config, tmp_path / "bad.env", {"ONEPASSWORD_SHA256_AMD64": "not-a-hash"})
 
     proc = _run(ONEPASSWORD, "--config", str(bad), "--check")
@@ -495,100 +504,14 @@ def test_onepassword_payload_refuses_malformed_sha256(tmp_path: Path) -> None:
     assert "not a sha256" in proc.stderr
 
 
-def test_laptop_zellij_config_is_valid(tmp_path: Path) -> None:
-    proc = _run(
-        ZELLIJ,
-        "--config",
-        str(SYSEXT / "zellij.env"),
-        "--payload",
-        str(tmp_path),
-        "--check",
-    )
-
-    assert proc.returncode == 0, proc.stderr
-
-
-def test_zellij_payload_refuses_unknown_tag(tmp_path: Path) -> None:
-    bad = _rewrite_env(
-        SYSEXT / "zellij.env",
-        tmp_path / "zellij.env",
-        {"ZELLIJ_TAG": "not-a-release"},
-    )
-
-    proc = _run(ZELLIJ, "--config", str(bad), "--payload", str(tmp_path), "--check")
-
-    assert proc.returncode == 2
-    assert "not a Zellij release tag" in proc.stderr
-
-
-def _zellij_release(tmp_path: Path) -> tuple[Path, str, Path]:
-    _require("tar")
-    tar = shutil.which("tar")
-    assert tar is not None
-    config = SYSEXT / "zellij.env"
-    asset = _env_value(config, "ZELLIJ_ASSET")
-    base = tmp_path / "release"
-    base.mkdir()
-    stub = _write(tmp_path / "zellij", "#!/bin/sh\n")
-    stub.chmod(0o755)
-    archive = base / f"{asset}.tar.gz"
-    proc = subprocess.run(
-        [tar, "-czf", str(archive), "-C", str(tmp_path), "zellij"],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    sha = hashlib.sha256(archive.read_bytes()).hexdigest()
-    _write(base / f"{asset}.sha256sum", f"{sha}  {asset}.tar.gz\n")
-    return base, asset, config
-
-
-def test_zellij_payload_verifies_checksum_and_installs_binary(tmp_path: Path) -> None:
-    _require("curl")
-    base, _asset, config = _zellij_release(tmp_path)
-    payload = tmp_path / "payload"
-    payload.mkdir()
-
-    proc = _run(
-        ZELLIJ,
-        "--config",
-        str(config),
-        "--payload",
-        str(payload),
-        "--base",
-        f"file://{base}",
-    )
-
-    assert proc.returncode == 0, proc.stderr
-    installed = payload / "usr/bin/zellij"
-    assert os.access(installed, os.X_OK)
-    assert installed.read_text() == "#!/bin/sh\n"
-
-
-def test_zellij_payload_refuses_checksum_mismatch(tmp_path: Path) -> None:
-    _require("curl")
-    base, asset, config = _zellij_release(tmp_path)
-    payload = tmp_path / "payload"
-    payload.mkdir()
-    with (base / f"{asset}.tar.gz").open("ab") as handle:
-        handle.write(b"tampered\n")
-
-    proc = _run(
-        ZELLIJ,
-        "--config",
-        str(config),
-        "--payload",
-        str(payload),
-        "--base",
-        f"file://{base}",
-    )
-
-    assert proc.returncode != 0
+def test_zellij_payload_and_pin_are_removed() -> None:
+    assert not (SYSEXT / "zellij-payload.sh").exists()
+    assert not (SESSION_LAYER / "zellij.env").exists()
+    assert not (REPO / "units/platform/state/sysext/zellij-payload.sh").exists()
 
 
 def _zen_version() -> str:
-    return _env_value(SYSEXT / "zen.env", "ZEN_VERSION")
+    return _env_value(ZEN_CONFIG, "ZEN_VERSION")
 
 
 def _zen_url(version: str) -> str:
@@ -630,7 +553,7 @@ def _make_zen_tarball(path: Path, tmp_path: Path) -> None:
 def _write_zen_config(directory: Path, url: str, sha: str) -> Path:
     policy = directory / "zen/distribution/policies.json"
     policy.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SYSEXT / "zen/distribution/policies.json", policy)
+    shutil.copy2(ZEN_POLICY, policy)
     return _write(
         directory / "zen.env",
         f"ZEN_VERSION={_zen_version()}\nZEN_URL={url}\nZEN_SHA256_AMD64={sha}\n",
@@ -641,7 +564,7 @@ def test_laptop_zen_config_is_valid(tmp_path: Path) -> None:
     proc = _run(
         ZEN,
         "--config",
-        str(SYSEXT / "zen.env"),
+        str(ZEN_CONFIG),
         "--payload",
         str(tmp_path),
         "--check",
@@ -687,7 +610,9 @@ def test_zen_payload_verifies_checksum_and_stages_opt_and_usr(tmp_path: Path) ->
     assert '"installation_mode": "force_installed"' in policy
     assert '"{d634138d-c276-4fc8-924b-40a0ea21d284}"' in policy
 
-    staged = _run(STAGE, "--host", "laptop", "--out", str(payload))
+    staged = _run(
+        STAGE, "--host", "laptop", "--layer", "laptop-credential-apps", "--out", str(payload)
+    )
     assert staged.returncode == 0, staged.stderr
     assert os.access(payload / "opt/zen/zen-bin", os.X_OK)
     assert (payload / "usr/bin/zen").is_symlink()
@@ -698,7 +623,6 @@ def test_zen_payload_verifies_checksum_and_stages_opt_and_usr(tmp_path: Path) ->
     assert (
         payload / "usr/lib/mozilla/native-messaging-hosts/com.1password.1password.json"
     ).is_file()
-    assert not (payload / "usr/lib64/waterfox").exists()
 
 
 def test_zen_payload_refuses_checksum_mismatch(tmp_path: Path) -> None:
@@ -750,3 +674,29 @@ def test_zen_payload_refuses_url_for_another_release(tmp_path: Path) -> None:
 
     assert proc.returncode == 2
     assert "does not name release" in proc.stderr
+
+
+def test_laptop_tailscale_config_is_valid(tmp_path: Path) -> None:
+    proc = _run(
+        TAILSCALE,
+        "--config",
+        str(TAILSCALE_CONFIG),
+        "--payload",
+        str(tmp_path),
+        "--check",
+    )
+
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_tailscale_payload_refuses_non_version(tmp_path: Path) -> None:
+    bad = _rewrite_env(
+        TAILSCALE_CONFIG,
+        tmp_path / "tailscale.env",
+        {"TAILSCALE_VERSION": "latest"},
+    )
+
+    proc = _run(TAILSCALE, "--config", str(bad), "--payload", str(tmp_path), "--check")
+
+    assert proc.returncode == 2
+    assert "not a Tailscale version" in proc.stderr

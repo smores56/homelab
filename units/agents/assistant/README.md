@@ -9,7 +9,7 @@ checksum-pinned OpenCode bootstrap onto that toolchain; it installs no Python
 of its own. `image/entrypoint.sh` is image glue that prefers the volume-resident
 current or last-good OpenCode tree and falls back to the image bootstrap.
 
-`.github/workflows/publish-images.yml` plans this derived row after
+`.github/workflows/publish.yml` plans this derived row after
 `agent-runtime` from its Containerfile, entrypoint and base inputs, then
 `publish-image.yml` builds, signs and publishes
 `ghcr.io/smores56/homelab/assistant:latest`. Its catalog row and base

@@ -1,11 +1,12 @@
 """Static checks for the tang host unit image.
 
 The check reads files only -- no container build, registry or credentials -- and
-covers the arm64 Fedora IoT base, the vendored Tailscale pin, the shared
-python-base/runtime venv, the Tang listeners and their allowlists, the hardened
-sshd/firewalld/tmpfiles/hostname files, the ignition facts, the stage-only
-update window, the greenboot assertion and the signature policy the host trusts
-its own updates with.
+covers the arm64 Fedora IoT base, the vendored Tailscale pin, the module
+selection, the Python-free runtime, the Tang listeners and their allowlists,
+the hardened sshd/firewalld/tmpfiles/hostname files, the ignition facts, the
+stage-only update window, the greenboot assertion, the shared sysext-support
+trust with an empty layer config and no enabled sysext units, and the signature
+policy the host trusts its own updates with.
 
 Runnable as ``python3 -m homelab.tang.check`` with stdlib only, or with
 ``--root DIR`` for a fixture tree. The default root is derived from this
@@ -22,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -37,6 +39,15 @@ LISTEN_LINE = "ListenStream=7654"
 ALLOW_LINE = "IPAddressAllow=127.0.0.1/32 10.0.0.125/32 10.0.0.135/32"
 POLICY_KEY_PATH = "/etc/pki/containers/homelab.pub"
 REPO_NAMES = ("ghcr.io/smores56/homelab", "ghcr.io/smores56/homelab-platform")
+EXPECTED_MODULES = (
+    "core-boot",
+    "local-auth",
+    "tailnet",
+    "firewall",
+    "update-plane",
+    "container-policy",
+    "sysext-support",
+)
 
 
 class Reporter:
@@ -183,6 +194,17 @@ def _check_pins(reporter: Reporter, root: Path) -> None:
     )
 
 
+def _check_modules(reporter: Reporter, root: Path) -> None:
+    path = root / "units/hosts/tang/image/modules.txt"
+    lines = [raw.split("#", 1)[0].strip() for raw in _lines(path) if raw.split("#", 1)[0].strip()]
+    _check(
+        reporter,
+        "the tang image selects only the approved boot modules without the Python helper runtime",
+        sorted(lines) == sorted(EXPECTED_MODULES) and "boot-helper-runtime" not in lines,
+        f"{path}: {lines}",
+    )
+
+
 def _check_containerfile(reporter: Reporter, root: Path, containerfile: str) -> None:
     row = "the Containerfile installs tang and verifies the arm64 tarball's hash"
     install_match = re.search(
@@ -204,7 +226,7 @@ def _check_containerfile(reporter: Reporter, root: Path, containerfile: str) -> 
         reporter,
         "no distro python3 or jq is installed",
         not re.search(r"dnf5[^\n]*install[^\n]*\b(?:python3|jq)\b", containerfile),
-        "the final image takes Python from units/python-base and renders policy with it",
+        "the final image installs no Python runtime or jq",
     )
 
 
@@ -344,16 +366,14 @@ def _check_ignition(reporter: Reporter, root: Path) -> None:
 
 def _check_plane(reporter: Reporter, root: Path, containerfile: str) -> None:
     platform_units = root / "units/platform/state/systemd/units"
-    templates = ("image-update*.in", "tailscale-up.service.in", "firewall-tailscale.service.in")
     with tempfile.TemporaryDirectory() as scratch:
         base = Path(scratch)
         template_dir = base / "templates"
         plane = base / "plane"
         template_dir.mkdir()
         plane.mkdir()
-        for pattern in templates:
-            for source in sorted(platform_units.glob(pattern)):
-                shutil.copy2(source, template_dir / source.name)
+        for source in sorted(platform_units.glob("*.in")):
+            shutil.copy2(source, template_dir / source.name)
         script = root / "units/platform/src/homelab/platform/render_units.py"
         facts = root / "units/platform/state/hosts.d/tang.env"
         try:
@@ -377,15 +397,28 @@ def _check_plane(reporter: Reporter, root: Path, containerfile: str) -> None:
             detail = str(error)
         else:
             detail = (proc.stdout + proc.stderr).strip()
-        rendered = bool(
-            proc is not None
-            and proc.returncode == 0
-            and (plane / "tailscale-up.service").is_file()
-            and (plane / "firewall-tailscale.service").is_file()
-            and (plane / "image-update.service").is_file()
-            and (plane / "image-update.timer").is_file()
+        expected_files = [
+            "firewall-tailscale.service",
+            "image-update.service",
+            "image-update.timer",
+            "tailscale-up.service",
+        ]
+        rendered_files = (
+            sorted(path.name for path in plane.iterdir() if path.is_file())
+            if plane.is_dir()
+            else []
         )
-        _check(reporter, "the plane renders this host's set", rendered, detail)
+        rendered = bool(
+            proc is not None and proc.returncode == 0 and rendered_files == expected_files
+        )
+        if rendered_files != expected_files:
+            detail = f"{detail}\nrendered files={rendered_files}".strip()
+        _check(
+            reporter,
+            "the plane renders only this host's tailscale bind/join and update pair",
+            rendered,
+            detail,
+        )
 
         join = _read(plane / "tailscale-up.service")
         join_lines = join.splitlines()
@@ -442,6 +475,91 @@ def _check_plane(reporter: Reporter, root: Path, containerfile: str) -> None:
         )
 
 
+def _check_sysext(reporter: Reporter, root: Path, containerfile: str) -> None:
+    non_comment = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
+    copies = (
+        "COPY units/platform/state/containers/sysext-verity.pem "
+        "/usr/lib/verity.d/homelab-sysext.crt",
+        "COPY units/platform/state/sysext/10-signed.conf "
+        "/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+        "COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update",
+        "COPY .rendered/sysext/layers.toml /usr/share/homelab/sysext/layers.toml",
+    )
+    layers_dir = root / "units/hosts/tang/state/sysext/layers"
+    manifests = sorted(layers_dir.glob("*/manifest.toml")) if layers_dir.is_dir() else []
+    renderer = root / "units/platform/state/sysext/layer.py"
+    doc: object = None
+    detail = ""
+    with tempfile.TemporaryDirectory() as scratch:
+        out = Path(scratch) / "layers.toml"
+        try:
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(renderer),
+                    "config",
+                    "--repo",
+                    str(root),
+                    "--host",
+                    "tang",
+                    "--out",
+                    str(out),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError as error:
+            proc = None
+            detail = str(error)
+        else:
+            detail = (proc.stdout + proc.stderr).strip()
+            if proc.returncode == 0 and out.is_file():
+                try:
+                    doc = tomllib.loads(out.read_text(encoding="utf-8"))
+                except tomllib.TOMLDecodeError as error:
+                    detail = str(error)
+    empty_config = doc == {"host": "tang", "layers": []}
+    missing = [line for line in copies if line not in non_comment]
+    _check(
+        reporter,
+        "sysext-support installs the trust anchor, signed policy, updater entry "
+        "point and an empty layer config",
+        bool(not missing and empty_config),
+        "\n".join(
+            [
+                *[f"missing: {line}" for line in missing],
+                *([] if empty_config else [f"rendered config={doc!r}"]),
+                *([detail] if detail else []),
+            ]
+        ),
+    )
+    enable_match = re.search(r"systemctl enable ([^;]+);", non_comment)
+    enabled = enable_match.group(1).split() if enable_match else []
+    unit_copy = re.search(
+        r"(?m)^COPY .*sysext-(?:boot|first-boot|update)\.(?:service|timer)", non_comment
+    )
+    _check(
+        reporter,
+        "tang enables no sysext units because it has no layers or runtime Python",
+        bool(
+            empty_config
+            and not manifests
+            and not unit_copy
+            and not any(unit.startswith("sysext-") for unit in enabled)
+        ),
+        "\n".join(
+            [
+                f"layer manifests={[str(path.relative_to(root)) for path in manifests]}",
+                f"enabled={enabled}",
+                f"unit copy={unit_copy.group(0) if unit_copy else None}",
+            ]
+        ),
+    )
+
+
 def _check_greenboot(reporter: Reporter, root: Path, containerfile: str) -> None:
     assertion = _read(root / "units/platform/state/greenboot/assertions.d/tang/10-health.sh")
     _check(
@@ -489,31 +607,54 @@ def _check_policy(reporter: Reporter, root: Path, containerfile: str) -> None:
     )
     default = rendered.get("default") if isinstance(rendered, dict) else None
     docker = rendered.get("transports", {}).get("docker", {}) if isinstance(rendered, dict) else {}
+    non_comment = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
+    )
+    table_ok = isinstance(table, dict) and set(table) == set(REPO_NAMES)
+    if table_ok:
+        for repo in REPO_NAMES:
+            entries = table.get(repo)
+            table_ok = (
+                table_ok
+                and isinstance(entries, list)
+                and bool(entries)
+                and isinstance(entries[0], dict)
+                and entries[0].get("type") == "sigstoreSigned"
+                and entries[0].get("keyPath") == POLICY_KEY_PATH
+                and entries[0].get("signedIdentity") == {"type": "matchRepository"}
+            )
     ok = (
-        all(_first_key_path(table, repo) == POLICY_KEY_PATH for repo in REPO_NAMES)
+        table_ok
+        and _first_key_path(table, REPO_NAMES[0]) == POLICY_KEY_PATH
         and isinstance(default, list)
         and bool(default)
         and isinstance(default[0], dict)
         and default[0].get("type") == "reject"
         and isinstance(docker, dict)
         and "" not in docker
-        and "policy.d/tang.json" in containerfile
-        and "/etc/containers/policy.json" in containerfile
-        and POLICY_KEY_PATH in containerfile
+        and "COPY .rendered/containers/policy.json /etc/containers/policy.json" in non_comment
+        and f"COPY units/platform/state/containers/cosign.pub {POLICY_KEY_PATH}" in non_comment
+        and "policy.d/tang.json" not in non_comment
+        and "render-policy.sh" not in non_comment
     )
     _check(reporter, row, ok)
 
 
 def _check_build_assertions(reporter: Reporter, containerfile: str) -> None:
     required = (
+        "COPY units/platform/state/containers/sysext-verity.pem "
+        "/usr/lib/verity.d/homelab-sysext.crt",
+        "COPY units/platform/state/sysext/10-signed.conf "
+        "/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+        "COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update",
+        "COPY .rendered/sysext/layers.toml /usr/share/homelab/sysext/layers.toml",
         "grep -qxF 'ListenStream=' /etc/systemd/system/tangd.socket.d/10-port.conf",
         '<port port="7654" protocol="tcp"/>',
         '! grep -qF \'<port port="7654" protocol="tcp"/>\' /etc/firewalld/zones/tailscale.xml',
         "test -x /usr/bin/tailscaled",
         "test -x /usr/libexec/expected-thumbprint",
         "test -x /usr/libexec/firewall-bind",
-        "test -x /usr/libexec/homelab/venv/bin/python",
-        "test -x /usr/libexec/homelab/python/current/bin/python3.14",
+        "test ! -e /usr/libexec/homelab",
         "test ! -e /etc/homelab/tailscale-authkey",
         "test -z \"$(find /var/db/tang -name '*.jwk' -print -quit)\"",
         "test -e /etc/systemd/system/timers.target.wants/image-update.timer",
@@ -522,59 +663,96 @@ def _check_build_assertions(reporter: Reporter, containerfile: str) -> None:
         "LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey",
         "deploy-page@.service",
         "bootc-fetch-apply-updates.timer",
-        'policy["default"][0]["type"] == "reject"',
+        "COPY .rendered/systemd/ /usr/lib/systemd/system/",
+        "COPY .rendered/containers/policy.json /etc/containers/policy.json",
+        "test -e /usr/lib/verity.d/homelab-sysext.crt",
+        "test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf",
+        "test -x /usr/libexec/sysext-update",
+        "test -e /usr/share/homelab/sysext/layers.toml",
+        "grep -qxF 'layers = []' /usr/share/homelab/sysext/layers.toml",
+        "test ! -e /usr/lib/systemd/system/sysext-update.service",
+        "test ! -e /usr/lib/systemd/system/sysext-update.timer",
+        "test ! -e /usr/lib/systemd/system/sysext-boot.service",
+        "test ! -e /usr/lib/systemd/system/sysext-first-boot.service",
+        'grep -q \'"type": "reject"\' /etc/containers/policy.json',
+        "grep -q 'ghcr.io/smores56/homelab' /etc/containers/policy.json",
     )
     missing = [needle for needle in required if needle not in containerfile]
     _check(
         reporter,
-        "the image build asserts the boot contract, shared runtime and rendered units",
+        "the image build asserts the boot contract, rendered units and policy",
         not missing,
         "\n".join(f"missing: {needle}" for needle in missing),
     )
 
 
-def _check_runtime(reporter: Reporter, root: Path, containerfile: str) -> None:
-    _check(
-        reporter,
-        "the Containerfile consumes the shared python-base runtime and builds the workspace venv",
-        bool(
-            "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest" in containerfile
-            and "FROM ${PYTHON_BASE_IMAGE} AS python-runtime" in containerfile
-            and "uv sync --frozen --package homelab-tang --no-dev --no-editable" in containerfile
-            and "UV_PROJECT_ENVIRONMENT=/usr/libexec/homelab/venv" in containerfile
-            and "COPY --from=python-runtime /usr/libexec/homelab/python /usr/libexec/homelab/python"
-            in containerfile
-            and "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
-            in containerfile
-            and "PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin"
-            in containerfile
-        ),
+def _check_no_python(reporter: Reporter, root: Path, containerfile: str) -> None:
+    non_comment = "\n".join(
+        line for line in containerfile.splitlines() if not line.lstrip().startswith("#")
     )
-    shim = _read(root / "units/hosts/tang/state/rootfs/usr/libexec/firewall-bind")
-    non_comment = [
-        line for line in shim.splitlines() if line.strip() and not line.lstrip().startswith("#")
-    ]
+    forbidden = (
+        "python-runtime",
+        "PYTHON_BASE_IMAGE",
+        "uv sync",
+        "/usr/libexec/homelab/venv",
+        "/usr/libexec/homelab/python",
+        "PYTHONPATH",
+        "homelab-tooling",
+        "homelab.tooling",
+        "homelab.boot_helper",
+        "jq ",
+        "python3",
+    )
+    leaked = [needle for needle in forbidden if needle in non_comment]
+    rendered_ok = (
+        "COPY .rendered/systemd/ /usr/lib/systemd/system/" in non_comment
+        and "COPY .rendered/containers/policy.json /etc/containers/policy.json" in non_comment
+        and "test ! -e /usr/libexec/homelab;" in non_comment
+    )
     _check(
         reporter,
-        "the boot shims and validation exec the installed venv Python",
-        bool(
-            shim.startswith("#!/bin/sh\n")
-            and non_comment
-            == ['exec /usr/libexec/homelab/venv/bin/python -m homelab.tang.firewall_bind "$@"']
-            and "/usr/libexec/homelab/venv/bin/python -m homelab.tooling.cli expected-thumbprint"
-            in containerfile
-            and "/usr/libexec/homelab/venv/bin/python /run/build/units/render_units.py"
-            in containerfile
-            and "PYTHONPATH=/usr/lib/homelab/tooling-src" not in containerfile
-            and not re.search(r"(?m)^RUN python3 ", containerfile)
+        "the image carries no Python, uv, venv, jq or workspace tooling",
+        bool(non_comment and not leaked and rendered_ok),
+        "\n".join(f"leaked: {needle}" for needle in leaked),
+    )
+
+    helpers = {
+        "firewall-bind": (
+            "ip link show tailscale0",
+            "firewall-cmd --zone=tailscale --add-interface=tailscale0",
+            "firewall-cmd --permanent --zone=tailscale --add-interface=tailscale0",
         ),
+        "expected-thumbprint": (
+            "keys_dir=/var/db/tang",
+            "expected=/etc/homelab/expected-thumbprint",
+            "sha256sum",
+        ),
+    }
+    helpers_ok = True
+    for name, needles in helpers.items():
+        path = root / "units/hosts/tang/state/rootfs/usr/libexec" / name
+        text = _read(path)
+        helpers_ok = (
+            helpers_ok
+            and path.is_file()
+            and os.access(path, os.X_OK)
+            and text.startswith("#!/bin/sh\n")
+            and "venv/bin/python" not in text
+            and "homelab.tooling" not in text
+            and "homelab.boot_helper" not in text
+            and all(needle in text for needle in needles)
+        )
+    _check(
+        reporter,
+        "the boot helpers are standalone POSIX shell scripts",
+        helpers_ok,
     )
 
 
 def _check_publish(reporter: Reporter, root: Path, containerfile: str) -> None:
     del containerfile
     name = "the caller is a thin trigger that asks the shared definition for tang"
-    workflow = root / ".github/workflows/publish-tang-image.yml"
+    workflow = root / ".github/workflows/publish.yml"
     if not workflow.is_file():
         reporter.fail(name, f"{workflow} is missing")
         return
@@ -582,10 +760,7 @@ def _check_publish(reporter: Reporter, root: Path, containerfile: str) -> None:
     _check(
         reporter,
         name,
-        bool(
-            re.search(r"(?m)^\s+image: tang$", text)
-            and "uses: ./.github/workflows/publish-bootc.yml" in text
-        ),
+        bool("plan-publish" in text and "uses: ./.github/workflows/publish-bootc.yml" in text),
     )
 
     scope_name = "the caller delegates the trigger and the boot set still derives"
@@ -631,18 +806,26 @@ def _check_publish(reporter: Reporter, root: Path, containerfile: str) -> None:
     _check(reporter, scope_name, proc.returncode == 0, (proc.stdout + proc.stderr).strip())
 
 
+def _render_containerfile(root: Path) -> str:
+    from homelab.tooling.modules import render_host_text
+
+    return render_host_text(root, "tang")
+
+
 def run_checks(root: Path, reporter: Reporter) -> None:
-    containerfile = _read(root / "units/hosts/tang/image/Containerfile")
+    containerfile = _render_containerfile(root)
     _check_pins(reporter, root)
+    _check_modules(reporter, root)
     _check_containerfile(reporter, root, containerfile)
     _check_image_content(reporter, root, containerfile)
     _check_rootfs(reporter, root)
     _check_ignition(reporter, root)
     _check_plane(reporter, root, containerfile)
+    _check_sysext(reporter, root, containerfile)
     _check_greenboot(reporter, root, containerfile)
     _check_policy(reporter, root, containerfile)
     _check_build_assertions(reporter, containerfile)
-    _check_runtime(reporter, root, containerfile)
+    _check_no_python(reporter, root, containerfile)
     _check_publish(reporter, root, containerfile)
 
 

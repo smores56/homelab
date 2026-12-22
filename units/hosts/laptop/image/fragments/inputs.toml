@@ -1,0 +1,9 @@
+# Host-specific build inputs this host's fragments consume.
+paths = [
+  "units/hosts/laptop/state/sysext/layers/**",
+  "units/hosts/laptop/state/rootfs/**",
+  "units/hosts/laptop/state/systemd/**",
+  "units/hosts/laptop/state/scripts/sysext-update.sh",
+  "units/platform/state/hosts.d/laptop.env",
+  "units/hosts/laptop/state/pins.env",
+]

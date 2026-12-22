@@ -37,6 +37,7 @@ Service = "immich-dump.timer"
 Type = "unit"
 RestartedBy = ["immich-dump.timer"]
 
+# BEGIN GENERATED BACKUP SERVICES (homelab-tooling backups render)
 [[Services]]
 Service = "photos-backup-ssd.service"
 Type = "unit"
@@ -75,3 +76,4 @@ RestartedBy = ["photos-backup-r2.service", "profiles.toml"]
 Service = "immich-backup@photos-backup-r2.timer"
 Type = "unit"
 RestartedBy = ["immich-backup@.timer"]
+# END GENERATED BACKUP SERVICES

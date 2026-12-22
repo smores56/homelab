@@ -14,9 +14,10 @@ UNIT = REPO / "units" / "hosts" / "laptop"
 SYSEXT = UNIT / "state" / "sysext"
 STAGE = SYSEXT / "stage.sh"
 BOUNDARY = SYSEXT / "check-boundary.sh"
-MANIFEST = SYSEXT / "payload.tsv"
 IMAGE = UNIT / "image" / "Containerfile"
-CONFIG_SOURCE = "units/hosts/laptop/state/sysext/usr/share/umbriel/config.toml"
+CONFIG_SOURCE = (
+    "units/hosts/laptop/state/sysext/layers/laptop-session-apps/usr/share/umbriel/config.toml"
+)
 
 
 def _run(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -61,14 +62,14 @@ def test_stager_installs_row_at_named_path_and_mode(tmp_path: Path) -> None:
     assert stat.S_IMODE(installed.stat().st_mode) == 0o755
 
 
-@pytest.mark.parametrize("destination", ["/opt/example/config.toml", "/etc/example.conf"])
-def test_stager_refuses_row_outside_usr(tmp_path: Path, destination: str) -> None:
+@pytest.mark.parametrize("destination", ["/etc/example.conf", "/var/lib/example"])
+def test_stager_refuses_row_outside_usr_and_opt(tmp_path: Path, destination: str) -> None:
     manifest = _write(tmp_path / "payload.tsv", f"{CONFIG_SOURCE}\t{destination}\n")
 
     proc = _run(STAGE, "--manifest", str(manifest), "--out", str(tmp_path / "out"))
 
     assert proc.returncode == 2
-    assert f"the payload holds /usr only: {destination}" in proc.stderr
+    assert "the payload" in proc.stderr and destination in proc.stderr
 
 
 def test_stager_overlays_row_and_keeps_staged_opt_tree(tmp_path: Path) -> None:
@@ -97,7 +98,7 @@ def test_stager_overlays_row_and_keeps_staged_opt_tree(tmp_path: Path) -> None:
 def test_laptop_manifest_stages_usr_tree_without_unit_lists(tmp_path: Path) -> None:
     out = tmp_path / "out"
 
-    proc = _run(STAGE, "--host", "laptop", "--out", str(out))
+    proc = _run(STAGE, "--host", "laptop", "--layer", "laptop-session-apps", "--out", str(out))
 
     assert proc.returncode == 0, proc.stderr
     assert (out / "usr").is_dir()
@@ -119,7 +120,7 @@ def test_server_and_edge_have_no_runtime_sysext_to_stage(tmp_path: Path) -> None
         assert not (REPO / ".github/workflows" / f"publish-{host}-sysext.yml").exists()
         proc = _run(STAGE, "--host", host, "--out", str(tmp_path / host))
         assert proc.returncode == 2
-        assert "no payload manifest" in proc.stderr
+        assert "no sysext layers are defined" in proc.stderr
     gateway = REPO / "units/materia/state/components/gateway/MANIFEST.toml"
     assert gateway.stat().st_size > 0
     manifest = (REPO / "units/materia/state/MANIFEST.toml").read_text(encoding="utf-8")
@@ -202,10 +203,49 @@ def test_boundary_accepts_name_in_neither_payload_nor_image(tmp_path: Path) -> N
     assert proc.returncode == 0, proc.stderr
 
 
-def test_laptop_manifest_holds_image_boundary() -> None:
-    proc = _run(BOUNDARY, "--manifest", str(MANIFEST), "--image", str(IMAGE))
+def test_laptop_manifest_holds_image_boundary(tmp_path: Path) -> None:
+    from homelab.tooling.modules import render_host_text
+
+    image = _write(tmp_path / "Containerfile", render_host_text(REPO, "laptop"))
+    proc = _run(BOUNDARY, "--host", "laptop", "--image", str(image))
 
     assert proc.returncode == 0, proc.stderr
+    layer_root = SYSEXT / "layers"
+    assert sorted(path.parent.name for path in layer_root.glob("*/manifest.toml")) == [
+        "laptop-credential-apps",
+        "laptop-desktop-runtime",
+        "laptop-network",
+        "laptop-session-apps",
+    ]
+    for layer in (
+        "laptop-desktop-runtime",
+        "laptop-session-apps",
+        "laptop-credential-apps",
+        "laptop-network",
+    ):
+        (layer_root / layer / "manifest.toml").read_text(encoding="utf-8")
+
+
+def test_stager_requires_a_layer_when_the_host_has_several(tmp_path: Path) -> None:
+    proc = _run(STAGE, "--host", "laptop", "--out", str(tmp_path / "out"))
+
+    assert proc.returncode == 2
+    assert "--layer is required" in proc.stderr
+
+
+def test_stager_stages_each_layer_payload(tmp_path: Path) -> None:
+    expected = {
+        "laptop-desktop-runtime": "usr/lib/udev/rules.d/90-hide-loop-volumes.rules",
+        "laptop-session-apps": "usr/share/umbriel/config.toml",
+        "laptop-credential-apps": "usr/share/applications/zen.desktop",
+        "laptop-network": "usr/lib/systemd/system/tailscaled.service",
+    }
+    for layer, relative in expected.items():
+        out = tmp_path / layer
+        proc = _run(STAGE, "--host", "laptop", "--layer", layer, "--out", str(out))
+        assert proc.returncode == 0, (layer, proc.stderr)
+        assert (out / relative).is_file(), layer
+        assert not (out / "opt").exists(), layer
 
 
 def test_boundary_refuses_image_quadlet_outside_boot_contract(tmp_path: Path) -> None:
@@ -305,3 +345,116 @@ def test_boundary_refuses_payload_quadlet_shadowing_image_unit(tmp_path: Path) -
 
     assert proc.returncode == 1
     assert "user-password.service" in proc.stderr
+
+
+def test_boundary_refuses_etc_in_generated_file_list(tmp_path: Path) -> None:
+    files = _write(tmp_path / "files.txt", "/etc/forbidden.conf\n")
+
+    proc = _run(
+        BOUNDARY,
+        "--image",
+        "/dev/null",
+        "--files",
+        f"laptop-desktop-runtime={files}",
+    )
+
+    assert proc.returncode == 1
+    assert "/etc is forbidden" in proc.stderr
+
+
+def test_boundary_refuses_collision_between_two_layer_manifests(tmp_path: Path) -> None:
+    first = _write(
+        tmp_path / "first.tsv",
+        f"{CONFIG_SOURCE}\t/usr/share/umbriel/config.toml\n",
+    )
+    second = _write(
+        tmp_path / "second.tsv",
+        f"{CONFIG_SOURCE}\t/usr/share/umbriel/config.toml\n",
+    )
+
+    proc = _run(
+        BOUNDARY,
+        "--image",
+        "/dev/null",
+        "--manifest",
+        str(first),
+        "--manifest",
+        str(second),
+    )
+
+    assert proc.returncode == 1
+    assert "collision" in proc.stderr
+    assert "/usr/share/umbriel/config.toml" in proc.stderr
+
+
+def test_boundary_refuses_generated_payload_collision_with_image(tmp_path: Path) -> None:
+    payload = tmp_path / "payload"
+    _write(payload / "usr/share/umbriel/config.toml", "payload\n")
+    source = _write(tmp_path / "config.toml", "image\n")
+    image = _write(
+        tmp_path / "image",
+        f"FROM scratch\nCOPY {source} /usr/share/umbriel/config.toml\n",
+    )
+
+    proc = _run(
+        BOUNDARY,
+        "--image",
+        str(image),
+        "--payload",
+        f"laptop-desktop-runtime={payload}",
+    )
+
+    assert proc.returncode == 1
+    assert "/usr/share/umbriel/config.toml" in proc.stderr
+    assert "image" in proc.stderr
+
+
+def test_boundary_allows_overlapping_directories_with_disjoint_files(tmp_path: Path) -> None:
+    payload = tmp_path / "payload"
+    _write(payload / "usr/share/umbriel/one.toml", "one\n")
+    files = _write(tmp_path / "files.txt", "/usr/share/umbriel/two.toml\n")
+    image = _write(tmp_path / "image", "FROM scratch\n")
+
+    proc = _run(
+        BOUNDARY,
+        "--image",
+        str(image),
+        "--payload",
+        f"laptop-desktop-runtime={payload}",
+        "--files",
+        f"another-layer={files}",
+    )
+
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_boundary_refuses_generated_payload_collision_between_layers(tmp_path: Path) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    _write(first / "usr/share/umbriel/config.toml", "first\n")
+    _write(second / "usr/share/umbriel/config.toml", "second\n")
+    image = _write(tmp_path / "image", "FROM scratch\n")
+
+    proc = _run(
+        BOUNDARY,
+        "--image",
+        str(image),
+        "--payload",
+        f"laptop-desktop-runtime={first}",
+        "--payload",
+        f"laptop-apps={second}",
+    )
+
+    assert proc.returncode == 1
+    assert "collision" in proc.stderr
+    assert "/usr/share/umbriel/config.toml" in proc.stderr
+
+
+def test_boundary_refuses_etc_payload_rows(tmp_path: Path) -> None:
+    image = _write(tmp_path / "image", "FROM scratch\n")
+    manifest = _write(tmp_path / "payload.tsv", f"{CONFIG_SOURCE}\t/etc/umbriel/config.toml\n")
+
+    proc = _run(BOUNDARY, "--manifest", str(manifest), "--image", str(image))
+
+    assert proc.returncode == 1
+    assert "/etc is forbidden" in proc.stderr

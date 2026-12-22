@@ -1,0 +1,10 @@
+# Managed by the homelab agent Materia component; local edits are replaced.
+# Each hostname is a Warpgate target; a grant decides whether it opens.
+Host smortress smoresnet smorespro
+    HostName access.stonecat-jazz.ts.net
+    Port 2222
+    User agent:%n
+    IdentityFile ~/.ssh/id_ed25519_warpgate
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.ssh/known_hosts
