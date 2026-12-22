@@ -7,7 +7,6 @@ on:
     branches: [smores/runtime-realignment]
 permissions:
   contents: write
-  issues: write
 jobs:
   materialize:
     runs-on: ubuntu-latest
@@ -18,63 +17,12 @@ jobs:
           fetch-depth: 0
       - name: Materialize exact integration tree
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set +e
           (
             set -euo pipefail
             cat .runtime-publish-tree.*.b64 | base64 -d > /tmp/runtime-tree.tar.gz
-            for path in \
-            .github/workflows/ci.yml
-            .github/workflows/classify-push.yml
-            .github/workflows/pins-watch-laptop.yml
-            .github/workflows/publish-edge-image.yml
-            .github/workflows/publish-images.yml
-            .github/workflows/publish-laptop-image.yml
-            .github/workflows/publish-laptop-sysext.yml
-            .github/workflows/publish-python-base.yml
-            .github/workflows/publish-server-image.yml
-            .github/workflows/publish-tang-image.yml
-            .github/workflows/user.yml
-            units/dotfiles/desktop-linux/state/home/.local/bin/opencode-desktop
-            units/dotfiles/desktop-linux/state/home/.local/bin/opencode-desktop-seed
-            units/dotfiles/desktop-linux/state/home/.local/share/applications/ai.opencode.desktop.desktop
-            units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/128x128/apps/opencode.png
-            units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/256x256/apps/opencode.png
-            units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/32x32/apps/opencode.png
-            units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/512x512/apps/opencode.png
-            units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/64x64/apps/opencode.png
-            units/dotfiles/engine/state/scripts/agent-config.py
-            units/dotfiles/engine/state/scripts/install-agent-account.sh
-            units/hosts/edge/image/Containerfile
-            units/hosts/edge/state/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf
-            units/hosts/edge/state/rootfs/usr/libexec/recovery
-            units/hosts/laptop/image/Containerfile
-            units/hosts/laptop/state/rootfs/usr/bin/homelab-tooling
-            units/hosts/laptop/state/rootfs/usr/lib/systemd/system/nym-vpnd.service
-            units/hosts/laptop/state/rootfs/usr/share/polkit-1/actions/com.nymvpn.vpnd.unix-access.policy
-            units/hosts/laptop/state/sysext/packages.txt
-            units/hosts/laptop/state/sysext/payload.tsv
-            units/hosts/laptop/state/sysext/zellij-payload.sh
-            units/hosts/laptop/state/sysext/zellij.env
-            units/hosts/server/state/rootfs/etc/sysusers.d/agent.conf
-            units/hosts/server/state/rootfs/etc/sysusers.d/assistant.conf
-            units/hosts/server/state/systemd/selinux-caddy-proxy.service
-            units/hosts/tang/image/Containerfile
-            units/hosts/tang/src/homelab/tang/firewall_bind.py
-            units/materia/state/components/agent/agent-opencode-update.sh
-            units/materia/state/components/gateway/copyparty.service
-            units/materia/state/components/gateway/recovery.service
-            units/materia/state/components/syncthing/syncthing-gui-proxy.service
-            units/tofu/tests/test_workflows.py
-            units/tooling/tests/test_actionlint.py
-            units/tooling/tests/test_publish_classify.py
-            units/tooling/tests/test_services_secrets_seed.py
-            units/tooling/tests/test_workflows_scope.py
-            do
-              rm -f -- "$path"
-            done
+            rm -f -- .github/workflows/ci.yml .github/workflows/classify-push.yml .github/workflows/pins-watch-laptop.yml .github/workflows/publish-edge-image.yml .github/workflows/publish-images.yml .github/workflows/publish-laptop-image.yml .github/workflows/publish-laptop-sysext.yml .github/workflows/publish-python-base.yml .github/workflows/publish-server-image.yml .github/workflows/publish-tang-image.yml .github/workflows/user.yml units/dotfiles/desktop-linux/state/home/.local/bin/opencode-desktop units/dotfiles/desktop-linux/state/home/.local/bin/opencode-desktop-seed units/dotfiles/desktop-linux/state/home/.local/share/applications/ai.opencode.desktop.desktop units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/128x128/apps/opencode.png units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/256x256/apps/opencode.png units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/32x32/apps/opencode.png units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/512x512/apps/opencode.png units/dotfiles/desktop-linux/state/home/.local/share/icons/hicolor/64x64/apps/opencode.png units/dotfiles/engine/state/scripts/agent-config.py units/dotfiles/engine/state/scripts/install-agent-account.sh units/hosts/edge/image/Containerfile units/hosts/edge/state/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf units/hosts/edge/state/rootfs/usr/libexec/recovery units/hosts/laptop/image/Containerfile units/hosts/laptop/state/rootfs/usr/bin/homelab-tooling units/hosts/laptop/state/rootfs/usr/lib/systemd/system/nym-vpnd.service units/hosts/laptop/state/rootfs/usr/share/polkit-1/actions/com.nymvpn.vpnd.unix-access.policy units/hosts/laptop/state/sysext/packages.txt units/hosts/laptop/state/sysext/payload.tsv units/hosts/laptop/state/sysext/zellij-payload.sh units/hosts/laptop/state/sysext/zellij.env units/hosts/server/state/rootfs/etc/sysusers.d/agent.conf units/hosts/server/state/rootfs/etc/sysusers.d/assistant.conf units/hosts/server/state/systemd/selinux-caddy-proxy.service units/hosts/tang/image/Containerfile units/hosts/tang/src/homelab/tang/firewall_bind.py units/materia/state/components/agent/agent-opencode-update.sh units/materia/state/components/gateway/copyparty.service units/materia/state/components/gateway/recovery.service units/materia/state/components/syncthing/syncthing-gui-proxy.service units/tofu/tests/test_workflows.py units/tooling/tests/test_actionlint.py units/tooling/tests/test_publish_classify.py units/tooling/tests/test_services_secrets_seed.py units/tooling/tests/test_workflows_scope.py
             tar -xzf /tmp/runtime-tree.tar.gz -C .
             rm -f .runtime-publish-tree.*.b64
             git add -A
@@ -85,16 +33,5 @@ jobs:
           if [ "$rc" -eq 0 ]; then
             exit 0
           fi
-          printf '::error title=materialize-failed::%s\n' "$(head -c 4000 /tmp/materialize.log | tr '\n' ' ')"
-          python3 - <<'PY'
-import json, os, urllib.request
-body=open('/tmp/materialize.log').read()[-60000:]
-payload={'title':'materialize diagnostic','body':body}
-req=urllib.request.Request('https://api.github.com/repos/smores56/homelab/issues', data=json.dumps(payload).encode(), headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'})
-try:
-    r=urllib.request.urlopen(req)
-    print(r.status)
-except Exception as e:
-    print('issue error', e)
-PY
+          printf '::error title=materialize-failed::%s\n' "$(tail -c 4000 /tmp/materialize.log | tr '\n' ' ')"
           exit "$rc"
