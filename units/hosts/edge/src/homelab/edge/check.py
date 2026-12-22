@@ -1072,6 +1072,20 @@ class EdgeCheck:
             return False
         return _has_line(fragment, "Z /var/lib/materia/scripts - - - -")
 
+    def materia_scripts_labelled_bin_t(self) -> bool:
+        text = _read(self.containerfile)
+        return all(
+            needle in text
+            for needle in (
+                "test ! -e /usr/etc/selinux",
+                "semanage fcontext -N -a -t bin_t '/var/lib/materia/scripts(/.*)?'",
+                "semanage fcontext -N -m -t bin_t '/var/lib/materia/scripts(/.*)?'",
+                "semodule -N --refresh",
+                "test -f /etc/selinux/targeted/policy/policy.35",
+                "semanage fcontext -l | awk",
+            )
+        )
+
     def shared_python_runtime(self) -> bool:
         text = _read(self.containerfile)
         checks = (
@@ -1558,6 +1572,10 @@ class EdgeCheck:
         self.check(
             "the file server and reader units start from the Materia component",
             self.materia_units_start_from_component,
+        )
+        self.check_build(
+            "the image labels the Materia scripts directory bin_t",
+            self.materia_scripts_labelled_bin_t,
         )
 
     def http01_never_answered(self) -> bool:

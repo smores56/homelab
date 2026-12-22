@@ -75,9 +75,9 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
 # Ignition render and publish job use.
 {{include:container-policy:edge}}
 
-# The edge keeps the Materia runtime module, but carries no baked SELinux
-# policy store or host script labels; the tmpfiles fragment relabels the
-# Materia scripts tree at boot.
+# The edge labels the Materia scripts tree bin_t in its image policy store;
+# the tmpfiles fragment restores that label at boot before the controller
+# installs and systemd executes a script.
 {{include:materia-runtime:edge}}
 
 # greenboot ships its GRUB snippet for bootupd to inject; bootupd does not
@@ -222,6 +222,8 @@ RUN set -eux; \
     grep -qxF 'd /var/lib/materia 0755 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/materia" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/materia/scripts 0755 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create the Materia scripts directory" >&2; exit 1; }; \
     grep -qxF 'Z /var/lib/materia/scripts - - - -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not relabel the Materia scripts directory bin_t" >&2; exit 1; }; \
+    test -f /etc/selinux/targeted/policy/policy.35 || { echo "the image store has no compiled policy.35" >&2; exit 1; }; \
+    semanage fcontext -l | awk '$1 == "/var/lib/materia/scripts(/.*)?" && $NF ~ /:bin_t:/ { found = 1 } END { exit !found }' || { echo "the image store does not label the Materia scripts directory bin_t" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf || { echo "the greenboot ordering drop-in is missing" >&2; exit 1; }; \
     test -f /etc/greenboot/check/required.d/10-health.sh || { echo "the edge's greenboot check is missing" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/caddy 0750 1000 1000 -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create Caddy's container data directory" >&2; exit 1; }; \
