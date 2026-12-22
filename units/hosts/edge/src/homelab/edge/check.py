@@ -1017,13 +1017,14 @@ class EdgeCheck:
             "test ! -e /usr/bin/git",
             "test ! -e /usr/libexec/recovery",
             "test ! -e /usr/share/homelab/recovery.secret",
-            "rpm -q caddy copyparty fuse3 bzip2 policycoreutils git-core",
+            "dnf5 -y remove git-core",
+            "for pkg in caddy copyparty git-core; do",
         ):
             if needle not in container_text:
                 return False
         if (
             re.search(
-                r"(?m)^[ \t]*dnf5[^\n]*\b(?:caddy|copyparty|fuse3|bzip2|policycoreutils|git-core)\b",
+                r"(?m)^[ \t]*dnf5[^\n]*\binstall\b[^\n]*\b(?:caddy|copyparty|fuse3|bzip2|policycoreutils|git-core|restic)\b",
                 container_text,
             )
             is not None

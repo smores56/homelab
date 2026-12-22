@@ -8,7 +8,9 @@ d /var/home/agent 0700 agent agent -
 d /var/home/agent/.local 0755 agent agent -
 d /var/home/agent/.local/share 0755 agent agent -
 d /var/home/agent/.local/share/containers 0755 agent agent -
-A+ /var/home/agent - - - - u:smores:r-X,m::r-x,d:u:smores:r-X,d:m::r-x,d:g::---
+# The agent home gets the owner read-grant at the root only: the default ACL
+# passes it to new entries without walking the large cache and hardlinked store.
+a+ /var/home/agent - - - - u:smores:r-X,m::r-x,d:u:smores:r-X,d:m::r-x,d:g::---
 f /var/lib/systemd/linger/agent 0644 root root -
 {{ if eq (m_facts "materia.hostname") "smortress" }}
 d /var/home/assistant 0700 assistant assistant -
