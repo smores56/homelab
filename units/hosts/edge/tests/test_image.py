@@ -917,6 +917,14 @@ MUTATIONS = [
         "",
     ),
     (
+        "materia scripts bin_t rule removed",
+        "the image labels the Materia scripts directory bin_t",
+        "units/hosts/edge/image/Containerfile",
+        "sub",
+        r"^[ \t]*semanage fcontext -N -a -t bin_t '/var/lib/materia/scripts\(/\.\*\)\?' \|\| \\\n?",
+        "",
+    ),
+    (
         "controller hostname changed",
         "the image keeps the boot contract and delegates component units",
         "units/hosts/edge/state/systemd/gateway-update.service",
