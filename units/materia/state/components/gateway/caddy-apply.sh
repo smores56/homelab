@@ -52,9 +52,9 @@ if [[ ! -r $env_file ]]; then
 fi
 
 # Validate inside the same image the Quadlet runs, with the exact files it
-# mounts. --pull=never keeps an unavailable registry from becoming a config
-# apply failure when the locally cached image is already present.
-"$podman" run --rm --pull=never --network=none \
+# mounts. Pull when missing: Materia can restart this apply service before the
+# caddy Quadlet has ever pulled the image, while a cached copy is reused.
+"$podman" run --rm --network=none \
   --security-opt label=disable \
   --volume "$config:$config:ro" \
   --volume "$env_file:$env_file:ro" \
