@@ -5900,6 +5900,23 @@ account password sits behind it. **`Defaults env_keep += "SSH_AUTH_SOCK"`
 sudo drops the variable before the PAM stack runs, and without the keep every
 escalation silently falls back to the password.
 
+Agent forwarding also needs the server's local SELinux module. OpenSSH 10.6's
+`agent_listener_user()` creates `~/.ssh/agent` with `mkdir_path()`, which opens
+each existing path component with `O_RDONLY|O_DIRECTORY`; with
+`selinux-policy-45.26-1.fc45`, `sshd_session_t` lacks `read` on `home_root_t`
+(`/var/home`), so sshd logs `mkdir_path: open("/var/home"): Permission denied`
+and `agent_listener_user: failed to create agent socket parent directory`,
+then never exports `SSH_AUTH_SOCK`. `pam_rssh` logs
+`SSH agent socket address not configured` and sudo falls back to the password.
+`homelab.cil` carries upstream's `files_list_home(sshd_session_t)` rule
+(selinux-policy 45.29 / rhbz#2584565). When an SSH login still prompts for the
+password, check the forwarding failure and its AVC:
+
+```sh
+journalctl -u sshd -b --no-pager | grep -E 'mkdir_path|agent_listener_user'
+sudo ausearch -m avc -ts recent
+```
+
 **A credential minted with `-O no-touch-required` signs exactly like one without
 it** — the public half records no touch policy and `pam_rssh` never reads the
 user-presence bit — so covering the sensor is the only proof the tap is required,

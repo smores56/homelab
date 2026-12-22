@@ -16,3 +16,17 @@
 ;; Nothing else is granted: the hub does not mount the Podman socket, and the
 ;; controller that does runs with SELinux disabled.
 (allow container_t container_runtime_t (unix_stream_socket (connectto)))
+
+;; OpenSSH 10.6's agent_listener_user() calls mkdir_path() to ensure
+;; the user's .ssh/agent directory exists before binding a forwarded-agent
+;; socket. mkdir_path() opens each existing component with openat(O_RDONLY|O_DIRECTORY), which asks
+;; SELinux for `read` on home_root_t; the targeted policy in the pinned base
+;; image (selinux-policy-45.26-1.fc45) does not allow it, so sshd-session logs
+;; `mkdir_path: open(...): Permission denied` and disables agent forwarding.
+;; With no forwarded SSH_AUTH_SOCK, pam_rssh logs "SSH agent socket address not
+;; configured" and sudo silently falls back to the password. These are the
+;; permissions upstream's files_list_home(sshd_session_t) adds (selinux-policy
+;; 45.29 / rhbz#2584565); keep them until the base image's policy includes the
+;; fix.
+(allow sshd_session_t home_root_t (dir (getattr search open read lock ioctl)))
+(allow sshd_session_t home_root_t (lnk_file (getattr read)))
