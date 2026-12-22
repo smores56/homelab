@@ -228,7 +228,7 @@ class EdgeCheck:
     def caddyfile_validated(self) -> bool:
         if not _has_line(
             self.caddy_unit,
-            "Exec=run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
+            "Exec=caddy run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
         ):
             return False
         if not self.doctrine:
@@ -263,7 +263,7 @@ class EdgeCheck:
             "User=1000:1000",
             "AddCapability=NET_BIND_SERVICE",
             "DropCapability=ALL",
-            "Exec=run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
+            "Exec=caddy run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
             "ConditionPathExists=/etc/caddy/site.env",
             "Volume=/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z",
             "Volume=/var/lib/materia/components/gateway/site:/var/lib/materia/components/gateway/site:ro,z",

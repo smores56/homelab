@@ -601,7 +601,7 @@ def test_syncthing_gui_proxy_is_loopback_only_with_host_rewrite(
     assert "Image=docker.io/library/caddy:2" in proxy
     assert "AutoUpdate=registry" in proxy
     assert "Network=host" in proxy
-    assert "Exec=run --config /etc/caddy/Caddyfile --adapter caddyfile" in proxy
+    assert "Exec=caddy run --config /etc/caddy/Caddyfile --adapter caddyfile" in proxy
     assert "Volume=/var/lib/materia/components/syncthing/Caddyfile:/etc/caddy/Caddyfile:ro" in proxy
     assert "Requires=syncthing-hostcheck.service" in proxy
     assert "SecurityLabelDisable=true" in proxy
