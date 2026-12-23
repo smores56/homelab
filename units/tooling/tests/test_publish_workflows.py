@@ -66,6 +66,17 @@ def test_laptop_pins_watch_workflow_is_gone() -> None:
     assert not (WORKFLOWS / "pins-watch-laptop.yml").exists()
 
 
-def test_tang_bootc_build_skips_python_base_wait() -> None:
-    bootc = (WORKFLOWS / "publish-bootc.yml").read_text(encoding="utf-8")
-    assert "if: inputs.image != 'tang'" in bootc
+def test_publish_workflows_have_no_tang_signing_or_renderer_legacy() -> None:
+    for name in ("publish.yml", "publish-bootc.yml", "publish-image.yml", "publish-sysext.yml"):
+        text = (WORKFLOWS / name).read_text(encoding="utf-8")
+        for forbidden in (
+            "tang",
+            "cosign",
+            "python-base",
+            "render-host",
+            "render-units",
+            "hosts.d",
+            "policy.d",
+            "verity",
+        ):
+            assert forbidden not in text, (name, forbidden)

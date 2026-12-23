@@ -172,9 +172,7 @@ def test_boot_units_invoke_the_helper_with_their_mode_and_order() -> None:
     module_unit = (REPO / "units/hosts/server/state/systemd/selinux-nvidia-map.service").read_text(
         encoding="utf-8"
     )
-    from homelab.tooling.modules import render_host_text
-
-    containerfile = render_host_text(REPO, "server")
+    containerfile = (REPO / "units/hosts/server/image/Containerfile").read_text(encoding="utf-8")
     assert "ExecStart=/usr/libexec/selinux-policy-converge module" in module_unit
     assert "Before=agent-model.service" in module_unit
     assert not (REPO / "units/hosts/server/state/systemd/selinux-caddy-proxy.service").exists()

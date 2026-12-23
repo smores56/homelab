@@ -12,71 +12,107 @@ REPO = TESTS.parents[2]
 
 
 def text(relative: str) -> str:
-    parts = Path(relative).parts
-    if (
-        len(parts) == 5
-        and parts[:2] == ("units", "hosts")
-        and parts[2] in {"server", "edge", "laptop", "tang"}
-        and parts[3:] == ("image", "Containerfile")
-    ):
-        from homelab.tooling.modules import render_host_text
-
-        return render_host_text(REPO, parts[2])
     return (REPO / relative).read_text(encoding="utf-8")
 
 
-def test_tooling_exposes_every_service_and_tang_command() -> None:
+def test_tooling_exposes_the_kept_commands_and_dropped_modules_are_gone() -> None:
     commands = load_commands()
     expected = {
         "access-lockdown",
         "agent-config-seed",
-        "sops-decrypt",
-        "selinux-policy-converge",
-        "syncthing-hostcheck",
-        "user-password",
-        "source-watch",
+        "aggregate-check",
+        "backups",
+        "boot-inputs",
+        "boot-secrets",
+        "build-check",
+        "build-image",
+        "change-impact",
+        "check-action-pins",
+        "check-notify",
+        "check-plane-graph",
+        "check-pr-secret-boundary",
+        "check-sops-drift",
+        "check-tofu-providers",
+        "deploy-page",
+        "edge-bootstrap",
+        "filter-affected-tasks",
         "github-backup-git",
         "github-backup-askpass",
-        "provision-sd",
-        "boot-secrets",
-        "tang-render-ignition",
+        "install-ci-tools",
+        "notify-sync",
+        "plan-check",
+        "plan-publish",
+        "publish-inputs",
+        "publish-plan",
+        "publish-scope",
+        "quadlet-images",
+        "refresh-pins",
+        "render-ignition",
+        "secrets-check",
+        "secrets-index",
+        "secrets-operator",
+        "sops-decrypt",
+        "tofu-cloudflare",
+        "update-restart",
+        "user-password",
+        "verify-caa",
+        "verify-image",
     }
     assert expected <= set(commands)
-    assert "secrets-seed" not in commands
+    for dropped in (
+        "verify-fleet",
+        "source-watch",
+        "provision-sd",
+        "tang-render-ignition",
+        "check-home-layout",
+        "check-ci-owner-guard",
+        "agent-runtime-drill",
+        "access-bootstrap",
+    ):
+        assert dropped not in commands
+    tooling = REPO / "units/tooling/src/homelab/tooling"
+    for module in (
+        "modules.py",
+        "home_layout.py",
+        "check_ci_owner_guard.py",
+        "check_home_layout.py",
+        "verify_fleet.py",
+        "source_watch.py",
+        "agent_runtime_drill.py",
+        "access_bootstrap.py",
+        "tang_scripts.py",
+    ):
+        assert not (tooling / module).exists(), module
 
 
-def test_server_and_runtime_images_install_tooling_shims() -> None:
+def test_server_and_edge_images_install_only_boot_helper_shims() -> None:
+    for host in ("server", "edge", "laptop"):
+        containerfile = text(f"units/hosts/{host}/image/Containerfile")
+        assert (
+            "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
+            in containerfile
+        )
+        assert containerfile.count("homelab.tooling.cli") == 1
+        assert "homelab.tooling.cli build-check" in containerfile
+        assert "secrets-seed" not in containerfile
+        assert "secrets-index" not in containerfile
+        assert "units/materia/state/secrets/vault.yml" not in containerfile
+        assert "/usr/libexec/homelab/venv/bin/python" in containerfile
+        assert "secrets.index.json" not in containerfile
     server = text("units/hosts/server/image/Containerfile")
-    assert (
-        "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv" in server
-    )
+    assert "exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli" in server
     assert (
         "for command in access-lockdown sops-decrypt "
         "selinux-policy-converge user-password data-health; do" in server
     )
-    assert "secrets-seed" not in server
-    assert "exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli" in server
-    assert "homelab.tooling.cli" not in server
-    assert (
-        "COPY units/platform/state/modules/boot-helper-runtime/scripts/deploy-page "
-        "/usr/libexec/deploy-page" in server
-    )
-    assert "secrets-index" not in server
-    assert "units/materia/state/secrets/vault.yml" not in server
-    assert "secrets.index.json" not in server
-    runtime = text("units/agents/agent-runtime/image/Containerfile")
-    assert (
-        "COPY units/tooling/src/homelab/tooling/ /usr/lib/homelab/tooling-src/homelab/tooling/"
-        in runtime
-    )
-    assert (
-        "COPY units/boot-helper/src/homelab/boot_helper/ "
-        "/usr/lib/homelab/tooling-src/homelab/boot_helper/" in runtime
-    )
-    assert "for command in source-watch syncthing-hostcheck agent-config-seed; do" in runtime
-    assert "github-backup-git" in runtime and "github-backup-askpass" in runtime
-    assert "/usr/libexec/github-backup/git" in runtime
-    assert "/usr/libexec/github-backup/askpass" in runtime
+    assert "COPY units/platform/state/scripts/deploy-page /usr/libexec/deploy-page" in server
+    for removed in (
+        "units/agents/agent-runtime/image/Containerfile",
+        "units/agents/assistant/image/Containerfile",
+        "units/agents/browser/image/Containerfile",
+        "units/python-base/image/Containerfile",
+    ):
+        assert not (REPO / removed).exists(), removed
 
 
 def test_systemd_units_keep_the_usr_libexec_contract() -> None:
@@ -145,27 +181,18 @@ def test_syncthing_hostcheck_quadlet_and_proxy_contract() -> None:
     assert "Volume=/var/lib/materia/components/syncthing/Caddyfile:/etc/caddy/Caddyfile:ro" in proxy
 
 
-def test_tang_image_installs_the_expected_thumbprint_helper() -> None:
-    containerfile = text("units/hosts/tang/image/Containerfile")
-    assert "python-runtime" not in containerfile
-    assert "PYTHON_BASE_IMAGE" not in containerfile
-    assert "uv sync" not in containerfile
-    assert "/usr/libexec/homelab/venv" not in containerfile
-    assert "test -x /usr/libexec/expected-thumbprint" in containerfile
-    helper = text("units/hosts/tang/state/rootfs/usr/libexec/expected-thumbprint")
-    assert helper.startswith("#!/bin/sh\n")
-    assert "python" not in helper
-    assert "homelab.tooling" not in helper
-    runbook = text("units/hosts/tang/runbook.md")
-    assert "sudo /usr/libexec/expected-thumbprint" in runbook
-    assert "units/hosts/tang/state/rootfs/usr/libexec/expected-thumbprint" in runbook
-    assert "homelab-tooling expected-thumbprint" not in runbook
-    assert "homelab-tooling tang-render-ignition --check" in runbook
-    assert "homelab-tooling provision-sd" in runbook
-    assert "units/hosts/tang/state/scripts/" not in runbook
+def test_tang_bootc_image_and_publish_pipeline_are_gone() -> None:
+    assert not (REPO / "units/hosts/tang/image").exists()
+    for name in ("publish.yml", "publish-bootc.yml", "publish-image.yml", "publish-sysext.yml"):
+        workflow = REPO / ".github/workflows" / name
+        assert "tang" not in workflow.read_text(encoding="utf-8").lower(), name
+    assert not (REPO / "units/platform/state/containers/cosign.pub").exists()
+    assert not (REPO / "units/platform/state/containers/policy.d").exists()
+    assert not (REPO / "units/platform/state/containers/registries.d").exists()
+    assert not (REPO / "units/platform/state/containers/render-policy.sh").exists()
 
 
-def test_shared_python_runtime_and_consumers_stay_under_usr() -> None:
+def test_inline_python_runtime_and_consumers_stay_under_usr() -> None:
     images = sorted(
         {
             *(REPO / "units").glob("*/image/Containerfile"),
@@ -174,10 +201,11 @@ def test_shared_python_runtime_and_consumers_stay_under_usr() -> None:
     )
     assert images
     for containerfile in images:
-        assert "/opt/homelab-python" not in containerfile.read_text(encoding="utf-8"), containerfile
-    base = text("units/python-base/image/Containerfile")
-    assert "install -d -m 0755 /usr/libexec/homelab/python" in base
-    assert "UV_PYTHON_INSTALL_DIR=/usr/libexec/homelab/python" in base
+        content = containerfile.read_text(encoding="utf-8")
+        assert "/opt/homelab-python" not in content, containerfile
+        assert "python-base" not in content, containerfile
+        assert "PYTHON_BASE_IMAGE" not in content, containerfile
+    assert not (REPO / "units/python-base").exists()
     for host in ("server", "edge", "laptop"):
         containerfile = text(f"units/hosts/{host}/image/Containerfile")
         assert (
@@ -187,18 +215,32 @@ def test_shared_python_runtime_and_consumers_stay_under_usr() -> None:
         assert "site-packages/homelab/boot_helper" in containerfile, host
         assert "find /usr/libexec/homelab/venv -name 'check*.py'" in containerfile, host
         assert "site-packages/homelab/tooling" in containerfile, host
-    tang = text("units/hosts/tang/image/Containerfile")
-    assert "python-runtime" not in tang
-    assert "/usr/libexec/homelab/venv" not in tang
-    assert "homelab.tooling" not in tang
+        assert "FROM ${UV_IMAGE} AS uv" in containerfile
+        assert "FROM ${DEBIAN_IMAGE} AS python-runtime" in containerfile
+    recovery = text("units/recovery/image/Containerfile")
+    assert "FROM ${UV_IMAGE} AS uv" in recovery
+    assert "FROM ${DEBIAN_IMAGE} AS python-runtime" in recovery
+    assert "FROM python-runtime AS image" in recovery
+    assert not (REPO / "units/hosts/tang/image").exists()
 
 
-def test_server_boot_inputs_exclude_runtime_vault_and_secrets_index() -> None:
-    from homelab.tooling.modules import boot_input_files
+def test_server_boot_inputs_use_committed_static_inputs_only() -> None:
+    from homelab.tooling._publish import boot_input_files
 
     inputs = boot_input_files(REPO, "server")
     assert "units/materia/state/secrets/vault.yml" not in inputs
     assert not any(path.startswith("units/materia/state/secrets/") for path in inputs)
     assert "units/secrets/state/index.json" not in inputs
-    assert "units/platform/state/modules/boot-secrets/module.toml" in inputs
+    assert "units/hosts/server/image/Containerfile" in inputs
+    assert "units/platform/state/containers/policy.json" in inputs
+    assert "units/platform/state/systemd/boot-counter.service" in inputs
     assert "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest" in inputs
+    for removed in (
+        "units/hosts/server/image/modules.txt",
+        "units/platform/state/modules/boot-secrets/module.toml",
+        "units/platform/state/hosts.d/server.env",
+        "units/python-base/image/Containerfile",
+        "units/tooling/src/homelab/tooling/build_check.py",
+    ):
+        assert removed not in inputs, removed
+    assert all(not path.startswith("units/dotfiles/") for path in inputs)
