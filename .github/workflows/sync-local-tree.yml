@@ -1,0 +1,27 @@
+name: sync-local-tree
+on:
+  push:
+    branches:
+      - 'smores/docs-runbooks-alignment-audit'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: smores/docs-runbooks-alignment-audit
+      - name: Sync deletions and executable modes
+        run: |
+          set -euo pipefail
+          rm -f -- 'units/agents/README.md' 'units/agents/agent-runtime/README.md' 'units/agents/agent-runtime/unit.toml' 'units/agents/assistant/README.md' 'units/agents/assistant/unit.toml' 'units/agents/browser/README.md' 'units/agents/browser/unit.toml' 'units/materia/state/components/build-cache/MANIFEST.toml' 'units/materia/state/components/build-cache/build-cache-db.container' 'units/materia/state/components/build-cache/build-cache-sweep.service' 'units/materia/state/components/build-cache/build-cache-sweep.timer' 'units/materia/state/components/build-cache/build-cache.container' 'units/materia/state/components/build-cache/build-cache.network' 'units/materia/state/components/build-cache/oidc-providers.json'
+          chmod 755 -- 'units/materia/state/components/gateway/caddy-apply.sh'
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "chore: sync local deletions and modes [skip ci]"
+            git push origin HEAD:smores/docs-runbooks-alignment-audit
+          fi
