@@ -22,7 +22,9 @@ def test_workspace_pyproject_fixture_loads_the_root_manifest(
         "units/dotfiles/*",
     ]
     assert {"units/hosts", "units/agents", "units/dotfiles"} <= set(workspace["exclude"])
-    assert {"units/python-base", "units/agents/agent-runtime", "units/agents/assistant"} <= set(
-        workspace["exclude"]
-    )
+    assert {
+        "units/agents/agent-runtime",
+        "units/agents/assistant",
+        "units/agents/browser",
+    } <= set(workspace["exclude"])
     assert workspace_pyproject["project"]["requires-python"] == ">=3.14"

@@ -10,7 +10,6 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from homelab.tooling.home_layout import home
 
 MATERIA = "units/materia/state/components"
 AGENT = f"{MATERIA}/agent"
@@ -27,10 +26,6 @@ def _write_exe(path: Path, content: str) -> Path:
 
 
 def _text(repo_root: Path, relative: str) -> str:
-    if relative == "units/hosts/server/image/Containerfile":
-        from homelab.tooling.modules import render_host_text
-
-        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -73,13 +68,13 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
         repo_root / "units/hosts/server/state/rootfs/etc/sysusers.d/assistant.conf"
     ).exists()
     tmpfiles = _text(repo_root, "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
-    assert f"d {home('assistant')}" not in tmpfiles
+    assert f"d {'/var/home/assistant'}" not in tmpfiles
     principals = _text(
         repo_root, "units/materia/state/components/principals/principals.conf.gotmpl"
     )
     assert "u assistant 967:967" in principals
     homes = _text(repo_root, "units/materia/state/components/principals/homes.conf.gotmpl")
-    assert f"d {home('assistant')} 0700 assistant assistant -" in homes
+    assert f"d {'/var/home/assistant'} 0700 assistant assistant -" in homes
 
     # The assistant writes only todos and notes beside its own home.
     volumes = _directive(local, "Volume")

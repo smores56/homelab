@@ -1,0 +1,44 @@
+[Unit]
+Description=Apply the runtime system extensions already on disk
+# The boot half of the plane. Each configured layer is merged and probed
+# before anything that could use its files runs. The boot's own merge happens
+# before this unit; the post-merge probes are what this adds. A host with no
+# configured layers is a harmless no-op.
+#
+# `After=systemd-sysext.service` is the image's merge and
+# `systemd-tmpfiles-setup.service` writes the tmpfiles links the host owns.
+# `Before=timers.target` makes the merged /usr visible before the timers start.
+#
+# No Wants= on the network stack and no network ordering: this path reads the
+# files under /var/lib/extensions and never fetches, so it must not wait behind a
+# link the plane does not need.
+#
+# DefaultDependencies=no because the defaults order a service After=basic.target,
+# and basic.target is only reached once the units it wants -- timers.target among
+# them -- have started, which would make the Before= above an ordering cycle. The
+# shutdown ordering the defaults would have supplied is stated here instead.
+DefaultDependencies=no
+After=systemd-sysext.service systemd-tmpfiles-setup.service
+Before=timers.target multi-user.target shutdown.target
+Conflicts=shutdown.target
+
+
+[Service]
+Type=oneshot
+# Nothing pulls this in later, so its state is the record: active means the pass
+# ran, and OnFailure above is what a failed one pages through.
+RemainAfterExit=yes
+Environment=SYSEXT_CONFIG=/usr/share/homelab/sysext/layers.toml
+Environment=SYSEXT_REPO=smores56/homelab
+ExecStart=/usr/libexec/sysext-update --boot
+TimeoutStartSec=1800
+UMask=0077
+User=root
+# No directive here that creates a mount namespace: the merge this path runs is
+# a mount, and a private namespace discards it when the unit exits. See
+# sysext-update.service for the whole reason.
+LockPersonality=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

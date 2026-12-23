@@ -32,28 +32,10 @@
       },
       {
         "overwrite": true,
-        "path": "/etc/pki/containers/homelab.pub",
-        "contents": {
-          "compression": "",
-          "source": "data:,-----BEGIN%20PUBLIC%20KEY-----%0AMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8ZFt1lTqG7cL2dSu2Q3D%2FZPIhg%2BI%0AxJeGvLcTIctg6wL2sFownM4HgzkUwu4SBH2dhXv3HIVFwRMuFl1VkWSjPg%3D%3D%0A-----END%20PUBLIC%20KEY-----%0A"
-        },
-        "mode": 420
-      },
-      {
-        "overwrite": true,
         "path": "/etc/containers/policy.json",
         "contents": {
-          "compression": "gzip",
-          "source": "data:;base64,H4sIAAAAAAAC/+yYTW/bPAzH7/0Ugc+RdXqeQ28dMARDMSDodhmGHmiZtdTobRST1i3y3Qc7adM0bocG26xhyyEhGJr58U+9RLo/mUwmk6LGK1haLk4nX3tH97p/tPoQbiMWp5OC8BoVF49frnvrcrpJxAQ+xUCcitMnGYo6qAXSnq/3EzYmMbUlKIUplYS1Bi5VcHssw0wHbMk0Hut3bTEdjltg+3kbOpvPzrFNr0TOgXUXKZGVjAsjKTrRxEZezD+K2Xwmzt9/ERteQWgREhYHydZ7nsvpC9Vvyzbhb6j62xLa0gTJIdjqVhgHDaYjC08cCD/1ArylKBU8g/FISW5pxB5NGZfVS/k2cn+o0bPh9mBID5I6YKUvMIZkOFBbDD6xfqOOjVbU6bis7BJF+PUSDv/CY9SQug9srwj6w2dFBWqxjH2KwQyXuXdqs/p1vVqBXWC7/TimYcYnVEvCM6Uw8plvWRvfFEcDLQJYYy3IEOskEtKqX6ZH59LoqW1qWWG6Q5sfkYAGPefAlVqv+hQ7KwcsDytTU3C4s3LAUoTAZoWRQvc/JknCxEZFClfGZkFoTUVArYwhcUPH7Yw/h+lhg7mub6WrboUCpfNoou6GUx2lRqgtpiSSRmvHV8o4Z5QWEOODOfaK+jKZA6WNR2ERyI+6aAww5jP4m8ZZEaiR1oKDUsU4HpOist92GmC8gbascSWfOsZX6wYoCkale6vDGp+pO2GBlw4YycD4PNutR9wFlneBMxDIBcL03/9SB4cWKhEt8FUgN9qhbAvyRx3Dnqv4T7wh8Xb3RtPnt0OiBnTBH14S/cYZMogHHJxR+XHtei66UQMN5sdYG8oPKiiTJZQAUtqscmzjZoZmy8dAFfQngBzATjbv65PvAQAA//+ozAJOXxcAAA=="
-        },
-        "mode": 420
-      },
-      {
-        "overwrite": true,
-        "path": "/etc/containers/registries.d/ghcr.io-homelab.yaml",
-        "contents": {
-          "compression": "gzip",
-          "source": "data:;base64,H4sIAAAAAAAC/4zPvW7rMAyG4d1X8QEeznJsI0M7ZA3Qn6lAl86MTEtqJDEgqQK9+8IZ2q3owol8XnDEA3tICGI5NuyDvCsbzEV5BRleTs84zAcob6zKalgwW45wioZNpeLx6fQ6DyPesifpDk/Z/iNIc8qN1ZZcKfIudGODC4rIBZsoPPFPFuSgUkBtHUacRTz8M0wTt0008PQtTpbjVUoOn1B+5+AG6YqVNX/wiltuHlYJF9bjAMQUdM6yWBVlu7tfklQudJ6uhXwTrfsS0I13+fb7RO4UUuXmdoRr51+cP51/BQAA//9qKy/CbQEAAA=="
+          "compression": "",
+          "source": "data:;base64,ewogICAgImRlZmF1bHQiOiBbCiAgICAgICAgewogICAgICAgICAgICAidHlwZSI6ICJpbnNlY3VyZUFjY2VwdEFueXRoaW5nIgogICAgICAgIH0KICAgIF0KfQo="
         },
         "mode": 420
       }

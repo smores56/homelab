@@ -18,10 +18,6 @@ DEPLOY_LIST = "units/hosts/server/state/rootfs/usr/share/homelab/deploy-units.tx
 
 
 def _text(repo_root: Path, relative: str) -> str:
-    if relative == "units/hosts/server/image/Containerfile":
-        from homelab.tooling.modules import render_host_text
-
-        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -219,26 +215,8 @@ def test_image_wires_greenboot_data_check_and_rollback_trigger(repo_root: Path) 
     assert any(line.startswith("smortress-data\t") for line in checks.splitlines())
 
 
-def test_rendered_boot_counter_names_the_packaged_snippet(repo_root: Path, tmp_path: Path) -> None:
-    out = tmp_path / "units"
-    out.mkdir()
-    completed = subprocess.run(
-        [
-            sys.executable,
-            str(repo_root / "units/platform/src/homelab/platform/render_units.py"),
-            "--facts",
-            str(repo_root / "units/platform/state/hosts.d/server.env"),
-            "--templates",
-            str(repo_root / "units/platform/state/systemd/units"),
-            "--out",
-            str(out),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert completed.returncode == 0, completed.stderr
-    unit = (out / "boot-counter.service").read_text(encoding="utf-8")
+def test_boot_counter_unit_names_the_packaged_snippet(repo_root: Path) -> None:
+    unit = _text(repo_root, "units/platform/state/systemd/boot-counter.service")
     assert (
         "Environment=BOOT_COUNTER_SNIPPET=/usr/share/homelab/boot-counter.cfg" in unit.splitlines()
     )

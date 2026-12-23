@@ -35,9 +35,9 @@ def test_caddy_quadlet_uses_upstream_image_and_component_mounts() -> None:
         assert expected in lines, expected
     assert not any(line.startswith("PublishPort=") for line in lines)
     policy = json.loads(
-        (REPO / "units/platform/state/containers/policy.d/server.json").read_text(encoding="utf-8")
+        (REPO / "units/platform/state/containers/policy.json").read_text(encoding="utf-8")
     )
-    assert policy["docker.io/library/caddy"] == [{"type": "insecureAcceptAnything"}]
+    assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
 
 
 def test_caddy_apply_validates_in_container_then_restarts_caddy_service() -> None:
@@ -89,7 +89,7 @@ def test_recovery_quadlet_runs_the_signed_image_without_the_server() -> None:
 def test_recovery_image_bundles_every_process_and_has_no_blob() -> None:
     image = (REPO / "units/recovery/image/Containerfile").read_text(encoding="utf-8")
     for expected in (
-        "bzip2 curl fuse3",
+        "curl bzip2 fuse3",
         "ln -sf /usr/bin/fusermount3 /usr/bin/fusermount",
         "/usr/bin/restic version",
         "uv sync --frozen --package homelab-recovery --no-dev --no-editable",

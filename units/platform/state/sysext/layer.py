@@ -26,7 +26,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-HOSTS = ("server", "edge", "laptop", "tang")
+HOSTS = ("laptop",)
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 UNIT_RE = re.compile(
     r"^[A-Za-z0-9_.@:-]+\.(?:service|timer|socket|target|path|mount|automount|slice|scope|device|swap)$"

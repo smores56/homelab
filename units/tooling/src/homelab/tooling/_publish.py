@@ -1,11 +1,8 @@
-"""One derivation of module selections, publish scopes, and payload rows.
+"""One derivation of static boot inputs, sysext layers, and publish scopes.
 
-The host image sets come from each host's modules.txt selection and declared
-boot-contract allowlist (the selected module trees, host fragments, pins and
-build inputs, never arbitrary Containerfile COPY sources); app image rows still
-derive their COPY sources. The publish plan and the scope report share this one
-derivation so a boot path is never classified two different ways by two
-programs.
+Everything here reads committed files: the host Containerfile, the shared and
+host pins, static systemd/rootfs trees and the named laptop sysext manifests.
+No renderer, module selection or host facts directory participates.
 """
 
 from __future__ import annotations
@@ -13,15 +10,18 @@ from __future__ import annotations
 import glob
 import os
 import re
+import shlex
 import subprocess
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from homelab.tooling._core import glob_match
-from homelab.tooling.modules import ModuleError, boot_patterns, load_catalog, load_selection
+from homelab.tooling import _catalog
+from homelab.tooling._core import glob_match, load_shell_env
 
-HOSTS = ("server", "edge", "laptop", "tang")
+HOSTS = ("server", "edge", "laptop")
+SYSEXT_HOST = "laptop"
+WORKFLOWS = (".github/workflows/publish.yml", ".github/workflows/publish-bootc.yml")
 
 
 class DerivationError(Exception):
@@ -60,6 +60,48 @@ class PublishScope:
         return "neither"
 
 
+def containerfile_path(host: str) -> str:
+    return f"units/hosts/{host}/image/Containerfile"
+
+
+def host_pins_files(host: str) -> tuple[str, ...]:
+    if host == "laptop":
+        return ("units/platform/state/pins.env", "units/hosts/laptop/state/pins.env")
+    return ("units/platform/state/pins.env",)
+
+
+def host_base_var(host: str) -> str:
+    if host == "server":
+        return "UCORE_IMAGE"
+    if host == "edge":
+        return "EDGE_IMAGE"
+    if host == "laptop":
+        return "BASE_IMAGE"
+    raise DerivationError(f"unknown host: {host}")
+
+
+def host_pins(repo: Path, host: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for relative in host_pins_files(host):
+        try:
+            values = load_shell_env(repo / relative, values)
+        except (OSError, ValueError) as exc:
+            raise DerivationError(f"cannot read {relative}: {exc}") from exc
+    return values
+
+
+def host_base_image(repo: Path, host: str) -> str:
+    pins = host_pins(repo, host)
+    value = pins.get(host_base_var(host), "")
+    if not value:
+        raise DerivationError(f"{host} pins do not declare {host_base_var(host)}")
+    return value
+
+
+def host_image_repo(host: str) -> str:
+    return f"{_catalog.APP_REPO}/{host}"
+
+
 def _readable(path: Path) -> bool:
     try:
         return path.is_file() and os.access(path, os.R_OK)
@@ -74,13 +116,70 @@ def _repo_path(repo: Path, raw: str) -> Path:
     return repo / path
 
 
-def copy_sources(containerfile: Path, *, allow_add: bool = False) -> list[str]:
-    """Every repository source token a Containerfile COPY (or ADD) reads.
+def _containerfile_instructions(text: str) -> list[tuple[str, str]]:
+    instructions: list[tuple[str, str]] = []
+    stage = ""
+    buffer = ""
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if not buffer and line.lstrip().startswith("#"):
+            continue
+        if line.endswith("\\"):
+            buffer += line[:-1] + " "
+            continue
+        line = (buffer + line).strip()
+        buffer = ""
+        if not line:
+            continue
+        if re.match(r"^FROM(?:\s|$)", line, re.IGNORECASE):
+            stage = line
+            instructions.append((stage, line))
+            continue
+        instructions.append((stage, line))
+    if buffer.strip():
+        instructions.append((stage, buffer.strip()))
+    return instructions
 
-    A stage's paths (`--from=`) belong to another image's filesystem and an
-    absolute destination is not a source, so only relative source tokens
-    survive. Line continuations are joined before tokenizing.
-    """
+
+def _final_stage_copy_sources(text: str) -> list[str]:
+    instructions = _containerfile_instructions(text)
+    final_image_stage = ""
+    for stage, _instruction in instructions:
+        if re.match(r"^FROM\s+.*\s+AS\s+image\s*$", stage, re.IGNORECASE):
+            final_image_stage = stage
+            break
+    sources: list[str] = []
+    for stage, instruction in instructions:
+        if not stage or (
+            final_image_stage and stage != final_image_stage and "AS image" not in stage
+        ):
+            # Multi-stage build inputs (uv, python-runtime, sudo-build) are
+            # copied into the image; later stages' COPY --from flags skip their
+            # internal source paths. Still include stage COPY sources below.
+            pass
+        match = re.match(r"^(COPY|ADD)\s+(.*)$", instruction, re.IGNORECASE)
+        if match is None:
+            continue
+        if re.search(r"AS\s+validate\b", stage):
+            continue
+        try:
+            tokens = shlex.split(match.group(2))
+        except ValueError:
+            tokens = match.group(2).split()
+        if any(token.startswith("--from") for token in tokens):
+            continue
+        values = [token for token in tokens if not token.startswith("--")]
+        if len(values) < 2:
+            continue
+        for token in values[:-1]:
+            if token.startswith("/") or "$" in token:
+                continue
+            sources.append(token)
+    return sources
+
+
+def copy_sources(containerfile: Path, *, allow_add: bool = False) -> list[str]:
+    """Every repository source token a Containerfile COPY (or ADD) reads."""
 
     try:
         lines = containerfile.read_text(encoding="utf-8").splitlines()
@@ -102,17 +201,13 @@ def copy_sources(containerfile: Path, *, allow_add: bool = False) -> list[str]:
             continue
         tokens = line.split()
         for token in tokens[1:-1]:
-            if token.startswith("--"):
-                continue
-            if token.startswith("/"):
+            if token.startswith("--") or token.startswith("/"):
                 continue
             sources.append(token)
     return sources
 
 
 def expand_source(token: str, repo: Path) -> list[str]:
-    """The repository paths a COPY token names, expanding shell globs."""
-
     if any(char in token for char in "*?["):
         matches = sorted(glob.glob(str(repo / token)))
         if matches:
@@ -153,15 +248,112 @@ def parse_payload_rows(manifest: Path) -> list[tuple[str, str]]:
     return rows
 
 
-def _dedupe(patterns: list[str]) -> tuple[str, ...]:
-    seen: set[str] = set()
-    unique: list[str] = []
-    for pattern in patterns:
-        if not pattern or pattern in seen:
-            continue
-        seen.add(pattern)
-        unique.append(pattern)
-    return tuple(unique)
+def _layer_manifest_paths(repo: Path, host: str) -> list[Path]:
+    root = repo / f"units/hosts/{host}/state/sysext/layers"
+    if not root.is_dir():
+        return []
+    return sorted(path for path in root.glob("*/manifest.toml") if path.is_file())
+
+
+def boot_input_files(repo: Path, host: str) -> list[str]:
+    """Repository files whose bytes determine a host image's output."""
+    if host not in HOSTS:
+        raise DerivationError(f"unknown host: {host}")
+    containerfile = repo / containerfile_path(host)
+    if not containerfile.is_file():
+        raise DerivationError(f"missing committed Containerfile: {containerfile_path(host)}")
+    files: set[str] = {containerfile_path(host)}
+    for relative in host_pins_files(host):
+        if (repo / relative).is_file():
+            files.add(relative)
+    for token in _final_stage_copy_sources(containerfile.read_text(encoding="utf-8")):
+        clean = token.rstrip("/")
+        candidates = [repo / clean]
+        if any(char in clean for char in "*?["):
+            candidates = [Path(match) for match in sorted(glob.glob(str(repo / clean)))]
+        for candidate in candidates:
+            if not candidate.exists() and not candidate.is_symlink():
+                continue
+            if candidate.is_dir():
+                for child in candidate.rglob("*"):
+                    if not (child.is_file() or child.is_symlink()):
+                        continue
+                    if (
+                        any(
+                            part in {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+                            for part in child.parts
+                        )
+                        or child.suffix == ".pyc"
+                    ):
+                        continue
+                    try:
+                        files.add(child.relative_to(repo).as_posix())
+                    except ValueError:
+                        continue
+            else:
+                try:
+                    files.add(candidate.relative_to(repo).as_posix())
+                except ValueError:
+                    continue
+    for workflow in WORKFLOWS:
+        if (repo / workflow).is_file():
+            files.add(workflow)
+    if not files:
+        raise DerivationError(f"no boot input files for {host}")
+    return sorted(files, key=lambda item: os.fsencode(item))
+
+
+def boot_patterns(repo: Path, host: str) -> list[str]:
+    containerfile = repo / containerfile_path(host)
+    if not containerfile.is_file():
+        raise DerivationError(f"missing committed Containerfile: {containerfile_path(host)}")
+    patterns: list[str] = [containerfile_path(host), *host_pins_files(host), *WORKFLOWS]
+    for token in _final_stage_copy_sources(containerfile.read_text(encoding="utf-8")):
+        clean = token.rstrip("/")
+        if token.endswith("/") or (repo / clean).is_dir():
+            patterns.append(f"{clean}/**")
+        else:
+            patterns.append(clean)
+    return list(dict.fromkeys(patterns))
+
+
+def _runtime_patterns(repo: Path, host: str) -> tuple[list[str], list[str]]:
+    manifests = _layer_manifest_paths(repo, host)
+    if not manifests:
+        return [], []
+    patterns = [
+        f"units/hosts/{host}/state/sysext/**",
+        "units/platform/state/sysext/**",
+        ".github/workflows/publish-sysext.yml",
+        ".github/workflows/publish.yml",
+    ]
+    patterns.append(f"units/hosts/{host}/state/sysext/layers.toml")
+    for manifest in manifests:
+        try:
+            data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            raise DerivationError(f"cannot read layer manifest {manifest}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise DerivationError(f"malformed layer manifest: {manifest}")
+        source_raw = data.get("source_dir", ".")
+        payload_raw = data.get("payload", "payload.tsv")
+        if not isinstance(source_raw, str) or not isinstance(payload_raw, str):
+            raise DerivationError(f"malformed layer manifest: {manifest}")
+        source_dir = (manifest.parent / source_raw).resolve()
+        payload_path = (source_dir / payload_raw).resolve()
+        try:
+            payload_path.relative_to(repo.resolve())
+        except ValueError as exc:
+            raise DerivationError(f"layer payload escapes the repository: {payload_path}") from exc
+        try:
+            layer_dir = manifest.parent.relative_to(repo).as_posix()
+            patterns.append(f"{layer_dir}/**")
+        except ValueError:
+            pass
+        if payload_path.is_file():
+            for source, _dest in parse_payload_rows(payload_path):
+                patterns.append(source)
+    return list(dict.fromkeys(patterns)), [manifest.parent.name for manifest in manifests]
 
 
 def derive_scope(
@@ -173,85 +365,25 @@ def derive_scope(
     if host not in HOSTS:
         raise DerivationError(f"unknown host: {host}")
     umbrella = ".github/workflows/publish.yml"
-    sysext_caller = umbrella
     if not image_workflow:
         image_workflow = umbrella
     if not sysext_workflow:
-        sysext_workflow = sysext_caller
-    sysext_shared = ".github/workflows/publish-sysext.yml"
-    shell_manifest = f"units/hosts/{host}/state/sysext/payload.tsv"
-    layers_root = repo / f"units/hosts/{host}/state/sysext/layers"
-    layer_manifests = sorted(layers_root.glob("*/manifest.toml")) if layers_root.is_dir() else []
-
-    try:
-        catalog = load_catalog(repo)
-        selection = load_selection(repo, host, catalog)
-        boot = list(boot_patterns(repo, host))
-    except ModuleError as exc:
-        raise DerivationError(str(exc)) from exc
-    # Keep the selected module names visible to the scope derivation even when
-    # a pattern list is all a caller needs: one selection manifest is the record.
-    selected_modules = tuple(module.name for module in selection)
-    if not selected_modules:
-        raise DerivationError(f"host {host} selects no modules")
+        sysext_workflow = umbrella
     if not _readable(_repo_path(repo, image_workflow)):
         raise DerivationError(f"cannot read {image_workflow}")
-
-    manifest_readable = _readable(_repo_path(repo, shell_manifest))
-    payload_rows: list[tuple[str, str]] = []
-    if manifest_readable:
-        payload_rows.extend(parse_payload_rows(_repo_path(repo, shell_manifest)))
-    for layer_manifest in layer_manifests:
-        try:
-            data = tomllib.loads(layer_manifest.read_text(encoding="utf-8"))
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            raise DerivationError(f"cannot read layer manifest {layer_manifest}: {exc}") from exc
-        if not isinstance(data, dict):
-            raise DerivationError(f"malformed layer manifest: {layer_manifest}")
-        source_raw = data.get("source_dir", ".")
-        payload_raw = data.get("payload", "payload.tsv")
-        if not isinstance(source_raw, str) or not isinstance(payload_raw, str):
-            raise DerivationError(f"malformed layer manifest: {layer_manifest}")
-        source_dir = (layer_manifest.parent / source_raw).resolve()
-        payload_path = (source_dir / payload_raw).resolve()
-        try:
-            payload_path.relative_to(repo.resolve())
-        except ValueError as exc:
-            raise DerivationError(f"layer payload escapes the repository: {payload_path}") from exc
-        if payload_path.is_file():
-            payload_rows.extend(parse_payload_rows(payload_path))
-
-    has_extension = manifest_readable or bool(layer_manifests)
-    if has_extension:
-        for file in (sysext_workflow, sysext_shared):
-            if not _readable(_repo_path(repo, file)):
-                raise DerivationError(f"cannot read {file}")
-
-    boot_patterns_list: list[str] = list(boot)
-    boot_patterns_list.append(umbrella)
-    boot_patterns_list.append(f"units/hosts/{host}/image/modules.txt")
-
-    runtime_patterns: list[str] = []
-    if has_extension:
-        runtime_patterns.extend(
-            (
-                f"units/hosts/{host}/state/sysext/**",
-                "units/platform/state/sysext/**",
-                f"units/platform/state/hosts.d/{host}.env",
-                sysext_shared,
-                sysext_caller,
-            )
-        )
-        runtime_patterns.extend(source for source, _dest in payload_rows)
-
+    boot = boot_patterns(repo, host)
+    runtime, layers = _runtime_patterns(repo, host)
+    has_extension = bool(layers)
+    if has_extension and not _readable(_repo_path(repo, sysext_workflow)):
+        raise DerivationError(f"cannot read {sysext_workflow}")
     return PublishScope(
         host=host,
         repo=repo,
         image_workflow=image_workflow,
         sysext_workflow=sysext_workflow,
         has_extension=has_extension,
-        boot_patterns=_dedupe(boot_patterns_list),
-        runtime_patterns=tuple(runtime_patterns),
+        boot_patterns=tuple(boot),
+        runtime_patterns=tuple(runtime),
     )
 
 

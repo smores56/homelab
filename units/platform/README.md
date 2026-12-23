@@ -1,9 +1,9 @@
 # platform
 
-Shared cross-host policy, boot-plane templates and host facts for the machines
-in this repository. The unit is `kind = "library"`, `scope = "machine"`, with
-the workspace distribution `homelab-platform` and the implicit `homelab`
-namespace package under `src/homelab/platform/`.
+Shared cross-host policy, boot-plane units and helpers for the machines in this
+repository. The unit is `kind = "library"`, `scope = "machine"`, with the
+workspace distribution `homelab-platform` and the implicit `homelab` namespace
+package under `src/homelab/platform/`.
 
 One rule decides what lives here:
 
@@ -11,7 +11,7 @@ One rule decides what lives here:
 > one host, or by a published image unit.
 
 A file with one consumer belongs in that consumer's tree. The rule is what keeps
-a server-only helper out of the edge image and an edge-only Caddyfile out of the
+a server-only helper out of the edge image and an edge-only file out of the
 server's. Neither host receives anything: since #1010 there is no listener on
 either host, and the daily update timer is what starts a deploy.
 
@@ -19,18 +19,16 @@ either host, and the daily update timer is what starts a deploy.
 
 | Path | Purpose |
 | --- | --- |
-| `state/containers/` | The shared signature-policy contract (`policy.json`, `policy.d/<role>.json`, `registries.d/`), `cosign.pub`, `sysext-verity.pem` and `render-policy.sh`, which renders one role's policy at image build, Ignition render and publish time |
+| `state/containers/policy.json` | The one minimal static container pull policy (`insecureAcceptAnything`); no signing keys, verity material, registries.d or per-host policy tables |
 | `state/greenboot/` | Greenboot's required check, per-host assertions and non-fatal wanted check |
-| `state/hosts.d/` | `<role>.env`: what only that host decides (its image repository, boot-plane tokens, timer window and tailnet facts) |
 | `state/notify/checks.tsv` | The notification check declaration: name, period, grace, delivery and pinger |
 | `state/pins.env` | Shared tool pins consumed by host images, app publishers and pin refresh |
 | `state/shell/tsv.bash` | The shared reader for tab-delimited tables: the stager, the updater, the host checks and the notify checks |
 | `state/shell/payload.bash` | The payload table's two columns on top of `state/shell/tsv.bash`: resolved rows, field access, exact membership and duplicate destinations |
 | `state/ssh/` | `authorized-keys.d/`: the one login key every host reads |
 | `state/sudoers/` | The shared sudoers gate and its drop-ins |
-| `state/systemd/units/` | The boot plane's `*.in` templates |
-| `src/homelab/platform/render_units.py` | The boot-plane renderer: importable module and CLI run from host build contexts |
-| `tests/` | Behavior-first pytest contracts for the renderer, plane graph, notify declaration, policy renderer and shell table readers |
+| `state/systemd/` | Static shared boot-plane units copied byte for byte; per-host units and drop-ins live under `units/hosts/<host>/state/systemd/` |
+| `tests/` | Behavior-first pytest contracts for the plane graph, notify declaration, static policy and shell table readers |
 
 The laptop's sysext layer recipes live under `units/hosts/laptop/state/sysext/` and consume
 the shared table readers and host facts from here.

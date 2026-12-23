@@ -145,10 +145,10 @@ def test_unknown_mode_is_refused(tmp_path: Path) -> None:
 
 
 def test_both_images_install_recorder_shims_and_unit_marks_its_end() -> None:
-    from homelab.tooling.modules import render_host_text
-
     for host in ("server", "edge"):
-        containerfile = render_host_text(REPO, host)
+        containerfile = (REPO / f"units/hosts/{host}/image/Containerfile").read_text(
+            encoding="utf-8"
+        )
         assert f"units/hosts/{host}/state/scripts/update-restart.sh" in containerfile
         assert (
             "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
@@ -160,8 +160,9 @@ def test_both_images_install_recorder_shims_and_unit_marks_its_end() -> None:
         assert shim_text.startswith("#!/bin/sh\n")
         assert "homelab.tooling.cli update-restart" not in shim_text
         assert "SoftRebootsCount" in shim_text
-    unit = (REPO / "units/platform/state/systemd/units/image-update.service.in").read_text(
-        encoding="utf-8"
-    )
-    assert "ExecStartPost=-/usr/libexec/update-restart after" in unit
-    assert "SuccessExitStatus=SIGTERM" in unit
+    for host in ("server", "edge"):
+        unit = (REPO / f"units/hosts/{host}/state/systemd/image-update.service").read_text(
+            encoding="utf-8"
+        )
+        assert "ExecStartPost=-/usr/libexec/update-restart after" in unit
+        assert "SuccessExitStatus=SIGTERM" in unit

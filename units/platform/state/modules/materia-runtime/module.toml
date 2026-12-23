@@ -1,6 +1,0 @@
-name = "materia-runtime"
-description = "Materia controller units and the image-owned runtime substrate for the controller."
-requires = ["core-boot", "container-policy"]
-fragments = ["fragments/edge.Containerfile", "fragments/laptop.Containerfile", "fragments/server.Containerfile"]
-inputs = []
-files = []

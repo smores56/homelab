@@ -261,7 +261,7 @@ def test_layers_use_independent_streams_digests_and_prev_copies(tmp_path: Path) 
     )
     assert not any(line.endswith("/laptop-apps.sysext.raw") for line in log)
     refreshes = [line for line in log if line.startswith("systemd-sysext ")]
-    assert refreshes == ["systemd-sysext refresh --image-policy=root=signed"]
+    assert refreshes == ["systemd-sysext refresh"]
 
 
 def test_metadata_reload_restart_lines_are_carried_and_probed(tmp_path: Path) -> None:
@@ -316,7 +316,7 @@ def test_probe_failure_restores_only_the_failing_layers_prev_and_refreshes_again
     assert (h.ext / "laptop-desktop.sysext.raw.prev").read_bytes() == old_a
     assert (h.ext / "laptop-apps.sysext.raw.prev").read_bytes() == old_b
     refreshes = [line for line in h.log_lines() if line.startswith("systemd-sysext ")]
-    assert refreshes == ["systemd-sysext refresh --image-policy=root=signed"] * 2
+    assert refreshes == ["systemd-sysext refresh"] * 2
     plane_b = (h.plane / "usr/lib/extension-release.d/extension-release.laptop-apps").read_bytes()
     assert plane_b == old_b
 
@@ -438,14 +438,14 @@ def test_first_boot_skips_network_when_capability_is_already_merged(tmp_path: Pa
 
 
 def test_first_boot_unit_is_bounded_and_ordered_before_greetd() -> None:
-    template = (REPO / "units/platform/state/systemd/units/sysext-first-boot.service.in").read_text(
+    template = (REPO / "units/hosts/laptop/state/systemd/sysext-first-boot.service").read_text(
         encoding="utf-8"
     )
-    assert "ConditionPathExists=!{{SYSEXT_REQUIRED}}" in template
+    assert "ConditionPathExists=!/usr/bin/start-umbriel" in template
     assert "Before=greetd.service" in template
     assert "--kill-after=30 300 /usr/libexec/sysext-update --first-boot" in template
     assert "TimeoutStartSec=360" in template
-    assert "ExecStartPost=/usr/bin/test -e {{SYSEXT_REQUIRED}}" in template
+    assert "ExecStartPost=/usr/bin/test -e /usr/bin/start-umbriel" in template
     session = (REPO / "units/hosts/laptop/src/homelab/laptop/session.py").read_text(
         encoding="utf-8"
     )

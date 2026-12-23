@@ -191,13 +191,15 @@ uv run --locked --all-packages homelab-tooling check-action-pins
 uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
 uv run --locked --all-packages homelab-tooling check-sops-drift
 uv run --locked --all-packages homelab-tooling check-plane-graph
-uv run --locked --all-packages homelab-tooling check-home-layout
+uv run --locked --all-packages homelab-tooling check-notify
+for host in server edge laptop tang; do
+  uv run --locked --all-packages homelab-tooling build-check "$host"
+done
 uv run --locked --all-packages homelab-tooling change-impact --check
 uv run --locked --all-packages pytest \
   units/homelab/tests/test_workspace_dependencies.py \
   units/homelab/tests/test_task_sources.py \
-  units/homelab/tests/test_scope_boundary.py \
-  units/homelab/tests/test_build_cache.py
+  units/homelab/tests/test_scope_boundary.py
 '''
 sources = ["**/*", "!.git/**", "!@gitignore"]
 outputs = []

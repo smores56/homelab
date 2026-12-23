@@ -1,5 +1,5 @@
-# The agent-runtime image builds with docker from the repo root, so this file,
-# not .containerignore (podman), decides what enters its context.
+# Docker-based builds from the repo root read this file rather than
+# .containerignore (podman); keep the same context exclusions.
 **/__pycache__
 **/*.pyc
 .git

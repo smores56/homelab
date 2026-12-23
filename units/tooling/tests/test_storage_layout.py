@@ -720,9 +720,9 @@ def test_storage_layout_cli_uses_env_roots(
 
 
 def test_containerfile_installs_tooling_source_and_command_shims() -> None:
-    from homelab.tooling.modules import render_host_text
-
-    containerfile = render_host_text(REPO_ROOT, "server")
+    containerfile = (REPO_ROOT / "units/hosts/server/image/Containerfile").read_text(
+        encoding="utf-8"
+    )
     assert (
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile

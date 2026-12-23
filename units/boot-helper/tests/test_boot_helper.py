@@ -11,7 +11,7 @@ from homelab.boot_helper.cli import COMMANDS
 
 REPO = Path(__file__).resolve().parents[3]
 HELPER_SRC = REPO / "units/boot-helper/src/homelab/boot_helper"
-SCRIPTS = REPO / "units/platform/state/modules/boot-helper-runtime/scripts"
+SCRIPTS = REPO / "units/platform/state/scripts"
 EXPECTED_COMMANDS = {
     "access-lockdown",
     "apply-cache-quota",

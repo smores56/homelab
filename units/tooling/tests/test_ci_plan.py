@@ -42,7 +42,7 @@ def base_overrides(*hosts: str, digest: str = DIGEST) -> list[str]:
     return args
 
 
-ALL_BASE = base_overrides("server", "edge", "laptop", "tang")
+ALL_BASE = base_overrides("server", "edge", "laptop")
 
 
 def fake_skopeo(tmp_path: Path, digest: str = DIGEST) -> tuple[Path, Path]:
@@ -65,26 +65,18 @@ def test_publish_plan_orders_base_before_derived_and_carries_inputs() -> None:
     proc = run_cli(["plan-publish", "--all", *ALL_BASE, "--json"])
     assert proc.returncode == 0, proc.stderr
     plan = json.loads(proc.stdout)
-    assert [row["name"] for row in plan["base"]] == [
-        "python-base",
-        "agent-egress",
-        "agent-jmap",
-        "browser",
-        "recovery",
-    ]
-    assert [row["name"] for row in plan["derived"]] == ["agent-runtime", "assistant"]
-    python_base = plan["base"][0]
-    assert python_base["platforms"] == "linux/amd64,linux/arm64"
-    assert python_base["dockerfile"] == "units/python-base/image/Containerfile"
-    assert [row["image"] for row in plan["hosts"]] == ["server", "edge", "laptop", "tang"]
+    assert [row["name"] for row in plan["base"]] == ["recovery"]
+    assert plan["derived"] == []
+    recovery = plan["base"][0]
+    assert recovery["dockerfile"] == "units/recovery/image/Containerfile"
+    assert [row["image"] for row in plan["hosts"]] == ["server", "edge", "laptop"]
     assert {row["base_digest"] for row in plan["hosts"]} == {DIGEST}
     assert plan["sysext"] == [
         {"host": "laptop", "layer": "laptop-credential-apps"},
         {"host": "laptop", "layer": "laptop-desktop-runtime"},
-        {"host": "laptop", "layer": "laptop-network"},
         {"host": "laptop", "layer": "laptop-session-apps"},
     ]
-    assert plan["counts"] == {"base": 5, "derived": 2, "sysext": 4, "hosts": 4}
+    assert plan["counts"] == {"base": 1, "derived": 0, "sysext": 3, "hosts": 3}
 
 
 def test_publish_contract_change_rebuilds_hosts_and_app_images() -> None:
@@ -99,56 +91,46 @@ def test_publish_contract_change_rebuilds_hosts_and_app_images() -> None:
             "server",
             "edge",
             "laptop",
-            "tang",
         ], path
     app = json.loads(
         run_cli(
             ["plan-publish", "--path", ".github/workflows/publish.yml", *ALL_BASE, "--json"]
         ).stdout
     )
-    assert app["counts"] == {"base": 5, "derived": 2, "sysext": 4, "hosts": 4}
+    assert app["counts"] == {"base": 1, "derived": 0, "sysext": 3, "hosts": 3}
 
 
-def test_changed_paths_select_only_the_affected_image_and_its_dependents() -> None:
-    derived = run_cli(
-        [
-            "plan-publish",
-            "--path",
-            "units/agents/assistant/image/Containerfile",
-            "--json",
-        ]
-    )
-    assert derived.returncode == 0, derived.stderr
-    plan = json.loads(derived.stdout)
-    assert plan["base"] == []
-    assert [row["name"] for row in plan["derived"]] == ["assistant"]
-
-    runtime = run_cli(
-        [
-            "plan-publish",
-            "--path",
-            "units/agents/agent-runtime/image/Containerfile",
-            "--json",
-        ]
-    )
-    assert runtime.returncode == 0, runtime.stderr
-    plan = json.loads(runtime.stdout)
-    assert plan["base"] == []
-    assert [row["name"] for row in plan["derived"]] == ["agent-runtime", "assistant"]
-
+def test_changed_paths_select_only_the_affected_image_and_sysext() -> None:
     base = run_cli(
         [
             "plan-publish",
             "--path",
-            "units/python-base/image/Containerfile",
+            "units/recovery/image/Containerfile",
             *ALL_BASE,
             "--json",
         ]
     )
     assert base.returncode == 0, base.stderr
     plan = json.loads(base.stdout)
-    assert [row["name"] for row in plan["base"]] == ["python-base"]
-    assert [row["name"] for row in plan["derived"]] == ["agent-runtime", "assistant"]
+    assert [row["name"] for row in plan["base"]] == ["recovery"]
+    assert plan["derived"] == []
+    assert plan["sysext"] == []
+    assert plan["hosts"] == []
+
+    layer = run_cli(
+        [
+            "plan-publish",
+            "--path",
+            "units/hosts/laptop/state/sysext/layers/laptop-session-apps/manifest.toml",
+            *ALL_BASE,
+            "--json",
+        ]
+    )
+    assert layer.returncode == 0, layer.stderr
+    plan = json.loads(layer.stdout)
+    assert plan["sysext"] == [{"host": "laptop", "layer": "laptop-session-apps"}]
+    assert plan["base"] == []
+    assert plan["hosts"] == []
 
 
 def test_empty_affected_paths_produce_empty_valid_matrices() -> None:
@@ -174,12 +156,11 @@ def test_schedule_plans_only_sysext_layers() -> None:
     assert outputs["base_count"] == "0"
     assert outputs["derived_count"] == "0"
     assert outputs["host_count"] == "0"
-    assert outputs["sysext_count"] == "4"
+    assert outputs["sysext_count"] == "3"
     assert json.loads(outputs["sysext_matrix"]) == {
         "include": [
             {"host": "laptop", "layer": "laptop-credential-apps"},
             {"host": "laptop", "layer": "laptop-desktop-runtime"},
-            {"host": "laptop", "layer": "laptop-network"},
             {"host": "laptop", "layer": "laptop-session-apps"},
         ]
     }
@@ -188,7 +169,7 @@ def test_schedule_plans_only_sysext_layers() -> None:
 def test_host_digest_is_resolved_once_from_the_moving_base(tmp_path: Path) -> None:
     bin_dir, log = fake_skopeo(tmp_path)
     proc = run_cli(
-        ["plan-publish", "--path", "units/hosts/server/image/modules.txt", "--json"],
+        ["plan-publish", "--path", "units/hosts/server/image/Containerfile", "--json"],
         env={"PATH": f"{bin_dir}:{os.environ['PATH']}", "SKOPEO_LOG": str(log)},
     )
     assert proc.returncode == 0, proc.stderr
@@ -196,7 +177,7 @@ def test_host_digest_is_resolved_once_from_the_moving_base(tmp_path: Path) -> No
     assert plan["hosts"] == [{"image": "server", "base_digest": DIGEST}]
     calls = log.read_text(encoding="utf-8").splitlines()
     assert len(calls) == 1
-    assert "inspect --format {{.Digest}} docker://ghcr.io/ublue-os/ucore:stable-nvidia" in calls[0]
+    assert "inspect --format {{.Digest}} docker://ghcr.io/ublue-os/ucore-minimal:stable" in calls[0]
 
 
 def test_explicit_base_digest_avoids_registry_and_must_be_a_digest() -> None:
@@ -204,7 +185,7 @@ def test_explicit_base_digest_avoids_registry_and_must_be_a_digest() -> None:
         [
             "plan-publish",
             "--path",
-            "units/hosts/server/image/modules.txt",
+            "units/hosts/server/image/Containerfile",
             "--base-digest",
             f"server={OTHER_DIGEST}",
             "--json",
@@ -237,7 +218,7 @@ def test_first_push_without_a_predecessor_publishes_every_artifact() -> None:
     )
     assert proc.returncode == 0, proc.stderr
     plan = json.loads(proc.stdout)
-    assert plan["counts"] == {"base": 5, "derived": 2, "sysext": 4, "hosts": 4}
+    assert plan["counts"] == {"base": 1, "derived": 0, "sysext": 3, "hosts": 3}
 
 
 def test_publish_plan_refuses_bad_arguments() -> None:
@@ -382,7 +363,7 @@ def test_check_plan_shared_workspace_and_homelab_paths_reach_the_user_lane(
 def test_check_plan_refuses_unsafe_affected_task_names(tmp_path: Path) -> None:
     changed, affected = write_check_inputs(
         tmp_path,
-        ["units/hosts/server/image/modules.txt"],
+        ["units/hosts/server/image/Containerfile"],
         ["//units/hosts/server:test; touch /tmp/pwned"],
     )
     proc = run_cli(
@@ -423,7 +404,6 @@ def successful_results() -> dict[str, str]:
         "actionlint": "success",
         "action-pins": "success",
         "pr-secret-boundary": "success",
-        "owner-guard": "success",
         "change-impact": "success",
         "guards": "success",
         "tests": "success",

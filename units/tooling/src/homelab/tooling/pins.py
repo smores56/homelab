@@ -100,11 +100,16 @@ def _refresh_pins_impl(args: list[str]) -> int:
     if ":" not in base:
         die("refresh-pins", f"{base_var} is not a tagged reference: {base}", 2)
     if host == "laptop":
-        fedora_version = pins.get("FEDORA_VERSION", "")
-        if base != f"quay.io/fedora/fedora-bootc:{fedora_version}":
+        shared_file = repo / "units/platform/state/pins.env"
+        try:
+            shared = load_shell_env(shared_file, os.environ)
+        except (OSError, ValueError) as exc:
+            die("refresh-pins", f"cannot read units/platform/state/pins.env: {exc}", 2)
+        expected = shared.get("UCORE_IMAGE", "")
+        if base != expected:
             die(
                 "refresh-pins",
-                f"BASE_IMAGE is not the fedora-bootc:{fedora_version} release tag: {base}",
+                f"BASE_IMAGE must match the shared uCore stream {expected}: {base}",
                 2,
             )
 

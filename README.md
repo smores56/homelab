@@ -10,8 +10,8 @@ native Materia state under `units/materia/state/`, applied over Git by
 `materia-update.service`; backup resources are generated from one spec and
 checked in. The edge image ships its boot contract and controller;
 its Caddyfile, personal site and gateway units are the `gateway` Materia
-component. The laptop adds four signed `systemd-sysext` runtime layers, and the
-Tang image is Fedora IoT on arm64. Data lives on ZFS recovery datasets with a
+component. The laptop adds three unsigned `systemd-sysext` runtime layers, and
+Tang is a Raspberry Pi OS Lite shell bootstrap/config host. Data lives on ZFS recovery datasets with a
 resticprofile backup plane in the components; Tailscale Serve provides
 reachability, Cloudflare OpenTofu owns the zone, and the offline checks guard
 all of it.
@@ -36,10 +36,9 @@ profile-selection, ownership and slot rules are enforced by
 [`docs/conventions.md`](docs/conventions.md#layout) and
 [`docs/conventions.md`](docs/conventions.md#workspace-and-guards).
 
-`units/python-base` is the shared Python/uv base image for every Python-bearing
-image; application and service images derive from it, bootc host images copy
-its runtime in a multi-stage build, and `units/agents/agent-runtime` and
-`units/agents/assistant` consume it transitively.
+Bootc host images derive directly from upstream `ghcr.io/ublue-os/ucore-minimal:stable`
+and build the tiny boot-helper Python runtime inline from pinned upstream uv and
+Debian stages; there is no custom python-base or custom agent image.
 
 `units/materia/state/` is the native Materia repository the server and edge
 controllers read over Git with `MATERIA_SOURCE_SUBPATH=units/materia/state`.
@@ -67,7 +66,7 @@ uv sync --all-packages && uv run pytest   # workspace unit tests directly
 The root `mise.toml` (`monorepo_root = true`, `config_roots` covering `units/*`
 plus the explicit `units/hosts/*`, `units/agents/*` and `units/dotfiles/*`
 group globs) and the root uv workspace (`members` matches those globs; group
-directories, image-only units and `units/python-base` are excluded) are the
+directories and image-only units are excluded) are the
 selector. Root test task defaults declare the canonical depth-one unit-local
 sources (`src/**`, `tests/**`, `state/**`, `image/**`, `unit.toml`,
 `pyproject.toml`, `../../uv.lock`, `../../pyproject.toml`) and the upstream
@@ -93,12 +92,11 @@ scope.
 
 The always-run `[tasks.guards]` task in root `mise.toml` runs the real-risk CLI
 guards `homelab-tooling check-action-pins`, `check-pr-secret-boundary`,
-`check-sops-drift`, `check-plane-graph`, `check-home-layout` and
-`change-impact --check`, plus the pytest guards
+`check-sops-drift`, `check-plane-graph`, `check-notify`, `build-check` for each
+host and `change-impact --check`, plus the pytest guards
 `units/homelab/tests/test_workspace_dependencies.py`,
-`units/homelab/tests/test_task_sources.py`,
-`units/homelab/tests/test_scope_boundary.py` and
-`units/homelab/tests/test_build_cache.py`. Real-risk pytest suites live in the
+`units/homelab/tests/test_task_sources.py` and
+`units/homelab/tests/test_scope_boundary.py`. Real-risk pytest suites live in the
 owning unit's `tests/` and run when that unit is affected.
 
 The root test task defaults and the root `format`, `lint:ruff`, `ty`,

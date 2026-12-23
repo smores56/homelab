@@ -21,31 +21,8 @@ def test_unit_metadata_and_stdlib_only_workspace_member() -> None:
     assert project["tool"]["uv"]["sources"]["homelab-core"] == {"workspace": True}
 
 
-def test_image_has_no_secret_mount_state_or_root_runtime() -> None:
-    containerfile = (UNIT / "image" / "Containerfile").read_text(encoding="utf-8")
-    assert "ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest" in containerfile
-    assert "FROM ${PYTHON_BASE_IMAGE} AS wheels" in containerfile
-    assert "uv build --wheel --out-dir /wheels units/agents/agent-jmap" in containerfile
-    assert 'LABEL org.opencontainers.image.title="homelab agent-jmap"' in containerfile
-    assert (
-        'org.opencontainers.image.description="Secret-free-at-rest Fastmail JMAP REST adapter"'
-        in containerfile
-    )
-    assert "USER 1000:1000" in containerfile
-    assert 'ENTRYPOINT ["/app/venv/bin/python", "-m", "homelab.agent_jmap"]' in containerfile
-    for forbidden in (
-        "Secret=",
-        "/run/secrets",
-        "/var/lib",
-        "STATE",
-        "0.0.0.0",
-        "PublishPort",
-        "chmod",
-        "apk ",
-        "dnf",
-        "curl",
-    ):
-        assert forbidden not in containerfile
+def test_custom_image_source_is_removed() -> None:
+    assert not (UNIT / "image").exists()
 
 
 def test_container_quadlet_is_owned_by_the_agent_component() -> None:

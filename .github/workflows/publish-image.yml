@@ -1,25 +1,10 @@
-# Builds, signs and proves one application image. The caller supplies the name,
-# the Containerfile and the pin directory; everything else is the same contract
-# every image pipeline must satisfy.
+# Builds and publishes one application image: the recovery reader/copyparty
+# image today. The caller supplies the name, the Containerfile and the pin
+# prefix; everything else is the shared contract.
 #
-# It lives here rather than beside the other shared host artifacts in `units/platform/state/`,
-# where the design would put it: GitHub resolves `uses:` only for a reusable
-# workflow inside this repository's `.github/workflows/`, so a copy under a unit tree
-# could not be called at all.
-#
-# Nothing a caller supplies is ever interpolated into a `run:` block (design
-# #1011). Each input arrives as the environment variable that step's `env:` names
-# and is used quoted, so a value is data to the shell rather than text spliced
-# into the script before bash parses it. The one value that becomes a registry
-# path -- the name -- is validated by `homelab-tooling publish-inputs` in a job
-# of its own, which the publishing job `needs:`: no runner that installs cosign,
-# holds the signing key or logs in to the registry exists until the input is
-# proven safe, so a name carrying a command substitution fails with nothing of
-# the caller's anywhere near a shell.
-#
-# The concurrency group is here, not in the caller. Two publishes of the same
-# image must not overlap, and a caller that forgot its group would silently allow
-# exactly that. Keyed on the name, a matrix run and a dispatch serialise per image.
+# Nothing a caller supplies is interpolated into a `run:` block. Each input
+# arrives through `env:` and is validated by `homelab-tooling publish-inputs`
+# in a job of its own that the publishing job `needs:`.
 name: publish-image
 
 on:
@@ -57,8 +42,6 @@ jobs:
     name: validate the inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # Read-only, and no `environment`: this job cannot reach the signing key, so
-    # a rejected input never touches a runner that holds one.
     permissions:
       contents: read
     steps:
@@ -71,14 +54,15 @@ jobs:
           DOCKERFILE: ${{ inputs.dockerfile }}
           CONTEXT: ${{ inputs.context }}
           PIN_PREFIX: ${{ inputs.pin_prefix }}
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli publish-inputs
+        run: >
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src"
+          python3 -m homelab.tooling.cli publish-inputs
 
   publish:
-    name: build, sign, verify
+    name: build and publish
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    environment: server-image
     concurrency:
       group: publish-${{ inputs.name }}
       cancel-in-progress: false
@@ -96,20 +80,8 @@ jobs:
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         with:
           platforms: arm64
-      # Every build goes through buildx so the GitHub Actions cache backend
-      # stores and restores layers for single-platform app images as well as the
-      # multi-platform python-base manifest. The cache scope is the image name.
       - name: set up buildx for cached image builds
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - name: the environment key matches the committed public key
-        env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -s units/platform/state/containers/cosign.pub
-          cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
-          diff -u units/platform/state/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
       - name: build and push
         id: build
         env:
@@ -123,16 +95,6 @@ jobs:
         run: |
           set -euo pipefail
           image="ghcr.io/smores56/homelab/$NAME"
-          # One tag, and it is the one a host reads: every Quadlet names this
-          # image as `:latest` with `AutoUpdate=registry`, so `latest` is what a
-          # host picks up behind its pre-update snapshot. There is no per-run tag:
-          # the digest is the immutable handle, GHCR history keeps it, and the
-          # revision label on the image records the commit it was built from.
-          #
-          # The build runs on every run, including a dispatch from a branch --
-          # it is the proof that the tree compiles and the Containerfile is
-          # sound. Only a release publishes, because `latest` is what the fleet
-          # auto-updates from and a branch build must never move it.
           cache_from="type=gha,scope=${NAME}"
           cache_to="type=gha,mode=max,scope=${NAME}"
           if [[ -n ${PLATFORMS:-} ]]; then
@@ -183,61 +145,6 @@ jobs:
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:latest" | cut -d@ -f2)
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest in RepoDigests"; exit 1; }
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
-      - name: sign and verify
-        # The signature is the release: a run that published nothing has no
-        # digest to sign, and nothing a host could pull.
-        if: steps.build.outputs.digest != ''
-        uses: ./.github/actions/sign-image
-        with:
-          ref: ${{ format('ghcr.io/smores56/homelab/{0}@{1}', inputs.name, steps.build.outputs.digest) }}
-          recursive: ${{ inputs.platforms != '' && 'true' || 'false' }}
-          private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          password: ${{ secrets.COSIGN_PASSWORD }}
-      - name: prove a policy-checked, anonymous pull
-        if: steps.build.outputs.digest != ''
-        env:
-          NAME: ${{ inputs.name }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          # The entry under test is the host's own, with the key it names: the
-          # bootc image and the Quadlets pull with no registry credential, so a
-          # private or unsigned package 401s or is rejected on the first boot
-          # after deploy.
-          #
-          # The rest of the committed policy is dropped because the runner's
-          # skopeo predates the `keyPaths` key that the ublue entry uses
-          # ("invalid policy ... Unknown key \"keyPaths\""), and no entry here
-          # pulls anything but an application image.
-          sudo install -D -m 0644 units/platform/state/containers/cosign.pub /etc/pki/containers/homelab.pub
-          sudo install -D -m 0644 \
-            units/platform/state/containers/registries.d/ghcr.io-homelab.yaml \
-            /etc/containers/registries.d/ghcr.io-homelab.yaml
-          # The policy is rendered from the two files in units/platform/state/containers, which
-          # are the ones the image renders, so this step pulls against what a
-          # host would read rather than against a copy of it.
-          units/platform/state/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
-          jq '{"default": [{"type": "reject"}],
-               "transports": {"docker": {"ghcr.io/smores56/homelab":
-                 .transports.docker["ghcr.io/smores56/homelab"]}}}' \
-            "$RUNNER_TEMP/policy.json" >"$RUNNER_TEMP/policy.one.json"
-          printf '{}' >"$RUNNER_TEMP/empty-auth.json"
-          # The tag is the contract (SDLC #1282): a host names
-          # `ghcr.io/smores56/homelab/<name>:latest`, so the pull that
-          # matters is the one through that tag, and it has to resolve to the
-          # digest this run signed. A tag that moved is an image no host verified.
-          resolved=$(skopeo inspect --no-tags --authfile "$RUNNER_TEMP/empty-auth.json" \
-            --format '{{.Digest}}' "docker://ghcr.io/smores56/homelab/$NAME:latest")
-          [[ $resolved == "$DIGEST" ]] || {
-            echo "::error::$NAME:latest resolves to $resolved, not the signed $DIGEST"
-            exit 1
-          }
-          skopeo copy --retry-times 2 --authfile "$RUNNER_TEMP/empty-auth.json" \
-            --policy "$RUNNER_TEMP/policy.one.json" \
-            "docker://ghcr.io/smores56/homelab/$NAME:latest" \
-            "dir:$RUNNER_TEMP/pull"
-          rm -rf "$RUNNER_TEMP/pull"
-          echo "policy-checked anonymous pull ok: $NAME"
       - name: summary
         env:
           NAME: ${{ inputs.name }}
@@ -249,8 +156,7 @@ jobs:
             {
               echo "### $NAME image"
               echo
-              echo "Built, not published: this run is not a release, so \`latest\` did not move"
-              echo "and nothing was signed."
+              echo "Built, not published: this run is not a release, so \`latest\` did not move."
             } >>"$GITHUB_STEP_SUMMARY"
             echo "not published: built only"
             exit 0

@@ -1,34 +1,84 @@
-"""Hold the rendered boot plane to its references."""
+"""Hold the committed static boot plane to its unit references."""
 
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
 from homelab.tooling._checks import Checker, resolve_repo
 
 SECRET_PATH = re.compile(r'/run/homelab/secrets/[^ "\n\r]+|/etc/homelab/[^ "\n\r]+')
-EXEC_HELPER = re.compile(r"/usr/libexec/[^ \"']+")
-EXCLUDED_INSTALL = re.compile(r":[ \t]*(?:test|!|\[|grep)")
+EXEC_HELPER = re.compile(r"/(?:usr/libexec|usr/bin)/[^ \"'\n\r]+")
+UNIT_SUFFIXES = (".service", ".timer", ".socket", ".target", ".path", ".mount")
 
 
-def _containerfile_of(host: str) -> str:
-    if host in ("server", "edge"):
-        return f"units/hosts/{host}/image/Containerfile"
-    raise ValueError(host)
-
-
-def _containerfile_text(repo: Path, host: str) -> str:
+def _read_text(path: Path) -> str:
     try:
-        from homelab.tooling.modules import render_host_text
+        return path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return ""
 
-        return render_host_text(repo, host)
-    except Exception:
-        return _read_text(repo / _containerfile_of(host))
+
+def _containerfile(repo: Path, host: str) -> Path:
+    return repo / f"units/hosts/{host}/image/Containerfile"
+
+
+def _copy_sources(text: str) -> list[str]:
+    sources: list[str] = []
+    stage = ""
+    lines = text.splitlines()
+    index = 0
+    while index < len(lines):
+        line = lines[index].strip()
+        index += 1
+        if line.startswith("#"):
+            continue
+        while line.endswith("\\") and index < len(lines):
+            line = line[:-1] + " " + lines[index].strip()
+            index += 1
+        if re.match(r"^FROM\s", line, re.IGNORECASE):
+            stage = line
+            continue
+        if "AS validate" in stage:
+            continue
+        match = re.match(r"^(?:COPY|ADD)\s+(.*)$", line, re.IGNORECASE)
+        if match is None:
+            continue
+        tokens = [token.strip('"') for token in match.group(1).split()]
+        if any(token.startswith("--from") for token in tokens):
+            continue
+        values = [token for token in tokens if not token.startswith("--")]
+        if len(values) < 2:
+            continue
+        for token in values[:-1]:
+            if not token.startswith("/"):
+                sources.append(token)
+    return sources
+
+
+def _units_for(repo: Path, host: str) -> list[Path]:
+    containerfile = repo / f"units/hosts/{host}/image/Containerfile"
+    copied: set[Path] = set()
+    for source in _copy_sources(_read_text(containerfile)):
+        clean = source.rstrip("/")
+        path = repo / clean
+        if path.is_dir():
+            for child in path.rglob("*"):
+                if child.is_file():
+                    copied.add(child.resolve())
+        elif path.is_file():
+            copied.add(path.resolve())
+    return sorted(
+        (
+            path
+            for path in copied
+            if path.name.endswith(UNIT_SUFFIXES)
+            and ("systemd" in path.parts or path.suffix in UNIT_SUFFIXES)
+        ),
+        key=lambda item: item.as_posix(),
+    )
 
 
 def _resolve_target(target: str, unit: str) -> str:
@@ -44,58 +94,15 @@ def _secret_has_producer(repo: Path, host: str, path: str) -> bool:
     if path.startswith("/run/homelab/secrets/"):
         name = path.rsplit("/", 1)[-1]
         manifest = repo / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest"
-        try:
-            lines = manifest.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            return False
-        return any((line.split() or [None])[0] == name for line in lines)
-    if host != "edge":
+        for line in _read_text(manifest).splitlines():
+            fields = line.split()
+            if fields and fields[0] == name:
+                return True
         return False
-    runbook = repo / "units/hosts/edge/runbook.md"
-    try:
-        text = runbook.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
-        return False
-    return path in text
-
-
-def _installed(repo: Path, containerfile: str, binary: str) -> bool:
-    name = binary.rsplit("/", 1)[-1]
-    if containerfile.startswith("units/hosts/"):
-        host = containerfile.split("/")[2]
-        text = _containerfile_text(repo, host)
-    else:
-        text = _read_text(repo / containerfile)
-    if not text:
-        return False
-    lines = text.splitlines()
-    for lineno, line in enumerate(lines, 1):
-        if binary not in line:
-            continue
-        numbered = f"{lineno}:{line}"
-        if EXCLUDED_INSTALL.search(numbered) is None:
-            return True
-    # Only the server's libexec loop derives the installed name from a source
-    # script's basename; the edge and laptop name every destination explicitly.
-    if containerfile != "units/hosts/server/image/Containerfile":
-        return False
-    if f"scripts/{name}.sh" in text:
-        return True
-    if '/usr/libexec/$command"' not in text:
-        return False
-    shims: list[str] = []
-    for line in lines:
-        match = re.match(r"^\s*for command in (.*); do", line)
-        if match is not None:
-            shims.extend(match.group(1).split())
-    return name in shims
-
-
-def _read_text(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
-        return ""
+    if path.startswith("/etc/homelab/"):
+        runbook = repo / f"units/hosts/{host}/runbook.md"
+        return path in _read_text(runbook)
+    return False
 
 
 def _command(args: list[str]) -> int:
@@ -117,117 +124,73 @@ def _command(args: list[str]) -> int:
             index += 1
     if "--repo" not in args and not (repo / "units").is_dir():
         repo = resolve_repo()
-    render = repo / "units/platform/src/homelab/platform/render_units.py"
-    templates = repo / "units/platform/state/systemd/units"
     checker = Checker()
-
-    for host in ("server", "edge"):
-        facts = repo / "units/platform/state/hosts.d" / f"{host}.env"
-        containerfile = _containerfile_of(host)
-        facts_text = _read_text(facts) if facts.is_file() else ""
-        if "PLANE=1" not in facts_text.split("\n"):
-            checker.fail(
-                f"{host} runs a plane",
-                f"units/platform/state/hosts.d/{host}.env declares none",
-            )
+    for host in ("server", "edge", "laptop"):
+        containerfile = _containerfile(repo, host)
+        if not containerfile.is_file():
+            checker.fail(f"{host} has a committed Containerfile", "missing")
             continue
-
-        with tempfile.TemporaryDirectory() as directory:
-            out = Path(directory)
-            try:
-                rendered = subprocess.run(
-                    [
-                        sys.executable,
-                        str(render),
-                        "--facts",
-                        str(facts),
-                        "--templates",
-                        str(templates),
-                        "--out",
-                        str(out),
-                    ],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-            except OSError:
-                rendered = None
-            if rendered is None or rendered.returncode != 0:
-                try:
-                    relative = facts.relative_to(repo).as_posix()
-                except ValueError:
-                    relative = str(facts)
-                checker.fail(f"{host}'s plane renders", f"the renderer refused {relative}")
-                continue
-
-            units = sorted(out.iterdir(), key=lambda item: item.name)
-
-            for unit in units:
-                unit_name = unit.name
-                for line in _read_text(unit).split("\n"):
-                    if not line.startswith("OnFailure="):
-                        continue
-                    target = line[len("OnFailure=") :]
-                    shipped = _resolve_target(target, unit_name)
-                    if (out / shipped).is_file():
-                        checker.ok(f"{unit_name} fails into {shipped}")
-                    else:
-                        checker.fail(
-                            f"{unit_name} fails into {shipped}",
-                            f"OnFailure={target} resolves to a unit this image does not ship",
-                        )
-
-            update = out / "image-update.service"
-            if update.is_file() and any(
-                line.startswith("OnFailure=") for line in _read_text(update).split("\n")
-            ):
-                checker.ok(f"the daily switch on {host} pages on failure")
-            else:
-                checker.fail(
-                    f"the daily switch on {host} pages on failure",
-                    "image-update.service carries no OnFailure=",
-                )
-
-            for unit in units:
-                unit_name = unit.name
-                binaries: set[str] = set()
-                for line in _read_text(unit).split("\n"):
-                    if not line.startswith("ExecStart="):
-                        continue
-                    binaries.update(EXEC_HELPER.findall(line[len("ExecStart=") :]))
-                for binary in sorted(binaries):
-                    if _installed(repo, containerfile, binary):
-                        checker.ok(f"{unit_name} runs the installed {binary}")
-                    else:
-                        checker.fail(
-                            f"{unit_name} runs the installed {binary}",
-                            f"{containerfile} installs no such helper",
-                        )
-
-            container_text = _containerfile_text(repo, host)
-            for unit in sorted(out.glob("*.timer"), key=lambda item: item.name):
-                if not unit.is_file():
+        container_text = _read_text(containerfile)
+        units = _units_for(repo, host)
+        shipped_names = {unit.name for unit in units}
+        unit_texts = {unit: _read_text(unit) for unit in units}
+        for unit, text in unit_texts.items():
+            for line in text.splitlines():
+                if not line.startswith("OnFailure="):
                     continue
-                name = unit.name
-                pattern = re.compile(rf"^[ \t]+{re.escape(name)}(?:[ \t]|\\$)", re.MULTILINE)
-                if pattern.search(container_text) is not None:
-                    checker.ok(f"{name} is enabled")
-                else:
-                    checker.fail(f"{name} is enabled", f"{containerfile} never enables it")
-
-            secret_paths: set[str] = set()
-            for path in sorted(out.rglob("*")):
-                if path.is_file():
-                    secret_paths.update(SECRET_PATH.findall(_read_text(path)))
-            for secret_path in sorted(secret_paths):
-                if _secret_has_producer(repo, host, secret_path):
-                    checker.ok(f"{host}: {secret_path} has a producer")
+                target = line[len("OnFailure=") :].strip()
+                shipped = _resolve_target(target, unit.name)
+                if shipped in shipped_names:
+                    checker.ok(f"{host}: {unit.name} fails into {shipped}")
                 else:
                     checker.fail(
-                        f"{host}: {secret_path} has a producer",
-                        "no manifest entry, path row or runbook step makes it",
+                        f"{host}: {unit.name} fails into {shipped}",
+                        "OnFailure target is not shipped by this image",
                     )
-
+            for line in text.splitlines():
+                if not line.startswith("ExecStart="):
+                    continue
+                command = line[len("ExecStart=") :].lstrip("-@:+!")
+                match = EXEC_HELPER.search(command)
+                if match is None:
+                    continue
+                binary = match.group(0)
+                if binary.startswith("/usr/libexec/"):
+                    base = binary.rsplit("/", 1)[-1]
+                    if base in container_text:
+                        checker.ok(f"{host}: {unit.name} runs installed {binary}")
+                    else:
+                        checker.fail(
+                            f"{host}: {unit.name} runs installed {binary}",
+                            f"{containerfile.relative_to(repo)} installs no such helper",
+                        )
+        state_systemd = (
+            (repo / "units/platform/state/systemd").resolve(),
+            (repo / f"units/hosts/{host}/state/systemd").resolve(),
+        )
+        for unit, _text in unit_texts.items():
+            if not unit.name.endswith(".timer"):
+                continue
+            if not any(unit.resolve().is_relative_to(root) for root in state_systemd):
+                continue
+            if re.search(rf"(?<![A-Za-z0-9_.-]){re.escape(unit.name)}", container_text):
+                checker.ok(f"{host}: {unit.name} is enabled")
+            else:
+                checker.fail(
+                    f"{host}: {unit.name} is enabled",
+                    f"{containerfile.relative_to(repo)} never enables it",
+                )
+        secret_paths: set[str] = set()
+        for text in unit_texts.values():
+            secret_paths.update(SECRET_PATH.findall(text))
+        for secret_path in sorted(secret_paths):
+            if _secret_has_producer(repo, host, secret_path):
+                checker.ok(f"{host}: {secret_path} has a producer")
+            else:
+                checker.fail(
+                    f"{host}: {secret_path} has a producer",
+                    "no manifest entry or runbook step makes it",
+                )
     return checker.summary()
 
 

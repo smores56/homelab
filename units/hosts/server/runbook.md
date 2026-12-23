@@ -30,8 +30,6 @@ lsblk -bno SIZE "$disk"
 lsblk -rno MOUNTPOINTS "$disk" | grep -c .
 grep -qxF 'ghcr.io/smores56/homelab/server:latest' units/hosts/server/state/ignition/operator/derived-image \
   && echo tracking-latest                           # P5: the tag the host follows
-cosign verify --key units/platform/state/containers/cosign.pub "$(cat units/hosts/server/state/ignition/operator/derived-image)" >/dev/null \
-  && echo signature-verified                        # ... and the tag's image is signed
 ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
 ip -4 route get 10.0.0.193                          # wired UP, route, 200
 curl -sS -m5 -o /dev/null -w '%{http_code}\n' http://10.0.0.193:7654/adv
@@ -42,26 +40,14 @@ P4 expects a `/dev/disk/by-id/nvme-…` path, a MODEL containing `980`, `931.5G`
 route and an answer of `200`. **A smaller disk cannot be grown into this layout
 in place**: a ZFS vdev cannot shrink, so `p5` is recreated, not resized.
 
-Have the kit at hand: both 980 LUKS passphrases, the cosign key and password, the
-admin age identity and the smortress SSH host key (`docs/recovery-kit.md`).
+Have the kit at hand: both 980 LUKS passphrases, the admin age identity and the
+smortress SSH host key (`docs/recovery-kit.md`).
 The console is the only way to enter a LUKS passphrase.
 
-### 1.2 Sign and publish the image
+### 1.2 Build and publish the image
 
-Once per signing key. The private key and password go into the recovery kit; only
-the public key is committed.
-
-```sh
-install -d -m 0700 "$HOME/.config/smortress"
-export COSIGN_PASSWORD="$(openssl rand -base64 32)"
-cosign generate-key-pair --output-key-prefix "$HOME/.config/smortress/cosign"
-install -m 0644 "$HOME/.config/smortress/cosign.pub" units/platform/state/containers/cosign.pub
-gh api -X PUT "repos/smores56/homelab/environments/server-image" \
-  --input - <<<'{}' >/dev/null
-gh secret set COSIGN_PRIVATE_KEY --env server-image <"$HOME/.config/smortress/cosign.key"
-printf '%s' "$COSIGN_PASSWORD" | gh secret set COSIGN_PASSWORD --env server-image
-gh secret list --env server-image        # COSIGN_PASSWORD, COSIGN_PRIVATE_KEY
-```
+The image is built and published by the repository workflow; no signing key or
+secret is staged. Run it and record the published tag in the operator directory:
 
 ```sh
 gh workflow run publish.yml
@@ -69,9 +55,6 @@ gh run watch "$(gh run list --workflow publish.yml --limit 1 --json databaseId -
 read -r ref     # the `pin: ` line from the run summary: .../server:latest
 printf '%s\n' "$ref" >units/hosts/server/state/ignition/operator/derived-image
 ```
-
-**Replacing `units/platform/state/containers/cosign.pub` without re-signing the running digest
-first makes `bootc` reject the next switch.**
 
 ### 1.3 Stage the operator values
 
@@ -170,39 +153,26 @@ exit 2`: no `luks-root` label and no `p5`.
 ### 1.5 The first boot: prove the transition
 
 ```sh
-sudo rpm-ostree status                     # the derived reference, signed, tracking its tag
+sudo rpm-ostree status                     # the derived reference tracking its tag
 sudo journalctl -u ucore-unsigned-autorebase.service \
   -u ucore-signed-autorebase.service --no-pager
 sudo bootc status                          # the deployment names server:latest
 sudo bootc upgrade --check                 # nothing to stage until the tag moves
-ls /etc/ucore-autorebase                   # signed, unverified
+ls /etc/ucore-autorebase                   # autorebase markers
 systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
 uv run --locked --all-packages homelab-tooling verify-image "$(cat units/hosts/server/state/ignition/operator/derived-image)"   # from another machine
-homelab-tooling home-layout check smores agent assistant
 ```
 
 Expect both markers and `disabled` twice. `homelab-tooling verify-image` must print
-`verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
-tag. `home-layout check` must print one `ok <user> /var/home/<user>` row for
-`smores`, `agent` and `assistant`.
+`verified <ref>` with a matching registry digest.
 
-If the owner's live record disagrees with `/var/home/smores`, repair it once as
-root without `-m` (`/home` resolves to `/var/home`), then reboot so greetd/PAM
-and the user manager start with the new record:
-
-```sh
-sudo usermod --home /var/home/smores smores
-sudo systemctl reboot
-```
-
-From a fresh owner login, prove the passwd record, session `HOME`, user-manager
-environment and live layout, then refresh state and audit stale symlinks:
+From a fresh owner login, prove the passwd record, session `HOME` and
+user-manager environment, then refresh state and audit stale symlinks:
 
 ```sh
 getent passwd smores | cut -d: -f6
 echo "$HOME"
 systemctl --user show-environment | grep '^HOME='
-homelab-tooling home-layout check smores agent assistant
 mise bootstrap --prune-dotfiles --yes
 find "$HOME" -type l -lname '/home/smores/*' -print
 ```
@@ -217,9 +187,7 @@ runtime workloads — the collectors, backup services and timers, the tailnet
 Serve reconciler, the Immich dump, the GitHub capture, the pre-update snapshot
 and every workload Quadlet and component config — are native Materia component
 state under `units/materia/state/`, applied by `materia-update.service`. The image
-ships no runtime layer (the shared `sysext-support` trust anchor, signed drop-in,
-updater and empty layer configuration are harmless no-ops); there is no
-first-boot layer fetch. Prove the plane after the first boot:
+ships no runtime layer or sysext support; there is no first-boot layer fetch. Prove the plane after the first boot:
 
 ```sh
 systemctl list-timers 'agent-collect-*' --all --no-pager
@@ -399,7 +367,7 @@ sudo bootc upgrade --apply
 ```
 
 **A login-key rotation rides the same upgrade.** The authorized key ships in the
-image (`units/hosts/server/src/homelab/server/check.py`, design #767), so the new key is live only
+image (`units/tooling/src/homelab/tooling/build_check.py`, design #767), so the new key is live only
 after `bootc upgrade --apply` and a reboot. Keep the previous private key on the
 operator machine until the new one has logged in once: `sudo bootc rollback`
 restores the deployment that authorizes the old key, and a console is the only
@@ -410,19 +378,17 @@ ECDSA P-384; the build proves the shipped key's own type is in
 OpenSSH 10.6.
 
 To read the tag without staging anything, `sudo bootc upgrade --check`. The pull
-is verified by the signature policy on the running host, so an unsigned build of
-the repository never lands.
+is accepted through the minimal static container policy on the running host.
 
-**A hand switch by tag stages whatever the tag points at**, verified only by the
-signature policy: nothing compares the image the tag moved to with the one the host
-ran. **`bootc rollback` reverts the deployment only** — `/var`, the ZFS datasets
+**A hand switch by tag stages whatever the tag points at**: nothing compares the
+image the tag moved to with the one the host ran. **`bootc rollback` reverts the deployment only** — `/var`, the ZFS datasets
 and a database migration are not restored.
 
 ### 1.13 Move the shared state into the homelab namespace
 
 The paths the fleet shares are named `homelab` now (`/run/homelab`,
 `/var/lib/homelab`, `/usr/share/homelab`, `/etc/homelab`, and
-`/etc/pki/containers/homelab.pub`), and one cosign key serves every host. `/run` is
+`/etc/containers/policy.json` is the single static policy). `/run` is
 tmpfs, so the decrypt target needs no step. The boot ciphertext is the single
 root-only file `/var/lib/homelab/boot-secrets`; the machine age identity,
 `hdd-device` and agent state under `/etc/homelab` are state, and the image
@@ -473,7 +439,7 @@ sudo find /etc/systemd/system -xtype l -delete
 **The image is the SELinux policy source now.** The build installs
 `homelab.cil` at priority 400 and labels the Materia scripts directory `bin_t` in
 the image's `/etc/selinux` store, then links it with `semodule -N --refresh`
-(the selected modules under `units/platform/state/modules/` and server host fragments). bootc generates `/usr/etc` from that store, so a
+(using the committed static Containerfile and host state). bootc generates `/usr/etc` from that store, so a
 fresh deployment's default and a healthy host's `/etc/selinux` are the same
 bytes. ostree's deployment finalizer has nothing to rebuild, though it relinks
 `policy.35` while it finalizes a staged deployment: the mtime moves and the
@@ -1013,10 +979,8 @@ whether the tag has moved, without staging or rebooting anything.
 sudo bootc upgrade --check      # "No update available" until the tag moves
 ```
 
-The signature is checked on that pull, every time. bootc pulls through
-`/etc/containers/policy.json`, whose default rule is `reject`, so an image the
-repository's cosign key did not sign fails the run instead of booting; the unit
-passes no policy flag because the policy is the check.
+The pull trusts the registry through the minimal static
+`/etc/containers/policy.json`; the unit passes no policy flag.
 
 `image-update.timer` owns the host image window; the retired pre-update
 snapshot timer and `podman auto-update` schedule are gone, so application images
@@ -1355,9 +1319,9 @@ upgrade and proof steps.
 ### 5.1 Publish the images this repository builds
 
 Third-party applications run from their exact upstream references through the
-local Zot cache. The policy accepts each exact repository without a signature,
-and nothing is copied or signed for them. Only the four images this repository
-builds ride the signed publish path:
+local Zot cache. The minimal static policy accepts registry pulls without
+signature requirements, and nothing is copied or signed. The recovery image this
+repository builds rides the unsigned publish path:
 
 ```sh
 gh workflow run publish.yml --repo smores56/homelab
@@ -1478,8 +1442,8 @@ jq -e '.transports.docker["cr.agentgateway.dev/agentgateway"][0].type == "insecu
   /etc/containers/policy.json
 ```
 
-Expected output is `true`. Confirm the signed `agent-jmap`, `assistant` and
-`agent-runtime` images have been published by `publish.yml` (§5.1).
+Expected output is `true`. Confirm the repository-built images have been
+published by `publish.yml` (§5.1).
 
 Preflight the dedicated bridge subnets before Materia creates them; every
 existing Podman network and every container address must avoid the blocks and
@@ -1701,8 +1665,8 @@ host uid 968 and the loopback-published Serve listener admits only host root.
 Every probe below must fail; the shell prints an `unexpected reachability` line
 only if one succeeds, a `probe failed` line if a container, namespace,
 temporary peer or probe command could not run, and a `guard table missing` line
-if a network unit's table is absent. Temporary peers use the signed
-`agent-runtime` image with `--pull=never` on the named bridge:
+if a network unit's table is absent. Temporary peers use a locally present
+runtime image with `--pull=never` on the named bridge:
 
 ```sh
 peer_refused() {
@@ -3059,35 +3023,13 @@ sudo podman exec agent-local curl -fsS http://agent-model:8080/v1/models |
 sudo rm /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 ```
 
-### 5.10 Run the agent runtime drill
+### 5.10 Restore agent data
 
-```sh
-PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli agent-runtime-drill --dry-run mounts        # plan only, unprivileged
-sudo systemctl stop agent-collect-finance.timer \
-  agent-collect-calendar.timer agent-collect-sync.timer
-sudo systemctl stop agent-mail-stream.service syncthing.service
-sudo systemctl stop agent-local.service
-sudo env PYTHONPATH="$PWD/units/boot-helper/src:$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill mounts
-sudo env PYTHONPATH="$PWD/units/boot-helper/src:$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill credentials
-sudo env PYTHONPATH="$PWD/units/boot-helper/src:$PWD/units/tooling/src" python3 -m homelab.tooling.cli agent-runtime-drill restore agent-local --backend all
-```
-
-The stopped writers include the Fastmail mail stream and calendar timer; the
-drill restores the `feeds` profile's `/raw/email`, `/raw/calendar` and
-`/state/agent/feeds` trees beside the other agent data. A restored pre-cutover
-`feeds` tree is the retired pre-Fastmail epoch and is for scratch inspection,
-never an in-place restore over live Fastmail feeds.
-
-`present and listable` or `readable` on any line is the finding: a container that
-can read `/run/homelab/secrets/restic-password.yaml`,
-`/run/homelab/secrets/r2-credentials.yaml` or `/var/lib/homelab/age/keys.txt` can
-destroy every recovery point. A target inside a mounted dataset is refused, so
-drill on `/var/lib/restic/hdd/drill`, never under `/var/tmp`. A good run ends
-`0 failed`; start the writers again as 5.5 gives, and remove the leftover tree:
-
-```sh
-sudo rm -rf /var/lib/restic/ssd/drill/ssd-agent-*
-```
+The old `agent-runtime-drill` helper is removed. Restore agent data with the
+backup reader and restic restore procedures (`units/recovery/README.md` and §6.1
+above); stop the writers listed in 5.5 first and restore the `feeds` profile's
+`/raw/email`, `/raw/calendar` and `/state/agent/feeds` trees. Never restore a
+pre-cutover `feeds` tree over live Fastmail feeds.
 
 ### 5.11 Reseed the assistant's config
 
@@ -3181,16 +3123,12 @@ silent watcher says nothing about a collector, which is why every feed carries i
 own `state.json`.
 ### 5.17 The laptop's runtime layers
 
-The server has no runtime layer. Every host image now carries the shared
-`sysext-support` module (trust anchor, signed drop-in, updater timer/service,
-first-boot template and generated empty layer config), which is a no-op here.
-The only layers today are the laptop's `laptop-desktop-runtime`,
-`laptop-session-apps`, `laptop-credential-apps` and `laptop-network`: their key
-staging is
-`units/hosts/laptop/runbook.md`, "Stage the sysext verity key", and its operator
-surface, verification, upgrade and rollback are that runbook's "7. The
-compositor's extension". The general design is `docs/conventions.md` and
-`units/hosts/laptop/README.md`.
+The server has no runtime layer or sysext support. The only layers today are
+the laptop's three unsigned layers (`laptop-desktop-runtime`,
+`laptop-session-apps`, `laptop-credential-apps`); their operator surface,
+verification, upgrade and rollback are `units/hosts/laptop/runbook.md`,
+"7. The compositor's extension". The general design is `docs/conventions.md`
+and `units/hosts/laptop/README.md`.
 
 ### 5.21 Soft reboot: what it resets, and forcing a full one
 
@@ -3275,10 +3213,8 @@ Which one happened is recorded, not inferred: `systemctl show -p
 SoftRebootsCount` counts userspace restarts, and `/proc/sys/kernel/random/boot_id`
 moves only on a full reboot, so each window writes `soft`, `full` or `none` for
 the previous one to `/var/lib/homelab/update/restarts.tsv` (§4.5's timer, one
-window behind). The weekly report reads it when it is handed the file --
-the local `/var/lib/homelab/update/restarts.tsv` record with
-that host's `/var/lib/homelab/update/restarts.tsv` copied off the box. The CI
-run cannot reach a host, so its issues say `unknown` rather than guess.
+window behind). Read that file off the box when investigating update behavior;
+the old weekly report workflow is retired.
 
 #### Proving a soft reboot by hand
 
@@ -4980,7 +4916,7 @@ interface-zone evidence plus public probes, honestly rather than invented.
   `filter_INPUT_dispatch` jumped unzoned traffic to `filter_IN_public_to_HOST`
   and rejected it. Commit `47280ac8` kept `tailscale0` interface-unbound and
   added a source-bound `tailnet.xml` zone for `100.64.0.0/10` admitting only
-  `ssh`, installed with `public.xml` before firewalld; `laptop/check.py`,
+  `ssh`, installed with `public.xml` before firewalld; `build_check.py`,
   `Containerfile` build asserts, tests and both runbooks were updated. After
   the new image booted, live 06:27–06:28Z evidence shows active zones `public`
   (`wlp0s20f3`, services `dhcpv6-client mdns`, ports only `22000/tcp 22000/udp`,

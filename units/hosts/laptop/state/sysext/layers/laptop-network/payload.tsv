@@ -1,7 +1,0 @@
-# Authored network layer files. The pinned binaries are staged by
-# tailscale-payload.sh from tailscale.env before these rows land; these rows
-# carry the daemon and operator units and the explicit tmpfiles replacement for
-# the package scriptlet.
-units/hosts/laptop/state/sysext/layers/laptop-network/usr/lib/systemd/system/tailscaled.service	/usr/lib/systemd/system/tailscaled.service
-units/hosts/laptop/state/sysext/layers/laptop-network/usr/lib/systemd/system/tailscale-operator.service	/usr/lib/systemd/system/tailscale-operator.service
-units/hosts/laptop/state/sysext/layers/laptop-network/usr/lib/tmpfiles.d/homelab-laptop-network.conf	/usr/lib/tmpfiles.d/homelab-laptop-network.conf

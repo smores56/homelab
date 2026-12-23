@@ -8,13 +8,11 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import urllib.parse
 from pathlib import Path
 
 import pytest
-from homelab.tooling import tang_scripts
 
 TANG = Path("units/hosts/tang")
 TEMPLATE = TANG / "state/ignition/tang.bu"
@@ -113,49 +111,3 @@ def test_butane_renders_the_tang_ignition_from_substituted_values(
     if re.search(r"__[A-Z0-9_]+__", text):
         problems.append("an operator placeholder is still in the rendered document")
     assert problems == []
-
-
-def test_renderer_writes_ignition_from_operator_inputs(repo_root: Path, tmp_path: Path) -> None:
-    butane_path_or_skip()
-    host = tmp_path / "host"
-    (host / "ignition").mkdir(parents=True)
-    shutil.copy2(repo_root / TEMPLATE, host / "ignition/tang.bu")
-    operator = make_operator_dir(tmp_path / "operator")
-    output = tmp_path / "tang.ign"
-    result = tang_scripts.render_ignition(
-        ["--operator-dir", str(operator), "--output", str(output)],
-        host_dir=host,
-    )
-    assert result == 0
-    assert stat.S_IMODE(output.stat().st_mode) == 0o600
-    text = output.read_text(encoding="utf-8")
-    assert not re.search(r"__[A-Z0-9_]+__", text)
-    config = json.loads(text)
-    users = config["passwd"]["users"]
-    assert [user["name"] for user in users] == ["smores"]
-    assert users[0]["passwordHash"] == SYNTHETIC_HASH
-    assert users[0]["sshAuthorizedKeys"] == [KEY_ONE, KEY_TWO]
-    files = {entry["path"]: entry for entry in config["storage"]["files"]}
-    inline = inline_text(files["/etc/NetworkManager/system-connections/SmoresNet.nmconnection"])
-    assert "zone=lan" in inline
-    assert f"psk={PSK_FIXTURE}" in inline
-
-
-def test_renderer_refuses_missing_operator_input(
-    repo_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    host = tmp_path / "host"
-    (host / "ignition").mkdir(parents=True)
-    shutil.copy2(repo_root / TEMPLATE, host / "ignition/tang.bu")
-    empty = tmp_path / "no-inputs"
-    empty.mkdir()
-    output = tmp_path / "never.ign"
-    result = tang_scripts.render_ignition(
-        ["--operator-dir", str(empty), "--output", str(output)],
-        host_dir=host,
-    )
-    captured = capsys.readouterr()
-    assert result == 1
-    assert "missing or empty operator input" in captured.err
-    assert "piv-9a-key" in captured.err
-    assert not output.exists()

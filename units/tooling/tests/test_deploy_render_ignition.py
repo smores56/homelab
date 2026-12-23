@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 from homelab.tooling import render_ignition
-from homelab.tooling.home_layout import home
 from homelab.tooling.render_ignition import FIXTURE_HASH
 
 REPO = Path(__file__).resolve().parents[3]
@@ -224,7 +223,7 @@ def test_synthetic_render_writes_fixture_values_mode_0600(butane: Butane, tmp_pa
     assert "http://10.0.0.193:7654" in text
     assert "A" * 43 in text
     assert "ghcr.io/smores56/homelab/server@sha256:" + "0" * 64 in text
-    assert f"home_dir: '{home('smores')}'" in text
+    assert f"home_dir: '{'/var/home/smores'}'" in text
     assert "path: /var/lib/homelab/boot-secrets" in text
     assert "local: units/hosts/server/state/ignition/operator/boot-secrets" in text
     assert "@SMORES_HOME@" not in text
@@ -272,26 +271,17 @@ def test_renderer_source_only_decrypts_account_hash_and_names_no_stale_passphras
 class FakeRepo:
     def __init__(self, root: Path) -> None:
         self.root = root
-        (root / "units/platform/state/hosts.d").mkdir(parents=True)
-        (root / "units/platform/state/containers/registries.d").mkdir(parents=True)
+        (root / "units/platform/state/containers").mkdir(parents=True)
         (root / "units/platform/state/ssh/authorized-keys.d").mkdir(parents=True)
         (root / "units/materia/state/secrets").mkdir(parents=True)
         (root / "units/hosts/server/state/ignition/operator").mkdir(parents=True)
         (root / "units/hosts/edge/state/ignition").mkdir(parents=True)
         (root / "units/platform/state/pins.env").write_text(
-            "UCORE_TAG=stable\nUCORE_IMAGE=ghcr.io/ublue-os/ucore:${UCORE_TAG}\n",
+            "UCORE_TAG=stable\nUCORE_IMAGE=ghcr.io/ublue-os/ucore-minimal:${UCORE_TAG}\n",
             encoding="utf-8",
         )
-        (root / "units/platform/state/hosts.d/server.env").write_text(
-            "IMAGE_REPO=ghcr.io/smores56/homelab/server\n",
-            encoding="utf-8",
-        )
-        (root / "units/platform/state/containers/cosign.pub").write_text(
-            "public key\n",
-            encoding="utf-8",
-        )
-        (root / "units/platform/state/containers/registries.d/ghcr.io-homelab.yaml").write_text(
-            "registries: []\n",
+        (root / "units/platform/state/containers/policy.json").write_text(
+            '{"default":[{"type":"insecureAcceptAnything"}]}\n',
             encoding="utf-8",
         )
         (root / "units/platform/state/ssh/authorized-keys.d/smores").write_text(

@@ -1,0 +1,53 @@
+[Unit]
+Description=Fetch and merge the runtime system extensions a boot cannot do without
+# A host whose merged tree lacks a required layer capability has no plane at
+# all, and the daily window is up to a day away. This pulls the required layers
+# before greetd; a host that already has the capability skips it, because the
+# timer is the steady state and a merge on every boot would fight it for
+# nothing. The host fact names the capability (for the laptop the session
+# wrapper /usr/bin/start-umbriel); hosts with no required layer name the
+# always-present layer config so the unit is a harmless no-op.
+ConditionPathExists=!/usr/bin/start-umbriel
+After=network-online.target sysext-boot.service
+Wants=network-online.target
+# The boot's other merge goes first: sysext-boot applies what is already on
+# disk, and two `systemd-sysext refresh` runs against one extensions directory
+# race for the inode the merge device is bound to. This unit may replace the
+# files, so it is the second of the two.
+# The session this boot exists for is ordered after the fetch: greetd must not
+# start a login before the extension that login runs has merged. A boot that
+# cannot fetch still reaches a login -- the bounded timeout fails this unit and
+# greetd starts the wrapper, which gives the login shell -- and that is the
+# safe failure, not a black screen.
+Before=greetd.service
+
+
+[Service]
+Type=oneshot
+# The fetch path: this unit is the one moment a host downloads instead of merging
+# what it already has, and the timer's program is what does it. Bounded, because
+# greetd is waiting behind this unit -- the update service's own 30 minutes is for
+# a nightly with no one at the keyboard. No mount namespace: the merge is a mount,
+# and a private namespace discards it when the unit exits.
+ExecStart=/usr/bin/timeout --kill-after=30 300 /usr/libexec/sysext-update --first-boot
+# Above the timeout's own kill-after, so a run the bound stops is this unit's
+# failure and not systemd killing it mid-merge without a reason in the journal.
+TimeoutStartSec=360
+# "Fetched" is not "merged": a DDI that this release cannot use, or a merge the
+# policy refused, leaves the capability absent while the run itself exits clean.
+# The unit is green only when what greetd is about to start is actually there, so
+# a boot that gives the shell is a failed unit in the journal and a page where
+# the host pages.
+ExecStartPost=/usr/bin/test -e /usr/bin/start-umbriel
+Environment=SYSEXT_CONFIG=/usr/share/homelab/sysext/layers.toml
+Environment=SYSEXT_REPO=smores56/homelab
+
+UMask=0077
+User=root
+# The extensions directory: the fetch installs into it and the merge reads it.
+StateDirectory=extensions
+LockPersonality=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

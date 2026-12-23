@@ -260,9 +260,9 @@ def test_greenboot_ordered_after_controller(health_env: HealthEnv) -> None:
     assert "Wants=gateway-update.service" in dropin
     assert "After=gateway-update.service" in dropin
     assert "TimeoutStartSec=600" in dropin
-    from homelab.tooling.modules import render_host_text
-
-    containerfile = render_host_text(health_env.repo_root, "edge")
+    containerfile = (health_env.repo_root / "units/hosts/edge/image/Containerfile").read_text(
+        encoding="utf-8"
+    )
     assert (
         "greenboot-healthcheck.service.d/10-materia.conf" in containerfile
         or "COPY units/hosts/edge/state/rootfs/ /" in containerfile

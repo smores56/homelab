@@ -112,6 +112,37 @@ Two couplings this plane does not have, and did not regain:
   the deploy plane never waits for a backup, so a backup failure is a red check
   in its own right and never a reason to roll a deployment back.
 
+
+## The runtime layers
+
+The laptop's three runtime layers (`laptop-desktop-runtime`,
+`laptop-session-apps`, `laptop-credential-apps`) are unsigned `systemd-sysext`
+DDIs; the server, edge and tang have none. No verity key, certificate or signed
+image policy exists, and every host carries the same minimal static container
+policy. The layers are built and published by the repository's own workflows
+using the committed layer manifests and packages; a hand rebuild uses the same
+recipe without signing flags:
+
+```sh
+units/platform/state/sysext/build.sh --host laptop --layer laptop-session-apps \
+  --source build/sysext/payload --out /tmp/sysext \
+  --release-image ghcr.io/ublue-os/ucore-minimal:stable
+sudo install -m 0644 /tmp/sysext/laptop-session-apps.sysext.raw \
+  /var/lib/extensions/laptop-session-apps.sysext.raw
+sudo systemd-sysext refresh
+```
+
+The shared recipe needs `systemd-repart` with `erofs-utils` and a Fedora SELinux
+policy on the building machine: the labels are the layer payload's, applied per
+layer, and a builder without them produces a DDI that downgrades the directories
+it merges under. Copy the live file to that layer's `.prev` first if the hand
+landing is meant to be revertible — the updater does that on every run.
+
+On a host running layer content it should not, the updater restores the failing
+layer's `.prev` automatically; copying `.prev` back or removing the live file and
+refreshing (`units/hosts/laptop/runbook.md`, "Roll back a bad extension") leaves
+the plane on the image alone.
+
 ## Drill
 
 Run after the kit changes. The standing drill uses only the kit items and no

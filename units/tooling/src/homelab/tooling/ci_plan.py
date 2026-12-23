@@ -30,11 +30,10 @@ from homelab.tooling import change_impact as impact
 from homelab.tooling._core import (
     ToolError,
     glob_match,
-    load_shell_env,
     require_git_repo_root,
     run_command,
 )
-from homelab.tooling._publish import HOSTS
+from homelab.tooling._publish import HOSTS, host_base_image
 from homelab.tooling.scope import filter_affected_tasks, load_unit_scopes
 
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -48,7 +47,6 @@ ALWAYS_ON_CHILDREN = (
     "actionlint",
     "action-pins",
     "pr-secret-boundary",
-    "owner-guard",
     "change-impact",
     "guards",
 )
@@ -104,22 +102,7 @@ def _matrix(rows: Sequence[dict[str, str]]) -> str:
 
 
 def _image_rows(repo: Path) -> list[ImageRow]:
-    derives_from: dict[str, str] = {}
-    for child, base in _catalog.DERIVES_FROM.items():
-        try:
-            derives_from[_catalog.built_dockerfile(child)] = _catalog.built_dockerfile(base)
-        except KeyError:
-            pass
-    rows: list[ImageRow] = [
-        ImageRow(
-            name=_catalog.PYTHON_BASE,
-            dockerfile=_catalog.PYTHON_BASE_DOCKERFILE,
-            pin_prefix=_catalog.PYTHON_BASE_DOCKERFILE,
-            platforms="linux/amd64,linux/arm64",
-            input_patterns=("units/python-base/**", *publish.PUBLISH_SHARED_INPUTS),
-            derived=False,
-        )
-    ]
+    rows: list[ImageRow] = []
     for name in _catalog.PUBLISH_PLAN_ORDER:
         try:
             dockerfile = _catalog.built_dockerfile(name)
@@ -133,8 +116,8 @@ def _image_rows(repo: Path) -> list[ImageRow]:
                 dockerfile=dockerfile,
                 pin_prefix=dockerfile,
                 platforms="",
-                input_patterns=tuple(publish._plan_row_inputs(repo, dockerfile, derives_from)),
-                derived=name in _catalog.DERIVES_FROM,
+                input_patterns=tuple(publish._plan_row_inputs(repo, dockerfile, {})),
+                derived=False,
             )
         )
     return rows
@@ -181,26 +164,32 @@ def _layer_affected(row: LayerRow, path: str) -> bool:
         return True
     if path.startswith("units/platform/state/sysext/"):
         return True
-    if path == f"units/platform/state/hosts.d/{row.host}.env":
+    if path == f"units/hosts/{row.host}/state/sysext/layers.toml":
         return True
-    if path in {".github/workflows/publish-sysext.yml", ".github/workflows/publish.yml"}:
+    for prefix in (
+        f"units/hosts/{row.host}/image/",
+        f"units/hosts/{row.host}/state/systemd/",
+        "units/platform/state/systemd/",
+    ):
+        if path.startswith(prefix):
+            return True
+    if path in {
+        f"units/hosts/{row.host}/state/pins.env",
+        "units/platform/state/pins.env",
+        ".github/workflows/publish-sysext.yml",
+        ".github/workflows/publish.yml",
+    }:
         return True
     return False
 
 
 def _host_base_image(repo: Path, host: str) -> str:
-    platform_pins = load_shell_env(repo / "units/platform/state/pins.env", {})
-    if host == "server":
-        return platform_pins["UCORE_IMAGE"]
-    if host == "edge":
-        return platform_pins["EDGE_IMAGE"]
-    if host == "laptop":
-        pins = load_shell_env(repo / "units/hosts/laptop/state/pins.env", platform_pins)
-        return pins["BASE_IMAGE"]
-    if host == "tang":
-        pins = load_shell_env(repo / "units/hosts/tang/state/pins.env", platform_pins)
-        return pins["BASE_IMAGE"]
-    _die("plan-publish", f"unknown host: {host}")
+    if host not in HOSTS:
+        _die("plan-publish", f"unknown host: {host}")
+    try:
+        return host_base_image(repo, host)
+    except Exception as exc:
+        _die("plan-publish", str(exc))
 
 
 def _resolve_base_digest(base: str) -> str:

@@ -11,7 +11,6 @@ from __future__ import annotations
 import bz2
 import hashlib
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -27,7 +26,6 @@ TOFU_SHA256 = "bc44eb6b06446ba83bd4072114891987f590f66cca712737a7f1147c50c539ce"
 
 # The Python tool environment's runner: ruff, ty and pytest are pinned in
 # uv.lock and installed from it, so this is the only Python binary fetched.
-UV_VERSION = "0.13.8"
 UV_SHA256 = "5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91"
 
 SHFMT_VERSION = "3.14.1"
@@ -99,9 +97,16 @@ def _install_ci_tools_impl(args: list[str]) -> int:
     except (OSError, ValueError) as exc:
         die("install-ci-tools", f"cannot read units/platform/state/pins.env: {exc}", 2)
 
-    tool_set = os.environ.get("INSTALL_TOOLS") or "all"
-    if tool_set not in ("all", "cosign"):
-        die("install-ci-tools", f"unknown tool set {tool_set}", 2)
+    sops_version = _need_pin(pins, "SOPS_VERSION")
+    sops_sha256 = _need_pin(pins, "SOPS_SHA256")
+    age_version = _need_pin(pins, "AGE_VERSION")
+    age_sha256 = _need_pin(pins, "AGE_SHA256")
+    restic_version = _need_pin(pins, "RESTIC_VERSION")
+    restic_sha256 = _need_pin(pins, "RESTIC_SHA256")
+    uv_version = _need_pin(pins, "UV_VERSION")
+    resticprofile_version = _need_pin(pins, "RESTICPROFILE_VERSION")
+    resticprofile_sha256 = _need_pin(pins, "RESTICPROFILE_SHA256")
+
     if shutil.which("curl") is None:
         die("install-ci-tools", "curl is not installed", 1)
 
@@ -139,41 +144,7 @@ def _install_ci_tools_impl(args: list[str]) -> int:
             )
         return target
 
-    def install_cosign() -> None:
-        try:
-            machine = subprocess.run(
-                ["uname", "-m"],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            arch = machine.stdout.strip() if machine.returncode == 0 else ""
-        except OSError:
-            arch = ""
-        if not arch:
-            arch = platform.machine()
-        if arch == "x86_64":
-            url = (
-                "https://github.com/sigstore/cosign/releases/download/"
-                f"v{_need_pin(pins, 'COSIGN_VERSION')}/cosign-linux-amd64"
-            )
-            sha256 = _need_pin(pins, "COSIGN_SHA256")
-        elif arch in ("aarch64", "arm64"):
-            url = (
-                "https://github.com/sigstore/cosign/releases/download/"
-                f"v{_need_pin(pins, 'COSIGN_VERSION')}/cosign-linux-arm64"
-            )
-            sha256 = _need_pin(pins, "COSIGN_ARM64_SHA256")
-        else:
-            die("install-ci-tools", f"no cosign asset for {arch}", 2)
-        archive = fetch(url, "cosign", sha256)
-        _install_file(archive, dest_path / "cosign")
-
     try:
-        if tool_set == "cosign":
-            install_cosign()
-            return subprocess.run([str(dest_path / "cosign"), "version"], check=False).returncode
-
         tofu = fetch(
             "https://github.com/opentofu/opentofu/releases/download/"
             f"v{TOFU_VERSION}/tofu_{TOFU_VERSION}_linux_amd64.zip",
@@ -185,36 +156,34 @@ def _install_ci_tools_impl(args: list[str]) -> int:
 
         sops = fetch(
             "https://github.com/getsops/sops/releases/download/"
-            f"v{_need_pin(pins, 'SOPS_VERSION')}/sops-v{_need_pin(pins, 'SOPS_VERSION')}.linux.amd64",
+            f"v{sops_version}/sops-v{sops_version}.linux.amd64",
             "sops",
-            _need_pin(pins, "SOPS_SHA256"),
+            sops_sha256,
         )
         _install_file(sops, dest_path / "sops")
 
         age = fetch(
             "https://github.com/FiloSottile/age/releases/download/"
-            f"v{_need_pin(pins, 'AGE_VERSION')}/age-v{_need_pin(pins, 'AGE_VERSION')}-linux-amd64.tar.gz",
+            f"v{age_version}/age-v{age_version}-linux-amd64.tar.gz",
             "age.tar.gz",
-            _need_pin(pins, "AGE_SHA256"),
+            age_sha256,
         )
         _extract_tar(age, tmp_path)
         _install_file(tmp_path / "age" / "age", dest_path / "age")
         _install_file(tmp_path / "age" / "age-keygen", dest_path / "age-keygen")
 
-        install_cosign()
-
         restic = fetch(
             "https://github.com/restic/restic/releases/download/"
-            f"v{_need_pin(pins, 'RESTIC_VERSION')}/restic_{_need_pin(pins, 'RESTIC_VERSION')}_linux_amd64.bz2",
+            f"v{restic_version}/restic_{restic_version}_linux_amd64.bz2",
             "restic.bz2",
-            _need_pin(pins, "RESTIC_SHA256"),
+            restic_sha256,
         )
         with bz2.open(restic, "rb") as source, (tmp_path / "restic").open("wb") as target:
             shutil.copyfileobj(source, target)
         _install_file(tmp_path / "restic", dest_path / "restic")
 
         uv = fetch(
-            f"https://github.com/astral-sh/uv/releases/download/{UV_VERSION}/"
+            f"https://github.com/astral-sh/uv/releases/download/{uv_version}/"
             "uv-x86_64-unknown-linux-gnu.tar.gz",
             "uv.tar.gz",
             UV_SHA256,
@@ -248,10 +217,10 @@ def _install_ci_tools_impl(args: list[str]) -> int:
 
         resticprofile = fetch(
             "https://github.com/creativeprojects/resticprofile/releases/download/"
-            f"v{_need_pin(pins, 'RESTICPROFILE_VERSION')}/"
-            f"resticprofile_{_need_pin(pins, 'RESTICPROFILE_VERSION')}_linux_amd64.tar.gz",
+            f"v{resticprofile_version}/"
+            f"resticprofile_{resticprofile_version}_linux_amd64.tar.gz",
             "resticprofile.tar.gz",
-            _need_pin(pins, "RESTICPROFILE_SHA256"),
+            resticprofile_sha256,
         )
         _extract_tar(resticprofile, tmp_path)
         _install_file(tmp_path / "resticprofile", dest_path / "resticprofile")
@@ -260,7 +229,6 @@ def _install_ci_tools_impl(args: list[str]) -> int:
             ("tofu", ["version"]),
             ("sops", ["--version"]),
             ("age", ["--version"]),
-            ("cosign", ["version"]),
             ("restic", ["version"]),
             ("uv", ["--version"]),
             ("shfmt", ["--version"]),

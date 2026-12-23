@@ -1,0 +1,56 @@
+# Generated at image build from the host's sysext layer manifests; do not edit.
+host = "laptop"
+
+[[layers]]
+name = "laptop-desktop-runtime"
+asset = "laptop-desktop-runtime.sysext.raw"
+release = "sysext-laptop-desktop-runtime-latest"
+extension_release = "extension-release.laptop-desktop-runtime"
+required = true
+capability = "/usr/bin/pipewire"
+enable_units = ["multi-user.target:power-profiles-daemon.service", "multi-user.target:thermald.service", "multi-user.target:upower.service", "multi-user.target:udisks2.service", "multi-user.target:rtkit-daemon.service"]
+enable_user_units = ["sockets.target:pipewire.socket", "sockets.target:pipewire-pulse.socket", "sockets.target:speech-dispatcher.socket", "default.target:wireplumber.service"]
+sysusers = true
+tmpfiles = true
+udev_reload = true
+closure = true
+restart_units = []
+reload_or_restart_units = ["power-profiles-daemon.service", "thermald.service", "upower.service", "udisks2.service", "rtkit-daemon.service"]
+reload_manager = true
+requires = []
+
+[[layers]]
+name = "laptop-credential-apps"
+asset = "laptop-credential-apps.sysext.raw"
+release = "sysext-laptop-credential-apps-latest"
+extension_release = "extension-release.laptop-credential-apps"
+required = true
+capability = "/usr/bin/1password"
+enable_units = []
+enable_user_units = []
+sysusers = false
+tmpfiles = false
+udev_reload = false
+closure = false
+restart_units = []
+reload_or_restart_units = []
+reload_manager = false
+requires = ["laptop-desktop-runtime"]
+
+[[layers]]
+name = "laptop-session-apps"
+asset = "laptop-session-apps.sysext.raw"
+release = "sysext-laptop-session-apps-latest"
+extension_release = "extension-release.laptop-session-apps"
+required = true
+capability = "/usr/bin/start-umbriel"
+enable_units = []
+enable_user_units = []
+sysusers = false
+tmpfiles = false
+udev_reload = false
+closure = false
+restart_units = []
+reload_or_restart_units = []
+reload_manager = true
+requires = ["laptop-desktop-runtime"]

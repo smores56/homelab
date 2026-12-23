@@ -59,19 +59,14 @@ UI, and read-only calendar data stays in the CalDAV collector feed. Any
 non-empty mailbox role is treated as system/protected for rename and delete,
 including unknown or newly advertised roles outside the current provider set.
 
-## Image and deployment
+## Deployment
 
-`image/Containerfile` derives from `ARG
-PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, builds the
-stdlib-only wheel in a builder stage, installs it into `/app/venv` with no index
-or third-party dependency, and runs as numeric `USER 1000:1000`. It has no
-`Secret=` requirement, no secret file path and no state directory. The runtime
-container is owned by the `agent` component's `agent-jmap.container`; this unit
-provides the tested package, image and catalog/publish plumbing. The broker
-`agentgateway` is the only holder of the Fastmail API token and injects it as
-`x-fastmail-api-token` over the internal `agent-jmap.network` bridge; the
-adapter mounts no secret, and the assistant-only live proofs are in
-`units/hosts/server/runbook.md` §5.5–§5.6.
+There is no custom JMAP image or `python-base` image left; the unit provides
+only the tested package. The runtime adapter has no `Secret=` requirement, no
+secret file path and no state directory. Any deployment is owned by the `agent`
+component; the broker `agentgateway` is the only holder of the Fastmail API
+token and injects it as `x-fastmail-api-token` over the internal
+`agent-jmap.network` bridge.
 
 ## Run
 

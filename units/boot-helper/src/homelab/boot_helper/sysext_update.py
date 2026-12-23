@@ -2,8 +2,8 @@
 
 Each layer is an independent release stream: its own asset, digest, extension
 release metadata and ``.prev`` rollback copy. The timer path compares every
-layer's published digest, stages and validates only the changed layers, runs one
-signed ``systemd-sysext refresh`` and probes each changed layer. If a layer fails
+layer's published digest, stages and validates only the changed layers, runs
+``systemd-sysext refresh`` and probes each changed layer. If a layer fails
 the probe only that layer's previous copy is restored and the plane is refreshed
 and probed again. The ``--boot`` path refreshes what is already on disk; the
 ``--first-boot`` path fetches required layers before the login and fails closed
@@ -26,7 +26,6 @@ from ._common import env_default, run
 
 PROG = "sysext-update"
 SHA_RE = re.compile(r"^([0-9a-fA-F]{64}) [ *](.+)$")
-MERGE_POLICY = "root=signed"
 METADATA_KEYS = (
     "EXTENSION_RELOAD_MANAGER",
     "EXTENSION_RESTART_UNITS",
@@ -364,7 +363,7 @@ def _probe_absent(plane_root: str, layer: Layer) -> bool:
 
 def _merge_now() -> bool:
     proc = run(
-        ["systemd-sysext", "refresh", "--image-policy=root=signed"],
+        ["systemd-sysext", "refresh"],
         capture=False,
     )
     return proc.returncode == 0

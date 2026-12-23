@@ -1,4 +1,0 @@
-# Shared bootc Containerfile template. Rendered at build time by homelab-tooling
-# from the host's units/hosts/<host>/image/modules.txt selection, the selected
-# module fragments and the host image fragments. Never commit a rendered copy.
-{{HOST_FRAGMENT}}

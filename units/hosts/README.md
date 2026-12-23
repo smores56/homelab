@@ -4,8 +4,8 @@ Non-owning group for the five machine-scope host units and boot contracts:
 
 - `server` -- `smortress`, the derived uCore bootc server image and boot contract.
 - `edge` -- `smoresnet`, the public VPS bootc image and gateway controller host.
-- `laptop` -- `smorespro`, the laptop bootc image and signed runtime layers.
-- `tang` -- `smorespi`, the arm64 Fedora IoT Tang server image.
+- `laptop` -- `smorespro`, the laptop bootc image and unsigned runtime layers.
+- `tang` -- `smorespi`, a Raspberry Pi OS Lite Tang shell bootstrap/config host (no bootc image).
 - `work` -- `smoreswork`, the non-bootc pseudo-host holding the work Mac's
   `desktop-macos` and `work` host-specific dotfiles payloads.
 
@@ -21,5 +21,5 @@ container holding only these child units and this README. It has no `unit.toml`,
 `mise.toml`, `pyproject.toml`, `state/`, tests or tasks, and all children share
 `scope = "machine"`. Canonical unit IDs and task IDs are path-based, for example
 `units/hosts/server` and `//units/hosts/server:test`. Cross-cutting units
-(`homelab`, `platform`, `python-base`, `materia`, `secrets`, `tofu`, `recovery`,
+(`homelab`, `platform`, `materia`, `secrets`, `tofu`, `recovery`,
 `tooling`) stay flat under `units/`.
