@@ -1,0 +1,12 @@
+#!/bin/sh
+# Guard the laptop image-update service to its 03:00 local night window.
+# systemd re-processes elapsed calendar timers after a sleep, so the timer's
+# Persistent=false is not enough: a laptop that wakes at daytime must skip the
+# window rather than apply/soft-reboot in the middle of the day.
+set -u
+
+hour=${IMAGE_UPDATE_HOUR:-$(date +%H)}
+case "$hour" in
+  03) exit 0 ;;
+  *) exit 1 ;;
+esac

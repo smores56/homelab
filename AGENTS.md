@@ -80,12 +80,12 @@ reader design is in `units/recovery/README.md`.
   (`materia-update.service`, `gateway-update.service`); edge gateway source is
   only `units/materia/state/components/gateway/`. A fresh edge waits for
   `/var/lib/materia/first-sync.complete`.
-- Every host selects `sysext-support`; layers are the named manifests under
-  `units/hosts/<role>/state/sysext/layers/<layer>/`. The laptop carries four
-  layers (`laptop-desktop-runtime`, `laptop-session-apps`,
-  `laptop-credential-apps`, `laptop-network`); other hosts have none and stay
-  no-ops. The tang host is a Raspberry Pi OS Lite shell/config host with no
-  bootc image or sysext units. The full delivery rules are in
+- Only the laptop carries runtime extensions: the named unsigned layer
+  manifests under `units/hosts/laptop/state/sysext/layers/<layer>/` are exactly
+  `laptop-desktop-runtime`, `laptop-session-apps` and
+  `laptop-credential-apps`; other hosts have none. The tang host is a
+  Raspberry Pi OS Lite shell/config host with no bootc image or sysext units.
+  The full delivery rules are in
   [`docs/conventions.md`](docs/conventions.md#delivery).
 - Data lives on `tank/raw`, `tank/state` and `tank/cache`; the grouped
   `backups` component's `profiles.toml` is the one native resticprofile v2
@@ -97,7 +97,7 @@ reader design is in `units/recovery/README.md`.
   beside the pins in `units/tooling/src/homelab/tooling/_catalog.py`.
 - Deploys are pull-only and timer-triggered: `image-update.timer` runs
   `bootc upgrade` (server and edge apply; laptop stages for a person),
-  `sysext-update.timer` updates each configured layer (the laptop's four; no-op
+  `sysext-update.timer` updates each configured layer (the laptop's three; no-op
   on server and edge), and the Materia timers sync component state. Greenboot owns the boot verdict.
 
 ## Before you commit

@@ -1,4 +1,6 @@
-# The laptop desktop/session runtime stack and the shared Fedora closure.
+# The laptop desktop/session runtime stack and the shared Fedora closure not
+# already supplied by the ucore-minimal base (nss, libdrm, libuuid and udisks2
+# stay with the base image rather than duplicating them here).
 # Every package here is extracted into this layer; RPM scriptlets do not run in
 # a sysext build, so manifest sysusers/tmpfiles/udev_reload and enable_units /
 # enable_user_units are the explicit scriptlet effects.
@@ -25,12 +27,9 @@ xdg-desktop-portal-gnome
 gtk3
 gtk4
 libadwaita
-nss
 atk
 at-spi2-atk
-libdrm
 gdk-pixbuf2
-libuuid
 libxshmfence
 gtk4-layer-shell
 ncurses-term
@@ -46,7 +45,6 @@ speech-dispatcher-utils
 xdg-user-dirs
 xdg-utils
 gvfs
-udisks2
 xorg-x11-server-Xwayland
 xwayland-satellite
 wlroots
