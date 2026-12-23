@@ -1,0 +1,73 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+#
+# The three Podman secrets named by the services below are owner-migration gates:
+# the tracked vault has no components.collectors.* leaves yet, so this manifest
+# declares none until the operator re-encrypts them (docs/secrets.md).
+Secrets = []
+
+Scripts = ["collectors-finance.sh"]
+
+[[Services]]
+Service = "collectors-network.service"
+RestartedBy = ["collectors.network"]
+
+[[Services]]
+Service = "mbsync.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["mbsync.service", "mbsyncrc.conf", "collectors.network"]
+
+[[Services]]
+Service = "mbsync.timer"
+Type = "unit"
+RestartedBy = ["mbsync.timer"]
+
+[[Services]]
+Service = "vdirsyncer.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["vdirsyncer.service", "vdirsyncer.conf", "collectors.network"]
+
+[[Services]]
+Service = "vdirsyncer.timer"
+Type = "unit"
+RestartedBy = ["vdirsyncer.timer"]
+
+[[Services]]
+Service = "finance.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["finance.service", "collectors-finance.sh", "hledger-accounts.json", "collectors.network"]
+
+[[Services]]
+Service = "finance.timer"
+Type = "unit"
+RestartedBy = ["finance.timer"]
+
+[[Services]]
+Service = "ffsclient-history.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["ffsclient-history.service", "collectors.network"]
+
+[[Services]]
+Service = "ffsclient-history.timer"
+Type = "unit"
+RestartedBy = ["ffsclient-history.timer"]
+
+[[Services]]
+Service = "beets-import.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["beets-import.service", "beets.yaml"]

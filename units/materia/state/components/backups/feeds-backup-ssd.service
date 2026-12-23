@@ -1,7 +1,7 @@
 [Unit]
 Description=Back up the feeds service to the ssd repository
-Requires=zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-ssd.mount
-After=network-online.target zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-ssd.mount
+Requires=zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-ssd.mount
+After=network-online.target zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-ssd.mount
 ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
 OnFailure=deploy-page@%n.service
 
@@ -32,7 +32,8 @@ ExecStart=/usr/bin/env podman run --rm --pull=always \
   --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/calendar:/raw/calendar:ro \
   --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/finance:/raw/finance:ro \
   --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/history:/raw/history:ro \
-  --volume /var/lib/state/.zfs/snapshot/resticprofile-feeds-ssd/agent/feeds:/state/agent/feeds:ro \
+  --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/sdlc:/raw/sdlc:ro \
+  --volume /var/lib/state/.zfs/snapshot/resticprofile-feeds-ssd/collectors:/state/collectors:ro \
   docker.io/creativeprojects/resticprofile:0.35.0 \
   --lock-wait 4h --config /etc/resticprofile/profiles.toml --name feeds-ssd backup
 ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-feeds-ssd

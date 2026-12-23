@@ -1,4 +1,4 @@
-"""Greenboot health checks, data-plane probe, boot snippet and image triggers."""
+"""Greenboot health checks, raw-data probe, boot snippet and image triggers."""
 
 from __future__ import annotations
 

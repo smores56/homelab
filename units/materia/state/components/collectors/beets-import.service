@@ -1,0 +1,28 @@
+# Organize and tag the mutable /srv/music library with beets after the music
+# dataset is mounted and Navidrome is available. There is deliberately no
+# timer: the operator starts this pass after a music sync/import, and the
+# incremental mark keeps repeated runs cheap.
+[Unit]
+Description=Organize and import music into /srv/music with beets
+Requires=zfs-ready@raw-music.service zfs-ready@state.service
+After=zfs-ready@raw-music.service zfs-ready@state.service navidrome.service
+ConditionPathIsDirectory=/srv/music
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/podman run --rm --replace --name collectors-beets-import \
+  --pull=always \
+  --network none \
+  --read-only --cap-drop=ALL --security-opt no-new-privileges --user 1000:1000 \
+  --tmpfs /tmp:rw,size=64m \
+  --env BEETSDIR=/config \
+  --env HOME=/config \
+  --env PYTHONDONTWRITEBYTECODE=1 \
+  --volume /srv/music:/music:z \
+  --volume /var/lib/state/collectors/beets:/config:z \
+  --volume /var/lib/materia/components/collectors/beets.yaml:/config/config.yaml:ro,z \
+  --entrypoint /lsiopy/bin/beet \
+  docker.io/linuxserver/beets:2.15.0 \
+  import -q /music
+TimeoutStartSec=3600

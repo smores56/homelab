@@ -1,8 +1,5 @@
 # Network for containers that need public egress: the egress proxies and
-# future egress-only peers. The agent-egress.nft policy attached to this bridge
-# blocks private, link-local and host destinations while permitting public
-# addresses; IPv6=false keeps the bridge IPv4-only so the IPv4 nftables policy is
-# the only path.
+# future egress-only peers. IPv6=false keeps the bridge IPv4-only.
 [Unit]
 Description=Agent egress network (filtered public route)
 

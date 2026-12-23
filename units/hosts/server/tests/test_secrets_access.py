@@ -354,7 +354,7 @@ def test_write_path_findings_and_declared_roots(
         "StateDirectory=homelab/update\n"
         "CacheDirectory=restic\n"
         "WorkingDirectory=/var/lib/state/agent/local\n"
-        "ExecStart=/usr/bin/podman run --rm --volume /var/lib/state/agent/feeds:/feeds:z image\n",
+        "ExecStart=/usr/bin/podman run --rm --volume /var/lib/state/collectors/mbsync:/state:z image\n",
         encoding="utf-8",
     )
     completed = tooling_cli("storage-layout", "unit_write_findings", str(good))

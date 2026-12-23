@@ -1,0 +1,16 @@
+directory: /music
+library: /state/library.db
+plugins: []
+import:
+  write: yes
+  copy: no
+  move: no
+  incremental: yes
+  resume: no
+  quiet_fallback: skip
+  timid: no
+  log: /state/beet.log
+paths:
+  default: $albumartist/$album%aunique{}/$track - $title
+  singleton: Non-Album/$artist - $title
+  comp: Compilations/$album%aunique{}/$track - $title

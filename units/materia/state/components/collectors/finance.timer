@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily at 06:30 America/New_York, fetch SimpleFIN into /srv/finance
+
+[Timer]
+OnCalendar=*-*-* 06:30:00 America/New_York
+AccuracySec=1m
+Persistent=true
+Unit=finance.service
+
+[Install]
+WantedBy=timers.target

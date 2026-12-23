@@ -333,45 +333,6 @@ Type = "unit"
 RestartedBy = ["backups-backup@.timer"]
 
 [[Services]]
-Service = "sdlc-backup-ssd.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["sdlc-backup-ssd.service", "profiles.toml"]
-
-[[Services]]
-Service = "backups-backup@sdlc-backup-ssd.timer"
-Type = "unit"
-RestartedBy = ["backups-backup@.timer"]
-
-[[Services]]
-Service = "sdlc-backup-hdd.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["sdlc-backup-hdd.service", "profiles.toml"]
-
-[[Services]]
-Service = "backups-backup@sdlc-backup-hdd.timer"
-Type = "unit"
-RestartedBy = ["backups-backup@.timer"]
-
-[[Services]]
-Service = "sdlc-backup-r2.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["sdlc-backup-r2.service", "profiles.toml"]
-
-[[Services]]
-Service = "backups-backup@sdlc-backup-r2.timer"
-Type = "unit"
-RestartedBy = ["backups-backup@.timer"]
-
-[[Services]]
 Service = "agent-local-backup-ssd.service"
 Type = "unit"
 State = "lazy"

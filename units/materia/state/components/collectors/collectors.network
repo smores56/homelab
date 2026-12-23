@@ -1,0 +1,9 @@
+# Collector egress network. Collectors reach provider APIs over a plain bridge;
+# no agent network is reachable from here. NetworkDeleteOnStop makes an option
+# change recreate the bridge instead of leaving a stale netavark sysctl behind.
+[Unit]
+Description=Smortress collectors network
+
+[Network]
+NetworkName=collectors
+NetworkDeleteOnStop=true

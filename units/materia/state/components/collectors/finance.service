@@ -1,0 +1,20 @@
+# Daily SimpleFIN fetch into /srv/finance, followed by hledger's own parser
+# check over the generated journal in a network-less, read-only container.
+[Unit]
+Description=Fetch SimpleFIN data and write the hledger journal in /srv/finance
+Requires=zfs-ready@raw-finance.service zfs-ready@state.service collectors-network.service
+After=network-online.target zfs-ready@raw-finance.service zfs-ready@state.service collectors-network.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/var/lib/materia/scripts/collectors-finance.sh
+ExecStart=/usr/bin/podman run --rm --replace --name collectors-finance-hledger \
+  --pull=always \
+  --network none \
+  --read-only --cap-drop=ALL --security-opt no-new-privileges --user 1000:1000 \
+  --volume /srv/finance:/data:ro \
+  docker.io/dastapov/hledger:2.0 \
+  hledger -f /data/finance.journal check
+TimeoutStartSec=300

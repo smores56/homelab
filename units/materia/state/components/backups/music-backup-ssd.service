@@ -30,7 +30,6 @@ ExecStart=/usr/bin/env podman run --rm --pull=always \
   --volume /var/cache/restic:/var/cache/restic:rw \
   --volume /var/srv/.zfs/snapshot/resticprofile-music-ssd/music:/raw/music:ro \
   --volume /var/lib/state/.zfs/snapshot/resticprofile-music-ssd/navidrome:/state/navidrome:ro \
-  --volume /var/lib/state/.zfs/snapshot/resticprofile-music-ssd/beets:/state/beets:ro \
   docker.io/creativeprojects/resticprofile:0.35.0 \
   --lock-wait 4h --config /etc/resticprofile/profiles.toml --name music-ssd backup
 ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-music-ssd

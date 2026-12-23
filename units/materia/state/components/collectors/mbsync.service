@@ -1,0 +1,24 @@
+# One download-only isync pass over every Fastmail folder into the Maildir
+# tree under /srv/email. The app password is mounted read-only at uid 1000;
+# isync reads it through PassCmd, so the value never reaches argv or the log.
+[Unit]
+Description=Mirror Fastmail folders into /srv/email (download-only)
+Requires=zfs-ready@raw-email.service zfs-ready@state.service collectors-network.service
+After=network-online.target zfs-ready@raw-email.service zfs-ready@state.service collectors-network.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/podman run --rm --replace --name collectors-mbsync \
+  --pull=always \
+  --network collectors \
+  --read-only --cap-drop=ALL --security-opt no-new-privileges --user 1000:1000 \
+  --tmpfs /tmp:rw,size=16m \
+  --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755 \
+  --secret materia-collectors-fastmail-mail-password,type=mount,target=/run/secrets/fastmail-mail-password,uid=1000,gid=1000,mode=0400 \
+  --volume /srv/email:/mail:z \
+  --volume /var/lib/state/collectors/mbsync:/state:z \
+  --volume /var/lib/materia/components/collectors/mbsyncrc.conf:/mbsyncrc:ro,z \
+  docker.io/theohbrothers/docker-isync:1.5.1
+TimeoutStartSec=900

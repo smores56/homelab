@@ -158,9 +158,11 @@ def test_networks_keep_bridge_shape_and_default_route_decisions(repo_root: Path)
     local = _lines((repo_root / MATERIA / "agent/agent-local.network").read_text(encoding="utf-8"))
     assert "Options=no_default_route=true" in local
     assert "Internal=true" not in local
-    ffs = _lines((repo_root / MATERIA / "agent/agent-ffs.network").read_text(encoding="utf-8"))
-    assert "Internal=true" in ffs
-    assert "Subnet=10.89.73.0/24" in ffs
+    collectors = _lines(
+        (repo_root / MATERIA / "collectors/collectors.network").read_text(encoding="utf-8")
+    )
+    assert "NetworkName=collectors" in collectors
+    assert "NetworkDeleteOnStop=true" in collectors
 
 
 def test_dataset_mount_findings_and_readiness_wiring(repo_root: Path, tooling_cli, layout) -> None:
@@ -309,65 +311,6 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
 
 def reference_ro(volume: str) -> bool:
     return ":ro" in volume.split(":")
-
-
-def test_egress_proxy_policy_and_firefox_sync_allowlist(repo_root: Path) -> None:
-    proxy = (repo_root / MATERIA / "agent/agent-egress-proxy.container").read_text(encoding="utf-8")
-    proxy_networks = _directive(proxy, "Network")
-    assert len(proxy_networks) == 2
-    assert any(re.fullmatch(r"agent-ffs\.network:ip=[0-9.]+", value) for value in proxy_networks)
-    assert "agent-collect.network" in proxy_networks
-    assert any(
-        "egress-policy.json:/etc/homelab/agent/egress-policy.json:ro" in volume
-        for volume in _directive(proxy, "Volume")
-    )
-    data = json.loads(
-        (repo_root / "units/materia/state/components/agent/templates/egress-policy.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert list(data["sources"]) == ["ffs"]
-    assert data["sources"]["ffs"]["allow"] == [
-        "accounts.firefox.com:443",
-        "api.accounts.firefox.com:443",
-        "token.services.mozilla.com:443",
-        "*.sync.services.mozilla.com:443",
-    ]
-    assert (repo_root / MATERIA / "agent/agent-egress-proxy.container").is_file()
-    assert (repo_root / MATERIA / "agent/agent-collect.network").is_file()
-    manifest = (repo_root / MATERIA / "agent/MANIFEST.toml").read_text(encoding="utf-8")
-    assert 'Service = "agent-collect-network.service"' in manifest
-
-
-def test_collector_services_are_standalone_materia_units(repo_root: Path, tooling_cli) -> None:
-    assert not list((repo_root / MATERIA / "agent").glob("agent-collect@*"))
-    for name in (
-        "agent-collect-sync.service",
-        "agent-collect-calendar.service",
-        "agent-collect-finance.service",
-        "agent-mail-stream.service",
-    ):
-        path = repo_root / MATERIA / "agent" / name
-        assert path.is_file(), name
-        text = path.read_text(encoding="utf-8")
-        assert "ghcr.io/smores56/homelab/agent-runtime:latest" in text
-        assert "pyproject" not in text
-        for line in _lines(text):
-            if "ghcr.io/" in line and "Image=" in line:
-                ref = line.removeprefix("Image=")
-                assert tooling_cli("quadlet-images", "app-image-matches", ref).returncode == 0
-    sync = (repo_root / MATERIA / "agent/agent-collect-sync.service").read_text(encoding="utf-8")
-    assert "agent-ffs.network" in sync
-    mail = (repo_root / MATERIA / "agent/agent-mail-stream.service").read_text(encoding="utf-8")
-    assert "Restart=on-failure" in mail or "[Service]" in mail
-    manifest = (repo_root / MATERIA / "agent/MANIFEST.toml").read_text(encoding="utf-8")
-    for name in (
-        "agent-collect-sync.service",
-        "agent-collect-calendar.service",
-        "agent-collect-finance.service",
-        "agent-mail-stream.service",
-    ):
-        assert f'Service = "{name}"' in manifest
 
 
 def test_zot_config_mirror_and_policy(repo_root: Path, tooling_cli, layout) -> None:

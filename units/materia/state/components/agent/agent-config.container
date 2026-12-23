@@ -6,19 +6,17 @@
 # is units/agent-runtime/image/Containerfile's, with the bash and python that image
 # carries, and the bootc image ships neither the program nor this file. The
 # templates are the agent component's native resources under
-# /var/lib/materia/components/agent/templates/, mounted read-only for the
-# hledger account mapping; opencode.json and AGENTS.md are mounted read-only by
-# agent-local instead of being copied into writable state.
+# /var/lib/materia/components/agent/templates/; opencode.json and AGENTS.md are
+# mounted read-only by agent-local instead of being copied into writable state.
 #
 # Seeding is a JSON write plus state directories, and the password is passed on a file
 # descriptor rather than in argv, so the value never reaches a process table or a
-# log line. The templates are copied only when absent: an operator edits the copy
-# in the dataset, so reconciling the template onto a live deployment at every boot
-# would silently revert those edits. The image still owns one file: service.json,
-# rewritten at every boot from the `agent-assistant-password` Podman secret,
-# because the OpenCode server reads its port, password and SHELL from it and
-# offers no file-based password variant. Rotating the secret is therefore a
-# `sops` edit and a restart, not a reseed.
+# log line. The template directory is checked for presence but never copied into
+# writable state. The image still owns one file: service.json, rewritten at every
+# boot from the `agent-assistant-password` Podman secret, because the OpenCode
+# server reads its port, password and SHELL from it and offers no file-based
+# password variant. Rotating the secret is therefore a `sops` edit and a restart,
+# not a reseed.
 #
 # Requires= the state dataset: without it the copy lands on the root filesystem and
 # the assistant starts against an empty home that looks configured. Before= the
@@ -61,8 +59,8 @@ Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw
 Secret=materia-agent-assistant-password,type=mount,target=/run/secrets/agent-assistant-password,uid=0,gid=0,mode=0400
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 Tmpfs=/tmp:rw,size=64m
-# The templates, the hledger account mapping and the roots list: native Materia
-# component content, mounted read-only at the path the seed reads.
+# The shared templates: native Materia component content, mounted read-only for
+# the seed's presence checks and agent-local's config mounts.
 Volume=/var/lib/materia/components/agent/templates:/var/lib/materia/components/agent/templates:ro
 ReadOnly=true
 NoNewPrivileges=true
