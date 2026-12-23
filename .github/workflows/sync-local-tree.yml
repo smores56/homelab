@@ -1,0 +1,27 @@
+name: sync-local-tree
+on:
+  push:
+    branches:
+      - 'smores/agent-runtime-mcp-automation'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: smores/agent-runtime-mcp-automation
+      - name: Sync deletions and executable modes
+        run: |
+          set -euo pipefail
+          rm -f -- 'units/hosts/server/tests/test_agent_gateway_guard.py' 'units/materia/state/components/agent-laptop/agent-laptop-tools-egress.network' 'units/materia/state/components/agent-laptop/agent-laptop-tools.network' 'units/materia/state/components/agent-laptop/templates/coding/entrypoint.sh' 'units/materia/state/components/agent/agent-config.container' 'units/materia/state/components/agent/agent-gateway-guard.nft' 'units/materia/state/components/agent/agent-gateway-guard.sh' 'units/materia/state/components/agent/agent-proxy-guard.nft' 'units/materia/state/components/agent/agent-proxy.network' 'units/materia/state/components/agent/agent-tools-egress.network' 'units/materia/state/components/agent/agent-tools-guard.nft' 'units/materia/state/components/agent/agent-tools.network' 'units/materia/state/components/agent/agentgateway-agents-egress.container' 'units/materia/state/components/agent/agentgateway-agents.container' 'units/materia/state/components/agent/assistant-opencode-update.service' 'units/materia/state/components/agent/assistant-opencode-update.sh' 'units/materia/state/components/agent/assistant-opencode-update.timer' 'units/materia/state/components/agent/browser-cdp-proxy.service' 'units/materia/state/components/agent/browser-cdp-proxy.socket' 'units/materia/state/components/agent/gateway/agents-egress.yaml' 'units/materia/state/components/agent/gateway/agents.yaml' 'units/materia/state/components/agent/templates/coding/entrypoint.sh' 'units/tooling/tests/test_services_agent_config_seed.py'
+          chmod 755 -- 'units/dotfiles/common/state/home/.config/shell/opencode/bash' 'units/materia/state/components/agent-laptop/agent-entrypoint.sh' 'units/materia/state/components/agent-laptop/templates/coding/shell/opencode/bash' 'units/materia/state/components/agent/agent-entrypoint.sh' 'units/materia/state/components/agent/assistant-automation.sh' 'units/materia/state/components/agent/templates/coding/shell/opencode/bash' 'units/materia/state/components/agent/templates/shell/opencode/bash'
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "chore: sync local deletions and modes [skip ci]"
+            git push origin HEAD:smores/agent-runtime-mcp-automation
+          fi
