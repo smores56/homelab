@@ -16,7 +16,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 ASSISTANT_UID = 967
@@ -559,126 +558,6 @@ def selinux_policy_converge(argv: list[str]) -> int:
 
 
 # ---------------------------------------------------------------------------
-# syncthing-hostcheck
-
-
-def _syncthing_curl(
-    argv: list[str], *, capture: bool = False, quiet: bool = False
-) -> subprocess.CompletedProcess[str]:
-    try:
-        return subprocess.run(
-            ["curl", *argv],
-            text=True,
-            stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL if quiet else None,
-            check=False,
-        )
-    except OSError as error:
-        print(f"curl: {error}", file=sys.stderr)
-        return subprocess.CompletedProcess(["curl", *argv], 127, "", "")
-
-
-def syncthing_hostcheck(argv: list[str]) -> int:
-    del argv
-    config = _env("SYNCTHING_CONFIG", "/var/lib/state/syncthing/config/config.xml")
-    gui = _env("SYNCTHING_GUI", "http://127.0.0.1:8384")
-    attempts_text = _env("SYNCTHING_ATTEMPTS", "60")
-    pause_text = _env("SYNCTHING_PAUSE", "5")
-    try:
-        attempts = int(attempts_text)
-        pause = float(pause_text)
-    except ValueError:
-        print(
-            "syncthing-hostcheck: SYNCTHING_ATTEMPTS and SYNCTHING_PAUSE must be numeric",
-            file=sys.stderr,
-        )
-        return 1
-
-    ready = False
-    for _ in range(attempts):
-        health = _syncthing_curl(
-            ["-fsS", "-o", "/dev/null", f"{gui}/rest/noauth/health"],
-            quiet=True,
-        )
-        if health.returncode == 0:
-            ready = True
-            break
-        time.sleep(pause)
-    if not ready:
-        print(f"syncthing-hostcheck: the GUI at {gui} never answered", file=sys.stderr)
-        return 1
-
-    key = ""
-    try:
-        with open(config, encoding="utf-8") as handle:
-            for line in handle:
-                if "<apikey>" in line:
-                    parts = re.split(r"<apikey>|</apikey>", line)
-                    key = re.sub(r"\s", "", parts[1]) if len(parts) > 1 else ""
-                    break
-    except OSError as error:
-        print(
-            f"syncthing-hostcheck: cannot read {config}: {error.strerror}",
-            file=sys.stderr,
-        )
-        return 1
-    if not key:
-        print(
-            f"syncthing-hostcheck: no <apikey> in {config}: the GUI's check cannot be enforced",
-            file=sys.stderr,
-        )
-        return 1
-
-    patched = _syncthing_curl(
-        [
-            "-fsS",
-            "-o",
-            "/dev/null",
-            "-X",
-            "PATCH",
-            "-H",
-            f"X-API-Key: {key}",
-            "-H",
-            "Content-Type: application/json",
-            "-d",
-            '{"insecureSkipHostcheck": false}',
-            f"{gui}/rest/config/gui",
-        ]
-    )
-    if patched.returncode != 0:
-        print("syncthing-hostcheck: the GUI refused the PATCH", file=sys.stderr)
-        return 1
-
-    readback = _syncthing_curl(
-        ["-fsS", "-H", f"X-API-Key: {key}", f"{gui}/rest/config/gui"],
-        capture=True,
-    )
-    if readback.returncode != 0:
-        print("syncthing-hostcheck: the GUI read-back failed", file=sys.stderr)
-        return 1
-    try:
-        document = json.loads(readback.stdout)
-    except json.JSONDecodeError:
-        print("syncthing-hostcheck: the GUI read-back was not JSON", file=sys.stderr)
-        return 1
-    state = document.get("insecureSkipHostcheck") if isinstance(document, dict) else None
-    if state is False:
-        print("syncthing-hostcheck: the GUI's host check is on")
-        return 0
-    if isinstance(state, bool):
-        rendered = "true" if state else "false"
-    elif state is None:
-        rendered = "null"
-    else:
-        rendered = str(state)
-    print(
-        f"syncthing-hostcheck: the GUI still reports insecureSkipHostcheck={rendered or 'missing'}",
-        file=sys.stderr,
-    )
-    return 1
-
-
-# ---------------------------------------------------------------------------
 # user-password
 
 PASSWORD_HASH_RE = re.compile(r"\$6\$[^\n$]{1,16}\$[./A-Za-z0-9]{86}")
@@ -736,6 +615,5 @@ COMMANDS = {
     "agent-config-seed": agent_config_seed,
     "selinux-policy-converge": selinux_policy_converge,
     "sops-decrypt": sops_decrypt,
-    "syncthing-hostcheck": syncthing_hostcheck,
     "user-password": user_password,
 }

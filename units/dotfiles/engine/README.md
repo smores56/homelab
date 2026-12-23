@@ -45,9 +45,10 @@ On a personal Linux machine, one command does everything. It clones into
 tree is linked into `$HOME`. The server's `/srv` is `sudo`-gated and the
 machine keeps its own workspace there, separate from the operator's clones.
 
-`~/Sync` exists only on the Linux desktop: it is the Syncthing file plane,
-owned by the user at mode 700 so the `agent` account cannot read the notes or
-vault. `smortress` has no copy in the account, and the work Mac creates none.
+`~/Sync` exists only on the Linux desktop: it is the laptop's file plane for
+the Materia-managed Syncthing container, owned by the user at mode 700 so the
+`agent` account cannot read the notes or vault. `smortress` has no copy in the
+account, and the work Mac creates none.
 
 ```sh
 curl -fsSL https://bootstrap.sammohr.dev | sh
@@ -158,7 +159,7 @@ private groups overlap: work and personal share only `common`.
 | --- | --- | --- |
 | `common` | all | fish, mitos, local-only zellij session `main`, yazi and its preview stack, lazygit, gh-stack, `sdlc`, the shared env, global mise config, the wallpaper mirror helper and the terminal font installer |
 | `personal` | smortress, smorespro | personal git identity, the tailnet `smortress` route, and the `r`/`gc`/`sm`/`sn` helpers |
-| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio, OpenCode), the Syncthing user service, rclone, the daily wallpaper mirror timer, sudo agent/YubiKey units, the runtime layers' Luciole, GTK3 dark base and native Zen, the native 1Password app (`design:credential-boundary` owns Zen and 1Password), and the Rosé Pine Moon theme with Noctalia's app templates |
+| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio, OpenCode), rclone, the daily wallpaper mirror timer, sudo agent/YubiKey units, the runtime layers' Luciole, GTK3 dark base and native Zen, the native 1Password app (`design:credential-boundary` owns Zen and 1Password), and the Rosé Pine Moon theme with Noctalia's app templates |
 | `desktop-macos` | smoreswork | AeroSpace, the screenshot helper, Zellij.app, macOS defaults, the zsh login shell, rclone and the daily launchd wallpaper mirror |
 | `work` | smoreswork | work env and git identity, work remotes over https, Claude Code (rules, settings, skills, `ccline`), Docker Desktop; no personal vault outputs |
 
@@ -320,10 +321,10 @@ agent-browser `0.45.0`) and are installed into `/var/lib/state/agent/coding/.loc
 by the entrypoint; the old weekly updater and `~/.opencode/bin` copy are
 retired.
 
-Syncthing on the laptop is the mise user tool `aqua:syncthing/syncthing` run by
-the `desktop-linux` profile's `dev.mise.syncthing.service` (rendered by
-`mise bootstrap` from `~/.local/share/mise/shims/syncthing`), not an image
-package enabled globally.
+Syncthing and Stremio on the laptop are not dotfiles services or tools: they
+run as Materia system components (`syncthing-laptop` and `stremio`), with their
+containers, declarative configuration and state under `/var/lib/state`. The
+dotfiles keep `~/Sync` as the private file plane.
 
 OpenCode provides its own browser control, so the dotfiles no longer start a
 dedicated agent browser profile or register a local browse MCP server. Zen and

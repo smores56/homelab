@@ -40,7 +40,7 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `opdshelf` | smortress | `opdshelf.container`, `opdshelf.network`, component `MANIFEST.toml` |
 | `beszel` | smortress | hub and agent containers, network, component `MANIFEST.toml` |
 | `navidrome` | smortress | container, network, component `MANIFEST.toml` |
-| `syncthing` | smortress | sync, host-check and GUI proxy Caddy containers, `Caddyfile`, component `MANIFEST.toml` |
+| `syncthing` | smortress | rootful sync container, `config.xml.gotmpl`, `syncthing-config.service`/`syncthing-config.sh`, component `MANIFEST.toml` |
 | `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, component `MANIFEST.toml` |
 | `owner-secrets` | smortress, smorespro | root oneshot `owner-secrets-render.service`/`owner-secrets-render.sh` prepared to render the five `0600` `1000:1000` owner files under `/var/home/smores` from component-scoped Podman secrets (gh token, SSH key, shared OpenCode server password, Noctalia CalDAV password, wrapped sops age key); manifest declares `Secrets = []` and leaves the service `State = "lazy"`, `Disabled = true` until the owner adds the five `components.owner-secrets.*` leaves (see `docs/secrets.md`), component `MANIFEST.toml` |
 | `backups` | smortress | root oneshot `backup-secrets-render.service`/`backup-secrets-render.sh` extracting the existing `hosts.server.restic.password` and `hosts.server.r2` leaves at runtime to render `/run/homelab/secrets/restic-password.yaml` and `r2-credentials.yaml`; one shared `profiles.toml` and `backups-backup@.timer` with 12 services × `ssd`/`hdd`/`r2` concrete backup services and timer instances, component `MANIFEST.toml` |
@@ -50,6 +50,8 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
 | `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config, component `MANIFEST.toml` |
 | `agent-laptop` | smorespro | rootful numeric `1000:1000` `agent-coding.container` and `templates/coding/` (pinned mise profile, one-coordinator plugin, key-free code config and entrypoint), plus the `agent-laptop-agentgateway{,-egress}.container` MCP broker/relay and its `agent-laptop-{tools,tools-egress,egress}.network` bridges; component `MANIFEST.toml` |
+| `syncthing-laptop` | smorespro | rootful sync container, `config.xml.gotmpl`, `syncthing-laptop-config.service`/`syncthing-laptop-config.sh`, component `MANIFEST.toml` |
+| `stremio` | smorespro | upstream Stremio streaming container with `/var/lib/state/stremio` state and loopback media ports, component `MANIFEST.toml` |
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `caddy.container`, `recovery.container`, `recovery.secret.json`, component `MANIFEST.toml` |
 
 `units/materia/state/secrets/vault.yml` is the single central SOPS vault:
@@ -235,21 +237,36 @@ on recreation. `immich-server` also joins `agent-immich.network` at fixed
 `10.89.76.3` for the gateway broker. Live station proofs are in
 `units/hosts/server/runbook.md` §5.4 and §5.12.
 
-### syncthing
+### syncthing and syncthing-laptop
 
-The Syncthing vault is `/srv/files`; identity and configuration are
-`/var/lib/state/syncthing/config`, and version history is
-`/var/lib/state/syncthing/versions`. Syncthing runs on the host network because
-sync is not HTTP; the GUI listens only on `127.0.0.1:8384` and is fronted by the
-component-owned `syncthing-gui-proxy.container` (upstream Caddy on the host
-network, bound to loopback `127.0.0.1:8385`) and Tailscale Serve as `svc:sync`.
-The component installs and starts the proxy beside the host-check so a
-host-check restart cannot leave the route disabled. The grouped `backups` component's `files-{ssd,hdd,r2}` profiles name
+Both hosts run Syncthing as rootful system Podman containers managed by Materia:
+`syncthing` on smortress serves `/srv/files`, and `syncthing-laptop` on
+smorespro serves `~/Sync` (`/var/home/smores/Sync` in the container). Both
+run on the host network because sync is not HTTP, both GUIs listen only on
+`127.0.0.1:8384`, and neither is published on Tailscale or through a proxy. Open
+a GUI through `ssh -N -L 8384:127.0.0.1:8384 smores@smortress` (or
+`smores@smorespro`) and pair the two devices by device ID or invitation.
+
+Each component renders `config.xml.gotmpl` with the `files` Send & Receive folder
+and staggered versioning under `/var/lib/state/syncthing/versions`. Its config
+service seeds `/var/lib/state/syncthing/config/config.xml` once, only while the
+live file is absent; later applies preserve the device identity, certificates
+and paired peers. On smortress the `files-{ssd,hdd,r2}` profiles name
 `/raw/files` and `/state/syncthing` with the `unit:files` and `verified` tags;
 its `files-backup-{ssd,hdd,r2}.service` and matching `backups-backup@` timer
-instances take their own ZFS snapshot around one resticprofile run. A restored identity must not be started as a second live Syncthing: restore it to a scratch
-path, pause the peers, and designate a primary first (`units/hosts/server/runbook.md`
-§6.1). Live station proofs are in `units/hosts/server/runbook.md` §5.4 and §5.12.
+instances take their own ZFS snapshot around one resticprofile run. A restored
+identity must not be started as a second live Syncthing: restore it to a scratch
+path, pause the peers, and designate a primary first
+(`units/hosts/server/runbook.md` §6.1). Live station proofs are in
+`units/hosts/server/runbook.md` §5.4 and §5.12.
+
+### stremio
+
+The `stremio` component runs on smorespro only. It uses the upstream
+`docker.io/stremio/server:latest` image with `AutoUpdate=registry`, binds
+`127.0.0.1:11470` and `127.0.0.1:12470`, passes `/dev/dri` for VAAPI, and mounts
+`/var/lib/state/stremio` at `/root/.stremio-server`; there is no custom image
+build in the dotfiles.
 
 ### agent and host-jobs
 

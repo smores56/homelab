@@ -34,6 +34,9 @@ APP_IMAGES: tuple[str, ...] = (
     "beszel|docker.io/henrygd/beszel:latest",
     "beszel-agent|docker.io/henrygd/beszel-agent:alpine",
     "syncthing|docker.io/syncthing/syncthing:latest",
+    # Stremio's streaming server runs on the laptop as a Materia component; the
+    # upstream image is unmodified and its state stays under /var/lib/state.
+    "stremio|docker.io/stremio/server:latest",
     # The music server (SDLC #835). The library is mounted read-only; the database
     # is a state dataset in the music restore unit, not a second one.
     "navidrome|docker.io/navidrome/navidrome:latest",

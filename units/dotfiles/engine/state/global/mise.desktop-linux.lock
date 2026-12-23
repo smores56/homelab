@@ -19,23 +19,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-amd64.zip"
 url_api = "https://api.github.com/repos/rclone/rclone/releases/assets/717751926"
 
-[[tools."aqua:syncthing/syncthing"]]
-version = "2.2.0"
-backend = "aqua:syncthing/syncthing"
-specifiers = ["2.2.0"]
-
-[tools."aqua:syncthing/syncthing"."platforms.linux-arm64"]
-checksum = "sha256:b318c3e4952685cc339587a5039a704e5f6c74fe39dd734b5623306f83ae4a36"
-url = "https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-linux-arm64-v2.2.0.tar.gz"
-url_api = "https://api.github.com/repos/syncthing/syncthing/releases/assets/849897323"
-provenance = "github-attestations"
-
-[tools."aqua:syncthing/syncthing"."platforms.linux-x64"]
-checksum = "sha256:7482a95771c7ac7adf1b59dd1c471ca11ab54387c35557a209d09a7b363dcda4"
-url = "https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-linux-amd64-v2.2.0.tar.gz"
-url_api = "https://api.github.com/repos/syncthing/syncthing/releases/assets/849897289"
-provenance = "github-attestations"
-
 [[tools."aqua:umlx5h/gtrash"]]
 version = "0.0.6"
 backend = "aqua:umlx5h/gtrash"

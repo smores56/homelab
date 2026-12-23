@@ -1149,18 +1149,27 @@ curl -fsS https://smortress.<tailnet>.ts.net/wallpapers/ | head
 systemctl status zfs-ready@raw-wallpapers.service   # an empty listing means not mounted
 ```
 
-The Syncthing GUI is reachable only through the `svc:sync` Service: a loopback
-proxy answers on `127.0.0.1:8385` and forwards with the Host rewritten, and
-`syncthing-hostcheck.service` writes the GUI's own host check back on at
-every boot.
+The Syncthing GUI is not exposed on Tailscale: both ends run rootful system
+containers and each GUI listens only on `127.0.0.1:8384`. Reach it through an
+SSH tunnel from a workstation or the laptop and browse
+`http://127.0.0.1:8384`:
 
 ```sh
-sudo systemctl status syncthing-hostcheck.service
+ssh -N -L 8384:127.0.0.1:8384 smores@smortress
+sudo systemctl status syncthing.service syncthing-config.service
 sudo curl -fsS -H 'Host: evil.example' -o /dev/null -w '%{http_code}\n' \
   http://127.0.0.1:8384/rest/noauth/health          # 403: the check is on
-curl -fsS -o /dev/null -w '%{http_code}\n' https://sync.<tailnet>.ts.net/rest/noauth/health
-tailscale serve status                              # no :10000 entry
+tailscale serve status                              # no svc:sync and no :10000
 ```
+
+The GUI has no password of its own: the loopback listener plus the SSH tunnel
+is its access boundary. Pair devices through the GUI's Actions → Show ID /
+invite flow. The first start of `syncthing-config.service` seeds
+`/var/lib/state/syncthing/config/config.xml` from the component's rendered
+`config.xml.gotmpl`; later writes to the live file are preserved, so Materia
+applies never replace the identity. The grouped `backups` component's
+`files-{ssd,hdd,r2}` profiles include `/srv/files` and
+`/var/lib/state/syncthing`.
 
 The identity and the peer list live in `/var/lib/state/syncthing/config`, and
 they are only there while `tank/state/syncthing-config` is mounted at that path.
@@ -1187,22 +1196,9 @@ sudo systemctl start syncthing.service
 The old ID is back afterwards, so no peer needs re-adding. Keep the legacy mount
 until a sync cycle is clean, then retire it with `sudo zfs set canmount=off`.
 
-A route that still answers on `10000` is a stale handler:
-`sudo systemctl start tailscale-serve.service` retires it, or do it by
-hand with `tailscale serve --https=10000 off`.
-
-A dead proxy or a failed enforcement is a GUI nobody can open. This hand recovery
-is a stopgap, because a reboot re-runs the enforcement and the Serve producer:
-
-```sh
-key=$(sudo sed -n 's:.*<apikey>\(.*\)</apikey>.*:\1:p' /var/lib/state/syncthing/config/config.xml)
-sudo curl -fsS -X PATCH -H "X-API-Key: $key" -H 'Content-Type: application/json' \
-  -d '{"insecureSkipHostcheck": true}' http://127.0.0.1:8384/rest/config/gui
-sudo tailscale serve --bg --https=10000 http://127.0.0.1:8384
-```
-
-The GUI has no password of its own: the tailnet-only route is its whole access
-control.
+A stale `svc:sync` or `10000` handler left by an older route is pruned by
+`sudo systemctl start tailscale-serve.service`, which clears every Service not
+in its declaration list and turns off undeclared host ports.
 
 ### 4.10 Daily deploy and greenboot rollback drill
 
@@ -1452,10 +1448,9 @@ dump is root-only and is in no other copy.
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' https://immich.<tailnet>.ts.net/api/server/ping
 curl -fsS -o /dev/null -w '%{http_code}\n' https://opds.<tailnet>.ts.net/healthz
-curl -fsS -o /dev/null -w '%{http_code}\n' https://sync.<tailnet>.ts.net/rest/noauth/health
 ```
 
-All three answer 200 from a tailnet device. From a machine on the LAN that is
+Both answer 200 from a tailnet device. From a machine on the LAN that is
 **not** on the tailnet, both of these must time out: a connection means the
 default zone is no longer `drop` or a Quadlet published an address it should not
 have.

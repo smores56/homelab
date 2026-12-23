@@ -557,8 +557,17 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
     assert "--dir /data --appendonly yes" in valkey
     syncthing = _text(repo_root, f"{MATERIA}/syncthing/syncthing.container")
     assert "Network=host" in _lines(syncthing)
+    assert "Environment=STGUIADDRESS=127.0.0.1:8384" in _lines(syncthing)
+    assert (
+        "Requires=zfs-ready@raw-files.service zfs-ready@state.service syncthing-config.service"
+        in _lines(syncthing)
+    )
     assert not any(line.startswith("PublishPort=") for line in _lines(syncthing))
     assert not any(line.startswith("User=") for line in _lines(syncthing))
+    syncthing_laptop = _text(repo_root, f"{MATERIA}/syncthing-laptop/syncthing-laptop.container")
+    assert "Network=host" in _lines(syncthing_laptop)
+    assert "Environment=STGUIADDRESS=127.0.0.1:8384" in _lines(syncthing_laptop)
+    assert not any(line.startswith("PublishPort=") for line in _lines(syncthing_laptop))
 
     backups = f"{MATERIA}/backups"
     for target in ("ssd", "hdd", "r2"):
@@ -1119,11 +1128,14 @@ def test_components_own_quadlets_and_no_static_copies_remain(repo_root: Path) ->
     assert (repo_root / MATERIA / "opdshelf/opdshelf.container").is_file()
     assert (repo_root / MATERIA / "immich/immich-server.container").is_file()
     assert (repo_root / MATERIA / "syncthing/syncthing.container").is_file()
+    assert (repo_root / MATERIA / "syncthing-laptop/syncthing-laptop.container").is_file()
+    assert (repo_root / MATERIA / "stremio/stremio.container").is_file()
+    assert not (repo_root / MATERIA / "syncthing/Caddyfile").exists()
+    assert not (repo_root / MATERIA / "syncthing/syncthing-gui-proxy.container").exists()
     for relative in (
         "units/hosts/server/state/quadlet/opdshelf.container",
         "units/hosts/server/state/quadlet/opdshelf.network",
         "units/hosts/server/state/quadlet/immich-server.container",
         "units/hosts/server/state/quadlet/syncthing.container",
-        "units/hosts/server/state/systemd/syncthing-gui-proxy.service",
     ):
         assert not (repo_root / relative).exists(), relative

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -168,12 +169,23 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "opdshelf.container",
         "opdshelf.network",
     },
+    "stremio": {
+        "MANIFEST.toml",
+        "stremio.container",
+    },
     "syncthing": {
         "MANIFEST.toml",
-        "Caddyfile",
+        "config.xml.gotmpl",
+        "syncthing-config.service",
+        "syncthing-config.sh",
         "syncthing.container",
-        "syncthing-hostcheck.container",
-        "syncthing-gui-proxy.container",
+    },
+    "syncthing-laptop": {
+        "MANIFEST.toml",
+        "config.xml.gotmpl",
+        "syncthing-laptop-config.service",
+        "syncthing-laptop-config.sh",
+        "syncthing-laptop.container",
     },
     "warpgate": {
         "MANIFEST.toml",
@@ -244,8 +256,8 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     "immich/immich-valkey.container": "docker.io/valkey/valkey:latest",
     "navidrome/navidrome.container": "docker.io/navidrome/navidrome:latest",
     "opdshelf/opdshelf.container": "docker.io/koalilla/opds-server:latest",
-    "syncthing/syncthing-hostcheck.container": ("ghcr.io/smores56/homelab/agent-runtime:latest"),
-    "syncthing/syncthing-gui-proxy.container": "docker.io/library/caddy:2",
+    "stremio/stremio.container": "docker.io/stremio/server:latest",
+    "syncthing-laptop/syncthing-laptop.container": "docker.io/syncthing/syncthing:latest",
     "syncthing/syncthing.container": "docker.io/syncthing/syncthing:latest",
     "wallpapers/wallpapers.container": "docker.io/library/caddy:2",
     "warpgate/warpgate.container": (
@@ -790,38 +802,174 @@ def test_opdshelf_component_network_and_container(state_root: Path) -> None:
     assert (component / "opdshelf.network").is_file()
 
 
-def test_syncthing_component_units_and_hostcheck_proxy(state_root: Path) -> None:
+def _config_xml(component: Path) -> ET.Element:
+    root = ET.fromstring((component / "config.xml.gotmpl").read_text(encoding="utf-8"))
+    assert root.tag == "configuration"
+    assert root.attrib["version"] == "52"
+    return root
+
+
+def test_syncthing_component_units_and_declarative_config(state_root: Path) -> None:
     component = state_root / "components" / "syncthing"
     syncthing = _unit(state_root, "syncthing", "syncthing.container")
     assert syncthing.value("Container", "Image") == "docker.io/syncthing/syncthing:latest"
     assert syncthing.value("Container", "Network") == "host"
-    hostcheck = _unit(state_root, "syncthing", "syncthing-hostcheck.container")
-    assert hostcheck.value("Container", "Image") == (
-        "ghcr.io/smores56/homelab/agent-runtime:latest"
+    assert syncthing.value("Container", "AutoUpdate") == "registry"
+    assert not syncthing.has_key("Container", "PublishPort")
+    environment = unit_environment(syncthing)
+    assert environment["STGUIADDRESS"] == "127.0.0.1:8384"
+    assert environment["STNOUPGRADE"] == "1"
+    assert environment["PUID"] == "1000"
+    assert environment["PGID"] == "1000"
+    assert syncthing.values("Container", "Volume") == (
+        "/var/lib/state/syncthing/config:/var/syncthing/config:z",
+        "/srv/files:/srv/files:z",
+        "/var/lib/state/syncthing/versions:/var/lib/syncthing/versions:z",
     )
-    proxy = _unit(state_root, "syncthing", "syncthing-gui-proxy.container")
-    assert proxy.value("Container", "Image") == "docker.io/library/caddy:2"
-    assert proxy.value("Container", "AutoUpdate") == "registry"
-    assert proxy.value("Container", "Network") == "host"
-    assert proxy.value("Container", "User") == "1000:1000"
-    assert proxy.value("Container", "SecurityLabelDisable") == "true"
-    assert proxy.value("Container", "ReadOnly") == "true"
-    assert proxy.value("Container", "DropCapability") == "ALL"
-    assert proxy.value("Container", "Volume") == (
-        "/var/lib/materia/components/syncthing/Caddyfile:/etc/caddy/Caddyfile:ro"
+    requires = {token for value in syncthing.values("Unit", "Requires") for token in value.split()}
+    assert {
+        "zfs-ready@raw-files.service",
+        "zfs-ready@state.service",
+        "syncthing-config.service",
+    } <= requires
+    after = {token for value in syncthing.values("Unit", "After") for token in value.split()}
+    assert {"network-online.target", "syncthing-config.service"} <= after
+
+    config_service = _unit(state_root, "syncthing", "syncthing-config.service")
+    assert config_service.value("Service", "Type") == "oneshot"
+    assert config_service.value("Service", "RemainAfterExit") == "yes"
+    assert (
+        config_service.value("Service", "ExecStart")
+        == "/var/lib/materia/scripts/syncthing-config.sh"
     )
-    requires = {token for value in proxy.values("Unit", "Requires") for token in value.split()}
-    assert "syncthing-hostcheck.service" in requires
-    assert "selinux-caddy-proxy.service" not in requires
+    assert "zfs-ready@state.service" in {
+        token for value in config_service.values("Unit", "Requires") for token in value.split()
+    }
+    assert config_service.value("Unit", "Before") == "syncthing.service"
+
     rows = _service_rows(_manifest(state_root, "syncthing"))
-    assert rows["syncthing-gui-proxy.service"]["RestartedBy"] == [
-        "syncthing-gui-proxy.container",
+    assert rows["syncthing-config.service"] == {
+        "Service": "syncthing-config.service",
+        "Type": "unit",
+        "RestartedBy": [
+            "syncthing-config.service",
+            "syncthing-config.sh",
+            "config.xml",
+        ],
+    }
+    assert rows["syncthing.service"] == {
+        "Service": "syncthing.service",
+        "RestartedBy": ["syncthing.container"],
+    }
+
+    xml = _config_xml(component)
+    folder = xml.find("folder")
+    assert folder is not None
+    assert folder.attrib["id"] == "files"
+    assert folder.attrib["path"] == "/srv/files"
+    assert folder.attrib["type"] == "sendreceive"
+    versioning = folder.find("versioning")
+    assert versioning is not None and versioning.attrib["type"] == "staggered"
+    assert versioning.findtext("fsPath") == "/var/lib/syncthing/versions"
+    assert xml.findtext("gui/address") == "127.0.0.1:8384"
+    assert "install -d -m 0750 -o 1000 -g 1000" in (component / "syncthing-config.sh").read_text(
+        encoding="utf-8"
+    )
+    for removed in (
         "Caddyfile",
+        "syncthing-gui-proxy.container",
         "syncthing-hostcheck.container",
-    ]
-    assert (component / "syncthing-gui-proxy.container").is_file()
-    assert (component / "Caddyfile").is_file()
-    assert not (component / "syncthing-gui-proxy.service").exists()
+    ):
+        assert not (component / removed).exists(), removed
+
+
+def test_syncthing_laptop_component_units_and_declarative_config(
+    state_root: Path,
+) -> None:
+    component = state_root / "components" / "syncthing-laptop"
+    syncthing = _unit(state_root, "syncthing-laptop", "syncthing-laptop.container")
+    assert syncthing.value("Container", "Image") == "docker.io/syncthing/syncthing:latest"
+    assert syncthing.value("Container", "Network") == "host"
+    assert syncthing.value("Container", "AutoUpdate") == "registry"
+    assert not syncthing.has_key("Container", "PublishPort")
+    environment = unit_environment(syncthing)
+    assert environment["STGUIADDRESS"] == "127.0.0.1:8384"
+    assert environment["STNOUPGRADE"] == "1"
+    assert environment["PUID"] == "1000"
+    assert environment["PGID"] == "1000"
+    assert syncthing.values("Container", "Volume") == (
+        "/var/lib/state/syncthing/config:/var/syncthing/config:z",
+        "/var/home/smores/Sync:/var/home/smores/Sync:z",
+        "/var/lib/state/syncthing/versions:/var/lib/syncthing/versions:z",
+    )
+    requires = {token for value in syncthing.values("Unit", "Requires") for token in value.split()}
+    assert "syncthing-laptop-config.service" in requires
+    assert not any(token.startswith("zfs-ready@") for token in requires)
+    after = {token for value in syncthing.values("Unit", "After") for token in value.split()}
+    assert {"network-online.target", "syncthing-laptop-config.service"} <= after
+
+    config_service = _unit(state_root, "syncthing-laptop", "syncthing-laptop-config.service")
+    assert config_service.value("Service", "Type") == "oneshot"
+    assert config_service.value("Service", "RemainAfterExit") == "yes"
+    assert (
+        config_service.value("Service", "ExecStart")
+        == "/var/lib/materia/scripts/syncthing-laptop-config.sh"
+    )
+    assert not config_service.has_key("Unit", "Requires")
+    assert config_service.value("Unit", "Before") == "syncthing-laptop.service"
+
+    rows = _service_rows(_manifest(state_root, "syncthing-laptop"))
+    assert rows["syncthing-laptop-config.service"] == {
+        "Service": "syncthing-laptop-config.service",
+        "Type": "unit",
+        "RestartedBy": [
+            "syncthing-laptop-config.service",
+            "syncthing-laptop-config.sh",
+            "config.xml",
+        ],
+    }
+    assert rows["syncthing-laptop.service"] == {
+        "Service": "syncthing-laptop.service",
+        "RestartedBy": ["syncthing-laptop.container"],
+    }
+
+    xml = _config_xml(component)
+    folder = xml.find("folder")
+    assert folder is not None
+    assert folder.attrib["id"] == "files"
+    assert folder.attrib["path"] == "/var/home/smores/Sync"
+    assert folder.attrib["type"] == "sendreceive"
+    versioning = folder.find("versioning")
+    assert versioning is not None and versioning.attrib["type"] == "staggered"
+    assert versioning.findtext("fsPath") == "/var/lib/syncthing/versions"
+    assert xml.findtext("gui/address") == "127.0.0.1:8384"
+    script = (component / "syncthing-laptop-config.sh").read_text(encoding="utf-8")
+    assert "install -d -m 0700 -o 1000 -g 1000" in script
+    assert "if [[ -e $config ]]; then" in script
+
+
+def test_stremio_component_container_and_manifest(state_root: Path) -> None:
+    component = state_root / "components" / "stremio"
+    container = _unit(state_root, "stremio", "stremio.container")
+    assert container.value("Container", "Image") == "docker.io/stremio/server:latest"
+    assert container.value("Container", "AutoUpdate") == "registry"
+    assert container.value("Container", "ContainerName") == "stremio"
+    assert container.value("Container", "Volume") == (
+        "/var/lib/state/stremio:/root/.stremio-server:z"
+    )
+    assert container.value("Container", "AddDevice") == "/dev/dri"
+    assert container.values("Container", "PublishPort") == (
+        "127.0.0.1:11470:11470",
+        "127.0.0.1:12470:12470",
+    )
+    assert unit_environment(container)["CASTING_DISABLED"] == "1"
+    assert container.value("Install", "WantedBy") == "multi-user.target"
+    rows = _service_rows(_manifest(state_root, "stremio"))
+    assert rows["stremio.service"] == {
+        "Service": "stremio.service",
+        "RestartedBy": ["stremio.container"],
+    }
+    assert not (component / "Containerfile").exists()
 
 
 def test_zot_component_pull_through_cache(state_root: Path) -> None:

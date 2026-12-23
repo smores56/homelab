@@ -26,7 +26,7 @@ EXPECTED_COMMANDS = {
     "warpgate-access",
     "zfs-ready",
 }
-DEV_ONLY_COMMANDS = {"agent-config-seed", "syncthing-hostcheck"}
+DEV_ONLY_COMMANDS = {"agent-config-seed"}
 
 
 def test_helper_cli_exposes_only_the_boot_contract_commands() -> None:

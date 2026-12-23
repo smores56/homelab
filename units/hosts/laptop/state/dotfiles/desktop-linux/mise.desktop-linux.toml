@@ -4,8 +4,6 @@
 [tools]
 "aqua:umlx5h/gtrash" = { version = "0.0.6", os = ["linux"] }
 "aqua:rclone/rclone" = { version = "1.76.0", os = ["linux"] }
-# Syncthing runs as the owner's file-sync service from the user tool plane.
-"aqua:syncthing/syncthing" = { version = "2.2.0", os = ["linux"], platforms = ["linux-x64", "linux-arm64"] }
 
 # The GUI apps Flathub ships are user Flatpaks here; 1Password and Zen stay
 # native because both need the host (Zen talks to the native 1Password app),
@@ -131,20 +129,6 @@ randomized_delay_sec = "1h"
 persistent = true
 unit = "flatpak-update"
 start = false
-
-# Syncthing is a per-user sync daemon now, not a bootc package: the mise
-# user tool installs the binary and this service runs it from the shim. The
-# state and config stay in the owner's XDG directories, and the laptop's
-# public firewalld zone opens its 22000/tcp+udp sync ports.
-[bootstrap.services.syncthing]
-scope = "user"
-description = "Syncthing file sync"
-command = "~/.local/share/mise/shims/syncthing serve --no-browser --no-restart --logflags=0"
-environment = { PATH = "~/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin", STNOUPGRADE = "1" }
-working_directory = "~"
-restart = "on-failure"
-requires_tools = true
-enabled = true
 
 [bootstrap.directories."~/.config/systemd/user/dev.mise.flatpak-update.service.d"]
 os = "linux"

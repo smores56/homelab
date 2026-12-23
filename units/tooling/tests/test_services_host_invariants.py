@@ -157,28 +157,37 @@ def test_source_watch_roots_config_and_quadlet_contract() -> None:
     assert 'Service = "source-watch.service"' in manifest
 
 
-def test_syncthing_hostcheck_quadlet_and_proxy_contract() -> None:
-    quadlet = text("units/materia/state/components/syncthing/syncthing-hostcheck.container")
-    assert "Type=oneshot" in quadlet
-    assert "RemainAfterExit=yes" in quadlet
-    assert "Entrypoint=/usr/libexec/syncthing-hostcheck" in quadlet
-    assert "syncthing.service" in quadlet
-    assert "zfs-ready@state.service" in quadlet
-    assert "Network=host" in quadlet
-    assert "User=1000:1000" in quadlet
-    assert "DropCapability=ALL" in quadlet
-    assert "ReadOnly=true" in quadlet
-    assert "Volume=/var/lib/state/syncthing/config:/var/lib/state/syncthing/config:ro" in quadlet
-    assert "AddCapability=" not in quadlet
-    assert "TimeoutStartSec=360" in quadlet
-    proxy = text("units/materia/state/components/syncthing/syncthing-gui-proxy.container")
-    assert "Image=docker.io/library/caddy:2" in proxy
-    assert "Network=host" in proxy
-    assert "Requires=syncthing-hostcheck.service" in proxy
-    assert "After=" in proxy and "syncthing-hostcheck.service" in proxy
-    assert "SecurityLabelDisable=true" in proxy
-    assert "selinux-caddy-proxy" not in proxy
-    assert "Volume=/var/lib/materia/components/syncthing/Caddyfile:/etc/caddy/Caddyfile:ro" in proxy
+def test_syncthing_system_containers_and_declarative_config_contract() -> None:
+    server = text("units/materia/state/components/syncthing/syncthing.container")
+    assert "Image=docker.io/syncthing/syncthing:latest" in server
+    assert "Network=host" in server
+    assert "Environment=STGUIADDRESS=127.0.0.1:8384" in server
+    assert (
+        "Requires=zfs-ready@raw-files.service zfs-ready@state.service syncthing-config.service"
+        in server
+    )
+    assert "ExecStart=/var/lib/materia/scripts/syncthing-config.sh" in text(
+        "units/materia/state/components/syncthing/syncthing-config.service"
+    )
+    assert "syncthing-config.sh" in text("units/materia/state/components/syncthing/MANIFEST.toml")
+    assert (REPO / "units/materia/state/components/syncthing/config.xml.gotmpl").is_file()
+    assert not (REPO / "units/materia/state/components/syncthing/Caddyfile").exists()
+    assert not (
+        REPO / "units/materia/state/components/syncthing/syncthing-hostcheck.container"
+    ).exists()
+    assert not (
+        REPO / "units/materia/state/components/syncthing/syncthing-gui-proxy.container"
+    ).exists()
+
+    laptop = text("units/materia/state/components/syncthing-laptop/syncthing-laptop.container")
+    assert "Image=docker.io/syncthing/syncthing:latest" in laptop
+    assert "Network=host" in laptop
+    assert "Environment=STGUIADDRESS=127.0.0.1:8384" in laptop
+    assert "Requires=syncthing-laptop-config.service" in laptop
+    assert "ExecStart=/var/lib/materia/scripts/syncthing-laptop-config.sh" in text(
+        "units/materia/state/components/syncthing-laptop/syncthing-laptop-config.service"
+    )
+    assert (REPO / "units/materia/state/components/syncthing-laptop/config.xml.gotmpl").is_file()
 
 
 def test_tang_bootc_image_and_publish_pipeline_are_gone() -> None:

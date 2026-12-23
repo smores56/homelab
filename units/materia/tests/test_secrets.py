@@ -38,7 +38,9 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
     "navidrome": set(),
     "opdshelf": {"opdshelf-admin-password"},
     "owner-secrets": set(),
+    "stremio": set(),
     "syncthing": set(),
+    "syncthing-laptop": set(),
     "wallpapers": set(),
     "warpgate": {
         "warpgate-admin-password",

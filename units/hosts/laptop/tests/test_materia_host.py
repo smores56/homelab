@@ -27,7 +27,9 @@ def _key_value(lines: list[str], key: str) -> list[str]:
 
 def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     manifest = tomllib.loads(_read(MATERIA / "MANIFEST.toml"))
-    assert manifest["Hosts"]["smorespro"] == {"Components": ["agent-laptop", "owner-secrets"]}
+    assert manifest["Hosts"]["smorespro"] == {
+        "Components": ["agent-laptop", "owner-secrets", "stremio", "syncthing-laptop"]
+    }
     assert manifest["Hosts"]["smoresnet"] == {"Components": ["gateway"]}
     assert "agent" in manifest["Hosts"]["smortress"]["Components"]
 
@@ -113,6 +115,11 @@ def test_laptop_image_selects_materia_runtime_and_controller_contract() -> None:
         "d /var/lib/homelab 0700 root root -",
         "d /var/lib/homelab/age 0700 root root -",
         "d /var/lib/state/agent/coding 0750 1000 1000 -",
+        "d /var/lib/state 0755 root root -",
+        "d /var/lib/state/syncthing 0755 root root -",
+        "d /var/lib/state/syncthing/config 0750 1000 1000 -",
+        "d /var/lib/state/syncthing/versions 0750 1000 1000 -",
+        "d /var/lib/state/stremio 0750 1000 1000 -",
     ):
         assert line in tmpfiles
 
