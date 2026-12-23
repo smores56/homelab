@@ -55,7 +55,7 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "MISE_ENV",
         "HOMELAB_DOTFILES_STATE",
         "MISE_CONFIG_DIR",
-        "SDLC_CHECKOUT",
+        "HOMELAB_CHECKOUT",
         "SMORES_REPOS_ROOT",
         "SMORES_REPOS_DEPTH",
         "SUDO_PINS_FILE",

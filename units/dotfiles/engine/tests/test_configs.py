@@ -202,6 +202,10 @@ def test_miserc_enables_env_gated_fragments_and_base_is_common_only(
         if name == "work":
             assert fragment["dotfiles"]["~/.claude/settings.json"]["mode"] == "track-local"
             assert "dotfiles" not in load_toml(profile_config(dotfiles_group, name))
+        elif name == "personal":
+            assert fragment["dotfiles"]["~/.ssh"]["depends"] == ["personal"]
+            assert fragment["dotfiles"]["~/.ssh"]["permissions"] == "0700"
+            assert "dotfiles" not in load_toml(profile_config(dotfiles_group, name))
         else:
             assert "dotfiles" not in fragment, name
     assert not (global_dir / "mise.common.toml").exists()
@@ -218,7 +222,7 @@ def test_host_presets_cover_every_named_machine(state_root: Path) -> None:
 
 
 def test_dotfiles_groups_select_expected_layout_and_fixed_copies(
-    dotfiles_group: Path, state_root: Path
+    dotfiles_group: Path, state_root: Path, repo_root: Path
 ) -> None:
     base = load_toml(state_root / "global/conf.d/dotfiles.toml")
     fragments = {
@@ -291,8 +295,28 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(
     assert "~/.local/bin/umbriel-layout" in desktop
     work = groups["work"]
     assert ".agents/**" not in work.get("exclude", [])
+    required_skills = {
+        path.parent.name for path in (repo_root / "units/sdlc/state/skills").glob("*/SKILL.md")
+    }
+    assert required_skills
+    for name in ("personal", "work"):
+        skills = profile_home(dotfiles_group, name) / ".agents/skills"
+        assert {path.parent.name for path in skills.glob("*/SKILL.md")} >= required_skills, name
+        for skill in required_skills:
+            assert (skills / skill / "SKILL.md").read_bytes() == (
+                repo_root / "units/sdlc/state/skills" / skill / "SKILL.md"
+            ).read_bytes(), (name, skill)
+    for skill in required_skills:
+        assert work["entries"][f"~/.claude/skills/{skill}/SKILL.md"]["source"] == (
+            f".agents/skills/{skill}/SKILL.md"
+        )
+    assert "HOMELAB_CHECKOUT" in (
+        dotfiles_group / "common/state/home/.config/shell/env.sh"
+    ).read_text(encoding="utf-8")
+    assert "Blitzy/ai-sdlc" not in (
+        profile_home(dotfiles_group, "work") / ".config/shell/env.d/30-work.sh"
+    ).read_text(encoding="utf-8")
     assert fragments["work"]["dotfiles"]["~/.claude/settings.json"]["mode"] == "track-local"
-    assert base["dotfiles"]["~/.ssh"]["permissions"] == "0700"
     assert base["dotfiles"]["~/.ssh/id_smortress"]["permissions"] == "0600"
 
 

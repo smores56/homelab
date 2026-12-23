@@ -94,3 +94,29 @@ def test_user_shell_glue_is_documented_and_retired_files_are_gone(
         "check-yubikey-interfaces.sh",
     ):
         assert retired not in readme, retired
+
+
+def test_sdlc_shim_resolves_the_homelab_checkout(
+    dotfiles_group: Path, tmp_path: Path, clean_env
+) -> None:
+    shim = dotfiles_group / "common/state/home/.local/bin/sdlc"
+    text = shim.read_text(encoding="utf-8")
+    assert "HOMELAB_CHECKOUT" in text
+    assert "units/sdlc/src/homelab/sdlc/sdlc_commands.py" in text
+    assert "smores56/ai-sdlc" not in text
+
+    checkout = tmp_path / "homelab"
+    tool = checkout / "units/sdlc/src/homelab/sdlc/sdlc_commands.py"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("import sys\nprint('sdlc-tool', *sys.argv[1:])\n", encoding="utf-8")
+    env = clean_env(tmp_path / "home")
+    env["HOMELAB_CHECKOUT"] = str(checkout)
+    result = run_env(["/bin/sh", str(shim), "status"], env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "sdlc-tool status"
+
+    missing = run_env(
+        ["/bin/sh", str(shim)], env={**env, "HOMELAB_CHECKOUT": str(tmp_path / "missing")}
+    )
+    assert missing.returncode != 0
+    assert "HOMELAB_CHECKOUT" in missing.stderr

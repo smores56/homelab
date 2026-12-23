@@ -8,7 +8,6 @@ include = ["../../../../../personal/state/mise.personal.toml"]
 # smortress SSH routes and the ~/Repos helpers.
 [dotfile_groups.personal]
 root = "../../personal/state/home"
-exclude = [".agents/**"]
 
 [dotfile_groups.personal.entries]
 "~/.config/fish/conf.d/85-personal.fish" = { mode = "template" }
@@ -18,3 +17,9 @@ exclude = [".agents/**"]
 "~/.local/bin/opencode" = { mode = "copy", permissions = "0755" }
 "~/.local/bin/opencode-local" = { mode = "copy", permissions = "0755" }
 "~/.local/bin/opencode-assistant" = { mode = "copy", permissions = "0755" }
+
+[dotfiles]
+# Runs after the personal group links ~/.ssh files; without the group
+# dependency mise applies this before the group creates the directory and the
+# fresh home keeps mise's 0755 default.
+"~/.ssh" = { permissions = "0700", depends = ["personal"] }

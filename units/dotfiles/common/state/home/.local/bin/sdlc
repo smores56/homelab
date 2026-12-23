@@ -1,13 +1,15 @@
 #!/bin/sh
-# The CLI lives in smores56/ai-sdlc; this launcher points at the checkout the
-# machine keeps under its repository root. The dotfiles link this file to
-# ~/.local/bin/sdlc. The tree is the ledger, named by $AI_SDLC_STATE.
+# The sdlc CLI lives in the homelab checkout under units/sdlc; resolve the
+# checkout the machine keeps under its repository root (work Mac clones it at
+# the same path), unless HOMELAB_CHECKOUT names another. The tree is the
+# ledger, named by $AI_SDLC_STATE.
 set -eu
 
-checkout=${SDLC_CHECKOUT:-$HOME/Repos/github.com/smores56/ai-sdlc}
-if [ ! -r "$checkout/sdlc_commands.py" ]; then
-    printf 'sdlc: %s is missing; clone smores56/ai-sdlc there\n' "$checkout" >&2
+checkout=${HOMELAB_CHECKOUT:-$HOME/Repos/github.com/smores56/homelab}
+tool="$checkout/units/sdlc/src/homelab/sdlc/sdlc_commands.py"
+if [ ! -r "$tool" ]; then
+    printf 'sdlc: %s is missing; clone smores56/homelab there or set HOMELAB_CHECKOUT\n' "$tool" >&2
     exit 1
 fi
 
-exec python3 "$checkout/sdlc_commands.py" "$@"
+exec python3 "$tool" "$@"

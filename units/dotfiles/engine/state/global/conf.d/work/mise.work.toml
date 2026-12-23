@@ -12,6 +12,16 @@ root = "../../../hosts/work/state/dotfiles/work/home"
 
 [dotfile_groups.work.entries]
 "~/.config/git/machine.inc" = { mode = "template" }
+# Claude Code on the work Mac reads its own skills directory; the profile's
+# .agents/skills tree is the single source for both OpenCode and Claude Code.
+"~/.claude/skills/agents-run/SKILL.md" = { source = ".agents/skills/agents-run/SKILL.md" }
+"~/.claude/skills/design-brainstorm/SKILL.md" = { source = ".agents/skills/design-brainstorm/SKILL.md" }
+"~/.claude/skills/grill-me/SKILL.md" = { source = ".agents/skills/grill-me/SKILL.md" }
+"~/.claude/skills/research/SKILL.md" = { source = ".agents/skills/research/SKILL.md" }
+"~/.claude/skills/resolve-pr/SKILL.md" = { source = ".agents/skills/resolve-pr/SKILL.md" }
+"~/.claude/skills/review/SKILL.md" = { source = ".agents/skills/review/SKILL.md" }
+"~/.claude/skills/sdlc/SKILL.md" = { source = ".agents/skills/sdlc/SKILL.md" }
+"~/.claude/skills/test-driven-development/SKILL.md" = { source = ".agents/skills/test-driven-development/SKILL.md" }
 "~/.claude/ccline/palettes/active.toml" = { source = ".claude/ccline/palettes/active.toml", mode = "template" }
 # Claude Code rewrites settings.json, so only the keys this repo owns merge in;
 # its own approvals in the permission arrays are replaced on every apply.
