@@ -177,7 +177,7 @@ def test_tang_pi_is_owner_only_ssh_and_owned_by_the_owner_group(repo_root: Path)
         code,
     )
     assert any('"tag:pi:22"' in rule for rule in owner_rules)
-    assert not re.search(r"tag:pi:(443|7654)", code)
+    assert not re.search(r"tag:pi:(443|80)", code)
     assert re.search(r'"tag:pi"\s*=\s*\["group:owner"\]', code)
 
 

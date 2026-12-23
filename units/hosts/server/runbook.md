@@ -14,7 +14,7 @@ says it must stops the install.
 
 ```sh
 tang_url=$(cat units/hosts/server/state/ignition/operator/tang-url 2>/dev/null \
-  || printf '%s\n' http://10.0.0.193:7654)          # P1: Tang serves the bound key
+  || printf '%s\n' http://10.0.0.193:80)          # P1: Tang serves the bound key
 curl -sS -m5 -o /tmp/tang-adv.json "$tang_url/adv"
 served=$(jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
   | jose jwk thp -i - -a S256 | head -n1)
@@ -32,7 +32,7 @@ grep -qxF 'ghcr.io/smores56/homelab/server:latest' units/hosts/server/state/igni
   && echo tracking-latest                           # P5: the tag the host follows
 ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
 ip -4 route get 10.0.0.193                          # wired UP, route, 200
-curl -sS -m5 -o /dev/null -w '%{http_code}\n' http://10.0.0.193:7654/adv
+curl -sS -m5 -o /dev/null -w '%{http_code}\n' http://10.0.0.193:80/adv
 ```
 
 P4 expects a `/dev/disk/by-id/nvme-…` path, a MODEL containing `980`, `931.5G`,
@@ -69,7 +69,7 @@ install -m 0644 "$HOME/.ssh/id_ed25519.pub" units/hosts/server/state/ignition/op
   openssl rand -base64 48 >/tmp/homelab-kit/data-recovery-passphrase
 )
 curl -sf "$(cat units/hosts/server/state/ignition/operator/tang-url 2>/dev/null \
-  || printf '%s\n' http://10.0.0.193:7654)/adv" >/tmp/tang-adv.json
+  || printf '%s\n' http://10.0.0.193:80)/adv" >/tmp/tang-adv.json
 jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
   | jose jwk thp -i - -a S256 | head -n1 >units/hosts/server/state/ignition/operator/tang-thumbprint
 chmod 0600 units/hosts/server/state/ignition/operator/tang-thumbprint
@@ -336,7 +336,7 @@ Stop and read the state; do not continue and do not improvise a workaround.
   host has no offline recovery:
 
   ```sh
-  curl -sS -m5 -o /dev/null -w '%{http_code}\n' http://10.0.0.193:7654/adv
+  curl -sS -m5 -o /dev/null -w '%{http_code}\n' http://10.0.0.193:80/adv
   sudo systemd-cryptenroll --tpm2-device=list
   ```
 
