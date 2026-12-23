@@ -1,58 +1,44 @@
 # Edge runbook
 
-The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
-live ISO, bootstrap the values only a person can supply, and release a build. It
-runs the repository's own signed image and terminates TLS for `sammohr.dev`,
-`bootstrap`, `mta-sts`, `photos`, `opds`, `wallpapers`, `recovery`, `resume` and
-`keyboards`.
-
-**There are no provider snapshots and no API**: a rebuild from the live ISO is the
-only way back, so anything stateful that the image and `edge-bootstrap` do not
-recreate must be a recovery-kit item or must not exist.
+Operator steps for the public VPS (`smoresnet`): checks, Ignition, install,
+bootstrap, release, routes, certificates, wallpapers and mail. The image is
+built from this repository; there are no provider snapshots and no provider API,
+so anything stateful that the image and `edge-bootstrap` do not recreate must be
+a recovery-kit item or must not exist.
 
 ## Checks from a checkout
 
-Run the edge unit suite and the static checker from the repository root:
-
 ```sh
+uv run --locked --all-packages homelab-tooling build-check edge
 uv run --locked --all-packages pytest units/hosts/edge/tests
-uv run --locked --all-packages python -m homelab.edge.check
-# CI's system Python runs the stdlib-only checker without uv:
-PYTHONPATH=units/hosts/edge/src:units/platform/src:units/boot-helper/src:units/tooling/src python3 -m homelab.edge.check
 ```
-
-Pass `--root DIR` to check a shipped rootfs and `--no-lint` to skip the optional
-`bootc container lint` row.
 
 ## Render and commit the edge Ignition
 
-Regenerate the document whenever its inputs change, and never with a placeholder:
-the renderer refuses a missing or malformed reference, `--synthetic` and `--stock`.
-The reference it renders is the published tag, `.../edge:latest`, because the
-deployment tracks that tag from the first boot on.
+Regenerate the document whenever its inputs change; never hand-edit the JSON.
+The renderer refuses a missing or malformed reference, `--synthetic` and
+`--stock`. The committed document names the published tag `edge:latest`, which
+the deployment tracks from first boot:
 
 ```sh
 gh workflow run publish.yml
 gh run watch "$(gh run list --workflow publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
-read -r EDGE_REF                     # paste the `pin: ` line: .../edge:latest
+read -r EDGE_REF                     # the `pin: ` line: .../edge:latest
 export EDGE_REF
-uv run --locked --all-packages homelab-tooling render-ignition --no-account --check          # prints: butane accepted
-uv run --locked --all-packages homelab-tooling render-ignition --no-account                  # writes units/hosts/edge/state/ignition/edge.json, 0644
-jq -r '.passwd.users[] | has("passwordHash")' units/hosts/edge/state/ignition/edge.json   # expect: false
-jq -r '.storage.files[].path' units/hosts/edge/state/ignition/edge.json         # exactly four public paths
-grep -c 'homelab/edge:latest' units/hosts/edge/state/ignition/edge.json   # expect: 2, both autorebase units
+uv run --locked --all-packages homelab-tooling render-ignition --no-account --check
+uv run --locked --all-packages homelab-tooling render-ignition --no-account
+jq -r '.passwd.users[] | has("passwordHash")' units/hosts/edge/state/ignition/edge.json   # false
+jq -r '.storage.files[].path' units/hosts/edge/state/ignition/edge.json         # public paths only
+grep -c 'homelab/edge:latest' units/hosts/edge/state/ignition/edge.json   # both autorebase units
 sha512sum units/hosts/edge/state/ignition/edge.json
-git add units/hosts/edge/state/ignition/edge.json && git commit -m 'chore(edge): name the published edge tag in Ignition'
+git add units/hosts/edge/state/ignition/edge.json
 ```
-
-**Never edit the committed JSON by hand**: a change belongs in `units/hosts/edge/state/ignition/edge.bu`,
-then a re-render, so the file and its hash cannot disagree with the template.
 
 ## Install the edge from the live ISO
 
-On the console: pick the BIOS/GRUB disk (`/dev/vda`), and give dracut the static
-address as kernel arguments. The install reads the committed file from `main` and
-the hash of that same file.
+On the console pick the BIOS/GRUB disk (`/dev/vda`) and pass the static address
+as kernel arguments. The install reads the committed file from `main` and its
+hash:
 
 ```sh
 hash="sha512-$(sha512sum units/hosts/edge/state/ignition/edge.json | cut -d' ' -f1)"
@@ -63,32 +49,25 @@ sudo coreos-installer install /dev/vda \
   --append-karg nameserver=8.8.8.8 --append-karg net.ifnames=0
 ```
 
-After the install and before the bootstrap, prove every tmpfiles path the units name
-exists. One missing `ReadWritePaths` target is a unit that dies in namespace setup
-with `226/NAMESPACE`:
+After install and before bootstrap, prove every tmpfiles path the units name
+exists; a missing `ReadWritePaths` target dies with `226/NAMESPACE`:
 
 ```sh
 systemd-tmpfiles --cat-config | grep -E '/(var/lib/(caddy|homelab|copyparty)|var/cache/recovery)'
 ```
 
-**A reinstall destroys the node identity**: join from the console with
+A reinstall destroys the node identity: join from the console with
 `sudo tailscale up --ssh=false` and approve the fresh node in the Tailscale
-console; without the admin login and its 2FA recovery codes the box never
-rejoins.
+console.
 
 ## Bootstrap the fresh edge
 
-`homelab.tooling.cli edge-bootstrap` runs on the box as root, refuses a bad value
-before it writes anything, and is idempotent. Have the values at hand before it:
-the `SMORTRESS_FQDN` and the ACME address, plus Caddy's data directory from the
-recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
-presents a new one.
-
-The first session is the only one on the public side: sshd accepts the key from
-the Ignition document and nothing else, and firewalld publishes 22 until the
-console has joined the tailnet and recorded enrollment. Join manually on the
-first-boot console before running bootstrap; no auth key is staged, passed on
-stdin or kept on the box, and no join unit ships in the image:
+`homelab.tooling.cli edge-bootstrap` runs on the box as root, refuses a bad
+value before writing, and is idempotent. Have ready `SMORTRESS_FQDN` and
+`EDGE_ACME_EMAIL`. The first session is the only public SSH window: sshd accepts
+the key from Ignition and nothing else, and firewalld publishes 22 until the
+console joins the tailnet and records enrollment. No auth key is staged or kept
+on the box, and no join unit ships:
 
 ```sh
 # on the edge first-boot console
@@ -96,15 +75,13 @@ sudo tailscale up --ssh=false
 tailscale status
 ```
 
-Then copy the stdlib-only helper and tooling packages to the fresh box (there is
-no checkout on the live ISO yet) and run the bootstrap with the two non-secret
-values in its environment:
+Copy the stdlib-only helper and tooling packages to the fresh box and run
+bootstrap:
 
 ```sh
-scp -r units/boot-helper/src root@192.236.188.99:/root/boot-helper-src     # the box's address
+scp -r units/boot-helper/src root@192.236.188.99:/root/boot-helper-src
 scp -r units/tooling/src root@192.236.188.99:/root/tooling-src
-scp <kit>/ssh_host_ed25519_key <kit>/ssh_host_ed25519_key.pub \
-  root@192.236.188.99:/root/kit/
+scp <kit>/ssh_host_ed25519_key <kit>/ssh_host_ed25519_key.pub root@192.236.188.99:/root/kit/
 ssh root@192.236.188.99
 PYTHONPATH=/root/boot-helper-src:/root/tooling-src SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net EDGE_ACME_EMAIL=you@example.com \
   python3 -m homelab.tooling.cli edge-bootstrap
@@ -114,13 +91,11 @@ PYTHONPATH=/root/boot-helper-src:/root/tooling-src SMORTRESS_FQDN=smortress.ston
 ID at `/var/lib/homelab/tailnet-node-id` and writes the `tailscale-enrolled`
 marker that `firewall-tailscale.service` requires to bind `tailscale0`. It
 refuses a non-root caller, a missing or malformed `SMORTRESS_FQDN`, a missing
-`EDGE_ACME_EMAIL`, a non-40-hex `--commit`, and an invalid Caddy config before
-writing the derived site environment.
+`EDGE_ACME_EMAIL`, a malformed `--commit`, a stopped tailnet and invalid Caddy
+config before writing derived site environment (`/etc/caddy/site.env`).
 
-**Stage the age identity before the first Materia sync**: the controller's SOPS
-attribute lookup decrypts the central vault, so stage the unwrapped
-`AGE-SECRET-KEY-PQ-…` machine identity from the recovery kit root-only and start
-the controller if its first boot run already failed:
+Stage the unwrapped `AGE-SECRET-KEY-PQ-…` machine age identity from the recovery
+kit root-only before the first Materia sync:
 
 ```sh
 sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
@@ -129,50 +104,34 @@ sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
 sudo systemctl start gateway-update.service
 ```
 
-The central vault is encrypted to the shared machine recipient, so this identity
-can decrypt the whole vault.
+A fresh or reinstalled edge boots degraded until the first successful Materia
+sync: `gateway-update.service` pulls the published repository over HTTPS and
+writes `/var/lib/materia/first-sync.complete` only after a successful apply;
+greenboot waits for that marker before asserting the Web routes and services.
+A failed sync pages through `OnFailure=deploy-page@%n.service`, and
+`gateway-update.timer` retries at 04:30 `America/New_York` with a 300 s
+randomized delay. The gateway component carries the Caddyfile, static site,
+`caddy-apply` program, Caddy and recovery Quadlets and the public ciphertext
+blob; there is no edge sysext or baseline copy.
 
-**A fresh or reinstalled edge boots degraded until Materia's first remote sync**:
-its Caddyfile, static site, `caddy-apply` program, Caddy and recovery Quadlets
-and the public ciphertext blob are Materia component state, so before the
-controller syncs them there are no routes and no recovery container. `gateway-update.service` runs at boot
-with the published repository over HTTPS and writes
-`/var/lib/materia/first-sync.complete` only after a successful sync;
-`greenboot-healthcheck.service` is ordered after the controller and waits for
-that marker before probing the routes and services. A failed sync pages through
-`OnFailure=deploy-page@%n.service`, and `gateway-update.timer` retries at 04:30.
-The image ships **no edge layer and no baseline DDI**: the shared
-`sysext-support` module gives the edge the trust anchor, signed drop-in, updater
-timer/service and first-boot template with an empty layer configuration, so the
-unit is a harmless no-op until layers exist. The first boot does not require a
-complete offline edge runtime.
+### Keys on the fresh edge
 
-**A popped edge yields no corpus access until the sync lands**: the reader and
-file server run from the signed recovery/copyparty image pulled by its Quadlet,
-Caddy runs from the upstream image, and the gateway component carries both
-Quadlets and the public ciphertext content resource. A rebuild restores them
-after the first sync with no operator step beyond staging the age identity
-(`units/recovery/README.md`).
-
-**Keys on a fresh edge arrive through Ignition; changes on a running edge are
-installed by hand.** `units/hosts/edge/state/ignition/edge.bu` lists both
-root authorized-key sources in `ssh_authorized_keys_local`: the operator key
+`units/hosts/edge/state/ignition/edge.bu` lists both root authorized-key
+sources in `ssh_authorized_keys_local`: the operator key
 (`units/platform/state/ssh/authorized-keys.d/smores`) and the shared Warpgate
 client public key (`units/platform/state/ssh/authorized-keys.d/warpgate`). The
 rendered public `units/hosts/edge/state/ignition/edge.json` carries both lines
-in root's `sshAuthorizedKeys`, carries no secret or private key, and the image's
+in root's `sshAuthorizedKeys`, carries no secret or private key, and
 `05-edge-hardening.conf` keeps root login key-only (`PermitRootLogin
 prohibit-password`, `PasswordAuthentication no`, `PermitEmptyPasswords no`) so
 the public path closes to SSH once the tailnet join completes.
 
-The Ignition document is read at first boot only, so it covers a fresh install
-and nothing re-reads it afterwards. To add the shared Warpgate public key to an
-already-running box over the tailnet, in the same reviewed change that lands
-`units/platform/state/ssh/authorized-keys.d/warpgate`, install that public line
-into both paths sshd reads (`/root/.ssh/authorized_keys` and
+Ignition is read at first boot only. To add the shared Warpgate public key to a
+running box over the tailnet, install that public line into both paths sshd
+reads (`/root/.ssh/authorized_keys` and
 `/root/.ssh/authorized_keys.d/ignition`), preserving the existing operator key,
-then open and verify a new root session before closing the old one. This never
-writes a private key and is safe to re-run because it skips an existing line:
+then verify a new root session. Never write a private key; re-running skips an
+existing line:
 
 ```sh
 warpgate_key=$(cat units/platform/state/ssh/authorized-keys.d/warpgate)
@@ -180,78 +139,68 @@ ssh root@smoresnet.stonecat-jazz.ts.net "install -d -m 0700 /root/.ssh /root/.ss
 ssh root@smoresnet.stonecat-jazz.ts.net true
 ```
 
-**Rotating keys, both operator and Warpgate:** add the new public line to both
+**Rotating keys, both operator and Warpgate.** Add the new public line to both
 `/root/.ssh/authorized_keys` and `/root/.ssh/authorized_keys.d/ignition` over
-the tailnet, open and verify a new root session, and only then remove the old
-line from both paths. For the operator key, update
-`units/platform/state/ssh/authorized-keys.d/smores` and the rendered Ignition in
-the same reviewed change. For the Warpgate client key (a fresh bootstrap or
-rebuilt Warpgate state generates a new `client-ed25519`), read the new public
-line, recommit `units/platform/state/ssh/authorized-keys.d/warpgate`, and
-redeploy the smortress image, edge Ignition/live keys and laptop image before
-any grants; then install the new Warpgate line into both edge paths, verify the
-Warpgate target connection and a new root session, remove the old line, and
-re-seed or replace the edge's `known-host` entry in Warpgate as needed. The
-private half stays only in Warpgate's encrypted database.
+the tailnet, verify a new root session, then remove the old line from both.
+For the operator key, update `units/platform/state/ssh/authorized-keys.d/smores`
+and the rendered Ignition in the same reviewed change. For the Warpgate client
+key, a fresh bootstrap generates a new `client-ed25519`: read the new public
+line, recommend `units/platform/state/ssh/authorized-keys.d/warpgate`, redeploy
+the smortress image, edge Ignition/live keys and laptop image before any grants,
+verify the Warpgate target connection and a new root session, remove the old
+line, and re-seed or replace the edge `known-host` entry as needed. The private
+half stays only in Warpgate's encrypted database.
 
-**Host-tag direct reach residual:** the coding sandbox shares `tag:smortress`,
+**Host-tag direct reach residual.** The coding sandbox shares `tag:smortress`,
 and the tailnet policy grants `tag:smortress -> tag:vps:22` for the Warpgate
-edge target. The sandbox can therefore TCP-connect to the edge's port 22
-directly, but the edge accepts only Warpgate's single `client-ed25519` key and
-the sandbox holds no target key: a direct
-`ssh -o BatchMode=yes root@smoresnet.stonecat-jazz.ts.net` from the sandbox
+edge target. The sandbox can TCP-connect to the edge port 22, but the edge
+accepts only Warpgate's single `client-ed25519` key and the sandbox holds no
+target key: a direct `ssh -o BatchMode=yes root@smoresnet.stonecat-jazz.ts.net`
 fails authentication. The edge stays public TLS with tailnet-only, root-key-only
-sshd; the public firewall zone still carries no `ssh` service, and `tag:vps` and
+sshd; the public firewall zone carries no `ssh` service, and `tag:vps` and
 `tag:untrusted` gain no host port.
 
 **Operating the edge target after rollout.** Grants, revokes, status and
-known-host changes are controlled on smortress through the owner-only
-password+TOTP Warpgate admin UI (`https://access.stonecat-jazz.ts.net/@warpgate/admin`)
-or the root-only `warpgate-access.sh` wrapper invoked over `ssh -A smortress`
-plus `sudo` (YubiKey touch preferred via `pam_rssh`; password and 30-minute
-cached sudo ticket fallback documented). The role is `smoresnet-root`; one
-grant is a time window allowing multiple sessions and reconnects, with no hard
-TTL maximum, and expiry/revoke close only the proxied session—root persistence
-on the edge is not undone. See `units/hosts/server/runbook.md` §5.30–§5.39 for
-the exact commands, digest pin, backup/restore and upgrade procedures. Pre-seed
-the edge host key with
+known-host changes run on smortress through the owner-only password+TOTP
+Warpgate admin UI (`https://access.stonecat-jazz.ts.net/@warpgate/admin`) or the
+root-only `warpgate-access.sh` wrapper over `ssh -A smortress` plus `sudo`
+(YubiKey touch preferred via `pam_rssh`, password and 30-minute cached sudo
+ticket fallback). The role is `smoresnet-root`; one grant is a time window
+allowing multiple sessions and reconnects, with no hard TTL maximum, and
+expiry/revoke closes only the proxied session; target-side root persistence is
+not undone. Exact commands, digest pin, backup/restore, upgrade and accepted
+residuals are in `units/hosts/server/runbook.md` §5.30–§5.39. Pre-seed the edge
+host key with
 `sudo /var/lib/materia/scripts/warpgate-access.sh known-host smoresnet.stonecat-jazz.ts.net 22 ssh-ed25519 BASE64_KEY`
-after verifying it against the edge's `/etc/ssh/ssh_host_ed25519_key.pub` or a
-verified `ssh-keyscan`; `AutoReject` refuses an unknown key. On an edge
-reinstall or host-key rotation, delete the old known-host entry in the admin UI
-(or admin API), add the verified new line, and retry; never switch
-verification to `prompt` or `ignore`. A fresh Warpgate bootstrap also generates
-a new `client-ed25519` key, so replace `units/platform/state/ssh/authorized-keys.d/warpgate`,
-redeploy the edge image/Ignition and live keys per the rotation procedure
-above, and re-seed/replace the target host-key entry before grants.
+after verifying it against the edge's
+`/etc/ssh/ssh_host_ed25519_key.pub` or a verified `ssh-keyscan`;
+`AutoReject` refuses an unknown key. On a reinstall or host-key rotation, delete
+the old known-host entry in the admin UI (or admin API), add the verified new
+line and retry; never switch verification to prompt or ignore. A fresh
+Warpgate bootstrap generates a new `client-ed25519`, so replace
+`units/platform/state/ssh/authorized-keys.d/warpgate`, redeploy the edge
+image/Ignition and live keys per the rotation procedure, and re-seed or replace
+the target host-key entry before grants.
 
-Accepted edge residuals and responses: public TLS web routes remain public
-while sshd is tailnet-only with no public `ssh` service; the sandbox’s shared
+Accepted edge residuals and responses: public TLS Web routes stay public while
+sshd is tailnet-only with no public `ssh` service; the sandbox's shared
 `tag:smortress` gives direct TCP 22 reach but no target key, so negative
-direct-auth proof is required; root on smortress can read Warpgate’s DB,
+direct-auth proof is required; root on smortress can read Warpgate's DB,
 encryption key, admin token and stored target keys (smortress collapse/cross-
 target TTL bypass); expiry and revoke do not kill target daemons or undo root
 changes; prompt injection is out of scope; a compromised admin or static token
-can grant access until revoked/rotated; and the verification is
-trusted-but-fallible rather than hostile-root containment.
+can grant access until revoked/rotated; verification is trusted-but-fallible
+rather than hostile-root containment.
 
 **Proof status.** The edge rows of the three-target live acceptance matrix are
-in `units/hosts/server/runbook.md` §5.39. This checkout records only static
-checks and the operator commands; live grant/expiry/revoke, negative
-direct-auth, public/host-path refusal and known-host observations must be
-timestamped on smoresnet by the operator and are not claimed as run from a
-sandbox.
+in `units/hosts/server/runbook.md` §5.39. This checkout records static checks
+and operator commands; live grant/expiry/revoke, negative direct-auth,
+public/host-path refusal and known-host observations must be timestamped on
+smoresnet by the operator.
 
-What it refuses, before writing anything: a non-root caller, an
-`SMORTRESS_FQDN` with no tailnet domain, a missing `EDGE_ACME_EMAIL`, a malformed
-`--commit`, a tailnet that is not `Running`, and `caddy validate` inside the
-pinned Caddy container on the values about to be installed.
-
-A re-run converges the derived site environment and enrollment records and
-leaves operator-staged secret files alone. Then prove the box from a checkout —
-and if this box's public IPv4 is not the one committed in
-`units/tofu/state/terraform.tfvars`, update `edge_ipv4` and apply **before** the
-probe, or the probe measures the old box:
+After bootstrap, prove the box from a checkout; if the box's public IPv4 differs
+from `units/tofu/state/terraform.tfvars`, update `edge_ipv4` and apply before
+the probe:
 
 ```sh
 for name in photos opds wallpapers; do
@@ -263,264 +212,132 @@ done
 uv run --locked --all-packages homelab-tooling verify-caa
 ```
 
-**Issuance needs the public name**: ACME resolves a name before it can validate it,
-so while the record is proxied or points elsewhere the order fails and Caddy keeps
-retrying. A new box or an `edge_ipv4` change is followed by a wait, not a config
-edit. A 502 on `recovery` while `photos` works is the reader or the file server
-on this box, never the tailnet: the reader and file server run in the one
-`recovery.service` Quadlet container, and `systemctl status recovery.service`
-or `sudo podman logs recovery` names which process stopped.
-
-**10 TB/month is a null-route, not a throttle**: over the allowance RackNerd
-suspends the service, which takes both public names down while every tailnet route
-stays up — the same allowance is why this box advertises no exit node.
-
-## The personal site on the apex
-
-`sammohr.dev` is the personal site, and its bytes are Materia edge component
-content: `units/materia/state/components/gateway/site/` holds the site assets, Materia
-installs it under `/var/lib/materia/components/gateway/site/`, and the
-component's Caddyfile apex block serves that directory with `file_server` and
-the CSP, Referrer-Policy and X-Content-Type-Options headers the retired
-personal-site image carried. There is no Service, no upstream and no runtime
-config: changing the site is an edit to
-`units/materia/state/components/gateway/site/` and a merge; the next
-`gateway-update.service` run restarts `caddy-apply.service` through the
-component's `RestartedBy` trigger, with no image rebuild and no reboot.
-
-Two names are redirects rather than content: `resume.sammohr.dev` answers `302`
-to the PDF on the resume repository's latest release, and
-`keyboards.sammohr.dev` answers `301` to the keyboards repository. Both carry
-`X-Robots-Tag noindex`.
-
-The apex currently resolves at Cloudflare; ACME still needs the name to point at
-this box before it can issue the certificate, exactly as for every other public
-name. Prove the three names from a checkout:
-
-```sh
-curl -fsS https://sammohr.dev/ | head
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://resume.sammohr.dev/
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://keyboards.sammohr.dev/
-```
+Issuance needs the public name: while a record is proxied or points elsewhere
+the order fails and Caddy retries. A 502 on `recovery` while `photos` works is
+the reader or file server on this box, never the tailnet; check
+`systemctl status recovery.service` or `sudo podman logs recovery`. 10 TB/month
+is a null-route, not a throttle: over allowance RackNerd suspends the service
+and takes public names down while tailnet routes stay up; this box advertises
+no exit node.
 
 ## The recovery reader on this box
 
-`recovery.sammohr.dev` is served entirely from this host (SDLC #1134): Caddy
-terminates TLS, asks the reader about every request, sends `/lock` to the reader,
-and proxies the rest to the file server. Nothing on this name crosses the tailnet,
-so a family member reads the R2 backups with smortress powered off. The whole
-design, including why the pieces are shaped this way, is
-`units/recovery/README.md`; this section is the part an operator does at the console.
+`recovery.sammohr.dev` runs entirely from this host: Caddy terminates TLS, asks
+the reader about every request, sends `/lock` to the reader, and proxies the
+rest to the file server. No request crosses the tailnet, so a family member can
+read R2 backups with smortress powered off. The design and at-rest guarantees
+are in `units/recovery/README.md`.
 
 | Unit | Port | Job |
 | --- | --- | --- |
-| `recovery.service` | `127.0.0.1:9898` and `127.0.0.1:3923` | `recovery.container`: reader decrypts the blob, unlocks the view and answers `GET /auth`, `GET /health`, `POST /lock`; copyparty lists, streams, archives and speaks WebDAV over `/run/recovery/view`, read-only |
+| `recovery.service` | `127.0.0.1:9898`, `127.0.0.1:3923` | `recovery.container`: reader decrypts the blob, unlocks the view and answers `GET /auth`, `GET /health`, `POST /lock`; copyparty lists, streams, archives and speaks WebDAV over `/run/recovery/view`, read-only |
 
-Both processes run as uid/gid `1000` in the single `recovery.container`
-namespace, so the non-root FUSE mount is visible to copyparty without
-`allow_other` and without the bootc-frozen `/etc/fuse.conf`. The container rootfs
-is read-only and mounts only `/var/cache/recovery`, `/var/lib/copyparty`, the
-public ciphertext blob read-only at `/etc/homelab/recovery.secret`, and a
+Both processes run as uid/gid `1000` in the single container namespace. The
+rootfs is read-only and mounts only `/var/cache/recovery`, `/var/lib/copyparty`,
+the public ciphertext blob read-only at `/etc/homelab/recovery.secret`, and a
 `/run/recovery` tmpfs; `/dev/fuse`, `CAP_SYS_ADMIN`, `SecurityLabelDisable=true`
-and `LimitCore=0` complete the contract. `Restart=always` and the cached signed
-image keep the reader serving when smortress is off, and `python3 -m
-homelab.edge.check` refuses a unit that adds a private host mount namespace or
-host secrets.
-
-The reader's only credential is the public ciphertext content resource
-`/var/lib/materia/components/gateway/recovery.secret.json`, mounted read-only
-at `/etc/homelab/recovery.secret`; no image carries a blob and there is no
-override path. No file on this box holds the family password: it arrives with
-each request and is used to derive the blob's key, and only a hash of the
-request header is kept. `/var/cache/recovery` is restic's cache and holds the
-repository's encrypted pack and index copies only.
-
-Prove the reader locally before blaming the network:
+and `LimitCore=0` complete the contract. `Restart=always` keeps the reader
+serving when smortress is off. The only credential is the public ciphertext
+content resource `/var/lib/materia/components/gateway/recovery.secret.json`;
+the family password arrives with each request and is never stored, and only a
+hash of the request header is cached. `/var/cache/recovery` holds restic's
+encrypted pack and index copies only.
 
 ```sh
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9898/health   # 200
-curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3923/   # 404 until the first unlock builds the view
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3923/   # 404 until first unlock
 curl -sI https://recovery.sammohr.dev | head -3
 # HTTP/2 401 and WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"
 systemctl status recovery.service
 journalctl -b -u recovery.service -n 30 --no-pager
 ```
 
-After a login, the view exists inside the recovery container and the operator
-can read it without a browser:
+After login, inspect the view inside the container; `/lock` drops the mount and
+clears cached credentials without a reboot:
 
 ```sh
-sudo podman exec recovery findmnt /run/recovery/mnt   # the restic FUSE mount, in-container
-sudo podman exec recovery ls /run/recovery/view       # /raw, /state, ... one per service path
+sudo podman exec recovery findmnt /run/recovery/mnt
+sudo podman exec recovery ls /run/recovery/view
 sudo podman exec recovery ls /run/recovery/view/raw | head
-```
-
-`/lock` is how the mount is dropped without a reboot -- authenticated, so it is
-also a check that the login still works:
-
-```sh
 curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /dev/null
 # 303, Location: /; the next request is 401 and the mount is gone
 ```
 
-An unlock lasts until reboot, a reader restart or `/lock`: there is no idle
-re-lock, because a disaster spans days. The first request after a boot pays the
-scrypt and the mount start, so a first page that takes seconds is the reader
-working, not hanging.
+An unlock lasts until reboot, a reader restart or `/lock`; there is no idle
+re-lock. The first request after boot pays scrypt and mount start.
 
 ## Release and deploy the edge
 
-A push to `main` that touches the image's inputs builds, signs and publishes the
-edge, and stops there: the box with the least rollback is deployed by a dispatch and
-never by a merge. Review the digest the publish run printed, then release it:
+A push to `main` touching image inputs publishes the edge; the box deploys by
+the scheduled window or a dispatch. Review the published digest, then release:
 
 ```sh
 gh workflow run publish.yml --repo smores56/homelab --ref main
-gh run watch "$(gh run list --workflow publish.yml --limit 1 \
-  --json databaseId --jq '.[0].databaseId')"
+gh run watch "$(gh run list --workflow publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
 
-**The box pulls it at 03:30, not at the dispatch.**
-`image-update.timer` fires at 03:30 and starts `image-update.service`, whose
-whole `ExecStart` is `bootc upgrade --apply --soft-reboot=auto`: the deployment
-tracks the published tag (`edge:latest`), so the pull follows it, stages what it
-finds, and `--apply` takes the restart only when the run staged something -- a
-soft reboot when the new deployment allows one, a full reboot when it does not
-(§Soft reboot, below). The image path does not poll a release feed:
-`bootc` resolves the published tag when the timer runs. The gateway component
-has its own `gateway-update.timer` at 04:30 for its Materia sync (§The Caddy
-runtime comes from Materia), separate from the image window. 03:30 is when the
-image moves, and greenboot judges that boot.
-
-**The controller reads the native source at `units/materia/state`.** The
-image's `gateway-update.service` sets
-`MATERIA_SOURCE_SUBPATH=units/materia/state`, keeps
-`MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts`, sets
-`MATERIA_ATTRIBUTES=sops`, `MATERIA_SOPS__BASE_DIR=secrets`,
-`MATERIA_SOPS__VAULTS=vault.yml` and
-`SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt`, and mounts
-`/var/lib/homelab/age` read-only at `/run/materia-age`. The machine age identity
-must be the unwrapped `AGE-SECRET-KEY-…` line staged root-only at
-`/var/lib/homelab/age/keys.txt` (`## Bootstrap the fresh edge`). Because
-`:stable` is Materia v0.8.3, which
-validates `source_subpath` against the cache before it clones, an
-`ExecStartPre` in `gateway-update.service` seeds `/var/lib/materia/source` when
-`units/materia/state` is missing; the controller pulls that clone on every run.
-The image itself is built from the shared `units/python-base` runtime and
-workspace venv layer in the selected `boot-helper-runtime` module fragment under `units/platform/state/modules/`. After the rebuilt
-image applies, verify the persisted controller checkout at
-`/var/lib/materia/source` refreshed and the gateway component synced:
+`image-update.timer` fires at 03:30 local and runs
+`bootc upgrade --apply --soft-reboot=auto`: the deployment tracks
+`edge:latest`, stages what it finds, and restarts only when something staged —
+userspace for a soft-reboot-capable deployment, full boot when the kernel or
+boot contract changed. `gateway-update.timer` runs the Materia sync at 04:30.
+The gateway component reads `units/materia/state` over Git with the machine age
+identity; the controller seeds `/var/lib/materia/source` when missing and
+writes `/var/lib/materia/first-sync.complete` after success:
 
 ```sh
-systemctl cat gateway-update.service | grep MATERIA_SOURCE_SUBPATH  # expect units/materia/state
+systemctl cat gateway-update.service | grep MATERIA_SOURCE_SUBPATH
 sudo systemctl start gateway-update.service
 sudo journalctl -b -u gateway-update.service --no-pager -n 80
 ls -l /var/lib/materia/first-sync.complete
-sudo podman run --rm --network=none --security-opt label=disable --volume /var/lib/materia:/var/lib/materia --entrypoint /usr/bin/git ghcr.io/stryan/materia:stable -C /var/lib/materia/source rev-parse HEAD
+sudo podman run --rm --network=none --security-opt label=disable \
+  --volume /var/lib/materia:/var/lib/materia --entrypoint /usr/bin/git \
+  ghcr.io/stryan/materia:stable -C /var/lib/materia/source rev-parse HEAD
 sudo test -f /var/lib/materia/components/gateway/MANIFEST.toml && echo synced
 ```
 
-To move the box before its window, start that unit; it is the only lever:
+To move the box before its window:
 
 ```sh
 sudo systemctl start image-update.service
-```
-
-`bootc upgrade --check` is the read-only probe: it pulls metadata, changes no
-deployment, and answers whether the tag has moved.
-
-```sh
 sudo bootc upgrade --check      # "No update available" until the tag moves
 systemctl list-timers image-update.timer
 journalctl -u image-update.service --no-pager -n 50
-sudo bootc status               # the booted image names a tag, not a digest
+sudo bootc status
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1, boot_counter=3, no default — the counter at rest
 ```
 
-A dispatch that published nothing new leaves the same tag in place, so the window
-is a no-op: the pull finds the deployment it already runs and stages nothing.
-There is no queue, no deferral and no per-request verdict — the boot after the
-update is the record, `bootc status` reads it back, and greenboot's verdict is what
-makes it permanent.
-
-**The signature is checked on that pull, every time.** bootc pulls through
-`/etc/containers/policy.json`, whose default rule is `reject`, so an image the
-repository's cosign key did not sign fails the run instead of booting. Nothing
-passes a policy flag: the policy is the check.
-
-The edge image renders that policy from the shared contract at build time and
-also ships the cosign public key and `registries.d` entry. A box installed before
-the image carried them keeps its older Ignition copy in `/etc`; after the first
-boot of an image that does, reconcile the default once:
+Pulling through `/etc/containers/policy.json` allows the upstream uCore stream
+and repository-built images via the single static minimal policy; no signing
+key or cosign policy is required. An update failure pages through
+`OnFailure=deploy-page@%n.service`, which reads its dead-man URL from the
+operator-staged `/etc/homelab/notifications.yaml`:
 
 ```sh
-sudo cmp -s /usr/etc/containers/policy.json /etc/containers/policy.json ||
-  sudo install -m 0644 /usr/etc/containers/policy.json /etc/containers/policy.json
-```
-
-**An update that fails pages.** The unit carries
-`OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
-page names the failed unit and carries the tail of its status. The page unit is
-rendered into the image from `units/platform/state/systemd/units/deploy-page@.service.in`, the same body
-the server runs, with this host's values from `units/platform/state/hosts.d/edge.env`. Its
-dead-man URL is the operator's, staged on the box once and read from
-`/etc/homelab/notifications.yaml`:
-
-```sh
-sudo install -d /etc/homelab
 sudo install -d -m 0700 /etc/homelab
 sudo sh -c 'umask 077; grep -q "^smoresnet-boot:" /etc/homelab/notifications.yaml ||
   printf "smoresnet-boot: %s\n" "<ping url>" >>/etc/homelab/notifications.yaml'
 sudo grep -q '^smoresnet-boot:' /etc/homelab/notifications.yaml && echo staged
 ```
 
-Without that file the page is a journal line instead of a page, which is the
-failure mode to know before trusting the box to shout.
+A successful window ends with the restart bootc asked for, delivered as
+`SIGTERM` to `image-update.service`; `SuccessExitStatus=SIGTERM` makes that
+success, so `OnFailure` is not requested. A real failure (nonzero before staging,
+timeout, or abnormal signal) fails the unit and pages once. An operator stop or
+maintenance reboot sends the same `SIGTERM` and does not page.
 
-A successful window ends with the restart it asked bootc for, and systemd sends
-that restart as `SIGTERM` to `image-update.service`. The unit names the signal
-in `SuccessExitStatus=SIGTERM` because `Type=oneshot` is the one service type
-systemd does not already read `SIGTERM` as a clean exit for: a staged update that
-restarts is `success`, not `failed`, and `OnFailure=` is never requested on that
-path. A real failure -- a nonzero exit before staging, `TimeoutStartSec=8000`, or
-an abnormal `SIGKILL`/`SIGSEGV` -- still fails the unit and pages exactly once. An
-operator's `systemctl stop` or a maintenance reboot during the window sends the
-same `SIGTERM`, so it is success and does not page: the operator asked for it,
-and the next window retries.
-
-**greenboot owns the boot counter and re-arms it at rest**: the image ships
-greenboot and `boot-counter.service` puts its snippet at
-`/boot/grub2/custom.cfg` — the hook `grub.cfg` actually reads. On a boot that
-passes its healthcheck greenboot unsets `boot_counter` and sets `boot_success=1`;
-`boot-counter-arm.service` then puts `boot_success=1 boot_counter=3`
-back, so a boot whose PID1 never reaches userspace still has an attempt to spend.
-On a boot that fails its check, greenboot records the verdict and reboots, and
-GRUB's snippet in `custom.cfg` spends one attempt per boot and selects the
-rollback entry when they run out.
-
-**A green verdict** is `greenboot-healthcheck.service` exiting 0, with the arm
-unit active in the same boot; the edge's check is
-`/etc/greenboot/check/required.d/10-health.sh` over this box's assertions
-(`/etc/greenboot/assertions.d/10-health.sh`). The healthcheck drop-in
-`/usr/lib/systemd/system/greenboot-healthcheck.service.d/10-materia.conf` orders
-it after `gateway-update.service` and raises its start timeout to 600 s; the
-assertions wait inside their 120 s budget for
-`/var/lib/materia/first-sync.complete`, then require `bootstrap.sammohr.dev`
-answering `302`, `sammohr.dev` answering `200`, `resume.sammohr.dev` answering
-`302`, `keyboards.sammohr.dev` answering `301`, `mta-sts.sammohr.dev` answering
-`200` for its policy path, `caddy` and `recovery` active, and the tailnet
-joined. The names Caddy proxies to smortress (`photos.sammohr.dev`,
-`opds.sammohr.dev`, `recovery.sammohr.dev`) are probed once and printed as
-advisory lines; their status is the upstream's, so it never fails the boot. **A
-red verdict** is that unit exiting non-zero with the check's own report lines
-(`10-edge-health: materia: first sync not complete within 120s`,
-`10-edge-health: sammohr.dev: answered <code>, expected 200`,
-`10-edge-health: caddy: not active`, `10-edge-health: tailscale: not joined
-within 120s`, then `10-edge-health: this deployment is not serving; greenboot
-will roll it back`), no arm in that boot, and the counter left to be spent.
-
-Prove it on a host that has just booted:
+Greenboot owns the boot verdict: `greenboot-healthcheck.service` runs the edge
+assertions after `gateway-update.service` (ordered by its drop-in, with a 600 s
+timeout). The check waits inside its 120 s budget for
+`/var/lib/materia/first-sync.complete`, then requires `bootstrap.sammohr.dev`
+302, `sammohr.dev` 200, `resume.sammohr.dev` 302, `keyboards.sammohr.dev` 301,
+`mta-sts.sammohr.dev` 200 for its policy path, `caddy` and `recovery` active,
+and the tailnet joined. Proxied names (`photos`, `opds`, `recovery`,
+`wallpapers`) are advisory once. A green boot clears the counter and
+`boot-counter-arm.service` restores `boot_success=1 boot_counter=3`; a red boot
+records the verdict, reboots, and GRUB spends the counter until the rollback
+entry runs `bootc rollback --apply`.
 
 ```sh
 systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service   # success / 0
@@ -528,56 +345,24 @@ journalctl -b -u greenboot-healthcheck.service -u boot-counter-arm.service
 sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
 ```
 
-Greenboot's verdict is the only one, and a refused image is fixed by publishing a
-new one: there is nothing to unblock on the box.
-
 ### The Caddy runtime comes from Materia
 
-The Caddy configuration, static site, `caddy-apply` program, the Caddy and
-recovery Quadlets and the public ciphertext content resource are Materia
-component state, not image content and not a sysext.
-`units/materia/state/components/gateway/` is the `gateway` component, and
-`gateway-update.service` installs that repository tree from
-`https://github.com/smores56/homelab` at subpath `units/materia/state` for `smoresnet`.
-The image keeps the boot contract: firewalld, the tailnet zone bind after
-manual enrollment, the boot counter, sshd, the Materia controller and the
-greenboot ordering drop-in; it ships no join unit or auth key and carries no
-Caddy, recovery or copyparty program or blob. A route, site,
-apply-program or unit change is a Materia sync, not an image rebuild and no
-reboot.
-
-**The first boot is network-first.** With no edge layer and no baseline DDI,
-the controller's first successful run is what puts the component files under
+The Caddy configuration, static site, `caddy-apply` program, Caddy and recovery
+Quadlets and public ciphertext resource are native gateway component state.
+`gateway-update.service` installs the component under
 `/var/lib/materia/components/gateway/`, installs `caddy-apply.sh` under
-`/var/lib/materia/scripts/` and makes the `caddy.service` and `recovery.service`
-Quadlets available to Podman's systemd generator. It writes
-`/var/lib/materia/first-sync.complete` only after that run exits 0; until then
-the edge may boot degraded, and greenboot waits for the marker instead of
-requiring a complete offline runtime. `gateway-update.timer` runs the same
-controller at 04:30 `America/New_York` (with a 300 s randomized delay) for
-steady-state changes. `caddy.service` is skipped until `edge-bootstrap` stages
-`/etc/caddy/site.env`; the signed `recovery.container` image is pulled once and
-then runs from the local Podman cache with `Restart=always`.
+`/var/lib/materia/scripts/`, and makes the generated `caddy.service` and
+`recovery.service` Quadlets available. `caddy.service` is skipped until
+`edge-bootstrap` stages `/etc/caddy/site.env`; the recovery image is pulled once
+and runs from cache. The manifest declares `caddy-apply.service` as a disabled
+lazy oneshot with `RestartedBy` for Caddyfile, site files, script and unit.
 
-**A resource change restarts the lazy apply unit.** The component manifest
-declares `caddy-apply.service` as a disabled lazy oneshot and lists the Caddyfile,
-the site files, the script and the unit in its `RestartedBy` trigger, so Materia
-restarts it only when one of those resources changes. The apply program:
-
-1. exits 0 without starting Caddy while `/etc/caddy/site.env` is absent (a fresh
-   sync before `edge-bootstrap` is a step not taken yet, not a fault);
-2. validates the installed Caddyfile and `site.env` with `caddy validate` inside
-   a one-shot upstream Caddy container from the same image, pulling that image
-   when it is not cached yet (`--network=none` for the container, read-only
-   mounts), so a parse error leaves the running configuration in service and
-   fails the run into `OnFailure=deploy-page@%n.service`;
-3. restarts `caddy.service`, the Quadlet generated from `caddy.container` (the
-   file sets `admin off`, so a restart is the only load); and
-4. asks every owned name for the status and redirect target it owns, failing if
-   one is wrong, while `photos`, `opds`, `recovery` and `wallpapers` are probed
-   once as advisory lines because their status is smortress's.
-
-Prove the controller and its component state from the box:
+`caddy-apply` exits 0 without starting Caddy while `/etc/caddy/site.env` is
+absent, validates the installed Caddyfile and environment with `caddy validate`
+in a network-none one-shot Caddy container, restarts `caddy.service`, and asks
+every owned name for its status and redirect target; proxied names are advisory.
+A validation error leaves the running configuration in service and fails into
+`OnFailure=deploy-page@%n.service`.
 
 ```sh
 systemctl status gateway-update.service gateway-update.timer
@@ -586,49 +371,38 @@ journalctl -b -u gateway-update.service --no-pager -n 60
 ls -l /var/lib/materia/first-sync.complete
 sudo cat /var/lib/materia/components/gateway/MANIFEST.toml
 systemctl cat caddy-apply.service
-sudo /bin/bash /var/lib/materia/scripts/caddy-apply.sh        # the same four steps, by hand
+sudo /bin/bash /var/lib/materia/scripts/caddy-apply.sh
 ```
 
-A failed sync leaves the marker and pages through `OnFailure`; re-run the
-controller once the network, repository or component problem is fixed:
+A failed sync keeps the marker and pages through `OnFailure`; re-run the
+controller after fixing the cause:
 
 ```sh
 sudo systemctl start gateway-update.service
 journalctl -b -u gateway-update.service --no-pager -n 80
 ```
 
-The component's `caddy.service` and `recovery.service` are generated from
-`caddy.container` and `recovery.container`; `caddy-apply.service` is lazy and
-disabled. A unit change is verified with `systemctl status`, not by hand-enabling
-it. The component's install is under `/var/lib/materia/components/gateway/`, and
-the Quadlets mount its `Caddyfile`, `site/` and `recovery.secret.json` read-only;
-an old host Caddy drop-in, `/usr/share/homelab/Caddyfile`, `/usr/share/homelab/recovery.secret`
-or `/usr/libexec/caddy-apply` is not part of the current deployment.
+The component install lives under `/var/lib/materia/components/gateway/`, and
+the Quadlets mount its `Caddyfile`, `site/` and `recovery.secret.json`
+read-only. `caddy-apply` validates that installed configuration before
+restarting `caddy.service`.
 
 ### Daily deploy and greenboot rollback drill (edge)
 
-The server's drill (`units/hosts/server/runbook.md`, "4.10 Daily deploy and greenboot
-rollback drill") is the long form; this is the part that differs, and it needs a
-maintenance window rather than a spare box — there is one edge.
-
-**Observation, safe, every deploy** — what the last window did and whether the
-last boot was judged green:
+Observation after any deploy:
 
 ```sh
-systemctl list-timers image-update.timer      # NEXT 03:30, LAST the last run
+systemctl list-timers image-update.timer      # NEXT 03:30
 journalctl -b -u image-update.service --no-pager
-# one `bootc switch` per window, no `Failed with result 'exit-code'`
-sudo bootc status                                          # booted: what runs now
-sudo grub2-editenv /boot/grub2/grubenv list                # boot_success=1, boot_counter=3
+sudo bootc status
+sudo grub2-editenv /boot/grub2/grubenv list   # boot_success=1, boot_counter=3
 systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service   # success / 0
 ```
 
-**Rollback rehearsal — maintenance window only.** The mechanism is the same as
-the server's: the healthcheck fails → `boot_success` is not 1 and
-`boot-counter-arm.service` never runs → greenboot records the verdict
-and reboots → GRUB spends one `boot_counter` per boot → when they are gone the
-rollback entry boots. Force it with a second assertion file, which the shared
-check refuses (`/etc/greenboot/assertions.d/` must hold exactly one):
+Rollback rehearsal (maintenance window; there is one edge): the healthcheck
+fails, the counter is spent on boot, and GRUB selects the rollback entry. Force
+it by adding a second assertion file, which the shared check refuses because
+`/etc/greenboot/assertions.d/` must hold exactly one:
 
 ```sh
 sudo install -m 0644 /dev/null /etc/greenboot/assertions.d/99-drill.sh
@@ -636,43 +410,21 @@ sudo /etc/greenboot/check/required.d/10-health.sh; echo "exit $?"   # 1: 2 asser
 sudo rm /etc/greenboot/assertions.d/99-drill.sh             # BEFORE the reboot
 ```
 
-The script is the check and nothing else; do not restart the healthcheck unit to
-try it, because the unit's failure path is greenboot's own.
-
-A rollback reverts `/usr` and leaves `/etc`, so a drill file left behind fails
-every later boot. Removing it before the reboot rehearses the userspace half
-only; on the box that can afford a reboot, leave it, reboot, and read the three
-commands above — the counter spent, `bootc status` showing the previous
-deployment, and then a green boot after the removal that puts
-`boot_success=1 boot_counter=3` back. A slower equivalent without a drill file is
-`systemctl mask caddy.service` followed by a reboot, unmasked afterwards.
+The script is the check; do not restart the healthcheck unit, whose failure
+path belongs to greenboot. A rollback reverts `/usr` and leaves `/etc`, so a
+drill file left behind fails every later boot. Removing it before reboot
+rehearses only the userspace half. A slower equivalent without a drill file is
+`sudo systemctl mask caddy.service` followed by a reboot, unmasked afterwards.
 
 ### Soft reboot, and forcing a full one
 
 `image-update.service` runs `bootc upgrade --apply --soft-reboot=auto`: a
-deployment that can take a soft reboot -- same kernel, initramfs, kargs and
-bootloader, and an SELinux store that matches the incoming image's -- restarts
-userspace instead of the box, and one that cannot takes the full reboot as
-before. `capable` is decided at staging by comparing the booted `/etc/selinux`
-store with the incoming image's, not by tree identity: the same tree with a
-different store is not capable, and that store forces the full boot even with an
-identical kernel.
-
-Every process ends either way: the units, Caddy, the containers and the outbound
-mail queue restart. The kernel, its modules, sysctls
-and firmware survive a soft reboot and are not reset by it.
-
-`systemctl soft-reboot` on its own does nothing: PID 1 re-execs from the root
-already booted, `SoftRebootsCount` stays 0, the boot id does not move and no
-`/run/nextroot` appears. Only `bootc upgrade --apply` or `bootc switch --apply`
-prepares `/run/nextroot` and takes the userspace restart.
-
-`required` is not a guard. Against an unchanged spec, `bootc switch --apply
---soft-reboot required` prints `Image specification is unchanged.` and takes the
-ordinary full reboot; `required` governs only the fallback once a deployment is
-staged. To prove the capability deliberately, stage the digest the host already
-booted as a digest-only reference -- the same commit under a different spec --
-and apply it:
+deployment with the same kernel, initramfs, kargs, bootloader and matching
+SELinux store restarts userspace; otherwise it takes the full boot. A bare
+`systemctl soft-reboot` re-execs from the booted root and creates no
+`/run/nextroot`; only `bootc upgrade --apply` or `bootc switch --apply` prepares
+it. `required` is a fallback policy, not a guard. To prove the capability,
+stage the booted digest as a digest-only reference:
 
 ```sh
 digest=$(sudo bootc status --json | jq -r '.status.booted.image.imageDigest')
@@ -680,57 +432,40 @@ sudo bootc switch --apply --soft-reboot required \
   "ghcr.io/smores56/homelab/edge@$digest"
 ```
 
-That run prints `Staged deployment is soft-reboot capable, preparing for
-soft-reboot...`, `SoftRebootsCount` moves and the boot id does not.
-
-The window records which happened in `/var/lib/homelab/update/restarts.tsv`
-(`soft`, `full` or `none`, one window behind; `systemctl show -p
-SoftRebootsCount` and `/proc/sys/kernel/random/boot_id` are the evidence).
-There is no scheduled report job; inspect the file with the other boot state.
-
-To force a full reboot once bootc has staged `/run/nextroot`:
+The window records `soft`, `full` or `none` in
+`/var/lib/homelab/update/restarts.tsv`; inspect it with `bootc status`. To force
+a full reboot once bootc staged `/run/nextroot`:
 
 ```sh
 sudo SYSTEMCTL_SKIP_AUTO_SOFT_REBOOT=1 systemctl reboot
 ```
 
-If units are stuck, `systemctl list-jobs` names the queue and the same command is
-the way out. `bootc rollback` is unchanged.
-
-All of this is the OSTree backend's (`bootc status`: `store: ostreeContainer`);
-on composefs `auto` stages without restarting, so that switch is a runbook
-change, not a flag change.
+If units are stuck, `systemctl list-jobs` names the queue. `bootc rollback`
+rolls back the deployment; `/var` and extensions are not moved.
 
 ## The zone, when it changes
 
-Applied from the smortress checkout; what a wrong apply takes down is on this box.
+Apply from the smortress checkout; a wrong apply affects the public box.
 
-- **`prevent_destroy` is read from configuration, not from state**: deleting a
-  resource block plans a destroy, with no `tofu state rm` first and no dashboard
-  deletion before the apply.
-- **A plan that says replace on a record is wrong**: a replacement is a window in
-  which the name publishes nothing. Stop and compare.
-- **Never `init` against an empty or partial state**: the first plan then proposes
-  creating every object that already exists. A leftover `/var/lib/cloudflare-tofu`
-  plans a whole-zone create the API rejects object by object, and a stale
-  `units/tofu/state/terraform.tfstate` in a checkout is an orphan a later `init` offers to copy
-  back.
-- The zone declares no shared `http_ratelimit` ruleset; login bounds live in
-  the reader and service code, not in a Cloudflare phase.
-- **Do not pin the ACME account in `CAA`**: a rebuild registers a new account, so an
-  `accounturi` pin turns it into an outage that surfaces at renewal. Turning on
-  Advanced Certificate Manager stops Cloudflare appending its own CAA set, so add
-  the new CA to the records first and move the certificate afterwards — otherwise
-  renewal stops weeks before anyone notices.
-- `recovery.sammohr.dev` is password-only and has no Access gate: write denial is
-  the control. If that denial weakens, add an Access application back as a reviewed
-  change, never as a dashboard edit.
+- `prevent_destroy` is read from configuration, not state: deleting a resource
+  plans a destroy. Never `tofu state rm` or delete in the dashboard first.
+- A plan that says replace on a record is wrong; stop and compare.
+- Never `init` against an empty or partial state; both malformed state file
+  injections produce a plan that tries to create the whole zone.
+- The zone declares no Cloudflare `http_ratelimit`; login bounds live in the
+  reader and service code.
+- Do not pin the ACME account in `CAA`; a rebuild registers a new account.
+  Turning on Advanced Certificate Manager stops Cloudflare appending its CAA
+  set, so add the new CA first and move the certificate afterwards.
+- `recovery.sammohr.dev` is password-only and has no Access gate; write denial
+  is the control. If that weakens, add an Access application as a reviewed
+  change, never a dashboard edit.
 
 ## The public certificates
 
-Every public name requests a P-384 leaf (`key_type p384`) and a TLS 1.2/1.3
-floor. Caddy keeps an existing certificate until it renews, so a merge that
-changes the key type does not reissue immediately. Force it once:
+Every public name requests a P-384 leaf (`key_type p384`) with TLS 1.2/1.3.
+Caddy keeps existing certificates until renewal, so force it once after a key
+type change:
 
 ```sh
 for name in bootstrap photos opds wallpapers recovery mta-sts resume keyboards sammohr; do
@@ -739,7 +474,7 @@ done
 sudo systemctl restart caddy.service
 ```
 
-Prove the leaf is P-384 and the handshake is TLS 1.3:
+Prove P-384 leaves and TLS 1.3:
 
 ```sh
 for name in bootstrap photos opds wallpapers recovery mta-sts resume keyboards sammohr; do
@@ -748,23 +483,17 @@ for name in bootstrap photos opds wallpapers recovery mta-sts resume keyboards s
 done
 ```
 
-`caddy-apply` validates the installed Caddyfile before it restarts, so a parse
-error keeps the previous certificate and configuration in service.
+`caddy-apply` validates the installed Caddyfile before restarting, so a parse
+error keeps the previous configuration in service.
 
 ## The public wallpapers name
 
-`wallpapers.sammohr.dev` is the public HTTPS endpoint in front of the wallpaper
-library. Caddy uses the normal public ACME P-384 certificate for the name and
-proxies every request unchanged to the `svc:wallpapers` Service on smortress,
-whose `/etc/caddy/site.env` upstream is `https://wallpapers.<tailnet>.ts.net`.
-The Service fronts the `wallpapers` Materia component on smortress, an upstream
-Caddy container that serves `/raw/wallpapers` read-only from the immutable
-`tank/raw` wallpaper dataset; the old `smortress.<tailnet>/wallpapers/` path
-and `cache.sammohr.dev` are retired. Laptops mirror the public URL with rclone;
-no credential is involved.
-
-Prove the public half once the Caddyfile, the smortress component and `site.env`
-are installed:
+`wallpapers.sammohr.dev` is the public HTTPS endpoint for the wallpaper library.
+Caddy uses its public ACME P-384 certificate and proxies to the `svc:wallpapers`
+Service on smortress (`https://wallpapers.<tailnet>.ts.net` in
+`/etc/caddy/site.env`). The Service fronts the `wallpapers` Materia component on
+smortress, serving `/raw/wallpapers` read-only from the immutable `tank/raw`
+dataset. Laptops mirror the public URL with rclone; no credential is involved.
 
 ```sh
 curl -fsS https://wallpapers.sammohr.dev/ | head
@@ -773,128 +502,82 @@ systemctl status wallpapers.service
 
 ## The bootstrap installer name
 
-`bootstrap.sammohr.dev` is the stable URL a fresh personal machine reads:
-`curl -fsSL https://bootstrap.sammohr.dev | sh`. Like the other public names it
-is a grey-cloud A record at this box (`units/tofu/state/cluster.tf`, `edge_hosts`), and Caddy
-answers it with a 302 to
+`bootstrap.sammohr.dev` answers with a 302 to
 `https://raw.githubusercontent.com/smores56/homelab/main/units/dotfiles/engine/state/scripts/bootstrap.sh`.
-The script lives in this repository's `units/dotfiles/engine/state/` tree, so this name redirects
-rather than carrying a copy that would drift; the redirect target is the one
-place a machine file names the human-interactive domain, the documented
-exception (`docs/conventions.md`, "The boundary"). The edge itself (`smoresnet`)
+The script lives in this repository's `units/dotfiles/engine/state/` tree, so
+this name redirects rather than carrying a copy. The edge itself (`smoresnet`)
 has only a root account and no dotfiles bootstrap target; its `personal` preset
-entry is documented for a future owner account, not applied here.
-
-**A push to `main` that touches `units/dotfiles/engine/state/scripts/bootstrap.sh` is privileged code
-delivery**: the installer runs with the invoking user's `sudo`, and this name
-always serves what `main` holds. Review such a change as you would a change to a
-sudoers file. The redirect is deliberately not pinned: a fresh machine should
-get the fix, not a tag that can rot.
-
-**The redirect is a 302, not a permanent one**, so a client re-reads the URL on
-each install. GitHub still caches the file itself (`cache-control: max-age=300`),
-so a change can take up to five minutes to reach the name. Apply the tofu record
-before deploying the Caddyfile: TLS-ALPN-01 needs the name to resolve here, or
-the certificate order fails and the name answers nothing until Caddy retries.
-
-Prove the name before pointing a machine at it:
+entry is documented for a future owner account, not applied here. A push to
+`main` touching the bootstrap script is privileged code delivery: the installer
+runs with the invoking user's `sudo`. The redirect is deliberately a 302, not
+pinned.
 
 ```sh
 dig +short bootstrap.sammohr.dev                 # 192.236.188.99
 curl -sSIL https://bootstrap.sammohr.dev | grep -iE '^(HTTP|location)'
 ```
 
-Expected: the edge's IPv4, then `HTTP/2 302` and a `location:` pointing at the
-`units/dotfiles/engine/state/scripts/bootstrap.sh` in this repository.
-
-`curl -fsSL ... | sh` exits 0 even when `curl` fails, because `sh` reads an empty
-stream and succeeds; a failed install then looks like a successful no-op. Run it
-under `set -o pipefail` (or `curl -fsSO` first) when the exit status matters.
+Expected: the edge IPv4, then `HTTP/2 302` and a `location:` pointing at the
+bootstrap script. `curl -fsSL ... | sh` exits 0 even when curl fails, because
+`sh` reads an empty stream; use `set -o pipefail` when exit status matters.
 
 ## Mail for the apex and subdomains
 
-`sammohr.dev` takes its mail from Fastmail, and `units/tofu/state/mail.tf` is the whole
-delivery path: the apex and `*.sammohr.dev` MX pairs, SPF, DKIM selectors, TLS
-reports, DMARC and the SRV autoconfig set. The wildcard pair is what makes
-Fastmail's subdomain addressing turn `anything@sam.sammohr.dev` into
-`sam+anything@sammohr.dev`. The old Thundermail records are replaced by the same
-apply; Cloudflare answers a duplicate MX at the same name and priority or a
-second SPF or DMARC TXT at a name it already has, so a record this misses does
-not fail the apply: it splits inbound mail and voids SPF and DMARC while the
-plan is green. Apply, then read the zone back.
+`units/tofu/state/mail.tf` owns the delivery path: MX pairs, SPF, DKIM
+selectors, TLS reports, DMARC and the SRV autoconfig set. Fastmail serves
+`sammohr.dev`; the wildcard MX pair makes subdomain addressing work. Cloudflare
+answers a duplicate MX or second SPF/DMARC TXT at a name it already has,
+splitting mail and voiding checks, so read the zone back after apply:
 
-1. The old Thundermail records are declared in the same file, so the apply
-   replaces them; there is nothing to delete by hand.
-2. Merge the PR. `tofu-apply` plans and applies unattended.
-3. Read the zone back. Each MX name gets two answers (priority 10 and 20) —
-   apex and wildcard; each TXT name must have one answer, because a second
-   v=spf1 or v=DMARC1 is a permerror:
-   ```sh
-   dig +short -t MX sammohr.dev @1.1.1.1
-   dig +short -t MX sam.sammohr.dev @1.1.1.1
-   dig +short -t TXT sammohr.dev @1.1.1.1
-   dig +short -t TXT _dmarc.sammohr.dev @1.1.1.1
-   dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
-   dig +short -t TXT _smtp._tls.sammohr.dev @1.1.1.1
-   dig +short -t CNAME fm1._domainkey.sammohr.dev @1.1.1.1
-   dig +short -t SRV _imaps._tcp.sammohr.dev @1.1.1.1
-   dig +short -t SRV _caldavs._tcp.sammohr.dev @1.1.1.1
-   ```
-   Expected for both MX queries: `10 us1-smtp.messagingengine.com.`, `20
-   us2-smtp.messagingengine.com.` Then `v=spf1
-   include:spf.messagingengine.com ?all`, `v=DMARC1; p=none;
-   rua=mailto:postmaster@sammohr.dev`, `v=STSv1; id=2026121201`,
-   `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
-   `fm1.sammohr.dev.dkim.fmhosted.com.`, `0 1 993 imap.fastmail.com.`
-   and `0 1 443 caldav.fastmail.com.`
-4. MTA-STS is served by this box. Fastmail's setup flow asks for MX, DKIM and
-   SPF and does not publish a custom-domain MTA-STS policy, so
-   `mta-sts.sammohr.dev` is an edge name
-   (`units/materia/state/components/gateway/Caddyfile`) answering a policy that names both
-   Fastmail MX hosts, and `_mta-sts` is the pointer at it. Prove both,
-   in this order — the TXT was published only after the document answered,
-   because a pointer with nothing behind it is a fetch failure on every message
-   (RFC 8461 §6, §8.1):
-   ```sh
-   curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
-   dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
-   ```
-   The body must name `mx: us1-smtp.messagingengine.com` and
-   `mx: us2-smtp.messagingengine.com` over a certificate a sender accepts. A
-   certificate error means the edge has not synced the Materia component that
-   carries this file: the 04:30 Materia timer does it, or `sudo systemctl start
-   gateway-update.service` then `sudo systemctl start caddy-apply.service` closes
-   the gap by hand.
-5. Bump `mail_mta_sts_id` whenever the document changes, in the same commit: the
-   id is what makes a cached sender re-fetch, and one that does not move leaves
-   every sender on the old policy for its `max_age`. It starts at `2026121201`
-   as the first Fastmail policy; the value is ours to move from the first edit.
-   `mode: testing` reports and never rejects; move it to `enforce` once a week of
-   `_smtp._tls` reports shows nothing legitimate failing.
-6. Wait for the DKIM keys, which Fastmail publishes for the domain after it is
-   added — until then the selector CNAME points at a name that does not resolve:
-   ```sh
-   dig +short -t CNAME fm1._domainkey.sammohr.dev @1.1.1.1
-   dig +short -t TXT fm1._domainkey.sammohr.dev @1.1.1.1
-   ```
-   A `v=DKIM1;…` answer is the key; an empty one means signing is not live yet.
-7. Send a message from another account and read the receiving headers: `spf=pass
-   dkim=pass dmarc=pass`. Delivery alone proves nothing — `p=none` lets a
-   DKIM-less message through.
+1. Merge the PR; `tofu-apply` plans and applies unattended.
+2. Read the records back; each MX name has two answers, each TXT name one:
 
-DMARC is `p=none` for the first week. The `rua` in `units/tofu/state/mail.tf` is what makes
-that checkable: once the aggregate reports and the `_smtp._tls` reports show no
-legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
-adkim=s` and merge — the plan is an in-place update.
+```sh
+dig +short -t MX sammohr.dev @1.1.1.1
+dig +short -t MX sam.sammohr.dev @1.1.1.1
+dig +short -t TXT sammohr.dev @1.1.1.1
+dig +short -t TXT _dmarc.sammohr.dev @1.1.1.1
+dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
+dig +short -t TXT _smtp._tls.sammohr.dev @1.1.1.1
+dig +short -t CNAME fm1._domainkey.sammohr.dev @1.1.1.1
+dig +short -t SRV _imaps._tcp.sammohr.dev @1.1.1.1
+dig +short -t SRV _caldavs._tcp.sammohr.dev @1.1.1.1
+```
 
-A rollback is the same file edited back to its previous values; the content
-edits and a record type change (a replacement) apply unattended. There is no old
-provider to revert to — the apex is Fastmail and its records are gone — so
-reverting the commit destroys the records on the next apply and leaves the names
-empty, with mail down.
+Expected MX answers: `10 us1-smtp.messagingengine.com.` and
+`20 us2-smtp.messagingengine.com.` TXT: `v=spf1 include:spf.messagingengine.com ?all`,
+`v=DMARC1; p=none; rua=mailto:postmaster@sammohr.dev`,
+`v=STSv1; id=2026121201`, `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
+`fm1.sammohr.dev.dkim.fmhosted.com.`, `0 1 993 imap.fastmail.com.` and
+`0 1 443 caldav.fastmail.com.`
 
-Removing MTA-STS still takes three steps, not one (RFC 8461 §8.3): publish
-`mode: none` with a small `max_age` and bump the id, let the previously served
-policies expire, then delete the `_mta-sts` TXT and the site block — a destroy
-that lands on merge like any other apply, but only after that sequence, or a
-sender holding `enforce` has no policy to fall back to.
+MTA-STS is served by this box: `mta-sts.sammohr.dev` is in the gateway
+Caddyfile and `_mta-sts` is the TXT pointer. Prove both, document first then
+pointer:
+
+```sh
+curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
+dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
+```
+
+The body names `mx: us1-smtp.messagingengine.com` and
+`mx: us2-smtp.messagingengine.com`. A certificate error means the edge has not
+synced the gateway component; wait for 04:30 or run
+`sudo systemctl start gateway-update.service`, then
+`sudo systemctl start caddy-apply.service`. Bump `mail_mta_sts_id` whenever the
+document changes, in the same commit, so senders re-fetch. Start with
+`mode: testing`; move to `enforce` after a week of clean `_smtp._tls` reports.
+Wait for Fastmail DKIM selectors to resolve before trusting signing:
+
+```sh
+dig +short -t CNAME fm1._domainkey.sammohr.dev @1.1.1.1
+dig +short -t TXT fm1._domainkey.sammohr.dev @1.1.1.1
+```
+
+Send a test message and read headers: `spf=pass dkim=pass dmarc=pass`. DMARC
+starts `p=none`; after clean reports change to `v=DMARC1; p=quarantine; adkim=s`
+in the same file and merge. Rollback is editing the previous values back; a
+record-type replacement applies unattended and can leave names empty until the
+next apply. Removing MTA-STS takes three steps (RFC 8461 §8.3): publish
+`mode: none` with a small `max_age` and bumped id, let cached policies expire,
+then delete the `_mta-sts` TXT and site block.

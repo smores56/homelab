@@ -6,7 +6,7 @@ min_version = "2026.12.13"
 monorepo_root = true
 
 [monorepo]
-config_roots = ["units/*", "units/hosts/*", "units/agents/*", "units/dotfiles/*"]
+config_roots = ["units/*", "units/hosts/*", "units/dotfiles/*"]
 lockfile = true
 affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
 
@@ -45,25 +45,6 @@ source_freshness_hash_contents = true
 # Bound the local task-result cache (outputs=[] caches task status and logs).
 cache_max_size = "2GiB"
 cache_max_age = "14d"
-
-# Remote cache configuration. The native build-cache Materia component on
-# smortress serves this cache at https://cache.sammohr.dev: mbx-cache with a
-# PostgreSQL metadata store and local filesystem blobs on tank/cache, fronted by
-# Tailscale Serve and the edge Caddy site, enforcing GitHub OIDC (repository
-# members read; writes only from main pushes). CI sets the endpoint, namespace
-# and OIDC audience on the check step with `id-token: write`; a local run has no
-# GitHub OIDC identity, so `remote_url` stays unset there and mise uses the
-# local cache without warning. Local remote access remains opt-in through the
-# environment when a credential is available:
-#   MISE_TASK_CACHE_REMOTE_URL=https://cache.sammohr.dev
-#   MISE_TASK_CACHE_REMOTE_NAMESPACE=smores56/homelab
-#   MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE=https://cache.sammohr.dev
-# mise only uploads from GitHub protected-branch pushes even in read-write mode;
-# pull requests and local runs are effectively read-only. Use
-# `--task-cache local-only` or `read-only` to disable remote access for one run.
-[settings.task.cache]
-remote_namespace = "smores56/homelab"
-remote_mode = "read-write"
 
 [tools]
 python = "3.14"

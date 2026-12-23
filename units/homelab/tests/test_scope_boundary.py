@@ -1794,19 +1794,19 @@ def test_workspace_member_names_use_uv_glob_semantics(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "pyproject.toml").write_text(
-        '[tool.uv.workspace]\nmembers = ["units/*", "units/hosts/*", "units/agents/*", '
+        '[tool.uv.workspace]\nmembers = ["units/*", "units/hosts/*", "units/extra/*", '
         '"units/dotfiles/*"]\nexclude = ["units/hosts/server"]\n',
         encoding="utf-8",
     )
     _write_unit(repo, "homelab", scope="machine", kind="library")
     _write_unit(repo, "dotfiles/work", scope="user", kind="user-env")
     _write_unit(repo, "hosts/server", scope="machine", kind="host")
-    _write_unit(repo, "agents/agent-egress", scope="machine", kind="app")
+    _write_unit(repo, "extra/agent-egress", scope="machine", kind="app")
     units = load_units(repo)
     assert workspace_member_names(repo, units) == {
         "units/homelab",
         "units/dotfiles/work",
-        "units/agents/agent-egress",
+        "units/extra/agent-egress",
     }
     (repo / "pyproject.toml").write_text(
         '[tool.uv.workspace]\nmembers = ["units/*"]\n', encoding="utf-8"

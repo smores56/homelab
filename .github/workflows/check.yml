@@ -116,7 +116,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -134,10 +133,6 @@ jobs:
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           cache: false
       - name: check Python formatting
-        env:
-          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
-          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
-          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run format
 
   lint-ruff:
@@ -147,7 +142,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -165,10 +159,6 @@ jobs:
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           cache: false
       - name: lint Python
-        env:
-          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
-          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
-          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run lint:ruff
 
   ty:
@@ -178,7 +168,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -196,10 +185,6 @@ jobs:
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           cache: false
       - name: type-check the tree
-        env:
-          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
-          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
-          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run ty
 
   lint-shell:
@@ -209,7 +194,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -227,10 +211,6 @@ jobs:
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           cache: false
       - name: check shell formatting and lint
-        env:
-          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
-          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
-          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run lint:shell
 
   actionlint:
@@ -240,7 +220,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -258,10 +237,6 @@ jobs:
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           cache: false
       - name: lint GitHub workflows
-        env:
-          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
-          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
-          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run lint:actions
 
   action-pins:
@@ -361,7 +336,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      id-token: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.tests_matrix) }}
@@ -385,9 +359,6 @@ jobs:
         env:
           TASK: ${{ matrix.task }}
           MISE_SCOPE: machine
-          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
-          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
-          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run "$TASK"
 
   user-tests:
@@ -398,7 +369,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      id-token: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.user_tests_matrix) }}
@@ -422,9 +392,6 @@ jobs:
         env:
           TASK: ${{ matrix.task }}
           MISE_SCOPE: user
-          MISE_TASK_CACHE_REMOTE_URL: https://cache.sammohr.dev
-          MISE_TASK_CACHE_REMOTE_NAMESPACE: smores56/homelab
-          MISE_TASK_CACHE_REMOTE_OIDC_AUDIENCE: https://cache.sammohr.dev
         run: mise run "$TASK"
 
   user-locked:
