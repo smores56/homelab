@@ -76,11 +76,6 @@ def test_all_container_images_publish_ports_and_autoupdate(repo_root: Path, tool
                     relative,
                     base,
                 )
-    build_cache = (repo_root / MATERIA / "build-cache/build-cache.container").read_text(
-        encoding="utf-8"
-    )
-    assert "Image=ghcr.io/jdx/mbx-cache@sha256:" in build_cache
-    assert "AutoUpdate=registry" not in _lines(build_cache)
 
 
 def test_secrets_are_materia_prefixed_and_mount_a_tmpfs(repo_root: Path) -> None:

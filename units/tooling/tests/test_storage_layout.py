@@ -231,15 +231,11 @@ def test_path_classes_owners_modes_and_quotas() -> None:
     assert table.path_owner_for("/var/srv/wallpapers") == "smores:smores"
     assert table.path_owner_for("/var/lib/cache") == "root:root"
     assert table.path_mode_for("/var/lib/cache") == "0755"
-    assert table.path_owner_for("/var/lib/cache/mbx-cache") == "65532:65532"
-    assert table.path_mode_for("/var/lib/cache/mbx-cache") == "0750"
     assert table.project_quota_for("/var/srv/github") == "50G"
     assert table.project_quota_for("/var/lib/cache/immich/media") == ""
-    assert table.project_quota_for("/var/lib/cache/mbx-cache") == ""
     assert table.project_quota_for("/var/lib/state/apps") == ""
     assert table.project_id_for("/var/srv/github") == "7010"
     assert table.project_id_for("/var/lib/cache/immich/media") == ""
-    assert table.project_id_for("/var/lib/cache/mbx-cache") == ""
     assert table.project_id_for("/var/lib/cache/apps/containers") == ""
     for path, quota in storage.PROJECT_QUOTA.items():
         assert table.path_class_for(path) is not None

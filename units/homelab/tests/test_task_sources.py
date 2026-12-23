@@ -512,14 +512,14 @@ def test_expected_upstream_sources_follow_task_graph_dependencies() -> None:
         "projects": [
             {"id": "uv:core", "root": "units/core", "dependencies": []},
             {"id": "uv:app", "root": "units/app", "dependencies": ["uv:core"]},
-            {"id": "uv:nested", "root": "units/agents/nested", "dependencies": ["uv:core"]},
+            {"id": "uv:nested", "root": "units/hosts/nested", "dependencies": ["uv:core"]},
         ]
     }
     assert expected_upstream_sources_for_unit("units/core", graph) == []
     assert expected_upstream_sources_for_unit("units/app", graph) == [
         f"../core/{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS
     ]
-    assert expected_upstream_sources_for_unit("units/agents/nested", graph) == [
+    assert expected_upstream_sources_for_unit("units/hosts/nested", graph) == [
         f"../../core/{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS
     ]
 
@@ -550,7 +550,7 @@ def test_extra_source_validation_accepts_tracked_literal_and_glob(
     )
     assert violations == []
     nested = extra_source_violations(
-        "units/agents/agent-runtime",
+        "units/hosts/server",
         ["../../../mise.toml"],
         repo_root,
         tracked_files,

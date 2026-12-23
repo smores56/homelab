@@ -566,21 +566,6 @@ def test_immich_dump_unit_and_manifest_bounds(repo_root: Path) -> None:
     ).read_text(encoding="utf-8")
 
 
-def test_mbx_cache_has_no_tmpfiles_rule_or_quota(repo_root: Path, layout) -> None:
-    tmpfiles = (
-        repo_root / "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf"
-    ).read_text(encoding="utf-8")
-    assert not any(
-        line.startswith("/var/lib/cache/mbx-cache") or " /var/lib/cache/mbx-cache" in line
-        for line in tmpfiles.splitlines()
-    )
-    assert layout("project_quota_for", "/var/lib/cache/mbx-cache") == ""
-    assert layout("project_id_for", "/var/lib/cache/mbx-cache") == ""
-    for path in tmpfiles.splitlines():
-        assert not path.startswith("d /var/lib/restic/ssd/")
-        assert not path.startswith("d /var/lib/step")
-
-
 @needs_unshare
 def test_immich_dump_custom_binary_directory_and_container(
     repo_root: Path, immich_dump_fixture: dict[str, Any]

@@ -23,13 +23,6 @@ Install the gate into a state checkout once with:
 sh units/sdlc/state/hooks/install.sh /path/to/state
 ```
 
-## Migration and deferred work
-
-The stdlib CLI, tests and skills moved here from the archived
-`smores56/ai-sdlc` repository. The `ai-sdlc-state` tree remains canonical; a
-Beads-backed rewrite and the tailnet dashboard are deferred design work, not
-implemented in this unit.
-
 The dotfiles install skills through normal mise profile groups: the personal
 payload carries them for smortress and the laptop, and the work payload carries
 them for the work Mac (`~/Repos/github.com/smores56/homelab` clones it at the

@@ -57,7 +57,7 @@ Type = "unit"
 State = "lazy"
 Disabled = true
 Oneshot = true
-RestartedBy = ["ffsclient-history.service", "collectors.network"]
+RestartedBy = ["ffsclient-history.service"]
 
 [[Services]]
 Service = "ffsclient-history.timer"

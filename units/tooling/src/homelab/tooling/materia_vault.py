@@ -38,6 +38,12 @@ PENDING_VAULT_CLEANUP: dict[tuple[str, str, str], str] = {
     ("components", "agent", "agent-simplefin-access-url"): (
         "moved to collectors-simplefin-access-url; remove when the owner re-encrypts the vault"
     ),
+    ("components", "build-cache", "build-cache-db-password"): (
+        "retired build-cache component; remove when the owner re-encrypts the vault"
+    ),
+    ("components", "build-cache", "build-cache-db-url"): (
+        "retired build-cache component; remove when the owner re-encrypts the vault"
+    ),
 }
 
 RETIRED_SECRET_NAMES = (

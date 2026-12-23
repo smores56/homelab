@@ -12,12 +12,6 @@ APP_REPO = "ghcr.io/smores56/homelab"
 
 # name|upstream reference, in table order.
 APP_IMAGES: tuple[str, ...] = (
-    # The local mise build cache server: upstream publishes no tagged release, so
-    # the digest is the pin deliberately and a bump is a reviewed digest change.
-    # Its dedicated PostgreSQL metadata image holds the major 17 tag because the
-    # database format is the hold; it floats its minor updates on `17`.
-    "mbx-cache|ghcr.io/jdx/mbx-cache@sha256:752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7",
-    "build-cache-db|docker.io/library/postgres:17",
     # The Immich release moves together: server and machine learning use the
     # upstream `release` tag, and the database image follows Immich's own
     # compatibility table. The old v3.0.3 tags stay published for the live

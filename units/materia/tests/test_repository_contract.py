@@ -135,7 +135,6 @@ def test_root_manifest_host_assignments_and_component_layout(state_root: Path) -
             f"{name}: missing component MANIFEST.toml"
         )
 
-    assert "build-cache" in expected_components()
     assert not {"builder", "nativelink", "step-ca"} & set(expected_components())
     assert not (state_root / "components" / "builder").exists()
     assert not (state_root / "components" / "nativelink").exists()

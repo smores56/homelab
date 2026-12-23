@@ -1,10 +1,10 @@
 # work
 
-`smoreswork`, the employer-managed macOS laptop. This non-bootc pseudo-host unit
-exists for the host-specific dotfiles payloads only: `desktop-macos` and `work`
-live under `state/dotfiles/` beside the shared `units/dotfiles/` profiles
-(`common`, `personal`, and the engine). It owns no image, sysext, runtime
-package, pyproject, or tests.
+`smoreswork`, the employer-managed macOS laptop. This pseudo-host unit exists
+for host-specific dotfiles payloads only: `desktop-macos` and `work` live under
+`state/dotfiles/` beside the shared `units/dotfiles/` profiles (`common`,
+`personal`, and the engine). It owns no image, sysext, runtime package,
+pyproject or tests.
 
 The shared preset table in `units/dotfiles/engine/state/global/presets.toml`
 maps `smoreswork` to `desktop-macos,work`; mise's env-gated fragments include

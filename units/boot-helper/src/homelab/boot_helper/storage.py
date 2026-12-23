@@ -326,15 +326,12 @@ PATH_OWNER: dict[str, str] = {
     "/var/lib/cache": "root:root",
     "/var/lib/cache/agent": "root:root",
     "/var/lib/cache/immich": "root:root",
-    # The local mise build cache belongs to the nonroot uid/gid 65532.
-    "/var/lib/cache/mbx-cache": "65532:65532",
 }
 PATH_MODE: dict[str, str] = {
     "/var/srv": "0751",
     "/var/lib/cache": "0755",
     "/var/lib/cache/agent": "0755",
     "/var/lib/cache/immich": "0755",
-    "/var/lib/cache/mbx-cache": "0750",
 }
 PATH_OWNER_DEFAULT = "1000:1000"
 PATH_MODE_DEFAULT = "0750"

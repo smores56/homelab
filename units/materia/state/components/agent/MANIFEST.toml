@@ -75,6 +75,12 @@ Service = "immich-server.service"
 State = "lazy"
 RestartedBy = ["agent-immich.network"]
 
+# The Firefox Sync history one-shot consumes the sealed gateway bridge from
+# the collectors component and restarts when its bridge is recreated.
+[[Services]]
+Service = "ffsclient-history.service"
+RestartedBy = ["agent-gateway.network"]
+
 [[Services]]
 Service = "browser.service"
 RestartedBy = ["browser.container"]

@@ -9,10 +9,9 @@ version = "0.0.0"
 requires-python = ">=3.14"
 
 [tool.uv.workspace]
-# Flat units plus the explicit group globs. The dotfiles glob is reserved for
-# the next user-scope group; a future group adds its glob here, to root
-# mise.toml config_roots, and to the workspace exclude list below.
-members = ["units/*", "units/hosts/*", "units/agents/*", "units/dotfiles/*"]
+# Flat units plus the explicit group globs. A future group adds its glob here,
+# to root mise.toml config_roots, and to the workspace exclude list below.
+members = ["units/*", "units/hosts/*", "units/dotfiles/*"]
 # Group directories are non-owning containers, the pseudo-host and state-only
 # dotfiles profile units carry no Python package, and the image-only units carry
 # no package; keep the member globs while excluding these paths from the uv
@@ -20,13 +19,9 @@ members = ["units/*", "units/hosts/*", "units/agents/*", "units/dotfiles/*"]
 exclude = [
   "units/hosts",
   "units/hosts/work",
-  "units/agents",
   "units/dotfiles",
   "units/dotfiles/common",
   "units/dotfiles/personal",
-  "units/agents/agent-runtime",
-  "units/agents/assistant",
-  "units/agents/browser",
   "units/ffsclient",
   "units/github-capture",
 ]
