@@ -1,4 +1,0 @@
-/* Noctalia's built-in GTK 3 template owns the palette and its app-scoped
-   extensions; this is the one line GTK reads to load it. Rendering the same
-   bytes Noctalia ensures keeps a `d` and a theme change from fighting. */
-@import url("noctalia.css");
