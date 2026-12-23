@@ -7,6 +7,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from homelab.materia.source import EXPECTED_HOSTS
 from homelab.tooling._catalog import APP_IMAGES, app_image_ref
 
 MATERIA = "units/materia/state/components"
@@ -179,6 +180,7 @@ def test_dataset_mount_findings_and_readiness_wiring(repo_root: Path, tooling_cl
         instance = layout("readiness_instance", key)
         for alias in layout("mountpoint_aliases", key).splitlines():
             aliases[alias] = instance
+    server_components = set(EXPECTED_HOSTS["smortress"])
     for container in _container_files(repo_root):
         if container.parent.name not in server_components:
             continue

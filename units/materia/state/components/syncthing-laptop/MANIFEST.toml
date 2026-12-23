@@ -1,0 +1,16 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+Scripts = ["syncthing-laptop-config.sh"]
+
+[[Services]]
+Service = "syncthing-laptop-config.service"
+Type = "unit"
+RestartedBy = [
+  "syncthing-laptop-config.service",
+  "syncthing-laptop-config.sh",
+  "config.xml",
+]
+
+[[Services]]
+Service = "syncthing-laptop.service"
+RestartedBy = ["syncthing-laptop.container"]

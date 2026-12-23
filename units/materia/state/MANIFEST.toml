@@ -7,4 +7,4 @@ Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent",
 Components = ["gateway"]
 
 [Hosts.smorespro]
-Components = ["agent-laptop", "owner-secrets"]
+Components = ["agent-laptop", "owner-secrets", "stremio", "syncthing-laptop"]

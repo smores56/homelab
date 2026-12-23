@@ -1,0 +1,14 @@
+[Unit]
+Description=Seed the Syncthing configuration
+Requires=zfs-ready@state.service
+After=zfs-ready@state.service
+Before=syncthing.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/var/lib/materia/scripts/syncthing-config.sh
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

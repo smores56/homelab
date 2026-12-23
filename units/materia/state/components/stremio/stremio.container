@@ -1,0 +1,26 @@
+# Stremio's streaming server on the laptop. The upstream image is run unmodified;
+# settings and cache stay in the system state tree so a container replacement
+# never loses them. The two ports are loopback-only for web.strem.io on this
+# host, and /dev/dri exposes the GPU for VAAPI transcoding.
+[Unit]
+Description=Stremio streaming server (companion for web.strem.io)
+Documentation=https://www.stremio.com/download-service
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=docker.io/stremio/server:latest
+AutoUpdate=registry
+ContainerName=stremio
+Environment=CASTING_DISABLED=1
+Volume=/var/lib/state/stremio:/root/.stremio-server:z
+AddDevice=/dev/dri
+PublishPort=127.0.0.1:11470:11470
+PublishPort=127.0.0.1:12470:12470
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

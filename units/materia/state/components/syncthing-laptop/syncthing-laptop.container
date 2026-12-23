@@ -1,0 +1,41 @@
+# The laptop's rootful Syncthing system container. It shares one folder two-way
+# with smortress's `/srv/files`; the laptop side is the owner's private `~/Sync`.
+# Host networking keeps the sync protocol off Podman's port mapping, while the
+# GUI stays on loopback and is reached only through an SSH tunnel.
+#
+# Identity and configuration are runtime state under `/var/lib/state`, seeded
+# once by syncthing-laptop-config.service before this container starts. The
+# image's entrypoint chowns HOME and drops to uid/gid 1000, so the container
+# starts as root with only the capabilities that entrypoint needs.
+[Unit]
+Description=Syncthing service (laptop files share)
+Requires=syncthing-laptop-config.service
+After=network-online.target syncthing-laptop-config.service
+Wants=network-online.target
+
+[Container]
+Image=docker.io/syncthing/syncthing:latest
+AutoUpdate=registry
+ContainerName=syncthing-laptop
+Network=host
+Environment=HOME=/var/syncthing
+Environment=STHOMEDIR=/var/syncthing/config
+Environment=STGUIADDRESS=127.0.0.1:8384
+Environment=STNOUPGRADE=1
+Environment=PUID=1000
+Environment=PGID=1000
+Volume=/var/lib/state/syncthing/config:/var/syncthing/config:z
+Volume=/var/home/smores/Sync:/var/home/smores/Sync:z
+Volume=/var/lib/state/syncthing/versions:/var/lib/syncthing/versions:z
+AddCapability=CHOWN
+ReadOnly=true
+NoNewPrivileges=true
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

@@ -1,13 +1,17 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
+Scripts = ["syncthing-config.sh"]
+
+[[Services]]
+Service = "syncthing-config.service"
+Type = "unit"
+RestartedBy = [
+  "syncthing-config.service",
+  "syncthing-config.sh",
+  "config.xml",
+]
+
 [[Services]]
 Service = "syncthing.service"
 RestartedBy = ["syncthing.container"]
 
-[[Services]]
-Service = "syncthing-hostcheck.service"
-RestartedBy = ["syncthing-hostcheck.container"]
-
-[[Services]]
-Service = "syncthing-gui-proxy.service"
-RestartedBy = ["syncthing-gui-proxy.container", "Caddyfile", "syncthing-hostcheck.container"]
