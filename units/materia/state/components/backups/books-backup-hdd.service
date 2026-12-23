@@ -1,0 +1,38 @@
+[Unit]
+Description=Back up the books service to the hdd repository
+Requires=zfs-ready@raw-books.service zfs-ready@state.service sops-decrypt.service var-lib-restic-hdd.mount
+After=network-online.target zfs-ready@raw-books.service zfs-ready@state.service sops-decrypt.service var-lib-restic-hdd.mount
+ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+User=root
+CacheDirectory=restic
+UMask=0077
+ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-books-hdd
+ExecStartPre=-/usr/sbin/zfs destroy tank/state@resticprofile-books-hdd
+ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-books-hdd
+ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-books-hdd
+ExecStart=/usr/bin/env podman run --rm --pull=always \
+  --name resticprofile-books-hdd \
+  --network none \
+  --read-only \
+  --cap-drop=all \
+  --cap-add=DAC_OVERRIDE \
+  --security-opt label=disable \
+  --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=1g \
+  --volume /run/homelab/secrets/restic-password.yaml:/run/homelab/secrets/restic-password.yaml:ro \
+  --volume /var/lib/materia/components/backups/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+  --volume /var/lib/restic/hdd:/var/lib/restic/hdd:rw \
+  --volume /var/cache/restic:/var/cache/restic:rw \
+  --volume /var/srv/.zfs/snapshot/resticprofile-books-hdd/books:/raw/books:ro \
+  --volume /var/lib/state/.zfs/snapshot/resticprofile-books-hdd/opdshelf:/state/opdshelf:ro \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
+  --lock-wait 4h --config /etc/resticprofile/profiles.toml --name books-hdd backup
+ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-books-hdd
+ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-books-hdd
+TimeoutStartSec=50400
+KillSignal=SIGTERM
+TimeoutStopSec=120
