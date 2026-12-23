@@ -51,7 +51,7 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     resources = {
         path.relative_to(COMPONENT).as_posix() for path in COMPONENT.rglob("*") if path.is_file()
     }
-    for forbidden in ("assistant", "llama", "agent-model", "agent-collect", "browser"):
+    for forbidden in ("assistant", "llama", "agent-model", "collectors", "browser"):
         assert not any(forbidden in name for name in resources), forbidden
     assert "agent-coding.container" in resources
 

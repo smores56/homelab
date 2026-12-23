@@ -1,0 +1,12 @@
+# ffsclient
+
+Tiny scratch image carrying the pinned upstream Firefox Sync client static
+binary (`Mikescher/firefox-sync-client` v1.11.0, verified by SHA-256) and CA
+certificates. The Materia `collectors` component runs it every fifteen minutes
+as `ffsclient-history.service` to write `/srv/history/history.json`; the
+session file is operator-created under `/var/lib/state/collectors/ffs`.
+
+Build and publish inputs are the catalog row `ffsclient` in
+`units/tooling/src/homelab/tooling/_catalog.py` and the matching pins in
+`units/platform/state/pins.env`. The image has no shell, package manager or
+writable paths; `HOME=/tmp` is supplied so a scratch container has a HOME.

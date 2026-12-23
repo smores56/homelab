@@ -1,0 +1,26 @@
+# The tiny ffsclient history image: only the checksum-pinned upstream static
+# binary and CA certificates. The collector runs it as a one-shot with an
+# operator-created session file under the collector state dataset; no shell or
+# package manager is baked into the runtime.
+ARG ALPINE_IMAGE=docker.io/library/alpine:3.22
+FROM ${ALPINE_IMAGE} AS build
+ARG FFS_CLIENT_VERSION=v1.11.0
+ARG FFS_CLIENT_SHA256=49dafea361b3552125731341dfb29fa38cbee5438fa042036594d151073a335c
+RUN apk add ca-certificates curl \
+    && curl -fsSLo /out-ffsclient \
+       "https://github.com/Mikescher/firefox-sync-client/releases/download/${FFS_CLIENT_VERSION}/ffsclient_linux-amd64-static" \
+    && echo "${FFS_CLIENT_SHA256}  /out-ffsclient" | sha256sum -c - \
+    && chmod 0755 /out-ffsclient \
+    && /out-ffsclient version
+
+FROM scratch
+ARG FFS_CLIENT_VERSION=v1.11.0
+LABEL org.opencontainers.image.title="homelab ffsclient" \
+      org.opencontainers.image.description="Pinned Firefox Sync client for scheduled history snapshots" \
+      org.opencontainers.image.source="https://github.com/smores56/homelab" \
+      org.opencontainers.image.version="${FFS_CLIENT_VERSION}"
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /out-ffsclient /usr/local/bin/ffsclient
+ENV HOME=/tmp
+USER 1000:1000
+ENTRYPOINT ["/usr/local/bin/ffsclient"]

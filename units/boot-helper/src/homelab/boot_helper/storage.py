@@ -49,10 +49,9 @@ DATASET_MOUNT: dict[str, str] = {
     "state/opdshelf": "/var/lib/state/opdshelf",
     "state/beszel": "/var/lib/state/beszel",
     "state/navidrome": "/var/lib/state/navidrome",
+    "state/collectors": "/var/lib/state/collectors",
     "state/agent-local": "/var/lib/state/agent/local",
     "state/agent-coding": "/var/lib/state/agent/coding",
-    "state/agent-feeds": "/var/lib/state/agent/feeds",
-    "state/beets": "/var/lib/state/beets",
     "state/zot": "/var/lib/state/zot",
     "state/warpgate": "/var/lib/state/warpgate",
 }
@@ -77,10 +76,9 @@ DATASET_ORDER: tuple[str, ...] = (
     "state/opdshelf",
     "state/beszel",
     "state/navidrome",
+    "state/collectors",
     "state/agent-local",
     "state/agent-coding",
-    "state/agent-feeds",
-    "state/beets",
     "state/zot",
     "state/warpgate",
 )
@@ -118,10 +116,9 @@ DATASET_ROOT: dict[str, str] = {
     "state/opdshelf": "state",
     "state/beszel": "state",
     "state/navidrome": "state",
+    "state/collectors": "state",
     "state/agent-local": "state",
     "state/agent-coding": "state",
-    "state/agent-feeds": "state",
-    "state/beets": "state",
     "state/zot": "state",
     "state/warpgate": "state",
 }
@@ -163,6 +160,7 @@ DATASET_ROOT_OWNER: dict[str, str] = {
     "raw/sdlc": "smores:smores",
     "raw/github": "smores:smores",
     "raw/wallpapers": "smores:smores",
+    "state/collectors": "1000:1000",
     # Numeric agent UIDs, not login accounts: assistant 967, coding 1000.
     "state/agent-local": "967:967",
     "state/agent-coding": "1000:1000",
@@ -202,9 +200,12 @@ DATASET_ROOT_ACL: dict[str, str] = {
     "raw/files": "u:967:rX,u:1000:rwX",
     "raw/books": "u:967:rX,u:1000:rwX",
     "raw/photos": "u:967:rX,u:1000:rwX",
-    "raw/music": "u:967:rX,u:1000:rX",
+    "raw/music": "u:967:rX,u:1000:rwX",
     "raw/email": "u:967:rX,u:1000:rwX",
     "raw/calendar": "u:967:rX,u:1000:rwX",
+    "raw/finance": "u:967:rX,u:1000:rwX",
+    "raw/history": "u:967:rX,u:1000:rwX",
+    "raw/sdlc": "u:967:rX,u:1000:rwX",
 }
 DATASET_ROOT_ACL_DEFAULT: dict[str, str] = dict(DATASET_ROOT_ACL)
 
@@ -214,7 +215,6 @@ DATASET_ROOT_ACL_DEFAULT: dict[str, str] = dict(DATASET_ROOT_ACL)
 PATH_ACL: dict[str, str] = {
     "/var/srv/files/todos": "u:967:rwX,u:1000:rwX",
     "/var/srv/files/notes": "u:967:rwX,u:1000:rwX",
-    "/var/lib/state/agent/feeds": "u:967:rX",
 }
 PATH_ACL_DEFAULT: dict[str, str] = dict(PATH_ACL)
 
@@ -262,7 +262,6 @@ UNITS: tuple[str, ...] = (
     "wallpapers",
     "github",
     "feeds",
-    "sdlc",
     "agent-local",
     "agent-coding",
     "zot",
@@ -275,7 +274,13 @@ DATASET_UNRESTORED: tuple[str, ...] = ("state", "state/warpgate")
 
 #: Plain directories inside the state root, re-created by init-zpool after the
 #: dataset is mounted because tmpfiles runs before the pool in boot.
-STATE_PLAIN_DIRS: tuple[str, ...] = ("/var/lib/state/syncthing/versions",)
+STATE_PLAIN_DIRS: tuple[str, ...] = (
+    "/var/lib/state/syncthing/versions",
+    "/var/lib/state/collectors/mbsync",
+    "/var/lib/state/collectors/vdirsyncer",
+    "/var/lib/state/collectors/ffs",
+    "/var/lib/state/collectors/beets",
+)
 
 #: The two real dataset roots and where each appears inside a Restic snapshot.
 SNAPSHOT_ROOTS: tuple[tuple[str, str], ...] = (("/var/srv", "/"), ("/var/lib", "/lib"))
@@ -378,11 +383,10 @@ SERVICE_PATHS: dict[str, str] = {
     "photos": "/raw/photos /state/immich",
     "books": "/raw/books /state/opdshelf",
     "beszel": "/state/beszel",
-    "music": "/raw/music /state/navidrome /state/beets",
+    "music": "/raw/music /state/navidrome",
     "wallpapers": "/raw/wallpapers",
     "github": "/raw/github",
-    "feeds": "/raw/email /raw/calendar /raw/finance /raw/history /state/agent/feeds",
-    "sdlc": "/raw/sdlc",
+    "feeds": "/raw/email /raw/calendar /raw/finance /raw/history /raw/sdlc /state/collectors",
     "agent-local": "/state/agent/local",
     "agent-coding": "/state/agent/coding",
     "zot": "/state/zot",

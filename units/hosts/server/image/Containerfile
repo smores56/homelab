@@ -421,6 +421,9 @@ RUN set -eux; \
       zfs-ready@raw-wallpapers.service \
       zfs-ready@raw-email.service \
       zfs-ready@raw-calendar.service \
+      zfs-ready@raw-finance.service \
+      zfs-ready@raw-history.service \
+      zfs-ready@raw-sdlc.service \
       zfs-ready@state.service \
       zfs-ready@raw-github.service \
       zfs-ready@cache.service \
