@@ -33,6 +33,7 @@ ReadOnly=true
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 NoNewPrivileges=true
 DropCapability=ALL
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 # 143 is SIGTERM, which a deliberate stop sends: not a failure.

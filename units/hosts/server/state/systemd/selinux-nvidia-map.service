@@ -25,6 +25,7 @@ ExecStart=/usr/libexec/selinux-policy-converge module
 TimeoutStartSec=120
 Restart=on-failure
 RestartSec=5
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

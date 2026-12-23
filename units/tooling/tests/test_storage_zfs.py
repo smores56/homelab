@@ -238,8 +238,7 @@ def test_init_zpool_fresh_pool_creates_roots_then_raw_groups(tmp_path: Path) -> 
     assert index_of("install -d -m 0750 -- /var/lib/state/syncthing/versions") >= 0
     assert index_of("chown 1000:1000 /var/lib/state/syncthing/versions") >= 0
     assert any(
-        line == "setfacl -R -P -m u:assistant:rX,u:core:rwX,u:smores:rwX "
-        "-d -m u:assistant:rX,u:core:rwX,u:smores:rwX -- /var/srv/files"
+        line == "setfacl -R -P -m u:967:rX,u:1000:rwX -d -m u:967:rX,u:1000:rwX -- /var/srv/files"
         for line in lines
     )
     assert not any(

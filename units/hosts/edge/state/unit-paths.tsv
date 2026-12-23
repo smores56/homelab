@@ -21,8 +21,7 @@
 # checker strips it and the row's reason says the path is optional.
 /boot	system	the boot partition is mounted before any unit runs; `bootc switch` writes the boot entry there
 /etc/caddy/site.env	operator	the ACME address and the three Service upstreams the Caddyfile substitutes, written on the box at units/hosts/edge/runbook.md#bootstrap-the-fresh-edge
-/etc/homelab	bootstrap	edge-bootstrap writes the tailnet key and the operator stages the check urls here (write_secrets)
-/etc/homelab/tailscale-authkey	operator	the preauthorized tag:vps key the join unit reads as a credential, entered on stdin at units/hosts/edge/runbook.md#bootstrap-the-fresh-edge
+/etc/homelab	operator	the operator stages notifications.yaml here at units/hosts/edge/runbook.md#bootstrap-the-fresh-edge
 /sysroot	system	the ostree root is always mounted; `bootc rollback --apply` remounts it writable
 /tmp	system	tmpfs the OS mounts; bootc's SELinux install_t probe writes a scratch file there
 /etc/materia	system	the Materia controller ConfigurationDirectory; systemd creates it before the unit starts, and the controller's own settings are mounted from it

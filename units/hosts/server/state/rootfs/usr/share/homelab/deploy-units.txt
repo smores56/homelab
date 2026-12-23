@@ -5,12 +5,9 @@
 # means for this host, not every unit the image enables.
 #
 # A line is only valid for a unit that stays active on a healthy host: a oneshot
-# with RemainAfterExit=yes, or a daemon. `tailscale-up.service` is not
-# here for that reason: it carries
-# ConditionPathExists=!/var/lib/homelab/tailscale-enrolled, so systemd skips it
-# and it reads `inactive` on every host that has finished enrolling -- listing it
-# would roll back every deploy on a healthy host. The tailnet is asserted through
-# tailscaled instead.
+# with RemainAfterExit=yes, or a daemon. There is no Tailscale join unit: the
+# operator joins manually with `tailscale up --ssh=false`, so the tailnet is
+# asserted through tailscaled instead.
 #
 # The deploy's own units are deliberately absent (both timers and the oneshots
 # they start): their secret is seeded by hand after the first landing

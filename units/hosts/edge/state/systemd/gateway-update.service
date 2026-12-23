@@ -17,7 +17,7 @@ Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/edge/run
 # pages rather than silently leaving the edge without its runtime.
 OnFailure=deploy-page@%n.service
 Requires=podman.socket
-After=network-online.target tailscale-up.service podman.socket
+After=network-online.target podman.socket
 Wants=network-online.target
 
 [Service]
@@ -72,6 +72,7 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
 # successful sync before probing the routes.
 ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete
 TimeoutStartSec=900
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

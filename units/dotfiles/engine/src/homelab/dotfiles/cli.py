@@ -1,8 +1,4 @@
-"""One dispatcher for the user-domain Python CLIs.
-
-The console entrypoints each call their module directly; this dispatcher exists
-so a shell can invoke any of them through ``homelab-dotfiles <command>``.
-"""
+"""Console entry point for the dotfiles engine commands."""
 
 from __future__ import annotations
 
@@ -11,7 +7,6 @@ import sys
 from . import (
     bootstrap,
     desktop_theme,
-    secrets,
     sudo,
     user_dirs,
     zellij_plugin,
@@ -19,7 +14,6 @@ from . import (
 
 COMMANDS = {
     "bootstrap": bootstrap.main,
-    "decrypt-secrets": secrets.main,
     "install-desktop-theme": desktop_theme.main,
     "install-user-dirs": user_dirs.main,
     "install-zjstatus": zellij_plugin.zjstatus_main,

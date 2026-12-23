@@ -12,6 +12,7 @@ Type=oneshot
 RemainAfterExit=yes
 UMask=0077
 ExecStart=/usr/libexec/sops-decrypt
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

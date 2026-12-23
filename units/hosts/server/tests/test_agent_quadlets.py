@@ -68,13 +68,15 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
         repo_root / "units/hosts/server/state/rootfs/etc/sysusers.d/assistant.conf"
     ).exists()
     tmpfiles = _text(repo_root, "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
-    assert f"d {'/var/home/assistant'}" not in tmpfiles
-    principals = _text(
-        repo_root, "units/materia/state/components/principals/principals.conf.gotmpl"
+    assert "d /var/home/assistant" not in tmpfiles
+    assert not (repo_root / "units/materia/state/components/principals").exists()
+    assert not (repo_root / "units/dotfiles/engine/state/scripts/install-agent-account.sh").exists()
+    assert not list(
+        (repo_root / "units/hosts/server/state/rootfs/etc/sysusers.d").glob("assistant*")
     )
-    assert "u assistant 967:967" in principals
-    homes = _text(repo_root, "units/materia/state/components/principals/homes.conf.gotmpl")
-    assert f"d {'/var/home/assistant'} 0700 assistant assistant -" in homes
+    assert _directive(local, "Tmpfs") == [
+        "/tmp:rw,size=64m",
+    ]
 
     # The assistant writes only todos and notes beside its own home.
     volumes = _directive(local, "Volume")
@@ -189,7 +191,6 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
         "_render_service(service, password)",
         "agent-assistant-password",
         'os.path.join(secrets_dir, "agent-assistant-password")',
-        "0o444",
         'os.path.join(template_dir, "opencode.json")',
         'os.path.join(template_dir, "AGENTS.md")',
         "os.chmod(service, 0o600)",
@@ -199,7 +200,20 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
         'os.path.join(home, "quarantine", "firefox-sync")',
     ):
         assert needle in seed_source, needle
+    assert "0o444" not in seed_source
     assert "general" not in seed_source
+    # Shared opencode.json and AGENTS.md are mounted read-only; the seed only
+    # writes the minimal runtime service.json and the hledger account mapping.
+    assert "Path(accounts_destination).write_bytes" in seed_source
+    assert not any(
+        needle in seed_source
+        for needle in (
+            "copytree",
+            "shutil.copy",
+            '_install_file(os.path.join(template_dir, "opencode.json"',
+            '_install_file(os.path.join(template_dir, "AGENTS.md"',
+        )
+    )
 
     updater = _text(repo_root, f"{AGENT}/assistant-opencode-update.sh")
     for needle in (
@@ -271,7 +285,7 @@ def test_calendar_pass_is_single_stage_with_mounted_secret(repo_root: Path) -> N
     assert len(starts) == 1
     assert (
         'Environment="AGENT_COLLECT_ARGS=calendar --url https://caldav.fastmail.com/dav/ '
-        "--user sam.mohr@fastmail.com --key-file /run/secrets/agent-fastmail-app-password "
+        "--user sam.mohr@fastmail.com --key-file /run/secrets/agent-fastmail-calendar-password "
         '--feed /feeds/calendar --pages /pages"'
     ) in calendar
     assert "Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect" in _lines(calendar)
@@ -280,10 +294,11 @@ def test_calendar_pass_is_single_stage_with_mounted_secret(repo_root: Path) -> N
     assert "--volume /srv/calendar:/pages:z" in calendar
     assert "/replica" not in calendar
     assert "sources/calendar" not in calendar
-    assert "--key-file /run/secrets/agent-fastmail-app-password" in calendar
+    assert "--key-file /run/secrets/agent-fastmail-calendar-password" in calendar
     assert "Description=Collect the Fastmail calendars into the calendar feed" in calendar
     assert (
-        "--secret materia-agent-fastmail-app-password,type=mount,target=/run/secrets/agent-fastmail-app-password,uid=1000,gid=1000,mode=0400"
+        "materia-agent-fastmail-calendar-password,type=mount,"
+        "target=/run/secrets/agent-fastmail-calendar-password,uid=1000,gid=1000,mode=0400"
         in calendar
     )
     assert "--tmpfs /run/secrets:rw,nosuid,nodev,mode=0755" in calendar
@@ -314,10 +329,10 @@ def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
     assert "--user 1000:1000" in mail
     assert "--cap-drop=all" in mail
     assert (
-        "--secret materia-agent-fastmail-app-password,type=mount,target=/run/secrets/agent-fastmail-app-password,uid=1000,gid=1000,mode=0400"
-        in mail
+        "--secret materia-agent-fastmail-mail-password,type=mount,"
+        "target=/run/secrets/agent-fastmail-mail-password,uid=1000,gid=1000,mode=0400" in mail
     )
-    assert "--password-file /run/secrets/agent-fastmail-app-password" in mail
+    assert "--password-file /run/secrets/agent-fastmail-mail-password" in mail
     assert "ConditionPathExists=" not in mail
     assert not re.search(r"cert\.pem|--ca-file", mail)
     assert not re.search(r"--volume [^ ]*quarantine", mail)
@@ -343,61 +358,65 @@ def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
         assert "publish_mail" not in path.read_text(encoding="utf-8"), path
 
 
-def test_fastmail_api_token_mounts_only_in_the_broker(repo_root: Path) -> None:
+def test_retired_fastmail_jmap_token_and_adapter_are_absent(repo_root: Path) -> None:
     component = repo_root / AGENT
-    mounts: list[tuple[str, str]] = []
     for path in sorted(component.iterdir()):
-        if path.is_file() and path.suffix in {".container", ".service"}:
-            for line in _lines(path.read_text(encoding="utf-8")):
-                if "materia-agent-fastmail-api-token" in line:
-                    mounts.append((path.name, line))
-    assert mounts == [
-        (
-            "agentgateway.container",
-            "Secret=materia-agent-fastmail-api-token,type=mount,"
-            "target=/run/secrets/agent-fastmail-api-token,uid=65532,gid=65532,mode=0400",
-        )
-    ]
-    assert "x-fastmail-api-token" in _text(repo_root, f"{AGENT}/gateway/config.yaml")
-    assert "x-fastmail-api-token" in _text(repo_root, f"{AGENT}/gateway/fastmail.openapi.json")
-    assert "https://api.fastmail.com" in _text(repo_root, f"{AGENT}/agent-jmap.container")
+        if path.is_file() and path.suffix in {".container", ".service", ".yaml"}:
+            text = path.read_text(encoding="utf-8")
+            assert "materia-agent-fastmail-api-token" not in text, path
+            assert "agent-fastmail-app-password" not in text, path
+    assert not (repo_root / f"{AGENT}/gateway/fastmail.openapi.json").exists()
+    assert not (repo_root / f"{AGENT}/agent-jmap.container").exists()
+    assert not (repo_root / f"{AGENT}/agent-jmap.network").exists()
+    assert not (repo_root / "units/agents/agent-jmap").exists()
+    assert "fastmail" not in _text(repo_root, f"{AGENT}/gateway/config.yaml").lower()
 
 
-def test_fastmail_app_password_mounts_only_in_collectors(repo_root: Path) -> None:
+def test_fastmail_app_passwords_mount_only_in_their_collectors(repo_root: Path) -> None:
     component = repo_root / AGENT
-    mentions = sorted(
+    mail = sorted(
         path.name
         for path in component.iterdir()
         if path.is_file()
         and path.suffix in {".container", ".service"}
-        and "materia-agent-fastmail-app-password" in path.read_text(encoding="utf-8")
+        and "materia-agent-fastmail-mail-password" in path.read_text(encoding="utf-8")
     )
-    assert mentions == [
-        "agent-collect-calendar.service",
-        "agent-mail-stream.service",
-    ]
+    calendar = sorted(
+        path.name
+        for path in component.iterdir()
+        if path.is_file()
+        and path.suffix in {".container", ".service"}
+        and "materia-agent-fastmail-calendar-password" in path.read_text(encoding="utf-8")
+    )
+    assert mail == ["agent-mail-stream.service"]
+    assert calendar == ["agent-collect-calendar.service"]
 
 
-def test_fastmail_collectors_are_enabled_after_cutover(repo_root: Path) -> None:
+def test_fastmail_collectors_are_gated_on_the_owner_migration(repo_root: Path) -> None:
     manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
     assert manifest["Secrets"] == [
         "agent-assistant-password",
         "agent-coding-github-token",
         "agent-coding-password",
-        "agent-fastmail-api-token",
-        "agent-fastmail-app-password",
         "agent-immich-api-key",
         "agent-simplefin-access-url",
         "agent-tinyfish-api-key",
     ]
+    assert "agent-fastmail-mail-password" not in manifest["Secrets"]
+    assert "agent-fastmail-calendar-password" not in manifest["Secrets"]
     rows = {row["Service"]: row for row in manifest["Services"]}
     assert rows["agent-collect-calendar.service"]["State"] == "lazy"
     assert rows["agent-collect-calendar.service"]["Disabled"] is True
     assert rows["agent-collect-calendar.service"]["Oneshot"] is True
-    assert "State" not in rows["agent-collect-calendar.timer"]
-    assert "Disabled" not in rows["agent-collect-calendar.timer"]
-    assert "State" not in rows["agent-mail-stream.service"]
-    assert "Disabled" not in rows["agent-mail-stream.service"]
+    assert rows["agent-collect-calendar.timer"]["Disabled"] is True
+    assert rows["agent-mail-stream.service"]["Disabled"] is True
+    docs = _text(repo_root, "docs/secrets.md")
+    for needle in (
+        "owner-migration gated",
+        "components.agent.agent-fastmail-mail-password",
+        "components.agent.agent-fastmail-calendar-password",
+    ):
+        assert needle in docs, needle
 
 
 def test_collector_services_have_standalone_shapes(repo_root: Path) -> None:
@@ -646,7 +665,6 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         ("agent-tools.network", agent_services, "agent-tools-network.service"),
         ("agent-tools-egress.network", agent_services, "agent-tools-egress-network.service"),
         ("agent-immich.network", agent_services, "agent-immich-network.service"),
-        ("agent-jmap.network", agent_services, "agent-jmap-network.service"),
         ("agent-egress.network", agent_services, "agent-egress-network.service"),
         ("agent-collect.network", agent_services, "agent-collect-network.service"),
         ("agent-ffs.network", agent_services, "agent-ffs-network.service"),
@@ -672,11 +690,9 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
             "agentgateway-agents-egress.service",
         },
         "agent-immich.network": {"agentgateway.service", "immich-server.service"},
-        "agent-jmap.network": {"agentgateway.service", "agent-jmap.service"},
         "agent-egress.network": {
             "agentgateway-egress.service",
             "agentgateway-agents-egress.service",
-            "agent-jmap.service",
         },
         "agent-collect.network": {
             "agent-egress-proxy.service",
@@ -711,7 +727,6 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         "agent-tools.network",
         "agent-tools-egress.network",
         "agent-immich.network",
-        "agent-jmap.network",
         "agent-collect.network",
         "agent-egress.network",
         "agent-ffs.network",
@@ -729,7 +744,6 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         ("agent-tools.network", "10.89.79.0/24"),
         ("agent-tools-egress.network", "10.89.80.0/24"),
         ("agent-immich.network", "10.89.76.0/24"),
-        ("agent-jmap.network", "10.89.77.0/24"),
     ):
         lines = _lines(_text(repo_root, f"{AGENT}/{netfile}"))
         assert f"Subnet={subnet}" in lines, netfile
@@ -897,7 +911,6 @@ def test_runbook_recovers_missing_shared_network(repo_root: Path, tmp_path: Path
         "agent-gateway",
         "agent-proxy",
         "agent-immich",
-        "agent-jmap",
         "agent-collect",
         "agent-egress",
         "agent-ffs",
@@ -1095,7 +1108,6 @@ def test_application_containers_treat_sigterm_stop_as_success(repo_root: Path) -
         "syncthing/syncthing.container",
         "agent/agent-model.container",
         "agent/agent-local.container",
-        "agent/agent-jmap.container",
         "agent/browser.container",
     ):
         lines = _lines(_text(repo_root, f"{MATERIA}/{relative}"))

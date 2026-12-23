@@ -156,7 +156,7 @@ def DS_ORDER_WITHOUT_CACHE(table: StorageTable) -> tuple[str, ...]:
 def test_ownership_mode_and_acls() -> None:
     table = StorageTable()
     assert table.dataset_owner_for("raw/files") == "smores:smores"
-    assert table.dataset_owner_for("state/agent-local") == "assistant:assistant"
+    assert table.dataset_owner_for("state/agent-local") == "967:967"
     assert table.dataset_owner_for("state/immich-postgres") == "1000:1000"
     assert table.dataset_owner_for("raw") == "smores:smores"
     assert table.dataset_mode_for("raw") == "0751"
@@ -168,11 +168,11 @@ def test_ownership_mode_and_acls() -> None:
     assert table.dataset_mode_for("state/warpgate") == "0750"
     assert table.mountpoint_for("state/warpgate") == "/var/lib/state/warpgate"
     assert storage.DATASET_ACL_MODE == "passthrough"
-    assert table.dataset_acl_for("raw/files") == "u:assistant:rX,u:core:rwX,u:smores:rwX"
-    assert table.dataset_acl_for("raw/books") == "u:assistant:rX,u:core:rwX,u:smores:rX"
-    assert table.path_acl_for("/var/srv/files/todos") == ("u:assistant:rwX,u:core:rwX,u:smores:rwX")
-    assert table.path_acl_for("/srv/files/notes") == ("u:assistant:rwX,u:core:rwX,u:smores:rwX")
-    assert table.path_acl_for("/var/lib/state/agent/feeds") == "u:assistant:rX"
+    assert table.dataset_acl_for("raw/files") == "u:967:rX,u:1000:rwX"
+    assert table.dataset_acl_for("raw/books") == "u:967:rX,u:1000:rwX"
+    assert table.path_acl_for("/var/srv/files/todos") == "u:967:rwX,u:1000:rwX"
+    assert table.path_acl_for("/srv/files/notes") == "u:967:rwX,u:1000:rwX"
+    assert table.path_acl_for("/var/lib/state/agent/feeds") == "u:967:rX"
     assert table.path_acl_for("/var/srv/unlisted") == ""
     assert table.dataset_acl_for("raw/github") == ""
     for key in storage.DATASET_ROOT_ACL:
@@ -407,6 +407,7 @@ def test_service_table_and_snapshot_paths() -> None:
                 "/var/lib/agent/local",
                 "/var/lib/agent/general",
                 "/var/lib/agent/feeds",
+                "/var/lib/agent/coding",
             }
     assert set(storage.SERVICES) == set(storage.UNITS)
     assert len(storage.SERVICES) == len(set(storage.SERVICES))

@@ -71,41 +71,51 @@ with `226/NAMESPACE`:
 systemd-tmpfiles --cat-config | grep -E '/(var/lib/(caddy|homelab|copyparty)|var/cache/recovery)'
 ```
 
-**A reinstall destroys the node identity**: mint a fresh single-use preauthorized
-`tag:vps` key in the Tailscale console, and without the admin login and its 2FA
-recovery codes the box never rejoins.
+**A reinstall destroys the node identity**: join from the console with
+`sudo tailscale up --ssh=false` and approve the fresh node in the Tailscale
+console; without the admin login and its 2FA recovery codes the box never
+rejoins.
 
 ## Bootstrap the fresh edge
 
-`homelab.tooling.cli edge-bootstrap` runs on the box as root, refuses a bad value before it
-writes anything, and is idempotent. Have the values at hand before it: the
-preauthorized `tag:vps` auth key, the `SMORTRESS_FQDN` and the ACME address, plus
-Caddy's data directory from the recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
+`homelab.tooling.cli edge-bootstrap` runs on the box as root, refuses a bad value
+before it writes anything, and is idempotent. Have the values at hand before it:
+the `SMORTRESS_FQDN` and the ACME address, plus Caddy's data directory from the
+recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
 presents a new one.
 
-The first session is the only one on the public side: sshd accepts the key from the
-Ignition document and nothing else, and firewalld publishes 22 until
-`tailscale-up.service` has joined the tailnet.
+The first session is the only one on the public side: sshd accepts the key from
+the Ignition document and nothing else, and firewalld publishes 22 until the
+console has joined the tailnet and recorded enrollment. Join manually on the
+first-boot console before running bootstrap; no auth key is staged, passed on
+stdin or kept on the box, and no join unit ships in the image:
 
 ```sh
-# The CLI is stdlib-only; copy the helper and tooling packages to the fresh
-# box because there is no checkout on the live ISO yet.
+# on the edge first-boot console
+sudo tailscale up --ssh=false
+tailscale status
+```
+
+Then copy the stdlib-only helper and tooling packages to the fresh box (there is
+no checkout on the live ISO yet) and run the bootstrap with the two non-secret
+values in its environment:
+
+```sh
 scp -r units/boot-helper/src root@192.236.188.99:/root/boot-helper-src     # the box's address
 scp -r units/tooling/src root@192.236.188.99:/root/tooling-src
 scp <kit>/ssh_host_ed25519_key <kit>/ssh_host_ed25519_key.pub \
   root@192.236.188.99:/root/kit/
 ssh root@192.236.188.99
 PYTHONPATH=/root/boot-helper-src:/root/tooling-src SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net EDGE_ACME_EMAIL=you@example.com \
-  python3 -m homelab.tooling.cli edge-bootstrap <<'EOF'
-TS_AUTHKEY=tskey-auth-…
-EOF
+  python3 -m homelab.tooling.cli edge-bootstrap
 ```
 
-**The key is on stdin and never in argv**: an argument is in
-`/proc/<pid>/cmdline` for every user on the box and in the shell's history, and a
-here-document is in neither. `TS_AUTHKEY` is the preauthorized `tag:vps` key, typed
-once; the box keeps it root-only at `/etc/homelab/tailscale-authkey`, and the join
-unit re-runs on every boot until the node has enrolled.
+`edge-bootstrap` verifies `tailscale status --json` is `Running`, pins the node
+ID at `/var/lib/homelab/tailnet-node-id` and writes the `tailscale-enrolled`
+marker that `firewall-tailscale.service` requires to bind `tailscale0`. It
+refuses a non-root caller, a missing or malformed `SMORTRESS_FQDN`, a missing
+`EDGE_ACME_EMAIL`, a non-40-hex `--commit`, and an invalid Caddy config before
+writing the derived site environment.
 
 **Stage the age identity before the first Materia sync**: the controller's SOPS
 attribute lookup decrypts the central vault, so stage the unwrapped
@@ -232,17 +242,16 @@ direct-auth, public/host-path refusal and known-host observations must be
 timestamped on smoresnet by the operator and are not claimed as run from a
 sandbox.
 
-What it refuses, before writing anything: an `SMORTRESS_FQDN` with no tailnet
-domain, a missing `EDGE_ACME_EMAIL`, a key that is not `tskey-`-shaped, a secret
-carrying whitespace, and `caddy validate` inside the pinned Caddy container on
-the values about to be installed.
+What it refuses, before writing anything: a non-root caller, an
+`SMORTRESS_FQDN` with no tailnet domain, a missing `EDGE_ACME_EMAIL`, a malformed
+`--commit`, a tailnet that is not `Running`, and `caddy validate` inside the
+pinned Caddy container on the values about to be installed.
 
-A re-run converges the derived files and leaves every secret already written alone;
-a value for a file that holds a different one is refused, and `--force` is what
-rotates it. Then prove the box from a checkout — and if this box's public IPv4 is
-not the one committed in `units/tofu/state/terraform.tfvars`, update `edge_ipv4` and apply
-**before** the probe, or the probe measures the old box. Probe the public names
-from a checkout (the same TLS/status checks the edge healthcheck runs):
+A re-run converges the derived site environment and enrollment records and
+leaves operator-staged secret files alone. Then prove the box from a checkout —
+and if this box's public IPv4 is not the one committed in
+`units/tofu/state/terraform.tfvars`, update `edge_ipv4` and apply **before** the
+probe, or the probe measures the old box:
 
 ```sh
 for name in photos opds wallpapers; do
@@ -530,9 +539,10 @@ component state, not image content and not a sysext.
 `units/materia/state/components/gateway/` is the `gateway` component, and
 `gateway-update.service` installs that repository tree from
 `https://github.com/smores56/homelab` at subpath `units/materia/state` for `smoresnet`.
-The image keeps the boot contract: firewalld, the tailnet join, the boot
-counter, sshd, the Materia controller and the greenboot ordering drop-in; it
-carries no Caddy, recovery or copyparty program or blob. A route, site,
+The image keeps the boot contract: firewalld, the tailnet zone bind after
+manual enrollment, the boot counter, sshd, the Materia controller and the
+greenboot ordering drop-in; it ships no join unit or auth key and carries no
+Caddy, recovery or copyparty program or blob. A route, site,
 apply-program or unit change is a Materia sync, not an image rebuild and no
 reboot.
 

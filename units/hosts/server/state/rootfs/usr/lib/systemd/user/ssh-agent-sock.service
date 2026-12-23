@@ -16,3 +16,4 @@ Type=oneshot
 # %h is the unit's to name; the script only reads what it is handed.
 Environment=AGENT_DIR=%h/.ssh/agent
 ExecStart=/usr/libexec/ssh-agent-sock
+PrivateTmp=yes

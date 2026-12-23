@@ -243,15 +243,18 @@ sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
 sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
   /var/lib/homelab/age/keys.txt
 sudo systemctl restart sops-decrypt.service
-sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
+sudo test -s /run/homelab/secrets/notifications.yaml &&
+  sudo test -s /run/homelab/secrets/smores-password-hash.yaml && echo decrypt-ok
 ```
 
 The identity file must be the unwrapped `AGE-SECRET-KEY-…` identity, not the
 kit container: `stat -c '%a %U'` prints `600 root`. `sops-decrypt` reads
 `/var/lib/homelab/boot-secrets` and `/usr/share/homelab/secrets.manifest`,
-decrypts with that identity, and writes the exact manifest set under
-`/run/homelab/secrets` with `root:root 0400` modes. A missing key, bundle or
-manifest or a bundle/manifest set mismatch fails closed.
+decrypts with that identity, and writes only `notifications.yaml` and
+`smores-password-hash.yaml` under `/run/homelab/secrets` with `root:root 0400`
+modes. A missing key, bundle or manifest or a bundle/manifest set mismatch
+fails closed. The Restic and R2 runtime files are rendered separately by the
+smortress-only `backup-secrets-render.service`.
 
 ### 1.8 Configure and open the HDD
 
@@ -275,7 +278,7 @@ backup services that require the HDD mount fail and page through `deploy-page@%n
 ### 1.9 Prove the boundaries
 
 ```sh
-sudo tailscale up --ssh --hostname smortress
+sudo tailscale up --ssh=false --hostname smortress
 sudo firewall-cmd --zone=bootstrap --list-all   # must show no interfaces
 sudo touch /var/lib/homelab/tailscale-enrolled
 sudo /usr/libexec/access-lockdown
@@ -409,14 +412,18 @@ sudo mv /etc/smortress/hdd-device /etc/homelab/
 sudo mv /etc/smortress/agent /etc/homelab/
 sudo rm -f /etc/tmpfiles.d/smortress.conf
 sudo systemctl start sops-decrypt.service
-sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
+sudo test -s /run/homelab/secrets/notifications.yaml &&
+  sudo test -s /run/homelab/secrets/smores-password-hash.yaml && echo decrypt-ok
 ```
 
 Once `decrypt-ok` prints, remove the retired `/var/lib/smortress` and
 `/etc/smortress` state and any `/var/lib/homelab/secrets` or
 `/etc/homelab/secrets` copies; the host reads only the staged bundle and the
 image manifest. The machine age identity stays at
-`/var/lib/homelab/age/keys.txt`; stage it from the kit if missing.
+`/var/lib/homelab/age/keys.txt`; stage it from the kit if missing. The boot
+manifest contains only the two boot outputs; the `backups` Materia component
+extracts the existing `hosts.server.restic.password` and `hosts.server.r2`
+leaves at runtime.
 
 **`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd` reads
 `/etc/homelab/hdd-device`, and a device file left behind leaves the HDD closed at
@@ -659,41 +666,38 @@ mise dot apply --prune
 A container that already mounts a rotated file keeps the old value until it
 restarts.
 
-### 3.1 Rotate the R2 backup credential
+### 3.1 Rotate the R2 backup credential and runtime Restic password
 
-The backup R2 pair lives under `hosts.server.r2` in the central vault and is
-the single copy (there is no derived operator duplicate):
+The backup R2 pair lives under `hosts.server.r2` and the Restic password under
+`hosts.server.restic.password` in the central vault; they are not boot-bundle
+outputs and have no derived operator duplicate. The smortress-only `backups`
+Materia component's `backup-secrets-render.service` extracts both leaves with
+the machine age identity at runtime and renders
+`/run/homelab/secrets/r2-credentials.yaml` and
+`/run/homelab/secrets/restic-password.yaml` mode `0600`:
 
 ```sh
-uv run --locked --all-packages homelab-tooling secrets-operator edit r2-credentials.yaml
-uv run --locked --all-packages homelab-tooling secrets-operator stage r2-credentials.yaml
+sops --config .sops.yaml units/materia/state/secrets/vault.yml
+uv run --locked --all-packages homelab-tooling materia-vault check
 uv run --locked --all-packages homelab-tooling secrets-operator verify
+git add units/materia/state/secrets/vault.yml
+git commit -m 'chore(secrets): rotate the backup runtime credential'
 ```
 
-`secrets-operator stage` projects the indexed leaves from the central vault,
-installs the fresh age-encrypted bundle atomically at
-`/var/lib/homelab/boot-secrets` (root:root `0600`), and restarts
-`sops-decrypt.service`; it names the consumers to restart. A value rotation
-therefore needs no `bootc` rebuild or image publish. For an explicit input
-workflow, or to render locally before installing by hand:
+After the pull request merges and `materia-update.service` applies the vault,
+restart the runtime renderer and the affected backup units:
 
 ```sh
-uv run --locked --all-packages homelab-tooling boot-secrets render
-# or: boot-secrets render --input /path/to/operator-input.json --force --out /tmp/boot-secrets
-sudo install -m 0600 -o root -g root units/hosts/server/state/ignition/operator/boot-secrets \
-  /var/lib/homelab/boot-secrets
-sudo systemctl restart sops-decrypt.service
-sudo test -s /run/homelab/secrets/restic-password.yaml && echo decrypt-ok
+sudo systemctl restart backup-secrets-render.service
+sudo systemctl start <component>-backup-<service>-backup-r2.service
+sudo test -s /run/homelab/secrets/restic-password.yaml &&
+  sudo test -s /run/homelab/secrets/r2-credentials.yaml && echo runtime-ok
 ```
 
-`boot-secrets render` refuses an existing output without `--force` and refuses
-symlinks; the operator output under `state/ignition/operator/` is gitignored
-and is never committed. The machine age identity remains staged from the kit
-at `/var/lib/homelab/age/keys.txt`; losing the bundle never requires an image
-rollback, only re-rendering and restarting the decrypt unit. Before an image
-cutover, reconcile any old host-staged rotation into
-`units/materia/state/secrets/vault.yml` first, then render and stage the new
-bundle.
+The operator never edits a boot bundle for these runtime credentials. The boot
+bundle still carries only `notifications.yaml` and `smores-password-hash.yaml`;
+rendering it with `boot-secrets render` and staging it remain the §1.3/§3.2
+workflow for those two outputs only.
 
 ### 3.2 Add an output the index does not name
 
@@ -765,9 +769,15 @@ sudo systemctl restart immich-postgres.service immich-server.service
 
 ### 3.5 Rotate the assistant and gateway credentials
 
-The personal assistant, gateway broker, config seed and collectors read their
-credentials from the Materia runtime vault, under `components.agent`. Each
-rotation edits the vault as the operator, verifies the ciphertext and commits:
+The personal assistant, coding agent, gateway broker, config seed, collectors,
+owner file renderer and backup runtime renderer read their credentials from the
+Materia runtime vault (`components.agent`, `components.agent-laptop` and the
+migration-gated `components.owner-secrets` entries) or the existing
+`hosts.server.restic.password` and `hosts.server.r2` runtime backup leaves. The
+two Fastmail leaves and five owner-secrets leaves are owner-migration gates:
+they must be added to the vault, manifests and tests per `docs/secrets.md`
+before their resources are enabled. Each rotation edits the vault as the
+operator, verifies the ciphertext and commits:
 
 ```sh
 sops --config .sops.yaml units/materia/state/secrets/vault.yml
@@ -785,13 +795,13 @@ sudo systemctl start materia-update.service
 ```
 
 - `components.agent.agent-coding-github-token`: the vault key currently holds
-  the owner-approved temporary reuse of the existing
-  `dotfiles.engine.github.personal_pat` value, distinct from
-  `host-jobs-github-token`. Replace it with a dedicated fine-grained GitHub PAT
-  with only the repository/file/branch/pull-request/issue scopes the coding
-  agent needs when practical. Never print the value; edit it with the SOPS
-  editor, check the ciphertext metadata, let the host apply it, then restart the
-  coding-agent broker:
+  the owner-approved temporary reuse of the owner's GitHub token value,
+  distinct from `host-jobs-github-token`. Replace it with a dedicated
+  fine-grained GitHub PAT with only the
+  repository/file/branch/pull-request/issue scopes the coding agent needs when
+  practical. Never print the value; edit it with the SOPS editor, check the
+  ciphertext metadata, let the host apply it, then restart the coding-agent
+  broker:
 
   ```sh
   sops --config .sops.yaml units/materia/state/secrets/vault.yml
@@ -801,7 +811,8 @@ sudo systemctl start materia-update.service
 
   The broker remounts the 0400 file and injects the new Authorization Bearer.
   `agentgateway-agents-egress.service` is secret-free and does not restart, and
-  the coding-agent container, home and config never hold the token.
+  the coding-agent container, rootful numeric `1000:1000` state tree and config
+  never hold the token.
 - `components.agent.agent-tinyfish-api-key`: the personal assistant receives the
   key directly as the `TINYFISH_API_KEY` Podman environment secret in
   `agent-local`, and the coding-agent broker `agentgateway-agents` mounts the
@@ -819,7 +830,7 @@ sudo systemctl start materia-update.service
   `opencode service set env TINYFISH_API_KEY '<value>'` on personal machines,
   outside homelab; never print the value.
 - `components.agent.agent-assistant-password`: `agent-config.service`
-  rewrites `$HOME/.config/opencode/service.json` at every start and
+  rewrites the minimal `$HOME/.config/opencode/service.json` at every start and
   `agent-local` reads it at start. Restart the writer before the reader:
 
   ```sh
@@ -827,12 +838,22 @@ sudo systemctl start materia-update.service
   sudo systemctl restart agent-local.service
   ```
 
-  `service.json` is `0600`, owned by the assistant uid/gid `967`; it sits
-  inside a restorable dataset, gates only the personal deployment, and is not
-  the TinyFish key. The user dotfiles output
-  `~/.config/opencode/assistant-password` binds to this same key with no
-  duplicate leaf; apply a rotated value on personal machines with
-  `sh units/dotfiles/engine/state/scripts/decrypt-secrets.sh --refresh`.
+  `service.json` is `0600`, owned by the numeric assistant uid/gid `967`; it
+  sits inside `/var/lib/state/agent/local`, gates only the personal deployment,
+  and is not the TinyFish key. The shared `opencode.json` and `AGENTS.md` stay
+  read-only mounts from the Materia component templates. The owner's
+  `~/.config/opencode/server-password` is prepared for `owner-secrets` and the
+  owner `opencode`/`opencode-assistant` wrappers read that file after the
+  owner migration; keep the same password value in this secret and the
+  owner-secrets leaf.
+- `components.agent.agent-coding-password` and
+  `components.agent-laptop.agent-laptop-coding-password`: the coding entrypoint
+  writes `service.json` mode `0600` under `/var/lib/state/agent/coding` owned by
+  `1000:1000` from the 0400 mounted Podman secret, without printing or putting
+  the value in argv. Rotate `agent-coding-password`,
+  `agent-laptop-coding-password` and `components.owner-secrets.opencode-server-password`
+  together with the same new value, then restart `agent-coding.service` on
+  smortress and smorespro and `owner-secrets-render.service` on the owner hosts.
 - `components.agent.agent-immich-api-key`: mint the replacement key in Immich,
   edit the vault, let the host apply it, then restart the broker:
 
@@ -841,47 +862,67 @@ sudo systemctl start materia-update.service
   ```
 
   The broker remounts the 0400 file and injects the new `x-api-key`.
-  `agentgateway-egress.service` is secret-free and does not restart;
-  `agent-jmap.service` mounts no secret.
-- `components.agent.agent-fastmail-api-token`: revoke the old Fastmail JMAP
-  Email-scope API token in Fastmail Settings → Privacy & Security, mint a
-  replacement JMAP token with Email scope for the broker, edit the vault without
-  printing it, let the host apply it, then restart the broker:
-
-  ```sh
-  sops --config .sops.yaml units/materia/state/secrets/vault.yml
-  mise run check
-  sudo systemctl restart agentgateway.service
-  ```
-
-  The broker remounts the 0400 file and injects the new `x-fastmail-api-token`
-  header to the secret-free-at-rest `agent-jmap` adapter, which converts it to
-  `Authorization: Bearer` per request against the pinned `https://api.fastmail.com`
-  session origin and its validated session-selected regional API origin.
-  `agent-jmap.service` mounts no secret and does not restart;
   `agentgateway-egress.service` is secret-free and does not restart.
-- `components.agent.agent-fastmail-app-password`: the collectors-only Fastmail
-  app password (Mail and Calendars access) is held only by
-  `agent-mail-stream` and `agent-collect-calendar`; the broker and `agent-jmap`
-  adapter mount no copy. To rotate it, remove or reissue the app password in
-  Fastmail, edit the vault without printing it, let the host apply it, then
-  restart the long-running mail collector and run the lazy calendar collector:
+- `components.agent.agent-fastmail-mail-password`: **owner-migration
+  gated** — not yet in the tracked vault, not declared by the manifest, and
+  `agent-mail-stream.service` is disabled pending `docs/secrets.md`. The
+  fastmail leaf is a Mail-only `app password` mounted 0400 at
+  `/run/secrets/agent-fastmail-mail-password` only by `agent-mail-stream.service`
+  for `imap.fastmail.com:993` as `sam.mohr@fastmail.com` (mbsync/stream).
+  After the owner migration adds the leaf and removes the manifest gate, rotate
+  a Mail-only app password in Fastmail, edit the vault without printing it,
+  let the host apply it, then restart the long-running mail collector:
 
   ```sh
   sops --config .sops.yaml units/materia/state/secrets/vault.yml
   mise run check
   sudo systemctl restart agent-mail-stream.service
+  ```
+- `components.agent.agent-fastmail-calendar-password`: **owner-migration
+  gated** — not yet in the tracked vault, not declared by the manifest, and
+  `agent-collect-calendar.timer` is disabled pending `docs/secrets.md`. The
+  leaf is the separate Fastmail `app password` with **Calendars** access,
+  mounted 0400 at `/run/secrets/agent-fastmail-calendar-password` only by
+  `agent-collect-calendar.service` for the CalDAV discovery root
+  `https://caldav.fastmail.com/dav/`, and shared with the owner's vdirsyncer
+  and Noctalia through `components.owner-secrets.fastmail-caldav-password` at
+  `~/.config/noctalia/fastmail-caldav-password` on smortress and the laptop.
+  After the owner migration adds both leaves and removes the gates, rotate them
+  with the same new value without printing them, let the host apply it, then
+  run the lazy calendar collector and rerender the owner file:
+
+  ```sh
+  sops --config .sops.yaml units/materia/state/secrets/vault.yml
+  mise run check
   sudo systemctl start agent-collect-calendar.service
+  sudo systemctl restart owner-secrets-render.service
   ```
 
-  `agent-collect-calendar.service` is a lazy oneshot, so its next timer run (or
-  the explicit start above) mounts the updated secret. `agent-jmap.service`
-  mounts no secret and does not restart — it receives the broker's Fastmail API
-  token per request. `agentgateway-egress.service` is secret-free and does not
-  restart.
-- `components.agent.agent-simplefin-access-url`: reissue the access URL at SimpleFIN
-  and let the next `agent-collect-finance.service` timer run read it; no
-  long-running container holds it.
+  There is no Fastmail JMAP API token, no JMAP adapter and no brokered mailbox
+  tool surface; the broker holds only the Immich key.
+- `components.agent.agent-simplefin-access-url`: reissue the access URL at
+  SimpleFIN and let the next `agent-collect-finance.service` timer run read it;
+  no long-running container holds it.
+- `components.owner-secrets.{github-token,smortress-private-key,opencode-server-password,fastmail-caldav-password,sops-age-key}`:
+  **owner-migration gated** — none of these leaves exists in the tracked vault
+  yet, the manifest declares `Secrets = []`, and
+  `owner-secrets-render.service` is disabled pending `docs/secrets.md`. Once
+  migrated, `owner-secrets-render.service` renders the five owner files under
+  `/var/home/smores` mode `0600` owned by `1000:1000` on smortress and the
+  laptop only, using component-scoped Podman secrets. Rotate by editing the
+  vault, letting Materia apply it and restarting
+  `owner-secrets-render.service`; the renderer fails closed on a missing or
+  empty Podman secret and never logs values. The work Mac stays manual in
+  1Password.
+- `hosts.server.restic.password` and `hosts.server.r2`:
+  `backup-secrets-render.service` extracts those existing central-vault leaves
+  with `/usr/bin/sops` and the machine age identity, rendering the root-only
+  `/run/homelab/secrets/restic-password.yaml` and
+  `/run/homelab/secrets/r2-credentials.yaml` mode `0600` for every generated
+  backup service. Rotate the Restic password or the R2 token in the vault, let
+  the host apply it, then restart `backup-secrets-render.service` and the
+  affected backup units. These are runtime Materia secrets, not boot bundle
+  outputs.
 
 ### 3.6 Change the SOPS policy
 
@@ -1365,15 +1406,9 @@ sudo systemctl reboot
 
 The boot recreates the image units whose files changed; Materia recreates a
 component network whose file changed with its `NetworkDeleteOnStop=true`
-contract. `agent-jmap.container` sets `Pull=always`, so starting or restarting
-the adapter resolves the published `ghcr.io/smores56/homelab/agent-jmap:latest`
-tag instead of reusing a stale local image until the next `podman auto-update`;
-`AutoUpdate=registry` remains alongside it. Confirm the generated unit carries
-the pull:
-
-```sh
-systemctl show agent-jmap.service -p ExecStart | grep -q -- '--pull always'
-```
+contract. Every agent workload Quadlet carries `AutoUpdate=registry`, and the
+system snapshot timer runs `podman auto-update`; there is no custom agent-update
+timer or remote image pull flag.
 
 Read the generator and the containers:
 
@@ -1455,90 +1490,101 @@ sudo podman network inspect --format '{{.Name}} {{range .Subnets}}{{.Subnet}} {{
   $(sudo podman network ls -q)
 sudo podman inspect --format '{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' \
   $(sudo podman ps -aq) 2>/dev/null |
-  grep -E '10\.89\.(75\.[0-3]|76\.[0-3]|77\.[2-3]|78\.[2-3]|79\.[2-3]|80\.[2-3])( |$)' || true
+  grep -E '10\.89\.(75\.[0-3]|76\.[0-3]|78\.[2-3]|79\.[2-3]|80\.[2-3])( |$)' || true
 ```
 
 The network inspect output must not contain `10.89.75.0/24`, `10.89.78.0/24`,
-`10.89.76.0/24`, `10.89.77.0/24`, `10.89.79.0/24` or `10.89.80.0/24`, and the
-address filter must print nothing. If a block is occupied, stop, move the
-constants and tests to the next free blocks, and merge that change before
-applying the component; do not reuse a live subnet.
+`10.89.76.0/24`, `10.89.79.0/24` or `10.89.80.0/24`, and the address filter must
+print nothing. If a block is occupied, stop, move the constants and tests to
+the next free blocks, and merge that change before applying the component; do
+not reuse a live subnet.
 
 Validate the units and generated services:
 
 ```sh
 systemd-analyze verify units/hosts/server/state/systemd/nvidia-cdi.service
 sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 |
-  grep -E 'agent(config|gateway|jmap|local|model|proxy|immich|egress|-tools)'
+  grep -E 'agent(config|coding|gateway|local|model|proxy|immich|egress|-tools)'
 ```
 
-Both Fastmail collector units are enabled after the cutover:
+Both Fastmail collector units are prepared for cutover but remain
+owner-migration gated (`Disabled = true` in the component manifest until the
+two Fastmail leaves exist in the tracked vault per `docs/secrets.md`):
 `agent-mail-stream.service` runs the stream against `imap.fastmail.com:993` as
 `sam.mohr@fastmail.com` with `--password-file
-/run/secrets/agent-fastmail-app-password`, and `agent-collect-calendar.service`
+/run/secrets/agent-fastmail-mail-password`, and `agent-collect-calendar.service`
 runs the `calendar` subcommand against the discovery root
-`https://caldav.fastmail.com/dav/` with the same collectors-only secret at
-`/run/secrets/agent-fastmail-app-password`. Only those two units mount
-`materia-agent-fastmail-app-password`; only `agentgateway` mounts
-`materia-agent-fastmail-api-token`. Prove the rendered definitions:
+`https://caldav.fastmail.com/dav/` with the separate Calendars-scoped secret at
+`/run/secrets/agent-fastmail-calendar-password`. Only the mail stream mounts
+`materia-agent-fastmail-mail-password`, and only the calendar collector mounts
+`materia-agent-fastmail-calendar-password`; the broker holds neither and has no
+Fastmail JMAP API token. The owner's Noctalia/vdirsyncer copy of the calendar
+password is prepared for `owner-secrets-render.service` on smortress and the
+laptop once that migration lands. Prove the rendered definitions:
 
 ```sh
 for unit in agent-mail-stream.service agent-collect-calendar.service; do
-  sudo grep -E 'imap\.fastmail\.com|caldav\.fastmail\.com|agent-fastmail-app-password' \
+  sudo grep -E 'imap\.fastmail\.com|caldav\.fastmail\.com|agent-fastmail-(mail|calendar)-password' \
     "/etc/containers/systemd/agent/$unit"
 done
 ```
 
 Expected: the mail stream names `imap.fastmail.com:993` and
-`/run/secrets/agent-fastmail-app-password`; the calendar service names
-`https://caldav.fastmail.com/dav/` and the same secret path. The collectors stay
-on the public `systemd-agent-collect` bridge, so this adds no nftables rule;
-`agent-mail-stream.service` and `agent-collect-calendar.timer` are enabled, and
-`agent-collect-calendar.service` remains a lazy oneshot.
+`/run/secrets/agent-fastmail-mail-password`; the calendar service names
+`https://caldav.fastmail.com/dav/` and
+`/run/secrets/agent-fastmail-calendar-password`. The collectors stay on the
+public `systemd-agent-collect` bridge, so this adds no nftables rule. After
+the owner migration adds the leaves and removes the manifest gate,
+`agent-mail-stream.service` and `agent-collect-calendar.timer` become enabled
+and `agent-collect-calendar.service` remains a lazy oneshot; until then both
+rows stay disabled.
 
 Recreate the image-shipped `agent-local.network` after a change to its options,
 then start the component services in dependency order. `agentgateway` starts
-first, then the secret-free egress proxy, the JMAP adapter, the model and the
-assistant; the coding-agent MCP pair starts its two sealed bridges, the
-secret-free egress adapter, and then the credential-holding broker:
+first, then the secret-free egress proxy, the model and the assistant; the
+coding agent runs rootful as numeric `1000:1000`, and the coding-agent MCP pair
+starts its two sealed bridges, the secret-free egress adapter, and then the
+credential-holding broker:
 
 ```sh
-sudo systemctl stop agent-local agent-model
+sudo systemctl stop agent-local agent-coding agent-model
 sudo systemctl stop agent-local-network.service
 sudo podman network rm systemd-agent-local
 sudo systemctl start agent-local-network.service
 sudo systemctl start zfs-ready@state-agent-local.service nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
 sudo systemctl start agent-gateway-network.service agent-proxy-network.service \
-  agent-immich-network.service agent-jmap-network.service agent-egress-network.service
+  agent-immich-network.service agent-egress-network.service
 sudo systemctl start agentgateway.service
 sudo systemctl start agentgateway-egress.service
-sudo systemctl start agent-jmap.service
 sudo systemctl start agent-model.service
 sudo systemctl start agent-config.service
 sudo systemctl start agent-local.service
+sudo systemctl start agent-coding.service
 sudo systemctl start agent-tools-network.service agent-tools-egress-network.service
 sudo systemctl start agentgateway-agents-egress.service
 sudo systemctl start agentgateway-agents.service
 systemctl is-active agentgateway.service agentgateway-egress.service \
-  agent-jmap.service agent-model.service agent-local.service \
+  agent-coding.service agent-model.service agent-local.service \
   agentgateway-agents.service agentgateway-agents-egress.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
 
-Every `is-active` row prints `active`; the model server and the personal
-assistant answer `Up`. The assistant is an OpenCode server serving its session
-API and WebUI from the entrypoint's volume-resident binary; the image bootstrap
-is the fallback. The data plane is `smores:smores` and the assistant state is
-`assistant:assistant`; the assistant host home is `0700 assistant:assistant` and the state dataset root is `0750`, while the app-owned feeds stay `1000:1000`.
-A `Permission denied` under `/opt/data` means a restore left the
-tree root-owned: `chown -R assistant:assistant` it, never widen the mode.
+Every `is-active` row prints `active`; the model server, coding agent and
+personal assistant answer `Up`. The assistant is an OpenCode server serving its
+session API and WebUI from the entrypoint's volume-resident binary; the image
+bootstrap is the fallback. The assistant runs as numeric `967:967` with state
+under `/var/lib/state/agent/local`; the coding agent runs as numeric
+`1000:1000` with state under `/var/lib/state/agent/coding`. There are no OS
+agent accounts, homes, linger entries or named ACLs. A `Permission denied`
+under `/opt/data` means a restore left the state tree with the wrong numeric
+owner: `chown -R 967:967 /var/lib/state/agent/local`, never widen the mode.
 
-A template change reaches an already-seeded deployment at the next boot: the
-seed installs `opencode.json` and `AGENTS.md` `0444` every time, replacing an
-edit to the live copy. `service.json` is refreshed the same way. The
-local model authenticates nothing, so the OpenCode login shell is the proof.
+A template change reaches an already-mounted deployment at the next restart:
+`opencode.json` and `AGENTS.md` are mounted read-only from the component
+templates, while `service.json` is rewritten at every boot. The local model
+authenticates nothing, so the OpenCode login shell is the proof.
 
 The agent component template also fixes the assistant's surface: policies
 deny every provider except `local`, every MCP server except `gateway`, every
@@ -1548,7 +1594,6 @@ explore agents are disabled. Policies apply after a client's session approvals,
 so the desktop app cannot grant the browser to an assistant session.
 
 ```sh
-sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json
 sudo systemctl restart agent-config.service agent-local.service
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
@@ -1556,15 +1601,15 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 Inspect the listening sockets inside each container's network namespace; the
 broker image has no shell, so use the host's `ss` in the container namespace.
 The assistant broker must expose only `10.89.75.2:18011`, the assistant egress
-proxy only `10.89.78.2:18012`, the JMAP adapter only `10.89.77.3:18013`, the
-coding-agent broker only `10.89.79.2:18014` and `10.89.79.2:18015`, and the
-coding-agent egress adapter only `10.89.80.3:18016` and `10.89.80.3:18017` — no
-`0.0.0.0`, no admin/readiness/stats port, and no port-443 socket (the egress
-config's port-443 TLS bind is `mode: internal`, routing-only, and opened
-in-process by CONNECT):
+proxy only `10.89.78.2:18012`, the coding-agent broker only
+`10.89.79.2:18014` and `10.89.79.2:18015`, and the coding-agent egress adapter
+only `10.89.80.3:18016` and `10.89.80.3:18017` — no `0.0.0.0`, no
+admin/readiness/stats port, and no port-443 socket (the egress config's
+port-443 TLS bind is `mode: internal`, routing-only, and opened in-process by
+CONNECT):
 
 ```sh
-for name in agentgateway agentgateway-egress agent-jmap \
+for name in agentgateway agentgateway-egress \
   agentgateway-agents agentgateway-agents-egress; do
   pid=$(sudo podman inspect -f '{{.State.Pid}}' "$name")
   printf '== %s listeners\n' "$name"
@@ -1574,8 +1619,6 @@ test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)
   -n ss -ltnH | awk '{print $4}' | sort -u)" = 10.89.75.2:18011
 test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-egress)" \
   -n ss -ltnH | awk '{print $4}' | sort -u)" = 10.89.78.2:18012
-test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agent-jmap)" \
-  -n ss -ltnH | awk '{print $4}' | sort -u)" = 10.89.77.3:18013
 test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-agents)" \
   -n ss -ltnH | awk '{print $4}' | sort -u)" = "$(printf '%s\n%s\n' \
   10.89.79.2:18014 10.89.79.2:18015)"
@@ -1584,13 +1627,12 @@ test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-
   10.89.80.3:18016 10.89.80.3:18017)"
 ```
 
-All five `test` commands print nothing and exit 0; each container has exactly
-its fixed listening sockets. Check the IPv4 and IPv6 routing
-tables in the broker and proxy namespaces. The broker has no default route on
-any of its three dedicated no-default-route bridges; the egress proxy's only
-default route exits the `agent-egress` bridge and its `agent-proxy.network`
-interface has no default route; neither namespace has a default or unfiltered
-IPv6 route:
+All four `test` commands print nothing and exit 0; each container has exactly
+its fixed listening sockets. Check the IPv4 and IPv6 routing tables in the
+broker and proxy namespaces. The assistant broker has no default route on any
+of its sealed bridges; the egress proxy's only default route exits the
+`agent-egress` bridge and its `agent-proxy.network` interface has no default
+route; neither namespace has a default or unfiltered IPv6 route:
 
 ```sh
 for name in agentgateway agentgateway-egress agentgateway-agents agentgateway-agents-egress; do
@@ -1632,36 +1674,34 @@ dynamic bridges keep their allocated addresses:
 
 ```sh
 for name in agentgateway agentgateway-egress agentgateway-agents \
-  agentgateway-agents-egress agent-jmap agent-local agent-model immich-server; do
+  agentgateway-agents-egress agent-local agent-coding agent-model immich-server; do
   printf '== %s addresses\n' "$name"
   sudo podman inspect -f '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{$net.IPAddress}}{{"\n"}}{{end}}' "$name"
 done
 sudo podman network inspect systemd-agent-gateway systemd-agent-proxy \
   systemd-agent-tools systemd-agent-tools-egress \
-  systemd-agent-immich systemd-agent-jmap |
+  systemd-agent-immich |
   jq -r '.[] | [.name, (.subnets | map(.subnet) | join(",")),
     (.ipv6_enabled | tostring), (((.options // {}) | .no_default_route) // "")] | @tsv'
 ```
 
 Expected fixed address rows: `systemd-agent-gateway 10.89.75.2`,
-`systemd-agent-immich 10.89.76.2` and `systemd-agent-jmap 10.89.77.2` for
-`agentgateway`; `systemd-agent-proxy 10.89.78.2` for `agentgateway-egress`;
-`systemd-agent-jmap 10.89.77.3` for `agent-jmap`; `systemd-agent-gateway
-10.89.75.3` and `systemd-agent-proxy 10.89.78.3` for `agent-local`;
-`systemd-agent-immich 10.89.76.3` for `immich-server`; `systemd-agent-tools
-10.89.79.2` and `systemd-agent-tools-egress 10.89.80.2` for
-`agentgateway-agents`; `systemd-agent-tools-egress 10.89.80.3` for
-`agentgateway-agents-egress`. The final `jq` prints one row per dedicated
-bridge with its exact subnet, `false` for `ipv6_enabled`, and `true` for
-`no_default_route`.
+`systemd-agent-immich 10.89.76.2` for `agentgateway`; `systemd-agent-proxy 10.89.78.2`
+for `agentgateway-egress`; `systemd-agent-gateway 10.89.75.3` and
+`systemd-agent-proxy 10.89.78.3` for `agent-local`; `systemd-agent-immich 10.89.76.3`
+for `immich-server`; `systemd-agent-tools 10.89.79.2` and
+`systemd-agent-tools-egress 10.89.80.2` for `agentgateway-agents`;
+`systemd-agent-tools-egress 10.89.80.3` for `agentgateway-agents-egress`. The
+final `jq` prints one row per dedicated bridge with its exact subnet, `false`
+for `ipv6_enabled`, and `true` for `no_default_route`.
 
-Prove bridge isolation from peers, the host and the rootless coding sandbox,
-and between the broker and proxy. `agent-gateway-network.service`,
+Prove bridge isolation from peers, the host and the coding agent, and between
+the broker and proxy. `agent-gateway-network.service`,
 `agent-proxy-network.service` and `agent-tools-network.service` load the
 `agent_gateway_guard`, `agent_proxy_guard` and `agent_tools_guard` nftables
 tables in `ExecStartPost`, dropping host-originated and non-assistant routed
 traffic to the fixed listeners; the coding-agent direct listener admits only
-host uid 968 and the loopback-published Serve listener admits only host root.
+host uid 1000 and the loopback-published Serve listener admits only host root.
 Every probe below must fail; the shell prints an `unexpected reachability` line
 only if one succeeds, a `probe failed` line if a container, namespace,
 temporary peer or probe command could not run, and a `guard table missing` line
@@ -1738,8 +1778,7 @@ else:
 }
 coding_refused() {
   local target=$1 out
-  if ! out=$(sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
-    XDG_RUNTIME_DIR="/run/user/$(id -u agent)" podman exec agent-coding python3 -c '
+  if ! out=$(sudo podman exec agent-coding python3 -c '
 import socket, sys
 host, port = sys.argv[1].rsplit(":", 1)
 try:
@@ -1768,19 +1807,19 @@ done
 for target in 10.89.79.2:18014 10.89.79.2:18015; do
   coding_refused "$target"
 done
-for target in 10.89.75.2:18011 10.89.78.2:18012 10.89.76.2:18011 10.89.77.2:18011; do
-  for name in agent-model immich-server agent-jmap; do
+for target in 10.89.75.2:18011 10.89.78.2:18012 10.89.76.2:18011; do
+  for name in agent-model immich-server; do
     peer_refused "$name" "$target"
   done
 done
 for target in 10.89.79.2:18014 10.89.79.2:18015; do
-  for name in agent-model immich-server agent-jmap agent-local; do
+  for name in agent-model immich-server agent-local; do
     peer_refused "$name" "$target"
   done
 done
-for net in systemd-agent-egress systemd-immich systemd-agent-immich systemd-agent-jmap \
+for net in systemd-agent-egress systemd-immich systemd-agent-immich \
   systemd-agent-tools systemd-agent-tools-egress; do
-  for target in 10.89.75.2:18011 10.89.78.2:18012 10.89.76.2:18011 10.89.77.2:18011 \
+  for target in 10.89.75.2:18011 10.89.78.2:18012 10.89.76.2:18011 \
     10.89.79.2:18014 10.89.79.2:18015; do
     network_refused "$net" "$target"
   done
@@ -1825,13 +1864,14 @@ else:
 fi
 ```
 
-From the assistant, the Immich and JMAP bridge addresses are unreachable, and
-direct arbitrary egress fails because it has no default route:
+From the assistant, the internal Immich bridge address is reachable only
+through the broker's MCP tools; direct container connections and arbitrary
+egress fail because its bridges have no default route:
 
 ```sh
 sudo podman exec -i agent-local python3 - <<'PYEOFLOCAL'
 import socket
-for host, port in (("10.89.76.3", 2283), ("10.89.77.3", 18013)):
+for host, port in (("10.89.76.3", 2283),):
     try:
         socket.create_connection((host, port), 3)
     except OSError as error:
@@ -1848,41 +1888,14 @@ for host, port in (("1.1.1.1", 443), ("2606:4700:4700::1111", 443)):
 PYEOFLOCAL
 ```
 
-Expected four `refused` lines and exit 0. The adapter's only listener was proved
-above; from the broker namespace its health probe answers:
-
-```sh
-sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)" -n \
-  curl -fsS http://10.89.77.3:18013/healthz
-```
-
-Expected `{"status": "ok"}`. The assistant's loopback published port and bridge
-DNS still work on the no-default-route bridges:
+Expected three `refused` lines and exit 0. The assistant's loopback published
+port and bridge DNS still work on the sealed bridges:
 
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 sudo podman exec agent-local python3 -c \
   'import socket; print(socket.gethostbyname("agent-model"))'
-sudo podman exec agent-local curl -fsS http://agent-model:8080/v1/models |
-  jq -e '.data[0].id == "local-agent"'
 ```
-
-Expected `200`, an IPv4 address, and `true`.
-
-The personal side must have no egress, checked inside its own namespace: the route
-and the failed connection are the proof, not a DNS lookup. `/proc/net/route` rather
-than `ip route`, because the agent image ships no iproute2.
-
-```sh
-sudo podman exec agent-local python3 -c \
-  'import socket; socket.create_connection(("1.1.1.1", 443), 3)' ; echo "exit=$?"
-sudo podman exec agent-local python3 -c \
-  'import socket; print(socket.create_connection(("agent-model", 8080), 3))'
-```
-
-**`agent-local.network` cannot be `Internal=true`**: netavark forwards no published
-port on an internal network and firewalld never trusts one, so the container
-listens, the unit is green, and the host cannot connect.
 
 ### 5.6 Check the agent Serve route, gateway tools and search
 
@@ -1966,11 +1979,6 @@ IMMICH = [
     "immich_album_delete", "immich_album_add_asset", "immich_album_remove_asset",
     "immich_asset_search",
 ]
-MAIL = [
-    "mail_folder_list", "mail_folder_create", "mail_folder_rename",
-    "mail_folder_delete",
-]
-BASE = IMMICH + MAIL
 stamp = str(int(time.time()))
 session = None
 counter = 0
@@ -2099,17 +2107,17 @@ listing = rpc("tools/list")
 if "error" in listing:
     raise SystemExit(f"tools/list failed: {listing['error']}")
 names = sorted(item["name"] for item in listing.get("result", {}).get("tools", []))
-expected = sorted(BASE)
+expected = sorted(IMMICH)
 if names != expected:
     raise SystemExit(f"unexpected tools: {names!r} != {expected!r}")
 if any("asset_delete" in name or "delete_asset" in name for name in names):
     raise SystemExit("asset deletion tool is exposed")
-if any("sieve" in name or "calendar" in name for name in names):
-    raise SystemExit("Sieve or calendar tool is exposed")
+if any("mail" in name for name in names):
+    raise SystemExit("mailbox tool is exposed")
 print("tools", len(names))
-print("no-sieve-calendar-tools")
 expect_refused("immich_asset_delete", {}, None)
 print("unlisted-tool-refused")
+print("immich-asset-delete-refused")
 
 albums = list_data(call("immich_album_list"), "immich_album_list")
 search = call("immich_asset_search", {"body": {"query": "homelab"}})
@@ -2128,46 +2136,6 @@ if not isinstance(renamed_album, dict) or renamed_album.get("id") != album_id:
 call("immich_album_delete", {"path": {"album_id": album_id}})
 print("immich-album-lifecycle")
 
-folders = list_data(call("mail_folder_list"), "mail_folder_list")
-inbox = next(
-    (
-        folder for folder in folders
-        if isinstance(folder, dict) and folder.get("role") == "inbox"
-    ),
-    None,
-)
-if inbox is None:
-    raise SystemExit("no inbox role folder found")
-expect_refused(
-    "mail_folder_delete",
-    {"path": {"id": inbox["id"]}},
-    "cannot delete a system or role mail folder",
-)
-non_system_non_empty = next((
-    folder for folder in folders
-    if isinstance(folder, dict)
-    and folder.get("role") is None
-    and folder.get("totalEmails", 0) > 0
-), None)
-if non_system_non_empty is not None:
-    expect_refused(
-        "mail_folder_delete",
-        {"path": {"id": non_system_non_empty["id"]}},
-        "still has",
-    )
-scratch_mail = f"homelab-gateway-proof-{stamp}"
-created_folder = call("mail_folder_create", {"body": {"name": scratch_mail}})
-folder_id = created_folder.get("id") if isinstance(created_folder, dict) else None
-if not isinstance(folder_id, str) or not folder_id:
-    raise SystemExit("mail_folder_create returned no id")
-renamed_folder = call("mail_folder_rename", {
-    "path": {"id": folder_id},
-    "body": {"name": scratch_mail + "-renamed"},
-})
-if not isinstance(renamed_folder, dict) or renamed_folder.get("id") != folder_id:
-    raise SystemExit("mail_folder_rename did not return the folder")
-call("mail_folder_delete", {"path": {"id": folder_id}})
-print("mail-folder-lifecycle", len(folders))
 
 PYMCP
 ```
@@ -2178,158 +2146,12 @@ unwraps array results from `{"data": ...}`, and treats an HTTP 4xx JSON
 `{"error": ...}` body as a failed call even when the gateway returns it as a
 normal MCP result.
 
-Expected output: `tools 11`, `no-sieve-calendar-tools`,
-`unlisted-tool-refused`, `immich-list-search ...`, `immich-album-lifecycle`, and
-`mail-folder-lifecycle ...`. The script refuses asset-deletion names, any Sieve
-or calendar tool name, and system-role mail folder deletion with the expected
-refusal text, and leaves no scratch album or folder behind. The 11 tools are
-exactly the seven Immich tools plus the four Fastmail mail-folder tools;
-calendar reads stay on the collector feed and filtering stays in Fastmail's web
-UI.
-
-The `agent-jmap` adapter is secret-free at rest and listens only on
-`10.89.77.3:18013`; its only listener and broker health probe were proved in
-§5.5. Run the authenticated, read-only Fastmail JMAP session probe before
-relying on the mail folder tools. It reads the token from the file named by
-`FASTMAIL_API_TOKEN_FILE` when set, or from the existing
-`materia-agent-fastmail-api-token` Podman secret otherwise, without printing
-it; it checks the fixed session origin, mail capability, primary mail account,
-the allowed `apiUrl` host, `Mailbox/get` and advertised mailbox roles. If mail
-JMAP is unavailable, stop before retiring the old media state or completing
-cutover and re-plan.
-
-```sh
-sudo python3 - <<'PYJMAP'
-import http.client
-import json
-import os
-import re
-import subprocess
-import urllib.parse
-
-SESSION_ORIGIN = "https://api.fastmail.com"
-SESSION_HOST = "api.fastmail.com"
-REGIONAL_HOST = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.api\.fastmail\.com$")
-MAIL = "urn:ietf:params:jmap:mail"
-token_file = os.environ.get("FASTMAIL_API_TOKEN_FILE")
-if token_file:
-    with open(token_file, encoding="utf-8") as handle:
-        token = handle.read().strip()
-else:
-    token = subprocess.check_output(
-        [
-            "podman", "secret", "inspect", "--showsecret", "--format", "{{.SecretData}}",
-            "materia-agent-fastmail-api-token",
-        ],
-        text=True,
-    ).strip()
-if not token:
-    raise SystemExit("Fastmail API token is empty")
-
-def request(host, method, path, body=None):
-    conn = http.client.HTTPSConnection(host, 443, timeout=30)
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
-    if body is not None:
-        headers["Content-Type"] = "application/json"
-    conn.request(method, path, body=body, headers=headers)
-    response = conn.getresponse()
-    payload = response.read()
-    status = response.status
-    conn.close()
-    return status, payload
-
-session_path = "/jmap/session"
-status, body = request(SESSION_HOST, "GET", session_path)
-if status == 404:
-    session_path = "/.well-known/jmap"
-    status, body = request(SESSION_HOST, "GET", session_path)
-print("session_http_status", status)
-if status != 200:
-    raise SystemExit("Fastmail JMAP session failed; stop before the gateway cutover")
-session = json.loads(body)
-print("session_url", SESSION_ORIGIN + session_path)
-capabilities = session.get("capabilities", {})
-primary = session.get("primaryAccounts", {})
-accounts = session.get("accounts", {})
-print("capabilities", sorted(capabilities))
-print("primary_accounts", {
-    key: value for key, value in primary.items() if key in (MAIL,)
-})
-def account_for(capability):
-    if capability not in capabilities:
-        return None
-    account = primary.get(capability)
-    if not isinstance(account, str) or not account:
-        return None
-    raw_account = accounts.get(account)
-    if not isinstance(raw_account, dict):
-        return None
-    account_capabilities = raw_account.get("accountCapabilities")
-    if not isinstance(account_capabilities, dict):
-        return None
-    if capability not in account_capabilities:
-        return None
-    return account
-raw_api_url = session.get("apiUrl")
-if not isinstance(raw_api_url, str) or not raw_api_url:
-    raise SystemExit("session apiUrl missing; stop before the gateway cutover")
-if raw_api_url.startswith("/") and not raw_api_url.startswith("//"):
-    api_candidate = SESSION_ORIGIN + raw_api_url
-else:
-    api_candidate = raw_api_url
-api_url = urllib.parse.urlsplit(api_candidate)
-allowed_host = api_url.hostname == SESSION_HOST or (
-    isinstance(api_url.hostname, str)
-    and REGIONAL_HOST.fullmatch(api_url.hostname) is not None
-)
-if (
-    any(
-        ord(char) <= 0x20 or ord(char) == 0x7F or char == "\\"
-        for char in api_candidate
-    )
-    or "#" in api_candidate
-    or api_url.scheme != "https"
-    or not allowed_host
-    or api_url.netloc not in (api_url.hostname, f"{api_url.hostname}:443")
-    or api_url.username is not None
-    or api_url.password is not None
-    or not api_url.path.startswith("/")
-):
-    raise SystemExit("session apiUrl left the allowed Fastmail API origins; stop before the gateway cutover")
-api_host = api_url.hostname
-api_path = urllib.parse.urlunsplit(("", "", api_url.path, api_url.query, ""))
-print("api_url_origin", f"https://{api_host}", "api_url_path", api_url.path)
-account = account_for(MAIL)
-if account is None:
-    raise SystemExit("missing primary mail account; stop before the gateway cutover")
-payload = json.dumps({
-    "using": ["urn:ietf:params:jmap:core", MAIL],
-    "methodCalls": [["Mailbox/get", {"accountId": account}, "0"]],
-})
-status, body = request(api_host, "POST", api_path, body=payload)
-print("Mailbox/get", "http_status", status)
-if status != 200:
-    raise SystemExit("Mailbox/get failed; stop before the gateway cutover")
-method_name, arguments, _call_id = json.loads(body)["methodResponses"][0]
-if method_name == "error":
-    print("Mailbox/get", "error_type", arguments.get("type"))
-    raise SystemExit("Mailbox/get rejected; stop before the gateway cutover")
-print("Mailbox/get", "response_fields", sorted(arguments.keys()))
-roles = sorted({
-    mailbox["role"]
-    for mailbox in arguments.get("list", [])
-    if isinstance(mailbox, dict)
-    and isinstance(mailbox.get("role"), str)
-    and mailbox["role"]
-})
-print("Mailbox/get", "roles", roles)
-PYJMAP
-```
-Expected `session_http_status 200`, a `capabilities` list containing the mail
-capability, a primary account for it, an `api_url_origin` on `api.fastmail.com`
-or one regional `*.api.fastmail.com` label, and `Mailbox/get http_status 200`
-with its response fields and advertised mailbox `roles`. The script never prints
-the token or message content.
+Expected output: `tools 7`, `unlisted-tool-refused`,
+`immich-asset-delete-refused`, `immich-list-search ...`, and
+`immich-album-lifecycle`. The script refuses asset-deletion names and leaves no
+scratch album behind. The seven tools are exactly the curated Immich album and
+asset tools; there is no JMAP token, adapter or mailbox tool surface
+(`no-jmap-token`), and calendar reads stay on the collector feed.
 
 The egress proxy admits only TLS SNI `agent.tinyfish.ai` pinned to
 `agent.tinyfish.ai:443` on CONNECT `10.89.78.2:18012`; the internal TLS 443 bind
@@ -2483,9 +2305,11 @@ tailscale serve status --json | jq '.Services["svc:agent-tools"]'
 The listener output is exactly `10.89.79.2:18014` and `10.89.79.2:18015` for
 the broker and exactly `10.89.80.3:18016` and `10.89.80.3:18017` for the
 adapter; the Serve entry names `http://127.0.0.1:18015`. Prove the guard's
-negative paths on smortress: host owner and host root must not reach the direct
-listener, and routed peers must not reach either listener (the network probes in
-§5.5 cover the sealed bridges):
+negative paths on smortress: the direct listener admits host uid 1000 (the
+owner and coding agent share that numeric uid), so host root and every other
+host uid must not reach it; only host root may reach the loopback-published
+`18015`; routed peers must not reach either listener (the network probes in §5.5
+cover the sealed bridges):
 
 ```sh
 agent_tools_probe() {
@@ -2499,19 +2323,16 @@ agent_tools_probe() {
     printf 'unexpected reachability: %s\n' "$label" >&2
   fi
 }
-for target in 10.89.79.2:18014 10.89.79.2:18015; do
-  label=agent-tools-host-refused
-  agent_tools_probe sudo -u smores -- python3 -c '
-import socket, sys
-host, port = sys.argv[1].rsplit(":", 1)
+label=agent-tools-host-refused
+agent_tools_probe sudo -u smores -- python3 -c '
+import socket
 try:
-    socket.create_connection((host, int(port)), 3)
+    socket.create_connection(("10.89.79.2", 18015), 3)
 except OSError:
     print("refused")
 else:
     print("connected")
-' "$target"
-done
+'
 label=agent-tools-host-refused
 agent_tools_probe sudo python3 -c '
 import socket
@@ -2522,7 +2343,7 @@ except OSError:
 else:
     print("connected")
 '
-for name in agent-model immich-server agent-jmap agent-local; do
+for name in agent-model immich-server agent-local; do
   for target in 10.89.79.2:18014 10.89.79.2:18015; do
     label=agent-tools-routed-refused
     agent_tools_probe sudo podman exec "$name" python3 -c '
@@ -2555,9 +2376,7 @@ case $(uname -n) in
   smorespro) agent_tools_url=https://agent-tools.stonecat-jazz.ts.net/mcp ;;
 *) echo 'unknown host' >&2; exit 1 ;;
 esac
-sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
-  XDG_RUNTIME_DIR="/run/user/$(id -u agent)" \
-  podman exec -i agent-coding python3 - "$agent_tools_url" <<'PYAGENTMCP'
+sudo podman exec -i agent-coding python3 - "$agent_tools_url" <<'PYAGENTMCP'
 import http.client
 import json
 import sys
@@ -2663,16 +2482,14 @@ credential boundary on both hosts:
 
 ```sh
 sudo jq -e '(.env | keys) == ["SHELL"]' \
-  /var/home/agent/.config/opencode/service.json
-sudo test ! -e /var/home/agent/.config/gh/token
-sudo test ! -e /var/home/agent/.config/opencode/.env
-sudo test ! -e /var/home/agent/.config/shell/env.sh
-sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
-  XDG_RUNTIME_DIR="/run/user/$(id -u agent)" \
-  podman exec agent-coding sh -c 'command -v gh >/dev/null 2>&1 && exit 1;
-    test -z "${GH_TOKEN:-}" && test -z "${TINYFISH_API_KEY:-}" &&
-    test ! -e /run/secrets/agent-coding-github-token &&
-    test ! -e /run/secrets/agent-tinyfish-api-key'
+  /var/lib/state/agent/coding/.config/opencode/service.json
+sudo test ! -e /var/lib/state/agent/coding/.config/gh/token
+sudo test ! -e /var/lib/state/agent/coding/.config/opencode/.env
+sudo test ! -e /var/lib/state/agent/coding/.config/shell/env.sh
+sudo podman exec agent-coding sh -c 'command -v gh >/dev/null 2>&1 && exit 1;
+  test -z "${GH_TOKEN:-}" && test -z "${TINYFISH_API_KEY:-}" &&
+  test ! -e /run/secrets/agent-coding-github-token &&
+  test ! -e /run/secrets/agent-tinyfish-api-key'
 ```
 
 Expected: `true` from the
@@ -2681,7 +2498,17 @@ secret; rotation of `agent-coding-github-token` restarts only
 `agentgateway-agents.service`, while `agent-tinyfish-api-key` rotation restarts
 `agent-local.service` and `agentgateway-agents.service`. Keep
 `agentgateway-agents-egress.service` secret-free and do not add a host port to
-either new container.
+either container. Coding runs rootful as numeric `1000:1000`, with its own state
+at `/var/lib/state/agent/coding`, shared config read-only from Materia and the
+owner's `Documents` bind-mounted read-write; the assistant is `967:967` and
+never mounts `Documents`. The owner's five files
+(`~/.config/gh/token`, `~/.ssh/id_smortress`,
+`~/.config/opencode/server-password`,
+`~/.config/noctalia/fastmail-caldav-password`, `~/.config/sops/keys.age`) are
+prepared for mode `0600` owned by `1000:1000` rendering on smortress and the
+laptop only by `owner-secrets-render.service`, never inside either agent
+container; the component stays owner-migration gated until its five leaves
+exist in the tracked vault.
 
 ### 5.7 Collector sign-ins
 
@@ -2689,11 +2516,17 @@ Two collectors need a credential this repository cannot invent: the SimpleFIN
 access URL, entered in the application's own UI, and the Mozilla account's Sync
 session, created once inside a container because its reader has no UI. **The
 SimpleFIN access URL embeds the account credentials**: never paste it into a
-shell that logs. The mail and calendar collectors hold no session at all: both
-read Fastmail with the collectors-only app password that the `agent` component's
-Materia secret mount (`agent-fastmail-app-password`) delivers, dialling
-`imap.fastmail.com:993` and the CalDAV discovery root
-`https://caldav.fastmail.com/dav/` as `sam.mohr@fastmail.com`.
+shell that logs. The mail and calendar collectors hold no session at all:
+Fastmail has exactly two scoped app passwords, both pending the owner/operator
+SOPS migration in `docs/secrets.md`. `agent-mail-stream` mounts the Mail-only
+`agent-fastmail-mail-password` and dials `imap.fastmail.com:993` as
+`sam.mohr@fastmail.com` (mbsync/stream); `agent-collect-calendar` mounts the
+Calendars-scoped `agent-fastmail-calendar-password` and dials the CalDAV
+discovery root `https://caldav.fastmail.com/dav/`. The same Calendars-scoped
+password is shared with the owner's vdirsyncer and Noctalia through the
+migration-gated `owner-secrets` file
+`~/.config/noctalia/fastmail-caldav-password` on smortress and the laptop;
+there is no JMAP token, adapter or combined Mail+Calendars app password.
 
 **Every collector is personal-only**: the personal deployment is the only one,
 and no collector runs anywhere else. `uidvalidity changed` or `folders
@@ -2704,10 +2537,14 @@ human reconciles it.
 
 The provider switch is a new feed epoch: Fastmail renumbers IMAP UIDVALIDITY and
 may change CalDAV collections, so old folder and calendar ledgers must not be
-mixed with Fastmail's. Run this operator procedure immediately before the final
-cutover commit that enables `agent-mail-stream.service` and
-`agent-collect-calendar.timer` applies on smortress. A missing or failed
-snapshot, a failed stop, or a non-empty cleared tree stops the cutover.
+mixed with Fastmail's. This procedure applies only after the owner/operator
+SOPS migration in `docs/secrets.md` adds the two Fastmail leaves and removes
+the `Disabled = true` gates from `agent-mail-stream.service` and
+`agent-collect-calendar.timer`; before that they are prepared but disabled. Run
+it immediately before the final cutover commit that enables
+`agent-mail-stream.service` and `agent-collect-calendar.timer` applies on
+smortress. A missing or failed snapshot, a failed stop, or a non-empty cleared
+tree stops the cutover.
 
 Take fresh snapshots of the `feeds` profile sources (`/raw/email`,
 `/raw/calendar`, `/state/agent/feeds`) on each repository now:
@@ -3033,23 +2870,22 @@ pre-cutover `feeds` tree over live Fastmail feeds.
 
 ### 5.11 Reseed the assistant's config
 
-The templates live in the agent component under
-`units/materia/state/components/agent/templates/` and are mounted read-only at
-`/var/lib/materia/components/agent/templates/`. Each seed refreshes
-`opencode.json`, `AGENTS.md` and `service.json`; the hledger account mapping is
-copied once and an edited copy is kept. Nothing in the seeded documents is
-migrated in place.
+The shared assistant `opencode.json` and `AGENTS.md` are mounted read-only
+from the agent component templates at
+`/var/lib/materia/components/agent/templates/`; no seed copies them into
+writable state. The `agent-config-seed` oneshot rewrites only the minimal
+`service.json` from the mounted Podman secret and installs the hledger account
+mapping when it is absent.
 
 ```sh
-sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json \
-        /var/lib/state/agent/local/.config/opencode/AGENTS.md
+sudo rm -f /var/lib/state/agent/local/.config/opencode/service.json
 sudo systemctl restart agent-config.service agent-local.service
-sudo jq -r .model /var/lib/state/agent/local/.config/opencode/opencode.json
+sudo jq -r .model /var/lib/materia/components/agent/templates/opencode.json
 sudo journalctl -u agent-config.service -n 20 --no-pager
 ```
 
-The printed model must be `local/local-agent`; a missing `service.json` means the
-seed did not run and every login will be refused.
+The printed model must be `local/local-agent`; a missing `service.json` means
+`agent-config.service` did not run and every login will be refused.
 
 **Retirement note.** The nanobot image, the old `config.json`, `.nanobot` home,
 workspace, sessions and caches are gone; the old state lived in
@@ -3566,8 +3402,7 @@ consumers:
 | `agent-tools.network` | `agent-tools-network.service` | `systemd-agent-tools` | `agentgateway-agents` |
 | `agent-tools-egress.network` | `agent-tools-egress-network.service` | `systemd-agent-tools-egress` | `agentgateway-agents`, `agentgateway-agents-egress` |
 | `agent-immich.network` | `agent-immich-network.service` | `systemd-agent-immich` | `agentgateway`, `immich-server` |
-| `agent-jmap.network` | `agent-jmap-network.service` | `systemd-agent-jmap` | `agentgateway`, `agent-jmap` |
-| `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `agentgateway-egress`, `agentgateway-agents-egress`, `agent-jmap` |
+| `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `agentgateway-egress`, `agentgateway-agents-egress` |
 | `agent-collect.network` | `agent-collect-network.service` | `systemd-agent-collect` | `agent-egress-proxy`, `agent-collect-calendar`, `agent-collect-finance`, `agent-mail-stream` |
 | `agent-ffs.network` | `agent-ffs-network.service` | `systemd-agent-ffs` | `agent-egress-proxy`, `agent-collect-sync`, `agent-collect-calendar` |
 | `immich.network` | `immich-network.service` | `systemd-immich` | `immich-postgres`, `immich-valkey`, `immich-machine-learning`, `immich-server` |
@@ -3575,10 +3410,13 @@ consumers:
 The public-egress collectors on `agent-collect.network` include the Fastmail mail
 stream (`agent-mail-stream`) and calendar collector (`agent-collect-calendar`),
 which dial `imap.fastmail.com:993` and `https://caldav.fastmail.com/dav/` with
-the collectors-only `agent-fastmail-app-password`; `agent-collect-calendar` and
+the separate `agent-fastmail-mail-password` and
+`agent-fastmail-calendar-password` mounts; `agent-collect-calendar` and
 `agent-collect-sync` also appear on the `agent-ffs.network` consumer row.
 Recreating either bridge restarts only the consumers named in the table and
-keeps the Fastmail collector mounts at `/run/secrets/agent-fastmail-app-password`.
+keeps the Fastmail collector mounts at
+`/run/secrets/agent-fastmail-mail-password` and
+`/run/secrets/agent-fastmail-calendar-password`.
 
 #### Clear stale netavark sysctl drop-ins
 
@@ -3913,7 +3751,7 @@ sudo systemctl start warpgate-bootstrap.service warpgate.service warpgate-gitops
 A fresh bootstrap regenerates Warpgate's SSH host and client keys. Complete the
 empty-state rebuild in this order after the supervisor and marker are up:
 rotate the bootstrap admin password and enroll TOTP with the Password+Totp
-policy (§5.31); let `agent-home-seed.service` or `warpgate-agent-key.service` register
+policy (§5.31); let `warpgate-agent-key.service` register
 the `agent` SSH public-key user and replace the broker `known_hosts` entry
 (§5.32); clear the RSA and ML-DSA client-key defaults so
 `client-ed25519` is the only default; recommit the newly generated
@@ -4060,14 +3898,15 @@ sudo systemctl reboot
 ```
 
 The Materia `agent` component owns the smortress broker keypair and SSH
-host-alias config. `agent-home-seed.service` creates or reuses
-`/var/home/agent/.ssh/id_ed25519_warpgate` as the `agent` user (the directory is
-`0700`, the private key is `0600`, and its public half is derived from the
-private key and installed `0644`), then installs the component's managed
-`templates/coding/ssh-config.txt` as `/var/home/agent/.ssh/config`. The private
-key never leaves the agent account or enters git, logs or the Warpgate admin
-token context. The managed config maps each Warpgate target hostname to the
-broker URL:
+host-alias config. There is no OS agent account: the operator stages the
+keypair in the coding agent's state tree at
+`/var/lib/state/agent/coding/.ssh/id_ed25519_warpgate` (owned by `1000:1000`,
+directory `0700`, private key `0600`, public half derived from the private key
+and installed `0644`). The entrypoint links the component's managed
+`templates/coding/ssh-config.txt` read-only at `$HOME/.ssh/config` inside the
+rootful numeric `1000:1000` container. The private key never enters git, logs or
+the Warpgate admin token context. The managed config maps each Warpgate target
+hostname to the broker URL:
 
 ```sh
 ssh smortress
@@ -4078,12 +3917,13 @@ ssh smorespro
 Each alias resolves to `HostName access.stonecat-jazz.ts.net`, `Port 2222`,
 `User agent:%n`, `IdentityFile ~/.ssh/id_ed25519_warpgate`,
 `IdentitiesOnly yes`, `UserKnownHostsFile ~/.ssh/known_hosts` and
-`StrictHostKeyChecking yes`; `%n` substitutes the target name. Inside the
-coding container, OpenSSH expands `~` from the image passwd entry (`/opt/data`)
-rather than `HOME`, so the smortress `agent-coding` Quadlet also mounts
-`/var/home/agent/.ssh` at `/opt/data/.ssh`; `ssh -G smortress` inside the
-container resolves the same managed config, broker key and `known_hosts`.
-`ssh -G smortress`; the underlying full connection shape remains equivalent to:
+`StrictHostKeyChecking yes`; `%n` substitutes the target name. The container's
+`HOME` is `/var/lib/state/agent/coding`, so `ssh -G smortress` inside
+`agent-coding` resolves the managed config, state-tree broker key and
+`known_hosts` without any host bind of the owner home. `check-agent-boundary.sh`
+proves that resolution on smortress alongside the credential checks. Check the
+resolved config with `ssh -G smortress`; the underlying full connection shape
+remains equivalent to:
 
 ```sh
 ssh -i ~/.ssh/id_ed25519_warpgate -p 2222 agent:<target>@access.stonecat-jazz.ts.net
@@ -4092,7 +3932,7 @@ ssh -i ~/.ssh/id_ed25519_warpgate -p 2222 agent:<target>@access.stonecat-jazz.ts
 On smortress the Warpgate component's root `warpgate-agent-key.service` registers
 the public key automatically after `warpgate-bootstrap.service`,
 `warpgate.service` and `warpgate-gitops.service` at boot, and
-`agent-home-seed.service` starts it after key creation or rotation. Its manifest row sets
+`warpgate-agent-key.service` starts after key creation or rotation. Its manifest row sets
 `Type = "unit"` and `Oneshot = true` to match the unit's non-`RemainAfterExit`
 handling; omitting `Oneshot = true` makes Materia treat the successful exit as
 a failed apply and roll back. It calls
@@ -4105,14 +3945,15 @@ default role grants a target. Run or inspect the sync explicitly with:
 ```sh
 sudo systemctl start warpgate-agent-key.service
 sudo journalctl -u warpgate-agent-key.service --no-pager
-sudo /var/lib/materia/scripts/warpgate-access.sh sync-agent-key /var/home/agent/.ssh/id_ed25519_warpgate.pub
+sudo /var/lib/materia/scripts/warpgate-access.sh sync-agent-key /var/lib/state/agent/coding/.ssh/id_ed25519_warpgate.pub
 ```
 
 The Warpgate admin UI may still be used to inspect the `agent` user and manage
 grants; no manual public-key copy-paste is required. To rotate the broker key,
-remove `/var/home/agent/.ssh/id_ed25519_warpgate` and its `.pub`, then rerun the
-installer as root. It generates a new pair, rewrites the config and starts the
-sync service, which replaces the stale Warpgate credential.
+remove `/var/lib/state/agent/coding/.ssh/id_ed25519_warpgate` and its `.pub`,
+stage a replacement keypair owned by `1000:1000` (directory `0700`, private key
+`0600`), then start `warpgate-agent-key.service`, which replaces the stale
+Warpgate credential.
 
 The sandbox's only broker path is that `svc:access:2222` Service path. Seed its
 `~/.ssh/known_hosts` line for `[access.stonecat-jazz.ts.net]:2222` only after
@@ -4122,7 +3963,9 @@ Service-path scan from the sandbox; both must carry the same Warpgate host key:
 ```sh
 ssh-keyscan -T 5 -p 18021 127.0.0.1
 ssh-keyscan -T 5 -p 2222 access.stonecat-jazz.ts.net
-sudo -u agent -H sh -c 'ssh-keyscan -T 5 -p 2222 access.stonecat-jazz.ts.net > ~/.ssh/known_hosts.tmp && grep -v "^#" ~/.ssh/known_hosts.tmp > ~/.ssh/known_hosts && chmod 0600 ~/.ssh/known_hosts && rm -f ~/.ssh/known_hosts.tmp'
+ssh-keyscan -T 5 -p 2222 access.stonecat-jazz.ts.net | grep -v '^#' |
+  sudo install -o 1000 -g 1000 -m 0600 /dev/stdin \
+    /var/lib/state/agent/coding/.ssh/known_hosts
 ```
 
 The seeded entry must have the `[access.stonecat-jazz.ts.net]:2222` host
@@ -4257,10 +4100,10 @@ the newly generated `client-ed25519` public line as
 smortress image, edge Ignition/live keys and laptop image before any grants;
 re-seed every target host key through `known-host` or the admin UI, update the
 agent's broker `known_hosts` line for the new Warpgate host key, recreate the
-admin password/TOTP policy, let `agent-home-seed.service` or
-`warpgate-agent-key.service` register the `agent` SSH public-key user, and
-re-apply Warpgate GitOps roles/targets. Recordings from before the rebuild are
-gone.
+admin password/TOTP policy, let `warpgate-agent-key.service` register
+the `agent` SSH public-key user, and re-apply Warpgate GitOps
+roles/targets. Recordings from before the rebuild are gone if
+the state backup is unavailable.
 
 ### 5.34 Make smortress the first Warpgate root target and prove the grant window
 
@@ -4802,7 +4645,10 @@ safeguards to make a proof pass.
 Run this matrix as the operator after the server dependency rollout, vault
 secrets, GitOps apply and target image/key deployments. Record UTC dates and
 redacted command output/audit references; never record passwords, tokens,
-private keys, TOTP seeds or recording contents. The live matrix below was
+private keys, TOTP seeds or recording contents. **The dated matrix and proof
+record below are retained as historical evidence from 2026-12-21 for the
+pre-rootful-numeric mechanism; the current contract is the rootful numeric
+model and trimmed vault in `docs/secrets.md`.** The live matrix below was
 executed on 2026-12-21 from the operator-authorized smortress temporary
 SSH/sudo session and the agent-coding sandbox; every live cell passed with the
 timestamps and redacted evidence in the proof record after the table. The sudo
@@ -5063,11 +4909,11 @@ for unit in files photos books beszel music wallpapers github feeds sdlc agent-l
     restore latest --host smortress --tag "unit:$unit,verified" \
     --exclude-xattr security.selinux --target "$drill/$unit"
 done
-# The table's owners: smores for the raw data plane, assistant for its state,
-# uid 1000 for the app-owned feeds/coding/zot state, and root for the
-# root-running Beszel hub.
+# The table's owners: smores for the raw data plane, numeric 967:967 for
+# assistant state, numeric 1000:1000 for app-owned feeds, coding and Zot state,
+# and root for the root-running Beszel hub.
 sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github,sdlc,feeds/raw}
-sudo chown -R assistant:assistant "$drill/agent-local"
+sudo chown -R 967:967 "$drill/agent-local"
 sudo chown -R 1000:1000 "$drill/feeds/state/agent/feeds" "$drill/agent-coding" "$drill/zot"
 sudo chown -R root:root "$drill/beszel"
 sudo chcon -R -t container_file_t "$drill"
@@ -5080,14 +4926,15 @@ The restore lands each recorded path under the target: `/raw/<group>` becomes
 `$drill/<unit>/raw/<group>` and `/state/<path>` becomes
 `$drill/<unit>/state/<path>`.
 
-**The mail and calendar feeds now belong to Fastmail.** The collectors dial
-`imap.fastmail.com:993` and `https://caldav.fastmail.com/dav/` with the
-collectors-only `agent-fastmail-app-password`; the broker holds only
-`agent-fastmail-api-token` for the JMAP mail-folder tools. A pre-cutover `feeds`
-snapshot restores the retired pre-Fastmail epoch, not current mail or calendar
-state: restore such a snapshot only to a scratch `--target` location (as in the
-drill loop above), never in place over `/srv/email`, `/srv/calendar` or
-`/var/lib/state/agent/feeds` while the Fastmail collectors are live.
+**The mail and calendar feeds now belong to Fastmail.** The collectors are
+prepared to dial `imap.fastmail.com:993` and `https://caldav.fastmail.com/dav/`
+with the separate migration-gated `agent-fastmail-mail-password` and
+`agent-fastmail-calendar-password`; there is no JMAP token or adapter. A
+pre-cutover `feeds` snapshot restores the retired pre-Fastmail epoch, not
+current mail or calendar state: restore such a snapshot only to a scratch
+`--target` location (as in the drill loop above), never in place over
+`/srv/email`, `/srv/calendar` or `/var/lib/state/agent/feeds` while the
+Fastmail collectors are live.
 
 **A restored tree keeps the snapshot's ownership and has no label**, and the
 `chcon` is the line that is always required: the restore excludes
@@ -5642,253 +5489,74 @@ anyone holding the terminal token. It is a deliberate trade, not a side effect.
 ### 7.3 OpenCode for the phone app
 
 `https://agent.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
-OpenCode app. The server runs as the agent in a rootless Podman Quadlet
-(`agent-coding.container`) under the agent's user manager: a private
-`pasta` network namespace with its own loopback and internet, publishing
-`127.0.0.1:49374` on the host. The only mounts are the agent home and `~/Documents`.
-`/srv`, `~/Sync` and the owner's `~/Repos` are absent, so the
-coding server is not a reader of the personal data plane. The agent works in
-its own checkouts under its home. The old direct `opencode.service` is masked
-for the agent so it cannot start a second listener. The Materia `agent`
-component's `agent-home-seed.service` installs the rootless
-`agent-coding.container`, the root-owned `mise-agent.toml` profile
-(`units/dotfiles/engine/state/global/mise.agent.toml`), and the pinned tools
-through mise: OpenCode `2.6.6` to
-`~/.local/share/mise/installs/github-sst-opencode/2.6.6/opencode` and
-agent-browser `0.45.0` to
-`~/.local/share/mise/installs/github-vercel-labs-agent-browser/0.45.0/agent-browser`.
-The seed links `~/.local/bin/opencode` and `~/.local/bin/agent-browser` to
-those pinned paths, seeds the one-coordinator plugin and shell wrapper from the
-component's `templates/coding/`, and writes the coding password from the
-`agent-coding-password` Podman secret into 600 `service.json` without putting
-the value in argv. The Quadlet mounts the agent home into the generic runtime
-image, so the dynamically linked binary finds its libc. A weekly timer runs
-`podman auto-update` in the agent's rootless store, and the Quadlet's
-`AutoUpdate=registry` restarts the container when the runtime tag moves.
-`serve --service` reads `~/.config/opencode/service.json` for the port and
-password; the agent service carries no provider environment. Serve terminates
-TLS for `svc:agent` and forwards to `127.0.0.1:49374`. The agent's
-`opencode.json` has no built-in websearch provider and names only the
-host-specific `agent-tools` remote MCP server
-(`http://10.89.79.2:18014/mcp` on smortress and
-`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro). On smortress only,
-`agent-home-seed.service` also provisions the coding agent's Warpgate broker
-SSH key and managed host-alias config (`ssh smortress`, `ssh smoresnet`, `ssh
-smorespro`), and `warpgate-agent-key.service` registers its public key on
-Warpgate user `agent`; see §5.32. Its unit also runs the agent CDP system
-socket `browser-cdp-proxy.socket` on the podman bridge `10.88.0.1:9223`. The
-proxy service runs `systemd-socket-proxyd` through `/bin/sh` so SELinux places
-it in `initrc_t`, whose domain can bind the podman-bridge port and exec the
-pinned proxy binary.
+OpenCode app. The server runs rootful as the numeric owner uid/gid
+`1000:1000` (`User=1000:1000`) in the system Quadlet `agent-coding.container`
+(`units/materia/state/components/agent/agent-coding.container`): no OS agent
+account, no user manager and no rootless Podman store exist. The container has
+every capability dropped, no new privileges, a read-only root, its own bounded
+`/tmp` tmpfs, and host networking for the loopback-only `127.0.0.1:49374`
+listener. Its only mounts are the dedicated coding state dataset at
+`/var/lib/state/agent/coding`, the owner's `Documents` bind-mounted read-write
+at `/var/home/smores/Documents`, and the shared coding configuration mounted
+read-only from Materia at `/opt/agent-config`. `/srv`, `~/Sync` and the
+owner's `~/Repos` stay outside it.
 
-The Quadlet sets `RunInit=true`, so Podman's minimal init runs as the
-container's PID 1 and reaps orphaned grandchildren from hooks and tool
-commands. Without it, `opencode serve` is PID 1 and does not reap them; zombies
-accumulate against Podman's default 2048-task cgroup limit until ordinary
-commands fail with `EAGAIN`. Prove the init and a zero zombie count after a
-burst of tool commands:
+The component `templates/coding/` directory carries `opencode.json`,
+`AGENTS.md`, the pinned mise profile and the one-coordinator plugin; the
+entrypoint runs mise into the per-agent tool tree under
+`/var/lib/state/agent/coding/.local` and execs OpenCode `2.6.6` with
+agent-browser `0.45.0`. `agent-config.service` writes only the minimal runtime
+`service.json` from the `agent-coding-password` Podman secret (mode 0600) and
+never copies the shared config into writable state. Every container carries
+`AutoUpdate=registry`; the system `state-snapshot.timer` runs `podman
+auto-update` so a moving runtime tag restarts it without any per-agent user
+timer. `serve --service` reads `service.json` for the port and password; the
+agent service carries no provider environment. Serve terminates TLS for
+`svc:agent` and forwards to `127.0.0.1:49374`.
+
+GitHub and web search arrive only through the broker MCP endpoints:
+`agentgateway-agents` mounts the reviewed `agent-coding-github-token` PAT and
+`agent-tinyfish-api-key` as root-only container secrets and publishes the
+narrow tool surface on `http://10.89.79.2:18014/mcp` on smortress or
+`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro. The coding
+container has no `gh`, no GitHub PAT in its environment and no direct provider
+key. The laptop component `agent-laptop` mounts the same read-only config from
+its own component directory with `/var/lib/state/agent/coding` and
+`Documents` on smorespro.
+
+The owner's `~/Documents` is shared data; the coding agent can read and write
+it because it runs as the same numeric UID and drops every capability, with no
+ACL or principal helper. The assistant is the separate rootful numeric
+`967:967` Quadlet (`agent-local.container`) and never mounts `Documents`. The
+owner's dotfiles client remains a `smores` process and reads its own password
+from `~/.config/opencode/server-password` in the `owner-secrets` component.
+
+Prove the coding server on the host:
 
 ```sh
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  podman inspect -f '{{.HostConfig.Init}}' agent-coding
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  podman exec agent-coding sh -c \
-  '(sleep 0.2 &); sleep 0.5; cat /sys/fs/cgroup/pids.current /sys/fs/cgroup/pids.max; ps -eo stat= | grep -c "^Z" || true'
-```
-
-The inspect prints `true`; the probe prints the task count and ceiling followed
-by `0`. The root boundary proof covers both checks as well.
-
-The container runs with SELinux separation disabled. The server executes a
-binary from the agent's home and writes its rootless store there; relabelling
-either tree to `container_file_t` would reach the whole home and the Podman
-store itself. The user split and the two mounts are the boundary, and the
-sandbox claim is not one this host makes.
-
-Rootless podman needs a subordinate UID/GID range for the agent; the
-`principals` component's `principals-subuid.sh` adds the next free 65536 block
-after every existing range when `/etc/subuid`/`/etc/subgid` have no `agent`
-entry, adopts a valid existing block, and fails closed on a malformed or
-overlapping row so the agent never shares the owner's mapping. If the agent's
-rootless store was created under a different graph driver (the `overlay
-overwritten by vfs` warning), reset that empty store once:
-
-```sh
-sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
-  XDG_RUNTIME_DIR=/run/user/$(id -u agent) podman system reset --force
-```
-
-The host is local-first: the laptop's `opencode` and Rune clients default to
-`127.0.0.1:49374` and work with the tailnet down. `OPENCODE_REMOTE=1` (or an
-explicit `--server`) is the opt-in to `agent.<tailnet>.ts.net`.
-
-The assistant client reads its own 600 `~/.config/opencode/assistant-password`.
-With the agent on its own UID that file is out of the agent's reach, so it stays
-a file; there is no 1Password dependency. The assistant server is the separate
-`assistant` principal on smortress (uid 967), not the shared application uid
-1000.
-
-The Service is declared in `units/tofu/state/tailscale.tf`; apply the tailnet policy before
-the host's reconciler runs, or the first advertise fails until the Service
-exists.
-
-The image no longer defines the `agent` or `assistant` accounts. The Materia
-`principals` component declares `agent` (uid/gid 968) on both hosts and
-`assistant` (uid/gid 967) on smortress with private groups and homes;
-`principals-apply.service` runs `systemd-sysusers`, `principals-subuid.sh`,
-`systemd-tmpfiles --create` for the homes and named ACLs, `principals-acl.sh`
-and the read-only `principals-check.sh`. `agent-home-seed.service` is ordered
-after it and installs the coding agent's config, pinned mise tools, Quadlet and
-rootless password. The owner's `~/Repos` is not shared. Verify live state and
-drift after `materia update` with:
-
-```sh
-getent passwd agent assistant
-id agent
-stat -c '%a %U:%G %n' /var/home/agent /var/home/assistant /var/home/smores /var/home/smores/Documents
-sudo /var/lib/materia/scripts/principals-check.sh
-sudo systemctl status principals-apply.service agent-home-seed.service --no-pager
-```
-
-A manual re-seed or migration stops the coding container first and then checks
-for a manually started `opencode serve`: the unit stop does not catch a
-hand-started process, and the Quadlet cannot publish `49374` while any process
-holds it. `ss -ltn | grep 49374` must print nothing first.
-
-```sh
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  systemctl --user stop agent-coding.service
-ss -ltn | grep 49374 || true
-```
-
-### 7.3.1 Principal adoption, retire, rename and UID/GID migration
-
-`systemd-sysusers` is create/add-only. `principals-check.sh` fails closed on a
-wrong UID/GID, home owner or mode, missing or extra ACL, unexpected
-supplementary group, missing linger file or malformed subuid range; it never
-mutates an account. Adopt an existing account once before landing its row by
-stopping dependent services, backing up state, and recording the live values.
-For any change, stop `agent-coding.service` in the agent manager and
-`agent-home-seed.service`/`agent-home-seed` dependents, and back up
-`/var/home/agent`, `/var/home/assistant` and `/var/lib/state/agent/local` (see
-the recovery sections above). Then:
-
-- **Wrong primary or supplementary group:** `sudo usermod -g agent agent` and
-  `sudo usermod -G "" agent`; the check rejects extra groups.
-- **Wrong home path:** use `sudo usermod --home /var/home/agent agent` only
-  (never `-m`; `/home` resolves to `/var/home`); repair the owner with
-  `sudo usermod --home /var/home/smores smores` only after verifying
-  `homelab-tooling home-layout check smores agent assistant`.
-- **Retire a principal:** remove its row from the component, stop its services,
-  back up its home and state, then remove the account with `sudo userdel` and
-  the reviewed home tree; removal is never automatic on component pruning.
-- **Rename or change UID/GID:** stop every dependent service and user manager,
-  back up the home/state, update ownership recursively with
-  `chown -R -h`/`usermod -u` or `groupmod -g`, update component pins, re-run
-  `sudo systemctl start principals-apply.service` through `materia update`, and
-  prove with `principals-check.sh` and the boundary script. Do not let the
-  apply service silently rewrite an existing identity.
-
-`units/boot-helper/src/homelab/boot_helper/storage.py` declares the dataset owners and the assistant's read ACLs
-and re-applies them at every boot. The boundary is the Unix user split, not a
-data UID.
-
-
-The agent's `service.json` is written by `agent-home-seed.service` from the
-`agent-coding-password` Podman secret (mirrored from the central vault's
-`components.agent.agent-coding-password`), with only the port, password and
-`SHELL=/bin/bash` environment. It renders the key-free `opencode.json` with the
-host-specific `agent-tools` MCP endpoint from the component templates, removes
-legacy GitHub/TinyFish credential files and the old `.bashrc` `GH_TOKEN`
-loader, and installs the pinned mise tools. Never put a provider key in the
-agent service; the coding agent has no `gh`, GitHub PAT or TinyFish key.
-GitHub and web search come only through the brokered `agent-tools` MCP server.
-Do not run `opencode service set env TINYFISH_API_KEY '<value>'` for the agent
-service; that command remains only for an owner desktop service outside the
-coding agent. A template or pin change is applied by updating the component
-and letting `materia update` restart `agent-home-seed.service`, not by curling
-another binary by hand.
-
-The owner's desktop service may carry the TinyFish provider key in the owner's
-own account and password manager; the agent service never does. The
-password is the second gate after the tailnet, and a paired app stays signed in
-until it changes, so store it in the password manager. The dotfiles shim reads
-the password from `~/.config/opencode/remote-password` on the laptops; after
-changing the service password, update the dotfiles vault binding that feeds
-that file, run
-`sh units/dotfiles/engine/state/scripts/decrypt-secrets.sh --refresh`, and
-re-pair any device that already held the old password.
-
-Pair the phone from the agent's account. The link is one-time and expires in
-five minutes; `--url` makes it name the Service instead of localhost, so the app
-stores the tailnet URL.
-
-```sh
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  /var/home/agent/.local/bin/opencode pair \
-  --url https://agent.<tailnet>.ts.net
-```
-
-The host-local proof is the server, its account and the Service, in that order:
-
-```sh
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  systemctl --user is-active agent-coding.service
-sudo -u agent -H sh -c 'curl -fsS -u "opencode:$(jq -r .password "$HOME/.config/opencode/service.json")" \
-  http://127.0.0.1:49374/api/info'
+sudo systemctl is-active agent-coding.service
+sudo podman inspect -f '{{.HostConfig.Init}}' agent-coding
+sudo podman exec agent-coding sh -c 'id -u; id -g; ls -ld /opt/agent-config /var/lib/state/agent/coding /var/home/smores/Documents'
+curl -fsS -u "opencode:$(sudo podman exec agent-coding cat /var/lib/state/agent/coding/.config/opencode/service.json | jq -r .password)" http://127.0.0.1:49374/api/info
 tailscale serve status --json | jq '.Services["svc:agent"]'
 ```
 
-**The server is the agent's full tool environment, not a sandbox.** A paired
-session can read and write everything the `agent` account can, including its own
-checkouts and the shared `~/Documents`, and it can run any program the agent
-can. The owner's `~/Repos`, 600 secrets, the assistant data and the `/srv` data
-plane stay outside that account. The tailnet grant is owner-only and the
-password is the second gate, so
-treat the pairing as an SSH key: rotate the password, which signs every paired
-session out, when a device is lost. It is tailnet-only and the public edge does
-not proxy it.
+The inspect prints `true`; `id` prints `1000` twice; the config mount is
+read-only. `svc:agent` names `http://127.0.0.1:49374`. Do not put provider
+keys in `service.json` or run OpenCode from a rootless user store: every agent
+is a rootful numeric Quadlet.
 
-The session store is the agent's `~/.local/share/opencode/opencode.db`; it is
-outside every dataset and every `home_state` row, so a reinstall loses the
-history even though a reboot does not. Export anything worth keeping before
-replacing the install.
+### 7.4 Boundary proof
 
-### 7.4 Why the coding server is in a rootless netns
-
-The coding server is not a sandbox and the design does not present it as one.
-The owner wants read-write `~/Documents` and applies from `~/Repos`; the agent
-works in its own checkouts and the owner's `~/Repos` is outside its reach. A
-merged dotfiles change still runs as `smores` through the owner's apply, and
-that is the accepted residual: the owner's review and merge are the
-authorization.
-
-The rootless Quadlet is the accident layer. It gives the server its own network
-namespace, so an accidental scan or a grabbed URL cannot reach the host's
-loopback; only the published `127.0.0.1:49374` is reachable from the host. It
-keeps the server's direct filesystem view to the two mounts it was given: the
-agent home and `~/Documents`. `/srv`, `~/Sync` and the owner's `~/Repos` are not
-in the container.
-
-The boundary that does hold is the user split. The agent cannot become `smores`
-because the trees the owner executes from are outside its reach: `~/Repos`, the
-systemd units and the dotfiles client are not writable by the agent, and
-`~/Documents` is shared data the owner does not execute. The owner's home is 700
-with only `u:agent:--x` for the `~/Documents` path. `/srv` is `smores`-owned; the
-assistant reads it through an ACL, with read-write only on `todos` and `notes`.
-The coding agent has no `/srv` ACL. The assistant is its own `assistant` user,
-and it cannot read the owner's or agent's home. Syncthing stays on the shared
-application uid and gets its file-plane access from the same ACL.
-
-After the account installer has run, the only listener is the new container and
-the old direct unit is masked for the agent:
+The rootful numeric model replaces the retired account installer, the OS
+`agent`/`assistant` accounts, linger for the agent, subuid/subgid ranges and
+login-ACL installers. The assistant is `967:967` with state under
+`/var/lib/state/agent/local`; coding is `1000:1000` with state under
+`/var/lib/state/agent/coding`. The broad boundary proof is the root-run script,
+which covers the numeric ownership, the shared Documents mount, the assistant
+absence from Documents, per-workload tmpfs and the deploy ref:
 
 ```sh
-ss -ltn | grep 49374
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  systemctl --user is-active agent-coding.service
-tailscale serve status --json | jq '.Services["svc:agent"]'
+cd ~/Repos/github.com/smores56/homelab
+sudo units/dotfiles/engine/state/scripts/check-agent-boundary.sh
 ```
-
-`svc:agent` must name `http://127.0.0.1:49374`. The route is the rootless
-container's published port; no other volume is involved.

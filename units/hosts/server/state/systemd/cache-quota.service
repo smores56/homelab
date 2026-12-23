@@ -15,6 +15,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/apply-cache-quota
 TimeoutStartSec=120
+PrivateTmp=yes
 
 [Install]
 WantedBy=sysinit.target

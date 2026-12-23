@@ -23,6 +23,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/tailscale
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

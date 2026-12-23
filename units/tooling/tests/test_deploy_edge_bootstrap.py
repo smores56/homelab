@@ -17,8 +17,6 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 NODE_ID = "nAbCdEf123CNTRL"
-AUTHKEY = "tskey-auth-kTestKeyCNTRL-abcdefghijklmnop"
-ROTATED_KEY = "tskey-auth-kRotatedCNTRL-abcdefghijklmnop"
 MODULE = REPO / "units/tooling/src/homelab/tooling/edge_bootstrap.py"
 
 
@@ -83,8 +81,7 @@ class EdgeHarness:
         write_executable(
             self.bin / "systemctl",
             r"""#!/usr/bin/env bash
-printf '%s auth=%s\n' "$*" \
-  "$([[ -s ${FAKE_AUTHKEY:-/nonexistent} ]] && echo yes || echo no)" >>"$FAKE_LOG/systemctl-calls"
+printf '%s\n' "$*" >>"$FAKE_LOG/systemctl-calls"
 exit "${STUB_SYSTEMCTL_EXIT:-0}"
 """,
         )
@@ -116,7 +113,6 @@ cat "${FAKE_TAILSCALE_DOC:?}"
         return {
             "PYTHONPATH": str(REPO / "units/tooling/src"),
             "FAKE_LOG": str(self.log),
-            "FAKE_AUTHKEY": str(self.deploy_secrets / "tailscale-authkey"),
             "FAKE_TAILSCALE_DOC": str(self.tailscale_doc),
             "DEPLOY_STATE_DIR": str(self.tmp / "deploy-state"),
             "DEPLOY_LOCK_FILE": str(self.tmp / "deploy.lock"),
@@ -181,7 +177,7 @@ def combined(proc: subprocess.CompletedProcess[str]) -> str:
 
 
 def standard_document() -> str:
-    return f"TS_AUTHKEY={AUTHKEY}\n"
+    return ""
 
 
 def mode_of(path: Path) -> str:
@@ -285,121 +281,6 @@ def test_validated_values_are_the_ones_about_to_be_installed(edge: EdgeHarness) 
     assert f"validate --config {edge.caddy_config} --adapter caddyfile" in call
 
 
-def test_key_that_is_not_tskey_shaped_is_refused_before_writes(edge: EdgeHarness) -> None:
-    proc = edge.bootstrap(
-        "TS_AUTHKEY=not-a-key\n",
-        "--host-key",
-        str(edge.kit),
-    )
-    assert proc.returncode != 0
-    assert "TS_AUTHKEY is not a tailnet auth key" in combined(proc)
-    edge.wrote_nothing()
-
-
-def test_document_never_reaches_argv(edge: EdgeHarness) -> None:
-    edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    for path in edge.log.iterdir():
-        assert AUTHKEY not in path.read_text(encoding="utf-8")
-
-
-def test_join_key_is_0600_in_root_only_directory(edge: EdgeHarness) -> None:
-    edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    key = edge.deploy_secrets / "tailscale-authkey"
-    assert mode_of(key) == "600"
-    assert mode_of(edge.deploy_secrets) == "700"
-    assert not (edge.deploy_secrets / "notifications").exists()
-
-
-def test_key_is_written_in_shape_its_reader_parses(edge: EdgeHarness) -> None:
-    edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    key = edge.deploy_secrets / "tailscale-authkey"
-    assert key.read_text(encoding="utf-8") == f"{AUTHKEY}\n"
-    assert not (edge.deploy_secrets / "webhook-secret.yaml").exists()
-    assert not (edge.deploy_secrets / "notifications").exists()
-
-
-def test_already_written_secret_is_left_alone_by_rerun(edge: EdgeHarness) -> None:
-    edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    proc = edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    assert "already holds this value; left alone" in combined(proc)
-
-
-def test_different_secret_is_refused_without_force(edge: EdgeHarness) -> None:
-    edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    proc = edge.bootstrap(
-        f"TS_AUTHKEY={ROTATED_KEY}\n",
-        "--host-key",
-        str(edge.kit),
-    )
-    assert proc.returncode != 0
-    assert "--force rotates a secret" in combined(proc)
-    assert (edge.deploy_secrets / "tailscale-authkey").read_text(encoding="utf-8") == f"{AUTHKEY}\n"
-
-
-def test_force_rotates_secret_this_step_already_wrote(edge: EdgeHarness) -> None:
-    edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    edge.run_ok(
-        f"TS_AUTHKEY={ROTATED_KEY}\n",
-        "--force",
-        "--host-key",
-        str(edge.kit),
-    )
-    assert (edge.deploy_secrets / "tailscale-authkey").read_text(
-        encoding="utf-8"
-    ) == f"{ROTATED_KEY}\n"
-
-
-def test_omitted_secret_is_refused_when_no_file_to_keep(edge: EdgeHarness) -> None:
-    proc = edge.bootstrap("", "--host-key", str(edge.kit))
-    assert proc.returncode != 0
-    assert "stdin is missing TS_AUTHKEY" in combined(proc)
-    edge.wrote_nothing()
-
-
-def test_retired_webhook_key_is_refused_by_name(edge: EdgeHarness) -> None:
-    proc = edge.bootstrap(
-        f"{standard_document()}WEBHOOK_SECRET=deadbeef\n",
-        "--host-key",
-        str(edge.kit),
-    )
-    assert proc.returncode != 0
-    assert "'WEBHOOK_SECRET' is not one of" in combined(proc)
-    edge.wrote_nothing()
-
-
-def test_blank_secret_refused_and_no_value_echoed(edge: EdgeHarness) -> None:
-    proc = edge.bootstrap("TS_AUTHKEY=\n", "--host-key", str(edge.kit))
-    assert proc.returncode != 0
-    assert "TS_AUTHKEY is blank" in combined(proc)
-    edge.wrote_nothing()
-    second = edge.bootstrap(AUTHKEY + "\n", "--host-key", str(edge.kit))
-    assert second.returncode != 0
-    assert "a stdin line is not KEY=value" in combined(second)
-    assert AUTHKEY not in combined(second)
-
-
-def test_unknown_or_repeated_stdin_key_is_refused(edge: EdgeHarness) -> None:
-    unknown = edge.bootstrap(
-        f"TS_AUTHKEY={AUTHKEY}\nWHATEVER=1\n",
-        "--host-key",
-        str(edge.kit),
-    )
-    assert unknown.returncode != 0
-    assert "'WHATEVER' is not one of" in combined(unknown)
-    repeated = edge.bootstrap(
-        f"TS_AUTHKEY={AUTHKEY}\nTS_AUTHKEY=tskey-auth-x-y\n",
-        "--host-key",
-        str(edge.kit),
-    )
-    assert repeated.returncode != 0
-    assert "TS_AUTHKEY appears twice" in combined(repeated)
-
-
-def test_join_unit_started_only_after_key_exists(edge: EdgeHarness) -> None:
-    edge.run_ok(standard_document(), "--host-key", str(edge.kit))
-    assert "start tailscale-up.service auth=yes" in edge.log_text("systemctl-calls").splitlines()
-
-
 def test_kit_host_key_mismatching_public_key_is_refused(edge: EdgeHarness) -> None:
     work_kit = edge.work / "kit"
     work_kit.mkdir(mode=0o700)
@@ -434,8 +315,8 @@ def test_kit_host_key_installed_at_standard_paths_and_sshd_restarted(edge: EdgeH
     ).stdout
     assert " ".join(public.read_text(encoding="utf-8").split()[:2]) == " ".join(derived.split()[:2])
     calls = edge.log_text("systemctl-calls")
-    assert "restart sshd " in calls
-    assert "restart caddy.service " in calls
+    assert "restart sshd" in calls
+    assert "restart caddy.service" in calls
 
 
 def test_no_host_key_keeps_what_sshd_generated(edge: EdgeHarness) -> None:
@@ -457,6 +338,10 @@ def test_node_id_pinned_from_self_id_not_name(edge: EdgeHarness) -> None:
     node = edge.state_dir / "tailnet-node-id"
     assert node.read_text(encoding="utf-8") == f"{NODE_ID}\n"
     assert mode_of(node) == "600"
+    marker = edge.state_dir / "tailscale-enrolled"
+    assert marker.is_file()
+    assert mode_of(marker) == "600"
+    assert not edge.deploy_secrets.exists()
 
 
 def test_tailnet_not_up_is_refusal_not_silent_skip(edge: EdgeHarness) -> None:

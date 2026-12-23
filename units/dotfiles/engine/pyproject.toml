@@ -7,7 +7,6 @@ dependencies = []
 [project.scripts]
 homelab-dotfiles = "homelab.dotfiles.cli:main"
 homelab-dotfiles-bootstrap = "homelab.dotfiles.bootstrap:main"
-homelab-dotfiles-decrypt-secrets = "homelab.dotfiles.secrets:main"
 homelab-dotfiles-install-desktop-theme = "homelab.dotfiles.desktop_theme:main"
 homelab-dotfiles-install-zjstatus = "homelab.dotfiles.zellij_plugin:zjstatus_main"
 homelab-dotfiles-install-user-dirs = "homelab.dotfiles.user_dirs:main"

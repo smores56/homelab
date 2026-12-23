@@ -1,4 +1,4 @@
-"""Contracts for the Materia coding-agent seeding components."""
+"""Contracts for the rootful coding-agent config and tooling templates."""
 
 from __future__ import annotations
 
@@ -37,14 +37,6 @@ def _template(repo_root: Path, component: Path, relative: str) -> str:
     return _read(repo_root, component / "templates/coding" / relative)
 
 
-@pytest.fixture
-def seed_scripts(repo_root: Path) -> dict[str, str]:
-    return {
-        "agent": _read(repo_root, AGENT / "agent-home-seed.sh"),
-        "agent-laptop": _read(repo_root, LAPTOP / "agent-laptop-setup.sh"),
-    }
-
-
 def test_shared_coding_templates_match_dotfiles_sources(repo_root: Path) -> None:
     common_agents = _read(repo_root, COMMON / "opencode/AGENTS.md")
     common_shell = _read(repo_root, COMMON / "shell/opencode/bash")
@@ -73,6 +65,9 @@ def test_shared_coding_templates_match_dotfiles_sources(repo_root: Path) -> None
                 common_plugin / relative
             ).read_text(encoding="utf-8")
 
+    assert _template(repo_root, AGENT, "entrypoint.sh") == _template(
+        repo_root, LAPTOP, "entrypoint.sh"
+    )
     profile = tomllib.loads(mise_profile)
     assert profile["min_version"] == "2026.12.13"
     assert profile["tools"]["github:sst/opencode"]["version"] == "2.6.6"
@@ -105,40 +100,47 @@ def test_coding_opencode_configs_are_host_specific_and_key_free(repo_root: Path)
         assert "TINYFISH" not in text.upper()
         assert "ghp_" not in text
 
-    assert "AGENT_BROWSER_CDP" not in _template(repo_root, LAPTOP, "agent-coding.container.txt")
 
-
-@pytest.mark.parametrize("component", [AGENT, LAPTOP])
-def test_rootless_coding_quadlet_shape(repo_root: Path, component: Path) -> None:
-    text = _template(repo_root, component, "agent-coding.container.txt")
+@pytest.mark.parametrize(
+    ("component", "secret"),
+    [(AGENT, "agent-coding-password"), (LAPTOP, "agent-laptop-coding-password")],
+)
+def test_coding_quadlets_are_rootful_numeric_and_read_only_config(
+    repo_root: Path, component: Path, secret: str
+) -> None:
+    text = _read(repo_root, component / "agent-coding.container")
     for directive in (
         "Image=ghcr.io/smores56/homelab/agent-runtime:latest",
         "ContainerName=agent-coding",
         "AutoUpdate=registry",
-        "Network=pasta",
-        "PublishPort=127.0.0.1:49374:49374",
-        "UserNS=keep-id:uid=1000,gid=1000",
+        "Network=host",
         "User=1000:1000",
         "RunInit=true",
-        "Entrypoint=/var/home/agent/.local/bin/opencode",
-        "Environment=HOME=/var/home/agent",
-        "Environment=SHELL=/bin/bash",
-        "Environment=PATH=/var/home/agent/.local/bin:/var/home/agent/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin",
-        "Volume=/var/home/agent:/var/home/agent:rw",
+        "ReadOnly=true",
+        "Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z",
         "Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw",
-        "WorkingDir=/var/home/agent",
-        "Exec=serve --service --hostname 0.0.0.0",
+        f"Volume=/var/lib/materia/components/{component.name}/templates/coding:/opt/agent-config:ro,z",
+        f"Secret=materia-{secret},type=mount,target=/run/secrets/agent-coding-password,uid=1000,gid=1000,mode=0400",
+        "Entrypoint=/opt/agent-config/entrypoint.sh",
+        "Exec=serve --service --hostname 127.0.0.1",
+        "Environment=HOME=/var/lib/state/agent/coding",
+        "Environment=SHELL=/bin/bash",
+        "WorkingDir=/var/lib/state/agent/coding",
         "NoNewPrivileges=true",
         "DropCapability=ALL",
     ):
         assert directive in text.splitlines(), (component, directive)
-    assert "/var/home/agent/.opencode/bin" not in text
+    assert "UserNS=" not in text
+    assert "keep-id" not in text
+    assert "Network=pasta" not in text
+    assert "enable-linger" not in text
+    assert "/var/home/agent" not in text
+    assert "/var/lib/state/agent/local" not in text
     assert "/srv" not in text
     assert "/var/home/smores/Repos" not in text
     assert "/var/home/smores/Sync" not in text
     if component == AGENT:
         assert "Environment=AGENT_BROWSER_CDP=http://10.88.0.1:9223" in text.splitlines()
-        assert "Volume=/var/home/agent/.ssh:/opt/data/.ssh:rw" in text.splitlines()
     else:
         assert ".ssh" not in text
         assert "AGENT_BROWSER_CDP" not in text
@@ -160,99 +162,42 @@ def test_server_warpgate_template_maps_only_reviewed_targets(repo_root: Path) ->
     assert not (repo_root / LAPTOP / "templates/coding/ssh-config.txt").exists()
 
 
-def test_seed_scripts_pin_tools_and_keep_secrets_out_of_argv(
-    seed_scripts: dict[str, str],
+@pytest.mark.parametrize("component", [AGENT, LAPTOP])
+def test_coding_entrypoint_pins_tools_and_keeps_secrets_out_of_argv(
+    repo_root: Path, component: Path
 ) -> None:
-    for component, text in seed_scripts.items():
-        assert "mise_version=2026.12.14" in text, component
-        assert "opencode_version=2.6.6" in text, component
-        assert "agent_browser_version=0.45.0" in text, component
-        assert (
-            "mise_sha256=84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a" in text
-        )
-        assert (
-            "agent_browser_sha256=5eff2baaabb337ec728e4571ccfb228ad1fb6babce529fcaf7a6062fcdec6087"
-            in text
-        )
-        assert (
-            "podman secret inspect --showsecret --format '{{.SecretData}}' \"$secret_name\"" in text
-        )
-        expected_secret = (
-            "materia-agent-coding-password"
-            if component == "agent"
-            else "materia-agent-laptop-coding-password"
-        )
-        assert f"secret_name={expected_secret}" in text
-        assert 'chmod 0600 -- "$service_tmp"' in text
-        assert 'mv -f -- "$service_tmp" "$agent_home/.config/opencode/service.json"' in text
-        assert "set -x" not in text
-        for line in text.splitlines():
-            if re.search(r"\b(password|escaped)\b", line):
-                assert not re.search(
-                    r"\b(curl|podman|systemctl|runuser|ssh-keygen)\b[^\n]*\$(?:\{)?(?:password|escaped)",
-                    line,
-                ), line
-        assert 'remove_regular ".config/gh/token"' in text
-        assert 'remove_regular ".config/opencode/.env"' in text
-        assert 'remove_regular ".config/shell/env.sh"' in text
-        assert 'strip_gh_token_loader ".bashrc"' in text
-        assert 'remove_regular ".opencode/bin/opencode"' in text
-        assert 'remove_regular ".opencode/bin/opencode.last-good"' in text
-        assert 'remove_tree ".local/share/systemd"' in text
-        assert "install-agent-account" not in text
-        assert "agent-config.py" not in text
-        assert "dev.mise.opencode-update" not in text
-        assert (
-            'install_file "$component_dir/templates/coding/mise-agent.toml" ".config/mise/config.toml" 0644 root root'
-            in text
-        )
-        assert 'install_file "$component_dir/templates/coding/agent-coding.container.txt"' in text
-        assert '".config/containers/systemd/agent-coding.container" 0644 root root' in text
-        assert 'ln -sfn /dev/null "$agent_home/.config/systemd/user/opencode.service"' in text
-        assert "RunInit" not in text
-        assert not re.search(r'(?:chown|chmod|install -d)[^\n]*"\$agent_home"\s*$', text, re.M)
-        assert "restorecon" in text
-        assert "principals-acl.sh" in text
-        assert 'systemctl start "user@${agent_uid}.service"' in text
-        assert 'podman pull "$image"' in text
-        assert "restart agent-coding.service" in text
-
-    agent = seed_scripts["agent"]
-    assert "ssh-keygen -q -t ed25519" in agent
-    assert "templates/coding/ssh-config.txt" in agent
-    assert "warpgate-agent-key.service" in agent
-    laptop = seed_scripts["agent-laptop"]
-    assert "ssh-keygen" not in laptop
-    assert "warpgate" not in laptop
-    assert "ssh-config" not in laptop
-    assert ".ssh" not in laptop
-
-
-def test_seed_services_order_after_principals_and_own_their_resources(
-    repo_root: Path,
-) -> None:
-    for component, service, script in (
-        (AGENT, "agent-home-seed.service", "agent-home-seed.sh"),
-        (LAPTOP, "agent-laptop-setup.service", "agent-laptop-setup.sh"),
+    text = _template(repo_root, component, "entrypoint.sh")
+    assert "mise_version=2026.12.14" in text
+    assert "opencode_version=2.6.6" in text
+    assert "agent_browser_version=0.45.0" in text
+    assert "mise_sha256=84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a" in text
+    assert (
+        "agent_browser_sha256=5eff2baaabb337ec728e4571ccfb228ad1fb6babce529fcaf7a6062fcdec6087"
+        in text
+    )
+    assert "secret_file=${AGENT_CODING_PASSWORD_FILE:-/run/secrets/agent-coding-password}" in text
+    assert "os.chmod(tmp, 0o600)" in text
+    assert "os.replace(tmp, output)" in text
+    assert "set -x" not in text
+    assert 'ln -s -- "$source" "$destination"' in text
+    assert 'rm -rf -- "$destination"' in text
+    assert "state=${HOME:?HOME must name the coding state directory}" in text
+    for forbidden in (
+        "install-agent-account",
+        "agent-config.py",
+        "dev.mise.opencode-update",
+        "ssh-keygen",
+        "principals",
+        "/var/home/agent",
     ):
-        unit = _read(repo_root, component / service)
-        assert "Type=oneshot" in unit
-        assert "RemainAfterExit=yes" in unit
-        assert "Requires=principals-apply.service" in unit
-        assert "After=principals-apply.service network-online.target" in unit
-        assert f"ExecStart=/var/lib/materia/scripts/{script}" in unit
-        manifest = tomllib.loads(_read(repo_root, component / "MANIFEST.toml"))
-        assert script in manifest["Scripts"]
-        rows = {row["Service"]: row for row in manifest["Services"]}
-        assert rows[service]["Type"] == "unit"
-        restarted = set(rows[service]["RestartedBy"])
-        assert service in restarted
-        assert script in restarted
-        assert "templates/coding/opencode.json" in restarted
-        assert "templates/coding/mise-agent.toml" in restarted
-        assert "templates/coding/agent-coding.container.txt" in restarted
-        assert "templates/coding/plugins/one-coordinator/index.ts" in restarted
-        assert "templates/coding/shell/opencode/bash" in restarted
+        assert forbidden not in text
+    for line in text.splitlines():
+        if re.search(r"\b(password|secret)\b", line, re.IGNORECASE):
+            assert not re.search(
+                r"\b(curl|podman|systemctl|ssh-keygen)\b[^\n]*\$(?:\{)?password\b",
+                line,
+                re.IGNORECASE,
+            ), line
 
 
 def test_browser_cdp_gateway_is_system_units_and_old_personal_units_are_gone(
@@ -291,6 +236,17 @@ def test_retired_installer_and_updater_are_absent(repo_root: Path, state_root: P
         "units/dotfiles/engine/state/scripts/install-agent-account.sh",
         "units/dotfiles/engine/state/scripts/agent-config.py",
         "units/materia/state/components/agent/agent-opencode-update.sh",
+        "units/materia/state/components/agent/agent-home-seed.sh",
+        "units/materia/state/components/agent/agent-home-seed.service",
+        "units/materia/state/components/agent-laptop/agent-laptop-setup.sh",
+        "units/materia/state/components/agent-laptop/agent-laptop-setup.service",
+        "units/materia/state/components/agent-laptop/agent-coding.container.txt",
+        "units/materia/state/components/agent/templates/coding/agent-coding.container.txt",
+        "units/materia/state/components/agent-laptop/templates/coding/agent-coding.container.txt",
+        "units/materia/state/components/principals",
+        "units/materia/state/components/agent/agent-jmap.container",
+        "units/materia/state/components/agent/agent-jmap.network",
+        "units/materia/state/components/agent/gateway/fastmail.openapi.json",
         "units/materia/state/components/agent-laptop/agent-coding/agent-coding.container.gotmpl",
         "units/materia/state/components/agent-laptop/agent-coding/opencode.json",
     ):

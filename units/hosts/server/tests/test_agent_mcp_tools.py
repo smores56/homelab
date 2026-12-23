@@ -261,7 +261,10 @@ def test_agent_broker_and_egress_quadlets_are_split_digest_pinned_and_secret_sco
         "target=/run/secrets/agent-tinyfish-api-key,"
         "uid=65532,gid=65532,mode=0400",
     ]
-    assert _directive(broker_text, "Tmpfs") == ["/run/secrets:rw,nosuid,nodev,mode=0755"]
+    assert _directive(broker_text, "Tmpfs") == [
+        "/run/secrets:rw,nosuid,nodev,mode=0755",
+        "/tmp:rw,size=64m",
+    ]
     assert _directive(broker_text, "ReadOnly") == ["true"]
     assert _directive(broker_text, "NoNewPrivileges") == ["true"]
     assert _directive(broker_text, "DropCapability") == ["ALL"]
@@ -289,8 +292,9 @@ def test_agent_broker_and_egress_quadlets_are_split_digest_pinned_and_secret_sco
     assert _directive(egress_text, "Volume") == [
         "/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z"
     ]
-    for name in ("Secret", "PublishPort", "Tmpfs", "Environment", "Entrypoint"):
+    for name in ("Secret", "PublishPort", "Environment", "Entrypoint"):
         assert _directive(egress_text, name) == [], name
+    assert _directive(egress_text, "Tmpfs") == ["/tmp:rw,size=64m"]
     assert _directive(egress_text, "ReadOnly") == ["true"]
     assert _directive(egress_text, "NoNewPrivileges") == ["true"]
     assert _directive(egress_text, "DropCapability") == ["ALL"]

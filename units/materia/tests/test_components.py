@@ -19,10 +19,9 @@ from homelab.tooling._catalog import app_image_matches
 REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
     "agent-laptop": {
         "MANIFEST.toml",
-        "agent-laptop-setup.service",
-        "agent-laptop-setup.sh",
+        "agent-coding.container",
         "templates/coding/AGENTS.md",
-        "templates/coding/agent-coding.container.txt",
+        "templates/coding/entrypoint.sh",
         "templates/coding/mise-agent.toml",
         "templates/coding/opencode.json",
         "templates/coding/plugins/one-coordinator/plugin.toml",
@@ -39,12 +38,12 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
     "agent": {
         "MANIFEST.toml",
         "agent-local.container",
+        "agent-coding.container",
         "agent-model.container",
         "agentgateway.container",
         "agentgateway-egress.container",
         "agentgateway-agents.container",
         "agentgateway-agents-egress.container",
-        "agent-jmap.container",
         "agent-egress-proxy.container",
         "browser.container",
         "source-watch.container",
@@ -55,7 +54,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-tools.network",
         "agent-tools-egress.network",
         "agent-immich.network",
-        "agent-jmap.network",
         "agent-egress.network",
         "agent-collect.network",
         "agent-ffs.network",
@@ -64,7 +62,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "gateway/agents.yaml",
         "gateway/agents-egress.yaml",
         "gateway/immich.openapi.json",
-        "gateway/fastmail.openapi.json",
         "agent-egress.sh",
         "agent-egress.nft",
         "agent-gateway-guard.sh",
@@ -79,12 +76,10 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-collect-finance.service",
         "agent-collect-finance.timer",
         "agent-mail-stream.service",
-        "agent-home-seed.service",
-        "agent-home-seed.sh",
         "browser-cdp-proxy.socket",
         "browser-cdp-proxy.service",
         "templates/coding/AGENTS.md",
-        "templates/coding/agent-coding.container.txt",
+        "templates/coding/entrypoint.sh",
         "templates/coding/mise-agent.toml",
         "templates/coding/opencode.json",
         "templates/coding/plugins/one-coordinator/plugin.toml",
@@ -100,14 +95,18 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "templates/opencode.json",
         "templates/watch-roots.json",
     },
-    "principals": {
+    "owner-secrets": {
         "MANIFEST.toml",
-        "principals.conf.gotmpl",
-        "homes.conf.gotmpl",
-        "principals-apply.service",
-        "principals-acl.sh",
-        "principals-check.sh",
-        "principals-subuid.sh",
+        "owner-secrets-render.service",
+        "owner-secrets-render.sh",
+    },
+    "backups": {
+        "MANIFEST.toml",
+        "profiles.toml",
+        "backup-secrets-render.service",
+        "backup-secrets-render.sh",
+        "backups-backup@.timer",
+        "files-backup-ssd.service",
     },
     "beszel": {
         "MANIFEST.toml",
@@ -138,12 +137,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "site/collage.jpg",
         "site/collage-small.jpg",
         "site/fonts/work-sans-latin.woff2",
-    },
-    "backups": {
-        "MANIFEST.toml",
-        "profiles.toml",
-        "backups-backup@.timer",
-        "files-backup-ssd.service",
     },
     "host-jobs": {
         "MANIFEST.toml",
@@ -210,7 +203,9 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
         "cr.agentgateway.dev/agentgateway@sha256:"
         "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
     ),
+    "agent-laptop/agent-coding.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
     "agent/agent-config.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
+    "agent/agent-coding.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
     "agent/agent-egress-proxy.container": "ghcr.io/smores56/homelab/agent-egress:latest",
     "agent/agent-local.container": "ghcr.io/smores56/homelab/assistant:latest",
     "agent/agentgateway.container": (
@@ -229,7 +224,6 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
         "cr.agentgateway.dev/agentgateway@sha256:"
         "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
     ),
-    "agent/agent-jmap.container": "ghcr.io/smores56/homelab/agent-jmap:latest",
     "agent/agent-model.container": "ghcr.io/ggml-org/llama.cpp:server-cuda",
     "agent/browser.container": "ghcr.io/smores56/homelab/browser:latest",
     "agent/source-watch.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
@@ -349,7 +343,6 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-tools",
         "agent-tools-egress",
         "agent-immich",
-        "agent-jmap",
         "agent-egress",
         "agent-collect",
         "agent-ffs",
@@ -366,7 +359,6 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         ("agent-tools", "10.89.79.0/24"),
         ("agent-tools-egress", "10.89.80.0/24"),
         ("agent-immich", "10.89.76.0/24"),
-        ("agent-jmap", "10.89.77.0/24"),
     ):
         unit = parse_unit_file(component / f"{network}.network")
         assert unit.value("Network", "Subnet") == subnet
@@ -383,8 +375,6 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-assistant-password",
         "agent-coding-github-token",
         "agent-coding-password",
-        "agent-fastmail-api-token",
-        "agent-fastmail-app-password",
         "agent-immich-api-key",
         "agent-simplefin-access-url",
         "agent-tinyfish-api-key",
@@ -410,7 +400,6 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-tools-egress.network",
     ]
     assert rows["agent-immich-network.service"]["RestartedBy"] == ["agent-immich.network"]
-    assert rows["agent-jmap-network.service"]["RestartedBy"] == ["agent-jmap.network"]
     assert rows["agent-collect-network.service"]["RestartedBy"] == ["agent-collect.network"]
     assert rows["agent-ffs-network.service"]["RestartedBy"] == [
         "agent-ffs.network",
@@ -426,15 +415,15 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-local.network",
         "agent-gateway.network",
         "agent-proxy.network",
+        "templates/AGENTS.md",
+        "templates/opencode.json",
     ]
     assert rows["agentgateway.service"]["RestartedBy"] == [
         "agentgateway.container",
         "gateway/config.yaml",
         "gateway/immich.openapi.json",
-        "gateway/fastmail.openapi.json",
         "agent-gateway.network",
         "agent-immich.network",
-        "agent-jmap.network",
     ]
     assert rows["agentgateway-egress.service"]["RestartedBy"] == [
         "agentgateway-egress.container",
@@ -452,11 +441,6 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agentgateway-agents-egress.container",
         "gateway/agents-egress.yaml",
         "agent-tools-egress.network",
-        "agent-egress.network",
-    ]
-    assert rows["agent-jmap.service"]["RestartedBy"] == [
-        "agent-jmap.container",
-        "agent-jmap.network",
         "agent-egress.network",
     ]
     assert rows["immich-server.service"]["State"] == "lazy"
@@ -477,9 +461,7 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     ]
     assert rows["agent-config.service"]["RestartedBy"] == [
         "agent-config.container",
-        "templates/AGENTS.md",
         "templates/hledger-accounts.json",
-        "templates/opencode.json",
     ]
 
     nft = (component / "agent-egress.nft").read_text(encoding="utf-8")

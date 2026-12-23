@@ -8,7 +8,7 @@
 # or a prior failed bootstrap--into a full owner `mise bootstrap` run. Failures
 # leave a marker the prompt shows; the next tick retries until it succeeds.
 #
-# The token lives where decrypt-secrets writes it on personal machines; the
+# The token lives where owner-secrets renders it on personal machines; the
 # work Mac's gh has its own stored token. launchd and systemd have no shell.
 token=${XDG_CONFIG_HOME:-$HOME/.config}/gh/token
 if [ -r "$token" ]; then

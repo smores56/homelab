@@ -217,10 +217,10 @@ def test_egress_static_contract(repo_root: Path) -> None:
     for unit in (
         "agentgateway-egress.container",
         "agentgateway-agents-egress.container",
-        "agent-jmap.container",
     ):
         assert "Network=agent-egress.network" in (
             repo_root / f"units/materia/state/components/agent/{unit}"
         ).read_text(encoding="utf-8")
+    assert not (repo_root / "units/materia/state/components/agent/agent-jmap.container").exists()
     assert 'network inspect "$network"' in renderer
     assert "/var/lib/materia/components/agent/agent-egress.nft" in renderer

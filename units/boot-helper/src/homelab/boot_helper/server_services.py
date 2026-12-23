@@ -215,20 +215,8 @@ def _agent_config_seed(argv: list[str]) -> None:
         if os.path.exists(directory):
             _chown_tree(directory, ASSISTANT_UID, ASSISTANT_GID)
 
-    _install_file(
-        os.path.join(template_dir, "opencode.json"),
-        os.path.join(config_dir, "opencode.json"),
-        0o444,
-        0,
-        0,
-    )
-    _install_file(
-        os.path.join(template_dir, "AGENTS.md"),
-        os.path.join(config_dir, "AGENTS.md"),
-        0o444,
-        0,
-        0,
-    )
+    # Shared config files are mounted read-only from the component templates;
+    # only the minimal runtime service.json is written into state here.
     _render_service(service, password)
     # The service file holds the server password, so only its owner reads it.
     _chown(service, ASSISTANT_UID, ASSISTANT_GID)

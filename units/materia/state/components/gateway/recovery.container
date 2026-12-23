@@ -36,6 +36,7 @@ Volume=/var/lib/materia/components/gateway/recovery.secret.json:/etc/homelab/rec
 Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,mode=1777
 ReadOnly=true
 SecurityLabelDisable=true
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 Restart=always

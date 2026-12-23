@@ -14,3 +14,4 @@ Type=oneshot
 UMask=0077
 ExecStart=/var/lib/materia/scripts/immich-dump.sh
 TimeoutStartSec=1800
+PrivateTmp=yes

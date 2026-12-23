@@ -38,7 +38,7 @@ def test_index_helpers_render_metadata_without_decrypting(repo_root: Path) -> No
             output["mode"],
         ]
     assert secrets.index_bundles(index) == ["boot-secrets"]
-    assert secrets.index_bundle(index, "restic-password.yaml") == "boot-secrets"
+    assert secrets.index_bundle(index, "notifications.yaml") == "boot-secrets"
     assert secrets.bundle_relative_path("boot-secrets").as_posix() == (
         "units/materia/state/secrets/vault.yml"
     )
@@ -46,7 +46,7 @@ def test_index_helpers_render_metadata_without_decrypting(repo_root: Path) -> No
     assert table.startswith("| Secret | Where it lives | Installed as | Read by |")
     assert "`units/materia/state/secrets/vault.yml`" in table
     assert "projected into `boot-secrets`" in table
-    assert "`hosts.server.restic.password`" in table
+    assert "`hosts.server.notifications`" in table
 
 
 def test_the_standalone_index_entrypoint_serves_the_boot_controller(

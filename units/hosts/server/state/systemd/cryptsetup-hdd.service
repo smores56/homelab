@@ -8,6 +8,7 @@ RemainAfterExit=yes
 # Leading '-' is the nofail contract: an absent or unconfigured HDD is logged
 # and alerted through backup staleness, never turned into a failed boot.
 ExecStart=-/usr/libexec/open-hdd
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

@@ -19,7 +19,7 @@
 Description=Materia: apply the laptop runtime state repository
 Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/laptop/runbook.md
 Requires=podman.socket
-After=network-online.target tailscale-up.service tailscaled.service podman.socket
+After=network-online.target tailscaled.service podman.socket
 Wants=network-online.target
 
 [Service]
@@ -73,6 +73,7 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
 # no marker, and the timer/manual start retries instead of faking success.
 ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete
 TimeoutStartSec=900
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

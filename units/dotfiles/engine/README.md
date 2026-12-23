@@ -178,98 +178,82 @@ is set by hand with `gh auth login` and never comes from the vault.
 
 ## Secrets
 
-Secrets shared across machines live in the homelab central SOPS vault at
-`units/materia/state/secrets/vault.yml`, under `dotfiles.engine`. The assistant
-output binds to `components.agent.agent-assistant-password` rather than a
-duplicate dotfiles leaf. Edit the vault as the operator with
-`sops --config .sops.yaml units/materia/state/secrets/vault.yml` and commit; the
-helper maps the keys once to mode-600 files that only their one consumer reads.
+Owner-only files are rendered by the `owner-secrets` Materia component on
+smortress and the laptop, not by the dotfiles bootstrap. The engine holds no
+decryption helper and writes no credential file; its bootstrap converges the
+dotfiles tree only. The `owner-secrets` component is assigned to smortress and
+the laptop only and is absent from the edge and the work Mac (manual 1Password).
 
-| Vault key | What it is | Lands in |
+The renderer is prepared for exactly five mode-`0600` files owned by
+`1000:1000` under `/var/home/smores`, but all five component-scoped leaves are
+**pending the owner/operator SOPS migration** because the tracked vault cannot
+be re-encrypted without the admin age identity. Its manifest declares
+`Secrets = []` and the service fails closed for missing Podman secrets until the
+migration in `docs/secrets.md` adds the leaves and manifest entries:
+
+| Future vault leaf (pending migration) | Output file | Source value today |
 | --- | --- | --- |
-| `dotfiles.engine.tinyfish.api_key` | from 1Password | `~/.config/opencode/.env` (`TINYFISH_API_KEY=...`); owner shells and desktop only, never the coding agent |
-| `dotfiles.engine.github.personal_pat` | fine-grained: Contents read/write on my repos, Issues read/write on `smores56/ai-sdlc-state`; approved temporary source of `components.agent.agent-coding-github-token` | `~/.config/gh/token` on personal machines |
-| `dotfiles.engine.ssh.smortress_private_key` | one ECDSA P-384 private key for `ssh smortress` (the interim type until the fleet's sshd parses the ML-DSA hybrid); revoking a laptop is a tailnet change, rotating the key one sops edit | `~/.ssh/id_smortress`, mode 600 |
-| `dotfiles.engine.opencode.remote_password` | the coding OpenCode server's password (this machine's agent server and the phone's `agent.*` route) | `~/.config/opencode/remote-password`, mode 600, read by the `opencode` shim and OpenCode's seed helper |
-| `components.agent.agent-assistant-password` | the assistant OpenCode server's password, shared with the server's assistant config, bound to this output without a duplicate leaf | `~/.config/opencode/assistant-password`, mode 600, read by the `opencode-assistant` shim and OpenCode's seed helper |
-| `dotfiles.engine.fastmail.calendar_app_password` | a Fastmail app password with **Calendars** access | `~/.config/noctalia/fastmail-caldav-password` on `desktop-linux`, mode 600, read by the Noctalia calendar's file credential |
+| `components.owner-secrets.github-token` | `~/.config/gh/token` | existing `dotfiles.engine.github.personal_pat` value |
+| `components.owner-secrets.smortress-private-key` | `~/.ssh/id_smortress` | existing `dotfiles.engine.ssh.smortress_private_key` value |
+| `components.owner-secrets.opencode-server-password` | `~/.config/opencode/server-password` | existing `dotfiles.engine.opencode.remote_password` value; shared by the coding and assistant wrappers |
+| `components.owner-secrets.fastmail-caldav-password` | `~/.config/noctalia/fastmail-caldav-password` | existing `dotfiles.engine.fastmail.calendar_app_password` value; matches `agent-fastmail-calendar-password` |
+| `components.owner-secrets.sops-age-key` | `~/.config/sops/keys.age` | owner-supplied wrapped age key; no vault leaf source exists today |
 
-The two OpenCode passwords and the Fastmail CalDAV password are optional: a
-vault without one installs no new file and leaves any existing output in place
-unless `--prune` is used; the matching consumer names the path it expected.
+The existing `dotfiles.engine.*` leaves remain encrypted in the tracked vault
+untouched until that same migration; the two retired values
+`dotfiles.engine.tinyfish.api_key` and `dotfiles.engine.zellij.web_token` are
+unconsumed and are removed with the migration. The renderer removes the retired
+owner copies (`~/.config/opencode/.env`, `remote-password`,
+`assistant-password`, `~/.config/zellij/web-token`) once it runs. The
+`~/.local/bin/sops-age-key` wrapper remains the only consumer of
+`~/.config/sops/keys.age`; it offers the FIDO2 handle from
+`~/.config/sops/fido2-identity.txt` or falls back to the passphrase-wrapped
+admin identity. The wrapper never runs for root and refuses retired plaintext
+identity paths.
 
-On a personal machine, `dotfiles.engine.tinyfish.api_key` and
-`dotfiles.engine.ssh.smortress_private_key` are required: a vault without one of
-them fails the run and leaves the files alone. A work machine installs none of
-them, and `decrypt-secrets.sh` removes any copy an older run left behind,
-including stale legacy outputs.
-
-Applying is presence-first: when every expected output is already present and
-valid, bootstrap's `decrypt-secrets.sh` returns without checking a SOPS identity
-or invoking SOPS, so a vault change is not re-decrypted by itself. Apply a
-rotated value with
-`sh units/dotfiles/engine/state/scripts/decrypt-secrets.sh --refresh`
-(or by deleting the output) on the machine; `--prune` also forces a read and
-removes optional outputs whose key is absent. A missing or invalid output is
-repaired by the next normal bootstrap.
-
-OpenCode gets the TinyFish key twice over: `~/.config/opencode/.env` (mode 600)
-is read by `/shell/env.sh` for shells and one-off runs, and the shared
-background service, which never inherits a shell, is given the same key with
-`opencode service set env` (see `opencode service get env`). TinyFish is a
-built-in web search provider, so `units/dotfiles/common/state/home/.config/opencode/opencode.json` only
-names TinyFish as the search provider; it sets no model, so `/models` picks one
-per session. Its `shell` names `~/.config/shell/opencode/bash`, so the agent's
-non-interactive bash reads the shared environment and `GH_TOKEN` without a
-service env entry; a terminal tab still ends up in `$SHELL`. Setting or
-unsetting the service env stops the service, and its next start reads the new
-values. The TUI settings live in
-`units/dotfiles/common/state/home/.config/opencode/cli.json` (theme,
-permissions, tabs); the machine-private `service.json` and the decrypted `.env`
-sit beside it, unmanaged.
+The owner's own OpenCode settings are outside the machine configuration:
+TinyFish is a built-in websearch provider, and the owner desktop sets any
+provider key by hand with `opencode service set env TINYFISH_API_KEY '<value>'`
+(never in a committed config, shell snippet or service file). The two OpenCode
+client wrappers read the same owner-only
+`~/.config/opencode/server-password` file once `owner-secrets` renders it; there
+are no separate `remote-password` or `assistant-password` files.
 
 The `agent-coding` container on smortress and smorespro is separate from that
-owner environment: it has no `gh`, GitHub PAT, `GH_TOKEN`, TinyFish key or
-`/run/secrets` mount. The Materia `principals` component owns the `agent`
-identity, private home, linger and cross-principal ACLs on both hosts (plus the
-`assistant` identity on smortress), and the `agent`/`agent-laptop` components
-seed the coding home. `agent-home-seed.service` (smortress) and
-`agent-laptop-setup.service` (smorespro) install the shared
-`templates/coding/opencode.json` without built-in websearch and with the
-host-specific `agent-tools` remote MCP server
-(`http://10.89.79.2:18014/mcp` on smortress,
-`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro, `oauth: false`,
-`codemode: false`), the pinned `mise-agent.toml` profile, the one-coordinator
-plugin and shell wrapper, and `service.json` from the component's
-`agent-coding-password` Podman secret with only the port, password and
-`SHELL=/bin/bash`. The profile pins OpenCode `2.6.6` and agent-browser
-`0.45.0`; mise installs them in the agent's own data tree and the seed links
-`~/.local/bin/opencode` and `~/.local/bin/agent-browser` to those pinned
-paths. The seed removes legacy `~/.config/gh/token`,
-`~/.config/opencode/.env`, `~/.config/shell/env.sh`, the `.bashrc`
-`GH_TOKEN` loader, stale mise-installed `gh` installs/shims and the old
-`~/.opencode/bin` updater. On smortress only, the same service also creates or
-reuses the coding agent's Warpgate broker keypair at
-`/var/home/agent/.ssh/id_ed25519_warpgate` (`0600`, with its public half
-derived from the private key) and installs the component's managed
-`templates/coding/ssh-config.txt` as `~/.ssh/config`: the hostnames
-`smortress`, `smoresnet` and `smorespro` map to
-`access.stonecat-jazz.ts.net:2222` as `User agent:%n` with the broker key,
-`IdentitiesOnly yes`, `StrictHostKeyChecking yes` and `~/.ssh/known_hosts`.
-The smortress `agent-coding` Quadlet also mounts `/var/home/agent/.ssh` at
-`/opt/data/.ssh` because OpenSSH expands `~` from the image passwd entry
-(`/opt/data`) rather than `HOME`, so `ssh smortress` reads the managed config,
-broker key and `known_hosts` inside the container. The enabled
-`warpgate-agent-key.service` registers the public key on Warpgate user `agent`
-after broker boot, and the seed starts it after key creation or rotation.
-The `smorespro` coding agent has no `svc:access:2222` grant and gets no broker
-key/config. Local Git is for clone, edit and commit;
-GitHub branch, file, pull-request and issue work uses the brokered `agent-tools`
-MCP GitHub tools, and web search uses its `search` tool. TinyFish
-`fetch_content`, browser, monitor, dataset, deep-research, profile and wallet
-tools stay denied. The owner's own `.config/gh/token`, `.config/opencode/.env`
-and desktop TinyFish service setting remain owner-only and are never copied to
-the agent. The global rules are
+owner environment. Both hosts use rootful numeric containers with no OS agent
+or assistant accounts, no account installer, no subordinate id ranges and no
+named ACLs: the assistant runs as `User=967:967` with state at
+`/var/lib/state/agent/local` (never mounting `Documents`), and the coding agent
+runs as `User=1000:1000` with state at `/var/lib/state/agent/coding` and the
+owner's `Documents` mounted read-write. Each mounts shared configuration
+read-only from its Materia component's `templates/coding/` directory (assistant
+`opencode.json`/`AGENTS.md`; coding `AGENTS.md`, `opencode.json`,
+`mise-agent.toml`, one-coordinator plugin, shell wrapper and the server-only
+`ssh-config.txt`), and each has its own bounded `/tmp` tmpfs. No shared config
+is copied into writable state.
+
+The coding entrypoint renders only the minimal `0600` `service.json` into its
+own state from the mounted `materia-agent-coding-password` Podman secret
+(`materia-agent-laptop-coding-password` on the laptop), links the read-only
+shared files into `~/.config` and `~/.ssh`, installs the pinned mise profile
+(OpenCode `2.6.6` and agent-browser `0.45.0`) into `/var/lib/state/agent/coding/.local`,
+and execs OpenCode `serve`. The assistant's `agent-config.service` writes only
+the minimal `service.json` from `materia-agent-assistant-password`; its
+`TINYFISH_API_KEY` arrives as a Podman environment secret, and `service.json`
+carries only the port, password and `SHELL`. The laptop coding component also
+runs the same rootful numeric model with its own state, read-only config and
+local-only server; the server component's templates carry the Warpgate broker
+`ssh-config.txt` (`User agent:%n`, `IdentityFile ~/.ssh/id_ed25519_warpgate`,
+`StrictHostKeyChecking yes`), and no broker key/config is seeded on the laptop.
+The agent has no `gh`, GitHub PAT, `GH_TOKEN`, TinyFish key or `/run/secrets`
+mount inside the coding container; its GitHub and web-search work uses the
+brokered `agent-tools` MCP endpoint (`http://10.89.79.2:18014/mcp` on smortress,
+`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro) and the reviewed
+TinyFish search tool. Live inspection proves the rootful numeric ownership, mount
+absence and MCP reachability on both hosts; the five owner-file checks remain
+gated until the owner migration renders those files.
+
+The global rules are
 `units/dotfiles/common/state/home/.config/opencode/AGENTS.md`, copied 0444 as
 `~/.config/opencode/AGENTS.md` and restored at boot; the work profile's
 `.agents/skills/claude-bg` skill deploys through the normal dotfile group.
@@ -295,12 +279,28 @@ the remote CLI needs a working directory the container also has. Run a smoke
 turn from `/tmp`; in OpenCode, select a server-side directory
 (`/srv/files`) for a real session.
 
+The boundary is checked live on each host with the normal Podman, systemd and
+proxy inspection commands in `units/hosts/server/runbook.md`: rootful numeric
+`967:967` assistant and `1000:1000` coding ownership, the numeric state
+datasets, read-only shared config from Materia, per-workload `/tmp` tmpfs, the
+coding container's Documents-only write mount and absence of `/srv`/owner-home
+mounts, the assistant's absence of Documents, absence of OS agent/assistant
+accounts and homes, the rendered owner files (after the owner migration), the
+local-first default, and the MCP/egress boundary.
+
 The laptop GUI is OpenCode desktop, Flathub's `ai.opencode.opencode` app
 declared in the desktop-linux mise profile, with the `github:sst/opencode` CLI
 on the host as a mise user tool (`ubi` was removed from mise). The app's state
 lives under `~/.var/app/ai.opencode.opencode`; the dotfiles apply retires the
 old AppImage launcher, seed helper, desktop entry and custom icons through
 absent entries, along with the older Rune and Dev clients.
+
+Each server carries one project: its own state root (coding state is
+`/var/lib/state/agent/coding`, assistant state is `/var/lib/state/agent/local`).
+Keep each server database to its single project; OpenCode has no
+project-delete API, so remove extra project rows directly from the server
+database as its owning UID (the assistant state is owned by numeric `967:967`
+and the coding state by `1000:1000`).
 
 OpenCode desktop is the Flathub `ai.opencode.opencode` Flatpak declared in the
 `desktop-linux` mise profile; the host CLI is `github:sst/opencode`. The Flathub
@@ -314,10 +314,11 @@ disable that with `flatpak override --user
 and environment needs use `flatpak override --user --filesystem=<path>
 ai.opencode.opencode` or `flatpak override --user --env=KEY=VALUE
 ai.opencode.opencode`; storage stays under `~/.var/app/ai.opencode.opencode`.
-The image no longer carries FUSE 2. The agent account's tools come from the
-Materia-seeded `mise-agent.toml` profile (OpenCode `2.6.6` and agent-browser
-`0.45.0`) and are linked under `~/.local/bin`; the old weekly updater and
-`~/.opencode/bin` copy are retired.
+The image no longer carries FUSE 2. The coding agent's tools come from the
+Materia component's read-only `mise-agent.toml` profile (OpenCode `2.6.6` and
+agent-browser `0.45.0`) and are installed into `/var/lib/state/agent/coding/.local`
+by the entrypoint; the old weekly updater and `~/.opencode/bin` copy are
+retired.
 
 Syncthing on the laptop is the mise user tool `aqua:syncthing/syncthing` run by
 the `desktop-linux` profile's `dev.mise.syncthing.service` (rendered by
@@ -644,9 +645,9 @@ Local deployment checks:
 - Plugin folder copy coverage enumerates all 10 `.ts`/`.toml` load-time files
   and matches both owner `dotfiles.toml` `mode = "copy"`/`0644` entries and the
   `templates/coding/plugins/one-coordinator` tree in both Materia agent
-  components. The component seeds reset the plugin directory and install
-  agent-owned `0644` copies for every load-time file. `apply-lane.sh` asserts
-  fixed owner copies are mode `644`.
+  components. Shared config is mounted read-only from Materia and linked by the
+  coding entrypoint; no seed script copies it into writable state.
+  `apply-lane.sh` asserts fixed owner copies are mode `644`.
 
 Operator-run Rune proof (UNRESOLVED — required before claiming live GUI proof):
 
@@ -657,10 +658,10 @@ unverified and are recorded as unresolved for operator execution.
 
 - Deployment/loading: owner Rune desktop loads the fixed `0644` copies from
   `~/.config/opencode/plugins/one-coordinator` without a build step or
-  `opencode.json` plugin entry; the agent-owned coding-server config under
-  `/var/home/agent/.config/opencode/plugins/one-coordinator` is seeded by
-  `agent-home-seed.service` / `agent-laptop-setup.service` as agent-owned
-  `0644` copies and the running agent OpenCode server loads the server half;
+  `opencode.json` plugin entry; the coding-server config is mounted read-only
+  from the component's `templates/coding/plugins/one-coordinator` tree and
+  linked into `/var/lib/state/agent/coding/.config/opencode/plugins` by the
+  entrypoint, and the running agent OpenCode server loads the server half;
   manifest `contract = "1.22"` and `capabilities = ["server-rpc"]` are accepted
   without extra capability.
 - Coordinator setup/core loop: a neutral-folder session selected with

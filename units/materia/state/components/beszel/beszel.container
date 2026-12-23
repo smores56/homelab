@@ -20,7 +20,7 @@ Volume=/var/lib/state/beszel:/beszel_data:z
 Volume=/var/lib/cache/beszel-socket:/beszel_socket:z
 PublishPort=127.0.0.1:8090:8090
 ReadOnly=true
-Tmpfs=/tmp
+Tmpfs=/tmp:rw,size=64m
 NoNewPrivileges=true
 DropCapability=ALL
 

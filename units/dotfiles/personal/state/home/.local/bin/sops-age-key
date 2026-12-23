@@ -159,8 +159,8 @@ admin_identity() {
     exec "$age_bin" --decrypt "$key"
 }
 
-# Shared identity predicate for scripts/decrypt-secrets.sh: can this machine produce an
-# identity, and can the helper it needs actually run? No age call.
+# Shared identity predicate for owner tools: can this machine produce an identity,
+# and can the helper it needs actually run? No age call.
 if [ "${1:-}" = --check ]; then
     # A readable handle file must validate, or every stanza that names a handle
     # hard-fails even while the predicate reports ready.

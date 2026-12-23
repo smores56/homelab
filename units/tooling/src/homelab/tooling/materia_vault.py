@@ -24,6 +24,18 @@ COMPONENTS = Path("units/materia/state/components")
 VAULT_ROOTS = ("components", "dotfiles", "hosts", "recovery", "tofu")
 SOPS_ROOT = "sops"
 ALLOWED_ROOT_KEYS = (*VAULT_ROOTS, SOPS_ROOT)
+# Existing tracked leaves retired by the rootful-agent/owner-secrets branch but
+# impossible to delete or rename without decrypting and re-encrypting the whole
+# vault with the admin age identity. They stay tracked untouched until that
+# owner/operator SOPS migration; no manifest may declare them.
+PENDING_VAULT_CLEANUP: dict[tuple[str, str, str], str] = {
+    ("components", "agent", "agent-fastmail-api-token"): (
+        "retired Fastmail JMAP token; remove when the owner re-encrypts the vault"
+    ),
+    ("components", "agent", "agent-fastmail-app-password"): (
+        "replaced by agent-fastmail-mail-password; remove when the owner re-encrypts the vault"
+    ),
+}
 
 RETIRED_SECRET_NAMES = (
     "immich-db-password",
@@ -312,6 +324,8 @@ def check(repo: Path) -> int:
                 for secret in sorted(want - have):
                     bad(f"{VAULT} has no components.{component}.{secret}")
                 for secret in sorted(have - want):
+                    if ("components", component, secret) in PENDING_VAULT_CLEANUP:
+                        continue
                     bad(f"{VAULT} has orphan components.{component}.{secret}")
 
     # Retired boot-plane app secrets and their old references cannot come back.

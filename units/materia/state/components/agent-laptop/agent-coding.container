@@ -1,0 +1,41 @@
+# Rootful laptop coding agent. Same numeric uid/gid 1000 as the server, with
+# the laptop's own dedicated coding state, local-only loopback 49374 server and
+# Documents mounted read-write. Shared config is mounted read-only from the
+# component; no OS agent account or rootless user manager exists.
+[Unit]
+Description=OpenCode coding server (laptop, numeric uid 1000, rootful)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/smores56/homelab/agent-runtime:latest
+ContainerName=agent-coding
+AutoUpdate=registry
+Network=host
+User=1000:1000
+RunInit=true
+ReadOnly=true
+SecurityLabelDisable=true
+Tmpfs=/tmp:rw,size=256m
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z
+Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw
+Volume=/var/lib/materia/components/agent-laptop/templates/coding:/opt/agent-config:ro,z
+Secret=materia-agent-laptop-coding-password,type=mount,target=/run/secrets/agent-coding-password,uid=1000,gid=1000,mode=0400
+Entrypoint=/opt/agent-config/entrypoint.sh
+Exec=serve --service --hostname 127.0.0.1
+Environment=HOME=/var/lib/state/agent/coding
+Environment=SHELL=/bin/bash
+Environment=TERM=xterm-256color
+Environment=PATH=/var/lib/state/agent/coding/.local/bin:/var/lib/state/agent/coding/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+WorkingDir=/var/lib/state/agent/coding
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -179,7 +179,7 @@ Noctalia's Tailnet widget drives the Tailscale CLI as `smores`. A fresh join pas
 the grant in the command that creates the profile:
 
 ```sh
-sudo tailscale up --operator=smores
+sudo tailscale up --ssh=false --operator=smores
 ```
 
 On a host that is already joined, set it without `up`, which would re-apply the full
@@ -500,7 +500,7 @@ Then, in the session:
 | Screen share | start a call or `xdg-desktop-portal` test flow |
 | Polkit | a privileged app shows Noctalia's auth prompt |
 | Lock/idle | wait 10 minutes, or `noctalia msg session lock` |
-| Tailscale | `sudo tailscale up --operator=smores` on a fresh node; if it is already joined, `sudo tailscale set --operator=smores` (no prefs reset); then `tailscale status` |
+| Tailscale | `sudo tailscale up --ssh=false --operator=smores` on a fresh node; if it is already joined, `sudo tailscale set --operator=smores` (no prefs reset); then `tailscale status` |
 | Firmware | `fwupdmgr get-updates` |
 
 Keyring, once, before any app stores a secret. Autologin gives no PAM
@@ -525,10 +525,10 @@ resolves to `/var/home`, so the directory is already the same inode.
 
 ```sh
 sudo usermod --home /var/home/smores smores
-# If an existing agent account reports /home/agent, normalize it too:
-getent passwd agent | cut -d: -f6
-sudo usermod --home /var/home/agent agent
 ```
+
+There is no OS `agent` account: agent workloads are rootful system Quadlets
+running as numeric UIDs with state under `/var/lib/state/agent/`.
 
 A running session or systemd user manager keeps the old home copied from NSS.
 Log out and back in, or reboot, then prove the new value from a fresh login,
@@ -826,8 +826,9 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   xdg-open 'webcal://example.com/calendar.ics'  # any subscription URL exercises the handler
   ```
 
-- Noctalia's calendar still has its CalDAV credential and syncs; read the file
-  metadata only, never print the secret:
+- After the owner migration in `docs/secrets.md`, Noctalia's calendar has its
+  CalDAV credential and syncs; before it, the renderer is disabled and the file
+  is absent. Read the file metadata only, never print the secret:
 
   ```sh
   stat -c '%a %n' ~/.config/noctalia/fastmail-caldav-password  # 600 ...
@@ -855,11 +856,18 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   --filesystem=<path> ai.opencode.opencode` or `flatpak override --user
   --env=KEY=VALUE ai.opencode.opencode` (the manifest already sets
   `ELECTRON_TRASH=gio` and `XCURSOR_PATH`). The CLI on the host is
-  `~/.local/share/mise/shims/opencode`; the `agent` account's `~/.local/bin/opencode`
-  and `~/.local/bin/agent-browser` links come from
-  `agent-laptop-setup.service`, which installs the pinned
-  `templates/coding/mise-agent.toml` profile (OpenCode `2.6.6`, agent-browser
-  `0.45.0`) and seeds the coding home after `principals-apply.service`.
+  `~/.local/share/mise/shims/opencode`. The laptop's rootful numeric
+  `agent-coding.container` runs as `1000:1000` with its own state at
+  `/var/lib/state/agent/coding`, Documents bind-mounted read-write, and the
+  reviewed `agent-laptop` component config mounted read-only at
+  `/opt/agent-config`. Its entrypoint installs the pinned mise profile
+  (OpenCode `2.6.6`, agent-browser `0.45.0`) into that per-agent state and
+  renders only the minimal runtime `service.json` from the
+  `agent-laptop-coding-password` Podman secret. The owner's wrapper reads the
+  shared password from `~/.config/opencode/server-password`, which
+  `owner-secrets` renders once the owner migration adds the
+  `components.owner-secrets.opencode-server-password` leaf. No OS agent
+  account or user manager exists.
 
 ## 11. Rebuild, publish and stage the laptop image
 
@@ -1095,16 +1103,27 @@ The laptop is a Materia host, not an exception. It runs the rootful Podman
 socket, the `materia-update.service`/`materia-update.timer` controller and the
 same central runtime vault as the server and edge; the `laptop` image selection
 includes `materia-runtime` and `container-policy` and selects no
-`boot-secrets`/boot-vault module. Credentials, the machine age identity and the
-tailscale auth key are operator-staged outside the image, never baked into a
-build. The shared `principals` component declares the laptop's `agent`
-account, private home, linger, subordinate UID/GID ranges and ACLs. The
-laptop's `agent-laptop` component seeds the rootless agent-coding Quadlet,
-pinned mise profile (`mise-agent.toml`: OpenCode 2.6.6 and agent-browser
-0.45.0), one-coordinator plugin, credential-free OpenCode config and
-`agent-laptop-coding-password` service secret, plus the secret-free
-agentgateway/MCP relay for the reviewed GitHub and TinyFish MCP tools; it ships
-no server-only assistant, local model or collector.
+`boot-secrets`/boot-vault module. The machine age identity is operator-staged
+outside the image, never baked into a build, and the tailnet join is manual
+(`sudo tailscale up --ssh=false --operator=smores`) with no auth key file or
+join unit. The `smorespro` Materia host runs `agent-laptop` and `owner-secrets`.
+`owner-secrets` is prepared to render the five mode-0600 owner files under
+`/var/home/smores` (`.config/gh/token`, `.ssh/id_smortress`,
+`.config/opencode/server-password`,
+`.config/noctalia/fastmail-caldav-password`, `.config/sops/keys.age`) once the
+owner migration adds the five `components.owner-secrets.*` leaves documented in
+`docs/secrets.md`; until then the manifest declares no secrets, the oneshot
+service is disabled/lazy, and the renderer fails closed for missing Podman
+secrets. The laptop's `agent-laptop` component
+runs the rootful numeric `agent-coding`
+Quadlet as `1000:1000` with state at `/var/lib/state/agent/coding`, Documents
+mounted read-write, and shared config mounted read-only from the component;
+the entrypoint installs the pinned mise profile (`mise-agent.toml`: OpenCode
+2.6.6 and agent-browser 0.45.0) and one-coordinator plugin into that state.
+The component also carries the secret-free agentgateway/MCP relay for the
+reviewed GitHub and TinyFish MCP tools; it ships no server-only assistant,
+local model or collector; no OS `agent` account, account installer, subuid
+range or user manager exists.
 
 ### Stage the machine age identity
 
@@ -1130,43 +1149,40 @@ sudo systemctl start materia-update.service
 sudo journalctl -b -u materia-update.service --no-pager -n 80
 ```
 
-### Stage the tailscale auth key
+### Join the tailnet manually
 
-Mint a preauthorized key for the laptop (the node stays untagged owner-member,
-so no `--advertise-tags` is passed) and enter it on stdin, never in argv or
-shell history. `tailscale-up.service` reads it as a systemd credential at
-`/etc/homelab/tailscale-authkey`, skips until the file exists, and writes
-`/var/lib/homelab/tailscale-enrolled` only after a successful join:
+The node persists its identity in `/var/lib/tailscale/tailscaled.state`; no
+Tailscale auth key enters the image or a vault leaf. On a fresh install or
+reinstall, join from the console as root (the laptop keeps the operator grant
+for Noctalia's Tailnet widget):
 
 ```sh
-sudo install -d -m 0700 -o root -g root /etc/homelab
-sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the key, then Ctrl-D
-sudo systemctl restart tailscale-up.service
-systemctl status tailscale-up.service tailscaled.service --no-pager
+sudo systemctl enable --now tailscaled.service
+sudo tailscale up --ssh=false --operator=smores
 tailscale status
 ```
 
-If the node was already joined manually, keep the auth key staged for future
-re-enrollment and skip the restart; `sudo tailscale set --operator=smores`
-re-asserts the operator grant as before. The staged key is never image content:
-the build asserts `/etc/homelab/tailscale-authkey` and
-`/var/lib/homelab/age/keys.txt` are absent.
+If the node is already joined and only the operator grant drifted, use
+`sudo tailscale set --operator=smores` (no preference reset). There is no join
+unit: `materia-update.service` orders only after
+`network-online.target tailscaled.service podman.socket`.
 
 ### First sync versus login
 
 `materia-update.service` is enabled at multi-user and ordered after
-`network-online.target`, `tailscale-up.service`, `tailscaled.service` and
-`podman.socket`; it is not ordered before or after `greetd.service`, so a slow
+`network-online.target`, `tailscaled.service` and `podman.socket`; it is not
+ordered before or after `greetd.service`, so a slow
 or offline network and a failed SOPS decrypt or git pull **does not block the local shell**.
 The unit has no `OnFailure=deploy-page` target on this laptop, and a failure
 writes no marker because `ExecStartPost` only runs after a
 successful controller exit. `materia-update.timer` is persistent and runs daily
 at 05:00 `America/New_York` with a 300-second delay, so a missed window while
 asleep catches up and a failed sync is retried; `sudo systemctl start
-materia-update.service` is the manual retry. `agent-laptop` component services
-and the rootless agent-coding user manager come up only after the component has
-synced and require the network/first sync; local login and the fallback shell
-remain usable before and without them. A successful first sync writes
+materia-update.service` is the manual retry. The `agent-laptop` rootful
+numeric `agent-coding` Quadlet and the gateway relay come up only after the
+component has synced and require the network/first sync; local login and the
+fallback shell remain usable before and without them. A successful first sync
+writes
 `/var/lib/materia/first-sync.complete`; never create that marker by hand.
 
 ### Health and drift checks
@@ -1175,26 +1191,35 @@ Run these read-only checks after provisioning, after a rebuild and during
 troubleshooting:
 
 ```sh
-systemctl is-active podman.socket materia-update.timer tailscale-up.service tailscaled.service
-systemctl is-enabled podman.socket materia-update.service materia-update.timer tailscale-up.service
+systemctl is-active podman.socket materia-update.timer tailscaled.service
+systemctl is-enabled podman.socket materia-update.service materia-update.timer tailscaled.service
 systemctl status materia-update.service --no-pager -l
 sudo journalctl -b -u materia-update.service --no-pager -n 80
 sudo systemctl show -p Result -p ExecMainStatus materia-update.service
 ls -l /var/lib/materia/first-sync.complete
 sudo git -C /var/lib/materia/source rev-parse HEAD
 sudo test -f /var/lib/materia/components/agent-laptop/MANIFEST.toml && echo synced
-sudo stat -c '%a %U:%G %n' /var/lib/homelab/age/keys.txt /etc/homelab/tailscale-authkey
-systemctl is-active principals-apply.service agent-laptop-setup.service \
+sudo stat -c '%a %U:%G %n' /var/lib/homelab/age/keys.txt
+systemctl is-active agent-coding.service \
   agent-laptop-agentgateway.service agent-laptop-agentgateway-egress.service 2>/dev/null || true
-sudo /var/lib/materia/scripts/principals-check.sh
-sudo stat -c '%a %U:%G %n' /var/home/agent /var/home/smores /var/home/smores/Documents
+systemctl is-active owner-secrets-render.service 2>/dev/null || true  # disabled/inactive until owner migration
+sudo stat -c '%a %U:%G %n' /var/home/smores /var/home/smores/Documents \
+  /var/lib/state/agent/coding
+# Run only after the owner migration adds the five leaves and removes the gate:
+sudo stat -c '%a %U:%G %n' /var/home/smores/.config/gh/token \
+  /var/home/smores/.ssh/id_smortress /var/home/smores/.config/opencode/server-password \
+  /var/home/smores/.config/noctalia/fastmail-caldav-password \
+  /var/home/smores/.config/sops/keys.age
 tailscale status
 ```
 
 Expected health: every enabled unit is `active`/`enabled`, `podman.socket` is
 `active`, the controller result is `success` with status `0`, both staged keys
-are root-only (`0600`), the marker exists, and the source HEAD is a commit that
-contains `units/materia/state/components/agent-laptop/MANIFEST.toml`. A drift
+are root-only (`0600`), `owner-secrets-render.service` is disabled/inactive and
+the five owner files are absent until the owner migration lands (after it, the
+service is active and all five files are `600 1000:1000`), the marker exists,
+and the source HEAD is a commit that contains
+`units/materia/state/components/agent-laptop/MANIFEST.toml`. A drift
 check is a read-only comparison of the local applied revision with the remote
 main branch and the central vault metadata:
 

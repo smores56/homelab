@@ -19,6 +19,7 @@ Volume=/var/lib/materia/components/agent-laptop/gateway:/etc/agentgateway:ro,z
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 SuccessExitStatus=143

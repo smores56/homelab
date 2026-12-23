@@ -101,7 +101,14 @@ def test_grouped_component_profiles_share_v2_target_mixins_and_declare_36_profil
         profile = profiles[name]
         assert set(profile) == {"use", "backup"}
         assert profile["use"] == [{"name": target, "UNIT": service}]
-        assert profile["backup"] == {"source": sources}
+        expected_backup = {"source": sources}
+        if service == "agent-coding":
+            expected_backup["exclude"] = [
+                "/state/agent/coding/.local/share/mise",
+                "/state/agent/coding/.cache",
+                "/state/agent/coding/.local/state/mise",
+            ]
+        assert profile["backup"] == expected_backup
 
 
 @pytest.mark.skipif(shutil.which("resticprofile") is None, reason="resticprofile is not installed")

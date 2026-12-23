@@ -34,9 +34,9 @@ unit:
   `agent-egress.nft` and `agent-egress.sh`, wired through
   `units/hosts/server/state/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf`.
   The filtered bridge also carries the secret-free `agentgateway-egress`
-  CONNECT proxy, the `agentgateway-agents-egress` GitHub/TinyFish MCP adapter
-  and the `agent-jmap` adapter for their pinned public origins; the collector's
-  `--source ffs` listener above is a separate allowlist path.
+  CONNECT proxy and the `agentgateway-agents-egress` GitHub/TinyFish MCP
+  adapter for their pinned public origins; the collector's `--source ffs`
+  listener above is a separate allowlist path.
 
 Policy and configuration changes are edits in those owning files, reviewed
 there; this unit only provides the packaged proxy.

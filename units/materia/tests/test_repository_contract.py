@@ -98,7 +98,11 @@ def test_state_root_is_the_exact_native_materia_source(state_root: Path) -> None
             errors.append(f"{relative}: native text resource is not UTF-8")
             continue
         for marker in RETIRED_RENDER_MARKERS:
-            if marker in text:
+            if marker == "render.sh":
+                hit = re.search(r"(?<![A-Za-z0-9_-])render\.sh(?![A-Za-z0-9_-])", text)
+            else:
+                hit = marker in text
+            if hit:
                 errors.append(f"{relative}: names retired Pkl/render surface marker {marker!r}")
     assert errors == [], "\n".join(errors)
 
@@ -120,7 +124,7 @@ def test_root_manifest_host_assignments_and_component_layout(state_root: Path) -
 
     assigned = [name for expected in EXPECTED_HOSTS.values() for name in expected]
     shared = {name for name in set(assigned) if assigned.count(name) > 1}
-    assert shared <= {"principals"}
+    assert shared <= {"owner-secrets"}
     assert expected_components() == sorted(set(assigned))
 
     components_dir = state_root / "components"

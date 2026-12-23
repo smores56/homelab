@@ -16,6 +16,7 @@ Before=firewalld.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/firewall-zones
+PrivateTmp=yes
 
 [Install]
 WantedBy=firewalld.service

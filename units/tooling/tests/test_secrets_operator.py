@@ -13,7 +13,7 @@ from pathlib import Path
 CLI = [sys.executable, "-m", "homelab.tooling.cli"]
 USER = pwd.getpwuid(os.getuid()).pw_name
 GROUP = grp.getgrgid(os.getgid()).gr_name
-SECRET = "synthetic-restic-value"
+SECRET = "https://example.invalid/deploy"
 
 FAKE_SOPS = r"""
 import json
@@ -32,7 +32,7 @@ if "rotate" in args:
     sys.exit(0)
 if "--decrypt" in args and "--extract" in args:
     key = args[args.index("--extract") + 1]
-    if key != '["hosts"]["server"]["restic"]["password"]':
+    if key != '["hosts"]["server"]["notifications"]':
         print(f"unexpected extract {key}", file=sys.stderr)
         sys.exit(2)
     sys.stdout.write(os.environ["FAKE_SECRET"])
@@ -88,17 +88,17 @@ def make_work_repo(tmp_path: Path) -> dict[str, Path]:
     index.write_text(
         json.dumps(
             {
-                "bundles": {"restic-password.yaml": "boot-secrets"},
+                "bundles": {"notifications.yaml": "boot-secrets"},
                 "outputs": [
                     {
-                        "name": "restic-password.yaml",
+                        "name": "notifications.yaml",
                         "bundle": "boot-secrets",
-                        "key": "hosts.server.restic.password",
+                        "key": "hosts.server.notifications",
                         "uid": "root",
                         "gid": "root",
                         "mode": "0400",
-                        "consumer": "units/materia/state/components/backups/profiles.toml",
-                        "output": "value",
+                        "consumer": "units/boot-helper/src/homelab/boot_helper/notify.py",
+                        "output": "document",
                     }
                 ],
             }
@@ -155,7 +155,7 @@ def test_list_shows_the_output_bundle_and_consumer(repo_root: Path) -> None:
     rows = [
         line
         for line in result.stdout.splitlines()
-        if line.startswith("restic-password.yaml\tboot-secrets\t")
+        if line.startswith("notifications.yaml\tboot-secrets\t")
     ]
     assert len(rows) == 1
 
@@ -165,7 +165,7 @@ def test_stage_renders_the_encrypted_boot_bundle_with_its_mode(
 ) -> None:
     fixture = make_work_repo(tmp_path)
     result = _run(
-        [*CLI, "secrets-operator", "stage", "restic-password.yaml", "--no-restart"],
+        [*CLI, "secrets-operator", "stage", "notifications.yaml", "--no-restart"],
         fixture["work"],
         env=operator_env(fixture),
     )
@@ -178,8 +178,7 @@ def test_stage_renders_the_encrypted_boot_bundle_with_its_mode(
     assert staged.stat().st_mode & 0o777 == 0o600
     assert "staged boot-secrets into" in result.stdout
     assert (
-        "restic-password.yaml: units/materia/state/components/backups/profiles.toml"
-        in result.stdout
+        "notifications.yaml: units/boot-helper/src/homelab/boot_helper/notify.py" in result.stdout
     )
     assert SECRET not in result.stdout + result.stderr
     calls = fixture["log"].read_text(encoding="utf-8").splitlines()
@@ -204,7 +203,7 @@ def test_edit_opens_the_committed_ciphertext(repo_root: Path, tmp_path: Path) ->
             "SOPS_BIN": "sops",
         }
     )
-    result = _run([*CLI, "secrets-operator", "edit", "restic-password.yaml"], repo_root, env=env)
+    result = _run([*CLI, "secrets-operator", "edit", "notifications.yaml"], repo_root, env=env)
     assert result.returncode == 0, result.stderr
     assert "units/materia/state/secrets/vault.yml" in log.read_text(encoding="utf-8")
 
@@ -217,7 +216,7 @@ def test_rotate_re_wraps_the_vault_and_stages_a_fresh_boot_bundle(tmp_path: Path
     )
     env = operator_env(fixture, SMORTRESS_SYSTEMCTL=str(systemctl))
     result = _run(
-        [*CLI, "secrets-operator", "rotate", "restic-password.yaml"],
+        [*CLI, "secrets-operator", "rotate", "notifications.yaml"],
         fixture["work"],
         env=env,
     )

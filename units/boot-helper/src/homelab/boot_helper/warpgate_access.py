@@ -28,7 +28,7 @@ ADMIN_PREFIX = "/@warpgate/admin/api"
 DEFAULT_CERT_PATH = Path("/var/lib/state/warpgate/tls.certificate.pem")
 DEFAULT_TIMEOUT = 30.0
 DURATION_PATTERN = re.compile(r"([0-9]+)([smhd])")
-DEFAULT_AGENT_PUBLIC_KEY = Path("/var/home/agent/.ssh/id_ed25519_warpgate.pub")
+DEFAULT_AGENT_PUBLIC_KEY = Path("/var/lib/state/agent/coding/.ssh/id_ed25519_warpgate.pub")
 AGENT_USERNAME = "agent"
 AGENT_DESCRIPTION = "Coding sandbox Warpgate SSH user"
 PUBLIC_KEY_PATTERN = re.compile(r"[A-Za-z0-9+/]+={0,2}")

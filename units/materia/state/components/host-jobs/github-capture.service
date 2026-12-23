@@ -42,3 +42,4 @@ UMask=0077
 # so a capture still in flight is captured mid-write and whole on the next hour:
 # a drill that reads `latest` during the first run can see a torn pack.
 TimeoutStartSec=21600
+PrivateTmp=yes

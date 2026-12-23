@@ -19,6 +19,7 @@ Volume=stremio-state.volume:/root/.stremio-server
 AddDevice=/dev/dri
 PublishPort=127.0.0.1:11470:11470
 PublishPort=127.0.0.1:12470:12470
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 Restart=always

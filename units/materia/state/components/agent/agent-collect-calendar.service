@@ -25,14 +25,14 @@ Environment="AGENT_COLLECT_HARDENING=--pull=always --read-only --cap-drop=all --
 Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect
 # crun 1.31 cannot create a mounted secret's mount point on a read-only rootfs
 # (podman #30301), so the directory it lands in is a tmpfs before it is mounted.
-Environment="AGENT_COLLECT_FLAGS=--secret materia-agent-fastmail-app-password,type=mount,target=/run/secrets/agent-fastmail-app-password,uid=1000,gid=1000,mode=0400 --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755"
+Environment="AGENT_COLLECT_FLAGS=--secret materia-agent-fastmail-calendar-password,type=mount,target=/run/secrets/agent-fastmail-calendar-password,uid=1000,gid=1000,mode=0400 --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755"
 # The one read-write source mount a collector takes: `/srv/calendar` is the page
 # tree -- one `<collection>/<uid>.ics` per object, exactly the octets the server
 # served. The ledger is `/feeds/calendar`, and the pages go to `/pages`.
 Environment="AGENT_COLLECT_SOURCE=--volume /srv/calendar:/pages:z"
 # The URL is Fastmail's discovery root, not a home: the pass asks the principal
 # for its calendar-home-set and refuses to send the credential to another origin.
-Environment="AGENT_COLLECT_ARGS=calendar --url https://caldav.fastmail.com/dav/ --user sam.mohr@fastmail.com --key-file /run/secrets/agent-fastmail-app-password --feed /feeds/calendar --pages /pages"
+Environment="AGENT_COLLECT_ARGS=calendar --url https://caldav.fastmail.com/dav/ --user sam.mohr@fastmail.com --key-file /run/secrets/agent-fastmail-calendar-password --feed /feeds/calendar --pages /pages"
 ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-calendar \
   --network $AGENT_COLLECT_NETWORK \
   $AGENT_COLLECT_HARDENING \
@@ -45,3 +45,4 @@ ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-calendar \
   $AGENT_COLLECT_IMAGE \
   -m homelab.data_plane.collectors.raw $AGENT_COLLECT_ARGS
 TimeoutStartSec=900
+PrivateTmp=yes

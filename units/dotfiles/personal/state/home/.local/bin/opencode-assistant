@@ -5,8 +5,8 @@
 # The assistant is the sealed container's server. Remote machines reach it at
 # assistant.stonecat-jazz.ts.net; on smortress the container publishes 49376 on
 # loopback and the Service name does not resolve. It never reads the coding
-# server's password: its password is its own decrypted file,
-# scripts/decrypt-secrets.sh's components.agent.agent-assistant-password.
+# server's password: both server wrappers read the same owner-only
+# ~/.config/opencode/server-password file rendered by owner-secrets.
 #
 # An explicit `--server` or `--standalone` is the caller's endpoint, not ours.
 set -eu
@@ -26,7 +26,7 @@ url=${OPENCODE_ASSISTANT_REMOTE_URL:-https://assistant.stonecat-jazz.ts.net}
 if [ "$(uname -n)" = smortress ]; then
     url=http://127.0.0.1:49376
 fi
-password_file=$config/opencode/assistant-password
+password_file=$config/opencode/server-password
 
 if [ -z "$real" ] || [ ! -x "$real" ]; then
     printf 'opencode-assistant: no binary at %s\n' "$HOME/.local/share/mise/shims/opencode" >&2
@@ -51,7 +51,7 @@ esac
 
 if [ ! -r "$password_file" ]; then
     printf 'opencode-assistant: no server password at %s\n' "$password_file" >&2
-    printf 'opencode-assistant: add components.agent.agent-assistant-password to units/materia/state/secrets/vault.yml, then run scripts/decrypt-secrets.sh\n' >&2
+    printf 'opencode-assistant: the owner-secrets component has not rendered %s\n' "$password_file" >&2
     exit 1
 fi
 

@@ -12,7 +12,6 @@ from conftest import run_env
 
 SHIM_COMMANDS = {
     "bootstrap-task.sh": "bootstrap",
-    "decrypt-secrets.sh": "decrypt-secrets",
     "install-user-dirs.sh": "install-user-dirs",
     "add-sudo-credential.sh": "add-sudo-credential",
     "check-sudo-pins.sh": "check-sudo-pins",
@@ -28,7 +27,6 @@ def test_pyproject_declares_package_console_entrypoints_and_dev_dependency(user_
     assert scripts["homelab-dotfiles"] == "homelab.dotfiles.cli:main"
     expected_targets = {
         "homelab-dotfiles-bootstrap": "homelab.dotfiles.bootstrap:main",
-        "homelab-dotfiles-decrypt-secrets": "homelab.dotfiles.secrets:main",
         "homelab-dotfiles-install-desktop-theme": "homelab.dotfiles.desktop_theme:main",
         "homelab-dotfiles-install-user-dirs": "homelab.dotfiles.user_dirs:main",
         "homelab-dotfiles-sudo-credential": "homelab.dotfiles.sudo:add_credential_main",
@@ -59,9 +57,11 @@ def test_shim_help_dispatches_to_python_package(
     python_bin = Path(sys.executable).parent
     path = f"{python_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}"
     env = clean_env(home, path=path)
-    result = run_env(["/bin/sh", str(state_root / "scripts/decrypt-secrets.sh"), "--help"], env=env)
-    assert result.returncode == 0, result.stderr
-    assert "usage:" in result.stdout.lower()
+    result = run_env(
+        ["/bin/sh", str(state_root / "scripts/install-desktop-theme.sh"), "--help"], env=env
+    )
+    assert result.returncode == 2, result.stderr
+    assert "usage: install-desktop-theme.sh" in result.stderr
 
 
 def test_user_shell_glue_is_documented_and_retired_files_are_gone(
@@ -74,6 +74,7 @@ def test_user_shell_glue_is_documented_and_retired_files_are_gone(
         "prune-dotfile-state.sh",
         "prune-opencode-projects.sh",
         "retire-old-units.sh",
+        "decrypt-secrets.sh",
     ):
         assert not (state_root / "scripts" / retired).exists(), retired
     assert not (state_root / "scripts/opencode-projects.py").exists()

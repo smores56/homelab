@@ -14,3 +14,4 @@ Environment=DEPLOY_PING_KEY=smortress-data
 Environment=DEPLOY_PING_SECRET=/run/homelab/secrets/notifications.yaml
 ExecStart=/usr/libexec/data-health
 ReadOnlyPaths=-/run/homelab/secrets
+PrivateTmp=yes

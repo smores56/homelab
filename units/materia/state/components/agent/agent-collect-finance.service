@@ -51,3 +51,4 @@ ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-finance-hledge
   -m homelab.data_plane.derived.hledger --feed /feeds/finance \
   --accounts /index/hledger/accounts.json --out /index/hledger/finance.journal
 TimeoutStartSec=300
+PrivateTmp=yes

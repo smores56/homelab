@@ -613,10 +613,7 @@ def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
         assert entry["permissions"] == "0644", relative
 
     component_root = repo_root / "units/materia/state/components"
-    for component, script in (
-        ("agent", "agent-home-seed.sh"),
-        ("agent-laptop", "agent-laptop-setup.sh"),
-    ):
+    for component in ("agent", "agent-laptop"):
         template_plugin = component_root / component / "templates/coding/plugins/one-coordinator"
         template_files = {
             path.relative_to(template_plugin).as_posix()
@@ -628,12 +625,17 @@ def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
             assert (template_plugin / relative).read_text(encoding="utf-8") == (
                 plugin / relative
             ).read_text(encoding="utf-8")
-        installer = (component_root / component / script).read_text(encoding="utf-8")
-        assert "plugins/one-coordinator" in installer
-        assert "find . -type f" in installer
-        assert 'install_file "$plugin_source/$relative"' in installer
-        assert '".config/opencode/plugins/one-coordinator/$relative"' in installer
-        assert 'reset_dir ".config/opencode/plugins"' in installer
+        # Shared config is mounted read-only from Materia; no installer script
+        # copies the plugin into per-agent state.
+        for retired in ("agent-home-seed.sh", "agent-laptop-setup.sh"):
+            assert not (component_root / component / retired).exists(), (component, retired)
+        container = component_root / component / "agent-coding.container"
+        text = container.read_text(encoding="utf-8")
+        assert (
+            f"/var/lib/materia/components/{component}/templates/coding:/opt/agent-config:ro,z"
+            in text
+        )
+        assert "plugins/one-coordinator" not in text
 
     opencode_text = (repo_root / OPENCODE_CONFIG_REL).read_text(encoding="utf-8")
     assert "one-coordinator" not in opencode_text

@@ -36,6 +36,7 @@ Volume=/var/lib/state/syncthing/versions:/var/lib/syncthing/versions:z
 AddCapability=CHOWN
 ReadOnly=true
 NoNewPrivileges=true
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 # 143 is SIGTERM, which a deliberate stop sends: not a failure.

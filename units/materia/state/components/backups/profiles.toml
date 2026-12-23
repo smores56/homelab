@@ -300,18 +300,21 @@ use = [{ name = "ssd", UNIT = "agent-coding" }]
 
 [profiles.agent-coding-ssd.backup]
 source = ["/state/agent/coding"]
+exclude = ["/state/agent/coding/.local/share/mise", "/state/agent/coding/.cache", "/state/agent/coding/.local/state/mise"]
 
 [profiles.agent-coding-hdd]
 use = [{ name = "hdd", UNIT = "agent-coding" }]
 
 [profiles.agent-coding-hdd.backup]
 source = ["/state/agent/coding"]
+exclude = ["/state/agent/coding/.local/share/mise", "/state/agent/coding/.cache", "/state/agent/coding/.local/state/mise"]
 
 [profiles.agent-coding-r2]
 use = [{ name = "r2", UNIT = "agent-coding" }]
 
 [profiles.agent-coding-r2.backup]
 source = ["/state/agent/coding"]
+exclude = ["/state/agent/coding/.local/share/mise", "/state/agent/coding/.cache", "/state/agent/coding/.local/state/mise"]
 
 [profiles.zot-ssd]
 use = [{ name = "ssd", UNIT = "zot" }]

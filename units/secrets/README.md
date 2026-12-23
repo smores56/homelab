@@ -6,11 +6,13 @@ boot-output index and metadata under `state/`:
 
 - `units/materia/state/secrets/vault.yml`: the single SOPS YAML vault. Its
   top-level roots are the unit-owner namespaces (`components`, `dotfiles`,
-  `hosts`, `recovery`, `tofu`) plus the `sops` metadata block. Server boot
-  outputs live under `hosts.server` (`restic-password.yaml`,
-  `r2-credentials.yaml`, `tailscale.yaml`, `smores-password-hash.yaml`,
-  `notifications.yaml`); the runtime vault stays for Materia consumers and
-  operator tooling, never baked into a server image.
+  `hosts`, `recovery`, `tofu`) plus the `sops` metadata block. The two server
+  boot outputs live under `hosts.server` (`notifications.yaml`,
+  `smores-password-hash.yaml`); the same file also keeps the existing
+  `hosts.server.restic.password` and `hosts.server.r2` leaves for the runtime
+  `backups` renderer and the legacy `dotfiles` leaves pending owner migration.
+  The runtime vault stays for Materia consumers and operator tooling, never
+  baked into a server image.
 - `state/index.json`: plaintext owner and consumer registry for every boot
   output. It names each output's bundle token (`boot-secrets`), dotted key,
   owner, group, mode, shape and consumer.
@@ -20,14 +22,19 @@ boot-output index and metadata under `state/`:
 
 `homelab-tooling boot-secrets render` projects the indexed `hosts.server`
 leaves from the central vault (or `--input` operator JSON) into an
-age-encrypted boot-only bundle. It decrypts only those leaves in memory,
-encrypts to the canonical machine age recipient (or explicit `--recipient`),
-refuses to overwrite an existing bundle without `--force`, refuses symlinks,
-and never prints or persists a decrypted value. The default operator output
-path is `units/hosts/server/state/ignition/operator/boot-secrets` (gitignored);
-`render-ignition` embeds that ciphertext at `/var/lib/homelab/boot-secrets`
-for a fresh install, and `secrets-operator stage` installs a fresh bundle
-root-only on a running host.
+age-encrypted boot-only bundle; the tracked index has exactly two outputs,
+`notifications.yaml` and `smores-password-hash.yaml`. It decrypts only those
+leaves in memory, encrypts to the canonical machine age recipient (or explicit
+`--recipient`), refuses to overwrite an existing bundle without `--force`,
+refuses symlinks, and never prints or persists a decrypted value. The default
+operator output path is `units/hosts/server/state/ignition/operator/boot-secrets`
+(gitignored); `render-ignition` embeds that ciphertext at
+`/var/lib/homelab/boot-secrets` for a fresh install, and `secrets-operator
+stage` installs a fresh bundle root-only on a running host. Restic/R2 runtime
+credentials are extracted by the `backups` Materia component from the existing
+`hosts.server` leaves and are not boot outputs; the two Fastmail leaves and five
+owner-secrets leaves are pending the owner SOPS migration documented in
+`docs/secrets.md`.
 
 The repository-root `.sops.yaml` is the canonical platform policy render. Its
 one creation rule covers only `units/materia/state/secrets/vault.yml` with the

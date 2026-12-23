@@ -21,19 +21,10 @@ OTHER_RECIPIENT = "age1fixturetwo"
 IDENTITY = "AGE-SECRET-KEY-FIXTURE-age1fixtureone\n"
 OTHER_IDENTITY = "AGE-SECRET-KEY-FIXTURE-age1fixturetwo\n"
 SECRET_VALUES = {
-    "restic": "synthetic-restic-value",
-    "access": "synthetic-access-id",
-    "r2-secret": "synthetic-secret-key",
-    "tailscale": "tskey-synthetic",
     "hash": "$6$synthetic$hashvalue",
     "ping": "https://example.invalid/deploy",
 }
 SOPS_OUTPUTS = {
-    '["hosts"]["server"]["restic"]["password"]': "synthetic-restic-value",
-    '["hosts"]["server"]["r2"]': (
-        "access_key_id: synthetic-access-id\nsecret_access_key: synthetic-secret-key\n"
-    ),
-    '["hosts"]["server"]["tailscale"]': "auth_key: tskey-synthetic\n",
     '["hosts"]["server"]["smores"]["password_hash"]': "$6$synthetic$hashvalue",
     '["hosts"]["server"]["notifications"]': ("smortress-deploy: https://example.invalid/deploy\n"),
 }
@@ -223,13 +214,6 @@ def test_render_encrypts_every_boot_leaf_without_printing_or_persisting_plaintex
         assert value.encode("utf-8") not in raw
         assert value not in combined
     assert decode_bundle(out) == {
-        "restic-password.yaml": "synthetic-restic-value\n",
-        "r2-credentials.yaml": (
-            "AWS_ACCESS_KEY_ID=synthetic-access-id\n"
-            "AWS_SECRET_ACCESS_KEY=synthetic-secret-key\n"
-            "AWS_DEFAULT_REGION=auto\n"
-        ),
-        "tailscale.yaml": "auth_key: tskey-synthetic\n",
         "smores-password-hash.yaml": "$6$synthetic$hashvalue\n",
         "notifications.yaml": "smortress-deploy: https://example.invalid/deploy\n",
     }
@@ -260,12 +244,6 @@ def test_render_accepts_explicit_input_without_invoking_sops(tmp_path: Path) -> 
             {
                 "hosts": {
                     "server": {
-                        "restic": {"password": "input-restic"},
-                        "r2": {
-                            "access_key_id": "input-access",
-                            "secret_access_key": "input-secret",
-                        },
-                        "tailscale": {"auth_key": "tskey-input"},
                         "smores": {"password_hash": "$6$input$hash"},
                         "notifications": {"smortress-deploy": "https://example.invalid/input"},
                     }
@@ -291,21 +269,10 @@ def test_render_accepts_explicit_input_without_invoking_sops(tmp_path: Path) -> 
     )
     assert result.returncode == 0, result.stderr
     assert decode_bundle(out) == {
-        "restic-password.yaml": "input-restic\n",
-        "r2-credentials.yaml": (
-            "AWS_ACCESS_KEY_ID=input-access\n"
-            "AWS_SECRET_ACCESS_KEY=input-secret\n"
-            "AWS_DEFAULT_REGION=auto\n"
-        ),
-        "tailscale.yaml": "auth_key: tskey-input\n",
         "smores-password-hash.yaml": "$6$input$hash\n",
         "notifications.yaml": "smortress-deploy: https://example.invalid/input\n",
     }
     for value in (
-        "input-restic",
-        "input-access",
-        "input-secret",
-        "tskey-input",
         "$6$input$hash",
         "example.invalid/input",
     ):
@@ -398,7 +365,7 @@ def test_render_never_overwrites_without_force_and_rotates_with_force(tmp_path: 
     assert out.read_bytes() != original
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
     document = decode_bundle(out, identity=OTHER_IDENTITY)
-    assert document["restic-password.yaml"] == "synthetic-restic-value\n"
+    assert document["notifications.yaml"] == "smortress-deploy: https://example.invalid/deploy\n"
 
 
 def test_render_refuses_symlinks_even_with_force(tmp_path: Path) -> None:
@@ -473,7 +440,16 @@ def test_explicit_input_render_failure_leaves_no_output(tmp_path: Path) -> None:
     scripts = make_scripts(tmp_path)
     source = tmp_path / "input.json"
     source.write_text(
-        json.dumps({"hosts": {"server": {"restic": {"password": "one\ntwo"}}}}),
+        json.dumps(
+            {
+                "hosts": {
+                    "server": {
+                        "smores": {"password_hash": "one\ntwo"},
+                        "notifications": {"smortress-deploy": "https://example.invalid/input"},
+                    }
+                }
+            }
+        ),
         encoding="utf-8",
     )
     out = tmp_path / "bundle"
@@ -708,6 +684,18 @@ def test_check_repository_validates_manifest_and_vault_keys(tmp_path: Path) -> N
     assert boot_secrets.check_repository(repo) == [
         "restic-password.yaml: key does not resolve in central vault"
     ]
+
+
+def test_committed_boot_index_is_trimmed_to_notifications_and_password_hash() -> None:
+    index = json.loads(INDEX.read_text(encoding="utf-8"))
+    assert sorted(output["name"] for output in index["outputs"]) == [
+        "notifications.yaml",
+        "smores-password-hash.yaml",
+    ]
+    assert index["bundles"] == {
+        "notifications.yaml": "boot-secrets",
+        "smores-password-hash.yaml": "boot-secrets",
+    }
 
 
 def test_cli_check_accepts_the_committed_boot_contract(tmp_path: Path) -> None:

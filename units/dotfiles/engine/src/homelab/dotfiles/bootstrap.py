@@ -349,10 +349,6 @@ def main(argv: list[str] | None = None) -> int:
         remove_zellij_copy()
     except OSError:
         log(PREFIX, "could not remove the setup screen's zellij copy")
-    secrets_failed = False
-    if _script("decrypt-secrets.sh").returncode != 0:
-        secrets_failed = True
-        log(PREFIX, "secrets refresh failed; run scripts/decrypt-secrets.sh by hand to see why")
     _GitMaintenance().run()
     _start_timers()
     if install_cascadia_nerd_font() != 0:
@@ -376,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         if table.stderr:
             print(table.stderr, file=sys.stderr, end="")
         return 1
-    return 1 if secrets_failed else 0
+    return 0
 
 
 if __name__ == "__main__":

@@ -16,7 +16,6 @@ GATEWAY = f"{AGENT}/gateway"
 BROKER = f"{GATEWAY}/config.yaml"
 EGRESS = f"{GATEWAY}/egress.yaml"
 IMMICH_SCHEMA = f"{GATEWAY}/immich.openapi.json"
-FASTMAIL_SCHEMA = f"{GATEWAY}/fastmail.openapi.json"
 POLICY = "units/platform/state/containers/policy.json"
 ASSISTANT_CONFIG = "units/materia/state/components/agent/templates/opencode.json"
 DIGEST_IMAGE = (
@@ -32,20 +31,13 @@ IMMICH_TOOLS = [
     "immich_album_remove_asset",
     "immich_asset_search",
 ]
-FASTMAIL_TOOLS = [
-    "mail_folder_list",
-    "mail_folder_create",
-    "mail_folder_rename",
-    "mail_folder_delete",
-]
-ALLOWED_TOOLS = [*IMMICH_TOOLS, *FASTMAIL_TOOLS]
+ALLOWED_TOOLS = [*IMMICH_TOOLS]
 DEDICATED_NETWORKS = {
     "agent-gateway.network": "10.89.75.0/24",
     "agent-proxy.network": "10.89.78.0/24",
     "agent-tools.network": "10.89.79.0/24",
     "agent-tools-egress.network": "10.89.80.0/24",
     "agent-immich.network": "10.89.76.0/24",
-    "agent-jmap.network": "10.89.77.0/24",
 }
 
 
@@ -91,7 +83,7 @@ def _operations(schema: dict[str, Any]) -> dict[tuple[str, str], str]:
     }
 
 
-def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> None:
+def test_broker_config_exposes_only_the_curated_immich_target() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     broker = _active(_text(repo_root, BROKER))
     assert _top_level_keys(broker) == ["config", "gateways", "mcp"]
@@ -122,23 +114,11 @@ def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> Non
         "        file: /etc/agentgateway/immich.openapi.json\n"
         "      host: 10.89.76.3:2283\n"
     ) in broker
-    assert (
-        "  - name: fastmail\n"
-        "    openapi:\n"
-        "      schema:\n"
-        "        file: /etc/agentgateway/fastmail.openapi.json\n"
-        "      host: 10.89.77.3:18013\n"
-        "    policies:\n"
-        "      backendAuth:\n"
-        "        credentials:\n"
-        "        - location:\n"
-        "            header:\n"
-        "              name: x-fastmail-api-token\n"
-        '              prefix: ""\n'
-        "          key:\n"
-        "            file: /run/secrets/agent-fastmail-api-token\n"
-    ) in broker
-    assert broker.count("  - name:") == 2
+    assert broker.count("  - name:") == 1
+    assert "fastmail" not in broker.lower()
+    assert "jmap" not in broker.lower()
+    assert "mail_folder" not in broker
+    assert "18013" not in broker
     assert "connect:" not in broker
     assert "mode: tunnel" not in broker
     assert "frontendPolicies:" not in broker
@@ -147,10 +127,8 @@ def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> Non
     assert "http://" not in broker and "https://" not in broker
     assert "18012" not in broker
     assert "agent-proxy" not in broker
-    assert "agent-jmap:18013" not in broker
     assert re.findall(r"^\s*host:\s*(\S+)$", broker, re.MULTILINE) == [
         "10.89.76.3:2283",
-        "10.89.77.3:18013",
     ]
     assert (
         "    policies:\n"
@@ -166,7 +144,7 @@ def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> Non
         "        set:\n"
         "          Host: immich-server:2283\n"
     ) in broker
-    assert broker.count("backendAuth:") == 2
+    assert broker.count("backendAuth:") == 1
     assert broker.count("requestHeaderModifier:") == 1
     assert broker.index("            file: /run/secrets/agent-immich-api-key\n") < broker.index(
         "      requestHeaderModifier:"
@@ -174,15 +152,15 @@ def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> Non
     assert "remove:" not in broker
     assert "value:" not in broker
     assert "deny:" not in broker
-    assert ("  policies:\n    mcpAuthorization:\n      rules:\n") in broker
+    assert "  policies:\n    mcpAuthorization:\n      rules:\n" in broker
     rules = re.findall(
         r'^      - allow: \'mcp\.tool\.name == "([a-z_]+)"\'$',
         broker,
         re.MULTILINE,
     )
-    assert rules == ALLOWED_TOOLS
-    assert not any("sieve" in name or "calendar" in name for name in rules)
-    assert broker.count("- allow:") == len(ALLOWED_TOOLS) == 11
+    assert rules == IMMICH_TOOLS
+    assert broker.count("- allow:") == len(IMMICH_TOOLS) == 7
+    assert not (repo_root / f"{GATEWAY}/fastmail.openapi.json").exists()
 
     immich_schema = json.loads(_text(repo_root, IMMICH_SCHEMA))
     assert immich_schema["openapi"].startswith("3.0")
@@ -203,75 +181,6 @@ def test_broker_config_exposes_only_curated_immich_and_fastmail_targets() -> Non
         "asset_delete" in name or "delete_asset" in name for name in immich_operations.values()
     )
     assert not any(path.startswith("/api/assets") for path in immich_schema["paths"])
-
-    fastmail_schema = json.loads(_text(repo_root, FASTMAIL_SCHEMA))
-    assert fastmail_schema["openapi"].startswith("3.0")
-    fastmail_operations = _operations(fastmail_schema)
-    assert fastmail_operations == {
-        ("/mail/folders", "get"): "mail_folder_list",
-        ("/mail/folders", "post"): "mail_folder_create",
-        ("/mail/folders/{id}", "patch"): "mail_folder_rename",
-        ("/mail/folders/{id}", "delete"): "mail_folder_delete",
-    }
-    assert sorted(fastmail_operations.values()) == sorted(FASTMAIL_TOOLS)
-    assert len(fastmail_operations) == len(set(fastmail_operations.values())) == 4
-    assert set(fastmail_schema["paths"]) == {
-        "/mail/folders",
-        "/mail/folders/{id}",
-    }
-    assert fastmail_schema["info"]["title"] == "Homelab Fastmail gateway subset"
-    assert fastmail_schema["info"]["description"] == (
-        "Curated mail-folder operations exposed through agentgateway. The broker injects the "
-        "Fastmail API token as the private x-fastmail-api-token header and the adapter sends "
-        "it as Authorization: Bearer per request; 4xx adapter responses are JSON errors."
-    )
-    assert sorted([*immich_operations.values(), *fastmail_operations.values()]) == sorted(
-        ALLOWED_TOOLS
-    )
-    for methods in fastmail_schema["paths"].values():
-        operations = {
-            method.lower(): operation
-            for method, operation in methods.items()
-            if method.lower() in {"get", "post", "put", "patch", "delete"}
-        }
-        for operation in operations.values():
-            responses = operation["responses"]
-            assert sorted(responses) == sorted(["200" if "200" in responses else "201", "default"])
-            error = responses["default"]
-            assert "4xx JSON error" in error["description"]
-            assert (
-                error["content"]["application/json"]["schema"]["$ref"]
-                == "#/components/schemas/Error"
-            )
-
-    schemas = fastmail_schema["components"]["schemas"]
-    assert schemas["MailFolderCreate"]["required"] == ["name"]
-    assert schemas["MailFolderCreate"]["additionalProperties"] is False
-    assert set(schemas["MailFolderCreate"]["properties"]) == {"name", "parent_id"}
-    assert schemas["MailFolderRename"]["required"] == ["name"]
-    assert schemas["MailFolderRename"]["additionalProperties"] is False
-    assert set(schemas["MailFolderRename"]["properties"]) == {"name"}
-    assert set(schemas) == {
-        "MailFolderCreate",
-        "MailFolderRename",
-        "MailFolder",
-        "MailFolderList",
-        "Deleted",
-        "Error",
-    }
-    request_bodies = {
-        ("/mail/folders", "post"): "MailFolderCreate",
-        ("/mail/folders/{id}", "patch"): "MailFolderRename",
-    }
-    for (path, method), schema_name in request_bodies.items():
-        request_body = fastmail_schema["paths"][path][method]["requestBody"]
-        assert request_body["required"] is True
-        assert (
-            request_body["content"]["application/json"]["schema"]["$ref"]
-            == f"#/components/schemas/{schema_name}"
-        )
-    assert "/jmap" not in fastmail_schema["paths"]
-    assert not any("sieve" in path or "calendar" in path for path in fastmail_schema["paths"])
 
 
 def test_egress_config_is_tunnel_sni_pinned_without_an_os_port_443_socket() -> None:
@@ -340,7 +249,6 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert _directive(broker_text, "Network") == [
         "agent-gateway.network:ip=10.89.75.2",
         "agent-immich.network:ip=10.89.76.2",
-        "agent-jmap.network:ip=10.89.77.2",
     ]
     assert _directive(broker_text, "User") == ["65532:65532"]
     assert _directive(broker_text, "Exec") == ["--file /etc/agentgateway/config.yaml"]
@@ -350,11 +258,11 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert _directive(broker_text, "Secret") == [
         "materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,"
         "uid=65532,gid=65532,mode=0400",
-        "materia-agent-fastmail-api-token,type=mount,"
-        "target=/run/secrets/agent-fastmail-api-token,"
-        "uid=65532,gid=65532,mode=0400",
     ]
-    assert _directive(broker_text, "Tmpfs") == ["/run/secrets:rw,nosuid,nodev,mode=0755"]
+    assert _directive(broker_text, "Tmpfs") == [
+        "/run/secrets:rw,nosuid,nodev,mode=0755",
+        "/tmp:rw,size=64m",
+    ]
     assert _directive(broker_text, "ReadOnly") == ["true"]
     assert _directive(broker_text, "NoNewPrivileges") == ["true"]
     assert _directive(broker_text, "DropCapability") == ["ALL"]
@@ -362,13 +270,11 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert _tokens(broker_text, "Requires") == {
         "agent-gateway-network.service",
         "agent-immich-network.service",
-        "agent-jmap-network.service",
     }
     assert _tokens(broker_text, "After") == {
         "network-online.target",
         "agent-gateway-network.service",
         "agent-immich-network.service",
-        "agent-jmap-network.service",
     }
 
     proxy_text = _text(repo_root, f"{AGENT}/agentgateway-egress.container")
@@ -409,75 +315,32 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert "agent-gateway.network" not in proxy_networks
 
 
-def test_jmap_adapter_quadlet_is_secret_free_and_manifest_owned() -> None:
+def test_retired_jmap_adapter_and_fastmail_schema_are_absent() -> None:
     repo_root = Path(__file__).resolve().parents[4]
-    image = "ghcr.io/smores56/homelab/agent-jmap:latest"
     assert app_image_ref("agent-jmap") is None
-    assert not any(row.startswith("agent-jmap|") for row in APP_IMAGES)
-
-    adapter_text = _text(repo_root, f"{AGENT}/agent-jmap.container")
-    active = _active(adapter_text)
-    assert _directive(adapter_text, "Image") == [image]
-    assert _directive(adapter_text, "Pull") == ["always"]
-    assert _directive(adapter_text, "AutoUpdate") == ["registry"]
-    assert _directive(adapter_text, "ContainerName") == ["agent-jmap"]
-    assert _directive(adapter_text, "Network") == [
-        "agent-jmap.network:ip=10.89.77.3",
-        "agent-egress.network",
-    ]
-    assert _directive(adapter_text, "User") == ["1000:1000"]
-    for name in ("Secret", "PublishPort", "Volume", "Environment", "Exec", "Entrypoint", "Tmpfs"):
-        assert _directive(adapter_text, name) == [], name
-    assert _directive(adapter_text, "ReadOnly") == ["true"]
-    assert _directive(adapter_text, "NoNewPrivileges") == ["true"]
-    assert _directive(adapter_text, "DropCapability") == ["ALL"]
-    assert _directive(adapter_text, "Restart") == ["on-failure"]
-    assert _directive(adapter_text, "SuccessExitStatus") == ["143"]
-    assert _tokens(adapter_text, "Requires") == {
-        "agent-jmap-network.service",
-        "agent-egress-network.service",
-    }
-    assert _tokens(adapter_text, "After") == {
-        "network-online.target",
-        "agent-jmap-network.service",
-        "agent-egress-network.service",
-    }
-    assert "0.0.0.0" not in active
-    assert "/run/secrets" not in active
-    assert "https://api.fastmail.com" in adapter_text
-    assert "api.fastmail.com" in adapter_text
-    assert "Fastmail" in adapter_text
-    assert "materia-agent-fastmail-api-token" not in adapter_text
-    assert "agent-fastmail-app-password" not in adapter_text
+    assert not any("agent-jmap" in row for row in APP_IMAGES)
+    for relative in (
+        f"{AGENT}/agent-jmap.container",
+        f"{AGENT}/agent-jmap.network",
+        f"{GATEWAY}/fastmail.openapi.json",
+    ):
+        assert not (repo_root / relative).exists(), relative
     namespace_mounts = sorted(
         path.relative_to(repo_root).as_posix()
         for path in (repo_root / MATERIA).glob("*/*.container")
-        if "materia-agent-fastmail-api-token" in path.read_text(encoding="utf-8")
+        if "agent-fastmail-api-token" in path.read_text(encoding="utf-8")
     )
-    assert namespace_mounts == [f"{AGENT}/agentgateway.container"]
-    broker_text = _text(repo_root, BROKER)
-    assert "name: fastmail" in broker_text
-    container_text = _text(repo_root, f"{AGENT}/agentgateway.container")
-    assert "Fastmail" in container_text
-    assert "materia-agent-fastmail-api-token" in container_text
-    network_text = _text(repo_root, f"{AGENT}/agent-jmap.network")
-    assert "api.fastmail.com" in network_text
-
+    assert namespace_mounts == []
+    assert "fastmail" not in _active(_text(repo_root, BROKER)).lower()
     manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
     rows = {row["Service"]: row for row in manifest["Services"]}
+    assert "agent-jmap.service" not in rows
     assert rows["agentgateway.service"]["RestartedBy"] == [
         "agentgateway.container",
         "gateway/config.yaml",
         "gateway/immich.openapi.json",
-        "gateway/fastmail.openapi.json",
         "agent-gateway.network",
         "agent-immich.network",
-        "agent-jmap.network",
-    ]
-    assert rows["agent-jmap.service"]["RestartedBy"] == [
-        "agent-jmap.container",
-        "agent-jmap.network",
-        "agent-egress.network",
     ]
 
 
@@ -506,7 +369,6 @@ def test_dedicated_networks_and_every_member_have_fixed_ipv4_addresses() -> None
         "agent/agentgateway.container": {
             "agent-gateway.network": "10.89.75.2",
             "agent-immich.network": "10.89.76.2",
-            "agent-jmap.network": "10.89.77.2",
         },
         "agent/agentgateway-egress.container": {
             "agent-proxy.network": "10.89.78.2",
@@ -517,9 +379,6 @@ def test_dedicated_networks_and_every_member_have_fixed_ipv4_addresses() -> None
         },
         "agent/agentgateway-agents-egress.container": {
             "agent-tools-egress.network": "10.89.80.3",
-        },
-        "agent/agent-jmap.container": {
-            "agent-jmap.network": "10.89.77.3",
         },
         "immich/immich-server.container": {
             "agent-immich.network": "10.89.76.3",

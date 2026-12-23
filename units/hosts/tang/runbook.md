@@ -595,17 +595,16 @@ sudo bootc status
 sudo tang-show-keys 7654           # unchanged: the keys are in /var, not the image
 curl -fsS http://127.0.0.1:7654/adv >/dev/null && echo advert-answers
 sudo test -s /etc/homelab/expected-thumbprint || echo "restore the thumbprint from the kit (§5)"
-sudo test -s /etc/homelab/tailscale-authkey || echo "mint and re-apply the tailnet key (§8)"
+sudo test -e /var/lib/homelab/tailscale-enrolled || echo "join the tailnet and record enrollment (§8)"
 ```
 
 `bootc rollback` boots the previous deployment, and `/etc` is reconciled against
 that deployment's own defaults: a file an operator added after it was published
 is not guaranteed to survive. The dated Tang deployment was published before §5
-staged `/etc/homelab/expected-thumbprint` and before §8 minted
-`/etc/homelab/tailscale-authkey`, so a rollback can leave the host keyed but
-unable to prove its advert, or off the tailnet: re-apply both after the reboot.
-`/var/db/tang` and `/var/lib/homelab/tailscale-enrolled` are host state and do
-survive. A later pin update leaves a stale thumbprint the same way — re-apply it
+staged `/etc/homelab/expected-thumbprint` and before §8 recorded
+`/var/lib/homelab/tailscale-enrolled`, so a rollback can leave the host unable
+to prove its advert or with the marker gone; re-apply both after the reboot.
+`/var/db/tang` and `/var/lib/tailscale` are host state and do survive. A later pin update leaves a stale thumbprint the same way — re-apply it
 whenever the dated tag is first booted. If the advert is wrong because the keys
 are wrong, a rollback does not fix it: restore the set from the kit (§5), do not
 re-bind.
@@ -670,21 +669,28 @@ inputs, and the repository holds the image.
 
 ## 8. The tailnet
 
-Management only; Tang never listens there. The key is minted for `tag:pi`
-(`units/tofu/state/tailscale.tf`), which admits `22` for the owner and nothing else.
+Management only; Tang never listens there. The node is tagged `tag:pi`
+(`units/tofu/state/tailscale.tf`), which admits `22` for the owner and nothing
+else.
 
 ```sh
 # on the Pi
-sudo install -d -m 0755 /etc/homelab
-sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the key, then Ctrl-D
-sudo systemctl restart tailscale-up.service firewall-tailscale.service
+sudo tailscale up --ssh=false
+sudo install -d -m 0755 /var/lib/homelab
+sudo touch /var/lib/homelab/tailscale-enrolled
+sudo systemctl restart firewall-tailscale.service
 tailscale status
 ```
 
+Manual `tailscale up --ssh=false` is the only join path: no auth key file, join
+unit or stdin secret is shipped or staged. `firewall-tailscale.service` binds
+`tailscale0` only after the `tailscale-enrolled` marker exists.
+
 Once `ssh smorespi` has survived a reboot, the LAN SSH may be closed; keep it
 while the tailnet is being proved. A re-imaged card loses
-`/etc/homelab/tailscale-authkey` and `/var/lib/homelab/tailscale-enrolled`: mint
-a fresh key for `tag:pi` and repeat this section, including the keyed reboot.
+`/var/lib/homelab/tailscale-enrolled` and `/var/lib/tailscale`: join again with
+`sudo tailscale up --ssh=false`, touch the marker and restart
+`firewall-tailscale.service`, then repeat the keyed reboot.
 
 ## 9. Updating
 
@@ -737,8 +743,8 @@ image. This host pages nothing: the journal and the next boot are the record.
 
 Run this before §6, with the Debian card still aside and smortress not yet
 rebooted. The drill proves the facts the cutover rests on: the kit alone restores
-the key set, a keyed reboot reaches green, the tailnet key can be re-provisioned
-after the re-image, and the Pi answers smortress's binding. It writes the same
+the key set, a keyed reboot reaches green, the tailnet node can be re-joined
+manually after the re-image, and the Pi answers smortress's binding. It writes the same
 spare card §3 wrote, never the Debian card.
 
 ### Verify the kit before the card is wiped
@@ -851,16 +857,17 @@ rmdir /tmp/tang-restore
 
 ### Tailnet after the re-image
 
-The re-image wiped `/etc/homelab/tailscale-authkey` and
-`/var/lib/homelab/tailscale-enrolled`. Repeat §8 with a fresh `tag:pi` key
-before the keyed reboot, so the drill proves the management path the rebuilt
-host will use:
+The re-image wiped `/var/lib/homelab/tailscale-enrolled` and
+`/var/lib/tailscale`. Repeat §8 with a manual
+`sudo tailscale up --ssh=false` join before the keyed reboot, so the drill
+proves the management path the rebuilt host will use:
 
 ```sh
 # on the Pi
-sudo install -d -m 0755 /etc/homelab
-sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the fresh tag:pi key, then Ctrl-D
-sudo systemctl restart tailscale-up.service firewall-tailscale.service
+sudo tailscale up --ssh=false
+sudo install -d -m 0755 /var/lib/homelab
+sudo touch /var/lib/homelab/tailscale-enrolled
+sudo systemctl restart firewall-tailscale.service
 tailscale status
 ```
 

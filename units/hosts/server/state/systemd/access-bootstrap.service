@@ -1,8 +1,8 @@
 [Unit]
 # Bring-up access. Unlike the steady state, this unit deliberately opens SSH on
 # the wired LAN so a machine whose tailnet enrollment failed is still reachable
-# without a keyboard. It is skipped as soon as the enrollment marker exists, and
-# tailscale-up.service closes the window when enrollment succeeds.
+# without a keyboard. It is skipped as soon as the operator's enrollment marker
+# exists (written after the manual `tailscale up` succeeds).
 #
 # The zone is applied to the NetworkManager connection, not to the interface:
 # NM re-asserts its own zone on every activation, which is how the first
@@ -16,6 +16,7 @@ After=NetworkManager.service firewalld.service network-online.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/access-bootstrap
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

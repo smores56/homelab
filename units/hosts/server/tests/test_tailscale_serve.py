@@ -379,12 +379,8 @@ def test_tailscale_cli_wrapper_static_contract(repo_root: Path) -> None:
     assert "TAILSCALE_BIN:-/var/lib/materia/scripts/tailscale-cli.sh" in serve_script
     service = (repo_root / SERVICE).read_text(encoding="utf-8")
     assert "ExecStart=/var/lib/materia/scripts/tailscale-serve.sh" in service
-    daemon_unit = (
-        repo_root / "units/hosts/server/state/systemd/tailscale-ssh-off.service"
-    ).read_text(encoding="utf-8")
-    exec_lines = [line for line in daemon_unit.splitlines() if line.startswith("ExecStart=")]
-    assert exec_lines
-    assert all(line.split("=", 1)[1].split()[0] == "/usr/bin/tailscale" for line in exec_lines)
+    assert not (repo_root / "units/hosts/server/state/systemd/tailscale-ssh-off.service").exists()
+    assert not (repo_root / "units/hosts/server/state/systemd/tailscale-up.service").exists()
     component = repo_root / "units/materia/state/components/host-jobs"
     for name in ("tailscale-cli.sh", "tailscale-serve.sh", "tailscale-serve.service"):
         assert (component / name).is_file()

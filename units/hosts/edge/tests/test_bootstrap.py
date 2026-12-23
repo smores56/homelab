@@ -17,8 +17,6 @@ import pytest
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 NODE_ID = "nAbCdEf123CNTRL"
-AUTHKEY = "tskey-auth-kTestKeyCNTRL-abcdefghijklmnop"
-ROTATED_KEY = "tskey-auth-kRotatedCNTRL-abcdefghijklmnop"
 ToolingCall = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -65,8 +63,7 @@ def fake_bin(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path, Path
     _script(
         bin_dir / "systemctl",
         """#!/bin/sh
-if [ -s "${FAKE_AUTHKEY:-/nonexistent}" ]; then auth=yes; else auth=no; fi
-printf '%s auth=%s\\n' "$*" "$auth" >>"$FAKE_LOG/systemctl-calls"
+printf '%s\\n' "$*" >>"$FAKE_LOG/systemctl-calls"
 exit "${STUB_SYSTEMCTL_EXIT:-0}"
 """,
     )
@@ -149,7 +146,6 @@ def bootstrap_env(
             "EDGE_TAILNET_WAIT": "0",
             "SMORTRESS_FQDN": "smortress.stonecat-jazz.ts.net",
             "EDGE_ACME_EMAIL": "ops@example.com",
-            "FAKE_AUTHKEY": str(work / "etc/homelab/tailscale-authkey"),
             "FAKE_TAILSCALE_DOC": str(tailscale_doc),
             "PATH": f"{uid0}:{bin_dir}:{os.environ['PATH']}",
         }
@@ -164,8 +160,8 @@ def bootstrap_env(
     )
 
 
-def _document(authkey: str = AUTHKEY) -> str:
-    return f"TS_AUTHKEY={authkey}\n"
+def _document(*_args: object, **_kwargs: object) -> str:
+    return ""
 
 
 def _bootstrap(
@@ -308,167 +304,6 @@ def test_validated_values_are_about_to_be_installed(
     assert f"validate --config {bootstrap_env.caddy_config} --adapter caddyfile" in call
 
 
-def test_bad_auth_key_resolved_before_writing(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    proc = _bootstrap(
-        bootstrap_env,
-        run_tooling,
-        "TS_AUTHKEY=not-a-key\n",
-        "--host-key",
-        str(kit_key),
-    )
-    assert proc.returncode != 0
-    assert "TS_AUTHKEY is not a tailnet auth key" in proc.stdout + proc.stderr
-    _assert_wrote_nothing(bootstrap_env)
-
-
-def test_document_never_reaches_argv(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    _assert_ok(_bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key)))
-    for logfile in bootstrap_env.log.iterdir():
-        assert AUTHKEY not in logfile.read_text(encoding="utf-8")
-
-
-def test_join_key_written_root_only(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    _assert_ok(_bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key)))
-    key = bootstrap_env.secrets_dir / "tailscale-authkey"
-    assert _mode(key) == 0o600
-    assert _mode(bootstrap_env.secrets_dir) == 0o700
-    assert not (bootstrap_env.secrets_dir / "notifications").exists()
-
-
-def test_key_written_in_reader_shape(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    _assert_ok(_bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key)))
-    key = bootstrap_env.secrets_dir / "tailscale-authkey"
-    assert key.read_text(encoding="utf-8") == AUTHKEY + "\n"
-    assert not (bootstrap_env.secrets_dir / "webhook-secret.yaml").exists()
-    assert not (bootstrap_env.secrets_dir / "notifications").exists()
-
-
-def test_rerun_leaves_secret_alone(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    _assert_ok(_bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key)))
-    second = _bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key))
-    _assert_ok(second)
-    assert "already holds this value; left alone" in second.stdout
-
-
-def test_different_secret_refused_without_force(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    _assert_ok(_bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key)))
-    proc = _bootstrap(
-        bootstrap_env,
-        run_tooling,
-        _document(ROTATED_KEY),
-        "--host-key",
-        str(kit_key),
-    )
-    assert proc.returncode != 0
-    assert "--force rotates a secret" in proc.stdout + proc.stderr
-    key = bootstrap_env.secrets_dir / "tailscale-authkey"
-    assert key.read_text(encoding="utf-8") == AUTHKEY + "\n"
-
-
-def test_force_rotates_secret(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    _assert_ok(_bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key)))
-    _assert_ok(
-        _bootstrap(
-            bootstrap_env,
-            run_tooling,
-            _document(ROTATED_KEY),
-            "--force",
-            "--host-key",
-            str(kit_key),
-        )
-    )
-    key = bootstrap_env.secrets_dir / "tailscale-authkey"
-    assert key.read_text(encoding="utf-8") == ROTATED_KEY + "\n"
-
-
-def test_omitted_secret_refused_without_existing_file(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    proc = _bootstrap(bootstrap_env, run_tooling, "", "--host-key", str(kit_key))
-    assert proc.returncode != 0
-    assert "stdin is missing TS_AUTHKEY" in proc.stdout + proc.stderr
-    _assert_wrote_nothing(bootstrap_env)
-
-
-def test_retired_webhook_keys_refused_by_name(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    proc = _bootstrap(
-        bootstrap_env,
-        run_tooling,
-        _document() + "WEBHOOK_SECRET=deadbeef\n",
-        "--host-key",
-        str(kit_key),
-    )
-    assert proc.returncode != 0
-    assert "'WEBHOOK_SECRET' is not one of" in proc.stdout + proc.stderr
-    _assert_wrote_nothing(bootstrap_env)
-
-
-def test_blank_secret_refused_without_echo(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    proc = _bootstrap(
-        bootstrap_env,
-        run_tooling,
-        "TS_AUTHKEY=\n",
-        "--host-key",
-        str(kit_key),
-    )
-    assert proc.returncode != 0
-    assert "TS_AUTHKEY is blank" in proc.stdout + proc.stderr
-    _assert_wrote_nothing(bootstrap_env)
-    second = _bootstrap(bootstrap_env, run_tooling, AUTHKEY + "\n", "--host-key", str(kit_key))
-    assert second.returncode != 0
-    assert "a stdin line is not KEY=value" in second.stdout + second.stderr
-    assert AUTHKEY not in second.stdout + second.stderr
-
-
-def test_unknown_or_repeated_stdin_key_refused(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    proc = _bootstrap(
-        bootstrap_env,
-        run_tooling,
-        _document() + "WHATEVER=1\n",
-        "--host-key",
-        str(kit_key),
-    )
-    assert proc.returncode != 0
-    assert "'WHATEVER' is not one of" in proc.stdout + proc.stderr
-    repeated = _bootstrap(
-        bootstrap_env,
-        run_tooling,
-        _document() + "TS_AUTHKEY=tskey-auth-x-y\n",
-        "--host-key",
-        str(kit_key),
-    )
-    assert repeated.returncode != 0
-    assert "TS_AUTHKEY appears twice" in repeated.stdout + repeated.stderr
-
-
-def test_join_unit_started_after_key_exists(
-    bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
-) -> None:
-    _assert_ok(_bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key)))
-    calls = (bootstrap_env.log / "systemctl-calls").read_text(encoding="utf-8").splitlines()
-    assert "start tailscale-up.service auth=yes" in calls
-
-
 def test_mismatched_kit_host_key_refused(
     bootstrap_env: BootstrapEnv, run_tooling: ToolingCall, kit_key: Path
 ) -> None:
@@ -517,8 +352,8 @@ def test_kit_host_key_installed_and_services_restarted(
     public_fields = public.read_text(encoding="utf-8").split()
     assert public_fields[:2] == derived[:2]
     calls = (bootstrap_env.log / "systemctl-calls").read_text(encoding="utf-8")
-    assert "restart sshd " in calls
-    assert "restart caddy.service " in calls
+    assert "restart sshd" in calls
+    assert "restart caddy.service" in calls
 
 
 def test_no_host_key_keeps_sshd_generated(
@@ -554,6 +389,10 @@ def test_node_id_pinned_from_self_id(
     node_id = bootstrap_env.state_dir / "tailnet-node-id"
     assert node_id.read_text(encoding="utf-8") == NODE_ID + "\n"
     assert _mode(node_id) == 0o600
+    marker = bootstrap_env.state_dir / "tailscale-enrolled"
+    assert marker.is_file()
+    assert _mode(marker) == 0o600
+    assert not bootstrap_env.secrets_dir.exists()
 
 
 def test_tailnet_down_is_refusal(

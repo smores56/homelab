@@ -740,14 +740,14 @@ def test_warpgate_agent_key_service_registers_pubkey_after_broker_boot(
         "warpgate-gitops.service",
     } <= after
     assert unit.value("Unit", "ConditionPathExists") == (
-        "/var/home/agent/.ssh/id_ed25519_warpgate.pub"
+        "/var/lib/state/agent/coding/.ssh/id_ed25519_warpgate.pub"
     )
     assert unit.value("Service", "Type") == "oneshot"
     assert unit.value("Service", "RemainAfterExit") is None
     assert unit.value("Service", "User") == "root"
     assert unit.value("Service", "ExecStart") == (
         "/var/lib/materia/scripts/warpgate-access.sh sync-agent-key "
-        "/var/home/agent/.ssh/id_ed25519_warpgate.pub"
+        "/var/lib/state/agent/coding/.ssh/id_ed25519_warpgate.pub"
     )
     assert unit.value("Install", "WantedBy") == "multi-user.target"
     raw = _text(repo_root, WARPGATE + "/warpgate-agent-key.service")
@@ -802,7 +802,7 @@ def test_warpgate_agent_broker_wrapper_and_runbook_contract(repo_root: Path) -> 
         "not a network boundary",
         "tcp://127.0.0.1:18021",
         "--tcp=2222",
-        "/var/home/agent/.ssh/id_ed25519_warpgate",
+        "/var/lib/state/agent/coding/.ssh/id_ed25519_warpgate",
         "0700",
         "0600",
         "agent:<target>@access.stonecat-jazz.ts.net",
@@ -815,7 +815,6 @@ def test_warpgate_agent_broker_wrapper_and_runbook_contract(repo_root: Path) -> 
         "known-host HOST PORT KEY_TYPE KEY_BASE64",
         "sync-agent-key",
         "warpgate-agent-key.service",
-        "agent-home-seed.service",
         "ssh-config",
         "ssh smortress",
         "ssh -G smortress",

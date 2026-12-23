@@ -2,9 +2,9 @@
 # (10.89.78.2:18012 on agent-proxy.network).
 #
 # The bridge is assistant-only by membership, but host routing reaches bridge
-# container addresses: smortress host processes and the rootless coding
-# sandbox's pasta traffic originate on the host, and every peer on another
-# bridge arrives through the host's forwarding path. The CONNECT proxy has no
+# container addresses: smortress host processes and the rootful numeric coding
+# agent's host-uid 1000 traffic originate on the host, and every peer on
+# another bridge arrives through the host's forwarding path. The CONNECT proxy has no
 # client authentication, so only the assistant's fixed address (10.89.78.3)
 # may open the proxy listener. The hook priority is negative so the drops run
 # before firewalld's and netavark's accept chains: a later accept in another
@@ -13,7 +13,7 @@ table inet agent_proxy_guard {
   chain output {
     type filter hook output priority -10; policy accept;
 
-    ip daddr 10.89.78.2 tcp dport 18012 drop comment "host and rootless sandbox cannot reach proxy"
+    ip daddr 10.89.78.2 tcp dport 18012 drop comment "host and non-assistant host processes cannot reach proxy"
   }
 
   chain forward {

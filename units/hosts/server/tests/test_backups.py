@@ -196,9 +196,16 @@ def test_all_profiles_are_v2_mixins_for_exact_restore_units(repo_root: Path) -> 
             for target in TARGETS:
                 profile = f"{service}-{target}"
                 want.add(profile)
+                expected_backup: dict[str, Any] = {"source": sources}
+                if service == "agent-coding":
+                    expected_backup["exclude"] = [
+                        "/state/agent/coding/.local/share/mise",
+                        "/state/agent/coding/.cache",
+                        "/state/agent/coding/.local/state/mise",
+                    ]
                 assert profiles[profile] == {
                     "use": [{"name": target, "UNIT": service}],
-                    "backup": {"source": sources},
+                    "backup": expected_backup,
                 }
                 total += 1
         assert set(profiles) == want
@@ -235,7 +242,7 @@ def test_backup_services_bracket_recovery_points(repo_root: Path, tooling_cli, l
         assert "--privileged" not in text
         assert "--security-opt no-new-privileges" in text
         assert "--cap-drop=all" in text
-        assert "Requires=" in text and "sops-decrypt.service" in text
+        assert "Requires=" in text and "backup-secrets-render.service" in text
         assert "ExecStartPre=/usr/sbin/zfs snapshot" in text
         assert "ExecStopPost=-/usr/sbin/zfs destroy" in text
         assert "OnFailure=deploy-page@%n.service" in text
@@ -921,7 +928,7 @@ def test_every_backup_service_brackets_snapshot_with_hardened_container(
             requires = " ".join(
                 line.removeprefix("Requires=") for line in lines if line.startswith("Requires=")
             )
-            assert "sops-decrypt.service" in requires
+            assert "backup-secrets-render.service" in requires
             for path in paths:
                 if path.startswith("/raw/"):
                     group = path.removeprefix("/raw/").split("/", 1)[0]

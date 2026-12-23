@@ -38,6 +38,7 @@ Volume=/var/lib/caddy:/var/lib/caddy:rw,z
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 Restart=on-failure

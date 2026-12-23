@@ -25,9 +25,10 @@ Each controller mounts `/var/lib/homelab/age` read-only at `/run/materia-age`;
 each host's root-only age identity at `/var/lib/homelab/age/keys.txt` is
 operator-staged from the recovery kit, never baked into the bootc image. The
 laptop (`smorespro`) syncs after `network-online.target` on a persistent daily
-timer, with `tailscale-up.service` enrolling from operator-staged
-`/etc/homelab/tailscale-authkey`; its sync failure leaves the local shell
-usable and writes no `/var/lib/materia/first-sync.complete` marker.
+timer; its tailnet join is manual
+(`sudo tailscale up --ssh=false --operator=smores`) with no auth-key file or
+shipped join unit, and its sync failure leaves the local shell usable and writes
+no `/var/lib/materia/first-sync.complete` marker.
 
 The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 (`src/homelab/materia/`) and the pytest native contract suite (`tests/`).
@@ -41,22 +42,26 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `navidrome` | smortress | container, network, component `MANIFEST.toml` |
 | `syncthing` | smortress | sync, host-check and GUI proxy Caddy containers, `Caddyfile`, component `MANIFEST.toml` |
 | `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, component `MANIFEST.toml` |
-| `backups` | smortress | one shared `profiles.toml` and `backups-backup@.timer`; 12 services × `ssd`/`hdd`/`r2` concrete backup services and timer instances, component `MANIFEST.toml` |
-| `principals` | smortress, smorespro | shared `principals.conf` and `homes.conf` host-templated identities (`agent` on both, `assistant` on smortress), homes, linger, named ACLs, `principals-apply.service`, `principals-subuid.sh`, `principals-acl.sh` and fail-closed `principals-check.sh`, component `MANIFEST.toml` |
-| `agent` | smortress | assistant, model, gateway broker and egress proxy, JMAP adapter, egress-proxy, browser, config and source-watch containers, `templates/` (`AGENTS.md`, `opencode.json`, `egress-policy.json`, `watch-roots.json`, `hledger-accounts.json`, `coding/`), shared networks, collectors, mail stream, assistant updater, `agent-home-seed.service`, browser CDP socket proxy, component `MANIFEST.toml` |
+| `owner-secrets` | smortress, smorespro | root oneshot `owner-secrets-render.service`/`owner-secrets-render.sh` prepared to render the five `0600` `1000:1000` owner files under `/var/home/smores` from component-scoped Podman secrets (gh token, SSH key, shared OpenCode server password, Noctalia CalDAV password, wrapped sops age key); manifest declares `Secrets = []` and leaves the service `State = "lazy"`, `Disabled = true` until the owner adds the five `components.owner-secrets.*` leaves (see `docs/secrets.md`), component `MANIFEST.toml` |
+| `backups` | smortress | root oneshot `backup-secrets-render.service`/`backup-secrets-render.sh` extracting the existing `hosts.server.restic.password` and `hosts.server.r2` leaves at runtime to render `/run/homelab/secrets/restic-password.yaml` and `r2-credentials.yaml`; one shared `profiles.toml` and `backups-backup@.timer` with 12 services × `ssd`/`hdd`/`r2` concrete backup services and timer instances, component `MANIFEST.toml` |
+| `agent` | smortress | rootful numeric `967:967` assistant, model, gateway broker and egress proxy, rootful numeric `1000:1000` coding agent, egress-proxy, browser, config and source-watch containers, `templates/` (`AGENTS.md`, `opencode.json`, `egress-policy.json`, `watch-roots.json`, `hledger-accounts.json`, `coding/`), shared networks, collectors, mail stream, assistant updater, browser CDP socket proxy, component `MANIFEST.toml` |
 | `host-jobs` | smortress | GitHub capture and tailnet Serve reconciler, component `MANIFEST.toml` |
 | `zot` | smortress | pull-through registry cache container and `config.json`, component `MANIFEST.toml` |
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
 | `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config, component `MANIFEST.toml` |
-| `agent-laptop` | smorespro | `agent-laptop-setup.service` and `templates/coding/` rootless `agent-coding` Quadlet, pinned mise profile, one-coordinator plugin and code config, plus the `agent-laptop-agentgateway{,-egress}.container` MCP broker/relay and its `agent-laptop-{tools,tools-egress,egress}.network` bridges; component `MANIFEST.toml` |
+| `agent-laptop` | smorespro | rootful numeric `1000:1000` `agent-coding.container` and `templates/coding/` (pinned mise profile, one-coordinator plugin, key-free code config and entrypoint), plus the `agent-laptop-agentgateway{,-egress}.container` MCP broker/relay and its `agent-laptop-{tools,tools-egress,egress}.network` bridges; component `MANIFEST.toml` |
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `caddy.container`, `recovery.container`, `recovery.secret.json`, component `MANIFEST.toml` |
 
 `units/materia/state/secrets/vault.yml` is the single central SOPS vault:
-`components.<component>.<secret>` holds component-scoped runtime secrets and the
-other unit-owner roots hold host, dotfiles, tofu and recovery credentials.
-`docs/secrets.md` owns the credential rows, namespaces and rotation; live apply,
-upgrade and proof steps stay in `units/hosts/server/runbook.md` and
-`units/hosts/edge/runbook.md`.
+`components.<component>.<secret>` holds declared component-scoped runtime
+secrets and the other unit-owner roots hold host boot/runtime-backup sources,
+legacy `dotfiles` values, tofu and recovery credentials. The `owner-secrets` and
+`agent` Fastmail additions are migration-gated: no manifest declares a leaf
+absent from the tracked vault, and the `backups` renderer reads the existing
+`hosts.server.restic.password` and `hosts.server.r2` leaves directly.
+`docs/secrets.md` owns the credential rows, namespaces, migration gates and
+rotation; live apply, upgrade and proof steps stay in
+`units/hosts/server/runbook.md` and `units/hosts/edge/runbook.md`.
 
 ## Backup generator
 
@@ -153,14 +158,12 @@ and restore notes are in `docs/secrets.md`.
   gateway configs; `uv run --locked --all-packages pytest units/hosts/laptop/tests`
   covers the laptop manifest, controller and staged-key contract.
 - `zot`: the Materia tests cover the pull-through cache config.
-- Application packages: `units/agents/agent-jmap/README.md` and
-  `units/agents/agent-egress/README.md` document their run commands, state and
-  configuration;
+- Application packages: `units/agents/agent-egress/README.md` documents its run
+  commands, state and configuration;
   `units/agents/data-plane/README.md` covers the collectors and
   `units/recovery/README.md` the reader library. Their tests are:
 
   ```sh
-  uv run --locked --all-packages pytest units/agents/agent-jmap/tests
   uv run --locked --all-packages pytest units/agents/agent-egress/tests
   uv run --locked --all-packages pytest units/agents/data-plane/tests
   uv run --locked --all-packages pytest units/recovery/tests
@@ -250,57 +253,81 @@ path, pause the peers, and designate a primary first (`units/hosts/server/runboo
 
 ### agent and host-jobs
 
-The `principals` component is the shared source for the host agent identities
-and home grants. Its `principals.conf.gotmpl` renders `agent` (uid/gid 968) on
-both `smortress` and `smorespro`, adding `assistant` (uid/gid 967) only on
-smortress; `homes.conf.gotmpl` creates the private homes and linger file and
-the owner/agent and Documents named ACLs. `principals-apply.service` runs
-`systemd-sysusers`, `principals-subuid.sh` for the agent's 65536-ID subordinate
-ranges, `systemd-tmpfiles --create`, `principals-acl.sh` to apply and recursively
-enforce the Documents ACLs and clear inherited container-store ACLs, and
-`principals-check.sh` as a fail-closed live drift check. The agent seed
-services carry `Requires=`/`After=principals-apply.service`, and the apply
-service is ordered before `agent-config.service`, `agent-local.service` and
-the laptop setup service.
+Both agent workloads are rootful numeric Quadlets with no OS agent or assistant
+accounts, no principals component, no linger/subuid management and no named
+ACLs. The personal assistant runs as `967:967` in `agent-local` with state at
+`/var/lib/state/agent/local`; its shared `opencode.json` and `AGENTS.md` are
+mounted read-only from the component templates and `agent-config.service` writes
+only the minimal `0600` `service.json` runtime file (password and `SHELL`) from
+the `agent-assistant-password` Podman secret. It never mounts the owner's
+`Documents`. The coding agent runs as `1000:1000` in `agent-coding` on smortress
+and the laptop, with state at `/var/lib/state/agent/coding`, read-only shared
+config from the component's `templates/coding/` tree, and the owner's
+`Documents` bind-mounted read-write; its entrypoint reads the
+`agent-coding-password`/`agent-laptop-coding-password` secret from a 0400 mount
+and writes only the minimal `service.json`, and runs mise into the per-agent
+state tree under `/var/lib/state/agent/coding/.local`.
+
+The `owner-secrets` component is assigned to smortress and the laptop only and
+its renderer is written for the owner's five files under `/var/home/smores`
+(`~/.config/gh/token`, `~/.ssh/id_smortress`,
+`~/.config/opencode/server-password`,
+`~/.config/noctalia/fastmail-caldav-password`, `~/.config/sops/keys.age`) mode
+`0600` owned by `1000:1000`; the work Mac stays manual in 1Password. Those five
+`components.owner-secrets.*` leaves are not in the tracked vault yet, so the
+manifest declares `Secrets = []`, leaves the service `State = "lazy"` /
+`Disabled = true`, and the renderer fails closed until the owner migration in
+`docs/secrets.md` adds them. The `backups` component extracts the
+existing `hosts.server.restic.password` and `hosts.server.r2` leaves from the
+central vault with `/usr/bin/sops` and the machine age identity, rendering
+`/run/homelab/secrets/restic-password.yaml` and
+`/run/homelab/secrets/r2-credentials.yaml` for the backup containers.
 
 The `agent` component carries the personal assistant, local model, gateway
 broker `agentgateway` and secret-free egress proxy `agentgateway-egress`, the
 agent-facing MCP broker `agentgateway-agents` and its secret-free egress adapter
-`agentgateway-agents-egress`, the secret-free-at-rest JMAP adapter `agent-jmap`,
-collectors, mail stream, assistant updater and `agent-home-seed.service`. The `agent-mail-stream` and `agent-collect-calendar` collectors are
-enabled after the cutover and dial Fastmail's `imap.fastmail.com:993` and
-`https://caldav.fastmail.com/dav/` endpoints with the collectors-only Fastmail
-app password; the `host-jobs` component carries the GitHub capture and the tailnet Serve
-reconciler. The gateway broker is the only holder of the Immich API key and
-Fastmail API token, serves MCP at fixed `10.89.75.2:18011` on the
-no-default-route `agent-gateway.network` (`10.89.75.0/24`), and reaches only the
-internal `agent-immich.network` (`10.89.76.0/24`, peer `immich-server`
-`10.89.76.3`) and `agent-jmap.network` (`10.89.77.0/24`, adapter
-`10.89.77.3:18013`). The egress proxy binds `10.89.78.2:18012` on the
-assistant-only `agent-proxy.network` (`10.89.78.0/24`) and reaches the public
-internet only through the filtered `agent-egress.network` with a TLS-SNI-pinned
-`agent.tinyfish.ai:443` allowlist. The assistant joins `agent-local.network`,
-`agent-gateway.network:ip=10.89.75.3` and `agent-proxy.network:ip=10.89.78.3`,
-keeps the direct `TINYFISH_API_KEY` environment secret, and has no default
-route. The four assistant peer-isolation bridges (`agent-gateway`, `agent-proxy`,
-`agent-immich`, `agent-jmap`) set `Options=no_default_route=true`, `IPv6=false`
-and `NetworkDeleteOnStop=true`. `agent-gateway-network.service` and
-`agent-proxy-network.service` load fixed-listener nftables guards in
-`ExecStartPost` that drop host-originated and non-assistant routed traffic to
-the broker and proxy ports. The coding-agent MCP pair uses sealed
-`agent-tools.network` (`10.89.79.0/24`) and `agent-tools-egress.network`
-(`10.89.80.0/24`): `agentgateway-agents` holds only the GitHub token and
-TinyFish key, binds `10.89.79.2:18014` and `10.89.79.2:18015` (published
-`127.0.0.1:18015` for Tailscale Serve `svc:agent-tools`), and reaches the
-secret-free `agentgateway-agents-egress` at `10.89.80.3:18016`/`:18017`; the
-adapter is the only new member of `agent-egress.network`. Its
-`agent-tools-network.service` loads `agent_tools_guard` in `ExecStartPost`,
-admitting host uid 968 to `:18014` and host root to `:18015` while dropping
-other host users and routed peers. See the runbook §5.28 recovery matrix for
-their `RestartedBy` consumers. Live sign-in, WebUI, model, runtime drill,
-data-plane and backup steps stay in `units/hosts/server/runbook.md`
-(§5.4–§5.13, §6.3, §6.5); the gateway and search proofs are §5.5–§5.6,
-and the agent's read paths are §5.13.
+`agentgateway-agents-egress`, collectors, mail stream and assistant updater;
+the grouped `backups` component owns the feeds, agent-local and agent-coding
+backup profiles. The prepared
+`agent-mail-stream` resource dials `imap.fastmail.com:993` with the Mail-only
+`agent-fastmail-mail-password`, and `agent-collect-calendar` dials
+`https://caldav.fastmail.com/dav/` with the separate Calendars-scoped
+`agent-fastmail-calendar-password` shared with vdirsyncer/Noctalia. Both
+Fastmail leaves are pending the owner/operator SOPS migration: the `agent`
+manifest declares neither until they exist in the tracked vault, and the
+prepared services stay `Disabled = true` and fail closed for the missing
+Podman secrets. There is no JMAP
+token, JMAP adapter or mailbox tool surface. The `host-jobs` component carries
+the GitHub capture and the tailnet Serve reconciler. The
+gateway broker is the only holder of the Immich API key, serves MCP at fixed
+`10.89.75.2:18011` on the no-default-route `agent-gateway.network`
+(`10.89.75.0/24`), and reaches only the internal `agent-immich.network`
+(`10.89.76.0/24`, peer `immich-server` `10.89.76.3`). The egress proxy binds
+`10.89.78.2:18012` on the assistant-only `agent-proxy.network`
+(`10.89.78.0/24`) and reaches the public internet only through the filtered
+`agent-egress.network` with a TLS-SNI-pinned `agent.tinyfish.ai:443` allowlist.
+The assistant joins `agent-local.network`, `agent-gateway.network:ip=10.89.75.3`
+and `agent-proxy.network:ip=10.89.78.3`, keeps the direct `TINYFISH_API_KEY`
+environment secret, and has no default route. The three assistant
+peer-isolation bridges (`agent-gateway`, `agent-proxy`, `agent-immich`) set
+`Options=no_default_route=true`, `IPv6=false` and `NetworkDeleteOnStop=true`.
+`agent-gateway-network.service` and `agent-proxy-network.service` load
+fixed-listener nftables guards in `ExecStartPost` that drop host-originated and
+non-assistant routed traffic to the broker and proxy ports. The coding-agent MCP
+pair uses sealed `agent-tools.network` (`10.89.79.0/24`) and
+`agent-tools-egress.network` (`10.89.80.0/24`): `agentgateway-agents` holds
+only the GitHub token and TinyFish key, binds `10.89.79.2:18014` and
+`10.89.79.2:18015` (published `127.0.0.1:18015` for Tailscale Serve
+`svc:agent-tools`), and reaches the secret-free `agentgateway-agents-egress` at
+`10.89.80.3:18016`/`:18017`; the adapter is the only new member of
+`agent-egress.network`. Its `agent-tools-network.service` loads
+`agent_tools_guard` in `ExecStartPost`, admitting host uid 1000 to `:18014` and
+host root to `:18015` while dropping other host users and routed peers. See the
+runbook §5.28 recovery matrix for their `RestartedBy` consumers. Live sign-in,
+WebUI, model, runtime drill, data-plane, backup and home-restore steps stay in
+`units/hosts/server/runbook.md` (§5.4–§5.13, §6.3, §6.5, §7.1); the gateway and
+search proofs are §5.5–§5.6, and the agent's read paths are §5.13.
+
 
 ### zot
 

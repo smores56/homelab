@@ -13,7 +13,6 @@ from typing import Any
 STATE_RELATIVE = Path("units/materia/state")
 EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
     "smortress": (
-        "principals",
         "opdshelf",
         "beszel",
         "navidrome",
@@ -26,9 +25,10 @@ EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
         "build-cache",
         "wallpapers",
         "warpgate",
+        "owner-secrets",
     ),
     "smoresnet": ("gateway",),
-    "smorespro": ("principals", "agent-laptop"),
+    "smorespro": ("agent-laptop", "owner-secrets"),
 }
 ALLOWED_ROOT_SECTIONS = frozenset(
     {"Hosts", "Roles", "Overrides", "Extensions", "Remotes", "Snippets"}
@@ -94,6 +94,23 @@ DATA_SUFFIXES = frozenset(
 BINARY_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".ico", ".woff", ".woff2"})
 DATA_FILENAMES = frozenset({"Caddyfile", "bash"})
 SECRET_TOKEN = re.compile(r"(?<![A-Za-z0-9_-])materia-[A-Za-z0-9][A-Za-z0-9_-]*")
+# Component-scoped secrets whose runtime resources are already written for the
+# rootful/owner-secrets/Fastmail split, but whose SOPS leaves cannot be added
+# without the admin age identity that re-encrypts and MACs the central vault.
+# Manifests must not declare these until that owner/operator migration lands.
+OWNER_MIGRATION_SECRETS: dict[str, tuple[str, ...]] = {
+    "agent": (
+        "agent-fastmail-mail-password",
+        "agent-fastmail-calendar-password",
+    ),
+    "owner-secrets": (
+        "github-token",
+        "smortress-private-key",
+        "opencode-server-password",
+        "fastmail-caldav-password",
+        "sops-age-key",
+    ),
+}
 
 
 def load_toml(path: Path) -> dict[str, Any]:

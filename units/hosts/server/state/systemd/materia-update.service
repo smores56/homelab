@@ -17,7 +17,7 @@ Documentation=https://github.com/smores56/homelab/blob/main/units/materia/README
 # is not a boot failure, so greenboot does not own it.
 OnFailure=deploy-page@%n.service
 Requires=podman.socket
-After=network-online.target tailscale-up.service podman.socket
+After=network-online.target podman.socket
 Wants=network-online.target
 
 [Service]
@@ -60,3 +60,4 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --volume /etc/systemd/system:/etc/systemd/system \
   ghcr.io/stryan/materia:stable update
 TimeoutStartSec=900
+PrivateTmp=yes

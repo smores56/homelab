@@ -1,8 +1,8 @@
 # The egress policy for agent-egress.network, rendered per boot by
 # `agent-egress` with the bridge's allocated subnet and gateway.
 #
-# The bridge is internet-connected by design: the egress proxy and the JMAP
-# adapter need public egress. What it must never be is a route into the
+# The bridge is internet-connected by design: the egress proxy and the
+# agent MCP egress adapter need public egress. What it must never be is a route into the
 # tailnet, the private LAN, link-local space, or the smortress host. The policy
 # is attached to the bridge's own source subnet, not to an interface name and
 # not to a container: every container on agent-egress.network -- now the egress
