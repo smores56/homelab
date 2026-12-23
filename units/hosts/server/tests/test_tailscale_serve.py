@@ -429,7 +429,7 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
     assert "--set-path=/wallpapers" not in script
 
     route_targets = service_targets
-    no_serve_ports = {9222, 18015, 8384}
+    no_serve_ports = {9222, 8384}
     proxied_pairs: dict[int, int] = {}
     app_containers = [
         repo_root / MATERIA / path
@@ -441,7 +441,7 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
             "syncthing/syncthing.container",
             "agent/agent-model.container",
             "agent/agent-local.container",
-            "agent/agentgateway-agents.container",
+            "agent/agentgateway.container",
             "agent/browser.container",
         )
     ]

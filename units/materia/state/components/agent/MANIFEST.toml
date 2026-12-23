@@ -2,11 +2,7 @@
 # directly.
 Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-coding-password", "agent-immich-api-key", "agent-tinyfish-api-key"]
 
-Scripts = ["agent-gateway-guard.sh", "assistant-opencode-update.sh", "templates/coding/entrypoint.sh"]
-
-[[Services]]
-Service = "agent-config.service"
-RestartedBy = ["agent-config.container", "templates/AGENTS.md", "templates/opencode.json"]
+Scripts = ["agent-entrypoint.sh", "assistant-automation.sh"]
 
 [[Services]]
 Service = "agent-local-network.service"
@@ -14,27 +10,15 @@ RestartedBy = ["agent-local.network"]
 
 [[Services]]
 Service = "agent-gateway-network.service"
-RestartedBy = ["agent-gateway.network", "agent-gateway-guard.sh", "agent-gateway-guard.nft"]
-
-[[Services]]
-Service = "agent-proxy-network.service"
-RestartedBy = ["agent-proxy.network", "agent-gateway-guard.sh", "agent-proxy-guard.nft"]
-
-[[Services]]
-Service = "agent-tools-network.service"
-RestartedBy = ["agent-tools.network", "agent-gateway-guard.sh", "agent-tools-guard.nft"]
-
-[[Services]]
-Service = "agent-tools-egress-network.service"
-RestartedBy = ["agent-tools-egress.network"]
-
-[[Services]]
-Service = "agent-egress-network.service"
-RestartedBy = ["agent-egress.network"]
+RestartedBy = ["agent-gateway.network"]
 
 [[Services]]
 Service = "agent-immich-network.service"
 RestartedBy = ["agent-immich.network"]
+
+[[Services]]
+Service = "agent-egress-network.service"
+RestartedBy = ["agent-egress.network"]
 
 [[Services]]
 Service = "agent-model.service"
@@ -44,7 +28,7 @@ RestartedBy = ["agent-model.container", "agent-local.network"]
 Service = "agent-coding.service"
 RestartedBy = [
   "agent-coding.container",
-  "templates/coding/entrypoint.sh",
+  "agent-entrypoint.sh",
   "templates/coding/AGENTS.md",
   "templates/coding/mise-agent.toml",
   "templates/coding/opencode.json",
@@ -66,11 +50,14 @@ RestartedBy = [
 Service = "agent-local.service"
 RestartedBy = [
   "agent-local.container",
+  "agent-entrypoint.sh",
   "agent-local.network",
   "agent-gateway.network",
-  "agent-proxy.network",
   "templates/AGENTS.md",
+  "templates/mise-agent.toml",
   "templates/opencode.json",
+  "templates/shell/opencode/bash",
+  "templates/todo.conf",
 ]
 
 [[Services]]
@@ -79,15 +66,7 @@ RestartedBy = ["agentgateway.container", "gateway/config.yaml", "gateway/immich.
 
 [[Services]]
 Service = "agentgateway-egress.service"
-RestartedBy = ["agentgateway-egress.container", "gateway/egress.yaml", "agent-proxy.network", "agent-egress.network"]
-
-[[Services]]
-Service = "agentgateway-agents.service"
-RestartedBy = ["agentgateway-agents.container", "gateway/agents.yaml", "agent-tools.network", "agent-tools-egress.network"]
-
-[[Services]]
-Service = "agentgateway-agents-egress.service"
-RestartedBy = ["agentgateway-agents-egress.container", "gateway/agents-egress.yaml", "agent-tools-egress.network", "agent-egress.network"]
+RestartedBy = ["agentgateway-egress.container", "gateway/egress.yaml", "agent-gateway.network", "agent-egress.network"]
 
 # The Immich server consumes the internal agent-immich bridge owned by this
 # component; its full service row lives in the immich component.
@@ -101,26 +80,14 @@ Service = "browser.service"
 RestartedBy = ["browser.container"]
 
 [[Services]]
-Service = "assistant-opencode-update.service"
+Service = "assistant-automation.service"
 Type = "unit"
 State = "lazy"
 Disabled = true
 Oneshot = true
-RestartedBy = ["assistant-opencode-update.service", "assistant-opencode-update.sh"]
+RestartedBy = ["assistant-automation.service", "assistant-automation.sh"]
 
 [[Services]]
-Service = "assistant-opencode-update.timer"
+Service = "assistant-automation.timer"
 Type = "unit"
-RestartedBy = ["assistant-opencode-update.timer"]
-
-[[Services]]
-Service = "browser-cdp-proxy.socket"
-Type = "unit"
-RestartedBy = ["browser-cdp-proxy.socket", "browser-cdp-proxy.service"]
-
-[[Services]]
-Service = "browser-cdp-proxy.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-RestartedBy = ["browser-cdp-proxy.service"]
+RestartedBy = ["assistant-automation.timer"]

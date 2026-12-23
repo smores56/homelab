@@ -1,106 +1,68 @@
-# The personal OpenCode assistant. It serves the assistant's sessions and WebUI
-# from three sealed networks: agent-local.network reaches the model,
-# agent-gateway.network reaches the fixed-address gateway MCP broker, and
-# agent-proxy.network reaches the fixed-address egress proxy. None has a default
-# route, so the assistant has no arbitrary path out and the server has no
-# public egress.
+# The personal OpenCode assistant. It starts directly from the upstream Wolfi
+# base and runs the read-only Materia entrypoint as numeric uid/gid 967; the
+# per-agent state dataset is its only writable home. Shared config is mounted
+# read-only from the component templates and symlinked into that state tree.
 #
-# The tailnet still reaches the WebUI because Serve forwards to
-# 127.0.0.1:49376, which is host-side DNAT -- a published port, not a route in
-# this container's namespace.
-#
-# The server password is not in this unit. agent-config.service writes only the
-# minimal $HOME/.config/opencode/service.json runtime file every boot from the
-# agent-assistant-password Podman secret; opencode.json and AGENTS.md are
-# mounted read-only from the component templates.
-#
-# The TinyFish API key is a Podman environment secret injected directly into the
-# assistant process as TINYFISH_API_KEY; it is not in service.json or the
-# agent-local backup dataset. HTTPS_PROXY and NO_PROXY send the built-in
-# TinyFish websearch through the egress proxy at 10.89.78.2:18012.
-#
-# ReadOnly=false is deliberate: OpenCode writes its config, sessions, database
-# and workspace under $HOME (/opt/data). User=967:967 is the assistant's own
-# principal, not the shared application uid 1000 and not the coding agent, so
-# the runtime runs unprivileged from the start and every capability drops.
-#
-# /srv/files is the personal data plane (SDLC #995, #1000): one Syncthing folder
-# holding the todo list, the Obsidian notes and the vault, mounted rather than
-# served, because the runtime's own shell, read and write tools are the
-# interface now. The root is read-only so a write beside the three directories
-# cannot land on the container's overlay and vanish on restart. The writable
-# children are nested binds, which Podman orders by path depth: todos and notes
-# win over the read-only parent, and the vault stays read-only at the kernel.
-#
-# The libraries and the API sources are the rest of the data plane (design
-# #1204, #1267). /srv/photos and /srv/music are mounted where they already live,
-# read-only: they are Restic-backed trees, and a shell that could edit one is a
-# mount that contradicts every backup policy it has. Mail, calendar, finance,
-# history and SDLC are the raw datasets mounted read-only below; the assistant
-# reads them directly, with no collector feed ledger between the data and the
-# reader.
+# The assistant joins two sealed, no-default-route bridges: agent-local.network
+# reaches the local llama.cpp model, and agent-gateway.network reaches the
+# credential-injecting agentgateway broker plus its secret-free egress proxy.
+# The tailnet reaches the WebUI through the host-side published port and
+# Tailscale Serve; published ports are DNAT, not egress. The server password is
+# injected from the agent-assistant-password Podman secret as an environment
+# value; OpenCode removes it from every spawned tool's environment. No provider
+# API key lives in this container.
 [Unit]
-Description=OpenCode personal assistant (local model, no egress)
-Requires=zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service agent-config.service
-After=network-online.target zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service agent-config.service agent-model.service
-Wants=network-online.target agent-model.service
+Description=OpenCode personal assistant (local model, no direct egress)
+Requires=zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service agent-local-network.service agent-gateway-network.service
+After=network-online.target zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service agent-local-network.service agent-gateway-network.service agent-model.service agentgateway.service agentgateway-egress.service
+Wants=network-online.target agent-model.service agentgateway.service agentgateway-egress.service
 
 [Container]
-Image=ghcr.io/smores56/homelab/assistant:latest
+Image=cgr.dev/chainguard/wolfi-base:latest
 AutoUpdate=registry
 ContainerName=agent-local
 Network=agent-local.network
 Network=agent-gateway.network:ip=10.89.75.3
-Network=agent-proxy.network:ip=10.89.78.3
 User=967:967
-# The image entrypoint chooses $HOME/opencode/bin/current, then last-good, then
-# the image bootstrap. The server reads its port, password and environment from
-# the minimal service.json under the same HOME.
-Exec=serve --service --hostname 0.0.0.0
+RunInit=true
+Entrypoint=/opt/agent-entrypoint.sh
+Exec=serve --hostname 0.0.0.0 --port 49376
 Environment=HOME=/opt/data
-Environment=SHELL=/bin/bash
+Environment=AGENT_CONFIG_DIR=/opt/agent-config
 Environment=TZ=America/New_York
-Environment=HTTPS_PROXY=http://10.89.78.2:18012
-Environment=NO_PROXY=agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2
-Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY
+Environment=HTTPS_PROXY=http://10.89.75.4:18012
+Environment=https_proxy=http://10.89.75.4:18012
+Environment=HTTP_PROXY=http://10.89.75.4:18012
+Environment=http_proxy=http://10.89.75.4:18012
+Environment=NO_PROXY=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4
+Environment=no_proxy=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4
+Environment=SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+WorkingDir=/opt/data
+Secret=materia-agent-assistant-password,type=env,target=OPENCODE_SERVER_PASSWORD
 Volume=/var/lib/state/agent/local:/opt/data:z
-# Shared config files are mounted read-only from the Materia component; the
-# state dataset holds sessions, workspace and the minimal runtime service.json.
-Volume=/var/lib/materia/components/agent/templates/opencode.json:/opt/data/.config/opencode/opencode.json:ro,z
-Volume=/var/lib/materia/components/agent/templates/AGENTS.md:/opt/data/.config/opencode/AGENTS.md:ro,z
+Volume=/var/lib/materia/components/agent/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
+Volume=/var/lib/materia/components/agent/templates:/opt/agent-config:ro,z
 # The personal plane. No :z: the dataset keeps its container_file_t label, and a
 # relabel on a Syncthing folder would churn a tree this unit does not own.
 Volume=/srv/files:/srv/files:ro
-# The two write targets: the list the assistant manages and the notes it edits.
 Volume=/srv/files/todos:/srv/files/todos:rw
 Volume=/srv/files/notes:/srv/files/notes:rw
-# The one surviving permission rule: the vault is read-only to the assistant, and
-# the mount is what says so.
 Volume=/srv/files/vault:/srv/files/vault:ro
-# The libraries, where they live: read-only, and no :z for the same reason the
-# plane above has none -- these datasets keep their container_file_t label.
 Volume=/srv/photos:/srv/photos:ro
 Volume=/srv/music:/srv/music:ro
-# The book library, read-only. The machine-owned git workspace and the
-# wallpaper tree stay outside the assistant: they are not the personal data
-# plane and the agent may read them. Writes stay todos, notes and its own home.
 Volume=/srv/books:/srv/books:ro
-# Mail, calendar, finance, history and SDLC, read-only at the kernel: the
-# collectors write them, and an assistant that could edit one would be writing
-# into a Restic-backed raw dataset.
 Volume=/srv/email:/opt/data/email:ro
 Volume=/srv/calendar:/opt/data/calendar:ro
 Volume=/srv/finance:/srv/finance:ro
 Volume=/srv/history:/srv/history:ro
 Volume=/srv/sdlc:/srv/sdlc:ro
 PublishPort=127.0.0.1:49376:49376
-ReadOnly=false
+ReadOnly=true
 Tmpfs=/tmp:rw,size=64m
 NoNewPrivileges=true
 DropCapability=ALL
 
 [Service]
-# 143 is SIGTERM, which a deliberate stop sends: not a failure.
 SuccessExitStatus=143
 Restart=on-failure
 TimeoutStartSec=300

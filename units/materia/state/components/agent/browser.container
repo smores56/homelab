@@ -1,40 +1,26 @@
-# The disposable browser agents drive: Chromium with a CDP socket on 9222 and
-# nothing else in the image.
-#
-# Loopback publish only, and deliberately not a Serve route: CDP has no
-# authentication of its own, so a tailnet path would hand every tailnet peer the
-# browser. The client (`agent-browser`) runs on this host and dials
-# 127.0.0.1:9222; the human's client only ever talks to OpenCode, so the browser
-# executes here whether the session is open on the desktop app or the phone.
-#
-# The image is this repository's derived `browser` image (units/agents/browser),
-# built from upstream `chromedp/headless-shell` and signed/published like the
-# other built images. Upstream ships DejaVu and no CJK face, so the derived image
-# installs Noto Sans CJK and runs fontconfig's cache there; the bootc image no
-# longer carries the font package or a bind mount. Its entrypoint runs a socat
-# listener on every interface in front of the browser's own loopback DevTools
-# socket (`headless-shell` ignores --remote-debugging-address), which is why the
-# publish below needs no Exec flags.
-#
-# There is no dataset and no ReadOnly: the profile is container-local, so a
-# restart forgets cookies and logins, and Chromium needs the writable tree.
-# Give it a state dataset if browsing should survive a container restart.
+# The disposable browser agents drive: an upstream headless Chromium image
+# with Noto emoji and CJK fonts, serving CDP on loopback port 9222. The image is
+# pulled directly from its upstream tag, not built here. Loopback publish keeps
+# CDP off the tailnet; the rootful host-network coding agent reaches
+# 127.0.0.1:9222. The profile and cache live on tmpfs, so a restart starts
+# clean with no saved logins.
 [Unit]
 Description=Headless Chromium for agent browsing (CDP on loopback)
 After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab/browser:latest
+Image=docker.io/zenika/alpine-chrome:latest
 AutoUpdate=registry
 ContainerName=browser
 PublishPort=127.0.0.1:9222:9222
 ShmSize=1g
+Exec=--no-sandbox --disable-dev-shm-usage --user-data-dir=/tmp/chromium --remote-debugging-address=0.0.0.0 --remote-debugging-port=9222 about:blank
+Tmpfs=/tmp:rw,size=256m
 NoNewPrivileges=true
-Tmpfs=/tmp:rw,size=64m
+DropCapability=ALL
 
 [Service]
-# 143 is SIGTERM, which a deliberate stop sends: not a failure.
 SuccessExitStatus=143
 Restart=on-failure
 TimeoutStartSec=600

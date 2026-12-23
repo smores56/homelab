@@ -1,0 +1,14 @@
+[Unit]
+Description=Ensure the weekly OpenCode assistant automation exists
+After=agent-local.service network-online.target
+Requires=agent-local.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/materia/scripts/assistant-automation.sh
+TimeoutStartSec=300
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

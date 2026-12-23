@@ -33,11 +33,8 @@
 # resolves through the CDI spec that nvidia-cdi.service generates at
 # boot, which is why this unit is ordered after it.
 #
-# `User=1000:1000` follows the shared convention, and the state/agent-* datasets
-# are owned by uid 1000 for it. The runtime image (agent-runtime) drops privileges
-# to uid 10000 internally, which is *not* honoured here on purpose: a container
-# uid that no dataset is owned by cannot write its own state. See the residual risk
-# in units/server/runbook.md.
+# `User=1000:1000` is the shared owner numeric uid; the container only reads the
+# mounted model cache, so no state dataset needs to be owned by it.
 [Unit]
 Description=llama.cpp model server for the agent-local deployment
 Requires=zfs-ready@cache.service nvidia-cdi.service

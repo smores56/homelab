@@ -1,18 +1,11 @@
-# The agentgateway MCP broker: the only container that holds the brokered
-# Immich API key. It serves the assistant's single MCP endpoint on fixed
-# 10.89.75.2:18011 and reaches only the internal Immich bridge; none of its
-# networks has a default route, so its credentials cannot be spent on arbitrary
-# public egress. The broker exposes only the curated Immich tool surface. The
-# secret-free egress proxy is a separate container from the same digest-pinned
-# image because v1.8.1's tunnel-mode CONNECT policy is process-global, and it
-# sits on its own assistant-only proxy bridge so the broker and proxy are not L2
-# peers.
-#
-# Nothing is published on the host. The root is read-only with every capability
-# dropped, and /run/secrets is a tmpfs for the 0400 mounts. Configuration and
-# the curated OpenAPI schemas are component data resources mounted read-only.
+# The host's single credential-injecting agentgateway MCP broker. It holds the
+# Immich API key, the coding GitHub token and the TinyFish API key, serves
+# separate reviewed assistant and coding MCP endpoints on fixed
+# 10.89.75.2:18011, and reaches upstream only through the secret-free egress
+# proxy on the same sealed bridge. None of its networks has a default route and
+# no port is published. The root is read-only with every capability dropped.
 [Unit]
-Description=agentgateway MCP broker (Immich tools)
+Description=agentgateway MCP broker (Immich, GitHub and TinyFish tools)
 Requires=agent-gateway-network.service agent-immich-network.service
 After=network-online.target agent-gateway-network.service agent-immich-network.service
 Wants=network-online.target
@@ -26,16 +19,15 @@ User=65532:65532
 Exec=--file /etc/agentgateway/config.yaml
 Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z
 Secret=materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=65532,gid=65532,mode=0400
+Secret=materia-agent-coding-github-token,type=mount,target=/run/secrets/agent-coding-github-token,uid=65532,gid=65532,mode=0400
+Secret=materia-agent-tinyfish-api-key,type=mount,target=/run/secrets/agent-tinyfish-api-key,uid=65532,gid=65532,mode=0400
 ReadOnly=true
-# crun 1.31 stopped creating a mounted secret's mount point on a read-only
-# rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+Tmpfs=/tmp:rw,size=64m
 NoNewPrivileges=true
 DropCapability=ALL
-Tmpfs=/tmp:rw,size=64m
 
 [Service]
-# 143 is SIGTERM, which a deliberate stop sends: not a failure.
 SuccessExitStatus=143
 Restart=on-failure
 TimeoutStartSec=120

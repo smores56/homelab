@@ -1,31 +1,30 @@
-# The laptop's agent-facing agentgateway MCP broker: reviewed GitHub and
-# TinyFish tool names only, no local provider secret, no default-route bridge.
-# It reaches the secret-free relay in agent-laptop-agentgateway-egress on the
-# sealed agent-laptop-tools-egress.network bridge. The root is read-only with
-# every capability dropped; configuration is mounted read-only from the
-# component directory.
+# The laptop's single credential-injecting agentgateway MCP broker: reviewed
+# GitHub and TinyFish tool names only, two mounted owner-migration-gated
+# secrets, and no default-route bridge. It reaches the secret-free egress proxy
+# at 10.89.75.4 on the sealed agent-laptop-gateway bridge. The root is
+# read-only with every capability dropped; service root is unneeded.
 [Unit]
 Description=agent-laptop agentgateway MCP broker (GitHub and TinyFish tools)
-Requires=agent-laptop-tools-network.service agent-laptop-tools-egress-network.service
-After=network-online.target agent-laptop-tools-network.service agent-laptop-tools-egress-network.service
+Requires=agent-laptop-gateway-network.service
+After=network-online.target agent-laptop-gateway-network.service
 Wants=network-online.target
 
 [Container]
 Image=cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
 ContainerName=agent-laptop-agentgateway
-Network=agent-laptop-tools.network:ip=10.89.79.2
-Network=agent-laptop-tools-egress.network:ip=10.89.80.2
-PublishPort=127.0.0.1:18014:18014
+Network=agent-laptop-gateway.network:ip=10.89.75.2
 User=65532:65532
 Exec=--file /etc/agentgateway/agents.yaml
 Volume=/var/lib/materia/components/agent-laptop/gateway:/etc/agentgateway:ro,z
+Secret=materia-agent-laptop-github-token,type=mount,target=/run/secrets/agent-laptop-github-token,uid=65532,gid=65532,mode=0400
+Secret=materia-agent-laptop-tinyfish-api-key,type=mount,target=/run/secrets/agent-laptop-tinyfish-api-key,uid=65532,gid=65532,mode=0400
 ReadOnly=true
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+Tmpfs=/tmp:rw,size=64m
 NoNewPrivileges=true
 DropCapability=ALL
-Tmpfs=/tmp:rw,size=64m
 
 [Service]
-# 143 is SIGTERM, which a deliberate stop sends: not a failure.
 SuccessExitStatus=143
 Restart=on-failure
 TimeoutStartSec=120

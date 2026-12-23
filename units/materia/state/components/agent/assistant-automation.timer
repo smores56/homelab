@@ -1,0 +1,11 @@
+[Unit]
+Description=Reconcile the weekly assistant OpenCode automation
+
+[Timer]
+OnBootSec=3min
+OnCalendar=Mon *-*-* 07:30:00 America/New_York
+Persistent=false
+Unit=assistant-automation.service
+
+[Install]
+WantedBy=timers.target

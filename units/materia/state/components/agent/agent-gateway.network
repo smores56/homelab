@@ -1,12 +1,9 @@
-# The sealed bridge between the personal assistant (10.89.75.3) and the
-# agentgateway MCP broker (10.89.75.2).
-#
-# It is deliberately not Internal=true: bridge DNS and the assistant's published
-# loopback DNAT rely on the bridge being forwarding-enabled. Egress is denied by
-# the route instead -- no_default_route=true leaves the assistant and broker with
-# no default route -- and IPv6=false keeps it IPv4-only. The broker is also on
-# the no-default-route Immich bridge; the egress proxy has its own
-# assistant-only agent-proxy.network so broker and proxy are not L2 peers.
+# The sealed bridge for the host's private agent traffic: assistant
+# (10.89.75.3), credential-injecting MCP broker (10.89.75.2) and secret-free
+# egress proxy (10.89.75.4). The host-network coding agent reaches the same
+# fixed addresses through the host route. It is deliberately not Internal=true
+# so bridge DNS and the assistant's published loopback port work; no default
+# route denies direct egress, and IPv6 is disabled.
 [Unit]
 Description=Smortress agent gateway network (no egress)
 

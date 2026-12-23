@@ -1,6 +1,5 @@
-# The outbound bridge for the laptop's secret-free egress relay. IPv6 is
-# disabled so the relay has one IPv4 path to the central broker's Tailscale
-# Serve endpoint.
+# The outbound bridge for the laptop's secret-free egress proxy: one IPv4
+# default route for the allowlisted CONNECT and MCP forwarding endpoints.
 [Unit]
 Description=Agent laptop egress network (filtered public route)
 
