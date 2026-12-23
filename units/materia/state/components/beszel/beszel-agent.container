@@ -42,7 +42,7 @@ SecurityLabelType=container_runtime_t
 # the base level; the image's homelab.cil carries the connectto allow.
 SecurityLabelLevel=s0
 ReadOnly=true
-Tmpfs=/tmp
+Tmpfs=/tmp:rw,size=64m
 # crun 1.31 stopped creating a mounted secret's mount point on a read-only
 # rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755

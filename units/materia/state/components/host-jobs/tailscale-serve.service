@@ -17,8 +17,8 @@
 # a configuration choice.
 Description=Declare Tailscale Serve routes for the applications
 Requires=tailscaled.service
-After=network-online.target tailscaled.service tailscale-up.service zfs-ready@raw-wallpapers.service
-Wants=network-online.target tailscale-up.service zfs-ready@raw-wallpapers.service
+After=network-online.target tailscaled.service zfs-ready@raw-wallpapers.service
+Wants=network-online.target zfs-ready@raw-wallpapers.service
 
 [Service]
 # The CLI is the base image's (SDLC #1299, T14): the reconciler runs
@@ -29,6 +29,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/var/lib/materia/scripts/tailscale-serve.sh
 TimeoutStartSec=120
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

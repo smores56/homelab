@@ -25,6 +25,7 @@ Volume=/var/lib/cache/immich/valkey:/data:z
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 # 143 is SIGTERM, which a deliberate stop sends: not a failure.

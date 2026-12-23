@@ -1,13 +1,14 @@
 [Unit]
 Description=Back up the photos service to the hdd repository
-Requires=zfs-ready@raw-photos.service zfs-ready@state.service sops-decrypt.service var-lib-restic-hdd.mount immich-postgres.service
-After=network-online.target zfs-ready@raw-photos.service zfs-ready@state.service sops-decrypt.service var-lib-restic-hdd.mount immich-postgres.service
+Requires=zfs-ready@raw-photos.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-hdd.mount immich-postgres.service
+After=network-online.target zfs-ready@raw-photos.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-hdd.mount immich-postgres.service
 ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
 OnFailure=deploy-page@%n.service
 
 [Service]
 Type=oneshot
 User=root
+PrivateTmp=yes
 CacheDirectory=restic
 UMask=0077
 ExecStartPre=/usr/bin/env /var/lib/materia/scripts/immich-dump.sh

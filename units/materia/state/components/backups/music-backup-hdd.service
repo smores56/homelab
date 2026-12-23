@@ -1,13 +1,14 @@
 [Unit]
 Description=Back up the music service to the hdd repository
-Requires=zfs-ready@raw-music.service zfs-ready@state.service sops-decrypt.service var-lib-restic-hdd.mount
-After=network-online.target zfs-ready@raw-music.service zfs-ready@state.service sops-decrypt.service var-lib-restic-hdd.mount
+Requires=zfs-ready@raw-music.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-hdd.mount
+After=network-online.target zfs-ready@raw-music.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-hdd.mount
 ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
 OnFailure=deploy-page@%n.service
 
 [Service]
 Type=oneshot
 User=root
+PrivateTmp=yes
 CacheDirectory=restic
 UMask=0077
 ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-music-hdd

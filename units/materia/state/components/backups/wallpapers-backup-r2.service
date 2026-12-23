@@ -1,7 +1,7 @@
 [Unit]
 Description=Back up the wallpapers service to the r2 repository
-Requires=zfs-ready@raw-wallpapers.service sops-decrypt.service
-After=network-online.target zfs-ready@raw-wallpapers.service sops-decrypt.service
+Requires=zfs-ready@raw-wallpapers.service backup-secrets-render.service
+After=network-online.target zfs-ready@raw-wallpapers.service backup-secrets-render.service
 Wants=network-online.target
 ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
 OnFailure=deploy-page@%n.service
@@ -9,6 +9,7 @@ OnFailure=deploy-page@%n.service
 [Service]
 Type=oneshot
 User=root
+PrivateTmp=yes
 CacheDirectory=restic
 UMask=0077
 ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-wallpapers-r2
