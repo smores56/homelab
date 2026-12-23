@@ -2,9 +2,7 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "local/local-agent",
   "default_agent": "assistant",
-  "websearch": {
-    "provider": "tinyfish"
-  },
+  "shell": "{env:HOME}/.config/shell/opencode/bash",
   "policies": [
     {
       "action": "provider.use",
@@ -110,7 +108,7 @@
     "servers": {
       "gateway": {
         "type": "remote",
-        "url": "http://10.89.75.2:18011/mcp",
+        "url": "http://10.89.75.2:18011/assistant/mcp",
         "oauth": false,
         "codemode": false
       }

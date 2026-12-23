@@ -48,15 +48,22 @@ APP_IMAGES: tuple[str, ...] = (
     # bump is a reviewed commit that re-runs profiles, show and dry-run over all
     # seven component files.
     "resticprofile|docker.io/creativeprojects/resticprofile:0.35.0",
-    # Agent deployments (SDLC #711). agent-model is the local inference server;
+    # Agent deployments. agent-model is the local inference server;
     # `server-cuda` is the upstream moving tag for the CUDA server build.
-    # agentgateway pilots the credential-brokering MCP broker and secret-free
-    # egress proxy for the personal assistant. The v1.8.1 OCI index resolved
-    # 2026-12-20 is pinned by digest deliberately: tunnel-mode CONNECT and
-    # fixed-address MCP behavior are validated on this release, and the gateway
-    # is pulled directly from its registry (not through Zot). It runs the same
-    # digest-pinned image in two Quadlets with no registry auto-update.
+    # agentgateway runs the credential-injecting MCP broker and the separate
+    # secret-free allowlist egress proxy per host. The v1.8.1 OCI index
+    # resolved 2026-12-20 is pinned by digest deliberately: tunnel-mode CONNECT
+    # and fixed-address MCP behavior are validated on this release, and the
+    # gateway is pulled directly from its registry (not through Zot). Both
+    # Quadlets use this digest-pinned image with no registry auto-update.
     "agentgateway|cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695",
+    # The upstream Wolfi base the assistant and coding workloads start from
+    # directly. The per-agent state tree receives the mounted entrypoint's
+    # mise/OpenCode/tool bootstrap; no custom runtime image is built here.
+    "wolfi-base|cgr.dev/chainguard/wolfi-base:latest",
+    # The disposable upstream headless Chromium image for CDP browsing. It
+    # includes the emoji and CJK font packages the former derived image added.
+    "browser|docker.io/zenika/alpine-chrome:latest",
     # Warpgate is the temporary host-access broker (design:host-access). Its
     # release tag `0.32.0` was resolved to this immutable OCI index digest from
     # ghcr.io/warp-tech/warpgate on 2026-12-20; it is a deliberate digest hold
@@ -67,6 +74,9 @@ APP_IMAGES: tuple[str, ...] = (
     # The tiny scheduled Firefox Sync history snapshot image: pinned upstream
     # static binary only, no shell or package manager.
     "ffsclient|built:units/ffsclient/image/Containerfile",
+    # The tiny weekly GitHub capture image: pinned managed Python, git,
+    # git-lfs and the python-github-backup wheel plus token-redacting shims.
+    "github-capture|built:units/github-capture/image/Containerfile",
     # The edge public ingress (units/materia/state/components/gateway/caddy.container).
     # The official Caddy 2.x moving tag tracks the major release line; the
     # Caddyfile requires 2.6+ for its P-384 tls block. The host policy allows
@@ -80,7 +90,7 @@ APP_IMAGES: tuple[str, ...] = (
 INFRA_IMAGES: tuple[str, ...] = ("zot|ghcr.io/project-zot/zot:latest",)
 
 # The publish pipeline builds rows in this order; each is a built catalog row.
-PUBLISH_PLAN_ORDER: tuple[str, ...] = ("ffsclient", "recovery")
+PUBLISH_PLAN_ORDER: tuple[str, ...] = ("ffsclient", "github-capture", "recovery")
 
 # No built row derives FROM another built row's moving tag any more.
 DERIVES_FROM: dict[str, str] = {}

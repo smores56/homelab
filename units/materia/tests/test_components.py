@@ -21,8 +21,8 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
     "agent-laptop": {
         "MANIFEST.toml",
         "agent-coding.container",
+        "agent-entrypoint.sh",
         "templates/coding/AGENTS.md",
-        "templates/coding/entrypoint.sh",
         "templates/coding/mise-agent.toml",
         "templates/coding/opencode.json",
         "templates/coding/plugins/one-coordinator/plugin.toml",
@@ -30,8 +30,7 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "templates/coding/shell/opencode/bash",
         "agent-laptop-agentgateway.container",
         "agent-laptop-agentgateway-egress.container",
-        "agent-laptop-tools.network",
-        "agent-laptop-tools-egress.network",
+        "agent-laptop-gateway.network",
         "agent-laptop-egress.network",
         "gateway/agents.yaml",
         "gateway/agents-egress.yaml",
@@ -43,41 +42,38 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-model.container",
         "agentgateway.container",
         "agentgateway-egress.container",
-        "agentgateway-agents.container",
-        "agentgateway-agents-egress.container",
         "browser.container",
-        "agent-config.container",
         "agent-local.network",
         "agent-gateway.network",
-        "agent-proxy.network",
-        "agent-tools.network",
-        "agent-tools-egress.network",
         "agent-immich.network",
         "agent-egress.network",
         "gateway/config.yaml",
         "gateway/egress.yaml",
-        "gateway/agents.yaml",
-        "gateway/agents-egress.yaml",
         "gateway/immich.openapi.json",
-        "agent-gateway-guard.sh",
-        "agent-gateway-guard.nft",
-        "agent-proxy-guard.nft",
-        "agent-tools-guard.nft",
-        "browser-cdp-proxy.socket",
-        "browser-cdp-proxy.service",
+        "agent-entrypoint.sh",
+        "assistant-automation.sh",
+        "assistant-automation.service",
+        "assistant-automation.timer",
         "templates/coding/AGENTS.md",
-        "templates/coding/entrypoint.sh",
         "templates/coding/mise-agent.toml",
         "templates/coding/opencode.json",
         "templates/coding/plugins/one-coordinator/plugin.toml",
         "templates/coding/plugins/one-coordinator/index.ts",
+        "templates/coding/plugins/one-coordinator/lib/activity.ts",
+        "templates/coding/plugins/one-coordinator/lib/context.ts",
+        "templates/coding/plugins/one-coordinator/lib/relay.ts",
+        "templates/coding/plugins/one-coordinator/lib/runtime.ts",
+        "templates/coding/plugins/one-coordinator/lib/state.ts",
+        "templates/coding/plugins/one-coordinator/lib/tools.ts",
+        "templates/coding/plugins/one-coordinator/rpc.ts",
+        "templates/coding/plugins/one-coordinator/init.ts",
         "templates/coding/shell/opencode/bash",
         "templates/coding/ssh-config.txt",
-        "assistant-opencode-update.sh",
-        "assistant-opencode-update.service",
-        "assistant-opencode-update.timer",
         "templates/AGENTS.md",
+        "templates/mise-agent.toml",
         "templates/opencode.json",
+        "templates/shell/opencode/bash",
+        "templates/todo.conf",
     },
     "owner-secrets": {
         "MANIFEST.toml",
@@ -216,10 +212,9 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
         "cr.agentgateway.dev/agentgateway@sha256:"
         "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
     ),
-    "agent-laptop/agent-coding.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
-    "agent/agent-config.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
-    "agent/agent-coding.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
-    "agent/agent-local.container": "ghcr.io/smores56/homelab/assistant:latest",
+    "agent-laptop/agent-coding.container": "cgr.dev/chainguard/wolfi-base:latest",
+    "agent/agent-coding.container": "cgr.dev/chainguard/wolfi-base:latest",
+    "agent/agent-local.container": "cgr.dev/chainguard/wolfi-base:latest",
     "agent/agentgateway.container": (
         "cr.agentgateway.dev/agentgateway@sha256:"
         "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
@@ -228,16 +223,8 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
         "cr.agentgateway.dev/agentgateway@sha256:"
         "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
     ),
-    "agent/agentgateway-agents.container": (
-        "cr.agentgateway.dev/agentgateway@sha256:"
-        "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
-    ),
-    "agent/agentgateway-agents-egress.container": (
-        "cr.agentgateway.dev/agentgateway@sha256:"
-        "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
-    ),
     "agent/agent-model.container": "ghcr.io/ggml-org/llama.cpp:server-cuda",
-    "agent/browser.container": "ghcr.io/smores56/homelab/browser:latest",
+    "agent/browser.container": "docker.io/zenika/alpine-chrome:latest",
     "beszel/beszel-agent.container": "docker.io/henrygd/beszel-agent:alpine",
     "beszel/beszel.container": "docker.io/henrygd/beszel:latest",
     "build-cache/build-cache-db.container": "docker.io/library/postgres:17",
@@ -338,33 +325,40 @@ def test_every_container_image_is_in_the_catalog_and_host_policy(
         "ghcr.io/smores56/homelab/browser:latest",
     }
     for relative, image in sorted(actual_images.items()):
-        if image in removed_custom:
-            continue
+        assert image not in removed_custom, f"{relative}: retired custom image {image}"
         assert app_image_matches(image), f"{relative}: {image} is not in the image catalog"
 
 
 def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
     component = state_root / "components" / "agent"
-    for network in (
-        "agent-local",
-        "agent-gateway",
-        "agent-proxy",
-        "agent-tools",
-        "agent-tools-egress",
-        "agent-immich",
-        "agent-egress",
+    for network in ("agent-local", "agent-gateway", "agent-immich", "agent-egress"):
+        assert (component / f"{network}.network").is_file()
+    for removed in (
+        "agent-proxy.network",
+        "agent-tools.network",
+        "agent-tools-egress.network",
+        "agentgateway-agents.container",
+        "agentgateway-agents-egress.container",
+        "agent-config.container",
+        "gateway/agents.yaml",
+        "gateway/agents-egress.yaml",
+        "agent-gateway-guard.sh",
+        "agent-gateway-guard.nft",
+        "agent-proxy-guard.nft",
+        "agent-tools-guard.nft",
+        "browser-cdp-proxy.socket",
+        "browser-cdp-proxy.service",
+        "assistant-opencode-update.sh",
+        "assistant-opencode-update.service",
+        "assistant-opencode-update.timer",
+        "templates/coding/entrypoint.sh",
     ):
-        unit = parse_unit_file(component / f"{network}.network")
-        assert unit.value("Network", "NetworkDeleteOnStop") == "true"
-        assert not unit.has_key("Network", "NetworkName")
+        assert not (component / removed).exists(), removed
     local = parse_unit_file(component / "agent-local.network")
     assert local.value("Network", "Options") == "no_default_route=true"
     assert local.value("Network", "Internal") != "true"
     for network, subnet in (
         ("agent-gateway", "10.89.75.0/24"),
-        ("agent-proxy", "10.89.78.0/24"),
-        ("agent-tools", "10.89.79.0/24"),
-        ("agent-tools-egress", "10.89.80.0/24"),
         ("agent-immich", "10.89.76.0/24"),
     ):
         unit = parse_unit_file(component / f"{network}.network")
@@ -375,6 +369,8 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
     egress = parse_unit_file(component / "agent-egress.network")
     assert egress.value("Network", "IPv6") == "false"
     assert egress.value("Network", "NetworkDeleteOnStop") == "true"
+    assert egress.value("Network", "Subnet") is None
+    assert egress.value("Network", "Options") is None
 
     manifest = _manifest(state_root, "agent")
     assert manifest.get("Secrets") == [
@@ -384,35 +380,41 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
         "agent-immich-api-key",
         "agent-tinyfish-api-key",
     ]
+    assert manifest.get("Scripts") == ["agent-entrypoint.sh", "assistant-automation.sh"]
     rows = _service_rows(manifest)
     assert rows["agent-local-network.service"]["RestartedBy"] == ["agent-local.network"]
-    assert rows["agent-gateway-network.service"]["RestartedBy"] == [
-        "agent-gateway.network",
-        "agent-gateway-guard.sh",
-        "agent-gateway-guard.nft",
-    ]
-    assert rows["agent-proxy-network.service"]["RestartedBy"] == [
-        "agent-proxy.network",
-        "agent-gateway-guard.sh",
-        "agent-proxy-guard.nft",
-    ]
-    assert rows["agent-tools-network.service"]["RestartedBy"] == [
-        "agent-tools.network",
-        "agent-gateway-guard.sh",
-        "agent-tools-guard.nft",
-    ]
-    assert rows["agent-tools-egress-network.service"]["RestartedBy"] == [
-        "agent-tools-egress.network",
-    ]
-    assert rows["agent-egress-network.service"]["RestartedBy"] == ["agent-egress.network"]
+    assert rows["agent-gateway-network.service"]["RestartedBy"] == ["agent-gateway.network"]
     assert rows["agent-immich-network.service"]["RestartedBy"] == ["agent-immich.network"]
+    assert rows["agent-egress-network.service"]["RestartedBy"] == ["agent-egress.network"]
     assert rows["agent-local.service"]["RestartedBy"] == [
         "agent-local.container",
+        "agent-entrypoint.sh",
         "agent-local.network",
         "agent-gateway.network",
-        "agent-proxy.network",
         "templates/AGENTS.md",
+        "templates/mise-agent.toml",
         "templates/opencode.json",
+        "templates/shell/opencode/bash",
+        "templates/todo.conf",
+    ]
+    assert rows["agent-coding.service"]["RestartedBy"] == [
+        "agent-coding.container",
+        "agent-entrypoint.sh",
+        "templates/coding/AGENTS.md",
+        "templates/coding/mise-agent.toml",
+        "templates/coding/opencode.json",
+        "templates/coding/plugins/one-coordinator/index.ts",
+        "templates/coding/plugins/one-coordinator/init.ts",
+        "templates/coding/plugins/one-coordinator/lib/activity.ts",
+        "templates/coding/plugins/one-coordinator/lib/context.ts",
+        "templates/coding/plugins/one-coordinator/lib/relay.ts",
+        "templates/coding/plugins/one-coordinator/lib/runtime.ts",
+        "templates/coding/plugins/one-coordinator/lib/state.ts",
+        "templates/coding/plugins/one-coordinator/lib/tools.ts",
+        "templates/coding/plugins/one-coordinator/plugin.toml",
+        "templates/coding/plugins/one-coordinator/rpc.ts",
+        "templates/coding/shell/opencode/bash",
+        "templates/coding/ssh-config.txt",
     ]
     assert rows["agentgateway.service"]["RestartedBy"] == [
         "agentgateway.container",
@@ -424,19 +426,7 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
     assert rows["agentgateway-egress.service"]["RestartedBy"] == [
         "agentgateway-egress.container",
         "gateway/egress.yaml",
-        "agent-proxy.network",
-        "agent-egress.network",
-    ]
-    assert rows["agentgateway-agents.service"]["RestartedBy"] == [
-        "agentgateway-agents.container",
-        "gateway/agents.yaml",
-        "agent-tools.network",
-        "agent-tools-egress.network",
-    ]
-    assert rows["agentgateway-agents-egress.service"]["RestartedBy"] == [
-        "agentgateway-agents-egress.container",
-        "gateway/agents-egress.yaml",
-        "agent-tools-egress.network",
+        "agent-gateway.network",
         "agent-egress.network",
     ]
     assert rows["immich-server.service"]["State"] == "lazy"
@@ -445,11 +435,17 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
         "agent-model.container",
         "agent-local.network",
     ]
-    assert rows["agent-config.service"]["RestartedBy"] == [
-        "agent-config.container",
-        "templates/AGENTS.md",
-        "templates/opencode.json",
+    assert rows["assistant-automation.service"]["Type"] == "unit"
+    assert rows["assistant-automation.service"]["RestartedBy"] == [
+        "assistant-automation.service",
+        "assistant-automation.sh",
     ]
+    assert rows["assistant-automation.timer"]["Type"] == "unit"
+    assert rows["assistant-automation.timer"]["RestartedBy"] == ["assistant-automation.timer"]
+    assert rows["browser.service"]["RestartedBy"] == ["browser.container"]
+    assert "agent-config.service" not in rows
+    assert "assistant-opencode-update.service" not in rows
+    assert "agentgateway-agents.service" not in rows
 
 
 def test_collectors_component_schedule_and_configs(state_root: Path) -> None:

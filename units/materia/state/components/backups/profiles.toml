@@ -20,6 +20,7 @@ exclude = [
   "/var/home/smores/**",
   "/state/agent/*/.cache/**",
   "/state/agent/*/.local/share/mise/**",
+  "/state/agent/*/.local/state/mise/**",
   "/state/agent/*/browser-profile/**",
   "/state/agent/*/downloads/**",
   "/state/zot/blobs/**",
@@ -58,6 +59,7 @@ exclude = [
   "/var/home/smores/**",
   "/state/agent/*/.cache/**",
   "/state/agent/*/.local/share/mise/**",
+  "/state/agent/*/.local/state/mise/**",
   "/state/agent/*/browser-profile/**",
   "/state/agent/*/downloads/**",
   "/state/zot/blobs/**",
@@ -97,6 +99,7 @@ exclude = [
   "/var/home/smores/**",
   "/state/agent/*/.cache/**",
   "/state/agent/*/.local/share/mise/**",
+  "/state/agent/*/.local/state/mise/**",
   "/state/agent/*/browser-profile/**",
   "/state/agent/*/downloads/**",
   "/state/zot/blobs/**",
@@ -264,18 +267,21 @@ use = [{ name = "ssd", UNIT = "agent-local" }]
 
 [profiles.agent-local-ssd.backup]
 source = ["/state/agent/local"]
+exclude = ["/state/agent/local/.local/share/mise", "/state/agent/local/.cache", "/state/agent/local/.local/state/mise"]
 
 [profiles.agent-local-hdd]
 use = [{ name = "hdd", UNIT = "agent-local" }]
 
 [profiles.agent-local-hdd.backup]
 source = ["/state/agent/local"]
+exclude = ["/state/agent/local/.local/share/mise", "/state/agent/local/.cache", "/state/agent/local/.local/state/mise"]
 
 [profiles.agent-local-r2]
 use = [{ name = "r2", UNIT = "agent-local" }]
 
 [profiles.agent-local-r2.backup]
 source = ["/state/agent/local"]
+exclude = ["/state/agent/local/.local/share/mise", "/state/agent/local/.cache", "/state/agent/local/.local/state/mise"]
 
 [profiles.agent-coding-ssd]
 use = [{ name = "ssd", UNIT = "agent-coding" }]

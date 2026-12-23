@@ -48,6 +48,7 @@ EXPECTED_EXCLUDES = (
     "/var/home/smores/**",
     "/state/agent/*/.cache/**",
     "/state/agent/*/.local/share/mise/**",
+    "/state/agent/*/.local/state/mise/**",
     "/state/agent/*/browser-profile/**",
     "/state/agent/*/downloads/**",
     "/state/zot/blobs/**",
@@ -102,11 +103,12 @@ def test_grouped_component_profiles_share_v2_target_mixins_and_declare_33_profil
         assert set(profile) == {"use", "backup"}
         assert profile["use"] == [{"name": target, "UNIT": service}]
         expected_backup = {"source": sources}
-        if service == "agent-coding":
+        if service in {"agent-local", "agent-coding"}:
+            kind = service.partition("-")[2]
             expected_backup["exclude"] = [
-                "/state/agent/coding/.local/share/mise",
-                "/state/agent/coding/.cache",
-                "/state/agent/coding/.local/state/mise",
+                f"/state/agent/{kind}/.local/share/mise",
+                f"/state/agent/{kind}/.cache",
+                f"/state/agent/{kind}/.local/state/mise",
             ]
         assert profile["backup"] == expected_backup
 

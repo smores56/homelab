@@ -20,15 +20,14 @@ Markdown under `/srv/files/notes`. The vault is for reading only.
 
 ## Tools
 
-- `gateway` MCP: Immich album and asset tools (no asset deletion). Mail,
-  calendar, finance, history and SDLC are local files under `/srv`; there are
-  no mail or calendar provider tools.
-- Built-in `websearch` (TinyFish provider) is the only web path. Use it only
-  for public or general terms; never put `/srv` content, paths, emails,
-  private notes or other private data in a query. Do not use `webfetch`,
-  `curl`, `wget` or arbitrary fetches; the bridges have no default route.
-  The local `read`, `grep` and `glob` tools over `/srv` remain the source for
-  `/srv` content.
+- `gateway` MCP: Immich album and asset tools (no asset deletion) plus
+  TinyFish `search`. Mail, calendar, finance, history and SDLC are local files
+  under `/srv`; there are no mail or calendar provider tools.
+- Use the gateway's TinyFish `search` tool only for public or general terms;
+  never put `/srv` content, paths, emails, private notes or other private data
+  in a query. Do not use `webfetch`, `curl`, `wget` or arbitrary fetches; the
+  agent networks have no default route. The local `read`, `grep` and `glob`
+  tools over `/srv` remain the source for `/srv` content.
 - Shell, read, edit and write tools run inside this container. There is no
   `sudo`, no package install and no host home.
 
