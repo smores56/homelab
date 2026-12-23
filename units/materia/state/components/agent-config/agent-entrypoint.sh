@@ -41,7 +41,9 @@ link_readonly "$config_dir/AGENTS.md" "$state/.config/opencode/AGENTS.md"
 link_readonly "$config_dir/plugins" "$state/.config/opencode/plugins"
 link_readonly "$config_dir/shell/opencode/bash" "$state/.config/shell/opencode/bash"
 link_readonly "$config_dir/mise-agent.toml" "$state/.config/mise/config.toml"
-link_readonly "$config_dir/ssh-config.txt" "$state/.ssh/config"
+if [ -n "${AGENT_SSH_CONFIG:-}" ]; then
+  link_readonly "$AGENT_SSH_CONFIG" "$state/.ssh/config"
+fi
 if [ -r "$config_dir/todo.conf" ]; then
   link_readonly "$config_dir/todo.conf" "$state/.config/todo/config"
 fi

@@ -13,13 +13,6 @@
 # they start): their secret is seeded by hand after the first landing
 # (units/hosts/server/runbook.md), and a missing one must page rather than roll the host
 # back onto an image that cannot deploy.
-#
-# The web terminal is a mise-declared dev.mise user unit, not a system unit:
-# it runs in the owner's manager and the image ships its binary. Its route is
-# re-advertised at every boot by tailscale-serve, which is absent here for the
-# reason
-# above, and nothing probes svc:terminal -- the terminal is the one route
-# without a probe.
 firewalld.service
 sops-decrypt.service
 tailscaled.service

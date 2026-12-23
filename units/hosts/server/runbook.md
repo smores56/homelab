@@ -106,7 +106,7 @@ jq -r '.storage.luks | map(has("keyFile")) | join(",")' units/hosts/server/state
 jq -r '.storage.luks | map(.clevis.threshold) | join(",")' units/hosts/server/state/ignition/smortress.ign
 jq -r '.passwd.users[] | select(.name == "smores") | .homeDir' units/hosts/server/state/ignition/smortress.ign
 test "$(jq -r '.passwd.users[] | select(.name == "smores") | .homeDir' units/hosts/server/state/ignition/smortress.ign)" \
-  = "$(uv run --locked --all-packages homelab-tooling home-layout path smores)" \
+  = "/var/home/smores" \
   && echo smores-homeDir-matches-layout
 ```
 
@@ -521,8 +521,7 @@ After merge and apply, restart the affected services:
   egress proxy does not restart.
 - `components.agent.agent-tinyfish-api-key`: only the server `agentgateway`
   mounts it `0400` for TinyFish `search` on both `/assistant/mcp` and
-  `/coding/mcp`. Restart `agentgateway.service`; owner desktop `opencode
-  service set env TINYFISH_API_KEY` is outside homelab; never print the value.
+  `/coding/mcp`; no owner key file is staged. Restart `agentgateway.service`.
 - `components.agent.agent-assistant-password`: delivered as the
   `OPENCODE_SERVER_PASSWORD` environment Podman secret on `agent-local`
   (`967:967`, state `/var/lib/state/agent/local`). Restart `agent-local.service`;
@@ -1009,7 +1008,7 @@ sudo jq -e '(.mcp.servers | keys == ["gateway"]) and
 sudo jq -e '(.mcp.servers | keys == ["agent-tools"]) and
   .mcp.servers["agent-tools"].type == "remote" and
   .mcp.servers["agent-tools"].url == "http://10.89.75.2:18011/coding/mcp"' \
-  units/materia/state/components/agent/templates/coding/opencode.json
+  units/materia/state/components/agent-config/templates/coding/opencode.json
 sudo podman exec agent-coding sh -c 'test -n "$OPENCODE_SERVER_PASSWORD"'
 ```
 
@@ -1607,19 +1606,18 @@ systemctl is-active "$unit" $consumers
 
 `tank/cache` at `/var/lib/cache` is the pool's rebuildable lifecycle root and
 never a backup root: no Restic repository walks it, and cache content is
-regenerated rather than restored. The storage table carries no cache project
-quotas, and the image's minimal `homelab.conf` has no cache paths or age-based
+regenerated rather than restored. The storage table carries no quotas or atime
+tuning, and the image's minimal `homelab.conf` has no cache paths or age-based
 blob cleanup rules.
 
 ```sh
 sudo zfs list -H -o name,mountpoint,canmount tank/cache
 sudo findmnt /var/lib/cache
-sudo zfs get -H -o property,value atime tank/cache
 ```
 
-Expected: `tank/cache /var/lib/cache on` and `atime on`; the cache lifecycle
-dataset and `init-zpool` remain the boot contract, while per-application cache
-directories are created and bounded by their consumers.
+Expected: `tank/cache /var/lib/cache on`; the cache lifecycle dataset and
+`init-zpool` remain the boot contract, while per-application cache directories
+are created and bounded by their consumers.
 
 The storage helpers (`storage-layout`, `init-zpool`, `zfs-ready` and
 `init-data-luks`) are `homelab.boot_helper.cli` commands; the image installs
@@ -1930,14 +1928,15 @@ sudo bootc upgrade --apply
 sudo systemctl reboot
 ```
 
-The Materia `agent` component owns the smortress broker keypair and SSH
-host-alias config. There is no OS agent account: the operator stages the
-keypair in the coding agent's state tree at
+The Materia `agent` component owns the smortress broker keypair and
+server-only SSH host-alias config. There is no OS agent account: the operator
+stages the keypair in the coding agent's state tree at
 `/var/lib/state/agent/coding/.ssh/id_ed25519_warpgate` (owned by `1000:1000`,
 directory `0700`, private key `0600`, public half derived from the private key
-and installed `0644`). The entrypoint links the component's managed
-`templates/coding/ssh-config.txt` read-only at `$HOME/.ssh/config` inside the
-rootful numeric `1000:1000` container. The private key never enters git, logs or
+and installed `0644`). The shared `agent-config` entrypoint links the `agent`
+component's managed `templates/coding/ssh-config.txt` (mounted read-only at
+`/opt/agent-ssh-config`) at `$HOME/.ssh/config` inside the rootful numeric
+`1000:1000` container. The private key never enters git, logs or
 the Warpgate admin token context. The managed config maps each Warpgate target
 hostname to the broker URL:
 
@@ -2161,7 +2160,7 @@ The smortress image now uses per-user authorized keys:
 `/etc/ssh/authorized_keys.d/root` is the shared Warpgate public key file
 (`units/platform/state/ssh/authorized-keys.d/warpgate`) and
 `/etc/ssh/authorized_keys.d/smores` is the existing operator key file. The
-drop-in sets `AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u`,
+drop-in sets `AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u /run/homelab/ssh-grants/%u`,
 `PermitRootLogin prohibit-password` and `AllowUsers smores root`, keeps
 passwords and keyboard-interactive off everywhere, and keeps the loopback Match
 block last re-denying passwords. The build fails if either key file is missing,
@@ -2185,7 +2184,7 @@ ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes \
 The expected policy lines are `permitrootlogin prohibit-password` (or the
 equivalent normalized `permitrootlogin without-password`), `allowusers smores`
 and `allowusers root` (sshd prints one line per allowed user), and
-`authorizedkeysfile /etc/ssh/authorized_keys.d/%u`; the root file checksum matches the committed
+`authorizedkeysfile /etc/ssh/authorized_keys.d/%u /run/homelab/ssh-grants/%u`; the root file checksum matches the committed
 Warpgate public line and the smores file is unchanged. The negative check
 proves the smores login key cannot authenticate root. Never weaken the loopback
 password denial or point root at the smores file.
@@ -2353,7 +2352,7 @@ sets `PermitRootLogin prohibit-password`, `PasswordAuthentication no`,
 `AllowAgentForwarding no`, `AllowTcpForwarding no`,
 `AllowStreamLocalForwarding no`, `PermitUserRC no`, `MaxAuthTries 10`,
 `LoginGraceTime 60` and
-`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate`, with the loopback
+`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u`, with the loopback
 `Match Address 127.0.0.1,::1` re-denial of password and keyboard-interactive
 auth last. The drop-in keeps the `05-` name because sshd's second parse
 re-reads only matching Match blocks with first-obtained-value semantics, so a
@@ -2415,7 +2414,7 @@ The effective policy must report `permitrootlogin prohibit-password` (or
 `without-password`), `passwordauthentication no`,
 `kbdinteractiveauthentication no`,
 `permitemptypasswords no`, `pubkeyauthentication yes`, `allowusers root`,
-`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate`, and the forwarding,
+`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u`, and the forwarding,
 X11, user-rc, MaxAuthTries and LoginGraceTime values above; the listener lines
 are the two wildcard addresses; the key file is root-owned 0644, one line, and
 its checksum matches the committed Warpgate public key (and the live
@@ -2869,9 +2868,8 @@ private/empty/unreachable), `is not a git repository` (incomplete clone; remove
 that directory and rerun), `refusing to replace the previous manifest` (lost
 head or falling count), `a git command failed during the capture`,
 `is not a mountpoint`, `is not writable by its owner uid N`, `is owned by
-root`, `the degraded mirror check`. The first capture is the largest; the
-dataset quota is bounded in the storage table (adjust from
-`zfs list tank/raw/github` if needed).
+root`, `the degraded mirror check`. The first capture is the largest; check the size with
+`zfs list tank/raw/github`.
 
 Restore to the drill target and prove with git:
 
@@ -3049,11 +3047,13 @@ are `/var/lib/state/agent/coding`, the owner's `Documents` read-write at
 at `/opt/agent-entrypoint.sh` and `/opt/agent-config`. `/srv`, `~/Sync` and
 `~/Repos` stay outside it.
 
-The component `templates/coding/` carries `opencode.json`, `AGENTS.md`, pinned
-mise profile, one-coordinator plugin, shell wrapper and server-only Warpgate
-SSH config; the entrypoint symlinks them into per-agent state, installs pinned
-mise/OpenCode `2.6.6`/agent-browser `0.45.0` through the egress proxy, and execs
-`opencode serve --hostname 127.0.0.1 --port 49374`. The password arrives as the
+The shared `agent-config` component owns `agent-entrypoint.sh` and
+`templates/coding/`: `opencode.json`, `AGENTS.md`, pinned mise profile,
+one-coordinator plugin and shell wrapper; the server `agent` component keeps
+only the server-only Warpgate `templates/coding/ssh-config.txt`. The entrypoint
+symlinks them into per-agent state, installs pinned mise/OpenCode
+`2.6.6`/agent-browser `0.45.0` through the egress proxy, and execs `opencode
+serve --hostname 127.0.0.1 --port 49374`. The password arrives as the
 `OPENCODE_SERVER_PASSWORD` environment Podman secret from
 `agent-coding-password`; the container carries no provider key. Every container
 has `AutoUpdate=registry`; `podman-auto-update.timer` runs every 15 minutes.

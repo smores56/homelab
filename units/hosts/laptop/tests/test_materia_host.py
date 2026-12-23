@@ -11,6 +11,7 @@ REPO = Path(__file__).resolve().parents[4]
 UNIT = REPO / "units/hosts/laptop"
 MATERIA = REPO / "units/materia/state"
 COMPONENT = MATERIA / "components/agent-laptop"
+SHARED = MATERIA / "components/agent-config"
 
 
 def _read(path: Path) -> str:
@@ -28,7 +29,13 @@ def _key_value(lines: list[str], key: str) -> list[str]:
 def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     manifest = tomllib.loads(_read(MATERIA / "MANIFEST.toml"))
     assert manifest["Hosts"]["smorespro"] == {
-        "Components": ["agent-laptop", "owner-secrets", "stremio", "syncthing-laptop"]
+        "Components": [
+            "agent-config",
+            "agent-laptop",
+            "owner-secrets",
+            "stremio",
+            "syncthing-laptop",
+        ]
     }
     assert manifest["Hosts"]["smoresnet"] == {"Components": ["gateway"]}
     assert "agent" in manifest["Hosts"]["smortress"]["Components"]
@@ -38,11 +45,6 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     rows = {row["Service"]: row for row in component["Services"]}
     assert repo_resources(rows) >= {
         "agent-coding.container",
-        "agent-entrypoint.sh",
-        "templates/coding/AGENTS.md",
-        "templates/coding/mise-agent.toml",
-        "templates/coding/opencode.json",
-        "templates/coding/shell/opencode/bash",
         "gateway/agents.yaml",
         "gateway/agents-egress.yaml",
         "agent-laptop-agentgateway.container",
@@ -56,11 +58,23 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     for forbidden in ("assistant", "llama", "agent-model", "collectors", "browser"):
         assert not any(forbidden in name for name in resources), forbidden
     assert "agent-coding.container" in resources
-    assert "agent-entrypoint.sh" in resources
+    assert not any(name.startswith("templates/") for name in resources)
     assert "agent-laptop-tools.network" not in resources
     assert "agent-laptop-tools-egress.network" not in resources
+    shared = tomllib.loads(_read(SHARED / "MANIFEST.toml"))
+    shared_rows = {row["Service"]: row for row in shared["Services"]}
+    assert shared["Scripts"] == ["agent-entrypoint.sh"]
+    assert len(shared_rows["agent-coding.service"]["RestartedBy"]) > 1
+    for relative in (
+        "agent-entrypoint.sh",
+        "templates/coding/AGENTS.md",
+        "templates/coding/mise-agent.toml",
+        "templates/coding/opencode.json",
+        "templates/coding/shell/opencode/bash",
+    ):
+        assert (SHARED / relative).is_file(), relative
 
-    config = json.loads(_read(COMPONENT / "templates/coding/opencode.json"))
+    config = json.loads(_read(SHARED / "templates/coding/opencode.json"))
     assert config["mcp"]["servers"]["agent-tools"]["type"] == "remote"
     assert config["mcp"]["servers"]["agent-tools"]["url"] == ("http://10.89.75.2:18011/coding/mcp")
     coding = _read(COMPONENT / "agent-coding.container")
@@ -71,13 +85,15 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     assert "Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z" in coding
     assert "Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw" in coding
     assert (
-        "Volume=/var/lib/materia/components/agent-laptop/agent-entrypoint.sh:"
+        "Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:"
         "/opt/agent-entrypoint.sh:ro,z" in coding
     )
     assert (
-        "Volume=/var/lib/materia/components/agent-laptop/templates/coding:/opt/agent-config:ro,z"
+        "Volume=/var/lib/materia/components/agent-config/templates/coding:/opt/agent-config:ro,z"
         in coding
     )
+    assert "AGENT_SSH_CONFIG" not in coding
+    assert "ssh-config" not in coding
     assert (
         "Secret=materia-agent-laptop-coding-password,type=env,target=OPENCODE_SERVER_PASSWORD"
         in coding

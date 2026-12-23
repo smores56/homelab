@@ -187,3 +187,31 @@ def test_cli_refuses_malformed_key_and_non_root(tmp_path: Path) -> None:
     )
     assert denied.returncode != 0
     assert "must run as root" in denied.stderr
+
+
+def test_host_images_install_helpers_and_authorize_tmpfs_grants() -> None:
+    hosts = (
+        ("server", "etc/tmpfiles.d", "etc/ssh/sshd_config.d/05-tailnet-ssh.conf"),
+        ("edge", "etc/tmpfiles.d", "etc/ssh/sshd_config.d/05-edge-hardening.conf"),
+        ("laptop", "usr/lib/tmpfiles.d", "etc/ssh/sshd_config.d/05-tailnet-ssh.conf"),
+    )
+    for host, tmpfiles_dir, dropin in hosts:
+        container = (REPO / f"units/hosts/{host}/image/Containerfile").read_text(encoding="utf-8")
+        assert "COPY units/platform/state/ssh/ssh-grant /usr/libexec/ssh-grant" in container
+        assert (
+            "COPY units/platform/state/ssh/ssh-grant-shell /usr/libexec/ssh-grant-shell"
+            in container
+        )
+        tmpfiles = (
+            REPO / f"units/hosts/{host}/state/rootfs/{tmpfiles_dir}/homelab.conf"
+        ).read_text(encoding="utf-8")
+        assert "d /run/homelab/ssh-grants 0700 root root -" in tmpfiles
+        sshd = (REPO / f"units/hosts/{host}/state/rootfs/{dropin}").read_text(encoding="utf-8")
+        assert "/run/homelab/ssh-grants/%u" in sshd
+    edge = (
+        REPO / "units/hosts/edge/state/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf"
+    ).read_text(encoding="utf-8")
+    assert (
+        "AuthorizedKeysFile /root/.ssh/authorized_keys "
+        "/root/.ssh/authorized_keys.d/ignition /run/homelab/ssh-grants/%u" in edge
+    )

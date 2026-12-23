@@ -33,8 +33,6 @@ def run_cli(
         "ZFS",
         "ZPOOL_DEVICE",
         "ZFS_READY_MOUNTINFO",
-        "HOME_STATE_ROOT",
-        "HOME_STATE_CAPTURE_ROOT",
     ):
         env.pop(key, None)
     env["PYTHONPATH"] = (
@@ -203,7 +201,7 @@ def test_init_zpool_fresh_pool_creates_roots_then_raw_groups(tmp_path: Path) -> 
     assert (
         index_of(
             "zpool create -o cachefile=none -o ashift=12 -O mountpoint=none "
-            "-O canmount=off -O compression=zstd -O atime=off -O xattr=sa "
+            "-O canmount=off -O compression=zstd -O xattr=sa "
             "-O acltype=posixacl -O aclmode=passthrough tank " + str(device)
         )
         >= 0
@@ -213,11 +211,8 @@ def test_init_zpool_fresh_pool_creates_roots_then_raw_groups(tmp_path: Path) -> 
     assert index_of("install -d -m 0755 /var/srv") >= 0
     raw_root = index_of("zfs create -o canmount=on -o mountpoint=/var/srv tank/raw")
     state_root = index_of("zfs create -o canmount=on -o mountpoint=/var/lib/state tank/state")
-    cache_root = index_of(
-        "zfs create -o canmount=on -o mountpoint=/var/lib/cache -o atime=on tank/cache"
-    )
+    cache_root = index_of("zfs create -o canmount=on -o mountpoint=/var/lib/cache tank/cache")
     assert raw_root < state_root < cache_root
-    assert index_of("zfs set atime=on tank/cache") >= 0
     assert index_of("chown smores:smores /var/srv") >= 0
     assert index_of("chmod 0751 /var/srv") >= 0
     assert index_of("install -d -m 0750 -- /var/srv/files") >= 0
@@ -230,8 +225,6 @@ def test_init_zpool_fresh_pool_creates_roots_then_raw_groups(tmp_path: Path) -> 
         if line.startswith("setfacl -R -P -m ") and "-- /var/srv/files" in line
     )
     assert chmod_files < acl_files
-    assert index_of("zfs project -p 7010 -r -s /var/srv/github") >= 0
-    assert index_of("zfs set projectquota@7010=50G tank/raw") >= 0
     assert index_of("install -d -m 0750 -- /var/lib/state/syncthing/versions") >= 0
     assert index_of("chown 1000:1000 /var/lib/state/syncthing/versions") >= 0
     assert any(
@@ -245,7 +238,7 @@ def test_init_zpool_fresh_pool_creates_roots_then_raw_groups(tmp_path: Path) -> 
     assert not any("reservation" in line for line in lines)
 
 
-def test_init_zpool_skips_a_raw_project_quota_for_a_legacy_mounted_group(
+def test_init_zpool_legacy_mounted_group_creates_directories_only(
     tmp_path: Path,
 ) -> None:
     log = tmp_path / "log"
@@ -264,12 +257,11 @@ def test_init_zpool_skips_a_raw_project_quota_for_a_legacy_mounted_group(
     )
     assert result.returncode == 0, result.stderr
     lines = log.read_text().splitlines()
-    assert "zfs project -p 7010 -r -s /var/srv/github" not in lines
-    assert "zfs set projectquota@7010=50G tank/raw" not in lines
+    assert not any("project" in line for line in lines)
     assert any("install -d -m 0750 -- /var/srv/github" == line for line in lines)
 
 
-def test_init_zpool_existing_pool_reasserts_atime_without_creating(tmp_path: Path) -> None:
+def test_init_zpool_existing_pool_reasserts_mounts_without_creating(tmp_path: Path) -> None:
     log = tmp_path / "log"
     log.write_text("")
     bin_dir = init_zpool_bin(tmp_path, log)
@@ -289,7 +281,7 @@ def test_init_zpool_existing_pool_reasserts_atime_without_creating(tmp_path: Pat
     lines = log.read_text().splitlines()
     assert not any("zpool create" in line for line in lines)
     assert not any("zfs create" in line for line in lines)
-    assert "zfs set atime=on tank/cache" in lines
+    assert not any("atime" in line for line in lines)
     assert "zfs set canmount=on tank/cache" in lines
     assert "zfs set mountpoint=/var/lib/cache tank/cache" in lines
     assert "zfs set canmount=on tank/raw" in lines

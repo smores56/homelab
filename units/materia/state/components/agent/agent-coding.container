@@ -23,13 +23,15 @@ SecurityLabelDisable=true
 Tmpfs=/tmp:rw,size=256m
 Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z
 Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw
-Volume=/var/lib/materia/components/agent/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
-Volume=/var/lib/materia/components/agent/templates/coding:/opt/agent-config:ro,z
+Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
+Volume=/var/lib/materia/components/agent-config/templates/coding:/opt/agent-config:ro,z
+Volume=/var/lib/materia/components/agent/templates/coding/ssh-config.txt:/opt/agent-ssh-config:ro,z
 Secret=materia-agent-coding-password,type=env,target=OPENCODE_SERVER_PASSWORD
 Entrypoint=/opt/agent-entrypoint.sh
 Exec=serve --hostname 127.0.0.1 --port 49374
 Environment=HOME=/var/lib/state/agent/coding
 Environment=AGENT_CONFIG_DIR=/opt/agent-config
+Environment=AGENT_SSH_CONFIG=/opt/agent-ssh-config
 Environment=AGENT_BROWSER_CDP=http://127.0.0.1:9222
 Environment=TERM=xterm-256color
 Environment=TZ=America/New_York

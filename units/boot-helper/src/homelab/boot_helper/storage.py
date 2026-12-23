@@ -1,9 +1,9 @@
 """The one storage table for smortress and the ``storage-layout`` query CLI.
 
 The module is the Python replacement for the sourced shell table: the layout,
-path classes, project quotas, service/restore table and write-path checks live
-here once, and the host scripts, checks and tests query the ``storage-layout``
-command instead of sourcing a shell library.
+path classes, service/restore table and write-path checks live here once, and
+the host scripts, checks and tests query the ``storage-layout`` command instead
+of sourcing a shell library.
 
 Each query subcommand prints the value a shell helper printed (lines for list
 queries), exiting non-zero when the helper failed.
@@ -15,7 +15,6 @@ import fnmatch
 import os
 import re
 import stat
-import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
@@ -140,10 +139,6 @@ RAW_MERGE_ORDER: tuple[str, ...] = (
     "raw/photos",
 )
 
-#: Dataset quotas. A row bounds a whole dataset; empty while per-directory
-#: project quotas carry the writer bounds.
-DATASET_QUOTA: dict[str, str] = {}
-
 #: Dataset root ownership and mode. The personal data plane belongs to the
 #: operator; the assistant's state dataset belongs to the assistant, and the
 #: root-running Beszel hub owns its state directory.
@@ -217,15 +212,6 @@ PATH_ACL: dict[str, str] = {
     "/var/srv/files/notes": "u:967:rwX,u:1000:rwX",
 }
 PATH_ACL_DEFAULT: dict[str, str] = dict(PATH_ACL)
-
-#: The operator's session state (features/home-state). Row value is
-#: `<bound> <capture>`; the home root has no dataset or quota to bound it.
-HOME_STATE_ROOT_DEFAULT = f"{HOME_ROOT}/smores"
-HOME_STATE_CAPTURE_ROOT_DEFAULT = "/var/lib/state/home"
-HOME_STATE: dict[str, str] = {
-    f"{HOME_STATE_ROOT_DEFAULT}/.cache/zellij": "2G /var/lib/state/home/zellij-cache",
-    f"{HOME_STATE_ROOT_DEFAULT}/.local/share/zellij": "256M /var/lib/state/home/zellij-tokens",
-}
 
 #: Host write roots: places a unit or a script may write that are neither a
 #: dataset nor a restore unit. This is an inventory, not a sandbox.
@@ -335,18 +321,6 @@ PATH_MODE: dict[str, str] = {
 }
 PATH_OWNER_DEFAULT = "1000:1000"
 PATH_MODE_DEFAULT = "0750"
-
-#: Project quotas on directories, not datasets. The values bound what ZFS
-#: accounts to the path's project.
-PROJECT_QUOTA: dict[str, str] = {
-    "/var/srv/github": "50G",
-}
-
-#: Stable ZFS project ids for the directories that carry a project quota. 7002
-#: stays retired with the removed apps tenant.
-PROJECT_ID: dict[str, str] = {
-    "/var/srv/github": "7010",
-}
 
 #: The rebuildable cache trees the units mount, keyed by tree name.
 CACHE_TARGET_PATH: dict[str, str] = {
@@ -498,14 +472,10 @@ class StorageTable:
         self,
         *,
         mount_root: str = "",
-        home_root: str = HOME_STATE_ROOT_DEFAULT,
-        capture_root: str = HOME_STATE_CAPTURE_ROOT_DEFAULT,
         dataset_order: Sequence[str] | None = None,
         dataset_mount: Mapping[str, str] | None = None,
     ) -> None:
         self.mount_root = mount_root
-        self.home_root = home_root
-        self.capture_root = capture_root
         self.dataset_order: tuple[str, ...] = (
             tuple(dataset_order) if dataset_order is not None else DATASET_ORDER
         )
@@ -515,12 +485,7 @@ class StorageTable:
 
     @classmethod
     def from_env(cls) -> StorageTable:
-        return cls(
-            mount_root=os.environ.get("STORAGE_MOUNT_ROOT", ""),
-            home_root=os.environ.get("HOME_STATE_ROOT") or HOME_STATE_ROOT_DEFAULT,
-            capture_root=os.environ.get("HOME_STATE_CAPTURE_ROOT")
-            or HOME_STATE_CAPTURE_ROOT_DEFAULT,
-        )
+        return cls(mount_root=os.environ.get("STORAGE_MOUNT_ROOT", ""))
 
     # -- dataset identity and mounts -------------------------------------
     def dataset_root_for(self, key: str) -> str:
@@ -614,7 +579,7 @@ class StorageTable:
     def cache_target_for(self, target: str) -> str | None:
         return CACHE_TARGET_PATH.get(target)
 
-    # -- ACLs, path classes, ownership and quotas ------------------------
+    # -- ACLs, path classes and ownership --------------------------------
     def path_acl_for(self, path: str) -> str:
         canonical = path_canonical(path)
         if canonical in PATH_ACL:
@@ -669,12 +634,6 @@ class StorageTable:
 
     def path_mode_for(self, path: str) -> str:
         return PATH_MODE.get(path_canonical(path), PATH_MODE_DEFAULT)
-
-    def project_quota_for(self, path: str) -> str:
-        return PROJECT_QUOTA.get(path_canonical(path), "")
-
-    def project_id_for(self, path: str) -> str:
-        return PROJECT_ID.get(path_canonical(path), "")
 
     def path_backed_up(self, path: str) -> bool:
         class_name = self.path_class_for(path)
@@ -757,116 +716,6 @@ class StorageTable:
                 parts.append(hook)
             lines.append(" ".join(parts))
         return lines
-
-    # -- home state ------------------------------------------------------
-    def home_state_rows(self) -> dict[str, tuple[str, str]]:
-        rows: dict[str, tuple[str, str]] = {}
-        for row, value in HOME_STATE.items():
-            bound, capture = value.split(" ", 1)
-            if self.home_root != HOME_STATE_ROOT_DEFAULT:
-                row = self.home_root + row[len(HOME_STATE_ROOT_DEFAULT) :]
-            if self.capture_root != HOME_STATE_CAPTURE_ROOT_DEFAULT:
-                capture = self.capture_root + capture[len(HOME_STATE_CAPTURE_ROOT_DEFAULT) :]
-            rows[row] = (bound, capture)
-        return rows
-
-    def home_state_sources(self) -> tuple[str, ...]:
-        return tuple(self.home_state_rows())
-
-    def home_state_row_for(self, path: str) -> tuple[str, str, str] | None:
-        canonical = path_canonical(path)
-        best = ""
-        found: tuple[str, str, str] | None = None
-        for row, (bound, capture) in self.home_state_rows().items():
-            if not contains_path(canonical, row):
-                continue
-            if not best or len(row) > len(best):
-                best = row
-                found = (row, bound, capture)
-        return found
-
-    def home_state_bound_for(self, path: str) -> str | None:
-        row = self.home_state_row_for(path)
-        return row[1] if row else None
-
-    def home_state_capture_for(self, path: str) -> str | None:
-        row = self.home_state_row_for(path)
-        return row[2] if row else None
-
-    def home_state_covered_by(self, directory: str) -> bool:
-        canonical = path_canonical(directory)
-        for row in self.home_state_rows():
-            if contains_path(row, canonical):
-                return True
-        return False
-
-    def home_state_refusal(self, path: str) -> str:
-        canonical = path_canonical(path)
-        refusals = (
-            (f"{self.home_root}/.local/bin", "derived from the toolchain, not operator state"),
-            (
-                f"{self.home_root}/.local/share/mise",
-                "derived from the toolchain, not operator state",
-            ),
-            (
-                f"{self.home_root}/.ssh",
-                "out of scope: an ssh decision, neither captured nor restored",
-            ),
-            (
-                f"{self.home_root}/Repos",
-                "out of scope: the clone root is remote-backed, not session state",
-            ),
-            (
-                f"{self.home_root}/Sync",
-                "out of scope: the file plane is not in the account on this host",
-            ),
-        )
-        for root, reason in refusals:
-            if contains_path(canonical, root):
-                return reason
-        try:
-            proc = subprocess.run(
-                ["readlink", "-f", "--", path],
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-            target = proc.stdout.rstrip("\n") if proc.returncode == 0 else ""
-        except OSError:
-            target = ""
-        if contains_path(target, "/var/srv/files"):
-            return "a symlink into raw/files, which is already backed up"
-        return ""
-
-    @staticmethod
-    def home_state_bytes(size: str) -> int:
-        if size == "":
-            raise ValueError("empty size")
-        if size.isdigit():
-            return int(size)
-        unit = size[-1]
-        number = size[:-1]
-        if not number.isdigit():
-            raise ValueError(f"invalid size: {size}")
-        factors = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
-        if unit not in factors:
-            raise ValueError(f"invalid size: {size}")
-        return int(number) * factors[unit]
-
-    def home_state_finding(self, path: str, size: str | None = None) -> str:
-        canonical = path_canonical(path)
-        if not contains_path(canonical, self.home_root):
-            return ""
-        row = self.home_state_row_for(canonical)
-        if row is None:
-            refusal = self.home_state_refusal(path)
-            return f"{canonical} is {refusal or 'not a declared home_state path'}"
-        if size is None or size == "":
-            return ""
-        _row, bound, _capture = row
-        if self.home_state_bytes(size) > self.home_state_bytes(bound):
-            return f"{canonical} is {size}, over its {bound} bound"
-        return ""
 
     # -- write paths -----------------------------------------------------
     def host_write_root_for(self, path: str) -> str | None:
@@ -1124,7 +973,6 @@ class StorageTable:
         mappings: dict[str, Mapping[str, Any]] = {
             "dataset_mount": {key: self.mountpoint_for(key) for key in self.dataset_mount},
             "dataset_root": DATASET_ROOT,
-            "dataset_quota": DATASET_QUOTA,
             "dataset_root_owner": DATASET_ROOT_OWNER,
             "dataset_root_mode": DATASET_ROOT_MODE,
             "dataset_mutability": DATASET_MUTABILITY,
@@ -1132,10 +980,6 @@ class StorageTable:
             "dataset_root_acl_default": DATASET_ROOT_ACL_DEFAULT,
             "path_acl": PATH_ACL,
             "path_acl_default": PATH_ACL_DEFAULT,
-            "home_state": {
-                row: f"{bound} {capture}"
-                for row, (bound, capture) in self.home_state_rows().items()
-            },
             "host_write_roots": HOST_WRITE_ROOTS,
             "host_write_allowance": HOST_WRITE_ALLOWANCE,
             "lifecycle_mount": {key: self.lifecycle_mountpoint(key) for key in LIFECYCLE_ORDER},
@@ -1145,8 +989,6 @@ class StorageTable:
             "path_mutability": PATH_MUTABILITY,
             "path_owner": PATH_OWNER,
             "path_mode": PATH_MODE,
-            "project_quota": PROJECT_QUOTA,
-            "project_id": PROJECT_ID,
             "cache_target_path": CACHE_TARGET_PATH,
             "dataset_target_path": DATASET_TARGET_PATH,
             "service_paths": SERVICE_PATHS,
@@ -1190,8 +1032,6 @@ def _scalar_queries() -> dict[str, Callable[[StorageTable, str], str | None]]:
         "path_mode_for": lambda t, a: t.path_mode_for(a),
         "path_acl_for": lambda t, a: t.path_acl_for(a),
         "path_acl_default_for": lambda t, a: t.path_acl_default_for(a),
-        "project_quota_for": lambda t, a: t.project_quota_for(a),
-        "project_id_for": lambda t, a: t.project_id_for(a),
         "dataset_stage_path": lambda t, a: t.dataset_stage_path(a),
         "dataset_for_stage_path": lambda t, a: t.dataset_for_stage_path(a),
         "readiness_instance": lambda t, a: t.readiness_instance(a),
@@ -1205,9 +1045,6 @@ def _scalar_queries() -> dict[str, Callable[[StorageTable, str], str | None]]:
         "write_path_finding": lambda t, a: t.write_path_finding(a),
         "dataset_volume_finding": lambda t, a: t.dataset_volume_finding(a),
         "volume_host_source": lambda t, a: t.volume_host_source(a),
-        "home_state_bound_for": lambda t, a: t.home_state_bound_for(a),
-        "home_state_capture_for": lambda t, a: t.home_state_capture_for(a),
-        "home_state_refusal": lambda t, a: t.home_state_refusal(a),
     }
 
 
@@ -1244,8 +1081,6 @@ def _run_query(table: StorageTable, query: str, args: list[str]) -> int:
     zero_values: dict[str, Callable[[], str]] = {
         "pool": lambda: POOL,
         "dataset_acl_mode": lambda: DATASET_ACL_MODE,
-        "home_state_root": lambda: table.home_root,
-        "home_state_capture_root": lambda: table.capture_root,
     }
     if query in zero_values:
         _require_args(args, 0)
@@ -1254,7 +1089,6 @@ def _run_query(table: StorageTable, query: str, args: list[str]) -> int:
     zero_lines: dict[str, Callable[[], Iterable[str]]] = {
         "lifecycle_plan": table.lifecycle_plan,
         "service_plan": table.service_plan,
-        "home_state_sources": table.home_state_sources,
     }
     if query in zero_lines:
         _require_args(args, 0)
@@ -1288,32 +1122,6 @@ def _run_query(table: StorageTable, query: str, args: list[str]) -> int:
     if query == "dataset_volume_allowed":
         (argument,) = _require_args(args, 1)
         return 0 if table.dataset_volume_allowed(argument) else 1
-    if query == "home_state_covered_by":
-        (argument,) = _require_args(args, 1)
-        return 0 if table.home_state_covered_by(argument) else 1
-    if query == "home_state_bytes":
-        (argument,) = _require_args(args, 1)
-        try:
-            print(table.home_state_bytes(argument))
-        except ValueError:
-            return 1
-        return 0
-    if query == "home_state_row_for":
-        (argument,) = _require_args(args, 1)
-        row = table.home_state_row_for(argument)
-        if row is None:
-            return 1
-        print(f"{row[0]}\t{row[1]} {row[2]}")
-        return 0
-    if query == "home_state_finding":
-        if len(args) not in (1, 2):
-            raise _UsageError
-        path = args[0]
-        size = args[1] if len(args) == 2 else None
-        try:
-            return _emit(table.home_state_finding(path, size))
-        except ValueError:
-            return 1
     if query == "dataset_mount_findings":
         (directory,) = _require_args(args, 1)
         return _emit_lines(table.dataset_mount_findings(directory))

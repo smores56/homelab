@@ -2,7 +2,7 @@
 # directly.
 Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-coding-password", "agent-immich-api-key", "agent-tinyfish-api-key"]
 
-Scripts = ["agent-entrypoint.sh", "assistant-automation.sh"]
+Scripts = ["assistant-automation.sh"]
 
 [[Services]]
 Service = "agent-local-network.service"
@@ -28,21 +28,6 @@ RestartedBy = ["agent-model.container", "agent-local.network"]
 Service = "agent-coding.service"
 RestartedBy = [
   "agent-coding.container",
-  "agent-entrypoint.sh",
-  "templates/coding/AGENTS.md",
-  "templates/coding/mise-agent.toml",
-  "templates/coding/opencode.json",
-  "templates/coding/plugins/one-coordinator/index.ts",
-  "templates/coding/plugins/one-coordinator/init.ts",
-  "templates/coding/plugins/one-coordinator/lib/activity.ts",
-  "templates/coding/plugins/one-coordinator/lib/context.ts",
-  "templates/coding/plugins/one-coordinator/lib/relay.ts",
-  "templates/coding/plugins/one-coordinator/lib/runtime.ts",
-  "templates/coding/plugins/one-coordinator/lib/state.ts",
-  "templates/coding/plugins/one-coordinator/lib/tools.ts",
-  "templates/coding/plugins/one-coordinator/plugin.toml",
-  "templates/coding/plugins/one-coordinator/rpc.ts",
-  "templates/coding/shell/opencode/bash",
   "templates/coding/ssh-config.txt",
 ]
 
@@ -50,7 +35,6 @@ RestartedBy = [
 Service = "agent-local.service"
 RestartedBy = [
   "agent-local.container",
-  "agent-entrypoint.sh",
   "agent-local.network",
   "agent-gateway.network",
   "templates/AGENTS.md",

@@ -7,16 +7,16 @@ argument-hint: [pr-number]
 # Resolve PR
 
 Priority: merge conflicts → review threads → CI. `$PR` defaults to the current
-branch's PR. Threads use `gh-pr-review`, a pinned mise tool; everything else is
-stock `gh`.
+branch's PR. Everything uses stock `gh` and `gh api`.
 
 ## Loop
 
 1. Conflicts: `gh pr view $PR --json mergeStateStatus,baseRefName`; set
    `BASE` from `baseRefName`. `DIRTY` → resolve.
-2. Threads: `gh-pr-review review view --pr $PR --unresolved` (outdated threads
-   still block merge). Skip threads whose last `thread_comments` entry starts
-   with `[agent]`. Any left → handle them.
+2. Threads: list unresolved review threads with their id, location, outdated
+   flag, root comment id and last comment. Outdated threads still block merge.
+   Skip threads whose last comment starts with `[agent]`. Any left → handle
+   them.
 3. CI: `gh pr checks $PR`: exit 0 pass, 8 pending, 1 fail or no checks (the
    output says which). While pending, wait with `gh pr checks $PR --watch
    --fail-fast` in the background so new threads and conflicts still surface.
@@ -53,12 +53,40 @@ Classify each thread after reading `path:line`:
 - `INVALID`: already fixed, false positive, removed code, or intentional.
 - `BLOCKED`: needs user or reviewer judgment; reply but leave it open.
 
-Reply with an `[agent] ` prefix so the loop skips the thread next time; resolve
-VALID and INVALID threads.
+List unresolved threads:
 
 ```bash
-gh-pr-review comments reply $PR --thread-id "$THREAD" --body '[agent] BODY'
-gh-pr-review threads resolve $PR --thread-id "$THREAD"
+REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+NUMBER=$(gh pr view "$PR" --json number -q .number)
+gh api graphql -F owner="${REPO%/*}" -F name="${REPO#*/}" -F number="$NUMBER" -f query='
+  query($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        reviewThreads(first: 100) {
+          nodes {
+            id isResolved isOutdated path line
+            comments(first: 1) { nodes { databaseId } }
+            lastComments: comments(last: 1) { nodes { body author { login } } }
+          }
+        }
+      }
+    }
+  }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]
+  | select(.isResolved == false)
+  | {id, path, line, outdated: .isOutdated,
+     comment: .comments.nodes[0].databaseId, last: .lastComments.nodes[0]}'
+```
+
+Reply with an `[agent] ` prefix so the loop skips the thread next time; resolve
+VALID and INVALID threads:
+
+```bash
+gh api --method POST "repos/$REPO/pulls/$NUMBER/comments/$COMMENT/replies" \
+  -f body='[agent] BODY'
+gh api graphql -F id="$THREAD" -f query='
+  mutation($id: ID!) {
+    resolveReviewThread(input: {threadId: $id}) { thread { isResolved } }
+  }'
 ```
 
 ## CI failures

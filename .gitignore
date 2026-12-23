@@ -43,9 +43,6 @@ units/hosts/tang/state/ignition/operator/
 units/hosts/server/state/ignition/*.ign
 units/hosts/tang/state/ignition/*.ign
 
-# Decrypted dotfiles secret at its profile payload path.
-units/dotfiles/common/state/home/.config/opencode/.env
-
 # Task worktrees live inside the repo (worktrees new).
 .worktrees/
 

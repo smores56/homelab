@@ -18,6 +18,7 @@ EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
         "navidrome",
         "syncthing",
         "immich",
+        "agent-config",
         "agent",
         "zot",
         "host-jobs",
@@ -28,7 +29,7 @@ EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
         "owner-secrets",
     ),
     "smoresnet": ("gateway",),
-    "smorespro": ("agent-laptop", "owner-secrets", "stremio", "syncthing-laptop"),
+    "smorespro": ("agent-config", "agent-laptop", "owner-secrets", "stremio", "syncthing-laptop"),
 }
 ALLOWED_ROOT_SECTIONS = frozenset(
     {"Hosts", "Roles", "Overrides", "Extensions", "Remotes", "Snippets"}

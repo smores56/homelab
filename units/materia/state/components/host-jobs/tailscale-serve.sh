@@ -59,8 +59,8 @@ if ! "$tailscale_bin" serve --bg --service=svc:assistant --https=443 http://127.
 fi
 
 # OpenCode's server (runbook §7.3): the phone app pairs against the Service
-# name. The host user service binds 127.0.0.1:49374 from the owner's home, so
-# this Service and that unit are the only pair.
+# name. The rootful numeric coding container binds 127.0.0.1:49374 on the host,
+# so this Service and that container are the only pair.
 if ! "$tailscale_bin" serve --bg --service=svc:agent --https=443 http://127.0.0.1:49374; then
   fail "could not advertise the OpenCode server on svc:agent https/443"
 fi

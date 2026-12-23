@@ -38,7 +38,7 @@
 - Durable facts, preferences, and decisions belong in the repository's own docs, the state tree's decisions, or commit messages
 - Agent session files are task state, not project memory; an agent's own memory store is for preferences with no home in a repository
 - Never write secrets, tokens, or transient task state into a repository
-- Never print a secret value: the transcript stores every tool result verbatim. Use `grep -l`/`grep -c`, never `grep -rn` over `~/.config/*secrets*`, `~/.config/opencode/.env`, or `~/.ssh`; redact before echoing
+- Never print a secret value: the transcript stores every tool result verbatim. Use `grep -l`/`grep -c`, never `grep -rn` over `~/.config/*secrets*`, `~/.config/opencode/server-password`, or `~/.ssh`; redact before echoing
 
 # Tools
 - Never run anything needing superuser rights (`sudo`, `su`, `doas`, polkit); ask the human to run it and wait. Never probe for sudo (`sudo -n true`, `sudo -n -l`): the `sudo *` deny blocks the whole bash call, including unrelated commands beside the probe

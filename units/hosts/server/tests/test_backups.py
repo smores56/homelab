@@ -100,7 +100,6 @@ def test_backup_plane_layout_queries(layout, tooling_cli) -> None:
     assert layout("dataset_target_for", "state/navidrome") == "/var/lib/state/navidrome"
     assert layout("dataset_target_for", "raw/photos") == "/var/srv/photos"
     assert layout("dataset_target_for", "raw/github") == "/var/srv/github"
-    assert layout("project_quota_for", "/var/lib/cache/immich/media") == ""
     assert sorted(_keys(layout, "dataset_target_path")) == sorted(_array(layout, "dataset_order"))
     assert layout("array", "backup_roots") == "/var/srv\n/var/lib/state"
     assert layout("array", "cache_roots") == "/var/lib/cache"

@@ -254,7 +254,7 @@ RUN set -eux; \
     ! grep -rqEi '^[[:space:]]*ListenAddress[[:space:]]' /etc/ssh/sshd_config.d || { echo "an sshd drop-in sets ListenAddress; the laptop keeps the default wildcard listener and firewalld gates the network path" >&2; exit 1; }; \
     for addr in 203.0.113.7 127.0.0.1; do \
       effective=$(sshd -T -o HostKey="$tmp/hostkey" -C "user=root,host=localhost,addr=$addr" | awk '{ print tolower($0) }'); \
-      for expected in 'passwordauthentication no' 'kbdinteractiveauthentication no' 'permitemptypasswords no' 'pubkeyauthentication yes' 'allowusers root' 'authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate' 'x11forwarding no' 'allowagentforwarding no' 'allowtcpforwarding no' 'allowstreamlocalforwarding no' 'permituserrc no' 'maxauthtries 10' 'logingracetime 60'; do \
+      for expected in 'passwordauthentication no' 'kbdinteractiveauthentication no' 'permitemptypasswords no' 'pubkeyauthentication yes' 'allowusers root' 'authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u' 'x11forwarding no' 'allowagentforwarding no' 'allowtcpforwarding no' 'allowstreamlocalforwarding no' 'permituserrc no' 'maxauthtries 10' 'logingracetime 60'; do \
         printf '%s\n' "$effective" | grep -qx "$expected" || { echo "effective sshd policy from $addr lacks: $expected" >&2; exit 1; }; \
       done; \
       printf '%s\n' "$effective" | grep -qxE 'permitrootlogin (prohibit-password|without-password)' || { echo "effective sshd policy from $addr does not allow root by key only" >&2; exit 1; }; \
@@ -293,8 +293,10 @@ ENV PATH=/usr/libexec/homelab/venv/bin:/usr/libexec/homelab/python/current/bin:/
 # unsigned DDIs, so changing them is not a change to this image. The image owns
 # the updater program/units and the laptop's static layer configuration.
 COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update
+COPY units/platform/state/ssh/ssh-grant /usr/libexec/ssh-grant
+COPY units/platform/state/ssh/ssh-grant-shell /usr/libexec/ssh-grant-shell
 COPY units/hosts/laptop/state/sysext/layers.toml /usr/share/homelab/sysext/layers.toml
-RUN chmod 0755 /usr/libexec/sysext-update
+RUN chmod 0755 /usr/libexec/sysext-update /usr/libexec/ssh-grant /usr/libexec/ssh-grant-shell
 
 # Static shared boot-plane units copied byte for byte.
 COPY units/platform/state/systemd/firewall-zones.service units/platform/state/systemd/sysext-update.timer /usr/lib/systemd/system/
@@ -397,6 +399,8 @@ RUN set -eux; \
     grep -qxF 'ExecStart=/usr/libexec/sysext-update --boot' \
       /usr/lib/systemd/system/sysext-boot.service; \
     test -x /usr/libexec/sysext-update; \
+    test -x /usr/libexec/ssh-grant; \
+    test -x /usr/libexec/ssh-grant-shell; \
     test -x /usr/bin/systemd-dissect; \
     test -x /usr/libexec/homelab/venv/bin/python; \
     test -d /usr/libexec/homelab/venv/lib/python3.14/site-packages/homelab/boot_helper; \

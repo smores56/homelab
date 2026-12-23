@@ -1,7 +1,0 @@
-id = "one-coordinator"
-name = "One Coordinator"
-version = "1.0.0"
-description = "Single global coordinator overview for one OpenCode server."
-contract = "1.22"
-entry = "init.ts"
-capabilities = ["server-rpc"]
