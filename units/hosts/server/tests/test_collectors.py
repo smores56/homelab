@@ -123,14 +123,20 @@ def test_collectors_component_schedules_upstream_tools() -> None:
 
     ffs = _text(f"{MATERIA}/ffsclient-history.service")
     for needle in (
+        "Requires=zfs-ready@raw-history.service zfs-ready@state.service "
+        "agent-gateway-network.service",
         "ghcr.io/smores56/homelab/ffsclient:latest",
         "ConditionPathExists=/var/lib/state/collectors/ffs/session.secret",
+        "--network agent-gateway.network:ip=10.89.75.5",
+        "--env HTTPS_PROXY=http://10.89.75.4:18012",
+        "--env HTTP_PROXY=http://10.89.75.4:18012",
         "--volume /var/lib/state/collectors/ffs:/state:z",
         "--volume /srv/history:/history:z",
         "list history --decoded --format json --minimized-json --sessionfile "
         "/state/session.secret -o /history/history.json",
     ):
         assert needle in ffs, needle
+    assert "--network collectors" not in ffs
     assert "*-*-* *:00/15:00" in _text(f"{MATERIA}/ffsclient-history.timer")
 
     beets = _text(f"{MATERIA}/beets-import.service")

@@ -283,8 +283,6 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
         "/var/lib/cache/immich/media",
         "/var/lib/cache/immich/ml-cache",
         "/var/lib/cache/immich/valkey",
-        "/var/lib/cache/mbx-cache",
-        "/var/lib/cache/mbx-cache/blobs",
         "/var/lib/state/syncthing/versions",
     ):
         assert not any(line.startswith(f"d {directory} ") for line in tmpfiles.splitlines()), (
@@ -446,6 +444,7 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
             "agent-local.service",
             "agentgateway.service",
             "agentgateway-egress.service",
+            "ffsclient-history.service",
         },
         "agent-immich.network": {"agentgateway.service", "immich-server.service"},
         "agent-egress.network": {"agentgateway-egress.service"},
@@ -453,7 +452,6 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
             "mbsync.service",
             "vdirsyncer.service",
             "finance.service",
-            "ffsclient-history.service",
         },
         "immich.network": {
             "immich-postgres.service",
@@ -795,8 +793,6 @@ def test_image_catalog_rows_and_negatives(repo_root: Path, tooling_cli) -> None:
         ).returncode
         != 0
     )
-    build_cache = _text(repo_root, f"{MATERIA}/build-cache/build-cache.container")
-    assert "Image=ghcr.io/jdx/mbx-cache@sha256:" in build_cache
 
 
 def _quadlet_generator() -> str | None:
