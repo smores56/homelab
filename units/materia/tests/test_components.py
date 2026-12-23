@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -93,15 +92,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "beszel.container",
         "beszel-agent.container",
         "beszel.network",
-    },
-    "build-cache": {
-        "MANIFEST.toml",
-        "build-cache.container",
-        "build-cache-db.container",
-        "build-cache.network",
-        "oidc-providers.json",
-        "build-cache-sweep.service",
-        "build-cache-sweep.timer",
     },
     "collectors": {
         "MANIFEST.toml",
@@ -227,11 +217,6 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     "agent/browser.container": "docker.io/zenika/alpine-chrome:latest",
     "beszel/beszel-agent.container": "docker.io/henrygd/beszel-agent:alpine",
     "beszel/beszel.container": "docker.io/henrygd/beszel:latest",
-    "build-cache/build-cache-db.container": "docker.io/library/postgres:17",
-    "build-cache/build-cache.container": (
-        "ghcr.io/jdx/mbx-cache@sha256:"
-        "752475a5f46a9f15c56b11c376b1a78907f5daaaf8d202cc5ccaf7f090ba81f7"
-    ),
     "gateway/caddy.container": "docker.io/library/caddy:2",
     "gateway/recovery.container": "ghcr.io/smores56/homelab/recovery:latest",
     "immich/immich-machine-learning.container": (
@@ -252,7 +237,6 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     ),
     "zot/zot.container": "ghcr.io/project-zot/zot:latest",
 }
-MBX_CACHE_IMAGE = EXPECTED_CONTAINER_IMAGES["build-cache/build-cache.container"]
 
 
 def _unit(state_root: Path, component: str, filename: str) -> UnitFile:
@@ -472,6 +456,7 @@ def test_collectors_component_schedule_and_configs(state_root: Path) -> None:
         "hledger-accounts.json",
         "collectors.network",
     ]
+    assert rows["ffsclient-history.service"]["RestartedBy"] == ["ffsclient-history.service"]
     assert rows["beets-import.service"]["RestartedBy"] == [
         "beets-import.service",
         "beets.yaml",
@@ -547,148 +532,6 @@ def test_beszel_component_configuration(state_root: Path) -> None:
 
     rows = _service_rows(_manifest(state_root, "beszel"))
     assert rows["beszel-agent.service"]["RestartedBy"] == ["beszel-agent.container"]
-
-
-def test_build_cache_container_is_digest_pinned_and_nonroot(state_root: Path) -> None:
-    component = state_root / "components" / "build-cache"
-    unit = _unit(state_root, "build-cache", "build-cache.container")
-    assert unit.value("Container", "Image") == MBX_CACHE_IMAGE
-    assert not unit.has_key("Container", "AutoUpdate")
-    assert unit.value("Container", "ContainerName") == "build-cache"
-    assert unit.value("Container", "Network") == "build-cache.network"
-    assert unit.value("Container", "User") == "65532:65532"
-    assert (
-        unit.value("Container", "Exec")
-        == "--storage filesystem --data-dir /var/lib/mbx-cache --listen 0.0.0.0:8080"
-    )
-    assert unit.value("Container", "PublishPort") == "127.0.0.1:18080:8080"
-    volumes = set(unit.values("Container", "Volume"))
-    assert "/var/lib/cache/mbx-cache:/var/lib/mbx-cache:z" in volumes
-    assert (
-        "/var/lib/materia/components/build-cache/oidc-providers.json:/etc/oidc-providers.json:ro,z"
-    ) in volumes
-    assert "materia-build-cache-db-url,type=env,target=MBX_CACHE_DATABASE_URL" in (
-        unit.values("Container", "Secret")
-    )
-    assert unit.value("Container", "ReadOnly") == "true"
-    assert unit.value("Container", "NoNewPrivileges") == "true"
-    assert unit.value("Container", "DropCapability") == "ALL"
-    requires = _tokens(unit.value("Unit", "Requires") or "")
-    assert "zfs-ready@cache.service" in requires
-    after = _tokens(unit.value("Unit", "After") or "")
-    assert {"zfs-ready@cache.service", "build-cache-db.service"} <= after
-    text = (component / "build-cache.container").read_text(encoding="utf-8")
-    assert "EnvironmentFile=" not in text
-    assert "postgres://" not in text
-    environment = unit_environment(unit)
-    forbidden = {
-        "MBX_CACHE_DATABASE_URL",
-        "MBX_CACHE_TOKENS_JSON",
-        "MBX_CACHE_ALLOW_ANONYMOUS",
-        "MBX_CACHE_ANONYMOUS_READ_NAMESPACES_JSON",
-    }
-    assert forbidden.isdisjoint(environment)
-
-
-def test_build_cache_oidc_provider_config_is_deny_by_default_and_embedded(
-    state_root: Path,
-) -> None:
-    component = state_root / "components" / "build-cache"
-    config = load_json(component / "oidc-providers.json")
-    assert isinstance(config, list) and len(config) == 1
-    provider = config[0]
-    assert provider["issuer"] == "https://token.actions.githubusercontent.com"
-    assert provider["audiences"] == ["https://cache.sammohr.dev"]
-    assert provider["jwks_refresh_seconds"] > 0
-    assert provider["clock_skew_seconds"] >= 0
-    rules = provider["rules"]
-    assert len(rules) == 2
-    assert rules[0] == {
-        "claims": {"repository": "smores56/homelab", "repository_owner_id": "22140449"},
-        "read": ["smores56/homelab"],
-        "write": [],
-    }
-    assert rules[1] == {
-        "claims": {
-            "repository": "smores56/homelab",
-            "repository_owner_id": "22140449",
-            "event_name": "push",
-            "ref_type": "branch",
-            "ref": "refs/heads/main",
-        },
-        "read": ["smores56/homelab"],
-        "write": ["smores56/homelab"],
-    }
-    unit = _unit(state_root, "build-cache", "build-cache.container")
-    raw = unit_environment(unit)["MBX_CACHE_OIDC_PROVIDERS_JSON"]
-    assert json.loads(raw) == config
-
-
-def test_build_cache_database_keeps_data_on_cache_dataset(state_root: Path) -> None:
-    component = state_root / "components" / "build-cache"
-    unit = _unit(state_root, "build-cache", "build-cache-db.container")
-    assert unit.value("Container", "Image") == "docker.io/library/postgres:17"
-    assert unit.value("Container", "AutoUpdate") == "registry"
-    assert unit.value("Container", "ContainerName") == "build-cache-db"
-    assert unit.value("Container", "Network") == "build-cache.network"
-    assert unit.value("Container", "User") == "65532:65532"
-    assert (
-        "materia-build-cache-db-password,type=mount,target=/run/secrets/"
-        "build-cache-db-password,uid=65532,gid=65532,mode=0400"
-    ) in unit.values("Container", "Secret")
-    environment = unit_environment(unit)
-    assert environment["POSTGRES_USER"] == "mbx"
-    assert environment["POSTGRES_DB"] == "mbx_cache"
-    assert environment["POSTGRES_PASSWORD_FILE"] == "/run/secrets/build-cache-db-password"
-    assert environment["PGDATA"] == "/var/lib/postgresql/data/pgdata"
-    assert "POSTGRES_PASSWORD" not in environment
-    assert "/var/lib/cache/mbx-cache:/var/lib/postgresql/data:z" in unit.values(
-        "Container", "Volume"
-    )
-    assert unit.value("Container", "ReadOnly") == "true"
-    assert unit.value("Container", "NoNewPrivileges") == "true"
-    assert unit.value("Container", "DropCapability") == "ALL"
-    assert not unit.has_key("Container", "AddCapability")
-    assert "/run/secrets:rw,nosuid,nodev,mode=0755" in unit.values("Container", "Tmpfs")
-    assert "zfs-ready@cache.service" in _tokens(unit.value("Unit", "Requires") or "")
-    text = (component / "build-cache-db.container").read_text(encoding="utf-8")
-    assert "EnvironmentFile=" not in text
-    assert "postgres://" not in text
-
-
-def test_build_cache_network_sweep_and_timer_policy(state_root: Path) -> None:
-    component = state_root / "components" / "build-cache"
-    network = _unit(state_root, "build-cache", "build-cache.network")
-    assert network.value("Network", "NetworkName") == "build-cache"
-    assert network.value("Network", "NetworkDeleteOnStop") == "true"
-
-    sweep = _unit(state_root, "build-cache", "build-cache-sweep.service")
-    requires = _tokens(sweep.value("Unit", "Requires") or "")
-    assert {"zfs-ready@cache.service", "build-cache-db.service"} <= requires
-    after = _tokens(sweep.value("Unit", "After") or "")
-    assert {"build-cache-db.service", "build-cache-network.service"} <= after
-    assert "/usr/bin/systemd-tmpfiles --clean --prefix=/var/lib/cache/mbx-cache" in sweep.values(
-        "Service", "ExecStartPre"
-    )
-    exec_start = sweep.value("Service", "ExecStart") or ""
-    for needle in (
-        "podman run --rm --network=build-cache",
-        "--secret materia-build-cache-db-url,type=env,target=MBX_CACHE_DATABASE_URL",
-        "--entrypoint=/usr/local/bin/mbx-cache",
-        MBX_CACHE_IMAGE,
-        "--sweep-metadata-older-than-days 35",
-    ):
-        assert needle in exec_start
-    sweep_text = (component / "build-cache-sweep.service").read_text(encoding="utf-8")
-    assert "EnvironmentFile=" not in sweep_text
-    assert "postgres://" not in sweep_text
-
-    timer = _unit(state_root, "build-cache", "build-cache-sweep.timer")
-    assert timer.value("Timer", "OnCalendar") == "*-*-* 04:30:00"
-    assert timer.value("Timer", "Persistent") == "true"
-    assert timer.value("Timer", "RandomizedDelaySec") == "15m"
-    assert timer.value("Timer", "Unit") == "build-cache-sweep.service"
-    assert timer.value("Install", "WantedBy") == "timers.target"
 
 
 def test_gateway_component_manifest_and_units(state_root: Path) -> None:

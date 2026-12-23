@@ -159,9 +159,9 @@ expect_redirect resume.sammohr.dev 302 \
 expect_redirect keyboards.sammohr.dev 301 'https://github.com/smores56/keyboards' \
   'answers the keyboards redirect'
 expect_redirect www.sammohr.dev 301 'https://sammohr.dev/' 'answers the apex redirect'
-# The bootstrap target is the human-interactive domain's, inside this repository,
-# so it is asserted in units/edge/src/homelab/edge/check.py where the boundary exception lives;
-# here the name only has to answer the installer redirect rather than a page.
+# The bootstrap target is the human-interactive domain's, inside this repository;
+# units/homelab/tests/test_scope_boundary.py owns the one boundary exception.
+# Here the name only answers the installer redirect rather than a page.
 expect_status bootstrap.sammohr.dev 302 'answers the installer redirect'
 expect_status mta-sts.sammohr.dev 200 'serves the MTA-STS policy' /.well-known/mta-sts.txt
 # The application names Caddy proxies to smortress: one request each, reported

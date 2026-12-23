@@ -10,9 +10,9 @@ boot-output index and metadata under `state/`:
   boot outputs live under `hosts.server` (`notifications.yaml`,
   `smores-password-hash.yaml`); the same file also keeps the existing
   `hosts.server.restic.password` and `hosts.server.r2` leaves for the runtime
-  `backups` renderer and the legacy `dotfiles` leaves pending owner migration.
-  The runtime vault stays for Materia consumers and operator tooling, never
-  baked into a server image.
+  `backups` renderer, the legacy `dotfiles` leaves and the retired component
+  leaves pending the owner SOPS migration. The runtime vault stays for Materia
+  consumers and operator tooling, never baked into a server image.
 - `state/index.json`: plaintext owner and consumer registry for every boot
   output. It names each output's bundle token (`boot-secrets`), dotted key,
   owner, group, mode, shape and consumer.
@@ -32,9 +32,15 @@ operator output path is `units/hosts/server/state/ignition/operator/boot-secrets
 `/var/lib/homelab/boot-secrets` for a fresh install, and `secrets-operator
 stage` installs a fresh bundle root-only on a running host. Restic/R2 runtime
 credentials are extracted by the `backups` Materia component from the existing
-`hosts.server` leaves and are not boot outputs; the three collectors leaves and five
-owner-secrets leaves are pending the owner SOPS migration documented in
-`docs/secrets.md`.
+`hosts.server` leaves and are not boot outputs.
+
+Pending owner/operator SOPS migration gates (no manifest may declare a leaf
+absent from the tracked vault): the three `components.collectors.*` leaves, the
+five `components.owner-secrets.*` leaves, the two
+`components.agent-laptop.agent-laptop-{github-token,tinyfish-api-key}` leaves;
+the three retired `components.agent.*` Fastmail/SimpleFIN leaves and retired
+`components.build-cache.*` leaves await cleanup. `docs/secrets.md` owns the
+exact rows and procedure.
 
 The repository-root `.sops.yaml` is the canonical platform policy render. Its
 one creation rule covers only `units/materia/state/secrets/vault.yml` with the
@@ -81,7 +87,7 @@ The policy and drift checks are keyless and never decrypt:
 uv run --locked --all-packages homelab-tooling sops-policy check --repo .
 uv run --locked --all-packages homelab-tooling check-sops-drift
 uv run --locked --all-packages homelab-tooling boot-secrets check
-uv run pytest units/secrets/tests
+uv run --locked --all-packages pytest units/secrets/tests
 ```
 
 The keyed boot-decrypt test in `tests/` runs only when `SOPS_AGE_KEY_FILE`

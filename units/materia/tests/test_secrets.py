@@ -31,7 +31,6 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
     "backups": set(),
     "beszel": {"beszel-agent-key", "beszel-agent-token"},
     "collectors": set(),
-    "build-cache": {"build-cache-db-password", "build-cache-db-url"},
     "gateway": set(),
     "host-jobs": {"host-jobs-github-token"},
     "immich": {"immich-db-password"},
@@ -81,15 +80,20 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
         ("agent", "agent-fastmail-api-token"),
         ("agent", "agent-fastmail-app-password"),
         ("agent", "agent-simplefin-access-url"),
+        ("build-cache", "build-cache-db-password"),
+        ("build-cache", "build-cache-db-url"),
     }
     assert set(materia_vault.PENDING_VAULT_CLEANUP) == {
         ("components", "agent", "agent-fastmail-api-token"),
         ("components", "agent", "agent-fastmail-app-password"),
         ("components", "agent", "agent-simplefin-access-url"),
+        ("components", "build-cache", "build-cache-db-password"),
+        ("components", "build-cache", "build-cache-db-url"),
     }
     assert {
-        name: sorted(secret for secret in secrets if (name, secret) not in pending)
+        name: remaining
         for name, secrets in metadata.components.items()
+        if (remaining := sorted(secret for secret in secrets if (name, secret) not in pending))
     } == {name: sorted(secrets) for name, secrets in declared.items() if secrets}
 
     tooling_manifests = materia_vault.manifests(repo_root)
@@ -99,8 +103,9 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     tooling_keys = materia_vault.vault_keys(repo_root)
     assert tooling_keys is not None
     assert {
-        name: sorted(secret for secret in values if (name, secret) not in pending)
+        name: remaining
         for name, values in tooling_keys.items()
+        if (remaining := sorted(secret for secret in values if (name, secret) not in pending))
     } == {name: list(secrets) for name, secrets in expected_vault.items()}
 
 
