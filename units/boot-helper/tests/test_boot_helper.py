@@ -26,12 +26,11 @@ EXPECTED_COMMANDS = {
     "warpgate-access",
     "zfs-ready",
 }
-DEV_ONLY_COMMANDS = {"agent-config-seed"}
 
 
 def test_helper_cli_exposes_only_the_boot_contract_commands() -> None:
     assert set(COMMANDS) == EXPECTED_COMMANDS
-    assert not (DEV_ONLY_COMMANDS & set(COMMANDS))
+    assert "agent-config-seed" not in COMMANDS
 
 
 def test_helper_package_is_stdlib_only_and_does_not_import_tooling_or_checks() -> None:

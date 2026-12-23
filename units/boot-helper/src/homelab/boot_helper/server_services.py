@@ -134,118 +134,6 @@ def access_lockdown(argv: list[str]) -> int:
 
 
 # ---------------------------------------------------------------------------
-# agent-config-seed
-
-
-class _SeedError(Exception):
-    """A validation failure that should stop the seed with a clear message."""
-
-
-def _render_service(service_path: str, password_path: str) -> None:
-    with open(password_path, "rb") as handle:
-        secret = handle.read(1 << 20).decode("utf-8").rstrip("\n")
-    if not secret:
-        raise _SeedError("the OpenCode password is empty")
-    service = {
-        "port": 49376,
-        "password": secret,
-        "env": {"SHELL": "/bin/bash"},
-    }
-    directory = os.path.dirname(service_path) or "."
-    descriptor, scratch = tempfile.mkstemp(dir=directory, prefix=".service.", text=True)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            json.dump(service, stream, indent=2)
-            stream.write("\n")
-        os.replace(scratch, service_path)
-    except BaseException:
-        try:
-            os.unlink(scratch)
-        except FileNotFoundError:
-            pass
-        raise
-
-
-def _agent_config_seed(argv: list[str]) -> None:
-    del argv
-    secrets_dir = _env("SMORTRESS_AGENT_SECRETS_DIR", "/run/secrets")
-    template_dir = _env(
-        "SMORTRESS_AGENT_TEMPLATE_DIR", "/var/lib/materia/components/agent/templates"
-    )
-    agent_root = _env("SMORTRESS_AGENT_ROOT", "/var/lib/state/agent")
-
-    state = "local"
-    home = os.path.join(agent_root, state)
-    config_dir = os.path.join(home, ".config", "opencode")
-    service = os.path.join(config_dir, "service.json")
-    password = os.path.join(secrets_dir, "agent-assistant-password")
-
-    if not os.path.isdir(home):
-        raise _SeedError(f"{home} is missing; zfs-ready@state.service did not run")
-    if not _nonempty_file(os.path.join(template_dir, "opencode.json")):
-        raise _SeedError("the image has no OpenCode config template")
-    if not _nonempty_file(os.path.join(template_dir, "AGENTS.md")):
-        raise _SeedError("the image has no assistant instructions")
-    if not _nonempty_file(password):
-        raise _SeedError(
-            f"{password} is missing; the agent-assistant-password Podman secret is not mounted"
-        )
-
-    for directory in (
-        os.path.join(home, ".config"),
-        config_dir,
-        os.path.join(home, ".local", "state", "opencode"),
-        os.path.join(home, "workspace"),
-        os.path.join(home, "opencode", "bin"),
-    ):
-        _install_dir(directory, 0o750)
-        _chown(directory, ASSISTANT_UID, ASSISTANT_GID)
-
-    # A restored state dataset can carry the shared application uid. The
-    # assistant owns these trees, so the contents follow the principal before
-    # the server starts; the install lines above only own the directories.
-    for directory in (
-        os.path.join(home, ".local"),
-        os.path.join(home, "workspace"),
-        os.path.join(home, "opencode"),
-    ):
-        if os.path.exists(directory):
-            _chown_tree(directory, ASSISTANT_UID, ASSISTANT_GID)
-
-    # Shared config files are mounted read-only from the component templates;
-    # only the minimal runtime service.json is written into state here.
-    _render_service(service, password)
-    # The service file holds the server password, so only its owner reads it.
-    _chown(service, ASSISTANT_UID, ASSISTANT_GID)
-    os.chmod(service, 0o600)
-    print(f"agent-config-seed: {state} assistant config seeded (OpenCode password refreshed)")
-
-    # The retired gateway kept a key and a UI password in these two files.
-    for stale in (
-        os.path.join(home, ".env"),
-        os.path.join(home, "webui.env"),
-    ):
-        try:
-            os.unlink(stale)
-        except FileNotFoundError:
-            pass
-
-    print(f"agent-config-seed: {state} is seeded (config, workspace)")
-
-
-def agent_config_seed(argv: list[str]) -> int:
-    try:
-        _agent_config_seed(argv)
-    except _SeedError as error:
-        print(f"agent-config-seed: {error}", file=sys.stderr)
-        return 1
-    except OSError as error:
-        print(f"agent-config-seed: {error}", file=sys.stderr)
-        return 1
-    return 0
-
-
-# ---------------------------------------------------------------------------
 # boot secret bundle (sops-decrypt)
 
 BOOT_BUNDLE_NAME = "boot-secrets"
@@ -584,7 +472,6 @@ def user_password(argv: list[str]) -> int:
 
 COMMANDS = {
     "access-lockdown": access_lockdown,
-    "agent-config-seed": agent_config_seed,
     "selinux-policy-converge": selinux_policy_converge,
     "sops-decrypt": sops_decrypt,
     "user-password": user_password,

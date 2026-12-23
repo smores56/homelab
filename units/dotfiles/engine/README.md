@@ -233,26 +233,27 @@ read-only from its Materia component's `templates/coding/` directory (assistant
 `ssh-config.txt`), and each has its own bounded `/tmp` tmpfs. No shared config
 is copied into writable state.
 
-The coding entrypoint renders only the minimal `0600` `service.json` into its
-own state from the mounted `materia-agent-coding-password` Podman secret
-(`materia-agent-laptop-coding-password` on the laptop), links the read-only
-shared files into `~/.config` and `~/.ssh`, installs the pinned mise profile
-(OpenCode `2.6.6` and agent-browser `0.45.0`) into `/var/lib/state/agent/coding/.local`,
-and execs OpenCode `serve`. The assistant's `agent-config.service` writes only
-the minimal `service.json` from `materia-agent-assistant-password`; its
-`TINYFISH_API_KEY` arrives as a Podman environment secret, and `service.json`
-carries only the port, password and `SHELL`. The laptop coding component also
-runs the same rootful numeric model with its own state, read-only config and
-local-only server; the server component's templates carry the Warpgate broker
-`ssh-config.txt` (`User agent:%n`, `IdentityFile ~/.ssh/id_ed25519_warpgate`,
+The coding entrypoint links the read-only shared files into `~/.config` and
+`~/.ssh`, installs the pinned mise profile (OpenCode `2.6.6` and agent-browser
+`0.45.0`) into `/var/lib/state/agent/coding/.local` through the egress proxy,
+and execs OpenCode `serve`; the password arrives directly as the
+`OPENCODE_SERVER_PASSWORD` environment Podman secret from
+`materia-agent-coding-password` (`materia-agent-laptop-coding-password` on the
+laptop). The assistant uses the same entrypoint with
+`materia-agent-assistant-password`, its own state, the assistant templates and
+the pinned todo.txt CLI; neither container receives a direct provider key. The
+laptop coding component also runs the same rootful numeric model with its own
+state, read-only config and local-only `127.0.0.1:49374` server; the server
+component's templates carry the Warpgate broker `ssh-config.txt`
+(`User agent:%n`, `IdentityFile ~/.ssh/id_ed25519_warpgate`,
 `StrictHostKeyChecking yes`), and no broker key/config is seeded on the laptop.
 The agent has no `gh`, GitHub PAT, `GH_TOKEN`, TinyFish key or `/run/secrets`
 mount inside the coding container; its GitHub and web-search work uses the
-brokered `agent-tools` MCP endpoint (`http://10.89.79.2:18014/mcp` on smortress,
-`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro) and the reviewed
-TinyFish search tool. Live inspection proves the rootful numeric ownership, mount
-absence and MCP reachability on both hosts; the five owner-file checks remain
-gated until the owner migration renders those files.
+brokered coding MCP endpoint (`http://10.89.75.2:18011/coding/mcp` on smortress
+and laptop) and the reviewed TinyFish search tool. Live inspection proves the
+rootful numeric ownership, mount absence and MCP reachability on both hosts; the
+five owner-file checks remain gated until the owner migration renders those
+files.
 
 The global rules are
 `units/dotfiles/common/state/home/.config/opencode/AGENTS.md`, copied 0444 as

@@ -28,6 +28,7 @@ exclude = [
   "units/agents/assistant",
   "units/agents/browser",
   "units/ffsclient",
+  "units/github-capture",
 ]
 
 [tool.uv]

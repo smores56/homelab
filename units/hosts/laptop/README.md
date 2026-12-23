@@ -85,15 +85,18 @@ owner migration adds the five `components.owner-secrets.*` leaves declared in
 `docs/secrets.md`; until then its manifest declares no secrets, the oneshot
 service is lazy/disabled and the renderer fails closed.
 `agent-laptop` runs the rootful numeric `agent-coding` Quadlet as `1000:1000`
-with state at `/var/lib/state/agent/coding`, Documents mounted read-write, and
-shared config mounted read-only from the component; its entrypoint installs
-the pinned mise tools, one-coordinator plugin and credential-free OpenCode
-config into per-agent state and renders only the runtime `service.json` from
-the `agent-laptop-coding-password` Podman secret. It also carries the
-secret-free agentgateway/MCP relay for the reviewed GitHub and TinyFish MCP
-tools; it contains no server-only assistant, local model or collector, and no
-OS `agent` account, account installer, linger, subuid range or user manager
-exists. The
+from the upstream Wolfi base with state at `/var/lib/state/agent/coding`,
+Documents mounted read-write, and shared config mounted read-only from the
+component; its entrypoint links the read-only config, installs the pinned mise
+tools (OpenCode `2.6.6`, agent-browser `0.45.0`) through the egress proxy into
+per-agent state and uses the `agent-laptop-coding-password` environment Podman
+secret. It also carries the credential-injecting `agent-laptop-agentgateway`
+broker for the reviewed GitHub and TinyFish MCP tools and the secret-free
+`agent-laptop-agentgateway-egress` proxy; the two broker credentials are
+owner-migration gates in `OWNER_MIGRATION_SECRETS` until the vault adds their
+`components.agent-laptop.*` leaves. It contains no server-only assistant, local
+model or collector, and no OS `agent` account, account installer, linger,
+subuid range or user manager exists. The
 controller is intentionally not ordered against greetd, so network unavailability
 or a failed sync leaves the local shell and login usable; the persistent timer
 and `sudo systemctl start materia-update.service` retry it. Health and drift

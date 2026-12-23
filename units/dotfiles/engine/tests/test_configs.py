@@ -84,8 +84,7 @@ def test_agent_opencode_template_is_mcp_only_and_instructs_agent_tools(
     instructions = (common_home / ".config/opencode/AGENTS.md").read_text(encoding="utf-8")
     for needle in (
         "agent-tools",
-        "http://10.89.79.2:18014/mcp",
-        "https://agent-tools.stonecat-jazz.ts.net/mcp",
+        "http://10.89.75.2:18011/coding/mcp",
         "gh",
         "GitHub PAT",
         "git push",
