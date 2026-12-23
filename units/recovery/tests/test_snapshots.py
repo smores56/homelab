@@ -59,7 +59,9 @@ class LatestTests(unittest.TestCase):
                     ["unit:books", "verified"],
                     ["/raw/books"],
                 ),
-                raw("b" * 64, "bbbbbbbb", "2026-11-30T00:00:00Z", ["unit:", "verified"], ["/raw/x"]),
+                raw(
+                    "b" * 64, "bbbbbbbb", "2026-11-30T00:00:00Z", ["unit:", "verified"], ["/raw/x"]
+                ),
             ]
         )
         self.assertEqual(set(latest), {"books"})
