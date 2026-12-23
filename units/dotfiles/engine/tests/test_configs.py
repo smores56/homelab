@@ -288,8 +288,7 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(
     ):
         assert desktop[key]["mode"] == "absent", key
     assert "~/.config/glance/glance.yml" not in desktop
-    assert "~/.config/containers/systemd" in desktop
-    assert desktop["~/.config/containers/systemd"]["mode"] == "symlink-each"
+    assert "~/.config/containers/systemd" not in desktop
     assert "~/.local/bin/wallpapers" not in desktop
     assert "~/.local/bin/umbriel-move" in desktop
     assert "~/.local/bin/umbriel-layout" in desktop
