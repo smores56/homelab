@@ -18,17 +18,14 @@ SYSEXT = UNIT / "state" / "sysext"
 RPM_PAYLOAD = SYSEXT / "rpm-payload.sh"
 ONEPASSWORD = SYSEXT / "onepassword-payload.sh"
 ZEN = SYSEXT / "zen-payload.sh"
-TAILSCALE = SYSEXT / "tailscale-payload.sh"
 STAGE = SYSEXT / "stage.sh"
 LAYERS = SYSEXT / "layers"
 DESKTOP_LAYER = LAYERS / "laptop-desktop-runtime"
 SESSION_LAYER = LAYERS / "laptop-session-apps"
 CREDENTIAL_LAYER = LAYERS / "laptop-credential-apps"
-NETWORK_LAYER = LAYERS / "laptop-network"
 ONEPASSWORD_CONFIG = CREDENTIAL_LAYER / "1password.env"
 ZEN_CONFIG = CREDENTIAL_LAYER / "zen.env"
 ZEN_POLICY = CREDENTIAL_LAYER / "zen" / "distribution" / "policies.json"
-TAILSCALE_CONFIG = NETWORK_LAYER / "tailscale.env"
 ICON_SIZES = (16, 32, 48, 64, 128)
 
 
@@ -674,29 +671,3 @@ def test_zen_payload_refuses_url_for_another_release(tmp_path: Path) -> None:
 
     assert proc.returncode == 2
     assert "does not name release" in proc.stderr
-
-
-def test_laptop_tailscale_config_is_valid(tmp_path: Path) -> None:
-    proc = _run(
-        TAILSCALE,
-        "--config",
-        str(TAILSCALE_CONFIG),
-        "--payload",
-        str(tmp_path),
-        "--check",
-    )
-
-    assert proc.returncode == 0, proc.stderr
-
-
-def test_tailscale_payload_refuses_non_version(tmp_path: Path) -> None:
-    bad = _rewrite_env(
-        TAILSCALE_CONFIG,
-        tmp_path / "tailscale.env",
-        {"TAILSCALE_VERSION": "latest"},
-    )
-
-    proc = _run(TAILSCALE, "--config", str(bad), "--payload", str(tmp_path), "--check")
-
-    assert proc.returncode == 2
-    assert "not a Tailscale version" in proc.stderr

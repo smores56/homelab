@@ -18,22 +18,13 @@ def repo_root() -> Path:
 def render_plane(repo_root: Path) -> Callable[[Path], None]:
     def render(out: Path) -> None:
         out.mkdir(parents=True, exist_ok=True)
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(repo_root / "units/platform/src/homelab/platform/render_units.py"),
-                "--facts",
-                str(repo_root / "units/platform/state/hosts.d/edge.env"),
-                "--templates",
-                str(repo_root / "units/platform/state/systemd/units"),
-                "--out",
-                str(out),
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        assert proc.returncode == 0, proc.stderr
+        for source in (
+            sorted((repo_root / "units/platform/state/systemd").glob("*")),
+            sorted((repo_root / "units/hosts/edge/state/systemd").glob("*")),
+        ):
+            for path in source:
+                if path.is_file() and path.suffix in {".service", ".timer", ".socket", ".path"}:
+                    (out / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
 
     return render
 

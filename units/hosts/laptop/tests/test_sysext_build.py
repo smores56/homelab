@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -87,34 +85,6 @@ def _write(path: Path, text: str) -> Path:
     return path
 
 
-def _openssl_pair(directory: Path, name: str) -> tuple[Path, Path]:
-    key = directory / f"{name}.key"
-    cert = directory / f"{name}.pem"
-    proc = subprocess.run(
-        [
-            "openssl",
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-keyout",
-            str(key),
-            "-out",
-            str(cert),
-            "-days",
-            "1",
-            "-nodes",
-            "-subj",
-            f"/CN={name}",
-        ],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    return key, cert
-
-
 def _label_payload(root: Path) -> None:
     for directory in (
         root / "usr/lib/systemd/system",
@@ -145,21 +115,6 @@ def _partition_start(raw: Path) -> int:
     match = re.search(r"start=\s*(\d+)", proc.stdout)
     assert match is not None, proc.stdout
     return int(match.group(1))
-
-
-def _sig_partition(raw: Path) -> tuple[int, int]:
-    proc = subprocess.run(
-        ["sfdisk", "-d", str(raw)],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    line = next(line for line in proc.stdout.splitlines() if "verity-sig" in line)
-    start = re.search(r"start=\s*(\d+)", line)
-    size = re.search(r"size=\s*(\d+)", line)
-    assert start is not None and size is not None, line
-    return int(start.group(1)), int(size.group(1))
 
 
 def test_labeler_refuses_root_that_is_not_usr_tree(tmp_path: Path) -> None:
@@ -218,10 +173,6 @@ def test_build_refuses_unknown_host(tmp_path: Path) -> None:
         str(REPO),
         "--out",
         str(tmp_path),
-        "--key",
-        "/dev/null",
-        "--cert",
-        "/dev/null",
         "--release-image",
         "quay.io/fedora/fedora-bootc:45",
     )
@@ -241,10 +192,6 @@ def test_build_refuses_source_that_is_not_usr_tree(tmp_path: Path) -> None:
         str(tmp_path),
         "--out",
         str(tmp_path),
-        "--key",
-        "/dev/null",
-        "--cert",
-        "/dev/null",
         "--release-image",
         "quay.io/fedora/fedora-bootc:45",
     )
@@ -255,8 +202,6 @@ def test_build_refuses_source_that_is_not_usr_tree(tmp_path: Path) -> None:
 
 def test_build_refuses_release_image_without_numeric_tag(tmp_path: Path) -> None:
     (tmp_path / "src/usr").mkdir(parents=True)
-    _write(tmp_path / "pair/key.pem", "x\n")
-    _write(tmp_path / "pair/cert.pem", "x\n")
 
     proc = _run(
         BUILD,
@@ -268,10 +213,6 @@ def test_build_refuses_release_image_without_numeric_tag(tmp_path: Path) -> None
         str(tmp_path / "src"),
         "--out",
         str(tmp_path),
-        "--key",
-        str(tmp_path / "pair/key.pem"),
-        "--cert",
-        str(tmp_path / "pair/cert.pem"),
         "--release-image",
         "quay.io/fedora/fedora-bootc:latest",
     )
@@ -291,22 +232,17 @@ def test_build_requires_release_image(tmp_path: Path) -> None:
         str(tmp_path),
         "--out",
         str(tmp_path),
-        "--key",
-        "/dev/null",
-        "--cert",
-        "/dev/null",
     )
 
     assert proc.returncode == 2
     assert "usage:" in proc.stderr
 
 
-def test_build_produces_signed_sysext_for_laptop(tmp_path: Path) -> None:
+def test_build_produces_unsigned_sysext_for_laptop(tmp_path: Path) -> None:
     _require("mkfs.erofs")
     _require_repart()
     _require("sfdisk")
     _require("dump.erofs")
-    _require("openssl")
     src = tmp_path / "src"
     _write(
         src / "usr/lib/systemd/system/sysext-test.service",
@@ -323,8 +259,6 @@ ExecStart=/bin/true
 WantedBy=multi-user.target
 """,
     )
-    key, cert = _openssl_pair(tmp_path, "sysext-test")
-
     proc = _run(
         BUILD,
         "--host",
@@ -335,10 +269,6 @@ WantedBy=multi-user.target
         str(src),
         "--out",
         str(tmp_path / "out"),
-        "--key",
-        str(key),
-        "--cert",
-        str(cert),
         "--release-image",
         "quay.io/fedora/fedora-bootc:45",
     )
@@ -353,7 +283,7 @@ WantedBy=multi-user.target
         check=False,
     )
     assert listing.returncode == 0, listing.stderr
-    assert "verity-sig" in listing.stdout
+    assert "verity-sig" not in listing.stdout
     start = _partition_start(raw)
     dumped = subprocess.run(
         [
@@ -367,89 +297,8 @@ WantedBy=multi-user.target
         check=False,
     )
     assert dumped.returncode == 0, dumped.stderr
-    assert "ID=fedora" in dumped.stdout
+    assert "ID=ucore" in dumped.stdout
     assert "VERSION_ID=45" in dumped.stdout
-
-
-def test_built_extension_signature_answers_systemd_userspace_check(tmp_path: Path) -> None:
-    _require("mkfs.erofs")
-    _require_repart()
-    _require("sfdisk")
-    _require("openssl")
-    src = tmp_path / "src"
-    _write(
-        src / "usr/lib/systemd/system/sysext-test.service",
-        "[Unit]\nDescription=sysext signature test\n\n"
-        "[Service]\nType=oneshot\nExecStart=/bin/true\n\n"
-        "[Install]\nWantedBy=multi-user.target\n",
-    )
-    key, cert = _openssl_pair(tmp_path, "sysext-signature-test")
-    _, other = _openssl_pair(tmp_path, "another-key")
-
-    proc = _run(
-        BUILD,
-        "--host",
-        "laptop",
-        "--layer",
-        LAYER,
-        "--source",
-        str(src),
-        "--out",
-        str(tmp_path / "out"),
-        "--key",
-        str(key),
-        "--cert",
-        str(cert),
-        "--release-image",
-        "quay.io/fedora/fedora-bootc:45",
-    )
-    assert proc.returncode == 0, proc.stderr
-    raw = tmp_path / "out" / ASSET
-
-    start, size = _sig_partition(raw)
-    with raw.open("rb") as handle:
-        handle.seek(start * 512)
-        blob = handle.read(size * 512)
-    doc = json.loads(blob.rstrip(b"\x00").decode())
-    sig_der = tmp_path / "sig.der"
-    sig_der.write_bytes(base64.b64decode(doc["signature"]))
-    root_hash = _write(tmp_path / "root.hex", doc["rootHash"])
-
-    der = subprocess.run(
-        ["openssl", "x509", "-in", str(cert), "-outform", "der"],
-        capture_output=True,
-        check=False,
-    )
-    assert der.returncode == 0, der.stderr
-    assert hashlib.sha256(der.stdout).hexdigest() == doc["certificateFingerprint"]
-
-    def verify(anchor: Path) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [
-                "openssl",
-                "cms",
-                "-verify",
-                "-inform",
-                "DER",
-                "-in",
-                str(sig_der),
-                "-content",
-                str(root_hash),
-                "-binary",
-                "-nointern",
-                "-certfile",
-                str(anchor),
-                "-noverify",
-                "-out",
-                "/dev/null",
-            ],
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-
-    assert verify(cert).returncode == 0
-    assert verify(other).returncode != 0
 
 
 def test_build_stores_payload_labels_in_ddi(tmp_path: Path) -> None:
@@ -459,12 +308,10 @@ def test_build_stores_payload_labels_in_ddi(tmp_path: Path) -> None:
     _require("dump.erofs")
     _require("matchpathcon")
     _require("setfattr")
-    _require("openssl")
     _can_label(tmp_path)
     fc = _write(tmp_path / "fc", FC)
     src = tmp_path / "src"
     _label_payload(src)
-    key, cert = _openssl_pair(tmp_path, "sysext-label")
 
     proc = _run(
         BUILD,
@@ -478,10 +325,6 @@ def test_build_stores_payload_labels_in_ddi(tmp_path: Path) -> None:
         str(tmp_path / "out"),
         "--file-contexts",
         str(fc),
-        "--key",
-        str(key),
-        "--cert",
-        str(cert),
         "--release-image",
         "quay.io/fedora/fedora-bootc:45",
     )
@@ -513,7 +356,6 @@ def test_payload_inputs_digest_is_stable_and_laptop_only() -> None:
         "laptop-desktop-runtime",
         "laptop-session-apps",
         "laptop-credential-apps",
-        "laptop-network",
     )
     digests: dict[str, str] = {}
     for layer in layers:
@@ -532,7 +374,7 @@ def test_payload_inputs_digest_is_stable_and_laptop_only() -> None:
     for host in ("server", "edge", "tang"):
         proc = _run(INPUTS, "--host", host)
         assert proc.returncode == 2
-        assert "no sysext layers are defined" in proc.stderr
+        assert "unknown host" in proc.stderr
 
 
 def _expected_digest(repo: Path, relative_paths: list[str]) -> str:
@@ -554,7 +396,6 @@ def _payload_inputs_fixture(tmp_path: Path) -> tuple[Path, list[str], Path]:
     platform_sysext = repo / "units/platform/state/sysext"
     shutil.copytree(REPO / "units/platform/state/sysext", platform_sysext)
     shutil.copy2(INPUTS, sysext / "payload-inputs.sh")
-    _write(repo / "units/platform/state/hosts.d/laptop.env", "SYSEXT_ID=fedora\n")
     _write(repo / ".github/workflows/publish-sysext.yml", "")
     _write(repo / ".github/workflows/publish.yml", "")
     external = _write(repo / "units/hosts/laptop/state/extra.container", "# a\n")
@@ -574,7 +415,6 @@ def _payload_inputs_fixture(tmp_path: Path) -> tuple[Path, list[str], Path]:
     inputs = [
         *discovered,
         *platform,
-        "units/platform/state/hosts.d/laptop.env",
         ".github/workflows/publish-sysext.yml",
         ".github/workflows/publish.yml",
         external.relative_to(repo).as_posix(),

@@ -4,11 +4,8 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 import tomllib
 from pathlib import Path
-
-from homelab.tooling.modules import render_host_text
 
 REPO = Path(__file__).resolve().parents[4]
 UNIT = REPO / "units/hosts/laptop"
@@ -80,17 +77,8 @@ def repo_resources(rows: dict[str, dict[str, object]]) -> set[str]:
 
 
 def test_laptop_image_selects_materia_runtime_and_controller_contract() -> None:
-    modules = [
-        line.strip()
-        for line in _read(UNIT / "image/modules.txt").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
-    assert "materia-runtime" in modules
-    assert "container-policy" in modules
-    assert "boot-secrets" not in modules
-    assert "tailnet" not in modules
-
-    rendered = render_host_text(REPO, "laptop")
+    assert not (UNIT / "image/modules.txt").exists()
+    rendered = (REPO / "units/hosts/laptop/image/Containerfile").read_text(encoding="utf-8")
     assert "COPY units/hosts/laptop/state/systemd/ /usr/lib/systemd/system/" in rendered
     for enabled in (
         "podman.socket",
@@ -99,7 +87,7 @@ def test_laptop_image_selects_materia_runtime_and_controller_contract() -> None:
         "tailscale-up.service",
     ):
         assert re.search(rf"^[ \t]+{re.escape(enabled)}(?:[ \t;\\]|$)", rendered, re.MULTILINE)
-    assert "policycoreutils podman;" in rendered
+    assert "policycoreutils" in rendered and "podman;" in rendered
     assert "test -x /usr/bin/podman" in rendered
     assert "test -L /etc/systemd/system/sockets.target.wants/podman.socket" in rendered
     assert "test -e /etc/systemd/system/multi-user.target.wants/materia-update.service" in rendered
@@ -118,16 +106,12 @@ def test_laptop_image_selects_materia_runtime_and_controller_contract() -> None:
     ):
         assert line in tmpfiles
 
-    policy_proc = subprocess.run(
-        [str(REPO / "units/platform/state/containers/render-policy.sh"), "laptop"],
-        capture_output=True,
-        text=True,
-        check=True,
+    assert (
+        "COPY units/platform/state/containers/policy.json /etc/containers/policy.json" in rendered
     )
-    policy = json.loads(policy_proc.stdout)["transports"]["docker"]
-    assert policy["ghcr.io/stryan/materia"] == [{"type": "insecureAcceptAnything"}]
-    assert policy["cr.agentgateway.dev/agentgateway"] == [{"type": "insecureAcceptAnything"}]
-    assert policy["ghcr.io/smores56/homelab"][0]["keyPath"] == "/etc/pki/containers/homelab.pub"
+    policy = json.loads(_read(REPO / "units/platform/state/containers/policy.json"))
+    assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
+    assert not (REPO / "units/platform/state/containers/render-policy.sh").exists()
 
 
 def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
@@ -237,7 +221,7 @@ def test_no_staged_secret_or_key_enters_laptop_image() -> None:
             assert patterns.search(text) is None, path
     assert not (UNIT / "state/rootfs/var/lib/homelab/age/keys.txt").exists()
     assert not (UNIT / "state/rootfs/etc/homelab/tailscale-authkey").exists()
-    rendered = render_host_text(REPO, "laptop")
+    rendered = (REPO / "units/hosts/laptop/image/Containerfile").read_text(encoding="utf-8")
     assert "test ! -e /var/lib/homelab/age/keys.txt" in rendered
     assert "test ! -e /etc/homelab/tailscale-authkey" in rendered
     assert "test ! -e /var/lib/materia/first-sync.complete" in rendered
@@ -283,8 +267,8 @@ def test_runbook_and_readme_document_provisioning_health_and_drift() -> None:
 
 
 def test_agent_laptop_mcp_containers_are_secretless_and_no_default_route() -> None:
-    policy = json.loads(_read(REPO / "units/platform/state/containers/policy.d/laptop.json"))
-    assert policy["ghcr.io/stryan/materia"] == [{"type": "insecureAcceptAnything"}]
+    policy = json.loads(_read(REPO / "units/platform/state/containers/policy.json"))
+    assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
     gateway = _read(COMPONENT / "agent-laptop-agentgateway.container")
     relay = _read(COMPONENT / "agent-laptop-agentgateway-egress.container")
     assert "Secret=" not in gateway and "Secret=" not in relay

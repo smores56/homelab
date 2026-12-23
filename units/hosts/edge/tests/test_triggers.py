@@ -9,10 +9,6 @@ from pathlib import Path
 
 
 def _repo_text(repo_root: Path, relative: str) -> str:
-    if relative == "units/hosts/edge/image/Containerfile":
-        from homelab.tooling.modules import render_host_text
-
-        return render_host_text(repo_root, "edge")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -36,7 +32,7 @@ def test_daily_image_update_ships_and_is_enabled(
     )
     assert "Unit=image-update.service" in timer.read_text(encoding="utf-8").splitlines()
     containerfile = _repo_text(repo_root, "units/hosts/edge/image/Containerfile")
-    assert re.search(r"^[ \t]+image-update\.timer \\$", containerfile, re.MULTILINE)
+    assert "image-update.timer" in containerfile
 
 
 def test_edge_renders_page_unit_its_update_fails_into(
@@ -141,16 +137,14 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
     assert "install caddy copyparty" not in containerfile
     assert "test ! -e /usr/bin/git" in containerfile
 
-    out = tmp_path / "edge-plane"
-    render_plane(out)
+    assert not (repo_root / "units/hosts/edge/state/sysext").exists()
     for name in (
         "sysext-update.service",
         "sysext-boot.service",
         "sysext-first-boot.service",
         "sysext-update.timer",
     ):
-        assert (out / name).is_file()
-    assert not (repo_root / "units/hosts/edge/state/sysext/payload.tsv").exists()
+        assert name not in containerfile, name
 
     tmpfiles = (
         (repo_root / "units/hosts/edge/state/rootfs/etc/tmpfiles.d/homelab.conf")

@@ -120,7 +120,7 @@ def test_server_and_edge_have_no_runtime_sysext_to_stage(tmp_path: Path) -> None
         assert not (REPO / ".github/workflows" / f"publish-{host}-sysext.yml").exists()
         proc = _run(STAGE, "--host", host, "--out", str(tmp_path / host))
         assert proc.returncode == 2
-        assert "no sysext layers are defined" in proc.stderr
+        assert "unknown host" in proc.stderr
     gateway = REPO / "units/materia/state/components/gateway/MANIFEST.toml"
     assert gateway.stat().st_size > 0
     manifest = (REPO / "units/materia/state/MANIFEST.toml").read_text(encoding="utf-8")
@@ -204,9 +204,10 @@ def test_boundary_accepts_name_in_neither_payload_nor_image(tmp_path: Path) -> N
 
 
 def test_laptop_manifest_holds_image_boundary(tmp_path: Path) -> None:
-    from homelab.tooling.modules import render_host_text
-
-    image = _write(tmp_path / "Containerfile", render_host_text(REPO, "laptop"))
+    image = _write(
+        tmp_path / "Containerfile",
+        (REPO / "units/hosts/laptop/image/Containerfile").read_text(encoding="utf-8"),
+    )
     proc = _run(BOUNDARY, "--host", "laptop", "--image", str(image))
 
     assert proc.returncode == 0, proc.stderr
@@ -214,14 +215,12 @@ def test_laptop_manifest_holds_image_boundary(tmp_path: Path) -> None:
     assert sorted(path.parent.name for path in layer_root.glob("*/manifest.toml")) == [
         "laptop-credential-apps",
         "laptop-desktop-runtime",
-        "laptop-network",
         "laptop-session-apps",
     ]
     for layer in (
         "laptop-desktop-runtime",
         "laptop-session-apps",
         "laptop-credential-apps",
-        "laptop-network",
     ):
         (layer_root / layer / "manifest.toml").read_text(encoding="utf-8")
 
@@ -238,7 +237,6 @@ def test_stager_stages_each_layer_payload(tmp_path: Path) -> None:
         "laptop-desktop-runtime": "usr/lib/udev/rules.d/90-hide-loop-volumes.rules",
         "laptop-session-apps": "usr/share/umbriel/config.toml",
         "laptop-credential-apps": "usr/share/applications/zen.desktop",
-        "laptop-network": "usr/lib/systemd/system/tailscaled.service",
     }
     for layer, relative in expected.items():
         out = tmp_path / layer
@@ -388,8 +386,6 @@ def test_boundary_refuses_collision_between_two_layer_manifests(tmp_path: Path) 
 
 
 def test_boundary_accepts_staged_host_layer_against_its_own_manifest(tmp_path: Path) -> None:
-    from homelab.tooling.modules import render_host_text
-
     payload = tmp_path / "payload"
     stage = _run(
         STAGE,
@@ -401,7 +397,10 @@ def test_boundary_accepts_staged_host_layer_against_its_own_manifest(tmp_path: P
         str(payload),
     )
     assert stage.returncode == 0, stage.stderr
-    image = _write(tmp_path / "Containerfile", render_host_text(REPO, "laptop"))
+    image = _write(
+        tmp_path / "Containerfile",
+        (REPO / "units/hosts/laptop/image/Containerfile").read_text(encoding="utf-8"),
+    )
     proc = _run(
         BOUNDARY,
         "--host",
