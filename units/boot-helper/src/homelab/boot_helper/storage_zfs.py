@@ -10,7 +10,6 @@ from collections.abc import Callable, Sequence
 from .storage import (
     DATASET_ACL_MODE,
     DATASET_PARENTS,
-    DATASET_QUOTA,
     DATASET_ROOT_OWNER_DEFAULT,
     DATASET_ROOTS,
     PATH_ACL,
@@ -105,8 +104,6 @@ def _init_zpool(table: StorageTable, device: str) -> None:
                     "-O",
                     "compression=zstd",
                     "-O",
-                    "atime=off",
-                    "-O",
                     "xattr=sa",
                     "-O",
                     "acltype=posixacl",
@@ -149,41 +146,20 @@ def _init_zpool(table: StorageTable, device: str) -> None:
             )
             != 0
         ):
-            if key == "cache":
-                # Cache holds content-addressed blobs whose last access drives
-                # systemd-tmpfiles cleanup; the pool root is created with
-                # atime=off, so turn access-time tracking back on for this dataset.
-                _call_checked(
-                    [
-                        "zfs",
-                        "create",
-                        "-o",
-                        "canmount=on",
-                        "-o",
-                        f"mountpoint={mountpoint}",
-                        "-o",
-                        "atime=on",
-                        dataset,
-                    ]
-                )
-            else:
-                _call_checked(
-                    [
-                        "zfs",
-                        "create",
-                        "-o",
-                        "canmount=on",
-                        "-o",
-                        f"mountpoint={mountpoint}",
-                        dataset,
-                    ]
-                )
+            _call_checked(
+                [
+                    "zfs",
+                    "create",
+                    "-o",
+                    "canmount=on",
+                    "-o",
+                    f"mountpoint={mountpoint}",
+                    dataset,
+                ]
+            )
         else:
             _call_checked(["zfs", "set", "canmount=on", dataset])
             _call_checked(["zfs", "set", f"mountpoint={mountpoint}", dataset])
-        if key == "cache":
-            # Re-assert on an imported pool too, before the mount serves blob reads.
-            _call_checked(["zfs", "set", "atime=on", dataset])
         _call(["zfs", "mount", dataset], quiet_stderr=True)
         # An unmounted dataset leaves an empty directory on the root filesystem;
         # give it the application's ownership only when the dataset really is
@@ -202,9 +178,6 @@ def _init_zpool(table: StorageTable, device: str) -> None:
                 _call_checked(
                     ["setfacl", "-R", "-P", "-m", acl, "-d", "-m", default, "--", mountpoint]
                 )
-            quota = DATASET_QUOTA.get(key, "")
-            if quota:
-                _call_checked(["zfs", "set", f"quota={quota}", dataset])
         else:
             print(
                 f"init-zpool: {dataset} is not mounted at {mountpoint}",
@@ -212,9 +185,7 @@ def _init_zpool(table: StorageTable, device: str) -> None:
             )
             raise CommandFailed(1)
 
-    # The raw groups are directories inside the one raw dataset now. A project
-    # quota is stamped on the directory only when the raw root is what is
-    # mounted; a legacy dataset keeps the dataset quota it already carries.
+    # The raw groups are directories inside the one raw dataset now.
     for key in RAW_MERGE_ORDER:
         path = table.mountpoint_for(key)
         mode = table.dataset_mode_for(key)
@@ -228,16 +199,6 @@ def _init_zpool(table: StorageTable, device: str) -> None:
                 print(f"init-zpool: no default ACL for {key}", file=sys.stderr)
                 raise CommandFailed(1)
             _call_checked(["setfacl", "-R", "-P", "-m", acl, "-d", "-m", default, "--", path])
-        quota = table.project_quota_for(path)
-        if quota and _call(["mountpoint", "-q", path]) != 0:
-            project = table.project_id_for(path)
-            if not project:
-                print(f"init-zpool: no project id for {path}", file=sys.stderr)
-                raise CommandFailed(1)
-            _call_checked(["zfs", "project", "-p", project, "-r", "-s", path])
-            _call_checked(
-                ["zfs", "set", f"projectquota@{project}={quota}", table.dataset_root_name(key)]
-            )
 
     # The state services are directories inside the state dataset, not datasets
     # of their own. Create only the ones that are not a dataset root; the state

@@ -36,12 +36,9 @@ reader design is in `units/recovery/README.md`.
 - Human-merge only. Machine changes arrive as pull requests from a branch in
   this repository; a pull request receives no secret beyond the default
   `GITHUB_TOKEN` and the read-only plan credentials, and the write
-  `cloudflare` environment remains on `main`. A pull request that changes the
-  code deciding what CI runs -- `.github/workflows/`, `.github/actions/`, root
-  `mise.toml` or `mise.lock`, any `units/.../mise.toml`, or
-  `units/tooling/src/homelab/tooling/` -- fails
-  `homelab-tooling check-ci-owner-guard` unless the actor is the repository
-  owner; the required `check` job runs the guard over the PR diff.
+  `cloudflare` environment remains on `main`. CI changes are owner-reviewed:
+  `.github/workflows/tofu-plan-pr.yml` refuses a non-owner actor when a pull
+  request changes CI code, and the owner merges.
 - No secrets in git, in manifests, or in workflow files. Every secret is
   SOPS+age ciphertext in the one central vault at
   `units/materia/state/secrets/vault.yml`; `units/secrets/state/` holds only the
@@ -70,9 +67,9 @@ reader design is in `units/recovery/README.md`.
 - Podman Quadlets are the only container control plane. `/etc` is never
   overlaid: runtime config lives under `/usr/share` via an image-shipped symlink,
   or under the component tree Materia installs into `/etc`.
-- The boot contract and the files that define it are the bootc image and the
-  shared module selection; a boot-contract change is an image change and a
-  maintenance-window reboot. Greenboot reads
+- The boot contract and the files that define it are the committed host
+  Containerfile, host state and shared platform state; a boot-contract change is
+  an image change and a maintenance-window reboot. Greenboot reads
   `units/hosts/server/state/rootfs/usr/share/homelab/greenboot-units.txt`, not
   `deploy-units.txt` (deploy ordering and wait list, including non-fatal data
   units).

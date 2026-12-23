@@ -90,12 +90,10 @@ ROOT_MACHINE_FILES = ("mise.toml", "pyproject.toml", ".sops.yaml", ".githooks/pr
 USER_ONLY_WORKFLOWS = frozenset({"check.yml"})
 AGENT_CODING_PAYLOAD_TEMPLATES = frozenset(
     {
-        "units/materia/state/components/agent/templates/coding/AGENTS.md",
-        "units/materia/state/components/agent/templates/coding/shell/opencode/bash",
+        "units/materia/state/components/agent-config/templates/coding/AGENTS.md",
+        "units/materia/state/components/agent-config/templates/coding/shell/opencode/bash",
         "units/materia/state/components/agent/templates/coding/ssh-config.txt",
         "units/materia/state/components/agent/templates/shell/opencode/bash",
-        "units/materia/state/components/agent-laptop/templates/coding/AGENTS.md",
-        "units/materia/state/components/agent-laptop/templates/coding/shell/opencode/bash",
     }
 )
 
@@ -1713,12 +1711,13 @@ def test_the_caddy_bootstrap_redirect_is_the_only_documented_path_exception(
 def test_agent_coding_template_payloads_may_name_coding_home_paths(tmp_path: Path) -> None:
     repo = _make_boundary_fixture(tmp_path)
     _write_unit(repo, "materia", scope="machine", kind="materia")
-    payload = repo / "units/materia/state/components/agent/templates/coding/AGENTS.md"
+    payload = repo / "units/materia/state/components/agent-config/templates/coding/AGENTS.md"
     payload.parent.mkdir(parents=True)
     payload.write_text("Use ~/Repos and $HOME/.config.\n", encoding="utf-8")
     assert_scope_boundary(repo)
 
     unrelated = repo / "units/materia/state/components/agent/templates/other.md"
+    unrelated.parent.mkdir(parents=True)
     unrelated.write_text("Use ~/Repos.\n", encoding="utf-8")
     with pytest.raises(AssertionError, match="references home path"):
         assert_scope_boundary(repo)

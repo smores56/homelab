@@ -6,7 +6,7 @@ datasource tree), `tank/state` at `/var/lib/state` (service state) and
 `state/<service>` or `cache/<tree>` is a directory inside its root, not a
 dataset of its own. `units/boot-helper/src/homelab/boot_helper/storage.py` is
 the single table naming every dataset and state path, its mountpoint, owner,
-mode, quota and restore service. Its `service_paths` table names the stable
+mode and restore service. Its `service_paths` table names the stable
 snapshot paths (`/raw/...`, `/state/...`) each Restic service walks; a cache
 path can never enter it. This page states what a raw tree may hold and the
 mount mode consumers must use.

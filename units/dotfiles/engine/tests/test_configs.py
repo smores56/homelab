@@ -308,9 +308,10 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(
         assert work["entries"][f"~/.claude/skills/{skill}/SKILL.md"]["source"] == (
             f".agents/skills/{skill}/SKILL.md"
         )
-    assert "HOMELAB_CHECKOUT" in (
-        dotfiles_group / "common/state/home/.config/shell/env.sh"
-    ).read_text(encoding="utf-8")
+    env_sh = (dotfiles_group / "common/state/home/.config/shell/env.sh").read_text(encoding="utf-8")
+    assert "HOMELAB_CHECKOUT" in env_sh
+    assert "TINYFISH" not in env_sh
+    assert ".config/opencode/.env" not in env_sh
     assert "Blitzy/ai-sdlc" not in (
         profile_home(dotfiles_group, "work") / ".config/shell/env.d/30-work.sh"
     ).read_text(encoding="utf-8")

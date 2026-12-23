@@ -613,18 +613,18 @@ def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
         assert entry["permissions"] == "0644", relative
 
     component_root = repo_root / "units/materia/state/components"
+    template_plugin = component_root / "agent-config/templates/coding/plugins/one-coordinator"
+    template_files = {
+        path.relative_to(template_plugin).as_posix()
+        for path in template_plugin.rglob("*")
+        if path.is_file()
+    }
+    assert template_files == load_files
+    for relative in load_files:
+        assert (template_plugin / relative).read_text(encoding="utf-8") == (
+            plugin / relative
+        ).read_text(encoding="utf-8")
     for component in ("agent", "agent-laptop"):
-        template_plugin = component_root / component / "templates/coding/plugins/one-coordinator"
-        template_files = {
-            path.relative_to(template_plugin).as_posix()
-            for path in template_plugin.rglob("*")
-            if path.is_file()
-        }
-        assert template_files == load_files, component
-        for relative in load_files:
-            assert (template_plugin / relative).read_text(encoding="utf-8") == (
-                plugin / relative
-            ).read_text(encoding="utf-8")
         # Shared config is mounted read-only from Materia; no installer script
         # copies the plugin into per-agent state.
         for retired in ("agent-home-seed.sh", "agent-laptop-setup.sh"):
@@ -632,7 +632,7 @@ def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
         container = component_root / component / "agent-coding.container"
         text = container.read_text(encoding="utf-8")
         assert (
-            f"/var/lib/materia/components/{component}/templates/coding:/opt/agent-config:ro,z"
+            "/var/lib/materia/components/agent-config/templates/coding:/opt/agent-config:ro,z"
             in text
         )
         assert "plugins/one-coordinator" not in text

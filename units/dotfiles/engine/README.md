@@ -394,9 +394,10 @@ Local deployment checks:
   does not exercise Rune.
 - Plugin folder copy coverage enumerates all 10 `.ts`/`.toml` load-time files
   and matches both owner `dotfiles.toml` `mode = "copy"`/`0644` entries and the
-  `templates/coding/plugins/one-coordinator` tree in both Materia agent
-  components. Shared config is mounted read-only from Materia and linked by the
-  coding entrypoint; no seed script copies it into writable state.
+  `templates/coding/plugins/one-coordinator` tree in the shared Materia
+  `agent-config` component. Shared config is mounted read-only from Materia and
+  linked by the shared coding entrypoint; no seed script copies it into
+  writable state.
   `apply-lane.sh` asserts fixed owner copies are mode `644`.
 
 Operator-run Rune proof (UNRESOLVED — required before claiming live GUI proof):
@@ -409,9 +410,10 @@ unverified and are recorded as unresolved for operator execution.
 - Deployment/loading: owner Rune desktop loads the fixed `0644` copies from
   `~/.config/opencode/plugins/one-coordinator` without a build step or
   `opencode.json` plugin entry; the coding-server config is mounted read-only
-  from the component's `templates/coding/plugins/one-coordinator` tree and
-  linked into `/var/lib/state/agent/coding/.config/opencode/plugins` by the
-  entrypoint, and the running agent OpenCode server loads the server half;
+  from the shared `agent-config` component's
+  `templates/coding/plugins/one-coordinator` tree and linked into
+  `/var/lib/state/agent/coding/.config/opencode/plugins` by the entrypoint, and
+  the running agent OpenCode server loads the server half;
   manifest `contract = "1.22"` and `capabilities = ["server-rpc"]` are accepted
   without extra capability.
 - Coordinator setup/core loop: a neutral-folder session selected with
