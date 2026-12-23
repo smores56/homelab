@@ -23,6 +23,7 @@ Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 # 143 is SIGTERM, which a deliberate stop sends: not a failure.

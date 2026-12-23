@@ -1,9 +1,23 @@
-# Hand-maintained Materia component source: edit this manifest and its resources
-# directly.
+# Hand-maintained Materia component source: edit this manifest and its
+# resources directly.
 #
 # Shared grouped resticprofile backup plane: one shared profiles.toml holds the
 # ssd/hdd/r2 target mixins once, and all backup jobs live beside it as native
 # oneshot services driven by one daily persistent timer template.
+#
+# Runtime Restic/R2 credentials for smortress backup services. The boot bundle
+# no longer carries them; this root oneshot extracts the existing
+# hosts.server.restic.password and hosts.server.r2 leaves from the central
+# vault with the machine age identity and renders the two root-only runtime
+# files the backup containers mount. Only those containers receive them.
+Secrets = []
+
+Scripts = ["backup-secrets-render.sh"]
+
+[[Services]]
+Service = "backup-secrets-render.service"
+Type = "unit"
+RestartedBy = ["backup-secrets-render.service", "backup-secrets-render.sh"]
 
 # BEGIN GENERATED BACKUP SERVICES (homelab-tooling backups render)
 [[Services]]

@@ -31,6 +31,7 @@ ContainerName=browser
 PublishPort=127.0.0.1:9222:9222
 ShmSize=1g
 NoNewPrivileges=true
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 # 143 is SIGTERM, which a deliberate stop sends: not a failure.

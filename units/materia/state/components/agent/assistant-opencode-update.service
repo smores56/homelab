@@ -15,3 +15,4 @@ ExecStart=/var/lib/materia/scripts/assistant-opencode-update.sh
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=900
+PrivateTmp=yes

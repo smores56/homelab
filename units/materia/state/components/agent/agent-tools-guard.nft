@@ -2,10 +2,10 @@
 # (10.89.79.2:18014 direct, 10.89.79.2:18015 loopback-published Serve).
 #
 # The bridge is broker-only by membership, but host routing reaches the fixed
-# container address: the rootless coding agent's pasta traffic originates on
-# the host as uid 968, smortress host users are other uids, and every peer on
-# another bridge arrives through the host's forwarding path. The direct
-# listener admits only uid 968; the advertised listener admits only root
+# container address: the rootful coding agent runs as host uid 1000, other
+# smortress host users are other uids, and every peer on another bridge
+# arrives through the host's forwarding path. The direct
+# listener admits only uid 1000; the advertised listener admits only root
 # (tailscaled's Serve forwarder). All other host output and every routed
 # packet to either listener are dropped. priority -10 runs before firewalld's
 # and netavark's accept chains.
@@ -13,7 +13,7 @@ table inet agent_tools_guard {
   chain output {
     type filter hook output priority -10; policy accept;
 
-    meta skuid 968 ip daddr 10.89.79.2 tcp dport 18014 accept comment "coding agent direct MCP client"
+    meta skuid 1000 ip daddr 10.89.79.2 tcp dport 18014 accept comment "coding agent direct MCP client"
     ip daddr 10.89.79.2 tcp dport 18014 drop comment "other host users cannot reach the direct MCP listener"
     meta skuid 0 ip daddr 10.89.79.2 tcp dport 18015 accept comment "Tailscale Serve loopback forwarder"
     ip daddr 10.89.79.2 tcp dport 18015 drop comment "only host root reaches the loopback-published MCP listener"

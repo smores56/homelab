@@ -10,3 +10,4 @@ After=browser-cdp-proxy.socket browser.service
 # the inherited socket and exec the pinned binary.
 ExecStart=/bin/sh -c "exec /usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:9222"
 NoNewPrivileges=true
+PrivateTmp=yes
