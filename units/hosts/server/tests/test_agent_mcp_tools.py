@@ -359,16 +359,10 @@ def test_agent_broker_and_egress_quadlets_are_split_digest_pinned_and_secret_sco
 
 
 def test_agent_tools_guard_dropin_and_service_surface(repo_root: Path) -> None:
-    dropin = _text(
-        repo_root,
-        "units/hosts/server/state/rootfs/etc/systemd/system/"
-        "agent-tools-network.service.d/10-guard.conf",
-    )
-    assert "ExecStartPost=/var/lib/materia/scripts/agent-gateway-guard.sh apply tools" in dropin
-    assert "ExecStopPost=-/var/lib/materia/scripts/agent-gateway-guard.sh flush tools" in dropin
-    assert "ExecStart=" not in dropin
-    assert "ExecStartPre=" not in dropin
-    assert not any(line.startswith("-ExecStartPost=") for line in dropin.splitlines())
+    assert not (
+        repo_root / "units/hosts/server/state/rootfs/etc/systemd/system/"
+        "agent-tools-network.service.d/10-guard.conf"
+    ).exists()
 
     serve = _text(repo_root, "units/materia/state/components/host-jobs/tailscale-serve.sh")
     assert "svc:agent-tools" not in serve

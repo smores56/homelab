@@ -256,30 +256,32 @@ modes. A missing key, bundle or manifest or a bundle/manifest set mismatch
 fails closed. The Restic and R2 runtime files are rendered separately by the
 smortress-only `backup-secrets-render.service`.
 
-### 1.8 Configure and open the HDD
+### 1.8 Mount the plain ext4 backup disks
+
+Both backup disks are plain ext4 filesystems and **unencrypted**: no LUKS header,
+keyfile or recovery passphrase is involved. The SSD repository mounts by label
+`restic-ssd` and the HDD repository by its ext4 UUID in
+`state/systemd/var-lib-restic-ssd.mount` and `var-lib-restic-hdd.mount`; both
+carry `nofail`, so an absent or unpowered disk never blocks boot and the backup
+services that require it page through `deploy-page@%n.service` instead.
 
 ```sh
-ls -l /dev/disk/by-id/ata-*
-read -r hdd
-printf '%s\n' "$hdd" >/tmp/hdd-device
-sudo install -m 0644 -o root -g root /tmp/hdd-device /etc/homelab/hdd-device
-openssl rand -base64 48 \
-  | sudo install -m 0600 -o root -g root /dev/stdin /var/lib/homelab/keys/hdd.key
-sudo cryptsetup luksAddKey "$(cat /etc/homelab/hdd-device)" \
-  /var/lib/homelab/keys/hdd.key
-sudo systemctl start cryptsetup-hdd.service
-ls -l /dev/mapper/luks-hdd
+lsblk -o NAME,FSTYPE,LABEL,UUID,SIZE
+sudo systemctl start var-lib-restic-ssd.mount var-lib-restic-hdd.mount
+findmnt /var/lib/restic/ssd /var/lib/restic/hdd
 ```
 
-The `luksAddKey` prompt accepts the existing HDD passphrase from the kit. Then
-remove the HDD and reboot once: boot completes, the unit logs the absence, and the
-backup services that require the HDD mount fail and page through `deploy-page@%n.service`.
+Expect two ext4 entries and both mounts present read-write with `noexec`, no
+`crypt` mapper. If an HDD is replaced, format it `sudo mkfs.ext4 -L restic-hdd`,
+update `What=/dev/disk/by-uuid/<uuid>` in `var-lib-restic-hdd.mount` with the
+new UUID, and mount it again; the SSD unit already matches the `restic-ssd`
+label. Then remove the HDD and reboot once: boot completes, the mount unit times
+out, and its backup services fail visibly instead of blocking boot.
 
 ### 1.9 Prove the boundaries
 
 ```sh
 sudo tailscale up --ssh=false --hostname smortress
-sudo firewall-cmd --zone=bootstrap --list-all   # must show no interfaces
 sudo touch /var/lib/homelab/tailscale-enrolled
 sudo /usr/libexec/access-lockdown
 sudo firewall-cmd --get-active-zones            # default drop, tailscale0 only
@@ -393,9 +395,9 @@ The paths the fleet shares are named `homelab` now (`/run/homelab`,
 `/var/lib/homelab`, `/usr/share/homelab`, `/etc/homelab`, and
 `/etc/containers/policy.json` is the single static policy). `/run` is
 tmpfs, so the decrypt target needs no step. The boot ciphertext is the single
-root-only file `/var/lib/homelab/boot-secrets`; the machine age identity,
-`hdd-device` and agent state under `/etc/homelab` are state, and the image
-reads them at the new paths from first boot. Render and install a fresh
+root-only file `/var/lib/homelab/boot-secrets`; the machine age identity and
+agent state under `/etc/homelab` are state, and the image reads them at the new
+paths from first boot. Render and install a fresh
 bundle from the central vault, move only the non-ciphertext state, and prove
 the decrypt:
 
@@ -408,7 +410,6 @@ sudo install -m 0600 -o root -g root units/hosts/server/state/ignition/operator/
   /var/lib/homelab/boot-secrets
 sudo systemctl stop sops-decrypt.service
 sudo install -d -m 0755 /etc/homelab
-sudo mv /etc/smortress/hdd-device /etc/homelab/
 sudo mv /etc/smortress/agent /etc/homelab/
 sudo rm -f /etc/tmpfiles.d/smortress.conf
 sudo systemctl start sops-decrypt.service
@@ -425,12 +426,10 @@ manifest contains only the two boot outputs; the `backups` Materia component
 extracts the existing `hosts.server.restic.password` and `hosts.server.r2`
 leaves at runtime.
 
-**`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd` reads
-`/etc/homelab/hdd-device`, and a device file left behind leaves the HDD closed at
-every boot. The previous image's tmpfiles fragment is not the new image's, and
-bootc keeps an `/etc` file the image drops: left in place it makes the old decrypt
-directory again at every boot. `/usr/share/homelab` is image content, so the switch
-replaces it and no step is needed for it.
+**The previous image's tmpfiles fragment is not the new image's**, and bootc
+keeps an `/etc` file the image drops: left in place it makes the old decrypt
+directory again at every boot. `/usr/share/homelab` is image content, so the
+switch replaces it and no step is needed for it.
 
 **The units the previous image enabled are still linked in `/etc`.** A
 deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
@@ -999,13 +998,15 @@ is in the backup set.
 `image-update.timer` fires at 03:00 America/New_York and starts
 `image-update.service`, whose whole `ExecStart` is
 `bootc upgrade --apply --soft-reboot=auto`. The deployment tracks the published
-tag (`server:latest`), so the pull follows it, stages what it finds, and `--apply`
-takes the restart only when the run staged something -- in userspace when the new
-deployment allows it, and as a full reboot when it does not (§5.21). The timer is not `Persistent=`, so a host that was off is not
-owed an update on the way up: the next window is the retry. Nothing on the host
-polls GitHub; the published tag is the reference. The edge runs the same shape at
-03:30 and the Pi at Sunday 04:30 against their own references
-(`units/hosts/edge/runbook.md`, `units/hosts/tang/runbook.md`).
+tag (`server:latest`), so the pull follows it, stages what it finds, and
+`--apply` takes the restart only when the run staged something: in userspace
+when the new deployment allows a soft reboot, while a kernel or boot-contract
+change stays staged for an operator reboot (§5.21). The timer is not
+`Persistent=`, so a host that was off is not owed an update on the way up: the
+next window is the retry. Nothing on the host polls GitHub; the published tag
+is the reference. The edge runs the same shape at 03:30 and the Pi at Sunday
+04:30 against their own references (`units/hosts/edge/runbook.md`,
+`units/hosts/tang/runbook.md`).
 
 To move the box before its window, start that unit; it is the only lever:
 
@@ -1023,21 +1024,24 @@ sudo bootc upgrade --check      # "No update available" until the tag moves
 The pull trusts the registry through the minimal static
 `/etc/containers/policy.json`; the unit passes no policy flag.
 
-`image-update.timer` owns the host image window; the retired pre-update
-snapshot timer and `podman auto-update` schedule are gone, so application images
-move only on explicit operator runs and the grouped `backups` services cover the
-datasets daily.
+Application container images move on Podman's built-in auto-update timer, not
+through the host image window: `podman-auto-update.timer` is enabled in every
+bootc image with the shared `podman-auto-update.timer.d/10-schedule.conf`
+drop-in, so Podman checks registries and updates `AutoUpdate=registry`
+containers every 15 minutes. It restarts only containers whose registry digest
+changed.
 
 ```sh
-systemctl list-timers image-update.timer
-systemctl status image-update.service
-journalctl -u image-update.service -b --no-pager
+systemctl list-timers image-update.timer podman-auto-update.timer
+systemctl status image-update.service podman-auto-update.service
+journalctl -u image-update.service -u podman-auto-update.service -b --no-pager
 ```
 
-The image update is what restarts: `bootc upgrade --apply` hands the staged
-deployment to a userspace restart when it is soft-reboot capable and takes a
-full boot when it is not -- that is what bootc's `--apply` is -- so the 03:00
-window ends in a fresh userspace either way, and greenboot judges that boot.
+The image update is what restarts the OS deployment: `bootc upgrade --apply
+--soft-reboot=auto` hands the staged deployment to a userspace restart when it
+is soft-reboot capable and the kernel/boot contract is unchanged; a kernel or
+boot-contract change remains staged for an operator reboot, and greenboot judges
+the boot that follows.
 
 A soft reboot keeps `_BOOT_ID`, so the image update unit's `-b` journal line
 covers both the run that staged the deployment and the userspace that restarted: read
@@ -1498,6 +1502,12 @@ The network inspect output must not contain `10.89.75.0/24`, `10.89.78.0/24`,
 print nothing. If a block is occupied, stop, move the constants and tests to
 the next free blocks, and merge that change before applying the component; do
 not reuse a live subnet.
+
+**Server GPU glue is still on the runtime fallback pending live proof.** The
+`nvidia-cdi.service` and `selinux-nvidia-map.service` units remain enabled
+until the server NVIDIA packaging proof lands; where the build can bake the CDI
+spec and SELinux mapping, that build-time path is preferred and these runtime
+units are retired by the proof.
 
 Validate the units and generated services:
 
@@ -3510,92 +3520,32 @@ sudo podman ps --format '{{.Names}} {{.Status}}'
 systemctl is-active "$unit" $consumers
 ```
 
-### 5.29 Verify the local mise build-cache storage
+### 5.29 Verify rebuildable cache storage
 
-The `build-cache` component's `mbx-cache` runs `--storage filesystem` with its
-container data directory at `/var/lib/mbx-cache`, backed by
-`/var/lib/cache/mbx-cache` on `tank/cache`. The host directory is
-`65532:65532` mode `0750`, and its blobs follow
-`blobs/<algorithm>/<hash[..2]>/<hash>/<size>`. It is rebuildable cache on the
-`tank/cache` lifecycle root and never a backup path.
-
-Prove the storage state after the image that carries these rules boots:
+`tank/cache` at `/var/lib/cache` is the pool's rebuildable lifecycle root and
+never a backup root: no Restic repository walks it, and cache content is
+regenerated rather than restored. The storage table carries no cache project
+quotas, and the image's minimal `homelab.conf` has no cache paths or age-based
+blob cleanup rules.
 
 ```sh
-sudo stat -c '%u:%g %a %n' /var/lib/cache/mbx-cache /var/lib/cache/mbx-cache/blobs
+sudo zfs list -H -o name,mountpoint,canmount tank/cache
+sudo findmnt /var/lib/cache
 sudo zfs get -H -o property,value atime tank/cache
-sudo systemd-tmpfiles --cat-config | grep -E '/var/lib/cache/mbx-cache'
-sudo /usr/libexec/apply-cache-quota
-sudo /usr/libexec/apply-cache-quota --check
-sudo zfs project -d /var/lib/cache/mbx-cache
-sudo zfs get -H -p -o property,value projectquota@7003 tank/cache
 ```
 
-Expected: both directories are `65532:65532 750`; `atime on`; the rules are
-`d /var/lib/cache/mbx-cache 0750 65532 65532 -` and
-`d /var/lib/cache/mbx-cache/blobs 0750 65532 65532 aA:30d -`; the check prints
-`apply-cache-quota: all 2 cache paths match`; the project is `7003 P`; and the
-quota is `projectquota@7003 53687091200` bytes (50 GiB) with no reservation.
-On an older host before the new image boots, set access-time tracking once with
-`sudo zfs set atime=on tank/cache`; `init-zpool` reasserts it on every create
-and import.
+Expected: `tank/cache /var/lib/cache on` and `atime on`; the cache lifecycle
+dataset and `init-zpool` remain the boot contract, while per-application cache
+directories are created and bounded by their consumers.
 
-The storage helpers (`storage-layout`, `init-zpool`, `zfs-ready`,
-`apply-cache-quota`, `init-data-luks`, `open-hdd` and `fix-crypttab`) are
-`homelab.boot_helper.cli` commands; the image installs only the tiny
-`homelab-boot-helper` package in `/usr/libexec/homelab/venv` and keeps each
-historical `/usr/libexec/<command>` path as a tiny shim that runs
+The storage helpers (`storage-layout`, `init-zpool`, `zfs-ready` and
+`init-data-luks`) are `homelab.boot_helper.cli` commands; the image installs
+only the tiny `homelab-boot-helper` package in `/usr/libexec/homelab/venv` and
+keeps each historical `/usr/libexec/<command>` path as a tiny shim that runs
 `exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli <command> "$@"`
 so existing systemd units and host-jobs scripts keep their contracts. The
 image carries no `check*.py` module, no `/usr/lib/homelab/tooling-src`, and no
 full `homelab-tooling` CLI.
-
-Blob cleanup is the `blobs` tmpfiles rule: `systemd-tmpfiles-clean.timer` runs
-`systemd-tmpfiles --clean` daily, and the age-by selector `aA:30d` considers
-only last access (`atime`) for files and directories. A file older than 30 days
-by atime is removed even when its mtime is newer; a fresh-atime file survives
-old mtime/ctime; a non-empty directory cannot be removed, so fresh children
-keep the hash directory; stale empty hash directories are removed; symlinks are
-unlinked without following them, and mount points are never crossed.
-
-The metadata sweep timer runs daily at 04:30 with
-`--sweep-metadata-older-than-days 35` (N+5 for N=30), and its service runs the
-same blob cleanup before the sweep so blobs are culled before metadata rows are
-dropped. Upstream sweep ages metadata rows by `created_at`, not
-`last_accessed_at` (accepted residual): blob culling is last-access-based while
-metadata keeps the longer creation-age bound. A deleted blob whose row remains
-is a cache miss that self-heals on the next lookup: the server forgets the
-stale row and the client re-uploads.
-
-Prove the cleanup selection with the committed rule before letting it run on
-the live tree, then inspect the timers and service:
-
-```sh
-sudo systemd-tmpfiles --clean --dry-run --prefix=/var/lib/cache/mbx-cache
-sudo systemd-tmpfiles --clean --prefix=/var/lib/cache/mbx-cache
-sudo systemctl list-timers systemd-tmpfiles-clean.timer build-cache-sweep.timer --no-pager
-sudo systemctl cat build-cache-sweep.service
-sudo find /var/lib/cache/mbx-cache/blobs -type f -printf '%A@ %T@ %p\n' | head
-sudo journalctl -u systemd-tmpfiles-clean.service -b --no-pager
-```
-
-The dry run reports entries old by atime, including an old-atime directory
-that still holds fresh children; the real clean refuses to remove a non-empty
-directory and is idempotent. `systemctl cat build-cache-sweep.service` shows
-`ExecStartPre=/usr/bin/systemd-tmpfiles --clean --prefix=/var/lib/cache/mbx-cache`
-above `ExecStart=` and `--sweep-metadata-older-than-days 35`; the cleanup
-journal line precedes `swept metadata` in the sweep service log.
-
-The committed `aA:30d` selector is also exercised on a fixture without root:
-`uv run --locked --all-packages pytest units/hosts/server/tests` deterministically parses and
-exercises the committed rule (and runs the real `systemd-tmpfiles` binary when
-it is on `PATH` or `SYSTEMD_TMPFILES` names it). When the host tool is absent,
-the runbook's `--dry-run` command above is the on-host verification obligation:
-
-```sh
-uv run --locked --all-packages pytest units/hosts/server/tests
-uv run --locked --all-packages pytest units/tooling/tests/test_storage_*.py -q
-```
 
 ### 5.30 Deploy the Warpgate component on smortress
 
@@ -5463,28 +5413,6 @@ user-presence bit — so covering the sensor is the only proof the tap is requir
 and `IdentitiesOnly=yes` is what keeps the login credential from passing the
 refusal line for the wrong reason. An empty `sudo_authorized_keys` in the image is
 `PAM_AUTH_ERR`, so the password is the way in until the lines land.
-
-#### The web terminal's panes
-
-A pane the mise-declared web terminal starts has no `ssh -A` session behind it,
-so it carries no agent and sudo there falls straight to the password.
-`ssh-agent-sock.path` closes that: it watches `~/.ssh/agent` and, after
-every change, repoints `$XDG_RUNTIME_DIR/agent-forwarded` at the newest socket
-that answers `ssh-add -l`. Asking is the only reliable probe: sshd leaves dead
-socket files behind, and one of those can be the newest entry. The zellij unit
-declarations set `SSH_AUTH_SOCK=%t/agent-forwarded`, panes inherit it, so a web
-pane gets the tap **while any `ssh -A` session is live**. With none
-live the link is removed, `pam_rssh` returns `PAM_AUTHINFO_UNAVAIL` and the
-password is the fallback — the behaviour with no link at all.
-
-```sh
-ls -l /run/user/$(id -u)/agent-forwarded            # -> the live socket, or absent
-SSH_AUTH_SOCK=/run/user/$(id -u)/agent-forwarded ssh-add -l
-```
-
-**That also hands a web pane whatever the newest session forwarded**: the same
-exposure `ssh -A` creates, narrowed to touch-required keys, and reachable by
-anyone holding the terminal token. It is a deliberate trade, not a side effect.
 
 ### 7.3 OpenCode for the phone app
 

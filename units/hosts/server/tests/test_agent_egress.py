@@ -198,12 +198,7 @@ def test_flush_is_idempotent_and_rules_is_read_only(
 
 
 def test_egress_static_contract(repo_root: Path) -> None:
-    dropin = (repo_root / DROPIN).read_text(encoding="utf-8")
-    assert "ExecStartPost=/var/lib/materia/scripts/agent-egress.sh apply" in dropin
-    assert "ExecStopPost=-/var/lib/materia/scripts/agent-egress.sh flush" in dropin
-    assert "ExecStartPre=" not in dropin
-    assert "ExecStart=" not in dropin
-    assert not any(line.startswith("-ExecStartPost=") for line in dropin.splitlines())
+    assert not (repo_root / DROPIN).exists()
     policy = (repo_root / POLICY).read_text(encoding="utf-8")
     renderer = (repo_root / RENDERER).read_text(encoding="utf-8")
     assert "table inet agent_egress {" in policy
