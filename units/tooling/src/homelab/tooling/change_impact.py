@@ -532,6 +532,22 @@ class PlaneCatalog:
                     "none",
                 )
             )
+        # Deleted paths from retired dotfiles profiles remain user-domain diffs
+        # in a branch, even though the old unit.toml no longer declares them.
+        retired_dotfiles = re.match(r"^units/dotfiles/([^/]+)(?:/|$)", normalized)
+        if retired_dotfiles is not None and not any(
+            artifact.startswith("dotfiles:") for target in targets for artifact in target.artifacts
+        ):
+            profile = retired_dotfiles.group(1)
+            targets.append(
+                Target(
+                    "mise",
+                    "mise-user",
+                    profile,
+                    (f"dotfiles:{profile}",),
+                    "none",
+                )
+            )
         if normalized in {"mise.toml", "mise.lock", "units/mise.toml"} or normalized.endswith(
             "/mise.toml"
         ):

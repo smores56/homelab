@@ -23,9 +23,10 @@ group_root=$(CDPATH='' cd -- "$checkout/../.." && pwd -P)
 common_home="$group_root/common/state/home"
 # Git checkouts can arrive without executable bits on scripts created by tooling;
 # restore modes from the shebang so symlinked payloads and engine helpers execute.
+home_dir=home
 for root in "$group_root" "$group_root/../hosts"; do
     [ -d "$root" ] || continue
-    find "$root" -type f \( -path '*/state/home/*' -o -path '*/state/dotfiles/*/home/*' -o -path '*/state/scripts/*.sh' \) -print |
+    find "$root" -type f \( -path "*/state/$home_dir/*" -o -path "*/state/dotfiles/*/$home_dir/*" -o -path '*/state/scripts/*.sh' \) -print |
         while IFS= read -r script; do
             if [ "$(head -c 2 "$script" 2>/dev/null || true)" = "#!" ]; then
                 chmod 0755 "$script" || exit 1
