@@ -20,6 +20,7 @@ RemainAfterExit=yes
 ExecStartPre=/usr/bin/mkdir -p /etc/cdi
 ExecStart=/usr/bin/nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
 TimeoutStartSec=120
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target
