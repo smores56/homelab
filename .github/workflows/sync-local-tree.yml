@@ -1,0 +1,27 @@
+name: sync-local-tree
+on:
+  push:
+    branches:
+      - 'smores/bare-minimum-alignment-2'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: smores/bare-minimum-alignment-2
+      - name: Sync deletions and executable modes
+        run: |
+          set -euo pipefail
+          rm -f -- 'units/materia/state/components/agent-laptop/agent-entrypoint.sh' 'units/materia/state/components/agent-laptop/templates/coding/AGENTS.md' 'units/materia/state/components/agent-laptop/templates/coding/mise-agent.toml' 'units/materia/state/components/agent-laptop/templates/coding/opencode.json' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/index.ts' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/init.ts' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/lib/activity.ts' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/lib/context.ts' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/lib/relay.ts' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/lib/runtime.ts' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/lib/state.ts' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/lib/tools.ts' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/plugin.toml' 'units/materia/state/components/agent-laptop/templates/coding/plugins/one-coordinator/rpc.ts' 'units/materia/state/components/agent-laptop/templates/coding/shell/opencode/bash' 'units/materia/state/components/agent/agent-entrypoint.sh' 'units/materia/state/components/agent/templates/coding/AGENTS.md' 'units/materia/state/components/agent/templates/coding/mise-agent.toml' 'units/materia/state/components/agent/templates/coding/opencode.json' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/index.ts' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/init.ts' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/lib/activity.ts' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/lib/context.ts' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/lib/relay.ts' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/lib/runtime.ts' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/lib/state.ts' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/lib/tools.ts' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/plugin.toml' 'units/materia/state/components/agent/templates/coding/plugins/one-coordinator/rpc.ts' 'units/materia/state/components/agent/templates/coding/shell/opencode/bash'
+          chmod 755 -- 'units/materia/state/components/agent-config/agent-entrypoint.sh' 'units/materia/state/components/agent-config/templates/coding/shell/opencode/bash'
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "chore: sync local deletions and modes [skip ci]"
+            git push origin HEAD:smores/bare-minimum-alignment-2
+          fi
