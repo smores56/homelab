@@ -676,7 +676,7 @@ def test_warpgate_laptop_target_runbook_contract(repo_root: Path) -> None:
         "never switch verification to prompt or ignore",
         "gh workflow run publish.yml --ref main",
         "sudo bootc upgrade --check",
-        "sudo systemctl start image-update.service",
+        "refuses a manual `systemctl start image-update.service` outside the 03:00",
         "rpm-ostree status",
         "sudo systemctl reboot",
         "systemctl is-active sshd.service",
