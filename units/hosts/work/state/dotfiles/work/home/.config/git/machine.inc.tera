@@ -1,0 +1,17 @@
+# Every checkout on this laptop is work except the personal clones under ~/Repos.
+[init]
+    # Clones copy the template hook that registers a checkout for maintenance.
+    templateDir = ~/.config/git/template
+
+[user]
+    name = "Sam Mohr"
+    email = "smohr@blitzy.com"
+[smores]
+    flow = "pr"
+    reposRoot = "{{ vars.repos_root }}"
+    reposDepth = "{{ vars.repos_depth }}"
+
+# Personal clones commit as the personal identity and push with a contents-only
+# PAT placed by hand, since gh holds only the work login.
+[includeIf "gitdir:~/Repos/"]
+    path = personal.inc
