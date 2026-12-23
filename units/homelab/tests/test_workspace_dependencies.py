@@ -553,6 +553,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
         "homelab-tofu",
         "homelab-tooling",
         "homelab-dotfiles",
+        "homelab-sdlc",
     }
     owners = build_ownership_map(units)
     assert owners["homelab.agent_egress"] == "homelab-agent-egress"
@@ -562,6 +563,7 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
     assert owners["homelab.data_plane"] == "homelab-data-plane"
     assert owners["homelab.recovery"] == "homelab-recovery"
     assert owners["homelab.testing"] == "homelab-core"
+    assert owners["homelab.sdlc"] == "homelab-sdlc"
     assert owners["homelab.edge"] == "homelab-edge"
     assert owners["homelab.laptop"] == "homelab-laptop"
     assert owners["homelab.materia"] == "homelab-materia"

@@ -1,0 +1,43 @@
+#!/bin/sh
+# Structural gate for an ai-sdlc-state commit. Installed with
+# `hooks/install.sh`, which points core.hooksPath at this directory.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+# A worktree's toplevel is not beside the tool; the common dir's parent is.
+common=$(git rev-parse --git-common-dir)
+common_root=$(cd "$common" && cd .. && pwd)
+tool=$(sed -n 's/^[[:space:]]*tool[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$root/flow.toml" | head -n 1)
+if [ -z "$tool" ]; then
+	echo "pre-commit: flow.toml names no tool checkout" >&2
+	exit 1
+fi
+case $tool in
+/*) ;;
+*) tool="$common_root/$tool" ;;
+esac
+if [ ! -f "$tool/sdlc_check.py" ]; then
+	echo "pre-commit: no sdlc_check.py at $tool" >&2
+	exit 1
+fi
+
+flow() { python3 "$tool/sdlc_check.py" --root "$root" "$@"; }
+
+if ! flow check >/dev/null; then
+	flow check || true
+	echo "pre-commit: flow check refused this commit" >&2
+	exit 1
+fi
+
+# Stamping is a fact, not an approval. A failing claim is drift, reported by
+# `flow dream`, and must not block a commit that fixes something else.
+stamped=$(flow verify --stamp --paths 2>/dev/null) || true
+if [ -n "$stamped" ]; then
+	printf '%s\n' "$stamped" | xargs -r git add --
+fi
+
+if ! flow check >/dev/null; then
+	flow check || true
+	echo "pre-commit: flow check refused this commit after stamping" >&2
+	exit 1
+fi

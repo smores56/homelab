@@ -15,6 +15,7 @@ members = [
     "homelab-materia",
     "homelab-platform",
     "homelab-recovery",
+    "homelab-sdlc",
     "homelab-secrets",
     "homelab-server",
     "homelab-tang",
@@ -368,6 +369,21 @@ dev = [
     { name = "homelab-tooling", editable = "units/tooling" },
     { name = "zxcvbn", specifier = "==4.5.0" },
 ]
+
+[[package]]
+name = "homelab-sdlc"
+version = "0.0.1"
+source = { editable = "units/sdlc" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-core" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "homelab-core", editable = "units/homelab" }]
 
 [[package]]
 name = "homelab-secrets"
