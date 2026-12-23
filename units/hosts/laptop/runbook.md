@@ -244,32 +244,51 @@ Operator is Tailscale's whole LocalAPI write permission — `tailscale serve`,
 `tailscale ssh` and preference changes without the FIDO2 sudo gate — which is why
 the grant belongs to `smores` alone.
 
-## 5. Join the Syncthing cluster
+## 5. Join the Syncthing cluster and run Stremio
 
-Syncthing is a mise user tool (`aqua:syncthing/syncthing`) rather than an image
-package. The `desktop-linux` mise profile declares the user service
-`dev.mise.syncthing.service`; `mise bootstrap` installs the binary and renders
-the unit, which runs
-`~/.local/share/mise/shims/syncthing serve --no-browser --no-restart --logflags=0`
-at login with `STNOUPGRADE=1`. The image no longer carries the package or a
-global enablement. The GUI is loopback only: `http://127.0.0.1:8384`.
+Syncthing runs on both hosts as a rootful system Podman container managed by
+Materia: `syncthing` on smortress and `syncthing-laptop` on smorespro. Neither
+host carries a Syncthing package or a dotfiles user service. Each component
+renders `config.xml.gotmpl` into
+`/var/lib/materia/components/<component>/config.xml`; its config service
+(`syncthing-config.service` or `syncthing-laptop-config.service`) copies that
+file to `/var/lib/state/syncthing/config/config.xml` only when the live file is
+absent. The live file is never overwritten, so the device ID, certificates and
+paired peers survive applies.
 
-1. Add smortress as a device by the ID its own GUI shows under Actions → Show ID,
-   with the address `tcp://smortress:22000`. The identity is
-   `/var/lib/state/syncthing/config` on the server: if that dataset is not the
-   mount there, Syncthing generates a fresh ID and every peer silently stops
-   matching, so check `findmnt -T /var/lib/state/syncthing/config` before adding
-   the device.
-2. Accept the laptop on the smortress GUI and share the one folder with it as
-   Send & Receive: ID `files` (`/srv/files` there), holding `todos/`, `notes/`
-   and `vault/`. Accept it on the laptop at `~/Sync`, the directory dotfiles
-   creates at mode 0700 so the `agent` account cannot read the notes or vault.
-3. Check it without the GUI. The first sync is about 5.1G; subsequent ones are
+The laptop folder is `files` at `~/Sync` (`/var/home/smores/Sync` inside the
+container, mode 0700 and also created by dotfiles); the server folder is `files`
+at `/srv/files`. Both are Send & Receive. Each GUI listens only on
+`127.0.0.1:8384` and is never published on the tailnet. Open it through an SSH
+tunnel:
+
+```sh
+ssh -N -L 8384:127.0.0.1:8384 smores@smortress    # server GUI
+# on the laptop itself: http://127.0.0.1:8384
+# from another machine to the laptop GUI:
+ssh -N -L 8384:127.0.0.1:8384 smores@smorespro
+```
+
+Pair the two hosts by device ID or invitation:
+
+1. Open the smortress GUI through the tunnel, use Actions → Show ID, and note
+   the server device ID. The identity is `/var/lib/state/syncthing/config`; if
+   the `tank/state/syncthing-config` dataset is not mounted there, stop and check
+   `findmnt -T /var/lib/state/syncthing/config` before trusting the ID.
+2. Open the laptop GUI at `http://127.0.0.1:8384`, add smortress by its device
+   ID with address `tcp://smortress:22000`, or accept an invitation from the
+   server after adding the laptop's ID on smortress.
+3. Accept the laptop on smortress and share the existing `files` folder
+   (`/srv/files`, holding `todos/`, `notes/` and `vault/`) as Send & Receive.
+   Accept it on the laptop at `~/Sync` (`/var/home/smores/Sync`).
+4. Prove it without the GUI. The first sync is about 5.1G; subsequent ones are
    incremental.
 
 ```sh
-systemctl --user status dev.mise.syncthing.service
+sudo systemctl status syncthing-laptop.service syncthing-laptop-config.service
+sudo podman logs --tail 50 syncthing-laptop
 ls -ld ~/Sync ~/Sync/todos   # ~/Sync is drwx------, not group-traversable
+findmnt -T /var/lib/state/syncthing/config   # on smortress: tank/state/syncthing-config
 ```
 
 The LAN is the path that works. The image's public zone opens 22000/tcp and
@@ -285,14 +304,14 @@ connections are `tcp-client`, so only the LAN rule ever mattered.
 A laptop that still serves the folder from `/var/srv/files` moves it once. Both
 paths are on `/var` (check that `findmnt -T /var/srv/files` and
 `findmnt -T ~/Sync` name the same source, or the `mv` copies), and `~/Sync` must
-not exist yet, so remove the empty dir dotfiles made:
+not exist yet, so remove the empty dir dotfiles made, update the folder path in
+the stopped container's live config to `/var/home/smores/Sync`, and start it:
 
 ```sh
-systemctl --user stop dev.mise.syncthing.service
+sudo systemctl stop syncthing-laptop.service
 rmdir ~/Sync
 sudo mv /var/srv/files ~/Sync
-~/.local/share/mise/shims/syncthing cli config folders files path set ~/Sync
-systemctl --user start dev.mise.syncthing.service
+sudo systemctl start syncthing-laptop.service
 ```
 
 **Never run the old per-directory layout (`notes` and `vault` as two folders) on one
@@ -301,7 +320,24 @@ A phone that should not hold the vault can ignore `/vault` in its own `.stignore
 
 **After smortress has restored the vault's Syncthing identity, do not connect this
 laptop until smortress has designated a primary**: a peer that syncs first writes
-over a tree whose identity was just replaced.
+over a tree whose identity was just replaced. The grouped `backups` component's
+`files-{ssd,hdd,r2}` profiles include `/srv/files` and
+`/var/lib/state/syncthing` (config and version history).
+
+### Stremio streaming server
+
+Stremio is a Materia system component (`stremio`), not a dotfiles Containerfile
+or Quadlet build. The rootful `stremio.service` runs the upstream
+`docker.io/stremio/server:latest` image with `AutoUpdate=registry`, passes
+`/dev/dri` for VAAPI transcoding, binds only `127.0.0.1:11470` and
+`127.0.0.1:12470`, and keeps settings and cache in `/var/lib/state/stremio`
+mounted at `/root/.stremio-server`.
+
+```sh
+sudo systemctl status stremio.service
+sudo podman logs --tail 50 stremio
+sudo systemctl restart stremio.service
+```
 
 ## 6. Image updates in the night window
 

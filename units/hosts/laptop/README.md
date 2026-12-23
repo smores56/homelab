@@ -193,15 +193,15 @@ compositor, terminal or extension payload update is therefore two things the
 laptop does on its own -- the scheduled publish and the next fetch -- plus one
 login for the compositor, with no image build and no reboot.
 
-Zellij, jq, ImageMagick, wl-clipboard, Syncthing and the OpenCode CLI are mise
-user tools declared in the dotfiles global and Linux tool tables (`github:sst/opencode`,
-which replaces the removed `ubi:sst/opencode` backend). Syncthing is
-also rendered as the `desktop-linux` user service `dev.mise.syncthing.service`
-(`mise bootstrap` installs it from `~/.local/share/mise/shims/syncthing`) rather
-than an image package or a global enablement. Ghostty is not on Flathub (the
-spike found no `com.mitchellh.ghostty` appstream entry), so it stays in
-`laptop-session-apps` with `ghostty-terminfo`; the fallback terminal binding is
-`spawn ghostty`.
+Zellij, jq, ImageMagick, wl-clipboard and the OpenCode CLI are mise user tools
+declared in the dotfiles global and Linux tool tables (`github:sst/opencode`,
+which replaces the removed `ubi:sst/opencode` backend). Syncthing and Stremio
+are Materia system components (`syncthing-laptop` and `stremio`) running rootful
+system Podman containers, not dotfiles services or image packages. Syncthing
+keeps `~/Sync` as its private two-way folder; both keep state under
+`/var/lib/state`. Ghostty is not on Flathub (the spike found no
+`com.mitchellh.ghostty` appstream entry), so it stays in `laptop-session-apps`
+with `ghostty-terminfo`; the fallback terminal binding is `spawn ghostty`.
 
 The GUI apps Flathub ships are user Flatpaks declared in the desktop-linux mise
 profile, not extension or image packages. The profile adds the user Flathub
@@ -445,8 +445,8 @@ The exceptions and layer apps:
   so the publish's `ldd` gate passes. Ghostty's palette, font and opacity are a
   dotfile; Luciole is the default directory handler and FileChooser backend.
   Ghostty remains here because the spike found Flathub does not ship it.
-Zellij, jq, ImageMagick, wl-clipboard, Syncthing and the OpenCode CLI are mise
-user tools; the compositor, portal, Noctalia, Ghostty, Luciole, `adw-gtk3-theme`
+Zellij, jq, ImageMagick, wl-clipboard and the OpenCode CLI are mise user
+tools; Syncthing and Stremio run as Materia system components. The compositor, portal, Noctalia, Ghostty, Luciole, `adw-gtk3-theme`
 and the pinned 1Password and Zen apps ride the three layers; Tailscale is
 installed by the base image, joined manually, and uses `tailscale-operator.service`
 with `tailscaled.service.d/10-nftables.conf`. Bazaar, Fastmail,

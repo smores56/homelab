@@ -41,12 +41,14 @@ desktop session.
 - The machine ships what it advertises. The server image ships no terminal
   binary: Zellij is the owner's mise-installed tool from the global Linux tool
   table, run through the owner's mise shim with one local session per machine.
-  On the laptop Zellij, jq, ImageMagick,
-  wl-clipboard and Syncthing are mise user tools declared and locked in the
-  dotfiles global and Linux tool tables, and OpenCode desktop is the Flathub
+  On the laptop Zellij, jq, ImageMagick, wl-clipboard are mise user tools
+  declared and locked in the dotfiles global and Linux tool tables, and
+  OpenCode desktop is the Flathub
   `ai.opencode.opencode` Flatpak. Their user units are mise `dev.mise.*`
-  declarations in `units/dotfiles/engine/state/global/` and the personal profile,
-  with the owner's linger in the image so the manager starts without a login.
+  declarations in `units/dotfiles/engine/state/global/` and the personal
+  profile, with the owner's linger in the image so the manager starts without a
+  login. Syncthing and Stremio are machine services instead, owned by the
+  laptop's Materia components.
   The laptop runtime layers ship the
   complete Umbriel session whose fallback config names only applications the
   image and layers install; Ghostty remains in `laptop-session-apps` because

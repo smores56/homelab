@@ -397,7 +397,7 @@ def test_mise_environment_selection_tools_and_locks(dotfiles_group: Path, state_
 
     desktop_linux = load_toml(profile_config(dotfiles_group, "desktop-linux"))
     desktop_lock = load_toml(global_dir / "mise.desktop-linux.lock")
-    for tool in ("aqua:rclone/rclone", "aqua:syncthing/syncthing", "aqua:umlx5h/gtrash"):
+    for tool in ("aqua:rclone/rclone", "aqua:umlx5h/gtrash"):
         assert tool in desktop_linux["tools"], tool
         assert {"platforms.linux-x64", "platforms.linux-arm64"} <= set(
             desktop_lock["tools"][tool][0]
@@ -589,17 +589,15 @@ def test_retired_software_and_secret_material_are_absent(
     assert not (laptop_home / ".config/containers/systemd/glance.container").exists()
 
 
-def test_stremio_custom_build_and_glance_are_dropped(dotfiles_group: Path) -> None:
+def test_stremio_and_glance_are_dropped(dotfiles_group: Path) -> None:
     systemd = profile_home(dotfiles_group, "desktop-linux") / ".config/containers/systemd"
     assert not (systemd / "Containerfile").exists()
     assert not (systemd / "stremio-server.build").exists()
+    assert not (systemd / "stremio-server.container").exists()
+    assert not (systemd / "stremio-state.volume").exists()
     assert not (
         profile_home(dotfiles_group, "desktop-linux") / ".config/glance/glance.yml"
     ).exists()
-    # The upstream component migration lives in the sibling task; the moved
-    # quadlet and state volume stay where the laptop payload puts them.
-    assert (systemd / "stremio-server.container").is_file()
-    assert (systemd / "stremio-state.volume").is_file()
 
 
 def test_desktop_linux_flatpaks_cover_gui_apps_with_native_zen(
@@ -681,7 +679,7 @@ def test_caffeine_keybinds_toggle_and_control_center_moves(
     assert "`A` control center, `C` caffeine" in page
 
 
-def test_laptop_user_tools_syncthing_and_opencode_flatpak_are_declared(
+def test_laptop_user_tools_and_opencode_flatpak_are_declared(
     dotfiles_group: Path, state_root: Path
 ) -> None:
     global_dir = state_root / "global"
@@ -704,22 +702,12 @@ def test_laptop_user_tools_syncthing_and_opencode_flatpak_are_declared(
         entry = linux_lock["tools"][tool][0]
         assert {"platforms.linux-x64", "platforms.linux-arm64"} <= set(entry), tool
     desktop = load_toml(profile_config(dotfiles_group, "desktop-linux"))
-    assert desktop["tools"]["aqua:syncthing/syncthing"] == {
-        "version": "2.2.0",
-        "os": ["linux"],
-        "platforms": ["linux-x64", "linux-arm64"],
-    }
+    assert "aqua:syncthing/syncthing" not in desktop["tools"]
     desktop_lock = load_toml(global_dir / "mise.desktop-linux.lock")
-    assert {"platforms.linux-x64", "platforms.linux-arm64"} <= set(
-        desktop_lock["tools"]["aqua:syncthing/syncthing"][0]
-    )
-    service = desktop["bootstrap"]["services"]["syncthing"]
-    assert service["scope"] == "user"
-    assert service["enabled"] is True
-    assert service["requires_tools"] is True
-    assert service["restart"] == "on-failure"
-    assert service["command"].startswith("~/.local/share/mise/shims/syncthing serve")
-    assert service["environment"]["STNOUPGRADE"] == "1"
+    assert "aqua:syncthing/syncthing" not in desktop_lock["tools"]
+    assert "syncthing" not in desktop["bootstrap"].get("services", {})
+    systemd = profile_home(dotfiles_group, "desktop-linux") / ".config/containers/systemd"
+    assert not systemd.exists()
     assert desktop["bootstrap"]["packages"]["flatpak-user:ai.opencode.opencode"]
     assert "flatpak-user:com.mitchellh.ghostty" not in desktop["bootstrap"]["packages"]
     mimeapps = (profile_home(dotfiles_group, "desktop-linux") / ".config/mimeapps.list").read_text(

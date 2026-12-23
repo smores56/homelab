@@ -19,7 +19,9 @@ Host unit for the `smortress` server machine.
   the deploy and greenboot unit lists and the boot secrets manifest). No vault
   ciphertext or runtime secrets index ships in the image. Agent config templates
   are Materia component content under
-  `units/materia/state/components/agent/templates/`.
+  `units/materia/state/components/agent/templates/`. The Syncthing container and
+  declarative config template are under
+  `units/materia/state/components/syncthing/` (GUI loopback only, no proxy).
 - `state/systemd/`: server-owned systemd units and mounts, copied directly into
   the image.
 - `state/scripts/`: standalone POSIX shell script entry points:
