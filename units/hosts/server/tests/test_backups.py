@@ -100,7 +100,7 @@ def test_backup_plane_layout_queries(layout, tooling_cli) -> None:
     assert layout("dataset_target_for", "state/navidrome") == "/var/lib/state/navidrome"
     assert layout("dataset_target_for", "raw/photos") == "/var/srv/photos"
     assert layout("dataset_target_for", "raw/github") == "/var/srv/github"
-    assert layout("project_quota_for", "/var/lib/cache/immich/media") == "100G"
+    assert layout("project_quota_for", "/var/lib/cache/immich/media") == ""
     assert sorted(_keys(layout, "dataset_target_path")) == sorted(_array(layout, "dataset_order"))
     assert layout("array", "backup_roots") == "/var/srv\n/var/lib/state"
     assert layout("array", "cache_roots") == "/var/lib/cache"
@@ -566,110 +566,19 @@ def test_immich_dump_unit_and_manifest_bounds(repo_root: Path) -> None:
     ).read_text(encoding="utf-8")
 
 
-def test_mbx_cache_tmpfiles_rule_and_cleanup_fixture(
-    repo_root: Path, layout, tmp_path: Path
-) -> None:
+def test_mbx_cache_has_no_tmpfiles_rule_or_quota(repo_root: Path, layout) -> None:
     tmpfiles = (
         repo_root / "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf"
     ).read_text(encoding="utf-8")
-    rules = [
-        line
+    assert not any(
+        line.startswith("/var/lib/cache/mbx-cache") or " /var/lib/cache/mbx-cache" in line
         for line in tmpfiles.splitlines()
-        if re.match(r"^d\s+/var/lib/cache/mbx-cache(\s|/|$)", line)
-    ]
-    assert len(rules) == 2
-    parts = rules[0].split()
-    assert parts[:6] == ["d", "/var/lib/cache/mbx-cache", "0750", "65532", "65532", "-"]
-    blobs = rules[1].split()
-    assert blobs[:6] == [
-        "d",
-        "/var/lib/cache/mbx-cache/blobs",
-        "0750",
-        "65532",
-        "65532",
-        "aA:30d",
-    ]
-    assert layout("path_owner_for", "/var/lib/cache/mbx-cache") == "65532:65532"
-    assert layout("path_mode_for", "/var/lib/cache/mbx-cache") == "0750"
-    assert layout("project_quota_for", "/var/lib/cache/mbx-cache") == "50G"
-    assert layout("project_id_for", "/var/lib/cache/mbx-cache") == "7003"
+    )
+    assert layout("project_quota_for", "/var/lib/cache/mbx-cache") == ""
+    assert layout("project_id_for", "/var/lib/cache/mbx-cache") == ""
     for path in tmpfiles.splitlines():
         assert not path.startswith("d /var/lib/restic/ssd/")
         assert not path.startswith("d /var/lib/step")
-
-    # Simulate the committed aA:30d age selector against a synthetic tree.
-    tmp = tmp_path
-    blobs_root = tmp / "var/lib/cache/mbx-cache/blobs/blake3"
-    (blobs_root / "aa/oldhash").mkdir(parents=True)
-    (blobs_root / "bb/emptyold").mkdir(parents=True)
-    (blobs_root / "cc/hasnew").mkdir(parents=True)
-    (blobs_root / "dd/oldsymlink").mkdir(parents=True)
-    outside = tmp / "outside"
-    outside.mkdir()
-    (outside / "target").write_text("precious\n", encoding="utf-8")
-    old_file = blobs_root / "aa/oldhash/123"
-    old_file.write_text("old atime, fresh mtime\n", encoding="utf-8")
-    os.utime(old_file, (time.time() - 40 * 86400, time.time() - 3600))
-    new_file = blobs_root / "cc/hasnew/456"
-    new_file.write_text("fresh atime, old mtime\n", encoding="utf-8")
-    os.utime(new_file, (time.time() - 3600, time.time() - 40 * 86400))
-    link = blobs_root / "dd/oldsymlink/link"
-    link.symlink_to(outside / "target")
-    old_atime = time.time() - 40 * 86400
-    os.utime(link, (old_atime, old_atime), follow_symlinks=False)
-    for directory in (
-        tmp / "var/lib/cache/mbx-cache",
-        tmp / "var/lib/cache/mbx-cache/blobs",
-        blobs_root,
-        blobs_root / "aa",
-        blobs_root / "aa/oldhash",
-        blobs_root / "bb",
-        blobs_root / "bb/emptyold",
-        blobs_root / "cc",
-        blobs_root / "cc/hasnew",
-        blobs_root / "dd",
-        blobs_root / "dd/oldsymlink",
-    ):
-        os.utime(directory, (old_atime, old_atime))
-    entries = [
-        old_file,
-        new_file,
-        link,
-        blobs_root / "aa/oldhash",
-        blobs_root / "aa",
-        blobs_root / "bb/emptyold",
-        blobs_root / "bb",
-        blobs_root / "cc/hasnew",
-        blobs_root / "cc",
-        blobs_root / "dd/oldsymlink",
-        blobs_root / "dd",
-        blobs_root,
-        tmp / "var/lib/cache/mbx-cache/blobs",
-        tmp / "var/lib/cache/mbx-cache",
-    ]
-    pinned = {entry: entry.lstat().st_atime for entry in entries}
-    cutoff = time.time() - 30 * 86400
-    for entry in entries:
-        if entry.is_dir() and not entry.is_symlink():
-            continue
-        if pinned[entry] < cutoff:
-            entry.unlink()
-    for entry in entries:
-        if entry.is_symlink() or not entry.is_dir():
-            continue
-        if pinned[entry] < cutoff:
-            try:
-                entry.rmdir()
-            except OSError:
-                pass
-    assert not old_file.exists()
-    assert not (blobs_root / "aa/oldhash").exists()
-    assert not (blobs_root / "bb/emptyold").exists()
-    assert new_file.exists()
-    assert (blobs_root / "cc/hasnew").is_dir()
-    assert not link.is_symlink()
-    assert not (blobs_root / "dd/oldsymlink").exists()
-    assert (outside / "target").read_text(encoding="utf-8") == "precious\n"
 
 
 @needs_unshare

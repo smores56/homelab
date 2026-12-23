@@ -21,7 +21,6 @@ cryptsetup status data >/dev/null 2>&1 || fail 'LUKS mapper data is not active'
 
 for unit in \
   sops-decrypt.service \
-  crypttab-fix.service \
   data-init.service \
   zpool.service; do
   systemctl is-active --quiet "$unit" || fail "$unit is not active"
