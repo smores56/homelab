@@ -31,7 +31,7 @@ the environment; nothing here holds one.
 2. Merge. `tofu-apply.yml` plans again and applies the saved plan, additive or
    destructive. To inspect a plan without applying it, dispatch the workflow
    with `plan_only`; a merge always applies.
-3. Outside changes (dashboard edits) show up in the plan diff on the next change.
+3. Outside changes (dashboard edits) are visible in the next plan run; the weekly drift workflow is retired.
 
 State lives in the `homelab-tofu-state` R2 bucket (`state/backend.tf`), never in
 git. The operator authors the Cloudflare and state R2 credentials under

@@ -9,8 +9,6 @@ upstream reference, with a version tag as the deliberate hold.
 from __future__ import annotations
 
 APP_REPO = "ghcr.io/smores56/homelab"
-PYTHON_BASE = "python-base"
-PYTHON_BASE_DOCKERFILE = "units/python-base/image/Containerfile"
 
 # name|upstream reference, in table order.
 APP_IMAGES: tuple[str, ...] = (
@@ -49,13 +47,6 @@ APP_IMAGES: tuple[str, ...] = (
     "resticprofile|docker.io/creativeprojects/resticprofile:0.35.0",
     # Agent deployments (SDLC #711). agent-model is the local inference server;
     # `server-cuda` is the upstream moving tag for the CUDA server build.
-    # agent-runtime is the generic Python 3.14 runtime with this repository's
-    # Fastmail mail-stream and calendar collector code baked in: those programs
-    # used to ride the bootc image and be bind-mounted in, which made an agent
-    # change an OS rebuild and a reboot.
-    # b12602 is the first build carrying the merged Inkling 2 loop architecture
-    # (llama.cpp PR #32694, merged 2026-11-20): the previous pin, b12464 of
-    # 2026-11-17, cannot load an `inkling2_loop` GGUF at all.
     # agentgateway pilots the credential-brokering MCP broker and secret-free
     # egress proxy for the personal assistant. The v1.8.1 OCI index resolved
     # 2026-12-20 is pinned by digest deliberately: tunnel-mode CONNECT and
@@ -70,61 +61,23 @@ APP_IMAGES: tuple[str, ...] = (
     # updates inappropriate.
     "warpgate|ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b",
     "agent-model|ghcr.io/ggml-org/llama.cpp:server-cuda",
-    # 7246da also carries the Fastmail calendar feed (SDLC #983, #1207): the
-    # collector writes `feeds/calendar` itself, and the mail stream reports a
-    # successful republish instead of only a refusal. The package path inside the image is
-    # now `/usr/lib/data-plane`, the facade name having outlived the facade. The
-    # f243233 build adds todo.txt-cli 2.14.0 and the `/usr/local/bin/todo`
-    # wrapper (SDLC #1000). The build carries `units/agents/data-plane/src/homelab/data_plane` at
-    # `/usr/lib/data-plane/python/homelab/data_plane`, the path the collector units name.
-    # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
-    # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
-    "agent-runtime|built:units/agents/agent-runtime/image/Containerfile",
-    # The personal assistant's OpenCode runtime: the agent-runtime toolchain plus
-    # a pinned OpenCode bootstrap and the volume-resident current/last-good
-    # entrypoint. Built here so a release bump is a signed image, not a runtime
-    # download.
-    "assistant|built:units/agents/assistant/image/Containerfile",
-    # The secret-free-at-rest Fastmail JMAP adapter (units/agents/agent-jmap): the
-    # gateway's curated mail-folder REST target. Built here.
-    "agent-jmap|built:units/agents/agent-jmap/image/Containerfile",
-    # The collector egress gate (units/agents/agent-egress): an allowlist proxy, the only
-    # peer a browsing collector may reach. Built here because the policy and the
-    # checks that enforce it are ours.
-    "agent-egress|built:units/agents/agent-egress/image/Containerfile",
-    # The disposable browser agents drive (units/materia/state/components/agent/browser.container):
-    # upstream headless Chromium with a CDP socket plus the Noto CJK font face,
-    # built here so the font is signed/published with the browser image rather
-    # than installed in the host bootc image.
-    "browser|built:units/agents/browser/image/Containerfile",
     # The edge public ingress (units/materia/state/components/gateway/caddy.container).
     # The official Caddy 2.x moving tag tracks the major release line; the
     # Caddyfile requires 2.6+ for its P-384 tls block. The host policy allows
     # this exact upstream repository, never bare docker.io.
     "caddy|docker.io/library/caddy:2",
     # The edge recovery reader and copyparty file server, built in this
-    # repository and signed by the publish workflow (units/recovery/image).
+    # repository and published by the publish workflow (units/recovery/image).
     "recovery|built:units/recovery/image/Containerfile",
 )
 
 INFRA_IMAGES: tuple[str, ...] = ("zot|ghcr.io/project-zot/zot:latest",)
 
 # The publish pipeline builds rows in this order; each is a built catalog row.
-PUBLISH_PLAN_ORDER: tuple[str, ...] = (
-    "agent-egress",
-    "agent-jmap",
-    "agent-runtime",
-    "assistant",
-    "browser",
-    "recovery",
-)
+PUBLISH_PLAN_ORDER: tuple[str, ...] = ("recovery",)
 
-# A derived image builds FROM its base image's tag, so the base image's inputs
-# are the derived row's inputs too, and the caller builds base rows first.
-DERIVES_FROM: dict[str, str] = {
-    "agent-runtime": PYTHON_BASE,
-    "assistant": "agent-runtime",
-}
+# No built row derives FROM another built row's moving tag any more.
+DERIVES_FROM: dict[str, str] = {}
 
 
 def image_rows() -> tuple[str, ...]:
@@ -176,8 +129,6 @@ def app_image_matches(ref: str) -> bool:
 
 
 def built_dockerfile(name: str) -> str:
-    if name == PYTHON_BASE:
-        return PYTHON_BASE_DOCKERFILE
     built = app_image_built(name)
     if built is None:
         raise KeyError(name)

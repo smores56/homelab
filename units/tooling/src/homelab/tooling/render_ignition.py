@@ -15,8 +15,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from homelab.boot_helper._common import HOME_ROOT
+
+from ._catalog import APP_REPO
 from ._common import CliExit, env_default, load_shell_env, repo_root
-from .home_layout import home
 
 PROG = "render-ignition"
 HASH_CIPHERTEXT_REL = "units/materia/state/secrets/vault.yml"
@@ -135,9 +137,7 @@ def _main(argv: list[str]) -> int:
         )
 
     pins = load_shell_env(repo / "units/platform/state/pins.env")
-    server_facts = load_shell_env(repo / "units/platform/state/hosts.d/server.env")
     ucore_image = pins.get("UCORE_IMAGE", "")
-    image_repo = server_facts.get("IMAGE_REPO", "")
 
     tmp = Path(tempfile.mkdtemp(prefix="render-ignition."))
     try:
@@ -154,12 +154,6 @@ def _main(argv: list[str]) -> int:
         if no_account:
             template = repo / "units/hosts/edge/state/ignition/edge.bu"
             _require_file(template)
-            cosign = repo / "units/platform/state/containers/cosign.pub"
-            if not cosign.is_file() or cosign.stat().st_size == 0:
-                _die(
-                    "units/platform/state/containers/cosign.pub is missing; the document "
-                    "installs it as the key its policy trusts"
-                )
             derived_image = os.environ.get("EDGE_REF", "")
             if not derived_image:
                 _die(
@@ -175,13 +169,12 @@ def _main(argv: list[str]) -> int:
             template = tmp / "units/hosts/server/state/ignition/smortress.bu"
             template.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(repo / "units/hosts/server/state/ignition/smortress.bu", template)
-            derived_image = f"{image_repo}@sha256:{'0' * 64}"
+            derived_image = f"{APP_REPO}/server@sha256:{'0' * 64}"
             disk = "/dev/disk/by-id/nvme-SyntheticDisk"
             password_hash = FIXTURE_HASH
             tang_url = "http://10.0.0.193:7654"
             tang_thumbprint = "A" * 43
         else:
-            _require_file(repo / "units/platform/state/containers/cosign.pub")
             operator = repo / "units/hosts/server/state/ignition/operator"
             for name in (
                 "derived-image",
@@ -275,37 +268,24 @@ def _main(argv: list[str]) -> int:
 
         files_dir = tmp / "files"
         for directory in (
-            "units/platform/state/containers/registries.d",
+            "units/platform/state/containers",
             "units/platform/state/ssh/authorized-keys.d",
             "units/hosts/server/state/ignition/operator",
         ):
             (files_dir / directory).mkdir(parents=True, exist_ok=True)
-        policy = subprocess.run(
-            [str(repo / "units/platform/state/containers/render-policy.sh"), "server"],
-            stdout=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
-        policy_out = files_dir / "units/platform/state/containers/policy.json"
-        policy_out.write_text(policy.stdout, encoding="utf-8")
-        if policy.returncode != 0:
-            return policy.returncode
         shutil.copyfile(
-            repo / "units/platform/state/containers/registries.d/ghcr.io-homelab.yaml",
-            files_dir / "units/platform/state/containers/registries.d/ghcr.io-homelab.yaml",
+            repo / "units/platform/state/containers/policy.json",
+            files_dir / "units/platform/state/containers/policy.json",
         )
         shutil.copyfile(
             repo / "units/platform/state/ssh/authorized-keys.d/smores",
             files_dir / "units/platform/state/ssh/authorized-keys.d/smores",
         )
-        shutil.copyfile(
-            repo / "units/platform/state/ssh/authorized-keys.d/warpgate",
-            files_dir / "units/platform/state/ssh/authorized-keys.d/warpgate",
-        )
-        shutil.copyfile(
-            repo / "units/platform/state/containers/cosign.pub",
-            files_dir / "units/platform/state/containers/cosign.pub",
-        )
+        if (repo / "units/platform/state/ssh/authorized-keys.d/warpgate").is_file():
+            shutil.copyfile(
+                repo / "units/platform/state/ssh/authorized-keys.d/warpgate",
+                files_dir / "units/platform/state/ssh/authorized-keys.d/warpgate",
+            )
         if synthetic:
             (
                 files_dir / "units/hosts/server/state/ignition/operator/ssh_authorized_keys"
@@ -333,7 +313,7 @@ def _main(argv: list[str]) -> int:
         text = text.replace("@DERIVED_IMAGE@", derived_image)
         if not no_account:
             text = text.replace("@DISK_BY_ID@", disk)
-            text = text.replace("@SMORES_HOME@", home("smores"))
+            text = text.replace("@SMORES_HOME@", f"{HOME_ROOT}/smores")
             text = text.replace("@SMORES_PASSWORD_HASH@", password_hash)
             text = text.replace("@TANG_URL@", tang_url)
             text = text.replace("@TANG_THUMBPRINT@", tang_thumbprint)

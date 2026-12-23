@@ -1,18 +1,18 @@
-"""publish-plan maps changed paths to the application image rows they build."""
+"""publish-plan maps changed paths to the remaining built application image rows."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "units" / "tooling" / "src"
+RECOVERY = "recovery\tunits/recovery/image/Containerfile\n"
 
 
 def run_cli(args: list[str], *, cwd: Path = REPO) -> subprocess.CompletedProcess[str]:
-    import os
-
     env = os.environ.copy()
     env["PYTHONPATH"] = str(SRC)
     return subprocess.run(
@@ -25,96 +25,60 @@ def run_cli(args: list[str], *, cwd: Path = REPO) -> subprocess.CompletedProcess
     )
 
 
-def test_all_rows_are_the_tree_application_images() -> None:
-    dockerfiles = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(REPO),
-            "ls-files",
-            "units/agents/agent-egress/image/Containerfile",
-            "units/agents/agent-jmap/image/Containerfile",
-            "units/agents/agent-runtime/image/Containerfile",
-            "units/agents/assistant/image/Containerfile",
-            "units/agents/browser/image/Containerfile",
-            "units/recovery/image/Containerfile",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    assert dockerfiles
-    for dockerfile in dockerfiles:
-        proc = run_cli(["publish-plan", "--path", dockerfile])
-        assert proc.returncode == 0, proc.stderr
-        assert dockerfile in proc.stdout
-    proc = run_cli(["publish-plan", "--all"])
+def test_all_rows_are_the_remaining_built_application_images() -> None:
+    for dockerfile in (
+        "units/agents/agent-egress/image/Containerfile",
+        "units/agents/agent-jmap/image/Containerfile",
+        "units/agents/agent-runtime/image/Containerfile",
+        "units/agents/assistant/image/Containerfile",
+        "units/agents/browser/image/Containerfile",
+    ):
+        assert not (REPO / dockerfile).exists(), dockerfile
+    proc = run_cli(["publish-plan", "--path", "units/recovery/image/Containerfile"])
     assert proc.returncode == 0, proc.stderr
-    rows = [line.split("\t", 1)[1] for line in proc.stdout.splitlines()]
-    assert sorted(rows) == sorted(dockerfiles)
-    assert len(rows) == 6
+    assert proc.stdout == RECOVERY
+    all_rows = run_cli(["publish-plan", "--all"])
+    assert all_rows.returncode == 0, all_rows.stderr
+    assert all_rows.stdout == RECOVERY
 
 
 def test_plan_selects_rows_from_copy_sources() -> None:
-    proc = run_cli(
-        ["publish-plan", "--path", "units/agents/agent-egress/src/homelab/agent_egress/policy.py"]
-    )
-    assert proc.returncode == 0
-    assert proc.stdout == "agent-egress\tunits/agents/agent-egress/image/Containerfile\n"
+    proc = run_cli(["publish-plan", "--path", "units/recovery/src/homelab/recovery/server.py"])
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == RECOVERY
 
-    proc = run_cli(
-        ["publish-plan", "--path", "units/agents/agent-jmap/src/homelab/agent_jmap/server.py"]
-    )
-    assert proc.returncode == 0
-    assert proc.stdout == "agent-jmap\tunits/agents/agent-jmap/image/Containerfile\n"
+    proc = run_cli(["publish-plan", "--path", "units/recovery/image/entrypoint.py"])
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == RECOVERY
 
-    proc = run_cli(
-        ["publish-plan", "--path", "units/tooling/src/homelab/tooling/server_services.py"]
-    )
-    assert proc.returncode == 0
-    assert "agent-runtime\tunits/agents/agent-runtime/image/Containerfile" in proc.stdout
-    assert "assistant\tunits/agents/assistant/image/Containerfile" in proc.stdout
-
-    proc = run_cli(
-        [
-            "publish-plan",
-            "--path",
-            "units/agents/data-plane/src/homelab/data_plane/collectors/raw/simplefin.py",
-        ]
-    )
-    assert proc.returncode == 0
-    assert "agent-runtime" in proc.stdout
-    assert "assistant" in proc.stdout
-
-    proc = run_cli(["publish-plan", "--path", "units/homelab/src/homelab/core/proxy_core.py"])
-    assert proc.returncode == 0
-    assert proc.stdout == "agent-egress\tunits/agents/agent-egress/image/Containerfile\n"
+    for path in (
+        "units/tooling/src/homelab/tooling/server_services.py",
+        "units/agents/data-plane/src/homelab/data_plane/collectors/raw/simplefin.py",
+        "units/homelab/src/homelab/core/proxy_core.py",
+    ):
+        proc = run_cli(["publish-plan", "--path", path])
+        assert proc.returncode == 0, proc.stderr
+        assert proc.stdout == "", (path, proc.stdout)
 
 
-def test_derived_row_builds_after_base() -> None:
+def test_derived_row_selection_is_empty() -> None:
     derived = run_cli(
-        [
-            "publish-plan",
-            "--path",
-            "units/agents/agent-runtime/image/Containerfile",
-            "--only",
-            "derived",
-        ]
+        ["publish-plan", "--path", "units/recovery/image/Containerfile", "--only", "derived"]
     )
     assert derived.returncode == 0
-    assert "assistant" in derived.stdout
+    assert derived.stdout == ""
     base = run_cli(
-        ["publish-plan", "--path", "units/agents/assistant/image/Containerfile", "--only", "base"]
+        ["publish-plan", "--path", "units/recovery/image/Containerfile", "--only", "base"]
     )
     assert base.returncode == 0
-    assert "assistant" not in base.stdout
+    assert base.stdout == RECOVERY
 
 
 def test_plan_builds_nothing_for_unrelated_paths() -> None:
     for path in (
         "docs/conventions.md",
         "docs/secrets.md",
-        "units/agents/agent-egress/README.md",
+        "units/recovery/README.md",
     ):
         proc = run_cli(["publish-plan", "--path", path])
         assert proc.returncode == 0, proc.stderr
@@ -122,10 +86,6 @@ def test_plan_builds_nothing_for_unrelated_paths() -> None:
 
 
 def test_dispatch_and_first_push_build_every_row() -> None:
-    all_rows = run_cli(["publish-plan", "--all"])
-    assert all_rows.returncode == 0
-    want = len(all_rows.stdout.splitlines())
-    assert want == 6
     head = subprocess.run(
         ["git", "-C", str(REPO), "rev-parse", "HEAD"],
         capture_output=True,
@@ -134,11 +94,10 @@ def test_dispatch_and_first_push_build_every_row() -> None:
     ).stdout.strip()
     first = run_cli(["publish-plan", "--changed", "0" * 40, head])
     assert first.returncode == 0
-    assert len(first.stdout.splitlines()) == want
-    # A missing predecessor is treated the same as the all-zero one.
+    assert first.stdout == RECOVERY
     missing = run_cli(["publish-plan", "--changed", "deadbeef", head])
     assert missing.returncode == 0
-    assert len(missing.stdout.splitlines()) == want
+    assert missing.stdout == RECOVERY
 
 
 def test_unchanged_range_and_machine_readable_formats() -> None:
@@ -158,20 +117,20 @@ def test_unchanged_range_and_machine_readable_formats() -> None:
         [
             "publish-plan",
             "--path",
-            "units/agents/agent-egress/src/homelab/agent_egress/policy.py",
+            "units/recovery/src/homelab/recovery/server.py",
             "--matrix",
         ]
     )
     assert matrix.returncode == 0
     payload = __import__("json").loads(matrix.stdout)
     assert {
-        "name": "agent-egress",
-        "dockerfile": "units/agents/agent-egress/image/Containerfile",
-    } in (payload["include"])
+        "name": "recovery",
+        "dockerfile": "units/recovery/image/Containerfile",
+    } in payload["include"]
     inputs = run_cli(["publish-plan", "--inputs"])
     assert inputs.returncode == 0
-    assert "agent-egress\t.dockerignore" in inputs.stdout
-    assert "assistant\tunits/agents/agent-runtime/image/Containerfile" in inputs.stdout
+    assert "recovery\t.dockerignore" in inputs.stdout
+    assert "recovery\tunits/recovery/src/**" in inputs.stdout
 
 
 def test_two_halves_write_separate_matrix_outputs() -> None:
@@ -180,7 +139,7 @@ def test_two_halves_write_separate_matrix_outputs() -> None:
     )
     assert proc.returncode == 0
     assert "base_matrix={" in proc.stdout
-    assert "base_count=" in proc.stdout
+    assert "base_count=1" in proc.stdout
     assert "derived_" not in proc.stdout
     derived = run_cli(
         [
@@ -195,7 +154,7 @@ def test_two_halves_write_separate_matrix_outputs() -> None:
     )
     assert derived.returncode == 0
     assert "derived_matrix=" in derived.stdout
-    assert "derived_count=2" in derived.stdout
+    assert "derived_count=0" in derived.stdout
 
 
 def test_plan_refuses_bad_arguments_and_missing_rows(tmp_path: Path) -> None:
@@ -217,4 +176,4 @@ def test_plan_refuses_bad_arguments_and_missing_rows(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
     missing = run_cli(["publish-plan", "--all"], cwd=tmp_path)
     assert missing.returncode == 2
-    assert "the row 'agent-egress' builds from" in missing.stderr
+    assert "the row 'recovery' builds from" in missing.stderr

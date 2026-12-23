@@ -120,16 +120,19 @@ def test_layer_metadata_aliases_render_into_image_config(tmp_path: Path) -> None
     assert layers["laptop-raw"]["reload_or_restart_units"] == ["three.service"]
 
 
-def test_no_layers_renders_empty_config(tmp_path: Path) -> None:
+def test_no_layers_renders_empty_config_and_rejects_non_laptop(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
-    (repo / "units/hosts/server/state/sysext/layers").mkdir(parents=True)
+    (repo / "units/hosts/laptop/state/sysext/layers").mkdir(parents=True)
     out = tmp_path / "layers.toml"
-    proc = run("config", "--repo", str(repo), "--host", "server", "--out", str(out))
+    proc = run("config", "--repo", str(repo), "--host", "laptop", "--out", str(out))
     assert proc.returncode == 0, proc.stderr
     import tomllib
 
     doc = tomllib.loads(out.read_text(encoding="utf-8"))
-    assert doc == {"host": "server", "layers": []}
+    assert doc == {"host": "laptop", "layers": []}
+    server = run("config", "--repo", str(repo), "--host", "server", "--out", str(out))
+    assert server.returncode == 2
+    assert "unknown host: server" in server.stderr
 
 
 def test_manifest_refuses_etc_payload_and_duplicate_paths(tmp_path: Path) -> None:
@@ -197,7 +200,6 @@ def test_current_laptop_layer_asset_and_release_match_convention(tmp_path: Path)
         "laptop-desktop-runtime",
         "laptop-session-apps",
         "laptop-credential-apps",
-        "laptop-network",
     )
     missing = run("resolve", "--repo", str(REPO), "--host", "laptop")
     assert missing.returncode == 2

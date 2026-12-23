@@ -11,10 +11,10 @@ REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "units" / "tooling" / "src"
 
 VALID = {
-    "NAME": "agent-jmap",
-    "DOCKERFILE": "units/agents/agent-jmap/image/Containerfile",
+    "NAME": "recovery",
+    "DOCKERFILE": "units/recovery/image/Containerfile",
     "CONTEXT": ".",
-    "PIN_PREFIX": "units/agents/agent-jmap/image/Containerfile",
+    "PIN_PREFIX": "units/recovery/image/Containerfile",
 }
 
 
@@ -41,9 +41,9 @@ def test_valid_inputs_are_accepted() -> None:
     proc = run_inputs()
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == (
-        "check-publish-inputs: agent-jmap from "
-        "units/agents/agent-jmap/image/Containerfile (context .), pinned as "
-        "units/agents/agent-jmap/image/Containerfile\n"
+        "check-publish-inputs: recovery from "
+        "units/recovery/image/Containerfile (context .), pinned as "
+        "units/recovery/image/Containerfile\n"
     )
 
 
@@ -109,7 +109,7 @@ def test_path_inputs_outside_the_checkout_are_refused() -> None:
     ):
         proc = run_inputs(overrides={"DOCKERFILE": dockerfile})
         assert proc.returncode == 1, dockerfile
-        assert "check-publish-inputs: agent-jmap from" not in proc.stdout
+        assert "check-publish-inputs: recovery from" not in proc.stdout
     bad = run_inputs(overrides={"DOCKERFILE": "units/nosuch/image/Containerfile"})
     assert bad.returncode == 1
     assert "dockerfile 'units/nosuch/image/Containerfile' is not a file" in (

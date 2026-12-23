@@ -16,13 +16,13 @@ DIGEST = "sha256:" + "c" * 64
 SHARED_PINS = """\
 # shared pins
 UCORE_TAG=stable
-UCORE_IMAGE=ghcr.io/ublue-os/ucore:${UCORE_TAG}
-EDGE_IMAGE=ghcr.io/ublue-os/ucore:stable
+UCORE_IMAGE=ghcr.io/ublue-os/ucore-minimal:${UCORE_TAG}
+EDGE_IMAGE=ghcr.io/ublue-os/ucore-minimal:stable
 """
 LAPTOP_PINS = """\
 # laptop pins
 FEDORA_VERSION=45
-BASE_IMAGE=quay.io/fedora/fedora-bootc:${FEDORA_VERSION}
+BASE_IMAGE=ghcr.io/ublue-os/ucore-minimal:stable
 """
 
 
@@ -119,7 +119,7 @@ def test_host_without_skopeo_prints_tag_and_never_writes(pins_repo: Path, tmp_pa
     original_laptop = laptop.read_text()
     printed = run_cli(["refresh-pins", "server"], cwd=pins_repo, env=env)
     assert printed.returncode == 0, printed.stderr
-    assert printed.stdout.strip() == "ghcr.io/ublue-os/ucore:stable"
+    assert printed.stdout.strip() == "ghcr.io/ublue-os/ucore-minimal:stable"
     assert "skopeo is not installed" in printed.stderr
     assert "no pin needs refreshing" in printed.stderr
     checked = run_cli(["refresh-pins", "server", "--check"], cwd=pins_repo, env=env)
@@ -127,10 +127,10 @@ def test_host_without_skopeo_prints_tag_and_never_writes(pins_repo: Path, tmp_pa
     assert "resolves to unresolved" in checked.stdout
     edge = run_cli(["refresh-pins", "edge", "--check"], cwd=pins_repo, env=env)
     assert edge.returncode == 0
-    assert "base ghcr.io/ublue-os/ucore:stable resolves to unresolved" in edge.stdout
+    assert "base ghcr.io/ublue-os/ucore-minimal:stable resolves to unresolved" in edge.stdout
     laptop_proc = run_cli(["refresh-pins", "laptop"], cwd=pins_repo, env=env)
     assert laptop_proc.returncode == 0
-    assert laptop_proc.stdout.strip() == "quay.io/fedora/fedora-bootc:45"
+    assert laptop_proc.stdout.strip() == "ghcr.io/ublue-os/ucore-minimal:stable"
     assert shared.read_text() == original_shared
     assert laptop.read_text() == original_laptop
 
@@ -140,14 +140,14 @@ def test_host_with_skopeo_prints_resolved_digest(pins_repo: Path, tmp_path: Path
     env = {"PATH": str(path), "SKOPEO_DIGEST": DIGEST}
     printed = run_cli(["refresh-pins", "server"], cwd=pins_repo, env=env)
     assert printed.returncode == 0, printed.stderr
-    assert printed.stdout.strip() == f"ghcr.io/ublue-os/ucore:stable@{DIGEST}"
+    assert printed.stdout.strip() == f"ghcr.io/ublue-os/ucore-minimal:stable@{DIGEST}"
     checked = run_cli(["refresh-pins", "server", "--check"], cwd=pins_repo, env=env)
     assert checked.returncode == 0
     assert f"resolves to {DIGEST}" in checked.stdout
 
     fail = run_cli(["refresh-pins", "server"], cwd=pins_repo, env={**env, "SKOPEO_FAIL": "1"})
     assert fail.returncode == 2
-    assert "cannot read ghcr.io/ublue-os/ucore:stable from the registry" in fail.stderr
+    assert "cannot read ghcr.io/ublue-os/ucore-minimal:stable from the registry" in fail.stderr
     bad = run_cli(["refresh-pins", "server"], cwd=pins_repo, env={**env, "SKOPEO_DIGEST": "nope"})
     assert bad.returncode == 2
     assert "no usable digest" in bad.stderr
@@ -162,11 +162,11 @@ def test_laptop_base_tag_resolves_without_touching_release_pins(
     original = laptop.read_text()
     printed = run_cli(["refresh-pins", "laptop"], cwd=pins_repo, env=env)
     assert printed.returncode == 0, printed.stderr
-    assert printed.stdout.strip() == f"quay.io/fedora/fedora-bootc:45@{DIGEST}"
+    assert printed.stdout.strip() == f"ghcr.io/ublue-os/ucore-minimal:stable@{DIGEST}"
     assert laptop.read_text() == original
     checked = run_cli(["refresh-pins", "laptop", "--check"], cwd=pins_repo, env=env)
     assert checked.returncode == 0
-    assert f"base quay.io/fedora/fedora-bootc:45 resolves to {DIGEST}" in checked.stdout
+    assert f"base ghcr.io/ublue-os/ucore-minimal:stable resolves to {DIGEST}" in checked.stdout
 
 
 def test_base_tag_refusals(pins_repo: Path, tmp_path: Path) -> None:
@@ -180,7 +180,9 @@ def test_base_tag_refusals(pins_repo: Path, tmp_path: Path) -> None:
             ("ghcr.io/x/ucore@sha256:abc", "must be a stream tag, not a digest"),
             ("ustream", "is not a tagged reference"),
         ):
-            shared.write_text(original.replace("ghcr.io/ublue-os/ucore:${UCORE_TAG}", value))
+            shared.write_text(
+                original.replace("ghcr.io/ublue-os/ucore-minimal:${UCORE_TAG}", value)
+            )
             proc = run_cli(["refresh-pins", "server"], cwd=pins_repo, env=env)
             assert proc.returncode == 2, value
             assert fragment in proc.stderr
@@ -192,12 +194,12 @@ def test_base_tag_refusals(pins_repo: Path, tmp_path: Path) -> None:
     try:
         laptop.write_text(
             laptop_original.replace(
-                "quay.io/fedora/fedora-bootc:${FEDORA_VERSION}",
-                "quay.io/fedora/fedora-bootc:44",
+                "ghcr.io/ublue-os/ucore-minimal:stable",
+                "ghcr.io/ublue-os/ucore-minimal:stable-nvidia",
             )
         )
         proc = run_cli(["refresh-pins", "laptop"], cwd=pins_repo, env=env)
         assert proc.returncode == 2
-        assert "BASE_IMAGE is not the fedora-bootc:45 release tag" in proc.stderr
+        assert "BASE_IMAGE must match the shared uCore stream" in proc.stderr
     finally:
         laptop.write_text(laptop_original)

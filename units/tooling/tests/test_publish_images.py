@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -37,23 +38,53 @@ def run_cli(
 
 
 def write_executable(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(body, encoding="utf-8")
     path.chmod(0o755)
 
 
-SERVER_PINS = """\
-IMAGE_REPO=ghcr.io/example/server
-UCORE_IMAGE=ghcr.io/ublue-os/ucore:stable-nvidia
-SOPS_VERSION=1.0.0
-SOPS_SHA256=aaa
-AGE_VERSION=2.0.0
-AGE_SHA256=bbb
-RESTIC_VERSION=3.0.0
-RESTIC_SHA256=ccc
-ZELLIJ_VERSION=4.0.0
-ZELLIJ_SHA256=ddd
-PAM_RSSH_VERSION=5.0.0
-PAM_RSSH_COMMIT=eee
+BASE_PINS = """\
+UCORE_TAG=stable
+UCORE_IMAGE=ghcr.io/ublue-os/ucore-minimal:${UCORE_TAG}
+EDGE_TAG=stable
+EDGE_IMAGE=ghcr.io/ublue-os/ucore-minimal:${EDGE_TAG}
+UV_VERSION=0.13.8
+UV_IMAGE=ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85
+DEBIAN_IMAGE=docker.io/library/debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+PYTHON_VERSION=3.14.10
+SOPS_VERSION=3.13.3
+SOPS_SHA256=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+AGE_VERSION=1.3.2
+AGE_SHA256=cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
+RESTIC_VERSION=0.19.1
+RESTIC_SHA256=f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c
+PAM_RSSH_VERSION=v1.2.1
+PAM_RSSH_COMMIT=e8dd046c423f85df266c23bcc3d7033bfee81255
+"""
+
+
+SERVER_CONTAINERFILE = """\
+ARG BASE_IMAGE=ghcr.io/ublue-os/ucore-minimal:stable
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85
+ARG DEBIAN_IMAGE=docker.io/library/debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+ARG PYTHON_VERSION=3.14.10
+
+FROM ${BASE_IMAGE} AS sudo-build
+ARG BASE_IMAGE
+ARG PAM_RSSH_VERSION
+ARG PAM_RSSH_COMMIT
+
+FROM ${BASE_IMAGE} AS image
+ARG BASE_IMAGE
+ARG BASE_DIGEST
+ARG SOPS_VERSION
+ARG AGE_VERSION
+ARG RESTIC_VERSION
+COPY units/hosts/server/state/rootfs/ /
+ARG PYTHON_VERSION
+FROM image AS validate
+COPY units/ /repo/units/
+FROM image
 """
 
 
@@ -61,42 +92,21 @@ PAM_RSSH_COMMIT=eee
 def build_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     (repo / "units/hosts/server/state/rootfs/etc").mkdir(parents=True)
-    (repo / "units/hosts/server/image/fragments").mkdir(parents=True)
-    (repo / "units/hosts/server/image/modules.txt").write_text(
-        "core-boot\nsysext-support\n", encoding="utf-8"
+    (repo / "units/hosts/server/image").mkdir(parents=True)
+    (repo / "units/hosts/server/image/Containerfile").write_text(
+        SERVER_CONTAINERFILE, encoding="utf-8"
     )
-    (repo / "units/hosts/server/image/fragments/host.Containerfile").write_text(
-        "FROM scratch\nCOPY units/hosts/server/state/rootfs/ /\n", encoding="utf-8"
-    )
-    modules = repo / "units/platform/state/modules"
-    (modules / "core-boot").mkdir(parents=True)
-    (modules / "core-boot/module.toml").write_text(
-        'name = "core-boot"\nrequires = []\ninputs = []\n', encoding="utf-8"
-    )
-    (modules / "sysext-support").mkdir(parents=True)
-    (modules / "sysext-support/module.toml").write_text(
-        'name = "sysext-support"\nrequires = []\ninputs = []\n', encoding="utf-8"
-    )
-    (modules / "Containerfile.in").write_text("{{HOST_FRAGMENT}}\n", encoding="utf-8")
     (repo / "units/hosts/server/state/rootfs/etc/profile").write_text("base\n", encoding="utf-8")
     (repo / ".github/workflows").mkdir(parents=True)
     (repo / ".github/workflows/publish.yml").write_text("name: publish\n", encoding="utf-8")
-    (repo / "units/platform/state/hosts.d").mkdir(parents=True)
-    (repo / "units/platform/state").mkdir(parents=True, exist_ok=True)
-    (repo / "units/platform/state/pins.env").write_text(SERVER_PINS, encoding="utf-8")
     (repo / "units/platform/state/containers").mkdir(parents=True)
-    (repo / "units/platform/state/containers/cosign.pub").write_text(
-        "-----BEGIN PUBLIC KEY-----\nkey\n-----END PUBLIC KEY-----\n",
+    (repo / "units/platform/state/containers/policy.json").write_text(
+        json.dumps({"default": [{"type": "insecureAcceptAnything"}]}) + "\n",
         encoding="utf-8",
     )
-    policy = (
-        '{"default":[{"type":"reject"}],"transports":'
-        '{"/etc/pki/containers/homelab.pub":{"type":"sigstoreSigned"}}}'
-    )
-    write_executable(
-        repo / "units/platform/state/containers/render-policy.sh",
-        f"#!/bin/sh\nprintf '%s\\n' '{policy}'\n",
-    )
+    (repo / "units/platform/state/pins.env").write_text(BASE_PINS, encoding="utf-8")
+    (repo / "pyproject.toml").write_text("[project]\nname='fixture'\n", encoding="utf-8")
+    (repo / "uv.lock").write_text("version = 1\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
     subprocess.run(
@@ -151,6 +161,7 @@ def test_build_image_invokes_engine_with_pins_digest_labels_and_context(
             "ENGINE_LOG": str(log),
             "BASE_DIGEST": DIGEST,
             "GITHUB_OUTPUT": str(output),
+            "IMAGE_REPO": "ghcr.io/example/server",
         },
     )
     assert proc.returncode == 0, proc.stderr
@@ -158,19 +169,18 @@ def test_build_image_invokes_engine_with_pins_digest_labels_and_context(
     assert args[0] == "build"
     assert args[1:5] == [
         "--build-arg",
-        "BASE_IMAGE=ghcr.io/ublue-os/ucore:stable-nvidia",
+        "BASE_IMAGE=ghcr.io/ublue-os/ucore-minimal:stable",
         "--build-arg",
         f"BASE_DIGEST={DIGEST}",
     ]
-    assert "SOPS_VERSION=1.0.0" in args
-    assert "PAM_RSSH_COMMIT=eee" in args
+    assert "SOPS_VERSION=3.13.3" in args
+    assert "PAM_RSSH_COMMIT=e8dd046c423f85df266c23bcc3d7033bfee81255" in args
+    assert "PYTHON_VERSION=3.14.10" in args
     assert args[-1] != str(build_repo)
     assert not Path(args[-1]).exists()
     assert "-f" in args
-    rendered_containerfile = Path(args[args.index("-f") + 1])
-    assert rendered_containerfile.name == "Containerfile"
-    assert build_repo not in rendered_containerfile.parents
-    assert not (build_repo / "units/hosts/server/image/Containerfile").exists()
+    containerfile = Path(args[args.index("-f") + 1])
+    assert containerfile == build_repo / "units/hosts/server/image/Containerfile"
     assert "-t" in args
     assert "ghcr.io/example/server:latest" in args
     revision_labels = [arg for arg in args if arg.startswith("org.opencontainers.image.revision=")]
@@ -180,8 +190,8 @@ def test_build_image_invokes_engine_with_pins_digest_labels_and_context(
     ).stdout.strip()
     assert f"org.smores.boot-inputs={boot_hash}" in args
     assert (
-        f"built ghcr.io/example/server:latest on ghcr.io/ublue-os/ucore:stable-nvidia@{DIGEST}"
-        in proc.stdout
+        f"built ghcr.io/example/server:latest on "
+        f"ghcr.io/ublue-os/ucore-minimal:stable@{DIGEST}" in proc.stdout
     )
     assert "next: " in proc.stdout
     assert f"boot-inputs={boot_hash}" in output.read_text()
@@ -213,39 +223,28 @@ def test_build_image_remote_cache_flags_use_layers_for_buildah(
     assert not Path(args[-1]).exists()
 
 
-def test_build_image_laptop_and_tang_platforms(tmp_path: Path) -> None:
+def test_build_image_accepts_laptop_and_refuses_tang(tmp_path: Path) -> None:
     engine = fake_engine(tmp_path)
-    for host, expected_platform, extra_arg in (
-        ("laptop", None, "BASE_IMAGE=quay.io/fedora/fedora-bootc:45"),
-        ("tang", "linux/arm64", "TAILSCALE_SHA256_ARM64="),
-    ):
-        log = tmp_path / f"{host}.log"
-        proc = run_cli(
-            ["build-image", host],
-            cwd=REPO,
-            env={
-                "ENGINE": str(engine),
-                "ENGINE_LOG": str(log),
-                "BASE_DIGEST": DIGEST,
-            },
-        )
-        assert proc.returncode == 0, (host, proc.stderr)
-        args = log.read_text().splitlines()
-        if expected_platform is None:
-            assert "--platform" not in args
-        else:
-            assert "--platform" in args
-            assert args[args.index("--platform") + 1] == expected_platform
-        if host == "laptop":
-            assert extra_arg in args, args
-        else:
-            assert any(arg.startswith(extra_arg) for arg in args), (host, args)
+    env = {
+        "ENGINE": str(engine),
+        "ENGINE_LOG": str(tmp_path / "laptop.log"),
+        "BASE_DIGEST": DIGEST,
+    }
+    # The real tree's laptop Containerfile is committed statically.
+    proc = run_cli(["build-image", "laptop"], cwd=REPO, env=env)
+    assert proc.returncode == 0, proc.stderr
+    args = Path(env["ENGINE_LOG"]).read_text().splitlines()
+    assert "--platform" not in args
+    assert "BASE_IMAGE=ghcr.io/ublue-os/ucore-minimal:stable" in args
+    tang = run_cli(["build-image", "tang"], cwd=REPO, env=env)
+    assert tang.returncode == 2
+    assert "build-image: unknown host tang" in tang.stderr
 
 
 def test_build_image_help_and_unknown_host(build_repo: Path) -> None:
     help_proc = run_cli(["build-image", "--help"], cwd=build_repo)
     assert help_proc.returncode == 0
-    assert "homelab-tooling build-image [server|edge|laptop|tang]" in help_proc.stdout
+    assert "homelab-tooling build-image [server|edge|laptop]" in help_proc.stdout
     bad = run_cli(["build-image", "nosuch"], cwd=build_repo)
     assert bad.returncode == 2
     assert "build-image: unknown host nosuch" in bad.stderr
@@ -260,9 +259,10 @@ def test_build_image_rejects_bad_bases_and_missing_engine(build_repo: Path, tmp_
     original = pins.read_text()
     try:
         for value, fragment in (
-            ("ghcr.io/x/ucore:latest", "must be a stream tag, not :latest"),
-            ("ghcr.io/x/ucore@sha256:abc", "must be a stream tag, not a digest"),
+            ("ghcr.io/ublue-os/ucore-minimal:latest", "must be a stream tag, not :latest"),
+            ("ghcr.io/ublue-os/ucore-minimal@sha256:abc", "must be a stream tag, not a digest"),
             ("ustream", "is not a tagged reference"),
+            ("ghcr.io/x/ucore:stable", "is not a ghcr.io/ublue-os/ucore-minimal stream tag"),
         ):
             pins.write_text(
                 re.sub(r"^UCORE_IMAGE=.*$", f"UCORE_IMAGE={value}", original, flags=re.M)
@@ -297,7 +297,6 @@ def test_build_image_rejects_bad_bases_and_missing_engine(build_repo: Path, tmp_
 def test_build_image_resolves_digest_with_skopeo(build_repo: Path, tmp_path: Path) -> None:
     engine = fake_engine(tmp_path)
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
     fake_skopeo(bin_dir)
     log = tmp_path / "engine.log"
     proc = run_cli(
@@ -326,32 +325,11 @@ def test_build_image_resolves_digest_with_skopeo(build_repo: Path, tmp_path: Pat
     assert proc.returncode == 1
 
 
-def test_build_image_refuses_missing_or_bad_key_and_pins(build_repo: Path, tmp_path: Path) -> None:
+def test_build_image_refuses_missing_pins(build_repo: Path, tmp_path: Path) -> None:
     engine = fake_engine(tmp_path)
-    key = build_repo / "units/platform/state/containers/cosign.pub"
-    key_text = key.read_text()
     pins = build_repo / "units/platform/state/pins.env"
     pins_text = pins.read_text()
     try:
-        key.write_text("not a key\n")
-        bad_key = run_cli(
-            ["build-image", "server"],
-            cwd=build_repo,
-            env={"ENGINE": str(engine), "BASE_DIGEST": DIGEST},
-        )
-        assert bad_key.returncode == 1
-        assert "is not a PEM public key" in bad_key.stderr
-
-        key.unlink()
-        missing_key = run_cli(
-            ["build-image", "server"],
-            cwd=build_repo,
-            env={"ENGINE": str(engine), "BASE_DIGEST": DIGEST},
-        )
-        assert missing_key.returncode == 1
-        assert "cosign.pub is missing" in missing_key.stderr
-
-        key.write_text(key_text)
         pins.write_text(re.sub(r"^SOPS_VERSION=.*\n", "", pins_text, flags=re.M))
         missing_pin = run_cli(
             ["build-image", "server"],
@@ -359,42 +337,34 @@ def test_build_image_refuses_missing_or_bad_key_and_pins(build_repo: Path, tmp_p
             env={"ENGINE": str(engine), "BASE_DIGEST": DIGEST},
         )
         assert missing_pin.returncode == 1
-        assert "SOPS_VERSION is unset in units/platform/state/pins.env" in missing_pin.stderr
+        assert "SOPS_VERSION is unset in the host pins" in missing_pin.stderr
 
-        pins.write_text(re.sub(r"^IMAGE_REPO=.*\n", "", pins_text, flags=re.M))
-        missing_repo = run_cli(
+        pins.write_text(re.sub(r"^UCORE_IMAGE=.*\n", "", pins_text, flags=re.M))
+        missing_base = run_cli(
             ["build-image", "server"],
             cwd=build_repo,
             env={"ENGINE": str(engine), "BASE_DIGEST": DIGEST},
         )
-        assert missing_repo.returncode == 1
-        assert "must name IMAGE_REPO" in missing_repo.stderr
+        assert missing_base.returncode == 1
+        assert "server pins do not declare UCORE_IMAGE" in missing_base.stderr
     finally:
-        key.write_text(key_text)
         pins.write_text(pins_text)
 
 
 def make_verify_bin(tmp_path: Path) -> tuple[Path, Path]:
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
     log = tmp_path / "verify.log"
-    write_executable(
-        bin_dir / "cosign",
-        '#!/bin/sh\nprintf "cosign %s\\n" "$*" >> "$VERIFY_LOG"\nexit "${COSIGN_EXIT:-0}"\n',
-    )
     write_executable(
         bin_dir / "skopeo",
         "#!/bin/sh\n"
         'printf "skopeo %s\\n" "$*" >> "$VERIFY_LOG"\n'
-        'case " $* " in\n'
-        '  *" --raw "*) exit "${SKOPEO_RAW_EXIT:-0}" ;;\n'
-        '  *) printf "%s\\n" "${SKOPEO_DIGEST}"; exit "${SKOPEO_INSPECT_EXIT:-0}" ;;\n'
-        "esac\n",
+        'printf "%s\\n" "${SKOPEO_DIGEST}"\n'
+        'exit "${SKOPEO_EXIT:-0}"\n',
     )
     return bin_dir, log
 
 
-def test_verify_image_accepts_pinned_signed_ref(build_repo: Path, tmp_path: Path) -> None:
+def test_verify_image_accepts_pinned_unsigned_ref(build_repo: Path, tmp_path: Path) -> None:
     bin_dir, log = make_verify_bin(tmp_path)
     ref = f"ghcr.io/example/server@{DIGEST}"
     proc = run_cli(
@@ -408,18 +378,14 @@ def test_verify_image_accepts_pinned_signed_ref(build_repo: Path, tmp_path: Path
     )
     assert proc.returncode == 0, proc.stderr
     assert f"verified {ref}" in proc.stdout
-    assert "install/rollback: sudo bootc switch --enforce-container-sigpolicy" in proc.stdout
-    calls = log.read_text()
-    assert (
-        f"cosign verify --key {build_repo}/units/platform/state/containers/cosign.pub {ref}"
-        in calls
-    )
-    assert f"skopeo inspect --format {{{{.Digest}}}} docker://{ref}" in calls
-    sig_digest = DIGEST.replace(":", "-", 1)
-    assert f"skopeo inspect --raw docker://ghcr.io/example/server:{sig_digest}.sig" in calls
+    assert f"install/rollback: sudo bootc switch {ref}" in proc.stdout
+    assert "--enforce-container-sigpolicy" not in proc.stdout
+    assert log.read_text().splitlines() == [
+        f"skopeo inspect --format {{{{.Digest}}}} docker://{ref}"
+    ]
 
 
-def test_verify_image_refuses_floating_bad_key_digest_mismatch_and_missing_sig(
+def test_verify_image_refuses_floating_bad_policy_digest_mismatch_and_missing_tool(
     build_repo: Path, tmp_path: Path
 ) -> None:
     floating = run_cli(["verify-image", "ghcr.io/example/server:latest"], cwd=build_repo)
@@ -437,28 +403,46 @@ def test_verify_image_refuses_floating_bad_key_digest_mismatch_and_missing_sig(
         "VERIFY_LOG": str(log),
         "SKOPEO_DIGEST": DIGEST,
     }
-    key = build_repo / "units/platform/state/containers/cosign.pub"
-    key_text = key.read_text()
-    key.unlink()
-    missing_key = run_cli(["verify-image", ref], cwd=build_repo, env=env)
-    assert missing_key.returncode == 1
-    assert "cosign.pub is missing" in missing_key.stderr
-    key.write_text(key_text)
+    policy = build_repo / "units/platform/state/containers/policy.json"
+    policy_text = policy.read_text()
+    policy.write_text(
+        json.dumps(
+            {
+                "default": [{"type": "insecureAcceptAnything"}],
+                "transports": {"docker": {"sigstoreSigned": {}}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    bad_policy = run_cli(["verify-image", ref], cwd=build_repo, env=env)
+    assert bad_policy.returncode == 1
+    assert "container policy is not the minimal default-allow policy" in bad_policy.stderr
+    policy.unlink()
+    missing_policy = run_cli(["verify-image", ref], cwd=build_repo, env=env)
+    assert missing_policy.returncode == 1
+    assert "policy.json is missing or invalid" in missing_policy.stderr
+    policy.write_text(policy_text, encoding="utf-8")
 
     mismatch_env = {**env, "SKOPEO_DIGEST": "sha256:" + "b" * 64}
     mismatch = run_cli(["verify-image", ref], cwd=build_repo, env=mismatch_env)
     assert mismatch.returncode == 1
     assert "registry digest" in mismatch.stderr
 
-    raw_fail_env = {**env, "SKOPEO_RAW_EXIT": "1"}
-    raw_fail = run_cli(["verify-image", ref], cwd=build_repo, env=raw_fail_env)
-    assert raw_fail.returncode == 1
-    assert "no legacy .sig lookaside" in raw_fail.stderr
+    inspect_fail = run_cli(["verify-image", ref], cwd=build_repo, env={**env, "SKOPEO_EXIT": "1"})
+    assert inspect_fail.returncode == 1
 
-    cosign_fail_env = {**env, "COSIGN_EXIT": "1"}
-    cosign_fail = run_cli(["verify-image", ref], cwd=build_repo, env=cosign_fail_env)
-    assert cosign_fail.returncode == 1
-    assert "verified" not in cosign_fail.stdout
+    empty_bin = tmp_path / "empty-bin"
+    empty_bin.mkdir()
+    git = __import__("shutil").which("git")
+    assert git is not None
+    (empty_bin / "git").symlink_to(git)
+    missing_skopeo = run_cli(
+        ["verify-image", ref],
+        cwd=build_repo,
+        env={"PATH": str(empty_bin)},
+    )
+    assert missing_skopeo.returncode == 1
+    assert "skopeo is not installed" in missing_skopeo.stderr
 
 
 def test_quadlet_images_table_queries() -> None:
@@ -467,8 +451,10 @@ def test_quadlet_images_table_queries() -> None:
 
     rows = quadlet("image-rows")
     assert rows.returncode == 0
-    assert "assistant|built:units/agents/assistant/image/Containerfile\n" in rows.stdout
+    assert "recovery|built:units/recovery/image/Containerfile\n" in rows.stdout
     assert "zot|ghcr.io/project-zot/zot:latest\n" in rows.stdout
+    assert "assistant|" not in rows.stdout
+    assert "python-base|" not in rows.stdout
     assert quadlet().stdout == rows.stdout
     apps = quadlet("app-images")
     assert "zot|" not in apps.stdout
@@ -479,21 +465,19 @@ def test_quadlet_images_table_queries() -> None:
     assert "zot\n" in all_names.stdout
     assert quadlet("app-repo").stdout == "ghcr.io/smores56/homelab\n"
 
-    assert quadlet("app-image-built", "assistant").stdout == (
-        "units/agents/assistant/image/Containerfile\n"
+    assert quadlet("app-image-built", "recovery").stdout == ("units/recovery/image/Containerfile\n")
+    assert quadlet("app-image-ref", "recovery").stdout == (
+        "ghcr.io/smores56/homelab/recovery:latest\n"
     )
-    assert quadlet("app-image-ref", "assistant").stdout == (
-        "ghcr.io/smores56/homelab/assistant:latest\n"
-    )
-    assert quadlet("app-image-upstream", "assistant").stdout == (
-        "built:units/agents/assistant/image/Containerfile\n"
+    assert quadlet("app-image-upstream", "recovery").stdout == (
+        "built:units/recovery/image/Containerfile\n"
     )
     assert quadlet("app-image-ref", "immich-server").stdout == (
         "ghcr.io/immich-app/immich-server:release\n"
     )
     assert quadlet("app-image-ref", "zot").stdout == "ghcr.io/project-zot/zot:latest\n"
-    assert quadlet("app-image-matches", "ghcr.io/smores56/homelab/assistant:latest").returncode == 0
-    assert quadlet("app-image-matches", "ghcr.io/smores56/homelab/assistant:old").returncode == 1
+    assert quadlet("app-image-matches", "ghcr.io/smores56/homelab/recovery:latest").returncode == 0
+    assert quadlet("app-image-matches", "ghcr.io/smores56/homelab/recovery:old").returncode == 1
     assert quadlet("app-image-matches", "not-a-row").returncode == 1
 
     unknown = quadlet("app-image-ref", "no-such-image")

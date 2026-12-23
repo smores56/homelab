@@ -158,13 +158,13 @@ def test_host_already_at_published_digest_merges_nothing(tmp_path: Path) -> None
     assert "systemd-sysext" not in h.log_text()
 
 
-def test_every_merge_is_forced_and_admits_only_a_signed_extension(tmp_path: Path) -> None:
+def test_every_merge_is_forced_without_a_signature_policy(tmp_path: Path) -> None:
     h = Harness(tmp_path)
     h.publish("one")
     proc = h.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
     log = h.log_text().splitlines()
-    assert "systemd-sysext refresh --image-policy=root=signed" in log
+    assert "systemd-sysext refresh" in log
     assert "--always-refresh" not in log
 
 
@@ -187,7 +187,7 @@ def test_published_extension_is_installed_and_merged(tmp_path: Path) -> None:
     assert f"merged {sha}" in proc.stdout
     log = h.log_text()
     assert "releases/download/sysext-laptop-latest/laptop.sysext.raw" in log
-    assert "systemd-sysext refresh --image-policy=root=signed" in log.splitlines()
+    assert "systemd-sysext refresh" in log.splitlines()
 
 
 def test_previous_extension_is_kept_beside_the_new_one(tmp_path: Path) -> None:
@@ -291,7 +291,7 @@ def test_boot_path_refreshes_what_is_on_disk_and_downloads_nothing(tmp_path: Pat
     assert f"boot: refreshed {installed}" in proc.stdout
     log = h.log_text()
     assert "curl" not in log
-    assert "systemd-sysext refresh --image-policy=root=signed" in log.splitlines()
+    assert "systemd-sysext refresh" in log.splitlines()
     assert installed.read_text(encoding="utf-8") == "installed\n"
 
 
@@ -301,7 +301,7 @@ def test_boot_path_with_nothing_to_merge_does_not_probe_a_plane(tmp_path: Path) 
     proc = h.run("--boot")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "boot: refreshed" in proc.stdout
-    assert "systemd-sysext refresh --image-policy=root=signed" in h.log_text().splitlines()
+    assert "systemd-sysext refresh" in h.log_text().splitlines()
 
 
 def test_unknown_mode_fails_before_applying_anything(tmp_path: Path) -> None:

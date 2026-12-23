@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import os
 import re
 import sys
@@ -162,21 +161,26 @@ def _command(args: list[str]) -> int:
         checker.ok("every pinger names a declared check")
 
     before = checker.problems
-    hosts_dir = repo / "units/platform/state/hosts.d"
-    env_files = sorted(hosts_dir.glob("*.env")) if hosts_dir.is_dir() else []
-    for env_file in env_files:
+    key_assignment = re.compile(
+        r"^[ \t]*(?:Environment=)?DEPLOY_PING_KEY=([a-z0-9][a-z0-9._-]*)[ \t]*$"
+    )
+    for path in tree_files(repo):
+        if path.suffix not in {".service", ".timer", ".socket", ".path"}:
+            continue
         try:
-            text = env_file.read_text(encoding="utf-8", errors="ignore")
+            text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+        relative = path.relative_to(repo).as_posix()
         for line in text.split("\n"):
-            if not line.startswith("PLANE_PING_KEY="):
+            match = key_assignment.match(line)
+            if match is None:
                 continue
-            name = line[len("PLANE_PING_KEY=") :]
+            name = match.group(1)
             if name not in declared:
                 checker.fail(
                     "every host pages a declared check",
-                    f"PLANE_PING_KEY={name}, which {declaration} does not declare",
+                    f"{relative} names DEPLOY_PING_KEY={name}, which {declaration} does not declare",
                 )
     if checker.problems == before:
         checker.ok("every host pages a declared check")
@@ -190,29 +194,27 @@ def _command(args: list[str]) -> int:
                     "every declared check has a pinger",
                     f"{name} names {pinger}, which does not exist",
                 )
-            elif fnmatch.fnmatchcase(pinger, "units/platform/state/hosts.d/*.env"):
-                try:
-                    lines = target.read_text(encoding="utf-8", errors="ignore").split("\n")
-                except OSError:
-                    lines = []
-                if f"PLANE_PING_KEY={name}" not in lines:
-                    checker.fail(
-                        "every declared check has a pinger",
-                        f"{pinger} does not set PLANE_PING_KEY={name}",
-                    )
             else:
                 try:
                     text = target.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     text = ""
                 referenced = any(
-                    not COMMENT_LINE.match(line) and _line_references_check(line, name)
+                    not COMMENT_LINE.match(line)
+                    and (
+                        _line_references_check(line, name)
+                        or re.search(
+                            rf"(?:^|Environment=)DEPLOY_PING_KEY={re.escape(name)}(?![a-z0-9._-])",
+                            line,
+                        )
+                        is not None
+                    )
                     for line in text.split("\n")
                 )
                 if not referenced:
                     checker.fail(
                         "every declared check has a pinger",
-                        f"{pinger} never calls notify_ping {name}",
+                        f"{pinger} never calls notify_ping {name} or sets DEPLOY_PING_KEY={name}",
                     )
     if checker.problems == before:
         checker.ok("every declared check has a pinger that names it")

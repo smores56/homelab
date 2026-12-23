@@ -1,4 +1,4 @@
-"""Host image build/hash/verification commands and the Quadlet image table CLI."""
+"""Host image build-input hash, build, unsigned digest verification, Quadlet catalog."""
 
 from __future__ import annotations
 
@@ -16,42 +16,40 @@ from typing import NoReturn
 
 from homelab.tooling import _catalog
 from homelab.tooling._core import die, load_shell_env, repo_root, run_command
-from homelab.tooling._publish import HOSTS, DerivationError
-from homelab.tooling.modules import (
-    ModuleError,
+from homelab.tooling._publish import (
+    HOSTS,
+    DerivationError,
     boot_input_files,
-    render_host_text,
-    stage_build_context,
+    containerfile_path,
+    host_base_image,
+    host_image_repo,
+    host_pins,
 )
 
 # --- boot-inputs -------------------------------------------------------------
 
 
 def _boot_inputs_help() -> str:
-    return """Hash the inputs a host image is built from.
+    return """Hash the committed inputs a host image is built from.
 
   homelab-tooling boot-inputs --host <host> [--base <digest>] [--arg NAME=VALUE]... [--list]
 
-The boot set is derived from the host's boot-contract allowlist (or the
-selected modules' declarations when a minimal tree has no allowlist yet): the
-shared Containerfile template, selected module trees, host image fragments,
-pins and declared host/module inputs. Unselected modules, workspace source,
-docs, check code and runtime-only trees are not hashed. A resolved base digest
-and every resolved build argument (--arg) change the image's bytes without
+The boot set is derived from the committed Containerfile's final-stage COPY
+sources and the authoritative pins; the discarded validation stage and the
+workspace runtime/testing trees are not final image inputs. A resolved base
+digest and every resolved build argument (--arg) change the image bytes without
 changing a tracked file, so the label carries them.
 
---list prints the file list instead of the digest, for the tests and a human."""
+--list prints the file list instead of the digest."""
 
 
 def _boot_file_list(repo: Path, host: str) -> list[str]:
+    if host not in HOSTS:
+        raise DerivationError(f"unknown host: {host}")
     try:
         files = boot_input_files(repo, host)
-    except ModuleError as exc:
-        raise DerivationError(str(exc)) from exc
-    workflow = ".github/workflows/publish.yml"
-    if (repo / workflow).is_file() and workflow not in files:
-        files.append(workflow)
-        files.sort(key=os.fsencode)
+    except DerivationError:
+        raise
     if not files:
         raise DerivationError(f"no boot input files for {host}")
     return files
@@ -137,76 +135,63 @@ def boot_inputs(args: list[str]) -> int:
 @dataclass(frozen=True)
 class BuildHost:
     host: str
-    base_var: str
-    pins_files: tuple[str, ...]
-    pins_name: str
-    pins: tuple[str, ...]
     next_step: str
-    platform: str = ""
 
 
 BUILD_HOSTS: dict[str, BuildHost] = {
     "server": BuildHost(
         host="server",
-        base_var="UCORE_IMAGE",
-        pins_files=("units/platform/state/pins.env",),
-        pins_name="units/platform/state/pins.env",
-        pins=(
-            "SOPS_VERSION",
-            "SOPS_SHA256",
-            "AGE_VERSION",
-            "AGE_SHA256",
-            "RESTIC_VERSION",
-            "RESTIC_SHA256",
-            "PAM_RSSH_VERSION",
-            "PAM_RSSH_COMMIT",
-        ),
         next_step="the host tracks :latest; units/hosts/server/state/ignition/operator/derived-image names that tag",
     ),
     "edge": BuildHost(
         host="edge",
-        base_var="EDGE_IMAGE",
-        pins_files=("units/platform/state/pins.env",),
-        pins_name="units/platform/state/pins.env",
-        pins=("RESTIC_VERSION", "RESTIC_SHA256"),
         next_step="the host tracks :latest, so the edge install names that tag",
     ),
     "laptop": BuildHost(
         host="laptop",
-        base_var="BASE_IMAGE",
-        # The shared pins are sourced first and the laptop's file second so the
-        # laptop wins for its own variables.
-        pins_files=("units/platform/state/pins.env", "units/hosts/laptop/state/pins.env"),
-        pins_name="units/platform/state/pins.env and units/hosts/laptop/state/pins.env",
-        pins=(),
         next_step="the laptop's bootc switch takes :latest, which the publish workflow moves",
-    ),
-    "tang": BuildHost(
-        host="tang",
-        base_var="BASE_IMAGE",
-        pins_files=("units/hosts/tang/state/pins.env",),
-        pins_name="units/hosts/tang/state/pins.env",
-        pins=("TAILSCALE_VERSION", "TAILSCALE_SHA256_ARM64"),
-        platform="linux/arm64",
-        next_step="the runbook stages the update and a person reboots the Pi",
     ),
 }
 
 
 def _build_help() -> str:
-    return """Build a derived bootc image locally. Never pushes and never signs.
+    return """Build a derived bootc image locally from its committed Containerfile.
 
-  homelab-tooling build-image [server|edge|laptop|tang] [--cache-repo REPO]   # server is the default
+  homelab-tooling build-image [server|edge|laptop] [--cache-repo REPO]   # server is the default
 
-One program builds every artifact and the host argument selects which. At build
-time it renders the host Containerfile from the shared module template, the
-host's modules.txt selection and host fragments, stages only the selected inputs
-into a temporary build context, and points the engine at that context. No
-rendered Containerfile is committed to the repository.
+The committed Containerfile is used directly and only the final build context is
+staged into a temporary directory. No pushes and no signing occur here.
 
 --cache-repo REPO enables Buildah's layered remote cache and passes REPO to both
---cache-from and --cache-to. It is for an authenticated CI build (or local
-Podman/Buildah build); without it only the engine's local layer cache is used."""
+--cache-from and --cache-to."""
+
+
+def _required_build_args(containerfile: Path) -> tuple[str, ...]:
+    text = containerfile.read_text(encoding="utf-8")
+    names: list[str] = []
+    for line in text.splitlines():
+        match = re.match(r"^\s*ARG\s+([A-Z][A-Z0-9_]*)\s*$", line)
+        if match is not None:
+            name = match.group(1)
+            if name not in {"BASE_IMAGE", "BASE_DIGEST"} and name not in names:
+                names.append(name)
+    return tuple(names)
+
+
+def _stage_context(repo: Path, destination: Path) -> None:
+    for name in ("pyproject.toml", "uv.lock", ".containerignore", ".dockerignore"):
+        source = repo / name
+        if source.is_file():
+            shutil.copy2(source, destination / name)
+    units = repo / "units"
+    if not units.is_dir():
+        raise DerivationError(f"{units} is missing")
+    shutil.copytree(
+        units,
+        destination / "units",
+        symlinks=True,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
 
 
 def _build_image_impl(args: list[str]) -> int:
@@ -232,69 +217,46 @@ def _build_image_impl(args: list[str]) -> int:
             index += 1
             continue
         if not host:
-            die("build-image", f"unknown host {arg} (want server, edge, laptop or tang)", 2)
+            die("build-image", f"unknown host {arg} (want server, edge or laptop)", 2)
         die("build-image", f"unknown argument: {arg}", 2)
     if not host:
         host = "server"
     config = BUILD_HOSTS[host]
     repo = repo_root()
-    try:
-        rendered = render_host_text(repo, host)
-    except ModuleError as exc:
-        die("build-image", str(exc), 2)
+    containerfile_rel = containerfile_path(host)
+    containerfile = repo / containerfile_rel
+    if not containerfile.is_file():
+        die("build-image", f"missing committed Containerfile: {containerfile_rel}", 1)
     values = dict(os.environ)
-    for rel in config.pins_files:
+    for relative in (
+        "units/platform/state/pins.env",
+        *([] if host != "laptop" else ["units/hosts/laptop/state/pins.env"]),
+    ):
         try:
-            values = load_shell_env(repo / rel, values)
+            values = load_shell_env(repo / relative, values)
         except (OSError, ValueError) as exc:
-            die("build-image", f"cannot read {rel}: {exc}", 1)
-    facts = repo / "units/platform/state/hosts.d" / f"{host}.env"
-    if facts.is_file() and os.access(facts, os.R_OK):
-        try:
-            values = load_shell_env(facts, values)
-        except (OSError, ValueError) as exc:
-            die("build-image", f"cannot read {facts.relative_to(repo)}: {exc}", 1)
-    target_repo = values.get("IMAGE_REPO", "")
-    if not target_repo:
-        die(
-            "build-image",
-            "units/platform/state/pins.env or the host facts must name IMAGE_REPO",
-            1,
-        )
-    base_image = values.get(config.base_var, "")
+            die("build-image", f"cannot read {relative}: {exc}", 1)
+    try:
+        base_image = host_base_image(repo, host)
+    except DerivationError as exc:
+        die("build-image", str(exc), 1)
     engine = values.get("ENGINE") or "podman"
     if shutil.which(engine) is None:
         die("build-image", f"{engine} is not installed; install it or set ENGINE", 1)
-
     if base_image.endswith(":latest"):
-        die(
-            "build-image",
-            f"{config.base_var} must be a stream tag, not :latest: {base_image}",
-            1,
-        )
+        die("build-image", f"BASE_IMAGE must be a stream tag, not :latest: {base_image}", 1)
     if "@sha256:" in base_image:
-        die(
-            "build-image",
-            f"{config.base_var} must be a stream tag, not a digest: {base_image}",
-            1,
-        )
+        die("build-image", f"BASE_IMAGE must be a stream tag, not a digest: {base_image}", 1)
     if ":" not in base_image:
+        die("build-image", f"BASE_IMAGE is not a tagged reference: {base_image}", 1)
+    if not re.fullmatch(r"ghcr\.io/ublue-os/ucore-minimal:[A-Za-z0-9._-]+", base_image):
         die(
             "build-image",
-            f"{config.base_var} is not a tagged reference: {base_image}",
+            f"BASE_IMAGE is not a ghcr.io/ublue-os/ucore-minimal stream tag: {base_image}",
             1,
         )
-    if host == "laptop" and not re.fullmatch(r"quay\.io/fedora/fedora-bootc:[0-9]+", base_image):
-        die("build-image", f"BASE_IMAGE is not a fedora-bootc release tag: {base_image}", 1)
-    if host == "tang" and not re.fullmatch(
-        r"quay\.io/fedora/fedora-iot:[0-9]+-aarch64", base_image
-    ):
-        die(
-            "build-image",
-            f"BASE_IMAGE is not a fedora-iot aarch64 release tag: {base_image}",
-            1,
-        )
-
+    if host != "server" and base_image.endswith("-nvidia"):
+        die("build-image", f"{host} cannot use the server-only NVIDIA fallback", 1)
     base_digest = values.get("BASE_DIGEST", "")
     if not base_digest:
         if shutil.which("skopeo") is None:
@@ -314,35 +276,20 @@ def _build_image_impl(args: list[str]) -> int:
             f"cannot resolve the base digest of {base_image}: {base_digest or 'none'}",
             1,
         )
-
     try:
         boot_inputs_value = boot_inputs_digest(repo, host, base_digest)
     except DerivationError as exc:
         die("build-image", str(exc), 1)
-
-    cosign_pub = repo / "units/platform/state/containers/cosign.pub"
-    if not cosign_pub.is_file() or cosign_pub.stat().st_size == 0:
-        die(
-            "build-image",
-            "units/platform/state/containers/cosign.pub is missing. "
-            'Run units/hosts/server/runbook.md, "Sign and publish the image".',
-            1,
-        )
+    build_args: list[tuple[str, str]] = []
     try:
-        public_key = cosign_pub.read_text(encoding="utf-8")
-    except OSError:
-        public_key = ""
-    if "BEGIN PUBLIC KEY" not in public_key:
-        die(
-            "build-image",
-            "units/platform/state/containers/cosign.pub is not a PEM public key",
-            1,
-        )
-
-    for variable in config.pins:
-        if not values.get(variable):
-            die("build-image", f"{variable} is unset in {config.pins_name}", 1)
-
+        pins = host_pins(repo, host)
+    except DerivationError as exc:
+        die("build-image", str(exc), 1)
+    for variable in _required_build_args(containerfile):
+        value = pins.get(variable, "")
+        if not value:
+            die("build-image", f"{variable} is unset in the host pins", 1)
+        build_args.append((variable, value))
     revision_proc = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "HEAD"],
         capture_output=True,
@@ -350,17 +297,18 @@ def _build_image_impl(args: list[str]) -> int:
         check=False,
     )
     revision = revision_proc.stdout.strip() if revision_proc.returncode == 0 else ""
-
-    tag = "latest"
-    image = f"{target_repo}:{tag}"
-    command = [engine, "build"]
-    if config.platform:
-        command.extend(["--platform", config.platform])
-    command.extend(
-        ["--build-arg", f"BASE_IMAGE={base_image}", "--build-arg", f"BASE_DIGEST={base_digest}"]
-    )
-    for variable in config.pins:
-        command.extend(["--build-arg", f"{variable}={values[variable]}"])
+    target_repo = values.get("IMAGE_REPO") or host_image_repo(host)
+    image = f"{target_repo}:latest"
+    command = [
+        engine,
+        "build",
+        "--build-arg",
+        f"BASE_IMAGE={base_image}",
+        "--build-arg",
+        f"BASE_DIGEST={base_digest}",
+    ]
+    for variable, value in build_args:
+        command.extend(["--build-arg", f"{variable}={value}"])
     command.extend(
         [
             "--label",
@@ -371,30 +319,26 @@ def _build_image_impl(args: list[str]) -> int:
     )
     if cache_repo:
         command.extend(["--layers", "--cache-from", cache_repo, "--cache-to", cache_repo])
-    try:
-        temp_context = tempfile.TemporaryDirectory(prefix=f"homelab-build-{host}.")
-    except OSError as exc:
-        die("build-image", f"cannot create the temporary build context: {exc}", 1)
+    temp_context = tempfile.TemporaryDirectory(prefix=f"homelab-build-{host}.")
     try:
         context_dir = Path(temp_context.name)
         try:
-            containerfile = stage_build_context(repo, host, rendered, context_dir)
-        except ModuleError as exc:
-            die("build-image", str(exc), 1)
+            _stage_context(repo, context_dir)
+        except (OSError, DerivationError) as exc:
+            die("build-image", f"cannot stage the build context: {exc}", 1)
         command.extend(["-f", str(containerfile), "-t", image, str(context_dir)])
         proc = subprocess.run(command, check=False)
         if proc.returncode != 0:
             return proc.returncode
     finally:
         temp_context.cleanup()
-
     print(f"built {image} on {base_image}@{base_digest}")
     github_output = values.get("GITHUB_OUTPUT", "")
     if github_output:
         with open(github_output, "a", encoding="utf-8") as handle:
             handle.write(f"boot-inputs={boot_inputs_value}\n")
             handle.write(f"image={image}\n")
-    print(f"next: {engine} push {image}; sign the pushed digest; {config.next_step}")
+    print(f"next: {engine} push {image}; {config.next_step}")
     return 0
 
 
@@ -413,31 +357,33 @@ def _verify_image_impl(args: list[str]) -> int:
             file=sys.stderr,
         )
         return 2
-    if not re.search(r"@sha256:[0-9a-f]{64}$", ref):
+    match = re.fullmatch(r"(.+)@(sha256:[0-9a-f]{64})", ref)
+    if match is None:
         print(f"verify-image: refusing a floating reference: {ref}", file=sys.stderr)
         return 1
     repo = repo_root()
-    public_key = repo / "units/platform/state/containers/cosign.pub"
-    if not public_key.is_file() or public_key.stat().st_size == 0:
+    policy_path = repo / "units/platform/state/containers/policy.json"
+    try:
+        policy = json.loads(policy_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
         print(
-            "verify-image: units/platform/state/containers/cosign.pub is missing",
+            "verify-image: units/platform/state/containers/policy.json is missing or invalid",
             file=sys.stderr,
         )
         return 1
-    for tool in ("cosign", "skopeo"):
-        if shutil.which(tool) is None:
-            print(
-                f"verify-image: {tool} is not installed; install {tool} and re-run "
-                f"homelab-tooling verify-image {ref}",
-                file=sys.stderr,
-            )
-            return 1
-    proc = subprocess.run(
-        ["cosign", "verify", "--key", str(public_key), ref],
-        check=False,
-    )
-    if proc.returncode != 0:
-        return proc.returncode
+    if policy != {"default": [{"type": "insecureAcceptAnything"}]}:
+        print(
+            "verify-image: container policy is not the minimal default-allow policy",
+            file=sys.stderr,
+        )
+        return 1
+    if shutil.which("skopeo") is None:
+        print(
+            f"verify-image: skopeo is not installed; install skopeo and re-run "
+            f"homelab-tooling verify-image {ref}",
+            file=sys.stderr,
+        )
+        return 1
     inspect_proc = subprocess.run(
         ["skopeo", "inspect", "--format", "{{.Digest}}", f"docker://{ref}"],
         stdout=subprocess.PIPE,
@@ -447,57 +393,15 @@ def _verify_image_impl(args: list[str]) -> int:
     if inspect_proc.returncode != 0:
         return inspect_proc.returncode
     digest = inspect_proc.stdout.strip()
-    expected = ref.rsplit("@", 1)[1]
+    expected = match.group(2)
     if digest != expected:
         print(
-            f"verify-image: registry digest {digest} differs from {ref}",
+            f"verify-image: registry digest {digest} differs from {expected}",
             file=sys.stderr,
         )
-        return 1
-    sig_digest = digest.replace(":", "-", 1)
-    sig_ref = f"{ref.rsplit('@', 1)[0]}:{sig_digest}.sig"
-    lookaside = subprocess.run(
-        ["skopeo", "inspect", "--raw", f"docker://{sig_ref}"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    if lookaside.returncode != 0:
-        print(
-            f"verify-image: no legacy .sig lookaside for {digest}; bootc cannot verify this image",
-            file=sys.stderr,
-        )
-        return 1
-    renderer = repo / "units/platform/state/containers/render-policy.sh"
-    policy_proc = subprocess.run(
-        [str(renderer), "server"],
-        stdout=subprocess.PIPE,
-        text=True,
-        check=False,
-    )
-    if policy_proc.returncode != 0:
-        return policy_proc.returncode
-    try:
-        policy = json.loads(policy_proc.stdout)
-    except json.JSONDecodeError:
-        return 1
-    if not isinstance(policy, dict):
-        return 1
-    default = policy.get("default")
-    transports = policy.get("transports")
-    if not isinstance(default, list) or not default or not isinstance(default[0], dict):
-        return 1
-    if default[0].get("type") != "reject":
-        return 1
-    if not isinstance(transports, dict) or not all(
-        isinstance(value, dict) for value in transports.values()
-    ):
         return 1
     print(f"verified {ref}")
-    print(
-        f"install/rollback: sudo bootc switch --enforce-container-sigpolicy {ref} ; "
-        "sudo bootc status ; sudo bootc rollback"
-    )
+    print(f"install/rollback: sudo bootc switch {ref} ; sudo bootc status ; sudo bootc rollback")
     return 0
 
 
