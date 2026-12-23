@@ -576,7 +576,7 @@ journalctl -b -u gateway-update.service --no-pager -n 60
 ls -l /var/lib/materia/first-sync.complete
 sudo cat /var/lib/materia/components/gateway/MANIFEST.toml
 systemctl cat caddy-apply.service
-sudo /var/lib/materia/scripts/caddy-apply.sh        # the same four steps, by hand
+sudo /bin/bash /var/lib/materia/scripts/caddy-apply.sh        # the same four steps, by hand
 ```
 
 A failed sync leaves the marker and pages through `OnFailure`; re-run the

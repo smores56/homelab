@@ -388,8 +388,7 @@ def test_gateway_component_ships_program_and_service(apply_env: ApplyEnv) -> Non
     assert 'Scripts = ["caddy-apply.sh"]' in manifest
     assert 'Service = "caddy-apply.service"' in manifest
     service = (component / "caddy-apply.service").read_text(encoding="utf-8")
-    assert "ExecStart=/var/lib/materia/scripts/caddy-apply.sh" in service
-    assert os.access(component / "caddy-apply.sh", os.X_OK)
+    assert "ExecStart=/bin/bash /var/lib/materia/scripts/caddy-apply.sh" in service
     facts = (apply_env.repo_root / "units/platform/state/hosts.d/edge.env").read_text(
         encoding="utf-8"
     )

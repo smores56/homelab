@@ -246,7 +246,7 @@ class EdgeCheck:
             return False
         if not _contains(
             self.component / "caddy-apply.service",
-            "ExecStart=/var/lib/materia/scripts/caddy-apply.sh",
+            "ExecStart=/bin/bash /var/lib/materia/scripts/caddy-apply.sh",
         ):
             return False
         return _contains(
@@ -876,7 +876,7 @@ class EdgeCheck:
             return False
         if not _contains(
             self.component / "caddy-apply.service",
-            "ExecStart=/var/lib/materia/scripts/caddy-apply.sh",
+            "ExecStart=/bin/bash /var/lib/materia/scripts/caddy-apply.sh",
         ):
             return False
         for line in _lines(self.containerfile):

@@ -11,7 +11,7 @@ After=network-online.target tailscaled.service caddy.service
 
 [Service]
 Type=oneshot
-ExecStart=/var/lib/materia/scripts/caddy-apply.sh
+ExecStart=/bin/bash /var/lib/materia/scripts/caddy-apply.sh
 TimeoutStartSec=300
 
 [Install]

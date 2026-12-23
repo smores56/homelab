@@ -715,7 +715,7 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
     }
     assert (
         _unit(state_root, "gateway", "caddy-apply.service").value("Service", "ExecStart")
-        == "/var/lib/materia/scripts/caddy-apply.sh"
+        == "/bin/bash /var/lib/materia/scripts/caddy-apply.sh"
     )
     caddy = _unit(state_root, "gateway", "caddy.container")
     assert caddy.value("Container", "Image") == "docker.io/library/caddy:2"
