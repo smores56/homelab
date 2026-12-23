@@ -9,10 +9,10 @@ abbr -a l eza --icons --group-directories-first -lh
 abbr -a m mkdir -p
 abbr -a s 'sdlc list'
 # `d` converges this machine: bootstrap runs the dotfile phase with its pre
-# and post hooks (env check, host record, user dirs, stale-link prune, the
-# failed-apply marker, sdlc skill links), so it also clears what the hourly
-# unattended apply left behind. --prune drops links to files the checkout no
-# longer has; --yes skips the removal prompt.
+# and post hooks (env check, user dirs, the failed-apply marker, and the final
+# theme/marker step), so it also clears what the unattended apply left behind.
+# --prune drops links to files the checkout no longer has; --yes skips the
+# removal prompt.
 abbr -a d 'mise bootstrap --prune-dotfiles --yes'
 # ~/.config/mise links into the checkout; path resolve follows the link, where a
 # lexical ".." would stay inside the link.

@@ -6,10 +6,6 @@ default_cwd "{{ env.HOME }}"
 // A resurrected tab outlives the processes that owned it and leaves stale
 // panes behind.
 session_serialization false
-// The web client is refused unless the session was created with sharing on,
-// and it is read once at creation: SSH-started sessions need this line, while
-// browser-started ones force it on themselves.
-web_sharing "on"
 show_startup_tips false
 
 // One zjstatus bar: current title at the left, tab icons and mode at the right.
@@ -88,36 +84,4 @@ keybinds {
         bind "Ctrl Alt Down"  { MoveFocus "Down"; }
         bind "Ctrl Alt Up"    { MoveFocus "Up"; }
     }
-}
-explicit_theme_hue "dark"
-// The browser paints ANSI slots from this block alone: it never reads the
-// built-in theme's ANSI table, so these spell the scheme's palette.
-web_client {
-    font_size 15
-{%- if vars.base00 is defined %}
-    theme {
-        foreground "{{ vars.base05 }}"
-        background "{{ vars.base00 }}"
-        cursor "{{ vars.base05 }}"
-        cursor_accent "{{ vars.base00 }}"
-        selection_foreground "{{ vars.base02 }}"
-        selection_background "{{ vars.base05 }}"
-        black "{{ vars.base00 }}"
-        red "{{ vars.base08 }}"
-        green "{{ vars.base0B }}"
-        yellow "{{ vars.base0A }}"
-        blue "{{ vars.base0D }}"
-        magenta "{{ vars.base0E }}"
-        cyan "{{ vars.base0C }}"
-        white "{{ vars.base05 }}"
-        bright_black "{{ vars.base03 }}"
-        bright_red "{{ vars.base08 }}"
-        bright_green "{{ vars.base0B }}"
-        bright_yellow "{{ vars.base0A }}"
-        bright_blue "{{ vars.base0D }}"
-        bright_magenta "{{ vars.base0E }}"
-        bright_cyan "{{ vars.base0C }}"
-        bright_white "{{ vars.base06 }}"
-    }
-{%- endif %}
 }

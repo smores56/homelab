@@ -106,12 +106,12 @@ diff_tints() {
 # Only the themed files: the swap flag tells the bootstrap hooks to stand down,
 # and history would checkpoint every preview.
 render() {
-    set -- "$HOME/.config/ghostty/theme" "$HOME/.config/git/delta.inc" \
+    set -- "$HOME/.config/ghostty/theme" \
         "$HOME/.config/zellij/config.kdl" \
         "$HOME/.config/mitos/themes/active.toml" "$HOME/.claude/themes/active.json"
     # Only the work group deploys ccline, and apply refuses a path it does not manage.
     [ ! -e "$HOME/.claude/ccline/config.toml" ] || set -- "$@" "$HOME/.claude/ccline/palettes/active.toml"
-    DOTFILES_THEME_SWAP=1 MISE_HISTORY_ENABLED=false mise dot apply -y "$@" || return
+    DOTFILES_THEME_SWAP=1 mise dot apply -y "$@" || return
     # Zellij reloads its config on change; Mitos and Ghostty need a nudge.
     # pkill exits 1 when nothing runs, which is fine.
     uid=$(id -u)

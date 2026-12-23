@@ -30,7 +30,7 @@ desktop session.
   `units/dotfiles/engine/state/` where a machine still has it.
 - The boundary is path-qualified: canonical unit IDs are repo-relative paths
   under `units/` (`units/hosts/server`, `units/agents/agent-jmap`,
-  `units/dotfiles/engine`, `units/dotfiles/work`), and the checks match full
+  `units/dotfiles/engine`, `units/hosts/work/state/dotfiles/work`), and the checks match full
   unit paths rather than leaf basenames. A
   group is scope-homogeneous, so no group mixes machine and user children.
   Machine-unit scans cover literal repo-relative paths, resolved local relative
@@ -40,8 +40,8 @@ desktop session.
   exclusions are policy strings, not reads.
 - The machine ships what it advertises. The server image ships no terminal
   binary: Zellij is the owner's mise-installed tool from the global Linux tool
-  table, run through the owner's mise shim by the personal profile's
-  `zellij-main` and `zellij-web` units. On the laptop Zellij, jq, ImageMagick,
+  table, run through the owner's mise shim with one local session per machine.
+  On the laptop Zellij, jq, ImageMagick,
   wl-clipboard and Syncthing are mise user tools declared and locked in the
   dotfiles global and Linux tool tables, and OpenCode desktop is the Flathub
   `ai.opencode.opencode` Flatpak. Their user units are mise `dev.mise.*`

@@ -6,7 +6,7 @@
 [[language]]
 name = "python"
 auto-format = true
-language-servers = ["ruff", "basedpyright"]
+language-servers = ["ruff", "ty"]
 
 [[language]]
 name = "json"

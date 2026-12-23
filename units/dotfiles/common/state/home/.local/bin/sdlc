@@ -1,8 +1,7 @@
 #!/bin/sh
-# The CLI and the agent skills live in smores56/ai-sdlc; this launcher
-# points at the checkout the machine keeps under its repository root. The
-# dotfiles link this file to ~/.local/bin/sdlc, and link-sdlc-skills.sh links
-# the skills. The tree is the ledger, named by $AI_SDLC_STATE.
+# The CLI lives in smores56/ai-sdlc; this launcher points at the checkout the
+# machine keeps under its repository root. The dotfiles link this file to
+# ~/.local/bin/sdlc. The tree is the ledger, named by $AI_SDLC_STATE.
 set -eu
 
 checkout=${SDLC_CHECKOUT:-$HOME/Repos/github.com/smores56/ai-sdlc}

@@ -4,6 +4,10 @@
 # A loop rather than for-each-repo --keep-going, which needs git 2.46 and the
 # Mac's /usr/bin/git is older; a failing remote must not skip the rest.
 #
+# The same 15-minute owner-domain timer turns a moved homelab checkout HEAD--
+# or a prior failed bootstrap--into a full owner `mise bootstrap` run. Failures
+# leave a marker the prompt shows; the next tick retries until it succeeds.
+#
 # The token lives where decrypt-secrets writes it on personal machines; the
 # work Mac's gh has its own stored token. launchd and systemd have no shell.
 token=${XDG_CONFIG_HOME:-$HOME/.config}/gh/token
@@ -42,8 +46,10 @@ if [ -n "$dotfiles_checkout" ]; then
     [ -z "$dotfiles_repo" ] || dotfiles_repo=$(cd -P "$dotfiles_repo" && pwd -P)
 fi
 
-# Run a command under a wall-clock limit, 124 when it ran out: a hung apply must
-# never hold the job, and a hung hook child dies with the group on GNU timeout.
+apply_marker=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-apply.failed
+
+# Run a command under a wall-clock limit, 124 when it ran out: a hung bootstrap
+# must never hold the job, and a hung hook child dies with the group on GNU timeout.
 run_limited() {
     limit=${DOTFILES_APPLY_TIMEOUT:-300}
     for t in timeout gtimeout; do
@@ -72,17 +78,15 @@ run_limited() {
     return $rc
 }
 
-# Deploy what the fast-forward brought in, the way `d` would. mise refuses
-# rather than overwrites (a real file in the way, an edited copy, a failing
-# hook), so a hand edit survives; the one thing that must not happen is a
-# prompt nobody can answer, hence no stdin, no askpass of any kind and the
-# time limit. Success is cleared by the post-dotfiles hook; a failure leaves
-# the marker the prompt shows until a later apply, run by hand, succeeds.
+# Run the full owner bootstrap, the same command `d` runs. It cannot answer a
+# prompt, so stdin is closed and askpass helpers refuse; a failure leaves the
+# marker the prompt shows until a retry succeeds.
 apply_dotfiles() {
     out=$(mktemp "${TMPDIR:-/tmp}/dotfiles-apply.XXXXXX") || return 0
     run_limited env -u DISPLAY -u WAYLAND_DISPLAY GIT_TERMINAL_PROMPT=0 \
         GIT_ASKPASS=/usr/bin/false SSH_ASKPASS=/usr/bin/false SSH_ASKPASS_REQUIRE=never \
-        SUDO_ASKPASS=/usr/bin/false mise dot apply --prune </dev/null >"$out" 2>&1
+        SUDO_ASKPASS=/usr/bin/false \
+        mise bootstrap --prune-dotfiles --yes </dev/null >"$out" 2>&1
     rc=$?
     cat "$out"
     if [ "$rc" -ne 0 ]; then
@@ -91,83 +95,12 @@ apply_dotfiles() {
         else
             err=$(grep -im1 error "$out") || err=$(grep -m1 . "$out") || err="exit $rc"
         fi
-        marker=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-apply.failed
-        mkdir -p "$(dirname "$marker")" &&
-            printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$(printf '%s' "$err" | cut -c1-200)" >"$marker"
+        mkdir -p "$(dirname "$apply_marker")" &&
+            printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$(printf '%s' "$err" | cut -c1-200)" >"$apply_marker"
+    else
+        rm -f "$apply_marker"
     fi
     rm -f "$out"
-}
-
-# Allowlist, fail closed: true for a path under the human-interactive domain
-# that `mise dot apply` cannot fully deliver, so an unknown path asks for a
-# bootstrap. The caller normalizes engine-state paths relative to engine state,
-# profile payload paths to `<profile>/<path>`, and profile config paths to their
-# path under the profile state root.
-needs_bootstrap() {
-    case $1 in
-        # A changed unit or agent keeps its old definition running until reloaded
-        # and a new one is never enabled, though the file deploys.
-        */systemd/user/* | */containers/systemd/* | */LaunchAgents/*) return 0 ;;
-        # Dotfile groups: the files link or copy into place.
-        common/* | desktop-linux/* | desktop-macos/* | personal/* | work/* | sdlc/*) return 1 ;;
-        # The base config and env-gated profile fragments only declare dotfile
-        # groups/tracking; apply handles them.
-        global/conf.d/dotfiles.toml | global/conf.d/*/mise.*.toml) return 1 ;;
-        # Never deployed to a machine: docs, CI, hooks and dev tasks.
-        README.md | .github/* | .githooks/* | mise.toml | mise.build.toml) return 1 ;;
-    esac
-    return 0
-}
-
-# Flag, never run: a restarted unit would kill live sessions and secrets need a
-# key. Cleared by the final hook of a full `mise bootstrap`; an earlier flag keeps
-# its first path.
-flag_bootstrap() { # flag_bootstrap <repo> <before> <after>
-    marker=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-bootstrap.needed
-    [ -e "$marker" ] && return 0
-    paths=$(git -C "$1" diff --name-only "$2" "$3" 2>/dev/null) || return 0
-    path=
-    while IFS= read -r changed; do
-        [ -n "$changed" ] || continue
-        case $changed in
-            units/dotfiles/engine/state/*)
-                rel=${changed#units/dotfiles/engine/state/}
-                ;;
-            units/dotfiles/common/state/home/* | units/dotfiles/personal/state/home/* | \
-                units/dotfiles/work/state/home/* | units/dotfiles/desktop-linux/state/home/* | \
-                units/dotfiles/desktop-macos/state/home/*)
-                profile=${changed#units/dotfiles/}
-                profile=${profile%%/*}
-                rel=$profile/${changed#units/dotfiles/*/state/home/}
-                ;;
-            units/dotfiles/common/state/* | units/dotfiles/personal/state/* | \
-                units/dotfiles/work/state/* | units/dotfiles/desktop-linux/state/* | \
-                units/dotfiles/desktop-macos/state/*)
-                rel=${changed#units/dotfiles/*/state/}
-                ;;
-            units/dotfiles/engine/* | \
-                units/dotfiles/common/* | units/dotfiles/personal/* | units/dotfiles/work/* | \
-                units/dotfiles/desktop-linux/* | units/dotfiles/desktop-macos/*)
-                # Python, tests, docs and unit metadata are not dotfiles.
-                continue
-                ;;
-            *)
-                # A legacy standalone checkout has the same paths without the
-                # monorepo prefix; the monorepo's machine paths do not.
-                [ "$dotfiles_checkout" = "$dotfiles_repo" ] || continue
-                rel=$changed
-                ;;
-        esac
-        if needs_bootstrap "$rel"; then
-            path=$changed
-            break
-        fi
-    done <<EOF
-$paths
-EOF
-    [ -n "$path" ] || return 0
-    mkdir -p "$(dirname "$marker")" &&
-        printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$path" >"$marker"
 }
 
 fetch_repo() {
@@ -195,8 +128,7 @@ exclude_case_twins() {
 repos=$(git config --get-all maintenance.repo) || exit 0
 [ -n "$repos" ] || exit 0
 status=0
-# A registered path may be dead (a parked or moved checkout); skip it quietly
-# rather than failing every later repo.
+changed=0
 IFS='
 '
 for repo in $repos; do
@@ -217,11 +149,15 @@ for repo in $repos; do
         after=$(git -C "$repo" rev-parse -q --verify HEAD 2>/dev/null)
         if [ -n "$dotfiles_repo" ] && [ "$after" != "$before" ] &&
             [ "$(cd -P "$repo" && pwd -P)" = "$dotfiles_repo" ]; then
-            flag_bootstrap "$repo" "$before" "$after"
-            apply_dotfiles
+            changed=1
         fi
     else
         status=1
     fi
 done
+
+# Retry a previous failed bootstrap even when HEAD did not move this tick.
+if [ "$changed" -eq 1 ] || [ -e "$apply_marker" ]; then
+    apply_dotfiles
+fi
 exit $status
