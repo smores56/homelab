@@ -294,9 +294,8 @@ RUN set -eux; \
 # bootc images enable units with systemctl at build time. rpm-ostree and zincati
 # automatic updates are masked: a deployment change lands in a maintenance
 # window through bootc. Podman's own auto-update timer is *not* masked, but it
-# is not enabled either -- `state-snapshot.timer` runs `podman auto-update` after
-# the pre-update snapshot, so it is the only schedule an application image moves
-# on (SDLC #1282).
+# is not enabled either; application image moves stay explicit operator steps
+# (SDLC #1282).
 #
 # greenboot 0.16 (the Rust rewrite, first shipped in Fedora 45's uCore stream)
 # renamed greenboot-grub2-set-counter.service to

@@ -38,6 +38,9 @@ DATASET_MOUNT: dict[str, str] = {
     "raw/wallpapers": "/var/srv/wallpapers",
     "raw/email": "/var/srv/email",
     "raw/calendar": "/var/srv/calendar",
+    "raw/finance": "/var/srv/finance",
+    "raw/history": "/var/srv/history",
+    "raw/sdlc": "/var/srv/sdlc",
     "raw/github": "/var/srv/github",
     "state": "/var/lib/state",
     "state/immich-postgres": "/var/lib/state/immich/postgres",
@@ -47,7 +50,10 @@ DATASET_MOUNT: dict[str, str] = {
     "state/beszel": "/var/lib/state/beszel",
     "state/navidrome": "/var/lib/state/navidrome",
     "state/agent-local": "/var/lib/state/agent/local",
+    "state/agent-coding": "/var/lib/state/agent/coding",
     "state/agent-feeds": "/var/lib/state/agent/feeds",
+    "state/beets": "/var/lib/state/beets",
+    "state/zot": "/var/lib/state/zot",
     "state/warpgate": "/var/lib/state/warpgate",
 }
 
@@ -60,6 +66,9 @@ DATASET_ORDER: tuple[str, ...] = (
     "raw/wallpapers",
     "raw/email",
     "raw/calendar",
+    "raw/finance",
+    "raw/history",
+    "raw/sdlc",
     "raw/github",
     "state",
     "state/immich-postgres",
@@ -69,7 +78,10 @@ DATASET_ORDER: tuple[str, ...] = (
     "state/beszel",
     "state/navidrome",
     "state/agent-local",
+    "state/agent-coding",
     "state/agent-feeds",
+    "state/beets",
+    "state/zot",
     "state/warpgate",
 )
 
@@ -96,6 +108,9 @@ DATASET_ROOT: dict[str, str] = {
     "raw/wallpapers": "raw",
     "raw/email": "raw",
     "raw/calendar": "raw",
+    "raw/finance": "raw",
+    "raw/history": "raw",
+    "raw/sdlc": "raw",
     "raw/github": "raw",
     "state/immich-postgres": "state",
     "state/immich-dumps": "state",
@@ -104,7 +119,10 @@ DATASET_ROOT: dict[str, str] = {
     "state/beszel": "state",
     "state/navidrome": "state",
     "state/agent-local": "state",
+    "state/agent-coding": "state",
     "state/agent-feeds": "state",
+    "state/beets": "state",
+    "state/zot": "state",
     "state/warpgate": "state",
 }
 
@@ -114,6 +132,9 @@ DATASET_ROOT: dict[str, str] = {
 RAW_MERGE_ORDER: tuple[str, ...] = (
     "raw/calendar",
     "raw/email",
+    "raw/finance",
+    "raw/history",
+    "raw/sdlc",
     "raw/wallpapers",
     "raw/github",
     "raw/books",
@@ -137,6 +158,9 @@ DATASET_ROOT_OWNER: dict[str, str] = {
     "raw/music": "smores:smores",
     "raw/email": "smores:smores",
     "raw/calendar": "smores:smores",
+    "raw/finance": "smores:smores",
+    "raw/history": "smores:smores",
+    "raw/sdlc": "smores:smores",
     "raw/github": "smores:smores",
     "raw/wallpapers": "smores:smores",
     # The assistant is its own principal, not the shared application uid 1000.
@@ -160,6 +184,9 @@ DATASET_MUTABILITY: dict[str, str] = {
     "raw/books": "user-mutable",
     "raw/email": "user-mutable",
     "raw/calendar": "user-mutable",
+    "raw/finance": "user-mutable",
+    "raw/history": "user-mutable",
+    "raw/sdlc": "user-mutable",
     "raw/github": "user-mutable",
 }
 DATASET_MUTABILITY_DEFAULT = "immutable"
@@ -233,15 +260,16 @@ UNITS: tuple[str, ...] = (
     "wallpapers",
     "github",
     "feeds",
+    "sdlc",
     "agent-local",
-    "home",
-    "warpgate",
+    "agent-coding",
+    "zot",
 )
 
 #: Datasets deliberately in no unit. The state root itself is a container:
 #: each service's directory is restored by its unit. Cache is a lifecycle root
 #: and never a backup root.
-DATASET_UNRESTORED: tuple[str, ...] = ("state",)
+DATASET_UNRESTORED: tuple[str, ...] = ("state", "state/warpgate")
 
 #: Plain directories inside the state root, re-created by init-zpool after the
 #: dataset is mounted because tmpfiles runs before the pool in boot.
@@ -276,6 +304,9 @@ PATH_MUTABILITY: dict[str, str] = {
     "/var/srv/books": "user-mutable",
     "/var/srv/email": "user-mutable",
     "/var/srv/calendar": "user-mutable",
+    "/var/srv/finance": "user-mutable",
+    "/var/srv/history": "user-mutable",
+    "/var/srv/sdlc": "user-mutable",
     "/var/srv/github": "user-mutable",
 }
 
@@ -344,17 +375,18 @@ LIFECYCLE_SNAPSHOT_ROOTS: tuple[tuple[str, str], ...] = (
 #: Services in backup order, each backed up independently per repository.
 SERVICES: tuple[str, ...] = UNITS
 SERVICE_PATHS: dict[str, str] = {
-    "books": "/raw/books /state/opdshelf",
-    "beszel": "/state/beszel",
-    "music": "/raw/music /state/navidrome",
     "files": "/raw/files /state/syncthing",
     "photos": "/raw/photos /state/immich",
-    "feeds": "/raw/email /raw/calendar /state/agent/feeds",
-    "agent-local": "/state/agent/local",
+    "books": "/raw/books /state/opdshelf",
+    "beszel": "/state/beszel",
+    "music": "/raw/music /state/navidrome /state/beets",
     "wallpapers": "/raw/wallpapers",
     "github": "/raw/github",
-    "home": "/state/home",
-    "warpgate": "/state/warpgate",
+    "feeds": "/raw/email /raw/calendar /raw/finance /raw/history /state/agent/feeds",
+    "sdlc": "/raw/sdlc",
+    "agent-local": "/state/agent/local",
+    "agent-coding": "/state/agent/coding",
+    "zot": "/state/zot",
 }
 SERVICE_HOOK: dict[str, str] = {
     "photos": "/var/lib/materia/scripts/immich-dump.sh",

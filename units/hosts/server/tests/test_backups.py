@@ -36,21 +36,26 @@ REPOSITORIES = {
     "r2": "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress",
 }
 EXPECTED_PROFILES = {
-    "agent": {
-        "feeds": ["/raw/email", "/raw/calendar", "/state/agent/feeds"],
-        "agent-local": ["/state/agent/local"],
-    },
-    "beszel": {"beszel": ["/state/beszel"]},
-    "host-jobs": {
+    "backups": {
+        "files": ["/raw/files", "/state/syncthing"],
+        "photos": ["/raw/photos", "/state/immich"],
+        "books": ["/raw/books", "/state/opdshelf"],
+        "beszel": ["/state/beszel"],
+        "music": ["/raw/music", "/state/navidrome", "/state/beets"],
         "wallpapers": ["/raw/wallpapers"],
         "github": ["/raw/github"],
-        "home": ["/state/home"],
+        "feeds": [
+            "/raw/email",
+            "/raw/calendar",
+            "/raw/finance",
+            "/raw/history",
+            "/state/agent/feeds",
+        ],
+        "sdlc": ["/raw/sdlc"],
+        "agent-local": ["/state/agent/local"],
+        "agent-coding": ["/state/agent/coding"],
+        "zot": ["/state/zot"],
     },
-    "immich": {"photos": ["/raw/photos", "/state/immich"]},
-    "navidrome": {"music": ["/raw/music", "/state/navidrome"]},
-    "opdshelf": {"books": ["/raw/books", "/state/opdshelf"]},
-    "syncthing": {"files": ["/raw/files", "/state/syncthing"]},
-    "warpgate": {"warpgate": ["/state/warpgate"]},
 }
 LEGACY_RESTIC = (
     "units/hosts/server/state/scripts/restic-backup.sh",
@@ -197,7 +202,7 @@ def test_all_profiles_are_v2_mixins_for_exact_restore_units(repo_root: Path) -> 
                 }
                 total += 1
         assert set(profiles) == want
-    assert total == 33
+    assert total == 36
     first = next(iter(mixins_by_component.values()))
     assert all(mixins == first for mixins in mixins_by_component.values())
     for path in files:
@@ -222,7 +227,7 @@ def test_backup_services_bracket_recovery_points(repo_root: Path, tooling_cli, l
     ).stdout.strip()
     assert image_ref == f"docker.io/creativeprojects/resticprofile:{version}"
     services = sorted((repo_root / MATERIA).glob("*/*-backup-*.service"))
-    assert len(services) == 33
+    assert len(services) == 36
     for path in services:
         text = path.read_text(encoding="utf-8")
         assert image_ref in text
@@ -238,7 +243,7 @@ def test_backup_services_bracket_recovery_points(repo_root: Path, tooling_cli, l
     for relative in LEGACY_RESTIC:
         assert not (repo_root / relative).exists(), relative
     layout_services = _array(layout, "services")
-    assert len(layout_services) == 11
+    assert len(layout_services) == 12
     for path in (repo_root / MATERIA).glob("*/*-backup-*.service"):
         completed = tooling_cli(
             "storage-layout",
@@ -326,193 +331,24 @@ def test_resticprofile_show_composes_each_profile(repo_root: Path, layout, tooli
                 assert "env-file:" not in output
 
 
-def _state_snapshot_bin(tmp_path: Path) -> tuple[Path, dict[str, str]]:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    zfs = _write_exe(
-        bin_dir / "zfs",
-        """#!/usr/bin/env bash
-set -u
-out="zfs"; for arg in "$@"; do out="$out $arg"; done
-printf '%s\\n' "$out" >>"$ZFS_LOG"
-printf '%s\\n' "$out" >>"$CALL_LOG"
-case $1 in
-  list)
-    [[ ${2:-} == -H && ${3:-} == -o ]] || exit 64
-    if [[ ${4:-} == name && ${5:-} == -t ]]; then
-      cat "$ZFS_STATE"; exit 0
-    fi
-    [[ ${4:-} == name && -n ${5:-} ]] || exit 64
-    [[ ${STATE_EXISTS:-1} == 1 ]] || exit 1
-    printf '%s\\n' "$5" ;;
-  snapshot)
-    [[ ${2:-} == -r ]] || exit 64
-    [[ ${ZFS_FAIL_SNAPSHOT:-0} == 0 ]] || exit 1
-    printf '%s\\n' "${3}" >>"$ZFS_STATE"
-    for child in $ZFS_CHILDREN; do
-      printf '%s\\n' "tank/state/$child@${3#*@}" >>"$ZFS_STATE"
-    done ;;
-  hold|release)
-    [[ -n ${3:-} ]] || exit 64 ;;
-  destroy)
-    [[ -n ${2:-} ]] || exit 64
-    grep -vxF -- "$2" "$ZFS_STATE" >"$ZFS_STATE.tmp" || true
-    mv "$ZFS_STATE.tmp" "$ZFS_STATE" ;;
-  *) exit 64 ;;
-esac
-""",
-    )
-    _write_exe(
-        bin_dir / "podman",
-        """#!/usr/bin/env bash
-set -u
-out="podman"; for arg in "$@"; do out="$out $arg"; done
-printf '%s\\n' "$out" >>"$PODMAN_LOG"
-printf '%s\\n' "$out" >>"$CALL_LOG"
-case $1 in
-  ps) cat "$PODMAN_PS" ;;
-  image) printf 'sha256:%s\\n' "$(printf 'b%.0s' {1..64})" ;;
-  auto-update) exit "${PODMAN_UPDATE_RC:-0}" ;;
-  *) exit 64 ;;
-esac
-""",
-    )
-    del zfs
-    return bin_dir, {}
-
-
-def _run_state_snapshot(
-    repo_root: Path,
-    tmp_path: Path,
-    bin_dir: Path,
-    extra_env: dict[str, str] | None = None,
-) -> subprocess.CompletedProcess[str]:
-    state_file = tmp_path / "snapshots"
-    state_file.touch()
-    record = tmp_path / "records"
-    call_log = tmp_path / "calls.log"
-    ps = tmp_path / "ps"
-    ps.write_text("immich-server ghcr.io/smores56/homelab/immich-server:latest\n", encoding="utf-8")
-    for file in (call_log, tmp_path / "zfs.log", tmp_path / "podman.log"):
-        file.write_text("", encoding="utf-8")
-    env = dict(os.environ)
-    env.update(
-        {
-            "PATH": f"{bin_dir}{os.pathsep}{env.get('PATH', '')}",
-            "ZFS_LOG": str(tmp_path / "zfs.log"),
-            "PODMAN_LOG": str(tmp_path / "podman.log"),
-            "CALL_LOG": str(call_log),
-            "ZFS_STATE": str(state_file),
-            "ZFS_CHILDREN": "immich-postgres navidrome",
-            "PODMAN_PS": str(ps),
-            "PODMAN_UPDATE_RC": "0",
-            "APP_UPDATE_RECORD_DIR": str(record),
-            "SNAPSHOT_DATE": "20261204",
-        }
-    )
-    if extra_env:
-        env.update(extra_env)
-    return subprocess.run(
-        [
-            "bash",
-            str(repo_root / MATERIA / "host-jobs/state-snapshot.sh"),
-        ],
-        cwd=repo_root,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def test_state_snapshot_covers_state_holds_and_records(repo_root: Path, tmp_path: Path) -> None:
-    bin_dir, _ = _state_snapshot_bin(tmp_path)
-    completed = _run_state_snapshot(repo_root, tmp_path, bin_dir)
-    assert completed.returncode == 0, completed.stderr
-    zfs_log = (tmp_path / "zfs.log").read_text(encoding="utf-8").splitlines()
-    snapshot_lines = [line for line in zfs_log if line.startswith("zfs snapshot")]
-    assert snapshot_lines == ["zfs snapshot -r tank/state@preupdate-20261204"]
-    assert all("raw/" not in line for line in zfs_log)
-    state = (tmp_path / "snapshots").read_text(encoding="utf-8").splitlines()
-    assert "tank/state@preupdate-20261204" in state
-    assert "tank/state/immich-postgres@preupdate-20261204" in state
-    assert "tank/state/navidrome@preupdate-20261204" in state
-    assert sum(1 for line in zfs_log if line.startswith("zfs hold autoupdate ")) == 3
-    record = (tmp_path / "records/20261204.tsv").read_text(encoding="utf-8")
-    assert record.startswith("# name\timage\tdigest\n")
-    assert "immich-server\tghcr.io/smores56/homelab/immich-server:latest\tsha256:" in record
-    call_log = (tmp_path / "calls.log").read_text(encoding="utf-8").splitlines()
-    assert call_log.index("zfs snapshot -r tank/state@preupdate-20261204") < call_log.index(
-        "podman auto-update"
-    )
-
-
-def test_state_snapshot_refuses_non_dataset_and_failure_keeps_snapshot(
-    repo_root: Path, tmp_path: Path
-) -> None:
-    bin_dir, _ = _state_snapshot_bin(tmp_path / "bad")
-    refused = _run_state_snapshot(repo_root, tmp_path / "bad", bin_dir, {"STATE_EXISTS": "0"})
-    assert refused.returncode == 1
-    assert "tank/state is not a dataset" in refused.stderr
-    assert "zfs snapshot" not in (tmp_path / "bad/zfs.log").read_text(encoding="utf-8")
-
-    failed_dir = tmp_path / "failed"
-    failed_dir.mkdir()
-    bin2, _ = _state_snapshot_bin(failed_dir)
-    failed = _run_state_snapshot(repo_root, failed_dir, bin2, {"PODMAN_UPDATE_RC": "1"})
-    assert failed.returncode != 0
-    state = (failed_dir / "snapshots").read_text(encoding="utf-8")
-    assert "tank/state@preupdate-20261204" in state
-
-
-def test_state_snapshot_retention_and_same_night_reuse(repo_root: Path, tmp_path: Path) -> None:
-    bin_dir, _ = _state_snapshot_bin(tmp_path)
-    snapshots = tmp_path / "snapshots"
-    lines = []
-    for stamp in ("20261201", "20261202", "20261203"):
-        lines.append(f"tank/state@preupdate-{stamp}")
-        lines.append(f"tank/state/immich-postgres@preupdate-{stamp}")
-    snapshots.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    completed = _run_state_snapshot(repo_root, tmp_path, bin_dir)
-    assert completed.returncode == 0, completed.stderr
-    remaining = snapshots.read_text(encoding="utf-8").splitlines()
-    assert not any("20261201" in line for line in remaining)
-    assert any("20261202" in line for line in remaining)
-    assert any("20261204" in line for line in remaining)
-    calls = (tmp_path / "calls.log").read_text(encoding="utf-8").splitlines()
-    release_index = next(i for i, line in enumerate(calls) if line.startswith("zfs release"))
-    destroy_index = next(i for i, line in enumerate(calls) if line.startswith("zfs destroy"))
-    assert release_index < destroy_index
-
-    reuse_dir = tmp_path / "reuse"
-    reuse_dir.mkdir()
-    bin2, _ = _state_snapshot_bin(reuse_dir)
-    snapshots2 = reuse_dir / "snapshots"
-    snapshots2.write_text("tank/state@preupdate-20261204\n", encoding="utf-8")
-    reused = _run_state_snapshot(
-        repo_root,
-        reuse_dir,
-        bin2,
-        {"SNAPSHOT_DATE": "20261204"},
-    )
-    assert reused.returncode == 0, reused.stderr
-    assert "already the restore point" in reused.stderr
-    assert "zfs snapshot" not in (reuse_dir / "zfs.log").read_text(encoding="utf-8")
-
-
-def test_state_snapshot_unit_timer_and_manifest(repo_root: Path) -> None:
-    service = (repo_root / MATERIA / "host-jobs/state-snapshot.service").read_text(encoding="utf-8")
-    assert "ExecStart=/var/lib/materia/scripts/state-snapshot.sh" in service
-    assert "Requires=zpool.service" in service
-    assert "OnFailure=deploy-page@%n.service" in service
-    assert "UMask=0077" in service
-    timer = (repo_root / MATERIA / "host-jobs/state-snapshot.timer").read_text(encoding="utf-8")
-    assert "OnCalendar=*-*-* 02:30:00" in timer
-    assert "Persistent=false" in timer
-    assert "Unit=state-snapshot.service" in timer
-    manifest = (repo_root / MATERIA / "host-jobs/MANIFEST.toml").read_text(encoding="utf-8")
-    assert 'Service = "state-snapshot.service"' in manifest
-    assert 'Service = "state-snapshot.timer"' in manifest
+def test_removed_snapshot_jobs_are_absent(repo_root: Path) -> None:
+    host_jobs = repo_root / MATERIA / "host-jobs"
+    for name in (
+        "state-snapshot.sh",
+        "state-snapshot.service",
+        "state-snapshot.timer",
+        "home-state-snapshot.sh",
+        "home-state-snapshot.service",
+        "home-state-snapshot.timer",
+    ):
+        assert not (host_jobs / name).exists(), name
+    manifest = (host_jobs / "MANIFEST.toml").read_text(encoding="utf-8")
+    assert "state-snapshot" not in manifest
+    assert "home-state-snapshot" not in manifest
+    warpgate = repo_root / MATERIA / "warpgate"
+    assert warpgate.is_dir()
+    for path in warpgate.glob("*-backup-*"):
+        raise AssertionError(f"stale warpgate backup artifact: {path}")
 
 
 def _unshare_available() -> bool:
@@ -1027,16 +863,11 @@ def test_every_backup_service_brackets_snapshot_with_hardened_container(
         ).stdout.strip()
     )
     services = _array(layout, "services")
-    service_to_component = {
-        service: component
-        for component, component_services in EXPECTED_PROFILES.items()
-        for service in component_services
-    }
-    assert set(services) == set(service_to_component)
+    assert services == list(EXPECTED_PROFILES["backups"])
     restic_password = "/run/homelab/secrets/restic-password.yaml"
     r2_env = "/run/homelab/secrets/r2-credentials.yaml"
     for service in services:
-        component = service_to_component[service]
+        component = "backups"
         component_root = repo_root / MATERIA / component
         paths = layout("service_paths_for", service).splitlines()
         hook = layout("service_hook_for", service)
@@ -1180,15 +1011,22 @@ def test_every_backup_service_brackets_snapshot_with_hardened_container(
 def test_personal_datasets_each_belong_to_one_restore_unit(layout) -> None:
     personal_datasets = (
         "state/agent-local",
+        "state/agent-coding",
         "raw/files",
         "raw/photos",
         "raw/music",
         "raw/wallpapers",
         "raw/github",
+        "raw/finance",
+        "raw/history",
+        "raw/sdlc",
         "state/syncthing-config",
         "state/immich-postgres",
         "state/immich-dumps",
         "state/opdshelf",
+        "state/beets",
+        "state/zot",
+        "state/beszel",
     )
     units = [line for line in layout("array", "units").splitlines() if line]
     contract_units = ["agent-local"]
@@ -1205,4 +1043,7 @@ def test_personal_datasets_each_belong_to_one_restore_unit(layout) -> None:
                     break
         assert len(owners) == 1, (key, owners)
     assert layout("service_paths_for", "agent-local") == "/state/agent/local"
+    assert layout("service_paths_for", "agent-coding") == "/state/agent/coding"
+    assert layout("service_paths_for", "sdlc") == "/raw/sdlc"
+    assert layout("service_paths_for", "zot") == "/state/zot"
     assert contract_units == ["agent-local"]

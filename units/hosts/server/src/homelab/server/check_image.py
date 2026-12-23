@@ -127,17 +127,6 @@ def run(ctx: Context, report: Report) -> None:
         "Containerfile leaves Podman's auto-update timer alone",
         ctx.lacks("podman-auto-update.timer", CF),
     )
-    report.check(
-        "the pre-update snapshot timer is a host-jobs component unit",
-        ctx.has('Service = "state-snapshot.timer"', f"{MATERIA}/host-jobs/MANIFEST.toml"),
-    )
-    report.check(
-        "the pre-update snapshot timer starts at boot",
-        ctx.has_line(
-            "WantedBy=timers.target",
-            f"{MATERIA}/host-jobs/state-snapshot.timer",
-        ),
-    )
     report.check("Containerfile enables the image update timer", ctx.has("image-update.timer", CF))
     report.check(
         "the image installs no Zellij binary or download",

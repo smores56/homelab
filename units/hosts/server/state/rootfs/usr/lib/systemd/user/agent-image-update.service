@@ -11,6 +11,6 @@ Wants=network-online.target
 Type=oneshot
 # AutoUpdate=registry is in the installer's Quadlet. A user timer is required
 # because the coding container lives in the agent's rootless store, which the
-# rootful state-snapshot pass cannot see.
+# rootful image and backup services do not manage.
 ExecStart=/usr/bin/podman auto-update
 TimeoutStartSec=900

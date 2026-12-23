@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily backup timer for %i.service
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=900
+Unit=%i.service
+
+[Install]
+WantedBy=timers.target

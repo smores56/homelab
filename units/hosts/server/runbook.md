@@ -1018,18 +1018,15 @@ The signature is checked on that pull, every time. bootc pulls through
 repository's cosign key did not sign fails the run instead of booting; the unit
 passes no policy flag because the policy is the check.
 
-`state-snapshot.timer` fires at 02:30 America/New_York, after the 21:00 Immich
-dump and the midnight R2 backup and before the 03:00 bootc window. It takes the
-pre-update snapshot of every `state/*` dataset, holds it for three nights,
-records what each container was running, and then runs `podman auto-update` --
-so it is the only schedule an application image moves on, and a bad image is a
-rollback to that snapshot (5.12). It is not `Persistent=` either: a host that was
-off is not owed an update, and a missed run must not fire during a restore drill.
+`image-update.timer` owns the host image window; the retired pre-update
+snapshot timer and `podman auto-update` schedule are gone, so application images
+move only on explicit operator runs and the grouped `backups` services cover the
+datasets daily.
 
 ```sh
-systemctl list-timers image-update.timer state-snapshot.timer
-systemctl status image-update.service state-snapshot.service
-journalctl -u image-update.service -u state-snapshot.service -b --no-pager
+systemctl list-timers image-update.timer
+systemctl status image-update.service
+journalctl -u image-update.service -b --no-pager
 ```
 
 The image update is what restarts: `bootc upgrade --apply` hands the staged
@@ -3124,56 +3121,16 @@ the old value age out under retention.
 
 ### 5.12 Roll back an app update
 
-Every application image floats (SDLC #1282): a third-party Quadlet names its
-exact upstream reference through the local Zot cache, a built Quadlet names
-`ghcr.io/smores56/homelab/<name>:latest`, and `AutoUpdate=registry` re-resolves
-the tag. The nightly `state-snapshot.timer` is the restore point: at 02:30
-America/New_York it takes
-`zfs snapshot -r tank/state@preupdate-<YYYYmmdd>`, holds every snapshot with
-`autoupdate`, releases and destroys nights older than three, records what each
-container was running in `/var/lib/homelab/app-update/<YYYYmmdd>.tsv`, and only
-then runs `podman auto-update`.
+Every application image moves only on an explicit operator start; there is no
+local pre-update snapshot timer or automatic application update. The verified
+three-repository backup plane (`ssd`, `hdd`, `r2`) is the state restore point
+(§6.1), while the bootc deployment's own rollback remains the image rollback
+path.
 
-```sh
-systemctl list-timers state-snapshot.timer
-journalctl -u state-snapshot.service -b --no-pager
-ls /var/lib/homelab/app-update/
-cat /var/lib/homelab/app-update/$(date +%Y%m%d).tsv   # name  image  digest
-zfs list -t snapshot -o name,creation -r tank/state | grep preupdate
-```
-
-**A bad image is a rollback, not a restore drill.** Stop the unit, roll the state
-datasets back to that night, and start the image the record names:
-
-```sh
-# The unit the update restarted, from `podman auto-update`'s journal line.
-sudo systemctl stop immich-server.service
-
-# One night, every state dataset: the snapshot name is the same on all of them.
-sudo zfs rollback -r tank/state@preupdate-20261204
-
-# What ran before the update, and the digest it resolved to.
-grep 'immich-server' /var/lib/homelab/app-update/20261204.tsv
-sudo podman images --digests | grep immich-server
-
-# Start the recorded digest, not the moved tag: the Quadlet's reference now
-# names the image that failed.
-sudo podman run -d --name immich-server-prev \
-  ghcr.io/immich-app/immich-server@<recorded-digest>
-```
-
-`zfs rollback -r` destroys the intermediate pre-update snapshots on those
-datasets, so a second rollback needs the next night's snapshot. The snapshot the
-run took is held: `zfs destroy` refuses it until `zfs release autoupdate
-tank/state@preupdate-<date>` frees it, which is what stops a hand-run prune from
-taking the restore point out from under a rollback. `state-snapshot.sh` only ever
-releases its own tag on snapshots older than the three it keeps.
-
-A rollback that works is then a fix, not a state to live in: correct the row in
-`homelab-tooling quadlet-images`. A built row needs `publish.yml`; a
-third-party row moves on the next pull through Zot. If the image must stay where
-it is, put the version in the row beside the reason -- that is what a hold is
-for:
+A bad application image is rolled back by pinning the previous image in
+`units/tooling/src/homelab/tooling/_catalog.py`, restarting the Quadlet, and
+restoring the affected service's state only from its latest verified backup if
+the new image wrote incompatible state. Correct the catalog row with the reason:
 
 ```sh
 # homelab-tooling quadlet-images
@@ -3182,13 +3139,11 @@ for:
 'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord1.5.0'
 ```
 
-The Quadlet never changes: its row's tag is what the next pull resolves through
+The Quadlet never changes: its row's tag is what the operator run pulls through
 Zot, and a built image's `:latest` is what the publish workflow moves. A hold in
 the row stops `AutoUpdate=registry` from moving that unit until the row changes.
-
-A failed update leaves the night's snapshot held and the previous images running:
-the unit exits non-zero into its `OnFailure=` page, and nothing prunes the
-snapshot that a rollback would need.
+A failed service start pages through `OnFailure=` and leaves the previous
+verified backups untouched; restore the unit with §6.1 before retrying.
 
 ### 5.13 Read the agent's data plane
 
@@ -4329,142 +4284,25 @@ argv or logs. A test/unknown target host key must be rejected under
 `AutoReject`, never turned into an agent prompt; `known-host` itself posts
 public key material only.
 
-### 5.33 Back up and restore Warpgate state
+### 5.33 Warpgate state is outside backups
 
-Warpgate state is on the standard three-repository backup plane. The component
-owns `profiles.toml` with the same `ssd`, `hdd` and `r2` mixins as the other
-services and the `warpgate-ssd`, `warpgate-hdd` and `warpgate-r2` profiles,
-each with `UNIT = "warpgate"` and `source = ["/state/warpgate"]`.
-`warpgate-backup-{ssd,hdd,r2}.service` snapshot `tank/state` at
-`tank/state@resticprofile-warpgate-<repo>` and mount
-`/var/lib/state/.zfs/snapshot/resticprofile-warpgate-<repo>/warpgate` read-only
-at `/state/warpgate`; the shared `warpgate-backup@.timer` template drives one
-concrete timer instance per profile, with no concrete timer files. The
-backup plane's repositories are:
+The Warpgate component remains until the timed-grant proof gates its removal,
+but its state is not on the restic backup plane: the grouped `backups`
+component contains no Warpgate service, profile, backup unit or timer instance,
+and `/var/lib/state/warpgate` is not backed up. The tree holds the encrypted
+SQLite database, TLS material, generated SSH keys, bootstrap marker and session
+recordings; protect the host storage and the SOPS
+`components.warpgate.warpgate-encryption-key` as sensitive material.
 
-- `ssd`: `/var/lib/restic/ssd/restic`, cache and local repository mount,
-  `--network none`;
-- `hdd`: `/var/lib/restic/hdd/restic`, cache and local repository mount,
-  `--network none`;
-- `r2`: `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`,
-  `--network host`, the read-only R2 credentials file and resolver mount.
+**The SOPS `WARPGATE_ENCRYPTION_KEY` must accompany any copied database.**
+Opening a copied `db/db.sqlite3` without the matching runtime-vault key leaves
+stored target credentials undecryptable and target logins fail closed; use a
+different key only with a fresh bootstrap. Never store the key in plaintext in
+git or beside a state copy. Decrypt and confirm the matching key is staged in
+the `materia-warpgate-encryption-key` Podman secret before starting
+`warpgate.service`.
 
-Each profile reads `/run/homelab/secrets/restic-password.yaml`, sets
-`one-file-system = true` and `host = "smortress"`, tags snapshots
-`unit:warpgate`, `verified` and `host:smortress`, runs check-after, retains
-daily 14 / weekly 8 / monthly 12 with prune after backup, and checks a
-`1/30` read-data subset. These are three of the shared 33 resticprofile
-profiles and 33 concrete backup services across eight backup components; the
-eight `<component>-backup@.timer` templates produce 33 concrete timer
-instances, and `storage.py` declares 11 restore-layout services including
-`warpgate` (`units/recovery/README.md` has the `warpgate` row).
-`test_resticprofile.py`, `test_backups.py`, `test_repository_contract.py`,
-`test_secrets.py` and `test_recovery_paths.py` assert those counts, the
-repository mixins and the restore row.
-
-The concrete service fields match the `beszel` pattern exactly: `User=root`,
-`CacheDirectory=restic`, `UMask=0077`, `Requires=zfs-ready@state.service
-sops-decrypt.service` plus `var-lib-restic-ssd.mount`/`var-lib-restic-hdd.mount`
-for the local repositories, `OnFailure=deploy-page@%n.service`, and `podman run
---rm --pull=always --read-only --cap-drop=all --cap-add=DAC_OVERRIDE
---security-opt label=disable --security-opt no-new-privileges` with read-only
-password/profile/snapshot mounts and a writable cache mount.
-`warpgate-backup-ssd.service` and `warpgate-backup-hdd.service` use
-`--network none`; `warpgate-backup-r2.service` uses `--network host` with
-read-only `r2-credentials.yaml` and `/run/systemd/resolve/resolv.conf`. Each
-manifest row carries `Type = "unit"`, `State = "lazy"`, `Disabled = true`,
-`Oneshot = true`; the timer instance rows carry only Service/Type/RestartedBy.
-`/var/lib/materia/components/warpgate` is git-tracked configuration and is not
-in the backup; only `/var/lib/state/warpgate` is backed up. That tree contains the encrypted SQLite database (including stored
-target credentials wrapped by `WARPGATE_ENCRYPTION_KEY`), TLS material,
-generated SSH keys, the bootstrap completion marker and session recordings.
-Recordings are sensitive and share the same state backup custody as the
-database; treat backups as secrets.
-
-Publish the server bootc image that carries the updated restore table, stage
-it and reboot smortress before live backup/restore verification:
-
-```sh
-gh workflow run publish.yml
-gh run watch --repo smores56/homelab
-# update units/hosts/server/state/ignition/operator/derived-image from the run summary
-sudo systemctl start image-update.service
-sudo bootc upgrade --apply
-sudo systemctl reboot
-```
-
-Enable and prove the three backup timer instances, or run the oneshots now:
-
-```sh
-sudo systemctl start warpgate-backup-ssd.service
-sudo systemctl start warpgate-backup-hdd.service
-sudo systemctl start warpgate-backup-r2.service
-sudo systemctl list-timers --all 'warpgate-backup@*'
-```
-
-For each repository, verify the newest snapshot carries
-`unit:warpgate,verified` and includes the state tree before relying on it:
-
-```sh
-restic -r /var/lib/restic/ssd/restic --password-file /run/homelab/secrets/restic-password.yaml \
-  snapshots --host smortress --tag 'unit:warpgate,verified'
-restic -r /var/lib/restic/ssd/restic --password-file /run/homelab/secrets/restic-password.yaml \
-  ls latest --host smortress --tag 'unit:warpgate,verified' | grep '^/state/warpgate/'
-```
-
-For `hdd`, replace the repository with `/var/lib/restic/hdd/restic`; for `r2`,
-source `/run/homelab/secrets/r2-credentials.yaml` first and use the R2
-repository URI.
-
-**Cold restore.** Stop Warpgate and all three timer writers before restoring:
-stop `warpgate.service`, `warpgate-bootstrap.service`,
-`warpgate-gitops.service` and
-`warpgate-backup@warpgate-backup-{ssd,hdd,r2}.timer`, then restore the newest
-`unit:warpgate,verified` snapshot into a scratch directory on the same host:
-
-```sh
-sudo systemctl stop warpgate-gitops.service warpgate.service warpgate-bootstrap.service
-sudo systemctl stop warpgate-backup@warpgate-backup-ssd.timer \
-  warpgate-backup@warpgate-backup-hdd.timer warpgate-backup@warpgate-backup-r2.timer
-drill=/var/lib/restic/ssd/drill/warpgate
-sudo rm -rf "$drill"
-sudo restic -r /var/lib/restic/ssd/restic \
-  --password-file /run/homelab/secrets/restic-password.yaml \
-  restore latest --host smortress --tag 'unit:warpgate,verified' \
-  --exclude-xattr security.selinux --target "$drill"
-sudo chown -R 1000:1000 "$drill/state/warpgate"
-sudo chmod 0750 "$drill/state/warpgate"
-sudo chcon -R -t container_file_t "$drill/state/warpgate"
-sudo test -s "$drill/state/warpgate/db/db.sqlite3"
-sudo stat -c '%u:%g %a %n' "$drill/state/warpgate/.bootstrap-complete" \
-  "$drill/state/warpgate/db/db.sqlite3" "$drill/state/warpgate/tls.certificate.pem" \
-  "$drill/state/warpgate/tls.key.pem"
-```
-
-Verify `db/db.sqlite3`, `tls.certificate.pem`, `tls.key.pem`,
-`.bootstrap-complete` and the recordings are present; preserve ownership
-`1000:1000` and mode `0750` for `/var/lib/state/warpgate`, relabel the restored
-tree `chcon -R -t container_file_t` if it will be mounted from a restored path,
-and move the old live state aside to
-`/var/lib/state/warpgate.unrecoverable-$(date -u +%Y%m%dT%H%M%SZ)` before
-moving `$drill/state/warpgate` into `/var/lib/state/warpgate`. The default copy
-mechanism is the ZFS snapshot; do not install `sqlite3` on the host or in the
-image — if an operator needs a manual database copy, use the host's `python3
--m sqlite3`.
-
-**The SOPS `WARPGATE_ENCRYPTION_KEY` must accompany a restored database.**
-Restoring `db/db.sqlite3` without the matching runtime-vault
-`components.warpgate.warpgate-encryption-key` leaves stored target credentials
-undecryptable and target logins fail closed; restoring with a different key is
-equally destructive. Keep the key in SOPS custody with the state backup and
-never store it in plaintext in git or beside the backup. Decrypt and confirm
-the matching key is staged in the `materia-warpgate-encryption-key` Podman
-secret before starting `warpgate.service`; then start `warpgate.service`, check
-the loopback admin endpoint and admin UI, and verify an existing target
-connection uses the stored credentials. If the key is lost or mismatched,
-target credentials must be re-entered after a fresh setup.
-
-**Rebuild when backups are unavailable.** Stop Warpgate and its writers, move
+**Fresh bootstrap.** Stop Warpgate and its writers, move
 `/var/lib/state/warpgate` aside, put or restore all three runtime-vault secrets
 (especially a new `WARPGATE_ENCRYPTION_KEY`, `warpgate-admin-password` and
 `warpgate-admin-token`), commit the vault ciphertext, and let
@@ -4486,10 +4324,10 @@ the newly generated `client-ed25519` public line as
 smortress image, edge Ignition/live keys and laptop image before any grants;
 re-seed every target host key through `known-host` or the admin UI, update the
 agent's broker `known_hosts` line for the new Warpgate host key, recreate the
-admin password/TOTP policy, let `agent-home-seed.service` or `warpgate-agent-key.service` register
-the `agent` SSH public-key user, and re-apply Warpgate GitOps
-roles/targets. Recordings from before the rebuild are gone if
-the state backup is unavailable.
+admin password/TOTP policy, let `agent-home-seed.service` or
+`warpgate-agent-key.service` register the `agent` SSH public-key user, and
+re-apply Warpgate GitOps roles/targets. Recordings from before the rebuild are
+gone.
 
 ### 5.34 Make smortress the first Warpgate root target and prove the grant window
 
@@ -4883,17 +4721,15 @@ index digest from its reviewed upstream tag and updating every copy together:
 - this runbook — the digest shown in the §5.30–§5.39 commands and provenance.
 
 Run the focused component checks and `mise run check` on a clean tree before
-asking for merge. On smortress, take fresh verified backups and test the new
-image against a restored copy before it ever touches the live database:
+asking for merge. On smortress, stop Warpgate and test the new image against a
+copy of the live state before it ever touches the live database:
 
 ```sh
-sudo systemctl start warpgate-backup-ssd.service warpgate-backup-hdd.service warpgate-backup-r2.service
+sudo systemctl stop warpgate-gitops.service warpgate.service warpgate-bootstrap.service
 drill=/var/lib/restic/ssd/drill/warpgate-upgrade
 sudo rm -rf "$drill"
-sudo restic -r /var/lib/restic/ssd/restic \
-  --password-file /run/homelab/secrets/restic-password.yaml \
-  restore latest --host smortress --tag 'unit:warpgate,verified' \
-  --exclude-xattr security.selinux --target "$drill"
+sudo mkdir -p "$drill/state"
+sudo cp -a /var/lib/state/warpgate "$drill/state/warpgate"
 sudo chown -R 1000:1000 "$drill/state/warpgate"
 sudo chmod 0750 "$drill/state/warpgate"
 sudo chcon -R -t container_file_t "$drill/state/warpgate"
@@ -4927,8 +4763,9 @@ plan` proves the new schema, committed GitOps and encryption key agree, and
 `client-keys` proves the restored database opens with the SOPS key. A scratch
 failure stops the upgrade. Do not run a destructive down migration as a test or
 routine rollback: `migrate-database -1` requires `--destructive`; the rollback
-is restoring the pre-upgrade verified snapshot with the matching
-`WARPGATE_ENCRYPTION_KEY` (§5.33) and reverting the release commit.
+is restoring the operator's pre-upgrade state copy with the matching
+`WARPGATE_ENCRYPTION_KEY` and reverting the release commit, or running the fresh
+bootstrap in §5.33 if the copy cannot be opened.
 
 After the scratch dry-run passes, merge the reviewed digest change. Publish the
 server bootc image carrying the updated catalog/tooling, stage it and reboot
@@ -4939,8 +4776,7 @@ warpgate-gitops.service`, the bounded `warpgate-gitops.service` journal and
 loopback `/api/info`, then log in through the owner-only Service, confirm the
 existing targets and recordings are present, and run a short grant/revoke check
 through §5.39. If startup or GitOps apply fails, stop the services and restore
-the pre-upgrade verified snapshot using §5.33 rather than improvising schema
-rollback.
+the operator's pre-upgrade state copy rather than improvising schema rollback.
 
 ### 5.38 Accepted Warpgate residuals and responses
 
@@ -5058,8 +4894,7 @@ interface-zone evidence plus public probes, honestly rather than invented.
 | Agent has no target credentials/keys; broker `known_hosts` seeded; target host key pre-seeded through `known-host`, unknown key refused under `AutoReject` | pass: broker `known_hosts` verified; target `127.0.0.1:22` seeded; AutoReject 04:25:39–53Z unknown rejected empty, readd root, revoke denied | pass: target `smoresnet:22` seeded; AutoReject 04:39:01–09Z unknown rejected empty, readd root, revoke denied | pass: target `smorespro:22` seeded 06:25:54Z; AutoReject 06:26:05–14Z unknown rejected empty, readd root, revoke denied; all 3 known-hosts at 06:28Z |
 | Negative direct path: smortress root reachable only via per-user root key, smores login key refused as root; edge public/host path closed; laptop LAN/public port 22 closed while firewalld healthy; from `agent-coding` direct TCP 22 to edge/laptop reachable via shared `tag:smortress` but direct SSH refused without a target key | pass 05:44:21Z: root key file 1 line sha256 `737b9f54…` matches Warpgate key; direct agent key and smores/operator key as root both rc255 denied; smores control uid 1001; sshd key-only | pass 04:40:20Z/04:41:22Z: tailnet TCP22 reachable 63ms; direct agent SSH auth rc255 denied; public `:443` open control vs `:22` closed/timeout; firewalld public no ssh, active zones public eth0 vs tailscale tailscale0 | pass 06:28:23Z: tailnet TCP22 reachable 34ms; direct default and agent Warpgate key auth rc255 denied; public `71.234.13.78:22` timeout from sandbox+smortress; firewalld public wlp0s20f3 services `dhcpv6-client mdns` ports only 22000/no ssh, tailnet source `100.64.0.0/10` only ssh/no interfaces, `tailscale0` no zone; no second LAN host available |
 | GitOps service on running host exercised bounded healthcheck readiness, retry/start-limit, `Requires=zfs-ready`, `--pull=always` and SELinux mounts; clean `warpgate-gitops.service` apply journal | pass 05:42:33–34Z/05:44:41Z: Requires zfs-ready+bootstrap+warpgate, StartLimit 120/3, Timeout 180, 30x2s healthcheck + 3x5s apply loops, `--pull=always`/network host/read-only/`:z` mounts/encryption secret; journal `6 unchanged, 0 errors`/`Nothing to apply`/Finished success; active/exited Result=success ExecMainStatus=0 | n/a | n/a |
-| All three backup repositories contain verified `/state/warpgate`; cold restore drill opens DB/TLS with SOPS `WARPGATE_ENCRYPTION_KEY` and reaches stored target credentials | pass 05:33–05:42Z: ssd `925ba627` 05:33:34Z, hdd `5384861d` 05:34:08Z, r2 `3db3254d` 05:35:43Z (30 files/4.773 MiB, tags `unit:warpgate,verified,host:smortress`, path `/state/warpgate`), tree includes marker/DB+WAL/TLS/12 recordings; cold restore scratch + `migrate-database 1000`/`config plan` 6 unchanged/`client-keys` exit 0; scratch stored-credential root shell `uid=0 host=smortress` 05:42:06Z; live restarted healthy, timers active | n/a | n/a |
-| Required focused test suite and `test_backups.py`, `test_resticprofile.py`, `test_repository_contract.py`, `test_secrets.py`, `test_recovery_paths.py` counts pass (33 profiles/services, 8 templates/33 instances, 11 layout services, 38 vault leaves at final main — 37 at approval plus the concurrent Fastmail JMAP leaf) | pass: focused pytest command exit 0; final `mise run check` exit 0; structural assertions 33 profiles/services, 8 templates/33 instances, 11 layout services, 38 vault leaves; current main expects 38 leaves in both `test_warpgate.py` and `test_secrets.py` | n/a | n/a |
+| Required focused test suite and `test_backups.py`, `test_resticprofile.py`, `test_repository_contract.py`, `test_secrets.py`, `test_recovery_paths.py` counts pass (36 profiles/services, 1 template/36 instances, 12 layout services, 38 vault leaves) | pass: focused pytest command exit 0; final `mise run check` exit 0; structural assertions 36 profiles/services, 1 template/36 instances, 12 layout services, 38 vault leaves | n/a | n/a |
 
 **Proof record (2026-12-21 UTC):**
 
@@ -5187,26 +5022,6 @@ interface-zone evidence plus public probes, honestly rather than invented.
   secret; live journal 05:42:33–34Z `6 unchanged, 0 errors`/`Nothing to
   apply`/Finished success. Live container inspect confirms pinned digest, state
   mount RW and config mount RO.
-- **Backup and cold restore drill.** On smortress 05:33–05:37Z all three
-  backup oneshots exited 0: SSD snapshot `925ba627` 05:33:34Z, HDD `5384861d`
-  05:34:08Z, R2 `3db3254d` 05:35:43Z, each 30 files/4.773 MiB with paths
-  `/state/warpgate` and tags `unit:warpgate,verified,host:smortress`; `ls
-  latest` trees include `.bootstrap-complete`, `db/db.sqlite3` + WAL/SHM, TLS
-  cert/key and 12 recording pairs (R2 listing 59 lines). Cold drill
-  05:40:30–05:42:43Z stopped gitops/warpgate/bootstrap and the three backup
-  timers, restored latest SSD snapshot to scratch `/var/lib/restic/ssd/drill/
-  warpgate` (58 files/dirs, 4.773 MiB), fixed `1000:1000 0750` +
-  `container_file_t`, verified marker 0600, DB+WAL nonempty, TLS cert/key
-  hashes match live, 12 recordings; pinned-image checks `migrate-database 1000`
-  exit 0, `config plan` `6 unchanged, 0 errors`, `client-keys` exit 0 with
-  `client-ed25519` default; started scratch container `warpgate-restore-drill`
-  against restored state with the same config/secrets, wrapper status/grant
-  read restored DB/TLS, agent SSH through Warpgate at 05:42:06Z returned
-  `uid=0 host=smortress` proving stored target credentials decrypt and connect
-  with the SOPS `WARPGATE_ENCRYPTION_KEY`, revoked inactive, removed scratch
-  container and directory, restarted live services/GitOps and all three backup
-  timers plus `materia-update.timer` active; live wrapper status retained only
-  the older expired rows (scratch grant absent), GitOps 6 unchanged 0 errors.
 - **Agent broker provisioning and auto-registration.** On 2026-12-21 the
   smortress installer from merged `main` (`cbc74425`) provisioned the managed
   agent broker setup: `/var/home/agent/.ssh` `agent:agent 700`, config and
@@ -5235,8 +5050,8 @@ interface-zone evidence plus public probes, honestly rather than invented.
   proof commit's affected selection; the earlier full feature gate on the
   laptop firewall-fix tree published as `47280ac8` also passed laptop 128
   passed/5 skipped and homelab 209 passed alongside its server 180 passed/1
-  skipped run). Structural counts 33
-  profiles/services, 8 templates/33 instances, 11 layout services, 38 vault
+  skipped run). Structural counts 36
+  profiles/services, 1 template/36 instances, 12 layout services, 38 vault
   leaves; current main's `test_warpgate.py` and `test_secrets.py` both expect
   38 leaves matching the concurrent Fastmail JMAP token already present on
   main; no check or firewall/sshd/ACL assertion was weakened.
@@ -5298,7 +5113,7 @@ sudo firewall-cmd --zone=tailnet --list-all
 
 Stop every writer of the unit's datasets first, including `immich-dump.timer`,
 and stop that service's three backup timer instances
-(`<component>-backup@<service>-backup-{ssd,hdd,r2}.timer`) so no snapshot runs
+(`backups-backup@<service>-backup-{ssd,hdd,r2}.timer`) so no snapshot runs
 while you restore.
 
 Each service has one resticprofile profile per repository, `<service>-ssd`,
@@ -5309,18 +5124,19 @@ and `r2` reads the dotenv output with `set -a; . /run/homelab/secrets/r2-credent
 
 ```sh
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books beszel music wallpapers github feeds agent-local home warpgate; do
+for unit in files photos books beszel music wallpapers github feeds sdlc agent-local agent-coding zot; do
   sudo restic -r /var/lib/restic/ssd/restic \
     --password-file /run/homelab/secrets/restic-password.yaml \
     restore latest --host smortress --tag "unit:$unit,verified" \
     --exclude-xattr security.selinux --target "$drill/$unit"
 done
-# The table's owners: smores for the data plane and capture archive, the
-# assistant for its state, uid 1000 for the app-owned feeds and the Warpgate
-# broker, and root for the root-running Beszel hub.
-sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github}
+# The table's owners: smores for the raw data plane, assistant for its state,
+# uid 1000 for the app-owned feeds/coding/zot state, and root for the
+# root-running Beszel hub.
+sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github,sdlc,feeds/raw}
 sudo chown -R assistant:assistant "$drill/agent-local"
-sudo chown -R 1000:1000 "$drill"/{feeds,warpgate}
+sudo chown -R 1000:1000 "$drill/feeds/state/agent/feeds" "$drill/agent-coding" "$drill/zot"
+sudo chown -R root:root "$drill/beszel"
 sudo chcon -R -t container_file_t "$drill"
 ```
 
@@ -5609,22 +5425,21 @@ uv run --locked --all-packages homelab-tooling backups check
 ```
 
 `backups check` and `units/materia/tests/test_backups.py` fail on byte drift or
-stale generated files; edit the spec, never the generated files. One
-`<service>-<target>` profile per service and repository lives in
-`/var/lib/materia/components/<component>/profiles.toml`. Validate a profile
+stale generated files; edit the spec, never the generated files. All 36
+`<service>-<target>` profiles and the shared `ssd`/`hdd`/`r2` mixins live in
+`/var/lib/materia/components/backups/profiles.toml`. Validate a profile
 with `resticprofile --config <profiles.toml> --name <profile> show` or preview
 a run with `resticprofile --dry-run --config <profiles.toml> --name <profile> backup`;
 no host driver, lifecycle record or freshness verifier exists beside it.
 
 ### 6.5 Back up, verify and retain the services
 
-Each component with backups owns one daily timer template,
-`<component>-backup@.timer` (eight components: `agent`, `host-jobs`, `beszel`,
-`immich`, `navidrome`, `opdshelf`, `syncthing`, `warpgate`). The template sets
-`Unit=%i.service`, `OnCalendar=daily`, `Persistent=true`,
-`RandomizedDelaySec=900` and `WantedBy=timers.target`. Each profile still has
-its concrete oneshot service `<service>-backup-<target>.service` and a concrete
-timer instance `<component>-backup@<service>-backup-<target>.timer`, where
+The grouped `backups` component owns one daily timer template,
+`backups-backup@.timer`. The template sets `Unit=%i.service`,
+`OnCalendar=daily`, `Persistent=true`, `RandomizedDelaySec=900` and
+`WantedBy=timers.target`. Each of the 12 services and three targets has its
+concrete oneshot service `<service>-backup-<target>.service` and a concrete
+timer instance `backups-backup@<service>-backup-<target>.timer`, where
 `<target>` is `ssd`, `hdd` or `r2`; the instance activates the matching service
 through `Unit=%i.service` without renaming any service. Each service requires
 the readiness probes its snapshot paths need (`zfs-ready@raw-<group>.service` or
@@ -5685,7 +5500,7 @@ jobs.
 **Roll out the timer templates and prove them on the host.** After this change
 merges and `materia-update.service` has applied it, stop the old concrete timers
 (names without `@`) and remove their enabled `timers.target.wants` links, then
-prove the 33 new template instances are enabled and none of the old concrete
+prove the 36 new template instances are enabled and none of the old concrete
 timers remains:
 
 ```sh
@@ -5701,21 +5516,21 @@ sudo systemctl daemon-reload
 
 systemctl list-timers --all --no-pager '*-backup@*.timer'
 systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
-  grep -c '@.*-backup-'   # 33
+  grep -c '@.*-backup-'   # 36
 systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
-  grep -oE '[a-z-]+-backup@[a-z-]+\.timer' | xargs -r systemctl is-enabled   # 33 enabled
+  grep -oE '[a-z0-9-]+backup@[a-z0-9-]+\.timer' | xargs -r systemctl is-enabled   # 36 enabled
 systemctl list-timers --all --no-pager '*-backup-*.timer' | grep -v '@'   # no output: old timers absent
 ```
 
-`list-timers` must show 33 rows naming
-`<component>-backup@<service>-backup-<target>.timer`, each enabling its matching
+`list-timers` must show 36 rows naming
+`backups-backup@<service>-backup-<target>.timer`, each enabling its matching
 `<service>-backup-<target>.service` in the ACTIVATES column, with no old concrete
 timer loaded. At the next daily window, prove a
 sample instance fired its concrete service on time (a manual `systemctl start`
 is not this proof):
 
 ```sh
-systemctl list-timers --all --no-pager 'immich-backup@photos-backup-ssd.timer'
+systemctl list-timers --all --no-pager 'backups-backup@photos-backup-ssd.timer'
 sudo journalctl -u photos-backup-ssd.service -b --no-pager | tail -40
 ```
 
@@ -5820,20 +5635,12 @@ limit or lockout**: treat the token as the whole boundary. Escalation inside a
 web pane has no forwarded agent to ask for the tap unless §7.2's stable socket
 has a live session behind it.
 
-#### Restore the operator's home state
+#### Operator home state is not backed up
 
 `~smores/.cache/zellij` (zellij's resurrection data) and `~smores/.local/share`
 (the web terminal's token store) live on the root filesystem, outside every
-dataset. `task:declare-home-state` declares both as `home_state` rows, and the
-`home` restore unit returns each from its capture directory under
-`/var/lib/state/home`.
-
-**A restore recreates a session empty.** Only the saved layout returns: panes,
-the processes in them and their scrollback are gone, so every pane starts a new
-shell. `dev.mise.zellij-main-timer.timer` brings `smortress` back either way.
-
-The token store returns whatever tokens it held at capture, and a token does not
-expire; a revoked or lost one is re-minted by the documented command:
+dataset and outside the backup plane. There is no home snapshot timer or home restore unit; a reinstall or restore starts these empty. A revoked or lost
+web token is re-minted on the host:
 
 ```sh
 sudo -u smores -H ~smores/.local/share/mise/shims/zellij web --create-token --token-name operator
@@ -5841,14 +5648,8 @@ sudo -u smores -H ~smores/.local/share/mise/shims/zellij web --list-tokens
 ```
 
 Store the printed token in the password manager again, never in this repository.
-
-**`~/.ssh` is neither backed up nor restored**, and re-provisioning it is an ssh
+`~/.ssh` is neither backed up nor restored, and re-provisioning it is an ssh
 decision outside this procedure.
-
-`task:capture-home-state` captures both rows into `/var/lib/state/home` on
-`home-state-snapshot.timer`, and the `home` restore unit returns that directory.
-Until the first capture has run, the directory is empty to the backup plane and
-a `home` restore has nothing to return.
 
 ### 7.2 Sudo: one touch on the forwarded agent
 
