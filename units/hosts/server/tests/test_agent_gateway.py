@@ -1,4 +1,4 @@
-"""agentgateway broker, egress proxy, split networks and fixed-address invariants."""
+"""Single agentgateway MCP broker, secret-free egress proxy and sealed networks."""
 
 from __future__ import annotations
 
@@ -31,13 +31,63 @@ IMMICH_TOOLS = [
     "immich_album_remove_asset",
     "immich_asset_search",
 ]
-ALLOWED_TOOLS = [*IMMICH_TOOLS]
+GITHUB_TOOLS = [
+    "get_me",
+    "get_file_contents",
+    "search_code",
+    "search_commits",
+    "search_repositories",
+    "search_issues",
+    "search_pull_requests",
+    "get_commit",
+    "list_commits",
+    "list_branches",
+    "create_branch",
+    "push_files",
+    "create_or_update_file",
+    "delete_file",
+    "create_pull_request",
+    "update_pull_request",
+    "update_pull_request_branch",
+    "pull_request_read",
+    "list_pull_requests",
+    "pull_request_review_write",
+    "add_comment_to_pending_review",
+    "add_reply_to_pull_request_comment",
+    "merge_pull_request",
+    "issue_read",
+    "issue_write",
+    "list_issues",
+    "add_issue_comment",
+    "update_issue_comment",
+    "update_issue_status",
+    "sub_issue_write",
+    "get_label",
+    "list_issue_fields",
+    "list_issue_types",
+]
 DEDICATED_NETWORKS = {
     "agent-gateway.network": "10.89.75.0/24",
-    "agent-proxy.network": "10.89.78.0/24",
-    "agent-tools.network": "10.89.79.0/24",
-    "agent-tools-egress.network": "10.89.80.0/24",
     "agent-immich.network": "10.89.76.0/24",
+}
+ALLOWED_CONNECT_HOSTS = {
+    "agent.tinyfish.ai",
+    "api.tinyfish.ai",
+    "github.com",
+    "api.github.com",
+    "codeload.github.com",
+    "raw.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "apk.cgr.dev",
+    "accounts.firefox.com",
+    "api.accounts.firefox.com",
+    "oauth.accounts.firefox.com",
+    "profile.accounts.firefox.com",
+    "token.services.mozilla.com",
+    "sync-1.services.mozilla.com",
+    "firefox.settings.services.mozilla.com",
+    "content-signature-2.cdn.mozilla.net",
 }
 
 
@@ -83,7 +133,11 @@ def _operations(schema: dict[str, Any]) -> dict[tuple[str, str], str]:
     }
 
 
-def test_broker_config_exposes_only_the_curated_immich_target() -> None:
+def _allow_rules(segment: str) -> list[str]:
+    return re.findall(r'- allow: \'mcp\.tool\.name == "([a-z_]+)"\'', segment)
+
+
+def test_broker_config_serves_both_reviewed_endpoints_from_one_process() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     broker = _active(_text(repo_root, BROKER))
     assert _top_level_keys(broker) == ["config", "gateways", "mcp"]
@@ -105,61 +159,72 @@ def test_broker_config_exposes_only_the_curated_immich_target() -> None:
         "mcp:\n"
         "  gateways: [mcp]\n"
         "  prefixMode: never\n"
-        "  targets:\n"
+        "  endpoints:\n"
     ) in broker
-    assert (
-        "  - name: immich\n"
-        "    openapi:\n"
-        "      schema:\n"
-        "        file: /etc/agentgateway/immich.openapi.json\n"
-        "      host: 10.89.76.3:2283\n"
-    ) in broker
-    assert broker.count("  - name:") == 1
-    assert "fastmail" not in broker.lower()
-    assert "jmap" not in broker.lower()
-    assert "mail_folder" not in broker
-    assert "18013" not in broker
+    assert broker.count("  - path:") == 2
+    assert "  - path: /assistant/mcp\n" in broker
+    assert "  - path: /coding/mcp\n" in broker
+    assert broker.count("  - name:") == 4
+    assert broker.count("backendAuth:") == 4
+    assert broker.count("requestHeaderModifier:") == 1
+    assert "value:" not in broker
+    assert "deny:" not in broker
     assert "connect:" not in broker
     assert "mode: tunnel" not in broker
     assert "frontendPolicies:" not in broker
     assert "binds:" not in broker
     assert "routes:" not in broker
-    assert "http://" not in broker and "https://" not in broker
+    assert "http://" in broker and "https://" not in broker
     assert "18012" not in broker
     assert "agent-proxy" not in broker
+    assert "agent-tools" not in broker
+    assert "fastmail" not in broker.lower()
+    assert "jmap" not in broker.lower()
+    assert broker.count("file: /run/secrets/agent-immich-api-key") == 1
+    assert broker.count("file: /run/secrets/agent-coding-github-token") == 1
+    assert broker.count("file: /run/secrets/agent-tinyfish-api-key") == 2
     assert re.findall(r"^\s*host:\s*(\S+)$", broker, re.MULTILINE) == [
         "10.89.76.3:2283",
+        "http://10.89.75.4:18017/mcp",
+        "http://10.89.75.4:18016/mcp",
+        "http://10.89.75.4:18017/mcp",
     ]
     assert (
-        "    policies:\n"
-        "      backendAuth:\n"
-        "        credentials:\n"
-        "        - location:\n"
-        "            header:\n"
-        "              name: x-api-key\n"
-        '              prefix: ""\n'
-        "          key:\n"
-        "            file: /run/secrets/agent-immich-api-key\n"
-        "      requestHeaderModifier:\n"
-        "        set:\n"
-        "          Host: immich-server:2283\n"
+        "        backendAuth:\n"
+        "          credentials:\n"
+        "          - location:\n"
+        "              header:\n"
+        "                name: x-api-key\n"
+        '                prefix: ""\n'
+        "            key:\n"
+        "              file: /run/secrets/agent-immich-api-key\n"
+        "        requestHeaderModifier:\n"
+        "          set:\n"
+        "            Host: immich-server:2283\n"
     ) in broker
-    assert broker.count("backendAuth:") == 1
-    assert broker.count("requestHeaderModifier:") == 1
-    assert broker.index("            file: /run/secrets/agent-immich-api-key\n") < broker.index(
+    assert broker.index("file: /run/secrets/agent-immich-api-key") < broker.index(
         "      requestHeaderModifier:"
     )
-    assert "remove:" not in broker
-    assert "value:" not in broker
-    assert "deny:" not in broker
-    assert "  policies:\n    mcpAuthorization:\n      rules:\n" in broker
-    rules = re.findall(
-        r'^      - allow: \'mcp\.tool\.name == "([a-z_]+)"\'$',
-        broker,
-        re.MULTILINE,
-    )
-    assert rules == IMMICH_TOOLS
-    assert broker.count("- allow:") == len(IMMICH_TOOLS) == 7
+    assistant = broker.split("- path: /assistant/mcp", 1)[1].split("- path: /coding/mcp", 1)[0]
+    coding = broker.split("- path: /coding/mcp", 1)[1]
+    assert _allow_rules(assistant) == [*IMMICH_TOOLS, "search"]
+    assert _allow_rules(coding) == [*GITHUB_TOOLS, "search"]
+    assert assistant.count("- allow:") == 8
+    assert coding.count("- allow:") == 34
+    for denied in (
+        "fetch_content",
+        "ui_get",
+        "run_secret_scanning",
+        "create_repository",
+        "fork_repository",
+        "get_teams",
+        "browser",
+        "monitor",
+        "dataset",
+        "deep_research",
+        "wallet",
+    ):
+        assert f'"{denied}"' not in broker
     assert not (repo_root / f"{GATEWAY}/fastmail.openapi.json").exists()
 
     immich_schema = json.loads(_text(repo_root, IMMICH_SCHEMA))
@@ -175,18 +240,13 @@ def test_broker_config_exposes_only_the_curated_immich_target() -> None:
         ("/api/search/metadata", "post"): "immich_asset_search",
     }
     assert sorted(immich_operations.values()) == sorted(IMMICH_TOOLS)
-    assert len(immich_operations) == len(set(immich_operations.values())) == 7
     assert "/api/assets" not in immich_schema["paths"]
-    assert not any(
-        "asset_delete" in name or "delete_asset" in name for name in immich_operations.values()
-    )
-    assert not any(path.startswith("/api/assets") for path in immich_schema["paths"])
 
 
-def test_egress_config_is_tunnel_sni_pinned_without_an_os_port_443_socket() -> None:
+def test_egress_config_is_one_secret_free_connect_and_mcp_forwarder() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     egress = _active(_text(repo_root, EGRESS)).rstrip("\n")
-    assert _top_level_keys(egress) == ["config", "gateways", "frontendPolicies", "binds"]
+    assert _top_level_keys(egress) == ["config", "gateways", "frontendPolicies", "binds", "routes"]
     assert (
         "config:\n"
         '  adminAddr: "off"\n'
@@ -201,40 +261,75 @@ def test_egress_config_is_tunnel_sni_pinned_without_an_os_port_443_socket() -> N
         "gateways:\n"
         "  egress:\n"
         "    port: 18012\n"
-        "    bindAddress: 10.89.78.2\n"
+        "    bindAddress: 10.89.75.4\n"
+        "  github:\n"
+        "    port: 18016\n"
+        "    bindAddress: 10.89.75.4\n"
+        "  tinyfish:\n"
+        "    port: 18017\n"
+        "    bindAddress: 10.89.75.4\n"
         "frontendPolicies:\n"
         "  connect:\n"
         "    mode: tunnel\n"
     ) in egress
-    assert re.findall(r"^\s*(?:- )?port:\s*(\d+)$", egress, re.MULTILINE) == ["18012", "443"]
-    assert re.findall(r"^\s*bindAddress:\s*(\S+)$", egress, re.MULTILINE) == ["10.89.78.2"]
-    assert egress.endswith(
-        "binds:\n"
-        "- mode: internal\n"
-        "  port: 443\n"
-        "  protocol: TLS\n"
-        "  listeners:\n"
-        "  - name: sni\n"
-        '    hostname: "*"\n'
-        "    protocol: TLS\n"
-        "    tcpRoutes:\n"
-        "    - hostnames:\n"
-        "      - agent.tinyfish.ai\n"
-        "      backends:\n"
-        "      - host: agent.tinyfish.ai:443"
-    )
+    assert re.findall(r"^\s*(?:- )?port:\s*(\d+)$", egress, re.MULTILINE) == [
+        "18012",
+        "18016",
+        "18017",
+        "443",
+    ]
+    assert re.findall(r"^\s*bindAddress:\s*(\S+)$", egress, re.MULTILINE) == [
+        "10.89.75.4",
+        "10.89.75.4",
+        "10.89.75.4",
+    ]
     assert egress.count("mode: internal") == 1
     assert egress.count('hostname: "*"') == 1
     assert egress.count("tcpRoutes:") == 1
-    assert egress.count("- host: agent.tinyfish.ai:443") == 1
-    assert "mcp" not in egress.lower()
+    connect_hosts = re.findall(r"^\s*-\s+([a-z0-9.-]+)\s*$", egress, re.MULTILINE)
+    assert set(connect_hosts) == ALLOWED_CONNECT_HOSTS
+    for host in ALLOWED_CONNECT_HOSTS:
+        assert f"- host: {host}:443" in egress
+    assert "routes:\n" in egress
+    assert egress.endswith(
+        "routes:\n"
+        "- gateways: [github]\n"
+        "  matches:\n"
+        "  - path:\n"
+        "      exact: /mcp\n"
+        "  backends:\n"
+        "  - host: api.githubcopilot.com:443\n"
+        "    policies:\n"
+        "      backendTLS:\n"
+        "        hostname: api.githubcopilot.com\n"
+        "      requestHeaderModifier:\n"
+        "        set:\n"
+        "          Host: api.githubcopilot.com\n"
+        "- gateways: [tinyfish]\n"
+        "  matches:\n"
+        "  - path:\n"
+        "      exact: /mcp\n"
+        "  backends:\n"
+        "  - host: agent.tinyfish.ai:443\n"
+        "    policies:\n"
+        "      backendTLS:\n"
+        "        hostname: agent.tinyfish.ai\n"
+        "      requestHeaderModifier:\n"
+        "        set:\n"
+        "          Host: agent.tinyfish.ai"
+    )
+    assert egress.count("exact: /mcp") == 2
+    assert egress.count("backendTLS:") == 2
+    assert egress.count("requestHeaderModifier:") == 2
     assert "targets:" not in egress
     assert "/run/secrets" not in egress
     assert "backendAuth" not in egress
+    assert "Authorization" not in egress
     assert "0.0.0.0" not in egress
+    assert "dynamic" not in egress.lower()
 
 
-def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_proxy() -> None:
+def test_broker_and_egress_quadlets_are_split_digest_pinned_and_passwordless() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     assert app_image_ref("agentgateway") == DIGEST_IMAGE
     assert f"agentgateway|{DIGEST_IMAGE}" in APP_IMAGES
@@ -257,6 +352,10 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     ]
     assert _directive(broker_text, "Secret") == [
         "materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,"
+        "uid=65532,gid=65532,mode=0400",
+        "materia-agent-coding-github-token,type=mount,"
+        "target=/run/secrets/agent-coding-github-token,uid=65532,gid=65532,mode=0400",
+        "materia-agent-tinyfish-api-key,type=mount,target=/run/secrets/agent-tinyfish-api-key,"
         "uid=65532,gid=65532,mode=0400",
     ]
     assert _directive(broker_text, "Tmpfs") == [
@@ -282,7 +381,7 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert _directive(proxy_text, "AutoUpdate") == []
     assert _directive(proxy_text, "ContainerName") == ["agentgateway-egress"]
     assert _directive(proxy_text, "Network") == [
-        "agent-proxy.network:ip=10.89.78.2",
+        "agent-gateway.network:ip=10.89.75.4",
         "agent-egress.network",
     ]
     assert _directive(proxy_text, "User") == ["65532:65532"]
@@ -290,39 +389,80 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert _directive(proxy_text, "Volume") == [
         "/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z"
     ]
-    assert _directive(proxy_text, "Secret") == []
-    assert "x-fastmail-api-token" not in _active(proxy_text)
-    assert "x-api-key" not in _active(proxy_text)
-    assert "backendAuth" not in _active(proxy_text)
+    for name in ("Secret", "PublishPort", "Environment", "Entrypoint"):
+        assert _directive(proxy_text, name) == [], name
+    assert _directive(proxy_text, "Tmpfs") == ["/tmp:rw,size=64m"]
     assert _directive(proxy_text, "ReadOnly") == ["true"]
     assert _directive(proxy_text, "NoNewPrivileges") == ["true"]
     assert _directive(proxy_text, "DropCapability") == ["ALL"]
-    assert _directive(proxy_text, "PublishPort") == []
     assert _tokens(proxy_text, "Requires") == {
-        "agent-proxy-network.service",
+        "agent-gateway-network.service",
         "agent-egress-network.service",
     }
     assert _tokens(proxy_text, "After") == {
         "network-online.target",
-        "agent-proxy-network.service",
+        "agent-gateway-network.service",
         "agent-egress-network.service",
     }
-    broker_networks = {value.split(":", 1)[0] for value in _directive(broker_text, "Network")}
-    proxy_networks = {value.split(":", 1)[0] for value in _directive(proxy_text, "Network")}
-    assert broker_networks.isdisjoint(proxy_networks)
-    assert "agent-proxy.network" not in broker_networks
-    assert "agent-egress.network" not in broker_networks
-    assert "agent-gateway.network" not in proxy_networks
+    assert "/run/secrets" not in _active(proxy_text)
+
+    manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
+    assert manifest["Secrets"] == [
+        "agent-assistant-password",
+        "agent-coding-github-token",
+        "agent-coding-password",
+        "agent-immich-api-key",
+        "agent-tinyfish-api-key",
+    ]
+    rows = {row["Service"]: row for row in manifest["Services"]}
+    assert rows["agentgateway.service"]["RestartedBy"] == [
+        "agentgateway.container",
+        "gateway/config.yaml",
+        "gateway/immich.openapi.json",
+        "agent-gateway.network",
+        "agent-immich.network",
+    ]
+    assert rows["agentgateway-egress.service"]["RestartedBy"] == [
+        "agentgateway-egress.container",
+        "gateway/egress.yaml",
+        "agent-gateway.network",
+        "agent-egress.network",
+    ]
+    assert "agentgateway-agents.service" not in rows
+    assert "agentgateway-agents-egress.service" not in rows
+    assert "agent-config.service" not in rows
 
 
-def test_retired_jmap_adapter_and_fastmail_schema_are_absent() -> None:
+def test_old_adapters_guards_and_jmap_are_absent() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     assert app_image_ref("agent-jmap") is None
     assert not any("agent-jmap" in row for row in APP_IMAGES)
+    assert not any("agent-egress" in row for row in APP_IMAGES)
     for relative in (
         f"{AGENT}/agent-jmap.container",
         f"{AGENT}/agent-jmap.network",
         f"{GATEWAY}/fastmail.openapi.json",
+        f"{AGENT}/agentgateway-agents.container",
+        f"{AGENT}/agentgateway-agents-egress.container",
+        f"{GATEWAY}/agents.yaml",
+        f"{GATEWAY}/agents-egress.yaml",
+        f"{AGENT}/agent-gateway-guard.sh",
+        f"{AGENT}/agent-gateway-guard.nft",
+        f"{AGENT}/agent-proxy-guard.nft",
+        f"{AGENT}/agent-tools-guard.nft",
+        f"{AGENT}/agent-proxy.network",
+        f"{AGENT}/agent-tools.network",
+        f"{AGENT}/agent-tools-egress.network",
+        f"{AGENT}/agent-config.container",
+        f"{AGENT}/assistant-opencode-update.sh",
+        f"{AGENT}/assistant-opencode-update.service",
+        f"{AGENT}/assistant-opencode-update.timer",
+        "units/hosts/server/state/rootfs/etc/systemd/system/"
+        "agent-gateway-network.service.d/10-guard.conf",
+        "units/hosts/server/state/rootfs/etc/systemd/system/"
+        "agent-proxy-network.service.d/10-guard.conf",
+        "units/hosts/server/state/rootfs/etc/systemd/system/"
+        "agent-tools-network.service.d/10-guard.conf",
     ):
         assert not (repo_root / relative).exists(), relative
     namespace_mounts = sorted(
@@ -331,20 +471,14 @@ def test_retired_jmap_adapter_and_fastmail_schema_are_absent() -> None:
         if "agent-fastmail-api-token" in path.read_text(encoding="utf-8")
     )
     assert namespace_mounts == []
-    assert "fastmail" not in _active(_text(repo_root, BROKER)).lower()
-    manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
-    rows = {row["Service"]: row for row in manifest["Services"]}
-    assert "agent-jmap.service" not in rows
-    assert rows["agentgateway.service"]["RestartedBy"] == [
-        "agentgateway.container",
-        "gateway/config.yaml",
-        "gateway/immich.openapi.json",
-        "agent-gateway.network",
-        "agent-immich.network",
-    ]
+    serve = _text(repo_root, "units/materia/state/components/host-jobs/tailscale-serve.sh")
+    assert "svc:agent-tools" not in serve
+    declared = re.search(r"^declared_services=\((.*)\)$", serve, re.MULTILINE)
+    assert declared is not None
+    assert "svc:wallpapers" in declared.group(1).split()
 
 
-def test_dedicated_networks_and_every_member_have_fixed_ipv4_addresses() -> None:
+def test_networks_keep_bridge_shape_and_fixed_ipv4_addresses() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     for filename, subnet in DEDICATED_NETWORKS.items():
         text = _text(repo_root, f"{AGENT}/{filename}")
@@ -360,25 +494,21 @@ def test_dedicated_networks_and_every_member_have_fixed_ipv4_addresses() -> None
     assert _directive(egress_network, "Subnet") == []
     assert _directive(egress_network, "Options") == []
     assert _directive(egress_network, "Internal") == []
+    local_network = _text(repo_root, f"{AGENT}/agent-local.network")
+    assert _directive(local_network, "Options") == ["no_default_route=true"]
+    assert _directive(local_network, "Internal") == []
 
     expected = {
         "agent/agent-local.container": {
+            "agent-local.network": None,
             "agent-gateway.network": "10.89.75.3",
-            "agent-proxy.network": "10.89.78.3",
         },
         "agent/agentgateway.container": {
             "agent-gateway.network": "10.89.75.2",
             "agent-immich.network": "10.89.76.2",
         },
         "agent/agentgateway-egress.container": {
-            "agent-proxy.network": "10.89.78.2",
-        },
-        "agent/agentgateway-agents.container": {
-            "agent-tools.network": "10.89.79.2",
-            "agent-tools-egress.network": "10.89.80.2",
-        },
-        "agent/agentgateway-agents-egress.container": {
-            "agent-tools-egress.network": "10.89.80.3",
+            "agent-gateway.network": "10.89.75.4",
         },
         "immich/immich-server.container": {
             "agent-immich.network": "10.89.76.3",
@@ -387,7 +517,10 @@ def test_dedicated_networks_and_every_member_have_fixed_ipv4_addresses() -> None
     for relative, assignments in expected.items():
         networks = _directive(_text(repo_root, f"{MATERIA}/{relative}"), "Network")
         for network, address in assignments.items():
-            assert f"{network}:ip={address}" in networks, (relative, network, networks)
+            if address is None:
+                assert network in networks, (relative, network, networks)
+            else:
+                assert f"{network}:ip={address}" in networks, (relative, network, networks)
 
     containers = sorted((repo_root / MATERIA).glob("*/*.container"))
     for path in containers:
@@ -401,7 +534,7 @@ def test_dedicated_networks_and_every_member_have_fixed_ipv4_addresses() -> None
                 )
 
 
-def test_assistant_template_names_only_gateway_mcp_and_enables_builtin_websearch() -> None:
+def test_assistant_template_names_gateway_endpoint_and_no_direct_key() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     config_text = _text(repo_root, ASSISTANT_CONFIG)
     config: dict[str, Any] = json.loads(config_text)
@@ -409,12 +542,12 @@ def test_assistant_template_names_only_gateway_mcp_and_enables_builtin_websearch
     assert servers == {
         "gateway": {
             "type": "remote",
-            "url": "http://10.89.75.2:18011/mcp",
+            "url": "http://10.89.75.2:18011/assistant/mcp",
             "oauth": False,
             "codemode": False,
         }
     }
-    assert config["websearch"] == {"provider": "tinyfish"}
+    assert "websearch" not in config
     policies = config["policies"]
     for policy in (
         {"action": "provider.use", "resource": "*", "effect": "deny"},
@@ -434,32 +567,38 @@ def test_assistant_template_names_only_gateway_mcp_and_enables_builtin_websearch
         {"action": "tool.use", "resource": "tinyfish_fetch_content", "effect": "deny"},
     ):
         assert removed not in policies
-    assert "http://agentgateway" not in config_text
+    assert "TINYFISH" not in config_text.upper()
     assert config_text.count('"type": "remote"') == 1
 
 
-def test_assistant_container_carries_direct_key_and_proxy_environment() -> None:
+def test_assistant_container_has_no_tinyfish_env_or_direct_key() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     local_text = _text(repo_root, f"{AGENT}/agent-local.container")
     assert _directive(local_text, "Network") == [
         "agent-local.network",
         "agent-gateway.network:ip=10.89.75.3",
-        "agent-proxy.network:ip=10.89.78.3",
     ]
     assert _directive(local_text, "Secret") == [
-        "materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"
+        "materia-agent-assistant-password,type=env,target=OPENCODE_SERVER_PASSWORD"
     ]
     environments = _directive(local_text, "Environment")
-    assert "HTTPS_PROXY=http://10.89.78.2:18012" in environments
+    assert "HTTPS_PROXY=http://10.89.75.4:18012" in environments
     assert (
-        "NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
-        "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2" in environments
+        "NO_PROXY=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4"
+        in environments
     )
     for path in (
-        f"{AGENT}/agent-config.container",
+        f"{AGENT}/agent-local.container",
         ASSISTANT_CONFIG,
         f"{AGENT}/agentgateway.container",
         f"{AGENT}/agentgateway-egress.container",
     ):
-        assert "TINYFISH_API_KEY" not in _text(repo_root, path), path
+        text = _text(repo_root, path)
+        assert "TINYFISH_API_KEY" not in text, path
+    for path in (
+        ASSISTANT_CONFIG,
+        f"{AGENT}/agent-local.container",
+        f"{AGENT}/agentgateway-egress.container",
+    ):
         assert "agent-tinyfish-api-key" not in _text(repo_root, path), path
+    assert "agent-tinyfish-api-key" in _text(repo_root, f"{AGENT}/agentgateway.container")
