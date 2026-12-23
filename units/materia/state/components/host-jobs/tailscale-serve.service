@@ -1,16 +1,16 @@
 [Unit]
 # Declare the Tailscale Serve routes that front the loopback-published
-# applications: the three core apps on their own root paths, the wallpaper
-# library as static files under /wallpapers on 443, plus one /apps/<name> path on
-# 443 per reachable tenant app from the rendered plan.
-# Serve state lives in tailscaled's state file, which is not a recovery group,
-# so the routes are re-declared at every boot, and a route the plan no longer
-# names is removed. Every route is Funnel-free: tailnet clients only.
+# applications: each kept application on its own Service, the wallpaper static
+# container on svc:wallpapers, and Warpgate's svc:access gated on the timed-SSH
+# proof. Serve state lives in tailscaled's state file, which is not a recovery
+# group, so the routes are re-declared at every boot, and a route or Service the
+# declarations no longer name is removed. Every route is Funnel-free: tailnet
+# clients only.
 #
-# The wallpapers route has no listener behind it: it is a directory on a dataset,
-# so the run must not declare it before that dataset is proven mounted -- and
-# with Wants rather than Requires, because a missing library may cost that one
-# route, never the three application routes.
+# The wallpaper container serves a dataset, so the run must not declare its
+# Service before that dataset is proven mounted -- with Wants rather than
+# Requires, because a missing library may cost that one route, never the kept
+# application routes.
 #
 # This unit needs an enrolled tailnet. Without one it fails visibly rather than
 # skipping, because a host whose applications answer on no route is a fault, not

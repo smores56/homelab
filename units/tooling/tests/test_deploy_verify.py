@@ -1,4 +1,4 @@
-"""The fleet and CAA probes assert every published name and fail on each leg."""
+"""The CAA probe asserts the public certificate CA matches the zone policy."""
 
 from __future__ import annotations
 
@@ -11,10 +11,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 SUFFIX = "tail1234.ts.net"
-APPS = ("immich", "navidrome", "assistant", "sync", "opds")
 PHOTOS = "photos.sammohr.dev"
-OPDS = "opds.sammohr.dev"
-RECOVERY = "recovery.sammohr.dev"
 GTS_ISSUER = "CN=WE1,O=Google Trust Services,C=US"
 
 
@@ -233,32 +230,6 @@ printf '{"Peer":{"laptop":{"DNSName":"laptop.tail9999.ts.net."}},"Self":{"DNSNam
             if log.exists():
                 log.write_text("", encoding="utf-8")
 
-    def run_fleet(self, **overrides: str) -> subprocess.CompletedProcess[str]:
-        self._clear_logs()
-        env = self._base_env()
-        env.update(overrides)
-        return subprocess.run(
-            [sys.executable, "-m", "homelab.tooling.cli", "verify-fleet"],
-            cwd=REPO,
-            env={**os.environ, **env},
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-    def run_fleet_args(self, *args: str, **overrides: str) -> subprocess.CompletedProcess[str]:
-        self._clear_logs()
-        env = self._base_env()
-        env.update(overrides)
-        return subprocess.run(
-            [sys.executable, "-m", "homelab.tooling.cli", "verify-fleet", *args],
-            cwd=REPO,
-            env={**os.environ, **env},
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
     def run_caa(
         self,
         fixture: Path,
@@ -298,172 +269,6 @@ def h(tmp_path: Path) -> Harness:
 
 def combined(proc: subprocess.CompletedProcess[str]) -> str:
     return proc.stdout + proc.stderr
-
-
-def test_healthy_fleet_exits_zero_and_reports_every_leg(h: Harness) -> None:
-    proc = h.run_fleet()
-    assert proc.returncode == 0, combined(proc)
-    lines = proc.stdout.splitlines()
-    assert sum(line.startswith("ok") for line in lines) == 34
-    assert sum(line.startswith("FAIL") for line in lines) == 0
-    assert sum(" passed, " in line and line.endswith(" failed") for line in lines) == 1
-    text = proc.stdout
-    assert f"ok   {PHOTOS} answers over TLS (200)" in text
-    assert f"ok   {RECOVERY} answers over TLS (401)" in text
-    assert f"ok   immich.{SUFFIX} resolves into the tailnet" in text
-    assert f"ok   the zone's CAA policy admits the CA behind {PHOTOS}'s certificate" in text
-    assert "ok   all five names resolve to distinct tailnet addresses" in text
-    assert f"ok   {PHOTOS} answers over TLS" in text
-    assert "ok   /wallpapers/ answers as Immich on" in text
-    assert "ok   /wallpapers/ answers as OPDShelf's auth" in text
-    assert f"ok   {RECOVERY} answers with the recovery reader's Basic challenge" in text
-
-
-def test_certificate_verification_and_expiry_windows(h: Harness) -> None:
-    proc = h.run_fleet()
-    assert proc.returncode == 0, combined(proc)
-    ossl = h.log("openssl")
-    assert f"-verify_hostname opds.{SUFFIX}" in ossl
-    assert f"-verify_hostname {PHOTOS}" in ossl
-    assert "-checkend 1209600" in ossl
-    s_client_lines = [line for line in ossl.splitlines() if "s_client" in line]
-    assert all("-checkend" not in line for line in s_client_lines)
-    curl = h.log("curl")
-    assert f"https://{PHOTOS}/" in curl
-    assert f"https://opds.{SUFFIX}/" in curl
-    assert ":80" not in curl
-    getent = h.log("getent")
-    for app in APPS:
-        assert f"ahostsv4 {app}.{SUFFIX}" in getent.splitlines()
-
-
-def test_fleet_failure_modes(h: Harness) -> None:
-    cases = {
-        "down": [
-            f"FAIL {PHOTOS} answers over TLS",
-            f"FAIL navidrome.{SUFFIX} answers the 3xx class",
-        ],
-        "leak": [f"FAIL /wallpapers/ answers as Immich on {PHOTOS}"],
-        "noauth": ["FAIL /wallpapers/ answers as OPDShelf's auth"],
-        "nogate": [
-            f"FAIL {RECOVERY} answers with the recovery reader's Basic challenge",
-            "got '200'",
-        ],
-        "wrongrealm": [f"FAIL {RECOVERY} answers with the recovery reader's Basic challenge"],
-    }
-    for mode, fragments in cases.items():
-        proc = h.run_fleet(STUB_MODE=mode)
-        assert proc.returncode == 1, mode
-        for fragment in fragments:
-            assert fragment in proc.stdout, (mode, fragment)
-
-
-def test_chain_and_expiry_failures_and_configurable_window(h: Harness) -> None:
-    chain = h.run_fleet(STUB_CHAIN_FAIL="1")
-    assert chain.returncode == 1
-    assert f"FAIL {PHOTOS} presents a certificate" in chain.stdout
-    assert f"FAIL immich.{SUFFIX} presents a certificate" in chain.stdout
-
-    expiry = h.run_fleet(STUB_REMAINING_DAYS="13")
-    assert expiry.returncode == 1
-    assert f"FAIL {PHOTOS}'s certificate is valid for 14 more days" in expiry.stdout
-    assert f"FAIL immich.{SUFFIX}'s certificate is valid for 14 more days" in expiry.stdout
-
-    shorter = h.run_fleet(FLEET_CERT_MIN_DAYS="3", STUB_REMAINING_DAYS="13")
-    assert shorter.returncode == 0
-    assert "-checkend 259200" in h.log("openssl")
-
-
-def test_suffix_derivation_uses_self_fqdn_and_strips_trailing_dot(h: Harness) -> None:
-    proc = h.run_fleet(FLEET_TAILNET_SUFFIX="")
-    assert proc.returncode == 0, combined(proc)
-    getent = h.log("getent")
-    assert f"ahostsv4 immich.{SUFFIX}" in getent.splitlines()
-    assert "tail9999" not in getent
-    dotted = h.run_fleet(FLEET_TAILNET_SUFFIX=f"{SUFFIX}.")
-    assert dotted.returncode == 0, combined(dotted)
-    assert f"ahostsv4 sync.{SUFFIX}" in h.log("getent").splitlines()
-
-
-def test_missing_tailscale_or_tool_is_a_setup_error(h: Harness) -> None:
-    proc = h.run_fleet(
-        FLEET_TAILNET_SUFFIX="",
-        TAILSCALE_BIN="/nonexistent/tailscale",
-    )
-    assert proc.returncode == 2
-    assert "FLEET_TAILNET_SUFFIX is unset" in proc.stderr
-    missing = h.run_fleet(CURL_BIN="/nonexistent/curl")
-    assert missing.returncode == 2
-    assert "/nonexistent/curl is not installed" in missing.stderr
-
-
-def test_tailnet_resolution_and_distinct_vip_failures(h: Harness) -> None:
-    noresolve = h.run_fleet(STUB_MODE="noresolve")
-    assert noresolve.returncode == 1
-    assert f"FAIL immich.{SUFFIX} resolves" in noresolve.stdout
-
-    public = h.run_fleet(STUB_MODE="public")
-    assert public.returncode == 1
-    assert f"FAIL immich.{SUFFIX} resolves into the tailnet" in public.stdout
-
-    shared = h.run_fleet(STUB_MODE="shared")
-    assert shared.returncode == 1
-    assert "FAIL all five names resolve to distinct tailnet addresses" in shared.stdout
-    assert sum(" resolves into the tailnet" in line for line in shared.stdout.splitlines()) == 5
-
-
-def test_status_classes_and_drained_service(h: Harness) -> None:
-    redirect = h.run_fleet(STUB_MODE="redirect303")
-    assert redirect.returncode == 0, combined(redirect)
-    assert sum(line.startswith("ok") for line in redirect.stdout.splitlines()) == 34
-
-    drained = h.run_fleet(STUB_MODE="drained")
-    assert drained.returncode == 1
-    assert "(curl exit 28)" in drained.stdout
-
-    swap = h.run_fleet(STUB_MODE="swap")
-    assert swap.returncode == 1
-    assert f"FAIL opds.{SUFFIX} answers the 4xx class" in swap.stdout
-    assert f"FAIL immich.{SUFFIX} answers" not in swap.stdout
-
-    leak = h.run_fleet(STUB_MODE="leak")
-    assert leak.returncode == 1
-    assert f"ok   immich.{SUFFIX} answers the 2xx class" in leak.stdout
-    assert "ok   all five names resolve to distinct tailnet addresses" in leak.stdout
-    assert f"ok   {PHOTOS} answers over TLS (200)" in swap.stdout
-
-
-def test_failing_caa_folds_into_verdict_and_empty_caa_is_notice(h: Harness) -> None:
-    le = h.caa_fixture("caa-le", '0 issue "letsencrypt.org"')
-    failed = h.run_fleet(STUB_CAA_FILE=str(le))
-    assert failed.returncode == 1
-    assert (
-        f"FAIL the zone's CAA policy admits the CA behind {PHOTOS}'s certificate" in failed.stdout
-    )
-    assert "does not admit pki.goog" in failed.stdout
-
-    empty = h.caa_fixture("caa-empty")
-    notice = h.run_fleet(STUB_CAA_FILE=str(empty))
-    assert notice.returncode == 0, combined(notice)
-    assert "note no CAA records for sammohr.dev" in notice.stdout
-
-
-def test_dry_run_plan_and_errors(h: Harness) -> None:
-    proc = h.run_fleet_args("--dry-run")
-    assert proc.returncode == 0, combined(proc)
-    assert "dry run: no name is contacted" in proc.stdout
-    for name in (PHOTOS, OPDS, RECOVERY, *(f"{app}.{SUFFIX}" for app in APPS)):
-        assert name in proc.stdout
-    assert "the zone's CAA admits the served CA" in proc.stdout
-    assert h.log("curl") == ""
-
-    missing_tool = h.run_fleet_args("--dry-run", CURL_BIN="/nonexistent/curl")
-    assert missing_tool.returncode == 2
-    assert "/nonexistent/curl is not installed" in missing_tool.stderr
-
-    unknown = h.run_fleet_args("--nonsense")
-    assert unknown.returncode == 2
-    assert "unknown argument --nonsense" in unknown.stderr
 
 
 def test_empty_caa_set_passes_with_notice(h: Harness) -> None:

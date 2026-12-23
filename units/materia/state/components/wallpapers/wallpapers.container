@@ -1,0 +1,39 @@
+# Read-only static wallpaper server. Upstream Caddy serves the mounted
+# /raw/wallpapers tree read-only on loopback 8485; Tailscale Serve publishes it
+# as svc:wallpapers and the public edge proxies wallpapers.sammohr.dev to it.
+#
+# The container runs as the image's non-root caddy uid with every capability
+# dropped; 8485 is above 1024, so no capability is needed. The dataset is
+# immutable and mounted read-only; Tmpfs gives Caddy's HOME a writable scratch
+# tree without touching the host.
+[Unit]
+Description=Static wallpaper file server
+Requires=zfs-ready@raw-wallpapers.service
+After=network.target zfs-ready@raw-wallpapers.service
+Wants=network.target
+
+[Container]
+Image=docker.io/library/caddy:2
+AutoUpdate=registry
+ContainerName=wallpapers
+Network=host
+User=1000:1000
+Exec=caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+Environment=HOME=/var/lib/caddy
+Environment=XDG_CONFIG_HOME=/var/lib/caddy/.config
+Environment=XDG_DATA_HOME=/var/lib/caddy/.local/share
+Volume=/var/lib/materia/components/wallpapers/Caddyfile:/etc/caddy/Caddyfile:ro,z
+Volume=/srv/wallpapers:/raw/wallpapers:ro,z
+Tmpfs=/var/lib/caddy:rw,size=1m
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+SecurityLabelDisable=true
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

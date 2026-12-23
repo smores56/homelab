@@ -1,0 +1,111 @@
+#!/bin/sh
+# Local root-only CLI for one transient root SSH grant. It writes the
+# authorized_keys line to /run/homelab/ssh-grants/root (tmpfs, so reboot clears
+# it) with an OpenSSH expiry-time and the forced command helper; revoke removes
+# the line and stops active grant scopes, and status reports the expiry without
+# printing key material.
+set -eu
+
+PROG=ssh-grant
+state_dir=${SSH_GRANT_DIR:-/run/homelab/ssh-grants}
+grant_file=$state_dir/root
+shell_path=${SSH_GRANT_SHELL:-/usr/libexec/ssh-grant-shell}
+systemctl_bin=${SSH_GRANT_SYSTEMCTL_BIN:-systemctl}
+
+usage() {
+  cat <<'USAGE' >&2
+usage: ssh-grant grant <ttl> <public-key-file>
+       ssh-grant revoke
+       ssh-grant status
+USAGE
+  exit 2
+}
+
+fail() {
+  printf '%s: %s\n' "$PROG" "$1" >&2
+  exit 1
+}
+
+if [ "$(id -u)" -ne 0 ]; then
+  fail "must run as root"
+fi
+
+ttl_seconds() {
+  printf '%s\n' "$1" | grep -Eq '^[1-9][0-9]*[smhd]?$' || return 1
+  case $1 in
+    *s) n=${1%s}; mult=1 ;;
+    *m) n=${1%m}; mult=60 ;;
+    *h) n=${1%h}; mult=3600 ;;
+    *d) n=${1%d}; mult=86400 ;;
+    *) n=$1; mult=1 ;;
+  esac
+  case $n in
+    '' | *[!0-9]*) return 1 ;;
+  esac
+  [ "$n" -gt 0 ] || return 1
+  printf '%s' $((n * mult))
+}
+
+active_scopes() {
+  "$systemctl_bin" list-units --type=scope --state=running --plain --no-legend \
+    'ssh-grant-*.scope' 2>/dev/null | awk 'NF { print $1 }'
+}
+
+stop_scopes() {
+  for scope in $(active_scopes); do
+    "$systemctl_bin" stop "$scope" || fail "could not stop $scope"
+  done
+}
+
+command=${1:-}
+[ "$#" -gt 0 ] && shift
+case $command in
+  grant)
+    [ "$#" -eq 2 ] || usage
+    ttl=$1
+    pubkey_file=$2
+    ttl_sec=$(ttl_seconds "$ttl") || fail "invalid ttl: $ttl"
+    [ -r "$pubkey_file" ] || fail "cannot read public key file: $pubkey_file"
+    key=$(tr -d '\r' <"$pubkey_file")
+    case $key in
+      *'
+'*) fail "public key file must hold exactly one line" ;;
+    esac
+    if ! printf '%s\n' "$key" | grep -Eq '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+=*( .*)?$'; then
+      fail "public key file must hold one plain OpenSSH public key line"
+    fi
+
+    now=$(date -u +%s)
+    expiry=$(date -u -d "@$((now + ttl_sec))" +%Y%m%d%H%M%SZ)
+    install -d -m 0700 -o root -g root "$state_dir"
+    chmod 0700 "$state_dir"
+    [ ! -L "$grant_file" ] || fail "refusing symlinked grant file: $grant_file"
+    tmp=$(mktemp "$state_dir/.root.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT HUP INT TERM
+    printf 'expiry-time="%s",command="%s %s" %s\n' "$expiry" "$shell_path" "$ttl" "$key" >"$tmp"
+    chmod 0600 "$tmp"
+    chown root:root "$tmp"
+    mv -f "$tmp" "$grant_file"
+    trap - EXIT HUP INT TERM
+    printf 'granted root access until %s (%s)\n' "$expiry" "$ttl"
+    ;;
+  revoke)
+    [ "$#" -eq 0 ] || usage
+    rm -f "$grant_file"
+    stop_scopes
+    printf 'revoked root grant\n'
+    ;;
+  status)
+    [ "$#" -eq 0 ] || usage
+    if [ -s "$grant_file" ]; then
+      expiry=$(sed -n 's/^expiry-time="\([^"]*\)".*/\1/p' "$grant_file")
+      printf 'active root grant expires %s\n' "${expiry:-unknown}"
+      active_scopes
+    else
+      printf 'no active root grant\n'
+    fi
+    ;;
+  *)
+    usage
+    ;;
+esac

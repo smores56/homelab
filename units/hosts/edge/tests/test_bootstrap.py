@@ -254,7 +254,7 @@ def test_site_env_derives_three_upstreams(
     site_env = (bootstrap_env.caddy_dir / "site.env").read_text(encoding="utf-8")
     assert "IMMICH_UPSTREAM=https://immich.stonecat-jazz.ts.net" in site_env
     assert "OPDS_UPSTREAM=https://opds.stonecat-jazz.ts.net" in site_env
-    assert "CACHE_UPSTREAM=https://cache.stonecat-jazz.ts.net" in site_env
+    assert "WALLPAPERS_UPSTREAM=https://wallpapers.stonecat-jazz.ts.net" in site_env
     assert "SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net" in site_env
     assert "EDGE_ACME_EMAIL=ops@example.com" in site_env
 
@@ -295,7 +295,7 @@ def test_validated_values_are_about_to_be_installed(
     assert "EDGE_ACME_EMAIL=ops@example.com" in args
     assert "IMMICH_UPSTREAM=https://immich.stonecat-jazz.ts.net" in args
     assert "OPDS_UPSTREAM=https://opds.stonecat-jazz.ts.net" in args
-    assert "CACHE_UPSTREAM=https://cache.stonecat-jazz.ts.net" in args
+    assert "WALLPAPERS_UPSTREAM=https://wallpapers.stonecat-jazz.ts.net" in args
     calls = (bootstrap_env.log / "podman-calls").read_text(encoding="utf-8").splitlines()
     assert len(calls) == 1
     call = calls[0]
@@ -592,7 +592,7 @@ def test_summary_names_probe_and_tofu_ordering(
 ) -> None:
     proc = _bootstrap(bootstrap_env, run_tooling, _document(), "--host-key", str(kit_key))
     _assert_ok(proc)
-    assert "verify-fleet" in proc.stdout
+    assert "probe the public names" in proc.stdout
     assert "units/tofu/state/terraform.tfvars" in proc.stdout
 
 

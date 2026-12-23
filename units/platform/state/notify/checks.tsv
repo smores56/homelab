@@ -12,6 +12,5 @@
 # {{PLANE_PING_KEY}}. homelab-tooling check-notify proves both, and proves the document
 # is declared in every file that stages it.
 smortress-deploy	5m	15m	pushover:high,email	units/platform/state/hosts.d/server.env
-smoresnet-fleet	1d	6h	pushover:high,email	.github/workflows/verify-fleet.yml
-smoresnet-boot	1d	6h	pushover:emergency,email	units/platform/state/hosts.d/edge.env
 smortress-data	15m	45m	pushover:high,email	units/boot-helper/src/homelab/boot_helper/data_health.py
+smoresnet-boot	1d	6h	pushover:emergency,email	units/platform/state/hosts.d/edge.env

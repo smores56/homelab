@@ -40,6 +40,7 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
     "opdshelf": {"opdshelf-admin-password"},
     "principals": set(),
     "syncthing": set(),
+    "wallpapers": set(),
     "warpgate": {
         "warpgate-admin-password",
         "warpgate-admin-token",
