@@ -88,6 +88,7 @@ assertions() {
   probe_advisory photos.sammohr.dev
   probe_advisory opds.sammohr.dev
   probe_advisory recovery.sammohr.dev
+  probe_advisory wallpapers.sammohr.dev
 
   # The two application services the Materia gateway component owns must be
   # active before the routes can be believed: both are Quadlet-generated units

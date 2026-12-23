@@ -19,6 +19,5 @@ sources = [
   "^pyproject.toml",
   "../../.github/workflows/tofu-plan-pr.yml",
   "../../.github/workflows/tofu-apply.yml",
-  "../../.github/workflows/tofu-drift.yml",
   "../../units/tooling/**",
 ]

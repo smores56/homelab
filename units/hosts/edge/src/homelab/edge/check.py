@@ -246,7 +246,7 @@ class EdgeCheck:
             return False
         if not _contains(
             self.component / "caddy-apply.service",
-            "ExecStart=/var/lib/materia/scripts/caddy-apply.sh",
+            "ExecStart=/bin/bash /var/lib/materia/scripts/caddy-apply.sh",
         ):
             return False
         return _contains(
@@ -305,7 +305,6 @@ class EdgeCheck:
         expected = sorted(
             [
                 "bootstrap.sammohr.dev",
-                "cache.sammohr.dev",
                 "keyboards.sammohr.dev",
                 "mta-sts.sammohr.dev",
                 "opds.sammohr.dev",
@@ -313,6 +312,7 @@ class EdgeCheck:
                 "recovery.sammohr.dev",
                 "resume.sammohr.dev",
                 "sammohr.dev",
+                "wallpapers.sammohr.dev",
                 "www.sammohr.dev",
             ]
         )
@@ -876,7 +876,7 @@ class EdgeCheck:
             return False
         if not _contains(
             self.component / "caddy-apply.service",
-            "ExecStart=/var/lib/materia/scripts/caddy-apply.sh",
+            "ExecStart=/bin/bash /var/lib/materia/scripts/caddy-apply.sh",
         ):
             return False
         for line in _lines(self.containerfile):
@@ -1335,22 +1335,24 @@ class EdgeCheck:
             and cipher.get("name") == "aes-256-gcm"
         )
 
-    def cache_endpoint(self) -> bool:
-        block = _block(_read(self.caddyfile), "cache.sammohr.dev")
+    def wallpapers_endpoint(self) -> bool:
+        block = _block(_read(self.caddyfile), "wallpapers.sammohr.dev")
         if not block:
             return False
-        if "reverse_proxy {$CACHE_UPSTREAM}" not in block:
-            return False
-        if "header X-Robots-Tag noindex" not in block:
+        if "reverse_proxy {$WALLPAPERS_UPSTREAM}" not in block:
             return False
         code = "\n".join(line for line in block.splitlines() if not re.match(r"^[ \t]*#", line))
         return (
             re.search(
-                r"forward_auth|client_auth|basicauth|header_up -Authorization|encode ",
+                r"forward_auth|client_auth|basicauth|header_up -Authorization",
                 code,
             )
             is None
         )
+
+    def no_cache_route(self) -> bool:
+        text = _read(self.caddyfile)
+        return "cache.sammohr.dev" not in text and "CACHE_UPSTREAM" not in text
 
     # --- run --------------------------------------------------------------
 
@@ -1433,7 +1435,7 @@ class EdgeCheck:
         for name in (
             "photos.sammohr.dev",
             "opds.sammohr.dev",
-            "cache.sammohr.dev",
+            "wallpapers.sammohr.dev",
             "recovery.sammohr.dev",
             "bootstrap.sammohr.dev",
         ):
@@ -1470,8 +1472,12 @@ class EdgeCheck:
             lambda: self.proxies("{$OPDS_UPSTREAM}"),
         )
         self.check_build(
-            "Caddy proxies the remote cache to the Service upstream",
-            self.cache_endpoint,
+            "Caddy proxies the wallpaper library to the Service upstream",
+            self.wallpapers_endpoint,
+        )
+        self.check_build(
+            "Caddy serves no cache.sammohr.dev route",
+            self.no_cache_route,
         )
         self.check_build(
             "Caddy serves the recovery view from the local file server",

@@ -24,7 +24,6 @@ cat "$STUB_DIR/account.json"
 DEFAULT_ACCOUNT = {
     "checks": [
         {"slug": "smortress-deploy", "name": "smortress-deploy", "timeout": 300, "grace": 900},
-        {"slug": "smoresnet-fleet", "name": "smoresnet-fleet", "timeout": 86400, "grace": 21600},
         {"slug": "smoresnet-boot", "name": "smoresnet-boot", "timeout": 86400, "grace": 21600},
         {"slug": "smortress-data", "name": "smortress-data", "timeout": 900, "grace": 2700},
     ]
@@ -135,7 +134,7 @@ def test_a_period_that_drifted_fails(tmp_path: Path, repo_root: Path):
     proc = run_assert(work, env)
     assert proc.returncode != 0
     output = combined(proc)
-    assert "smoresnet-fleet has its declared period" in output
+    assert "smoresnet-boot has its declared period" in output
     assert "declared 1d (86400s), account has 1800s" in output
 
 

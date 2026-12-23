@@ -163,7 +163,7 @@ def _all_names_answer(env: ApplyEnv) -> None:
     )
     env.answer("bootstrap.sammohr.dev", 302)
     env.answer("mta-sts.sammohr.dev", 200)
-    env.answer("cache.sammohr.dev", 200)
+    env.answer("wallpapers.sammohr.dev", 200)
     env.answer("sammohr.dev", 200)
     env.answer(
         "resume.sammohr.dev",
@@ -181,7 +181,6 @@ OWNED_NAMES = (
     "www.sammohr.dev",
     "bootstrap.sammohr.dev",
     "mta-sts.sammohr.dev",
-    "cache.sammohr.dev",
 )
 
 
@@ -206,11 +205,12 @@ def test_merged_config_validated_loaded_then_proved(apply_env: ApplyEnv) -> None
     for name in OWNED_NAMES:
         assert any(f"--resolve {name}:443:127.0.0.1" in line for line in lines)
     assert any("https://mta-sts.sammohr.dev/.well-known/mta-sts.txt" in line for line in lines)
-    assert any("https://cache.sammohr.dev/v1/status" in line for line in lines)
+    assert any("--resolve wallpapers.sammohr.dev:443:127.0.0.1" in line for line in lines)
     output = proc.stdout + proc.stderr
-    assert "7 owned names answered" in output
+    assert "6 owned names answered" in output
     assert "photos.sammohr.dev 200" in output
-    assert "cache.sammohr.dev answers the cache health probe (200)" in output
+    assert "wallpapers.sammohr.dev 200" in output
+    assert "cache.sammohr.dev" not in script_and_apply(apply_env)
 
 
 def test_invalid_config_never_replaces_running(apply_env: ApplyEnv) -> None:
@@ -239,7 +239,7 @@ def test_owned_name_wrong_fails_and_names_itself(apply_env: ApplyEnv) -> None:
     lines = apply_env.log_lines()
     assert any("--resolve resume.sammohr.dev:443:127.0.0.1" in line for line in lines)
     assert any("--resolve mta-sts.sammohr.dev:443:127.0.0.1" in line for line in lines)
-    assert "1 of 7 owned names" in output
+    assert "1 of 6 owned names" in output
 
 
 def test_smortress_upstreams_are_advisory(apply_env: ApplyEnv) -> None:
@@ -247,13 +247,15 @@ def test_smortress_upstreams_are_advisory(apply_env: ApplyEnv) -> None:
     apply_env.answer("photos.sammohr.dev", 502)
     apply_env.answer("opds.sammohr.dev", 502)
     apply_env.answer("recovery.sammohr.dev", 502)
+    apply_env.answer("wallpapers.sammohr.dev", 502)
     proc = apply_env.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
     output = proc.stdout + proc.stderr
     assert "photos.sammohr.dev 502" in output
     assert "opds.sammohr.dev 502" in output
     assert "recovery.sammohr.dev 502" in output
-    for name in ("photos", "opds", "recovery"):
+    assert "wallpapers.sammohr.dev 502" in output
+    for name in ("photos", "opds", "recovery", "wallpapers"):
         lines = apply_env.log_lines()
         assert sum(f"--resolve {name}.sammohr.dev:443:127.0.0.1" in line for line in lines) == 1
 
@@ -262,7 +264,7 @@ def test_advisory_probes_use_short_timeout(apply_env: ApplyEnv) -> None:
     _all_names_answer(apply_env)
     assert apply_env.run().returncode == 0
     lines = apply_env.log_lines()
-    for name in ("photos", "opds", "recovery"):
+    for name in ("photos", "opds", "recovery", "wallpapers"):
         assert any(
             f"--max-time 3 --resolve {name}.sammohr.dev:443:127.0.0.1" in line for line in lines
         )
@@ -304,7 +306,7 @@ printf '%s' "$code"
     assert proc.returncode == 0, proc.stdout + proc.stderr
     output = proc.stdout + proc.stderr
     assert "ok www.sammohr.dev answers the apex redirect (301)" in output
-    assert "7 owned names answered" in output
+    assert "6 owned names answered" in output
 
 
 @pytest.mark.parametrize(
@@ -339,7 +341,7 @@ def test_redirect_location_drift_fails(
 
 def test_owned_set_excludes_advisory_names(apply_env: ApplyEnv) -> None:
     script = apply_env.apply.read_text(encoding="utf-8")
-    for name in ("photos", "opds", "recovery"):
+    for name in ("photos", "opds", "recovery", "wallpapers"):
         assert f"probe_advisory {name}.sammohr.dev" in script
         assert not any(
             line.lstrip().startswith(("expect_status ", "expect_redirect "))
@@ -353,7 +355,6 @@ def test_owned_set_excludes_advisory_names(apply_env: ApplyEnv) -> None:
         "www.sammohr.dev",
         "bootstrap.sammohr.dev",
         "mta-sts.sammohr.dev",
-        "cache.sammohr.dev",
     ):
         assert any(
             line.lstrip().startswith(("expect_status ", "expect_redirect ")) and name in line
@@ -361,14 +362,16 @@ def test_owned_set_excludes_advisory_names(apply_env: ApplyEnv) -> None:
         )
 
 
-def test_cache_health_non_200_fails(apply_env: ApplyEnv) -> None:
-    _all_names_answer(apply_env)
-    apply_env.answer("cache.sammohr.dev", 503)
-    proc = apply_env.run()
-    assert proc.returncode != 0
-    output = proc.stdout + proc.stderr
-    assert "cache.sammohr.dev" in output
-    assert "got '503', expected 200" in output
+def script_and_apply(env: ApplyEnv) -> str:
+    return env.apply.read_text(encoding="utf-8") + (
+        env.repo_root / "units/materia/state/components/gateway/Caddyfile"
+    ).read_text(encoding="utf-8")
+
+
+def test_cache_route_is_gone(apply_env: ApplyEnv) -> None:
+    text = script_and_apply(apply_env)
+    assert "cache.sammohr.dev" not in text
+    assert "CACHE_UPSTREAM" not in text
 
 
 def test_no_operator_env_has_nothing_to_apply(apply_env: ApplyEnv) -> None:
@@ -385,8 +388,7 @@ def test_gateway_component_ships_program_and_service(apply_env: ApplyEnv) -> Non
     assert 'Scripts = ["caddy-apply.sh"]' in manifest
     assert 'Service = "caddy-apply.service"' in manifest
     service = (component / "caddy-apply.service").read_text(encoding="utf-8")
-    assert "ExecStart=/var/lib/materia/scripts/caddy-apply.sh" in service
-    assert os.access(component / "caddy-apply.sh", os.X_OK)
+    assert "ExecStart=/bin/bash /var/lib/materia/scripts/caddy-apply.sh" in service
     facts = (apply_env.repo_root / "units/platform/state/hosts.d/edge.env").read_text(
         encoding="utf-8"
     )

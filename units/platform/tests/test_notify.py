@@ -10,7 +10,6 @@ from pathlib import Path
 DECLARATION = Path("units/platform/state/notify/checks.tsv")
 DATA_HEALTH = Path("units/boot-helper/src/homelab/boot_helper/data_health.py")
 EDGE_ENV = Path("units/platform/state/hosts.d/edge.env")
-VERIFY_FLEET = Path(".github/workflows/verify-fleet.yml")
 MANIFEST = Path("units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest")
 
 
@@ -52,7 +51,6 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
         shutil.copy2(env_file, tree / "units/platform/state/hosts.d" / env_file.name)
     shutil.copy2(repo_root / DATA_HEALTH, tree / DATA_HEALTH)
     shutil.copy2(repo_root / MANIFEST, tree / MANIFEST)
-    shutil.copy2(repo_root / VERIFY_FLEET, tree / VERIFY_FLEET)
     shutil.copy2(
         repo_root / "units/secrets/state/index.json",
         tree / "units/secrets/state/index.json",
@@ -178,7 +176,7 @@ def test_one_check_declared_twice_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
     declaration = tree / DECLARATION
     duplicate = next(
-        line for line in declaration.read_text().splitlines() if line.startswith("smoresnet-fleet")
+        line for line in declaration.read_text().splitlines() if line.startswith("smoresnet-boot")
     )
     declaration.write_text(declaration.read_text() + duplicate + "\n")
     mutation_fails(tree, "the declaration parses")
@@ -186,8 +184,8 @@ def test_one_check_declared_twice_fails(repo_root: Path, tmp_path: Path):
 
 def test_retired_identifier_cannot_come_back(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    workflow = tree / VERIFY_FLEET
-    workflow.write_text(workflow.read_text() + "# FLEET_PING_URL\n")
+    doc = tree / "docs/secrets.md"
+    doc.write_text(doc.read_text() + "\nFLEET_PING_URL\n")
     mutation_fails(tree, "no retired identifier survives")
 
 

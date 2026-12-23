@@ -199,43 +199,36 @@ def _run(
 
 
 @requires_jq
-def test_core_routes_wallpaper_and_services_are_declared_last(
+def test_services_are_declared_and_retired_host_routes_are_gone(
     repo_root: Path, tmp_path: Path
 ) -> None:
     tools = _setup_tools(tmp_path, {})
     completed = _run(repo_root, tools)
     assert completed.returncode == 0, completed.stderr
     state = json.loads(tools["status"].read_text(encoding="utf-8"))
-    assert state["Web"]["host:443"]["Handlers"] == {
-        "/": {"Proxy": "http://127.0.0.1:2283"},
-        "/wallpapers/": {"Path": str(tools["wallpapers"])},
-    }
-    assert "host:8446" not in state["Web"]
+    assert "Web" not in state
     expected_services = {
         "svc:opds:443": "http://127.0.0.1:8083",
         "svc:immich:443": "http://127.0.0.1:2283",
         "svc:navidrome:443": "http://127.0.0.1:4533",
         "svc:assistant:443": "http://127.0.0.1:49376",
-        "svc:sync:443": "http://127.0.0.1:8385",
         "svc:agent:443": "http://127.0.0.1:49374",
         "svc:dashboard:443": "http://127.0.0.1:8090",
-        "svc:cache:443": "http://127.0.0.1:18080",
-        "svc:agent-tools:443": "http://127.0.0.1:18015",
+        "svc:wallpapers:443": "http://127.0.0.1:8485",
         "svc:access:443": "https+insecure://127.0.0.1:18020",
         "svc:access:2222": "tcp://127.0.0.1:18021",
-        "svc:terminal:443": "http://127.0.0.1:8082",
     }
     assert {key: value["Proxy"] for key, value in state["Services"].items()} == expected_services
     log = tools["log"].read_text(encoding="utf-8").splitlines()
-    assert log[0].startswith("serve --bg --https=443 http://127.0.0.1:2283")
+    assert log[0].startswith("serve --bg --service=svc:opds --https=443 http://127.0.0.1:8083")
+    assert "serve --bg --service=svc:wallpapers --https=443 http://127.0.0.1:8485" in log
     assert "serve --bg --service=svc:access --https=443 https+insecure://127.0.0.1:18020" in log
     assert "serve --bg --service=svc:access --tcp=2222 tcp://127.0.0.1:18021" in log
-    assert any(f"--set-path=/wallpapers {tools['wallpapers']}" in line for line in log)
-    service_lines = [index for index, line in enumerate(log) if "--service=" in line]
-    assert service_lines
-    assert service_lines[0] > 0
-    assert "svc:terminal" in log[service_lines[-1]]
-    assert "--https=443" in log[service_lines[-1]]
+    assert not any("--set-path=/wallpapers" in line for line in log)
+    assert not any("svc:terminal" in line for line in log)
+    assert not any("svc:cache" in line for line in log)
+    assert not any("svc:sync" in line for line in log)
+    assert not any("svc:agent-tools" in line for line in log)
 
 
 @requires_jq
@@ -245,9 +238,9 @@ def test_unreadable_status_still_declares_every_route(repo_root: Path, tmp_path:
     assert completed.returncode == 0, completed.stderr
     assert "could not read Serve status" in completed.stderr
     state = json.loads(tools["status"].read_text(encoding="utf-8"))
-    assert "/" in state["Web"]["host:443"]["Handlers"]
-    assert "/wallpapers/" in state["Web"]["host:443"]["Handlers"]
-    assert "svc:terminal:443" in state["Services"]
+    assert "Web" not in state
+    assert "svc:wallpapers:443" in state["Services"]
+    assert "svc:access:443" in state["Services"]
 
 
 @requires_jq
@@ -270,9 +263,9 @@ def test_stale_ports_and_services_are_pruned_once(repo_root: Path, tmp_path: Pat
     completed = _run(repo_root, tools)
     assert completed.returncode == 0, completed.stderr
     log = tools["log"].read_text(encoding="utf-8").splitlines()
+    assert log.count("serve --https=443 off") == 1
     assert log.count("serve --https=8446 off") == 1
     assert log.count("serve --https=10000 off") == 1
-    assert "serve --https=443 off" not in log
     assert log.count("serve clear svc:old") == 1
     assert log.count("serve clear svc:agent-ui") == 1
     assert "serve clear svc:immich" not in log
@@ -303,6 +296,7 @@ def test_a_refused_prune_fails_and_stops(repo_root: Path, tmp_path: Path) -> Non
     assert "serve --https=9999 off" not in log
     assert "serve clear " not in log
     assert "svc:terminal" not in log
+    assert "svc:cache" not in log
 
     clear_tools = _setup_tools(
         tmp_path / "clear",
@@ -312,40 +306,36 @@ def test_a_refused_prune_fails_and_stops(repo_root: Path, tmp_path: Path) -> Non
     assert clear.returncode != 0
     assert "could not clear the stale Service svc:old" in clear.stderr
     assert "svc:terminal" not in clear_tools["log"].read_text(encoding="utf-8")
+    assert "svc:wallpapers" in clear_tools["log"].read_text(encoding="utf-8")
 
 
 @requires_jq
-def test_failures_keep_core_ingress_and_terminal_is_last(repo_root: Path, tmp_path: Path) -> None:
-    missing = tmp_path / "missing-wallpapers"
-    tools = _setup_tools(tmp_path / "missing", {})
-    failed = _run(repo_root, tools, wallpapers=missing)
-    assert failed.returncode != 0
-    assert "is missing" in failed.stderr
-    state = json.loads(tools["status"].read_text(encoding="utf-8"))
-    assert state["Web"]["host:443"]["Handlers"]["/"] == {"Proxy": "http://127.0.0.1:2283"}
-    assert "Services" not in state
-
+def test_failures_keep_later_services_and_gated_access_is_last(
+    repo_root: Path, tmp_path: Path
+) -> None:
     refused = _setup_tools(tmp_path / "refused", {})
-    failed_path = _run(repo_root, refused, {"FAKE_FAIL_PATH": "1"})
-    assert failed_path.returncode != 0
+    failed_wallpapers = _run(repo_root, refused, {"FAKE_FAIL_SERVICE_NAME": "svc:wallpapers"})
+    assert failed_wallpapers.returncode != 0
     state = json.loads(refused["status"].read_text(encoding="utf-8"))
-    assert "/" in state["Web"]["host:443"]["Handlers"]
+    assert "svc:opds:443" in state["Services"]
+    assert "svc:wallpapers:443" not in state["Services"]
+    assert "svc:access:443" not in state["Services"]
 
-    terminal_tools = _setup_tools(tmp_path / "terminal", {})
-    failed_terminal = _run(repo_root, terminal_tools, {"FAKE_FAIL_SERVICE_NAME": "svc:terminal"})
-    assert failed_terminal.returncode != 0
-    state = json.loads(terminal_tools["status"].read_text(encoding="utf-8"))
-    assert "svc:terminal:443" not in state["Services"]
-    assert "svc:cache:443" in state["Services"]
-    log = terminal_tools["log"].read_text(encoding="utf-8").splitlines()
-    assert "svc:terminal" in log[-1] or "svc:terminal" in log[-2]
+    access_tools = _setup_tools(tmp_path / "access", {})
+    failed_access = _run(repo_root, access_tools, {"FAKE_FAIL_SERVICE_NAME": "svc:access"})
+    assert failed_access.returncode != 0
+    state = json.loads(access_tools["status"].read_text(encoding="utf-8"))
+    assert "svc:wallpapers:443" in state["Services"]
+    assert "svc:access:443" not in state["Services"]
+    log = access_tools["log"].read_text(encoding="utf-8").splitlines()
+    assert "svc:access" in log[-1]
 
 
 def test_route_tables_match_reviewed_services_and_cli_contract(repo_root: Path) -> None:
     script = (repo_root / SCRIPT).read_text(encoding="utf-8")
-    block = re.search(r"declare -A core_routes=\((.*?)\n\)", script, re.DOTALL)
-    assert block
-    assert re.findall(r"\[(\d+)\]=(\d+)", block.group(1)) == [("443", "2283")]
+    assert "core_routes" not in script
+    assert "--set-path=/wallpapers" not in script
+    assert "--service=svc:opencode" not in script
     services = re.findall(
         r"--service=(svc:[A-Za-z0-9._-]+) --https=443 "
         r"(http://127\.0\.0\.1:[0-9]+|https\+insecure://127\.0\.0\.1:18020)",
@@ -356,24 +346,18 @@ def test_route_tables_match_reviewed_services_and_cli_contract(repo_root: Path) 
         ("svc:immich", "http://127.0.0.1:2283"),
         ("svc:navidrome", "http://127.0.0.1:4533"),
         ("svc:assistant", "http://127.0.0.1:49376"),
-        ("svc:sync", "http://127.0.0.1:8385"),
         ("svc:agent", "http://127.0.0.1:49374"),
         ("svc:dashboard", "http://127.0.0.1:8090"),
-        ("svc:cache", "http://127.0.0.1:18080"),
-        ("svc:agent-tools", "http://127.0.0.1:18015"),
+        ("svc:wallpapers", "http://127.0.0.1:8485"),
         ("svc:access", "https+insecure://127.0.0.1:18020"),
-        ("svc:terminal", "http://127.0.0.1:8082"),
     ]
-    assert services[-1][0] == "svc:terminal"
-    assert services[-2][0] == "svc:access"
+    assert services[-1][0] == "svc:access"
     assert script.count("--service=svc:access --tcp=2222 tcp://127.0.0.1:18021") == 1
     index = re.search(r"^declared_services=\((.*)\)$", script, re.MULTILINE)
     assert index
     assert index.group(1).split() == [name for name, _ in services]
-    assert script.count("--set-path=/wallpapers") == 1
-    assert not re.search(r"--set-path=/wallpapers[^ ]* .*off", script)
-    assert "host:443" not in script or "core_routes" in script
-    assert "--service=svc:opencode" not in script
+    for retired in ("svc:sync", "svc:terminal", "svc:cache", "svc:agent-tools"):
+        assert retired not in script
     assert "--https=443" in script
     service_unit = (repo_root / SERVICE).read_text(encoding="utf-8")
     assert re.search(r"^After=.*zfs-ready@raw-wallpapers\.service", service_unit, re.MULTILINE)
@@ -428,13 +412,10 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
         "svc:immich",
         "svc:navidrome",
         "svc:assistant",
-        "svc:sync",
         "svc:agent",
         "svc:dashboard",
-        "svc:cache",
-        "svc:agent-tools",
+        "svc:wallpapers",
         "svc:access",
-        "svc:terminal",
     ]
     occurrences = re.findall(
         r"--service=(svc:[A-Za-z0-9._-]+) --https=443 "
@@ -447,19 +428,13 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
     assert "--service=svc:access --tcp=2222 tcp://127.0.0.1:18021" in script
     assert "--service=svc:opencode" not in script
     assert "--service=svc:opencode" not in names
-    assert "svc:terminal" == names[-1]
-    core_match = re.search(r"declare -A core_routes=\((.*?)\n\)", script, re.DOTALL)
-    assert core_match
-    core_targets = {
-        int(target) for _, target in re.findall(r"\[(\d+)\]=(\d+)", core_match.group(1))
-    }
-    assert core_targets == {2283}
-    assert script.count("--set-path=/wallpapers") == 1
-    assert not re.search(r"--set-path=/wallpapers[^ ]* .*off", script)
+    assert "svc:access" == names[-1]
+    assert "core_routes" not in script
+    assert "--set-path=/wallpapers" not in script
 
-    route_targets = service_targets | core_targets
-    no_serve_ports = {9222}
-    proxied_pairs = {8384: 8385}
+    route_targets = service_targets
+    no_serve_ports = {9222, 18015, 8384}
+    proxied_pairs: dict[int, int] = {}
     app_containers = [
         repo_root / MATERIA / path
         for path in (
@@ -489,10 +464,15 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
             continue
         front = proxied_pairs.get(port, port)
         assert front in route_targets, (port, front)
-    assert core_targets <= published
     assert not (route_targets & no_serve_ports)
-    assert 8384 in published
-    assert 8385 in service_targets
+    assert 8485 in service_targets
+    wallpapers = (repo_root / MATERIA / "wallpapers/wallpapers.container").read_text(
+        encoding="utf-8"
+    )
+    assert "Network=host" in wallpapers
+    assert "bind 127.0.0.1" in (repo_root / MATERIA / "wallpapers/Caddyfile").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_serve_static_core_routes_banner_and_status_behavior(
@@ -502,11 +482,14 @@ def test_serve_static_core_routes_banner_and_status_behavior(
     completed = _run(repo_root, tools, {"FAKE_STATUS_FAIL": "1"})
     assert completed.returncode == 0, completed.stderr
     log = tools["log"].read_text(encoding="utf-8").splitlines()
-    assert sum(1 for line in log if "--bg --https=" in line) >= 2
-    assert all("--https=443" in line for line in log if "--bg --https=" in line)
+    assert sum(1 for line in log if "--service=" in line) >= 8
+    assert all(
+        "--https=443" in line or "--tcp=2222" in line for line in log if "--bg --service=" in line
+    )
     state = json.loads(tools["status"].read_text(encoding="utf-8"))
-    assert list(state["Web"]) == ["host:443"]
+    assert "Web" not in state
     assert "svc:opencode:443" not in state.get("Services", {})
+    assert "svc:agent-tools:443" not in state.get("Services", {})
     assert state["Services"]["svc:assistant:443"]["Proxy"] == "http://127.0.0.1:49376"
     assert state["Services"]["svc:agent:443"]["Proxy"] == "http://127.0.0.1:49374"
-    assert state["Services"]["svc:agent-tools:443"]["Proxy"] == "http://127.0.0.1:18015"
+    assert state["Services"]["svc:wallpapers:443"]["Proxy"] == "http://127.0.0.1:8485"

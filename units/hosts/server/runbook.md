@@ -936,55 +936,20 @@ uv run --locked --all-packages homelab-tooling secrets-operator verify
 
 ## 4. Deploy
 
-### 4.1 Create the fleet check
+### 4.1 Prove the public names and CAA
 
-One check covers the public edge and the tailnet names: `homelab.tooling.cli verify-fleet`
-iterates both classes and prints one verdict, and
-`.github/workflows/verify-fleet.yml` runs it daily. It reads its ping URL from the
-`deploy-notify` Environment; give that environment the `main`-only branch policy
-2.3 gives `server-image`. It joins the tailnet as `tag:probe` through a **trust
-credential** (Settings › Trust credentials › OIDC), so the job holds no secret:
-the credential's claims must accept this repository (subject
-`repo:smores56/homelab:environment:deploy-notify`), it carries
-`tag:probe`, and its client id and audience are set as environment *variables*:
+The scheduled fleet check and `verify-fleet` workflow are retired; probe the
+public names and certificate authority from an operator checkout or the edge
+itself. `verify-caa` remains the zone-policy probe:
 
 ```sh
-gh variable set TS_OIDC_CLIENT_ID --env deploy-notify --repo smores56/homelab
-gh variable set TS_OIDC_AUDIENCE --env deploy-notify --repo smores56/homelab
+CAA_ZONE=sammohr.dev PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-caa
+for name in photos opds wallpapers recovery mta-sts; do
+  curl -sS -o /dev/null -w "$name.sammohr.dev %{http_code}\n" "https://$name.sammohr.dev/"
+done
 ```
 
-A join that fails with "provide either an auth key, OAuth secret and tags, or
-federated identity" means those two variables are unset — the job then pages
-`smoresnet-fleet` rather than passing quietly. Create the check in the project with a `1 day` period
-and a `6 hour` grace, then copy its ping URL in:
-
-```sh
-OWNER=$(cat ~/.config/smores56-agent/owner-token)
-printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
-  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab
-```
-
-Run it once so the check has an answer, and read the job's own output: it prints
-one `ok`/`FAIL`/`note` line per probe, then one verdict.
-
-```sh
-GH_TOKEN="$OWNER" gh workflow run verify-fleet.yml --repo smores56/homelab
-GH_TOKEN="$OWNER" gh run watch --repo smores56/homelab
-```
-
-The check needs a tailnet node for the names class and DNS plus TLS for the edge
-class, so it is also the operator's tool during an outage; `--dry-run` prints the
-plan without contacting anything:
-
-```sh
-PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet --dry-run                     # the nine entries and the CAA row
-PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet                               # one verdict
-FLEET_CERT_MIN_DAYS=100000 PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet     # every certificate leg, red
-CAA_ZONE=example.com PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-caa            # a zone with no CAA, a notice
-```
-
-`verify-caa` prints a `note` and exits 0 until the zone's `CAA` records exist;
-its exit status folds into the fleet verdict.
+`verify-caa` prints a `note` and exits 0 until the zone's `CAA` records exist.
 
 ### 4.3 Create the deploy plane's check
 
@@ -1343,39 +1308,33 @@ red for hours (`#1220`).
 | `smortress-deploy` | 5m / 15m | the image update and `deploy-page` on a failed unit | high |
 | `smortress-data` | 15m / 45m | `data-health.timer` probing the pool, LUKS and decrypt units | high |
 | `smoresnet-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
-| `smoresnet-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
 
-All four checks live in one project (the assert reads that project with one
+All three checks live in one project (the assert reads that project with one
 key), and they are declared with exactly the slugs, periods and graces in the
 table above — `uv run --locked --all-packages homelab-tooling notify-sync --assert`
 compares them.
 
 Two Pushover integrations, created once in the project with **no checks
-selected** so they apply to all four, then toggled per check: `pushover` (priority
+selected** so they apply to all three, then toggled per check: `pushover` (priority
 1, which bypasses quiet hours) and `pushover-emergency` (priority 2, retry 300s,
 expire 3600s, repeating until acknowledged). Emergency is only on `smoresnet-boot`:
 it is the one condition that is actionable and does not clear itself. Email stays
-enabled on all four — an alert whose only transport is the phone has no second way
+enabled on all three — an alert whose only transport is the phone has no second way
 to arrive — and Account Settings › Email Reports › hourly "any check down" is the
 backstop for when the phone channel is the thing that broke.
 
 Two operator values, and one command that proves them:
 
 ```sh
-# the document a host stages: the same one-line-per-check file CI carries
-printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
-  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab
 # a READ-ONLY project key: the assert can read every check and change none
-GH_TOKEN="$OWNER" gh secret set HEALTHCHECKS_READ_KEY --env deploy-notify \
-  --repo smores56/homelab
 uv run --locked --all-packages homelab-tooling notify-sync --assert     # HEALTHCHECKS_API_KEY in the environment
 ```
 
 `--assert` fails on a declared check the account lacks, and on a period or grace
 that drifted; a check in the account that the declaration does not name is a
-`note` (delete it, or add the row) and fails only under `--strict`. The daily
-workflow runs it beside the fleet probe, and an assert failure pings
-`smoresnet-fleet`'s `/fail` so the assertion pages rather than only reddening a run.
+`note` (delete it, or add the row) and fails only under `--strict`. The
+Pull request gate runs `check-notify`; the retired fleet and reboot-report
+workflows no longer call either probe.
 
 Rotating anything here is one edit plus one stage: the check urls are
 `hosts.server.notifications` in `units/materia/state/secrets/vault.yml` (§3.2), the edge's copy is staged by hand
@@ -3318,7 +3277,7 @@ SoftRebootsCount` counts userspace restarts, and `/proc/sys/kernel/random/boot_i
 moves only on a full reboot, so each window writes `soft`, `full` or `none` for
 the previous one to `/var/lib/homelab/update/restarts.tsv` (§4.5's timer, one
 window behind). The weekly report reads it when it is handed the file --
-`uv run --locked --all-packages homelab-tooling reboot-report --since <date> --host server --restarts <dump>` with
+the local `/var/lib/homelab/update/restarts.tsv` record with
 that host's `/var/lib/homelab/update/restarts.tsv` copied off the box. The CI
 run cannot reach a host, so its issues say `unknown` rather than guess.
 

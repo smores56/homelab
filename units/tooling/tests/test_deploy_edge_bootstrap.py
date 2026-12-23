@@ -234,7 +234,7 @@ def test_site_env_carries_upstreams_derived_from_tailnet_domain(edge: EdgeHarnes
     values = dict(line.split("=", 1) for line in text.splitlines())
     assert values["IMMICH_UPSTREAM"] == "https://immich.stonecat-jazz.ts.net"
     assert values["OPDS_UPSTREAM"] == "https://opds.stonecat-jazz.ts.net"
-    assert values["CACHE_UPSTREAM"] == "https://cache.stonecat-jazz.ts.net"
+    assert values["WALLPAPERS_UPSTREAM"] == "https://wallpapers.stonecat-jazz.ts.net"
     assert values["SMORTRESS_FQDN"] == "smortress.stonecat-jazz.ts.net"
     assert values["EDGE_ACME_EMAIL"] == "ops@example.com"
 
@@ -270,7 +270,7 @@ def test_validated_values_are_the_ones_about_to_be_installed(edge: EdgeHarness) 
         "EDGE_ACME_EMAIL=ops@example.com",
         "IMMICH_UPSTREAM=https://immich.stonecat-jazz.ts.net",
         "OPDS_UPSTREAM=https://opds.stonecat-jazz.ts.net",
-        "CACHE_UPSTREAM=https://cache.stonecat-jazz.ts.net",
+        "WALLPAPERS_UPSTREAM=https://wallpapers.stonecat-jazz.ts.net",
     ):
         assert value in args
     calls = edge.log_text("podman-calls").splitlines()
@@ -483,10 +483,7 @@ def test_commit_that_is_not_40_hex_is_refused(edge: EdgeHarness) -> None:
 def test_summary_names_probe_and_tofu_ordering(edge: EdgeHarness) -> None:
     proc = edge.run_ok(standard_document(), "--host-key", str(edge.kit))
     text = combined(proc)
-    assert (
-        "PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet"
-        in text
-    )
+    assert "probe the public names over TLS" in text
     assert "units/tofu/state/terraform.tfvars" in text
 
 

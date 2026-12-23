@@ -74,6 +74,7 @@ if [[ -z $status ]]; then
         https://photos.sammohr.dev/*) status=${STUB_UPSTREAM_STATUS:-200} ;;
         https://opds.sammohr.dev/*) status=${STUB_UPSTREAM_STATUS:-401} ;;
         https://recovery.sammohr.dev/*) status=${STUB_UPSTREAM_STATUS:-401} ;;
+        https://wallpapers.sammohr.dev/*) status=${STUB_UPSTREAM_STATUS:-200} ;;
         https://bootstrap.sammohr.dev/*) status=302 ;;
         https://resume.sammohr.dev/*) status=302 ;;
         https://keyboards.sammohr.dev/*) status=${STUB_KEYBOARDS_STATUS:-301} ;;
@@ -122,11 +123,12 @@ def _combined(proc: subprocess.CompletedProcess[str]) -> str:
 def test_serving_edge_passes(health_env: HealthEnv) -> None:
     proc = health_env.run()
     assert proc.returncode == 0, _combined(proc)
-    assert len(health_env.probe_lines()) == 8
+    assert len(health_env.probe_lines()) == 9
     output = _combined(proc)
     assert "photos.sammohr.dev: answered 200 (advisory" in output
     assert "opds.sammohr.dev: answered 401 (advisory" in output
     assert "recovery.sammohr.dev: answered 401 (advisory" in output
+    assert "wallpapers.sammohr.dev: answered 200 (advisory" in output
     assert any(
         "https://mta-sts.sammohr.dev/.well-known/mta-sts.txt" in line
         for line in health_env.probe_lines()
@@ -140,8 +142,9 @@ def test_upstreams_502_never_fail_boot(health_env: HealthEnv) -> None:
     assert "photos.sammohr.dev: answered 502 (advisory" in output
     assert "opds.sammohr.dev: answered 502 (advisory" in output
     assert "recovery.sammohr.dev: answered 502 (advisory" in output
+    assert "wallpapers.sammohr.dev: answered 502 (advisory" in output
     lines = health_env.probe_lines()
-    for name in ("photos", "opds", "recovery"):
+    for name in ("photos", "opds", "recovery", "wallpapers"):
         assert sum(f"{name}.sammohr.dev" in line for line in lines) == 1
 
 
@@ -166,7 +169,7 @@ def test_redirect_wrong_status_fails(health_env: HealthEnv) -> None:
 def test_required_probes_are_only_owned_names(health_env: HealthEnv) -> None:
     assertions = health_env.assertions.read_text(encoding="utf-8")
     lines = assertions.splitlines()
-    for name in ("photos", "opds", "recovery"):
+    for name in ("photos", "opds", "recovery", "wallpapers"):
         assert not any(re.match(rf"^\s*probe_name {name}\.", line) for line in lines)
     for name, code in (
         ("bootstrap.sammohr.dev", "302"),

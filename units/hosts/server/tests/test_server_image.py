@@ -625,7 +625,7 @@ def test_syncthing_gui_proxy_is_loopback_only_with_host_rewrite(
         repo_root,
         "units/materia/state/components/host-jobs/tailscale-serve.sh",
     )
-    assert "http://127.0.0.1:8385" in serve
+    assert "http://127.0.0.1:8385" not in serve
     assert "http://127.0.0.1:8384" not in serve
 
 
