@@ -27,6 +27,7 @@ ReadOnlyPaths=-/etc/homelab
 ExecStart=/usr/bin/grub2-editenv /boot/grub2/grubenv set boot_success=1 boot_counter=3
 ExecStartPost=/usr/bin/grub2-editenv /boot/grub2/grubenv unset default
 ExecStartPost=/usr/libexec/deploy-page --ok %n
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

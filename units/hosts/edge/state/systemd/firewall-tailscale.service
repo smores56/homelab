@@ -6,14 +6,14 @@
 # <interface> is the permanent declaration, and this unit is what applies it to
 # the interface that appeared afterwards.
 #
-# Conditioned on the enrollment marker, not on the state file: a host that has not
-# joined yet has no tailnet interface to bind, so the unit is skipped rather than
-# waiting 120 s and failing on a fresh install. The marker is written only after
-# `tailscale up` succeeds (tailscale-up.service), so a failed join is that unit's
-# failure to report, not this one's.
+# Conditioned on the operator's enrollment marker, not on the state file: a host
+# that has not joined yet has no tailnet interface to bind, so the unit is
+# skipped rather than waiting 120 s and failing on a fresh install. The operator
+# writes the marker after a manual `tailscale up` succeeds, so a failed join is
+# reported by that manual step, not by this unit.
 Description=Bind tailscale0 to the firewalld tailscale zone
 Requires=firewalld.service tailscaled.service
-After=firewalld.service tailscaled.service tailscale-up.service
+After=firewalld.service tailscaled.service
 ConditionPathExists=/var/lib/homelab/tailscale-enrolled
 
 [Service]
@@ -26,6 +26,7 @@ RemainAfterExit=yes
 # the edge's helper takes it for its two, the Pi's for its one.
 ExecStart=/usr/libexec/firewall-bind tailscale
 TimeoutStartSec=180
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

@@ -17,7 +17,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `state/pins.env` | every external reference this image owns: `BASE_IMAGE` (the shared `ghcr.io/ublue-os/ucore-minimal:stable` stream) and `FEDORA_VERSION=45`; shared tool pins live in `units/platform/state/pins.env`. The runtime layers' pins are `state/sysext/layers/laptop-credential-apps/1password.env` and `zen.env`. User tools and desktop Flatpaks are declared and locked in the dotfiles mise profiles |
 | `image/Containerfile` | the committed static Containerfile deriving from upstream `ghcr.io/ublue-os/ucore-minimal:stable`. The derived image keeps the boot/login/network/firmware contract, the Flatpak client with its masked system helper, config copy, unit enables, `bootc container lint` and a discarded `validate` stage running `homelab-tooling build-check laptop`; the desktop/session runtime stack and its dependency closure live in the three unsigned sysext layers, never the image. A `python-runtime` stage builds the pinned Python runtime and tiny `homelab-boot-helper` venv inline from upstream uv and Debian |
 | `state/rootfs/` | files copied into `/`: greetd autologin, portal override, the key-only root sshd drop-in and public/tailnet firewalld zones for the Warpgate target, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, the boot tmpfiles, and the thin POSIX shims for the runtime modules |
-| `state/systemd/` | the laptop's image-owned controller units copied to `/usr/lib/systemd/system/`: `materia-update.service`/`materia-update.timer` for the rootful Materia host and `tailscale-up.service` for the operator-staged tailscale auth key |
+| `state/systemd/` | the laptop's image-owned controller units copied to `/usr/lib/systemd/system/`: `materia-update.service`/`materia-update.timer` for the rootful Materia host and `tailscale-operator.service` for Tailscale operator access |
 | `state/sysext/` | the laptop's three unsigned runtime system-extension layers: `layers/laptop-desktop-runtime`, `layers/laptop-session-apps` and `layers/laptop-credential-apps`, each with its own `manifest.toml`, `payload.tsv`, `packages.txt` and pins/authored files (`1password.env`, `zen.env`, `zen/distribution/policies.json`), plus the static `layers.toml`; the shared recipe scripts live in `units/platform/state/sysext/` and the laptop scripts are compatibility entry points. `publish.yml` / `publish-sysext.yml` stage each layer as `<host>-<layer>.sysext.raw` with its own release stream, digest and `.prev` |
 | shared `units/platform/state/systemd/` and `sysext/sysext-update.sh` | the `/usr/libexec/sysext-update` updater shim and static shared boot-plane units copied into the image; the laptop's per-host units/drop-ins live in `state/systemd/` |
 | `src/homelab/laptop/` | the host Python package: runtime modules `bootc_update_reminder.py`, `dp_edid_reprobe.py`, `firewall_zones.py` and `session.py` |
@@ -67,18 +67,27 @@ boot-secrets and no boot-vault content. The controller pulls
 `network-online.target`, decrypts the central vault with SOPS using the
 operator-staged, root-only machine age identity at `/var/lib/homelab/age/keys.txt`,
 and writes `/var/lib/materia/first-sync.complete` only after a successful sync.
-`tailscale-up.service` reads the operator-staged tailscale auth key at
-`/etc/homelab/tailscale-authkey` as a systemd credential and writes
-`/var/lib/homelab/tailscale-enrolled` after a successful join. Neither key nor
-the first-sync marker ever enters the image.
+The tailnet join is manual (`sudo tailscale up --ssh=false --operator=smores`);
+no Tailscale auth key, join unit or first-sync marker ever enters the image.
 
-The shared `principals` component declares the laptop's `agent` principal,
-private home, linger, subordinate IDs and ACLs, and the laptop's native
-`agent-laptop` Materia component seeds the rootless agent-coding Quadlet,
-pinned mise tools, one-coordinator plugin, credential-free OpenCode config and
-its `agent-laptop-coding-password` secret, plus the secret-free
-agentgateway/MCP relay for the reviewed GitHub and TinyFish MCP tools; it
-contains no server-only assistant, local model or collector. The
+`smorespro` runs the `agent-laptop` and `owner-secrets` Materia components.
+`owner-secrets` is prepared to render five mode-0600 owner files under
+`/var/home/smores` (`.config/gh/token`, `.ssh/id_smortress`,
+`.config/opencode/server-password`,
+`.config/noctalia/fastmail-caldav-password`, `.config/sops/keys.age`) once the
+owner migration adds the five `components.owner-secrets.*` leaves declared in
+`docs/secrets.md`; until then its manifest declares no secrets, the oneshot
+service is lazy/disabled and the renderer fails closed.
+`agent-laptop` runs the rootful numeric `agent-coding` Quadlet as `1000:1000`
+with state at `/var/lib/state/agent/coding`, Documents mounted read-write, and
+shared config mounted read-only from the component; its entrypoint installs
+the pinned mise tools, one-coordinator plugin and credential-free OpenCode
+config into per-agent state and renders only the runtime `service.json` from
+the `agent-laptop-coding-password` Podman secret. It also carries the
+secret-free agentgateway/MCP relay for the reviewed GitHub and TinyFish MCP
+tools; it contains no server-only assistant, local model or collector, and no
+OS `agent` account, account installer, linger, subuid range or user manager
+exists. The
 controller is intentionally not ordered against greetd, so network unavailability
 or a failed sync leaves the local shell and login usable; the persistent timer
 and `sudo systemctl start materia-update.service` retry it. Health and drift

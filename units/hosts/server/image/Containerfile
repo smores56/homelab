@@ -416,8 +416,6 @@ RUN set -eux; \
       access-bootstrap.service \
       crypttab-fix.service \
       firewalld.service \
-      tailscale-up.service \
-      tailscale-ssh-off.service \
       sops-decrypt.service \
       user-password.service \
       tailscaled.service \

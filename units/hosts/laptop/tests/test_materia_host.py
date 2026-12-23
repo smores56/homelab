@@ -27,7 +27,7 @@ def _key_value(lines: list[str], key: str) -> list[str]:
 
 def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     manifest = tomllib.loads(_read(MATERIA / "MANIFEST.toml"))
-    assert manifest["Hosts"]["smorespro"] == {"Components": ["principals", "agent-laptop"]}
+    assert manifest["Hosts"]["smorespro"] == {"Components": ["agent-laptop", "owner-secrets"]}
     assert manifest["Hosts"]["smoresnet"] == {"Components": ["gateway"]}
     assert "agent" in manifest["Hosts"]["smortress"]["Components"]
 
@@ -35,10 +35,9 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     assert component["Secrets"] == ["agent-laptop-coding-password"]
     rows = {row["Service"]: row for row in component["Services"]}
     assert repo_resources(rows) >= {
-        "agent-laptop-setup.service",
-        "agent-laptop-setup.sh",
+        "agent-coding.container",
         "templates/coding/AGENTS.md",
-        "templates/coding/agent-coding.container.txt",
+        "templates/coding/entrypoint.sh",
         "templates/coding/mise-agent.toml",
         "templates/coding/opencode.json",
         "templates/coding/shell/opencode/bash",
@@ -52,19 +51,29 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     }
     for forbidden in ("assistant", "llama", "agent-model", "agent-collect", "browser"):
         assert not any(forbidden in name for name in resources), forbidden
-    assert "templates/coding/agent-coding.container.txt" in resources
+    assert "agent-coding.container" in resources
 
     config = json.loads(_read(COMPONENT / "templates/coding/opencode.json"))
     assert config["mcp"]["servers"]["agent-tools"]["type"] == "remote"
     assert config["mcp"]["servers"]["agent-tools"]["url"] == (
         "https://agent-tools.stonecat-jazz.ts.net/mcp"
     )
-    rootless = _read(COMPONENT / "templates/coding/agent-coding.container.txt")
-    assert "Network=pasta" in rootless
-    assert "PublishPort=127.0.0.1:49374:49374" in rootless
-    assert "RunInit=true" in rootless
-    assert "Secret=" not in rootless
-    assert "/var/home/agent/.local/bin/opencode" in rootless
+    coding = _read(COMPONENT / "agent-coding.container")
+    assert "User=1000:1000" in coding
+    assert "Network=host" in coding
+    assert "Tmpfs=/tmp:rw" in coding
+    assert "Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z" in coding
+    assert "Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw" in coding
+    assert (
+        "Volume=/var/lib/materia/components/agent-laptop/templates/coding:/opt/agent-config:ro,z"
+        in coding
+    )
+    assert (
+        "Secret=materia-agent-laptop-coding-password,type=mount,"
+        "target=/run/secrets/agent-coding-password,uid=1000,gid=1000,mode=0400"
+    ) in coding
+    assert "Entrypoint=/opt/agent-config/entrypoint.sh" in coding
+    assert "Network=pasta" not in coding and "/var/home/agent" not in coding
 
 
 def repo_resources(rows: dict[str, dict[str, object]]) -> set[str]:
@@ -84,9 +93,9 @@ def test_laptop_image_selects_materia_runtime_and_controller_contract() -> None:
         "podman.socket",
         "materia-update.service",
         "materia-update.timer",
-        "tailscale-up.service",
     ):
         assert re.search(rf"^[ \t]+{re.escape(enabled)}(?:[ \t;\\]|$)", rendered, re.MULTILINE)
+    assert not re.search(r"^[ \t]+tailscale-up\.service(?:[ \t;\\]|$)", rendered, re.MULTILINE)
     assert "policycoreutils" in rendered and "podman;" in rendered
     assert "test -x /usr/bin/podman" in rendered
     assert "test -L /etc/systemd/system/sockets.target.wants/podman.socket" in rendered
@@ -103,6 +112,7 @@ def test_laptop_image_selects_materia_runtime_and_controller_contract() -> None:
         "Z /var/lib/materia/scripts - - - -",
         "d /var/lib/homelab 0700 root root -",
         "d /var/lib/homelab/age 0700 root root -",
+        "d /var/lib/state/agent/coding 0750 1000 1000 -",
     ):
         assert line in tmpfiles
 
@@ -117,7 +127,7 @@ def test_laptop_image_selects_materia_runtime_and_controller_contract() -> None:
 def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
     service = _unit_lines(UNIT / "state/systemd/materia-update.service")
     timer = _unit_lines(UNIT / "state/systemd/materia-update.timer")
-    tailscale_up = _unit_lines(UNIT / "state/systemd/tailscale-up.service")
+    assert not (UNIT / "state/systemd/tailscale-up.service").exists()
 
     assert _key_value(service, "Description") == [
         "Materia: apply the laptop runtime state repository"
@@ -126,7 +136,7 @@ def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
     after = " ".join(_key_value(service, "After"))
     assert "network-online.target" in after
     assert "podman.socket" in after
-    assert "tailscale-up.service" in after
+    assert "tailscale-up.service" not in after
     assert _key_value(service, "Wants") == ["network-online.target"]
     assert _key_value(service, "Type") == ["oneshot"]
     assert _key_value(service, "WantedBy") == ["multi-user.target"]
@@ -163,20 +173,6 @@ def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
     assert "Persistent=true" in timer
     assert "Unit=materia-update.service" in timer
     assert _key_value(timer, "WantedBy") == ["timers.target"]
-
-    assert "ConditionPathExists=/etc/homelab/tailscale-authkey" in tailscale_up
-    assert "ConditionPathExists=!/var/lib/homelab/tailscale-enrolled" in tailscale_up
-    assert "LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey" in tailscale_up
-    assert "Requires=firewalld.service tailscaled.service" in tailscale_up
-    assert "sysext-first-boot.service" in " ".join(_key_value(tailscale_up, "After"))
-    assert "ExecStartPre=/usr/bin/install -d -m 0700 /var/lib/homelab" in tailscale_up
-    assert any(
-        "--hostname=smorespro" in value and "--ssh=false" in value
-        for value in _key_value(tailscale_up, "ExecStart")
-    )
-    assert _key_value(tailscale_up, "ExecStartPost") == [
-        "/usr/bin/touch /var/lib/homelab/tailscale-enrolled"
-    ]
 
 
 def test_sync_failure_leaves_no_marker_and_no_boot_block() -> None:
@@ -223,7 +219,8 @@ def test_no_staged_secret_or_key_enters_laptop_image() -> None:
     assert not (UNIT / "state/rootfs/etc/homelab/tailscale-authkey").exists()
     rendered = (REPO / "units/hosts/laptop/image/Containerfile").read_text(encoding="utf-8")
     assert "test ! -e /var/lib/homelab/age/keys.txt" in rendered
-    assert "test ! -e /etc/homelab/tailscale-authkey" in rendered
+    assert "tailscale-authkey" not in rendered
+    assert "tailscale-up.service" not in rendered
     assert "test ! -e /var/lib/materia/first-sync.complete" in rendered
     # The component's coding password is its only secret row; no token from
     # another component leaks into agent-laptop.
@@ -244,8 +241,7 @@ def test_runbook_and_readme_document_provisioning_health_and_drift() -> None:
         "/var/lib/homelab/age/keys.txt",
         "sudo install -d -m 0700 -o root -g root /var/lib/homelab/age",
         "sudo install -m 0600 -o root -g root",
-        "/etc/homelab/tailscale-authkey",
-        "sudo systemctl restart tailscale-up.service",
+        "sudo tailscale up --ssh=false --operator=smores",
         "sudo systemctl start materia-update.service",
         "/var/lib/materia/first-sync.complete",
         "sudo journalctl -b -u materia-update.service --no-pager",
@@ -260,7 +256,6 @@ def test_runbook_and_readme_document_provisioning_health_and_drift() -> None:
         "no boot-vault",
         "agent-laptop",
         "/var/lib/homelab/age/keys.txt",
-        "/etc/homelab/tailscale-authkey",
         "/var/lib/materia/first-sync.complete",
     ):
         assert needle in readme, needle

@@ -379,8 +379,7 @@ RUN set -eux; \
       materia-update.service \
       materia-update.timer \
       tailscaled.service \
-      tailscale-operator.service \
-      tailscale-up.service; \
+      tailscale-operator.service; \
     systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer \
       flatpak-system-helper.service; \
     systemctl set-default graphical.target
@@ -413,18 +412,14 @@ RUN set -eux; \
     test -x /usr/bin/podman; \
     test -f /usr/lib/systemd/system/materia-update.service; \
     test -f /usr/lib/systemd/system/materia-update.timer; \
-    test -f /usr/lib/systemd/system/tailscale-up.service; \
     test -e /etc/systemd/system/multi-user.target.wants/materia-update.service; \
     test -e /etc/systemd/system/timers.target.wants/materia-update.timer; \
     test -L /etc/systemd/system/sockets.target.wants/podman.socket; \
-    test -e /etc/systemd/system/multi-user.target.wants/tailscale-up.service; \
     test -f /etc/selinux/targeted/policy/policy.35; \
     semanage fcontext -l | awk '$1 == "/var/lib/materia/scripts(/.*)?" && $NF ~ /:bin_t:/ { found = 1 } END { exit !found }'; \
     test ! -e /var/lib/homelab/age/keys.txt; \
-    test ! -e /etc/homelab/tailscale-authkey; \
     test ! -e /etc/homelab/notifications.yaml; \
     test ! -e /var/lib/materia/first-sync.complete; \
-    test ! -e /var/lib/homelab/tailscale-enrolled; \
     test ! -e /var/lib/materia/source; \
     test ! -e /var/lib/materia/components; \
     ! grep -rqE 'AGE-SECRET-''KEY-|tskey-''auth-|[[:space:]]BEGIN (RSA |OPENSSH )?PRIVATE KEY' /etc /usr/lib/systemd/system /usr/share/homelab

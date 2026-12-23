@@ -204,7 +204,6 @@ RUN set -eux; \
       firewall-public.service \
       firewall-prejoin.service \
       firewall-tailscale.service \
-      tailscale-up.service \
       tailscaled.service; \
     systemctl mask rpm-ostreed-automatic.timer bootc-fetch-apply-updates.timer
 
@@ -271,9 +270,6 @@ RUN set -eux; \
     grep -q '<icmp-block name="echo-request"/>' /usr/share/homelab/firewalld/zones/public.xml; \
     grep -q '<interface name="tailscale0"/>' /usr/share/homelab/firewalld/zones/tailscale.xml; \
     ! grep -rlE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes' /etc/ssh/sshd_config.d | grep -qv '90-enable-localhost-passwords.conf' || { echo "a password-auth sshd drop-in shipped: the edge is keys only" >&2; exit 1; }; \
-    grep -qF -- '--ssh=false' /usr/lib/systemd/system/tailscale-up.service || { echo "the join unit does not turn Tailscale SSH off" >&2; exit 1; }; \
-    grep -qF -- 'LoadCredential=tailscale-authkey' /usr/lib/systemd/system/tailscale-up.service || { echo "the join unit does not read its key from a credential" >&2; exit 1; }; \
-    test ! -e /etc/homelab/tailscale-authkey || { echo "an auth key is in the image" >&2; exit 1; }; \
     test ! -e /etc/homelab/webhook-secret.yaml || { echo "a webhook secret is in the image" >&2; exit 1; }; \
     test ! -e /etc/caddy/site.env || { echo "the Caddy environment file is in the image: its upstreams are the operator's" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/image-update.timer || { echo "the daily image update timer is missing" >&2; exit 1; }; \

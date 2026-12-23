@@ -16,6 +16,7 @@ Type=oneshot
 # so a hung probe cannot hold the session open past the default start timeout.
 TimeoutStartSec=30
 ExecStart=/usr/libexec/dp-edid-reprobe
+PrivateTmp=yes
 
 [Install]
 WantedBy=graphical.target

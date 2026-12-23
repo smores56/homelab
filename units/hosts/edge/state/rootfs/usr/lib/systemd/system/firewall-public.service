@@ -19,6 +19,7 @@ After=firewalld.service network-online.target firewall-zones.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/firewall-bind public
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target
