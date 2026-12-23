@@ -1,3 +1,0 @@
-#!/bin/sh
-# Thin shim: the forwarded-agent publisher lives in the boot helper runtime.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli ssh-agent-sock "$@"
