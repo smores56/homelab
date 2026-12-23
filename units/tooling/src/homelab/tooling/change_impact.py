@@ -460,6 +460,7 @@ class PlaneCatalog:
             "units/secrets/",
             "units/recovery/",
             "units/agents/",
+            "units/python-base/",
             "units/boot-helper/",
             "units/homelab/",
         )
