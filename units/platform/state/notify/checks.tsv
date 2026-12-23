@@ -6,11 +6,9 @@
 # the account, so the declaration, the pinger and the dashboard say one word for
 # one thing. `delivery` is a comma list of integrations; email is on every row
 # because an alert whose only transport is the phone has no second way to arrive.
-# A pinger is the file that answers the check and must name it in its own text.
-# A host fact (`units/platform/state/hosts.d/*.env` setting PLANE_PING_KEY) is also a valid entry:
-# it is what binds a shared unit to this host's check, whose text then says only
-# {{PLANE_PING_KEY}}. homelab-tooling check-notify proves both, and proves the document
-# is declared in every file that stages it.
-smortress-deploy	5m	15m	pushover:high,email	units/platform/state/hosts.d/server.env
+# A pinger is the file that answers the check and must name it in its own text
+# or bind it through DEPLOY_PING_KEY=. homelab-tooling check-notify proves both,
+# and proves the document is declared in every file that stages it.
+smortress-deploy	5m	15m	pushover:high,email	units/hosts/server/state/systemd/deploy-page@.service
+smoresnet-boot	1d	6h	pushover:emergency,email	units/hosts/edge/state/systemd/deploy-page@.service
 smortress-data	15m	45m	pushover:high,email	units/boot-helper/src/homelab/boot_helper/data_health.py
-smoresnet-boot	1d	6h	pushover:emergency,email	units/platform/state/hosts.d/edge.env

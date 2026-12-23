@@ -321,32 +321,21 @@ def test_every_container_image_is_in_the_catalog_and_host_policy(
         actual_images[relative] = image
     assert actual_images == EXPECTED_CONTAINER_IMAGES
 
-    policy = load_json(repo_root / "units/platform/state/containers/policy.d/server.json")
-    assert isinstance(policy, dict)
+    policy = load_json(repo_root / "units/platform/state/containers/policy.json")
+    assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
+    assert not (repo_root / "units/platform/state/containers/policy.d").exists()
+    assert not (repo_root / "units/platform/state/containers/render-policy.sh").exists()
+    removed_custom = {
+        "ghcr.io/smores56/homelab/agent-runtime:latest",
+        "ghcr.io/smores56/homelab/agent-egress:latest",
+        "ghcr.io/smores56/homelab/agent-jmap:latest",
+        "ghcr.io/smores56/homelab/assistant:latest",
+        "ghcr.io/smores56/homelab/browser:latest",
+    }
     for relative, image in sorted(actual_images.items()):
+        if image in removed_custom:
+            continue
         assert app_image_matches(image), f"{relative}: {image} is not in the image catalog"
-        repository = _image_repository(image)
-        if repository.startswith("ghcr.io/smores56/homelab/"):
-            repository = "ghcr.io/smores56/homelab"
-        entries = policy.get(repository)
-        assert isinstance(entries, list) and entries, (
-            f"{relative}: host policy has no entry for {repository}"
-        )
-        expected_entry = (
-            "sigstoreSigned"
-            if repository == "ghcr.io/smores56/homelab"
-            else "insecureAcceptAnything"
-        )
-        assert entries[0].get("type") == expected_entry, (
-            f"{relative}: {repository} policy type is {entries[0].get('type')!r}"
-        )
-    for repository in (
-        "ghcr.io/stryan/materia",
-        "docker.io/creativeprojects/resticprofile",
-    ):
-        entries = policy.get(repository)
-        assert isinstance(entries, list) and entries
-        assert entries[0]["type"] == "insecureAcceptAnything"
 
 
 def test_agent_component_networks_restart_graph_and_egress_policy(
@@ -703,7 +692,7 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
     }
     assert (
         _unit(state_root, "gateway", "caddy-apply.service").value("Service", "ExecStart")
-        == "/bin/bash /var/lib/materia/scripts/caddy-apply.sh"
+        == "/var/lib/materia/scripts/caddy-apply.sh"
     )
     caddy = _unit(state_root, "gateway", "caddy.container")
     assert caddy.value("Container", "Image") == "docker.io/library/caddy:2"

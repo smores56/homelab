@@ -17,7 +17,7 @@ BROKER = f"{GATEWAY}/config.yaml"
 EGRESS = f"{GATEWAY}/egress.yaml"
 IMMICH_SCHEMA = f"{GATEWAY}/immich.openapi.json"
 FASTMAIL_SCHEMA = f"{GATEWAY}/fastmail.openapi.json"
-POLICY = "units/platform/state/containers/policy.d/server.json"
+POLICY = "units/platform/state/containers/policy.json"
 ASSISTANT_CONFIG = "units/materia/state/components/agent/templates/opencode.json"
 DIGEST_IMAGE = (
     "cr.agentgateway.dev/agentgateway@sha256:"
@@ -56,10 +56,6 @@ def _active(text: str) -> str:
 
 
 def _text(repo_root: Path, relative: str) -> str:
-    if relative == "units/hosts/server/image/Containerfile":
-        from homelab.tooling.modules import render_host_text
-
-        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -335,7 +331,7 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
     assert f"agentgateway|{DIGEST_IMAGE}" in APP_IMAGES
     assert not any("cr.agentgateway.dev/agentgateway:" in row for row in APP_IMAGES)
     policy = json.loads(_text(repo_root, POLICY))
-    assert policy["cr.agentgateway.dev/agentgateway"] == [{"type": "insecureAcceptAnything"}]
+    assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
 
     broker_text = _text(repo_root, f"{AGENT}/agentgateway.container")
     assert _directive(broker_text, "Image") == [DIGEST_IMAGE]
@@ -416,8 +412,8 @@ def test_gateway_catalog_digest_policy_and_quadlets_are_split_and_secret_free_pr
 def test_jmap_adapter_quadlet_is_secret_free_and_manifest_owned() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     image = "ghcr.io/smores56/homelab/agent-jmap:latest"
-    assert app_image_ref("agent-jmap") == image
-    assert "agent-jmap|built:units/agents/agent-jmap/image/Containerfile" in APP_IMAGES
+    assert app_image_ref("agent-jmap") is None
+    assert not any(row.startswith("agent-jmap|") for row in APP_IMAGES)
 
     adapter_text = _text(repo_root, f"{AGENT}/agent-jmap.container")
     active = _active(adapter_text)

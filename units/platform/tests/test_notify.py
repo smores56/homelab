@@ -9,7 +9,8 @@ from pathlib import Path
 
 DECLARATION = Path("units/platform/state/notify/checks.tsv")
 DATA_HEALTH = Path("units/boot-helper/src/homelab/boot_helper/data_health.py")
-EDGE_ENV = Path("units/platform/state/hosts.d/edge.env")
+SERVER_DEPLOY = Path("units/hosts/server/state/systemd/deploy-page@.service")
+EDGE_DEPLOY = Path("units/hosts/edge/state/systemd/deploy-page@.service")
 MANIFEST = Path("units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest")
 
 
@@ -35,27 +36,18 @@ def run_checker(repo_root: Path) -> subprocess.CompletedProcess[str]:
 
 def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     tree = tmp_path / "repo"
-    for directory in (
-        "units/platform/state/notify",
-        "units/platform/state/hosts.d",
-        "units/boot-helper/src/homelab/boot_helper",
-        "units/hosts/server/state/rootfs/usr/share/homelab",
-        "units/hosts/edge",
-        "units/secrets/state",
-        "docs",
-        ".github/workflows",
+    for relative in (
+        DECLARATION,
+        DATA_HEALTH,
+        SERVER_DEPLOY,
+        EDGE_DEPLOY,
+        MANIFEST,
+        Path("units/secrets/state/index.json"),
+        Path("docs/secrets.md"),
     ):
-        (tree / directory).mkdir(parents=True)
-    shutil.copy2(repo_root / DECLARATION, tree / DECLARATION)
-    for env_file in (repo_root / "units/platform/state/hosts.d").glob("*.env"):
-        shutil.copy2(env_file, tree / "units/platform/state/hosts.d" / env_file.name)
-    shutil.copy2(repo_root / DATA_HEALTH, tree / DATA_HEALTH)
-    shutil.copy2(repo_root / MANIFEST, tree / MANIFEST)
-    shutil.copy2(
-        repo_root / "units/secrets/state/index.json",
-        tree / "units/secrets/state/index.json",
-    )
-    shutil.copy2(repo_root / "docs/secrets.md", tree / "docs/secrets.md")
+        destination = tree / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(repo_root / relative, destination)
     return tree
 
 
@@ -102,13 +94,9 @@ def test_call_site_naming_undeclared_check_fails(repo_root: Path, tmp_path: Path
 
 def test_host_told_to_page_undeclared_check_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    edge_env = tree / EDGE_ENV
-    edge_env.write_text(
-        "\n".join(
-            "PLANE_PING_KEY=ghost-check" if line.startswith("PLANE_PING_KEY=") else line
-            for line in edge_env.read_text().splitlines()
-        )
-        + "\n"
+    deploy = tree / EDGE_DEPLOY
+    deploy.write_text(
+        deploy.read_text().replace("DEPLOY_PING_KEY=smoresnet-boot", "DEPLOY_PING_KEY=ghost-check")
     )
     mutation_fails(tree, "every host pages a declared check")
 
@@ -184,8 +172,8 @@ def test_one_check_declared_twice_fails(repo_root: Path, tmp_path: Path):
 
 def test_retired_identifier_cannot_come_back(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    doc = tree / "docs/secrets.md"
-    doc.write_text(doc.read_text() + "\nFLEET_PING_URL\n")
+    workflow = tree / "docs/secrets.md"
+    workflow.write_text(workflow.read_text() + "\n# FLEET_PING_URL\n")
     mutation_fails(tree, "no retired identifier survives")
 
 

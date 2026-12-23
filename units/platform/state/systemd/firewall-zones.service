@@ -1,0 +1,21 @@
+[Unit]
+# The zones are files firewalld reads from /etc, and /etc is never overlaid by an
+# image, so each host ships its zones under /usr/share and installs them into
+# /etc at boot. Ordered before firewalld on purpose: the daemon comes up already
+# holding the zone rather than a reload nobody would think to run, which on a
+# zone that is narrower than the stock one is the difference between the first
+# packet meeting it and the first packet not.
+#
+# WantedBy=firewalld.service, not multi-user.target, so enabling firewalld is
+# enough to bring this with it and a host that disabled firewalld does not run a
+# unit that writes files nothing reads.
+Description=Install this host's firewalld zones
+Before=firewalld.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/firewall-zones
+
+[Install]
+WantedBy=firewalld.service

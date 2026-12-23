@@ -5,8 +5,8 @@
 #
 # The publish carries this beside the resolved package set in the layer's
 # `<layer>.nevra` line, so the next run can tell "nothing changed" from "the set
-# did not move but a row, a recipe fix or the host facts did". Every path is
-# deduplicated and sorted before hashing.
+# did not move but a row, a recipe fix or the static host image did". Every path
+# is deduplicated and sorted before hashing.
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -73,12 +73,15 @@ if [[ ${CLOSURE:-0} == 1 && -n ${PACKAGES_FILE:-} ]]; then
     files+=("$(realpath --relative-to="$repo" -- "$table")")
   done < <(find "$layers_root" -mindepth 2 -maxdepth 2 -name packages.txt -type f -print0)
   # The closure owner subtracts the packages the bootc image already provides,
-  # so changes to the host image definition or selected module fragments change
-  # its payload too.
+  # so changes to the host's static Containerfile, units or the layer table
+  # change its payload too.
   add_tree "units/hosts/$host/image"
-  add_tree "units/platform/state/modules"
+  add_tree "units/hosts/$host/state/systemd"
+  add_tree "units/platform/state/systemd"
+  if [[ -f units/hosts/$host/state/sysext/layers.toml ]]; then
+    files+=("units/hosts/$host/state/sysext/layers.toml")
+  fi
 fi
-files+=("units/platform/state/hosts.d/$host.env")
 for workflow in .github/workflows/publish-sysext.yml .github/workflows/publish.yml; do
   [[ -f $workflow ]] && files+=("$workflow")
 done

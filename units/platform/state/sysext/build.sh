@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build a signed system-extension DDI for one named layer of a host.
+# Build an unsigned system-extension DDI for one named layer of a host.
 #
 #   units/platform/state/sysext/build.sh --host laptop --layer laptop-session-apps \
-#     --source <dir> --out <dir> --key <pem> --cert <pem> --release-image <ref>
+#     --source <dir> --out <dir> --release-image <ref>
 #
 # The layer manifest under units/hosts/<host>/state/sysext/layers/<layer>/
 # names the layer: its host-qualified name becomes the asset
@@ -16,7 +16,7 @@ self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd -- "$self_dir/../../../.." && pwd)
 
 usage() {
-  printf 'usage: %s --host <host> [--layer <layer>] --source <dir> --out <dir> --key <pem> --cert <pem> --release-image <ref> [--file-contexts <path>]\n' "${0##*/}" >&2
+  printf 'usage: %s --host <host> [--layer <layer>] --source <dir> --out <dir> --release-image <ref> [--file-contexts <path>]\n' "${0##*/}" >&2
 }
 
 die() {
@@ -24,7 +24,7 @@ die() {
   exit 2
 }
 
-host='' layer='' source='' out='' key='' cert='' file_contexts='' release_image=''
+host='' layer='' source='' out='' file_contexts='' release_image=''
 while (($#)); do
   case $1 in
     --host)
@@ -43,14 +43,6 @@ while (($#)); do
       out=${2:-}
       shift 2
       ;;
-    --key)
-      key=${2:-}
-      shift 2
-      ;;
-    --cert)
-      cert=${2:-}
-      shift 2
-      ;;
     --file-contexts)
       file_contexts=${2:-}
       shift 2
@@ -66,7 +58,7 @@ while (($#)); do
     *) die "unknown argument: $1" ;;
   esac
 done
-[[ -n $host && -n $source && -n $out && -n $key && -n $cert && -n $release_image ]] || {
+[[ -n $host && -n $source && -n $out && -n $release_image ]] || {
   usage
   exit 2
 }
@@ -77,15 +69,13 @@ resolved=$(python3 "$self_dir/layer.py" "${resolve_args[@]}") || exit 2
 eval "$resolved"
 
 case $host in
-  server | edge | laptop | tang) ;;
-  *) die "unknown host: $host" ;;
+  laptop) ;;
+  *) die "only the laptop host carries sysext layers: $host" ;;
 esac
 [[ -d $source/usr ]] || die "source is not a /usr tree: $source"
 [[ ! -e $source/etc ]] || die "the payload carries /etc: $source/etc"
 [[ ! -e $source/var ]] || die "the payload carries /var: $source/var"
 [[ ! -e $source/run ]] || die "the payload carries /run: $source/run"
-[[ -s $key ]] || die "missing key: $key"
-[[ -s $cert ]] || die "missing certificate: $cert"
 # The release file must match the target's os-release, and systemd ignores a
 # mismatch at log_debug rather than refusing it. The release is the tag of the
 # image the payload and the target policy are resolved from, so the version is
@@ -103,11 +93,10 @@ else
 fi
 command -v mkfs.erofs >/dev/null || die 'mkfs.erofs is missing; install erofs-utils'
 
-facts=$repo/units/platform/state/hosts.d/$host.env
-[[ -r $facts ]] || die "no host facts: $facts"
-# shellcheck source=/dev/null
-source "$facts"
-: "${SYSEXT_ID:?the host facts must name SYSEXT_ID}"
+# The only layered host is the uCore minimal laptop; its os-release ID is
+# ucore. The release image names the matching Fedora release number used as
+# VERSION_ID.
+release_id=ucore
 
 install -d "$out"
 stage=$(mktemp -d "$out/.stage.XXXXXX")
@@ -130,7 +119,7 @@ install -d "$stage/usr/lib/extension-release.d"
 release_file=$stage/usr/lib/extension-release.d/$LAYER_EXTENSION_RELEASE
 {
   printf 'ID=%s\nVERSION_ID=%s\nARCHITECTURE=%s\n' \
-    "$SYSEXT_ID" "$release_version" "$architecture"
+    "$release_id" "$release_version" "$architecture"
   if [[ $RELOAD_MANAGER == 1 ]]; then
     printf 'EXTENSION_RELOAD_MANAGER=1\n'
   fi
@@ -151,6 +140,5 @@ fi
 "$self_dir/label.sh" "${label_args[@]}"
 
 raw=$out/$LAYER_ASSET
-"$repart" --make-ddi=sysext --copy-source="$stage" \
-  --private-key="$key" --certificate="$cert" "$raw"
+"$repart" --make-ddi=sysext --copy-source="$stage" "$raw"
 sha256sum "$raw"

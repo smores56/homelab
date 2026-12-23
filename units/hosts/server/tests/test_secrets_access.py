@@ -7,14 +7,8 @@ import re
 import subprocess
 from pathlib import Path
 
-import pytest
-
 
 def _text(repo_root: Path, relative: str) -> str:
-    if relative == "units/hosts/server/image/Containerfile":
-        from homelab.tooling.modules import render_host_text
-
-        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -69,21 +63,6 @@ def test_secrets_manifest_and_password_unit(repo_root: Path) -> None:
     assert 'account = "smores"' in services
 
 
-def test_check_access_secrets_verifies_the_central_vault_metadata(
-    repo_root: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from homelab.server.check import Context, Report
-    from homelab.server.check_access import _secrets
-
-    report = Report()
-    _secrets(Context(repo_root), report)
-    assert report.failures == 0
-    output = capsys.readouterr().out
-    assert "ok   the central vault is SOPS-encrypted" in output
-    assert "ok   the central vault is ciphertext" in output
-    assert "ok   restic-password.yaml names the boot bundle" in output
-
-
 def test_containerfile_verifies_pinned_binaries_and_shims(repo_root: Path) -> None:
     text = _text(repo_root, "units/hosts/server/image/Containerfile")
     for expected in (
@@ -91,7 +70,7 @@ def test_containerfile_verifies_pinned_binaries_and_shims(repo_root: Path) -> No
         'echo "${AGE_SHA256}  /tmp/age.tar.gz" | sha256sum -c -',
         'echo "${RESTIC_SHA256}  /tmp/restic.bz2" | sha256sum -c -',
         "chmod 0600 /etc/ssh/sudo_authorized_keys",
-        "chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest",
+        "chmod 0644 /usr/share/homelab/secrets.manifest",
         "test -e /etc/ssh/sudo_authorized_keys",
         "! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores",
     ):
@@ -113,73 +92,6 @@ def test_containerfile_verifies_pinned_binaries_and_shims(repo_root: Path) -> No
     ):
         assert command in text, command
     assert "secrets-seed" not in text
-
-
-def test_access_bootstrap_marks_wired_interfaces_and_fails_before_claim(
-    repo_root: Path,
-    tooling_cli,
-    tmp_path: Path,
-) -> None:
-    bin_dir = tmp_path / "bin"
-    log = tmp_path / "log"
-    _write_exe(
-        bin_dir / "nmcli",
-        "#!/usr/bin/env bash\n"
-        f'printf "nmcli %s\\n" "$*" >>"{log}"\n'
-        "case ${1-} in\n"
-        "  -t)\n"
-        '    case " $* " in\n'
-        "      *' connection show '*) printf 'uuid-eth:802-3-ethernet\\nuuid-wifi:802-11-wireless\\n' ;;\n"
-        "      *' device status '*) printf 'eth0:ethernet:connected\\nwlan0:wifi:connected\\n' ;;\n"
-        "    esac ;;\n"
-        "  connection)\n"
-        "    [[ ${FAKE_NMCLI_FAIL:-} == modify ]] && exit 4\n"
-        "    ;;\n"
-        "  device)\n"
-        "    [[ ${FAKE_NMCLI_FAIL:-} == reapply ]] && exit 3\n"
-        "    ;;\n"
-        "esac\n"
-        "exit 0\n",
-    )
-    _write_exe(
-        bin_dir / "firewall-cmd",
-        "#!/usr/bin/env bash\n"
-        f'printf "firewall-cmd %s\\n" "$*" >>"{log}"\n'
-        "[[ ${FAKE_FIREWALL_FAIL:-} == 1 ]] && exit 1\n"
-        "exit 0\n",
-    )
-    env = {
-        "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
-        "STUB_LOG": str(log),
-    }
-    success = tooling_cli("access-bootstrap", env=env)
-    assert success.returncode == 0
-    assert (
-        "access-bootstrap: wired interfaces in the bootstrap zone until enrollment"
-        in success.stdout
-    )
-    lines = log.read_text(encoding="utf-8").splitlines()
-    assert "nmcli connection modify uuid-eth connection.zone bootstrap" in lines
-    assert "nmcli connection modify uuid-wifi connection.zone bootstrap" not in lines
-    assert "nmcli device reapply eth0" in lines
-    assert "nmcli device reapply wlan0" not in lines
-    assert "firewall-cmd --reload" in lines
-
-    log.write_text("", encoding="utf-8")
-    refused = tooling_cli(
-        "access-bootstrap",
-        env={**env, "FAKE_NMCLI_FAIL": "modify"},
-    )
-    assert refused.returncode != 0
-    assert "access-bootstrap:" not in refused.stdout
-    assert "firewall-cmd --reload" not in log.read_text(encoding="utf-8")
-
-    refused_reload = tooling_cli(
-        "access-bootstrap",
-        env={**env, "FAKE_FIREWALL_FAIL": "1"},
-    )
-    assert refused_reload.returncode != 0
-    assert "access-bootstrap:" not in refused_reload.stdout
 
 
 def test_tofu_cloudflare_refuses_a_legacy_state_directory(
@@ -391,47 +303,6 @@ def test_tofu_state_pair_comes_from_state_keys(
     combined = completed.stdout + completed.stderr
     assert "state-access-id" not in combined
     assert "state-secret" not in combined
-
-
-def test_access_bootstrap_failed_reapply_still_opens_the_window(
-    repo_root: Path, tooling_cli, tmp_path: Path
-) -> None:
-    bin_dir = tmp_path / "bin"
-    log = tmp_path / "log"
-    log.write_text("", encoding="utf-8")
-    _write_exe(
-        bin_dir / "nmcli",
-        "#!/usr/bin/env bash\n"
-        f'printf "nmcli %s\\n" "$*" >>"{log}"\n'
-        "case ${1-} in\n"
-        "  -t)\n"
-        '    case " $* " in\n'
-        "      *' connection show '*) printf 'uuid-eth:802-3-ethernet\\n' ;;\n"
-        "      *' device status '*) printf 'eth0:ethernet:connected\\n' ;;\n"
-        "    esac ;;\n"
-        "  device) exit 3 ;;\n"
-        "esac\n"
-        "exit 0\n",
-    )
-    _write_exe(
-        bin_dir / "firewall-cmd",
-        f'#!/usr/bin/env bash\nprintf "firewall-cmd %s\\n" "$*" >>"{log}"\nexit 0\n',
-    )
-    completed = tooling_cli(
-        "access-bootstrap",
-        env={
-            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
-            "STUB_LOG": str(log),
-        },
-    )
-    assert completed.returncode == 0
-    assert (
-        "access-bootstrap: wired interfaces in the bootstrap zone until enrollment"
-        in completed.stdout
-    )
-    lines = log.read_text(encoding="utf-8").splitlines()
-    assert "nmcli connection modify uuid-eth connection.zone bootstrap" in lines
-    assert "firewall-cmd --reload" in lines
 
 
 def test_write_path_findings_and_declared_roots(

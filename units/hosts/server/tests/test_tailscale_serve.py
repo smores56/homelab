@@ -391,9 +391,9 @@ def test_tailscale_cli_wrapper_static_contract(repo_root: Path) -> None:
     manifest = (component / "MANIFEST.toml").read_text(encoding="utf-8")
     assert 'Scripts = ["github-capture.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' in manifest
     assert 'Service = "tailscale-serve.service"' in manifest
-    from homelab.tooling.modules import render_host_text
-
-    containerfile = render_host_text(repo_root, "server")
+    containerfile = (repo_root / "units/hosts/server/image/Containerfile").read_text(
+        encoding="utf-8"
+    )
     assert "tailscale-serve.sh" not in containerfile
     assert "tailscale-cli.sh" not in containerfile
     tmpfiles = (

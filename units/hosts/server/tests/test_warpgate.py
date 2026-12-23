@@ -32,10 +32,6 @@ WARPGATE_SECRETS = [
 
 
 def _text(repo_root: Path, relative: str) -> str:
-    if relative == "units/hosts/server/image/Containerfile":
-        from homelab.tooling.modules import render_host_text
-
-        return render_host_text(repo_root, "server")
     return (repo_root / relative).read_text(encoding="utf-8")
 
 
@@ -169,13 +165,10 @@ def test_warpgate_image_is_digest_pinned_and_never_auto_updates(repo_root: Path)
     assert not container.has_key("Container", "AutoUpdate")
     assert ":latest" not in WARPGATE_IMAGE
 
-    policy = json.loads(_text(repo_root, "units/platform/state/containers/policy.d/server.json"))
-    assert isinstance(policy, dict)
-    assert policy["ghcr.io/warp-tech/warpgate"] == [{"type": "insecureAcceptAnything"}]
-    assert "ghcr.io" not in policy
-    assert "ghcr.io/warp-tech/warpgate" in _text(
-        repo_root, "units/hosts/server/src/homelab/server/check_registry.py"
-    )
+    policy = json.loads(_text(repo_root, "units/platform/state/containers/policy.json"))
+    assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
+    assert not (repo_root / "units/platform/state/containers/policy.d").exists()
+    assert not (repo_root / "units/platform/state/containers/render-policy.sh").exists()
 
 
 def test_warpgate_container_is_hardened_and_loopback_only(repo_root: Path) -> None:

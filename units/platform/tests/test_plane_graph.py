@@ -49,47 +49,29 @@ def run_checker(repo_root: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-# fixture makes a private tree holding exactly the files the checker reads.
+# fixture makes a private tree holding exactly the static files the checker reads.
 def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
     tree = tmp_path / "repo"
-    for directory in (
-        "units/hosts/server/image/fragments",
-        "units/hosts/server/state/rootfs/usr/share/homelab",
-        "units/hosts/edge/image/fragments",
-        "units/hosts/edge/state",
-    ):
-        (tree / directory).mkdir(parents=True)
+    for host in ("server", "edge", "laptop"):
+        for relative in (
+            f"units/hosts/{host}/image/Containerfile",
+            f"units/hosts/{host}/state",
+        ):
+            source = repo_root / relative
+            destination = tree / relative
+            if source.is_dir():
+                shutil.copytree(source, destination, symlinks=True)
+            else:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
     shutil.copytree(
-        repo_root / "units/platform/state/systemd", tree / "units/platform/state/systemd"
+        repo_root / "units/platform/state", tree / "units/platform/state", symlinks=True
     )
-    shutil.copytree(
-        repo_root / "units/platform/state/hosts.d", tree / "units/platform/state/hosts.d"
-    )
-    shutil.copytree(
-        repo_root / "units/platform/state/modules", tree / "units/platform/state/modules"
-    )
-    for host in ("server", "edge"):
-        shutil.copy2(
-            repo_root / f"units/hosts/{host}/image/modules.txt",
-            tree / f"units/hosts/{host}/image/modules.txt",
-        )
-        for fragment in (repo_root / f"units/hosts/{host}/image/fragments").glob("*"):
-            shutil.copy2(fragment, tree / f"units/hosts/{host}/image/fragments" / fragment.name)
-    renderer_target = tree / "units/platform/src/homelab/platform"
-    renderer_target.mkdir(parents=True)
-    shutil.copy2(
-        repo_root / "units/platform/src/homelab/platform/render_units.py",
-        renderer_target / "render_units.py",
-    )
-    shutil.copy2(
-        repo_root / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest",
-        tree / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest",
-    )
-    shutil.copy2(
-        repo_root / "units/hosts/edge/state/unit-paths.tsv",
-        tree / "units/hosts/edge/state/unit-paths.tsv",
-    )
-    shutil.copy2(repo_root / "units/hosts/edge/runbook.md", tree / "units/hosts/edge/runbook.md")
+    for host in ("edge", "laptop"):
+        relative = f"units/hosts/{host}/runbook.md"
+        destination = tree / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(repo_root / relative, destination)
     return tree
 
 
@@ -109,21 +91,24 @@ def test_fixture_passes(repo_root: Path, tmp_path: Path):
 
 def test_failure_hook_without_shipped_target_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    (tree / "units/platform/state/systemd/units/deploy-page@.service.in").unlink()
+    unit = tree / "units/hosts/server/state/systemd/image-update.service"
+    unit.write_text(
+        unit.read_text().replace("OnFailure=deploy-page@%n.service", "OnFailure=ghost@%n.service")
+    )
     proc = run_checker(tree)
     assert proc.returncode != 0
-    assert "does not ship" in combined(proc)
+    assert "OnFailure target is not shipped" in combined(proc)
 
 
 def test_helper_image_does_not_install_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    for containerfile in [
-        *sorted((tree / "units/hosts/edge/image/fragments").glob("*.Containerfile")),
-        *sorted((tree / "units/platform/state/modules").glob("*/fragments/*.Containerfile")),
-    ]:
-        containerfile.write_text(
-            containerfile.read_text().replace("/usr/libexec/boot-counter", "/usr/libexec/nothing")
+    unit = tree / "units/hosts/server/state/systemd/cache-quota.service"
+    unit.write_text(
+        unit.read_text().replace(
+            "ExecStart=/usr/libexec/apply-cache-quota",
+            "ExecStart=/usr/libexec/not-installed-anywhere",
         )
+    )
     proc = run_checker(tree)
     assert proc.returncode != 0
     assert "installs no such helper" in combined(proc)
@@ -131,7 +116,7 @@ def test_helper_image_does_not_install_fails(repo_root: Path, tmp_path: Path):
 
 def test_timer_image_never_enables_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    containerfile = tree / "units/hosts/edge/image/fragments/host.Containerfile"
+    containerfile = tree / "units/hosts/edge/image/Containerfile"
     containerfile.write_text(
         containerfile.read_text().replace("image-update.timer", "nothing.timer")
     )

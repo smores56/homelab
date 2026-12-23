@@ -1,0 +1,16 @@
+[Unit]
+Description=Daily runtime system extension schedule
+
+[Timer]
+# An hour after the image's own window: a night that switches the image reboots
+# first, and the extensions this host already has are merged at boot anyway. The
+# run is a new-release check per configured layer, not a poll -- the sha256
+# beside each asset makes a night with no publish a no-op. A host with no layers
+# is a no-op.
+OnCalendar=*-*-* 04:00:00 America/New_York
+AccuracySec=1min
+Persistent=false
+Unit=sysext-update.service
+
+[Install]
+WantedBy=timers.target
