@@ -197,11 +197,11 @@ def test_all_profiles_are_v2_mixins_for_exact_restore_units(repo_root: Path) -> 
                 profile = f"{service}-{target}"
                 want.add(profile)
                 expected_backup: dict[str, Any] = {"source": sources}
-                if service == "agent-coding":
+                if service in {"agent-local", "agent-coding"}:
                     expected_backup["exclude"] = [
-                        "/state/agent/coding/.local/share/mise",
-                        "/state/agent/coding/.cache",
-                        "/state/agent/coding/.local/state/mise",
+                        f"/state/agent/{service.removeprefix('agent-')}/.local/share/mise",
+                        f"/state/agent/{service.removeprefix('agent-')}/.cache",
+                        f"/state/agent/{service.removeprefix('agent-')}/.local/state/mise",
                     ]
                 assert profiles[profile] == {
                     "use": [{"name": target, "UNIT": service}],

@@ -112,6 +112,10 @@ OWNER_MIGRATION_SECRETS: dict[str, tuple[str, ...]] = {
         "fastmail-caldav-password",
         "sops-age-key",
     ),
+    "agent-laptop": (
+        "agent-laptop-github-token",
+        "agent-laptop-tinyfish-api-key",
+    ),
 }
 
 

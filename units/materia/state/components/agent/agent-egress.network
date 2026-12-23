@@ -1,5 +1,6 @@
-# Network for containers that need public egress: the egress proxies and
-# future egress-only peers. IPv6=false keeps the bridge IPv4-only.
+# The public bridge for the host's secret-free egress proxy. IPv6 is disabled
+# so the proxy has one IPv4 default route; every other agent container stays on
+# sealed no-default-route bridges.
 [Unit]
 Description=Agent egress network (filtered public route)
 

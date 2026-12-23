@@ -893,10 +893,12 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   `agent-coding.container` runs as `1000:1000` with its own state at
   `/var/lib/state/agent/coding`, Documents bind-mounted read-write, and the
   reviewed `agent-laptop` component config mounted read-only at
-  `/opt/agent-config`. Its entrypoint installs the pinned mise profile
-  (OpenCode `2.6.6`, agent-browser `0.45.0`) into that per-agent state and
-  renders only the minimal runtime `service.json` from the
-  `agent-laptop-coding-password` Podman secret. The owner's wrapper reads the
+  `/opt/agent-config`. It starts directly from
+  `cgr.dev/chainguard/wolfi-base:latest`; its entrypoint links the read-only
+  config, installs the pinned mise profile (OpenCode `2.6.6`, agent-browser
+  `0.45.0`) through the egress proxy into that per-agent state, and receives
+  the `OPENCODE_SERVER_PASSWORD` environment Podman secret from
+  `agent-laptop-coding-password`. The owner's wrapper reads the
   shared password from `~/.config/opencode/server-password`, which
   `owner-secrets` renders once the owner migration adds the
   `components.owner-secrets.opencode-server-password` leaf. No OS agent

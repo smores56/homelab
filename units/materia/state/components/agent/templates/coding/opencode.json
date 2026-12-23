@@ -11,7 +11,7 @@
     "servers": {
       "agent-tools": {
         "type": "remote",
-        "url": "http://10.89.79.2:18014/mcp",
+        "url": "http://10.89.75.2:18011/coding/mcp",
         "oauth": false,
         "codemode": false
       }

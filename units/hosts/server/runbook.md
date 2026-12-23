@@ -636,10 +636,11 @@ done
 
 The coding agent holds no GitHub PAT and has no `gh` CLI or local `git push`
 credential. On both `agent-coding` hosts it uses local Git only to clone, edit,
-diff and commit, and uses the `agent-tools` MCP broker for GitHub repository,
-file, branch, pull-request and issue actions (`http://10.89.79.2:18014/mcp` on
-smortress and `https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro). The
-broker holds the separate `agent-coding-github-token` PAT; for the initial
+diff and commit, and uses the local `agent-tools` MCP broker for GitHub
+repository, file, branch, pull-request and issue actions
+(`http://10.89.75.2:18011/coding/mcp` on both hosts; the laptop has its own
+broker on the same fixed address). The broker holds the separate
+`agent-coding-github-token` PAT; for the initial
 rollout the owner approved temporarily reusing the existing
 `dotfiles.engine.github.personal_pat` value, to be replaced with a dedicated
 fine-grained PAT when practical. `host-jobs-github-token` remains capture-only
@@ -769,15 +770,15 @@ sudo systemctl restart immich-postgres.service immich-server.service
 
 ### 3.5 Rotate the assistant and gateway credentials
 
-The personal assistant, coding agent, gateway broker, config seed, collectors,
-owner file renderer and backup runtime renderer read their credentials from the
-Materia runtime vault (`components.agent`, `components.agent-laptop`,
+The personal assistant, coding agent, gateway broker, collectors, owner file
+renderer and backup runtime renderer read their credentials from the Materia
+runtime vault (`components.agent`, `components.agent-laptop`,
 `components.collectors` and the migration-gated `components.owner-secrets`
 entries) or the existing `hosts.server.restic.password` and `hosts.server.r2`
-runtime backup leaves. The three collectors leaves and five owner-secrets
-leaves are owner-migration gates: they must be added to the vault, manifests
-and tests per `docs/secrets.md` before their resources are enabled. Each rotation edits the vault as the
-operator, verifies the ciphertext and commits:
+runtime backup leaves. The collector and owner-secrets leaves are
+owner-migration gates: add them to the vault, manifests and tests per
+`docs/secrets.md` before their resources are enabled. Each rotation edits the
+vault as the operator, verifies the ciphertext and commits:
 
 ```sh
 sops --config .sops.yaml units/materia/state/secrets/vault.yml
@@ -794,66 +795,55 @@ mounted secret or container environment changed:
 sudo systemctl start materia-update.service
 ```
 
-- `components.agent.agent-coding-github-token`: the vault key currently holds
-  the owner-approved temporary reuse of the owner's GitHub token value,
-  distinct from `host-jobs-github-token`. Replace it with a dedicated
-  fine-grained GitHub PAT with only the
-  repository/file/branch/pull-request/issue scopes the coding agent needs when
-  practical. Never print the value; edit it with the SOPS editor, check the
-  ciphertext metadata, let the host apply it, then restart the coding-agent
-  broker:
+- `components.agent.agent-coding-github-token`: the vault key holds the
+  owner-approved temporary reuse of the owner's GitHub token value, distinct
+  from `host-jobs-github-token`. Replace it with a dedicated fine-grained GitHub
+  PAT with only the repository/file/branch/pull-request/issue scopes the coding
+  agent needs when practical. The single `agentgateway` broker mounts it 0400
+  and injects `Authorization: Bearer` for `/coding/mcp`; the coding container
+  never holds it. After the vault applies:
 
   ```sh
-  sops --config .sops.yaml units/materia/state/secrets/vault.yml
-  mise run check
-  sudo systemctl restart agentgateway-agents.service
+  sudo systemctl restart agentgateway.service
   ```
 
-  The broker remounts the 0400 file and injects the new Authorization Bearer.
-  `agentgateway-agents-egress.service` is secret-free and does not restart, and
-  the coding-agent container, rootful numeric `1000:1000` state tree and config
-  never hold the token.
-- `components.agent.agent-tinyfish-api-key`: the personal assistant receives the
-  key directly as the `TINYFISH_API_KEY` Podman environment secret in
-  `agent-local`, and the coding-agent broker `agentgateway-agents` mounts the
-  same 0400 secret to inject it for TinyFish `search` only. Restart both
-  readers to reload it:
+  `agentgateway-egress.service` is secret-free and does not restart.
+- `components.agent.agent-tinyfish-api-key`: only the server `agentgateway`
+  broker mounts the 0400 Podman secret and injects `Authorization: Bearer` for
+  TinyFish `search` on both `/assistant/mcp` and `/coding/mcp`. Restart the
+  broker after apply:
 
   ```sh
-  sudo systemctl restart agent-local.service agentgateway-agents.service
+  sudo systemctl restart agentgateway.service
   ```
 
-  `service.json` holds no key in either container, `agentgateway-egress.service`
-  and `agentgateway-agents-egress.service` are secret-free and do not restart.
-  The coding agent has no direct key: its config uses the `agent-tools` MCP
-  `search` tool. Owner desktop service settings still use
-  `opencode service set env TINYFISH_API_KEY '<value>'` on personal machines,
+  `agentgateway-egress.service` is secret-free and does not restart. Neither
+  assistant nor coding container receives a direct key. Owner desktop service
+  settings using `opencode service set env TINYFISH_API_KEY '<value>'` are
   outside homelab; never print the value.
-- `components.agent.agent-assistant-password`: `agent-config.service`
-  rewrites the minimal `$HOME/.config/opencode/service.json` at every start and
-  `agent-local` reads it at start. Restart the writer before the reader:
+- `components.agent.agent-assistant-password`: the assistant container receives
+  the value directly as the `OPENCODE_SERVER_PASSWORD` environment Podman secret
+  on `agent-local`. Restart the reader after the vault applies:
 
   ```sh
-  sudo systemctl restart agent-config.service
   sudo systemctl restart agent-local.service
   ```
 
-  `service.json` is `0600`, owned by the numeric assistant uid/gid `967`; it
-  sits inside `/var/lib/state/agent/local`, gates only the personal deployment,
-  and is not the TinyFish key. The shared `opencode.json` and `AGENTS.md` stay
-  read-only mounts from the Materia component templates. The owner's
-  `~/.config/opencode/server-password` is prepared for `owner-secrets` and the
-  owner `opencode`/`opencode-assistant` wrappers read that file after the
-  owner migration; keep the same password value in this secret and the
-  owner-secrets leaf.
+  The assistant state is `/var/lib/state/agent/local` owned by numeric uid/gid
+  `967:967`; its shared `opencode.json`, `AGENTS.md`, mise profile, shell
+  wrapper and todo config stay read-only mounts from the Materia component.
+  There is no config-seed service or runtime JSON file. The owner's
+  `~/.config/opencode/server-password` is prepared by `owner-secrets` and the
+  owner `opencode`/`opencode-assistant` wrappers read that file after the owner
+  migration; keep the same password value across the assistant and coding
+  leaves.
 - `components.agent.agent-coding-password` and
-  `components.agent-laptop.agent-laptop-coding-password`: the coding entrypoint
-  writes `service.json` mode `0600` under `/var/lib/state/agent/coding` owned by
-  `1000:1000` from the 0400 mounted Podman secret, without printing or putting
-  the value in argv. Rotate `agent-coding-password`,
-  `agent-laptop-coding-password` and `components.owner-secrets.opencode-server-password`
-  together with the same new value, then restart `agent-coding.service` on
-  smortress and smorespro and `owner-secrets-render.service` on the owner hosts.
+  `components.agent-laptop.agent-laptop-coding-password`: the coding container
+  receives the value directly as the `OPENCODE_SERVER_PASSWORD` environment
+  Podman secret; no value enters argv, config or logs. Rotate both coding
+  leaves and `components.owner-secrets.opencode-server-password` together with
+  the same new value, then restart `agent-coding.service` on smortress and
+  smorespro and `owner-secrets-render.service` on the owner hosts.
 - `components.agent.agent-immich-api-key`: mint the replacement key in Immich,
   edit the vault, let the host apply it, then restart the broker:
 
@@ -863,6 +853,14 @@ sudo systemctl start materia-update.service
 
   The broker remounts the 0400 file and injects the new `x-api-key`.
   `agentgateway-egress.service` is secret-free and does not restart.
+- `components.agent-laptop.agent-laptop-github-token` and
+  `components.agent-laptop.agent-laptop-tinyfish-api-key`: **owner-migration
+  gated** — the tracked vault has no `components.agent-laptop.*` leaves yet and
+  the manifest declares only `agent-laptop-coding-password` until migration.
+  The laptop `agent-laptop-agentgateway` broker mounts the two 0400 secrets and
+  injects them for `/coding/mcp`; after the owner migration adds the leaves and
+  declares them, restart `agent-laptop-agentgateway.service` on smorespro.
+  `agent-laptop-agentgateway-egress.service` is secret-free.
 - `components.collectors.collectors-fastmail-mail-password`: **owner-migration
   gated** — not yet in the tracked vault, not declared by the collectors
   manifest pending `docs/secrets.md`. The leaf is a Fastmail Mail-only app
@@ -1458,50 +1456,27 @@ still be invisible to the reader.
 
 ### 5.5 Validate the units and check the listeners
 
-The gateway broker and egress proxy are digest-pinned third-party Quadlets whose
-image is not in Zot, so the bootc server image carrying the
-`cr.agentgateway.dev/agentgateway` trust entry must be deployed before either
-starts. Deploy that image first (§5.2), reboot into it, and prove the entry:
-
-```sh
-jq -e '.transports.docker["cr.agentgateway.dev/agentgateway"][0].type == "insecureAcceptAnything"' \
-  /etc/containers/policy.json
-```
-
-Expected output is `true`. Confirm the repository-built images have been
-published by `publish.yml` (§5.1).
-
-Preflight the dedicated bridge subnets before Materia creates them; every
-existing Podman network and every container address must avoid the blocks and
-fixed addresses:
+The gateway broker and egress proxy are digest-pinned upstream agentgateway
+Quadlets. The single static `/etc/containers/policy.json` permits the pull; no
+signature or registry entry is required. Confirm the published repository-built
+images exist (§5.1) and preflight the sealed bridge addresses before Materia
+creates them:
 
 ```sh
 sudo podman network ls
-sudo podman network inspect --format '{{.Name}} {{range .Subnets}}{{.Subnet}} {{end}}' \
-  $(sudo podman network ls -q)
 sudo podman inspect --format '{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' \
   $(sudo podman ps -aq) 2>/dev/null |
-  grep -E '10\.89\.(75\.[0-3]|76\.[0-3]|78\.[2-3]|79\.[2-3]|80\.[2-3])( |$)' || true
+  grep -E '10\.89\.(75\.[1-4]|76\.[2-3])( |$)' || true
 ```
 
-The network inspect output must not contain `10.89.75.0/24`, `10.89.78.0/24`,
-`10.89.76.0/24`, `10.89.79.0/24` or `10.89.80.0/24`, and the address filter must
-print nothing. If a block is occupied, stop, move the constants and tests to
-the next free blocks, and merge that change before applying the component; do
-not reuse a live subnet.
-
-**Server GPU glue is still on the runtime fallback pending live proof.** The
-`nvidia-cdi.service` and `selinux-nvidia-map.service` units remain enabled
-until the server NVIDIA packaging proof lands; where the build can bake the CDI
-spec and SELinux mapping, that build-time path is preferred and these runtime
-units are retired by the proof.
-
-Validate the units and generated services:
+The address filter must print nothing; the two dedicated subnets are
+`agent-gateway.network` (`10.89.75.0/24`) and `agent-immich.network`
+(`10.89.76.0/24`). Validate the units and generated services:
 
 ```sh
 systemd-analyze verify units/hosts/server/state/systemd/nvidia-cdi.service
 sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 |
-  grep -E 'agent(config|coding|gateway|local|model|proxy|immich|egress|-tools)'
+  grep -E 'agent-(coding|entrypoint|gateway|local|model|immich|egress)'
 ```
 
 The `collectors` component runs upstream tools on its own `collectors` bridge:
@@ -1510,11 +1485,11 @@ The `collectors` component runs upstream tools on its own `collectors` bridge:
 reads `https://caldav.fastmail.com/dav/` with
 `collectors-fastmail-calendar-password`, `finance.service` (daily at 06:30
 America/New_York) reads `collectors-simplefin-access-url`,
-`ffsclient-history.service` (every 15 minutes) writes `/srv/history`, and
-`beets-import.service` has no timer. The three collector secrets are
-owner-migration gated per `docs/secrets.md`; until the operator migrates the
-vault leaves and manifest gate, the services fail closed on their timers. Prove
-the rendered definitions and timers:
+`ffsclient-history.service` (every 15 minutes, tiny `ffsclient` image) writes
+`/srv/history`, and `beets-import.service` has no timer. The three collector
+secrets are owner-migration gated per `docs/secrets.md`; until the operator
+migrates the vault leaves and manifest gate, the services fail closed on their
+timers. Prove the rendered definitions and timers:
 
 ```sh
 for unit in mbsync.service vdirsyncer.service finance.service ffsclient-history.service; do
@@ -1530,78 +1505,61 @@ Expected: mbsync names `imap.fastmail.com` and its mail secret, vdirsyncer names
 path, and all four timers print `enabled`. Collector state lives under
 `/var/lib/state/collectors`, separate from agent state.
 
-Recreate the image-shipped `agent-local.network` after a change to its options,
-then start the component services in dependency order. `agentgateway` starts
-first, then the secret-free egress proxy, the model and the assistant; the
-coding agent runs rootful as numeric `1000:1000`, and the coding-agent MCP pair
-starts its two sealed bridges, the secret-free egress adapter, and then the
-credential-holding broker:
+Recreate the image-shipped sealed networks after an option change, then start
+the component services in dependency order. The assistant and coding servers
+start directly from the upstream Wolfi base with the read-only Materia
+entrypoint/config and bootstrap pinned mise/OpenCode/agent-browser (and the
+assistant's pinned todo CLI) into per-agent state through the egress proxy;
+there is no config seed or in-volume updater. Start the broker before the egress
+proxy, then the model and assistant:
 
 ```sh
-sudo systemctl stop agent-local agent-coding agent-model
-sudo systemctl stop agent-local-network.service
-sudo podman network rm systemd-agent-local
-sudo systemctl start agent-local-network.service
+sudo systemctl stop agent-coding agent-local agent-model
+sudo systemctl stop agent-local-network.service agent-gateway-network.service \
+  agent-immich-network.service agent-egress-network.service
+sudo podman network rm systemd-agent-local 2>/dev/null || true
+sudo systemctl start agent-local-network.service agent-gateway-network.service \
+  agent-immich-network.service agent-egress-network.service
 sudo systemctl start zfs-ready@state-agent-local.service nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
-sudo systemctl start agent-gateway-network.service agent-proxy-network.service \
-  agent-immich-network.service agent-egress-network.service
-sudo systemctl start agentgateway.service
-sudo systemctl start agentgateway-egress.service
-sudo systemctl start agent-model.service
-sudo systemctl start agent-config.service
-sudo systemctl start agent-local.service
-sudo systemctl start agent-coding.service
-sudo systemctl start agent-tools-network.service agent-tools-egress-network.service
-sudo systemctl start agentgateway-agents-egress.service
-sudo systemctl start agentgateway-agents.service
+sudo systemctl start agentgateway.service agentgateway-egress.service
+sudo systemctl start agent-model.service agent-local.service agent-coding.service
+sudo systemctl start browser.service
+sudo systemctl start assistant-automation.timer
 systemctl is-active agentgateway.service agentgateway-egress.service \
-  agent-coding.service agent-model.service agent-local.service \
-  agentgateway-agents.service agentgateway-agents-egress.service
+  agent-coding.service agent-model.service agent-local.service browser.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
 
 Every `is-active` row prints `active`; the model server, coding agent and
-personal assistant answer `Up`. The assistant is an OpenCode server serving its
-session API and WebUI from the entrypoint's volume-resident binary; the image
-bootstrap is the fallback. The assistant runs as numeric `967:967` with state
-under `/var/lib/state/agent/local`; the coding agent runs as numeric
+personal assistant answer `Up`. The assistant runs as numeric `967:967` with
+state under `/var/lib/state/agent/local`; the coding agent runs as numeric
 `1000:1000` with state under `/var/lib/state/agent/coding`. There are no OS
 agent accounts, homes, linger entries or named ACLs. A `Permission denied`
 under `/opt/data` means a restore left the state tree with the wrong numeric
 owner: `chown -R 967:967 /var/lib/state/agent/local`, never widen the mode.
+Template changes reach an already-mounted deployment at the next container
+restart; the entrypoint symlinks the read-only config into per-agent state.
 
-A template change reaches an already-mounted deployment at the next restart:
-`opencode.json` and `AGENTS.md` are mounted read-only from the component
-templates, while `service.json` is rewritten at every boot. The local model
-authenticates nothing, so the OpenCode login shell is the proof.
+The assistant config names only the `gateway` remote MCP server at
+`http://10.89.75.2:18011/assistant/mcp` with OAuth and codemode off and denies
+`webfetch`, browser, rune, subagent, skills and other providers/tools; the
+coding config names only `agent-tools` at
+`http://10.89.75.2:18011/coding/mcp`, with the one-coordinator plugin and the
+server-only Warpgate SSH config. The model authenticates nothing, so the
+OpenCode login shell is the proof.
 
-The agent component template also fixes the assistant's surface: policies
-deny every provider except `local`, every MCP server except `gateway`, every
-skill, the browser, rune, subagent and `webfetch` tools; built-in `websearch`
-with provider `tinyfish` is enabled; the built-in build, plan, general and
-explore agents are disabled. Policies apply after a client's session approvals,
-so the desktop app cannot grant the browser to an assistant session.
-
-```sh
-sudo systemctl restart agent-config.service agent-local.service
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
-```
-
-Inspect the listening sockets inside each container's network namespace; the
-broker image has no shell, so use the host's `ss` in the container namespace.
-The assistant broker must expose only `10.89.75.2:18011`, the assistant egress
-proxy only `10.89.78.2:18012`, the coding-agent broker only
-`10.89.79.2:18014` and `10.89.79.2:18015`, and the coding-agent egress adapter
-only `10.89.80.3:18016` and `10.89.80.3:18017` — no `0.0.0.0`, no
+Inspect the listening sockets inside each gateway container's network namespace;
+the upstream image has no shell, so use host `ss` in the container namespace.
+The broker exposes only `10.89.75.2:18011`, and the secret-free egress proxy
+exposes only `10.89.75.4:18012`, `:18016` and `:18017` — no `0.0.0.0`, no
 admin/readiness/stats port, and no port-443 socket (the egress config's
-port-443 TLS bind is `mode: internal`, routing-only, and opened in-process by
+port-443 TLS bind is `mode: internal`, routing-only, opened in-process by
 CONNECT):
 
 ```sh
-for name in agentgateway agentgateway-egress \
-  agentgateway-agents agentgateway-agents-egress; do
+for name in agentgateway agentgateway-egress; do
   pid=$(sudo podman inspect -f '{{.State.Pid}}' "$name")
   printf '== %s listeners\n' "$name"
   sudo nsenter -t "$pid" -n ss -ltnH
@@ -1609,24 +1567,17 @@ done
 test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)" \
   -n ss -ltnH | awk '{print $4}' | sort -u)" = 10.89.75.2:18011
 test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-egress)" \
-  -n ss -ltnH | awk '{print $4}' | sort -u)" = 10.89.78.2:18012
-test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-agents)" \
-  -n ss -ltnH | awk '{print $4}' | sort -u)" = "$(printf '%s\n%s\n' \
-  10.89.79.2:18014 10.89.79.2:18015)"
-test "$(sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-agents-egress)" \
-  -n ss -ltnH | awk '{print $4}' | sort -u)" = "$(printf '%s\n%s\n' \
-  10.89.80.3:18016 10.89.80.3:18017)"
+  -n ss -ltnH | awk '{print $4}' | sort -u)" = "$(printf '%s\n%s\n%s\n' \
+  10.89.75.4:18012 10.89.75.4:18016 10.89.75.4:18017 | sort)"
 ```
 
-All four `test` commands print nothing and exit 0; each container has exactly
-its fixed listening sockets. Check the IPv4 and IPv6 routing tables in the
-broker and proxy namespaces. The assistant broker has no default route on any
-of its sealed bridges; the egress proxy's only default route exits the
-`agent-egress` bridge and its `agent-proxy.network` interface has no default
-route; neither namespace has a default or unfiltered IPv6 route:
+Check the IPv4 routing tables in the broker and proxy namespaces. The broker
+and assistant have no default route because their bridges set
+`no_default_route=true`; the egress proxy's only default route exits the public
+`agent-egress.network`; neither namespace has an unfiltered IPv6 default route:
 
 ```sh
-for name in agentgateway agentgateway-egress agentgateway-agents agentgateway-agents-egress; do
+for name in agentgateway agentgateway-egress agent-local; do
   pid=$(sudo podman inspect -f '{{.State.Pid}}' "$name")
   printf '== %s IPv4 routes\n' "$name"
   sudo nsenter -t "$pid" -n cat /proc/net/route
@@ -1637,265 +1588,66 @@ sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)" \
   -n cat /proc/net/route | awk '$2 == "00000000" && $8 == "00000000"' # no output
 sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-egress)" \
   -n cat /proc/net/route | awk '$2 == "00000000" && $8 == "00000000" {print $1, $3}'
-sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-agents)" \
-  -n cat /proc/net/route | awk '$2 == "00000000" && $8 == "00000000"' # no output
-sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-agents-egress)" \
-  -n cat /proc/net/route | awk '$2 == "00000000" && $8 == "00000000" {print $1, $3}'
 sudo podman inspect -f '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{$net.IPAddress}} {{$net.Gateway}}{{"\n"}}{{end}}' \
-  agentgateway-egress agentgateway-agents-egress
-for name in agentgateway agentgateway-egress agentgateway-agents agentgateway-agents-egress; do
-  if sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' "$name")" \
-    -n cat /proc/net/ipv6_route | grep -E '^0{32} 00' | grep -qv ' lo$'; then
-    echo "unexpected IPv6 default route: $name"
-  fi
-done
+  agentgateway agentgateway-egress agent-local
 ```
 
-The assistant and coding-agent brokers' `/proc/net/route` list only their
-connected bridge routes and no `00000000 00000000` line; each egress container
-lists its internal connected routes and one default whose interface maps to
-`agent-egress.network` in the inspect output (its gateway is that bridge's
-gateway), never to `agent-proxy.network` or `agent-tools-egress.network`.
-Neither `/proc/net/ipv6_route` output has a default route on a non-loopback
-interface (the kernel's unreachable `lo` entry is ignored); the final loop
-prints nothing unless an IPv6 default route exists.
-
-Prove every dedicated-bridge member holds its assigned fixed address; the
-dynamic bridges keep their allocated addresses:
+The egress default route's interface maps to `agent-egress.network` (bridge
+`systemd-agent-egress`), never to `agent-gateway.network`; the broker has no
+default route. Prove every sealed-bridge member holds its assigned fixed
+address:
 
 ```sh
-for name in agentgateway agentgateway-egress agentgateway-agents \
-  agentgateway-agents-egress agent-local agent-coding agent-model immich-server; do
+for name in agentgateway agentgateway-egress agent-local immich-server; do
   printf '== %s addresses\n' "$name"
   sudo podman inspect -f '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{$net.IPAddress}}{{"\n"}}{{end}}' "$name"
 done
-sudo podman network inspect systemd-agent-gateway systemd-agent-proxy \
-  systemd-agent-tools systemd-agent-tools-egress \
-  systemd-agent-immich |
+sudo podman network inspect systemd-agent-gateway systemd-agent-immich |
   jq -r '.[] | [.name, (.subnets | map(.subnet) | join(",")),
     (.ipv6_enabled | tostring), (((.options // {}) | .no_default_route) // "")] | @tsv'
 ```
 
-Expected fixed address rows: `systemd-agent-gateway 10.89.75.2`,
-`systemd-agent-immich 10.89.76.2` for `agentgateway`; `systemd-agent-proxy 10.89.78.2`
-for `agentgateway-egress`; `systemd-agent-gateway 10.89.75.3` and
-`systemd-agent-proxy 10.89.78.3` for `agent-local`; `systemd-agent-immich 10.89.76.3`
-for `immich-server`; `systemd-agent-tools 10.89.79.2` and
-`systemd-agent-tools-egress 10.89.80.2` for `agentgateway-agents`;
-`systemd-agent-tools-egress 10.89.80.3` for `agentgateway-agents-egress`. The
-final `jq` prints one row per dedicated bridge with its exact subnet, `false`
-for `ipv6_enabled`, and `true` for `no_default_route`.
+Expected fixed rows: `agentgateway` on `systemd-agent-gateway 10.89.75.2` and
+`systemd-agent-immich 10.89.76.2`; `agentgateway-egress` on
+`systemd-agent-gateway 10.89.75.4` and `systemd-agent-egress`; `agent-local`
+on `systemd-agent-local` and `systemd-agent-gateway 10.89.75.3`;
+`immich-server` on `systemd-agent-immich 10.89.76.3`. Both dedicated bridges
+report `false` for `ipv6_enabled` and `true` for `no_default_route`;
+`agent-egress.network` has no options and is the only public route.
 
-Prove bridge isolation from peers, the host and the coding agent, and between
-the broker and proxy. `agent-gateway-network.service`,
-`agent-proxy-network.service` and `agent-tools-network.service` load the
-`agent_gateway_guard`, `agent_proxy_guard` and `agent_tools_guard` nftables
-tables in `ExecStartPost`, dropping host-originated and non-assistant routed
-traffic to the fixed listeners; the coding-agent direct listener admits only
-host uid 1000 and the loopback-published Serve listener admits only host root.
-Every probe below must fail; the shell prints an `unexpected reachability` line
-only if one succeeds, a `probe failed` line if a container, namespace,
-temporary peer or probe command could not run, and a `guard table missing` line
-if a network unit's table is absent. Temporary peers use a locally present
-runtime image with `--pull=never` on the named bridge:
+The assistant still has no direct path to the Immich bridge or internet and its
+loopback published port and bridge DNS work on the sealed bridges. Probe from
+the host network namespace attached to the assistant container's network
+namespace (the Wolfi image intentionally ships no Python):
 
 ```sh
-peer_refused() {
-  local name=$1 target=$2 pid out
-  pid=$(sudo podman inspect -f '{{.State.Pid}}' "$name")
-  if [ -z "$pid" ] || [ "$pid" = 0 ]; then
-    echo "probe failed: $name has no running pid"
-    return
-  fi
-  if ! out=$(sudo nsenter -t "$pid" -n python3 -c '
-import socket, sys
-host, port = sys.argv[1].rsplit(":", 1)
-try:
-    socket.create_connection((host, int(port)), 3)
-except OSError:
-    pass
-else:
-    print("connected")
-    raise SystemExit(1)
-' "$target" 2>&1); then
-    if [ "$out" = connected ]; then
-      echo "unexpected reachability: $name -> $target"
-    else
-      echo "probe failed: $name -> $target: $out"
-    fi
-  fi
-}
-network_refused() {
-  local network=$1 target=$2 out
-  if ! out=$(sudo podman run --rm --pull=never --network "$network" \
-    ghcr.io/smores56/homelab/agent-runtime:latest \
-    python3 -c '
-import socket, sys
-host, port = sys.argv[1].rsplit(":", 1)
-try:
-    socket.create_connection((host, int(port)), 3)
-except OSError:
-    pass
-else:
-    print("connected")
-    raise SystemExit(1)
-' "$target" 2>&1); then
-    if [ "$out" = connected ]; then
-      echo "unexpected reachability: $network -> $target"
-    else
-      echo "probe failed: $network -> $target: $out"
-    fi
-  fi
-}
-host_refused() {
-  local target=$1 out
-  if ! out=$(python3 -c '
-import socket, sys
-host, port = sys.argv[1].rsplit(":", 1)
-try:
-    socket.create_connection((host, int(port)), 3)
-except OSError:
-    pass
-else:
-    print("connected")
-    raise SystemExit(1)
-' "$target" 2>&1); then
-    if [ "$out" = connected ]; then
-      echo "unexpected reachability: host -> $target"
-    else
-      echo "probe failed: host -> $target: $out"
-    fi
-  fi
-}
-coding_refused() {
-  local target=$1 out
-  if ! out=$(sudo podman exec agent-coding python3 -c '
-import socket, sys
-host, port = sys.argv[1].rsplit(":", 1)
-try:
-    socket.create_connection((host, int(port)), 3)
-except OSError:
-    pass
-else:
-    print("connected")
-    raise SystemExit(1)
-' "$target" 2>&1); then
-    if [ "$out" = connected ]; then
-      echo "unexpected reachability: agent-coding -> $target"
-    else
-      echo "probe failed: agent-coding -> $target: $out"
-    fi
-  fi
-}
-for table in agent_gateway_guard agent_proxy_guard agent_tools_guard; do
-  sudo nft list table inet "$table" >/dev/null ||
-    echo "guard table missing: $table"
-done
-for target in 10.89.75.2:18011 10.89.78.2:18012; do
-  host_refused "$target"
-  coding_refused "$target"
-done
-for target in 10.89.79.2:18014 10.89.79.2:18015; do
-  coding_refused "$target"
-done
-for target in 10.89.75.2:18011 10.89.78.2:18012 10.89.76.2:18011; do
-  for name in agent-model immich-server; do
-    peer_refused "$name" "$target"
-  done
-done
-for target in 10.89.79.2:18014 10.89.79.2:18015; do
-  for name in agent-model immich-server agent-local; do
-    peer_refused "$name" "$target"
-  done
-done
-for net in systemd-agent-egress systemd-immich systemd-agent-immich \
-  systemd-agent-tools systemd-agent-tools-egress; do
-  for target in 10.89.75.2:18011 10.89.78.2:18012 10.89.76.2:18011 \
-    10.89.79.2:18014 10.89.79.2:18015; do
-    network_refused "$net" "$target"
-  done
-done
-broker_pid=$(sudo podman inspect -f '{{.State.Pid}}' agentgateway)
-proxy_pid=$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-egress)
-if [ -z "$broker_pid" ] || [ "$broker_pid" = 0 ]; then
-  echo "probe failed: agentgateway has no running pid"
-elif ! out=$(sudo nsenter -t "$broker_pid" -n python3 -c '
+pid=$(sudo podman inspect -f '{{.State.Pid}}' agent-local)
+sudo nsenter -t "$pid" -n python3 - <<'PYECONLY'
 import socket
-try:
-    socket.create_connection(("10.89.78.2", 18012), 3)
-except OSError:
-    pass
-else:
-    print("connected")
-    raise SystemExit(1)
-' 2>&1); then
-  if [ "$out" = connected ]; then
-    echo "unexpected reachability: broker -> proxy"
-  else
-    echo "probe failed: broker -> proxy: $out"
-  fi
-fi
-if [ -z "$proxy_pid" ] || [ "$proxy_pid" = 0 ]; then
-  echo "probe failed: agentgateway-egress has no running pid"
-elif ! out=$(sudo nsenter -t "$proxy_pid" -n python3 -c '
-import socket
-try:
-    socket.create_connection(("10.89.75.2", 18011), 3)
-except OSError:
-    pass
-else:
-    print("connected")
-    raise SystemExit(1)
-' 2>&1); then
-  if [ "$out" = connected ]; then
-    echo "unexpected reachability: proxy -> broker"
-  else
-    echo "probe failed: proxy -> broker: $out"
-  fi
-fi
-```
-
-From the assistant, the internal Immich bridge address is reachable only
-through the broker's MCP tools; direct container connections and arbitrary
-egress fail because its bridges have no default route:
-
-```sh
-sudo podman exec -i agent-local python3 - <<'PYEOFLOCAL'
-import socket
-for host, port in (("10.89.76.3", 2283),):
+for name, host, port in (("immich", "10.89.76.3", 2283), ("internet", "1.1.1.1", 443)):
     try:
         socket.create_connection((host, port), 3)
     except OSError as error:
-        print(f"refused {host}:{port}: {type(error).__name__}")
+        print(f"refused {name}: {type(error).__name__}")
     else:
-        raise SystemExit(f"unexpected reachability: {host}:{port}")
-for host, port in (("1.1.1.1", 443), ("2606:4700:4700::1111", 443)):
-    try:
-        socket.create_connection((host, port), 3)
-    except OSError as error:
-        print(f"refused {host}:{port}: {type(error).__name__}")
-    else:
-        raise SystemExit(f"unexpected direct egress: {host}:{port}")
-PYEOFLOCAL
-```
-
-Expected three `refused` lines and exit 0. The assistant's loopback published
-port and bridge DNS still work on the sealed bridges:
-
-```sh
+        raise SystemExit(f"unexpected reachability: {name}")
+PYECONLY
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
-sudo podman exec agent-local python3 -c \
-  'import socket; print(socket.gethostbyname("agent-model"))'
 ```
 
-### 5.6 Check the agent Serve route, gateway tools and search
+Expected two `refused` lines and exit 0. The coding container runs on host
+networking and reaches the fixed bridge broker/egress addresses by design; its
+shared config and policies restrict tool surfaces, not host-loopback services.
+
+### 5.6 Check the agent Serve routes, gateway tools and search
 
 The personal assistant is an OpenCode server in the `agent-local` container:
-`svc:assistant` fronts `127.0.0.1:49376`, and `svc:agent` is the coding server
-on 49374. The agentgateway MCP broker and egress proxy publish no host port: a
-tailnet path would let any device spend the brokered credentials or search key.
-The retired general Services (`127.0.0.1:18007`) and the hosted proxy on 18003
-are gone; `tailscale-serve` prunes them on its next run.
+`svc:assistant` fronts `127.0.0.1:49376`, and `svc:agent` fronts the server
+coding server on `127.0.0.1:49374`. The laptop coding server binds only
+`127.0.0.1:49374` and has no Tailscale Service. The gateway broker and egress
+proxy publish no host port: a tailnet path would let any device spend the
+brokered credentials or search key. The retired general Services and
+`svc:agent-tools` are pruned by `tailscale-serve` on its next run.
 
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
@@ -1908,547 +1660,129 @@ rm -f "$cfg"
 ```
 
 The first call answers `200` with the OpenCode login shell; `/api/info` answers
-only with the password the seed wrote into `service.json`, and the config file
-keeps it out of curl's argv.
-
-The assistant's config names only the `gateway` remote MCP server at
-`http://10.89.75.2:18011/mcp` with OAuth and codemode off, enables built-in
-`websearch` with provider `tinyfish`, and denies `webfetch`. `agent-local`
-carries the TinyFish key directly as the environment secret
-`Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY` and the
-egress proxy environment `HTTPS_PROXY=http://10.89.78.2:18012` and
-`NO_PROXY=agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2`.
-The search key belongs to the assistant process, not `service.json`: prove the
-file still holds only the port, password and `SHELL`, the config and
-instructions are read-only, and the container environment carries the key
-without printing it:
+only with the environment password, and the curl config file keeps it out of
+argv. The assistant config names only the `gateway` remote MCP server at
+`http://10.89.75.2:18011/assistant/mcp` (Immich album/asset tools plus TinyFish
+`search`) and the coding config names only `agent-tools` at
+`http://10.89.75.2:18011/coding/mcp` (33 GitHub tools plus TinyFish `search`).
+The broker config holds the Immich key, coding GitHub token and TinyFish key;
+the read-only shared config files are mounted into the per-agent state tree:
 
 ```sh
-sudo stat -c '%a' /var/lib/state/agent/local/.config/opencode/opencode.json
-sudo stat -c '%a' /var/lib/state/agent/local/.config/opencode/AGENTS.md
-sudo stat -c '%u:%g %a' /var/lib/state/agent/local/.config/opencode/service.json
-sudo jq -e '(.port == 49376) and
-  ((keys | sort) == ["env", "password", "port"]) and
-  (.password | type == "string" and length > 0) and
-  (.env | keys == ["SHELL"]) and .env.SHELL == "/bin/bash"' \
-  /var/lib/state/agent/local/.config/opencode/service.json
-sudo jq -e '.websearch == {"provider": "tinyfish"} and
-  (.mcp.servers | keys == ["gateway"]) and
+sudo jq -e '(.mcp.servers | keys == ["gateway"]) and
   .mcp.servers.gateway.type == "remote" and
-  .mcp.servers.gateway.url == "http://10.89.75.2:18011/mcp" and
+  .mcp.servers.gateway.url == "http://10.89.75.2:18011/assistant/mcp" and
   .mcp.servers.gateway.oauth == false and
   .mcp.servers.gateway.codemode == false and
-  (.policies | any(.action == "tool.use" and .resource == "webfetch:*" and .effect == "deny"))' \
-  /var/lib/state/agent/local/.config/opencode/opencode.json
-sudo podman exec agent-local sh -c '
-  test -n "$TINYFISH_API_KEY" &&
-  test "$HTTPS_PROXY" = http://10.89.78.2:18012 &&
-  test "$NO_PROXY" = agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2 &&
-  printf "env-ok\n"'
+  (has("websearch") | not)' \
+  units/materia/state/components/agent/templates/opencode.json
+sudo jq -e '(.mcp.servers | keys == ["agent-tools"]) and
+  .mcp.servers["agent-tools"].type == "remote" and
+  .mcp.servers["agent-tools"].url == "http://10.89.75.2:18011/coding/mcp"' \
+  units/materia/state/components/agent/templates/coding/opencode.json
+sudo podman exec agent-coding sh -c 'test -n "$OPENCODE_SERVER_PASSWORD"'
 ```
 
-Expected: `444`, `444`, `967:967 600`, then two `true` lines and `env-ok`
-(never print the key). `AGENTS.md` limits built-in websearch to public or
-general terms and forbids putting `/srv` content, paths, emails or private notes
-in a query.
-
-The gateway broker serves one MCP endpoint at
-`http://10.89.75.2:18011/mcp` with only the seven curated Immich tools. From
-the assistant container, list tools and run safe read/write probes. All scratch
-names carry a timestamp; the script prints only counts and field names, never
-album contents.
+List tools from each MCP endpoint from the host network (the broker has no auth
+of its own; the endpoints are reachable only from the host/bridge namespaces).
+The script prints only tool names/counts, never credentials:
 
 ```sh
-sudo podman exec -i agent-local python3 - <<'PYMCP'
+python3 - <<'PYTOOLS'
 import http.client
 import json
-import time
-
-HOST = "10.89.75.2"
-PORT = 18011
-EXPECTED = [
-    "immich_album_list", "immich_album_create", "immich_album_rename",
-    "immich_album_delete", "immich_album_add_asset", "immich_album_remove_asset",
-    "immich_asset_search",
-]
-stamp = str(int(time.time()))
-session = None
-counter = 0
-conn = http.client.HTTPConnection(HOST, PORT, timeout=60)
 
 
-def post(payload):
-    global session, counter
-    counter += 1
-    if "id" in payload and payload["id"] is None:
+def list_tools(path):
+    conn = http.client.HTTPConnection("10.89.75.2", 18011, timeout=30)
+    session = None
+    counter = 0
+
+    def post(payload):
+        nonlocal session, counter
+        counter += 1
+        payload["jsonrpc"] = "2.0"
         payload["id"] = counter
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-    }
-    if session:
-        headers["Mcp-Session-Id"] = session
-    conn.request("POST", "/mcp", body=json.dumps(payload), headers=headers)
-    response = conn.getresponse()
-    body = response.read().decode()
-    session = response.getheader("Mcp-Session-Id") or session
-    if response.status >= 300:
-        raise SystemExit(f"MCP HTTP {response.status}: {body[:200]}")
-    if not body:
-        return None
-    if response.getheader("Content-Type", "").startswith("application/json"):
-        return json.loads(body)
-    events = [
-        json.loads(line.removeprefix("data: "))
-        for line in body.splitlines()
-        if line.startswith("data: ")
-    ]
-    return events[-1] if events else None
-
-
-def rpc(method, params):
-    reply = post({"jsonrpc": "2.0", "id": None, "method": method, "params": params})
-    if not isinstance(reply, dict):
-        raise SystemExit(f"{method} returned no JSON-RPC reply")
-    if "error" in reply:
-        raise SystemExit(f"{method} failed: {reply['error']}")
-    return reply["result"]
-
-
-def payload_of(result):
-    structured = result.get("structuredContent")
-    if isinstance(structured, dict):
-        return structured
-    for item in result.get("content", []):
-        if item.get("type") == "text":
-            try:
-                return json.loads(item.get("text", ""))
-            except json.JSONDecodeError:
-                pass
-    return None
-
-
-def call(name, arguments):
-    result = rpc("tools/call", {"name": name, "arguments": arguments})
-    if result.get("isError"):
-        raise SystemExit(f"{name} failed: {result.get('content')}")
-    return payload_of(result)
-
-
-def list_data(data, label):
-    if isinstance(data, dict) and isinstance(data.get("data"), list):
-        return data["data"]
-    if isinstance(data, list):
-        return data
-    raise SystemExit(f"{label} did not return a list")
-
-
-post({
-    "jsonrpc": "2.0", "id": 1, "method": "initialize",
-    "params": {
-        "protocolVersion": "2025-03-26", "capabilities": {},
-        "clientInfo": {"name": "homelab-proof", "version": "0.1"},
-    },
-})
-post({"jsonrpc": "2.0", "method": "notifications/initialized"})
-listing = rpc("tools/list", {})
-names = sorted(item["name"] for item in listing.get("tools", []))
-if names != sorted(EXPECTED):
-    raise SystemExit(f"unexpected tools: {names!r}")
-print("tools", len(names))
-if any("asset_delete" in name or "delete_asset" in name for name in names):
-    raise SystemExit("asset deletion tool is exposed")
-if any("mail" in name or "sieve" in name or "calendar" in name for name in names):
-    raise SystemExit("mail or calendar tool is exposed")
-print("no-mail-or-calendar-tools")
-try:
-    reply = rpc("tools/call", {"name": "immich_asset_delete", "arguments": {}})
-except SystemExit as error:
-    if "unlisted" not in str(error) and "not found" not in str(error):
-        raise
-else:
-    if not reply.get("isError"):
-        raise SystemExit("unlisted tool was not refused")
-print("unlisted-tool-refused")
-
-albums = list_data(call("immich_album_list", {}), "immich_album_list")
-search = call("immich_asset_search", {"body": {"query": "homelab"}})
-print("immich-list-search", len(albums), type(search).__name__)
-scratch_album = f"homelab-gateway-proof-{stamp}"
-created_album = call("immich_album_create", {"body": {"albumName": scratch_album}})
-album_id = created_album.get("id") if isinstance(created_album, dict) else None
-if not isinstance(album_id, str) or not album_id:
-    raise SystemExit("immich_album_create returned no id")
-renamed_album = call("immich_album_rename", {
-    "path": {"album_id": album_id},
-    "body": {"albumName": scratch_album + "-renamed"},
-})
-if not isinstance(renamed_album, dict) or renamed_album.get("id") != album_id:
-    raise SystemExit("immich_album_rename did not return the album")
-call("immich_album_delete", {"path": {"album_id": album_id}})
-print("immich-album-lifecycle")
-PYMCP
-```
-
-The script passes OpenAPI path parameters under `path` and JSON request bodies
-under `body` (the nested schema agentgateway v1.8.1 exposes for OpenAPI tools),
-and unwraps array results from `{"data": ...}`. Expected output: `tools 7`,
-`no-mail-or-calendar-tools`, `unlisted-tool-refused`, `immich-list-search ...`,
-and `immich-album-lifecycle`; no scratch album remains. Mail and calendar are
-local raw files read directly by the assistant, not gateway tools.
-
-The egress proxy admits only TLS SNI `agent.tinyfish.ai` pinned to
-`agent.tinyfish.ai:443` on CONNECT `10.89.78.2:18012`; the internal TLS 443 bind
-is routing-only and opens no OS socket. From inside `agent-local`, prove the
-allowed tunnel and the wrong-SNI refusal on the same allowed host:
-
-```sh
-sudo podman exec agent-local sh -c 'timeout 10 openssl s_client \
-  -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
-  -servername agent.tinyfish.ai </dev/null 2>&1' |
-  grep -E '^(subject=|Verify return code)'
-if sudo podman exec agent-local sh -c 'timeout 10 openssl s_client \
-  -proxy 10.89.78.2:18012 -connect agent.tinyfish.ai:443 \
-  -servername other.example </dev/null 2>&1' |
-  grep -q '^subject=CN=agent.tinyfish.ai$'; then
-  echo 'unexpected: wrong SNI was accepted'
-fi
-```
-
-The first block must print `subject=CN=agent.tinyfish.ai` and
-`Verify return code: 0 (ok)`; the second block prints nothing. The proxy refuses
-wrong SNI by closing before a certificate is presented, and OpenSSL's bare
-`Verify return code: 0 (ok)` on that EOF is not a success signal without the
-allowed subject. Then prove each bypass fails: an unlisted host, another port, an
-absolute-form HTTP request, IP-literal CONNECT targets, and following a redirect
-from the allowed host to another host. The allowed host root answers a 307 to
-another hostname, so inspect its `Location` first and then confirm the followed
-redirect is refused; each loop probe must exit non-zero (`0` is a failure):
-
-```sh
-sudo podman exec agent-local curl -sS --max-time 10 -D - -o /dev/null \
-  -x http://10.89.78.2:18012 https://agent.tinyfish.ai/ | grep -i '^location:'
-for probe in \
-  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://example.com/" \
-  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://agent.tinyfish.ai:8443/" \
-  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 http://example.com/" \
-  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://1.1.1.1/" \
-  "curl -fsS --max-time 5 -o /dev/null -x http://10.89.78.2:18012 https://[2606:4700:4700::1111]/" \
-  "curl -fsS --max-time 10 -L -o /dev/null -x http://10.89.78.2:18012 https://agent.tinyfish.ai/"; do
-  sudo podman exec agent-local sh -c "$probe" >/dev/null 2>&1
-  printf '%s exit=%s\n' "$probe" "$?"
-done
-```
-
-The `Location` is a different hostname (`https://tinyfish.ai/...`), and every
-probe line prints a non-zero `exit=` (the unlisted host, wrong port, absolute
-form, IPv4/IPv6 literal and redirected second host are all refused; `-f` makes
-the proxy's HTTP 405 absolute-form refusal a non-zero curl exit). The direct
-socket to `1.1.1.1:443` in §5.5 also fails, so only the pinned TinyFish tunnel
-remains reachable. The assistant's `webfetch` deny is part of the config proof
-above.
-
-The TinyFish key is a Materia component secret (`components.agent.agent-tinyfish-api-key`).
-`agent-local` carries it directly as `TINYFISH_API_KEY` and reaches the public
-internet only through `agentgateway-egress` at `http://10.89.78.2:18012`.
-Prove the key authenticates OpenCode's `X-API-Key` MCP request form through that
-proxy using the container environment, without printing the key or placing it in
-argv:
-
-```sh
-sudo podman exec -i agent-local python3 - <<'PYKEY'
-import json
-import os
-import urllib.request
-
-payload = {
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "initialize",
-    "params": {
-        "protocolVersion": "2025-03-26",
-        "capabilities": {},
-        "clientInfo": {"name": "homelab-proof", "version": "0.1"},
-    },
-}
-request = urllib.request.Request(
-    "https://agent.tinyfish.ai/mcp",
-    data=json.dumps(payload).encode("utf-8"),
-    headers={
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-        "X-API-Key": os.environ["TINYFISH_API_KEY"],
-    },
-    method="POST",
-)
-with urllib.request.urlopen(request, timeout=30) as response:
-    body = response.read().decode("utf-8", "replace")
-    print("status", response.status, "has_result", '"result"' in body)
-PYKEY
-```
-
-Expected `status 200 has_result True`; an authentication failure is a stop, and
-the key value is never printed. Then ask the assistant, from a paired session or
-the WebUI, to run a built-in `websearch` for a public term and prove the live
-assistant used it through the egress proxy:
-
-```sh
-sudo podman logs agent-local --since 5m 2>&1 | grep -iE 'websearch|tinyfish' | tail -5
-sudo podman logs agentgateway-egress --since 5m 2>&1 | tail -5
-```
-
-The logs show the built-in websearch call and the egress proxy connection with
-no error or refused line; the policies still deny `webfetch`. The search key is
-a Materia component secret; a host whose rendered component predates it fails
-the controller's vault check before any service changes. Merge the vault entry
-and component declaration together, then run:
-
-```sh
-sudo systemctl start materia-update.service
-sudo systemctl restart agent-local.service
-```
-
-After every check in §5.5 and §5.6 passes, remove the retired live media
-directory and forget its old snapshots as §6.1 gives. Surviving backup profiles
-tag their forget filters by their own unit, so no scheduled retention forgets
-snapshots tagged `unit:agent-media`; the operator forgets and prunes every
-snapshot carrying that tag from both local and R2 repositories after the live
-directory is gone and confirms none remain.
-
-#### Prove the coding-agent agent-tools MCP broker
-
-The coding agent has a separate `agent-tools` remote MCP server on
-`http://10.89.79.2:18014/mcp` on smortress and
-`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro. The broker
-`agentgateway-agents` mounts `agent-coding-github-token` and
-`agent-tinyfish-api-key` as 0400 files and listens only on
-`10.89.79.2:18014` and `10.89.79.2:18015`; `agentgateway-agents-egress` is
-secret-free and forwards exact `/mcp` requests from `10.89.80.3:18016` and
-`10.89.80.3:18017` to `api.githubcopilot.com` and `agent.tinyfish.ai`. The
-coding container, home and config contain neither secret, no `gh` binary and no
-legacy token file. Tailscale Serve advertises `svc:agent-tools` on 443 targeting
-`http://127.0.0.1:18015` for smorespro; smortress uses its guarded direct
-listener.
-
-On smortress prove the listeners, fixed addresses and guard are loaded; the
-listener/address proof in §5.5 must show `systemd-agent-tools 10.89.79.2`,
-`systemd-agent-tools-egress 10.89.80.2` and `systemd-agent-tools-egress
-10.89.80.3` and no host/default route on the broker or egress adapter:
-
-```sh
-sudo nft list table inet agent_tools_guard
-sudo systemctl is-active agent-tools-network.service agent-tools-egress-network.service \
-  agentgateway-agents.service agentgateway-agents-egress.service
-sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-agents)" \
-  -n ss -ltnH
-sudo nsenter -t "$(sudo podman inspect -f '{{.State.Pid}}' agentgateway-agents-egress)" \
-  -n ss -ltnH
-tailscale serve status --json | jq '.Services["svc:agent-tools"]'
-```
-
-The listener output is exactly `10.89.79.2:18014` and `10.89.79.2:18015` for
-the broker and exactly `10.89.80.3:18016` and `10.89.80.3:18017` for the
-adapter; the Serve entry names `http://127.0.0.1:18015`. Prove the guard's
-negative paths on smortress: host owner and host root must not reach the direct
-listener, and routed peers must not reach either listener (the network probes in
-§5.5 cover the sealed bridges):
-
-```sh
-agent_tools_probe() {
-  out=$("$@" 2>&1)
-  status=$?
-  if [ "$status" -ne 0 ]; then
-    printf 'probe failed: %s: %s\n' "$label" "$out" >&2
-  elif [ "$out" = refused ]; then
-    printf '%s\n' "$label"
-  else
-    printf 'unexpected reachability: %s\n' "$label" >&2
-  fi
-}
-for target in 10.89.79.2:18014 10.89.79.2:18015; do
-  label=agent-tools-host-refused
-  agent_tools_probe sudo -u smores -- python3 -c '
-import socket, sys
-host, port = sys.argv[1].rsplit(":", 1)
-try:
-    socket.create_connection((host, int(port)), 3)
-except OSError:
-    print("refused")
-else:
-    print("connected")
-' "$target"
-done
-label=agent-tools-host-refused
-agent_tools_probe sudo python3 -c '
-import socket
-try:
-    socket.create_connection(("10.89.79.2", 18014), 3)
-except OSError:
-    print("refused")
-else:
-    print("connected")
-'
-for name in agent-model immich-server agent-local; do
-  for target in 10.89.79.2:18014 10.89.79.2:18015; do
-    label=agent-tools-routed-refused
-    agent_tools_probe sudo podman exec "$name" python3 -c '
-import socket, sys
-host, port = sys.argv[1].rsplit(":", 1)
-try:
-    socket.create_connection((host, int(port)), 3)
-except OSError:
-    print("refused")
-else:
-    print("connected")
-' "$target"
-  done
-done
-```
-
-The script prints `agent-tools-host-refused` and `agent-tools-routed-refused`
-lines only; any `unexpected reachability` or `probe failed` line, or a missing
-`agent_tools_guard` table, is a stop.
-
-From inside `agent-coding` on either host, prove the configured endpoint
-answers MCP, lists exactly 34 reviewed tools (the 33 GitHub tools plus TinyFish
-`search`), performs a safe GitHub read and TinyFish search, and refuses
-unlisted tools. The script prints only tool counts and fixed status lines, never
-credentials or response bodies:
-
-```sh
-case $(uname -n) in
-  smortress) agent_tools_url=http://10.89.79.2:18014/mcp ;;
-  smorespro) agent_tools_url=https://agent-tools.stonecat-jazz.ts.net/mcp ;;
-*) echo 'unknown host' >&2; exit 1 ;;
-esac
-sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
-  XDG_RUNTIME_DIR="/run/user/$(id -u agent)" \
-  podman exec -i agent-coding python3 - "$agent_tools_url" <<'PYAGENTMCP'
-import http.client
-import json
-import sys
-import urllib.parse
-
-url = urllib.parse.urlsplit(sys.argv[1])
-if url.scheme not in ("http", "https") or not url.hostname or url.path != "/mcp":
-    raise SystemExit("unexpected agent-tools MCP URL")
-conn_cls = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
-conn = conn_cls(url.hostname, url.port or (443 if url.scheme == "https" else 80), timeout=60)
-EXPECTED = sorted([
-    "get_me", "get_file_contents", "search_code", "search_commits",
-    "search_repositories", "search_issues", "search_pull_requests",
-    "get_commit", "list_commits", "list_branches", "create_branch",
-    "push_files", "create_or_update_file", "delete_file", "create_pull_request",
-    "update_pull_request", "update_pull_request_branch", "pull_request_read",
-    "list_pull_requests", "pull_request_review_write",
-    "add_comment_to_pending_review", "add_reply_to_pull_request_comment",
-    "merge_pull_request", "issue_read", "issue_write", "list_issues",
-    "add_issue_comment", "update_issue_comment", "update_issue_status",
-    "sub_issue_write", "get_label", "list_issue_fields", "list_issue_types",
-    "search",
-])
-session = None
-counter = 0
-
-def post(payload):
-    global session, counter
-    counter += 1
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-    }
-    if session:
-        headers["Mcp-Session-Id"] = session
-    conn.request("POST", "/mcp", body=json.dumps(payload), headers=headers)
-    response = conn.getresponse()
-    body = response.read().decode()
-    session = response.getheader("Mcp-Session-Id") or session
-    if not body:
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        if session:
+            headers["Mcp-Session-Id"] = session
+        conn.request("POST", path, body=json.dumps(payload), headers=headers)
+        response = conn.getresponse()
+        body = response.read().decode()
+        session = response.getheader("Mcp-Session-Id") or session
         if response.status >= 300:
-            raise SystemExit(f"MCP HTTP {response.status}")
-        return {}
-    if response.getheader("Content-Type", "").startswith("text/event-stream"):
-        messages = [json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")]
-        reply = messages[-1] if messages else {}
-    else:
-        try:
-            reply = json.loads(body)
-        except json.JSONDecodeError:
-            reply = None
-    if response.status >= 300:
-        if isinstance(reply, dict) and "error" in reply:
-            return reply
-        raise SystemExit(f"MCP HTTP {response.status}: {body[:200]}")
-    return reply if reply is not None else {}
+            raise SystemExit(f"MCP HTTP {response.status}: {body[:200]}")
+        return body
 
-def rpc(method, params=None):
-    return post({"jsonrpc": "2.0", "id": counter + 1, "method": method, "params": params or {}})
+    post({"method": "initialize", "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "runbook", "version": "1"},
+    }})
+    post({"method": "notifications/initialized", "params": {}})
+    body = post({"method": "tools/list", "params": {}})
+    events = [json.loads(line.removeprefix("data: ")) for line in body.splitlines()
+              if line.startswith("data: ")]
+    reply = events[-1] if events else json.loads(body)
+    return sorted(tool["name"] for tool in reply["result"]["tools"])
 
-def is_refused(reply):
-    if "error" in reply:
-        return True
-    result = reply.get("result", {})
-    return bool(result.get("isError"))
 
-post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-    "protocolVersion": "2025-03-26", "capabilities": {},
-    "clientInfo": {"name": "homelab-agent-mcp-proof", "version": "0.1"},
-}})
-post({"jsonrpc": "2.0", "method": "notifications/initialized"})
-listing = rpc("tools/list")
-if "error" in listing:
-    raise SystemExit(f"tools/list failed: {listing['error']}")
-names = sorted(item["name"] for item in listing.get("result", {}).get("tools", []))
-if names != EXPECTED:
-    raise SystemExit(f"unexpected tools: {names!r} != {EXPECTED!r}")
-print("agent-tools", len(names), "tools")
-github = rpc("tools/call", {"name": "get_me", "arguments": {}})
-if is_refused(github):
-    raise SystemExit(f"GitHub get_me failed: {github}")
-print("agent-tools-github-ok")
-search = rpc("tools/call", {"name": "search", "arguments": {"query": "homelab"}})
-if is_refused(search):
-    raise SystemExit(f"TinyFish search failed: {search}")
-print("agent-tools-search-ok")
-for name, arguments in (
-    ("fetch_content", {"url": "https://example.com/"}),
-    ("create_repository", {"name": "homelab-agent-tools-proof"}),
-):
-    reply = rpc("tools/call", {"name": name, "arguments": arguments})
-    if not is_refused(reply):
-        raise SystemExit(f"{name} was not refused: {reply}")
-print("agent-tools-unlisted-refused")
-PYAGENTMCP
+assistant = list_tools("/assistant/mcp")
+coding = list_tools("/coding/mcp")
+print("assistant", len(assistant), assistant)
+print("coding", len(coding), coding)
+assert len(assistant) == 8 and "search" in assistant and "immich_album_list" in assistant
+assert len(coding) == 34 and "search" in coding and "get_me" in coding
+PYTOOLS
 ```
 
-On smortress expected output is `agent-tools 34 tools`,
-`agent-tools-github-ok`, `agent-tools-search-ok` and
-`agent-tools-unlisted-refused`; on smorespro the same output proves the
-`svc:agent-tools` Tailscale Serve route from the laptop. Then prove the
-credential boundary on both hosts:
+Expected: 8 assistant tools (7 Immich + `search`) and 34 coding tools (33
+GitHub + `search`); any missing tool or extra `fetch_content`/`ui_get`/
+`run_secret_scanning` is a stop.
+
+The secret-free egress proxy accepts only the configured TLS-SNI CONNECT
+allowlist and exact `/mcp` forwarders for GitHub and TinyFish. From the server
+host or the coding container, the allowlisted TinyFish host connects and a
+non-allowlisted host is refused; no response body or credential is printed:
 
 ```sh
-sudo units/dotfiles/engine/state/scripts/check-agent-boundary.sh
-sudo jq -e '(.env | keys) == ["SHELL"]' \
-  /var/home/agent/.config/opencode/service.json
-sudo test ! -e /var/home/agent/.config/gh/token
-sudo test ! -e /var/home/agent/.config/opencode/.env
-sudo test ! -e /var/home/agent/.config/shell/env.sh
-sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
-  XDG_RUNTIME_DIR="/run/user/$(id -u agent)" \
-  podman exec agent-coding sh -c 'command -v gh >/dev/null 2>&1 && exit 1;
-    test -z "${GH_TOKEN:-}" && test -z "${TINYFISH_API_KEY:-}" &&
-    test ! -e /run/secrets/agent-coding-github-token &&
-    test ! -e /run/secrets/agent-tinyfish-api-key'
+sudo podman exec agent-coding /var/lib/state/agent/coding/.local/bin/curl \
+  -fsS --max-time 10 -o /dev/null -x http://10.89.75.4:18012 https://agent.tinyfish.ai/
+sudo podman exec agent-coding /var/lib/state/agent/coding/.local/bin/curl \
+  -sS --max-time 10 -o /dev/null -x http://10.89.75.4:18012 https://example.com/ ||
+  echo 'refused example.com'
 ```
 
-Expected: `check-agent-boundary: all checks passed on <host>`, `true` from the
-`jq` check, and no output from the `test`/container commands. Never print either
-secret; rotation of `agent-coding-github-token` restarts only
-`agentgateway-agents.service`, while `agent-tinyfish-api-key` rotation restarts
-`agent-local.service` and `agentgateway-agents.service`. Keep
-`agentgateway-agents-egress.service` secret-free and do not add a host port to
-either new container.
+Expected: the first command exits 0, the second prints `refused example.com`
+(or returns non-zero). The proxy has no credentials; its forwarding routes
+inject nothing and upstream authorization is added only by the broker.
+
+The browser container is the disposable upstream headless Chromium image
+published only on `127.0.0.1:9222`; the coding agent reaches CDP through that
+loopback address and its profile lives on tmpfs (fresh on every restart):
+
+```sh
+curl -fsS http://127.0.0.1:9222/json/version | jq -r '.Browser'
+sudo journalctl -u browser.service -n 20 --no-pager
+```
+
+Near the weekly window, prove the deterministic automation exists without
+printing any secret; the assistant automation oneshot creates the session and
+automation through the OpenCode automation API and writes notes under
+`/srv/files/notes/`:
+
+```sh
+sudo systemctl start assistant-automation.service
+sudo journalctl -u assistant-automation.service -n 20 --no-pager
+sudo find /srv/files/notes -maxdepth 2 -type f -name '*.md' | tail
+```
+
+Expected: `assistant-automation: weekly automation created (Monday 08:00
+America/New_York)` (or already-present) and the notes directory is writable by
+the assistant.
 
 ### 5.7 Collector sign-ins and verification
 
@@ -2582,36 +1916,40 @@ profile.
 
 ### 5.8 Verify the assistant's WebUI
 
-The assistant is one process: the OpenCode server serves the session API and the
-WebUI from the binary the entrypoint selects. A failed updater candidate leaves
-the previous tree or the image bootstrap answering, not a dead unit.
+The assistant is one process: the OpenCode server from the upstream Wolfi base
+serves the session API and the WebUI from the binary the entrypoint installed
+under `/var/lib/state/agent/local/.local`. There is no in-volume updater; a
+restart reuses the per-agent state and pinned mise profile.
 
 ```sh
 sudo systemctl start agent-local.service
 sudo journalctl -u agent-local.service -n 60 --no-pager
 curl -sS -o /dev/null -w '49376 / -> %{http_code}\n' http://127.0.0.1:49376/
-sudo podman exec agent-local /bin/sh -c \
-  'exec /opt/data/opencode/bin/current/opencode --version 2>/dev/null ||
-   exec /opt/opencode/bootstrap/opencode --version'
+sudo podman exec agent-local /var/lib/state/agent/local/.local/bin/opencode --version
 ```
 
-`/` answers `200` with the login shell. The seeded service file is the gate and
-must be `0600`:
+`/` answers `200` with the login shell, and `--version` prints the pinned
+OpenCode `2.6.6` (the binary is symlinked from the mise install). The password
+is the `OPENCODE_SERVER_PASSWORD` Podman environment secret from
+`components.agent.agent-assistant-password`; there is no separate runtime
+JSON file:
 
 ```sh
-sudo stat -c '%u:%g %a' /var/lib/state/agent/local/.config/opencode/service.json
+sudo podman secret inspect materia-agent-assistant-password >/dev/null
+sudo stat -c '%u:%g %a' /var/lib/state/agent/local
 ```
 
 From a tailnet device open `https://assistant.<tailnet>.ts.net/` and sign in with
 the password stored at `components.agent.agent-assistant-password` in the
 central vault.
 
-The personal side has no default route.
-The workspace is `/opt/data/workspace`, deliberately: it keeps sessions and the
-assistant's scratch files out of the trees the collector owns. The data plane is
-mounted, not a project folder: `/srv/files` read-only with `todos/` and `notes/`
-writable. Never make a Syncthing tree the workspace -- the assistant writes its
-own workspace, and a Syncthing folder is the operator's tree.
+The personal side has no default route. The workspace is
+`/opt/data/workspace` (under `/var/lib/state/agent/local`), deliberately: it
+keeps sessions and the assistant's scratch files out of the trees the collector
+owns. The data plane is mounted, not a project folder: `/srv/files` read-only
+with `todos/` and `notes/` writable. Never make a Syncthing tree the workspace
+-- the assistant writes its own workspace, and a Syncthing folder is the
+operator's tree.
 
 ### 5.9 Fetch the pinned model
 
@@ -2716,47 +2054,48 @@ is up:
 ```sh
 sudo systemctl start agent-model.service agent-local.service
 for _ in $(seq 1 30); do
-  sudo podman exec agent-local curl -fsS http://agent-model:8080/v1/models >/dev/null 2>&1 && break
+  sudo podman exec agent-local /var/lib/state/agent/local/.local/bin/curl \
+    -fsS http://agent-model:8080/v1/models >/dev/null 2>&1 && break
   sleep 2
 done
-sudo podman exec agent-local curl -fsS http://agent-model:8080/v1/models |
-  jq -e '.data[0].id == "local-agent"'
+sudo podman exec agent-local /var/lib/state/agent/local/.local/bin/curl \
+  -fsS http://agent-model:8080/v1/models | jq -e '.data[0].id == "local-agent"'
 sudo rm /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 ```
 
 ### 5.10 Restore agent data
 
 The old `agent-runtime-drill` helper is removed. Restore agent data with the
-backup reader and restic restore procedures (`units/recovery/README.md` and §6.1
-above); stop the writers listed in 5.5 first and restore the `feeds` profile's
-`/raw/email`, `/raw/calendar`, `/raw/finance`, `/raw/history`, `/raw/sdlc` and
-`/state/collectors` trees. Never restore a pre-cutover `feeds` tree over live
-collector trees while the collector timers are running.
+backup reader and restic restore procedures (`units/recovery/README.md` and
+§6.1 above): stop the writers listed in §5.5 first, restore `/state/agent/local`
+(assistant) or `/state/agent/coding` (coding) from the `agent` profile, and
+restore `/raw/email`, `/raw/calendar`, `/raw/finance`, `/raw/history`,
+`/raw/sdlc` and `/state/collectors` from the `feeds` profile. Never restore a
+pre-cutover `feeds` tree over live collector trees while the collector timers
+are running; the entrypoint's mise/tool cache excludes are rebuilt on restart.
 
-### 5.11 Reseed the assistant's config
+### 5.11 Reset the assistant's config links
 
-The shared assistant `opencode.json` and `AGENTS.md` are mounted read-only
-from the agent component templates at
+The shared assistant `opencode.json`, `AGENTS.md`, mise profile, shell wrapper
+and todo config are mounted read-only from the agent component templates at
 `/var/lib/materia/components/agent/templates/`; no seed copies them into
-writable state. The `agent-config-seed` oneshot rewrites only the minimal
-`service.json` from the mounted Podman secret.
+writable state. To discard local config drift, remove the per-agent config
+symlinks and restart the container so the entrypoint re-links them from the
+read-only mount and removes any legacy runtime file:
 
 ```sh
-sudo rm -f /var/lib/state/agent/local/.config/opencode/service.json
-sudo systemctl restart agent-config.service agent-local.service
+sudo rm -rf /var/lib/state/agent/local/.config/opencode \
+  /var/lib/state/agent/local/.config/shell /var/lib/state/agent/local/.config/mise \
+  /var/lib/state/agent/local/.config/todo
+sudo systemctl restart agent-local.service
 sudo jq -r .model /var/lib/materia/components/agent/templates/opencode.json
-sudo journalctl -u agent-config.service -n 20 --no-pager
+sudo journalctl -u agent-local.service -n 20 --no-pager
 ```
 
-The printed model must be `local/local-agent`; a missing `service.json` means
-`agent-config.service` did not run and every login will be refused.
-
-**Retirement note.** The nanobot image, the old `config.json`, `.nanobot` home,
-workspace, sessions, `watch/`, `quarantine/`, `index/` and caches are gone; the
-old state lived in `/var/lib/state/agent/local`. The old WebUI secret
-`agent-ui-personal-password.yaml` was replaced by the assistant password in the
-central vault (`components.agent.agent-assistant-password`); backup snapshots
-that still carry the old value age out under retention. Collector state,
+The printed model must be `local/local-agent`; the entrypoint recreates the
+symlinks on start and OpenCode reads the password from its environment secret.
+The old nanobot image, `config.json`, `.nanobot` home, workspace, sessions,
+`watch/`, `quarantine/`, `index/` and caches are gone; collector state,
 including the Firefox Sync session and hledger account mapping, lives under
 `/var/lib/state/collectors`.
 
@@ -3264,19 +2603,18 @@ consumers:
 | Network file | Unit | Bridge | Expected dependent restarts |
 | --- | --- | --- | --- |
 | `agent-local.network` | `agent-local-network.service` | `systemd-agent-local` | `agent-local`, `agent-model` |
-| `agent-gateway.network` | `agent-gateway-network.service` | `systemd-agent-gateway` | `agent-local`, `agentgateway` |
-| `agent-proxy.network` | `agent-proxy-network.service` | `systemd-agent-proxy` | `agent-local`, `agentgateway-egress` |
-| `agent-tools.network` | `agent-tools-network.service` | `systemd-agent-tools` | `agentgateway-agents` |
-| `agent-tools-egress.network` | `agent-tools-egress-network.service` | `systemd-agent-tools-egress` | `agentgateway-agents`, `agentgateway-agents-egress` |
+| `agent-gateway.network` | `agent-gateway-network.service` | `systemd-agent-gateway` | `agent-local`, `agentgateway`, `agentgateway-egress` |
 | `agent-immich.network` | `agent-immich-network.service` | `systemd-agent-immich` | `agentgateway`, `immich-server` |
-| `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `agentgateway-egress`, `agentgateway-agents-egress` |
+| `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `agentgateway-egress` |
 | `collectors.network` | `collectors-network.service` | `collectors` | `mbsync`, `vdirsyncer`, `finance`, `ffsclient-history` |
 | `immich.network` | `immich-network.service` | `systemd-immich` | `immich-postgres`, `immich-valkey`, `immich-machine-learning`, `immich-server` |
 
 Collector services use the dedicated `collectors` bridge and mount their
 component secrets under `/run/secrets`; recreating that bridge restarts only
-the four collector services, never an agent service. `agentgateway-egress` and
-`agentgateway-agents-egress` remain the only members of `agent-egress.network`.
+the four collector services, never an agent service. `agentgateway-egress`
+remains the only member of `agent-egress.network`; the broker and proxy share
+`agent-gateway.network`, and `agent-immich.network` connects the broker to
+`immich-server`.
 
 #### Recover a missing shared network
 
@@ -4863,7 +4201,7 @@ their work, and each keeps the previous manifest:
   duplicate until it is removed by hand.
 - `is not a git repository` — a clone did not finish, and the tool cannot fetch
   into the wreck either: it exits rather than repairing it. The mirror check
-  runs inside the same pinned `agent-runtime` image as the capture, as the
+  runs inside the same pinned `github-capture` image as the capture, as the
   dataset's owner, in a read-only no-network container, so the host image needs
   no `git` or `setpriv`. Remove that one directory under
   `github/repositories/<name>/` and re-run.
@@ -5218,37 +4556,41 @@ refusal line for the wrong reason. An empty `sudo_authorized_keys` in the image 
 OpenCode app. The server runs rootful as the numeric owner uid/gid
 `1000:1000` (`User=1000:1000`) in the system Quadlet `agent-coding.container`
 (`units/materia/state/components/agent/agent-coding.container`): no OS agent
-account, no user manager and no rootless Podman store exist. The container has
-every capability dropped, no new privileges, a read-only root, its own bounded
-`/tmp` tmpfs, and host networking for the loopback-only `127.0.0.1:49374`
-listener. Its only mounts are the dedicated coding state dataset at
-`/var/lib/state/agent/coding`, the owner's `Documents` bind-mounted read-write
-at `/var/home/smores/Documents`, and the shared coding configuration mounted
-read-only from Materia at `/opt/agent-config`. `/srv`, `~/Sync` and the
-owner's `~/Repos` stay outside it.
+account, no user manager and no rootless Podman store exist. The container
+starts directly from the upstream Wolfi base `cgr.dev/chainguard/wolfi-base`,
+has every capability dropped, no new privileges, a read-only root, its own
+bounded `/tmp` tmpfs, and host networking for the loopback-only
+`127.0.0.1:49374` listener. Its only mounts are the dedicated coding state
+dataset at `/var/lib/state/agent/coding`, the owner's `Documents` bind-mounted
+read-write at `/var/home/smores/Documents`, the read-only entrypoint and
+config from Materia at `/opt/agent-entrypoint.sh` and `/opt/agent-config`.
+`/srv`, `~/Sync` and the owner's `~/Repos` stay outside it.
 
 The component `templates/coding/` directory carries `opencode.json`,
-`AGENTS.md`, the pinned mise profile and the one-coordinator plugin; the
-entrypoint runs mise into the per-agent tool tree under
-`/var/lib/state/agent/coding/.local` and execs OpenCode `2.6.6` with
-agent-browser `0.45.0`. `agent-config.service` writes only the minimal runtime
-`service.json` from the `agent-coding-password` Podman secret (mode 0600) and
-never copies the shared config into writable state. Every container carries
-`AutoUpdate=registry`; the system `state-snapshot.timer` runs `podman
-auto-update` so a moving runtime tag restarts it without any per-agent user
-timer. `serve --service` reads `service.json` for the port and password; the
-agent service carries no provider environment. Serve terminates TLS for
-`svc:agent` and forwards to `127.0.0.1:49374`.
+`AGENTS.md`, the pinned mise profile, the one-coordinator plugin, shell wrapper
+and server-only Warpgate SSH config; the entrypoint symlinks them into the
+per-agent state config, installs pinned mise/OpenCode `2.6.6`/agent-browser
+`0.45.0` through the egress proxy, and execs `opencode serve --hostname
+127.0.0.1 --port 49374`. The password arrives directly as the
+`OPENCODE_SERVER_PASSWORD` environment Podman secret from
+`agent-coding-password`; the container carries no provider key. Every container
+carries `AutoUpdate=registry`; the host's `podman-auto-update.timer` runs
+every 15 minutes and restarts a moving upstream tag without any per-agent user
+timer. Serve terminates TLS for `svc:agent` and forwards to
+`127.0.0.1:49374`; the laptop coding server is loopback-only with no Tailscale
+Service.
 
-GitHub and web search arrive only through the broker MCP endpoints:
-`agentgateway-agents` mounts the reviewed `agent-coding-github-token` PAT and
-`agent-tinyfish-api-key` as root-only container secrets and publishes the
-narrow tool surface on `http://10.89.79.2:18014/mcp` on smortress or
-`https://agent-tools.stonecat-jazz.ts.net/mcp` on smorespro. The coding
-container has no `gh`, no GitHub PAT in its environment and no direct provider
-key. The laptop component `agent-laptop` mounts the same read-only config from
-its own component directory with `/var/lib/state/agent/coding` and
-`Documents` on smorespro.
+GitHub and web search arrive only through the local broker MCP endpoint:
+`agentgateway` mounts the reviewed `agent-coding-github-token` PAT,
+`agent-immich-api-key` and `agent-tinyfish-api-key` as root-only container
+secrets and serves `/coding/mcp` (33 GitHub tools plus TinyFish `search`) at
+`http://10.89.75.2:18011/coding/mcp`; the laptop's own
+`agent-laptop-agentgateway` broker serves the same `/coding/mcp` surface on
+its sealed bridge with the owner-migration-gated laptop credentials. The
+coding container has no `gh`, no GitHub PAT in its environment and no direct
+provider key. The laptop component `agent-laptop` mounts the same read-only
+config shape from its own component directory with `/var/lib/state/agent/coding`
+and `Documents` on smorespro.
 
 The owner's `~/Documents` is shared data; the coding agent can read and write
 it because it runs as the same numeric UID and drops every capability, with no
@@ -5263,14 +4605,19 @@ Prove the coding server on the host:
 sudo systemctl is-active agent-coding.service
 sudo podman inspect -f '{{.HostConfig.Init}}' agent-coding
 sudo podman exec agent-coding sh -c 'id -u; id -g; ls -ld /opt/agent-config /var/lib/state/agent/coding /var/home/smores/Documents'
-curl -fsS -u "opencode:$(sudo podman exec agent-coding cat /var/lib/state/agent/coding/.config/opencode/service.json | jq -r .password)" http://127.0.0.1:49374/api/info
+cfg=$(umask 077; mktemp)
+sudo podman secret inspect --showsecret --format '{{.SecretData}}' \
+  materia-agent-coding-password |
+  sed 's/^/user = "opencode:/; s/$/"/' >"$cfg"
+curl -fsS -K "$cfg" -o /dev/null http://127.0.0.1:49374/api/info
+rm -f "$cfg"
 tailscale serve status --json | jq '.Services["svc:agent"]'
 ```
 
 The inspect prints `true`; `id` prints `1000` twice; the config mount is
 read-only. `svc:agent` names `http://127.0.0.1:49374`. Do not put provider
-keys in `service.json` or run OpenCode from a rootless user store: every agent
-is a rootful numeric Quadlet.
+keys in the container environment or config or run OpenCode from a rootless
+user store: every agent is a rootful numeric Quadlet.
 
 ### 7.4 Boundary proof
 

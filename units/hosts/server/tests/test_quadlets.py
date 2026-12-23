@@ -48,18 +48,10 @@ def test_all_container_images_publish_ports_and_autoupdate(repo_root: Path, tool
         lines = _directive(container.read_text(encoding="utf-8"), "Image")
         assert len(lines) == 1, relative
         ref = lines[0]
-        removed_custom = {
-            "ghcr.io/smores56/homelab/agent-runtime:latest",
-            "ghcr.io/smores56/homelab/agent-egress:latest",
-            "ghcr.io/smores56/homelab/agent-jmap:latest",
-            "ghcr.io/smores56/homelab/assistant:latest",
-            "ghcr.io/smores56/homelab/browser:latest",
-        }
-        if ref not in removed_custom:
-            assert tooling_cli("quadlet-images", "app-image-matches", ref).returncode == 0, (
-                relative,
-                ref,
-            )
+        assert tooling_cli("quadlet-images", "app-image-matches", ref).returncode == 0, (
+            relative,
+            ref,
+        )
         text = container.read_text(encoding="utf-8")
         active = _lines(text)
         if "@sha256:" in ref:
@@ -205,20 +197,30 @@ def test_dataset_mount_findings_and_readiness_wiring(repo_root: Path, tooling_cl
 
 def test_assistant_quadlets_and_config(repo_root: Path) -> None:
     local = (repo_root / MATERIA / "agent/agent-local.container").read_text(encoding="utf-8")
-    assert "Image=ghcr.io/smores56/homelab/assistant:latest" in local
-    assert "Exec=serve --service --hostname 0.0.0.0" in local
+    assert "Image=cgr.dev/chainguard/wolfi-base:latest" in local
+    assert "AutoUpdate=registry" in local
+    assert "Exec=serve --hostname 0.0.0.0 --port 49376" in local
     assert "PublishPort=127.0.0.1:49376:49376" in local
     assert _directive(local, "Network") == [
         "agent-local.network",
         "agent-gateway.network:ip=10.89.75.3",
-        "agent-proxy.network:ip=10.89.78.3",
     ]
-    assert "Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY" in local
-    assert "Environment=HTTPS_PROXY=http://10.89.78.2:18012" in local
     assert (
-        "Environment=NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
-        "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2" in local
+        "Secret=materia-agent-assistant-password,type=env,target=OPENCODE_SERVER_PASSWORD" in local
     )
+    assert "Secret=materia-agent-tinyfish-api-key" not in local
+    assert "Environment=HTTPS_PROXY=http://10.89.75.4:18012" in local
+    assert (
+        "Environment=NO_PROXY=agent-model,agentgateway,agentgateway-egress,localhost,"
+        "127.0.0.1,::1,10.89.75.2,10.89.75.4" in local
+    )
+    assert "Entrypoint=/opt/agent-entrypoint.sh" in local
+    assert (
+        "Volume=/var/lib/materia/components/agent/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z"
+        in local
+    )
+    assert "Volume=/var/lib/materia/components/agent/templates:/opt/agent-config:ro,z" in local
+    assert "ReadOnly=true" in local
     assert "User=967:967" in local
     assert "NoNewPrivileges=true" in local
     assert "DropCapability=ALL" in local
@@ -240,6 +242,7 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
             ("/srv/photos", "/srv/music", "/srv/books", "/srv/email", "/srv/calendar")
         )
     )
+    assert "/var/home/smores/Documents" not in local
     assert "18008" not in local
 
     model = (repo_root / MATERIA / "agent/agent-model.container").read_text(encoding="utf-8")
@@ -257,12 +260,12 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
     assert config["model"] == "local/local-agent"
     assert config["providers"]["local"]["settings"]["baseURL"] == "http://agent-model:8080/v1"
     assert config["providers"]["local"]["models"]["local-agent"]["limit"]["context"] == 196608
-    assert config["websearch"] == {"provider": "tinyfish"}
+    assert "websearch" not in config
     mcp = config["mcp"]["servers"]
     assert list(mcp) == ["gateway"]
     assert mcp["gateway"] == {
         "type": "remote",
-        "url": "http://10.89.75.2:18011/mcp",
+        "url": "http://10.89.75.2:18011/assistant/mcp",
         "oauth": False,
         "codemode": False,
     }
@@ -290,6 +293,7 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
         assert config["agents"][name]["disabled"] is True
     config_text = json.dumps(config)
     assert "apiKey" not in config_text
+    assert "TINYFISH" not in config_text.upper()
     assert not any(
         entry.get("action") == "external_directory" and entry.get("effect") != "allow"
         for entry in config.get("permissions", [])
@@ -303,10 +307,7 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
         ]
         if "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     ]
-    assert mentions == [
-        f"{MATERIA}/agent/agent-local.container",
-        f"{MATERIA}/agent/agentgateway-agents.container",
-    ]
+    assert mentions == [f"{MATERIA}/agent/agentgateway.container"]
 
 
 def reference_ro(volume: str) -> bool:

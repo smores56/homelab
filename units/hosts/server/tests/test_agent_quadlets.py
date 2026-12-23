@@ -46,23 +46,37 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
     assert "NetworkDeleteOnStop=true" in _lines(network)
     assert "Internal=true" not in _lines(network)
     local = _text(repo_root, f"{AGENT}/agent-local.container")
+    assert _directive(local, "Image") == ["cgr.dev/chainguard/wolfi-base:latest"]
+    assert _directive(local, "AutoUpdate") == ["registry"]
     assert _directive(local, "Network") == [
         "agent-local.network",
         "agent-gateway.network:ip=10.89.75.3",
-        "agent-proxy.network:ip=10.89.78.3",
     ]
     assert _directive(local, "Secret") == [
-        "materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY"
+        "materia-agent-assistant-password,type=env,target=OPENCODE_SERVER_PASSWORD"
     ]
     environments = _directive(local, "Environment")
-    assert "HTTPS_PROXY=http://10.89.78.2:18012" in environments
+    assert "HTTPS_PROXY=http://10.89.75.4:18012" in environments
+    assert "HTTP_PROXY=http://10.89.75.4:18012" in environments
     assert (
-        "NO_PROXY=agent-model,localhost,127.0.0.1,::1,"
-        "agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2" in environments
+        "NO_PROXY=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4"
+        in environments
     )
+    assert "Environment=HOME=/opt/data" in local
+    assert "Environment=AGENT_CONFIG_DIR=/opt/agent-config" in local
+    assert "Entrypoint=/opt/agent-entrypoint.sh" in local
+    assert "Exec=serve --hostname 0.0.0.0 --port 49376" in local
+    assert (
+        "Volume=/var/lib/materia/components/agent/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z"
+        in local
+    )
+    assert "Volume=/var/lib/materia/components/agent/templates:/opt/agent-config:ro,z" in local
+    assert "ReadOnly=true" in _lines(local)
     assert _directive(local, "User") == ["967:967"]
     assert _directive(local, "PublishPort") == ["127.0.0.1:49376:49376"]
     assert _directive(local, "SuccessExitStatus") == ["143"]
+    assert "Secret=materia-agent-tinyfish-api-key" not in local
+    assert "TINYFISH_API_KEY" not in local
 
     assert not (
         repo_root / "units/hosts/server/state/rootfs/etc/sysusers.d/assistant.conf"
@@ -78,7 +92,6 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
         "/tmp:rw,size=64m",
     ]
 
-    # The assistant writes only todos and notes beside its own home.
     volumes = _directive(local, "Volume")
     for expected in (
         "Volume=/srv/files:/srv/files:ro",
@@ -115,6 +128,7 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
             )
         ):
             assert volume.endswith(":ro"), volume
+    assert "/var/home/smores/Documents" not in local
     assert "agent-model.service" in "\n".join(_directive(local, "After"))
     for instance in (
         "raw-files",
@@ -158,28 +172,26 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
         ]
         if path.is_file() and "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     )
-    assert key_mentions == [
-        f"{AGENT}/agent-local.container",
-        f"{AGENT}/agentgateway-agents.container",
-    ]
+    assert key_mentions == [f"{AGENT}/agentgateway.container"]
 
 
-def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
+def test_assistant_template_automation_and_removed_seed_and_updater(repo_root: Path) -> None:
     config_text = _text(repo_root, "units/materia/state/components/agent/templates/opencode.json")
     config = json.loads(config_text)
     for key in ("title", "summary", "compaction"):
         assert config["agents"][key]["model"] == "local/local-agent"
     assert "apiKey" not in json.dumps(config)
-    assert config["websearch"] == {"provider": "tinyfish"}
+    assert "websearch" not in config
     assert config["mcp"]["servers"] == {
         "gateway": {
             "type": "remote",
-            "url": "http://10.89.75.2:18011/mcp",
+            "url": "http://10.89.75.2:18011/assistant/mcp",
             "oauth": False,
             "codemode": False,
         }
     }
     assert config_text.count('"type": "remote"') == 1
+    assert "TINYFISH" not in config_text.upper()
     policies = config["policies"]
     assert {"action": "mcp.use", "resource": "tinyfish", "effect": "allow"} not in policies
     assert {"action": "tool.use", "resource": "websearch:*", "effect": "deny"} not in policies
@@ -189,74 +201,58 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
         "effect": "deny",
     } not in policies
     assert (repo_root / "units/materia/state/components/agent/templates/AGENTS.md").is_file()
+    agents_md = _text(repo_root, "units/materia/state/components/agent/templates/AGENTS.md")
+    assert "TinyFish `search`" in agents_md
+    assert "Built-in `websearch`" not in agents_md
 
-    seed_quadlet = _text(repo_root, f"{AGENT}/agent-config.container")
-    assert "Entrypoint=/usr/libexec/agent-config-seed" in _lines(seed_quadlet)
-    assert "Before=agent-local.service" in _lines(seed_quadlet)
-    assert "Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw" in _lines(seed_quadlet)
-    assert (
-        "Volume=/var/lib/materia/components/agent/templates:"
-        "/var/lib/materia/components/agent/templates:ro" in _lines(seed_quadlet)
-    )
-    assert (
-        "Secret=materia-agent-assistant-password,type=mount,target=/run/secrets/agent-assistant-password,uid=0,gid=0,mode=0400"
-        in seed_quadlet
-    )
-    assert "ReadOnly=true" in _lines(seed_quadlet)
-    assert "NoNewPrivileges=true" in _lines(seed_quadlet)
-    assert "DropCapability=ALL" in _lines(seed_quadlet)
-    assert sorted(line for line in _lines(seed_quadlet) if line.startswith("AddCapability=")) == [
-        "AddCapability=CHOWN",
-        "AddCapability=DAC_OVERRIDE",
-        "AddCapability=FOWNER",
-    ]
-    assert "PodmanArgs=--umask 0077" in _lines(seed_quadlet)
-
-    seed_source = _text(repo_root, "units/boot-helper/src/homelab/boot_helper/server_services.py")
-    for needle in (
-        'state = "local"',
-        "_render_service(service, password)",
-        "agent-assistant-password",
-        'os.path.join(secrets_dir, "agent-assistant-password")',
-        'os.path.join(template_dir, "opencode.json")',
-        'os.path.join(template_dir, "AGENTS.md")',
-        "os.chmod(service, 0o600)",
-        'os.path.join(home, ".local", "state", "opencode")',
-        'os.path.join(home, "workspace")',
+    for removed in (
+        f"{AGENT}/agent-config.container",
+        f"{AGENT}/assistant-opencode-update.sh",
+        f"{AGENT}/assistant-opencode-update.service",
+        f"{AGENT}/assistant-opencode-update.timer",
     ):
-        assert needle in seed_source, needle
-    assert "0o444" not in seed_source
-    assert "general" not in seed_source
-    # Shared opencode.json and AGENTS.md are mounted read-only; the seed only
-    # writes the minimal runtime service.json.
-    assert not any(
-        needle in seed_source
-        for needle in (
-            "copytree",
-            "shutil.copy",
-            '_install_file(os.path.join(template_dir, "opencode.json"',
-            '_install_file(os.path.join(template_dir, "AGENTS.md"',
-        )
-    )
-
-    updater = _text(repo_root, f"{AGENT}/assistant-opencode-update.sh")
-    for needle in (
-        "sha256sum -c -",
-        "last_good",
-        "podman exec agent-local",
-        "work=/var/lib/homelab/assistant-update",
-        "flock -n 9",
-        "systemctl restart agent-local.service",
-        "http://127.0.0.1:49376/",
-    ):
-        assert needle in updater, needle
-    assert '"$current/opencode"' not in updater
-    updater_unit = _text(repo_root, f"{AGENT}/assistant-opencode-update.service")
-    assert "ExecStart=/var/lib/materia/scripts/assistant-opencode-update.sh" in updater_unit
-    assert "OnFailure=deploy-page@%n.service" in updater_unit
+        assert not (repo_root / removed).exists(), removed
     manifest = _text(repo_root, f"{AGENT}/MANIFEST.toml")
-    assert 'Service = "assistant-opencode-update.timer"' in manifest
-    assert 'Service = "assistant-opencode-update.service"' in manifest
+    for removed in (
+        "agent-config.service",
+        "assistant-opencode-update.service",
+        "assistant-opencode-update.timer",
+    ):
+        assert removed not in manifest
+    seed_source = _text(repo_root, "units/boot-helper/src/homelab/boot_helper/server_services.py")
+    for removed in ("agent-config-seed", "agent_config_seed", "_render_service"):
+        assert removed not in seed_source
+    boot_cli = _text(repo_root, "units/boot-helper/src/homelab/boot_helper/cli.py")
+    assert "agent-config-seed" not in boot_cli
+
+    automation = _text(repo_root, f"{AGENT}/assistant-automation.sh")
+    for needle in (
+        "http://127.0.0.1:49376",
+        "/api/info",
+        "/api/session",
+        "/api/experimental/automation",
+        "ses_weekly_briefing",
+        '"cron": "0 8 * * 1"',
+        '"tz": "America/New_York"',
+        "/srv/files/notes/",
+        "materia-agent-assistant-password",
+        '"secret"',
+        '"inspect"',
+        "--showsecret",
+        "opencode:",
+    ):
+        assert needle in automation, needle
+    assert "set -x" not in automation
+    assert "TINYFISH" not in automation
+    assert "/usr/libexec/homelab/venv/bin/python" in automation
+    service = _text(repo_root, f"{AGENT}/assistant-automation.service")
+    assert "ExecStart=/var/lib/materia/scripts/assistant-automation.sh" in service
+    assert "Requires=agent-local.service" in service
+    assert "RemainAfterExit" not in service
+    timer = _text(repo_root, f"{AGENT}/assistant-automation.timer")
+    assert "OnBootSec=3min" in timer
+    assert "OnCalendar=Mon *-*-* 07:30:00 America/New_York" in timer
+    assert "WantedBy=timers.target" in timer
 
 
 def test_retired_general_agent_plane_is_gone(repo_root: Path) -> None:
@@ -434,9 +430,6 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
     for netfile, services, wanted in (
         ("agent-local.network", agent_services, "agent-local-network.service"),
         ("agent-gateway.network", agent_services, "agent-gateway-network.service"),
-        ("agent-proxy.network", agent_services, "agent-proxy-network.service"),
-        ("agent-tools.network", agent_services, "agent-tools-network.service"),
-        ("agent-tools-egress.network", agent_services, "agent-tools-egress-network.service"),
         ("agent-immich.network", agent_services, "agent-immich-network.service"),
         ("agent-egress.network", agent_services, "agent-egress-network.service"),
         ("collectors.network", collectors_services, "collectors-network.service"),
@@ -452,20 +445,10 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         "agent-gateway.network": {
             "agent-local.service",
             "agentgateway.service",
-        },
-        "agent-proxy.network": {"agent-local.service", "agentgateway-egress.service"},
-        "agent-tools.network": {
-            "agentgateway-agents.service",
-        },
-        "agent-tools-egress.network": {
-            "agentgateway-agents.service",
-            "agentgateway-agents-egress.service",
+            "agentgateway-egress.service",
         },
         "agent-immich.network": {"agentgateway.service", "immich-server.service"},
-        "agent-egress.network": {
-            "agentgateway-egress.service",
-            "agentgateway-agents-egress.service",
-        },
+        "agent-egress.network": {"agentgateway-egress.service"},
         "collectors.network": {
             "mbsync.service",
             "vdirsyncer.service",
@@ -490,9 +473,6 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
     for netfile in (
         "agent-local.network",
         "agent-gateway.network",
-        "agent-proxy.network",
-        "agent-tools.network",
-        "agent-tools-egress.network",
         "agent-immich.network",
         "agent-egress.network",
         "collectors.network",
@@ -512,9 +492,6 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
     assert "Internal=true" not in local
     for netfile, subnet in (
         ("agent-gateway.network", "10.89.75.0/24"),
-        ("agent-proxy.network", "10.89.78.0/24"),
-        ("agent-tools.network", "10.89.79.0/24"),
-        ("agent-tools-egress.network", "10.89.80.0/24"),
         ("agent-immich.network", "10.89.76.0/24"),
     ):
         lines = _lines(_text(repo_root, f"{AGENT}/{netfile}"))
@@ -676,7 +653,6 @@ def test_runbook_recovers_missing_shared_network(repo_root: Path, tmp_path: Path
     for net in (
         "agent-local",
         "agent-gateway",
-        "agent-proxy",
         "agent-immich",
         "agent-egress",
         "collectors",

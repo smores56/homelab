@@ -159,7 +159,7 @@ static gate.
 | `immich` | `immich-db-password` | `immich-server`, `immich-postgres` |
 | `opdshelf` | `opdshelf-admin-password` | `opdshelf` |
 | `beszel` | `beszel-agent-key`, `beszel-agent-token` | `beszel-agent` |
-| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-coding-password`, `agent-immich-api-key`, `agent-tinyfish-api-key` | `agent-coding`, `agent-config`, `agent-local`, `agentgateway`, `agentgateway-agents` |
+| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-coding-password`, `agent-immich-api-key`, `agent-tinyfish-api-key` | `agent-coding`, `agent-local`, `agentgateway` |
 | `collectors` | none (`Secrets = []`) | `mbsync.service`, `vdirsyncer.service` and `collectors-finance.sh` are prepared for the three migration-gated Podman secrets below |
 | `agent-laptop` | `agent-laptop-coding-password` | `agent-coding` |
 | `owner-secrets` | none (`Secrets = []`) | `owner-secrets-render.sh` is prepared for the five migration-gated Podman secrets below |
@@ -186,6 +186,8 @@ one SOPS migration:
 | `components.owner-secrets.opencode-server-password` | existing `dotfiles.engine.opencode.remote_password` value | `~/.config/opencode/server-password` |
 | `components.owner-secrets.fastmail-caldav-password` | existing `dotfiles.engine.fastmail.calendar_app_password` value, kept equal to `components.collectors.collectors-fastmail-calendar-password` | `~/.config/noctalia/fastmail-caldav-password` |
 | `components.owner-secrets.sops-age-key` | owner-supplied wrapped age key (`~/.config/sops/keys.age` / recovery kit; no vault leaf exists today) | `~/.config/sops/keys.age` |
+| `components.agent-laptop.agent-laptop-github-token` | laptop coding GitHub PAT (distinct from `host-jobs-github-token`) | `agent-laptop-agentgateway` at `/run/secrets/agent-laptop-github-token` |
+| `components.agent-laptop.agent-laptop-tinyfish-api-key` | TinyFish API key | `agent-laptop-agentgateway` at `/run/secrets/agent-laptop-tinyfish-api-key` |
 
 The three retired existing leaves `components.agent.agent-fastmail-api-token`
 (the former JMAP token), `components.agent.agent-fastmail-app-password` and
@@ -197,7 +199,7 @@ operator migration.
 To complete the migration with the admin age identity in an operator checkout:
 
 1. Run `sops --config .sops.yaml units/materia/state/secrets/vault.yml` and add
-   the eight leaves above with real values (and remove the three retired
+   the ten leaves above with real values (and remove the three retired
    `agent` leaves); never paste a value into a shell history, log or chat.
 2. Add `collectors-fastmail-mail-password`,
    `collectors-fastmail-calendar-password` and
@@ -205,7 +207,10 @@ To complete the migration with the admin age identity in an operator checkout:
    `units/materia/state/components/collectors/MANIFEST.toml` `Secrets`, and the
    five names (`github-token`, `smortress-private-key`,
    `opencode-server-password`, `fastmail-caldav-password`, `sops-age-key`) to
-   `units/materia/state/components/owner-secrets/MANIFEST.toml` `Secrets`.
+   `units/materia/state/components/owner-secrets/MANIFEST.toml` `Secrets`, and
+   the two laptop broker leaves (`agent-laptop-github-token`,
+   `agent-laptop-tinyfish-api-key`) to
+   `units/materia/state/components/agent-laptop/MANIFEST.toml` `Secrets`.
 3. Remove the migration gate entries from
    `OWNER_MIGRATION_SECRETS` in `units/materia/src/homelab/materia/source.py`
    and `PENDING_VAULT_CLEANUP` in
@@ -231,50 +236,49 @@ git commit -m 'chore(secrets): rotate the runtime credential'
 
 Per-secret notes:
 
-- `agentgateway-egress.service` is secret-free and mounts no credential; the gateway broker holds only the Immich key.
+- `agentgateway-egress.service` is secret-free and mounts no credential; the single `agentgateway` broker holds the Immich key, coding GitHub token and TinyFish key, and serves `/assistant/mcp` and `/coding/mcp` on `10.89.75.2:18011`.
 - `immich` `immich-db-password`: after the rollout, set the same password on the
   application's PostgreSQL user (`ALTER USER immich WITH PASSWORD ...`), then
   restart `immich-postgres` and `immich-server` (runbook §3.4).
-- `agent` `agent-assistant-password`: `units/hosts/server/runbook.md`, "3.5 Rotate
-  the assistant and gateway credentials". `agent-config.service` writes only the
-  minimal `service.json` on every start and `agent-local` reads it when it
-  starts; restart `agent-config.service` before `agent-local.service`. The file
-  is `0600`, owned by numeric assistant uid/gid `967`; the assistant state is
-  `/var/lib/state/agent/local` and its shared `opencode.json`/`AGENTS.md` stay
-  read-only mounts from the Materia component. The owner's
-  `~/.config/opencode/server-password` output is prepared by `owner-secrets`
-  from the migration-gated `components.owner-secrets.opencode-server-password`
-  Podman secret; keep the same password value in the assistant and coding
-  secrets it opens after that owner migration.
+- `agent` `agent-assistant-password`: `units/hosts/server/runbook.md`, "3.5
+  Rotate the assistant and gateway credentials". The assistant container
+  receives the value directly as the `OPENCODE_SERVER_PASSWORD` environment
+  Podman secret on `agent-local`; there is no separate seed service or
+  `service.json`. The assistant state is `/var/lib/state/agent/local` (numeric
+  uid/gid `967:967`) and its shared `opencode.json`, `AGENTS.md`, mise profile,
+  shell wrapper and todo config remain read-only mounts from the Materia
+  component. Restart `agent-local.service` after the vault applies. The
+  owner's `~/.config/opencode/server-password` output is prepared by
+  `owner-secrets` from the migration-gated
+  `components.owner-secrets.opencode-server-password` Podman secret; keep the
+  same password value across the assistant and coding secrets after migration.
 - `agent` `agent-coding-password` and `agent-laptop` `agent-laptop-coding-password`:
-  the coding-server remote password rendered by the coding entrypoint into the
-  rootful numeric `1000:1000` container's `0600` `service.json` from a 0400
-  mounted Podman secret; the script uses `podman secret inspect --showsecret`
-  via an inherited fd and never puts the value in argv or logs. The server and
-  laptop component use their own scoped leaves; rotate
+  the coding-server remote password injected directly into the rootful numeric
+  `1000:1000` containers as the `OPENCODE_SERVER_PASSWORD` environment Podman
+  secret; no value enters argv, config or logs. The server and laptop component
+  use their own scoped leaves; rotate
   `agent-coding-password`/`agent-laptop-coding-password` together with the
   migration-gated `owner-secrets.opencode-server-password` (once migrated)
   without printing them, then restart `agent-coding.service` on smortress or
-  smorespro so the entrypoint rewrites `service.json`.
+  smorespro.
 - `agent` `agent-coding-github-token`: a GitHub PAT distinct from
-  `host-jobs-github-token`, held only by the `agentgateway-agents` coding-agent
-  MCP broker as a 0400 mounted Podman secret and injected as `Authorization:
-  Bearer` for `api.githubcopilot.com`. The coding-agent container, home and
-  config never hold it; it reaches the broker over the guarded listener or
-  `svc:agent-tools`. For the initial rollout the owner approved temporarily
-  reusing the existing owner GitHub token value; replace it
-  with a dedicated fine-grained PAT with the narrow
-  repository/file/branch/pull-request/issue scopes when practical. To rotate or
-  replace it, revoke the old PAT at GitHub, mint its replacement, run
+  `host-jobs-github-token`, held only by the server `agentgateway` broker as a
+  0400 mounted Podman secret and injected as `Authorization: Bearer` upstream.
+  The coding-agent container, home and config never hold it; the coding config
+  reaches the broker at `http://10.89.75.2:18011/coding/mcp`. For the initial
+  rollout the owner approved temporarily reusing the existing owner GitHub
+  token value; replace it with a dedicated fine-grained PAT with the narrow
+  repository/file/branch/pull-request/issue scopes when practical. To rotate
+  or replace it, revoke the old PAT at GitHub, mint its replacement, run
   `sops --config .sops.yaml units/materia/state/secrets/vault.yml` to update
   `components.agent.agent-coding-github-token` without printing it, run
   `mise run check`, let the host apply the vault, then restart
-  `agentgateway-agents.service`.
-  `agentgateway-agents-egress.service` is secret-free and does not restart.
-- `agent` `agent-immich-api-key`: held only by the `agentgateway` MCP broker as
-  a 0400 mounted Podman secret and injected as `x-api-key`; after the vault edit
-  is applied, restart `agentgateway.service`. `agentgateway-egress.service` is
-  secret-free and does not restart.
+  `agentgateway.service`. `agentgateway-egress.service` is secret-free and does
+  not restart.
+- `agent` `agent-immich-api-key`: held only by the server `agentgateway` MCP
+  broker as a 0400 mounted Podman secret and injected as `x-api-key`; after the
+  vault edit is applied, restart `agentgateway.service`.
+  `agentgateway-egress.service` is secret-free and does not restart.
 - `collectors` `collectors-fastmail-mail-password`: **owner-migration gated**
   — not yet present in the tracked vault or declared by the `collectors`
   manifest. The prepared `mbsync.service` mounts it 0400 at
@@ -326,17 +330,17 @@ Per-secret notes:
   `hosts.server.restic.password` or reissue the R2 token at `hosts.server.r2`,
   edit the vault, let the host apply it, then restart
   `backup-secrets-render.service` and the affected backup units.
-- `agent` `agent-tinyfish-api-key`: the personal assistant receives the key
-  directly as the `TINYFISH_API_KEY` environment secret in `agent-local` for
-  built-in TinyFish websearch, and the coding-agent broker
-  `agentgateway-agents` also mounts it 0400 to inject it for TinyFish `search`
-  only. Restart `agent-local.service` and `agentgateway-agents.service` after
-  apply. `service.json` holds no key and `agentgateway-egress.service` /
-  `agentgateway-agents-egress.service` are secret-free, so they do not restart.
-  Coding agents receive no direct key: their OpenCode config uses the
-  `agent-tools` MCP `search` tool. Owner desktop settings using
-  `opencode service set env TINYFISH_API_KEY` are outside homelab; there is no
-  shared coding-agent search proxy.
+- `agent` `agent-tinyfish-api-key`: held only by the server `agentgateway`
+  broker as a 0400 mounted Podman secret and injected as `Authorization: Bearer`
+  for TinyFish `search`; both `/assistant/mcp` and `/coding/mcp` expose only the
+  reviewed `search` tool. Restart `agentgateway.service` after apply.
+  `agentgateway-egress.service` is secret-free and does not restart. Neither
+  the assistant nor coding container receives a direct key. The laptop broker's
+  equivalent credential is the owner-migration-gated
+  `components.agent-laptop.agent-laptop-github-token` and
+  `components.agent-laptop.agent-laptop-tinyfish-api-key` pair below. Owner
+  desktop settings using `opencode service set env TINYFISH_API_KEY` are
+  outside homelab; there is no shared coding-agent search proxy.
 - `host-jobs` `host-jobs-github-token`: revoke the PAT at GitHub, then update the
   vault. The token must belong to `smores56` itself: the capture reads
   `/user/repos` for private repositories and the tool falls back to the public
@@ -519,8 +523,8 @@ the two-output manifest. It never prints a decrypted value.
   `backup-secrets-render.service` extracts both from the central vault into
   `/run/homelab/secrets/r2-credentials.yaml` and
   `/run/homelab/secrets/restic-password.yaml`, and the boot bundle carries
-  neither. There is no derived operator copy. The three collectors leaves and five
-  owner-secrets leaves are pending the operator SOPS migration above; no
+  neither. There is no derived operator copy. The three collectors leaves, five
+  owner-secrets leaves and two laptop broker leaves are pending the operator SOPS migration above; no
   manifest declares them until then.
 - Nothing about the agent's GitHub write path is a GitHub App, and no
   `github-*` logical host may come back: the mounted token target and the
@@ -528,9 +532,9 @@ the two-output manifest. It never prints a decrypted value.
 - `host-jobs-github-token` is the operator's own PAT, mediated by the
   `host-jobs` component's Materia secret; the machine-user PAT was retired with
   the general agent.
-- The agent may restart its runtime; it may not re-pin it. Bumping
-  `agent-runtime` or the server image is a pull request to this repository, and
-  the required approving review makes that your merge.
-- The image signature policy on the laptop is the machine-local `/etc/containers/policy.json`: emptying it disables verification until the backup is restored, and it is the escape hatch of last resort.
+- The agent may restart its runtime; it may not re-pin it. Bumping the upstream
+  Wolfi/OpenCode pins or the host image is a pull request to this repository,
+  and the required approving review makes that your merge.
+- The container policy is one static `/etc/containers/policy.json` allowing registry pulls; there is no signing or verity layer.
 - `luks-root` keeps a passphrase key slot beside Clevis and FIDO2. That slot is the kit's way in; a lost token must cost a passphrase, not the volume.
 - Internal addresses, hostnames, account tags and recipients are configuration, not secrets: they live in `units/tofu/state/terraform.tfvars`, `docs/` or the manifests. Do not seal a value a manifest already publishes in the clear.

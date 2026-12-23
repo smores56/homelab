@@ -1,0 +1,12 @@
+# The sealed bridge for the laptop's private agent traffic: the local
+# credential-injecting MCP broker (10.89.75.2) and secret-free egress proxy
+# (10.89.75.4). The host-network coding agent reaches those fixed addresses
+# through the host route. It has no default route; IPv6 is disabled.
+[Unit]
+Description=Agent laptop MCP gateway network (no egress)
+
+[Network]
+Subnet=10.89.75.0/24
+Options=no_default_route=true
+IPv6=false
+NetworkDeleteOnStop=true

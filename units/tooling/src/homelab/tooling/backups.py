@@ -139,6 +139,7 @@ BACKUP_SPEC = BackupSpec(
             "/var/home/smores/**",
             "/state/agent/*/.cache/**",
             "/state/agent/*/.local/share/mise/**",
+            "/state/agent/*/.local/state/mise/**",
             "/state/agent/*/browser-profile/**",
             "/state/agent/*/downloads/**",
             "/state/zot/blobs/**",
@@ -220,7 +221,15 @@ BACKUP_SPEC = BackupSpec(
                         "/state/collectors",
                     ),
                 ),
-                BackupService(name="agent-local", sources=("/state/agent/local",)),
+                BackupService(
+                    name="agent-local",
+                    sources=("/state/agent/local",),
+                    exclude=(
+                        "/state/agent/local/.local/share/mise",
+                        "/state/agent/local/.cache",
+                        "/state/agent/local/.local/state/mise",
+                    ),
+                ),
                 BackupService(
                     name="agent-coding",
                     sources=("/state/agent/coding",),

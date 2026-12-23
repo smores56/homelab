@@ -16,7 +16,7 @@ SCRIPT = "units/materia/state/components/host-jobs/github-capture.sh"
 UNIT = "units/materia/state/components/host-jobs/github-capture.service"
 MANIFEST = "units/materia/state/components/host-jobs/MANIFEST.toml"
 IMAGE = (
-    "example.invalid/smores56/homelab/agent-runtime@sha256:"
+    "example.invalid/smores56/homelab/github-capture@sha256:"
     "1d3c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8"
 )
 TOKEN = "ghp_testtoken"
@@ -613,7 +613,7 @@ def test_capture_script_and_host_job_unit_contracts(repo_root: Path) -> None:
     assert "LoadCredential=" not in unit
     assert "RuntimeDirectory=" not in unit
     assert "GITHUB_CAPTURE_TOKEN_FILE" not in unit
-    assert "Environment=GITHUB_CAPTURE_IMAGE=ghcr.io/smores56/homelab/agent-runtime:latest" in unit
+    assert "Environment=GITHUB_CAPTURE_IMAGE=ghcr.io/smores56/homelab/github-capture:latest" in unit
     assert not any(line.startswith(("User=", "Group=")) for line in unit.splitlines())
     assert not any("1000" in line or "--user" in line for line in unit.splitlines())
     script = _text(repo_root, SCRIPT)
@@ -661,3 +661,38 @@ def test_capture_script_and_host_job_unit_contracts(repo_root: Path) -> None:
     )
     assert layout.returncode == 0
     assert layout.stdout.strip() == "smores:smores"
+
+
+def test_github_capture_standalone_image_is_pinned_and_catalogued(repo_root: Path) -> None:
+    from homelab.tooling._catalog import PUBLISH_PLAN_ORDER, app_image_ref
+
+    containerfile = _text(repo_root, "units/github-capture/image/Containerfile")
+    pins = dict(
+        line.split("=", 1)
+        for line in _text(repo_root, "units/platform/state/pins.env").splitlines()
+        if "=" in line and not line.startswith("#")
+    )
+    for name in ("UV_IMAGE", "DEBIAN_IMAGE", "PYTHON_VERSION"):
+        assert f"ARG {name}={pins[name]}" in containerfile, name
+    for name in ("GITHUB_BACKUP_VERSION", "GITHUB_BACKUP_URL", "GITHUB_BACKUP_SHA256"):
+        assert f"ARG {name}={pins[name]}" in containerfile, name
+    assert "git git-lfs" in containerfile
+    assert "pip install" not in containerfile  # the pinned wheel is unpacked, not resolved
+    assert "github_backup.whl" in containerfile
+    assert "sha256sum -c -" in containerfile
+    assert (
+        "COPY units/tooling/src/homelab/tooling/github_backup.py /usr/libexec/github-backup/github_backup.py"
+        in containerfile
+    )
+    assert "github_backup_git" in containerfile
+    assert "github_backup_askpass" in containerfile
+    assert 'ENTRYPOINT ["/usr/libexec/github-backup/github-backup"]' in containerfile
+    assert "USER 1000:1000" in containerfile
+    assert (repo_root / "units/github-capture/unit.toml").read_text(
+        encoding="utf-8"
+    ) == 'kind = "image"\nscope = "machine"\n'
+    assert app_image_ref("github-capture") == "ghcr.io/smores56/homelab/github-capture:latest"
+    assert "github-capture" in PUBLISH_PLAN_ORDER
+    assert "github-capture|built:units/github-capture/image/Containerfile" in _text(
+        repo_root, "units/tooling/src/homelab/tooling/_catalog.py"
+    )

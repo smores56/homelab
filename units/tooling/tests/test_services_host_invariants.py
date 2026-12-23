@@ -18,7 +18,6 @@ def test_tooling_exposes_the_kept_commands_and_dropped_modules_are_gone() -> Non
     commands = load_commands()
     expected = {
         "access-lockdown",
-        "agent-config-seed",
         "aggregate-check",
         "backups",
         "boot-inputs",
@@ -59,6 +58,7 @@ def test_tooling_exposes_the_kept_commands_and_dropped_modules_are_gone() -> Non
     }
     assert expected <= set(commands)
     for dropped in (
+        "agent-config-seed",
         "verify-fleet",
         "source-watch",
         "provision-sd",

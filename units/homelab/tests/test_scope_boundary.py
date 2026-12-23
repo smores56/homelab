@@ -93,6 +93,7 @@ AGENT_CODING_PAYLOAD_TEMPLATES = frozenset(
         "units/materia/state/components/agent/templates/coding/AGENTS.md",
         "units/materia/state/components/agent/templates/coding/shell/opencode/bash",
         "units/materia/state/components/agent/templates/coding/ssh-config.txt",
+        "units/materia/state/components/agent/templates/shell/opencode/bash",
         "units/materia/state/components/agent-laptop/templates/coding/AGENTS.md",
         "units/materia/state/components/agent-laptop/templates/coding/shell/opencode/bash",
     }

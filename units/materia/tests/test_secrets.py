@@ -418,6 +418,11 @@ def test_podman_secret_container_references_are_declared_in_the_owner(
 ) -> None:
     errors: list[str] = []
     components_dir = state_root / "components"
+    gated = {
+        f"materia-{secret}": owner
+        for owner, secrets in OWNER_MIGRATION_SECRETS.items()
+        for secret in secrets
+    }
     for name in component_names(state_root):
         component_dir = components_dir / name
         manifest = load_toml(component_dir / "MANIFEST.toml")
@@ -428,7 +433,7 @@ def test_podman_secret_container_references_are_declared_in_the_owner(
             unit = parse_unit_file(component_dir / relative)
             for spec in unit.values("Container", "Secret"):
                 token = spec.split(",", 1)[0].strip()
-                if token not in declared:
+                if token not in declared and gated.get(token) != name:
                     errors.append(
                         f"{name}/{relative}: Podman Secret={token} is not declared by {name}"
                     )

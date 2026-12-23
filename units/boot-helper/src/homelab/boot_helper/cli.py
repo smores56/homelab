@@ -25,10 +25,6 @@ COMMANDS = {
     **warpgate_access.COMMANDS,
     "firewall": firewall.main,
 }
-# The development-only server commands live in the shared service module too;
-# the boot runtime installs only the subset the host images actually call.
-for _command in ("agent-config-seed",):
-    COMMANDS.pop(_command, None)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -38,8 +38,8 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     rows = {row["Service"]: row for row in component["Services"]}
     assert repo_resources(rows) >= {
         "agent-coding.container",
+        "agent-entrypoint.sh",
         "templates/coding/AGENTS.md",
-        "templates/coding/entrypoint.sh",
         "templates/coding/mise-agent.toml",
         "templates/coding/opencode.json",
         "templates/coding/shell/opencode/bash",
@@ -47,6 +47,8 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
         "gateway/agents-egress.yaml",
         "agent-laptop-agentgateway.container",
         "agent-laptop-agentgateway-egress.container",
+        "agent-laptop-gateway.network",
+        "agent-laptop-egress.network",
     }
     resources = {
         path.relative_to(COMPONENT).as_posix() for path in COMPONENT.rglob("*") if path.is_file()
@@ -54,27 +56,35 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     for forbidden in ("assistant", "llama", "agent-model", "collectors", "browser"):
         assert not any(forbidden in name for name in resources), forbidden
     assert "agent-coding.container" in resources
+    assert "agent-entrypoint.sh" in resources
+    assert "agent-laptop-tools.network" not in resources
+    assert "agent-laptop-tools-egress.network" not in resources
 
     config = json.loads(_read(COMPONENT / "templates/coding/opencode.json"))
     assert config["mcp"]["servers"]["agent-tools"]["type"] == "remote"
-    assert config["mcp"]["servers"]["agent-tools"]["url"] == (
-        "https://agent-tools.stonecat-jazz.ts.net/mcp"
-    )
+    assert config["mcp"]["servers"]["agent-tools"]["url"] == ("http://10.89.75.2:18011/coding/mcp")
     coding = _read(COMPONENT / "agent-coding.container")
+    assert "Image=cgr.dev/chainguard/wolfi-base:latest" in coding
     assert "User=1000:1000" in coding
     assert "Network=host" in coding
     assert "Tmpfs=/tmp:rw" in coding
     assert "Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z" in coding
     assert "Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw" in coding
     assert (
+        "Volume=/var/lib/materia/components/agent-laptop/agent-entrypoint.sh:"
+        "/opt/agent-entrypoint.sh:ro,z" in coding
+    )
+    assert (
         "Volume=/var/lib/materia/components/agent-laptop/templates/coding:/opt/agent-config:ro,z"
         in coding
     )
     assert (
-        "Secret=materia-agent-laptop-coding-password,type=mount,"
-        "target=/run/secrets/agent-coding-password,uid=1000,gid=1000,mode=0400"
-    ) in coding
-    assert "Entrypoint=/opt/agent-config/entrypoint.sh" in coding
+        "Secret=materia-agent-laptop-coding-password,type=env,target=OPENCODE_SERVER_PASSWORD"
+        in coding
+    )
+    assert "Entrypoint=/opt/agent-entrypoint.sh" in coding
+    assert "Exec=serve --hostname 127.0.0.1 --port 49374" in coding
+    assert "Environment=HTTPS_PROXY=http://10.89.75.4:18012" in coding
     assert "Network=pasta" not in coding and "/var/home/agent" not in coding
 
 
@@ -229,14 +239,20 @@ def test_no_staged_secret_or_key_enters_laptop_image() -> None:
     assert "tailscale-authkey" not in rendered
     assert "tailscale-up.service" not in rendered
     assert "test ! -e /var/lib/materia/first-sync.complete" in rendered
-    # The component's coding password is its only secret row; no token from
-    # another component leaks into agent-laptop.
+    # The component's coding password is its only declared secret; the two
+    # local broker credentials are prepared owner-migration gates and must not
+    # be declared before the vault migration re-encrypts their leaves.
     component = tomllib.loads(_read(COMPONENT / "MANIFEST.toml"))
     assert component["Secrets"] == ["agent-laptop-coding-password"]
+    allowed = {
+        "materia-agent-laptop-coding-password",
+        "materia-agent-laptop-github-token",
+        "materia-agent-laptop-tinyfish-api-key",
+    }
     for path in COMPONENT.rglob("*"):
         if path.is_file():
             tokens = set(re.findall(r"\bmateria-[A-Za-z0-9][A-Za-z0-9_-]*", _read(path)))
-            assert tokens <= {"materia-agent-laptop-coding-password"}, (path, tokens)
+            assert tokens <= allowed, (path, tokens)
 
 
 def test_runbook_and_readme_document_provisioning_health_and_drift() -> None:
@@ -268,16 +284,33 @@ def test_runbook_and_readme_document_provisioning_health_and_drift() -> None:
         assert needle in readme, needle
 
 
-def test_agent_laptop_mcp_containers_are_secretless_and_no_default_route() -> None:
+def test_agent_laptop_mcp_broker_and_egress_proxy_topology() -> None:
     policy = json.loads(_read(REPO / "units/platform/state/containers/policy.json"))
     assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
     gateway = _read(COMPONENT / "agent-laptop-agentgateway.container")
     relay = _read(COMPONENT / "agent-laptop-agentgateway-egress.container")
-    assert "Secret=" not in gateway and "Secret=" not in relay
-    assert "Network=agent-laptop-tools.network:ip=10.89.79.2" in gateway
-    assert "Network=agent-laptop-tools-egress.network:ip=10.89.80.2" in gateway
-    assert "Network=agent-laptop-tools-egress.network:ip=10.89.80.3" in relay
+    assert (
+        "Secret=materia-agent-laptop-github-token,type=mount,target=/run/secrets/agent-laptop-github-token,uid=65532,gid=65532,mode=0400"
+        in gateway
+    )
+    assert (
+        "Secret=materia-agent-laptop-tinyfish-api-key,type=mount,target=/run/secrets/agent-laptop-tinyfish-api-key,uid=65532,gid=65532,mode=0400"
+        in gateway
+    )
+    assert "Secret=" not in relay
+    assert "Network=agent-laptop-gateway.network:ip=10.89.75.2" in gateway
+    assert "Network=agent-laptop-gateway.network:ip=10.89.75.4" in relay
     assert "Network=agent-laptop-egress.network" in relay
-    for network in ("agent-laptop-tools.network", "agent-laptop-tools-egress.network"):
-        assert "Options=no_default_route=true" in _read(COMPONENT / network)
-        assert "IPv6=false" in _read(COMPONENT / network)
+    assert "PublishPort" not in gateway and "PublishPort" not in relay
+    gateway_network = _read(COMPONENT / "agent-laptop-gateway.network")
+    assert "Subnet=10.89.75.0/24" in gateway_network
+    assert "Options=no_default_route=true" in gateway_network
+    assert "IPv6=false" in gateway_network
+    egress_network = _read(COMPONENT / "agent-laptop-egress.network")
+    assert "IPv6=false" in egress_network
+    assert "Options=" not in egress_network
+    for removed in (
+        "agent-laptop-tools.network",
+        "agent-laptop-tools-egress.network",
+    ):
+        assert not (COMPONENT / removed).exists()

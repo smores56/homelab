@@ -10,8 +10,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "units" / "tooling" / "src"
 FFSCLIENT = "ffsclient\tunits/ffsclient/image/Containerfile\n"
+GITHUB_CAPTURE = "github-capture\tunits/github-capture/image/Containerfile\n"
 RECOVERY = "recovery\tunits/recovery/image/Containerfile\n"
-ALL_ROWS = FFSCLIENT + RECOVERY
+ALL_ROWS = FFSCLIENT + GITHUB_CAPTURE + RECOVERY
 
 
 def run_cli(args: list[str], *, cwd: Path = REPO) -> subprocess.CompletedProcess[str]:
@@ -141,7 +142,7 @@ def test_two_halves_write_separate_matrix_outputs() -> None:
     )
     assert proc.returncode == 0
     assert "base_matrix={" in proc.stdout
-    assert "base_count=2" in proc.stdout
+    assert "base_count=3" in proc.stdout
     assert "derived_" not in proc.stdout
     derived = run_cli(
         [

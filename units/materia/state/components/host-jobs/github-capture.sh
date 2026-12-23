@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Capture the GitHub account into the `github` dataset (SDLC #1198, #1240).
 #
-# python-github-backup does the capture, and it runs inside the pinned runtime
-# image rather than here (SDLC #1240): the tool, its wheel, git-lfs and the git
-# shim that keeps the token out of .git/config are content of `agent-runtime`.
+# python-github-backup does the capture, and it runs inside the pinned tiny
+# github-capture image rather than here (SDLC #1240): the tool, its wheel,
+# git-lfs and the git shim that keeps the token out of .git/config are content
+# of that image.
 # This script owns what the tool does not: the dataset must be a real mount, the
 # PAT must stay out of git's configuration and out of every argv, and a green
 # exit is not a capture -- the tool exits 0 when a clone fails and only logs the
@@ -21,9 +22,9 @@ manifest=$out/manifest.json
 mountinfo=${GITHUB_CAPTURE_MOUNTINFO:-/proc/self/mountinfo}
 owner=${GITHUB_OWNER:-smores56}
 
-# The engine is the pinned runtime image, named by the unit. A capture with no
-# image fails instead of falling back to a host binary the image no longer
-# installs.
+# The engine is the pinned github-capture image, named by the unit. A capture
+# with no image fails instead of falling back to a host binary the image no
+# longer installs.
 image=${GITHUB_CAPTURE_IMAGE:-}
 podman_bin=${PODMAN_BIN:-podman}
 

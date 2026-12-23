@@ -267,20 +267,27 @@ build in the dotfiles.
 
 ### agent and host-jobs
 
-Both agent workloads are rootful numeric Quadlets with no OS agent or assistant
-accounts, no principals component, no linger/subuid management and no named
-ACLs. The personal assistant runs as `967:967` in `agent-local` with state at
-`/var/lib/state/agent/local`; its shared `opencode.json` and `AGENTS.md` are
-mounted read-only from the component templates and `agent-config.service` writes
-only the minimal `0600` `service.json` runtime file (password and `SHELL`) from
-the `agent-assistant-password` Podman secret. It never mounts the owner's
-`Documents`. The coding agent runs as `1000:1000` in `agent-coding` on smortress
-and the laptop, with state at `/var/lib/state/agent/coding`, read-only shared
-config from the component's `templates/coding/` tree, and the owner's
-`Documents` bind-mounted read-write; its entrypoint reads the
-`agent-coding-password`/`agent-laptop-coding-password` secret from a 0400 mount
-and writes only the minimal `service.json`, and runs mise into the per-agent
-state tree under `/var/lib/state/agent/coding/.local`.
+Both agent workloads start directly from the upstream
+`cgr.dev/chainguard/wolfi-base:latest` image as rootful numeric Quadlets with no
+OS agent or assistant accounts, no principals component, no linger/subuid
+management and no named ACLs. The personal assistant runs as `967:967` in
+`agent-local` with state at `/var/lib/state/agent/local`; its shared
+`opencode.json`, `AGENTS.md`, mise profile, shell wrapper and todo config are
+mounted read-only from the component templates, and the password is injected as
+the `OPENCODE_SERVER_PASSWORD` environment Podman secret from
+`agent-assistant-password`. The entrypoint links the read-only config into the
+per-agent state tree, installs the pinned mise/OpenCode/agent-browser tools and
+todo CLI through the egress proxy, and execs OpenCode `serve`. It never mounts
+the owner's `Documents`. The coding agent runs as `1000:1000` in `agent-coding`
+on smortress and the laptop, with state at `/var/lib/state/agent/coding`,
+read-only shared config from the `templates/coding/` tree, and the owner's
+`Documents` bind-mounted read-write; its entrypoint uses the
+`agent-coding-password`/`agent-laptop-coding-password` environment secret the
+same way and installs mise into the per-agent state tree under
+`/var/lib/state/agent/coding/.local`. The laptop coding server binds only
+`127.0.0.1:49374`; the server coding server binds `127.0.0.1:49374` behind
+`svc:agent` and the assistant publishes `127.0.0.1:49376` behind
+`svc:assistant`.
 
 The `owner-secrets` component is assigned to smortress and the laptop only and
 its renderer is written for the owner's five files under `/var/home/smores`
@@ -297,15 +304,14 @@ central vault with `/usr/bin/sops` and the machine age identity, rendering
 `/run/homelab/secrets/restic-password.yaml` and
 `/run/homelab/secrets/r2-credentials.yaml` for the backup containers.
 
-The `agent` component carries the personal assistant, local model, gateway
-broker `agentgateway` and secret-free egress proxy `agentgateway-egress`, the
-agent-facing MCP broker `agentgateway-agents` and its secret-free egress adapter
-`agentgateway-agents-egress`, and the assistant updater; the grouped `backups`
-component owns the feeds, agent-local and agent-coding backup profiles. The
-`collectors` component owns the upstream mbsync, vdirsyncer, finance, ffsclient
-and beets workloads on its own `collectors` bridge; `mbsync.service` dials
-`imap.fastmail.com:993` with the Mail-only
-`collectors-fastmail-mail-password`, `vdirsyncer.service` dials
+The `agent` component carries the personal assistant, local model, browser,
+the single credential-injecting `agentgateway` MCP broker and secret-free
+`agentgateway-egress` proxy, and the weekly `assistant-automation` service and
+timer; the grouped `backups` component owns the feeds, agent-local and
+agent-coding backup profiles. The `collectors` component owns the upstream
+mbsync, vdirsyncer, finance, ffsclient and beets workloads on its own
+`collectors` bridge; `mbsync.service` dials `imap.fastmail.com:993` with the
+Mail-only `collectors-fastmail-mail-password`, `vdirsyncer.service` dials
 `https://caldav.fastmail.com/dav/` with the separate Calendars-scoped
 `collectors-fastmail-calendar-password` shared with vdirsyncer/Noctalia, and
 `finance.service` reads `collectors-simplefin-access-url`. All three collector
@@ -313,35 +319,32 @@ leaves are pending the owner/operator SOPS migration: the `collectors` manifest
 declares `Secrets = []` until they exist in the tracked vault, and the services
 fail closed for the missing Podman secrets. There is no JMAP token, JMAP
 adapter or mailbox tool surface. The `host-jobs` component carries the GitHub
-capture and the tailnet Serve reconciler. The
-gateway broker is the only holder of the Immich API key, serves MCP at fixed
+capture (using the tiny `github-capture` image) and the tailnet Serve
+reconciler. The server gateway broker is the only holder of the Immich API key,
+coding GitHub token and TinyFish key; it serves `/assistant/mcp` (Immich +
+TinyFish `search`) and `/coding/mcp` (GitHub + TinyFish `search`) at fixed
 `10.89.75.2:18011` on the no-default-route `agent-gateway.network`
-(`10.89.75.0/24`), and reaches only the internal `agent-immich.network`
-(`10.89.76.0/24`, peer `immich-server` `10.89.76.3`). The egress proxy binds
-`10.89.78.2:18012` on the assistant-only `agent-proxy.network`
-(`10.89.78.0/24`) and reaches the public internet only through the filtered
-`agent-egress.network` with a TLS-SNI-pinned `agent.tinyfish.ai:443` allowlist.
-The assistant joins `agent-local.network`, `agent-gateway.network:ip=10.89.75.3`
-and `agent-proxy.network:ip=10.89.78.3`, keeps the direct `TINYFISH_API_KEY`
-environment secret, and has no default route. The three assistant
-peer-isolation bridges (`agent-gateway`, `agent-proxy`, `agent-immich`) set
-`Options=no_default_route=true`, `IPv6=false` and `NetworkDeleteOnStop=true`.
-`agent-gateway-network.service` and `agent-proxy-network.service` load
-fixed-listener nftables guards in `ExecStartPost` that drop host-originated and
-non-assistant routed traffic to the broker and proxy ports. The coding-agent MCP
-pair uses sealed `agent-tools.network` (`10.89.79.0/24`) and
-`agent-tools-egress.network` (`10.89.80.0/24`): `agentgateway-agents` holds
-only the GitHub token and TinyFish key, binds `10.89.79.2:18014` and
-`10.89.79.2:18015` (published `127.0.0.1:18015` for Tailscale Serve
-`svc:agent-tools`), and reaches the secret-free `agentgateway-agents-egress` at
-`10.89.80.3:18016`/`:18017`; the adapter is the only new member of
-`agent-egress.network`. Its `agent-tools-network.service` loads
-`agent_tools_guard` in `ExecStartPost`, admitting host uid 1000 to `:18014` and
-host root to `:18015` while dropping other host users and routed peers. See the
-runbook §5.28 recovery matrix for their `RestartedBy` consumers. Live sign-in,
-WebUI, model, runtime drill, collector, backup and home-restore steps stay in
-`units/hosts/server/runbook.md` (§5.4–§5.13, §6.3, §6.5, §7.1); the gateway and
-search proofs are §5.5–§5.6, and the agent's read paths are §5.13.
+(`10.89.75.0/24`). It also joins the internal `agent-immich.network`
+(`10.89.76.0/24`, peer `immich-server` `10.89.76.3`). The secret-free egress
+proxy binds `10.89.75.4:18012`/`:18016`/`:18017` on that same bridge and joins
+`agent-egress.network` as its only public default route; it carries the
+TLS-SNI-pinned CONNECT allowlist and exact `/mcp` upstream forwarders for
+GitHub and TinyFish. The assistant joins `agent-local.network` and
+`agent-gateway.network:ip=10.89.75.3`, and the coding agent uses host
+networking to reach the loopback server and the fixed bridge proxy/broker
+addresses. The sealed bridges (`agent-local`, `agent-gateway`, `agent-immich`)
+set `Options=no_default_route=true`, `IPv6=false` and
+`NetworkDeleteOnStop=true`; no host-port is published for a gateway. The laptop
+`agent-laptop` component mirrors the coding server plus its own
+`agent-laptop-agentgateway` broker and `agent-laptop-agentgateway-egress` proxy
+on `agent-laptop-gateway.network` (`10.89.75.0/24`) and
+`agent-laptop-egress.network`; its two broker credentials are owner-migration
+gates in `OWNER_MIGRATION_SECRETS` until the vault adds
+`components.agent-laptop.*`. See the runbook §5.28 recovery matrix for network
+`RestartedBy` consumers. Live sign-in, WebUI, model, collector, backup and
+home-restore steps stay in `units/hosts/server/runbook.md` (§5.4–§5.13, §6.3,
+§6.5, §7.1); gateway and search proofs are §5.5–§5.6, and the agent's read
+paths are §5.13.
 
 
 ### zot

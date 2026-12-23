@@ -10,18 +10,18 @@
 # * With firewalld as the netavark backend an internal network is never trusted
 #   for host access, so the container cannot reach the bridge's own resolver at
 #   10.89.2.1:53. Name resolution fails outright (`gaierror -3`), which is why
-#   the gateway's MCP client sat out its 60 s connect timeout against a facade
-#   that was listening the whole time.
+#   the assistant's MCP client sat out its 60 s connect timeout against a
+#   listener that was up the whole time.
 #
 # Egress is denied by the route instead: `no_default_route=true` keeps the
 # bridge forwarding-enabled, so the network is trusted for the bridge resolver
 # and for published ports, while the container gets no default route and cannot
 # reach the LAN or the internet.
 #
-# The model server, the gateway, the facade and the web UI reach each other by
-# container name, as before.
+# The model server and the assistant reach each other by container name, as
+# before.
 #
-# Reachability from the tailnet is unaffected: the gateway publishes on
+# Reachability from the tailnet is unaffected: the assistant publishes on
 # 127.0.0.1 (units/materia/state/components/agent/agent-local.container) and Tailscale Serve forwards to
 # that host port. A published port is host-side DNAT toward the container, not a
 # route inside its namespace, so it adds nothing to what the container can dial.

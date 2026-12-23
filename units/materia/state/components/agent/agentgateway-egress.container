@@ -1,21 +1,18 @@
-# The agentgateway egress proxy: secret-free, same digest-pinned upstream image
-# as the MCP broker. It serves HTTP CONNECT on fixed 10.89.78.2:18012 from its
-# assistant-only no-default-route proxy bridge and reaches the public internet
-# only through the filtered agent-egress bridge, whose nftables policy drops
-# private destinations. Its tunnel-mode TLS-SNI allowlist admits only
-# agent.tinyfish.ai pinned to agent.tinyfish.ai:443; the port-443 TLS bind is
-# routing-only (mode internal) and opens no socket, so 18012 is its only
-# listener. No MCP tools, credentials or state live here.
+# The host's single secret-free egress proxy: the same digest-pinned upstream
+# agentgateway image. It serves the TLS-SNI-pinned CONNECT allowlist and exact
+# /mcp upstream forwarding on fixed 10.89.75.4 ports from the sealed
+# agent-gateway bridge; only this container joins agent-egress.network, whose
+# default route is the sole public path. It mounts no secret.
 [Unit]
-Description=agentgateway egress proxy (TLS-SNI pinned CONNECT)
-Requires=agent-proxy-network.service agent-egress-network.service
-After=network-online.target agent-proxy-network.service agent-egress-network.service
+Description=agentgateway egress proxy (TLS-SNI allowlist and MCP forwarding)
+Requires=agent-gateway-network.service agent-egress-network.service
+After=network-online.target agent-gateway-network.service agent-egress-network.service
 Wants=network-online.target
 
 [Container]
 Image=cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
 ContainerName=agentgateway-egress
-Network=agent-proxy.network:ip=10.89.78.2
+Network=agent-gateway.network:ip=10.89.75.4
 Network=agent-egress.network
 User=65532:65532
 Exec=--file /etc/agentgateway/egress.yaml
@@ -26,7 +23,6 @@ DropCapability=ALL
 Tmpfs=/tmp:rw,size=64m
 
 [Service]
-# 143 is SIGTERM, which a deliberate stop sends: not a failure.
 SuccessExitStatus=143
 Restart=on-failure
 TimeoutStartSec=120

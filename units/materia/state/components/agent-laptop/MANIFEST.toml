@@ -3,18 +3,19 @@
 #
 # The laptop's own agent component. agent-coding runs as a rootful numeric
 # uid/gid 1000 Quadlet with its shared config mounted read-only from this
-# component; the agentgateway pair below fronts the reviewed GitHub and
-# TinyFish MCP tool surface without putting provider credentials on the laptop.
-# The central broker keeps its keys server-side until laptop-scoped vault
-# leaves are encrypted for the machine age identity.
+# component; the single local agentgateway broker holds the two provider
+# credentials and reaches upstream through its secret-free egress proxy. The
+# two gateway secrets are owner-migration gates: the tracked vault has no
+# components.agent-laptop.* leaves for them yet, so this manifest declares only
+# the coding-server password until that operator migration lands.
 Secrets = ["agent-laptop-coding-password"]
-Scripts = ["templates/coding/entrypoint.sh"]
+Scripts = ["agent-entrypoint.sh"]
 
 [[Services]]
 Service = "agent-coding.service"
 RestartedBy = [
   "agent-coding.container",
-  "templates/coding/entrypoint.sh",
+  "agent-entrypoint.sh",
   "templates/coding/AGENTS.md",
   "templates/coding/mise-agent.toml",
   "templates/coding/opencode.json",
@@ -32,12 +33,8 @@ RestartedBy = [
 ]
 
 [[Services]]
-Service = "agent-laptop-tools-network.service"
-RestartedBy = ["agent-laptop-tools.network"]
-
-[[Services]]
-Service = "agent-laptop-tools-egress-network.service"
-RestartedBy = ["agent-laptop-tools-egress.network"]
+Service = "agent-laptop-gateway-network.service"
+RestartedBy = ["agent-laptop-gateway.network"]
 
 [[Services]]
 Service = "agent-laptop-egress-network.service"
@@ -45,18 +42,8 @@ RestartedBy = ["agent-laptop-egress.network"]
 
 [[Services]]
 Service = "agent-laptop-agentgateway.service"
-RestartedBy = [
-  "agent-laptop-agentgateway.container",
-  "gateway/agents.yaml",
-  "agent-laptop-tools.network",
-  "agent-laptop-tools-egress.network",
-]
+RestartedBy = ["agent-laptop-agentgateway.container", "gateway/agents.yaml", "agent-laptop-gateway.network"]
 
 [[Services]]
 Service = "agent-laptop-agentgateway-egress.service"
-RestartedBy = [
-  "agent-laptop-agentgateway-egress.container",
-  "gateway/agents-egress.yaml",
-  "agent-laptop-tools-egress.network",
-  "agent-laptop-egress.network",
-]
+RestartedBy = ["agent-laptop-agentgateway-egress.container", "gateway/agents-egress.yaml", "agent-laptop-gateway.network", "agent-laptop-egress.network"]
