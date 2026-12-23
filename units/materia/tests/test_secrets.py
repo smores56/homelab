@@ -30,6 +30,7 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
         "agent-simplefin-access-url",
         "agent-tinyfish-api-key",
     },
+    "backups": set(),
     "beszel": {"beszel-agent-key", "beszel-agent-token"},
     "build-cache": {"build-cache-db-password", "build-cache-db-url"},
     "gateway": set(),

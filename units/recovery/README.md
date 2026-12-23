@@ -124,13 +124,14 @@ instead, is `docs/datasets.md`.
 | `photos` | `/raw/photos`, `/state/immich` | `/var/srv/photos`, `/var/lib/state/immich` |
 | `books` | `/raw/books`, `/state/opdshelf` | `/var/srv/books`, `/var/lib/state/opdshelf` |
 | `beszel` | `/state/beszel` | `/var/lib/state/beszel` |
-| `music` | `/raw/music`, `/state/navidrome` | `/var/srv/music`, `/var/lib/state/navidrome` |
+| `music` | `/raw/music`, `/state/navidrome`, `/state/beets` | `/var/srv/music`, `/var/lib/state/navidrome`, `/var/lib/state/beets` |
 | `wallpapers` | `/raw/wallpapers` | `/var/srv/wallpapers` |
 | `github` | `/raw/github` | `/var/srv/github` |
-| `feeds` | `/raw/email`, `/raw/calendar`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/lib/state/agent/feeds` |
+| `feeds` | `/raw/email`, `/raw/calendar`, `/raw/finance`, `/raw/history`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/srv/finance`, `/var/srv/history`, `/var/lib/state/agent/feeds` |
+| `sdlc` | `/raw/sdlc` | `/var/srv/sdlc` |
 | `agent-local` | `/state/agent/local` | `/var/lib/state/agent/local` |
-| `home` | `/state/home` | `/var/lib/state/home` |
-| `warpgate` | `/state/warpgate` | `/var/lib/state/warpgate` |
+| `agent-coding` | `/state/agent/coding` | `/var/lib/state/agent/coding` |
+| `zot` | `/state/zot` | `/var/lib/state/zot` |
 
 For each service the reader takes the newest snapshot tagged `unit:<service>`
 and `verified` off the one repository-wide mount and symlinks every snapshot
@@ -138,43 +139,10 @@ path of it to `/run/recovery/view/... -> /run/recovery/mnt/ids/<short_id>/...`.
 Intermediate directories are real and mode 0700 because `/state` is shared by
 services whose snapshots differ; only the leaves are symlinks.
 
-A pre-migration snapshot records the old namespace. The reader maps it before
-linking, so a service with only a pre-migration snapshot is still present and
-served at the same paths:
-
-| legacy snapshot path | view path |
-| --- | --- |
-| `/photos` | `/raw/photos` |
-| `/books` | `/raw/books` |
-| `/files` | `/raw/files` |
-| `/music` | `/raw/music` |
-| `/wallpapers` | `/raw/wallpapers` |
-| `/email` | `/raw/email` |
-| `/calendar` | `/raw/calendar` |
-| `/repo-archive` | `/raw/github` |
-| `/lib/immich/postgres` | `/state/immich/postgres` |
-| `/lib/immich/dumps` | `/state/immich/dumps` |
-| `/lib/syncthing/config` | `/state/syncthing/config` |
-| `/lib/opdshelf` | `/state/opdshelf` |
-| `/lib/navidrome` | `/state/navidrome` |
-| `/lib/agent/local` | `/state/agent/local` |
-| `/lib/agent/feeds` | `/state/agent/feeds` |
-| `/lib/state/immich/postgres` | `/state/immich/postgres` |
-| `/lib/state/immich/dumps` | `/state/immich/dumps` |
-| `/lib/state/syncthing/config` | `/state/syncthing/config` |
-| `/lib/state/opdshelf` | `/state/opdshelf` |
-| `/lib/state/navidrome` | `/state/navidrome` |
-| `/lib/state/agent/local` | `/state/agent/local` |
-| `/lib/state/agent/feeds` | `/state/agent/feeds` |
-
-The `/lib/state/...` rows cover snapshots taken between the state move and the
-service plane: they record the new `/var/lib/state` tree with `/var/lib`
-dropped, so `/lib/state/opdshelf` is the same tree as `/state/opdshelf`.
-
-The mapped paths are the service paths above: `/state/immich/postgres` is one
-tree inside the `photos` service's `/state/immich`, and `/state/syncthing/config`
-one tree inside `files`' `/state/syncthing`. A live path the table does not
-name has no row, so it is never mapped.
+The reader serves only the stable namespace: any snapshot path outside the `/raw` or
+`/state` namespace is dropped with the whole snapshot, so a service never appears
+with a partial view, and no host path or pre-migration stage path is ever
+linked or translated.
 
 The retired media state at `/var/lib/state/agent/media` has no restore unit and
 no restore path; its live directory is removed only after the gateway proof in
@@ -184,13 +152,6 @@ tagged `unit:agent-media`: §6.1 forgets and prunes every snapshot carrying that
 tag—including any without `verified`—from the `ssd`, `hdd` and `r2`
 repositories after the proof and verifies none remain, and no restore procedure
 restores them into a runtime.
-
-Before 2026-11-30 a snapshot recorded `<mountpoint>/.zfs/snapshot/<backend>`.
-The reader strips that suffix to the mountpoint and applies the same table, so
-the content lands at the stable path. A host path the table does not name --
-cache, for example -- drops the whole snapshot, so a service with no mappable
-snapshot is absent rather than exposing host paths or a second copy of its
-data.
 
 The view being symlinks that resolve outside the served volume root is
 load-bearing, and it is measured against the shipped copyparty (v1.20.26): a

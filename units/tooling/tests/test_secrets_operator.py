@@ -97,7 +97,7 @@ def make_work_repo(tmp_path: Path) -> dict[str, Path]:
                         "uid": "root",
                         "gid": "root",
                         "mode": "0400",
-                        "consumer": "units/materia/state/components/agent/profiles.toml",
+                        "consumer": "units/materia/state/components/backups/profiles.toml",
                         "output": "value",
                     }
                 ],
@@ -178,7 +178,8 @@ def test_stage_renders_the_encrypted_boot_bundle_with_its_mode(
     assert staged.stat().st_mode & 0o777 == 0o600
     assert "staged boot-secrets into" in result.stdout
     assert (
-        "restic-password.yaml: units/materia/state/components/agent/profiles.toml" in result.stdout
+        "restic-password.yaml: units/materia/state/components/backups/profiles.toml"
+        in result.stdout
     )
     assert SECRET not in result.stdout + result.stderr
     calls = fixture["log"].read_text(encoding="utf-8").splitlines()
