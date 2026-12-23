@@ -387,14 +387,14 @@ once:
 printf '' | gnome-keyring-daemon --unlock --components=secrets
 ```
 
-The image does not create or repair `smores`. Verify the NSS home matches the
-layout:
+The image does not create or repair `smores`. Verify the NSS home is
+`/var/home/smores`:
 
 ```sh
-homelab-tooling home-layout check smores    # ok smores /var/home/smores
+getent passwd smores | cut -d: -f6    # /var/home/smores
 ```
 
-If it reports `/home/smores`, repair once as root; never pass `-m`:
+If it prints `/home/smores`, repair once as root; never pass `-m`:
 
 ```sh
 sudo usermod --home /var/home/smores smores
@@ -617,7 +617,7 @@ keeps root login key-only: `PermitRootLogin prohibit-password`,
 `X11Forwarding no`, `AllowAgentForwarding no`, `AllowTcpForwarding no`,
 `AllowStreamLocalForwarding no`, `PermitUserRC no`, `MaxAuthTries 10`,
 `LoginGraceTime 60` and
-`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate`, with the loopback
+`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u`, with the loopback
 `Match Address 127.0.0.1,::1` block last re-denying password and
 keyboard-interactive login. The image copies only the shared Warpgate public key
 `units/platform/state/ssh/authorized-keys.d/warpgate` to
@@ -671,7 +671,7 @@ sudo nft list chain inet firewalld filter_INPUT_dispatch
 Expect `permitrootlogin prohibit-password`, `passwordauthentication no`,
 `kbdinteractiveauthentication no`, `permitemptypasswords no`,
 `pubkeyauthentication yes`, `allowusers root`,
-`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate`, the forwarding/X11/
+`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u`, the forwarding/X11/
 user-rc/MaxAuthTries/LoginGraceTime values, `listenaddress [::]:22` and
 `listenaddress 0.0.0.0:22`, and the key file root-owned 0644 with one matching
 Warpgate public line and no private key. The committed key must be the live
@@ -788,8 +788,8 @@ same central runtime vault as the server and edge; `unit.toml` selects
 `materia-runtime` and `container-policy` with no boot-vault or boot-secrets
 module. The machine age identity is operator-staged outside the image, and the
 tailnet join is manual (`sudo tailscale up --ssh=false --operator=smores`) with
-no auth key file or join unit. `smorespro` runs `agent-laptop` and
-`owner-secrets`.
+no auth key file or join unit. `smorespro` runs `agent-config`, `agent-laptop`
+and `owner-secrets`.
 
 `owner-secrets` is prepared to render the five mode-0600 owner files under
 `/var/home/smores` once the owner migration adds the five
@@ -797,9 +797,10 @@ no auth key file or join unit. `smorespro` runs `agent-laptop` and
 the manifest declares no secrets, the oneshot service is disabled/lazy, and the
 renderer fails closed. `agent-laptop` runs the rootful numeric `agent-coding`
 Quadlet as `1000:1000` with state at `/var/lib/state/agent/coding`, Documents
-read-write, shared config read-only; its entrypoint installs the pinned mise
-profile (`mise-agent.toml`: OpenCode `2.6.6`, agent-browser `0.45.0`) and
-one-coordinator plugin into state. The component also carries the
+read-write, and the shared `agent-config` entrypoint/config read-only; its
+entrypoint installs the pinned mise profile (`mise-agent.toml`: OpenCode
+`2.6.6`, agent-browser `0.45.0`) and one-coordinator plugin into state. The
+component also carries the
 credential-injecting `agent-laptop-agentgateway` broker and secret-free
 `agent-laptop-agentgateway-egress` proxy on
 `agent-laptop-gateway.network`/`agent-laptop-egress.network`; the two broker
@@ -872,6 +873,7 @@ sudo journalctl -b -u materia-update.service --no-pager -n 80
 sudo systemctl show -p Result -p ExecMainStatus materia-update.service
 ls -l /var/lib/materia/first-sync.complete
 sudo git -C /var/lib/materia/source rev-parse HEAD
+sudo test -f /var/lib/materia/components/agent-config/MANIFEST.toml && echo synced
 sudo test -f /var/lib/materia/components/agent-laptop/MANIFEST.toml && echo synced
 sudo stat -c '%a %U:%G %n' /var/lib/homelab/age/keys.txt
 systemctl is-active agent-coding.service \

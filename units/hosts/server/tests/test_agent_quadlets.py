@@ -67,7 +67,7 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
     assert "Entrypoint=/opt/agent-entrypoint.sh" in local
     assert "Exec=serve --hostname 0.0.0.0 --port 49376" in local
     assert (
-        "Volume=/var/lib/materia/components/agent/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z"
+        "Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z"
         in local
     )
     assert "Volume=/var/lib/materia/components/agent/templates:/opt/agent-config:ro,z" in local
