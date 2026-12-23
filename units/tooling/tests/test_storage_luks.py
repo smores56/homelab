@@ -1,4 +1,4 @@
-"""Behavior tests for init-data-luks, open-hdd and fix-crypttab."""
+"""Behavior tests for init-data-luks."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
-from homelab.boot_helper import storage_crypttab, storage_luks
+from homelab.boot_helper import storage_luks
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TOOLING_SRC = REPO_ROOT / "units/tooling/src"
@@ -251,147 +251,9 @@ def test_init_data_luks_format_failure_stops_before_open(
     assert not any(line.startswith("cryptsetup open") for line in lines)
 
 
-def hdd_stubs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    log = tmp_path / "hdd-log"
-    log.write_text("")
-    monkeypatch.setenv("HDD_LOG", str(log))
-    write_script(
-        bin_dir / "cryptsetup",
-        """
-        #!/usr/bin/env bash
-        printf 'cryptsetup %s\\n' "$*" >>"$HDD_LOG"
-        if [[ -n ${CRYPTSETUP_FAIL:-} ]]; then
-          exit "$CRYPTSETUP_FAIL"
-        fi
-        exit 0
-        """,
-    )
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    return log
-
-
-def test_open_hdd_absent_unconfigured_unplugged_already_open_and_success(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    log = hdd_stubs(tmp_path, monkeypatch)
-    device_file = tmp_path / "hdd-device"
-    key_file = tmp_path / "hdd.key"
-    mapper_path = tmp_path / "mapper"
-    device = tmp_path / "device"
-
-    # Unconfigured hardware is a normal logged condition.
-    result = storage_luks.open_hdd(
-        device_file=str(device_file),
-        key_file=str(key_file),
-        mapper_path=str(mapper_path),
-    )
-    assert result == 0
-    assert capsys.readouterr().out == f"open-hdd: {device_file} is absent; HDD not configured yet\n"
-    assert log.read_text() == ""
-
-    device_file.write_text(f"{device}\n")
-    result = storage_luks.open_hdd(
-        device_file=str(device_file),
-        key_file=str(key_file),
-        mapper_path=str(mapper_path),
-    )
-    captured = capsys.readouterr()
-    assert result == 1
-    assert f"open-hdd: {key_file} is absent; stage it from the recovery kit" in captured.err
-    assert log.read_text() == ""
-
-    key_file.write_text("key\n")
-    result = storage_luks.open_hdd(
-        device_file=str(device_file),
-        key_file=str(key_file),
-        mapper_path=str(mapper_path),
-    )
-    captured = capsys.readouterr()
-    assert result == 0
-    assert f"open-hdd: {device} is absent; HDD unplugged" in captured.out
-    assert log.read_text() == ""
-
-    device.touch()
-    mapper_path.touch()
-    result = storage_luks.open_hdd(
-        device_file=str(device_file),
-        key_file=str(key_file),
-        mapper_path=str(mapper_path),
-    )
-    assert result == 0
-    assert f"open-hdd: {mapper_path} is already open" in capsys.readouterr().out
-    assert log.read_text() == ""
-
-    mapper_path.unlink()
-    result = storage_luks.open_hdd(
-        device_file=str(device_file),
-        key_file=str(key_file),
-        mapper_path=str(mapper_path),
-    )
-    assert result == 0
-    assert capsys.readouterr().out == f"open-hdd: opened luks-hdd from {device}\n"
-    assert log.read_text().splitlines() == [
-        f"cryptsetup open --type luks --key-file {key_file} --allow-discards {device} luks-hdd"
-    ]
-
-    log.write_text("")
-    monkeypatch.setenv("CRYPTSETUP_FAIL", "5")
-    result = storage_luks.open_hdd(
-        device_file=str(device_file),
-        key_file=str(key_file),
-        mapper_path=str(mapper_path),
-    )
-    assert result == 5
-    capsys.readouterr()
-
-
-def test_luks_cli_command_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(storage_luks, "open_hdd", lambda **kwargs: 7)
-    assert storage_luks.open_hdd_command([]) == 7
+def test_luks_cli_command_wiring() -> None:
     assert "init-data-luks" in storage_luks.COMMANDS
-    assert "open-hdd" in storage_luks.COMMANDS
-
-
-def test_fix_crypttab_removes_initramfs_attach_once(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    crypttab = tmp_path / "crypttab"
-    missing = storage_crypttab.fix_crypttab(crypttab=str(crypttab))
-    assert missing == 0
-    assert capsys.readouterr().out == ""
-
-    crypttab.write_text(
-        "root /dev/mapper/root none luks\n"
-        "data /dev/disk/by-partlabel/luks-data /etc/luks/data luks,x-initrd.attach,nofail\n"
-        "other /dev/x none luks,x-initrd.attach\n"
-    )
-    first = storage_crypttab.fix_crypttab(crypttab=str(crypttab))
-    captured = capsys.readouterr()
-    assert first == 0
-    assert captured.out == "fix-crypttab: removed x-initrd.attach from the data entry\n"
-    assert crypttab.read_text() == (
-        "root /dev/mapper/root none luks\n"
-        "data /dev/disk/by-partlabel/luks-data /etc/luks/data luks,nofail\n"
-        "other /dev/x none luks,x-initrd.attach\n"
-    )
-    second = storage_crypttab.fix_crypttab(crypttab=str(crypttab))
-    assert second == 0
-    assert capsys.readouterr().out == (
-        "fix-crypttab: data entry already excluded from the initramfs\n"
-    )
-    assert crypttab.read_text() == (
-        "root /dev/mapper/root none luks\n"
-        "data /dev/disk/by-partlabel/luks-data /etc/luks/data luks,nofail\n"
-        "other /dev/x none luks,x-initrd.attach\n"
-    )
-
-
-def test_fix_crypttab_cli_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(storage_crypttab, "fix_crypttab", lambda **kwargs: 4)
-    assert storage_crypttab.fix_crypttab_command([]) == 4
-    assert "fix-crypttab" in storage_crypttab.COMMANDS
+    assert "open-hdd" not in storage_luks.COMMANDS
 
 
 def test_luks_source_keeps_the_access_check_contract() -> None:
@@ -401,5 +263,4 @@ def test_luks_source_keeps_the_access_check_contract() -> None:
     assert '"luksFormat"' in source
     assert "luks,discard,nofail" in source
     assert "x-initrd.attach" not in source
-    crypttab_source = (HELPER_SRC / "homelab/boot_helper/storage_crypttab.py").read_text()
-    assert "x-initrd" in crypttab_source
+    assert not (HELPER_SRC / "homelab/boot_helper/storage_crypttab.py").exists()

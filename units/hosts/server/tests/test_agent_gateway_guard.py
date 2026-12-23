@@ -259,27 +259,8 @@ def test_apply_rejects_missing_malformed_or_unloaded_policies(
 
 
 def test_guard_static_contract(repo_root: Path) -> None:
-    dropins = {
-        GATEWAY_DROPIN: (
-            "ExecStartPost=/var/lib/materia/scripts/agent-gateway-guard.sh apply gateway",
-            "ExecStopPost=-/var/lib/materia/scripts/agent-gateway-guard.sh flush gateway",
-        ),
-        PROXY_DROPIN: (
-            "ExecStartPost=/var/lib/materia/scripts/agent-gateway-guard.sh apply proxy",
-            "ExecStopPost=-/var/lib/materia/scripts/agent-gateway-guard.sh flush proxy",
-        ),
-        TOOLS_DROPIN: (
-            "ExecStartPost=/var/lib/materia/scripts/agent-gateway-guard.sh apply tools",
-            "ExecStopPost=-/var/lib/materia/scripts/agent-gateway-guard.sh flush tools",
-        ),
-    }
-    for path, (start, stop) in dropins.items():
-        text = (repo_root / path).read_text(encoding="utf-8")
-        assert start in text
-        assert stop in text
-        assert "ExecStartPre=" not in text
-        assert "ExecStart=" not in text
-        assert not any(line.startswith("-ExecStartPost=") for line in text.splitlines())
+    for path in (GATEWAY_DROPIN, PROXY_DROPIN, TOOLS_DROPIN):
+        assert not (repo_root / path).exists(), path
 
     gateway = (repo_root / GATEWAY_POLICY).read_text(encoding="utf-8")
     proxy = (repo_root / PROXY_POLICY).read_text(encoding="utf-8")

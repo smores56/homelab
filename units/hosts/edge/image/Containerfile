@@ -163,6 +163,7 @@ COPY units/hosts/edge/state/rootfs/ /
 COPY units/hosts/edge/state/systemd/ /usr/lib/systemd/system/
 # Static shared boot-plane units copied byte for byte.
 COPY units/platform/state/systemd/boot-counter.service units/platform/state/systemd/boot-rw.service units/platform/state/systemd/firewall-zones.service /usr/lib/systemd/system/
+COPY units/platform/state/systemd/podman-auto-update.timer.d/10-schedule.conf /usr/lib/systemd/system/podman-auto-update.timer.d/10-schedule.conf
 
 
 # greenboot's required check and this host's assertions.
@@ -200,6 +201,7 @@ RUN set -eux; \
       gateway-update.service \
       gateway-update.timer \
       podman.socket \
+      podman-auto-update.timer \
       firewall-zones.service \
       firewall-public.service \
       firewall-prejoin.service \

@@ -15,7 +15,7 @@ Host unit for the `smortress` server machine.
   image ships no tooling, check modules, full workspace venv or custom python
   base image.
 - `state/rootfs/`: image-owned root filesystem (sshd and PAM policy, sudoers
-  wiring, firewall zones, sysusers/tmpfiles, systemd drop-ins, SELinux module,
+  wiring, firewall zones, minimal tmpfiles, systemd drop-ins, SELinux module,
   the deploy and greenboot unit lists and the boot secrets manifest). No vault
   ciphertext or runtime secrets index ships in the image. Agent config templates
   are Materia component content under
@@ -23,12 +23,8 @@ Host unit for the `smortress` server machine.
 - `state/systemd/`: server-owned systemd units and mounts, copied directly into
   the image.
 - `state/scripts/`: standalone POSIX shell script entry points:
-  - `access-bootstrap.sh` opens SSH on wired interfaces until tailnet enrolment
   - `boot-counter.sh` installs greenboot's GRUB snippet at `/boot/grub2/custom.cfg`
   - `update-restart.sh` records the restart the update window took
-- `state/rootfs/usr/libexec/ssh-agent-sock`: a thin shell shim in the rootfs
-  that execs `/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli
-  ssh-agent-sock`; the runtime logic lives in `units/boot-helper`.
 - `state/ignition/smortress.bu`: the Butane template for the install media.
   `render-ignition` embeds the operator's age-encrypted
   `state/ignition/operator/boot-secrets` at `/var/lib/homelab/boot-secrets`
@@ -37,13 +33,23 @@ Host unit for the `smortress` server machine.
 - `state/`: also owns the Materia controller unit
   (`systemd/materia-update.service`), whose source subpath is
   `units/materia/state`.
-- `src/homelab/server/ssh_agent_sock.py`: source-compatibility alias to the
-  boot-helper runtime module.
 - `tests/`: pytest integration and behavior suites over the committed
   Containerfile, boot contract, secrets, egress, quadlets, backups, health and
   Ignition invariants.
 - `runbook.md`: operator procedures for install, deploy, rotation, recovery
   and decommission.
+
+Boot/storage contract in this image:
+
+- `tmpfiles.d/homelab.conf` creates only `/var/lib/homelab` (`0711`) and labels
+  `/var/lib/materia/scripts`; there is no server sysctl or watchdog drop-in.
+- Data LUKS is p5 opened by `init-data-luks` from a root-only
+  `/etc/luks/data` keyfile plus the offline recovery passphrase. The backup
+  SSD/HDD are plain ext4, unencrypted mounts.
+- The image update window is `image-update.timer` at 03:00 local with `bootc
+  upgrade --apply --soft-reboot=auto`; a kernel/boot-contract change remains
+  staged for an operator reboot. Podman's built-in `podman-auto-update.timer`
+  runs every 15 minutes through the shared drop-in on every bootc host.
 
 ## Commands
 
@@ -59,10 +65,11 @@ Run the server tests through the locked workspace environment:
 uv run --locked --all-packages pytest units/hosts/server/tests -q
 ```
 
-The Containerfile generates the `/usr/libexec/*` helpers (`storage-layout`,
-`init-zpool`, `zfs-ready`, `apply-cache-quota`, `init-data-luks`, `open-hdd`,
-`fix-crypttab`, `access-lockdown`, `sops-decrypt`, `selinux-policy-converge`,
-`user-password` and `data-health`) as tiny shims over
-`homelab.boot_helper.cli`. `deploy-page` is a standalone shell script under
-`units/platform/state/scripts/`; no tooling source tree, check module,
-`PYTHONPATH` shim, baked vault or runtime secrets index is shipped.
+The Containerfile generates the remaining `/usr/libexec/*` helpers
+(`storage-layout`, `init-zpool`, `zfs-ready`, `init-data-luks`,
+`access-lockdown`, `sops-decrypt`, `selinux-policy-converge`,
+`user-password` and `data-health`) as tiny `exec
+/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli ...` shims.
+`deploy-page` is the standalone shell script under
+`units/platform/state/scripts/deploy-page`; no tooling source tree, check module, `PYTHONPATH` shim, baked vault or
+runtime secrets index is shipped.

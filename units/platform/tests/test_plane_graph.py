@@ -17,7 +17,6 @@ GREENBOOT_UNITS = "units/hosts/server/state/rootfs/usr/share/homelab/greenboot-u
 DEPLOY_UNITS = "units/hosts/server/state/rootfs/usr/share/homelab/deploy-units.txt"
 VERDICT_DATA_UNITS = {
     "sops-decrypt.service",
-    "crypttab-fix.service",
     "data-init.service",
     "zpool.service",
     "zfs-ready@state.service",
@@ -102,10 +101,10 @@ def test_failure_hook_without_shipped_target_fails(repo_root: Path, tmp_path: Pa
 
 def test_helper_image_does_not_install_fails(repo_root: Path, tmp_path: Path):
     tree = fixture_tree(repo_root, tmp_path)
-    unit = tree / "units/hosts/server/state/systemd/cache-quota.service"
+    unit = tree / "units/hosts/server/state/systemd/data-health.service"
     unit.write_text(
         unit.read_text().replace(
-            "ExecStart=/usr/libexec/apply-cache-quota",
+            "ExecStart=/usr/libexec/data-health",
             "ExecStart=/usr/libexec/not-installed-anywhere",
         )
     )

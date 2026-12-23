@@ -378,12 +378,12 @@ def test_write_path_findings_and_declared_roots(
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "bad.sh").write_text(
-        "podman run --rm --volume /srv/music:/music:rw image\n", encoding="utf-8"
+        "podman run --rm --volume /srv/wallpapers:/walls:rw image\n", encoding="utf-8"
     )
     completed = tooling_cli("storage-layout", "script_write_findings", str(scripts))
     assert completed.returncode == 0
-    assert "/srv/music" in completed.stdout
-    assert "raw/music is immutable" in completed.stdout
+    assert "/srv/wallpapers" in completed.stdout
+    assert "raw/wallpapers is immutable" in completed.stdout
 
     good_scripts = tmp_path / "good-scripts"
     good_scripts.mkdir()

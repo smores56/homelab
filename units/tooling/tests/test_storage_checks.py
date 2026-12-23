@@ -16,16 +16,19 @@ from homelab.tooling.cli import main
 def test_immutable_datasets_may_only_be_mounted_read_only() -> None:
     table = StorageTable()
     assert table.dataset_volume_allowed("Volume=/srv/music:/music:ro,z")
-    assert not table.dataset_volume_allowed("Volume=/srv/music:/music:z")
+    assert table.dataset_volume_allowed("Volume=/srv/music:/music:z")
     assert not table.dataset_volume_allowed("Volume=/srv/wallpapers:/data:rw")
     assert table.dataset_volume_allowed("Volume=/var/srv/github:/archive:rw,z")
-    assert not table.dataset_volume_allowed("Volume=/var/srv/music:/music:rw,z")
+    assert not table.dataset_volume_allowed("Volume=/var/srv/wallpapers:/walls:rw,z")
     assert table.dataset_volume_allowed("Volume=/srv/photos:/data/library:z")
     assert table.dataset_volume_allowed("Volume=/srv/files/todos:/workspace/todos:rw")
     assert table.dataset_volume_allowed("Volume=/var/lib/cache/immich/ml-cache:/cache:z")
     assert table.dataset_volume_allowed("Volume=/var/lib/state/agent/local:/opt/data:z")
     assert not table.dataset_volume_allowed("Volume=/var/./srv/music:/m:z")
-    assert table.dataset_volume_finding("Volume=/srv/music:/music:z") == ("raw/music is immutable")
+    assert table.dataset_volume_finding("Volume=/srv/music:/music:z") == ""
+    assert table.dataset_volume_finding("Volume=/srv/wallpapers:/walls:z") == (
+        "raw/wallpapers is immutable"
+    )
     assert table.dataset_volume_finding("Volume=/srv/not-a-dataset:/x:z") == (
         "no dataset row covers it"
     )
@@ -41,7 +44,7 @@ def test_quadlet_directory_mount_findings(tmp_path: Path) -> None:
     quadlets.mkdir()
     (quadlets / "bad.container").write_text(
         "[Container]\n"
-        "Volume=/srv/music:/music:z\n"
+        "Volume=/srv/wallpapers:/walls:z\n"
         "Volume=/srv/wallpapers/2019:/walls:rw\n"
         "Volume=/var/./srv/files:/files:rw\n"
         "Volume=/srv/not-a-dataset:/x:z\n"
@@ -49,19 +52,20 @@ def test_quadlet_directory_mount_findings(tmp_path: Path) -> None:
     )
     findings = table.dataset_mount_findings(str(quadlets))
     joined = "\n".join(findings)
-    assert "raw/music is immutable" in joined
     assert "raw/wallpapers is immutable" in joined
     assert "the source path is not clean" in joined
     assert "no dataset row covers it" in joined
     assert "volumes must use Volume=" in joined
     assert len(findings) == 5
-    assert findings[0].startswith(f"{quadlets / 'bad.container'}: Volume=/srv/music:/music:z: ")
+    assert findings[0].startswith(
+        f"{quadlets / 'bad.container'}: Volume=/srv/wallpapers:/walls:z: "
+    )
 
     clean = tmp_path / "clean"
     clean.mkdir()
     (clean / "good.container").write_text(
         "[Container]\n"
-        "Volume=/srv/music:/music:ro,z\n"
+        "Volume=/srv/music:/music:z\n"
         "Volume=/srv/photos:/data/library:z\n"
         "Volume=/srv/files/todos:/workspace/todos:rw\n"
         "Volume=/var/lib/cache/immich/ml-cache:/cache:z\n"
@@ -162,7 +166,7 @@ def test_unit_write_findings(tmp_path: Path) -> None:
     readonly.mkdir()
     (readonly / "good.service").write_text(
         "[Service]\n"
-        "ExecStart=/usr/bin/podman run --rm --volume /srv/music:/music:ro "
+        "ExecStart=/usr/bin/podman run --rm --volume /srv/wallpapers:/walls:ro "
         "--volume /usr/share/homelab/agent:/agent:ro image\n"
     )
     (readonly / "good.container").write_text(
@@ -176,18 +180,19 @@ def test_script_write_findings(tmp_path: Path) -> None:
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "bad.sh").write_text(
-        "podman run --rm --volume /srv/music:/music:rw image\n"
+        "podman run --rm --volume /srv/wallpapers:/walls:rw image\n"
         "podman run --rm --volume=/var/lib/unlisted:/data:rw image\n"
     )
     findings = table.script_write_findings([str(scripts)])
     output = "\n".join(findings)
-    assert "/srv/music" in output
-    assert "raw/music is immutable" in output
+    assert "/srv/wallpapers" in output
+    assert "raw/wallpapers is immutable" in output
     assert "/var/lib/unlisted is not a declared write root" in output
 
     (scripts / "bad.sh").write_text(
         "podman run --rm --volume /srv/github:/archive:rw image\n"
-        "podman run --rm --volume /srv/music:/music:ro image\n"
+        "podman run --rm --volume /srv/music:/music:z image\n"
+        "podman run --rm --volume /srv/wallpapers:/walls:ro image\n"
         'podman run --rm --volume "$VOLUME" image\n'
     )
     assert table.script_write_findings([str(scripts)]) == []
@@ -197,10 +202,10 @@ def test_script_write_walk_ignores_non_sh_and_non_root_files(tmp_path: Path) -> 
     table = StorageTable()
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    (scripts / "notes.txt").write_text("--volume /srv/music:/music:rw\n")
+    (scripts / "notes.txt").write_text("--volume /srv/wallpapers:/walls:rw\n")
     nested = scripts / "nested"
     nested.mkdir()
-    (nested / "deep.sh").write_text("--volume /srv/music:/music:rw\n")
+    (nested / "deep.sh").write_text("--volume /srv/wallpapers:/walls:rw\n")
     assert table.script_write_findings([str(scripts)]) == []
 
 
@@ -209,11 +214,11 @@ def test_home_state_and_mount_findings_through_cli(
 ) -> None:
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    (scripts / "bad.sh").write_text("podman run --volume /srv/music:/music:rw image\n")
+    (scripts / "bad.sh").write_text("podman run --volume /srv/wallpapers:/walls:rw image\n")
     code = main(["storage-layout", "script_write_findings", str(scripts)])
     captured = capsys.readouterr()
     assert code == 0
-    assert "raw/music is immutable" in captured.out
+    assert "raw/wallpapers is immutable" in captured.out
     code = main(["storage-layout", "home_state_covered_by", "/var/home/smores/.ssh"])
     assert code == 1
     assert capsys.readouterr().out == ""

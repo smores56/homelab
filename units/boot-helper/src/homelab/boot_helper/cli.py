@@ -8,9 +8,7 @@ from . import (
     data_health,
     firewall,
     server_services,
-    ssh_agent_sock,
     storage,
-    storage_crypttab,
     storage_luks,
     storage_zfs,
     sysext_update,
@@ -21,13 +19,11 @@ COMMANDS = {
     **storage.COMMANDS,
     **storage_zfs.COMMANDS,
     **storage_luks.COMMANDS,
-    **storage_crypttab.COMMANDS,
     **server_services.COMMANDS,
     **data_health.COMMANDS,
     **sysext_update.COMMANDS,
     **warpgate_access.COMMANDS,
     "firewall": firewall.main,
-    "ssh-agent-sock": ssh_agent_sock.main,
 }
 # The development-only server commands live in the shared service module too;
 # the boot runtime installs only the subset the host images actually call.

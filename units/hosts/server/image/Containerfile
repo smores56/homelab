@@ -200,6 +200,7 @@ COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/se
 COPY units/hosts/server/state/systemd/ /usr/lib/systemd/system/
 # Static shared boot-plane units: committed files copied byte for byte.
 COPY units/platform/state/systemd/boot-counter.service units/platform/state/systemd/boot-rw.service /usr/lib/systemd/system/
+COPY units/platform/state/systemd/podman-auto-update.timer.d/10-schedule.conf /usr/lib/systemd/system/podman-auto-update.timer.d/10-schedule.conf
 
 # The image's SELinux store is the single source of truth (SDLC #1374, T2).
 # Writing the module, the two port labels and the Materia scripts label here,
@@ -230,24 +231,21 @@ COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 
 COPY units/hosts/server/state/scripts/boot-counter.sh /usr/libexec/boot-counter
 
-COPY units/hosts/server/state/scripts/access-bootstrap.sh units/hosts/server/state/scripts/update-restart.sh /run/build/libexec/
+COPY units/hosts/server/state/scripts/update-restart.sh /run/build/libexec/
 
-# The storage table and the pool/dataset, cache-quota and LUKS helpers are
-# Python modules in units/tooling. /usr/libexec keeps their historical command
+# The storage table, pool/dataset readiness and data LUKS helpers are Python
+# modules in units/boot-helper. /usr/libexec keeps their historical command
 # names as tiny shims so the systemd units and Materia host-jobs scripts keep
 # their installed contracts (see units/hosts/server/runbook.md).
 RUN set -eux; \
-    for command in storage-layout init-zpool zfs-ready apply-cache-quota init-data-luks open-hdd fix-crypttab; do \
+    for command in storage-layout init-zpool zfs-ready init-data-luks; do \
       printf '#!/bin/sh\nexec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli %s "$@"\n' "$command" > "/usr/libexec/$command"; \
       chmod 0755 "/usr/libexec/$command"; \
     done; \
     test -x /usr/libexec/storage-layout; \
     test -x /usr/libexec/init-zpool; \
     test -x /usr/libexec/zfs-ready; \
-    test -x /usr/libexec/apply-cache-quota; \
-    test -x /usr/libexec/init-data-luks; \
-    test -x /usr/libexec/open-hdd; \
-    test -x /usr/libexec/fix-crypttab
+    test -x /usr/libexec/init-data-luks
 
 # Host service commands live in the tiny boot-contract helper package. The
 # systemd unit contract stays the /usr/libexec names; each Python-backed one is
@@ -412,9 +410,6 @@ RUN set -eux; \
       data-init.service \
       zpool.service \
       data-health.timer \
-      cryptsetup-hdd.service \
-      access-bootstrap.service \
-      crypttab-fix.service \
       firewalld.service \
       sops-decrypt.service \
       user-password.service \
@@ -429,12 +424,12 @@ RUN set -eux; \
       zfs-ready@state.service \
       zfs-ready@raw-github.service \
       zfs-ready@cache.service \
-      cache-quota.service \
       nvidia-cdi.service \
       selinux-nvidia-map.service \
       image-update.timer \
       materia-update.timer \
       podman.socket \
+      podman-auto-update.timer \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
     systemctl enable 'zfs-scrub-weekly@tank.timer'; \
@@ -450,13 +445,6 @@ RUN set -eux; \
 # the user units and their drop-in hardening. Linger (tmpfiles) starts the
 # manager with no login.
 #
-# The agent-socket publisher is still the image's and rides the global enable; it
-# needs no pin: it reads the running user's own ~/.ssh/agent and writes into that
-# user's runtime dir, so a manager that has nothing forwarded publishes nothing.
-RUN set -eux; \
-    systemctl --global enable ssh-agent-sock.path; \
-    test -e /etc/systemd/user/default.target.wants/ssh-agent-sock.path
-
 # Only tailscale0 carries SSH and application traffic; everything else lands
 # in the drop zone. The zone file binds tailscale0 and lists the permitted
 # services; ports are added there, never published on 0.0.0.0/::.
