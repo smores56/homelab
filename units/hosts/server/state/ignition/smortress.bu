@@ -105,21 +105,11 @@ storage:
       overwrite: true
       contents:
         inline: smortress
-    - path: /etc/pki/containers/homelab.pub
-      mode: 0644
-      overwrite: true
-      contents:
-        local: units/platform/state/containers/cosign.pub
     - path: /etc/containers/policy.json
       mode: 0644
       overwrite: true
       contents:
         local: units/platform/state/containers/policy.json
-    - path: /etc/containers/registries.d/ghcr.io-homelab.yaml
-      mode: 0644
-      overwrite: true
-      contents:
-        local: units/platform/state/containers/registries.d/ghcr.io-homelab.yaml
     # The host-staged age-encrypted boot-only secret bundle. Only ciphertext
     # enters Ignition; the machine age identity comes from the recovery kit
     # after first boot (units/hosts/server/runbook.md 1.7). overwrite: false
