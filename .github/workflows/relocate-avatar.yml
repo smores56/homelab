@@ -4,20 +4,44 @@ permissions:
   contents: write
 jobs:
   relocate:
-    if: github.ref == 'refs/heads/smores/dotfiles-host-split-tools' && contains(github.event.head_commit.message, 'chore(dotfiles): relocate avatar binary') == false
+    if: ${{ github.ref == 'refs/heads/smores/dotfiles-host-split-tools' && !contains(github.event.head_commit.message, 'relocate avatar binary and restore executable modes') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: smores/dotfiles-host-split-tools
           fetch-depth: 0
-      - name: Move binary avatar from main
+      - name: Relocate binary and executable modes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p units/hosts/laptop/state/dotfiles/desktop-linux/home/.config/noctalia
           git show origin/main:units/dotfiles/desktop-linux/state/home/.config/noctalia/avatar.png > units/hosts/laptop/state/dotfiles/desktop-linux/home/.config/noctalia/avatar.png
           git rm -q units/dotfiles/desktop-linux/state/home/.config/noctalia/avatar.png
-          git add units/hosts/laptop/state/dotfiles/desktop-linux/home/.config/noctalia/avatar.png
-          git commit -m "chore(dotfiles): relocate avatar binary"
+          chmod 0755 units/dotfiles/common/state/home/.local/bin/git-fetch-all
+          chmod 0755 units/dotfiles/common/state/home/.local/bin/sdlc
+          chmod 0755 units/dotfiles/common/state/home/.local/bin/theme
+          chmod 0755 units/dotfiles/common/state/home/.local/bin/wallpapers
+          chmod 0755 units/dotfiles/engine/state/scripts/bootstrap.sh
+          chmod 0755 units/dotfiles/engine/state/scripts/build-cbonsai.sh
+          chmod 0755 units/dotfiles/engine/state/scripts/build-umbriel-focus-or-tab.sh
+          chmod 0755 units/dotfiles/engine/state/scripts/build-yubikey-touch-detector.sh
+          chmod 0755 units/dotfiles/engine/state/scripts/detect-envs.sh
+          chmod 0755 units/dotfiles/engine/state/scripts/install-mise.sh
+          chmod 0755 units/dotfiles/engine/tests/apply-lane.sh
+          chmod 0755 units/hosts/laptop/state/dotfiles/desktop-linux/home/.local/bin/umbriel-layout
+          chmod 0755 units/hosts/laptop/state/dotfiles/desktop-linux/home/.local/bin/umbriel-move
+          chmod 0755 units/hosts/laptop/state/dotfiles/desktop-linux/home/.local/bin/umbriel-run-or-raise
+          chmod 0755 units/hosts/work/state/dotfiles/desktop-macos/home/.local/bin/aerospace-layout
+          chmod 0755 units/hosts/work/state/dotfiles/desktop-macos/home/.local/bin/app-action
+          chmod 0755 units/hosts/work/state/dotfiles/desktop-macos/home/.local/bin/default-app
+          chmod 0755 units/hosts/work/state/dotfiles/desktop-macos/home/.local/bin/screenshot
+          chmod 0755 units/hosts/work/state/dotfiles/work/home/.claude/hooks/require-grid-bg.sh
+          chmod 0755 units/hosts/work/state/dotfiles/work/home/.claude/hooks/slack-write-allowlist.sh
+          chmod 0755 units/hosts/work/state/dotfiles/work/home/.local/bin/claude-grid
+          chmod 0755 units/hosts/work/state/dotfiles/work/home/.local/bin/claude-grid-bg
+          chmod 0755 units/hosts/work/state/dotfiles/work/home/.local/bin/claude-memory-consolidate
+          chmod 0755 units/hosts/work/state/dotfiles/work/home/.local/share/gh/extensions/gh-stack/gh-stack
+          git add -A
+          git commit -m "chore(dotfiles): relocate avatar binary and restore executable modes"
           git push origin HEAD:smores/dotfiles-host-split-tools
