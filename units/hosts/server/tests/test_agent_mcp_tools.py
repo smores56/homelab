@@ -371,7 +371,7 @@ def test_agent_tools_guard_dropin_and_service_surface(repo_root: Path) -> None:
     assert not any(line.startswith("-ExecStartPost=") for line in dropin.splitlines())
 
     serve = _text(repo_root, "units/materia/state/components/host-jobs/tailscale-serve.sh")
-    assert "serve --bg --service=svc:agent-tools --https=443 http://127.0.0.1:18015" in serve
+    assert "svc:agent-tools" not in serve
     declared = re.search(r"^declared_services=\((.*)\)$", serve, re.MULTILINE)
     assert declared is not None
-    assert "svc:agent-tools" in declared.group(1).split()
+    assert "svc:wallpapers" in declared.group(1).split()

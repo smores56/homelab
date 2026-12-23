@@ -1,0 +1,21 @@
+# Static file server for the canonical wallpaper tree. The container mounts the
+# immutable /srv/wallpapers dataset read-only at /raw/wallpapers; Tailscale Serve
+# publishes this loopback listener as the svc:wallpapers Service, and the public
+# edge Caddy proxies wallpapers.sammohr.dev to it.
+#
+# admin off: the file is runtime state from Materia, so a change is a commit and
+# a sync and there is no second answer to "what is Caddy serving".
+# auto_https off: this is plain HTTP on loopback behind Tailscale's TLS.
+{
+	admin off
+	auto_https off
+}
+
+http://:8485 {
+	# Hostless on purpose: Serve forwards the Service hostname unchanged.
+	# `bind` keeps the listener on loopback so nothing else can reach it.
+	bind 127.0.0.1
+
+	root * /raw/wallpapers
+	file_server browse
+}

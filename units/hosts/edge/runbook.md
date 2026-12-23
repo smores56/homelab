@@ -3,7 +3,7 @@
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
 runs the repository's own signed image and terminates TLS for `sammohr.dev`,
-`bootstrap`, `mta-sts`, `photos`, `opds`, `cache`, `recovery`, `resume` and
+`bootstrap`, `mta-sts`, `photos`, `opds`, `wallpapers`, `recovery`, `resume` and
 `keyboards`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
@@ -191,8 +191,8 @@ directly, but the edge accepts only Warpgate's single `client-ed25519` key and
 the sandbox holds no target key: a direct
 `ssh -o BatchMode=yes root@smoresnet.stonecat-jazz.ts.net` from the sandbox
 fails authentication. The edge stays public TLS with tailnet-only, root-key-only
-sshd; the public firewall zone still carries no `ssh` service, and `tag:vps`,
-`tag:probe` and `tag:untrusted` gain no host port.
+sshd; the public firewall zone still carries no `ssh` service, and `tag:vps` and
+`tag:untrusted` gain no host port.
 
 **Operating the edge target after rollout.** Grants, revokes, status and
 known-host changes are controlled on smortress through the owner-only
@@ -241,10 +241,17 @@ A re-run converges the derived files and leaves every secret already written alo
 a value for a file that holds a different one is refused, and `--force` is what
 rotates it. Then prove the box from a checkout — and if this box's public IPv4 is
 not the one committed in `units/tofu/state/terraform.tfvars`, update `edge_ipv4` and apply
-**before** the probe, or the probe measures the old box:
+**before** the probe, or the probe measures the old box. Probe the public names
+from a checkout (the same TLS/status checks the edge healthcheck runs):
 
 ```sh
-uv run --locked --all-packages homelab-tooling verify-fleet
+for name in photos opds wallpapers; do
+  curl -sS -o /dev/null -w "$name %{http_code}\n" "https://$name.sammohr.dev/"
+done
+for name in sammohr recovery; do
+  curl -sS -o /dev/null -w "$name %{http_code}\n" "https://$name.sammohr.dev/"
+done
+uv run --locked --all-packages homelab-tooling verify-caa
 ```
 
 **Issuance needs the public name**: ACME resolves a name before it can validate it,
@@ -557,10 +564,8 @@ restarts it only when one of those resources changes. The apply program:
 3. restarts `caddy.service`, the Quadlet generated from `caddy.container` (the
    file sets `admin off`, so a restart is the only load); and
 4. asks every owned name for the status and redirect target it owns, failing if
-   one is wrong: `cache.sammohr.dev` is an owned name that must answer `200` on
-   mbx-cache's unauthenticated `/v1/status` readiness endpoint, while `photos`,
-   `opds` and `recovery` are probed once as advisory lines because their status
-   is smortress's.
+   one is wrong, while `photos`, `opds`, `recovery` and `wallpapers` are probed
+   once as advisory lines because their status is smortress's.
 
 Prove the controller and its component state from the box:
 
@@ -670,10 +675,8 @@ soft-reboot...`, `SoftRebootsCount` moves and the boot id does not.
 
 The window records which happened in `/var/lib/homelab/update/restarts.tsv`
 (`soft`, `full` or `none`, one window behind; `systemctl show -p
-SoftRebootsCount` and `/proc/sys/kernel/random/boot_id` are the evidence), and
-the weekly report reads the same file when it is given it
-(`uv run --locked --all-packages homelab-tooling reboot-report --host edge --restarts <dump>`); CI cannot reach the
-box, so an issue with no dump says `unknown`.
+SoftRebootsCount` and `/proc/sys/kernel/random/boot_id` are the evidence).
+There is no scheduled report job; inspect the file with the other boot state.
 
 To force a full reboot once bootc has staged `/run/nextroot`:
 
@@ -702,7 +705,8 @@ Applied from the smortress checkout; what a wrong apply takes down is on this bo
   plans a whole-zone create the API rejects object by object, and a stale
   `units/tofu/state/terraform.tfstate` in a checkout is an orphan a later `init` offers to copy
   back.
-- The zone allows exactly one `http_ratelimit` rule, and a second fails the apply.
+- The zone declares no shared `http_ratelimit` ruleset; login bounds live in
+  the reader and service code, not in a Cloudflare phase.
 - **Do not pin the ACME account in `CAA`**: a rebuild registers a new account, so an
   `accounturi` pin turns it into an outage that surfaces at renewal. Turning on
   Advanced Certificate Manager stops Cloudflare appending its own CAA set, so add
@@ -719,7 +723,7 @@ floor. Caddy keeps an existing certificate until it renews, so a merge that
 changes the key type does not reissue immediately. Force it once:
 
 ```sh
-for name in bootstrap photos opds cache recovery mta-sts resume keyboards sammohr; do
+for name in bootstrap photos opds wallpapers recovery mta-sts resume keyboards sammohr; do
   sudo rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/"$name.sammohr.dev"
 done
 sudo systemctl restart caddy.service
@@ -728,7 +732,7 @@ sudo systemctl restart caddy.service
 Prove the leaf is P-384 and the handshake is TLS 1.3:
 
 ```sh
-for name in bootstrap photos opds cache recovery mta-sts resume keyboards sammohr; do
+for name in bootstrap photos opds wallpapers recovery mta-sts resume keyboards sammohr; do
   echo | openssl s_client -connect "$name.sammohr.dev:443" -servername "$name.sammohr.dev" 2>/dev/null \
     | openssl x509 -noout -text | grep -E 'Public-Key|Signature Algorithm' | head -2
 done
@@ -737,31 +741,24 @@ done
 `caddy-apply` validates the installed Caddyfile before it restarts, so a parse
 error keeps the previous certificate and configuration in service.
 
-## The remote build cache on this box
+## The public wallpapers name
 
-`cache.sammohr.dev` is the public HTTPS endpoint in front of the mise remote
-build cache (`mbx-cache` on smortress). Caddy uses the normal public ACME P-384
-certificate for the name and proxies every path, method and body unchanged to
-the `svc:cache` Service on smortress, whose `/etc/caddy/site.env` upstream is
-`https://cache.<tailnet>.ts.net`. mbx-cache enforces GitHub OIDC bearer
-authentication and the protected-branch write rule itself, so the edge adds no
-auth gate, client certificate, Authorization stripping or compression layer;
-blob uploads and downloads stream byte-exact. The server's `/v1/status`
-readiness endpoint is unauthenticated and answers `200`. The protected cache API
-requires `Mbx-Cache-Protocol: 1` and `Mbx-Cache-Namespace: smores56/homelab`
-before authorization: a bare request answers `426`, protocol without a namespace
-`400`, and both headers without a bearer token `401`. The build-cache component
-on smortress, its storage age/quota policy and its GitHub OIDC configuration are
-recorded in the smortress runbook and the component docs.
+`wallpapers.sammohr.dev` is the public HTTPS endpoint in front of the wallpaper
+library. Caddy uses the normal public ACME P-384 certificate for the name and
+proxies every request unchanged to the `svc:wallpapers` Service on smortress,
+whose `/etc/caddy/site.env` upstream is `https://wallpapers.<tailnet>.ts.net`.
+The Service fronts the `wallpapers` Materia component on smortress, an upstream
+Caddy container that serves `/raw/wallpapers` read-only from the immutable
+`tank/raw` wallpaper dataset; the old `smortress.<tailnet>/wallpapers/` path
+and `cache.sammohr.dev` are retired. Laptops mirror the public URL with rclone;
+no credential is involved.
 
-Prove the public half once the Caddyfile and `site.env` are installed:
+Prove the public half once the Caddyfile, the smortress component and `site.env`
+are installed:
 
 ```sh
-curl -fsS https://cache.sammohr.dev/v1/status
-curl -sS -o /dev/null -w '%{http_code}\n' -X GET \
-  -H 'Mbx-Cache-Protocol: 1' \
-  -H 'Mbx-Cache-Namespace: smores56/homelab' \
-  https://cache.sammohr.dev/v1/blobs/blake3/0000000000000000000000000000000000000000000000000000000000000000/0   # 401 without a bearer token
+curl -fsS https://wallpapers.sammohr.dev/ | head
+systemctl status wallpapers.service
 ```
 
 ## The bootstrap installer name

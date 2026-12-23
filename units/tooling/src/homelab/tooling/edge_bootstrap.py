@@ -184,7 +184,7 @@ def _main(argv: list[str]) -> int:
         _die(f"SMORTRESS_FQDN '{fqdn}' has no tailnet domain (want smortress.<tailnet>.ts.net)")
     immich_upstream = f"https://immich.{tailnet_domain}"
     opds_upstream = f"https://opds.{tailnet_domain}"
-    cache_upstream = f"https://cache.{tailnet_domain}"
+    wallpapers_upstream = f"https://wallpapers.{tailnet_domain}"
 
     offered: dict[str, str] = {}
     seen: set[str] = set()
@@ -261,7 +261,7 @@ def _main(argv: list[str]) -> int:
         "--env",
         f"OPDS_UPSTREAM={opds_upstream}",
         "--env",
-        f"CACHE_UPSTREAM={cache_upstream}",
+        f"WALLPAPERS_UPSTREAM={wallpapers_upstream}",
         "--entrypoint",
         "/usr/bin/caddy",
         caddy_image,
@@ -295,7 +295,7 @@ def _main(argv: list[str]) -> int:
                 f"EDGE_ACME_EMAIL={acme_email}\n"
                 f"IMMICH_UPSTREAM={immich_upstream}\n"
                 f"OPDS_UPSTREAM={opds_upstream}\n"
-                f"CACHE_UPSTREAM={cache_upstream}\n"
+                f"WALLPAPERS_UPSTREAM={wallpapers_upstream}\n"
             )
     except OSError:
         try:
@@ -457,16 +457,13 @@ def _main(argv: list[str]) -> int:
         )
     _note(f"  {node_id_file}  the tailnet node ID, pinned by ID and not by name")
     _say("still the operator's")
-    _note(
-        "  1. PYTHONPATH=units/boot-helper/src:units/tooling/src python3 -m homelab.tooling.cli verify-fleet "
-        "from a checkout: the three public names over TLS,"
-    )
-    _note("     each answering as its own application, with certificates above 14 days.")
+    _note("  1. probe the public names over TLS from a checkout (photos, opds, wallpapers,")
+    _note("     recovery, and the static site/redirects), and run verify-caa for the zone's CAA.")
     _note("  2. tofu before that probe: if this box's public IPv4 is not the one committed in")
     _note(
         "     units/tofu/state/terraform.tfvars, update edge_ipv4, commit and apply first -- the probe"
     )
-    _note("     resolves the three names, and until the records move they answer for whatever")
+    _note("     resolves the names, and until the records move they answer for whatever")
     _note("     they point at now. The tailnet policy is applied before the join key is minted,")
     _note("     for the same reason: a key can only carry a tag its owner may apply.")
     return 0

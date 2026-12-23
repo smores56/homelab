@@ -748,7 +748,7 @@ def test_warpgate_access_service_owner_admin_and_agent_broker(repo_root: Path) -
     tofu = _text(repo_root, "units/tofu/state/tailscale.tf")
     assert 'name  = "svc:access"' in tofu
     assert 'ports = ["tcp:443", "tcp:2222"]' in tofu
-    assert '"svc:access"      = ["tag:smortress"]' in tofu
+    assert re.search(r'"svc:access"\s+= \["tag:smortress"\]', tofu)
     assert "tailscale_service.access" in tofu
     assert tofu.count('dst = ["svc:access"]') == 2
     assert 'src = ["group:owner"]' in tofu
@@ -766,7 +766,7 @@ def test_warpgate_access_service_owner_admin_and_agent_broker(repo_root: Path) -
     declared = re.search(r"^declared_services=\((.*)\)$", script, re.MULTILINE)
     assert declared is not None
     assert "svc:access" in declared.group(1).split()
-    assert script.index("svc:access") < script.index("svc:terminal")
+    assert script.index("svc:access") > script.index("svc:wallpapers")
 
 
 def test_warpgate_agent_key_service_registers_pubkey_after_broker_boot(

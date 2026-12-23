@@ -198,12 +198,18 @@ def run(ctx: Context, report: Report) -> None:
 
     serve_script = f"{MATERIA}/host-jobs/tailscale-serve.sh"
     report.check(
-        "Serve declares the wallpaper library as static files",
-        ctx.has('serve --bg --https=443 --set-path=/wallpapers "$wallpapers"', serve_script),
+        "Serve declares the wallpaper library as its own Service",
+        ctx.has(
+            "serve --bg --service=svc:wallpapers --https=443 http://127.0.0.1:8485",
+            serve_script,
+        ),
     )
     report.check(
-        "the wallpaper library is the dataset mount point",
-        ctx.has("WALLPAPERS_DIR:-/srv/wallpapers", serve_script),
+        "the wallpaper container serves the dataset read-only on loopback",
+        ctx.has(
+            "Volume=/srv/wallpapers:/raw/wallpapers:ro,z",
+            f"{MATERIA}/wallpapers/wallpapers.container",
+        ),
     )
     report.check(
         "a port that left core_routes is turned off on the next run",
@@ -218,8 +224,8 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has("declared_services=(", serve_script),
     )
     report.check(
-        "pruning never removes the wallpaper route",
-        not ctx.has_re(serve_script, r"--set-path=/wallpapers[^ ]* .*off"),
+        "the retired host wallpaper route is gone",
+        "set-path=/wallpapers" not in ctx.text(serve_script),
     )
     report.check(
         "the Serve unit is ordered after the wallpapers dataset is ready",
@@ -256,8 +262,8 @@ def run(ctx: Context, report: Report) -> None:
         ),
     )
     report.check(
-        "the terminal route keeps its loopback port",
-        ctx.has("--service=svc:terminal --https=443 http://127.0.0.1:8082", serve_script),
+        "the terminal Service is no longer advertised",
+        "--service=svc:terminal" not in ctx.text(serve_script),
     )
     report.check(
         "the terminal has no system unit",

@@ -205,6 +205,11 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "gitops/roles.yaml",
         "gitops/targets.yaml",
     },
+    "wallpapers": {
+        "MANIFEST.toml",
+        "Caddyfile",
+        "wallpapers.container",
+    },
     "zot": {"MANIFEST.toml", "zot.container", "config.json"},
 }
 
@@ -260,6 +265,7 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     "syncthing/syncthing-hostcheck.container": ("ghcr.io/smores56/homelab/agent-runtime:latest"),
     "syncthing/syncthing-gui-proxy.container": "docker.io/library/caddy:2",
     "syncthing/syncthing.container": "docker.io/syncthing/syncthing:latest",
+    "wallpapers/wallpapers.container": "docker.io/library/caddy:2",
     "warpgate/warpgate.container": (
         "ghcr.io/warp-tech/warpgate@sha256:"
         "0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b"

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Forced command for a transient root SSH grant. sshd runs this for a key in
+# /run/homelab/ssh-grants/<user>; the key line carries the bounded TTL as the
+# argument, and this puts the whole session in a transient systemd scope so the
+# session and every child die when the TTL expires.
+set -eu
+
+PROG=ssh-grant-shell
+if [ "$#" -ne 1 ]; then
+  printf 'usage: %s <ttl>\n' "$PROG" >&2
+  exit 2
+fi
+ttl=$1
+if ! printf '%s\n' "$ttl" | grep -Eq '^[1-9][0-9]*[smhd]?$'; then
+  printf '%s: invalid ttl: %s\n' "$PROG" "$ttl" >&2
+  exit 2
+fi
+
+systemd_run_bin=${SSH_GRANT_SYSTEMD_RUN_BIN:-systemd-run}
+unit="ssh-grant-$(date +%s)-$$"
+if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
+  set -- /bin/bash -c "$SSH_ORIGINAL_COMMAND"
+else
+  set -- /bin/bash -l
+fi
+
+# --scope keeps the session attached to sshd's stdin/stdout/pty; the transient
+# scope is what RuntimeMaxSec can kill as a cgroup, including children.
+exec "$systemd_run_bin" --scope --quiet --collect --unit="$unit" \
+  -p "RuntimeMaxSec=$ttl" -- "$@"

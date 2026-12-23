@@ -24,9 +24,9 @@
 }
 
 # The public names. Each proxies to its own Tailscale Service on smortress
-# (`svc:immich`, `svc:opds`, `svc:cache`), never to the host's own name or 443:
-# there, 443 also carries the agent gateway APIs and /wallpapers, and none of these names
-# may publish them. A Service answers on `<service>.<tailnet>.ts.net` with a
+# (`svc:immich`, `svc:opds`, `svc:wallpapers`), never to the host's own name or 443:
+# there, 443 also carries the agent gateway APIs and other services, and none of
+# these names may publish them. A Service answers on `<service>.<tailnet>.ts.net` with a
 # Let's Encrypt certificate of that name, so Caddy verifies it against the same
 # public roots and relays bytes; it terminates nothing for the host. The names
 # come from the environment, derived in bootstrap.sh, so no tailnet domain is
@@ -57,16 +57,12 @@ opds.sammohr.dev {
 	reverse_proxy {$OPDS_UPSTREAM}
 }
 
-# The mise remote build cache. Caddy terminates the public ACME P-384
-# certificate and proxies every path, method and body unchanged to mbx-cache's
-# own Tailscale Service on smortress. The cache server enforces GitHub OIDC
-# bearer authentication and the protected-branch write rule itself, so this
-# site keeps Authorization intact and adds no auth gate, client certificate or
-# route split; there is no encoding layer, so blob uploads and downloads stay
-# byte-exact and stream under Caddy's default unbounded timeouts. `/v1/status`
-# is the server's unauthenticated readiness endpoint and the one probe
-# caddy-apply asks for.
-cache.sammohr.dev {
+# The public wallpaper library. Caddy terminates the public ACME P-384
+# certificate and proxies every request unchanged to the wallpaper static
+# container's Tailscale Service on smortress (`svc:wallpapers`). The upstream
+# serves `/raw/wallpapers` read-only, and the name is public and
+# unauthenticated by design so laptops can mirror it with rclone.
+wallpapers.sammohr.dev {
 	tls {
 		key_type p384
 		protocols tls1.2 tls1.3
@@ -74,8 +70,8 @@ cache.sammohr.dev {
 			disable_http_challenge
 		}
 	}
-	header X-Robots-Tag noindex
-	reverse_proxy {$CACHE_UPSTREAM}
+	encode zstd gzip
+	reverse_proxy {$WALLPAPERS_UPSTREAM}
 }
 
 # The recovery reader (SDLC #1134, T13). Every hop on this name is loopback:
