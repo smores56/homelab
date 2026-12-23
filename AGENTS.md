@@ -87,9 +87,9 @@ reader design is in `units/recovery/README.md`.
   no-ops. The tang host has no runtime Python or layers, so it renders and
   enables no sysext units. The full delivery rules are in
   [`docs/conventions.md`](docs/conventions.md#delivery).
-- Data lives on `tank/raw`, `tank/state` and `tank/cache`; each backup
-  service's profile is the native resticprofile v2 configuration in its
-  component's `profiles.toml` with `ssd`, `hdd` and `r2` destinations.
+- Data lives on `tank/raw`, `tank/state` and `tank/cache`; the grouped
+  `backups` component's `profiles.toml` is the one native resticprofile v2
+  configuration with shared `ssd`, `hdd` and `r2` mixins and targets.
 - An agent's data plane is mounted, not replicated; the feed and mount contract
   is [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.

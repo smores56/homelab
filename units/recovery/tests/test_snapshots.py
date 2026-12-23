@@ -6,7 +6,7 @@ import unittest
 
 from homelab.recovery.snapshots import Snapshot, select_latest, view_path, view_paths
 
-PHOTOS_PATHS = ["/lib/immich/postgres", "/photos"]
+PHOTOS_PATHS = ["/raw/photos", "/state/immich"]
 
 
 def raw(
@@ -42,7 +42,7 @@ class LatestTests(unittest.TestCase):
                     "cccccccc",
                     "2026-11-30T00:00:00Z",
                     ["unit:files", "verified"],
-                    ["/files"],
+                    ["/raw/files"],
                 ),
             ]
         )
@@ -57,13 +57,13 @@ class LatestTests(unittest.TestCase):
                     "aaaaaaaa",
                     "2026-11-30T00:00:00Z",
                     ["unit:books", "verified"],
-                    ["/books"],
+                    ["/raw/books"],
                 ),
-                raw("b" * 64, "bbbbbbbb", "2026-11-30T00:00:00Z", ["unit:", "verified"], ["/x"]),
+                raw("b" * 64, "bbbbbbbb", "2026-11-30T00:00:00Z", ["unit:", "verified"], ["/raw/x"]),
             ]
         )
         self.assertEqual(set(latest), {"books"})
-        self.assertEqual(latest["books"].paths, ("/books",))
+        self.assertEqual(latest["books"].paths, ("/raw/books",))
 
     def test_one_snapshot_can_name_several_units(self) -> None:
         latest = select_latest(
@@ -91,7 +91,7 @@ class LatestTests(unittest.TestCase):
                     "cccccccc",
                     "2026-11-30T00:00:00Z",
                     ["unit:files", "verified"],
-                    ["/files"],
+                    ["/raw/files"],
                 ),
             ]
         )
@@ -106,14 +106,14 @@ class LatestTests(unittest.TestCase):
                     "aaaaaaaa",
                     "2026-11-30T00:00:00Z",
                     ["unit:files", "verified"],
-                    ["/files"],
+                    ["/raw/files"],
                 ),
                 raw(
                     "b" * 64,
                     "bbbbbbbb",
                     "2026-11-30T00:00:00Z",
                     ["unit:files", "verified"],
-                    ["/files"],
+                    ["/raw/files"],
                 ),
             ]
         )
@@ -125,48 +125,38 @@ if __name__ == "__main__":
 
 
 class ViewPathTests(unittest.TestCase):
-    """A snapshot path is served at a stable path, whatever namespace it records."""
+    """A snapshot path is served only in the stable /raw and /state namespace."""
 
     def test_the_service_namespace_is_unchanged(self) -> None:
         for path in ("/raw", "/raw/photos", "/state", "/state/immich"):
             with self.subTest(path=path):
                 self.assertEqual(view_path(path), path)
 
-    def test_a_pre_migration_stage_path_maps_to_the_service_namespace(self) -> None:
-        cases = {
-            "/photos": "/raw/photos",
-            "/files": "/raw/files",
-            "/repo-archive": "/raw/github",
-            "/lib/opdshelf": "/state/opdshelf",
-            "/lib/immich/postgres": "/state/immich/postgres",
-            "/lib/state/opdshelf": "/state/opdshelf",
-            "/lib/state/immich/postgres": "/state/immich/postgres",
-        }
-        for old, new in cases.items():
+    def test_stage_paths_outside_the_service_namespace_are_not_served(self) -> None:
+        for old in (
+            "/photos",
+            "/files",
+            "/repo-archive",
+            "/new-group",
+            "/lib/opdshelf",
+            "/lib/immich/postgres",
+            "/lib/state/opdshelf",
+            "/lib/state/immich/postgres",
+            "/var/srv/photos/.zfs/snapshot/r2",
+            "/var/lib/immich/postgres/.zfs/snapshot/hdd",
+            "/var/lib/state/opdshelf/.zfs/snapshot/hdd",
+        ):
             with self.subTest(old=old):
-                self.assertEqual(view_path(old), new)
+                self.assertIsNone(view_path(old))
 
-    def test_a_pre_2026_host_path_maps_by_its_mountpoint(self) -> None:
-        cases = {
-            "/var/srv/photos/.zfs/snapshot/r2": "/raw/photos",
-            "/var/lib/immich/postgres/.zfs/snapshot/hdd": "/state/immich/postgres",
-            "/var/lib/state/opdshelf/.zfs/snapshot/hdd": "/state/opdshelf",
-        }
-        for old, new in cases.items():
-            with self.subTest(old=old):
-                self.assertEqual(view_path(old), new)
-
-    def test_a_legacy_snapshot_keeps_the_source_it_recorded(self) -> None:
+    def test_a_snapshot_with_any_legacy_path_is_dropped_whole(self) -> None:
         snapshot = Snapshot(
             "a" * 64,
             "aaaaaaaa",
             "2026-11-29T00:00:00Z",
             ("/photos", "/lib/immich/postgres"),
         )
-        self.assertEqual(
-            view_paths(snapshot),
-            (("/raw/photos", "/photos"), ("/state/immich/postgres", "/lib/immich/postgres")),
-        )
+        self.assertIsNone(view_paths(snapshot))
 
     def test_an_unknown_host_tree_drops_the_whole_snapshot(self) -> None:
         # Cache is a lifecycle root, not a backup root: no stable path exists.
@@ -175,16 +165,12 @@ class ViewPathTests(unittest.TestCase):
         snapshot = Snapshot("a" * 64, "aaaaaaaa", "2026-12-01T00:00:00Z", (path,))
         self.assertIsNone(view_paths(snapshot))
 
-    def test_an_unknown_stage_path_is_served_as_it_is(self) -> None:
-        self.assertEqual(view_path("/new-group"), "/new-group")
-        self.assertEqual(view_path("/lib/new-service"), "/lib/new-service")
-
 
 class PathRefusalTests(unittest.TestCase):
     """A stage path is symlinked verbatim, so anything that could escape is refused."""
 
     def test_relative_empty_and_traversing_paths_drop_the_snapshot(self) -> None:
-        for paths in (["photos"], ["/photos/../etc"], ["/photos/"], ["/"], [""]):
+        for paths in (["raw/photos"], ["/raw/../etc"], ["/raw/photos/"], ["/"], [""]):
             with self.subTest(paths=paths):
                 latest = select_latest(
                     [

@@ -1,0 +1,36 @@
+[Unit]
+Description=Back up the wallpapers service to the r2 repository
+Requires=zfs-ready@raw-wallpapers.service sops-decrypt.service
+After=network-online.target zfs-ready@raw-wallpapers.service sops-decrypt.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+User=root
+CacheDirectory=restic
+UMask=0077
+ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-wallpapers-r2
+ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-wallpapers-r2
+ExecStart=/usr/bin/env podman run --rm --pull=always \
+  --name resticprofile-wallpapers-r2 \
+  --network host \
+  --read-only \
+  --cap-drop=all \
+  --cap-add=DAC_OVERRIDE \
+  --security-opt label=disable \
+  --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=1g \
+  --volume /run/homelab/secrets/restic-password.yaml:/run/homelab/secrets/restic-password.yaml:ro \
+  --volume /var/lib/materia/components/backups/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+  --volume /run/homelab/secrets/r2-credentials.yaml:/run/homelab/secrets/r2-credentials.yaml:ro \
+  --volume /var/cache/restic:/var/cache/restic:rw \
+  --volume /run/systemd/resolve/resolv.conf:/etc/resolv.conf:ro \
+  --volume /var/srv/.zfs/snapshot/resticprofile-wallpapers-r2/wallpapers:/raw/wallpapers:ro \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
+  --lock-wait 4h --config /etc/resticprofile/profiles.toml --name wallpapers-r2 backup
+ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-wallpapers-r2
+TimeoutStartSec=50400
+KillSignal=SIGTERM
+TimeoutStopSec=120

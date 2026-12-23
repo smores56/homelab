@@ -659,7 +659,8 @@ def test_principals_declarations_and_image_absence(repo_root: Path, state_root: 
     root_manifest = (state_root / "MANIFEST.toml").read_text(encoding="utf-8")
     assert (
         'Components = ["principals", "opdshelf", "beszel", "navidrome", "syncthing", '
-        '"immich", "agent", "zot", "host-jobs", "build-cache", "warpgate"]' in root_manifest
+        '"immich", "agent", "zot", "host-jobs", "backups", "build-cache", "warpgate"]'
+        in root_manifest
     )
     assert 'Components = ["principals", "agent-laptop"]' in root_manifest
     assert 'Components = ["gateway"]' in root_manifest

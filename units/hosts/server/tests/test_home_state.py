@@ -115,79 +115,19 @@ def test_checker_reports_declared_path_over_its_bound(
     assert report.failures >= 1
 
 
-def test_capture_program_reads_the_class_not_literal_paths(repo_root: Path) -> None:
-    program = _text(repo_root, f"{HOST_JOBS}/home-state-snapshot.sh")
-    assert "/var/home/smores" not in program
-    assert "/var/lib/state/home/" not in program
-    assert "home_state_sources" in program
-    assert "home_state_capture_for" in program
-
-
-def test_capture_copies_every_row_and_deletes_stale_targets(
-    repo_root: Path, tmp_path: Path, tooling_env: dict[str, str]
-) -> None:
-    home = tmp_path / "home"
-    capture = tmp_path / "capture"
-    bin_dir = tmp_path / "bin"
-    (home / ".cache/zellij").mkdir(parents=True)
-    (home / ".local/share/zellij").mkdir(parents=True)
-    (home / ".cache/zellij/snapshot").write_text("session\n", encoding="utf-8")
-    (home / ".local/share/zellij/tokens.db").write_text("tokens\n", encoding="utf-8")
-    bin_dir.mkdir()
-    rsync = _write_exe(
-        bin_dir / "rsync",
-        "#!/usr/bin/env bash\n"
-        "set -euo pipefail\n"
-        "source=${@: -2:1}\n"
-        "target=${@: -1}\n"
-        'find "$target" -mindepth 1 -maxdepth 1 -exec rm -rf {} +\n'
-        'cp -a "$source." "$target/"\n',
-    )
-    layout = _write_exe(
-        bin_dir / "storage-layout",
-        f"#!/bin/sh\n"
-        f"PYTHONPATH={repo_root / 'units/tooling/src'}:{repo_root / 'units/platform/src'} "
-        f'exec {sys.executable} -m homelab.tooling.cli storage-layout "$@"\n',
-    )
-    env = {
-        **os.environ,
-        **tooling_env,
-        "HOME_STATE_ROOT": str(home),
-        "HOME_STATE_CAPTURE_ROOT": str(capture),
-        "RSYNC_BIN": str(rsync),
-        "STORAGE_LAYOUT": str(layout),
-    }
-    script = repo_root / HOST_JOBS / "home-state-snapshot.sh"
-    first = subprocess.run(
-        ["bash", str(script)], env=env, capture_output=True, text=True, check=False
-    )
-    assert first.returncode == 0, first.stderr
-    assert (capture / "zellij-cache/snapshot").read_text(encoding="utf-8") == "session\n"
-    assert (capture / "zellij-tokens/tokens.db").read_text(encoding="utf-8") == "tokens\n"
-
-    (home / ".cache/zellij/snapshot").unlink()
-    (capture / "zellij-cache/stale").write_text("stale\n", encoding="utf-8")
-    second = subprocess.run(
-        ["bash", str(script)], env=env, capture_output=True, text=True, check=False
-    )
-    assert second.returncode == 0, second.stderr
-    assert not (capture / "zellij-cache/stale").exists()
-    assert (capture / "zellij-tokens/tokens.db").is_file()
-
-
-def test_capture_unit_timer_and_manifest(repo_root: Path) -> None:
-    service = _text(repo_root, f"{HOST_JOBS}/home-state-snapshot.service")
-    assert "ExecStart=/var/lib/materia/scripts/home-state-snapshot.sh" in service
-    assert "user@1000.service" in service
-    assert "Requires=zfs-ready@state.service" in service
-    timer = _text(repo_root, f"{HOST_JOBS}/home-state-snapshot.timer")
-    assert "Unit=home-state-snapshot.service" in timer
-    assert "Persistent=false" in timer
-    manifest = _text(repo_root, f"{HOST_JOBS}/MANIFEST.toml")
-    assert 'Service = "home-state-snapshot.timer"' in manifest
-    assert (
-        'Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]'
-        in manifest
-    )
+def test_home_state_snapshot_jobs_are_removed(repo_root: Path) -> None:
+    component = repo_root / HOST_JOBS
+    for name in (
+        "home-state-snapshot.sh",
+        "home-state-snapshot.service",
+        "home-state-snapshot.timer",
+        "state-snapshot.sh",
+        "state-snapshot.service",
+        "state-snapshot.timer",
+    ):
+        assert not (component / name).exists(), name
+    manifest = (component / "MANIFEST.toml").read_text(encoding="utf-8")
+    assert "home-state-snapshot" not in manifest
+    assert "state-snapshot" not in manifest
     tmpfiles = _text(repo_root, "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
     assert "home-state-snapshot.timer - - - -" not in tmpfiles

@@ -94,7 +94,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "assistant-opencode-update.sh",
         "assistant-opencode-update.service",
         "assistant-opencode-update.timer",
-        "profiles.toml",
         "templates/AGENTS.md",
         "templates/egress-policy.json",
         "templates/hledger-accounts.json",
@@ -115,7 +114,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "beszel.container",
         "beszel-agent.container",
         "beszel.network",
-        "profiles.toml",
     },
     "build-cache": {
         "MANIFEST.toml",
@@ -141,21 +139,20 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "site/collage-small.jpg",
         "site/fonts/work-sans-latin.woff2",
     },
+    "backups": {
+        "MANIFEST.toml",
+        "profiles.toml",
+        "backups-backup@.timer",
+        "files-backup-ssd.service",
+    },
     "host-jobs": {
         "MANIFEST.toml",
         "github-capture.sh",
         "github-capture.service",
         "github-capture.timer",
-        "state-snapshot.sh",
-        "state-snapshot.service",
-        "state-snapshot.timer",
-        "home-state-snapshot.sh",
-        "home-state-snapshot.service",
-        "home-state-snapshot.timer",
         "tailscale-serve.sh",
         "tailscale-serve.service",
         "tailscale-cli.sh",
-        "profiles.toml",
     },
     "immich": {
         "MANIFEST.toml",
@@ -164,7 +161,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "immich-valkey.container",
         "immich-machine-learning.container",
         "immich.network",
-        "profiles.toml",
         "immich-dump.sh",
         "immich-dump.service",
         "immich-dump.timer",
@@ -173,13 +169,11 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "MANIFEST.toml",
         "navidrome.container",
         "navidrome.network",
-        "profiles.toml",
     },
     "opdshelf": {
         "MANIFEST.toml",
         "opdshelf.container",
         "opdshelf.network",
-        "profiles.toml",
     },
     "syncthing": {
         "MANIFEST.toml",
@@ -187,7 +181,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "syncthing.container",
         "syncthing-hostcheck.container",
         "syncthing-gui-proxy.container",
-        "profiles.toml",
     },
     "warpgate": {
         "MANIFEST.toml",
@@ -197,11 +190,6 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "warpgate-agent-key.service",
         "warpgate-access.sh",
         "warpgate.yaml",
-        "profiles.toml",
-        "warpgate-backup-ssd.service",
-        "warpgate-backup-hdd.service",
-        "warpgate-backup-r2.service",
-        "warpgate-backup@.timer",
         "gitops/roles.yaml",
         "gitops/targets.yaml",
     },
@@ -753,17 +741,15 @@ def test_host_jobs_component_units_and_scripts(state_root: Path) -> None:
     assert manifest.get("Secrets") == ["host-jobs-github-token"]
     assert manifest.get("Scripts") == [
         "github-capture.sh",
-        "state-snapshot.sh",
-        "home-state-snapshot.sh",
         "tailscale-serve.sh",
         "tailscale-cli.sh",
     ]
     expected_exec = {
         "github-capture.service": "/var/lib/materia/scripts/github-capture.sh",
-        "state-snapshot.service": "/var/lib/materia/scripts/state-snapshot.sh",
-        "home-state-snapshot.service": "/var/lib/materia/scripts/home-state-snapshot.sh",
         "tailscale-serve.service": "/var/lib/materia/scripts/tailscale-serve.sh",
     }
+    assert not (component / "state-snapshot.service").exists()
+    assert not (component / "home-state-snapshot.service").exists()
     for service, expected in expected_exec.items():
         unit = _unit(state_root, "host-jobs", service)
         assert unit.value("Service", "ExecStart") == expected
@@ -779,9 +765,6 @@ def test_host_jobs_component_units_and_scripts(state_root: Path) -> None:
         'CREDENTIALS_DIRECTORY="$token_dir"',
     ):
         assert needle in capture
-    assert "/usr/libexec/storage-layout" in (component / "home-state-snapshot.sh").read_text(
-        encoding="utf-8"
-    )
     assert 'exec /usr/bin/tailscale "$@"' in (component / "tailscale-cli.sh").read_text(
         encoding="utf-8"
     )

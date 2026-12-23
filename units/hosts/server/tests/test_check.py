@@ -307,7 +307,7 @@ def test_gateway_docs_carry_the_final_operations_contract(repo_root: Path) -> No
         "r2-credentials.yaml",
         "no scheduled retention forgets",
         "The two local snapshot queries and the R2 snapshot query each print `[]`",
-        "prove the 33 new template instances",
+        "prove the 36 new template instances",
     ):
         assert needle in runbook, needle
     secrets_doc = texts["docs/secrets.md"]

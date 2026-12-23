@@ -367,45 +367,6 @@ def test_warpgate_manifest_host_assignment_and_docs(repo_root: Path) -> None:
             "Oneshot": True,
             "RestartedBy": ["warpgate-agent-key.service"],
         },
-        "warpgate-backup-ssd.service": {
-            "Service": "warpgate-backup-ssd.service",
-            "Type": "unit",
-            "State": "lazy",
-            "Disabled": True,
-            "Oneshot": True,
-            "RestartedBy": ["warpgate-backup-ssd.service", "profiles.toml"],
-        },
-        "warpgate-backup@warpgate-backup-ssd.timer": {
-            "Service": "warpgate-backup@warpgate-backup-ssd.timer",
-            "Type": "unit",
-            "RestartedBy": ["warpgate-backup@.timer"],
-        },
-        "warpgate-backup-hdd.service": {
-            "Service": "warpgate-backup-hdd.service",
-            "Type": "unit",
-            "State": "lazy",
-            "Disabled": True,
-            "Oneshot": True,
-            "RestartedBy": ["warpgate-backup-hdd.service", "profiles.toml"],
-        },
-        "warpgate-backup@warpgate-backup-hdd.timer": {
-            "Service": "warpgate-backup@warpgate-backup-hdd.timer",
-            "Type": "unit",
-            "RestartedBy": ["warpgate-backup@.timer"],
-        },
-        "warpgate-backup-r2.service": {
-            "Service": "warpgate-backup-r2.service",
-            "Type": "unit",
-            "State": "lazy",
-            "Disabled": True,
-            "Oneshot": True,
-            "RestartedBy": ["warpgate-backup-r2.service", "profiles.toml"],
-        },
-        "warpgate-backup@warpgate-backup-r2.timer": {
-            "Service": "warpgate-backup@warpgate-backup-r2.timer",
-            "Type": "unit",
-            "RestartedBy": ["warpgate-backup@.timer"],
-        },
     }
     for name, row in rows.items():
         if name.endswith((".service", ".timer")) and name != "warpgate.service":
@@ -938,7 +899,6 @@ def test_warpgate_secret_values_never_appear_in_manifest_or_config(repo_root: Pa
         WARPGATE + "/warpgate-gitops.service",
         WARPGATE + "/gitops/roles.yaml",
         WARPGATE + "/gitops/targets.yaml",
-        WARPGATE + "/profiles.toml",
     ):
         text = _text(repo_root, relative)
         assert not re.search(r"(?i)(password|token|encryption[_-]?key)\s*[:=]\s*\S+", text), (

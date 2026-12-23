@@ -6,7 +6,6 @@ import re
 from pathlib import Path
 
 from homelab.boot_helper.storage import StorageTable
-from homelab.recovery.snapshots import LEGACY_LIVE_PATHS, view_path
 
 DIRECTORY_ROW = re.compile(r"^\| service \| snapshot paths \| live paths \|$")
 
@@ -68,29 +67,3 @@ def test_every_documented_raw_and_state_path_is_a_declared_service_path(repo_roo
             assert any(match == path or match.startswith(f"{path}/") for path in declared), (
                 f"{relative} names {match}, which no service path declares"
             )
-
-
-def test_every_legacy_mapping_target_belongs_to_a_declared_service_path() -> None:
-    table = StorageTable.from_env()
-    declared = {
-        path for service in declared_services(table) for path in table.service_paths_for(service)
-    }
-    for target in sorted(set(LEGACY_LIVE_PATHS.values())):
-        assert any(target == path or target.startswith(f"{path}/") for path in declared), (
-            f"the reader maps to {target}, which no service path declares"
-        )
-
-
-def test_the_documented_legacy_mapping_is_the_readers_mapping(repo_root: Path) -> None:
-    text = (repo_root / "units/recovery/README.md").read_text(encoding="utf-8")
-    header = "| legacy snapshot path | view path |"
-    assert header in text, "units/recovery/README.md has no legacy mapping table"
-    rows: list[tuple[str, str]] = []
-    for line in text[text.index(header) :].splitlines()[2:]:
-        if not line.startswith("|"):
-            break
-        old, new = (cell.strip().strip("`") for cell in line.strip("|").split("|"))
-        mapped = view_path(old)
-        assert mapped == new, f"{old}: the reader maps {mapped}, the document says {new}"
-        rows.append((old, new))
-    assert len(rows) == 22, f"documented {len(rows)} legacy rows, expected 22"

@@ -1,0 +1,38 @@
+[Unit]
+Description=Back up the files service to the ssd repository
+Requires=zfs-ready@raw-files.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
+After=network-online.target zfs-ready@raw-files.service zfs-ready@state.service sops-decrypt.service var-lib-restic-ssd.mount
+ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+User=root
+CacheDirectory=restic
+UMask=0077
+ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-files-ssd
+ExecStartPre=-/usr/sbin/zfs destroy tank/state@resticprofile-files-ssd
+ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-files-ssd
+ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-files-ssd
+ExecStart=/usr/bin/env podman run --rm --pull=always \
+  --name resticprofile-files-ssd \
+  --network none \
+  --read-only \
+  --cap-drop=all \
+  --cap-add=DAC_OVERRIDE \
+  --security-opt label=disable \
+  --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=1g \
+  --volume /run/homelab/secrets/restic-password.yaml:/run/homelab/secrets/restic-password.yaml:ro \
+  --volume /var/lib/materia/components/backups/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+  --volume /var/lib/restic/ssd:/var/lib/restic/ssd:rw \
+  --volume /var/cache/restic:/var/cache/restic:rw \
+  --volume /var/srv/.zfs/snapshot/resticprofile-files-ssd/files:/raw/files:ro \
+  --volume /var/lib/state/.zfs/snapshot/resticprofile-files-ssd/syncthing:/state/syncthing:ro \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
+  --lock-wait 4h --config /etc/resticprofile/profiles.toml --name files-ssd backup
+ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-files-ssd
+ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-files-ssd
+TimeoutStartSec=50400
+KillSignal=SIGTERM
+TimeoutStopSec=120

@@ -545,8 +545,9 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
     assert not any(line.startswith("PublishPort=") for line in _lines(syncthing))
     assert not any(line.startswith("User=") for line in _lines(syncthing))
 
+    backups = f"{MATERIA}/backups"
     for target in ("ssd", "hdd", "r2"):
-        service = _text(repo_root, f"{IMMICH}/photos-backup-{target}.service")
+        service = _text(repo_root, f"{backups}/photos-backup-{target}.service")
         hook_line = next(
             index
             for index, line in enumerate(service.splitlines())
@@ -565,7 +566,7 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
     assert "ExecStart=/var/lib/materia/scripts/immich-dump.sh" in dump_unit
     dump_timer = _text(repo_root, f"{IMMICH}/immich-dump.timer")
     assert "OnCalendar=*-*-* 21:00:00" in _lines(dump_timer)
-    backup_timer = _text(repo_root, f"{IMMICH}/immich-backup@.timer")
+    backup_timer = _text(repo_root, f"{backups}/backups-backup@.timer")
     for line in (
         "OnCalendar=daily",
         "Persistent=true",
@@ -573,9 +574,9 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
         "Unit=%i.service",
     ):
         assert line in _lines(backup_timer)
-    manifest = _text(repo_root, f"{IMMICH}/MANIFEST.toml")
+    manifest = _text(repo_root, f"{backups}/MANIFEST.toml")
     for target in ("ssd", "hdd", "r2"):
-        assert f'Service = "immich-backup@photos-backup-{target}.timer"' in manifest
+        assert f'Service = "backups-backup@photos-backup-{target}.timer"' in manifest
 
     server = _text(repo_root, f"{IMMICH}/immich-server.container")
     assert "Environment=IMMICH_MEDIA_LOCATION=/data" in _lines(server)
