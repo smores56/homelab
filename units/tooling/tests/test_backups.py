@@ -36,8 +36,8 @@ def test_spec_declares_grouped_component_services_targets_hooks_and_timer() -> N
     library = backups.service_library()
     assert list(library) == list(storage.SERVICE_PATHS)
     assert set(library) == set(storage.UNITS) == set(storage.SERVICES)
-    assert len(library) == 12
-    assert sum(len(component.services) for component in spec.components) * len(spec.targets) == 36
+    assert len(library) == 11
+    assert sum(len(component.services) for component in spec.components) * len(spec.targets) == 33
     assert library["photos"].hook == "/var/lib/materia/scripts/immich-dump.sh"
     assert library["photos"].extra_requires == ("immich-postgres.service",)
     assert library["feeds"].sources == (
@@ -45,9 +45,10 @@ def test_spec_declares_grouped_component_services_targets_hooks_and_timer() -> N
         "/raw/calendar",
         "/raw/finance",
         "/raw/history",
-        "/state/agent/feeds",
+        "/raw/sdlc",
+        "/state/collectors",
     )
-    assert library["music"].sources == ("/raw/music", "/state/navidrome", "/state/beets")
+    assert library["music"].sources == ("/raw/music", "/state/navidrome")
     assert library["agent-local"].sources == ("/state/agent/local",)
     assert library["agent-coding"].sources == ("/state/agent/coding",)
     assert library["zot"].sources == ("/state/zot",)
@@ -79,7 +80,7 @@ def test_checked_in_tree_checks_clean_and_renders_idempotently(
     out = io.StringIO()
     errors = io.StringIO()
     assert backups.check(repo, out=out, errors=errors) == 0
-    assert "39 generated backup file(s) match" in out.getvalue()
+    assert "36 generated backup file(s) match" in out.getvalue()
     assert errors.getvalue() == ""
 
 
@@ -191,7 +192,7 @@ def test_backups_cli_checks_and_renders_a_fixture_repo(
 ) -> None:
     repo = _fixture_repo(tmp_path, repo_root)
     assert main(["backups", "check", "--repo", str(repo)]) == 0
-    assert "39 generated backup file(s) match" in capsys.readouterr().out
+    assert "36 generated backup file(s) match" in capsys.readouterr().out
 
     profile = repo / "units/materia/state/components/backups/profiles.toml"
     profile.write_text(profile.read_text(encoding="utf-8") + "\n", encoding="utf-8")

@@ -27,7 +27,7 @@ EXPECTED_SERVICES: dict[str, list[str]] = {
     "photos": ["/raw/photos", "/state/immich"],
     "books": ["/raw/books", "/state/opdshelf"],
     "beszel": ["/state/beszel"],
-    "music": ["/raw/music", "/state/navidrome", "/state/beets"],
+    "music": ["/raw/music", "/state/navidrome"],
     "wallpapers": ["/raw/wallpapers"],
     "github": ["/raw/github"],
     "feeds": [
@@ -35,9 +35,9 @@ EXPECTED_SERVICES: dict[str, list[str]] = {
         "/raw/calendar",
         "/raw/finance",
         "/raw/history",
-        "/state/agent/feeds",
+        "/raw/sdlc",
+        "/state/collectors",
     ],
-    "sdlc": ["/raw/sdlc"],
     "agent-local": ["/state/agent/local"],
     "agent-coding": ["/state/agent/coding"],
     "zot": ["/state/zot"],
@@ -62,7 +62,7 @@ def _has_copy_section(value: Any) -> bool:
     return False
 
 
-def test_grouped_component_profiles_share_v2_target_mixins_and_declare_36_profiles(
+def test_grouped_component_profiles_share_v2_target_mixins_and_declare_33_profiles(
     state_root: Path,
 ) -> None:
     components_dir = state_root / "components"
@@ -96,7 +96,7 @@ def test_grouped_component_profiles_share_v2_target_mixins_and_declare_36_profil
         for target in TARGETS:
             wanted[f"{service}-{target}"] = (target, service, sources)
     assert set(profiles) == set(wanted), f"profiles {sorted(profiles)}"
-    assert len(profiles) == 36
+    assert len(profiles) == 33
     for name, (target, service, sources) in wanted.items():
         profile = profiles[name]
         assert set(profile) == {"use", "backup"}

@@ -190,11 +190,12 @@ state under `units/materia/state/`, applied by `materia-update.service`. The ima
 ships no runtime layer or sysext support; there is no first-boot layer fetch. Prove the plane after the first boot:
 
 ```sh
-systemctl list-timers 'agent-collect-*' --all --no-pager
+systemctl list-timers 'mbsync.timer' 'vdirsyncer.timer' 'finance.timer' \
+  'ffsclient-history.timer' --all --no-pager
 systemctl is-active tailscale-serve.service
 ```
 
-`list-timers` naming the three collector timers proves the component units
+`list-timers` naming the four collector timers proves the component units
 Materia installed are live.
 
 ### 1.6 Add the offline recovery passphrases
@@ -770,12 +771,12 @@ sudo systemctl restart immich-postgres.service immich-server.service
 
 The personal assistant, coding agent, gateway broker, config seed, collectors,
 owner file renderer and backup runtime renderer read their credentials from the
-Materia runtime vault (`components.agent`, `components.agent-laptop` and the
-migration-gated `components.owner-secrets` entries) or the existing
-`hosts.server.restic.password` and `hosts.server.r2` runtime backup leaves. The
-two Fastmail leaves and five owner-secrets leaves are owner-migration gates:
-they must be added to the vault, manifests and tests per `docs/secrets.md`
-before their resources are enabled. Each rotation edits the vault as the
+Materia runtime vault (`components.agent`, `components.agent-laptop`,
+`components.collectors` and the migration-gated `components.owner-secrets`
+entries) or the existing `hosts.server.restic.password` and `hosts.server.r2`
+runtime backup leaves. The three collectors leaves and five owner-secrets
+leaves are owner-migration gates: they must be added to the vault, manifests
+and tests per `docs/secrets.md` before their resources are enabled. Each rotation edits the vault as the
 operator, verifies the ciphertext and commits:
 
 ```sh
@@ -862,46 +863,37 @@ sudo systemctl start materia-update.service
 
   The broker remounts the 0400 file and injects the new `x-api-key`.
   `agentgateway-egress.service` is secret-free and does not restart.
-- `components.agent.agent-fastmail-mail-password`: **owner-migration
-  gated** — not yet in the tracked vault, not declared by the manifest, and
-  `agent-mail-stream.service` is disabled pending `docs/secrets.md`. The
-  fastmail leaf is a Mail-only `app password` mounted 0400 at
-  `/run/secrets/agent-fastmail-mail-password` only by `agent-mail-stream.service`
-  for `imap.fastmail.com:993` as `sam.mohr@fastmail.com` (mbsync/stream).
-  After the owner migration adds the leaf and removes the manifest gate, rotate
-  a Mail-only app password in Fastmail, edit the vault without printing it,
-  let the host apply it, then restart the long-running mail collector:
+- `components.collectors.collectors-fastmail-mail-password`: **owner-migration
+  gated** — not yet in the tracked vault, not declared by the collectors
+  manifest pending `docs/secrets.md`. The leaf is a Fastmail Mail-only app
+  password delivered as a 0400 Podman secret to `mbsync.service` at
+  `/run/secrets/fastmail-mail-password` and read through `PassCmd`. After the
+  owner migration adds the leaf and removes the manifest gate, reissue it in
+  Fastmail, edit the vault without printing it, let the host apply it, then
+  restart `mbsync.service`:
 
   ```sh
   sops --config .sops.yaml units/materia/state/secrets/vault.yml
   mise run check
-  sudo systemctl restart agent-mail-stream.service
-  ```
-- `components.agent.agent-fastmail-calendar-password`: **owner-migration
-  gated** — not yet in the tracked vault, not declared by the manifest, and
-  `agent-collect-calendar.timer` is disabled pending `docs/secrets.md`. The
-  leaf is the separate Fastmail `app password` with **Calendars** access,
-  mounted 0400 at `/run/secrets/agent-fastmail-calendar-password` only by
-  `agent-collect-calendar.service` for the CalDAV discovery root
-  `https://caldav.fastmail.com/dav/`, and shared with the owner's vdirsyncer
-  and Noctalia through `components.owner-secrets.fastmail-caldav-password` at
-  `~/.config/noctalia/fastmail-caldav-password` on smortress and the laptop.
-  After the owner migration adds both leaves and removes the gates, rotate them
-  with the same new value without printing them, let the host apply it, then
-  run the lazy calendar collector and rerender the owner file:
-
-  ```sh
-  sops --config .sops.yaml units/materia/state/secrets/vault.yml
-  mise run check
-  sudo systemctl start agent-collect-calendar.service
-  sudo systemctl restart owner-secrets-render.service
+  sudo systemctl restart mbsync.service
   ```
 
-  There is no Fastmail JMAP API token, no JMAP adapter and no brokered mailbox
-  tool surface; the broker holds only the Immich key.
-- `components.agent.agent-simplefin-access-url`: reissue the access URL at
-  SimpleFIN and let the next `agent-collect-finance.service` timer run read it;
-  no long-running container holds it.
+- `components.collectors.collectors-fastmail-calendar-password`:
+  **owner-migration gated** — not yet in the tracked vault, not declared by the
+  manifest pending `docs/secrets.md`. The leaf is a Fastmail Calendars app
+  password delivered as a 0400 Podman secret to `vdirsyncer.service` at
+  `/run/secrets/fastmail-calendar-password` and read through `password.fetch`.
+  After the owner migration adds the leaf and removes the manifest gate, reissue
+  it in Fastmail, edit the vault without printing it, let the host apply it,
+  then restart `vdirsyncer.service`. The owner-secrets component's
+  `components.owner-secrets.fastmail-caldav-password` keeps the same value for
+  the owner's Noctalia/vdirsyncer copy on smortress and the laptop.
+- `components.collectors.collectors-simplefin-access-url`: **owner-migration
+  gated** — not yet in the tracked vault, not declared by the manifest pending
+  `docs/secrets.md`. Reissue the access URL at SimpleFIN, edit the vault without
+  printing it, let the host apply it, and let the next `finance.service` timer
+  run read it with `podman secret inspect --showsecret` into a temporary file.
+  The service validates the journal with `hledger check` after each pass.
 - `components.owner-secrets.{github-token,smortress-private-key,opencode-server-password,fastmail-caldav-password,sops-age-key}`:
   **owner-migration gated** — none of these leaves exists in the tracked vault
   yet, the manifest declares `Secrets = []`, and
@@ -1512,37 +1504,31 @@ sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 
   grep -E 'agent(config|coding|gateway|local|model|proxy|immich|egress|-tools)'
 ```
 
-Both Fastmail collector units are prepared for cutover but remain
-owner-migration gated (`Disabled = true` in the component manifest until the
-two Fastmail leaves exist in the tracked vault per `docs/secrets.md`):
-`agent-mail-stream.service` runs the stream against `imap.fastmail.com:993` as
-`sam.mohr@fastmail.com` with `--password-file
-/run/secrets/agent-fastmail-mail-password`, and `agent-collect-calendar.service`
-runs the `calendar` subcommand against the discovery root
-`https://caldav.fastmail.com/dav/` with the separate Calendars-scoped secret at
-`/run/secrets/agent-fastmail-calendar-password`. Only the mail stream mounts
-`materia-agent-fastmail-mail-password`, and only the calendar collector mounts
-`materia-agent-fastmail-calendar-password`; the broker holds neither and has no
-Fastmail JMAP API token. The owner's Noctalia/vdirsyncer copy of the calendar
-password is prepared for `owner-secrets-render.service` on smortress and the
-laptop once that migration lands. Prove the rendered definitions:
+The `collectors` component runs upstream tools on its own `collectors` bridge:
+`mbsync.service` (every 15 minutes) reads `imap.fastmail.com:993` with
+`collectors-fastmail-mail-password`, `vdirsyncer.service` (every 15 minutes)
+reads `https://caldav.fastmail.com/dav/` with
+`collectors-fastmail-calendar-password`, `finance.service` (daily at 06:30
+America/New_York) reads `collectors-simplefin-access-url`,
+`ffsclient-history.service` (every 15 minutes) writes `/srv/history`, and
+`beets-import.service` has no timer. The three collector secrets are
+owner-migration gated per `docs/secrets.md`; until the operator migrates the
+vault leaves and manifest gate, the services fail closed on their timers. Prove
+the rendered definitions and timers:
 
 ```sh
-for unit in agent-mail-stream.service agent-collect-calendar.service; do
-  sudo grep -E 'imap\.fastmail\.com|caldav\.fastmail\.com|agent-fastmail-(mail|calendar)-password' \
-    "/etc/containers/systemd/agent/$unit"
+for unit in mbsync.service vdirsyncer.service finance.service ffsclient-history.service; do
+  sudo grep -E 'imap\.fastmail\.com|caldav\.fastmail\.com|collectors-finance|ffsclient|collectors/.*secret' \
+    "/etc/containers/systemd/collectors/$unit"
 done
+systemctl is-enabled mbsync.timer vdirsyncer.timer finance.timer ffsclient-history.timer
 ```
 
-Expected: the mail stream names `imap.fastmail.com:993` and
-`/run/secrets/agent-fastmail-mail-password`; the calendar service names
-`https://caldav.fastmail.com/dav/` and
-`/run/secrets/agent-fastmail-calendar-password`. The collectors stay on the
-public `systemd-agent-collect` bridge, so this adds no nftables rule. After
-the owner migration adds the leaves and removes the manifest gate,
-`agent-mail-stream.service` and `agent-collect-calendar.timer` become enabled
-and `agent-collect-calendar.service` remains a lazy oneshot; until then both
-rows stay disabled.
+Expected: mbsync names `imap.fastmail.com` and its mail secret, vdirsyncer names
+`https://caldav.fastmail.com/dav/` and its calendar secret, finance invokes
+`collectors-finance.sh` and `hledger check`, ffsclient names the history state
+path, and all four timers print `enabled`. Collector state lives under
+`/var/lib/state/collectors`, separate from agent state.
 
 Recreate the image-shipped `agent-local.network` after a change to its options,
 then start the component services in dependency order. `agentgateway` starts
@@ -1967,9 +1953,10 @@ general terms and forbids putting `/srv` content, paths, emails or private notes
 in a query.
 
 The gateway broker serves one MCP endpoint at
-`http://10.89.75.2:18011/mcp`. From the assistant container, list tools and run
-safe read/write probes. All scratch names carry a timestamp; the script prints
-only counts and field names, never mail content.
+`http://10.89.75.2:18011/mcp` with only the seven curated Immich tools. From
+the assistant container, list tools and run safe read/write probes. All scratch
+names carry a timestamp; the script prints only counts and field names, never
+album contents.
 
 ```sh
 sudo podman exec -i agent-local python3 - <<'PYMCP'
@@ -1979,7 +1966,7 @@ import time
 
 HOST = "10.89.75.2"
 PORT = 18011
-IMMICH = [
+EXPECTED = [
     "immich_album_list", "immich_album_create", "immich_album_rename",
     "immich_album_delete", "immich_album_add_asset", "immich_album_remove_asset",
     "immich_asset_search",
@@ -1988,6 +1975,7 @@ stamp = str(int(time.time()))
 session = None
 counter = 0
 conn = http.client.HTTPConnection(HOST, PORT, timeout=60)
+
 
 def post(payload):
     global session, counter
@@ -2005,100 +1993,55 @@ def post(payload):
     body = response.read().decode()
     session = response.getheader("Mcp-Session-Id") or session
     if response.status >= 300:
-        if response.getheader("Content-Type", "").startswith("application/json") and body:
-            rejected = json.loads(body)
-            if isinstance(rejected, dict) and "error" in rejected:
-                return rejected
         raise SystemExit(f"MCP HTTP {response.status}: {body[:200]}")
     if not body:
-        return {}
-    if response.getheader("Content-Type", "").startswith("text/event-stream"):
-        messages = [
-            json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")
-        ]
-        return messages[-1] if messages else {}
-    return json.loads(body)
+        return None
+    if response.getheader("Content-Type", "").startswith("application/json"):
+        return json.loads(body)
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in body.splitlines()
+        if line.startswith("data: ")
+    ]
+    return events[-1] if events else None
 
-def rpc(method, params=None):
-    return post({
-        "jsonrpc": "2.0", "id": None, "method": method, "params": params or {},
-    })
 
-def content_text(result):
-    return "\n".join(
-        item.get("text", "") for item in result.get("content", []) if isinstance(item, dict)
-    )
+def rpc(method, params):
+    reply = post({"jsonrpc": "2.0", "id": None, "method": method, "params": params})
+    if not isinstance(reply, dict):
+        raise SystemExit(f"{method} returned no JSON-RPC reply")
+    if "error" in reply:
+        raise SystemExit(f"{method} failed: {reply['error']}")
+    return reply["result"]
+
 
 def payload_of(result):
-    text = content_text(result)
-    if text:
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            return text
     structured = result.get("structuredContent")
-    if isinstance(structured, (dict, list)):
+    if isinstance(structured, dict):
         return structured
+    for item in result.get("content", []):
+        if item.get("type") == "text":
+            try:
+                return json.loads(item.get("text", ""))
+            except json.JSONDecodeError:
+                pass
     return None
 
-def error_message(value):
-    if isinstance(value, dict):
-        error = value.get("error")
-        if isinstance(error, dict):
-            message = error.get("message")
-            if isinstance(message, str):
-                return message
-        message = value.get("message")
-        if isinstance(message, str):
-            return message
-    return ""
 
-def call(name, arguments=None):
-    reply = rpc("tools/call", {"name": name, "arguments": arguments or {}})
-    if "error" in reply:
-        raise SystemExit(f"{name} failed: {reply['error']}")
-    result = reply.get("result", {})
-    text = content_text(result)
-    data = payload_of(result)
+def call(name, arguments):
+    result = rpc("tools/call", {"name": name, "arguments": arguments})
     if result.get("isError"):
-        raise SystemExit(f"{name} returned isError: {text[:200]}")
-    if isinstance(data, dict) and "error" in data:
-        raise SystemExit(f"{name} returned error: {error_message(data)[:200]}")
-    return data
+        raise SystemExit(f"{name} failed: {result.get('content')}")
+    return payload_of(result)
 
-def list_data(value, label):
-    if isinstance(value, list):
-        return value
-    if isinstance(value, dict) and set(value) == {"data"} and isinstance(value["data"], list):
-        return value["data"]
+
+def list_data(data, label):
+    if isinstance(data, dict) and isinstance(data.get("data"), list):
+        return data["data"]
+    if isinstance(data, list):
+        return data
     raise SystemExit(f"{label} did not return a list")
 
-def expect_refused(name, arguments, fragment):
-    reply = rpc("tools/call", {"name": name, "arguments": arguments or {}})
-    if "error" in reply:
-        if fragment is None:
-            return
-        raise SystemExit(
-            f"{name} failed with a protocol error, not {fragment!r}: {reply['error']}"
-        )
-    result = reply.get("result", {})
-    text = content_text(result)
-    data = payload_of(result)
-    message = error_message(data) if isinstance(data, dict) else ""
-    if result.get("isError"):
-        shown = f"{message}\n{text}"
-        if fragment is None or fragment in shown:
-            return
-        raise SystemExit(
-            f"{name} refused with unexpected error, not {fragment!r}: {shown[:200]}"
-        )
-    if isinstance(data, dict) and "error" in data:
-        if fragment is not None and fragment in message:
-            return
-        raise SystemExit(
-            f"{name} refused with unexpected error, not {fragment!r}: {message[:200]}"
-        )
-    raise SystemExit(f"{name} was not refused: {text[:200]}")
 
 post({
     "jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -2108,23 +2051,27 @@ post({
     },
 })
 post({"jsonrpc": "2.0", "method": "notifications/initialized"})
-listing = rpc("tools/list")
-if "error" in listing:
-    raise SystemExit(f"tools/list failed: {listing['error']}")
-names = sorted(item["name"] for item in listing.get("result", {}).get("tools", []))
-expected = sorted(IMMICH)
-if names != expected:
-    raise SystemExit(f"unexpected tools: {names!r} != {expected!r}")
+listing = rpc("tools/list", {})
+names = sorted(item["name"] for item in listing.get("tools", []))
+if names != sorted(EXPECTED):
+    raise SystemExit(f"unexpected tools: {names!r}")
+print("tools", len(names))
 if any("asset_delete" in name or "delete_asset" in name for name in names):
     raise SystemExit("asset deletion tool is exposed")
-if any("mail" in name for name in names):
-    raise SystemExit("mailbox tool is exposed")
-print("tools", len(names))
-expect_refused("immich_asset_delete", {}, None)
+if any("mail" in name or "sieve" in name or "calendar" in name for name in names):
+    raise SystemExit("mail or calendar tool is exposed")
+print("no-mail-or-calendar-tools")
+try:
+    reply = rpc("tools/call", {"name": "immich_asset_delete", "arguments": {}})
+except SystemExit as error:
+    if "unlisted" not in str(error) and "not found" not in str(error):
+        raise
+else:
+    if not reply.get("isError"):
+        raise SystemExit("unlisted tool was not refused")
 print("unlisted-tool-refused")
-print("immich-asset-delete-refused")
 
-albums = list_data(call("immich_album_list"), "immich_album_list")
+albums = list_data(call("immich_album_list", {}), "immich_album_list")
 search = call("immich_asset_search", {"body": {"query": "homelab"}})
 print("immich-list-search", len(albums), type(search).__name__)
 scratch_album = f"homelab-gateway-proof-{stamp}"
@@ -2140,23 +2087,15 @@ if not isinstance(renamed_album, dict) or renamed_album.get("id") != album_id:
     raise SystemExit("immich_album_rename did not return the album")
 call("immich_album_delete", {"path": {"album_id": album_id}})
 print("immich-album-lifecycle")
-
-
 PYMCP
 ```
 
 The script passes OpenAPI path parameters under `path` and JSON request bodies
 under `body` (the nested schema agentgateway v1.8.1 exposes for OpenAPI tools),
-unwraps array results from `{"data": ...}`, and treats an HTTP 4xx JSON
-`{"error": ...}` body as a failed call even when the gateway returns it as a
-normal MCP result.
-
-Expected output: `tools 7`, `unlisted-tool-refused`,
-`immich-asset-delete-refused`, `immich-list-search ...`, and
-`immich-album-lifecycle`. The script refuses asset-deletion names and leaves no
-scratch album behind. The seven tools are exactly the curated Immich album and
-asset tools; there is no JMAP token, adapter or mailbox tool surface
-(`no-jmap-token`), and calendar reads stay on the collector feed.
+and unwraps array results from `{"data": ...}`. Expected output: `tools 7`,
+`no-mail-or-calendar-tools`, `unlisted-tool-refused`, `immich-list-search ...`,
+and `immich-album-lifecycle`; no scratch album remains. Mail and calendar are
+local raw files read directly by the assistant, not gateway tools.
 
 The egress proxy admits only TLS SNI `agent.tinyfish.ai` pinned to
 `agent.tinyfish.ai:443` on CONNECT `10.89.78.2:18012`; the internal TLS 443 bind
@@ -2310,11 +2249,9 @@ tailscale serve status --json | jq '.Services["svc:agent-tools"]'
 The listener output is exactly `10.89.79.2:18014` and `10.89.79.2:18015` for
 the broker and exactly `10.89.80.3:18016` and `10.89.80.3:18017` for the
 adapter; the Serve entry names `http://127.0.0.1:18015`. Prove the guard's
-negative paths on smortress: the direct listener admits host uid 1000 (the
-owner and coding agent share that numeric uid), so host root and every other
-host uid must not reach it; only host root may reach the loopback-published
-`18015`; routed peers must not reach either listener (the network probes in §5.5
-cover the sealed bridges):
+negative paths on smortress: host owner and host root must not reach the direct
+listener, and routed peers must not reach either listener (the network probes in
+§5.5 cover the sealed bridges):
 
 ```sh
 agent_tools_probe() {
@@ -2328,16 +2265,19 @@ agent_tools_probe() {
     printf 'unexpected reachability: %s\n' "$label" >&2
   fi
 }
-label=agent-tools-host-refused
-agent_tools_probe sudo -u smores -- python3 -c '
-import socket
+for target in 10.89.79.2:18014 10.89.79.2:18015; do
+  label=agent-tools-host-refused
+  agent_tools_probe sudo -u smores -- python3 -c '
+import socket, sys
+host, port = sys.argv[1].rsplit(":", 1)
 try:
-    socket.create_connection(("10.89.79.2", 18015), 3)
+    socket.create_connection((host, int(port)), 3)
 except OSError:
     print("refused")
 else:
     print("connected")
-'
+' "$target"
+done
 label=agent-tools-host-refused
 agent_tools_probe sudo python3 -c '
 import socket
@@ -2381,7 +2321,9 @@ case $(uname -n) in
   smorespro) agent_tools_url=https://agent-tools.stonecat-jazz.ts.net/mcp ;;
 *) echo 'unknown host' >&2; exit 1 ;;
 esac
-sudo podman exec -i agent-coding python3 - "$agent_tools_url" <<'PYAGENTMCP'
+sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
+  XDG_RUNTIME_DIR="/run/user/$(id -u agent)" \
+  podman exec -i agent-coding python3 - "$agent_tools_url" <<'PYAGENTMCP'
 import http.client
 import json
 import sys
@@ -2486,73 +2428,140 @@ On smortress expected output is `agent-tools 34 tools`,
 credential boundary on both hosts:
 
 ```sh
+sudo units/dotfiles/engine/state/scripts/check-agent-boundary.sh
 sudo jq -e '(.env | keys) == ["SHELL"]' \
-  /var/lib/state/agent/coding/.config/opencode/service.json
-sudo test ! -e /var/lib/state/agent/coding/.config/gh/token
-sudo test ! -e /var/lib/state/agent/coding/.config/opencode/.env
-sudo test ! -e /var/lib/state/agent/coding/.config/shell/env.sh
-sudo podman exec agent-coding sh -c 'command -v gh >/dev/null 2>&1 && exit 1;
-  test -z "${GH_TOKEN:-}" && test -z "${TINYFISH_API_KEY:-}" &&
-  test ! -e /run/secrets/agent-coding-github-token &&
-  test ! -e /run/secrets/agent-tinyfish-api-key'
+  /var/home/agent/.config/opencode/service.json
+sudo test ! -e /var/home/agent/.config/gh/token
+sudo test ! -e /var/home/agent/.config/opencode/.env
+sudo test ! -e /var/home/agent/.config/shell/env.sh
+sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
+  XDG_RUNTIME_DIR="/run/user/$(id -u agent)" \
+  podman exec agent-coding sh -c 'command -v gh >/dev/null 2>&1 && exit 1;
+    test -z "${GH_TOKEN:-}" && test -z "${TINYFISH_API_KEY:-}" &&
+    test ! -e /run/secrets/agent-coding-github-token &&
+    test ! -e /run/secrets/agent-tinyfish-api-key'
 ```
 
-Expected: `true` from the
+Expected: `check-agent-boundary: all checks passed on <host>`, `true` from the
 `jq` check, and no output from the `test`/container commands. Never print either
 secret; rotation of `agent-coding-github-token` restarts only
 `agentgateway-agents.service`, while `agent-tinyfish-api-key` rotation restarts
 `agent-local.service` and `agentgateway-agents.service`. Keep
 `agentgateway-agents-egress.service` secret-free and do not add a host port to
-either container. Coding runs rootful as numeric `1000:1000`, with its own state
-at `/var/lib/state/agent/coding`, shared config read-only from Materia and the
-owner's `Documents` bind-mounted read-write; the assistant is `967:967` and
-never mounts `Documents`. The owner's five files
-(`~/.config/gh/token`, `~/.ssh/id_smortress`,
-`~/.config/opencode/server-password`,
-`~/.config/noctalia/fastmail-caldav-password`, `~/.config/sops/keys.age`) are
-prepared for mode `0600` owned by `1000:1000` rendering on smortress and the
-laptop only by `owner-secrets-render.service`, never inside either agent
-container; the component stays owner-migration gated until its five leaves
-exist in the tracked vault.
+either new container.
 
-### 5.7 Collector sign-ins
+### 5.7 Collector sign-ins and verification
 
-Two collectors need a credential this repository cannot invent: the SimpleFIN
-access URL, entered in the application's own UI, and the Mozilla account's Sync
-session, created once inside a container because its reader has no UI. **The
-SimpleFIN access URL embeds the account credentials**: never paste it into a
-shell that logs. The mail and calendar collectors hold no session at all:
-Fastmail has exactly two scoped app passwords, both pending the owner/operator
-SOPS migration in `docs/secrets.md`. `agent-mail-stream` mounts the Mail-only
-`agent-fastmail-mail-password` and dials `imap.fastmail.com:993` as
-`sam.mohr@fastmail.com` (mbsync/stream); `agent-collect-calendar` mounts the
-Calendars-scoped `agent-fastmail-calendar-password` and dials the CalDAV
-discovery root `https://caldav.fastmail.com/dav/`. The same Calendars-scoped
-password is shared with the owner's vdirsyncer and Noctalia through the
-migration-gated `owner-secrets` file
-`~/.config/noctalia/fastmail-caldav-password` on smortress and the laptop;
-there is no JMAP token, adapter or combined Mail+Calendars app password.
+The three collector vault leaves are owner-migration gated in `docs/secrets.md`
+(the manifest declares `Secrets = []` until the operator migrates them); do
+that migration first, then below is the live verification procedure. The
+`collectors` component holds three runtime-vault secrets and writes the raw
+datasets directly under `/srv`: mbsync maps Fastmail folders into `/srv/email`
+with a Mail-only app password, vdirsyncer pulls Fastmail calendars into
+`/srv/calendar` with a Calendars app password, the stdlib finance fetch writes
+`/srv/finance` with an access URL, and the pinned `ffsclient` image snapshots
+Firefox Sync history into `/srv/history`. Collector process state lives under
+`/var/lib/state/collectors`. **Never paste a credential into a shell that logs**;
+never print a secret value when editing the vault.
 
-**Every collector is personal-only**: the personal deployment is the only one,
-and no collector runs anywhere else. `uidvalidity changed` or `folders
-disappeared` is a refusal and not a deletion — the collector exits non-zero and a
-human reconciles it.
+**SimpleFIN.** Create the access URL in the SimpleFIN Bridge application, update
+`components.collectors.collectors-simplefin-access-url` in the vault with
+`sops --config .sops.yaml units/materia/state/secrets/vault.yml`, run `mise run
+check`, let Materia apply it, and run one pass:
 
-#### Prepare the mail and calendar feed epoch before cutover
+```sh
+sudo systemctl start finance.service
+sudo journalctl -u finance.service -n 40 --no-pager
+sudo test -s /srv/finance/provider.json && echo provider-ok
+sudo test -s /srv/finance/transactions.json && echo transactions-ok
+sudo test -s /srv/finance/finance.journal && echo journal-ok
+sudo jq -e . /srv/finance/accounts.json
+```
 
-The provider switch is a new feed epoch: Fastmail renumbers IMAP UIDVALIDITY and
-may change CalDAV collections, so old folder and calendar ledgers must not be
-mixed with Fastmail's. This procedure applies only after the owner/operator
-SOPS migration in `docs/secrets.md` adds the two Fastmail leaves and removes
-the `Disabled = true` gates from `agent-mail-stream.service` and
-`agent-collect-calendar.timer`; before that they are prepared but disabled. Run
-it immediately before the final cutover commit that enables
-`agent-mail-stream.service` and `agent-collect-calendar.timer` applies on
-smortress. A missing or failed snapshot, a failed stop, or a non-empty cleared
-tree stops the cutover.
+The service exits zero only after `hledger -f /data/finance.journal check`
+succeeds in its network-less read-only container. `accounts.json` is the
+operator mapping; the script preserves an existing file and never edits it.
 
-Take fresh snapshots of the `feeds` profile sources (`/raw/email`,
-`/raw/calendar`, `/state/agent/feeds`) on each repository now:
+**Fastmail mail and calendars.** `mbsync.service` reads
+`collectors-fastmail-mail-password` at `/run/secrets/fastmail-mail-password` and
+dials `imap.fastmail.com:993` as `sam.mohr@fastmail.com`; it is download-only
+(`Sync Pull`, `Remove Near`, `Expunge Near`). `vdirsyncer.service` reads
+`collectors-fastmail-calendar-password` at
+`/run/secrets/fastmail-calendar-password` and pulls the CalDAV discovery root
+`https://caldav.fastmail.com/dav/` with the remote storage marked
+`read_only = true`. Create separate Mail-only and Calendars app passwords in
+Fastmail, update the two vault leaves without printing them, run `mise run
+check`, let Materia apply them, and restart the readers:
+
+```sh
+sudo systemctl restart mbsync.service vdirsyncer.service
+sudo systemctl start mbsync.service vdirsyncer.service
+sudo systemctl is-active mbsync.timer vdirsyncer.timer
+sudo find /srv/email -maxdepth 2 -type d | head
+sudo find /srv/calendar -type f -name '*.ics' -print -quit
+```
+
+Only `mbsync.service` mounts `materia-collectors-fastmail-mail-password`; only
+`vdirsyncer.service` mounts `materia-collectors-fastmail-calendar-password`.
+The collector services stay on the dedicated `collectors` bridge and mount
+`/run/secrets` as a tmpfs.
+
+**Firefox Sync session.** The session file is the account's login: a copy of
+`/var/lib/state/collectors/ffs/session.secret` is a copy of that login. A
+leaked one is revoked from the account's connected-devices list, not by
+rotating the account password. The reader refreshes its OAuth token and
+rewrites the file in place, so there is exactly one interactive moment. Run
+`ffsclient login` inside the pinned image with the password typed into the
+container's shell, never as a host command or Podman argument:
+
+```sh
+sudo install -d -o 1000 -g 1000 -m 0700 /var/lib/state/collectors/ffs
+sudo podman run --rm -it   --network collectors   --user 1000:1000 --read-only --cap-drop=ALL --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=32m \
+  --volume /var/lib/state/collectors/ffs:/state:z \
+  ghcr.io/smores56/homelab/ffsclient:latest \
+  /bin/sh
+# inside the container:
+read -r fxpassword
+ffsclient login <the account's address> "$fxpassword" --otp <six digits> \
+  --sessionfile /state/session.secret --device-name smortress
+ffsclient check-session --sessionfile /state/session.secret; echo $?
+exit
+```
+
+`check-session` exits 0 on a valid session, 81 when the account rejected it,
+and 64 when there is no file. The `ffsclient-history.service` unit has
+`ConditionPathExists=/var/lib/state/collectors/ffs/session.secret`, so before a
+session exists the 15-minute tick skips cleanly rather than failing. After
+creating the session, prove one pass:
+
+```sh
+sudo systemctl start ffsclient-history.service
+sudo journalctl -u ffsclient-history.service -n 20 --no-pager
+sudo test -s /srv/history/history.json && echo history-ok
+sudo jq -e . /srv/history/history.json >/dev/null && echo history-json-ok
+```
+
+There is no SOPS entry for the session file: its ciphertext would be a second
+copy of the same credential, and the login above is repeatable quickly. A pass
+killed while refreshing the session can leave it empty; rerun the login.
+
+**Beets.** `beets-import.service` has no timer. Run it by hand after a music
+sync when organized tags are wanted:
+
+```sh
+sudo systemctl start beets-import.service
+sudo journalctl -u beets-import.service -n 40 --no-pager
+```
+
+It runs after `zfs-ready@raw-music.service`, `zfs-ready@state.service` and
+`navidrome.service`, mounts the mutable `/srv/music` dataset and writes its
+beets library and log under `/var/lib/state/collectors/beets`.
+
+**Backups.** The `feeds` profile covers `/raw/email`, `/raw/calendar`,
+`/raw/finance`, `/raw/history`, `/raw/sdlc` and `/state/collectors`. Take fresh
+three-target snapshots and check the recorded path list when proving the
+collector dataset change:
 
 ```sh
 sudo bash -c '
@@ -2563,163 +2572,13 @@ done
 '
 ```
 
-Verify the latest verified `unit:feeds,verified` snapshot in all three
-repositories has exactly those three recorded paths; record only its ID, time
-and path list:
+Verify the latest verified `unit:feeds,verified` snapshot in each repository has
+exactly `/raw/email`, `/raw/calendar`, `/raw/finance`, `/raw/history`,
+`/raw/sdlc` and `/state/collectors`; restore collector datasets only to a
+scratch `--target` location, never over live collector trees while the timers
+are running. No retired collector path or feed ledger is part of the `feeds`
+profile.
 
-```sh
-sudo bash -c '
-set -euo pipefail
-check_feeds_snapshot() {
-  local repository=$1 snapshot
-  snapshot=$(restic -r "$repository" \
-    --password-file /run/homelab/secrets/restic-password.yaml \
-    snapshots --json --no-lock --host smortress --tag unit:feeds,verified |
-    jq -r "sort_by(.time) | last
-      | select((.paths | sort) == [\"/raw/calendar\", \"/raw/email\", \"/state/agent/feeds\"])
-      | [.short_id, .time, (.paths | join(\",\"))] | @tsv")
-  test -n "$snapshot"
-  printf "%s\t%s\n" "$repository" "$snapshot"
-}
-for target in ssd hdd; do
-  check_feeds_snapshot "/var/lib/restic/$target/restic"
-done
-set -a
-. /run/homelab/secrets/r2-credentials.yaml
-set +a
-check_feeds_snapshot s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress
-'
-```
-
-Stop both collectors, then clear the contents of the old live ledger and page
-trees while keeping the dataset mount directories, with no on-host archive: a
-path under `/srv` falls outside the `feeds` backup sources and a path under
-`feeds` would stay agent-visible and repeatedly backed up. The verified
-pre-cutover snapshots under the existing profile retention are the only record
-of the retired pre-Fastmail epoch:
-
-```sh
-sudo systemctl stop agent-mail-stream.service \
-  agent-collect-calendar.timer agent-collect-calendar.service
-sudo bash -c '
-set -euo pipefail
-for directory in /var/lib/state/agent/feeds/mail \
-  /var/lib/state/agent/feeds/calendar /srv/email /srv/calendar; do
-  find "$directory" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-  test -z "$(find "$directory" -mindepth 1 -print -quit)"
-done
-'
-```
-
-After the cutover commit applies and both Fastmail collectors run their first
-passes, prove the new epoch: the mail folder ledger and calendar ledger name
-`fastmail.mail` and `fastmail.calendar`, and the mailbox document is whole:
-
-```sh
-sudo jq -r '.source_id' /var/lib/state/agent/feeds/mail/INBOX/state.json
-sudo jq -r '.source_id' /var/lib/state/agent/feeds/calendar/state.json
-sudo jq -e '.ok == true' /var/lib/state/agent/feeds/mail/state.json
-```
-
-Expected: `fastmail.mail`, `fastmail.calendar`, and `true` (the mailbox
-document is derived and carries no source id; its `INBOX` folder ledger does).
-**Recovery caveat:** pre-cutover `feeds` snapshots hold the retired pre-Fastmail
-provider epoch; restore one only to a scratch `--target` location as in §6.1 for
-inspection, never in place over `/srv/email`, `/srv/calendar` or
-`/var/lib/state/agent/feeds` while Fastmail feeds are live.
-
-After the cutover commit applies, prove the collector units and live feed trees:
-
-```sh
-sudo systemctl is-active agent-mail-stream.service agent-collect-calendar.timer
-sudo systemctl is-enabled agent-mail-stream.service agent-collect-calendar.timer
-sudo test -s /var/lib/state/agent/feeds/mail/recent.jsonl && echo recent-ok
-sudo test -n "$(sudo find /srv/email -type f -print -quit)" && echo mail-pages-ok
-sudo test -s /var/lib/state/agent/feeds/calendar/state.json && echo calendar-ledger-ok
-sudo test -n "$(sudo find /srv/calendar -type f -name '*.ics' -print -quit)" && echo calendar-pages-ok
-sudo jq -e '.ok == true' /var/lib/state/agent/feeds/mail/state.json
-```
-
-Expected: `active` and `active`, `enabled` and `enabled`, `recent-ok`,
-`mail-pages-ok`, `calendar-ledger-ok`, `calendar-pages-ok`, and `true`.
-Collector service recovery uses `sudo systemctl restart agent-mail-stream.service`
-and `sudo systemctl start agent-collect-calendar.service`; a refusal such as
-`uidvalidity changed` or `folders disappeared` is a stop for human
-reconciliation, never permission to delete or mix feed ledgers.
-
-**The browsing feed is read from Mozilla Sync, and the session file is the
-account's login**: `ffsclient` in the runtime image pulls the account's history
-collection every fifteen minutes, and a copy of `session.secret` is a copy of the
-login. A leaked one is revoked from the account's connected-devices list, not by
-rotating the password. The reader keeps itself signed in: it refreshes the OAuth
-token with the stored refresh token and rewrites the file in place, so there is
-exactly one interactive moment, and it is the one below.
-
-`ffsclient login` takes the password as an argument, which is why it is **not** a
-unit and never a command line typed on the host: the value would land in the
-shell history, the journal and `podman inspect`. Run it in a container whose
-argv holds nothing but the reader's own flags, and type the password into the
-container's shell. `--user 1000:1000` is not optional: without it the file is
-written by root, and every pass of the unit -- which runs as 1000 -- fails to read
-a session that `check-session` in this container calls valid:
-
-```sh
-# The directory agent-config-seed creates at 0700; make it now if this host has
-# not booted with the unit yet, because Podman would create a root-owned one.
-sudo install -d -o 1000 -g 1000 -m 0700 \
-  /var/lib/state/agent/local/quarantine/firefox-sync
-sudo podman run --rm -it \
-  --network systemd-agent-ffs \
-  --env HTTPS_PROXY=http://10.89.73.2:3128 \
-  --user 1000:1000 --read-only --cap-drop=all --security-opt no-new-privileges \
-  --tmpfs /tmp:rw,size=32m \
-  --volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:z \
-  --entrypoint /bin/sh \
-  ghcr.io/smores56/homelab/agent-runtime:latest
-# inside the container, where the password never becomes an argument of podman
-# (it is still an argument of ffsclient itself, readable from `podman top` for
-# as long as the process lives: this is a one-shot, not a daemon, and
-# --rm leaves nothing behind):
-read -r fxpassword
-ffsclient login <the account's address> "$fxpassword" --otp <six digits> \
-  --sessionfile /sync/session.secret --device-name smortress
-ffsclient check-session --sessionfile /sync/session.secret; echo $?
-exit
-```
-
-A successful login writes `/sync/session.secret` (0600, owned by 1000:1000), and
-that file is the whole credential: the unit mounts its directory read-write only
-for the pull, and the feed never holds a copy. `check-session` exits 0 on a valid
-session, 81 when the account rejected it and 64 when there is no file at all. The
-account's connected-devices list gains a `smortress` entry; revoking that entry
-is what invalidates the file, and the login above is then the only way back.
-
-The session survives a reboot but not a revoked device, and it is part of
-`state/agent-local`: restoring that dataset to another host restores a working
-session, which is why the dataset is a restore unit of its own. There is no SOPS
-entry for it -- the ciphertext would be a second copy of the same live credential,
-and the login above is repeatable in minutes.
-
-`ffsclient` rewrites the file in place when it refreshes, so a pass killed at the
-wrong instant can leave it empty or half-written: the unit then refuses every
-tick with `failed to unmarshal session file`, which the journal says verbatim.
-`ConditionPathExists` still passes in that state, so the tick is a failure and not
-a skip. Recovery is the login above, run again; nothing else repairs the file.
-
-The pass runs on its timer; nothing has to be started by hand, and starting it
-by hand is how one is checked:
-
-```sh
-sudo systemctl start agent-collect@sync.service
-sudo journalctl -u agent-collect@sync -o cat -n 20
-```
-
-**The first pulled visit is the proof**: `/opt/data/feeds/browsing/state.json`
-moves its `captured_at` and its `sync_modified`, and `history.jsonl` grows where
-this host could not previously see -- a device that had stopped syncing, a page
-past the twenty-visit window. A pass whose `sync_modified` never moves is a
-rejected session (`check-session` above) or a refused hostname -- `sudo
-journalctl -u agent-egress-proxy` names the host the policy did not grant.
 
 ### 5.8 Verify the assistant's WebUI
 
@@ -2870,8 +2729,9 @@ sudo rm /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 The old `agent-runtime-drill` helper is removed. Restore agent data with the
 backup reader and restic restore procedures (`units/recovery/README.md` and §6.1
 above); stop the writers listed in 5.5 first and restore the `feeds` profile's
-`/raw/email`, `/raw/calendar` and `/state/agent/feeds` trees. Never restore a
-pre-cutover `feeds` tree over live Fastmail feeds.
+`/raw/email`, `/raw/calendar`, `/raw/finance`, `/raw/history`, `/raw/sdlc` and
+`/state/collectors` trees. Never restore a pre-cutover `feeds` tree over live
+collector trees while the collector timers are running.
 
 ### 5.11 Reseed the assistant's config
 
@@ -2879,8 +2739,7 @@ The shared assistant `opencode.json` and `AGENTS.md` are mounted read-only
 from the agent component templates at
 `/var/lib/materia/components/agent/templates/`; no seed copies them into
 writable state. The `agent-config-seed` oneshot rewrites only the minimal
-`service.json` from the mounted Podman secret and installs the hledger account
-mapping when it is absent.
+`service.json` from the mounted Podman secret.
 
 ```sh
 sudo rm -f /var/lib/state/agent/local/.config/opencode/service.json
@@ -2893,13 +2752,13 @@ The printed model must be `local/local-agent`; a missing `service.json` means
 `agent-config.service` did not run and every login will be refused.
 
 **Retirement note.** The nanobot image, the old `config.json`, `.nanobot` home,
-workspace, sessions and caches are gone; the old state lived in
-`/var/lib/state/agent/local`. `watch/`, `quarantine/` and `index/` stayed because
-the collectors own them, including the Firefox Sync session and the hledger
-account mapping. The old WebUI secret `agent-ui-personal-password.yaml` was
-replaced by the assistant password in the central vault
-(`components.agent.agent-assistant-password`); backup snapshots that still carry
-the old value age out under retention.
+workspace, sessions, `watch/`, `quarantine/`, `index/` and caches are gone; the
+old state lived in `/var/lib/state/agent/local`. The old WebUI secret
+`agent-ui-personal-password.yaml` was replaced by the assistant password in the
+central vault (`components.agent.agent-assistant-password`); backup snapshots
+that still carry the old value age out under retention. Collector state,
+including the Firefox Sync session and hledger account mapping, lives under
+`/var/lib/state/collectors`.
 
 ### 5.12 Roll back an app update
 
@@ -2927,41 +2786,44 @@ the row stops `AutoUpdate=registry` from moving that unit until the row changes.
 A failed service start pages through `OnFailure=` and leaves the previous
 verified backups untouched; restore the unit with §6.1 before retrying.
 
-### 5.13 Read the agent's data plane
+### 5.13 Read the agent's owner data directly
 
-What an agent reads, per source, is written once in
-[`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
-`/srv/photos` and `/srv/music`; finance and browsing as feeds under
-`/opt/data/feeds`; and mail and calendar as pages under `/opt/data/email` and
-`/opt/data/calendar`, with their ledgers still under `/opt/data/feeds`. The host
-side of the ledgers is `/var/lib/state/agent/feeds`; the pages are the `/srv/email` and
-`/srv/calendar` datasets.
-
-A feed is current when its own `state.json` is fresh: it is written last and
-replaced whole, so its presence is the promise that the pages beside it are all
-there. Mail's is the mailbox document, and `ok: false` or a folder whose `run_at`
-is newer than the top-level one is a pass that did not finish the mailbox:
+What an agent reads is documented in [`docs/collectors.md`](../../docs/collectors.md):
+the libraries at `/srv/photos` and `/srv/music`; mail and calendar at
+`/opt/data/email` and `/opt/data/calendar` (mounted read-only from `/srv/email`
+and `/srv/calendar`); and finance, history and SDLC at `/srv/finance`,
+`/srv/history` and `/srv/sdlc`, also read-only at the kernel. There is no
+intermediate feed ledger or `state.json` freshness record: the collector writes
+plain standard files, and each file's mtime and the timer's journal are the
+freshness evidence.
 
 ```sh
-sudo jq -r '.run_at, .ok, (.folders | keys | join(","))' /var/lib/state/agent/feeds/mail/state.json
-sudo head -c 200 /var/lib/state/agent/feeds/mail/recent.jsonl; echo
-sudo jq -r '[.run_at, .counts.objects, .watermark] | @json' /var/lib/state/agent/feeds/mail/INBOX/state.json
+sudo test -s /srv/email/INBOX && echo email-ok
+sudo find /srv/calendar -type f -name '*.ics' -print -quit
+sudo jq -e . /srv/finance/provider.json >/dev/null && echo finance-json-ok
+sudo test -s /srv/finance/finance.journal && echo finance-journal-ok
+sudo jq -e . /srv/history/history.json >/dev/null && echo history-json-ok
+systemctl list-timers mbsync.timer vdirsyncer.timer finance.timer ffsclient-history.timer --no-pager
 ```
 
-Read it from where the agent reads it, and prove it read-only at the same time: a
-write must fail, and a missing file means the collector never wrote the feed
-rather than that the mailbox is empty.
+Read from where the assistant reads, and prove the kernel mounts are read-only:
+a write must fail, and a missing file means the collector has not written that
+source yet rather than that the source is empty.
 
 ```sh
 sudo podman exec agent-local python3 -c \
-  "import json; print(json.load(open('/opt/data/feeds/mail/state.json'))['run_at'])"
+  "import json; print(sorted(json.load(open('/srv/finance/provider.json'))['accounts'][0].keys())[:3])"
 sudo podman exec agent-local python3 -c \
-  "open('/opt/data/feeds/mail/probe', 'w')"; echo "exit=$?"   # non-zero: read-only
+  "open('/srv/finance/probe', 'w')"; echo "exit=$?"   # non-zero: read-only
+sudo podman exec agent-local python3 -c \
+  "open('/opt/data/email/probe', 'w')"; echo "exit=$?"   # non-zero: read-only
 ```
 
-`/opt/data/watch/changes.jsonl` covers edits to `/srv/files` and never a feed: a
-silent watcher says nothing about a collector, which is why every feed carries its
-own `state.json`.
+`present and listable` is not expected on these files; the writer is the
+collector and the assistant is read-only. For mail, inspect the directory tree
+without editing it; for finance, `provider.json` is the whole SimpleFIN
+AccountSet and `finance.journal` is the hledger projection.
+
 ### 5.17 The laptop's runtime layers
 
 The server has no runtime layer or sysext support. The only layers today are
@@ -3408,57 +3270,13 @@ consumers:
 | `agent-tools-egress.network` | `agent-tools-egress-network.service` | `systemd-agent-tools-egress` | `agentgateway-agents`, `agentgateway-agents-egress` |
 | `agent-immich.network` | `agent-immich-network.service` | `systemd-agent-immich` | `agentgateway`, `immich-server` |
 | `agent-egress.network` | `agent-egress-network.service` | `systemd-agent-egress` | `agentgateway-egress`, `agentgateway-agents-egress` |
-| `agent-collect.network` | `agent-collect-network.service` | `systemd-agent-collect` | `agent-egress-proxy`, `agent-collect-calendar`, `agent-collect-finance`, `agent-mail-stream` |
-| `agent-ffs.network` | `agent-ffs-network.service` | `systemd-agent-ffs` | `agent-egress-proxy`, `agent-collect-sync`, `agent-collect-calendar` |
+| `collectors.network` | `collectors-network.service` | `collectors` | `mbsync`, `vdirsyncer`, `finance`, `ffsclient-history` |
 | `immich.network` | `immich-network.service` | `systemd-immich` | `immich-postgres`, `immich-valkey`, `immich-machine-learning`, `immich-server` |
 
-The public-egress collectors on `agent-collect.network` include the Fastmail mail
-stream (`agent-mail-stream`) and calendar collector (`agent-collect-calendar`),
-which dial `imap.fastmail.com:993` and `https://caldav.fastmail.com/dav/` with
-the separate `agent-fastmail-mail-password` and
-`agent-fastmail-calendar-password` mounts; `agent-collect-calendar` and
-`agent-collect-sync` also appear on the `agent-ffs.network` consumer row.
-Recreating either bridge restarts only the consumers named in the table and
-keeps the Fastmail collector mounts at
-`/run/secrets/agent-fastmail-mail-password` and
-`/run/secrets/agent-fastmail-calendar-password`.
-
-#### Clear stale netavark sysctl drop-ins
-
-netavark writes a per-bridge sysctl file at
-`/run/sysctl.d/10-netavark-<bridge>.conf`. Older netavark leaves that file
-behind when an internal network is deleted and skips overwriting it when a
-later network reuses the bridge name, so the leaked `forwarding = 0` can
-disable forwarding on the reused bridge. `agent-ffs-network.service` is the
-component's internal `NetworkDeleteOnStop` network; its image-shipped drop-in
-runs `/var/lib/materia/scripts/agent-netavark-cleanup.sh` in `ExecStartPre` and
-after Quadlet's `podman network rm` in `ExecStopPost`. The script removes every
-`/run/sysctl.d/10-netavark-*.conf` whose bridge is absent from
-`/sys/class/net`, leaving active bridges untouched.
-
-Audit and clear stale files without touching a live bridge's drop-in:
-
-```sh
-for dropin in /run/sysctl.d/10-netavark-*.conf; do
-  [ -e "$dropin" ] || continue
-  bridge=${dropin##*/10-netavark-}
-  bridge=${bridge%.conf}
-  test -e "/sys/class/net/$bridge" || echo "stale $dropin"
-done
-sudo /var/lib/materia/scripts/agent-netavark-cleanup.sh
-for dropin in /run/sysctl.d/10-netavark-*.conf; do
-  [ -e "$dropin" ] || continue
-  bridge=${dropin##*/10-netavark-}
-  bridge=${bridge%.conf}
-  test -e "/sys/class/net/$bridge" || echo "stale $dropin"
-done
-```
-
-Expected: the first loop lists only a pre-fix stale file; the cleanup prints
-the removed rows (or nothing); and the second loop prints nothing. An active
-internal `agent-ffs` bridge keeps its `forwarding = 0` drop-in; an active
-non-internal bridge keeps `forwarding = 1` in
-`/proc/sys/net/ipv4/conf/<bridge>/forwarding`.
+Collector services use the dedicated `collectors` bridge and mount their
+component secrets under `/run/secrets`; recreating that bridge restarts only
+the four collector services, never an agent service. `agentgateway-egress` and
+`agentgateway-agents-egress` remain the only members of `agent-egress.network`.
 
 #### Recover a missing shared network
 
@@ -3485,8 +3303,7 @@ Stop the expected Materia consumers, inspect every attachment by name and
 status, remove only the expected consumer containers, and disconnect an unknown
 or stopped foreign container only after its owner has stopped it; never remove a
 foreign container. Then remove the stale bridge and start the network and its
-expected consumers again. The egress policy is applied by the egress network
-unit's own `ExecStartPost`.
+expected consumers again. The bridge is recreated by its network unit.
 
 <!-- network-recovery:blocked -->
 ```sh
@@ -4848,18 +4665,18 @@ and `r2` reads the dotenv output with `set -a; . /run/homelab/secrets/r2-credent
 
 ```sh
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books beszel music wallpapers github feeds sdlc agent-local agent-coding zot; do
+for unit in files photos books beszel music wallpapers github feeds agent-local agent-coding zot; do
   sudo restic -r /var/lib/restic/ssd/restic \
     --password-file /run/homelab/secrets/restic-password.yaml \
     restore latest --host smortress --tag "unit:$unit,verified" \
     --exclude-xattr security.selinux --target "$drill/$unit"
 done
-# The table's owners: smores for the raw data plane, numeric 967:967 for
-# assistant state, numeric 1000:1000 for app-owned feeds, coding and Zot state,
-# and root for the root-running Beszel hub.
-sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github,sdlc,feeds/raw}
+# The table's owners: smores for the shared data trees and capture archive,
+# uid 1000 for the collector-owned raw and state datasets and the Warpgate
+# broker, the assistant for its state, and root for the Beszel hub.
+sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github}
 sudo chown -R 967:967 "$drill/agent-local"
-sudo chown -R 1000:1000 "$drill/feeds/state/agent/feeds" "$drill/agent-coding" "$drill/zot"
+sudo chown -R 1000:1000 "$drill"/{feeds,agent-coding,zot,warpgate}
 sudo chown -R root:root "$drill/beszel"
 sudo chcon -R -t container_file_t "$drill"
 ```
@@ -4871,15 +4688,15 @@ The restore lands each recorded path under the target: `/raw/<group>` becomes
 `$drill/<unit>/raw/<group>` and `/state/<path>` becomes
 `$drill/<unit>/state/<path>`.
 
-**The mail and calendar feeds now belong to Fastmail.** The collectors are
-prepared to dial `imap.fastmail.com:993` and `https://caldav.fastmail.com/dav/`
-with the separate migration-gated `agent-fastmail-mail-password` and
-`agent-fastmail-calendar-password`; there is no JMAP token or adapter. A
-pre-cutover `feeds` snapshot restores the retired pre-Fastmail epoch, not
-current mail or calendar state: restore such a snapshot only to a scratch
-`--target` location (as in the drill loop above), never in place over
-`/srv/email`, `/srv/calendar` or `/var/lib/state/agent/feeds` while the
-Fastmail collectors are live.
+**The collectors write the raw datasets directly.** The `feeds` restore unit
+covers `/raw/email`, `/raw/calendar`, `/raw/finance`, `/raw/history`,
+`/raw/sdlc` and `/state/collectors`; the three collector secrets named in
+`docs/secrets.md` are owner-migration gated. A pre-cutover `feeds` snapshot
+restores the retired feed ledger, not current collector state: restore such a
+snapshot only to a scratch `--target` location (as in the drill loop above),
+never in place over `/srv/email`, `/srv/calendar`, `/srv/finance`,
+`/srv/history`, `/srv/sdlc` or `/var/lib/state/collectors` while the collectors
+are live.
 
 **A restored tree keeps the snapshot's ownership and has no label**, and the
 `chcon` is the line that is always required: the restore excludes
@@ -4945,43 +4762,29 @@ Every recorded path belongs to a live mountpoint named by the storage table: for
 `$drill/books/state/opdshelf`, so copy each tree over its live mountpoint; never
 copy `$drill` itself.
 
-### 6.1b Prove a restore keeps the feeds absence markers
+### 6.1b Prove a restore of the collector datasets
 
 `feeds` is its own restore unit (`/raw/email`, `/raw/calendar`,
-`/state/agent/feeds`), not part of a gateway's state: it is the only copy of the
-calendar, finance, browsing and mail sources, and
-`units/boot-helper/src/homelab/boot_helper/storage.py` says why. Those sources supply no
-tombstone, so a feed keeps a page the provider stopped listing and records when
-and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
-folder's ledger disagreeing with the mailbox document or with the page bytes in
-`raw/email`, is not a restore of the feed. Restore the unit with the command in
-§6.1, then check the marks in `$drill/feeds/state/agent/feeds`:
+`/raw/finance`, `/raw/history`, `/raw/sdlc`, `/state/collectors`), not part of
+a gateway's state. Restore it with the command in §6.1, then check the restored
+trees at `$drill/feeds/raw/email`, `$drill/feeds/raw/calendar`,
+`$drill/feeds/raw/finance`, `$drill/feeds/raw/history`,
+`$drill/feeds/raw/sdlc` and `$drill/feeds/state/collectors`:
 
 ```sh
-state=$drill/feeds/state/agent/feeds
-jq -r '.pages | to_entries[]
-  | select(.value.present == true and .value.absent_since != null
-           and .value.absence_reason != null)
-  | .key' "$state/calendar/state.json" | head
-jq -e '.folders | length > 0' "$state/mail/state.json" >/dev/null
+drill=/var/lib/restic/ssd/drill
+jq -e '.accounts | length > 0' "$drill/feeds/raw/finance/provider.json" >/dev/null
+sudo test -s "$drill/feeds/raw/finance/finance.journal"
+sudo test -d "$drill/feeds/raw/email/INBOX"
+jq -e 'type == "array"' "$drill/feeds/raw/history/history.json" >/dev/null
+sudo find "$drill/feeds/state/collectors" -maxdepth 2 -type d | sort
 ```
 
-The restored mail pages are at `$drill/feeds/raw/email`, the calendar pages at
-`$drill/feeds/raw/calendar`, and the ledgers at `$drill/feeds/state/agent/feeds`.
-After the Fastmail cutover, a current `feeds` backup's folder and calendar
-ledgers name `fastmail.mail` and `fastmail.calendar`; a pre-cutover snapshot
-keeps the retired pre-Fastmail provider epoch and is scratch-only, never an
-in-place restore over Fastmail feeds.
-
-It is not a restore unless all three agree: (a) at least one page the provider
-stopped listing in `calendar`, `finance` or `browsing` is still `present: true`
-with an `absent_since` and one of the three reasons — `provider-window`,
-`provider-supplies-no-tombstone`, `provider-retention-expiry` — and its bytes
-still match the ledger's `sha256` and `size`; (b) for one mail folder, the
-folder's ledger and `feeds/mail/state.json` agree on `objects` and `uid` (and
-`uidvalidity`); and (c) that folder's pages are present in `raw/email` at the
-addresses the ledger records. The marks survive a restore; they do not make the
-provider state current.
+A restore that drops any of the five raw trees or the collector state is not a
+restore of the collector datasets. The `feeds` profile has no retired mail or
+calendar feed ledger to preserve. Restore only to a scratch `--target`, verify
+the files above, then stop the collectors and copy each tree over its live
+mountpoint with ownership `1000:1000` and the `container_file_t` label.
 
 ### 6.2 The boot counter
 
@@ -5162,7 +4965,7 @@ no host driver, lifecycle record or freshness verifier exists beside it.
 The grouped `backups` component owns one daily timer template,
 `backups-backup@.timer`. The template sets `Unit=%i.service`,
 `OnCalendar=daily`, `Persistent=true`, `RandomizedDelaySec=900` and
-`WantedBy=timers.target`. Each of the 12 services and three targets has its
+`WantedBy=timers.target`. Each of the 11 services and three targets has its
 concrete oneshot service `<service>-backup-<target>.service` and a concrete
 timer instance `backups-backup@<service>-backup-<target>.timer`, where
 `<target>` is `ssd`, `hdd` or `r2`; the instance activates the matching service

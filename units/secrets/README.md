@@ -32,7 +32,7 @@ operator output path is `units/hosts/server/state/ignition/operator/boot-secrets
 `/var/lib/homelab/boot-secrets` for a fresh install, and `secrets-operator
 stage` installs a fresh bundle root-only on a running host. Restic/R2 runtime
 credentials are extracted by the `backups` Materia component from the existing
-`hosts.server` leaves and are not boot outputs; the two Fastmail leaves and five
+`hosts.server` leaves and are not boot outputs; the three collectors leaves and five
 owner-secrets leaves are pending the owner SOPS migration documented in
 `docs/secrets.md`.
 

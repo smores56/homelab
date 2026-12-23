@@ -290,7 +290,7 @@ def test_guard_static_contract(repo_root: Path) -> None:
     assert "nft_bin=${NFT_BIN:-nft}" in script
     assert '"$nft_bin" list table inet "$table"' in script
     manifest = (repo_root / AGENT / "MANIFEST.toml").read_text(encoding="utf-8")
-    assert 'Scripts = ["agent-egress.sh", "agent-gateway-guard.sh"' in manifest
+    assert 'Scripts = ["agent-gateway-guard.sh"' in manifest
     assert (
         'RestartedBy = ["agent-gateway.network", "agent-gateway-guard.sh", '
         '"agent-gateway-guard.nft"]'

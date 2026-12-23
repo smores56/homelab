@@ -4,10 +4,8 @@ requires-python = ">=3.14"
 
 [manifest]
 members = [
-    "homelab-agent-egress",
     "homelab-boot-helper",
     "homelab-core",
-    "homelab-data-plane",
     "homelab-dotfiles",
     "homelab-edge",
     "homelab-laptop",
@@ -167,25 +165,6 @@ wheels = [
 ]
 
 [[package]]
-name = "homelab-agent-egress"
-version = "0.0.1"
-source = { editable = "units/agents/agent-egress" }
-dependencies = [
-    { name = "homelab-core" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[[package]]
 name = "homelab-boot-helper"
 version = "0.0.1"
 source = { editable = "units/boot-helper" }
@@ -204,21 +183,6 @@ dev = [{ name = "homelab-core", editable = "units/homelab" }]
 name = "homelab-core"
 version = "0.0.1"
 source = { editable = "units/homelab" }
-
-[[package]]
-name = "homelab-data-plane"
-version = "0.0.1"
-source = { editable = "units/agents/data-plane" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
 
 [[package]]
 name = "homelab-dotfiles"

@@ -550,7 +550,7 @@ def test_extra_source_validation_accepts_tracked_literal_and_glob(
     )
     assert violations == []
     nested = extra_source_violations(
-        "units/agents/agent-egress",
+        "units/agents/agent-runtime",
         ["../../../mise.toml"],
         repo_root,
         tracked_files,

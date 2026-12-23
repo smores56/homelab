@@ -27,6 +27,7 @@ exclude = [
   "units/agents/agent-runtime",
   "units/agents/assistant",
   "units/agents/browser",
+  "units/ffsclient",
 ]
 
 [tool.uv]

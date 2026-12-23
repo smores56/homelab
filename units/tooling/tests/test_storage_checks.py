@@ -19,6 +19,7 @@ def test_immutable_datasets_may_only_be_mounted_read_only() -> None:
     assert table.dataset_volume_allowed("Volume=/srv/music:/music:z")
     assert not table.dataset_volume_allowed("Volume=/srv/wallpapers:/data:rw")
     assert table.dataset_volume_allowed("Volume=/var/srv/github:/archive:rw,z")
+    assert table.dataset_volume_allowed("Volume=/var/srv/music:/music:rw,z")
     assert not table.dataset_volume_allowed("Volume=/var/srv/wallpapers:/walls:rw,z")
     assert table.dataset_volume_allowed("Volume=/srv/photos:/data/library:z")
     assert table.dataset_volume_allowed("Volume=/srv/files/todos:/workspace/todos:rw")
@@ -158,7 +159,7 @@ def test_unit_write_findings(tmp_path: Path) -> None:
         "StateDirectory=homelab/update\n"
         "CacheDirectory=restic\n"
         "WorkingDirectory=/var/lib/state/agent/local\n"
-        "ExecStart=/usr/bin/podman run --rm --volume /var/lib/state/agent/feeds:/feeds:z image\n"
+        "ExecStart=/usr/bin/podman run --rm --volume /var/lib/state/collectors/mbsync:/state:z image\n"
     )
     assert table.unit_write_findings([str(good)]) == []
 

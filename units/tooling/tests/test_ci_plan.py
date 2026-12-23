@@ -65,10 +65,11 @@ def test_publish_plan_orders_base_before_derived_and_carries_inputs() -> None:
     proc = run_cli(["plan-publish", "--all", *ALL_BASE, "--json"])
     assert proc.returncode == 0, proc.stderr
     plan = json.loads(proc.stdout)
-    assert [row["name"] for row in plan["base"]] == ["recovery"]
+    assert [row["name"] for row in plan["base"]] == ["ffsclient", "recovery"]
     assert plan["derived"] == []
-    recovery = plan["base"][0]
-    assert recovery["dockerfile"] == "units/recovery/image/Containerfile"
+    bases = {row["name"]: row for row in plan["base"]}
+    assert bases["ffsclient"]["dockerfile"] == "units/ffsclient/image/Containerfile"
+    assert bases["recovery"]["dockerfile"] == "units/recovery/image/Containerfile"
     assert [row["image"] for row in plan["hosts"]] == ["server", "edge", "laptop"]
     assert {row["base_digest"] for row in plan["hosts"]} == {DIGEST}
     assert plan["sysext"] == [
@@ -76,7 +77,7 @@ def test_publish_plan_orders_base_before_derived_and_carries_inputs() -> None:
         {"host": "laptop", "layer": "laptop-desktop-runtime"},
         {"host": "laptop", "layer": "laptop-session-apps"},
     ]
-    assert plan["counts"] == {"base": 1, "derived": 0, "sysext": 3, "hosts": 3}
+    assert plan["counts"] == {"base": 2, "derived": 0, "sysext": 3, "hosts": 3}
 
 
 def test_publish_contract_change_rebuilds_hosts_and_app_images() -> None:
@@ -97,7 +98,7 @@ def test_publish_contract_change_rebuilds_hosts_and_app_images() -> None:
             ["plan-publish", "--path", ".github/workflows/publish.yml", *ALL_BASE, "--json"]
         ).stdout
     )
-    assert app["counts"] == {"base": 1, "derived": 0, "sysext": 3, "hosts": 3}
+    assert app["counts"] == {"base": 2, "derived": 0, "sysext": 3, "hosts": 3}
 
 
 def test_changed_paths_select_only_the_affected_image_and_sysext() -> None:
@@ -218,7 +219,7 @@ def test_first_push_without_a_predecessor_publishes_every_artifact() -> None:
     )
     assert proc.returncode == 0, proc.stderr
     plan = json.loads(proc.stdout)
-    assert plan["counts"] == {"base": 1, "derived": 0, "sysext": 3, "hosts": 3}
+    assert plan["counts"] == {"base": 2, "derived": 0, "sysext": 3, "hosts": 3}
 
 
 def test_publish_plan_refuses_bad_arguments() -> None:

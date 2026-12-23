@@ -150,7 +150,7 @@ Runtime application and agent credentials live in the same central vault
 manifest declares only leaves present in the tracked vault, every declared
 secret has a consumer inside its own component, no other runtime path names
 the `materia-<secret>` token, and no retired boot or pre-Materia secret
-reference remains. The check permits only the two named legacy `components.agent`
+reference remains. The check permits only the three named legacy `components.agent`
 leaves awaiting operator cleanup (below). The same check is part of the host
 static gate.
 
@@ -159,7 +159,8 @@ static gate.
 | `immich` | `immich-db-password` | `immich-server`, `immich-postgres` |
 | `opdshelf` | `opdshelf-admin-password` | `opdshelf` |
 | `beszel` | `beszel-agent-key`, `beszel-agent-token` | `beszel-agent` |
-| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-coding-password`, `agent-immich-api-key`, `agent-simplefin-access-url`, `agent-tinyfish-api-key` | `agent-coding`, `agent-collect-calendar`, `agent-collect-finance`, `agent-config`, `agent-local`, `agent-mail-stream`, `agentgateway`, `agentgateway-agents`; the prepared mail-stream and calendar resources name migration-gated secrets below |
+| `agent` | `agent-assistant-password`, `agent-coding-github-token`, `agent-coding-password`, `agent-immich-api-key`, `agent-tinyfish-api-key` | `agent-coding`, `agent-config`, `agent-local`, `agentgateway`, `agentgateway-agents` |
+| `collectors` | none (`Secrets = []`) | `mbsync.service`, `vdirsyncer.service` and `collectors-finance.sh` are prepared for the three migration-gated Podman secrets below |
 | `agent-laptop` | `agent-laptop-coding-password` | `agent-coding` |
 | `owner-secrets` | none (`Secrets = []`) | `owner-secrets-render.sh` is prepared for the five migration-gated Podman secrets below |
 | `backups` | none (`Secrets = []`) | `backup-secrets-render.sh` extracts the existing `hosts.server.restic.password` and `hosts.server.r2` leaves at runtime |
@@ -177,28 +178,32 @@ one SOPS migration:
 
 | Future vault leaf | Source / value | Prepared consumer |
 | --- | --- | --- |
-| `components.agent.agent-fastmail-mail-password` | new Mail-only Fastmail app password | `agent-mail-stream.service` at `/run/secrets/agent-fastmail-mail-password` |
-| `components.agent.agent-fastmail-calendar-password` | new Calendars-scoped Fastmail app password | `agent-collect-calendar.service` at `/run/secrets/agent-fastmail-calendar-password` |
+| `components.collectors.collectors-fastmail-mail-password` | new Mail-only Fastmail app password | `mbsync.service` at `/run/secrets/fastmail-mail-password` |
+| `components.collectors.collectors-fastmail-calendar-password` | new Calendars-scoped Fastmail app password | `vdirsyncer.service` at `/run/secrets/fastmail-calendar-password` |
+| `components.collectors.collectors-simplefin-access-url` | SimpleFIN access URL | `collectors-finance.sh` via `finance.service` |
 | `components.owner-secrets.github-token` | existing `dotfiles.engine.github.personal_pat` value | `~/.config/gh/token` |
 | `components.owner-secrets.smortress-private-key` | existing `dotfiles.engine.ssh.smortress_private_key` value | `~/.ssh/id_smortress` |
 | `components.owner-secrets.opencode-server-password` | existing `dotfiles.engine.opencode.remote_password` value | `~/.config/opencode/server-password` |
-| `components.owner-secrets.fastmail-caldav-password` | existing `dotfiles.engine.fastmail.calendar_app_password` value, kept equal to `components.agent.agent-fastmail-calendar-password` | `~/.config/noctalia/fastmail-caldav-password` |
+| `components.owner-secrets.fastmail-caldav-password` | existing `dotfiles.engine.fastmail.calendar_app_password` value, kept equal to `components.collectors.collectors-fastmail-calendar-password` | `~/.config/noctalia/fastmail-caldav-password` |
 | `components.owner-secrets.sops-age-key` | owner-supplied wrapped age key (`~/.config/sops/keys.age` / recovery kit; no vault leaf exists today) | `~/.config/sops/keys.age` |
 
-The two retired existing leaves `components.agent.agent-fastmail-api-token`
-(the former JMAP token) and `components.agent.agent-fastmail-app-password`
-remain encrypted in the tracked vault untouched, have no consumer and are
-allowed as the only named orphans by `homelab-tooling materia-vault check`
-(`PENDING_VAULT_CLEANUP`) until the same operator migration.
+The three retired existing leaves `components.agent.agent-fastmail-api-token`
+(the former JMAP token), `components.agent.agent-fastmail-app-password` and
+`components.agent.agent-simplefin-access-url` remain encrypted in the tracked
+vault untouched, have no consumer and are allowed as the only named orphans by
+`homelab-tooling materia-vault check` (`PENDING_VAULT_CLEANUP`) until the same
+operator migration.
 
 To complete the migration with the admin age identity in an operator checkout:
 
 1. Run `sops --config .sops.yaml units/materia/state/secrets/vault.yml` and add
-   the seven leaves above with real values (and remove the two retired
+   the eight leaves above with real values (and remove the three retired
    `agent` leaves); never paste a value into a shell history, log or chat.
-2. Add `agent-fastmail-mail-password` and `agent-fastmail-calendar-password` to
-   `units/materia/state/components/agent/MANIFEST.toml` `Secrets`, and the five
-   names (`github-token`, `smortress-private-key`,
+2. Add `collectors-fastmail-mail-password`,
+   `collectors-fastmail-calendar-password` and
+   `collectors-simplefin-access-url` to
+   `units/materia/state/components/collectors/MANIFEST.toml` `Secrets`, and the
+   five names (`github-token`, `smortress-private-key`,
    `opencode-server-password`, `fastmail-caldav-password`, `sops-age-key`) to
    `units/materia/state/components/owner-secrets/MANIFEST.toml` `Secrets`.
 3. Remove the migration gate entries from
@@ -206,14 +211,13 @@ To complete the migration with the admin age identity in an operator checkout:
    and `PENDING_VAULT_CLEANUP` in
    `units/tooling/src/homelab/tooling/materia_vault.py`, update the matching
    tests/docs, then run `mise run check`.
-4. Remove the `Disabled = true` migration gate from the
-   `owner-secrets-render.service`, `agent-mail-stream.service` and
-   `agent-collect-calendar.timer` manifest rows (and `State = "lazy"` /
-   `Oneshot = true` from `owner-secrets-render.service`), let
-   `materia-update.service` apply on smortress and the laptop, then start or
-   restart `agent-mail-stream.service`, `agent-collect-calendar.service` and
-   `owner-secrets-render.service`; confirm the five owner files and the two
-   runtime backups are present.
+4. Remove the `Disabled = true` migration gate from
+   `owner-secrets-render.service`, let `materia-update.service` apply on
+   smortress and the laptop, then start `owner-secrets-render.service` and
+   confirm the five owner files are present. The collector services are
+   timer-driven oneshots: after the manifest and vault migration applies,
+   start `mbsync.service`, `vdirsyncer.service` and `finance.service` (or let
+   their timers run) and confirm the three Podman secrets are mounted or read.
 
 Rotate a runtime secret by editing the vault as the operator and committing the
 new ciphertext; the host applies it on the next `materia-update.service` run and
@@ -271,26 +275,34 @@ Per-secret notes:
   a 0400 mounted Podman secret and injected as `x-api-key`; after the vault edit
   is applied, restart `agentgateway.service`. `agentgateway-egress.service` is
   secret-free and does not restart.
-- `agent` `agent-fastmail-mail-password`: **owner-migration gated** — not yet
-  present in the tracked vault or declared by the `agent` manifest. The
-  prepared `agent-mail-stream` resource mounts it 0400 at
-  `/run/secrets/agent-fastmail-mail-password` for `imap.fastmail.com:993` as
-  `sam.mohr@fastmail.com` (mbsync/stream); the broker and calendar collector
-  mount no copy. After the operator adds
-  `components.agent.agent-fastmail-mail-password` (and declares it), rotate by
-  reissuing the Mail-only app password in Fastmail, editing the vault without
-  printing it, letting the host apply it, then restarting
-  `agent-mail-stream.service`.
-- `agent` `agent-fastmail-calendar-password`: **owner-migration gated** — the
-  separate Calendars-scoped Fastmail app password prepared for
-  `agent-collect-calendar` at `/run/secrets/agent-fastmail-calendar-password`
-  for the CalDAV discovery root `https://caldav.fastmail.com/dav/`, and shared
-  with the owner's vdirsyncer/Noctalia through the migration-gated
-  `owner-secrets.fastmail-caldav-password`. After migration, rotate both leaves
-  with the same new value without printing them, let the host apply, restart
-  `agent-collect-calendar.service`, and restart `owner-secrets-render.service`
-  on the owner hosts. There is no Fastmail JMAP token, JMAP adapter or mail
-  folder tool surface.
+- `collectors` `collectors-fastmail-mail-password`: **owner-migration gated**
+  — not yet present in the tracked vault or declared by the `collectors`
+  manifest. The prepared `mbsync.service` mounts it 0400 at
+  `/run/secrets/fastmail-mail-password` and reads it with `PassCmd` for
+  `imap.fastmail.com:993` as `sam.mohr@fastmail.com`; the value never enters
+  argv or a config file. After the operator adds
+  `components.collectors.collectors-fastmail-mail-password` and declares it,
+  reissue it in Fastmail, edit the vault without printing it, let the host
+  apply it, and restart `mbsync.service`.
+- `collectors` `collectors-fastmail-calendar-password`: **owner-migration
+  gated** — not yet present in the tracked vault or declared by the `collectors`
+  manifest. The prepared `vdirsyncer.service` mounts it 0400 at
+  `/run/secrets/fastmail-calendar-password` and reads it through
+  `password.fetch` for the CalDAV discovery root
+  `https://caldav.fastmail.com/dav/`; the owner's vdirsyncer/Noctalia copy
+  shares the value through the owner-secrets leaf below. After migration,
+  rotate both leaves with the same new value without printing them, let the
+  host apply, then restart `vdirsyncer.service` and
+  `owner-secrets-render.service` on the owner hosts. There is no Fastmail JMAP
+  token, JMAP adapter or mail folder tool surface.
+- `collectors` `collectors-simplefin-access-url`: **owner-migration gated** —
+  not yet present in the tracked vault or declared by the `collectors` manifest.
+  `collectors-finance.sh` reads it through
+  `podman secret inspect --showsecret` into a temporary file for
+  `finance.service`; reissue the access URL at SimpleFIN, edit the vault
+  without printing it, let the host apply it, and let the next finance timer
+  run read it. The service validates the journal with `hledger check` after
+  each pass.
 - `owner-secrets` `github-token`, `smortress-private-key`,
   `opencode-server-password`, `fastmail-caldav-password`, `sops-age-key`:
   **owner-migration gated** — none of the `components.owner-secrets.*` leaves
@@ -314,8 +326,6 @@ Per-secret notes:
   `hosts.server.restic.password` or reissue the R2 token at `hosts.server.r2`,
   edit the vault, let the host apply it, then restart
   `backup-secrets-render.service` and the affected backup units.
-- `agent` `agent-simplefin-access-url`: re-issue the access URL at SimpleFIN and let
-  the next `agent-collect-finance.service` timer run read it.
 - `agent` `agent-tinyfish-api-key`: the personal assistant receives the key
   directly as the `TINYFISH_API_KEY` environment secret in `agent-local` for
   built-in TinyFish websearch, and the coding-agent broker
@@ -423,7 +433,7 @@ the service fails closed when any is missing. The wrapper
 | `components.owner-secrets.github-token` | `~/.config/gh/token` | owner shells only; migrate the existing `dotfiles.engine.github.personal_pat` value |
 | `components.owner-secrets.smortress-private-key` | `~/.ssh/id_smortress` | owner SSH key; migrate `dotfiles.engine.ssh.smortress_private_key` |
 | `components.owner-secrets.opencode-server-password` | `~/.config/opencode/server-password` | shared by owner `opencode`/`opencode-assistant` wrappers; migrate `dotfiles.engine.opencode.remote_password` |
-| `components.owner-secrets.fastmail-caldav-password` | `~/.config/noctalia/fastmail-caldav-password` | shared with vdirsyncer/Noctalia; migrate `dotfiles.engine.fastmail.calendar_app_password` and match `agent-fastmail-calendar-password` |
+| `components.owner-secrets.fastmail-caldav-password` | `~/.config/noctalia/fastmail-caldav-password` | shared with vdirsyncer/Noctalia; migrate `dotfiles.engine.fastmail.calendar_app_password` and match `components.collectors.collectors-fastmail-calendar-password` |
 | `components.owner-secrets.sops-age-key` | `~/.config/sops/keys.age` | wrapped age key; no tracked vault source exists yet, owner must supply the value |
 
 The manifest declares `Secrets = []` and its oneshot stays `State = "lazy"`,
@@ -509,7 +519,7 @@ the two-output manifest. It never prints a decrypted value.
   `backup-secrets-render.service` extracts both from the central vault into
   `/run/homelab/secrets/r2-credentials.yaml` and
   `/run/homelab/secrets/restic-password.yaml`, and the boot bundle carries
-  neither. There is no derived operator copy. The two Fastmail leaves and five
+  neither. There is no derived operator copy. The three collectors leaves and five
   owner-secrets leaves are pending the operator SOPS migration above; no
   manifest declares them until then.
 - Nothing about the agent's GitHub write path is a GitHub App, and no

@@ -192,7 +192,7 @@ def test_init_zpool_fresh_pool_creates_roots_then_raw_groups(tmp_path: Path) -> 
         path_prefix=bin_dir,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout == ("init-zpool: tank is present with 3 datasets and 12 restore units\n")
+    assert result.stdout == ("init-zpool: tank is present with 3 datasets and 11 restore units\n")
     lines = log.read_text().splitlines()
 
     def index_of(fragment: str) -> int:

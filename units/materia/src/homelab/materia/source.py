@@ -21,6 +21,7 @@ EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
         "agent",
         "zot",
         "host-jobs",
+        "collectors",
         "backups",
         "build-cache",
         "wallpapers",
@@ -99,9 +100,10 @@ SECRET_TOKEN = re.compile(r"(?<![A-Za-z0-9_-])materia-[A-Za-z0-9][A-Za-z0-9_-]*"
 # without the admin age identity that re-encrypts and MACs the central vault.
 # Manifests must not declare these until that owner/operator migration lands.
 OWNER_MIGRATION_SECRETS: dict[str, tuple[str, ...]] = {
-    "agent": (
-        "agent-fastmail-mail-password",
-        "agent-fastmail-calendar-password",
+    "collectors": (
+        "collectors-fastmail-mail-password",
+        "collectors-fastmail-calendar-password",
+        "collectors-simplefin-access-url",
     ),
     "owner-secrets": (
         "github-token",

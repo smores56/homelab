@@ -90,8 +90,8 @@ reader design is in `units/recovery/README.md`.
 - Data lives on `tank/raw`, `tank/state` and `tank/cache`; the grouped
   `backups` component's `profiles.toml` is the one native resticprofile v2
   configuration with shared `ssd`, `hdd` and `r2` mixins and targets.
-- An agent's data plane is mounted, not replicated; the feed and mount contract
-  is [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
+- An agent reads mounted raw datasets directly; the collector and mount contract
+  is [`docs/collectors.md`](docs/collectors.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
   Cloudflare OpenTofu owns the zone in `units/tofu/state/`, and image holds live
   beside the pins in `units/tooling/src/homelab/tooling/_catalog.py`.

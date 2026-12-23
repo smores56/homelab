@@ -29,7 +29,7 @@ desktop session.
   `~/Repos/github.com/smores56/dotfiles` path is a compatibility redirect to
   `units/dotfiles/engine/state/` where a machine still has it.
 - The boundary is path-qualified: canonical unit IDs are repo-relative paths
-  under `units/` (`units/hosts/server`, `units/agents/data-plane`,
+  under `units/` (`units/hosts/server`, `units/recovery`,
   `units/dotfiles/engine`, `units/hosts/work/state/dotfiles/work`), and the checks match full
   unit paths rather than leaf basenames. A
   group is scope-homogeneous, so no group mixes machine and user children.
@@ -128,9 +128,9 @@ change republishes only that layer.
 A unit lives at either depth one, `units/<unit>/`, or depth two,
 `units/<group>/<unit>/`, keeping the same canonical slots and `unit.toml`
 schema at either depth. Its canonical unit ID is its repo-relative path under
-`units/` (`units/hosts/server`, `units/agents/data-plane`, `units/homelab`),
+`units/` (`units/hosts/server`, `units/recovery`, `units/homelab`),
 and task IDs are path-based (`//units/hosts/server:test`,
-`//units/agents/data-plane:test`). Workspace package, module and distribution
+`//units/recovery:test`). Workspace package, module and distribution
 names remain globally unique even when two units share a leaf basename.
 
 A group directory is a non-owning, scope-homogeneous container: it contains only
@@ -144,8 +144,8 @@ mise config roots.
 
 Host boot contracts live at `units/hosts/{server,edge,laptop,tang}`, the
 first-party agent stack lives at
-`units/agents/{agent-egress,agent-runtime,assistant,data-plane}`,
-and the user-scope group lives at `units/dotfiles/`: `units/dotfiles/engine` is
+`units/agents/{agent-runtime,assistant,browser}`, `units/ffsclient` is a
+standalone image-only build unit, and the user-scope group lives at `units/dotfiles/`: `units/dotfiles/engine` is
 the code-bearing `kind = "user-env"` unit with `homelab-dotfiles`/`homelab.dotfiles`
 identity and `homelab-dotfiles-*` entry points, while `common`, `personal`,
 `work`, `desktop-linux` and `desktop-macos` are state-only `kind = "profile"`
@@ -227,8 +227,7 @@ units/
                     tests/ pytest suite
                     README.md, runbook.md
   agents/       non-owning machine-scope group (README.md only):
-    agent-egress/ data-plane/
-    agent-runtime/ assistant/
+    agent-runtime/ assistant/ browser/
                   unit metadata/documentation (no custom image source)
   homelab/      shared workspace core homelab-core:
     src/homelab/core/     shared primitives
@@ -272,7 +271,7 @@ user-scope dotfiles engine/profiles. Every unit at either depth keeps the canoni
 `tests/`, `state/`, `image/`, `shims/`, `README.md` and `runbook.md`.
 
 A suite lives beside the package it owns, for example
-`units/hosts/server/tests/`, `units/agents/data-plane/tests/` or
+`units/hosts/server/tests/`, `units/recovery/tests/` or
 `units/materia/tests/`. Unit-local fixtures live under `tests/fixtures/` inside
 the owning unit; there is no root test tree.
 

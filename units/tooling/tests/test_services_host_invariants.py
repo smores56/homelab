@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from homelab.tooling.cli import load_commands
@@ -129,32 +128,42 @@ def test_systemd_units_keep_the_usr_libexec_contract() -> None:
     )
 
 
-def test_source_watch_roots_config_and_quadlet_contract() -> None:
-    config = json.loads(text("units/materia/state/components/agent/templates/watch-roots.json"))
-    assert config["roots"] == [{"source": "files", "path": "/srv/files"}]
-    quadlet = text("units/materia/state/components/agent/source-watch.container")
-    assert "WantedBy=multi-user.target" in quadlet
-    assert "Restart=always" in quadlet
-    assert "User=1000:1000" in quadlet
-    assert "ConditionPathIsDirectory=/srv/files" in quadlet
-    assert "zfs-ready@state.service" in quadlet
-    assert "agent-config.service" in quadlet
-    assert "Volume=/var/lib/state/agent/local/watch:/var/lib/state/agent/local/watch:rw" in quadlet
-    assert "Volume=/srv/files:/srv/files:ro" in quadlet
-    assert (
-        "Volume=/var/lib/materia/components/agent/templates/watch-roots.json:"
-        "/var/lib/materia/components/agent/templates/watch-roots.json:ro"
-    ) in quadlet
-    assert "Exec=--roots /var/lib/materia/components/agent/templates/watch-roots.json" in quadlet
-    assert "ReadOnly=true" in quadlet
-    assert "DropCapability=ALL" in quadlet
-    assert "SecurityLabelDisable=true" in quadlet
-    assert 'os.path.join(home, "watch")' in text(
-        "units/boot-helper/src/homelab/boot_helper/server_services.py"
-    )
-    assert "Entrypoint=/usr/libexec/source-watch" in quadlet
-    manifest = text("units/materia/state/components/agent/MANIFEST.toml")
-    assert 'Service = "source-watch.service"' in manifest
+def test_collectors_component_services_and_images_contract() -> None:
+    manifest = text("units/materia/state/components/collectors/MANIFEST.toml")
+    assert "Secrets = []" in manifest
+    for service in (
+        "mbsync.service",
+        "vdirsyncer.service",
+        "finance.service",
+        "ffsclient-history.service",
+        "beets-import.service",
+    ):
+        assert f'Service = "{service}"' in manifest
+    for timer in ("mbsync.timer", "vdirsyncer.timer", "finance.timer", "ffsclient-history.timer"):
+        assert f'Service = "{timer}"' in manifest
+    assert not (REPO / "units/materia/state/components/collectors/beets-import.timer").exists()
+    mbsync = text("units/materia/state/components/collectors/mbsync.service")
+    vdirsyncer = text("units/materia/state/components/collectors/vdirsyncer.service")
+    finance = text("units/materia/state/components/collectors/finance.service")
+    ffsclient = text("units/materia/state/components/collectors/ffsclient-history.service")
+    beets = text("units/materia/state/components/collectors/beets-import.service")
+    assert "docker.io/theohbrothers/docker-isync:1.5.1" in mbsync
+    assert "docker.io/bleala/vdirsyncer:2.7.1" in vdirsyncer
+    assert "docker.io/dastapov/hledger:2.0" in finance
+    assert "ghcr.io/smores56/homelab/ffsclient:latest" in ffsclient
+    assert "docker.io/linuxserver/beets:2.15.0" in beets
+    assert "ConditionPathExists=/var/lib/state/collectors/ffs/session.secret" in ffsclient
+    for path in (
+        "units/materia/state/components/agent/agent-collect-sync.service",
+        "units/materia/state/components/agent/agent-collect-calendar.service",
+        "units/materia/state/components/agent/agent-collect-finance.service",
+        "units/materia/state/components/agent/agent-mail-stream.service",
+        "units/materia/state/components/agent/source-watch.container",
+        "units/agents/data-plane",
+        "units/agents/agent-jmap",
+        "units/agents/agent-egress",
+    ):
+        assert not (REPO / path).exists(), path
 
 
 def test_syncthing_system_containers_and_declarative_config_contract() -> None:

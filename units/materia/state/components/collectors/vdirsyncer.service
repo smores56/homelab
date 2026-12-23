@@ -1,0 +1,27 @@
+# One one-way CalDAV pull of Fastmail calendars into /srv/calendar as vdir
+# collections of .ics files. The remote storage is read_only, so left/right
+# edits never leave this host.
+[Unit]
+Description=Mirror Fastmail calendars into /srv/calendar (one-way)
+Requires=zfs-ready@raw-calendar.service zfs-ready@state.service collectors-network.service
+After=network-online.target zfs-ready@raw-calendar.service zfs-ready@state.service collectors-network.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/podman run --rm --replace --name collectors-vdirsyncer \
+  --pull=always \
+  --network collectors \
+  --read-only --cap-drop=ALL --security-opt no-new-privileges --user 1000:1000 \
+  --tmpfs /tmp:rw,size=16m \
+  --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755 \
+  --secret materia-collectors-fastmail-calendar-password,type=mount,target=/run/secrets/fastmail-calendar-password,uid=1000,gid=1000,mode=0400 \
+  --volume /srv/calendar:/calendar:z \
+  --volume /var/lib/state/collectors/vdirsyncer:/state:z \
+  --volume /var/lib/materia/components/collectors/vdirsyncer.conf:/vdirsyncer/config:ro,z \
+  --env VDIRSYNCER_CONFIG=/vdirsyncer/config \
+  --entrypoint /bin/sh \
+  docker.io/bleala/vdirsyncer:2.7.1 \
+  -c "yes | vdirsyncer discover && vdirsyncer sync"
+TimeoutStartSec=900

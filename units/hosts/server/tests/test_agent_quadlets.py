@@ -88,19 +88,46 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
         "Volume=/srv/photos:/srv/photos:ro",
         "Volume=/srv/music:/srv/music:ro",
         "Volume=/srv/books:/srv/books:ro",
+        "Volume=/srv/email:/opt/data/email:ro",
+        "Volume=/srv/calendar:/opt/data/calendar:ro",
+        "Volume=/srv/finance:/srv/finance:ro",
+        "Volume=/srv/history:/srv/history:ro",
+        "Volume=/srv/sdlc:/srv/sdlc:ro",
         "Volume=/var/lib/state/agent/local:/opt/data:z",
-        "Volume=/var/lib/state/agent/feeds:/opt/data/feeds:ro",
     ):
         assert expected in local
     for volume in volumes:
-        if volume.startswith(("/srv/files/todos:", "/srv/files/notes:")):
+        if volume.startswith(
+            ("/srv/files/todos:", "/srv/files/notes:", "/var/lib/state/agent/local:")
+        ):
             continue
         if volume.startswith(
-            ("/srv/files", "/srv/photos", "/srv/music", "/srv/books", "/var/lib/state/agent/feeds")
+            (
+                "/srv/files",
+                "/srv/photos",
+                "/srv/music",
+                "/srv/books",
+                "/srv/email",
+                "/srv/calendar",
+                "/srv/finance",
+                "/srv/history",
+                "/srv/sdlc",
+            )
         ):
             assert volume.endswith(":ro"), volume
     assert "agent-model.service" in "\n".join(_directive(local, "After"))
-    for instance in ("raw-files", "raw-photos", "raw-music", "raw-books", "state"):
+    for instance in (
+        "raw-files",
+        "raw-photos",
+        "raw-music",
+        "raw-books",
+        "raw-email",
+        "raw-calendar",
+        "raw-finance",
+        "raw-history",
+        "raw-sdlc",
+        "state",
+    ):
         assert f"zfs-ready@{instance}.service" in "\n".join(_directive(local, "Requires"))
 
 
@@ -196,15 +223,12 @@ def test_assistant_config_seed_and_updater(repo_root: Path) -> None:
         "os.chmod(service, 0o600)",
         'os.path.join(home, ".local", "state", "opencode")',
         'os.path.join(home, "workspace")',
-        'os.path.join(home, "index", "hledger")',
-        'os.path.join(home, "quarantine", "firefox-sync")',
     ):
         assert needle in seed_source, needle
     assert "0o444" not in seed_source
     assert "general" not in seed_source
     # Shared opencode.json and AGENTS.md are mounted read-only; the seed only
-    # writes the minimal runtime service.json and the hledger account mapping.
-    assert "Path(accounts_destination).write_bytes" in seed_source
+    # writes the minimal runtime service.json.
     assert not any(
         needle in seed_source
         for needle in (
@@ -254,269 +278,6 @@ def test_retired_general_agent_plane_is_gone(repo_root: Path) -> None:
         "agent-ui-general-password.yaml",
     ):
         assert name not in manifest
-
-
-def test_finance_collection_and_projection(repo_root: Path) -> None:
-    finance = _text(repo_root, f"{AGENT}/agent-collect-finance.service")
-    starts = [line for line in _lines(finance) if line.startswith(("ExecStart=", "ExecStartPre="))]
-    assert len(starts) == 2
-    modules = re.findall(r"-m (homelab\.data_plane\.[a-z._]+)", finance)
-    assert modules == ["homelab.data_plane.collectors.raw", "homelab.data_plane.derived.hledger"]
-    assert finance.count("--secret") == 1
-    assert (
-        "--secret materia-agent-simplefin-access-url,type=mount,target=/run/secrets/agent-simplefin-access-url,uid=1000,gid=1000,mode=0400"
-        in finance
-    )
-    assert "--feed /feeds/finance" in finance
-    assert "--volume /var/lib/state/agent/feeds:/feeds:z" in finance
-    assert "--volume /var/lib/state/agent/local/index:/index:z" in finance
-    assert "--accounts /index/hledger/accounts.json --out /index/hledger/finance.journal" in finance
-    assert (
-        _text(repo_root, f"{AGENT}/agent-collect-finance.timer").count(
-            "Unit=agent-collect-finance.service"
-        )
-        == 1
-    )
-
-
-def test_calendar_pass_is_single_stage_with_mounted_secret(repo_root: Path) -> None:
-    calendar = _text(repo_root, f"{AGENT}/agent-collect-calendar.service")
-    starts = [line for line in _lines(calendar) if line.startswith(("ExecStart=", "ExecStartPre="))]
-    assert len(starts) == 1
-    assert (
-        'Environment="AGENT_COLLECT_ARGS=calendar --url https://caldav.fastmail.com/dav/ '
-        "--user sam.mohr@fastmail.com --key-file /run/secrets/agent-fastmail-calendar-password "
-        '--feed /feeds/calendar --pages /pages"'
-    ) in calendar
-    assert "Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect" in _lines(calendar)
-    assert calendar.count("--network $AGENT_COLLECT_NETWORK") == 1
-    assert "--network systemd-agent-ffs" not in calendar
-    assert "--volume /srv/calendar:/pages:z" in calendar
-    assert "/replica" not in calendar
-    assert "sources/calendar" not in calendar
-    assert "--key-file /run/secrets/agent-fastmail-calendar-password" in calendar
-    assert "Description=Collect the Fastmail calendars into the calendar feed" in calendar
-    assert (
-        "materia-agent-fastmail-calendar-password,type=mount,"
-        "target=/run/secrets/agent-fastmail-calendar-password,uid=1000,gid=1000,mode=0400"
-        in calendar
-    )
-    assert "--tmpfs /run/secrets:rw,nosuid,nodev,mode=0755" in calendar
-    assert "ConditionPathExists=" not in calendar
-    assert not re.search(r"session\.gpg|/entities|quarantine", calendar, re.IGNORECASE)
-    timer = _text(repo_root, f"{AGENT}/agent-collect-calendar.timer")
-    assert "Unit=agent-collect-calendar.service" in _lines(timer)
-    assert "Persistent=true" in _lines(timer)
-    assert "OnCalendar=*-*-* 00/2:40:00" in _lines(timer)
-    assert "Description=Every two hours, collect the Fastmail calendars" in timer
-
-
-def test_mail_stream_and_sync_stage(repo_root: Path) -> None:
-    mail = _text(repo_root, f"{AGENT}/agent-mail-stream.service")
-    starts = [line for line in _lines(mail) if line.startswith("ExecStart=")]
-    assert len(starts) == 1
-    assert mail.count("--network ") == 1
-    assert "--network systemd-agent-collect" in mail
-    assert "--volume /var/lib/state/agent/feeds:/feeds:z" in mail
-    assert "--volume /srv/email:/pages:z" in mail
-    assert "-m homelab.data_plane.collectors.stream --root /feeds/mail --pages-root /pages" in mail
-    assert "--host imap.fastmail.com --port 993 --user sam.mohr@fastmail.com" in mail
-    assert "Description=Stream mail from Fastmail into the mail feed" in mail
-    assert "sources/mail" not in mail
-    assert "Requires=" in mail and "zfs-ready@state.service" in mail
-    assert "After=" in mail and "zfs-ready@state.service" in mail
-    assert "--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane" in mail
-    assert "--user 1000:1000" in mail
-    assert "--cap-drop=all" in mail
-    assert (
-        "--secret materia-agent-fastmail-mail-password,type=mount,"
-        "target=/run/secrets/agent-fastmail-mail-password,uid=1000,gid=1000,mode=0400" in mail
-    )
-    assert "--password-file /run/secrets/agent-fastmail-mail-password" in mail
-    assert "ConditionPathExists=" not in mail
-    assert not re.search(r"cert\.pem|--ca-file", mail)
-    assert not re.search(r"--volume [^ ]*quarantine", mail)
-    assert "Restart=on-failure" in _lines(mail)
-    assert "Type=simple" in _lines(mail)
-    assert "WantedBy=multi-user.target" in _lines(mail)
-    manifest = _text(repo_root, f"{AGENT}/MANIFEST.toml")
-    assert 'Service = "agent-mail-stream.service"' in manifest
-    assert 'Service = "agent-collect-sync.timer"' in manifest
-    sync_timer = _text(repo_root, f"{AGENT}/agent-collect-sync.timer")
-    assert "WantedBy=timers.target" in _lines(sync_timer)
-    tmpfiles = _text(repo_root, "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
-    assert "agent-collect-sync.timer" not in tmpfiles
-    assert "agent-mail-stream.service" not in _text(
-        repo_root, "units/hosts/server/image/Containerfile"
-    )
-    assert "publish_mail" not in _text(
-        repo_root, "units/agents/data-plane/src/homelab/data_plane/__init__.py"
-    )
-    for path in (repo_root / "units/agents/data-plane/src/homelab/data_plane/collectors").rglob(
-        "*.py"
-    ):
-        assert "publish_mail" not in path.read_text(encoding="utf-8"), path
-
-
-def test_retired_fastmail_jmap_token_and_adapter_are_absent(repo_root: Path) -> None:
-    component = repo_root / AGENT
-    for path in sorted(component.iterdir()):
-        if path.is_file() and path.suffix in {".container", ".service", ".yaml"}:
-            text = path.read_text(encoding="utf-8")
-            assert "materia-agent-fastmail-api-token" not in text, path
-            assert "agent-fastmail-app-password" not in text, path
-    assert not (repo_root / f"{AGENT}/gateway/fastmail.openapi.json").exists()
-    assert not (repo_root / f"{AGENT}/agent-jmap.container").exists()
-    assert not (repo_root / f"{AGENT}/agent-jmap.network").exists()
-    assert not (repo_root / "units/agents/agent-jmap").exists()
-    assert "fastmail" not in _text(repo_root, f"{AGENT}/gateway/config.yaml").lower()
-
-
-def test_fastmail_app_passwords_mount_only_in_their_collectors(repo_root: Path) -> None:
-    component = repo_root / AGENT
-    mail = sorted(
-        path.name
-        for path in component.iterdir()
-        if path.is_file()
-        and path.suffix in {".container", ".service"}
-        and "materia-agent-fastmail-mail-password" in path.read_text(encoding="utf-8")
-    )
-    calendar = sorted(
-        path.name
-        for path in component.iterdir()
-        if path.is_file()
-        and path.suffix in {".container", ".service"}
-        and "materia-agent-fastmail-calendar-password" in path.read_text(encoding="utf-8")
-    )
-    assert mail == ["agent-mail-stream.service"]
-    assert calendar == ["agent-collect-calendar.service"]
-
-
-def test_fastmail_collectors_are_gated_on_the_owner_migration(repo_root: Path) -> None:
-    manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
-    assert manifest["Secrets"] == [
-        "agent-assistant-password",
-        "agent-coding-github-token",
-        "agent-coding-password",
-        "agent-immich-api-key",
-        "agent-simplefin-access-url",
-        "agent-tinyfish-api-key",
-    ]
-    assert "agent-fastmail-mail-password" not in manifest["Secrets"]
-    assert "agent-fastmail-calendar-password" not in manifest["Secrets"]
-    rows = {row["Service"]: row for row in manifest["Services"]}
-    assert rows["agent-collect-calendar.service"]["State"] == "lazy"
-    assert rows["agent-collect-calendar.service"]["Disabled"] is True
-    assert rows["agent-collect-calendar.service"]["Oneshot"] is True
-    assert rows["agent-collect-calendar.timer"]["Disabled"] is True
-    assert rows["agent-mail-stream.service"]["Disabled"] is True
-    docs = _text(repo_root, "docs/secrets.md")
-    for needle in (
-        "owner-migration gated",
-        "components.agent.agent-fastmail-mail-password",
-        "components.agent.agent-fastmail-calendar-password",
-    ):
-        assert needle in docs, needle
-
-
-def test_collector_services_have_standalone_shapes(repo_root: Path) -> None:
-    component = repo_root / AGENT
-    expected = {
-        "sync": ("*-*-* *:00/15:00", "600"),
-        "calendar": ("*-*-* 00/2:40:00", "900"),
-        "finance": ("*-*-* 06:30:00", "300"),
-    }
-    assert sorted(path.name for path in component.glob("agent-collect-*.service")) == sorted(
-        f"agent-collect-{name}.service" for name in expected
-    )
-    assert sorted(path.name for path in component.glob("agent-collect-*.timer")) == sorted(
-        f"agent-collect-{name}.timer" for name in expected
-    )
-    assert not list((repo_root / "units/hosts/server/state/systemd").glob("agent-collect*"))
-    for name, (schedule, timeout) in expected.items():
-        service = component / f"agent-collect-{name}.service"
-        timer = component / f"agent-collect-{name}.timer"
-        text = service.read_text(encoding="utf-8")
-        timer_text = timer.read_text(encoding="utf-8")
-        assert "Type=oneshot" in text
-        assert f"TimeoutStartSec={timeout}" in text
-        assert f"Unit=agent-collect-{name}.service" in timer_text
-        assert f"OnCalendar={schedule}" in timer_text
-        assert "Persistent=true" in timer_text
-        assert "WantedBy=timers.target" in timer_text
-        assert f'Service = "agent-collect-{name}.service"' in _text(
-            repo_root, f"{AGENT}/MANIFEST.toml"
-        )
-        assert f'Service = "agent-collect-{name}.timer"' in _text(
-            repo_root, f"{AGENT}/MANIFEST.toml"
-        )
-        assert "ghcr.io/smores56/homelab/agent-runtime:latest" in text
-        assert "agent-runtime@sha256" not in text
-        assert (
-            'Environment="AGENT_COLLECT_ENV=--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane --env PYTHONDONTWRITEBYTECODE=1"'
-            in text
-        )
-        hardening = next(
-            line
-            for line in _lines(text)
-            if line.startswith('Environment="AGENT_COLLECT_HARDENING=')
-        )
-        for flag in (
-            "--read-only",
-            "--cap-drop=all",
-            "--security-opt no-new-privileges",
-            "--user 1000:1000",
-        ):
-            assert flag in hardening
-        assert "${AGENT_COLLECT_" not in text and "$AGENT_COLLECT_" in text
-        assert text.count("--volume /var/lib/state/agent/feeds:/feeds:z") == 1
-        assert "/replica" not in text
-        assert "Requires=" in text and "zfs-ready@state.service" in text
-        assert "agent-config.service" in text
-        assert "After=" in text and "zfs-ready@state.service" in text
-        assert "agent-config.service" in text
-        stages = re.findall(r"^ExecStart(?:Pre)?=.*$", text, re.MULTILINE)
-        for stage in stages:
-            assert "--rm --replace --name " in stage
-        assert (
-            text.count("--entrypoint python3")
-            == sum(1 for line in _lines(text) if line.startswith("ExecStart") and line.strip())
-            or name == "sync"
-        )
-        assert text.count("$AGENT_COLLECT_ENV") >= 1
-
-    sync = _text(repo_root, f"{AGENT}/agent-collect-sync.service")
-    assert sync.count("--network systemd-agent-ffs") == 1
-    assert sync.count("--network $AGENT_COLLECT_NETWORK") == 1
-    assert "HTTPS_PROXY=http://10.89.73.2:3128" in sync
-    assert "https_proxy=http://10.89.73.2:3128" in sync
-    assert "--entrypoint /usr/local/bin/ffsclient" in sync
-    assert "list history --decoded --format json --minimized-json" in sync
-    assert "--volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:z" in sync
-    assert "--sessionfile /sync/session.secret" in sync
-    assert (
-        "AGENT_COLLECT_SOURCE=--volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:ro"
-        in sync
-    )
-    for name in ("notes", "tasks", "photos", "music", "media", "mail"):
-        assert not list(component.glob(f"agent-collect*{name}*"))
-
-
-def test_collector_manifest_entries_and_timers(repo_root: Path) -> None:
-    manifest_text = _text(repo_root, f"{AGENT}/MANIFEST.toml")
-    data = tomllib.loads(manifest_text)
-    services = {row["Service"]: row for row in data["Services"]}
-    for name in ("sync", "calendar", "finance"):
-        service_row = services[f"agent-collect-{name}.service"]
-        assert service_row["Type"] == "unit"
-        assert service_row["State"] == "lazy"
-        assert service_row["Disabled"] is True
-        assert service_row["Oneshot"] is True
-        timer_row = services[f"agent-collect-{name}.timer"]
-        assert timer_row["Type"] == "unit"
-    assert 'Service = "agent-collect@' not in manifest_text
-    tmpfiles = _text(repo_root, "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
-    assert not re.search(r"agent-collect@|agent-collect-[a-z]+\.(timer|service) -", tmpfiles)
 
 
 def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
@@ -666,8 +427,10 @@ def test_component_quadlets_have_install_and_secret_hygiene(repo_root: Path) -> 
 def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
     agent = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
     immich = tomllib.loads(_text(repo_root, f"{IMMICH}/MANIFEST.toml"))
+    collectors = tomllib.loads(_text(repo_root, f"{MATERIA}/collectors/MANIFEST.toml"))
     agent_services = {row["Service"]: row for row in agent["Services"]}
     immich_services = {row["Service"]: row for row in immich["Services"]}
+    collectors_services = {row["Service"]: row for row in collectors["Services"]}
     for netfile, services, wanted in (
         ("agent-local.network", agent_services, "agent-local-network.service"),
         ("agent-gateway.network", agent_services, "agent-gateway-network.service"),
@@ -676,8 +439,7 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         ("agent-tools-egress.network", agent_services, "agent-tools-egress-network.service"),
         ("agent-immich.network", agent_services, "agent-immich-network.service"),
         ("agent-egress.network", agent_services, "agent-egress-network.service"),
-        ("agent-collect.network", agent_services, "agent-collect-network.service"),
-        ("agent-ffs.network", agent_services, "agent-ffs-network.service"),
+        ("collectors.network", collectors_services, "collectors-network.service"),
         ("immich.network", immich_services, "immich-network.service"),
     ):
         assert wanted in services, wanted
@@ -704,16 +466,11 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
             "agentgateway-egress.service",
             "agentgateway-agents-egress.service",
         },
-        "agent-collect.network": {
-            "agent-egress-proxy.service",
-            "agent-collect-calendar.service",
-            "agent-collect-finance.service",
-            "agent-mail-stream.service",
-        },
-        "agent-ffs.network": {
-            "agent-egress-proxy.service",
-            "agent-collect-sync.service",
-            "agent-collect-calendar.service",
+        "collectors.network": {
+            "mbsync.service",
+            "vdirsyncer.service",
+            "finance.service",
+            "ffsclient-history.service",
         },
         "immich.network": {
             "immich-postgres.service",
@@ -725,7 +482,7 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
     for netfile, want in expected.items():
         got = {
             name
-            for services in (agent_services, immich_services)
+            for services in (agent_services, immich_services, collectors_services)
             for name, row in services.items()
             if not name.endswith("-network.service") and netfile in row.get("RestartedBy", [])
         }
@@ -737,14 +494,19 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         "agent-tools.network",
         "agent-tools-egress.network",
         "agent-immich.network",
-        "agent-collect.network",
         "agent-egress.network",
-        "agent-ffs.network",
+        "collectors.network",
     ):
-        text = _text(repo_root, f"{AGENT}/{netfile}")
+        text = _text(
+            repo_root,
+            f"{AGENT}/{netfile}"
+            if netfile.startswith("agent-")
+            else f"{MATERIA}/collectors/{netfile}",
+        )
         lines = _lines(text)
         assert "NetworkDeleteOnStop=true" in lines, netfile
-        assert not any(line.startswith("NetworkName=") for line in lines), netfile
+        if netfile != "collectors.network":
+            assert not any(line.startswith("NetworkName=") for line in lines), netfile
     local = _lines(_text(repo_root, f"{AGENT}/agent-local.network"))
     assert "Options=no_default_route=true" in local
     assert "Internal=true" not in local
@@ -760,11 +522,11 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         assert "Options=no_default_route=true" in lines, netfile
         assert "IPv6=false" in lines, netfile
         assert "Internal=true" not in lines, netfile
-    ffs = _lines(_text(repo_root, f"{AGENT}/agent-ffs.network"))
-    assert "Subnet=10.89.73.0/24" in ffs and "Internal=true" in ffs
-    for netfile in ("agent-collect.network", "agent-egress.network"):
-        lines = _lines(_text(repo_root, f"{AGENT}/{netfile}"))
-        assert not any(line.startswith(("Subnet=", "Options=")) for line in lines), netfile
+    collectors_net = _lines(_text(repo_root, f"{MATERIA}/collectors/collectors.network"))
+    assert "NetworkName=collectors" in collectors_net
+    assert not any(line.startswith(("Subnet=", "Options=")) for line in collectors_net)
+    egress_net = _lines(_text(repo_root, f"{AGENT}/agent-egress.network"))
+    assert not any(line.startswith(("Subnet=", "Options=")) for line in egress_net)
     immich_net = _lines(_text(repo_root, f"{IMMICH}/immich.network"))
     assert "NetworkDeleteOnStop=true" in immich_net
     assert not any(line.startswith(("NetworkName=", "Options=")) for line in immich_net)
@@ -816,8 +578,6 @@ def _network_simulation(tmp_path: Path) -> dict[str, Path]:
         "        case $svc in\n"
         "          agent-local-network.service) bridge=systemd-agent-local ;;\n"
         "          agent-egress-network.service) bridge=systemd-agent-egress ;;\n"
-        "          agent-collect-network.service) bridge=systemd-agent-collect ;;\n"
-        "          agent-ffs-network.service) bridge=systemd-agent-ffs ;;\n"
         "          immich-network.service) bridge=systemd-immich ;;\n"
         "        esac\n"
         "        if [[ -n $bridge ]]; then\n"
@@ -829,9 +589,6 @@ def _network_simulation(tmp_path: Path) -> dict[str, Path]:
         "        case $svc in\n"
         "          agent-local.service | agent-model.service)\n"
         "            need=systemd-agent-local ;;\n"
-        "          agent-egress-proxy.service | agent-mail-stream.service | \\\n"
-        "            agent-collect-calendar.service | agent-collect-finance.service | agent-collect-sync.service)\n"
-        "            need=systemd-agent-collect ;;\n"
         "          immich-postgres.service | immich-valkey.service | immich-machine-learning.service | \\\n"
         "            immich-server.service)\n"
         "            need=systemd-immich ;;\n"
@@ -921,9 +678,8 @@ def test_runbook_recovers_missing_shared_network(repo_root: Path, tmp_path: Path
         "agent-gateway",
         "agent-proxy",
         "agent-immich",
-        "agent-collect",
         "agent-egress",
-        "agent-ffs",
+        "collectors",
         "immich",
     ):
         assert f"`{net}.network`" in section
@@ -959,7 +715,7 @@ def test_runbook_recovers_missing_shared_network(repo_root: Path, tmp_path: Path
     ]
     assert (sim["state"] / "stopped.log").read_text(encoding="utf-8") == ""
     started = (sim["state"] / "started.log").read_text(encoding="utf-8")
-    assert not re.search(r"immich|collect|browser|egress", started)
+    assert not re.search(r"immich|collectors|browser|egress", started)
 
 
 def test_runbook_blocked_removal_disconnects_foreign_without_deleting(

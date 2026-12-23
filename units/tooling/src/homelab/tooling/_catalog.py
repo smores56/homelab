@@ -64,6 +64,9 @@ APP_IMAGES: tuple[str, ...] = (
     # updates inappropriate.
     "warpgate|ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b",
     "agent-model|ghcr.io/ggml-org/llama.cpp:server-cuda",
+    # The tiny scheduled Firefox Sync history snapshot image: pinned upstream
+    # static binary only, no shell or package manager.
+    "ffsclient|built:units/ffsclient/image/Containerfile",
     # The edge public ingress (units/materia/state/components/gateway/caddy.container).
     # The official Caddy 2.x moving tag tracks the major release line; the
     # Caddyfile requires 2.6+ for its P-384 tls block. The host policy allows
@@ -77,7 +80,7 @@ APP_IMAGES: tuple[str, ...] = (
 INFRA_IMAGES: tuple[str, ...] = ("zot|ghcr.io/project-zot/zot:latest",)
 
 # The publish pipeline builds rows in this order; each is a built catalog row.
-PUBLISH_PLAN_ORDER: tuple[str, ...] = ("recovery",)
+PUBLISH_PLAN_ORDER: tuple[str, ...] = ("ffsclient", "recovery")
 
 # No built row derives FROM another built row's moving tag any more.
 DERIVES_FROM: dict[str, str] = {}

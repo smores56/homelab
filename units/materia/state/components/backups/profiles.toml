@@ -191,19 +191,19 @@ source = ["/state/beszel"]
 use = [{ name = "ssd", UNIT = "music" }]
 
 [profiles.music-ssd.backup]
-source = ["/raw/music", "/state/navidrome", "/state/beets"]
+source = ["/raw/music", "/state/navidrome"]
 
 [profiles.music-hdd]
 use = [{ name = "hdd", UNIT = "music" }]
 
 [profiles.music-hdd.backup]
-source = ["/raw/music", "/state/navidrome", "/state/beets"]
+source = ["/raw/music", "/state/navidrome"]
 
 [profiles.music-r2]
 use = [{ name = "r2", UNIT = "music" }]
 
 [profiles.music-r2.backup]
-source = ["/raw/music", "/state/navidrome", "/state/beets"]
+source = ["/raw/music", "/state/navidrome"]
 
 [profiles.wallpapers-ssd]
 use = [{ name = "ssd", UNIT = "wallpapers" }]
@@ -245,37 +245,19 @@ source = ["/raw/github"]
 use = [{ name = "ssd", UNIT = "feeds" }]
 
 [profiles.feeds-ssd.backup]
-source = ["/raw/email", "/raw/calendar", "/raw/finance", "/raw/history", "/state/agent/feeds"]
+source = ["/raw/email", "/raw/calendar", "/raw/finance", "/raw/history", "/raw/sdlc", "/state/collectors"]
 
 [profiles.feeds-hdd]
 use = [{ name = "hdd", UNIT = "feeds" }]
 
 [profiles.feeds-hdd.backup]
-source = ["/raw/email", "/raw/calendar", "/raw/finance", "/raw/history", "/state/agent/feeds"]
+source = ["/raw/email", "/raw/calendar", "/raw/finance", "/raw/history", "/raw/sdlc", "/state/collectors"]
 
 [profiles.feeds-r2]
 use = [{ name = "r2", UNIT = "feeds" }]
 
 [profiles.feeds-r2.backup]
-source = ["/raw/email", "/raw/calendar", "/raw/finance", "/raw/history", "/state/agent/feeds"]
-
-[profiles.sdlc-ssd]
-use = [{ name = "ssd", UNIT = "sdlc" }]
-
-[profiles.sdlc-ssd.backup]
-source = ["/raw/sdlc"]
-
-[profiles.sdlc-hdd]
-use = [{ name = "hdd", UNIT = "sdlc" }]
-
-[profiles.sdlc-hdd.backup]
-source = ["/raw/sdlc"]
-
-[profiles.sdlc-r2]
-use = [{ name = "r2", UNIT = "sdlc" }]
-
-[profiles.sdlc-r2.backup]
-source = ["/raw/sdlc"]
+source = ["/raw/email", "/raw/calendar", "/raw/finance", "/raw/history", "/raw/sdlc", "/state/collectors"]
 
 [profiles.agent-local-ssd]
 use = [{ name = "ssd", UNIT = "agent-local" }]

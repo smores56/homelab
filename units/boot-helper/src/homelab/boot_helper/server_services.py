@@ -20,8 +20,6 @@ from pathlib import Path
 
 ASSISTANT_UID = 967
 ASSISTANT_GID = 967
-COLLECTOR_UID = 1000
-COLLECTOR_GID = 1000
 
 
 def _env(name: str, default: str) -> str:
@@ -232,33 +230,7 @@ def _agent_config_seed(argv: list[str]) -> None:
         except FileNotFoundError:
             pass
 
-    # The source watcher's feed and the collectors' directories. The feed is
-    # collector-owned and world-readable inside the 0750 assistant root.
-    _install_dir(os.path.join(home, "watch"), 0o755)
-    _chown(os.path.join(home, "watch"), COLLECTOR_UID, COLLECTOR_GID)
-    _install_dir(os.path.join(home, "quarantine"), 0o755)
-    _chown(os.path.join(home, "quarantine"), COLLECTOR_UID, COLLECTOR_GID)
-    for directory in (
-        os.path.join(home, "index"),
-        os.path.join(home, "index", "hledger"),
-    ):
-        _install_dir(directory, 0o755)
-        _chown(directory, COLLECTOR_UID, COLLECTOR_GID)
-
-    # The projection's account mapping belongs to the operator, so it is seeded
-    # once and never rewritten: an edited copy is left alone at every boot.
-    accounts_source = os.path.join(template_dir, "hledger-accounts.json")
-    accounts_destination = os.path.join(home, "index", "hledger", "accounts.json")
-    if not os.path.lexists(accounts_destination):
-        Path(accounts_destination).write_bytes(Path(accounts_source).read_bytes())
-        _chown(accounts_destination, COLLECTOR_UID, COLLECTOR_GID)
-
-    # The Sync reader's session and the document it stages beside it.
-    sync_directory = os.path.join(home, "quarantine", "firefox-sync")
-    _install_dir(sync_directory, 0o700)
-    _chown(sync_directory, COLLECTOR_UID, COLLECTOR_GID)
-
-    print(f"agent-config-seed: {state} is seeded (config, workspace, watch, quarantine, index)")
+    print(f"agent-config-seed: {state} is seeded (config, workspace)")
 
 
 def agent_config_seed(argv: list[str]) -> int:

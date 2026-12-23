@@ -161,6 +161,7 @@ def test_ownership_mode_and_acls() -> None:
     assert table.dataset_owner_for("raw") == "smores:smores"
     assert table.dataset_mode_for("raw") == "0751"
     assert table.dataset_mode_for("raw/photos") == "0750"
+    assert table.dataset_owner_for("state/collectors") == "1000:1000"
     assert table.dataset_owner_for("state/beszel") == "root:root"
     assert table.dataset_mode_for("state/beszel") == "0750"
     assert table.dataset_owner_for("state/opdshelf") == "1000:1000"
@@ -172,7 +173,7 @@ def test_ownership_mode_and_acls() -> None:
     assert table.dataset_acl_for("raw/books") == "u:967:rX,u:1000:rwX"
     assert table.path_acl_for("/var/srv/files/todos") == "u:967:rwX,u:1000:rwX"
     assert table.path_acl_for("/srv/files/notes") == "u:967:rwX,u:1000:rwX"
-    assert table.path_acl_for("/var/lib/state/agent/feeds") == "u:967:rX"
+    assert table.path_acl_for("/var/lib/state/collectors") == ""
     assert table.path_acl_for("/var/srv/unlisted") == ""
     assert table.dataset_acl_for("raw/github") == ""
     for key in storage.DATASET_ROOT_ACL:
@@ -206,7 +207,7 @@ def test_mutability_agrees_on_shared_paths() -> None:
     assert table.path_mutability_for("/var/srv/history") == "user-mutable"
     assert table.path_mutability_for("/var/srv/sdlc") == "user-mutable"
     assert table.path_mutability_for("/var/srv/wallpapers") == "immutable"
-    assert table.path_mutability_for("/var/lib/state/agent/feeds") == "mutable"
+    assert table.path_mutability_for("/var/lib/state/collectors") == "mutable"
     assert table.path_mutability_for("/var/lib/cache/immich/media") == "rebuildable"
     for key, mutability in storage.DATASET_MUTABILITY.items():
         assert table.path_mutability_for(table.mountpoint_for(key)) == mutability
@@ -310,7 +311,7 @@ def test_mount_root_env_roots_mountpoints_but_not_stage_paths(
     assert table.lifecycle_plan()[0] == "tank/raw /tmp/root/var/srv raw"
     assert table.dataset_owner_for("raw") == "smores:smores"
     custom = StorageTable(mount_root="/tmp/root")
-    assert custom.readiness_instance("state/agent-feeds") == "state"
+    assert custom.readiness_instance("state/collectors") == "state"
     assert custom.mountpoint_aliases("raw/photos") == (
         "/tmp/root/var/srv/photos",
         "/tmp/root/srv/photos",
@@ -334,7 +335,7 @@ def test_stage_paths_and_readiness_instances() -> None:
     assert table.readiness_instance("raw/files") == "raw-files"
     assert table.readiness_instance("raw") == "raw"
     assert table.readiness_instance("state") == "state"
-    assert table.readiness_instance("state/agent-feeds") == "state"
+    assert table.readiness_instance("state/collectors") == "state"
     assert table.readiness_instance("cache") == "cache"
     for key in DATASET_ROOTS:
         instance = table.readiness_instance(key)
@@ -346,12 +347,12 @@ def test_stage_paths_and_readiness_instances() -> None:
     assert table.readiness_key("photos") is None
     assert table.readiness_key("data-files") is None
     assert table.readiness_key("state-apps") is None
-    assert table.readiness_key("state-agent-feeds") is None
+    assert table.readiness_key("state-collectors") is None
     assert table.readiness_key("cache") == "cache"
     assert table.readiness_key("state") == "state"
     assert table.readiness_mountpoint("cache") == "/var/lib/cache"
     assert table.readiness_mountpoint("raw/files") == "/var/srv/files"
-    assert table.readiness_mountpoint("state/agent-feeds") == "/var/lib/state/agent/feeds"
+    assert table.readiness_mountpoint("state/collectors") == "/var/lib/state/collectors"
     assert table.readiness_mountpoint("photos") is None
     assert table.is_lifecycle_ready("cache")
     assert not table.is_lifecycle_ready("raw")
@@ -364,23 +365,19 @@ def test_service_table_and_snapshot_paths() -> None:
     assert table.service_paths_for("photos") == ("/raw/photos", "/state/immich")
     assert table.service_paths_for("beszel") == ("/state/beszel",)
     assert table.service_paths_for("github") == ("/raw/github",)
-    assert table.service_paths_for("music") == (
-        "/raw/music",
-        "/state/navidrome",
-        "/state/beets",
-    )
+    assert table.service_paths_for("music") == ("/raw/music", "/state/navidrome")
     assert table.service_paths_for("feeds") == (
         "/raw/email",
         "/raw/calendar",
         "/raw/finance",
         "/raw/history",
-        "/state/agent/feeds",
+        "/raw/sdlc",
+        "/state/collectors",
     )
-    assert table.service_paths_for("sdlc") == ("/raw/sdlc",)
     assert table.service_paths_for("agent-local") == ("/state/agent/local",)
     assert table.service_paths_for("agent-coding") == ("/state/agent/coding",)
     assert table.service_paths_for("zot") == ("/state/zot",)
-    for missing in ("git", "agent-general"):
+    for missing in ("git", "agent-general", "sdlc"):
         with pytest.raises(KeyError):
             table.service_paths_for(missing)
     assert table.service_cadence_for("music") == "daily"
@@ -425,7 +422,7 @@ def test_service_table_and_snapshot_paths() -> None:
             }
     assert set(storage.SERVICES) == set(storage.UNITS)
     assert len(storage.SERVICES) == len(set(storage.SERVICES))
-    assert len(storage.SERVICES) == 12
+    assert len(storage.SERVICES) == 11
     assert table.lifecycle_plan()[0] == "tank/raw /var/srv raw"
     assert table.service_plan() == StorageTable().service_plan()
     plan = table.service_plan()
@@ -681,7 +678,7 @@ def test_storage_layout_cli_queries(
     assert code == 0 and out == "/var/lib/cache\n"
     code, out, _ = run("service_paths_for", "feeds")
     assert code == 0 and out == (
-        "/raw/email\n/raw/calendar\n/raw/finance\n/raw/history\n/state/agent/feeds\n"
+        "/raw/email\n/raw/calendar\n/raw/finance\n/raw/history\n/raw/sdlc\n/state/collectors\n"
     )
     code, out, _ = run("service_paths_for", "git")
     assert code == 1 and out == ""
@@ -703,6 +700,8 @@ def test_storage_layout_cli_queries(
     assert code == 0 and out == ""
     code, out, _ = run("dataset_volume_allowed", "Volume=/srv/wallpapers:/walls:z")
     assert code == 1 and out == ""
+    code, out, _ = run("dataset_volume_allowed", "Volume=/srv/music:/music:z")
+    assert code == 0 and out == ""
     code, out, _ = run("home_state_sources")
     assert code == 0 and out.splitlines() == [
         "/var/home/smores/.cache/zellij",

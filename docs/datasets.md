@@ -41,12 +41,12 @@ writable by definition.
 | `raw/books` | user-mutable | `<Author>/<Title>/<files>` |
 | `raw/music` | user-mutable | `<Artist>/<Album>/<files>`; beets organizes and tags in place |
 | `raw/wallpapers` | immutable | free tree, served static |
-| `raw/email` | user-mutable | `<YYYY>/<YYYYMMDDTHHMMSSZ>-<digest>.eml`, one file per message |
-| `raw/calendar` | user-mutable | `<collection>/<uid>.ics` (vdir) |
+| `raw/email` | user-mutable | Maildir tree: `INBOX/` and one directory per Fastmail folder |
+| `raw/calendar` | user-mutable | `<collection>/<uid>.ics` per event |
 | `raw/github` | user-mutable | reserved for the GitHub archive (#1198) |
-| `raw/finance` | user-mutable | SimpleFIN provider JSON, normalized JSON/CSV transactions, hledger journal |
-| `raw/history` | user-mutable | `ffsclient` browsing-history export |
-| `raw/sdlc` | user-mutable | SDLC shared state (deferred design) |
+| `raw/finance` | user-mutable | `provider.json`, `transactions.json`, `transactions.csv`, `finance.journal`, `accounts.json` |
+| `raw/history` | user-mutable | `history.json`, the Firefox Sync history snapshot |
+| `raw/sdlc` | user-mutable | read-only SDLC state export for the assistant |
 
 The pool's raw root is `smores:smores 0751`: the operator owns and reaches the
 trees directly, while other accounts get traverse-only directory access and

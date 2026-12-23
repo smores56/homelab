@@ -43,8 +43,9 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `syncthing` | smortress | rootful sync container, `config.xml.gotmpl`, `syncthing-config.service`/`syncthing-config.sh`, component `MANIFEST.toml` |
 | `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, component `MANIFEST.toml` |
 | `owner-secrets` | smortress, smorespro | root oneshot `owner-secrets-render.service`/`owner-secrets-render.sh` prepared to render the five `0600` `1000:1000` owner files under `/var/home/smores` from component-scoped Podman secrets (gh token, SSH key, shared OpenCode server password, Noctalia CalDAV password, wrapped sops age key); manifest declares `Secrets = []` and leaves the service `State = "lazy"`, `Disabled = true` until the owner adds the five `components.owner-secrets.*` leaves (see `docs/secrets.md`), component `MANIFEST.toml` |
-| `backups` | smortress | root oneshot `backup-secrets-render.service`/`backup-secrets-render.sh` extracting the existing `hosts.server.restic.password` and `hosts.server.r2` leaves at runtime to render `/run/homelab/secrets/restic-password.yaml` and `r2-credentials.yaml`; one shared `profiles.toml` and `backups-backup@.timer` with 12 services × `ssd`/`hdd`/`r2` concrete backup services and timer instances, component `MANIFEST.toml` |
-| `agent` | smortress | rootful numeric `967:967` assistant, model, gateway broker and egress proxy, rootful numeric `1000:1000` coding agent, egress-proxy, browser, config and source-watch containers, `templates/` (`AGENTS.md`, `opencode.json`, `egress-policy.json`, `watch-roots.json`, `hledger-accounts.json`, `coding/`), shared networks, collectors, mail stream, assistant updater, browser CDP socket proxy, component `MANIFEST.toml` |
+| `backups` | smortress | root oneshot `backup-secrets-render.service`/`backup-secrets-render.sh` extracting the existing `hosts.server.restic.password` and `hosts.server.r2` leaves at runtime to render `/run/homelab/secrets/restic-password.yaml` and `r2-credentials.yaml`; one shared `profiles.toml` and `backups-backup@.timer` with 11 services × `ssd`/`hdd`/`r2` concrete backup services and timer instances, component `MANIFEST.toml` |
+| `agent` | smortress | rootful numeric `967:967` assistant, model, gateway broker and egress proxy, rootful numeric `1000:1000` coding agent, browser and config containers, `templates/` (`AGENTS.md`, `opencode.json`, `coding/`), shared networks, assistant updater, browser CDP socket proxy, component `MANIFEST.toml` |
+| `collectors` | smortress | upstream `mbsync`, `vdirsyncer`, `hledger` finance and `beets` containers, the tiny `ffsclient` image, `collectors-finance.sh`, `collectors.network`, component `MANIFEST.toml` |
 | `host-jobs` | smortress | GitHub capture and tailnet Serve reconciler, component `MANIFEST.toml` |
 | `zot` | smortress | pull-through registry cache container and `config.json`, component `MANIFEST.toml` |
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
@@ -58,8 +59,8 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 `components.<component>.<secret>` holds declared component-scoped runtime
 secrets and the other unit-owner roots hold host boot/runtime-backup sources,
 legacy `dotfiles` values, tofu and recovery credentials. The `owner-secrets` and
-`agent` Fastmail additions are migration-gated: no manifest declares a leaf
-absent from the tracked vault, and the `backups` renderer reads the existing
+`collectors` additions are migration-gated: no manifest declares a leaf absent
+from the tracked vault, and the `backups` renderer reads the existing
 `hosts.server.restic.password` and `hosts.server.r2` leaves directly.
 `docs/secrets.md` owns the credential rows, namespaces, migration gates and
 rotation; live apply, upgrade and proof steps stay in
@@ -154,20 +155,16 @@ and restore notes are in `docs/secrets.md`.
 - `gateway`: the Materia tests, `python3 -m homelab.edge.check` and
   `uv run --locked --all-packages pytest units/hosts/edge/tests` cover the Caddyfile,
   apply program, caddy/recovery Quadlets and edge units.
-- `agent` and `host-jobs`: the Materia tests cover them; the agent runtime drill
-  and data-plane checks remain in the server tests.
+- `agent`, `collectors` and `host-jobs`: the Materia tests cover them; the
+  agent runtime drill and collector checks remain in the server tests.
 - `agent-laptop`: the Materia tests cover the manifest, native networks and
   gateway configs; `uv run --locked --all-packages pytest units/hosts/laptop/tests`
   covers the laptop manifest, controller and staged-key contract.
 - `zot`: the Materia tests cover the pull-through cache config.
-- Application packages: `units/agents/agent-egress/README.md` documents its run
-  commands, state and configuration;
-  `units/agents/data-plane/README.md` covers the collectors and
-  `units/recovery/README.md` the reader library. Their tests are:
+- Application packages: `units/recovery/README.md` covers the reader library and
+  `units/ffsclient/README.md` the tiny history-collector image. Their tests are:
 
   ```sh
-  uv run --locked --all-packages pytest units/agents/agent-egress/tests
-  uv run --locked --all-packages pytest units/agents/data-plane/tests
   uv run --locked --all-packages pytest units/recovery/tests
   uv run --locked --all-packages pytest units/homelab/tests
   ```
@@ -303,19 +300,20 @@ central vault with `/usr/bin/sops` and the machine age identity, rendering
 The `agent` component carries the personal assistant, local model, gateway
 broker `agentgateway` and secret-free egress proxy `agentgateway-egress`, the
 agent-facing MCP broker `agentgateway-agents` and its secret-free egress adapter
-`agentgateway-agents-egress`, collectors, mail stream and assistant updater;
-the grouped `backups` component owns the feeds, agent-local and agent-coding
-backup profiles. The prepared
-`agent-mail-stream` resource dials `imap.fastmail.com:993` with the Mail-only
-`agent-fastmail-mail-password`, and `agent-collect-calendar` dials
+`agentgateway-agents-egress`, and the assistant updater; the grouped `backups`
+component owns the feeds, agent-local and agent-coding backup profiles. The
+`collectors` component owns the upstream mbsync, vdirsyncer, finance, ffsclient
+and beets workloads on its own `collectors` bridge; `mbsync.service` dials
+`imap.fastmail.com:993` with the Mail-only
+`collectors-fastmail-mail-password`, `vdirsyncer.service` dials
 `https://caldav.fastmail.com/dav/` with the separate Calendars-scoped
-`agent-fastmail-calendar-password` shared with vdirsyncer/Noctalia. Both
-Fastmail leaves are pending the owner/operator SOPS migration: the `agent`
-manifest declares neither until they exist in the tracked vault, and the
-prepared services stay `Disabled = true` and fail closed for the missing
-Podman secrets. There is no JMAP
-token, JMAP adapter or mailbox tool surface. The `host-jobs` component carries
-the GitHub capture and the tailnet Serve reconciler. The
+`collectors-fastmail-calendar-password` shared with vdirsyncer/Noctalia, and
+`finance.service` reads `collectors-simplefin-access-url`. All three collector
+leaves are pending the owner/operator SOPS migration: the `collectors` manifest
+declares `Secrets = []` until they exist in the tracked vault, and the services
+fail closed for the missing Podman secrets. There is no JMAP token, JMAP
+adapter or mailbox tool surface. The `host-jobs` component carries the GitHub
+capture and the tailnet Serve reconciler. The
 gateway broker is the only holder of the Immich API key, serves MCP at fixed
 `10.89.75.2:18011` on the no-default-route `agent-gateway.network`
 (`10.89.75.0/24`), and reaches only the internal `agent-immich.network`
@@ -341,7 +339,7 @@ only the GitHub token and TinyFish key, binds `10.89.79.2:18014` and
 `agent_tools_guard` in `ExecStartPost`, admitting host uid 1000 to `:18014` and
 host root to `:18015` while dropping other host users and routed peers. See the
 runbook §5.28 recovery matrix for their `RestartedBy` consumers. Live sign-in,
-WebUI, model, runtime drill, data-plane, backup and home-restore steps stay in
+WebUI, model, runtime drill, collector, backup and home-restore steps stay in
 `units/hosts/server/runbook.md` (§5.4–§5.13, §6.3, §6.5, §7.1); the gateway and
 search proofs are §5.5–§5.6, and the agent's read paths are §5.13.
 

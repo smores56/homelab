@@ -197,7 +197,7 @@ migration in `docs/secrets.md` adds the leaves and manifest entries:
 | `components.owner-secrets.github-token` | `~/.config/gh/token` | existing `dotfiles.engine.github.personal_pat` value |
 | `components.owner-secrets.smortress-private-key` | `~/.ssh/id_smortress` | existing `dotfiles.engine.ssh.smortress_private_key` value |
 | `components.owner-secrets.opencode-server-password` | `~/.config/opencode/server-password` | existing `dotfiles.engine.opencode.remote_password` value; shared by the coding and assistant wrappers |
-| `components.owner-secrets.fastmail-caldav-password` | `~/.config/noctalia/fastmail-caldav-password` | existing `dotfiles.engine.fastmail.calendar_app_password` value; matches `agent-fastmail-calendar-password` |
+| `components.owner-secrets.fastmail-caldav-password` | `~/.config/noctalia/fastmail-caldav-password` | existing `dotfiles.engine.fastmail.calendar_app_password` value; matches `components.collectors.collectors-fastmail-calendar-password` |
 | `components.owner-secrets.sops-age-key` | `~/.config/sops/keys.age` | owner-supplied wrapped age key; no vault leaf source exists today |
 
 The existing `dotfiles.engine.*` leaves remain encrypted in the tracked vault

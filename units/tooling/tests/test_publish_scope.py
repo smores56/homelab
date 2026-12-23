@@ -80,7 +80,7 @@ def test_scope_of_path_is_the_artifact_it_can_change() -> None:
         (
             "server",
             "neither",
-            "units/agents/data-plane/src/homelab/data_plane/collectors/raw/browsing_sync.py",
+            "units/hosts/server/tests/test_collectors.py",
         ),
         ("server", "neither", "units/homelab/src/homelab/core/proxy_core.py"),
         ("server", "neither", "docs/conventions.md"),
@@ -153,9 +153,7 @@ def test_each_host_boot_set_derives_from_its_static_containerfile() -> None:
         else:
             assert scope.runtime_patterns == ()
     assert (
-        derive_scope(REPO, "server").scope_of(
-            "units/agents/data-plane/src/homelab/data_plane/__init__.py"
-        )
+        derive_scope(REPO, "server").scope_of("units/hosts/server/tests/test_collectors.py")
         == "neither"
     )
 

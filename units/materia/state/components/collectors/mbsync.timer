@@ -1,0 +1,11 @@
+[Unit]
+Description=Every fifteen minutes, mirror Fastmail into /srv/email
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+AccuracySec=1m
+Persistent=true
+Unit=mbsync.service
+
+[Install]
+WantedBy=timers.target

@@ -9,7 +9,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "units" / "tooling" / "src"
+FFSCLIENT = "ffsclient\tunits/ffsclient/image/Containerfile\n"
 RECOVERY = "recovery\tunits/recovery/image/Containerfile\n"
+ALL_ROWS = FFSCLIENT + RECOVERY
 
 
 def run_cli(args: list[str], *, cwd: Path = REPO) -> subprocess.CompletedProcess[str]:
@@ -39,7 +41,7 @@ def test_all_rows_are_the_remaining_built_application_images() -> None:
     assert proc.stdout == RECOVERY
     all_rows = run_cli(["publish-plan", "--all"])
     assert all_rows.returncode == 0, all_rows.stderr
-    assert all_rows.stdout == RECOVERY
+    assert all_rows.stdout == ALL_ROWS
 
 
 def test_plan_selects_rows_from_copy_sources() -> None:
@@ -94,10 +96,10 @@ def test_dispatch_and_first_push_build_every_row() -> None:
     ).stdout.strip()
     first = run_cli(["publish-plan", "--changed", "0" * 40, head])
     assert first.returncode == 0
-    assert first.stdout == RECOVERY
+    assert first.stdout == ALL_ROWS
     missing = run_cli(["publish-plan", "--changed", "deadbeef", head])
     assert missing.returncode == 0
-    assert missing.stdout == RECOVERY
+    assert missing.stdout == ALL_ROWS
 
 
 def test_unchanged_range_and_machine_readable_formats() -> None:
@@ -139,7 +141,7 @@ def test_two_halves_write_separate_matrix_outputs() -> None:
     )
     assert proc.returncode == 0
     assert "base_matrix={" in proc.stdout
-    assert "base_count=1" in proc.stdout
+    assert "base_count=2" in proc.stdout
     assert "derived_" not in proc.stdout
     derived = run_cli(
         [
@@ -176,4 +178,4 @@ def test_plan_refuses_bad_arguments_and_missing_rows(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
     missing = run_cli(["publish-plan", "--all"], cwd=tmp_path)
     assert missing.returncode == 2
-    assert "the row 'recovery' builds from" in missing.stderr
+    assert "the row 'ffsclient' builds from" in missing.stderr

@@ -14,7 +14,7 @@ def test_backup_resources_match_the_single_spec_byte_for_byte(
 ) -> None:
     generated = backups.plan(repo_root)
     assert generated.stale == ()
-    assert len(generated.files) == 39
+    assert len(generated.files) == 36
     assert [component.name for component in backups.BACKUP_SPEC.components] == ["backups"]
     component = backups.BACKUP_SPEC.components[0]
     manifest_rel = "units/materia/state/components/backups/MANIFEST.toml"
@@ -56,5 +56,5 @@ def test_backup_resources_match_the_single_spec_byte_for_byte(
     out = io.StringIO()
     errors = io.StringIO()
     assert backups.check(repo_root, out=out, errors=errors) == 0
-    assert "39 generated backup file(s) match" in out.getvalue()
+    assert "36 generated backup file(s) match" in out.getvalue()
     assert errors.getvalue() == ""

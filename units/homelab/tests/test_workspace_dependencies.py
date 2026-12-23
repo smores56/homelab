@@ -537,10 +537,8 @@ homelab-target = { workspace = true }
 def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> None:
     units = load_workspace_units(repo_root)
     assert {unit.distribution for unit in units} == {
-        "homelab-agent-egress",
         "homelab-boot-helper",
         "homelab-core",
-        "homelab-data-plane",
         "homelab-edge",
         "homelab-laptop",
         "homelab-materia",
@@ -555,10 +553,8 @@ def test_workspace_ownership_resolves_homelab_subpackages(repo_root: Path) -> No
         "homelab-sdlc",
     }
     owners = build_ownership_map(units)
-    assert owners["homelab.agent_egress"] == "homelab-agent-egress"
     assert owners["homelab.boot_helper"] == "homelab-boot-helper"
     assert owners["homelab.core"] == "homelab-core"
-    assert owners["homelab.data_plane"] == "homelab-data-plane"
     assert owners["homelab.recovery"] == "homelab-recovery"
     assert owners["homelab.testing"] == "homelab-core"
     assert owners["homelab.sdlc"] == "homelab-sdlc"
@@ -643,16 +639,16 @@ exclude = ["units/group"]
 def test_mise_graph_negative_fixture_detects_missing_nested_edge() -> None:
     projects: list[dict[str, Any]] = [
         {
-            "id": "uv:homelab-agent-egress",
-            "root": "units/agents/agent-egress",
+            "id": "uv:homelab-recovery",
+            "root": "units/recovery",
             "dependencies": [],
         },
         {"id": "uv:homelab-core", "root": "units/homelab", "dependencies": []},
     ]
-    edge = WorkspaceEdge("units/agents/agent-egress", "units/homelab", "homelab-core")
+    edge = WorkspaceEdge("units/recovery", "units/homelab", "homelab-core")
     missing = missing_mise_graph_edges(projects, [edge])
     assert len(missing) == 1
-    assert "units/agents/agent-egress" in missing[0]
+    assert "units/recovery" in missing[0]
     assert "uv:homelab-core" in missing[0]
 
 

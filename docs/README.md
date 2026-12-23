@@ -8,7 +8,7 @@ the owning unit's `README.md`/`runbook.md`.
 | `conventions.md` | The rules the homelab repositories share: the machine/human boundary, naming, layout, ownership, and secrets. Read it before adding a path or a file. This is the one ownership and layout map. |
 | `datasets.md` | What a `raw/` tree may hold, what belongs in `state/` and `cache/`, and the mount rule that enforces it. |
 | `recovery-kit.md` | What has to survive every machine, and the drill that proves it. Start here. |
-| `agent-data-plane.md` | What an agent reads: per feed, the mount it is read at, what a feed's `state.json` means, and how a folder name is encoded on disk. |
+| `collectors.md` | What writes each raw dataset, its schedule and layout, and how the assistant reads it directly without a feed ledger. |
 | `secrets.md` | One row per credential: where it lives, who reads it, how it rotates. |
 
 Unit operations and local checks live beside their code. In particular,

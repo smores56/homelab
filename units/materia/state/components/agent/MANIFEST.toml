@@ -1,24 +1,16 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-coding-password", "agent-immich-api-key", "agent-simplefin-access-url", "agent-tinyfish-api-key"]
+Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-coding-password", "agent-immich-api-key", "agent-tinyfish-api-key"]
 
-Scripts = ["agent-egress.sh", "agent-gateway-guard.sh", "assistant-opencode-update.sh", "agent-netavark-cleanup.sh", "templates/coding/entrypoint.sh"]
-
-[[Services]]
-Service = "source-watch.service"
-RestartedBy = ["source-watch.container", "templates/watch-roots.json"]
+Scripts = ["agent-gateway-guard.sh", "assistant-opencode-update.sh", "templates/coding/entrypoint.sh"]
 
 [[Services]]
 Service = "agent-config.service"
-RestartedBy = ["agent-config.container", "templates/hledger-accounts.json"]
+RestartedBy = ["agent-config.container", "templates/AGENTS.md", "templates/opencode.json"]
 
 [[Services]]
 Service = "agent-local-network.service"
 RestartedBy = ["agent-local.network"]
-
-[[Services]]
-Service = "agent-egress-network.service"
-RestartedBy = ["agent-egress.network", "agent-egress.sh", "agent-egress.nft"]
 
 [[Services]]
 Service = "agent-gateway-network.service"
@@ -37,16 +29,12 @@ Service = "agent-tools-egress-network.service"
 RestartedBy = ["agent-tools-egress.network"]
 
 [[Services]]
+Service = "agent-egress-network.service"
+RestartedBy = ["agent-egress.network"]
+
+[[Services]]
 Service = "agent-immich-network.service"
 RestartedBy = ["agent-immich.network"]
-
-[[Services]]
-Service = "agent-collect-network.service"
-RestartedBy = ["agent-collect.network"]
-
-[[Services]]
-Service = "agent-ffs-network.service"
-RestartedBy = ["agent-ffs.network", "agent-netavark-cleanup.sh"]
 
 [[Services]]
 Service = "agent-model.service"
@@ -109,65 +97,8 @@ State = "lazy"
 RestartedBy = ["agent-immich.network"]
 
 [[Services]]
-Service = "agent-egress-proxy.service"
-RestartedBy = [
-  "agent-egress-proxy.container",
-  "templates/egress-policy.json",
-  "agent-ffs.network",
-  "agent-collect.network",
-]
-
-[[Services]]
 Service = "browser.service"
 RestartedBy = ["browser.container"]
-
-[[Services]]
-Service = "agent-collect-sync.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["agent-collect-sync.service", "agent-ffs.network"]
-
-[[Services]]
-Service = "agent-collect-calendar.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["agent-collect-calendar.service", "agent-ffs.network", "agent-collect.network"]
-
-[[Services]]
-Service = "agent-collect-finance.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["agent-collect-finance.service", "agent-collect.network"]
-
-[[Services]]
-Service = "agent-collect-sync.timer"
-Type = "unit"
-RestartedBy = ["agent-collect-sync.timer"]
-
-[[Services]]
-Service = "agent-collect-calendar.timer"
-Type = "unit"
-# Gated on the owner/operator Fastmail SOPS migration in docs/secrets.md.
-Disabled = true
-RestartedBy = ["agent-collect-calendar.timer"]
-
-[[Services]]
-Service = "agent-collect-finance.timer"
-Type = "unit"
-RestartedBy = ["agent-collect-finance.timer"]
-
-[[Services]]
-Service = "agent-mail-stream.service"
-Type = "unit"
-# Gated on the owner/operator Fastmail SOPS migration in docs/secrets.md.
-Disabled = true
-RestartedBy = ["agent-mail-stream.service", "agent-collect.network"]
 
 [[Services]]
 Service = "assistant-opencode-update.service"
@@ -181,7 +112,6 @@ RestartedBy = ["assistant-opencode-update.service", "assistant-opencode-update.s
 Service = "assistant-opencode-update.timer"
 Type = "unit"
 RestartedBy = ["assistant-opencode-update.timer"]
-
 
 [[Services]]
 Service = "browser-cdp-proxy.socket"
