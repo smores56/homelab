@@ -210,9 +210,7 @@ def test_script_write_walk_ignores_non_sh_and_non_root_files(tmp_path: Path) -> 
     assert table.script_write_findings([str(scripts)]) == []
 
 
-def test_home_state_and_mount_findings_through_cli(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_mount_findings_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "bad.sh").write_text("podman run --volume /srv/wallpapers:/walls:rw image\n")
@@ -220,32 +218,17 @@ def test_home_state_and_mount_findings_through_cli(
     captured = capsys.readouterr()
     assert code == 0
     assert "raw/wallpapers is immutable" in captured.out
-    code = main(["storage-layout", "home_state_covered_by", "/var/home/smores/.ssh"])
-    assert code == 1
-    assert capsys.readouterr().out == ""
     code = main(["storage-layout", "write_path_finding", "/srv/unlisted"])
     assert code == 0
     assert capsys.readouterr().out == "/var/srv/unlisted is not a declared write root\n"
 
 
-def test_quota_and_acl_partition_invariants() -> None:
+def test_acl_partition_invariants() -> None:
     table = StorageTable()
-    for path, quota in storage_quotas().items():
-        assert table.path_class_for(path) is not None
-        assert quota[-1] in "KMGT" and quota[:-1].isdigit()
-    assert len(set(table.project_id_for(path) for path in storage_quotas())) == len(
-        storage_quotas()
-    )
     for path in storage_path_acl_keys():
         assert table.path_acl_default_for(path)
     for key in storage_dataset_acl_keys():
         assert table.dataset_acl_default_for(key)
-
-
-def storage_quotas() -> dict[str, str]:
-    from homelab.boot_helper import storage
-
-    return storage.PROJECT_QUOTA
 
 
 def storage_path_acl_keys() -> tuple[str, ...]:

@@ -116,10 +116,11 @@ A decision that justifies nothing is ceremony and `sdlc check` refuses it.
 
 ## Review loop
 
-The human runs `sdlc review <feature>` (`sr`), which writes their revdiff notes
-to `features/<slug>/reviews/<timestamp>.md` and commits them. Read them with
-`sdlc show <feature> --reviews`. An addressed review is deleted by the agent in
-the commit that addresses it; the listing follows the filesystem.
+The human runs `sdlc review <feature>` (`sr`), which opens a numbered-body
+notes file in `$VISUAL`/`$EDITOR` and writes their `## <line>`, `## <start>-<end>`
+or `## file` notes to `features/<slug>/reviews/<timestamp>.md` and commits them.
+Read them with `sdlc show <feature> --reviews`. An addressed review is deleted by
+the agent in the commit that addresses it; the listing follows the filesystem.
 
 ## Rules
 

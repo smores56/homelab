@@ -14,10 +14,11 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
+import tempfile
 from collections import namedtuple
-from typing import Any
 
 try:
     from . import sdlc_check
@@ -27,11 +28,7 @@ except ImportError:  # direct script execution from the dotfiles shim
 TERMINAL_TASK_STATUSES = ("done", "abandoned")
 UNFINISHED_FEATURE_STATUSES = ("proposed", "active", "review")
 
-REVDIFF_NOTE_RE = re.compile(
-    r"^## (?P<file>.+?):(?P<start>\d+)(?:-(?P<end>\d+))? \((?P<type>\+|-| )\)$"
-)
-REVDIFF_FILE_RE = re.compile(r"^## (?P<file>.+) \(file-level\)$")
-
+REVIEW_HEADING_RE = re.compile(r"^## (?:(?P<start>\d+)(?:-(?P<end>\d+))?|(?P<file>file))$")
 ReviewNote = namedtuple("ReviewNote", "file start end text")
 Approval = namedtuple("Approval", "state approver")
 
@@ -211,34 +208,96 @@ def print_reviews(feature, full=False):
                 print(f"\n[{path}]\n{handle.read().rstrip()}")
 
 
-def parse_revdiff_annotations(text):
-    """Parse revdiff's `## file:line (type)` records into anchored notes."""
-    notes: list[dict[str, Any]] = []
-    current: dict[str, Any] | None = None
-    for raw in (text or "").split("\n"):
-        note_match = REVDIFF_NOTE_RE.match(raw)
-        file_match = None if note_match else REVDIFF_FILE_RE.match(raw)
-        parsed = note_match or file_match
-        if parsed is not None:
-            current = {
-                "file": parsed.group("file"),
-                "start": int(note_match.group("start")) if note_match else None,
-                "end": int(note_match.group("end"))
-                if note_match and note_match.group("end")
-                else None,
-                "lines": [],
-            }
-            notes.append(current)
-        elif current is not None:
-            # revdiff prefixes body lines that would look like a record header.
-            escaped = raw.startswith(" ") and raw[1:].lstrip(" ").startswith("## ")
-            current["lines"].append(raw[1:] if escaped else raw)
-    for note in notes:
-        lines = note["lines"]
+def review_template(name, title, body):
+    header = [
+        f"# Review notes for {name} — {title}",
+        "#",
+        "# Write each note under its own heading, then save and quit:",
+        "#   ## 3      one body line",
+        "#   ## 10-12  a line range",
+        "#   ## file   the whole feature",
+        "# Leave the file with no headings to cancel.",
+        "#",
+        "# --- feature body ---",
+    ]
+    numbered = [f"# {number:4d}| {clean(line)}" for number, line in enumerate(body.split("\n"), 1)]
+    return "\n".join(header + numbered) + "\n"
+
+
+def parse_review_notes(text, body, name):
+    """Parse `## <line>`, `## <start>-<end>` and `## file` note headings."""
+    notes: list[ReviewNote] = []
+    body_lines = body.split("\n")
+    current_start: int | None = None
+    current_end: int | None = None
+    current_lines: list[str] | None = None
+
+    def finish() -> None:
+        nonlocal current_start, current_end, current_lines
+        if current_lines is None:
+            return
+        lines = current_lines
         while lines and not lines[-1].strip():
             lines.pop()
-        note["text"] = "\n".join(line.rstrip() for line in lines).strip()
-    return [ReviewNote(note["file"], note["start"], note["end"], note["text"]) for note in notes]
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        text_value = "\n".join(line.rstrip() for line in lines).strip()
+        if text_value:
+            notes.append(ReviewNote(name, current_start, current_end, text_value))
+        current_start = None
+        current_end = None
+        current_lines = None
+
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.rstrip()
+        if line.startswith("## "):
+            finish()
+            match = REVIEW_HEADING_RE.match(line)
+            if match is None:
+                raise CliError(f"notes line {number}: bad heading {line!r}")
+            if match.group("file"):
+                current_start = None
+                current_end = None
+                current_lines = []
+            else:
+                start = int(match.group("start"))
+                end = int(match.group("end")) if match.group("end") else None
+                if start < 1 or start > len(body_lines):
+                    raise CliError(f"notes line {number}: line {start} is outside the feature body")
+                if end is not None and (end < start or end > len(body_lines)):
+                    raise CliError(f"notes line {number}: line range {start}-{end} is invalid")
+                current_start = start
+                current_end = end
+                current_lines = []
+        elif current_lines is None:
+            if line.strip() and not line.startswith("#"):
+                raise CliError(f"notes line {number}: text before the first heading")
+        else:
+            current_lines.append(line)
+    finish()
+    return notes
+
+
+def edit_review_notes(template):
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vi"
+    command = shlex.split(editor)
+    if not command:
+        raise CliError("editor is empty")
+    handle, path = tempfile.mkstemp(prefix="sdlc-review-", suffix=".md")
+    os.close(handle)
+    try:
+        with open(path, "w", encoding="utf-8") as stream:
+            stream.write(template)
+        try:
+            proc = subprocess.run([*command, path])
+        except FileNotFoundError:
+            raise CliError(f"editor not found: {command[0]}") from None
+        if proc.returncode != 0:
+            raise CliError(f"editor exited {proc.returncode}")
+        with open(path, encoding="utf-8") as stream:
+            return stream.read()
+    finally:
+        os.unlink(path)
 
 
 def review_quote(note, body_lines, limit=20):
@@ -546,35 +605,14 @@ def cmd_review(args):
     feature = resolve_feature(args.feature, root)
     slug = feature.id.split(":", 1)[1]
     name = f"{slug}.md"
-    env = {key: value for key, value in os.environ.items() if key != "REVDIFF_OUTPUT"}
-    try:
-        proc = subprocess.run(
-            ["revdiff", "--stdin", "--stdin-name", name, "--no-tree", "--wrap"],
-            input=feature.body,
-            stdout=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            env=env,
-        )
-    except FileNotFoundError:
-        raise CliError("revdiff not found on PATH") from None
-    if proc.returncode not in (0, 10):
-        raise CliError(f"revdiff exited {proc.returncode}")
-
-    notes = parse_revdiff_annotations(proc.stdout)
-    anchored = sorted({note.file for note in notes if note.file != name})
-    if anchored:
-        raise CliError(
-            "revdiff anchored to {}, not {}: the body parsed as a diff".format(
-                ", ".join(anchored), name
-            )
-        )
-    notes = [note for note in notes if note.text]
+    title = feature.data.get("title") or ""
+    text = edit_review_notes(review_template(name, title, feature.body))
+    notes = parse_review_notes(text, feature.body, name)
     if not notes:
-        print("no review notes (annotate in revdiff, then quit with q)")
+        print("no review notes")
         return
 
-    rendered = render_review(feature.data.get("title") or "", feature.body, notes, feature.id)
+    rendered = render_review(title, feature.body, notes, feature.id)
     if args.dry_run:
         print(rendered, end="")
         return
@@ -737,7 +775,7 @@ def build_parser():
 
     p = command(
         "review",
-        "annotate a feature in revdiff and commit the notes under features/<slug>/reviews/",
+        "annotate a feature in your editor and commit the notes under features/<slug>/reviews/",
     )
     feature_arg(p)
     p.add_argument(

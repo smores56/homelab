@@ -1,4 +1,4 @@
-"""`sdlc review` writes revdiff notes into the state tree and commits them."""
+"""`sdlc review` collects editor notes into the state tree and commits them."""
 
 import json
 import os
@@ -13,27 +13,24 @@ import support
 
 COMMANDS = os.path.join(support.MODULE_DIR, "sdlc_commands.py")
 
-FAKE_REVDIFF = """#!{python}
+FAKE_EDITOR = """#!{python}
 import json, os, sys
 
 state = os.environ["FAKE_GH_STATE"]
-args = sys.argv[1:]
-with open(os.path.join(state, "revdiff.jsonl"), "a") as fh:
-    fh.write(json.dumps(args) + "\\n")
-source = sys.stdin.read()
-with open(os.path.join(state, "reviewed-body.md"), "w") as fh:
-    fh.write(source)
-with open(os.path.join(state, "revdiff-env.json"), "w") as fh:
-    json.dump({"REVDIFF_OUTPUT": os.environ.get("REVDIFF_OUTPUT")}, fh)
-path = os.path.join(state, "revdiff-export.md")
-if os.path.exists(path):
-    with open(path) as fh:
-        sys.stdout.write(fh.read())
+path = sys.argv[1]
+with open(os.path.join(state, "editor-calls.jsonl"), "a") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+with open(os.path.join(state, "editor-template.md"), "w") as fh:
+    fh.write(open(path).read())
+notes = os.path.join(state, "review-notes.md")
+if os.path.exists(notes):
+    with open(path, "w") as fh:
+        fh.write(open(notes).read())
 """
 
 
 BODY = "## Intent\n\nDo the thing.\n\n## Delta\n\nMore."
-EXPORT = "## state-hooks.md:3 ( )\nTighten this.\n"
+NOTES = "## 3\nTighten this.\n"
 
 
 def write(path, text):
@@ -63,7 +60,8 @@ class ReviewTest(unittest.TestCase):
             "+++\n\n"
             f"{BODY}\n",
         )
-        support.write_script(self.bin, "revdiff", FAKE_REVDIFF)
+        support.write_script(self.bin, "review-editor", FAKE_EDITOR)
+        self.editor = os.path.join(self.bin, "review-editor")
         self.git("init", "-q")
         self.git("config", "user.email", "sam@example.com")
         self.git("config", "user.name", "Sam")
@@ -78,8 +76,8 @@ class ReviewTest(unittest.TestCase):
     def serve(self, name, payload):
         write(os.path.join(self.state, name), payload)
 
-    def export(self, text=EXPORT):
-        self.serve("revdiff-export.md", text)
+    def export(self, text=NOTES):
+        self.serve("review-notes.md", text)
 
     def review_paths(self, tree=None):
         directory = os.path.join(tree or self.tree, "features", "state-hooks", "reviews")
@@ -98,6 +96,8 @@ class ReviewTest(unittest.TestCase):
         env = dict(os.environ)
         env["PATH"] = self.bin + os.pathsep + env.get("PATH", "")
         env["FAKE_GH_STATE"] = self.state
+        env["EDITOR"] = self.editor
+        env.pop("VISUAL", None)
         env.pop("AI_SDLC_STATE", None)
         return subprocess.run(
             [sys.executable, COMMANDS, *args],
@@ -136,18 +136,23 @@ class ReviewTest(unittest.TestCase):
         self.assertIn(os.path.relpath(paths[0], self.tree), names)
         self.assertEqual(self.git("status", "--porcelain"), "")
 
-    def test_hands_the_body_prose_to_revdiff(self):
-        self.export()
-        self.run_sdlc("review", "state-hooks", "--root", self.tree)
-        args = self.recorded("revdiff.jsonl")[0]
-        self.assertIn("--stdin", args)
-        self.assertIn("--no-tree", args)
-        self.assertIn("--wrap", args)
-        self.assertEqual(args[args.index("--stdin-name") + 1], "state-hooks.md")
-        with open(os.path.join(self.state, "reviewed-body.md")) as handle:
-            self.assertEqual(handle.read(), BODY)
-        with open(os.path.join(self.state, "revdiff-env.json")) as handle:
-            self.assertIsNone(json.load(handle)["REVDIFF_OUTPUT"])
+    def test_editor_gets_numbered_body_and_then_notes_are_quoted(self):
+        self.export("## 5-7\nWrap this up.\n")
+        out = self.run_sdlc("review", "state-hooks", "--root", self.tree)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        calls = self.recorded("editor-calls.jsonl")
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0][0].endswith(".md"))
+        with open(os.path.join(self.state, "editor-template.md")) as handle:
+            template = handle.read()
+        self.assertIn("# Review notes for state-hooks.md — Fast path", template)
+        self.assertIn("#    3| Do the thing.", template)
+        self.assertIn("#    5| ## Delta", template)
+        with open(self.review_paths()[0]) as handle:
+            content = handle.read()
+        self.assertIn("### lines 5–7", content)
+        self.assertIn("> ## Delta\n> \n> More.", content)
+        self.assertIn("Wrap this up.", content)
 
     def test_no_notes_writes_nothing_and_does_not_commit(self):
         before = self.head()
@@ -167,14 +172,19 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.review_paths(), [])
         self.assertEqual(self.head(), before)
 
-    def test_refuses_anchors_when_the_body_parsed_as_a_diff(self):
-        self.export("## foo.go:1 (-)\nwhy?\n")
-        before = self.head()
-        out = self.run_sdlc("review", "feature:state-hooks", "--root", self.tree)
-        self.assertNotEqual(out.returncode, 0)
-        self.assertIn("parsed as a diff", out.stderr)
-        self.assertEqual(self.review_paths(), [])
-        self.assertEqual(self.head(), before)
+    def test_rejects_malformed_heading_and_out_of_range_line(self):
+        for notes, message in (
+            ("## foo.go\nwhy?\n", "bad heading"),
+            ("## 99\nwhy?\n", "outside the feature body"),
+            ("## 5-3\nwhy?\n", "line range 5-3 is invalid"),
+        ):
+            self.serve("review-notes.md", notes)
+            before = self.head()
+            out = self.run_sdlc("review", "feature:state-hooks", "--root", self.tree)
+            self.assertNotEqual(out.returncode, 0)
+            self.assertIn(message, out.stderr)
+            self.assertEqual(self.review_paths(), [])
+            self.assertEqual(self.head(), before)
 
     def test_a_state_root_that_is_not_a_git_repo_is_a_cli_error(self):
         bare = os.path.join(self.root, "bare")

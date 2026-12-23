@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
@@ -78,9 +77,6 @@ def test_table_overrides_name_only_known_datasets() -> None:
     known = set(DATASET_MOUNT) | set(DATASET_ROOTS)
     for key in (*storage.DATASET_ROOT_OWNER, *storage.DATASET_ROOT_MODE):
         assert key in known, key
-    for key, quota in storage.DATASET_QUOTA.items():
-        assert key in DATASET_MOUNT, key
-        assert re.fullmatch(r"[0-9]+[KMGT]", quota), (key, quota)
     assert set(storage.DATASET_TARGET_PATH) <= set(DATASET_MOUNT)
     for path in (*storage.PATH_OWNER, *storage.PATH_MODE):
         assert table.path_class_for(path) is not None, path
@@ -213,7 +209,7 @@ def test_mutability_agrees_on_shared_paths() -> None:
         assert table.path_mutability_for(table.mountpoint_for(key)) == mutability
 
 
-def test_path_classes_owners_modes_and_quotas() -> None:
+def test_path_classes_owners_and_modes() -> None:
     table = StorageTable()
     assert path_canonical("/srv") == "/var/srv"
     assert path_canonical("/srv/files/todos") == "/var/srv/files/todos"
@@ -231,19 +227,6 @@ def test_path_classes_owners_modes_and_quotas() -> None:
     assert table.path_owner_for("/var/srv/wallpapers") == "smores:smores"
     assert table.path_owner_for("/var/lib/cache") == "root:root"
     assert table.path_mode_for("/var/lib/cache") == "0755"
-    assert table.project_quota_for("/var/srv/github") == "50G"
-    assert table.project_quota_for("/var/lib/cache/immich/media") == ""
-    assert table.project_quota_for("/var/lib/state/apps") == ""
-    assert table.project_id_for("/var/srv/github") == "7010"
-    assert table.project_id_for("/var/lib/cache/immich/media") == ""
-    assert table.project_id_for("/var/lib/cache/apps/containers") == ""
-    for path, quota in storage.PROJECT_QUOTA.items():
-        assert table.path_class_for(path) is not None
-        assert quota[0].isdigit() and quota[-1] in "KMGT"
-    ids = [table.project_id_for(path) for path in storage.PROJECT_QUOTA]
-    assert len(ids) == len(set(ids))
-    assert all(value.isdigit() for value in ids)
-    assert set(storage.PROJECT_ID) == set(storage.PROJECT_QUOTA)
 
 
 def test_state_and_cache_trees_have_published_targets() -> None:
@@ -493,94 +476,16 @@ def test_retired_tenant_rows_are_gone_from_every_table() -> None:
     assert "state/apps" not in table.dataset_mount
     assert "state/apps" not in table.dataset_order
     assert "state/apps" not in storage.DATASET_ROOT_OWNER
-    assert "state/apps" not in storage.PROJECT_QUOTA
-    assert "state/apps" not in storage.PROJECT_ID
     assert "state/apps" not in storage.DATASET_TARGET_PATH
     assert all("apps:apps" not in str(value) for value in storage.DATASET_ROOT_OWNER.values())
     assert all(value != "apps:apps" for value in storage.PATH_OWNER.values())
     for key in ("state/immich-media", "state/agent-model"):
         assert key not in table.dataset_mount
         assert key not in table.dataset_order
-        assert key not in storage.DATASET_QUOTA
-    assert table.project_quota_for("/var/lib/cache/apps/containers") == ""
-    assert table.project_id_for("/var/lib/cache/apps/containers") == ""
     assert table.path_owner_for("/var/lib/cache/apps") == "1000:1000"
     source = (REPO_ROOT / "units/boot-helper/src/homelab/boot_helper/storage.py").read_text()
     assert "state/apps" not in source
     assert "apps:apps" not in source
-
-
-def test_home_state_class_and_findings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    table = StorageTable()
-    assert table.home_state_bound_for("/var/home/smores/.cache/zellij") == "2G"
-    assert (
-        table.home_state_capture_for("/var/home/smores/.cache/zellij")
-        == "/var/lib/state/home/zellij-cache"
-    )
-    assert table.home_state_bound_for("/var/home/smores/.local/share/zellij") == "256M"
-    assert (
-        table.home_state_capture_for("/var/home/smores/.local/share/zellij")
-        == "/var/lib/state/home/zellij-tokens"
-    )
-    for path in table.home_state_sources():
-        capture = table.home_state_capture_for(path)
-        assert capture is not None
-        assert capture.startswith("/var/lib/state/home/")
-        assert table.home_state_covered_by(os.path.dirname(path))
-    assert table.home_state_covered_by("/var/home/smores/.local/share")
-    assert not table.home_state_covered_by("/var/home/smores/Repos")
-    assert table.home_state_finding("/var/home/smores/.cache/zellij", "1G") == ""
-    assert table.home_state_finding("/var/lib/state/home/zellij-cache", "1T") == ""
-    assert table.home_state_finding("/var/home/smores/.cache/zellij", "3G") == (
-        "/var/home/smores/.cache/zellij is 3G, over its 2G bound"
-    )
-    assert table.home_state_finding("/var/home/smores/.cache/zellij") == ""
-    assert table.home_state_finding("/var/home/smores/.cache/rogue") == (
-        "/var/home/smores/.cache/rogue is not a declared home_state path"
-    )
-    assert table.home_state_finding("/var/home/smores/.cache/rogue", "1K") == (
-        "/var/home/smores/.cache/rogue is not a declared home_state path"
-    )
-    assert "derived from the toolchain" in table.home_state_finding(
-        "/var/home/smores/.local/bin", "1K"
-    )
-    assert "derived from the toolchain" in table.home_state_finding(
-        "/var/home/smores/.local/share/mise/shims", "1K"
-    )
-    assert "out of scope: an ssh decision" in table.home_state_finding(
-        "/var/home/smores/.ssh", "1K"
-    )
-    assert table.home_state_row_for("/var/home/smores/.ssh") is None
-    assert "clone root is remote-backed" in table.home_state_finding("/var/home/smores/Repos", "1K")
-    assert "file plane" in table.home_state_finding("/var/home/smores/Sync", "1K")
-
-    # A symlink that resolves into raw/files is refused by the class.
-    class Result:
-        returncode = 0
-        stdout = "/var/srv/files/notes\n"
-
-    with monkeypatch.context() as context:
-        context.setattr(storage.subprocess, "run", lambda *a, **k: Result())
-        assert table.home_state_refusal("/var/home/smores/some-link") == (
-            "a symlink into raw/files, which is already backed up"
-        )
-    assert table.home_state_bytes("2G") == 2 * 1024**3
-    assert table.home_state_bytes("256M") == 256 * 1024**2
-    assert table.home_state_bytes("1024") == 1024
-    for bad in ("", "2X", "1.5G", "G", "12KB"):
-        with pytest.raises(ValueError):
-            table.home_state_bytes(bad)
-
-    monkeypatch.setenv("HOME_STATE_ROOT", str(tmp_path / "home"))
-    monkeypatch.setenv("HOME_STATE_CAPTURE_ROOT", str(tmp_path / "capture"))
-    rooted = StorageTable.from_env()
-    row = str(tmp_path / "home" / ".cache" / "zellij")
-    assert rooted.home_state_sources() == (row, str(tmp_path / "home/.local/share/zellij"))
-    assert rooted.home_state_bound_for(row) == "2G"
-    assert rooted.home_state_capture_for(row) == str(tmp_path / "capture" / "zellij-cache")
-    assert rooted.home_state_finding(str(tmp_path / "home" / ".cache" / "rogue")) == (
-        f"{tmp_path / 'home' / '.cache' / 'rogue'} is not a declared home_state path"
-    )
 
 
 def test_write_roots_allowances_and_allowed_paths(tmp_path: Path) -> None:
@@ -630,8 +535,7 @@ def _all_tooling_commands() -> set[str]:
 def test_storage_layout_cli_queries(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for key in ("STORAGE_MOUNT_ROOT", "HOME_STATE_ROOT", "HOME_STATE_CAPTURE_ROOT"):
-        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv("STORAGE_MOUNT_ROOT", raising=False)
 
     def run(*args: str) -> tuple[int, str, str]:
         code = main(["storage-layout", *args])
@@ -698,19 +602,6 @@ def test_storage_layout_cli_queries(
     assert code == 1 and out == ""
     code, out, _ = run("dataset_volume_allowed", "Volume=/srv/music:/music:z")
     assert code == 0 and out == ""
-    code, out, _ = run("home_state_sources")
-    assert code == 0 and out.splitlines() == [
-        "/var/home/smores/.cache/zellij",
-        "/var/home/smores/.local/share/zellij",
-    ]
-    code, out, _ = run("home_state_finding", "/var/home/smores/.cache/zellij", "3G")
-    assert code == 0 and "over its 2G bound" in out
-    code, out, _ = run("home_state_bytes", "nope")
-    assert code == 1 and out == ""
-    code, out, _ = run("home_state_row_for", "/var/home/smores/.cache/zellij")
-    assert code == 0 and out == (
-        "/var/home/smores/.cache/zellij\t2G /var/lib/state/home/zellij-cache\n"
-    )
     code, _out, err = run()
     assert code == 2 and "usage:" in err
     code, _out, err = run("--help")
