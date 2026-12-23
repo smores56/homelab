@@ -1,0 +1,114 @@
+#!/bin/sh
+# Rebuild the standing layout: Zellij | the default browser on primary, the
+# default mail app over the default calendar | Slack on secondary. An app with no window is launched first. Only each app's
+# first tiled window is placed; the rest
+# stay, and floating ones such as browser pop-outs are skipped because
+# move rejects them.
+set -eu
+
+aerospace=${AEROSPACE_BIN:-aerospace}
+open_bin=${OPEN_BIN:-/usr/bin/open}
+default_app=${DEFAULT_APP_BIN:-$HOME/.local/bin/default-app}
+wait_seconds=${AEROSPACE_LAYOUT_WAIT:-15}
+
+# The same handlers cmd-ctrl-b, -e and -c open; one lookup answers all three,
+# and a failed one stops here, before any window moves.
+handlers=$("$default_app" https mailto webcal)
+browser=$(printf '%s\n' "$handlers" | sed -n 1p)
+mail=$(printf '%s\n' "$handlers" | sed -n 2p)
+calendar_app=$(printf '%s\n' "$handlers" | sed -n 3p)
+apps="dev.zellij.Zellij $browser $mail $calendar_app com.tinyspeck.slackmacgap"
+
+# Every AeroSpace call costs a round trip and a relayout, so one listing of all
+# windows answers every lookup below; it is refreshed only while apps launch.
+snapshot() {
+    windows=$("$aerospace" list-windows --monitor all --format '%{window-id} %{app-bundle-id} %{window-layout} %{workspace}')
+}
+
+# first_window <bundle>: "<id> <workspace>" of the app's first tiled window.
+first_window() {
+    printf '%s\n' "$windows" | awk -v bundle="$1" '$2 == bundle && $3 != "floating" { print $1, $4; exit }'
+}
+
+# Zellij attaches the main session, where a plain open would start a new one;
+# its client can stay in the foreground, so it is not waited on.
+launch() {
+    case $1 in
+        dev.zellij.Zellij) "$HOME/.local/bin/zellij-terminal" main >/dev/null 2>&1 & ;;
+        *) "$open_bin" -b "$1" ;;
+    esac
+}
+
+# Launch every closed app at once, since open blocks until macOS accepts the
+# launch, then wait for all their windows together.
+snapshot
+closed=
+for bundle in $apps; do
+    if [ -z "$(first_window "$bundle")" ]; then
+        { launch "$bundle" || printf 'aerospace-layout: cannot launch %s\n' "$bundle" >&2; } &
+        closed="$closed $bundle"
+    fi
+done
+tries=$((wait_seconds * 5))
+while [ -n "$closed" ] && [ "$tries" -gt 0 ]; do
+    sleep 0.2
+    tries=$((tries - 1))
+    snapshot
+    pending=
+    for bundle in $closed; do
+        if [ -z "$(first_window "$bundle")" ]; then
+            pending="$pending $bundle"
+        fi
+    done
+    closed=$pending
+done
+window_count=$(printf '%s\n' "$windows" | wc -l)
+
+# arrange <workspace> <bundle>...: the windows land left to right in that order.
+arrange() {
+    workspace=$1
+    shift
+    ids=
+    for bundle; do
+        place=$(first_window "$bundle")
+        if [ -z "$place" ]; then
+            printf 'aerospace-layout: no %s window\n' "$bundle" >&2
+            continue
+        fi
+        id=${place%% *}
+        if [ "${place#* }" != "$workspace" ]; then
+            "$aerospace" move-node-to-workspace --window-id "$id" "$workspace"
+        fi
+        ids="$id $ids"
+    done
+    "$aerospace" flatten-workspace-tree --workspace "$workspace"
+    "$aerospace" layout --workspace "$workspace" --root h_tiles
+    # Last to first, each walked to the left edge, so they end in order and
+    # any stray windows sit to their right. A walk ends at the move that fails
+    # on the edge; the window count caps one that never fails.
+    for id in $ids; do
+        steps=$window_count
+        while [ "$steps" -gt 0 ] &&
+            "$aerospace" move --window-id "$id" --boundaries workspace --boundaries-action fail left 2>/dev/null; do
+            steps=$((steps - 1))
+        done
+    done
+}
+
+# The workspaces share no window and each call names its target, so the two
+# arrangements interleave safely and their round trips overlap.
+{
+    arrange primary dev.zellij.Zellij "$browser"
+    "$aerospace" balance-sizes --workspace primary
+} &
+primary=$!
+
+arrange secondary "$mail" "$calendar_app" com.tinyspeck.slackmacgap
+# Joining the calendar with its left neighbour stacks it under mail; without a
+# mail window there is nothing to stack under.
+calendar=$(first_window "$calendar_app")
+if [ -n "$calendar" ] && [ -n "$(first_window "$mail")" ]; then
+    "$aerospace" join-with --window-id "${calendar%% *}" left
+fi
+"$aerospace" balance-sizes --workspace secondary
+wait "$primary"
