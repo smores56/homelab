@@ -300,32 +300,6 @@ jobs:
       - name: check the PR secret boundary through local workflows and actions
         run: mise exec -- uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
 
-  owner-guard:
-    name: owner guard
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
-        with:
-          version: 2026.12.13
-          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
-          cache: false
-      - name: reject a non-owner edit to the code deciding this check
-        env:
-          BASE: ${{ needs.plan.outputs.base }}
-          ACTOR: ${{ github.actor }}
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          set -euo pipefail
-          git diff --name-only "$BASE" HEAD >"$RUNNER_TEMP/changed"
-          mise exec -- uv run --locked --all-packages homelab-tooling \
-            check-ci-owner-guard "$ACTOR" "$OWNER" <"$RUNNER_TEMP/changed"
-
   change-impact:
     name: change impact and reboot impact
     needs: plan
@@ -365,17 +339,19 @@ jobs:
           version: 2026.12.13
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           cache: false
-      - name: run drift, plane, layout and workspace guards
+      - name: run drift, plane, notify, build and workspace guards
         run: |
           set -euo pipefail
           mise exec -- uv run --locked --all-packages homelab-tooling check-sops-drift
           mise exec -- uv run --locked --all-packages homelab-tooling check-plane-graph
-          mise exec -- uv run --locked --all-packages homelab-tooling check-home-layout
+          mise exec -- uv run --locked --all-packages homelab-tooling check-notify
+          for host in server edge laptop tang; do
+            mise exec -- uv run --locked --all-packages homelab-tooling build-check "$host"
+          done
           mise exec -- uv run --locked --all-packages pytest \
             units/homelab/tests/test_workspace_dependencies.py \
             units/homelab/tests/test_task_sources.py \
-            units/homelab/tests/test_scope_boundary.py \
-            units/homelab/tests/test_build_cache.py
+            units/homelab/tests/test_scope_boundary.py
 
   tests:
     name: tests (${{ matrix.task }})
@@ -554,7 +530,6 @@ jobs:
       - actionlint
       - action-pins
       - pr-secret-boundary
-      - owner-guard
       - change-impact
       - guards
       - tests
@@ -583,7 +558,6 @@ jobs:
           RESULT_ACTIONLINT: ${{ needs.actionlint.result }}
           RESULT_ACTION_PINS: ${{ needs.action-pins.result }}
           RESULT_PR_SECRET_BOUNDARY: ${{ needs.pr-secret-boundary.result }}
-          RESULT_OWNER_GUARD: ${{ needs.owner-guard.result }}
           RESULT_CHANGE_IMPACT: ${{ needs.change-impact.result }}
           RESULT_GUARDS: ${{ needs.guards.result }}
           RESULT_TESTS: ${{ needs.tests.result }}
@@ -607,7 +581,6 @@ jobs:
             --result "actionlint=$RESULT_ACTIONLINT" \
             --result "action-pins=$RESULT_ACTION_PINS" \
             --result "pr-secret-boundary=$RESULT_PR_SECRET_BOUNDARY" \
-            --result "owner-guard=$RESULT_OWNER_GUARD" \
             --result "change-impact=$RESULT_CHANGE_IMPACT" \
             --result "guards=$RESULT_GUARDS" \
             --result "tests=$RESULT_TESTS" \

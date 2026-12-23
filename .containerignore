@@ -1,8 +1,8 @@
-# Build context exclusions for the repo-root builds (the host and application
-# images). Every Containerfile reads only its own unit tree, units/platform/,
-# units/materia/state/, units/tooling/src/, units/agents/data-plane/src/ and the few
-# artifacts it names; the human-interactive dotfiles (units/dotfiles/), docs,
-# git history, and package caches never need to enter the context.
+# Build context exclusions for the repo-root static builds (host and recovery
+# images). Committed host Containerfiles copy their static state and platform
+# trees and run a discarded validation stage over the units tree; the
+# human-interactive dotfiles (units/dotfiles/), docs, git history and package
+# caches never need to enter the context.
 .git
 .github
 .worktrees

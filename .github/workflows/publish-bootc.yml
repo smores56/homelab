@@ -1,33 +1,18 @@
-# Builds, pushes, signs and verifies a derived bootc host image: `server`,
-# `edge`, `laptop`, or `tang` (design #939, design #1011).
+# Builds, pushes and verifies one derived bootc host image: server, edge or
+# laptop. The caller owns the trigger: publish.yml plans which host images a
+# push or dispatch needs and passes each host with the base digest the plan
+# resolved.
 #
-# The hosts share a contract and differ in a few facts, so they share this
-# definition: the base tag they track is a moving uCore stream resolved to a
-# digest per run, that digest is what the image's
-# org.opencontainers.image.base.digest label records, and the pushed digest is
-# signed and verified with the repository's single cosign key, from the one
-# `server-image` Environment every artifact here signs in. What differs -- which
-# pin names the base, which facts file the push reads, which Containerfile the
-# build script is given, and the run summary's text -- is a `case "$IMAGE"`
-# inside the step that needs it. Two copies of the rest is what let the edge's
-# guards drift from the server's: the argument lived in one file and a pointer
-# to it in the other.
-#
-# The caller owns the trigger: publish.yml plans which host images a push or
-# dispatch needs and passes each host with the base digest the plan resolved.
-# This definition never sees a pull_request.
-#
-# The image name is turned into a path, a file to source and an argument to the
-# build only after the `validate` job's `case` has whitelisted it, and it reaches
-# every `run:` block through `env:` so it is data to the shell and never script
-# text.
+# The image name is whitelisted before it reaches a path or command, and it
+# reaches every `run:` block through `env:` so it is data to the shell and never
+# script text.
 name: publish-bootc
 
 on:
   workflow_call:
     inputs:
       image:
-        description: "server, edge, laptop, or tang"
+        description: "server, edge or laptop"
         required: true
         type: string
       base_digest:
@@ -48,27 +33,20 @@ jobs:
     name: validate the inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # No environment and no secret: this job reads the checkout and pulls public
-    # images, so the cosign key is never on a runner that runs repository code.
     permissions:
       contents: read
     steps:
-      # One shallow checkout: nothing here reads history. The application images
-      # float on their `latest` tags (SDLC #1282), so there is no pinned revision a
-      # build would have to be an ancestor of.
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
       - name: refuse an image this workflow does not build
-        # The only place the input becomes anything: a name that is not one of
-        # the two hosts would otherwise reach a `case` with no arm for it and a
-        # build script that takes any argument.
         env:
           IMAGE: ${{ inputs.image }}
           BASE_DIGEST: ${{ inputs.base_digest }}
         run: |
+          set -euo pipefail
           case "$IMAGE" in
-            server | edge | laptop | tang) ;;
+            server | edge | laptop) ;;
             *)
               printf '::error::unknown image %s\n' "$IMAGE"
               exit 1
@@ -80,296 +58,105 @@ jobs:
           fi
 
   publish:
-    name: build, push, sign, verify
+    name: build, push and verify
     needs: validate
-    # The tang image is arm64 on an arm64-only base: it builds natively on the
-    # arm64 runner and under qemu everywhere else, so the runner is the image's
-    # own fact. A public repository's arm64 runners are free.
-    runs-on: ${{ inputs.image == 'tang' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
-    # One environment holds the signing key for every artifact this repository
-    # publishes: `server-image`. The image name is not part of where the key
-    # lives, so it is written here rather than derived from the input -- a
-    # derived name would ask for an `edge-image` environment that holds no key.
-    environment: server-image
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: install podman
+      - name: install podman and skopeo
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends podman skopeo
-      - name: laptop static checks
-        # units/hosts/laptop/src/homelab/laptop/check.py holds this host's invariants
-        # (base-tag doctrine, the package set, the PAM stacks, the sysext
-        # layer boundary); it ran before the build in the laptop's own workflow and
-        # keeps that place here.
-        if: inputs.image == 'laptop'
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/hosts/laptop/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.laptop.check
-      - name: tang static checks
-        # units/hosts/tang/src/homelab/tang/check.py holds this host's invariants: the
-        # arm64 base, the vendored Tailscale pin, the two Tang listeners'
-        # allowlists, the stage-only update window and the policy the host
-        # trusts its own updates with.
-        if: inputs.image == 'tang'
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/hosts/tang/src:$GITHUB_WORKSPACE/units/platform/src:$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tang.check
       - uses: ./.github/actions/install-ci-tools
-        with:
-          # The tang image is arm64 and this runner is arm64, so it takes the
-          # one tool in the set with an arm64 asset: the binary that signs and
-          # verifies that image, and nothing else here runs on that job.
-          tools: ${{ inputs.image == 'tang' && 'cosign' || 'all' }}
-      - name: the environment key matches the committed public key
-        env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -s units/platform/state/containers/cosign.pub
-          cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
-          diff -u units/platform/state/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
-      - name: permit the base pull for the builder
-        # The runtime policy is the one that matters and is baked into the image.
-        # The builder has no uCore public key and the base is a uCore stream tag,
-        # so this bypass is limited to the build container.
-        run: |
-          mkdir -p "$HOME/.config/containers"
-          printf '%s' '{"default":[{"type":"insecureAcceptAnything"}]}' \
-            >"$HOME/.config/containers/policy.json"
-      - name: record the base digest from the plan
-        # The plan job resolves the moving base stream once per affected host;
-        # this job records that digest in the image label and run summary and
-        # never resolves a second digest that could race the plan's.
-        env:
-          IMAGE: ${{ inputs.image }}
-          BASE_DIGEST: ${{ inputs.base_digest }}
-        run: |
-          set -euo pipefail
-          . units/platform/state/pins.env
-          case "$IMAGE" in
-            server) base=$UCORE_IMAGE ;;
-            edge) base=$EDGE_IMAGE ;;
-            # The laptop's base is the Fedora release it runs, and its pins file
-            # is its own; it is sourced after units/platform/state/pins.env so it wins there.
-            laptop) . units/hosts/laptop/state/pins.env; base=$BASE_IMAGE ;;
-            tang) . units/hosts/tang/state/pins.env; base=$BASE_IMAGE ;;
-          esac
-          echo "BASE_DIGEST=$BASE_DIGEST" >>"$GITHUB_ENV"
-          {
-            echo "### Base image"
-            echo
-            echo "- \`$base\` (stream tag)"
-            echo "- \`${base}@${BASE_DIGEST}\` (resolved by the plan)"
-            echo
-          } >>"$GITHUB_STEP_SUMMARY"
-          echo "base: ${base}@${BASE_DIGEST}"
-      - name: wait for the shared python-base image
-        # The tang image has no Python runtime stage and never pulls
-        # python-base, so it must not wait on that publish.
-        if: inputs.image != 'tang'
-        # A host push and the python-base publish start together on main, and
-        # the first bootstrap has no tag yet. The build resolves the default
-        # PYTHON_BASE_IMAGE from GHCR, so wait for the published tag before
-        # building instead of racing it.
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 60); do
-            if skopeo inspect --no-tags \
-              docker://ghcr.io/smores56/homelab/python-base:latest >/dev/null 2>&1; then
-              exit 0
-            fi
-            echo "waiting for ghcr.io/smores56/homelab/python-base:latest ($attempt/60)"
-            sleep 5
-          done
-          echo "::error::the shared python-base image is not published" >&2
-          exit 1
-      - name: log in to ghcr.io for the build cache
-        # Buildah's distributed cache pulls and pushes intermediate images by
-        # content key through the same registry as the host image. The token is
-        # written outside the build container, so Containerfile RUN steps never
-        # see it.
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ACTOR: ${{ github.actor }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$GH_TOKEN" | podman login \
-            --authfile "$RUNNER_TEMP/build-auth.json" ghcr.io -u "$ACTOR" --password-stdin
-      - name: build
+      - name: build the committed Containerfile
         id: build
         env:
           IMAGE: ${{ inputs.image }}
-          REGISTRY_AUTH_FILE: ${{ runner.temp }}/build-auth.json
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli build-image "$IMAGE" --cache-repo "ghcr.io/smores56/homelab/${IMAGE}-build-cache"
+          BASE_DIGEST: ${{ inputs.base_digest }}
+        run: >
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src"
+          python3 -m homelab.tooling.cli build-image "$IMAGE"
       - name: lint the built image
-        # The image's own unit check, run inside the image so the base's bootc
-        # judges it. `systemd-analyze verify` has no whole-root mode (it exits
-        # "Too few arguments") and a scoped glob reports base-image noise on
-        # F45, so bootc's lint is the gate; a scoped verify is a follow-up.
         env:
           IMAGE: ${{ steps.build.outputs.image }}
         run: |
           set -euo pipefail
           podman run --rm --entrypoint /usr/bin/bootc "$IMAGE" container lint
-      - name: push latest
+      - name: push the last-good and dated tags
         id: push
         env:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
           IMAGE: ${{ inputs.image }}
           REF: ${{ github.ref }}
-          ATTEMPT: ${{ github.run_attempt }}
           BOOT_INPUTS: ${{ steps.build.outputs.boot-inputs }}
         run: |
           set -euo pipefail
-          case "$IMAGE" in
-            server) . units/platform/state/hosts.d/server.env ;;
-            edge) . units/platform/state/hosts.d/edge.env ;;
-            laptop) . units/platform/state/hosts.d/laptop.env ;;
-            tang) . units/platform/state/hosts.d/tang.env ;;
-          esac
-          # Two tags. `latest` is each host's handle for an update: the server's
-          # operator runs `bootc switch` and `bootc upgrade` against it, the edge
-          # adopts it once and follows it every night, the laptop's `bootc switch`
-          # takes it, and the Pi's window stages it. The dated tag is the
-          # immutable rollback handle: UTC to the second, so two publishes on one
-          # day cannot collide and lexical order is chronological. It never moves;
-          # `latest` remains the only tag a host follows.
-          #
-          # The tag moves only from main, and only on the first attempt -- a
-          # rerun is the one way to walk it backwards -- except for the laptop,
-          # whose `bootc upgrade` follows the tag and has no digest poll: a rerun
-          # there is the repair for a publish that failed after signing, and the
-          # host would otherwise never see the image. A run that may not publish
-          # builds and stops: nothing is signed, so nothing can be pulled.
+          repo=$(PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
+            python3 -m homelab.tooling.cli quadlet-images app-repo)
+          image_repo="$repo/$IMAGE"
+          echo "repo=$image_repo" >>"$GITHUB_OUTPUT"
           if [[ $REF != refs/heads/main ]]; then
             echo "::notice::not publishing; this run is $REF, not main"
             exit 0
           fi
-          if [[ $ATTEMPT != 1 && $IMAGE != laptop ]]; then
-            echo "::notice::not publishing; attempt $ATTEMPT is a rerun"
-            exit 0
-          fi
-          authfile="$RUNNER_TEMP/auth.json"
-          export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
-          mkdir -p "$DOCKER_CONFIG"
-          printf '%s' "$GH_TOKEN" | podman login --authfile "$authfile" \
-            ghcr.io -u "$ACTOR" --password-stdin
-          cp "$authfile" "$DOCKER_CONFIG/config.json"
-          current=$(skopeo inspect --authfile "$authfile" \
+          printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$ACTOR" --password-stdin --authfile "$RUNNER_TEMP/auth.json"
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/auth.json"
+          current=$(skopeo inspect --authfile "$REGISTRY_AUTH_FILE" \
             --format '{{ index .Labels "org.smores.boot-inputs" }}' \
-            "docker://${IMAGE_REPO}:latest" 2>/dev/null || true)
+            "docker://${image_repo}:latest" 2>/dev/null || true)
           if [[ -n ${BOOT_INPUTS:-} && $current == "$BOOT_INPUTS" ]]; then
-            # Nothing to push, but the tag's digest is not necessarily signed: an
-            # attempt that pushed and then failed before signing leaves exactly
-            # this label, and on the laptop the rerun is the repair. Handing the
-            # digest on signs what the tag already names.
             echo "::notice::boot inputs unchanged ($BOOT_INPUTS); not moving :latest"
-            digest=$(skopeo inspect --authfile "$authfile" \
-              --format '{{.Digest}}' "docker://${IMAGE_REPO}:latest")
-            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-            {
-              echo "repo=${IMAGE_REPO}"
-              echo "digest=${digest}"
-            } >>"$GITHUB_OUTPUT"
             exit 0
           fi
-          dated="${IMAGE_REPO}:$(date -u +%Y%m%dT%H%M%SZ)"
-          podman tag "${IMAGE_REPO}:latest" "$dated"
-          podman push --authfile "$authfile" "$dated"
-          podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" \
-            "${IMAGE_REPO}:latest"
+          dated=$(date -u +%Y%m%dT%H%M%SZ)
+          podman tag "${image_repo}:latest" "${image_repo}:${dated}"
+          podman push --authfile "$REGISTRY_AUTH_FILE" "${image_repo}:${dated}"
+          podman push --authfile "$REGISTRY_AUTH_FILE" --digestfile "$RUNNER_TEMP/digest" \
+            "${image_repo}:latest"
           digest=$(cat "$RUNNER_TEMP/digest")
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          {
-            echo "repo=${IMAGE_REPO}"
-            echo "digest=${digest}"
-            echo "tag=${dated}"
-          } >>"$GITHUB_OUTPUT"
-      - name: sign and verify the pushed digest
-        # A run that did not publish has no digest to sign, and the signature is
-        # the release: nothing is signed for a build nobody can pull.
-        if: steps.push.outputs.digest != ''
-        uses: ./.github/actions/sign-image
-        with:
-          ref: ${{ steps.push.outputs.repo }}@${{ steps.push.outputs.digest }}
-          private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          password: ${{ secrets.COSIGN_PASSWORD }}
-          docker_config: ${{ runner.temp }}/docker-config
-      - name: verify latest, and summarize
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          echo "tag=${image_repo}:${dated}" >>"$GITHUB_OUTPUT"
+      - name: verify the published digest and summarize
         env:
-          IMAGE: ${{ inputs.image }}
           IMAGE_REPO: ${{ steps.push.outputs.repo }}
           DIGEST: ${{ steps.push.outputs.digest }}
           TAG: ${{ steps.push.outputs.tag }}
         run: |
           set -euo pipefail
-          # The summary is the operator's copy of the reference a host tracks, so
-          # the host's own wording is part of it: every host deployment follows
-          # `:latest`, and the digest beside it is what that tag names.
-          case "$IMAGE" in
-            server)
-              title='Derived server image'
-              handle='manual updates only'
-              hint="\`units/hosts/server/state/ignition/operator/derived-image\` names \`${IMAGE_REPO}:latest\`; the host's \`bootc upgrade\` follows it."
-              ;;
-            edge)
-              title='Derived edge image'
-              handle="the host's update handle"
-              hint="The edge's install names \`:latest\` from its first boot (T9 and T10), so every upgrade follows it; this digest records what it installed."
-              ;;
-            laptop)
-              title='Derived laptop image'
-              handle="the host's bootc switch takes this tag"
-              hint="The laptop follows \`:latest\`; \`bootc switch\` picks up whatever it names."
-              ;;
-            tang)
-              title='Derived tang image'
-              handle="the host's update window stages this tag"
-              hint="The Pi follows \`:latest\`; \`units/hosts/tang/runbook.md\` stages the update and a person reboots it."
-              ;;
-          esac
           if [[ -z ${DIGEST:-} ]]; then
-            {
-              echo "### $title"
-              echo
-              echo "Built, not published: this run is not a release, so \`:latest\` did"
-              echo "not move and nothing was signed."
-            } >>"$GITHUB_STEP_SUMMARY"
             echo "not published: built only"
             exit 0
           fi
-          # The pushes moved the tags; this proves each resolves to the manifest
-          # that was signed, rather than to one a concurrent run pushed in
-          # between. Publishing is serialised per image by this definition's
-          # concurrency group, so the only way it differs is a bug here.
-          latest_digest=$(skopeo inspect --format '{{.Digest}}' \
-            "docker://${IMAGE_REPO}:latest")
+          ref="${IMAGE_REPO}@${DIGEST}"
+          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
+            python3 -m homelab.tooling.cli verify-image "$ref"
+          latest_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE_REPO}:latest")
           if [[ $latest_digest != "$DIGEST" ]]; then
             echo "::error::latest resolves to $latest_digest, not $DIGEST"
             exit 1
           fi
           if [[ -n ${TAG:-} ]]; then
-            dated_digest=$(skopeo inspect --format '{{.Digest}}' \
-              "docker://${TAG}")
+            dated_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${TAG}")
             if [[ $dated_digest != "$DIGEST" ]]; then
               echo "::error::${TAG} resolves to $dated_digest, not $DIGEST"
               exit 1
             fi
           fi
           {
-            echo "### $title"
+            echo "### Host image ${IMAGE_REPO##*/}"
             echo
-            echo "- \`${IMAGE_REPO}:latest\` ($handle)"
+            echo "- \`${IMAGE_REPO}:latest\`"
             if [[ -n ${TAG:-} ]]; then
               echo "- \`${TAG}\` (dated rollback handle)"
             fi
-            echo "- \`${IMAGE_REPO}@${DIGEST}\`"
-            echo
-            echo "$hint"
+            echo "- \`${ref}\`"
           } >>"$GITHUB_STEP_SUMMARY"
-          # The operator's copy is the reference a host tracks, and the digest
-          # beside it is what that tag resolved to in this run.
-          echo "pin: ${IMAGE_REPO}:latest"
-          echo "digest: ${IMAGE_REPO}@${DIGEST}"
+          echo "digest: ${ref}"

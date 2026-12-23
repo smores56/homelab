@@ -1,10 +1,7 @@
-# One publish umbrella for every artifact this repository builds (design:runtime
-# realignment). A main push, dispatch or the laptop pair's schedule runs a single
-# plan job; it maps the change onto host images (with the base stream resolved
-# to a digest once), sysext layers, and base/derived application images. Parallel
-# matrices then call the generic reusable build definitions, with base images
-# ahead of the images that derive FROM their tags and host images behind the
-# shared application/base publish.
+# One publish umbrella for every artifact this repository builds: the host
+# bootc images, the laptop's unsigned sysext layers and the recovery
+# application image. A main push or dispatch runs a single plan job that maps
+# the change onto those rows and resolves each host's moving base stream once.
 name: publish
 
 on:
@@ -38,8 +35,6 @@ jobs:
     outputs:
       base_matrix: ${{ steps.plan.outputs.base_matrix }}
       base_count: ${{ steps.plan.outputs.base_count }}
-      derived_matrix: ${{ steps.plan.outputs.derived_matrix }}
-      derived_count: ${{ steps.plan.outputs.derived_count }}
       sysext_matrix: ${{ steps.plan.outputs.sysext_matrix }}
       sysext_count: ${{ steps.plan.outputs.sysext_count }}
       host_matrix: ${{ steps.plan.outputs.host_matrix }}
@@ -78,25 +73,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.base_matrix) }}
-    uses: ./.github/workflows/publish-image.yml
-    with:
-      name: ${{ matrix.name }}
-      dockerfile: ${{ matrix.dockerfile }}
-      pin_prefix: ${{ matrix.pin_prefix }}
-      platforms: ${{ matrix.platforms }}
-    secrets: inherit
-
-  # Rows whose Containerfile builds FROM another row's tag. That tag moves in
-  # this run, so derived images run after every base row that could move it.
-  publish-derived:
-    name: ${{ matrix.name }}
-    needs: [plan, publish-base]
-    if: >
-      always() && needs.plan.outputs.derived_count != '0' &&
-      needs.publish-base.result != 'failure' && needs.publish-base.result != 'cancelled'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.derived_matrix) }}
     uses: ./.github/workflows/publish-image.yml
     with:
       name: ${{ matrix.name }}

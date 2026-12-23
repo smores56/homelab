@@ -24,7 +24,6 @@ exclude = [
   "units/dotfiles",
   "units/dotfiles/common",
   "units/dotfiles/personal",
-  "units/python-base",
   "units/agents/agent-runtime",
   "units/agents/assistant",
   "units/agents/browser",

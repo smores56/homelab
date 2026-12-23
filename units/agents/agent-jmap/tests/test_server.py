@@ -65,9 +65,7 @@ def test_production_source_never_binds_wildcard_or_reads_environment() -> None:
     assert "0.0.0.0" not in text
     assert "os.environ" not in text
     assert "getenv(" not in text
-    containerfile = (root / "image" / "Containerfile").read_text(encoding="utf-8")
-    assert "0.0.0.0" not in containerfile
-    assert "PublishPort" not in containerfile
+    assert not (root / "image").exists()
 
 
 def test_healthz_is_the_only_probe() -> None:

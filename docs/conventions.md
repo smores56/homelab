@@ -88,10 +88,10 @@ here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`)
   ignition hostname and runbook prose. Never in an image path, a unit, a program,
   a container, a dataset or a repository.
 - **Role** — `server`, `edge`, `laptop`, `tang`. Used only for the artefact that
-  must differ per host: `units/hosts/<role>/`, the bootc image repository, the sysext
-  asset and its release, the extension-release name, `units/platform/state/hosts.d/<role>.env`,
-  `hosts.d`, `policy.d/<role>.json`, the greenboot assertion directory and the
-  per-host OpenTofu values.
+  must differ per host: `units/hosts/<role>/`, its committed `image/Containerfile`,
+  `units/hosts/<role>/state/systemd/`, the bootc image repository, the sysext
+  asset and its release, the extension-release name, the greenboot assertion
+  directory and the per-host OpenTofu values.
 - **Type** — everything inside an image: units, programs, Quadlet filenames,
   container names, datasets, checks, documents. Kebab, and carrying no fleet
   token, because the machine is already the namespace.
@@ -102,11 +102,11 @@ here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`)
 
 Two rules make a bare unit name safe:
 
-- A unit that ships on more than one host comes from `units/platform/state/systemd/units/*.in`,
-  rendered by `units/platform/src/homelab/platform/render_units.py` under the template's own basename,
-  with the differences in `units/platform/state/hosts.d/<role>.env`. A host-only unit is an
-  authored file with no template: a template with one consumer is friction, and
-  one body per name is what keeps two copies from drifting.
+- A unit that ships on more than one host is committed once under
+  `units/platform/state/systemd/` and copied byte for byte; per-host differences
+  use drop-ins under `units/hosts/<role>/state/systemd/`. A host-only unit is an
+  authored file in the host's `state/systemd/`: one body per name is what keeps
+  two copies from drifting.
 - A unit name may not shadow an upstream unit or a `dotfiles` user unit. The
   laptop runs both layers, and which of the two a shadowed name starts is not
   something the name says.
@@ -159,7 +159,7 @@ engine-owned. Fresh machines seed selection once from
 `desktop-macos,work`, `smortress` → `personal`, `smoresnet` → `personal`;
 unknown host gets `common` only; existing local selection is never overwritten;
 `smoresnet` remains root-only with no dotfiles bootstrap target). Cross-cutting
-units (`homelab`, `boot-helper`, `platform`, `python-base`, `materia`, `secrets`,
+units (`homelab`, `boot-helper`, `platform`, `materia`, `secrets`,
 `tofu`, `recovery`, `tooling`) stay flat under `units/`; Materia components stay native
 under `units/materia/state/components/`.
 
@@ -167,7 +167,7 @@ under `units/materia/state/components/`.
 
 The root uv workspace declares both depths with explicit group globs:
 `members = ["units/*", "units/hosts/*", "units/agents/*", "units/dotfiles/*"]`,
-excluding group directories, image-only units and `units/python-base`; root
+excluding group directories and image-only units; root
 `mise.toml` mirrors the same globs in `[monorepo] config_roots`. The
 `units/dotfiles/*` glob covers the user-scope group; adding a
 future group means adding its glob to `members` and `config_roots` and adding
@@ -198,15 +198,14 @@ one root for real application source. Each resource has one owner:
 | Resource | Owner |
 | --- | --- |
 | Runtime application workloads: Quadlets, component services and timers, component configs and scripts, backup services and `profiles.toml` (rendered from `units/tooling/src/homelab/tooling/backups.py`, checked in) | `units/materia/state/components/<name>/`, declared by its `MANIFEST.toml` and the root `units/materia/state/MANIFEST.toml` |
-| Boot contract: image, host-only boot units and configs, Ignition, host scripts, checks, tests and runbook | `units/hosts/<role>/` (`image/`, `state/`, `src/homelab/<role>/`, `tests/`, `README.md`, `runbook.md`) |
+| Boot contract: committed Containerfile, host-only boot units/drop-ins and configs, Ignition, host scripts, tests and runbook | `units/hosts/<role>/` (`image/Containerfile`, `state/`, `src/homelab/<role>/`, `tests/`, `README.md`, `runbook.md`) |
 | Non-owning group READMEs | `units/hosts/README.md` (host boot contracts) and `units/agents/README.md` (first-party agent stack); no group manifest, config or tasks |
-| Shared policy, boot unit templates and host facts, shell table readers, keys and pins | `units/platform/` |
+| Shared container policy, static boot units, greenboot, shell table readers, keys and pins | `units/platform/` |
 | Laptop runtime layer recipes: layer manifests, payloads, package/env pins, recipe scripts and authored files | `units/hosts/laptop/state/sysext/` (`units/hosts/laptop/README.md`) |
 | Cloudflare zone, DNS and tailnet policy | `units/tofu/state/` (`units/tofu/README.md`) |
 | Application or library source, its tests and its package-built image | the owning unit at `units/<unit>/` or `units/<group>/<unit>/`: `src/`, `tests/`, and `image/` where it builds an image |
-| Image-only unit build context with no application source | the owning image-only unit (`units/agents/agent-runtime/`, `units/agents/assistant/`): `image/`, `unit.toml`, `README.md` |
+| Image-only unit build context with no application source | the owning image-only unit: `image/` where it builds one, `unit.toml`, `README.md` |
 | Shared workspace core and pytest plugin | `units/homelab/` (`homelab-core`) |
-| Shared Python/uv runtime base image | `units/python-base/` (`ghcr.io/smores56/homelab/python-base:latest`) |
 | Unit operations, local checks and component notes | each unit's `README.md`/`runbook.md`; `units/materia/README.md` for component checks and notes, `units/recovery/README.md` for the reader |
 | Human-interactive dotfiles, mise environments, user secret-apply helper and CLIs | `units/dotfiles/` user-scope group: `engine/` (`state/`, `src/homelab/dotfiles/`, `tests/`, shared mise config/locks) and state-only profile units (`common`, `personal`, `work`, `desktop-linux`, `desktop-macos`: `state/home/**` payloads, `state/mise.<profile>.toml` config); user secret ciphertext is in the central vault row below |
 | Cross-cutting topic pages | `docs/` (`docs/README.md`) |
@@ -219,18 +218,17 @@ units/
   hosts/        non-owning machine-scope group (README.md only):
     server/ edge/ laptop/ tang/
                   per-host boot contract (role):
-                    image/modules.txt
-                    image/fragments/ host deltas and inputs
+                    image/Containerfile  committed static image definition
                     state/ rootfs/ ignition/ systemd/ (where present)
                           scripts/ pins.env sysext/ (laptop only)
-                    src/homelab/<role>/ host check/runtime module
+                    src/homelab/<role>/ host runtime modules
                     tests/ pytest suite
                     README.md, runbook.md
   agents/       non-owning machine-scope group (README.md only):
     agent-egress/ agent-jmap/ data-plane/
-                  application/library source, tests/, image/ for image builders
+                  application/library source and tests
     agent-runtime/ assistant/
-                  image-only build contexts: image/, unit.toml, README.md
+                  unit metadata/documentation (no custom image source)
   homelab/      shared workspace core homelab-core:
     src/homelab/core/     shared primitives
     src/homelab/testing/  pytest11 plugin (repo_root, workspace_pyproject)
@@ -240,25 +238,21 @@ units/
     src/homelab/materia/  helper package
     tests/      native contract and component suites
   platform/     shared cross-host policy and boot-plane helpers:
-    state/containers/ policy, policy.d/, registries.d/, cosign.pub,
-                      sysext-verity.pem, render-policy.sh
+    state/containers/ policy.json: one minimal static pull policy
     state/greenboot/  required checks, per-host assertions, non-fatal wanted checks
-    state/hosts.d/    <role>.env: what only that host decides
     state/notify/     the notification check table
     state/shell/      shared shell table readers
     state/ssh/        authorized-keys.d/: the one key every host reads
     state/sudoers/    the sudoers gate
-    state/systemd/units/ units/*.in: the boot plane's templates
+    state/systemd/    static shared boot-plane units copied byte for byte
     state/pins.env    shared tool pins
-    src/homelab/platform/render_units.py  boot-plane renderer and CLI
-    tests/            renderer, graph, notify and table contracts
+    tests/            graph, notify, policy and table contracts
   secrets/state/  boot-output index (the ciphertext is the Materia vault)
   tofu/         Cloudflare OpenTofu configuration under state/
   boot-helper/  tiny stdlib boot-contract runtime (homelab-boot-helper);
                 installed by bootc images without checks or full tooling
   tooling/      shared CI, publish, deploy, operator and checker Python modules;
                 shims/ thin command entry points
-  python-base/  shared Python/uv runtime base image
   recovery/     backup reader application source, tests and image/
   dotfiles/     non-owning user-scope group (README.md optional):
     engine/     user-env code unit: pyproject.toml, src/homelab/dotfiles/,
@@ -299,12 +293,11 @@ the owning unit; there is no root test tree.
   `state/rootfs/usr/lib/systemd/system/`, and owns no separate Caddyfile or
   gateway unit source: `units/materia/state/components/gateway/` is the sole
   source for those. `laptop/` carries `state/pins.env` for the versions it
-  moves alone, `state/sysext/` for its signed runtime layers and recipe,
-  `README.md`, its check module, `tests/` and `runbook.md`. `tang/` carries its
-  own `state/pins.env`, `state/ignition/`, `state/rootfs/` (the whole delivery,
-  because Fedora IoT ships the boot chain, including the `firewall-bind` and
-  `expected-thumbprint` shell helpers), its module selection and fragments, its
-  check module, `tests/` and `runbook.md`.
+  moves alone, `state/sysext/` for its three unsigned runtime layers and recipe,
+  `README.md`, `tests/` and `runbook.md`. `tang/` is a Raspberry Pi OS Lite
+  shell bootstrap/config host with just its bootstrap script, `state/pins.env`,
+  `state/ignition/`, `state/rootfs/`, `tests/` and `runbook.md`; it ships no
+  bootc image.
 - `units/materia/state/` is the native Materia repository the controllers read
   over Git with `MATERIA_SOURCE_SUBPATH=units/materia/state`. The root
   `MANIFEST.toml` assigns components to hosts, and each component's
@@ -321,20 +314,20 @@ the owning unit; there is no root test tree.
   Component `.service`/`.timer` resources are the one unit location outside a
   host's `state/rootfs/` because the controllers install them at runtime, and
   `units/materia/tests/` holds the native contract and component suites.
-- The boot plane is the one parameterised body rather than a shared tree: one
-  authored unit per role in `units/platform/state/systemd/units/*.in`, that host's values in
-  `units/platform/state/hosts.d/<role>.env`, and `units/platform/src/homelab/platform/render_units.py` writing
-  each template under its own basename into the image at build time. Nothing
-  rendered is committed. The unit name is the behaviour, so the runbooks, the
-  enablement and `journalctl -u` read the same on every host.
+- Boot-plane units are committed static files: shared units live in
+  `units/platform/state/systemd/`, per-host units and drop-ins in
+  `units/hosts/<role>/state/systemd/`, and host Containerfiles copy them
+  directly. There is no unit renderer or template. The unit name is the
+  behaviour, so the runbooks, the enablement and `journalctl -u` read the same on
+  every host.
 - Units, programs and Quadlet filenames are named by type, with no fleet token
   (see [Naming](#naming)); `ContainerName=` follows the filename. A unit whose
   name systemd derives from a path keeps that name and carries a `Description=`
   instead, because a `var-lib-restic-hdd.mount` cannot be renamed.
 - Checkers have two homes by scope: repo-wide assertions under
-  `units/tooling/src/homelab/tooling/`, and image assertions under
-  `python3 -m homelab.<role>.check` plus its pytest suite in
-  `units/hosts/<role>/tests/`.
+  `units/tooling/src/homelab/tooling/` (including `build-check` for each host's
+  committed Containerfile, units, pins and layer boundaries), and focused pytest
+  suites in `units/<unit>/tests/`.
 - Documentation is flat under `docs/`, one page per cross-cutting topic, indexed
   by `docs/README.md`. Each unit's `README.md`/`runbook.md` owns that unit's
   operations and local checks; `units/materia/README.md` carries the native
@@ -343,36 +336,31 @@ the owning unit; there is no root test tree.
 
 ## Delivery
 
-Two signed artifacts, one line: the boot contract and the laptop's runtime plane.
+One bootc image line for server, edge and laptop, plus the laptop's unsigned
+runtime sysext layers. Tang is a Pi OS shell bootstrap host with no bootc image.
 
 - The bootc image is the boot contract -- what must exist before `/var`, the
-  decrypted secrets and the network are usable. Every host image carries its
-  boot contract directly: the server image ships its boot contract, host units,
-  programs and configs (its application workloads are native Materia component
-  state), and the edge image ships its boot contract and controller. The laptop
-  image keeps the login contract and the mechanism for its runtime layers. A change to the image is an image change and a maintenance-window
-  reboot.
-- Runtime system extensions are named layers per host. Every host image selects
-  the shared `sysext-support` module from day one: it ships the verity trust
-  anchor, the signed-only `systemd-sysext` drop-in, the updater entry point and
-  the image-generated layer configuration, plus the updater timer/service and
-  first-boot fetch units on hosts that select the `boot-helper-runtime` module.
-  A host with no layers gets an empty layer list and every rendered sysext unit
-  is a harmless no-op; the tang host has no runtime Python and no layers, so it
-  ships no sysext units and enables none. Layers live under
+  decrypted secrets and the network are usable. The server, edge and laptop
+  Containerfiles are committed static files deriving from upstream
+  `ghcr.io/ublue-os/ucore-minimal:stable`; each includes a discarded validation
+  stage running `homelab-tooling build-check <host>` and `bootc container lint`.
+  The final image ships only the tiny boot-helper venv and boot contract, never
+  tooling, check modules or a full workspace venv. A change to the image is an
+  image change and a maintenance-window reboot.
+- Runtime system extensions are named layers per host. Only the laptop carries
+  layers, and it has exactly three unsigned layers:
+  `laptop-desktop-runtime` (runtime stack and shared Fedora closure),
+  `laptop-session-apps` (Umbriel/portal/Noctalia/Luciole/theme and session
+  terminals), and `laptop-credential-apps` (1Password and Zen payloads). The
+  server, edge and tang carry no sysext support or layers; their runtime remains
+  image content or native Materia component state, and the edge's Caddy
+  configuration, static site and application units stay the `gateway` component
+  applied by `gateway-update.service`. Layers live under
   `units/hosts/<host>/state/sysext/layers/<layer>/manifest.toml`; their payload
   manifests declare the repository-authored files under `/usr` and `/opt` staged
   by the shared `units/platform/state/sysext/stage.sh` over the package payload
-  resolved at publish time, and the shared recipes add the `/opt` trees and
-  binaries. Layers merge live under `/usr` and `/opt`, and never over `/etc`, so
-  the boot writers keep owning `/etc`. The laptop currently carries four layers:
-  `laptop-desktop-runtime` (runtime stack and shared Fedora closure),
-  `laptop-session-apps` (Umbriel/portal/Noctalia/Luciole/theme and session
-  terminals), `laptop-credential-apps` (1Password and Zen payloads) and
-  `laptop-network` (Tailscale); the server, edge and tang run no layers yet, so
-  their runtime remains image content or native Materia component state and the
-  edge's Caddy configuration, static site and application units stay the
-  `gateway` component applied by `gateway-update.service`.
+  resolved at publish time. Layers merge live under `/usr` and `/opt`, and never
+  over `/etc`, so the boot writers keep owning `/etc`.
 - `homelab-tooling publish-scope` derives the image and extension sets
   from the tree and holds the publish triggers to them: a change that can affect
   one artifact republishes that artifact alone, and a change that can affect
@@ -385,7 +373,7 @@ for greenboot to mark a boot good, so it stays in the image.
 `deploy-units.txt` is the deploy ordering and wait list and also names data
 units, whose faults are asserted non-fatally and cannot be fixed by a rollback.
 The shared `units/platform/state/sysext/check-boundary.sh` refuses a payload
-path the bootc image (its Containerfile/modules) installs or that another layer
+path the bootc image (its committed Containerfile) installs or that another layer
 also ships; generated file lists must be disjoint across the image and all
 layers (directories may overlap), `/etc` is forbidden, a path in the host's boot
 wait list is refused, and each layer is SELinux-labelled from the target policy
@@ -398,49 +386,46 @@ A change lands through its own artifact, never by an operator's hand:
 
 - A boot change is a merge: the daily update timer runs `bootc upgrade` in the
   host's window, and every image tracks `<IMAGE_REPO>:latest`, so the run stages
-  whatever the publisher signed last and does nothing at all when the tag has not
+  whatever the publisher last built and does nothing at all when the tag has not
   moved. `--apply` restarts into what the run staged, and only then -- in
   userspace on a soft-reboot capable deployment, the full boot otherwise -- the
-  server and the edge. The laptop and the tang host pass no argument: they stage,
-  and the person reboots, because neither may vanish on a timer (a laptop
-  mid-session, a Tang server while smortress reboots). `bootc upgrade --check` is
+  server and the edge. The laptop stages and waits for a person to reboot,
+  because it must not vanish on a timer mid-session. `bootc upgrade --check` is
   the read-only probe on every host: it pulls metadata, changes no deployment,
   and answers whether the tag has moved. greenboot judges the boot that follows
-  (`units/hosts/server/runbook.md` §4.5, §4.6), and the signature is checked on every
-  pull: `/etc/containers/policy.json` rejects by default.
-- A runtime change is one signed DDI per named layer, planned by the umbrella
-  `.github/workflows/publish.yml` and built by the reusable
+  (`units/hosts/server/runbook.md` §4.5, §4.6). Container policy is one minimal
+  static `/etc/containers/policy.json` allowing registry pulls without
+  per-host tables or signature requirements.
+- A runtime change is one unsigned DDI per named laptop layer, planned by the
+  umbrella `.github/workflows/publish.yml` and built by the reusable
   `.github/workflows/publish-sysext.yml`, and applied by
   `sysext-update.timer` at 04:00: compare each layer's release tag and published
   sha256, validate and stage only changed layers, install atomically beside each
-  layer's own `.prev`, run one `systemd-sysext refresh --image-policy=root=signed`,
-  and probe each changed layer's merged release file. If a layer fails the probe
-  only that layer's `.prev` is restored, the plane refreshed and probed again.
-  Release metadata drives systemd's reload/restart lifecycle
-  (`EXTENSION_RELOAD_MANAGER`, `EXTENSION_RESTART_UNITS`,
-  `EXTENSION_RELOAD_OR_RESTART_UNITS`) and layered unit enablement writes
-  `/etc/systemd/system/<target>.wants` symlinks, never an `/etc` payload; a
-  session update needs only logout/login. No reboot. No image carries a signed
-  baseline DDI: the laptop fetches its required layers at first boot
-  (`sysext-first-boot.service`, bounded to five minutes with the login-shell
-  fallback and timer retry), and a fresh or reinstalled edge boots degraded until
-  Materia completes its first remote sync, which greenboot waits for before
-  marking the node healthy. The edge's runtime change is a Materia sync through
-  `gateway-update.timer` at 04:30.
+  layer's own `.prev`, run one `systemd-sysext refresh`, and probe each changed
+  layer's merged release file. If a layer fails the probe only that layer's
+  `.prev` is restored, the plane refreshed and probed again. Release metadata
+  drives systemd's reload/restart lifecycle (`EXTENSION_RELOAD_MANAGER`,
+  `EXTENSION_RESTART_UNITS`, `EXTENSION_RELOAD_OR_RESTART_UNITS`) and layered
+  unit enablement writes `/etc/systemd/system/<target>.wants` symlinks, never an
+  `/etc` payload; a session update needs only logout/login. No reboot. The
+  laptop fetches its required layers at first boot (`sysext-first-boot.service`,
+  bounded to five minutes with the login-shell fallback and timer retry), and a
+  fresh or reinstalled edge boots degraded until Materia completes its first
+  remote sync, which greenboot waits for before marking the node healthy. The
+  edge's runtime change is a Materia sync through `gateway-update.timer` at
+  04:30.
 - An application image is its own artifact's move. A third-party Quadlet names
   its exact upstream reference (`docker.io/...` or `ghcr.io/...`) with
   `AutoUpdate=registry`; the server's `registries.conf` routes that reference
   through the local Zot cache, with the primary registry as fallback. A built
-  image names `ghcr.io/smores56/homelab/<name>:latest` and keeps the signed
-  publish path; only images this repository builds are signed, while each
-  third-party repository is accepted exactly and unsigned. A unit that runs
-  podman itself passes `--pull=always` instead. Application image moves stay explicit;
-  the grouped `backups` component covers the datasets on three repositories and
-  a bad image is rolled back by pinning the previous row in the image catalog
-  (`units/hosts/server/runbook.md`, "Roll back an app update"). A hold names its
-  reason beside the pin it keeps in the image catalog (`units/tooling/src/homelab/tooling/_catalog.py`) --
-  the Immich Postgres extension set is the hold today -- and everything else
-  floats.
+  image names `ghcr.io/smores56/homelab/<name>:latest` and keeps the unsigned
+  publish path. A unit that runs podman itself passes `--pull=always` instead.
+  Application image moves stay explicit; the grouped `backups` component covers
+  the datasets on three repositories and a bad image is rolled back by pinning
+  the previous row in the image catalog (`units/hosts/server/runbook.md`, "Roll
+  back an app update"). A hold names its reason beside the pin it keeps in the
+  image catalog (`units/tooling/src/homelab/tooling/_catalog.py`) -- the Immich
+  Postgres extension set is the hold today -- and everything else floats.
 - `/etc` is never overlaid, by extension or by a converge.
   `systemd-confext` was rejected on evidence, not taste: an upper directory rooted
   in `/var` is `var_lib_t`, so the confined boot writers are refused
@@ -454,13 +439,12 @@ Four artifacts keep the runtime plane honest, one owner each:
   `<source> <destination>` per row, tab-separated, assembled by the shared
   `units/platform/state/sysext/stage.sh` under `/usr` and `/opt`; the package
   payload, pinned recipes and `/opt` trees come from the layer's manifest
-  `source_dir` inputs at publish time. The current laptop layers are
+  `source_dir` inputs at publish time. The three laptop layers are
   `units/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/manifest.toml`,
-  `.../laptop-session-apps/manifest.toml`,
-  `.../laptop-credential-apps/manifest.toml` and
-  `.../laptop-network/manifest.toml`, each with its payload, package table and
-  pins it owns beside its manifest. Hosts with no layer manifests render an empty config
-  and run no layers.
+  `.../laptop-session-apps/manifest.toml` and
+  `.../laptop-credential-apps/manifest.toml`, each with its payload, package
+  table and pins it owns beside its manifest. Hosts with no layer manifests have
+  no sysext state and install no sysext units.
 - `units/platform/state/sysext/check-boundary.sh` holds every layer manifest and
   generated payload file list to the image and to each other: a `/etc` path, a
   file path shipped by more than one layer or by both the image and a layer
@@ -469,30 +453,22 @@ Four artifacts keep the runtime plane honest, one owner each:
   pruning step and no per-host ownership list: the image owns every file it
   ships, and the layer manifests own what rides the extensions.
 - `homelab.boot_helper.cli sysext-update` (`units/boot-helper/src/homelab/boot_helper/sysext_update.py`)
-  iterates the image-generated layer config independently. On the timer it
+  iterates the committed layer configuration independently. On the timer it
   fetches each layer's release stream and published sha256, refuses a release
   whose extension-release does not match `/etc/os-release`, keeps the previous
   file at that layer's `.prev` before replacing the live one, runs one
-  `systemd-sysext refresh --image-policy=root=signed`, and probes each changed
-  layer's merged release file and metadata; a failing layer alone is restored
-  from its `.prev`, refreshed and probed again, with the run exiting nonzero into
-  the `OnFailure=` page. The boot path refreshes what is on disk under the same
-  policy; the first-boot path fetches required layers and fails closed when a
-  required capability is missing. A host with no layers is a no-op. Unit
-  lifecycle follows the release metadata and `enable_units`/`enable_user_units`
-  links; declared package scriptlet effects (`sysusers`, `tmpfiles`,
-  `udev_reload`) run explicitly after a changed merge, never an ad-hoc apply
-  hook.
-- `units/platform/state/containers/sysext-verity.pem` is the trust anchor: every
-  host image installs it as `/usr/lib/verity.d/homelab-sysext.crt` — systemd's
-  userspace verifier enumerates only `*.crt`, and nothing puts this key in the
-  kernel keyring at runtime, so the name is load-bearing — and every merge runs
-  `--image-policy=root=signed`, so an image the key did not sign does not land.
-  The private half is CI's `SYSEXT_VERITY_KEY` and a recovery-kit item
-  (`docs/recovery-kit.md`); staging it is the laptop runbook's, and rotating it is
-  a bootc change. It is never the cosign key: bootc cannot verify verity and
-  `systemd-sysext` cannot verify cosign, so one key per artifact class is the
-  only single verification path.
+  `systemd-sysext refresh`, and probes each changed layer's merged release file
+  and metadata; a failing layer alone is restored from its `.prev`, refreshed
+  and probed again, with the run exiting nonzero into the `OnFailure=` page. The
+  boot path refreshes what is on disk; the first-boot path fetches required
+  layers and fails closed when a required capability is missing. Unit lifecycle
+  follows the release metadata and `enable_units`/`enable_user_units` links;
+  declared package scriptlet effects (`sysusers`, `tmpfiles`, `udev_reload`) run
+  explicitly after a changed merge, never an ad-hoc apply hook.
+- `units/platform/state/containers/policy.json` is the one static container
+  policy: its default is `insecureAcceptAnything`, so podman and bootc pull
+  upstream and repository images without sigstore/verity keys, per-host policy
+  tables or a renderer. The sysext build and updater are unsigned.
 
 The recipe, the SELinux labelling and the publish job are `units/hosts/laptop/README.md`'s;
 this page states the line they serve.
@@ -558,9 +534,9 @@ mechanical check where the tree can express it: ruff and pytest for Python,
 actionlint for workflows, shellcheck and shfmt for shell, and the always-run
 guards in root `mise.toml` `[tasks.guards]` -- the real-risk CLI checks
 `homelab-tooling check-action-pins`, `check-pr-secret-boundary`,
-`check-sops-drift`, `check-plane-graph`, `check-home-layout` and
-`change-impact --check`, plus the pytest guards
+`check-sops-drift`, `check-plane-graph`, `check-notify`, `build-check` for each
+host and `change-impact --check`, plus the pytest guards
 `units/homelab/tests/test_workspace_dependencies.py`,
-`test_task_sources.py`, `test_scope_boundary.py` and `test_build_cache.py`.
+`test_task_sources.py` and `test_scope_boundary.py`.
 Real-risk pytest suites live in the owning unit's `tests/` and run when
 affected.

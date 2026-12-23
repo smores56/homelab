@@ -112,7 +112,7 @@ generated native profiles or backup services by hand.
 | --- | --- | --- | --- |
 | `restic-password.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.restic.password`, value; projected into `boot-secrets` | `root:root` `0400` | `units/materia/state/components/backups/profiles.toml` |
 | `r2-credentials.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.r2`, env; projected into `boot-secrets` | `root:root` `0400` | `units/materia/state/components/backups/profiles.toml` |
-| `tailscale.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.tailscale`, document; projected into `boot-secrets` | `root:root` `0400` | `units/platform/state/systemd/units/tailscale-up.service.in` |
+| `tailscale.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.tailscale`, document; projected into `boot-secrets` | `root:root` `0400` | `units/hosts/server/state/systemd/tailscale-up.service` |
 | `smores-password-hash.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.smores.password_hash`, value; projected into `boot-secrets` | `root:root` `0400` | `units/tooling/src/homelab/tooling/render_ignition.py` |
 | `notifications.yaml` | `units/materia/state/secrets/vault.yml` key `hosts.server.notifications`, document; projected into `boot-secrets` | `root:root` `0400` | `units/boot-helper/src/homelab/boot_helper/notify.py` |
 <!-- END GENERATED: secrets table -->
@@ -130,7 +130,7 @@ Every boot row the list below does not name rotates with `edit + stage`.
   central namespace directly.
 - `tailscale.yaml`: mint a single-use pre-authorized key in the Tailscale
   console, then edit + stage. The document keeps the key under `auth_key`
-  because `units/platform/state/systemd/units/tailscale-up.service.in` greps that
+  because `units/hosts/server/state/systemd/tailscale-up.service` greps that
   field.
 - `smores-password-hash.yaml`: sha512crypt, since `chpasswd -e` takes the bare
   hash; read at install by `homelab-tooling render-ignition` and at every boot by

@@ -15,14 +15,11 @@ CONNECT, so no name is resolved in the collector's path.
 | `proxy` | One listener per `--source` label: CONNECT gated on the granted `(host, port)` and the first ClientHello's SNI, absolute-form HTTP checked on both the request target and `Host`, metadata-only JSON logs (time, source, target host/port, decision, byte counts; never paths, queries or payload bytes) |
 | `__main__` | `python3 -m homelab.agent_egress proxy --policy <json> --source <label> --listen <host:port>` entry point |
 
-## Image and policy ownership
+## Policy ownership
 
-`image/Containerfile` derives from the shared `python-base` image through
-`ARG PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, builds the
-workspace wheels (`homelab-core` and `homelab-agent-egress`), and installs
-`homelab-agent-egress` from those wheels into `/app/venv` with no package
-manager, index URL, third-party dependency or trust store. It runs as numeric
-`USER 1000:1000`; nothing in the image is written at runtime.
+There is no custom egress image or `python-base` image; the package is consumed
+by the upstream-based agent runtime and mounts its policy read-only. The process
+runs unprivileged with no runtime writes.
 
 The policy document and deployment belong to the server/agent units, not this
 unit:
