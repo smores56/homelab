@@ -110,6 +110,7 @@ BOOT_CONTRACT_PACKAGES = frozenset(
     }
 )
 RUNTIME_STAGE_PREFIXES = ("/run/", "/tmp/", "/var/tmp/", "/dev/")
+RETIRED_DOTFILES_PROFILE = re.compile(r"^units/dotfiles/([^/]+)(?:/|$)")
 CROSS_DOMAIN_LEGACY = {
     "dotfiles/engine/src/homelab/dotfiles/sudo.py": (
         "user-env sudo pin check still names the server checkout; the pins move "
@@ -534,7 +535,7 @@ class PlaneCatalog:
             )
         # Deleted paths from retired dotfiles profiles remain user-domain diffs
         # in a branch, even though the old unit.toml no longer declares them.
-        retired_dotfiles = re.match(r"^units/dotfiles/([^/]+)(?:/|$)", normalized)
+        retired_dotfiles = RETIRED_DOTFILES_PROFILE.match(normalized)
         if retired_dotfiles is not None and not any(
             artifact.startswith("dotfiles:") for target in targets for artifact in target.artifacts
         ):
