@@ -1,0 +1,54 @@
+#!/bin/sh
+# Vertical move that understands tabs. One `windows` query and one jq pass
+# decide the move; the keypress then costs one IPC action. Inside a tab group it
+# reorders the tab; at the group's edge it falls through to the normal move,
+# which takes the tab out of the group or moves a plain window into one.
+set -eu
+
+umbriel=${UMBRIEL_BIN:-umbriel}
+jq=${JQ_BIN:-jq}
+direction=${1:-}
+
+case $direction in
+    up | down) ;;
+    *)
+        printf 'usage: umbriel-move up|down\n' >&2
+        exit 2
+        ;;
+esac
+
+command -v "$umbriel" >/dev/null 2>&1 || {
+    printf 'umbriel-move: %s not found\n' "$umbriel" >&2
+    exit 1
+}
+command -v "$jq" >/dev/null 2>&1 || {
+    printf 'umbriel-move: %s not found\n' "$jq" >&2
+    exit 1
+}
+
+windows=$("$umbriel" windows --json 2>/dev/null || true)
+[ -n "$windows" ] || exit 0
+
+action=$(printf '%s' "$windows" | "$jq" -r --arg dir "$direction" '
+    (if type == "object" and has("ok") then .ok else . end) as $windows |
+    ([$windows[] | select(.active == true)][0]
+        // [$windows[] | select(.focused == true)][0]) as $current |
+    if $current == null then "none"
+    elif ($current.tabbed // false) and ($current.column // -1) >= 0 then
+        ([$windows[]
+            | select(.workspace == $current.workspace
+                and .column == $current.column
+                and (.tabbed // false))]
+            | sort_by(.tab_index)) as $tabs |
+        ($tabs | map(.id) | index($current.id)) as $index |
+        if $dir == "up" and $index != null and $index > 0 then
+            "column-move-tab-previous"
+        elif $dir == "down" and $index != null and $index + 1 < ($tabs | length) then
+            "column-move-tab-next"
+        else "window-move-\($dir)" end
+    else "window-move-\($dir)" end' 2>/dev/null || true)
+
+case $action in
+    '' | none) exit 0 ;;
+    *) exec "$umbriel" msg $action >/dev/null 2>&1 ;;
+esac
