@@ -5,7 +5,7 @@
 # loopback DNAT rely on the bridge being forwarding-enabled. Egress is denied by
 # the route instead -- no_default_route=true leaves the assistant and broker with
 # no default route -- and IPv6=false keeps it IPv4-only. The broker is also on
-# the no-default-route Immich and JMAP bridges; the egress proxy has its own
+# the no-default-route Immich bridge; the egress proxy has its own
 # assistant-only agent-proxy.network so broker and proxy are not L2 peers.
 [Unit]
 Description=Smortress agent gateway network (no egress)

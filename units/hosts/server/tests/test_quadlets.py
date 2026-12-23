@@ -163,8 +163,10 @@ def test_networks_keep_bridge_shape_and_default_route_decisions(repo_root: Path)
 
 
 def test_dataset_mount_findings_and_readiness_wiring(repo_root: Path, tooling_cli, layout) -> None:
+    manifest = tomllib.loads((repo_root / "units/materia/state/MANIFEST.toml").read_text())
+    server_components = set(manifest["Hosts"]["smortress"]["Components"])
     for component in sorted((repo_root / MATERIA).iterdir()):
-        if not component.is_dir():
+        if not component.is_dir() or component.name not in server_components:
             continue
         completed = tooling_cli(
             "storage-layout", "dataset_mount_findings", component.relative_to(repo_root).as_posix()
@@ -178,6 +180,8 @@ def test_dataset_mount_findings_and_readiness_wiring(repo_root: Path, tooling_cl
         for alias in layout("mountpoint_aliases", key).splitlines():
             aliases[alias] = instance
     for container in _container_files(repo_root):
+        if container.parent.name not in server_components:
+            continue
         text = container.read_text(encoding="utf-8")
         volumes = _directive(text, "Volume")
         requires = "\n".join(_directive(text, "Requires"))

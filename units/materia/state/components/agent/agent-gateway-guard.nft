@@ -2,9 +2,9 @@
 # (10.89.75.2:18011 on agent-gateway.network).
 #
 # The bridge is assistant-only by membership, but host routing reaches bridge
-# container addresses: smortress host processes and the rootless coding
-# sandbox's pasta traffic originate on the host, and every peer on another
-# bridge arrives through the host's forwarding path. The broker has no client
+# container addresses: smortress host processes and the rootful numeric coding
+# agent's host-uid 1000 traffic originate on the host, and every peer on
+# another bridge arrives through the host's forwarding path. The broker has no client
 # authentication, so only the assistant's fixed address (10.89.75.3) may open
 # the MCP listener. The hook priority is negative so the drops run before
 # firewalld's and netavark's accept chains: a later accept in another table
@@ -13,7 +13,7 @@ table inet agent_gateway_guard {
   chain output {
     type filter hook output priority -10; policy accept;
 
-    ip daddr 10.89.75.2 tcp dport 18011 drop comment "host and rootless sandbox cannot reach broker"
+    ip daddr 10.89.75.2 tcp dport 18011 drop comment "host and non-assistant host processes cannot reach broker"
   }
 
   chain forward {

@@ -61,7 +61,7 @@ select_network() {
       service_address=10.89.79.2
       service_port=18014
       serve_port=18015
-      client_uid=968
+      client_uid=1000
       serve_uid=0
       ;;
     *)

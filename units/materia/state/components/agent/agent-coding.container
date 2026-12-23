@@ -1,0 +1,44 @@
+# Rootful coding agent for smortress. It runs as numeric uid/gid 1000 (the
+# owner's uid) with no OS agent account, reads shared config read-only from the
+# Materia component, renders only minimal service.json into its dedicated state
+# dataset, and mounts Documents read-write without ACLs. Host networking keeps
+# the local-only server on 127.0.0.1:49374 and reaches the internal MCP broker.
+[Unit]
+Description=OpenCode coding server (numeric uid 1000, rootful)
+After=network-online.target zfs-ready@state.service
+Requires=zfs-ready@state.service
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/smores56/homelab/agent-runtime:latest
+ContainerName=agent-coding
+AutoUpdate=registry
+Network=host
+User=1000:1000
+RunInit=true
+ReadOnly=true
+SecurityLabelDisable=true
+Tmpfs=/tmp:rw,size=256m
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z
+Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw
+Volume=/var/lib/materia/components/agent/templates/coding:/opt/agent-config:ro,z
+Secret=materia-agent-coding-password,type=mount,target=/run/secrets/agent-coding-password,uid=1000,gid=1000,mode=0400
+Entrypoint=/opt/agent-config/entrypoint.sh
+Exec=serve --service --hostname 127.0.0.1
+Environment=HOME=/var/lib/state/agent/coding
+Environment=SHELL=/bin/bash
+Environment=TERM=xterm-256color
+Environment=PATH=/var/lib/state/agent/coding/.local/bin:/var/lib/state/agent/coding/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+Environment=AGENT_BROWSER_CDP=http://10.88.0.1:9223
+WorkingDir=/var/lib/state/agent/coding
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

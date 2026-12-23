@@ -24,9 +24,6 @@ def test_secrets_manifest_and_password_unit(repo_root: Path) -> None:
         repo_root, "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest"
     )
     expected_rows = {
-        "restic-password.yaml": ("hosts.server.restic.password", "value"),
-        "r2-credentials.yaml": ("hosts.server.r2", "env"),
-        "tailscale.yaml": ("hosts.server.tailscale", "document"),
         "smores-password-hash.yaml": ("hosts.server.smores.password_hash", "value"),
         "notifications.yaml": ("hosts.server.notifications", "document"),
     }
@@ -40,6 +37,8 @@ def test_secrets_manifest_and_password_unit(repo_root: Path) -> None:
         assert rows[0][1:3] == ["boot-secrets", key], name
         assert rows[0][3:] == ["root", "root", "0400", output], name
     assert "agent-github-token.yaml" not in manifest
+    for retired in ("restic-password.yaml", "r2-credentials.yaml", "tailscale.yaml"):
+        assert retired not in manifest
     assert not (repo_root / "units/hosts/server/state/rootfs/etc/homelab/secrets.manifest").exists()
 
     unit = _text(repo_root, "units/hosts/server/state/systemd/user-password.service")

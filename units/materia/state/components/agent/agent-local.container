@@ -9,9 +9,10 @@
 # 127.0.0.1:49376, which is host-side DNAT -- a published port, not a route in
 # this container's namespace.
 #
-# The server password is not in this unit. agent-config.service writes it into
-# the seeded $HOME/.config/opencode/service.json every boot from the
-# agent-assistant-password Podman secret.
+# The server password is not in this unit. agent-config.service writes only the
+# minimal $HOME/.config/opencode/service.json runtime file every boot from the
+# agent-assistant-password Podman secret; opencode.json and AGENTS.md are
+# mounted read-only from the component templates.
 #
 # The TinyFish API key is a Podman environment secret injected directly into the
 # assistant process as TINYFISH_API_KEY; it is not in service.json or the
@@ -55,7 +56,7 @@ Network=agent-proxy.network:ip=10.89.78.3
 User=967:967
 # The image entrypoint chooses $HOME/opencode/bin/current, then last-good, then
 # the image bootstrap. The server reads its port, password and environment from
-# the seeded service.json under the same HOME.
+# the minimal service.json under the same HOME.
 Exec=serve --service --hostname 0.0.0.0
 Environment=HOME=/opt/data
 Environment=SHELL=/bin/bash
@@ -64,6 +65,10 @@ Environment=HTTPS_PROXY=http://10.89.78.2:18012
 Environment=NO_PROXY=agent-model,localhost,127.0.0.1,::1,agentgateway,agentgateway-egress,10.89.75.2,10.89.78.2
 Secret=materia-agent-tinyfish-api-key,type=env,target=TINYFISH_API_KEY
 Volume=/var/lib/state/agent/local:/opt/data:z
+# Shared config files are mounted read-only from the Materia component; the
+# state dataset holds sessions, workspace and the minimal runtime service.json.
+Volume=/var/lib/materia/components/agent/templates/opencode.json:/opt/data/.config/opencode/opencode.json:ro,z
+Volume=/var/lib/materia/components/agent/templates/AGENTS.md:/opt/data/.config/opencode/AGENTS.md:ro,z
 # The personal plane. No :z: the dataset keeps its container_file_t label, and a
 # relabel on a Syncthing folder would churn a tree this unit does not own.
 Volume=/srv/files:/srv/files:ro
@@ -92,6 +97,7 @@ Volume=/srv/email:/opt/data/email:ro
 Volume=/srv/calendar:/opt/data/calendar:ro
 PublishPort=127.0.0.1:49376:49376
 ReadOnly=false
+Tmpfs=/tmp:rw,size=64m
 NoNewPrivileges=true
 DropCapability=ALL
 

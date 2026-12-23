@@ -331,12 +331,12 @@ def test_guard_static_contract(repo_root: Path) -> None:
     output = tools_policy.split("chain output {", 1)[1].split("chain forward {", 1)[0]
     forward = tools_policy.split("chain forward {", 1)[1]
     assert (
-        "meta skuid 968 ip daddr 10.89.79.2 tcp dport 18014 accept" in output
+        "meta skuid 1000 ip daddr 10.89.79.2 tcp dport 18014 accept" in output
         and "ip daddr 10.89.79.2 tcp dport 18014 drop" in output
         and "meta skuid 0 ip daddr 10.89.79.2 tcp dport 18015 accept" in output
         and "ip daddr 10.89.79.2 tcp dport 18015 drop" in output
     )
-    assert output.index("meta skuid 968") < output.index("tcp dport 18014 drop")
+    assert output.index("meta skuid 1000") < output.index("tcp dport 18014 drop")
     assert output.index("meta skuid 0") < output.index("tcp dport 18015 drop")
     assert " accept " not in forward
     assert "ip daddr 10.89.79.2 tcp dport 18014 drop" in forward

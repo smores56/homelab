@@ -1,24 +1,21 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
 #
-# The laptop's own agent component. The rootless agent-coding sandbox is kept as
-# a template and credential-free OpenCode config for the agent user manager;
-# the agentgateway pair below fronts the reviewed GitHub and TinyFish MCP tool
-# surface without putting provider credentials on the laptop. The central
-# broker keeps its keys server-side until laptop-scoped vault leaves are
-# encrypted for the machine age identity.
+# The laptop's own agent component. agent-coding runs as a rootful numeric
+# uid/gid 1000 Quadlet with its shared config mounted read-only from this
+# component; the agentgateway pair below fronts the reviewed GitHub and
+# TinyFish MCP tool surface without putting provider credentials on the laptop.
+# The central broker keeps its keys server-side until laptop-scoped vault
+# leaves are encrypted for the machine age identity.
 Secrets = ["agent-laptop-coding-password"]
-
-Scripts = ["agent-laptop-setup.sh"]
+Scripts = ["templates/coding/entrypoint.sh"]
 
 [[Services]]
-Service = "agent-laptop-setup.service"
-Type = "unit"
+Service = "agent-coding.service"
 RestartedBy = [
-  "agent-laptop-setup.service",
-  "agent-laptop-setup.sh",
+  "agent-coding.container",
+  "templates/coding/entrypoint.sh",
   "templates/coding/AGENTS.md",
-  "templates/coding/agent-coding.container.txt",
   "templates/coding/mise-agent.toml",
   "templates/coding/opencode.json",
   "templates/coding/plugins/one-coordinator/index.ts",
