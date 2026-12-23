@@ -10,7 +10,8 @@ stops active grant scopes; `status` reports the expiry and active scopes.
 The grant directory lives on tmpfs, so reboot clears it. The server, edge and
 laptop Containerfiles install both helpers under `/usr/libexec`, their
 tmpfiles fragments create `/run/homelab/ssh-grants` `0700 root:root`, and each
-host's sshd `AuthorizedKeysFile` includes `/run/homelab/ssh-grants/%u`. The
-root-only control-key transport over tailnet and the live timed-SSH proof
+host's sshd `AuthorizedKeysFile` includes `/run/homelab/ssh-grants/%u`. On a
+built host root runs `/usr/libexec/ssh-grant grant <ttl> <key.pub>`, `status`
+or `revoke`. The root-only control-key transport over tailnet and the live timed-SSH proof
 remain gated by `proof-timed-ssh-grant` and `access-tailnet-monitoring-tofu`;
 Warpgate stays until that proof passes.
