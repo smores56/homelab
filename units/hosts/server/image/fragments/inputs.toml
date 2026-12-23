@@ -1,8 +1,0 @@
-# Host-specific build inputs this host's fragments consume.
-paths = [
-  "units/hosts/server/state/sysext/layers/**",
-  "units/hosts/server/state/rootfs/**",
-  "units/hosts/server/state/systemd/**",
-  "units/hosts/server/state/scripts/**",
-  "units/platform/state/hosts.d/server.env",
-]
