@@ -172,7 +172,7 @@ def _main(argv: list[str]) -> int:
             derived_image = f"{APP_REPO}/server@sha256:{'0' * 64}"
             disk = "/dev/disk/by-id/nvme-SyntheticDisk"
             password_hash = FIXTURE_HASH
-            tang_url = "http://10.0.0.193:7654"
+            tang_url = "http://10.0.0.193:80"
             tang_thumbprint = "A" * 43
         else:
             operator = repo / "units/hosts/server/state/ignition/operator"
@@ -240,7 +240,7 @@ def _main(argv: list[str]) -> int:
                         "mint it with sops (units/hosts/server/runbook.md) and re-run with "
                         "SOPS_AGE_KEY_FILE pointing at the admin identity"
                     )
-            tang_url = "http://10.0.0.193:7654"
+            tang_url = "http://10.0.0.193:80"
             if (operator / "tang-url").is_file() and (operator / "tang-url").stat().st_size > 0:
                 tang_url = _read_line(operator / "tang-url")
             tang_thumbprint = _read_line(operator / "tang-thumbprint")

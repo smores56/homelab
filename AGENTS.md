@@ -84,8 +84,8 @@ reader design is in `units/recovery/README.md`.
   `units/hosts/<role>/state/sysext/layers/<layer>/`. The laptop carries four
   layers (`laptop-desktop-runtime`, `laptop-session-apps`,
   `laptop-credential-apps`, `laptop-network`); other hosts have none and stay
-  no-ops. The tang host has no runtime Python or layers, so it renders and
-  enables no sysext units. The full delivery rules are in
+  no-ops. The tang host is a Raspberry Pi OS Lite shell/config host with no
+  bootc image or sysext units. The full delivery rules are in
   [`docs/conventions.md`](docs/conventions.md#delivery).
 - Data lives on `tank/raw`, `tank/state` and `tank/cache`; the grouped
   `backups` component's `profiles.toml` is the one native resticprofile v2
@@ -96,10 +96,9 @@ reader design is in `units/recovery/README.md`.
   Cloudflare OpenTofu owns the zone in `units/tofu/state/`, and image holds live
   beside the pins in `units/tooling/src/homelab/tooling/_catalog.py`.
 - Deploys are pull-only and timer-triggered: `image-update.timer` runs
-  `bootc upgrade` (server and edge apply; laptop and tang stage for a person),
+  `bootc upgrade` (server and edge apply; laptop stages for a person),
   `sysext-update.timer` updates each configured layer (the laptop's four; no-op
-  on server and edge, and tang enables no sysext units), and the Materia timers
-  sync component state. Greenboot owns the boot verdict.
+  on server and edge), and the Materia timers sync component state. Greenboot owns the boot verdict.
 
 ## Before you commit
 

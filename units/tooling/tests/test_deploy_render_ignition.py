@@ -220,7 +220,7 @@ def test_synthetic_render_writes_fixture_values_mode_0600(butane: Butane, tmp_pa
     text = out.read_text(encoding="utf-8")
     assert FIXTURE_HASH in text
     assert "/dev/disk/by-id/nvme-SyntheticDisk" in text
-    assert "http://10.0.0.193:7654" in text
+    assert "http://10.0.0.193:80" in text
     assert "A" * 43 in text
     assert "ghcr.io/smores56/homelab/server@sha256:" + "0" * 64 in text
     assert f"home_dir: '{'/var/home/smores'}'" in text

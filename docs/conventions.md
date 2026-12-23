@@ -293,10 +293,9 @@ the owning unit; there is no root test tree.
   gateway unit source: `units/materia/state/components/gateway/` is the sole
   source for those. `laptop/` carries `state/pins.env` for the versions it
   moves alone, `state/sysext/` for its three unsigned runtime layers and recipe,
-  `README.md`, `tests/` and `runbook.md`. `tang/` is a Raspberry Pi OS Lite
-  shell bootstrap/config host with just its bootstrap script, `state/pins.env`,
-  `state/ignition/`, `state/rootfs/`, `tests/` and `runbook.md`; it ships no
-  bootc image.
+  `README.md`, `tests/` and `runbook.md`. `tang/` carries
+  `state/scripts/` and `state/config/` for the Raspberry Pi OS Lite bootstrap,
+  its tests and `runbook.md`; it ships no bootc image, Ignition or check module.
 - `units/materia/state/` is the native Materia repository the controllers read
   over Git with `MATERIA_SOURCE_SUBPATH=units/materia/state`. The root
   `MANIFEST.toml` assigns components to hosts, and each component's
@@ -389,7 +388,8 @@ A change lands through its own artifact, never by an operator's hand:
   moved. `--apply` restarts into what the run staged, and only then -- in
   userspace on a soft-reboot capable deployment, the full boot otherwise -- the
   server and the edge. The laptop stages and waits for a person to reboot,
-  because it must not vanish on a timer mid-session. `bootc upgrade --check` is
+  because it must not vanish on a timer mid-session; the tang host is a Pi OS
+  Lite shell/config host and is not bootc-managed. `bootc upgrade --check` is
   the read-only probe on every host: it pulls metadata, changes no deployment,
   and answers whether the tag has moved. greenboot judges the boot that follows
   (`units/hosts/server/runbook.md` §4.5, §4.6). Container policy is one minimal
