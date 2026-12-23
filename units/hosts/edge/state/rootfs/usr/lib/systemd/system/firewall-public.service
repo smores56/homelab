@@ -3,8 +3,7 @@
 # carries 443. The zone is set on the NetworkManager connection, not only on the
 # interface: NM re-asserts its own zone on every activation, so a firewalld-only
 # binding is reset the next time the profile comes up and the three public names
-# go dark -- the failure that lost SSH on smortress's first bring-up, written down
-# with the access-bootstrap tooling command.
+# go dark -- the failure that lost SSH on smortress's first bring-up.
 #
 # After network-online.target because an interface that does not exist yet cannot
 # be bound, and the NIC is up when the static address is configured. Until this

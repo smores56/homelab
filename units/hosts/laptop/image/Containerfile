@@ -297,6 +297,7 @@ RUN chmod 0755 /usr/libexec/sysext-update
 
 # Static shared boot-plane units copied byte for byte.
 COPY units/platform/state/systemd/firewall-zones.service units/platform/state/systemd/sysext-update.timer /usr/lib/systemd/system/
+COPY units/platform/state/systemd/podman-auto-update.timer.d/10-schedule.conf /usr/lib/systemd/system/podman-auto-update.timer.d/10-schedule.conf
 
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 
@@ -376,6 +377,7 @@ RUN set -eux; \
       image-update.timer \
       sysext-first-boot.service \
       podman.socket \
+      podman-auto-update.timer \
       materia-update.service \
       materia-update.timer \
       tailscaled.service \

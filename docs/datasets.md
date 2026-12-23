@@ -36,14 +36,17 @@ writable by definition.
 
 | path | class | contents |
 | --- | --- | --- |
+| `raw/files` | user-mutable | `todos/`, `notes/`, `vault/`, `.stfolder`, `.stignore`, `.obsidian/` |
 | `raw/photos` | user-mutable | `<storageLabel>/<YYYY>/<YYYY-MM-DD>/<original>.<ext>`, `<file>.xmp`, `.immich` |
 | `raw/books` | user-mutable | `<Author>/<Title>/<files>` |
-| `raw/files` | user-mutable | `todos/`, `notes/`, `vault/`, `.stfolder`, `.stignore`, `.obsidian/` |
+| `raw/music` | user-mutable | `<Artist>/<Album>/<files>`; beets organizes and tags in place |
+| `raw/wallpapers` | immutable | free tree, served static |
 | `raw/email` | user-mutable | `<YYYY>/<YYYYMMDDTHHMMSSZ>-<digest>.eml`, one file per message |
 | `raw/calendar` | user-mutable | `<collection>/<uid>.ics` (vdir) |
-| `raw/music` | immutable | `<Artist>/<Album>/<files>` |
-| `raw/wallpapers` | immutable | free tree, served static |
-| `raw/github` | immutable | reserved for the GitHub archive (#1198) |
+| `raw/github` | user-mutable | reserved for the GitHub archive (#1198) |
+| `raw/finance` | user-mutable | SimpleFIN provider JSON, normalized JSON/CSV transactions, hledger journal |
+| `raw/history` | user-mutable | `ffsclient` browsing-history export |
+| `raw/sdlc` | user-mutable | SDLC shared state (deferred design) |
 
 The pool's raw root is `smores:smores 0751`: the operator owns and reaches the
 trees directly, while other accounts get traverse-only directory access and
@@ -74,27 +77,18 @@ at `/var/lib/cache/immich/media` and `/var/lib/cache/immich/ml-cache`,
 Valkey's append-only queue at `/var/lib/cache/immich/valkey`, and the local
 mise `mbx-cache` filesystem store at `/var/lib/cache/mbx-cache`. Each is a
 directory inside the root, not a dataset row. It is a lifecycle root and never a
-backup root, so no Restic repository walks it. The paths are bounded by ZFS
-project quotas from the storage table, applied by `cache-quota.service`, and
-the demand is regenerated rather than restored.
+backup root, so no Restic repository walks it. The storage table carries no
+cache project quotas, and the demand is regenerated rather than restored.
 
 `mbx-cache` runs with `--storage filesystem` and keeps its data in the
 container's `/var/lib/mbx-cache`, backed by `/var/lib/cache/mbx-cache` on
 `tank/cache`. The host directory is owned by the image's nonroot uid/gid
 `65532:65532` with mode `0750`, and its blobs follow
-`blobs/<algorithm>/<hash[..2]>/<hash>/<size>`. The directory carries a hard 50G
-ZFS project quota (project id `7003`) with no reservation; a full quota rejects
-new uploads and regenerates content rather than threatening the pool. Because
-the pool root disables atime, the `init-zpool` command turns `atime=on` back on
-for `tank/cache`, so blob reads update last access. The `homelab.conf` tmpfiles rule
-for `/var/lib/cache/mbx-cache/blobs` uses the age-by selector `aA:30d`: files
-and directories age by atime only, so `systemd-tmpfiles --clean` culls blobs and
-stale empty hash directories older than 30 days while keeping fresh files and
-anything inside a non-empty directory. The upstream
-`--sweep-metadata-older-than-days` timer runs at 35 days (N+5) daily at 04:30
-after blob cleanup and ages metadata rows by `created_at`, not
-`last_accessed_at`; a missing blob whose row remains is a cache miss that
-self-heals on the next lookup.
+`blobs/<algorithm>/<hash[..2]>/<hash>/<size>`. It carries no ZFS project quota
+or tmpfiles cleanup rule; its tree is bounded by free-space monitoring and the
+consumer's own retention. Because the pool root disables atime, the
+`init-zpool` command turns `atime=on` back on for `tank/cache`, so blob reads
+update last access.
 
 The declared non-dataset write locations are `host_write_roots` in the same
 table: control, repository and cache -- `/var/lib/homelab`, `/var/lib/restic`

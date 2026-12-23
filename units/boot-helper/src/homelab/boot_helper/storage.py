@@ -183,6 +183,7 @@ DATASET_MUTABILITY: dict[str, str] = {
     "raw/files": "user-mutable",
     "raw/photos": "user-mutable",
     "raw/books": "user-mutable",
+    "raw/music": "user-mutable",
     "raw/email": "user-mutable",
     "raw/calendar": "user-mutable",
     "raw/finance": "user-mutable",
@@ -303,6 +304,7 @@ PATH_MUTABILITY: dict[str, str] = {
     "/var/srv/files": "user-mutable",
     "/var/srv/photos": "user-mutable",
     "/var/srv/books": "user-mutable",
+    "/var/srv/music": "user-mutable",
     "/var/srv/email": "user-mutable",
     "/var/srv/calendar": "user-mutable",
     "/var/srv/finance": "user-mutable",
@@ -336,15 +338,11 @@ PATH_MODE_DEFAULT = "0750"
 #: accounts to the path's project.
 PROJECT_QUOTA: dict[str, str] = {
     "/var/srv/github": "50G",
-    "/var/lib/cache/immich/media": "100G",
-    "/var/lib/cache/mbx-cache": "50G",
 }
 
 #: Stable ZFS project ids for the directories that carry a project quota. 7002
 #: stays retired with the removed apps tenant.
 PROJECT_ID: dict[str, str] = {
-    "/var/lib/cache/immich/media": "7001",
-    "/var/lib/cache/mbx-cache": "7003",
     "/var/srv/github": "7010",
 }
 
