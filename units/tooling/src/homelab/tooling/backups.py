@@ -100,6 +100,7 @@ class BackupPolicy:
     read_data_subset: str
     timeout_start_sec: int
     timeout_stop_sec: int
+    excludes: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,16 @@ BACKUP_SPEC = BackupSpec(
         read_data_subset="1/30",
         timeout_start_sec=50400,
         timeout_stop_sec=120,
+        excludes=(
+            "/cache/**",
+            "/var/lib/cache/**",
+            "/var/home/smores/**",
+            "/state/agent/*/.cache/**",
+            "/state/agent/*/.local/share/mise/**",
+            "/state/agent/*/browser-profile/**",
+            "/state/agent/*/downloads/**",
+            "/state/zot/blobs/**",
+        ),
     ),
     dataset_roots=(
         BackupDatasetRoot(
@@ -180,53 +191,41 @@ BACKUP_SPEC = BackupSpec(
     ),
     components=(
         BackupComponent(
-            name="opdshelf",
-            services=(BackupService(name="books", sources=("/raw/books", "/state/opdshelf")),),
-        ),
-        BackupComponent(
-            name="beszel",
-            services=(BackupService(name="beszel", sources=("/state/beszel",)),),
-        ),
-        BackupComponent(
-            name="navidrome",
-            services=(BackupService(name="music", sources=("/raw/music", "/state/navidrome")),),
-        ),
-        BackupComponent(
-            name="syncthing",
-            services=(BackupService(name="files", sources=("/raw/files", "/state/syncthing")),),
-        ),
-        BackupComponent(
-            name="immich",
+            name="backups",
             services=(
+                BackupService(
+                    name="files",
+                    sources=("/raw/files", "/state/syncthing"),
+                ),
                 BackupService(
                     name="photos",
                     sources=("/raw/photos", "/state/immich"),
                     hook="/var/lib/materia/scripts/immich-dump.sh",
                     extra_requires=("immich-postgres.service",),
                 ),
-            ),
-        ),
-        BackupComponent(
-            name="agent",
-            services=(
+                BackupService(name="books", sources=("/raw/books", "/state/opdshelf")),
+                BackupService(name="beszel", sources=("/state/beszel",)),
                 BackupService(
-                    name="feeds",
-                    sources=("/raw/email", "/raw/calendar", "/state/agent/feeds"),
+                    name="music",
+                    sources=("/raw/music", "/state/navidrome", "/state/beets"),
                 ),
-                BackupService(name="agent-local", sources=("/state/agent/local",)),
-            ),
-        ),
-        BackupComponent(
-            name="host-jobs",
-            services=(
                 BackupService(name="wallpapers", sources=("/raw/wallpapers",)),
                 BackupService(name="github", sources=("/raw/github",)),
-                BackupService(name="home", sources=("/state/home",)),
+                BackupService(
+                    name="feeds",
+                    sources=(
+                        "/raw/email",
+                        "/raw/calendar",
+                        "/raw/finance",
+                        "/raw/history",
+                        "/state/agent/feeds",
+                    ),
+                ),
+                BackupService(name="sdlc", sources=("/raw/sdlc",)),
+                BackupService(name="agent-local", sources=("/state/agent/local",)),
+                BackupService(name="agent-coding", sources=("/state/agent/coding",)),
+                BackupService(name="zot", sources=("/state/zot",)),
             ),
-        ),
-        BackupComponent(
-            name="warpgate",
-            services=(BackupService(name="warpgate", sources=("/state/warpgate",)),),
         ),
     ),
     restore_order=(
@@ -238,9 +237,10 @@ BACKUP_SPEC = BackupSpec(
         "wallpapers",
         "github",
         "feeds",
+        "sdlc",
         "agent-local",
-        "home",
-        "warpgate",
+        "agent-coding",
+        "zot",
     ),
 )
 
@@ -293,6 +293,9 @@ def render_profiles(component: BackupComponent, spec: BackupSpec = BACKUP_SPEC) 
             'host = "$HOST"',
             'tag = ["unit:$UNIT", "verified", "host:$HOST"]',
             "check-after = true",
+            "exclude = [",
+            *[f'  "{pattern}",' for pattern in spec.policy.excludes],
+            "]",
             "",
             f"[mixins.{target.name}.retention]",
             "after-backup = true",
@@ -522,6 +525,45 @@ def apply_manifest_entries(manifest_text: str, entries: str) -> str:
     return rendered + "\n"
 
 
+def _strip_generated_block(manifest_text: str) -> str:
+    """Remove one generated backup block from a component manifest no longer backed up."""
+    if MANIFEST_BEGIN not in manifest_text:
+        if MANIFEST_END in manifest_text:
+            raise BackupSpecError("manifest has only one generated backup block marker")
+        return manifest_text
+    if MANIFEST_END not in manifest_text:
+        raise BackupSpecError("manifest has only one generated backup block marker")
+    begin = manifest_text.index(MANIFEST_BEGIN)
+    end = manifest_text.index(MANIFEST_END)
+    if end < begin:
+        raise BackupSpecError("manifest generated backup block markers are reversed")
+    before = manifest_text[:begin].rstrip("\n")
+    after = manifest_text[end + len(MANIFEST_END) :].strip("\n")
+    rendered = before
+    if after:
+        rendered = f"{rendered}\n\n{after}" if rendered else after
+    return f"{rendered}\n" if rendered else ""
+
+
+def _stale_manifest_plan(repo: Path, spec: BackupSpec) -> dict[str, str]:
+    expected_components = {component.name for component in spec.components}
+    files: dict[str, str] = {}
+    components_dir = repo / COMPONENTS_RELATIVE
+    if not components_dir.is_dir():
+        return files
+    for component_dir in sorted(components_dir.iterdir(), key=lambda path: path.name):
+        if not component_dir.is_dir() or component_dir.name in expected_components:
+            continue
+        manifest_path = component_dir / "MANIFEST.toml"
+        if not manifest_path.is_file():
+            continue
+        current = manifest_path.read_text(encoding="utf-8")
+        if MANIFEST_BEGIN in current:
+            relative = manifest_path.relative_to(repo).as_posix()
+            files[relative] = _strip_generated_block(current)
+    return files
+
+
 def _component_plan(repo: Path, component: BackupComponent, spec: BackupSpec) -> dict[str, str]:
     component_rel = COMPONENTS_RELATIVE / component.name
     manifest_rel = (component_rel / "MANIFEST.toml").as_posix()
@@ -574,6 +616,7 @@ def plan(repo: Path, spec: BackupSpec = BACKUP_SPEC) -> BackupPlan:
     files: dict[str, str] = {}
     for component in spec.components:
         files.update(_component_plan(repo, component, spec))
+    files.update(_stale_manifest_plan(repo, spec))
     stale = _managed_stale_files(repo, files, spec)
     return BackupPlan(files=files, stale=stale)
 

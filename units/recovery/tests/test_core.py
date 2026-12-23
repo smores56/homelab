@@ -62,7 +62,14 @@ SNAPSHOTS = [
         "short_id": "ffffffff",
         "time": "2026-11-30T00:00:00Z",
         "tags": ["unit:books", "verified"],
-        "paths": ["/books", "/lib/opdshelf"],
+        "paths": ["/raw/books", "/state/opdshelf"],
+    },
+    {
+        "id": "e" * 64,
+        "short_id": "eeeeeeee",
+        "time": "2026-11-30T00:00:00Z",
+        "tags": ["unit:legacy", "verified"],
+        "paths": ["/photos", "/lib/opdshelf"],
     },
     {
         "id": "0" * 64,
@@ -197,17 +204,16 @@ class CoreTests(unittest.TestCase):
             sorted(child.name for child in state.iterdir()), ["agent", "immich", "opdshelf"]
         )
 
-    def test_a_pre_migration_snapshot_is_linked_at_its_stable_path(self) -> None:
+    def test_a_legacy_snapshot_path_is_not_linked(self) -> None:
         self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
         view = self.reader.view
-        # An old stage-path snapshot reads /books and /lib/opdshelf.
         self.assertEqual(
             os.readlink(view / "raw" / "books"),
-            str(self.reader.mnt / "ids" / "ffffffff" / "books"),
+            str(self.reader.mnt / "ids" / "ffffffff" / "raw" / "books"),
         )
         self.assertEqual(
             os.readlink(view / "state" / "opdshelf"),
-            str(self.reader.mnt / "ids" / "ffffffff" / "lib" / "opdshelf"),
+            str(self.reader.mnt / "ids" / "ffffffff" / "state" / "opdshelf"),
         )
         self.assertFalse((view / "var").exists())
         self.assertFalse((view / "lib").exists())

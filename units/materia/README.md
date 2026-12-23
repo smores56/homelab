@@ -2,14 +2,14 @@
 
 Native Materia deployment source for the homelab estate. `state/` is the exact
 native Materia source root: root `MANIFEST.toml`, `components/<name>/` with
-each component's `MANIFEST.toml`, native resources and `profiles.toml`, and the
-SOPS `secrets/vault.yml`. Nothing non-native (`unit.toml`, tests, Python or
-docs) lives under `state/`. Backup service units, timer templates,
-`profiles.toml` files and the generated backup block in each component
-`MANIFEST.toml` are rendered from the single declarative spec in
-`units/tooling/src/homelab/tooling/backups.py` and checked in under the
-component tree; the rest of the native tree remains hand-maintained with no
-parallel runtime state model.
+each component's `MANIFEST.toml` and native resources, the grouped `backups`
+component's `profiles.toml`, and the SOPS `secrets/vault.yml`. Nothing
+non-native (`unit.toml`, tests, Python or docs) lives under `state/`. Backup
+service units, the timer template, `backups/profiles.toml` and the generated
+backup block in `backups/MANIFEST.toml` are rendered from the single
+declarative spec in `units/tooling/src/homelab/tooling/backups.py` and checked
+in under the component tree; the rest of the native tree remains
+hand-maintained with no parallel runtime state model.
 
 The server, edge and laptop Materia controllers read the source subdirectory
 over Git with:
@@ -36,17 +36,18 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 
 | Component | Host | Owns |
 | --- | --- | --- |
-| `opdshelf` | smortress | `opdshelf.container`, `opdshelf.network`, `books-backup-{ssd,hdd,r2}.service`, `opdshelf-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
-| `beszel` | smortress | hub and agent containers, network, `beszel-backup-{ssd,hdd,r2}.service`, `beszel-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
-| `navidrome` | smortress | container, network, `music-backup-{ssd,hdd,r2}.service`, `navidrome-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
-| `syncthing` | smortress | sync, host-check and GUI proxy Caddy containers, `Caddyfile`, `files-backup-{ssd,hdd,r2}.service`, `syncthing-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
-| `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, `photos-backup-{ssd,hdd,r2}.service`, `immich-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
+| `opdshelf` | smortress | `opdshelf.container`, `opdshelf.network`, component `MANIFEST.toml` |
+| `beszel` | smortress | hub and agent containers, network, component `MANIFEST.toml` |
+| `navidrome` | smortress | container, network, component `MANIFEST.toml` |
+| `syncthing` | smortress | sync, host-check and GUI proxy Caddy containers, `Caddyfile`, component `MANIFEST.toml` |
+| `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, component `MANIFEST.toml` |
+| `backups` | smortress | one shared `profiles.toml` and `backups-backup@.timer`; 12 services × `ssd`/`hdd`/`r2` concrete backup services and timer instances, component `MANIFEST.toml` |
 | `principals` | smortress, smorespro | shared `principals.conf` and `homes.conf` host-templated identities (`agent` on both, `assistant` on smortress), homes, linger, named ACLs, `principals-apply.service`, `principals-subuid.sh`, `principals-acl.sh` and fail-closed `principals-check.sh`, component `MANIFEST.toml` |
-| `agent` | smortress | assistant, model, gateway broker and egress proxy, JMAP adapter, egress-proxy, browser, config and source-watch containers, `templates/` (`AGENTS.md`, `opencode.json`, `egress-policy.json`, `watch-roots.json`, `hledger-accounts.json`, `coding/`), shared networks, collectors, mail stream, assistant updater, `agent-home-seed.service`, browser CDP socket proxy, feeds and agent-local backup services and `profiles.toml`, component `MANIFEST.toml` |
-| `host-jobs` | smortress | GitHub capture, state and home snapshots, wallpapers backup profile, tailnet Serve reconciler, component `MANIFEST.toml` |
+| `agent` | smortress | assistant, model, gateway broker and egress proxy, JMAP adapter, egress-proxy, browser, config and source-watch containers, `templates/` (`AGENTS.md`, `opencode.json`, `egress-policy.json`, `watch-roots.json`, `hledger-accounts.json`, `coding/`), shared networks, collectors, mail stream, assistant updater, `agent-home-seed.service`, browser CDP socket proxy, component `MANIFEST.toml` |
+| `host-jobs` | smortress | GitHub capture and tailnet Serve reconciler, component `MANIFEST.toml` |
 | `zot` | smortress | pull-through registry cache container and `config.json`, component `MANIFEST.toml` |
 | `build-cache` | smortress | `mbx-cache` and PostgreSQL metadata containers, network, OIDC provider config, sweep service and timer, component `MANIFEST.toml` |
-| `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config, `warpgate-backup-{ssd,hdd,r2}.service`, `warpgate-backup@.timer`, `profiles.toml`, component `MANIFEST.toml` |
+| `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config, component `MANIFEST.toml` |
 | `agent-laptop` | smorespro | `agent-laptop-setup.service` and `templates/coding/` rootless `agent-coding` Quadlet, pinned mise profile, one-coordinator plugin and code config, plus the `agent-laptop-agentgateway{,-egress}.container` MCP broker/relay and its `agent-laptop-{tools,tools-egress,egress}.network` bridges; component `MANIFEST.toml` |
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `caddy.container`, `recovery.container`, `recovery.secret.json`, component `MANIFEST.toml` |
 
@@ -91,64 +92,21 @@ and profiles to the real parsers: `systemd-analyze verify` and `resticprofile
 profiles`/`show`/`--dry-run`. A host without one of those tools skips with a
 named reason; CI installs them.
 
-The component checks below compose and parse the committed files without
-contacting a repository. Live backup, restore, ZFS snapshot-hook and timer
-proofs stay in the `units/hosts/server/runbook.md` proof steps.
-
-### opdshelf
+The grouped backup checks compose and parse the committed files without
+contacting a repository:
 
 ```sh
 systemd-analyze verify --recursive-errors=no \
-  units/materia/state/components/opdshelf/*.service \
-  units/materia/state/components/opdshelf/*.timer
-resticprofile --config units/materia/state/components/opdshelf/profiles.toml \
+  units/materia/state/components/backups/*.service \
+  units/materia/state/components/backups/*.timer
+resticprofile --config units/materia/state/components/backups/profiles.toml \
   --name books-ssd show
-resticprofile --dry-run --config units/materia/state/components/opdshelf/profiles.toml \
+resticprofile --dry-run --config units/materia/state/components/backups/profiles.toml \
   --name books-ssd backup
 ```
 
-### beszel
-
-```sh
-systemd-analyze verify --recursive-errors=no \
-  units/materia/state/components/beszel/*.service \
-  units/materia/state/components/beszel/*.timer
-resticprofile --config units/materia/state/components/beszel/profiles.toml \
-  --name beszel-ssd show
-resticprofile --dry-run --config units/materia/state/components/beszel/profiles.toml \
-  --name beszel-ssd backup
-```
-
-### navidrome
-
-```sh
-systemd-analyze verify --recursive-errors=no \
-  units/materia/state/components/navidrome/*.service \
-  units/materia/state/components/navidrome/*.timer
-resticprofile --config units/materia/state/components/navidrome/profiles.toml \
-  --name music-ssd show
-resticprofile --dry-run --config units/materia/state/components/navidrome/profiles.toml \
-  --name music-ssd backup
-```
-
-### syncthing and immich
-
-```sh
-systemd-analyze verify --recursive-errors=no \
-  units/materia/state/components/syncthing/*.service \
-  units/materia/state/components/syncthing/*.timer
-resticprofile --config units/materia/state/components/syncthing/profiles.toml \
-  --name files-ssd show
-resticprofile --dry-run --config units/materia/state/components/syncthing/profiles.toml \
-  --name files-ssd backup
-systemd-analyze verify --recursive-errors=no \
-  units/materia/state/components/immich/photos-backup-*.service \
-  units/materia/state/components/immich/*.timer
-resticprofile --config units/materia/state/components/immich/profiles.toml \
-  --name photos-ssd show
-resticprofile --dry-run --config units/materia/state/components/immich/profiles.toml \
-  --name photos-ssd backup
-```
+Live backup, restore, ZFS snapshot-hook and timer proofs stay in
+`units/hosts/server/runbook.md`.
 
 ### build-cache
 
@@ -176,11 +134,10 @@ database, TLS pair, generated SSH keys, bootstrap marker and recordings live
 under `/var/lib/state/warpgate`; the three runtime secrets
 (`warpgate-encryption-key`, `warpgate-admin-password`,
 `warpgate-admin-token`) are declared in the component manifest and installed
-as `materia-warpgate-*` Podman secrets. The `warpgate-{ssd,hdd,r2}` profiles
-back up `/state/warpgate` with the standard mixins, `warpgate-backup-*`
-services and `warpgate-backup@` timer instances; these are three of the shared
-33 profiles/services across eight backup components. Live deployment, admin
-TOTP/password rotation and recovery, operator grant/revoke/known-host steps,
+as `materia-warpgate-*` Podman secrets. Warpgate state is not in the grouped
+`backups` component: there are no Warpgate backup profiles, services or timer
+instances. Live deployment, admin TOTP/password rotation and recovery, operator
+grant/revoke/known-host steps,
 pinned-release upgrade, accepted residuals and the three-target proof matrix
 are in `units/hosts/server/runbook.md` §5.30–§5.39; secret custody, rotation
 and restore notes are in `docs/secrets.md`.
@@ -214,11 +171,11 @@ and restore notes are in `docs/secrets.md`.
 
 ### opdshelf
 
-The `books-backup-{ssd,hdd,r2}` services and their `opdshelf-backup@` timer
-instances are active component resources; each takes its own ZFS snapshot around
-one resticprofile run. The `books-{ssd,hdd,r2}` profiles name `/raw/books` and
-`/state/opdshelf` with the `unit:books` and `verified` tags. Live apply and
-proof steps are in `units/hosts/server/runbook.md` §5.21.
+The grouped `backups` component owns `books-backup-{ssd,hdd,r2}.service` and
+`backups-backup@books-backup-{ssd,hdd,r2}.timer`; its `books-{ssd,hdd,r2}`
+profiles name `/raw/books` and `/state/opdshelf` with the `unit:books` and
+`verified` tags. Live apply and proof steps are in
+`units/hosts/server/runbook.md` §5.21.
 
 ### beszel
 
@@ -228,10 +185,10 @@ is `root:root 0750`. A uid-1000 directory makes PocketBase's SQLite open fail
 after the restart burst.
 
 The hub's PocketBase data is `/var/lib/state/beszel`, exposed in backups at
-`/state/beszel`; the `beszel-{ssd,hdd,r2}` profiles name only that stable path
-and carry the `unit:beszel` and `verified` tags. The `beszel-backup-{ssd,hdd,r2}`
-services and their `beszel-backup@` timer instances are active component
-resources; each takes its own ZFS snapshot around one resticprofile run. The
+`/state/beszel`; the grouped `backups` component's `beszel-{ssd,hdd,r2}`
+profiles name only that stable path and carry the `unit:beszel` and `verified`
+tags; `beszel-backup-{ssd,hdd,r2}.service` and its matching
+`backups-backup@` timer instances are in that component. The
 agent's fingerprint and unix socket live on the cache root (`/var/lib/cache/beszel-agent`,
 `/var/lib/cache/beszel-socket`), which is rebuildable and excluded from every
 backup and snapshot.
@@ -252,10 +209,9 @@ root-owned files into a uid-1000 dataset. The library at `/srv/music` is mounted
 read-only; the database and plugins live at `/var/lib/state/navidrome`. The
 `music-{ssd,hdd,r2}` profiles name `/raw/music` and `/state/navidrome` with the
 `unit:music` and `verified` tags; the transcode and artwork caches are tmpfs, so
-a snapshot holds only the database and its plugins. The
-`music-backup-{ssd,hdd,r2}` services and their `navidrome-backup@` timer
-instances are active component resources; each takes its own ZFS snapshot around
-one resticprofile run. The server talks to no other container, so it gets its own bridge with
+a snapshot holds only the database and its plugins. The grouped `backups` component owns
+`music-backup-{ssd,hdd,r2}.service` and matching `backups-backup@` timer
+instances for those profiles. The server talks to no other container, so it gets its own bridge with
 `NetworkDeleteOnStop=true`, and Tailscale Serve fronts `127.0.0.1:4533` as
 `svc:navidrome`. Live proofs are in `units/hosts/server/runbook.md` §5.26.
 
@@ -266,8 +222,9 @@ The Immich library is `/srv/photos`; PostgreSQL data is
 `/var/lib/state/immich/dumps`; the Valkey and model caches under
 `/var/lib/cache/immich` are never recovery points. The `photos-{ssd,hdd,r2}`
 profiles name `/raw/photos` and `/state/immich` with the `unit:photos` and
-`verified` tags, and each `photos-backup-{ssd,hdd,r2}` service runs
-`immich-dump.sh` first, takes its own ZFS snapshot and runs resticprofile. All
+`verified` tags, and each grouped `backups`-component
+`photos-backup-{ssd,hdd,r2}.service` runs `immich-dump.sh` first, takes its own
+ZFS snapshot and runs resticprofile. All
 four containers join `immich.network`; the network deliberately sets no
 `NetworkName`, so the bridge stays `systemd-immich`, and `NetworkDeleteOnStop=true`
 deletes it on stop while each container's manifest `RestartedBy` row restarts it
@@ -284,11 +241,10 @@ sync is not HTTP; the GUI listens only on `127.0.0.1:8384` and is fronted by the
 component-owned `syncthing-gui-proxy.container` (upstream Caddy on the host
 network, bound to loopback `127.0.0.1:8385`) and Tailscale Serve as `svc:sync`.
 The component installs and starts the proxy beside the host-check so a
-host-check restart cannot leave the route disabled. The `files-{ssd,hdd,r2}` profiles name `/raw/files` and
-`/state/syncthing` with the `unit:files` and `verified` tags, and the
-`files-backup-{ssd,hdd,r2}` services and their `syncthing-backup@` timer
-instances are active component resources that take their own ZFS snapshot around
-one resticprofile run. A restored identity must not be started as a second live Syncthing: restore it to a scratch
+host-check restart cannot leave the route disabled. The grouped `backups` component's `files-{ssd,hdd,r2}` profiles name
+`/raw/files` and `/state/syncthing` with the `unit:files` and `verified` tags;
+its `files-backup-{ssd,hdd,r2}.service` and matching `backups-backup@` timer
+instances take their own ZFS snapshot around one resticprofile run. A restored identity must not be started as a second live Syncthing: restore it to a scratch
 path, pause the peers, and designate a primary first (`units/hosts/server/runbook.md`
 §6.1). Live station proofs are in `units/hosts/server/runbook.md` §5.4 and §5.12.
 
@@ -311,12 +267,10 @@ The `agent` component carries the personal assistant, local model, gateway
 broker `agentgateway` and secret-free egress proxy `agentgateway-egress`, the
 agent-facing MCP broker `agentgateway-agents` and its secret-free egress adapter
 `agentgateway-agents-egress`, the secret-free-at-rest JMAP adapter `agent-jmap`,
-collectors, mail stream, assistant updater, `agent-home-seed.service` and the
-feeds and agent-local backup profiles. The `agent-mail-stream` and `agent-collect-calendar` collectors are
+collectors, mail stream, assistant updater and `agent-home-seed.service`. The `agent-mail-stream` and `agent-collect-calendar` collectors are
 enabled after the cutover and dial Fastmail's `imap.fastmail.com:993` and
 `https://caldav.fastmail.com/dav/` endpoints with the collectors-only Fastmail
-app password; the `host-jobs` component carries the GitHub capture,
-state and home snapshots, wallpapers backup profile and the tailnet Serve
+app password; the `host-jobs` component carries the GitHub capture and the tailnet Serve
 reconciler. The gateway broker is the only holder of the Immich API key and
 Fastmail API token, serves MCP at fixed `10.89.75.2:18011` on the
 no-default-route `agent-gateway.network` (`10.89.75.0/24`), and reaches only the
@@ -344,8 +298,8 @@ adapter is the only new member of `agent-egress.network`. Its
 admitting host uid 968 to `:18014` and host root to `:18015` while dropping
 other host users and routed peers. See the runbook §5.28 recovery matrix for
 their `RestartedBy` consumers. Live sign-in, WebUI, model, runtime drill,
-data-plane, backup and home-restore steps stay in `units/hosts/server/runbook.md`
-(§5.4–§5.13, §6.3, §6.5, §7.1); the gateway and search proofs are §5.5–§5.6,
+data-plane and backup steps stay in `units/hosts/server/runbook.md`
+(§5.4–§5.13, §6.3, §6.5); the gateway and search proofs are §5.5–§5.6,
 and the agent's read paths are §5.13.
 
 ### zot
@@ -354,7 +308,8 @@ and the agent's read paths are §5.13.
 `units/materia/state/components/zot/config.json`, its storage is `/var/lib/cache/zot`,
 and its listener is loopback only. It is a cache, not a registry of record: a
 failed Zot makes the next pull fall back to the primary registry, and losing the
-cache costs a slower pull, never a boot. It has no backup profile.
+cache costs a slower pull, never a boot. Its `/state/zot` directory is a
+grouped-backup service; the cache itself is excluded from backups.
 
 ### build-cache
 

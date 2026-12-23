@@ -65,7 +65,7 @@ subcommands:
       The host copy must be staged root-only first, and that is checked.
 
   restore agent-local
-      Restore one agent dataset cold through the component resticprofile profile
+      Restore one agent dataset cold through the grouped resticprofile profile
       and its upstream container, then check the result: config.json with its
       WebUI password and provider, the workspace and session state, the
       collector quarantine and the derived index on the personal side, ownership
@@ -588,7 +588,7 @@ class Drill:
         if unit != "agent-local":
             print(f"no component owns restore unit {unit}", file=sys.stderr)
             return 1, ""
-        component = "agent"
+        component = "backups"
         profile = f"{unit}-{backend}"
         captured: list[str] = []
 

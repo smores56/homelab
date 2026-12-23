@@ -60,7 +60,7 @@ def test_raw_root_is_one_dataset_holding_every_group() -> None:
         assert table.dataset_root_name(key) == "tank/raw"
         assert table.dataset_mount_for(key) == "/var/srv"
         assert table.dataset_relative_for(key) == key.removeprefix("raw/")
-    assert len(storage.RAW_MERGE_ORDER) == 8
+    assert len(storage.RAW_MERGE_ORDER) == 11
     assert storage.RAW_MERGE_ORDER[-2:] == ("raw/music", "raw/photos")
     assert set(storage.RAW_MERGE_ORDER) == {key for key in DATASET_ORDER if key.startswith("raw/")}
 
@@ -350,14 +350,22 @@ def test_service_table_and_snapshot_paths() -> None:
     assert table.service_paths_for("photos") == ("/raw/photos", "/state/immich")
     assert table.service_paths_for("beszel") == ("/state/beszel",)
     assert table.service_paths_for("github") == ("/raw/github",)
-    assert table.service_paths_for("home") == ("/state/home",)
+    assert table.service_paths_for("music") == (
+        "/raw/music",
+        "/state/navidrome",
+        "/state/beets",
+    )
     assert table.service_paths_for("feeds") == (
         "/raw/email",
         "/raw/calendar",
+        "/raw/finance",
+        "/raw/history",
         "/state/agent/feeds",
     )
+    assert table.service_paths_for("sdlc") == ("/raw/sdlc",)
     assert table.service_paths_for("agent-local") == ("/state/agent/local",)
-    assert table.service_paths_for("warpgate") == ("/state/warpgate",)
+    assert table.service_paths_for("agent-coding") == ("/state/agent/coding",)
+    assert table.service_paths_for("zot") == ("/state/zot",)
     for missing in ("git", "agent-general"):
         with pytest.raises(KeyError):
             table.service_paths_for(missing)
@@ -402,7 +410,7 @@ def test_service_table_and_snapshot_paths() -> None:
             }
     assert set(storage.SERVICES) == set(storage.UNITS)
     assert len(storage.SERVICES) == len(set(storage.SERVICES))
-    assert len(storage.SERVICES) == 11
+    assert len(storage.SERVICES) == 12
     assert table.lifecycle_plan()[0] == "tank/raw /var/srv raw"
     assert table.service_plan() == StorageTable().service_plan()
     plan = table.service_plan()
@@ -413,10 +421,13 @@ def test_service_table_and_snapshot_paths() -> None:
 
 def test_restore_units_cover_every_dataset_or_declare_it_unrestored() -> None:
     table = StorageTable()
-    assert storage.DATASET_UNRESTORED == ("state",)
+    assert storage.DATASET_UNRESTORED == ("state", "state/warpgate")
     for key in DATASET_ORDER:
         if key in storage.DATASET_UNRESTORED:
-            assert table.mountpoint_for(key) == "/var/lib/state"
+            if key == "state":
+                assert table.mountpoint_for(key) == "/var/lib/state"
+            else:
+                assert table.mountpoint_for(key).startswith("/var/lib/state/")
             continue
         mountpoint = table.mountpoint_for(key)
         covered = False
@@ -656,7 +667,9 @@ def test_storage_layout_cli_queries(
     code, out, _ = run("readiness_mountpoint", "cache")
     assert code == 0 and out == "/var/lib/cache\n"
     code, out, _ = run("service_paths_for", "feeds")
-    assert code == 0 and out == "/raw/email\n/raw/calendar\n/state/agent/feeds\n"
+    assert code == 0 and out == (
+        "/raw/email\n/raw/calendar\n/raw/finance\n/raw/history\n/state/agent/feeds\n"
+    )
     code, out, _ = run("service_paths_for", "git")
     assert code == 1 and out == ""
     code, out, _ = run("path_backed_up", "/var/lib/cache/immich/media")

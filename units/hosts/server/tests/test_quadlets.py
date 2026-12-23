@@ -107,8 +107,6 @@ def test_component_manifests_declare_their_scripts_and_services(repo_root: Path)
     assert host_jobs["Secrets"] == ["host-jobs-github-token"]
     assert host_jobs["Scripts"] == [
         "github-capture.sh",
-        "state-snapshot.sh",
-        "home-state-snapshot.sh",
         "tailscale-serve.sh",
         "tailscale-cli.sh",
     ]
@@ -116,17 +114,22 @@ def test_component_manifests_declare_their_scripts_and_services(repo_root: Path)
     for required in (
         "github-capture.service",
         "github-capture.timer",
-        "state-snapshot.service",
-        "state-snapshot.timer",
-        "home-state-snapshot.service",
-        "home-state-snapshot.timer",
         "tailscale-serve.service",
     ):
         assert required in services
-    assert (
-        'Scripts = ["github-capture.sh", "state-snapshot.sh", "home-state-snapshot.sh", "tailscale-serve.sh", "tailscale-cli.sh"]'
-        in (repo_root / MATERIA / "host-jobs/MANIFEST.toml").read_text(encoding="utf-8")
-    )
+    assert 'Scripts = ["github-capture.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' in (
+        repo_root / MATERIA / "host-jobs/MANIFEST.toml"
+    ).read_text(encoding="utf-8")
+    for removed in (
+        "state-snapshot.sh",
+        "state-snapshot.service",
+        "state-snapshot.timer",
+        "home-state-snapshot.sh",
+        "home-state-snapshot.service",
+        "home-state-snapshot.timer",
+    ):
+        assert removed not in services
+        assert not (repo_root / MATERIA / "host-jobs" / removed).exists()
 
 
 def test_networks_keep_bridge_shape_and_default_route_decisions(repo_root: Path) -> None:

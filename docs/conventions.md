@@ -434,11 +434,11 @@ A change lands through its own artifact, never by an operator's hand:
   image names `ghcr.io/smores56/homelab/<name>:latest` and keeps the signed
   publish path; only images this repository builds are signed, while each
   third-party repository is accepted exactly and unsigned. A unit that runs
-  podman itself passes `--pull=always` instead. What makes an unattended move
-  safe is the restore point in front of it: `state-snapshot.timer` snapshots
-  every `state/*` dataset at 02:30, holds three nights and then runs
-  `podman auto-update` (`units/hosts/server/runbook.md`, "Roll back an app update"). A
-  hold names its reason beside the pin it keeps in the image catalog (`units/tooling/src/homelab/tooling/_catalog.py`) --
+  podman itself passes `--pull=always` instead. Application image moves stay explicit;
+  the grouped `backups` component covers the datasets on three repositories and
+  a bad image is rolled back by pinning the previous row in the image catalog
+  (`units/hosts/server/runbook.md`, "Roll back an app update"). A hold names its
+  reason beside the pin it keeps in the image catalog (`units/tooling/src/homelab/tooling/_catalog.py`) --
   the Immich Postgres extension set is the hold today -- and everything else
   floats.
 - `/etc` is never overlaid, by extension or by a converge.
