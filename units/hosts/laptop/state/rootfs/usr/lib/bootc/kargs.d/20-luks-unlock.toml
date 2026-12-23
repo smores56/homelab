@@ -1,0 +1,5 @@
+# Candidate unlock kernel arguments, pending live proof
+# (task:proof-tang-wifi-initramfs). Bring up networking in the initramfs for
+# Tang over home Wi-Fi and bound token waits before FIDO2/passphrase fallback.
+# No TPM2 token is configured.
+kargs = ["rd.neednet=1", "rd.luks.options=token-timeout=15s"]

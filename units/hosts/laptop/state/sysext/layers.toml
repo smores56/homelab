@@ -1,4 +1,5 @@
-# Generated at image build from the host's sysext layer manifests; do not edit.
+# Static layer configuration for the laptop runtime updater, derived from
+# state/sysext/layers/*/manifest.toml; keep in sync with those manifests.
 host = "laptop"
 
 [[layers]]

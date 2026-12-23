@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import tomllib
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[4]
 UNIT = REPO / "units" / "hosts" / "laptop"
 SYSEXT = UNIT / "state" / "sysext"
 SHARED = REPO / "units" / "platform" / "state" / "sysext"
+CONTAINERFILE = UNIT / "image" / "Containerfile"
+
+LAYERS = (
+    "laptop-desktop-runtime",
+    "laptop-session-apps",
+    "laptop-credential-apps",
+)
 
 RECIPE_SCRIPTS = (
     "build.sh",
@@ -38,15 +49,113 @@ def test_sysext_recipe_scripts_are_executable() -> None:
 
 
 def test_laptop_layer_manifests_are_declared() -> None:
-    names = (
-        "laptop-desktop-runtime",
-        "laptop-session-apps",
-        "laptop-credential-apps",
-    )
-    for name in names:
-        manifest = SYSEXT / "layers" / name / "manifest.toml"
+    layer_root = SYSEXT / "layers"
+    assert sorted(path.parent.name for path in layer_root.glob("*/manifest.toml")) == sorted(LAYERS)
+    assert not (layer_root / ("laptop-" + "network")).exists()
+    for name in LAYERS:
+        manifest = layer_root / name / "manifest.toml"
         assert manifest.is_file(), name
         assert f'name = "{name}"' in manifest.read_text(encoding="utf-8")
+
+
+def test_default_layers_have_no_extra_tailscale_payload() -> None:
+    assert not (SYSEXT / "layers" / ("laptop-" + "network")).exists()
+    assert not (SYSEXT / "tailscale-payload.sh").exists()
+    assert not any(
+        "tailscale" in path.name for path in (SYSEXT / "layers").rglob("*") if path.is_file()
+    )
+
+
+def test_static_layer_config_matches_three_layers_and_extension_metadata() -> None:
+    config = tomllib.loads(_text(SYSEXT / "layers.toml"))
+    assert config["host"] == "laptop"
+    names = [entry["name"] for entry in config["layers"]]
+    assert sorted(names) == sorted(LAYERS)
+    by_name = {entry["name"]: entry for entry in config["layers"]}
+    for name in LAYERS:
+        entry = by_name[name]
+        assert entry["required"] is True
+        assert entry["asset"] == f"{name}.sysext.raw"
+        assert entry["release"] == f"sysext-{name}-latest"
+        assert entry["extension_release"] == f"extension-release.{name}"
+    assert names.index("laptop-desktop-runtime") < names.index("laptop-session-apps")
+    assert names.index("laptop-desktop-runtime") < names.index("laptop-credential-apps")
+    assert by_name["laptop-desktop-runtime"]["closure"] is True
+    assert by_name["laptop-desktop-runtime"]["sysusers"] is True
+    assert by_name["laptop-desktop-runtime"]["tmpfiles"] is True
+    assert by_name["laptop-desktop-runtime"]["udev_reload"] is True
+    assert by_name["laptop-session-apps"]["requires"] == ["laptop-desktop-runtime"]
+    assert by_name["laptop-credential-apps"]["requires"] == ["laptop-desktop-runtime"]
+
+
+def test_laptop_image_keeps_three_unsigned_static_support_contracts() -> None:
+    text = _text(CONTAINERFILE)
+    assert (
+        "COPY units/hosts/laptop/state/sysext/layers.toml /usr/share/homelab/sysext/layers.toml"
+        in text
+    )
+    assert "COPY units/platform/state/sysext/sysext-update.sh /usr/libexec/sysext-update" in text
+    for absent in (
+        "units/platform/state/containers/" + "sysext-" + "verity.pem",
+        "units/platform/state/sysext/" + "10-" + "signed.conf",
+        "units/platform/state/containers/" + "cosign" + ".pub",
+        "units/platform/state/containers/" + "registries.d",
+    ):
+        assert absent not in text, absent
+    assert "/etc/pki/containers/homelab.pub" not in text
+    assert "COPY units/platform/state/containers/policy.json /etc/containers/policy.json" in text
+
+
+def test_laptop_static_units_cover_unsigned_updater() -> None:
+    boot = _text(UNIT / "state/systemd/sysext-boot.service")
+    update = _text(UNIT / "state/systemd/sysext-update.service")
+    timer = _text(UNIT / "state/systemd/sysext-update.timer")
+    first = _text(UNIT / "state/systemd/sysext-first-boot.service")
+    assert "ExecStart=/usr/libexec/sysext-update --boot" in boot
+    assert "ExecStart=/usr/libexec/sysext-update" in update
+    directives = "\n".join(
+        line
+        for text in (boot, update, first, timer)
+        for line in text.splitlines()
+        if not line.lstrip().startswith("#")
+    )
+    assert "systemd-sysext refresh" not in directives
+    assert "image-policy" not in directives
+    assert "OnCalendar=*-*-* 04:00:00" in timer
+    assert "Persistent=false" in timer
+    assert (
+        "ExecStart=/usr/bin/timeout --kill-after=30 300 /usr/libexec/sysext-update --first-boot"
+        in first
+    )
+    assert "ExecStartPost=/usr/bin/test -e /usr/bin/start-umbriel" in first
+    assert "ConditionPathExists=!/usr/bin/start-umbriel" in first
+    shim = _text(UNIT / "state/scripts/sysext-update.sh")
+    assert shim.splitlines()[-1] == (
+        'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli sysext-update "$@"'
+    )
+
+
+def test_shared_updater_refreshes_unsigned_layers_without_image_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from homelab.boot_helper import sysext_update
+
+    source = (REPO / "units/boot-helper/src/homelab/boot_helper/sysext_update.py").read_text(
+        encoding="utf-8"
+    )
+    assert "image-policy" not in source
+    assert "root=signed" not in source
+    assert "MERGE_POLICY" not in source
+
+    calls: list[tuple[list[str], dict[str, object]]] = []
+
+    def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append((list(argv), dict(kwargs)))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(sysext_update, "run", fake_run)
+    assert sysext_update._merge_now() is True
+    assert calls == [(["systemd-sysext", "refresh"], {"capture": False})]
 
 
 def test_shared_support_is_unsigned_and_only_the_laptop_ships_sysext_support() -> None:

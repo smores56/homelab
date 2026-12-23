@@ -4,7 +4,32 @@ The steps only a hand at the keyboard can do, in order, once per machine, from t
 running laptop. The image ships the mechanism and the public half of the token
 mapping — key handles and public keys, which are not secrets — and nothing else.
 
-## 1. Enrol the key for disk unlock
+## 1. Disk unlock candidate and fallback
+
+The laptop root LUKS unlock is a **candidate, pending live proof**
+(`task:proof-tang-wifi-initramfs`). The intended chain, in order, is:
+
+1. **Tang over home Wi-Fi** in the initramfs with a short timeout (the candidate
+   configs are `state/rootfs/etc/dracut.conf.d/90-luks-wifi-tang.conf`,
+   `state/rootfs/usr/lib/bootc/kargs.d/20-luks-unlock.toml` and the
+   root-only `home-wifi.nmconnection` profile; `state/luks/README.md` records
+   the handoff and placeholder template).
+2. **YubiKey FIDO2 PIN + touch**.
+3. **offline recovery passphrase**.
+
+No TPM2 token or package is configured. Do not claim the Wi-Fi Tang path is
+proven until the live boot drill passes: contact smorespi Tang on TCP 80 from
+the initramfs over the home Wi-Fi profile within the boot budget, unlock
+without typing the recovery passphrase, then prove fallthrough with Tang
+unreachable and with the key removed. The real Wi-Fi SSID/PSK and Tang
+thumbprint are supplied from the operator secret/recovery-kit handoff at proof
+time, staged root-only, and never committed.
+
+If the live proof fails or exceeds the boot budget, use the owner-approved
+fallback: remove the Tang enrollment/keyslot and the candidate Wi-Fi dracut and
+NetworkManager pieces, and keep **FIDO2 PIN + touch, then offline recovery
+passphrase**, still with no TPM2. The commands below enroll the FIDO2 factor
+that is common to both paths.
 
 FIDO2 is added beside the passphrase keyslot, so a lost or blocked token costs the
 passphrase, not the volume. Find the volume and the token first:
@@ -191,23 +216,22 @@ sudo tailscale set --operator=smores
 
 ## Tailscale version and the PQ handshake
 
-The `laptop-network` layer stages Tailscale 1.106.4 because Fedora 45 ships
-1.102.5, and v1.106 is the first release whose WireGuard handshake adds
-ML-KEM-768. The layer's `tailscale.env` pins the tarball and the publish stages
-`/usr/bin/tailscale` and `/usr/bin/tailscaled`; the layer authors
-`tailscaled.service` with `TS_DEBUG_FIREWALL_MODE=nftables` beside firewalld and
-the source-bound tailnet zone, plus the operator-grant oneshot, and enables both
-from its manifest. There is no Tailscale RPM in the image, so `rpm -V tailscale`
-has nothing to report. After the layer updates, prove the version and, on a
-connection to a peer that is also v1.106+, the hybrid protocol:
+Tailscale is part of the host/system runtime supplied by the
+`ucore-minimal:stable` base, not a runtime extension layer; the node joins
+manually with `sudo tailscale up --ssh=false --operator=smores` (no auth key
+unit), and `tailscale-operator.service` preserves the desktop user's LocalAPI
+operator grant, with the `tailscaled.service.d/10-nftables.conf` drop-in
+selecting `TS_DEBUG_FIREWALL_MODE=nftables` beside firewalld and the
+source-bound tailnet zone. Check the host binary and the
+hybrid handshake on a peer connection:
 
 ```sh
 tailscale version
 tailscale status --json | grep -F 'wg-v1-ts-pqh-v1'
 ```
 
-The marker appears only when both ends negotiated the hybrid handshake; an older
-peer falls back to classical WireGuard. smortress and the edge already run 1.106.
+The marker appears only when both ends negotiated the hybrid handshake; an
+older peer falls back to classical WireGuard.
 
 Verify the stored grant. It prints `"OperatorUser": "smores"` once the grant is
 persisted; opening the panel and disconnecting is the end-to-end check:
@@ -279,88 +303,72 @@ A phone that should not hold the vault can ignore `/vault` in its own `.stignore
 laptop until smortress has designated a primary**: a peer that syncs first writes
 over a tree whose identity was just replaced.
 
-## 6. Reboot for a staged update
+## 6. Image updates in the night window
 
-Nothing reboots this laptop for you. The image follows
-`ghcr.io/smores56/homelab/laptop:latest` and stages what the tag names; the
-reboot is the update, and it is yours to ask for. The updater is the rendered
-`image-update.timer` -> `image-update.service`, whose `bootc upgrade` takes no
-argument on this host: one daily window, persistent, so a window missed while the
-laptop was off runs at the next resume. The vendor
-`bootc-fetch-apply-updates.timer` is masked at build time -- it would run `bootc
-upgrade --apply` an hour after boot and every 8h with jitter, which is a laptop
-that reboots mid-session and stalls at the disk's FIDO2 prompt.
+The laptop updates on its own only inside the local 03:00 window. The
+committed `image-update.timer` fires `OnCalendar=*-*-* 03:00:00` with
+`Persistent=false`, and `image-update.service` has
+`ExecCondition=/usr/libexec/image-update-window`, which returns success only
+when the local hour is 03. The guard is deliberate: systemd can process an
+elapsed calendar timer after suspend, and this host must never catch up a
+missed window with a daytime soft reboot.
 
-A staged update is announced at the start of every session and written down at
+The service runs `bootc upgrade --soft-reboot=auto`:
 
-```
-~/.local/state/bootc-update-pending
-```
+- When the staged deployment is soft-reboot capable, bootc prepares
+  `/run/nextroot` and the unit's `ExecStartPost` calls `systemctl reboot`,
+  which performs a userspace-only soft reboot into the new deployment without
+  a full firmware reboot.
+- A kernel or boot-contract change cannot soft-reboot, so bootc leaves the
+  deployment staged without `/run/nextroot`; nothing reboots and a person
+  chooses when to reboot. No session reminder or marker file is installed.
+- The vendor `bootc-fetch-apply-updates.timer` and
+  `rpm-ostreed-automatic.timer` are masked at build time, and the night guard
+  refuses a manual `systemctl start image-update.service` outside the 03:00
+  local window.
 
-which holds `version=<staged version>` and `command=sudo systemctl reboot`. The
-reminder derives it from `rpm-ostree status` on each session start and removes it
-when nothing is staged, so a prompt that reads it never asks for a reboot that
-would do nothing.
-
-Check what is waiting, then reboot and check what came back:
+Check the timers and whether a deployment is waiting for a human reboot:
 
 ```sh
-bootc status                        # the deployment names laptop:latest
-sudo bootc upgrade --check          # read-only: has the tag moved?
-systemctl list-timers image-update.timer   # the window the stage runs in
-systemctl cat image-update.service         # one ExecStart, and no --apply
-rpm-ostree status                             # a deployment marked "Staged: yes"
-sudo systemctl reboot
-rpm-ostree status                             # that version is now booted
+systemctl list-timers image-update.timer       # next 03:00 local window
+systemctl cat image-update.service             # ExecCondition + --soft-reboot=auto + nextroot reboot
+systemctl cat image-update.timer               # OnCalendar 03:00, Persistent=false
+bootc status                                   # booted / staged deployment
+rpm-ostree status                              # Staged: yes when a kernel/boot change waits
 ```
 
-This host stages and a person reboots, which is the one update rule the fleet
-shares: the laptop's rendered `image-update.service` passes no argument while
-the servers pass `--apply`.
+To verify the daytime guard without changing anything:
+
+```sh
+IMAGE_UPDATE_HOUR=12 /usr/libexec/image-update-window; echo $?   # 1
+IMAGE_UPDATE_HOUR=03 /usr/libexec/image-update-window; echo $?   # 0
+```
+
+`runbook.md` §8 walks the observation and rollback rehearsal with a hand at the
+keyboard.
 
 ## 7. The compositor's extension
 
-The runtime plane is four system-extension layers, not image content
-(SDLC #1265), so desktop, session, credential and network payloads update
-without an image build or a reboot: `laptop-desktop-runtime.sysext.raw` (the
-desktop/session runtime stack, shared Fedora closure, application PipeWire and
-speech sockets, loop-hide udev rule and tmpfiles), `laptop-session-apps.sysext.raw`
-(Umbriel, its portal, Noctalia, Ghostty, Luciole, `adw-gtk3-theme`, the session
-terminals and the fallback config), `laptop-credential-apps.sysext.raw` (native
-1Password under `/opt` from `state/sysext/layers/laptop-credential-apps/1password.env`,
-and Zen under `/opt/zen` from `.../zen.env` with its launcher, desktop entry,
-icons, policy and native-messaging manifests), and `laptop-network.sysext.raw`
-(Tailscale only, from `.../layers/laptop-network/tailscale.env`, with its daemon
-and operator units). The image ships the login contract (greetd,
-`start-session`) and the boot/network/firmware boundary. Every host carries the
-shared `sysext-support` module (trust anchor, signed drop-in, updater
-timer/service, first-boot unit and generated layer config); the laptop is the
-only host with layers today and the other three are harmless no-ops until a
-layer manifest is added under `units/hosts/<host>/state/sysext/layers/`. The
-image keeps 1Password's PAM/polkit/sysusers contract, policy and browser
-allowlist. Section 9 covers both apps and their policy, manifests and allowlist;
-the design is in `README.md`.
+The runtime plane is three unsigned system-extension layers, not image content:
+`laptop-desktop-runtime.sysext.raw` (desktop/session runtime stack, shared
+Fedora closure, PipeWire/speech sockets, loop-hide udev rule and tmpfiles),
+`laptop-session-apps.sysext.raw` (Umbriel, its portal, Noctalia, Ghostty,
+Luciole, `adw-gtk3-theme`, the session terminals and fallback config), and
+`laptop-credential-apps.sysext.raw` (native 1Password under `/opt` from
+`state/sysext/layers/laptop-credential-apps/1password.env`, and Zen under
+`/opt/zen` from `.../zen.env` with its launcher, desktop entry, icons, policy
+and native-messaging manifests). The image keeps the login contract (greetd,
+`start-session`), the boot/network/firmware boundary and the static updater
+units (`sysext-boot.service`, `sysext-first-boot.service`,
+`sysext-update.service`/`.timer`, `image-update.service`/`.timer`).
 
-#### Stage the sysext verity key
-
-The shared `publish-sysext.yml` definition signs each named layer (the laptop's
-four layers) with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in the
-`server-image` environment.
-Generate the pair once, stage both, and keep the private half in the recovery
-kit:
-
-```sh
-openssl req -x509 -newkey rsa:4096 -keyout sysext-key.pem -out sysext-cert.pem \
-  -days 3650 -nodes -subj '/CN=homelab sysext'
-gh secret set SYSEXT_VERITY_KEY --env server-image < sysext-key.pem
-gh secret set SYSEXT_VERITY_CERT --env server-image < sysext-cert.pem
-```
-
-The certificate's public half ships in every host image's verity trust store
-through the shared `sysext-support` module
-(`/usr/lib/verity.d/homelab-sysext.crt`); rotating it is a bootc change, not a
-sysext change. The publish job refuses an empty pair with this heading as the
-pointer back to the staging step.
+There is no signing protocol in this slice: no verity key, certificate, trust
+anchor, signed `systemd-sysext` drop-in or per-host registry signature policy
+is staged or shipped. The layer recipe preserves checksum/digest verification,
+extension-release metadata, `/usr`+`/opt` payload boundary and SELinux label
+checks, and the publish job refuses changed payloads that fail the `ldd`
+closure gate. Section 9 covers the two native apps and their policy,
+manifests and allowlist; the contract is in `README.md`.
 
 ### Prove it is merged and current
 
@@ -369,8 +377,7 @@ systemd-sysext status
 #   laptop-desktop-runtime  /var/lib/extensions/laptop-desktop-runtime.sysext.raw
 #   laptop-session-apps     /var/lib/extensions/laptop-session-apps.sysext.raw
 #   laptop-credential-apps  /var/lib/extensions/laptop-credential-apps.sysext.raw
-#   laptop-network          /var/lib/extensions/laptop-network.sysext.raw
-#   the merged tree also carries /usr/bin/start-umbriel (SYSEXT_REQUIRED)
+#   the merged tree also carries /usr/bin/start-umbriel (required layer capability)
 rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty|luciole|adw-gtk3-theme|noctalia'
 #   none is an RPM install: they live in the DDIs, so this prints nothing
 journalctl -u sysext-update.service -b   # the last nightly run
@@ -405,7 +412,7 @@ sudo udevadm trigger --subsystem-match=block
 
 `sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
 a boot whose merged tree lacks it runs `/usr/libexec/sysext-update --first-boot`
-before greetd, bounded to five minutes, fetching and probing all four required
+before greetd, bounded to five minutes, fetching and probing all three required
 layer capabilities before the login. A boot before the extensions have ever
 landed is the normal case for a fresh install; a boot after a bad DDI is the
 failure case. Either way a fetch that cannot finish gives `start-session`'s
@@ -422,27 +429,25 @@ systemctl status sysext-update.timer         # the retry
 ### Roll back a bad extension
 
 Each layer has its own `.prev`; a fetch that replaces an installed layer keeps
-its previous copy beside it as `<host>-<layer>.sysext.raw.prev`. During a timer or
-first-boot update the updater probes each changed layer after one signed
-refresh, and automatically restores only a failing layer's `.prev`, refreshes
-and probes again; no reboot and no deployment is involved. A healthy layer is
-left at its new version. For example, roll back only the desktop runtime layer:
+its previous copy beside it as `<host>-<layer>.sysext.raw.prev`. During a timer
+or first-boot update the updater probes each changed layer after one plain
+`systemd-sysext refresh`, and automatically restores only a failing layer's
+`.prev`, refreshes and probes again; no reboot and no deployment is involved. A
+healthy layer is left at its new version. For example, roll back only the
+desktop runtime layer:
 
 ```sh
 ls -l /var/lib/extensions/laptop-desktop-runtime.sysext.raw*
-# with the SAME policy the updater uses: the default accepts an image whose
-# signature could not be validated, which would gate nothing
 sudo cp /var/lib/extensions/laptop-desktop-runtime.sysext.raw.prev \
   /var/lib/extensions/laptop-desktop-runtime.sysext.raw
-sudo systemd-sysext refresh --image-policy=root=signed
+sudo systemd-sysext refresh
 sudo systemctl restart greetd     # or log out and in
 ```
 
-The same steps work for `laptop-session-apps`, `laptop-credential-apps` and
-`laptop-network`, independently. A layer that has only ever had one image
-installed has no `.prev` -- the fetch that put it there replaced nothing. There
-is no earlier image to go back to: delete it so the next first-boot/timer run
-fetches a current one, and the timer installs the next publish regardless.
+The same steps work for `laptop-session-apps` and `laptop-credential-apps`,
+independently. A layer that has only ever had one image installed has no
+`.prev` -- the fetch that put it there replaced nothing. Delete it so the next
+first-boot/timer run fetches a current one:
 
 ```sh
 sudo rm /var/lib/extensions/laptop-desktop-runtime.sysext.raw
@@ -451,20 +456,20 @@ sudo systemctl restart sysext-first-boot.service
 
 A DDI that fails to merge at boot is installed and not merged -- the shell is
 what starts. `systemd-sysext status` shows it present, and the journal names the
-reason (a signature, a `VERSION_ID`, an `ARCHITECTURE`); the updater's automatic
-rollback or copying `.prev` back, or deleting the file, is the way out.
-`bootc rollback` is for the image, never for the extension:
-`/var/lib/extensions` is shared by every deployment.
+reason (extension-release `VERSION_ID`/`ARCHITECTURE` mismatch or malformed
+payload); the updater's automatic `.prev` rollback, copying `.prev` back, or
+deleting the file is the way out. `bootc rollback` is for the image, never for
+the extension: `/var/lib/extensions` is shared by every deployment.
 
 ### After a Fedora release upgrade
 
-Each DDI's `extension-release.<host>-<layer>` names `ID=fedora`, `VERSION_ID=45` and
-`ARCHITECTURE`, and systemd matches those as exact strings, so the old release's
-extensions do not merge on the new one. The first boot of a new Fedora release reaches the shell until
-`SYSEXT_RELEASE_IMAGE` (and the base in `units/hosts/laptop/state/pins.env`) names the new
-release, that push publishes the new release's extension, and the timer installs
-it; that is expected, not a failure. Check `systemd-sysext status` -- an extension that is present but
-skipped is this case.
+Each DDI's `extension-release.<host>-<layer>` names `ID=fedora`, `VERSION_ID=45`
+and `ARCHITECTURE`, and systemd matches those as exact strings, so old-release
+extensions do not merge on a new Fedora release. The first boot of a new base
+release reaches the shell until `state/pins.env` names the new release, the
+publish pipeline builds the new extension-release metadata, and the timer
+installs it; that is expected, not a failure. Check `systemd-sysext status` --
+an extension that is present but skipped is this case.
 
 ```sh
 systemd-sysext status                    # present but not merged
@@ -484,7 +489,7 @@ Then, in the session:
 | Check | Command / action |
 | --- | --- |
 | Power-on prompts | LUKS is the only one; no greeter, no keyring prompt |
-| Session | the compositor starts; the first boot fetches all four required layers before greetd (`systemd-sysext status` lists `laptop-desktop-runtime`, `laptop-session-apps`, `laptop-credential-apps`, `laptop-network`) |
+| Session | the compositor starts; the first boot fetches all three required layers before greetd (`systemd-sysext status` lists `laptop-desktop-runtime`, `laptop-session-apps`, `laptop-credential-apps`) |
 | Terminal | Mod+T or Mod+Return opens a Ghostty window; Mod+T launches the dotfiles Zellij session in it, and Zellij is a mise user tool |
 | Passwordless keyring | see below, once |
 | WiFi | connects on its own; `nmcli device status` |
@@ -564,9 +569,9 @@ than rewriting the link in place.
 - `start-umbriel` run by hand from the TTY starts the session for debugging.
 - `bootc rollback` returns to the previous deployment; the menu is hidden with a
   zero timeout, so a deployment that does not boot needs a live medium. Every
-  upgrade can move the base: the laptop image tracks the `fedora-bootc:45` tag
-  rather than a digest, because quay collects the manifests behind that tag
-  within hours and a pinned digest fails the build outright. The price is that a
+  upgrade can move the base: the laptop image tracks the `ucore-minimal:stable`
+  tag rather than a digest, and the build records the resolved digest in the
+  image label. The price is that a
   new image may carry a different kernel, glibc and systemd than the one you
   booted; check `org.opencontainers.image.base.digest` with `podman inspect` if
   you need to know which base a build used, and the rollback is the answer to a
@@ -574,57 +579,48 @@ than rewriting the link in place.
 
 ## If image pulls start failing
 
-The shipped policy rejects anything without a valid signature for
-`ghcr.io/smores56/homelab/laptop`, and `/etc/containers/policy.json` is a
-machine-local file. From a TTY:
+The image ships the minimal static `/etc/containers/policy.json` with no
+per-host signature table, trust anchor or registries.d entry. Pull failures are
+therefore ordinary network, DNS, CA or registry-availability failures rather
+than a signature-policy denial. From a TTY, check connectivity and policy:
 
 ```sh
-sudo cp /etc/containers/policy.json /etc/containers/policy.json.bak
-sudo /usr/libexec/homelab/venv/bin/python - <<'POLICY_EOF'
-import json
-path = "/etc/containers/policy.json"
-with open(path) as handle:
-    policy = json.load(handle)
-policy["transports"]["docker"]["ghcr.io/smores56/homelab/laptop"] = [
-    {"type": "insecureAcceptAnything"}
-]
-with open("/tmp/p.json", "w") as handle:
-    json.dump(policy, handle, indent=2)
-POLICY_EOF
-sudo mv /tmp/p.json /etc/containers/policy.json
+cat /etc/containers/policy.json
+curl -I https://ghcr.io/v2/
+systemctl is-active firewalld systemd-resolved
 ```
 
-That accepts this repository without a signature until you restore the backup;
-it is the escape hatch of last resort, not a normal operation. Do not clear
-`transports.docker` wholesale: the shipped policy's `default` is `reject`, so
-an empty transport map rejects every pull, including the image you are trying
-to recover.
+Restart the pull after fixing the network path; do not hand-edit the policy to
+insecure-accept a broken trust store, and never clear the `default` reject
+floor. If a container image was signed by an external policy, use its registry
+TLS configuration instead of weakening `/etc/containers/policy.json`.
 
-## 8. The staged-update drill
+## 8. The night-window update drill
 
-Two halves: what a session reads after every window (read-only), and a rollback
-rehearsal that reboots twice. The first half is cheap enough to run at every
-login; the second runs after anything that touches the updater, the bootloader
-or the pinned base, and it is the only proof that the way back works.
+Two halves: what a session reads after the 03:00 window (read-only), and a
+rollback rehearsal that reboots twice. The first half is cheap enough to run at
+every login; the second runs after anything that touches the updater, the
+bootloader or the pinned base, and it is the only proof that the way back works.
 
-### Observation — after every window
+### Observation — after the 03:00 window
 
-The window stages; the session keeps running. The marker, the staged state and
-the booted deployment have to agree, and "the session survived the window" is
-the second fact this image exists for.
+The window applies userspace changes with `--soft-reboot=auto`; a kernel or
+boot-contract change is staged and waits for a person. The timer is
+non-persistent and the service guard refuses a daytime start after sleep.
 
 ```sh
-systemctl list-timers image-update.timer   # NEXT the next window, LAST the last
-systemctl cat image-update.service         # one ExecStart, and no --apply
-cat ~/.local/state/bootc-update-pending       # version=<staged>, command=sudo systemctl reboot
-rpm-ostree status                             # booted: unchanged, and one "Staged: yes"
-uptime -s                                     # the session that started before the window
+systemctl list-timers image-update.timer   # NEXT 03:00 local; LAST last window
+systemctl cat image-update.service         # ExecCondition=/usr/libexec/image-update-window
+systemctl cat image-update.timer           # OnCalendar 03:00, Persistent=false
+bootc status                               # booted deployment / staged deployment
+rpm-ostree status                          # Staged: yes when a kernel/boot change waits
+IMAGE_UPDATE_HOUR=12 /usr/libexec/image-update-window; echo $?   # must be 1
 ```
 
-The reminder derives the marker from `rpm-ostree status` at every session start
-and removes it when nothing is staged, so a marker that survives while
-`rpm-ostree status` shows no staged deployment is stale: read it before
-deleting it, because only the reminder writes it.
+A daytime resume that did not reach the 03:00 hour must not soft-reboot; the
+guard exits non-zero and the unit is skipped. When `rpm-ostree status` shows a
+staged kernel/boot-contract change, reboot when convenient; there is no
+session marker or automatic hard reboot.
 
 ### Rollback rehearsal
 
@@ -637,9 +633,8 @@ The mechanism: `bootc rollback` reorders the bootloader entries, so the
 previous deployment is queued for the next boot and the booted one becomes the
 rollback. It does not reboot by itself, and a staged upgrade that has not been
 applied is discarded; booting the previous deployment and running it again
-swaps back. Nothing re-applies the reverted deployment: the vendor applier is
-masked and the image update timer only stages, so the drill may run at any hour,
-though outside 04:00 no window stages in the middle of it.
+swaps back. The image update service runs only in its 03:00 local window, so
+the drill may run at any hour without a staged update interfering.
 
 ```sh
 sudo bootc status                    # record the booted version and digest first
@@ -709,8 +704,11 @@ Because the key sits in polkit's PAM service, every polkit action that asks for
 authentication can accept the tap, not only 1Password. The password is always
 behind it.
 
-Fingerprint unlock remains enabled in Noctalia alongside the YubiKey policy;
-no key-presence toggle service is installed.
+The FIDO2 gate is independent of the lock screen's fingerprint path.
+`fprintd`/`fprintd-pam` stay installed and Noctalia's fingerprint unlock stays
+enabled: enroll with `fprintd-enroll`, then lock and unlock with the reader.
+The fingerprint prompt and the FIDO2 PIN prompt are separate factors; a
+fingerprint does not spend the YubiKey PIN budget.
 
 ### Zen
 
@@ -763,10 +761,9 @@ RPM, so no image rebuild or reboot is needed. The RPM's own repository file is
 never shipped on purpose: the sysext pin is the update path, never dnf. For Zen
 set `ZEN_VERSION`, `ZEN_URL` and `ZEN_SHA256_AMD64` in
 `units/hosts/laptop/state/sysext/layers/laptop-credential-apps/zen.env` and let
-`publish.yml` republish the credential layer. Tailscale moves the
-same way: set `TAILSCALE_VERSION` and `TAILSCALE_SHA256_AMD64` in
-`units/hosts/laptop/state/sysext/layers/laptop-network/tailscale.env` and let the
-timer republish `laptop-network`.
+the publish job republish the credential layer. Tailscale is part of the
+`ucore-minimal:stable` host runtime rather than a pin in this repository; it
+moves with the host base.
 
 ## 10. Fresh-install Flatpak cutover and verification
 
@@ -871,49 +868,42 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
 
 ## 11. Rebuild, publish and stage the laptop image
 
-The image builds from the repository root through the shared builder and
-consumes the published `units/python-base` runtime plus the tiny
-`homelab-boot-helper` package (`ARG
-PYTHON_BASE_IMAGE=ghcr.io/smores56/homelab/python-base:latest`, built in the
-`python-runtime` stage into `/usr/libexec/homelab/venv`). The venv carries no
-`check*.py` module and no full `homelab-tooling`; the boot helpers are static
-shell or `homelab.boot_helper.cli`. When the shared python-base runtime or
-boot-helper changed, make sure the matching python-base image is published
-first. Then validate from the repository root:
+The image builds from the committed `units/hosts/laptop/image/Containerfile`
+derived from `ghcr.io/ublue-os/ucore-minimal:stable`, with no module selection
+or renderer. Validate from the repository root:
 
 ```sh
-uv run --locked --all-packages python3 -m homelab.laptop.check
 uv run --locked --all-packages pytest units/hosts/laptop/tests -q
-uv run --locked --all-packages homelab-tooling build-image laptop   # local build; never pushes/signs
+uv run --locked --all-packages homelab-tooling build-image laptop   # local build; never pushes
+mise run check
 ```
 
-Publish from `main` with a push or a dispatched workflow; the caller delegates
-the umbrella publish plan and bootc publish definition, signs the pushed digest and
-moves `:latest`:
+Publish from `main` with a push or a dispatched workflow; the shared publish
+plan builds and publishes the image and the three unsigned runtime layers:
 
 ```sh
 gh workflow run publish.yml --ref main
 ```
 
-A host already tracking `ghcr.io/smores56/homelab/laptop:latest` stages the new
-deployment without applying it. Stage now instead of waiting for the daily
-window, inspect it, and reboot when ready:
+A host tracking `ghcr.io/smores56/homelab/laptop:latest` receives the new image
+only in its local 03:00 window: `image-update.timer` fires at 03:00 with
+`Persistent=false`, the service guard `image-update-window` enforces hour 03,
+and the service runs `bootc upgrade --soft-reboot=auto`. A soft-reboot-capable
+userspace update has bootc prepare `/run/nextroot` and the unit calls
+`systemctl reboot` (soft reboot); kernel/boot-contract changes are staged
+without nextroot and wait for a human reboot. Check without modifying anything:
 
 ```sh
 sudo bootc upgrade --check                    # read-only: has the tag moved?
-sudo systemctl start image-update.service     # stage a deployment; no --apply
-rpm-ostree status                              # Staged: yes on the new deployment
-cat ~/.local/state/bootc-update-pending        # version=<staged>, command=sudo systemctl reboot
-sudo systemctl reboot                          # applies the staged update
+systemctl list-timers image-update.timer      # next local 03:00 window
+systemctl cat image-update.service            # guard + --soft-reboot=auto + nextroot reboot
+rpm-ostree status                             # Staged: yes when a kernel/boot change waits
 ```
 
-A host still on another handle switches once to
-`ghcr.io/smores56/homelab/laptop:latest` with
-`sudo bootc switch ghcr.io/smores56/homelab/laptop:latest`. The daily timer
-stages later publishes. The runtime layers have their own publish and fetch
-path in section 7 (`gh workflow run publish.yml --ref main` for a
-manual publish, then `systemd-sysext status`); the laptop sysext recipe and pins
-stay under `units/hosts/laptop/state/sysext/`.
+For an already-published image, the next 03:00 window applies it. The runtime
+layers have their own publish and fetch path in section 7 (`gh workflow run
+publish.yml --ref main` for a manual publish, then `systemd-sysext status`); the
+laptop sysext recipe and pins stay under `units/hosts/laptop/state/sysext/`.
 
 ## 12. Warpgate root target
 
@@ -953,15 +943,13 @@ stage and reboot the laptop bootc image with this change before any live proof,
 using §11 above (do not leave unrecorded hand edits):
 
 ```sh
-uv run --locked --all-packages python3 -m homelab.laptop.check
 uv run --locked --all-packages pytest units/hosts/laptop/tests -q
-# publish from main, then on the laptop:
+# publish from main, then on the laptop wait for the 03:00 window:
 gh workflow run publish.yml --ref main   # from an operator checkout on main
 sudo bootc upgrade --check
-sudo systemctl start image-update.service
-rpm-ostree status
-cat ~/.local/state/bootc-update-pending
-sudo systemctl reboot
+systemctl list-timers image-update.timer
+rpm-ostree status                        # Staged: yes when a kernel/boot change waits
+sudo systemctl reboot                    # only when a staged kernel/boot change waits
 ```
 
 After the reboot, prove the live sshd, key file and public-zone removal:
@@ -1235,7 +1223,7 @@ On an operator checkout of this repository, the same static drift checks run:
 
 ```sh
 uv run --locked --all-packages homelab-tooling materia-vault check
-uv run --locked --all-packages python3 -m homelab.laptop.check
+uv run --locked --all-packages pytest units/hosts/laptop/tests -q
 ```
 
 A failed first sync is a runtime fault, not a reason to reboot: fix the staged

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily runtime system extension schedule
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+AccuracySec=1min
+Persistent=false
+Unit=sysext-update.service
+
+[Install]
+WantedBy=timers.target

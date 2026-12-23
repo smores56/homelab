@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,8 +18,14 @@ SYSEXT = UNIT / "state" / "sysext"
 BUILD = SYSEXT / "build.sh"
 LABEL = SYSEXT / "label.sh"
 INPUTS = SYSEXT / "payload-inputs.sh"
+LAYER_PY = REPO / "units/platform/state/sysext/layer.py"
 SHELL_DIR = REPO / "units" / "platform" / "state" / "shell"
 LAYER = "laptop-session-apps"
+LAYERS = (
+    "laptop-desktop-runtime",
+    "laptop-session-apps",
+    "laptop-credential-apps",
+)
 ASSET = f"{LAYER}.sysext.raw"
 EXTENSION_RELEASE = f"extension-release.{LAYER}"
 
@@ -115,6 +122,35 @@ def _partition_start(raw: Path) -> int:
     match = re.search(r"start=\s*(\d+)", proc.stdout)
     assert match is not None, proc.stdout
     return int(match.group(1))
+
+
+def test_laptop_layer_extension_release_names_are_resolved() -> None:
+    for layer in LAYERS:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(LAYER_PY),
+                "resolve",
+                "--repo",
+                str(REPO),
+                "--host",
+                "laptop",
+                "--layer",
+                layer,
+            ],
+            cwd=REPO,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert proc.returncode == 0, (layer, proc.stderr)
+        values = dict(line.split("=", 1) for line in proc.stdout.splitlines())
+        assert values["LAYER_NAME"].strip("'") == layer
+        assert values["LAYER_ASSET"].strip("'") == f"{layer}.sysext.raw"
+        assert values["LAYER_EXTENSION_RELEASE"].strip("'") == f"extension-release.{layer}"
+        assert values["LAYER_RELEASE_TAG"].strip("'") == f"sysext-{layer}-latest"
+        assert values["REQUIRED"] == "1"
+        assert values["CAPABILITY"].strip("'").startswith("/")
 
 
 def test_labeler_refuses_root_that_is_not_usr_tree(tmp_path: Path) -> None:
