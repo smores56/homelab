@@ -175,6 +175,16 @@ def test_catalog_maps_every_tracked_path_without_hand_lists() -> None:
             ("dotfiles:personal",),
             "none",
         ),
+        "units/hosts/laptop/state/dotfiles/desktop-linux/mise.desktop-linux.toml": (
+            "mise",
+            ("dotfiles:desktop-linux",),
+            "none",
+        ),
+        "units/hosts/work/state/dotfiles/work/mise.work.toml": (
+            "mise",
+            ("dotfiles:work",),
+            "none",
+        ),
         "units/tofu/state/main.tf": ("tofu", ("tofu",), "none"),
         ".github/workflows/check.yml": ("ci", ("ci",), "none"),
         "docs/conventions.md": ("ci", ("ci",), "none"),

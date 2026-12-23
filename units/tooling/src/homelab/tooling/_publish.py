@@ -281,6 +281,7 @@ def machine_tracked(repo: Path) -> list[str]:
             "--",
             ".",
             ":(exclude)units/dotfiles/**",
+            ":(exclude)units/hosts/*/state/dotfiles/**",
             ":(exclude,glob)**/tests/**",
         ],
         capture_output=True,

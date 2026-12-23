@@ -356,6 +356,8 @@ def test_check_plan_shared_workspace_and_homelab_paths_reach_the_user_lane(
 ) -> None:
     for path in (
         "units/homelab/tests/test_scope_boundary.py",
+        "units/hosts/laptop/state/dotfiles/desktop-linux/mise.desktop-linux.toml",
+        "units/hosts/work/state/dotfiles/work/home/.claude/work.md",
         "mise.toml",
         "units/ruff.toml",
         ".github/workflows/check.yml",

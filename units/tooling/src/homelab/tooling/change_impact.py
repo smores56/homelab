@@ -91,7 +91,7 @@ USER_TOOL_NAMES = frozenset(
         "bat",
         "eza",
         "zoxide",
-        "delta",
+        "difftastic",
         "lazygit",
         "yazi",
         "fuse",
@@ -118,10 +118,6 @@ CROSS_DOMAIN_LEGACY = {
     "dotfiles/engine/src/homelab/dotfiles/secrets.py": (
         "shared central vault decryption for the user profile; tracked as "
         "cross-domain debt until secrets are projected for the user plane"
-    ),
-    "dotfiles/engine/state/scripts/check-agent-boundary.sh": (
-        "root boundary check falls back to the operator checkout's tooling source "
-        "because boot-helper-split removed full tooling from host images"
     ),
 }
 
@@ -522,6 +518,20 @@ class PlaneCatalog:
                     )
                 )
                 break
+        # Host-specific dotfiles payloads live beside their host unit but are
+        # still user-domain mise profiles, not boot or host image inputs.
+        host_dotfiles = re.match(r"^units/hosts/[^/]+/state/dotfiles/([^/]+)(?:/|$)", normalized)
+        if host_dotfiles is not None:
+            profile = host_dotfiles.group(1)
+            targets.append(
+                Target(
+                    "mise",
+                    "mise-user",
+                    profile,
+                    (f"dotfiles:{profile}",),
+                    "none",
+                )
+            )
         if normalized in {"mise.toml", "mise.lock", "units/mise.toml"} or normalized.endswith(
             "/mise.toml"
         ):
