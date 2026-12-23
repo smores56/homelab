@@ -1,9 +1,8 @@
-"""ZFS pool/dataset, readiness and cache-quota commands (the storage boot plane)."""
+"""ZFS pool/dataset and readiness commands (the storage boot plane)."""
 
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -31,10 +30,6 @@ class CommandFailed(Exception):
     def __init__(self, returncode: int) -> None:
         super().__init__(returncode)
         self.returncode = returncode
-
-
-class _Fail(Exception):
-    """A command's explicit failure message, printed with its prefix."""
 
 
 def _call(
@@ -381,168 +376,7 @@ def zfs_ready_command(args: list[str]) -> int:
     return 0
 
 
-def _quota_bytes(value: str) -> int | None:
-    match = re.fullmatch(r"([0-9]+)([KMGT])", value)
-    if not match:
-        return None
-    number = int(match.group(1))
-    unit = match.group(2)
-    # Bound before multiplying: an oversized count would otherwise become a
-    # value that is not a real bound.
-    if not (0 < number <= 1024 * 1024):
-        return None
-    factors = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
-    return number * factors[unit]
-
-
-def _dir_project(zfs_bin: str, path: str) -> tuple[str, str]:
-    _rc, out = _capture([zfs_bin, "project", "-d", path])
-    first_line = out.splitlines()[0] if out.splitlines() else ""
-    fields = first_line.split()
-    current_id = fields[0] if fields else ""
-    current_flag = fields[1] if len(fields) > 1 else ""
-    return current_id, current_flag
-
-
-def _apply_cache_quota(
-    table: StorageTable,
-    zfs_bin: str,
-    cache_root_env: str,
-    cache_root: str,
-    dataset: str,
-    check: bool,
-) -> int:
-    paths = sorted(
-        path
-        for path in table.mapping_table("project_quota") or {}
-        if table.path_class_for(path) == "cache"
-    )
-    if not paths:
-        raise _Fail("the storage table declares no cache project quota")
-
-    if (
-        _call(
-            [zfs_bin, "list", "-H", "-o", "name", dataset],
-            quiet_stdout=True,
-            quiet_stderr=True,
-        )
-        != 0
-    ):
-        raise _Fail(f"dataset {dataset} does not exist")
-
-    if not cache_root_env and _call(["mountpoint", "-q", cache_root]) != 0:
-        raise _Fail(f"{cache_root} is not a mountpoint; refusing to stamp an empty tree")
-
-    problems = 0
-
-    def report(message: str) -> None:
-        nonlocal problems
-        problems += 1
-        print(f"apply-cache-quota: {message}", file=sys.stderr)
-
-    def live_path(table_path: str) -> str:
-        if cache_root_env:
-            prefix = table.lifecycle_mountpoint("cache")
-            rest = table_path[len(prefix) :] if table_path.startswith(prefix) else table_path
-            return cache_root_env + rest
-        return table_path
-
-    for table_path in paths:
-        path = live_path(table_path)
-        quota_value = table.project_quota_for(table_path)
-        bytes_value = _quota_bytes(quota_value)
-        if bytes_value is None:
-            raise _Fail(f"invalid quota for {table_path}: {quota_value}")
-        project = table.project_id_for(table_path) or ""
-        if not re.fullmatch(r"[0-9]+", project):
-            raise _Fail(f"invalid project id for {table_path}: {project}")
-
-        if not os.path.isdir(path):
-            if check:
-                report(f"{table_path}: directory is missing")
-                continue
-            if _call(["install", "-d", "-m", table.path_mode_for(table_path), path]) != 0:
-                raise _Fail(f"could not create {path}")
-            if os.geteuid() == 0:
-                if _call(["chown", table.path_owner_for(table_path), path]) != 0:
-                    raise _Fail(f"could not chown {path}")
-
-        # `zfs project -d` prints P for an explicitly stamped directory and I
-        # for an inherited one; both are stamped. The recursive inherit guard is
-        # the walk.
-        current_id, current_flag = _dir_project(zfs_bin, path)
-        if current_id != project or current_flag not in {"P", "I"}:
-            if check:
-                flag = current_flag or "-"
-                report(f"{table_path}: project id is {current_id}/{flag}, want {project}/P")
-            elif _call([zfs_bin, "project", "-p", project, "-r", "-s", path]) != 0:
-                raise _Fail(f"could not assign project {project} to {path}")
-
-        rc, got = _capture(
-            [
-                zfs_bin,
-                "get",
-                "-H",
-                "-p",
-                "-o",
-                "value",
-                f"projectquota@{project}",
-                dataset,
-            ]
-        )
-        if rc != 0:
-            raise _Fail(f"could not read the project quota for {table_path}")
-        got = got.rstrip("\n")
-        if got != str(bytes_value):
-            if check:
-                report(f"{table_path}: project quota is {got}, want {bytes_value}")
-            elif _call([zfs_bin, "set", f"projectquota@{project}={bytes_value}", dataset]) != 0:
-                raise _Fail(f"could not set the project quota for {table_path}")
-
-        if check:
-            rc, drift = _capture([zfs_bin, "project", "-c", "-p", project, "-r", path])
-            if rc != 0:
-                report(f"{table_path}: could not check the project tree")
-            else:
-                drift = drift.rstrip("\n")
-                if drift:
-                    first_line = drift.split("\n", 1)[0]
-                    report(f"{table_path}: project drift under {first_line}")
-
-    if problems != 0:
-        return 1
-    if check:
-        print(f"apply-cache-quota: all {len(paths)} cache paths match")
-    else:
-        print(f"apply-cache-quota: applied {len(paths)} cache paths under {dataset}")
-    return 0
-
-
-def apply_cache_quota_command(args: list[str]) -> int:
-    check = False
-    first = args[0] if args else ""
-    if first == "--check":
-        check = True
-    elif first != "":
-        print("usage: apply-cache-quota [--check]", file=sys.stderr)
-        return 2
-
-    table = StorageTable.from_env()
-    zfs_bin = os.environ.get("ZFS") or "zfs"
-    cache_root_env = os.environ.get("CACHE_ROOT", "")
-    cache_root = cache_root_env or table.lifecycle_mountpoint("cache")
-    dataset = os.environ.get("CACHE_DATASET") or table.dataset_name("cache")
-    try:
-        return _apply_cache_quota(table, zfs_bin, cache_root_env, cache_root, dataset, check)
-    except _Fail as exc:
-        print(f"apply-cache-quota: {exc}", file=sys.stderr)
-        return 1
-    except CommandFailed as exc:
-        return exc.returncode or 1
-
-
 COMMANDS: dict[str, Command] = {
     "init-zpool": init_zpool_command,
     "zfs-ready": zfs_ready_command,
-    "apply-cache-quota": apply_cache_quota_command,
 }

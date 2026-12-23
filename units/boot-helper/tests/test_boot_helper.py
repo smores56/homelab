@@ -14,16 +14,12 @@ HELPER_SRC = REPO / "units/boot-helper/src/homelab/boot_helper"
 SCRIPTS = REPO / "units/platform/state/scripts"
 EXPECTED_COMMANDS = {
     "access-lockdown",
-    "apply-cache-quota",
     "data-health",
     "firewall",
-    "fix-crypttab",
     "init-data-luks",
     "init-zpool",
-    "open-hdd",
     "selinux-policy-converge",
     "sops-decrypt",
-    "ssh-agent-sock",
     "storage-layout",
     "sysext-update",
     "user-password",

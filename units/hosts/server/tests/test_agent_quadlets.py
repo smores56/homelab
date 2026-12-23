@@ -526,13 +526,13 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
         "/var/lib/cache/immich/media",
         "/var/lib/cache/immich/ml-cache",
         "/var/lib/cache/immich/valkey",
+        "/var/lib/cache/mbx-cache",
+        "/var/lib/cache/mbx-cache/blobs",
         "/var/lib/state/syncthing/versions",
     ):
-        line = next(line for line in tmpfiles.splitlines() if line.startswith(f"d {directory} "))
-        assert line.split()[2:5] == ["0750", "1000", "1000"], line
-    for directory in ("/var/lib/cache/mbx-cache", "/var/lib/cache/mbx-cache/blobs"):
-        line = next(line for line in tmpfiles.splitlines() if line.startswith(f"d {directory} "))
-        assert line.split()[2:5] == ["0750", "65532", "65532"], line
+        assert not any(line.startswith(f"d {directory} ") for line in tmpfiles.splitlines()), (
+            directory
+        )
     known_owners = {"root", "0", "1000", "65532"}
     for conf in (repo_root / "units/hosts/server/state/rootfs/etc/sysusers.d").glob("*.conf"):
         known_owners.update(
@@ -540,8 +540,9 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
         )
     for line in tmpfiles.splitlines():
         fields = line.split()
-        if fields and fields[0] == "d":
-            assert fields[3] in known_owners, line
+        if fields and fields[0] in {"d", "Z"}:
+            if fields[0] == "d":
+                assert fields[3] in known_owners, line
 
     ml = _text(repo_root, f"{IMMICH}/immich-machine-learning.container")
     for env in (

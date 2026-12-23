@@ -189,7 +189,6 @@ def test_budget_stays_inside_timeout_and_lists_match(repo_root: Path) -> None:
     assert set(required) <= deploy
     for unit in (
         "sops-decrypt.service",
-        "crypttab-fix.service",
         "data-init.service",
         "zpool.service",
         "zfs-ready@state.service",
@@ -234,11 +233,10 @@ def test_boot_grub_snippet_and_watchdog(repo_root: Path) -> None:
     assert not (
         repo_root / "units/hosts/server/state/rootfs/usr/lib/bootupd/grub2-static/configs.d"
     ).exists()
-    assert not (repo_root / "units/hosts/server/state/rootfs/etc/sysctl.d/10-panic.conf").exists()
-    watchdog = _text(
-        repo_root, "units/hosts/server/state/rootfs/etc/systemd/system.conf.d/10-watchdog.conf"
-    )
-    assert "RuntimeWatchdogSec=1min" in watchdog
+    assert not (repo_root / "units/hosts/server/state/rootfs/etc/sysctl.d").exists()
+    assert not (
+        repo_root / "units/hosts/server/state/rootfs/etc/systemd/system.conf.d/10-watchdog.conf"
+    ).exists()
 
 
 def test_data_health_probe_pages_failure_and_success(

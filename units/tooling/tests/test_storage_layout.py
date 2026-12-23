@@ -183,14 +183,28 @@ def test_ownership_mode_and_acls() -> None:
 
 def test_mutability_agrees_on_shared_paths() -> None:
     table = StorageTable()
-    for key in ("raw/files", "raw/photos", "raw/books", "raw/email", "raw/calendar", "raw/github"):
+    for key in (
+        "raw/files",
+        "raw/photos",
+        "raw/books",
+        "raw/music",
+        "raw/email",
+        "raw/calendar",
+        "raw/finance",
+        "raw/history",
+        "raw/sdlc",
+        "raw/github",
+    ):
         assert table.dataset_mutability_for(key) == "user-mutable"
-    for key in ("raw/music", "raw/wallpapers", "state/opdshelf"):
+    for key in ("raw/wallpapers", "state/opdshelf"):
         assert table.dataset_mutability_for(key) == "immutable"
     assert table.path_mutability_for("/var/srv/files") == "user-mutable"
     assert table.path_mutability_for("/srv/photos") == "user-mutable"
     assert table.path_mutability_for("/var/srv/books/title/x.epub") == "user-mutable"
-    assert table.path_mutability_for("/var/srv/music") == "immutable"
+    assert table.path_mutability_for("/var/srv/music") == "user-mutable"
+    assert table.path_mutability_for("/var/srv/finance") == "user-mutable"
+    assert table.path_mutability_for("/var/srv/history") == "user-mutable"
+    assert table.path_mutability_for("/var/srv/sdlc") == "user-mutable"
     assert table.path_mutability_for("/var/srv/wallpapers") == "immutable"
     assert table.path_mutability_for("/var/lib/state/agent/feeds") == "mutable"
     assert table.path_mutability_for("/var/lib/cache/immich/media") == "rebuildable"
@@ -219,12 +233,12 @@ def test_path_classes_owners_modes_and_quotas() -> None:
     assert table.path_owner_for("/var/lib/cache/mbx-cache") == "65532:65532"
     assert table.path_mode_for("/var/lib/cache/mbx-cache") == "0750"
     assert table.project_quota_for("/var/srv/github") == "50G"
-    assert table.project_quota_for("/var/lib/cache/immich/media") == "100G"
-    assert table.project_quota_for("/var/lib/cache/mbx-cache") == "50G"
+    assert table.project_quota_for("/var/lib/cache/immich/media") == ""
+    assert table.project_quota_for("/var/lib/cache/mbx-cache") == ""
     assert table.project_quota_for("/var/lib/state/apps") == ""
     assert table.project_id_for("/var/srv/github") == "7010"
-    assert table.project_id_for("/var/lib/cache/immich/media") == "7001"
-    assert table.project_id_for("/var/lib/cache/mbx-cache") == "7003"
+    assert table.project_id_for("/var/lib/cache/immich/media") == ""
+    assert table.project_id_for("/var/lib/cache/mbx-cache") == ""
     assert table.project_id_for("/var/lib/cache/apps/containers") == ""
     for path, quota in storage.PROJECT_QUOTA.items():
         assert table.path_class_for(path) is not None
@@ -430,6 +444,10 @@ def test_restore_units_cover_every_dataset_or_declare_it_unrestored() -> None:
             else:
                 assert table.mountpoint_for(key).startswith("/var/lib/state/")
             continue
+        if key in {"raw/finance", "raw/history", "raw/sdlc"}:
+            # Declared here; their backup profiles land with the collectors/backups tasks.
+            assert key not in storage.DATASET_UNRESTORED
+            continue
         mountpoint = table.mountpoint_for(key)
         covered = False
         for unit in storage.UNITS:
@@ -604,16 +622,10 @@ def test_write_roots_allowances_and_allowed_paths(tmp_path: Path) -> None:
 def test_cli_lists_all_storage_commands() -> None:
     assert "storage-layout" in storage.COMMANDS
     commands = _all_tooling_commands()
-    for name in (
-        "storage-layout",
-        "init-zpool",
-        "zfs-ready",
-        "apply-cache-quota",
-        "init-data-luks",
-        "open-hdd",
-        "fix-crypttab",
-    ):
+    for name in ("storage-layout", "init-zpool", "zfs-ready", "init-data-luks"):
         assert name in commands
+    for removed in ("apply-cache-quota", "open-hdd", "fix-crypttab", "ssh-agent-sock"):
+        assert removed not in commands
 
 
 def _all_tooling_commands() -> set[str]:
@@ -682,12 +694,14 @@ def test_storage_layout_cli_queries(
     code, out, _ = run("host_write_allowed", "/srv/unlisted")
     assert code == 1 and out == ""
     code, out, _ = run("dataset_volume_finding", "Volume=/srv/music:/music:z")
-    assert code == 0 and out == "raw/music is immutable\n"
-    code, out, _ = run("dataset_volume_finding", "Volume=/srv/music:/music:ro,z")
     assert code == 0 and out == ""
-    code, out, _ = run("dataset_volume_allowed", "Volume=/srv/music:/music:ro,z")
+    code, out, _ = run("dataset_volume_finding", "Volume=/srv/wallpapers:/walls:z")
+    assert code == 0 and out == "raw/wallpapers is immutable\n"
+    code, out, _ = run("dataset_volume_finding", "Volume=/srv/wallpapers:/walls:ro,z")
     assert code == 0 and out == ""
-    code, out, _ = run("dataset_volume_allowed", "Volume=/srv/music:/music:z")
+    code, out, _ = run("dataset_volume_allowed", "Volume=/srv/wallpapers:/walls:ro,z")
+    assert code == 0 and out == ""
+    code, out, _ = run("dataset_volume_allowed", "Volume=/srv/wallpapers:/walls:z")
     assert code == 1 and out == ""
     code, out, _ = run("home_state_sources")
     assert code == 0 and out.splitlines() == [
@@ -728,10 +742,9 @@ def test_containerfile_installs_tooling_source_and_command_shims() -> None:
         "COPY --from=python-runtime /usr/libexec/homelab/venv /usr/libexec/homelab/venv"
         in containerfile
     )
-    assert (
-        "for command in storage-layout init-zpool zfs-ready apply-cache-quota "
-        "init-data-luks open-hdd fix-crypttab; do"
-    ) in containerfile
+    assert "for command in storage-layout init-zpool zfs-ready init-data-luks; do" in containerfile
+    for removed in ("apply-cache-quota", "open-hdd", "fix-crypttab"):
+        assert removed not in containerfile
     assert (
         'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli %s "$@"'
     ) in containerfile

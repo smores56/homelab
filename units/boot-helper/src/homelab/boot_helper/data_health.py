@@ -48,7 +48,6 @@ def _command(args: list[str]) -> int:
         problems.append("LUKS mapper data is not active")
     for unit in (
         "sops-decrypt.service",
-        "crypttab-fix.service",
         "data-init.service",
         "zpool.service",
     ):

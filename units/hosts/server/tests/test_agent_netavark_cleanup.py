@@ -100,11 +100,7 @@ def test_static_contract(repo_root: Path) -> None:
         "agent-netavark-cleanup.sh",
     ]
 
-    dropin = (repo_root / DROPIN).read_text(encoding="utf-8")
-    assert "ExecStartPre=/var/lib/materia/scripts/agent-netavark-cleanup.sh" in dropin
-    assert "ExecStopPost=-/var/lib/materia/scripts/agent-netavark-cleanup.sh" in dropin
-    assert "ExecStart=" not in dropin
-    assert "ExecStop=" not in dropin
+    assert not (repo_root / DROPIN).exists()
 
     runbook = (repo_root / "units/hosts/server/runbook.md").read_text(encoding="utf-8")
     assert "agent-netavark-cleanup.sh" in runbook

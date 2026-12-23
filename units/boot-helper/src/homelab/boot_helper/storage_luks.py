@@ -1,4 +1,4 @@
-"""Data LUKS formatting/open commands and the HDD unlock command."""
+"""Data LUKS formatting and open commands."""
 
 from __future__ import annotations
 
@@ -18,11 +18,6 @@ MAPPER_PATH = f"/dev/mapper/{NAME}"
 KEYDIR = "/etc/luks"
 KEYFILE = f"{KEYDIR}/{NAME}"
 CRYPTTAB = "/etc/crypttab"
-
-HDD_DEVICE_FILE = "/etc/homelab/hdd-device"
-HDD_KEY_FILE = "/var/lib/homelab/keys/hdd.key"
-HDD_MAPPER = "luks-hdd"
-HDD_MAPPER_PATH = f"/dev/mapper/{HDD_MAPPER}"
 
 
 class _CommandFailed(Exception):
@@ -166,62 +161,6 @@ def init_data_luks_command(args: list[str]) -> int:
     return init_data_luks()
 
 
-def open_hdd(
-    *,
-    device_file: str = HDD_DEVICE_FILE,
-    key_file: str = HDD_KEY_FILE,
-    mapper: str = HDD_MAPPER,
-    mapper_path: str = HDD_MAPPER_PATH,
-) -> int:
-    """Unlock the existing 5 TB HDD LUKS container with a root-only keyfile."""
-    if not _nonempty_file(device_file):
-        print(f"open-hdd: {device_file} is absent; HDD not configured yet")
-        return 0
-    if not _nonempty_file(key_file):
-        print(
-            f"open-hdd: {key_file} is absent; stage it from the recovery kit",
-            file=sys.stderr,
-        )
-        return 1
-    try:
-        with open(device_file, encoding="utf-8") as stream:
-            line = stream.readline()
-    except OSError:
-        return 1
-    if line == "":
-        return 1
-    device = line.removesuffix("\n").strip()
-    if not os.path.exists(device):
-        print(f"open-hdd: {device} is absent; HDD unplugged")
-        return 0
-    if os.path.exists(mapper_path):
-        print(f"open-hdd: {mapper_path} is already open")
-        return 0
-    returncode = _run(
-        [
-            "cryptsetup",
-            "open",
-            "--type",
-            "luks",
-            "--key-file",
-            key_file,
-            "--allow-discards",
-            device,
-            mapper,
-        ]
-    )
-    if returncode != 0:
-        return returncode or 1
-    print(f"open-hdd: opened {mapper} from {device}")
-    return 0
-
-
-def open_hdd_command(args: list[str]) -> int:
-    del args
-    return open_hdd()
-
-
 COMMANDS: dict[str, Command] = {
     "init-data-luks": init_data_luks_command,
-    "open-hdd": open_hdd_command,
 }

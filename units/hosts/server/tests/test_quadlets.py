@@ -412,9 +412,10 @@ def test_zot_config_mirror_and_policy(repo_root: Path, tooling_cli, layout) -> N
     assert "Volume=/var/lib/cache/zot:/var/lib/zot:Z" in quadlet
     assert "Requires=" in quadlet and "zfs-ready@cache.service" in quadlet
     assert "After=" in quadlet and "zfs-ready@cache.service" in quadlet
-    assert "d /var/lib/cache/zot 0750 root root -" in (
+    tmpfiles = (
         repo_root / "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf"
     ).read_text(encoding="utf-8")
+    assert "/var/lib/cache/zot" not in tmpfiles
 
     registries = tomllib.loads(
         (
@@ -489,17 +490,17 @@ def test_no_retired_general_or_static_quadlets(repo_root: Path) -> None:
         assert not re.search(r"Volume=/(var/)?srv/git|Volume=/var/lib/state/agent/general", text)
 
 
-def test_server_storage_units_and_cache_quota(repo_root: Path) -> None:
+def test_server_storage_units_and_data_luks(repo_root: Path) -> None:
     systemd = repo_root / "units/hosts/server/state/systemd"
     assert "ExecStart=/usr/libexec/zfs-ready %i" in (systemd / "zfs-ready@.service").read_text(
         encoding="utf-8"
     )
-    assert "ExecStart=-/usr/libexec/open-hdd" in (systemd / "cryptsetup-hdd.service").read_text(
+    for removed in ("cryptsetup-hdd.service", "cache-quota.service", "crypttab-fix.service"):
+        assert not (systemd / removed).exists(), removed
+    assert (systemd / "data-init.service").is_file()
+    assert "ExecStart=/usr/libexec/init-data-luks" in (systemd / "data-init.service").read_text(
         encoding="utf-8"
     )
-    quota = (systemd / "cache-quota.service").read_text(encoding="utf-8")
-    assert re.search(r"^Before=.*systemd-logind\.service", quota, re.MULTILINE)
-    assert "ExecStart=/usr/libexec/apply-cache-quota" in quota
     for mount in ("var-lib-restic-ssd.mount", "var-lib-restic-hdd.mount"):
         text = (systemd / mount).read_text(encoding="utf-8")
         assert "nofail" in text
@@ -510,7 +511,9 @@ def test_server_storage_units_and_cache_quota(repo_root: Path) -> None:
         encoding="utf-8"
     )
     assert "zfs-ready@raw-files.service" in containerfile
-    assert "cache-quota.service" in containerfile
+    assert "podman-auto-update.timer" in containerfile
+    for removed in ("cache-quota.service", "cryptsetup-hdd.service", "crypttab-fix.service"):
+        assert removed not in containerfile
     assert "-noexec" not in containerfile
 
 
