@@ -116,7 +116,6 @@ def test_theme_set_flattens_palette_derives_tints_and_renders_files(
     assert "mise dot apply -y" in calls
     for target in (
         ".config/ghostty/theme",
-        ".config/git/delta.inc",
         ".config/zellij/config.kdl",
         ".config/mitos/themes/active.toml",
         ".claude/themes/active.json",

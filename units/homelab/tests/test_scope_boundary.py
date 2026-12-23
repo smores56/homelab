@@ -20,9 +20,9 @@ Scanning rules:
   not executed. Patterns are ``$HOME``, ``${HOME}``, HOME environment reads,
   ``Path.home()``, ``expanduser(``, ``~/`` and ``/home/`` (as a path root, not
   the ``/var/home`` prefix). The coding-agent template payloads copied from the
-  user dotfiles into the agent home are the one documented set allowed to
-  contain those home-relative strings; they are data, not machine runtime
-  reads.
+  user dotfiles into the agent home, and host-specific dotfiles payloads under
+  ``units/hosts/<host>/state/dotfiles/**``, are documented data payloads rather
+  than machine runtime reads, so they are exempt from these scans.
 - User-unit paths are derived from every manifest with ``scope = "user"``.
   A repo-relative path literal that points into a user unit (for example
   ``units/dotfiles/work/...``, ``../dotfiles/work/...``, an explicit relative
@@ -872,6 +872,17 @@ def _python_user_path_violations(
     return violations
 
 
+def _host_dotfiles_payload(relative: str) -> bool:
+    parts = relative.split("/")
+    return (
+        len(parts) >= 5
+        and parts[0] == "units"
+        and parts[1] == "hosts"
+        and parts[3] == "state"
+        and parts[4] == "dotfiles"
+    )
+
+
 def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]:
     """Find home-directory and user-domain path references in machine sources."""
     violations: list[str] = []
@@ -880,10 +891,12 @@ def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]
         if unit.scope != MACHINE_SCOPE:
             continue
         for path in _scanned_source_files(unit):
+            relative = path.relative_to(repo_root).as_posix()
+            if _host_dotfiles_payload(relative):
+                continue
             text = _read_text_file(path)
             if text is None:
                 continue
-            relative = path.relative_to(repo_root).as_posix()
             base_unit_id = unit.name
             home_payload = relative in AGENT_CODING_PAYLOAD_TEMPLATES
             for lineno, line in enumerate(text.splitlines(), start=1):
@@ -1407,6 +1420,25 @@ def test_machine_tests_docs_and_user_unit_home_references_are_not_runtime_source
         'VALUE = Path.home()\nPATH = "/home/alice"\n', encoding="utf-8"
     )
     assert_scope_boundary(repo)
+
+
+def test_host_dotfiles_payloads_are_exempt_from_machine_source_scans(tmp_path: Path) -> None:
+    repo = _make_boundary_fixture(tmp_path)
+    (repo / "units/hosts").mkdir()
+    (repo / "units/hosts/README.md").write_text("hosts\n", encoding="utf-8")
+    _write_unit(repo, "hosts/laptop", scope="machine", kind="host")
+    payload = repo / "units/hosts/laptop/state/dotfiles/desktop-linux/home/.config/fish/config.fish"
+    payload.parent.mkdir(parents=True)
+    payload.write_text("set -gx THING $HOME/thing\n", encoding="utf-8")
+    config = repo / "units/hosts/laptop/state/dotfiles/desktop-linux/mise.desktop-linux.toml"
+    config.write_text('path = "~/Pictures"\n', encoding="utf-8")
+    assert_scope_boundary(repo)
+    (repo / "units/hosts/laptop/state/rootfs").mkdir(parents=True)
+    (repo / "units/hosts/laptop/state/rootfs/profile").write_text(
+        "export HOME_PATH=$HOME\n", encoding="utf-8"
+    )
+    with pytest.raises(AssertionError, match=re.escape("$HOME")):
+        assert_scope_boundary(repo)
 
 
 @pytest.mark.parametrize(

@@ -123,16 +123,16 @@ def test_decrypt_writes_private_files_from_the_central_vault(
         config / "opencode/assistant-password": "assistant-pass\n",
         config / "gh/token": "github-token\n",
         home / ".ssh/id_smortress": "-----BEGIN KEY-----\nline2\n-----END KEY-----\n",
-        config / "zellij/web-token": "zellij-token\n",
         config / "noctalia/fastmail-caldav-password": "caldav-pass\n",
     }
     for path, content in expected.items():
         assert path.read_text(encoding="utf-8") == content
         assert path.stat().st_mode & 0o777 == 0o600
+    assert not (config / "zellij/web-token").exists()
     calls = _sops_calls(log)
     assert calls == [f"sops --decrypt --output-type json {_vault_path(tmp_path)}"]
     state = (home / ".local/state/dotfiles/secrets.sha256").read_text(encoding="utf-8")
-    assert state.split() == ["yes", "yes", "yes", "tinyfish", "yes", "yes", "yes"]
+    assert state.split() == ["yes", "yes", "tinyfish", "yes", "yes", "yes"]
 
 
 def test_presence_skip_never_checks_identity_or_runs_sops(
@@ -208,7 +208,6 @@ def test_invalid_marker_state_forces_a_decrypt(
     assert state.read_text(encoding="utf-8").split() == [
         "yes",
         "yes",
-        "yes",
         "tinyfish",
         "yes",
         "yes",
@@ -235,8 +234,8 @@ def test_missing_optional_keys_leave_existing_files_and_prune_removes_them(
     )
     preserved = {
         config / "gh/token": "hand-token\n",
-        config / "zellij/web-token": "old-zellij\n",
         config / "opencode/remote-password": "old-remote\n",
+        config / "opencode/assistant-password": "old-assistant\n",
     }
     for path, content in preserved.items():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -245,7 +244,6 @@ def test_missing_optional_keys_leave_existing_files_and_prune_removes_them(
     assert len(_sops_calls(log)) == 1
     for path, content in preserved.items():
         assert path.read_text(encoding="utf-8") == content
-    assert not (config / "opencode/assistant-password").exists()
     assert not (config / "noctalia/fastmail-caldav-password").exists()
     assert secrets.main([]) == 0
     assert len(_sops_calls(log)) == 1

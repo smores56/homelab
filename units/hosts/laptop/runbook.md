@@ -709,13 +709,8 @@ Because the key sits in polkit's PAM service, every polkit action that asks for
 authentication can accept the tap, not only 1Password. The password is always
 behind it.
 
-The lock screen's fingerprint option follows the YubiKey. With the dotfiles
-applied, `dev.mise.yubikey-fingerprint.service` runs
-`~/.local/bin/yubikey-fingerprint-policy`, which polls the world-readable
-`HID_ID=0003:00001050:` line in the HID uevent files under
-`/sys/bus/hid/devices` and sets Noctalia's `lockscreen.fingerprint` to `false`
-while the key is present and `true` when it is absent. Inserting the key while
-the lock screen is already showing may not take effect until the next lock.
+Fingerprint unlock remains enabled in Noctalia alongside the YubiKey policy;
+no key-presence toggle service is installed.
 
 ### Zen
 

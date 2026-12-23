@@ -1,14 +1,18 @@
 # hosts
 
-Non-owning group for the four machine-scope host boot contracts:
+Non-owning group for the five machine-scope host units and boot contracts:
 
 - `server` -- `smortress`, the derived uCore bootc server image and boot contract.
 - `edge` -- `smoresnet`, the public VPS bootc image and gateway controller host.
 - `laptop` -- `smorespro`, the laptop bootc image and signed runtime layers.
 - `tang` -- `smorespi`, the arm64 Fedora IoT Tang server image.
+- `work` -- `smoreswork`, the non-bootc pseudo-host holding the work Mac's
+  `desktop-macos` and `work` host-specific dotfiles payloads.
 
-Each child directory is a full `host` unit with its own `unit.toml`, `README.md`,
-`runbook.md`, image, state, checks and tests. The host trees are described in
+Each bootc child directory carries its own `unit.toml`, `README.md`,
+`runbook.md`, image, state, checks and tests; `work` is the non-bootc
+pseudo-host holding only the work Mac's host-specific dotfiles payloads. The
+host trees are described in
 [`docs/conventions.md`](../../docs/conventions.md#layout) and operated through
 each unit's own documentation.
 

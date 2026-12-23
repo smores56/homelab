@@ -1,4 +1,4 @@
-"""Behavior of the deployed hourly git-fetch and unattended dotfiles apply."""
+"""Behavior of the deployed 15-minute git-fetch and unattended dotfiles bootstrap."""
 
 from __future__ import annotations
 
@@ -147,83 +147,78 @@ def _commit_and_push(fixture: _Fixture, relative: str, text: str) -> None:
     _git(fixture["pusher"], "push", "-q", "origin", "main")
 
 
-def test_git_fetch_classifies_grouped_paths_and_fast_forwards(
+def test_git_fetch_fast_forwards_and_runs_full_bootstrap_on_head_change(
     tmp_path: Path, dotfiles_group: Path
 ) -> None:
     fixture = _fixture(tmp_path, dotfiles_group)
-    marker = fixture["state_home"] / "dotfiles-bootstrap.needed"
+    marker = fixture["state_home"] / "dotfiles-apply.failed"
     cases = [
-        ("units/dotfiles/engine/src/homelab/dotfiles/extra.py", False),
-        ("units/dotfiles/engine/tests/test_extra.py", False),
-        ("units/dotfiles/engine/README.md", False),
-        ("units/dotfiles/engine/state/README.md", False),
-        ("units/dotfiles/engine/state/global/conf.d/dotfiles.toml", False),
-        (
-            "units/dotfiles/engine/state/global/conf.d/personal/mise.personal.toml",
-            False,
-        ),
-        (
-            "units/dotfiles/personal/state/home/.config/fixture/new.conf",
-            False,
-        ),
-        (
-            "units/dotfiles/personal/state/home/.config/systemd/user/fixture.service",
-            True,
-        ),
-        ("units/dotfiles/personal/state/mise.personal.toml", True),
-        ("units/dotfiles/personal/unit.toml", False),
-        ("units/dotfiles/personal/README.md", False),
-        ("units/dotfiles/engine/state/scripts/fixture.sh", True),
-        ("units/dotfiles/engine/state/global/config.toml", True),
-        ("units/tooling/src/homelab/tooling/fixture.py", False),
-        ("docs/fixture.md", False),
+        "units/hosts/laptop/state/dotfiles/desktop-linux/home/.config/fixture/new.conf",
+        "units/hosts/work/state/dotfiles/work/mise.work.toml",
+        "units/dotfiles/common/state/home/.config/fixture.conf",
+        "units/dotfiles/engine/state/global/config.toml",
+        "docs/fixture.md",
     ]
-    observed = 0
-    for relative, expected_marker in cases:
-        marker.unlink(missing_ok=True)
+    for index, relative in enumerate(cases):
         fixture["log"].unlink(missing_ok=True)
-        _commit_and_push(fixture, relative, f"change {observed}\n")
-        observed += 1
+        _commit_and_push(fixture, relative, f"change {index}\n")
         result = _run_script(fixture)
         assert result.returncode == 0, (relative, result.stdout + result.stderr)
-        assert not marker.exists() or marker.is_file()
-        if expected_marker:
-            assert marker.is_file(), relative
-            assert relative in marker.read_text(encoding="utf-8")
-        else:
-            assert not marker.exists(), relative
+        assert not marker.exists(), relative
         assert _git(fixture["checkout"], "rev-parse", "HEAD").stdout.strip() == (
             _git(fixture["pusher"], "rev-parse", "HEAD").stdout.strip()
         ), relative
-        assert "dot apply --prune" in fixture["log"].read_text(encoding="utf-8")
+        log = fixture["log"].read_text(encoding="utf-8").splitlines()
+        assert log == ["bootstrap --prune-dotfiles --yes"], relative
 
 
-def test_git_fetch_leaves_dirty_checkout_and_surfaces_apply_failure(
+def test_git_fetch_leaves_dirty_checkout_and_surfaces_bootstrap_failure(
     tmp_path: Path, dotfiles_group: Path
 ) -> None:
     fixture = _fixture(tmp_path, dotfiles_group)
     cleanup = fixture["checkout"] / "README.md"
+    marker = fixture["state_home"] / "dotfiles-apply.failed"
     before = _git(fixture["checkout"], "rev-parse", "HEAD").stdout.strip()
-    _commit_and_push(fixture, "units/dotfiles/personal/state/home/.config/fixture", "x\n")
+    _commit_and_push(
+        fixture,
+        "units/hosts/laptop/state/dotfiles/desktop-linux/home/.config/fixture",
+        "x\n",
+    )
     cleanup.write_text("dirty\n", encoding="utf-8")
     dirty = _run_script(fixture)
     assert dirty.returncode == 0, dirty.stdout + dirty.stderr
-    assert not (fixture["state_home"] / "dotfiles-bootstrap.needed").exists()
-    assert not (fixture["state_home"] / "dotfiles-apply.failed").exists()
+    assert not marker.exists()
     assert _git(fixture["checkout"], "rev-parse", "HEAD").stdout.strip() == before
     assert not fixture["log"].exists()
 
-    # A clean checkout applies, but an apply failure is caught and written to the
-    # prompt marker instead of prompting or overwriting a user file.
+    # Once the checkout is clean the next tick fast-forwards and bootstraps.
     cleanup.write_text("fixture\n", encoding="utf-8")
-    _commit_and_push(fixture, "units/dotfiles/personal/state/home/.config/fixture2", "y\n")
-    failed = _run_script(fixture, {"FAKE_MISE_FAIL": "~/.config/fixture/user-file"})
-    assert failed.returncode == 0, failed.stdout + failed.stderr
-    apply_marker = fixture["state_home"] / "dotfiles-apply.failed"
-    assert apply_marker.is_file()
-    marker_text = apply_marker.read_text(encoding="utf-8")
-    assert "refusing to overwrite ~/.config/fixture/user-file" in marker_text
-    assert "dot apply --prune" in fixture["log"].read_text(encoding="utf-8")
+    clean = _run_script(fixture)
+    assert clean.returncode == 0, clean.stdout + clean.stderr
     assert _git(fixture["checkout"], "rev-parse", "HEAD").stdout.strip() == (
         _git(fixture["pusher"], "rev-parse", "HEAD").stdout.strip()
     )
+    assert fixture["log"].read_text(encoding="utf-8").splitlines() == [
+        "bootstrap --prune-dotfiles --yes"
+    ]
+
+    # A failing bootstrap still fast-forwards HEAD, leaves a visible marker, and
+    # retries on the next tick even when no new commit arrives.
+    _commit_and_push(
+        fixture,
+        "units/hosts/work/state/dotfiles/work/home/.config/fixture2",
+        "y\n",
+    )
+    failed = _run_script(fixture, {"FAKE_MISE_FAIL": "~/.config/fixture/user-file"})
+    assert failed.returncode == 0, failed.stdout + failed.stderr
+    assert marker.is_file()
+    assert "refusing to overwrite ~/.config/fixture/user-file" in marker.read_text(encoding="utf-8")
+    assert _git(fixture["checkout"], "rev-parse", "HEAD").stdout.strip() == (
+        _git(fixture["pusher"], "rev-parse", "HEAD").stdout.strip()
+    )
+    assert len(fixture["log"].read_text(encoding="utf-8").splitlines()) == 2
+
+    retried = _run_script(fixture)
+    assert retried.returncode == 0, retried.stdout + retried.stderr
+    assert not marker.exists()
+    assert len(fixture["log"].read_text(encoding="utf-8").splitlines()) == 3
