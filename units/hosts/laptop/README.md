@@ -1,8 +1,9 @@
 # The laptop unit (`units/hosts/laptop`)
 
-The bootc image for the smorespro laptop: upstream `ghcr.io/ublue-os/ucore-minimal:stable`
-plus an Umbriel session with the Noctalia shell. Built and published to
-`ghcr.io/smores56/homelab/laptop` by `.github/workflows/publish.yml`.
+The bootc image for `smorespro`: `ghcr.io/ublue-os/ucore-minimal:stable` plus
+the laptop login, network/firmware boundary, PAM/polkit/FIDO2 contract and
+three unsigned runtime system-extension layers. Built and published to
+`ghcr.io/smores56/homelab/laptop` by the shared publish workflow.
 
 This host tree was its own repository, `smorespro-image`, until SDLC #1011
 merged it into `homelab`; the merge commit carries that repository's
@@ -16,15 +17,16 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | --- | --- |
 | `state/pins.env` | every external reference this image owns: `BASE_IMAGE` (the shared `ghcr.io/ublue-os/ucore-minimal:stable` stream) and `FEDORA_VERSION=45`; shared tool pins live in `units/platform/state/pins.env`. The runtime layers' pins are `state/sysext/layers/laptop-credential-apps/1password.env` and `zen.env`. User tools and desktop Flatpaks are declared and locked in the dotfiles mise profiles |
 | `image/Containerfile` | the committed static Containerfile deriving from upstream `ghcr.io/ublue-os/ucore-minimal:stable`. The derived image keeps the boot/login/network/firmware contract, the Flatpak client with its masked system helper, config copy, unit enables, `bootc container lint` and a discarded `validate` stage running `homelab-tooling build-check laptop`; the desktop/session runtime stack and its dependency closure live in the three unsigned sysext layers, never the image. A `python-runtime` stage builds the pinned Python runtime and tiny `homelab-boot-helper` venv inline from upstream uv and Debian |
-| `state/rootfs/` | files copied into `/`: greetd autologin, portal override, the key-only root sshd drop-in and public/tailnet firewalld zones for the Warpgate target, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, the boot tmpfiles, and the thin POSIX shims for the runtime modules |
-| `state/systemd/` | the laptop's image-owned controller units copied to `/usr/lib/systemd/system/`: `materia-update.service`/`materia-update.timer` for the rootful Materia host and `tailscale-operator.service` for Tailscale operator access |
+| `state/rootfs/` | files copied into `/`: greetd autologin, portal override, the key-only root sshd drop-in and public/tailnet firewalld zones for the Warpgate target, the `login`, `sudo` and `polkit-1` PAM stacks, the shared FIDO2 mapping all three read, the 1Password sysusers, policy and browser allowlist, the boot tmpfiles, base kernel args, the Tang/FIDO2/passphrase LUKS candidate config, the night-window guard `image-update-window`, and the thin POSIX shims for the runtime modules |
+| `state/systemd/` | laptop image-owned units copied to `/usr/lib/systemd/system/`: `materia-update.service`/`.timer` for the rootful Materia host, `tailscale-operator.service`, `firewall-zones.service`, `sysext-boot.service`, `sysext-first-boot.service`, `sysext-update.service`/`.timer`, and the night-window `image-update.service`/`.timer` |
+| `state/luks/` | the candidate disk-unlock contract: Tang over home Wi-Fi first (short timeout), then YubiKey FIDO2 PIN+touch, then offline recovery passphrase, with no TPM2. The NetworkManager Wi-Fi profile is a placeholder template; live proof is pending `task:proof-tang-wifi-initramfs`, with FIDO2 plus passphrase as the approved fallback |
 | `state/sysext/` | the laptop's three unsigned runtime system-extension layers: `layers/laptop-desktop-runtime`, `layers/laptop-session-apps` and `layers/laptop-credential-apps`, each with its own `manifest.toml`, `payload.tsv`, `packages.txt` and pins/authored files (`1password.env`, `zen.env`, `zen/distribution/policies.json`), plus the static `layers.toml`; the shared recipe scripts live in `units/platform/state/sysext/` and the laptop scripts are compatibility entry points. `publish.yml` / `publish-sysext.yml` stage each layer as `<host>-<layer>.sysext.raw` with its own release stream, digest and `.prev` |
 | shared `units/platform/state/systemd/` and `sysext/sysext-update.sh` | the `/usr/libexec/sysext-update` updater shim and static shared boot-plane units copied into the image; the laptop's per-host units/drop-ins live in `state/systemd/` |
-| `src/homelab/laptop/` | the host Python package: runtime modules `bootc_update_reminder.py`, `dp_edid_reprobe.py`, `firewall_zones.py` and `session.py` |
-| `tests/` | broad behavior pytest suites over the image, sysext recipe, pins, runtime modules and shell-shim contracts |
+| `src/homelab/laptop/` | the host Python package: focused runtime modules `dp_edid_reprobe.py`, `firewall_zones.py` and `session.py` |
+| `tests/` | focused pytest suites over the layers, update/window policy, image boundary, PAM/FIDO2/fingerprint, LUKS candidate, runtime modules and shell-shim contracts |
 | `homelab-tooling build-image laptop` | at the repository root, beside every other host's: the local build from the committed static Containerfile, which never pushes |
 | `homelab-tooling refresh-pins laptop` | also at the repository root: resolves the moving base tag and prints its current digest, or reports it with `--check`; it never writes a pins file |
-| `runbook.md` | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, rotating the shared FIDO2 mapping used by login, sudo and polkit, the reboot that applies a staged update, the compositor extension's inspection and rollback, the image rebuild/publish/stage rollout, the fresh-install Flatpak verification, and the Warpgate root-target rollout, firewall/key checks and proof sequence (§12) |
+| `runbook.md` | the steps only a hand at the keyboard can do: disk unlock proof/fallback, rotating the shared FIDO2 mapping used by login, sudo and polkit, the night-window update drill, the compositor extension's inspection and rollback, the image rebuild/publish/stage rollout, the fresh-install Flatpak verification, and the Warpgate root-target rollout, firewall/key checks and proof sequence (§12) |
 
 ## Rules
 
@@ -43,12 +45,16 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
   every published image still says exactly which base it was built on. What
   stands in for reproducibility is `homelab-tooling build-check laptop` and
   `bootc rollback` on the laptop.
-- No secrets, private keys, or per-machine state enter the image. The one
-  carve-out is `/etc/u2f_mappings`: it is public credential data (a key handle
-  and a public key per token, useless without the token itself, and bound to
-  this hostname), not a secret and not machine state, and shipping it is what
-  lets a fresh host gate sudo on a touch and the lock screen on the PIN without
-  a hand at the keyboard.
+- No secrets, private keys, Wi-Fi PSKs or per-machine state enter the image.
+  The one public credential allowlist is `/etc/u2f_mappings`: FIDO2 key handles
+  and public keys bound to this hostname. The LUKS candidate Wi-Fi profile is a
+  placeholder template; the real SSID/PSK are staged root-only only during the
+  live proof and never committed.
+- Runtime extensions are unsigned. No signing key, certificate, verity trust
+  anchor, signed `systemd-sysext` drop-in or per-host signature policy is
+  shipped. Integrity checks remain checksum/digest verification of published
+  GitHub release assets, extension-release metadata matching, the `/usr` and
+  `/opt` payload boundary, SELinux labeling, and the `.prev` rollback copy.
 - The shipped container policy is the single static minimal default-allow
   policy (`units/platform/state/containers/policy.json`); there are no signing
   or verity keys, per-host policy tables or signature requirements.
@@ -143,58 +149,31 @@ here with its reason:
 
 | Shell file | Reason |
 | --- | --- |
-| `state/rootfs/usr/libexec/bootc-update-reminder` | standalone POSIX shell: reads `rpm-ostree status` and tells the session a deployment is staged |
+| `state/rootfs/usr/libexec/image-update-window` | standalone POSIX shell: refuses image updates outside the 03:00 local night window |
 | `state/rootfs/usr/libexec/dp-edid-reprobe` | standalone POSIX shell: re-probes DisplayPort connectors whose EDID did not read at boot |
 | `state/rootfs/usr/libexec/firewall-zones` | standalone POSIX shell: installs the image's firewalld zones |
 | `state/rootfs/usr/bin/start-session` | standalone POSIX shell: execs the merged compositor or falls back to a login shell |
 | `units/platform/state/sysext/sysext-update.sh` | execs `/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli sysext-update "$@"`; copied to `/usr/libexec/sysext-update` |
 | `state/scripts/sysext-update.sh` | compatibility entry point beside the shared updater shim; the image copies `units/platform/state/sysext/sysext-update.sh` |
 
-## Updates
+## Image updates
 
-The laptop never reboots itself. The image follows
-`ghcr.io/smores56/homelab/laptop:latest` and stages whatever that tag names:
-the static `image-update.service` runs `bootc upgrade` with no argument, so
-the run stages a deployment and returns. `image-update.timer` is the one
-trigger: `OnCalendar=daily` and `Persistent=true`, because a laptop that is shut
-or asleep at its window is the normal case rather than an outage.
-`ostree-finalize-staged` applies the staged deployment at the next shutdown a
-person asked for, and relinks the SELinux policy store while it does, so a moved
-`policy.35` mtime after that shutdown is expected and is not a local write.
+One updater owns the laptop and it runs only in the local night window:
 
-The base's own updaters are both masked at build time. The vendor
-`bootc-fetch-apply-updates.timer` is `bootc upgrade --apply` an hour after boot
-and again every 8h with jitter, mid-session into the disk's FIDO2 prompt, and
-rpm-ostree's automatic timer would race it for the same deployment. One updater,
-one window, and it is the fleet's rule: the laptop's unit passes no argument
-where the servers pass `--apply`.
-
-A staged deployment waits for a person, so the session has to say so.
-`bootc-update-reminder.service` is a user unit enabled globally at build time --
-greetd's autologin session is not a login shell, so `/etc/profile.d` would never
-run for the only user this laptop has -- and at the start of every session it
-reads `rpm-ostree status`, shows a `notify-send` reminder naming the version
-`image-update` staged, and writes the marker the prompt reads:
-
-| Marker | Content |
-| --- | --- |
-| `~/.local/state/bootc-update-pending` | `version=<staged version>` and `command=sudo systemctl reboot` |
-
-Nothing else writes that file, and the reminder removes it as soon as
-`rpm-ostree status` shows no staged deployment, so the prompt can never ask for a
-reboot that would do nothing.
-
-Only a publish and a reboot prove the live half (SDLC #1020):
-
-```sh
-systemctl list-timers image-update.timer       # the next daily window
-systemctl cat image-update.service             # one ExecStart, and it omits --apply
-rpm-ostree status                                 # a staged deployment, booted one unchanged
-uptime -s                                         # the session that staged it survived
-cat ~/.local/state/bootc-update-pending           # what the fresh session was told
-```
-
-`runbook.md` walks the same thing with a hand at the keyboard.
+- `image-update.timer`: `OnCalendar=*-*-* 03:00:00`, `Persistent=false`, so a
+  laptop asleep or off at 03:00 does not catch up a missed timer at a daytime
+  resume.
+- `image-update.service`: `ExecCondition=/usr/libexec/image-update-window`
+  checks the local hour is 03 before running
+  `bootc upgrade --soft-reboot=auto`. When bootc prepares `/run/nextroot`
+  (the staged deployment is soft-reboot capable), `ExecStartPost` calls
+  `systemctl reboot`, which performs a userspace-only soft reboot into the new
+  deployment. If the image changes the kernel or boot contract, bootc stages
+  the deployment without preparing `/run/nextroot`, so nothing reboots and a
+  person chooses the reboot.
+- The base's vendor updaters (`bootc-fetch-apply-updates.timer`,
+  `rpm-ostreed-automatic.timer`, and `ublue-update`) and Flatpak's system helper
+  are masked at build time.
 
 ## The compositor's runtime layers
 
@@ -469,9 +448,22 @@ The exceptions and layer apps:
 Zellij, jq, ImageMagick, wl-clipboard, Syncthing and the OpenCode CLI are mise
 user tools; the compositor, portal, Noctalia, Ghostty, Luciole, `adw-gtk3-theme`
 and the pinned 1Password and Zen apps ride the three layers; Tailscale is
-installed by the base image and configured by `tailscale-up.service`. Bazaar, Fastmail,
+installed by the base image, joined manually, and uses `tailscale-operator.service`
+with `tailscaled.service.d/10-nftables.conf`. Bazaar, Fastmail,
 MuseScore Studio, OpenCode desktop and the other GUI apps are user Flatpaks. The
 OpenCode Flatpak sandbox and filesystem/override verification lives in
 [`runbook.md`](runbook.md#10-fresh-install-flatpak-cutover-and-verification);
 old native app data and retired AppImages are left in place until a person
 verifies the replacements.
+
+## Validation
+
+```sh
+uv run --locked --all-packages pytest units/hosts/laptop/tests -q
+mise run check
+```
+
+`mise run check` is the repository gate. The focused tests assert the static
+Containerfile contract, three unsigned layers and boundary rules, LUKS
+candidate/fallback documentation, PAM/FIDO2/fingerprint policy, night-window
+update guard, and runtime module behavior.

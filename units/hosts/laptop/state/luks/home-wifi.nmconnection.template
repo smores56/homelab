@@ -1,0 +1,24 @@
+# Candidate home-Wi-Fi NetworkManager keyfile for the initramfs Tang path.
+# This is a placeholder template, not a shipped connection: the live proof
+# substitutes the SSID/PSK from the operator secret handoff and stages the
+# result root-only (0600) at the path named by 90-luks-wifi-tang.conf.
+# Never commit a real SSID or PSK value.
+[connection]
+id=home-wifi
+type=wifi
+autoconnect=true
+autoconnect-priority=100
+
+[wifi]
+mode=infrastructure
+ssid=${LAPTOP_WIFI_SSID}
+
+[wifi-security]
+key-mgmt=wpa-psk
+psk=${LAPTOP_WIFI_PSK}
+
+[ipv4]
+method=auto
+
+[ipv6]
+method=auto

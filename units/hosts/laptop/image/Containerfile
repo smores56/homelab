@@ -164,7 +164,8 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
       fprintd fprintd-pam \
       plymouth plymouth-system-theme \
       libnotify \
-      git firewalld openssh-server policycoreutils podman; \
+      git firewalld openssh-server policycoreutils podman \
+      clevis-luks clevis-dracut clevis-systemd; \
     printf '[Daemon]\nTheme=bgrt\n' > /etc/plymouth/plymouthd.conf; \
     for kdir in /usr/lib/modules/*/; do \
       kver=$(basename "${kdir%/}"); \
@@ -354,13 +355,10 @@ RUN set -eux; \
 # bootc images enable units at build time; the generator picks the rest up
 # from their [Install] sections.
 #
-# bootc updates are staged, never applied: the static image-update.service
-# takes no argument, so a run stages a deployment and returns, and that deployment
-# applies at the next shutdown a person asked for -- a laptop that reboots itself
-# mid-session lands at the disk's FIDO2 prompt with nobody there to touch the key.
-# The base's two updaters are masked: the vendor bootc timer is the `bootc upgrade
-# --apply` cycle an hour after boot and every 8h with jitter, and rpm-ostree's own
-# automatic timer would race it for the same deployment. One updater, one window.
+# The laptop applies the nightly image update only in its local 03:00 window,
+# uses --soft-reboot=auto for userspace-only changes, leaves kernel/boot-contract
+# changes staged for a human reboot, and guards against a daytime catch-up after
+# sleep. The base's vendor updaters and Flatpak's system helper are masked.
 RUN set -eux; \
     systemctl enable \
       greetd.service \
@@ -383,7 +381,7 @@ RUN set -eux; \
       tailscaled.service \
       tailscale-operator.service; \
     systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer \
-      flatpak-system-helper.service; \
+      flatpak-system-helper.service ublue-update.timer ublue-update.service; \
     systemctl set-default graphical.target
 
 # The parts of the enable above cannot prove about itself: the boot unit is
@@ -405,11 +403,29 @@ RUN set -eux; \
     test -z "$(find /usr/libexec/homelab/venv -name 'check*.py' -print -quit)" || { echo "a check module reached the runtime venv" >&2; exit 1; }; \
     test ! -e /usr/libexec/homelab/venv/lib/python3.14/site-packages/homelab/tooling || { echo "the full tooling package reached the runtime venv" >&2; exit 1; }; \
     test ! -e /usr/bin/homelab-tooling; \
-    grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/image-update.service; \
-    ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/image-update.service; \
-    grep -qxF 'Persistent=true' /usr/lib/systemd/system/image-update.timer; \
+    test -x /usr/bin/bootc; \
+    test -x /usr/bin/notify-send; \
+    test -x /usr/libexec/dp-edid-reprobe; \
+    test -x /usr/libexec/firewall-zones; \
+    test -x /usr/bin/start-session; \
+    test -x /usr/libexec/image-update-window; \
+    test ! -e /usr/libexec/bootc-update-reminder; \
+    test ! -e /usr/lib/systemd/user/bootc-update-reminder.service; \
+    test ! -e /usr/libexec/homelab/venv/lib/python3.14/site-packages/homelab/laptop; \
+    grep -qxF 'ExecStart=/usr/bin/bootc upgrade --soft-reboot=auto' /usr/lib/systemd/system/image-update.service; \
+    grep -qF '/run/nextroot' /usr/lib/systemd/system/image-update.service; \
+    grep -qxF 'ExecCondition=/usr/libexec/image-update-window' /usr/lib/systemd/system/image-update.service; \
+    grep -qxF 'OnCalendar=*-*-* 03:00:00' /usr/lib/systemd/system/image-update.timer; \
+    grep -qxF 'Persistent=false' /usr/lib/systemd/system/image-update.timer; \
     test -e /etc/systemd/system/timers.target.wants/image-update.timer; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer; \
+    test -L /etc/systemd/system/rpm-ostreed-automatic.timer; \
+    test -f /usr/lib/systemd/system/tailscale-operator.service; \
+    test -x /usr/bin/tailscale; \
+    test -x /usr/bin/tailscaled; \
+    test -f /usr/lib/systemd/system/tailscaled.service; \
+    grep -qxF 'Environment=TS_DEBUG_FIREWALL_MODE=nftables' /usr/lib/systemd/system/tailscaled.service.d/10-nftables.conf; \
+    test -e /etc/systemd/system/multi-user.target.wants/tailscale-operator.service; \
     test ! -e /usr/lib/systemd/system/deploy-page@.service; \
     test -x /usr/bin/podman; \
     test -f /usr/lib/systemd/system/materia-update.service; \
@@ -445,25 +461,6 @@ RUN set -eux; \
     test "$(grep -c '<port ' /usr/share/homelab/firewalld/zones/public.xml)" -eq 2; \
     ! grep -q '<interface ' /usr/share/homelab/firewalld/zones/tailnet.xml; \
     ! grep -q '<service name="ssh"/>' /usr/share/homelab/firewalld/zones/public.xml
-
-
-# The reminder is the other half of a stage-only laptop: nothing reboots it, so
-# the person at the keyboard has to be told a staged deployment is waiting. It is
-# a user unit enabled globally because a bootc build has no logged-in user to
-# preset a unit for, and a user unit at all because greetd's autologin session is
-# not a login shell, so /etc/profile.d never runs for the only user this laptop
-# has. Syncthing now runs from the dotfiles mise user service instead.
-#
-# The asserts are the parts the enable cannot prove about itself: that this image
-# can notify at all, that the program the unit runs is executable, and that the
-# reminder's symlink is in the image rather than made at some login.
-RUN set -eux; \
-    systemctl --global enable bootc-update-reminder.service; \
-    test -x /usr/bin/notify-send; \
-    test -x /usr/libexec/bootc-update-reminder; \
-    test -e /etc/systemd/user/default.target.wants/bootc-update-reminder.service; \
-    grep -qxF 'ExecStart=/usr/libexec/bootc-update-reminder' \
-      /usr/lib/systemd/user/bootc-update-reminder.service
 
 
 # Fail the build if the base is not the uCore minimal stable stream tag or the

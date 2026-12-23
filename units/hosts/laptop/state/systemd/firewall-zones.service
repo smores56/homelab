@@ -1,0 +1,11 @@
+[Unit]
+Description=Install this host's firewalld zones
+Before=firewalld.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/firewall-zones
+
+[Install]
+WantedBy=firewalld.service
