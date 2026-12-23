@@ -1,14 +1,16 @@
 # dotfiles
 
 My setup for three machines, managed entirely by mise: tools, dotfiles,
-desktop apps, and the bootstrap. It lives under `units/dotfiles/engine/` in `homelab`;
-the engine code, shared mise configuration and engine state are there, with
-deployable payloads and profile config in sibling `units/dotfiles/<profile>/`
-units, imported with history from the historical `dotfiles` repository. Shared
-user secrets are encrypted in the homelab central vault at
+desktop apps and the bootstrap. The engine lives under `units/dotfiles/engine/`
+in `homelab`; shared profile payloads live in `units/dotfiles/{common,personal}/`,
+and host-specific profiles live with their host units under
+`units/hosts/laptop/state/dotfiles/desktop-linux/` and
+`units/hosts/work/state/dotfiles/{desktop-macos,work}/`. Shared user secrets are
+encrypted in the homelab central vault at
 `units/materia/state/secrets/vault.yml`, not in `units/dotfiles/engine/state/`.
-Paths below are relative to `units/dotfiles/engine/state/` (the engine state tree);
-prefix them with `units/dotfiles/engine/state/` when running from the repository root.
+Paths below are relative to `units/dotfiles/engine/state/` (the engine state
+tree); prefix them with `units/dotfiles/engine/state/` when running from the
+repository root.
 
 The human-interaction-only rule holds this domain together: it is the
 human-interactive environment, and a script or a config here is something a
@@ -18,9 +20,10 @@ checkout here, and
 [their conventions page](https://github.com/smores56/homelab/blob/main/docs/conventions.md)
 is the boundary between the two.
 
-One exception: the hourly fetch job may run `mise dot apply --prune`
-unattended after it fast-forwards the checkout. It cannot answer a prompt, so
-it refuses rather than overwrites, and a failure shows in the prompt.
+Two exceptions are owner-domain jobs, never root/Materia updaters: the
+15-minute fetch timer runs the full bootstrap unattended after it fast-forwards
+the homelab checkout, and a failure leaves a marker in the prompt for the next
+retry.
 
 | Machine | What it is | Environments |
 | --- | --- | --- |
@@ -30,8 +33,12 @@ it refuses rather than overwrites, and a failure shows in the prompt.
 
 ## Set up a machine
 
-You need `curl`, `git`, `tar` and `gzip`. On macOS, also install the Command
-Line Tools and run `units/dotfiles/engine/state/scripts/install-homebrew.sh` once.
+You need `curl`, `git`, `tar` and `gzip`. On the work Mac, apps are
+admin-managed: mise installs the user tools, and the shell keeps an existing
+`/opt/homebrew/bin` fallback on PATH for tools already installed there (the
+gcloud SDK directory likewise); nothing here installs Homebrew or casks.
+`claude-grid` calls `baseten` from PATH or falls back to
+`/opt/homebrew/bin/baseten`.
 
 On a personal Linux machine, one command does everything. It clones into
 `~/Repos`, which is a real directory on every machine; no machine's `/srv`
@@ -47,59 +54,49 @@ curl -fsSL https://bootstrap.sammohr.dev | sh
 mise bootstrap --only user   # sets the login shell; asks for your password
 ```
 
-The checkout is `~/Repos/github.com/smores56/homelab`; its user-scope dotfiles
-group is `units/dotfiles/`, with engine state under `units/dotfiles/engine/state/`
-and sibling profile units `common`, `personal`, `work`, `desktop-linux` and
-`desktop-macos`. The only link into the checkout is `~/.config/mise`, which
-points at `units/dotfiles/engine/state/global`, so the machine config is mise's
-global config and every `mise` command works from any directory.
+The checkout is `~/Repos/github.com/smores56/homelab`; shared dotfiles profiles
+`common` and `personal` are user-scope units under `units/dotfiles/`, while the
+host-specific `desktop-linux`, `desktop-macos` and `work` profiles live inside
+the `units/hosts/laptop` and `units/hosts/work` host units. The only link into
+the checkout is `~/.config/mise`, which points at
+`units/dotfiles/engine/state/global`, so the machine config is mise's global
+config and every `mise` command works from any directory.
 
-On the work Mac, clone `homelab` to `~/Repos/github.com/smores56/homelab` and
-run `units/dotfiles/engine/state/scripts/install-mise.sh`.
-`units/dotfiles/engine/state/scripts/install-homebrew.sh`
-is the one step that asks for an admin password (it writes `/opt/homebrew`);
-everything else runs as the user. The work Mac installs none of the personal
-dotfiles outputs from the central vault and has no SOPS identity, tailnet route
-or YubiKey enrolment.
+On the work Mac, clone `homelab` to
+`~/Repos/github.com/smores56/homelab` and run
+`units/dotfiles/engine/state/scripts/install-mise.sh`. The work Mac installs
+none of the personal dotfiles outputs from the central vault and has no SOPS
+identity, tailnet route or YubiKey enrolment.
 
 The selected profiles are local machine state: the top-level `env` list in
 `<config>/miserc.local.toml` inside the linked global directory (gitignored),
 which mise reads before any config. `miserc.toml`'s `env_conf_d` gate loads only
 the one-level `conf.d/<profile>/mise.<profile>.toml` fragment for each selected
 profile plus the always-on `common` group; each fragment roots its group at the
-sibling profile unit's `state/home/**`, includes that profile's include-allowed
-`state/mise.<profile>.toml`, and keeps tracking in engine config. A fresh
-machine seeds the selection once from the host preset table in
-`global/presets.toml` (`smorespro` → `desktop-linux,personal`, `smoreswork` →
-`desktop-macos,work`, `smortress` → `personal`, and `smoresnet` → `personal`).
-`smoresnet` stays root-only with no dotfiles bootstrap target until an owner
-account exists. An unknown host gets `common` only, and an existing local
-selection is never overwritten by a preset change. `DOTFILES_ENVS` (or
-`MISE_ENV`/`-E`) is an explicit one-run override; `scripts/detect-envs.sh --save`
-treats `DOTFILES_ENVS` as the operator's explicit reseed and exits 3 when it
-writes. `--check` preflights profile names, missing profile units/configs and
-conflicting target ownership. Put local `[env]` variables in
-`config.local.toml`, not `miserc.local.toml`: TOML cannot mix the top-level
-`env` selection array with an `[env]` table. `install-mise.sh` seeds the
-selection for you.
+profile's `home/**` payload and includes that profile's include-allowed mise
+config, while keeping tracking in engine config. A fresh machine seeds the
+selection once from the host preset table in `global/presets.toml` (`smorespro`
+→ `desktop-linux,personal`, `smoreswork` → `desktop-macos,work`, `smortress` →
+`personal`, and `smoresnet` → `personal`). `smoresnet` stays root-only with no
+dotfiles bootstrap target until an owner account exists. An unknown host gets
+`common` only, and an existing local selection is never overwritten by a preset
+change. `DOTFILES_ENVS` (or `MISE_ENV`/`-E`) is an explicit one-run override;
+`scripts/detect-envs.sh --save` treats `DOTFILES_ENVS` as the operator's
+explicit reseed and exits 3 when it writes. `--check` preflights profile names,
+missing profile units/configs/payloads and conflicting target ownership. Put
+local `[env]` variables in `config.local.toml`, not `miserc.local.toml`: TOML
+cannot mix the top-level `env` selection array with an `[env]` table.
+`install-mise.sh` seeds the selection for you.
 
-The historical checkout at `~/Repos/github.com/smores56/dotfiles` is a
-compatibility redirect: the bootstrap links it to `homelab/units/dotfiles/engine/state`
-when the path is free. A real checkout there is left alone, because it may hold
-work; remove it when it is clean, and every command that names the old path
-resolves through the link afterwards. Records from another checkout or old root are foreign to pruning; no
-compatibility shim, legacy path exception or committed migration command is
-shipped.
-
-The user domain is Python first: `units/dotfiles/engine/src/homelab/dotfiles/` holds the CLIs
-for secret decryption, user dirs, skills, sudo handles, desktop theme, Zellij
-plugins, OpenCode projects, dotfile state and the bootstrap task, exposed as
+The user domain is Python first: `units/dotfiles/engine/src/homelab/dotfiles/`
+holds the CLIs for secret decryption, user dirs, sudo handles, desktop theme,
+the zjstatus plugin and the bootstrap task, exposed as
 `homelab-dotfiles-*` console entrypoints. `state/scripts/` keeps one thin POSIX
 shim per converted tool and dispatches to those modules. Raw shell remains only
 for glue that runs before mise/Python exists (`bootstrap.sh`, `install-mise.sh`,
-`detect-envs.sh`, `install-homebrew.sh`), the build scripts/patches and C++
-helper, interactive launchers, JXA/Claude hooks and the privileged
-agent-account/boundary host tools; their headers document why.
+`detect-envs.sh`), the cbonsai and YubiKey detector build scripts, the ad hoc
+Umbriel focus-or-tab source helper, interactive launchers, JXA/Claude hooks and
+the C++ helper source; their headers document why.
 
 | If it fails with | Do this |
 | --- | --- |
@@ -125,16 +122,17 @@ gc owner/repo        # clone a repository under ~/Repos (personal)
 ```
 
 `d` is `mise bootstrap --prune-dotfiles --yes`: bootstrap applies the dotfiles
-with their pre and post hooks, so it also clears the failed-apply marker and
-`bootstrap needed`, links the agent skills, and prunes links to files the
-checkout no longer has. It never fetches the checkout, so `git pull` there
-first. The hourly fetch still keeps the checkout current and runs unattended
-`mise dot apply --prune` across the engine and selected profile live roots,
-failing closed; `dotfiles apply failed` in the right prompt means it refused
-(see `~/.local/state/dotfiles-apply.failed`), and `d` clears it.
-The same command is the repair path: bootstrap also applies secrets, user
-units, tools, repositories and the login shell, so a machine that drifted from
-its checkout converges in one run.
+with their pre and post hooks, so it clears the failed-apply marker and prunes
+links to files the checkout no longer has. It never fetches the checkout, so
+`git pull` there first. The 15-minute owner timer keeps the checkout current,
+fast-forwards clean checkouts and, whenever the homelab checkout HEAD moved or
+a prior bootstrap failure marker remains, runs the full non-interactive
+`mise bootstrap --prune-dotfiles --yes` under a wall-clock limit. A failed run
+leaves `~/.local/state/dotfiles-apply.failed` and the prompt's
+`dotfiles apply failed` marker; the next tick retries until it succeeds. The
+same command is the repair path: bootstrap also applies secrets, user units,
+tools, repositories and the login shell, so a machine that drifted from its
+checkout converges in one run.
 
 Personal repositories are plain clones under `~/Repos/<host>/<owner>/<repo>`,
 with the default branch checked out there; task worktrees live inside the repo
@@ -150,17 +148,18 @@ repositories on the Mac are plain clones in `~/Blitzy`.
 
 ## What each environment adds
 
-Everything builds on `common`; each environment only adds. Each profile is a
-state-only unit `units/dotfiles/<profile>/` with its deployable payload under
-`state/home/**` and its include-allowed `state/mise.<profile>.toml` beside it;
-no two machines' private groups overlap: work and personal share only `common`.
+Everything builds on `common`; each environment only adds. Shared profiles
+(`common`, `personal`) are state-only user-scope units; host-specific profiles
+live inside the host unit that owns them (`laptop` for `desktop-linux`, the
+non-bootc `work` pseudo-host for `desktop-macos` and `work`). No two machines'
+private groups overlap: work and personal share only `common`.
 
 | Environment | Machines | Adds |
 | --- | --- | --- |
-| `common` | all | fish, mitos, zellij, yazi, lazygit, gh, `sdlc`, the shared env, global mise config, and the terminal font installer |
+| `common` | all | fish, mitos, local-only zellij session `main`, yazi and its preview stack, lazygit, gh-stack, `sdlc`, the shared env, global mise config, the wallpaper mirror helper and the terminal font installer |
 | `personal` | smortress, smorespro | personal git identity, the tailnet `smortress` route, and the `r`/`gc`/`sm`/`sn` helpers |
-| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio, OpenCode), the Syncthing user service, the runtime layers' Luciole, GTK3 dark base and native Zen, the native 1Password app (`design:credential-boundary` owns Zen and 1Password), wallpapers, and the Rosé Pine Moon theme with Noctalia's app templates |
-| `desktop-macos` | smoreswork | AeroSpace, the screenshot helper, Zellij.app, macOS defaults, the zsh login shell and the non-work casks |
+| `desktop-linux` | smorespro | clipboard and trash helpers, the `td` todo abbreviation, the GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio, OpenCode), the Syncthing user service, rclone, the daily wallpaper mirror timer, sudo agent/YubiKey units, the runtime layers' Luciole, GTK3 dark base and native Zen, the native 1Password app (`design:credential-boundary` owns Zen and 1Password), and the Rosé Pine Moon theme with Noctalia's app templates |
+| `desktop-macos` | smoreswork | AeroSpace, the screenshot helper, Zellij.app, macOS defaults, the zsh login shell, rclone and the daily launchd wallpaper mirror |
 | `work` | smoreswork | work env and git identity, work remotes over https, Claude Code (rules, settings, skills, `ccline`), Docker Desktop; no personal vault outputs |
 
 fish is the interactive shell. Login shells stay the system's own (bash on
@@ -191,22 +190,19 @@ helper maps the keys once to mode-600 files that only their one consumer reads.
 | `dotfiles.engine.tinyfish.api_key` | from 1Password | `~/.config/opencode/.env` (`TINYFISH_API_KEY=...`); owner shells and desktop only, never the coding agent |
 | `dotfiles.engine.github.personal_pat` | fine-grained: Contents read/write on my repos, Issues read/write on `smores56/ai-sdlc-state`; approved temporary source of `components.agent.agent-coding-github-token` | `~/.config/gh/token` on personal machines |
 | `dotfiles.engine.ssh.smortress_private_key` | one ECDSA P-384 private key for `ssh smortress` (the interim type until the fleet's sshd parses the ML-DSA hybrid); revoking a laptop is a tailnet change, rotating the key one sops edit | `~/.ssh/id_smortress`, mode 600 |
-| `dotfiles.engine.zellij.web_token` | the smortress web terminal's login token (`zellij web --create-token`); it never expires, so this file is the one credential a machine keeps | `~/.config/zellij/web-token`, mode 600, read by `zellij-remote` |
 | `dotfiles.engine.opencode.remote_password` | the coding OpenCode server's password (this machine's agent server and the phone's `agent.*` route) | `~/.config/opencode/remote-password`, mode 600, read by the `opencode` shim and OpenCode's seed helper |
 | `components.agent.agent-assistant-password` | the assistant OpenCode server's password, shared with the server's assistant config, bound to this output without a duplicate leaf | `~/.config/opencode/assistant-password`, mode 600, read by the `opencode-assistant` shim and OpenCode's seed helper |
 | `dotfiles.engine.fastmail.calendar_app_password` | a Fastmail app password with **Calendars** access | `~/.config/noctalia/fastmail-caldav-password` on `desktop-linux`, mode 600, read by the Noctalia calendar's file credential |
 
-`dotfiles.engine.zellij.web_token` is optional: a vault without it installs no
-token file and `zellij-remote` says so, rather than failing a bootstrap for a
-machine that never attaches to the terminal. The two OpenCode passwords and the
-Fastmail CalDAV password are optional in the same way: a vault without one
-installs no new file and leaves any existing output in place unless `--prune`
-is used; the matching consumer names the path it expected.
+The two OpenCode passwords and the Fastmail CalDAV password are optional: a
+vault without one installs no new file and leaves any existing output in place
+unless `--prune` is used; the matching consumer names the path it expected.
 
 On a personal machine, `dotfiles.engine.tinyfish.api_key` and
 `dotfiles.engine.ssh.smortress_private_key` are required: a vault without one of
 them fails the run and leaves the files alone. A work machine installs none of
-them, and `decrypt-secrets.sh` removes any copy an older run left behind.
+them, and `decrypt-secrets.sh` removes any copy an older run left behind,
+including stale legacy outputs.
 
 Applying is presence-first: when every expected output is already present and
 valid, bootstrap's `decrypt-secrets.sh` returns without checking a SOPS identity
@@ -263,8 +259,7 @@ derived from the private key) and installs the component's managed
 The smortress `agent-coding` Quadlet also mounts `/var/home/agent/.ssh` at
 `/opt/data/.ssh` because OpenSSH expands `~` from the image passwd entry
 (`/opt/data`) rather than `HOME`, so `ssh smortress` reads the managed config,
-broker key and `known_hosts` inside the container; `check-agent-boundary.sh`
-verifies that mount and alias resolution. The enabled
+broker key and `known_hosts` inside the container. The enabled
 `warpgate-agent-key.service` registers the public key on Warpgate user `agent`
 after broker boot, and the seed starts it after key creation or rotation.
 The `smorespro` coding agent has no `svc:access:2222` grant and gets no broker
@@ -274,16 +269,10 @@ MCP GitHub tools, and web search uses its `search` tool. TinyFish
 `fetch_content`, browser, monitor, dataset, deep-research, profile and wallet
 tools stay denied. The owner's own `.config/gh/token`, `.config/opencode/.env`
 and desktop TinyFish service setting remain owner-only and are never copied to
-the agent. `check-agent-boundary.sh` proves the credential absence and MCP
-reachability on both hosts; `units/hosts/server/runbook.md` §5.6 proves the
-broker, guard and live tool list.
-The global rules are
+the agent. The global rules are
 `units/dotfiles/common/state/home/.config/opencode/AGENTS.md`, copied 0444 as
-`~/.config/opencode/AGENTS.md` and restored at boot; `scripts/link-sdlc-skills.sh`
-merges the
-`ai-sdlc` skills and the selected profile's `.agents/skills` into
-`~/.agents/skills`, and the work profile gets the same set under
-`~/.claude/skills`.
+`~/.config/opencode/AGENTS.md` and restored at boot; the work profile's
+`.agents/skills/claude-bg` skill deploys through the normal dotfile group.
 
 On a personal machine `opencode` is a shim in `~/.local/bin`: it runs the owner's
 mise-managed `opencode` shim (`~/.local/share/mise/shims/opencode`, falling back
@@ -306,33 +295,12 @@ the remote CLI needs a working directory the container also has. Run a smoke
 turn from `/tmp`; in OpenCode, select a server-side directory
 (`/srv/files`) for a real session.
 
-The boundary is checked live on each host with
-`sudo units/dotfiles/engine/state/scripts/check-agent-boundary.sh`: the private `agent` account and its own
-group, the owner's 700 home with the agent allowed only into `~/Documents`, the
-agent's home read-only to the owner, `/srv` back on `smores`, the separate
-`assistant` principal on smortress and its `/srv` ACLs, the coding container's
-netns and mounts, the local-first default, and the TinyFish
-query filter. The script is root-run because the negative checks use `runuser`,
-`getfacl`, `podman inspect` and the proxy journal. The setup and proof live in
-the owner's checkout; review them before running with `sudo`.
-
 The laptop GUI is OpenCode desktop, Flathub's `ai.opencode.opencode` app
 declared in the desktop-linux mise profile, with the `github:sst/opencode` CLI
 on the host as a mise user tool (`ubi` was removed from mise). The app's state
 lives under `~/.var/app/ai.opencode.opencode`; the dotfiles apply retires the
 old AppImage launcher, seed helper, desktop entry and custom icons through
 absent entries, along with the older Rune and Dev clients.
-
-Each server carries one project: its own home (the coding server's is the
-`agent` account's home). `sh units/dotfiles/engine/state/scripts/prune-opencode-projects.sh` names it `agent` on the
-coding server, `assistant` on the assistant, and `laptop` on the laptop's local
-server, then deletes every other project row (OpenCode has no project-delete
-API; the helper writes the server database). The bootstrap hook runs it and
-leaves the servers' own project stores alone. The
-assistant's database lives under `/var/lib/state/agent/local` (mode 0750,
-`core:core`), so its cleanup prints one `sudo -u core` command on smortress
-instead of running it; running as `core` keeps the database and its WAL files
-with their owner.
 
 OpenCode desktop is the Flathub `ai.opencode.opencode` Flatpak declared in the
 `desktop-linux` mise profile; the host CLI is `github:sst/opencode`. The Flathub
@@ -405,6 +373,22 @@ never hand-edit it, and do not keep a per-machine policy copy.
 `homelab-tooling check-sops-drift` checks the committed policy and the tracked
 ciphertext against the canonical render.
 
+## Theme and wallpapers
+
+`theme` is the color scheme helper: it lists the base16 schemes that also have a
+Mitos editor theme, writes a flat scheme state file the global config loads as
+mise vars, derives diff backgrounds, and re-renders Ghostty, Zellij, Mitos and
+Claude templates (plus ccline where deployed). Rosé Pine Moon is the default,
+and a failed render rolls back to the previous scheme.
+
+`wallpapers` mirrors the fixed public tree `https://wallpapers.sammohr.dev/`
+into `~/Pictures/Wallpapers` with rclone. The Linux laptop runs it daily from
+`dev.mise.wallpapers-timer.timer` (`Persistent=true`), and the work Mac runs it
+daily from the `wallpapers` launchd agent. The sync is exact and refuses an
+unreachable, empty or missing-aspect source before deleting anything; native
+Noctalia and macOS rotation own playback, so there is no post-sync compositor
+poke or tailnet discovery.
+
 ## Rebuild a machine
 
 **Before wiping a disk**, back up the FIDO2 credential handles; they can't be
@@ -453,18 +437,13 @@ sops --config .sops.yaml --decrypt units/materia/state/secrets/vault.yml >/dev/n
 
 The token's OTP application is off, so a stray touch types nothing: `sudo`, sops
 and passkeys all use FIDO2, and the OTP interface is only a USB keyboard. That
-state lives in the token, so `scripts/check-yubikey-interfaces.sh` is what makes
-drift loud; its header carries the container recipe the host needs, since there
-is no ykman or pcscd.
+state lives in the token, so keep it set on the YubiKey itself.
 
 A few things are set once per host, outside the repository:
 
 - every Linux host: `sudo tailscale up`, with MagicDNS and HTTPS certificates on
 - smorespro: `sudo tailscale set --operator=$USER` so the bar's Tailnet widget
   can manage the tailnet; the image also re-applies this at boot
-- smortress: `sudo tailscale serve --bg --set-path /wallpapers /srv/wallpapers`;
-  smorespro mirrors that tree into `~/Pictures/Wallpapers` and Noctalia rotates
-  it, so add wallpapers on smortress — the mirror deletes local extras
 - smorespro: `noctalia msg color-scheme-set community "Rose Pine Moon"`, since
   Noctalia's GUI state overrides its config file
 - personal machines: `opencode service set env SHELL "$HOME/.local/share/mise/shims/fish"`
@@ -489,26 +468,30 @@ A few things are set once per host, outside the repository:
 
 Tools are pinned and locked in engine `global/`; an unlocked tool won't
 install. Included profile configs keep their lockfiles there too
-(`mise.desktop-linux.lock`, `mise.work.lock`) with sidecars under `locks/`.
-Bump one at a time, then relock. `auto_env` loads `mise.linux.toml` on Linux by
-itself, so the first pass runs on the laptop:
+(`mise.desktop-linux.lock`, `mise.desktop-macos.lock`, `mise.work.lock`) with
+sidecars under `locks/`. Bump one at a time, then relock. The build-only
+toolchain for the cbonsai source and YubiKey detector fallback lives in
+`state/mise.build.toml`/`state/mise.build.lock` (zig, ncurses headers, Go).
+`auto_env` loads `mise.linux.toml` on Linux by itself, so the first pass runs
+on the laptop:
 
 ```sh
 mise lock --global --platform linux-x64,linux-arm64,macos-arm64
 ```
 
 The Mac-side files are inactive on a Linux host, so the second pass selects
-them: `macos` loads `mise.macos.toml`, `desktop-macos` the GUI overlays, and
-`work` pins `ccline`. It locks on the Mac's platform alone:
+them: `desktop-linux,personal` locks the laptop profile, `macos` loads
+`mise.macos.toml`, and `desktop-macos,work` locks the work desktop and `ccline`:
 
 ```sh
+MISE_ENV=desktop-linux,personal mise lock --global --platform linux-x64,linux-arm64
 MISE_ENV=macos,desktop-macos,work mise lock --global --platform macos-arm64
 ```
 
 Run the gate with `mise run check`: it selects the affected workspace tests
 plus the lint and static checks in every scenario. The single CI gate scopes
 its user child jobs with `MISE_SCOPE=user` so only user-scope unit tests run;
-its machine test children set `MISE_SCOPE=machine`. Run user unit tests directly with
+its machine test children set `MISE_SCOPE=machine`. Run engine tests directly with
 `mise run //units/dotfiles/engine:test` or
 `uv run --locked --all-packages pytest units/dotfiles/engine/tests`.
 
@@ -526,15 +509,17 @@ cloned, through `~/.config/git/template/hooks/post-checkout`. A personal root is
 `git maintenance` keeps the object store current, but its prefetch task writes
 only `refs/prefetch/`, so no remote-tracking branch ever moves. That is why the
 prefetch task is off (`maintenance.prefetch.enabled=false` in
-`~/.config/git/local.inc`) and `~/.local/bin/git-fetch-all` runs hourly instead:
-`dev.mise.git-fetch-timer.timer` on Linux, `dev.mise.git-fetch` on the Mac. It fetches every
-registered remote and prunes branches deleted upstream, then fast-forwards a
-clean checkout sitting on its upstream — a dirty tree, a local commit or a merge
-in progress is left alone. When it moved the dotfiles checkout it runs
-`mise dot apply --prune` with no stdin, every askpass pointed at `false` and a
-five-minute limit; a refusal or a timeout writes the marker the prompt shows.
-A failed run is a failed unit or a line in
-`~/Library/Logs/git-fetch.log`; a dead registration is skipped.
+`~/.config/git/local.inc`) and `~/.local/bin/git-fetch-all` runs every 15
+minutes instead: `dev.mise.git-fetch-timer.timer` on Linux and the
+`dev.mise.git-fetch` launchd agent on the Mac. It fetches every registered
+remote and prunes branches deleted upstream, then fast-forwards a clean
+checkout sitting on its upstream — a dirty tree, a local commit or a merge in
+progress is left alone. When the homelab checkout HEAD moved (or the failure
+marker from an earlier run still exists) it runs the full non-interactive
+`mise bootstrap --prune-dotfiles --yes` with no stdin, every askpass pointed at
+`false` and a five-minute limit; a failure or timeout writes the marker the
+prompt shows and the next tick retries. The script exits nonzero on a fetch
+failure; a dead registration is skipped.
 
 ## One coordinator live proof
 
@@ -644,9 +629,8 @@ Manifest/API preflight (contract 1.22 reference):
 
 Local deployment checks:
 
-- `uv run --locked --all-packages pytest units/dotfiles/engine/tests/test_one_coordinator.py units/dotfiles/engine/tests/test_configs.py units/dotfiles/engine/tests/test_agent_scripts.py -q`:
-  exit code 0, 46 collected tests passed (16 one-coordinator contracts, 17
-  config contracts, 13 agent-script contracts).
+- `uv run --locked --all-packages pytest units/dotfiles/engine/tests/test_one_coordinator.py units/dotfiles/engine/tests/test_configs.py -q`:
+  passed (one-coordinator and config contract coverage).
 - `bash -n units/dotfiles/engine/tests/apply-lane.sh` exit 0; `shellcheck`
   on `apply-lane.sh` and the Materia agent seed scripts exit 0.
 - `python3 /tmp/opencode/verify_deployed_server.py`: passed. Ten load-time
@@ -719,5 +703,3 @@ unverified and are recorded as unresolved for operator execution.
   refetch on host status; server switching scopes RPC/events/titlebar/panel;
   and light/dark themes show native widgets/tokens with no custom styling,
   `Sessions.SetOwner`, hidden rows or extra capability.
-
-Gate: `mise run check` exit code 0, summary line `Finished in 17.7ms` (138 root, 136 engine, 579 tooling and 209 homelab tests passed; format, lint, types, guards and home layout checks passed).

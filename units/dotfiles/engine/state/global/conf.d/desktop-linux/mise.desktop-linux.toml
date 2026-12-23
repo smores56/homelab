@@ -1,25 +1,23 @@
 # Desktop Linux profile fragment. mise's env_conf_d setting loads this
 # fragment only when the local env selection (miserc.local.toml top-level env)
-# or MISE_ENV names desktop-linux. Five parents from conf.d/desktop-linux/
-# reach units/dotfiles/, from which the sibling profile's include-allowed
-# config is mounted.
-include = ["../../../../../desktop-linux/state/mise.desktop-linux.toml"]
+# or MISE_ENV names desktop-linux. Six parents from conf.d/desktop-linux/
+# reach units/, from which the laptop host's include-allowed profile config is
+# mounted; its payload stays beside the host unit.
+include = ["../../../../../../hosts/laptop/state/dotfiles/desktop-linux/mise.desktop-linux.toml"]
 
 # The personal Linux laptop's desktop (desktop-linux). Linux-only entries, so
 # the tree is deployed entry by entry instead of walked.
 [dotfile_groups.desktop-linux]
-root = "../../desktop-linux/state/home"
+root = "../../../hosts/laptop/state/dotfiles/desktop-linux/home"
 exclude = ["/*"]
 
 [dotfile_groups.desktop-linux.entries]
-"~/.local/bin/wallpapers" = { variants = [{ os = "linux" }] }
-"~/.local/bin/yubikey-fingerprint-policy" = { variants = [{ os = "linux" }] }
 # Installed copies with fixed modes; a link would keep the owner's checkout live.
 "~/.local/bin/umbriel-move" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
 "~/.local/bin/umbriel-layout" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
 "~/.local/bin/umbriel-run-or-raise" = { variants = [{ os = "linux" }] }
-# Quadlet units: the Stremio server builds its image from the Containerfile in
-# the same directory, so the server and its GPU passthrough survive a reinstall.
+# Quadlet units and build fragments under containers/systemd deploy entry by
+# entry, so a config or server change survives without a full group walk.
 "~/.config/containers/systemd" = { mode = "symlink-each", variants = [{ os = "linux" }] }
 "~/.config/fish/conf.d/80-linux.fish" = { variants = [{ os = "linux" }] }
 # The smortress sudo tap's agent socket is a Linux desktop concern.
@@ -52,7 +50,3 @@ exclude = ["/*"]
 # import the stylesheets they generate.
 "~/.config/gtk-4.0/gtk.css" = { mode = "template", variants = [{ os = "linux" }] }
 "~/.config/gtk-3.0/gtk.css" = { mode = "template", variants = [{ os = "linux" }] }
-# The quadlet in containers/systemd mounts this directory read-only, so the
-# file must be a real copy: a symlink into the checkout does not resolve inside
-# the container.
-"~/.config/glance/glance.yml" = { mode = "copy", variants = [{ os = "linux" }] }

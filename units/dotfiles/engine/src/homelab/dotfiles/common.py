@@ -14,6 +14,12 @@ from pathlib import Path
 
 UNIT_ROOT = Path(__file__).resolve().parents[3]
 PROFILES = ("common", "personal", "work", "desktop-linux", "desktop-macos")
+# Host-specific profiles live beside the host unit that owns their payload.
+HOST_PROFILES = {
+    "desktop-linux": ("laptop", "desktop-linux"),
+    "desktop-macos": ("work", "desktop-macos"),
+    "work": ("work", "work"),
+}
 
 
 def home() -> Path:
@@ -35,11 +41,18 @@ def group_root() -> Path:
 def profile_root(profile: str) -> Path:
     if profile not in PROFILES:
         raise ValueError(f"unknown dotfiles profile: {profile}")
+    host = HOST_PROFILES.get(profile)
+    if host is not None:
+        host_name, profile_name = host
+        return group_root().parent / "hosts" / host_name / "state" / "dotfiles" / profile_name
     return group_root() / profile
 
 
 def profile_state(profile: str) -> Path:
-    return profile_root(profile) / "state"
+    root = profile_root(profile)
+    # A moved profile's state is its host dotfiles directory itself; shared
+    # profile units keep their payload and config under state/.
+    return root if profile in HOST_PROFILES else root / "state"
 
 
 def profile_home(profile: str) -> Path:

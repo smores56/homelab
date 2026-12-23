@@ -11,13 +11,8 @@ homelab-dotfiles-decrypt-secrets = "homelab.dotfiles.secrets:main"
 homelab-dotfiles-install-desktop-theme = "homelab.dotfiles.desktop_theme:main"
 homelab-dotfiles-install-zjstatus = "homelab.dotfiles.zellij_plugin:zjstatus_main"
 homelab-dotfiles-install-user-dirs = "homelab.dotfiles.user_dirs:main"
-homelab-dotfiles-link-sdlc-skills = "homelab.dotfiles.skills:main"
-homelab-dotfiles-opencode-projects = "homelab.dotfiles.opencode_projects:main"
-homelab-dotfiles-prune-dotfile-state = "homelab.dotfiles.dotfiles_state:main"
-homelab-dotfiles-retire-old-units = "homelab.dotfiles.retire:main"
 homelab-dotfiles-sudo-credential = "homelab.dotfiles.sudo:add_credential_main"
 homelab-dotfiles-check-sudo-pins = "homelab.dotfiles.sudo:check_pins_main"
-homelab-dotfiles-check-yubikey-interfaces = "homelab.dotfiles.yubikey:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]

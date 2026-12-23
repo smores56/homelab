@@ -1,14 +1,14 @@
 # Work profile fragment. mise's env_conf_d setting loads this fragment only
 # when the local env selection (miserc.local.toml top-level env) or MISE_ENV
-# names work. Five parents from conf.d/work/ reach units/dotfiles/, from
-# which the sibling profile's include-allowed config is mounted.
-include = ["../../../../../work/state/mise.work.toml"]
+# names work. Six parents from conf.d/work/ reach units/, from which the work
+# host's include-allowed profile config is mounted.
+include = ["../../../../../../hosts/work/state/dotfiles/work/mise.work.toml"]
 
 # smoreswork only: its git identity, work env and fish, and Claude Code, which
-# runs on no other machine.
+# runs on no other machine. Agent skills under .agents deploy through the
+# normal dotfile group instead of a custom linker.
 [dotfile_groups.work]
-root = "../../work/state/home"
-exclude = [".agents/**"]
+root = "../../../hosts/work/state/dotfiles/work/home"
 
 [dotfile_groups.work.entries]
 "~/.config/git/machine.inc" = { mode = "template" }

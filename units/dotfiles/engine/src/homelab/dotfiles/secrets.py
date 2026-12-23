@@ -34,7 +34,6 @@ GITHUB_KEY = ("dotfiles", "engine", "github", "personal_pat")
 OPENCODE_REMOTE_KEY = ("dotfiles", "engine", "opencode", "remote_password")
 ASSISTANT_KEY = ("components", "agent", "agent-assistant-password")
 SSH_KEY = ("dotfiles", "engine", "ssh", "smortress_private_key")
-ZELLIJ_KEY = ("dotfiles", "engine", "zellij", "web_token")
 CALDAV_KEY = ("dotfiles", "engine", "fastmail", "calendar_app_password")
 
 
@@ -124,7 +123,6 @@ def _managed_values(document: dict[str, Any]) -> dict[str, str]:
         "opencode_remote": _lookup(document, OPENCODE_REMOTE_KEY),
         "assistant": _lookup(document, ASSISTANT_KEY),
         "ssh": _unescape_ssh(_lookup(document, SSH_KEY)),
-        "zellij": _lookup(document, ZELLIJ_KEY),
         "caldav": _lookup(document, CALDAV_KEY),
     }
 
@@ -169,12 +167,15 @@ def _cache_satisfied(state_line: str, paths: dict[str, Path], env_set: list[str]
         fields = fields[1:]
         token = fields[0]
         fields[0] = "none" if token == "none" or token.endswith(":none") else "yes"
-    if len(fields) != 7:
+    if len(fields) == 7:
+        # Retired markers carried a Zellij web-token column between ssh and
+        # opencode; drop it so those caches stay valid without decrypting.
+        fields = fields[:2] + fields[3:]
+    if len(fields) != 6:
         return False
     (
         token_marker,
         ssh_marker,
-        zellij_marker,
         opencode_marker,
         remote_marker,
         assistant_marker,
@@ -188,7 +189,6 @@ def _cache_satisfied(state_line: str, paths: dict[str, Path], env_set: list[str]
     checks = (
         _marker_ok(paths["token"], token_marker, allow_none=True),
         _marker_ok(paths["ssh_key"], ssh_marker, allow_none=False),
-        _marker_ok(paths["zellij_token"], zellij_marker, allow_none=True),
         _marker_ok(paths["opencode_env"], opencode_marker, allow_none=False),
         _marker_ok(paths["opencode_remote"], remote_marker, allow_none=True),
         _marker_ok(paths["opencode_assistant"], assistant_marker, allow_none=True),
@@ -272,7 +272,6 @@ def main(argv: list[str] | None = None) -> int:
     opencode_assistant_marker = optional("opencode_assistant", values["assistant"], ASSISTANT_KEY)
     write_private(paths["ssh_key"], ssh_key + "\n")
     ssh_key_marker = "yes"
-    zellij_marker = optional("zellij_token", values["zellij"], ZELLIJ_KEY)
 
     caldav_marker = "skipped"
     if "desktop-linux" in env_set:
@@ -293,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     state_text = (
-        f"{token_marker} {ssh_key_marker} {zellij_marker} {opencode_marker} "
+        f"{token_marker} {ssh_key_marker} {opencode_marker} "
         f"{opencode_remote_marker} {opencode_assistant_marker} {caldav_marker}\n"
     )
     paths["state"].parent.mkdir(parents=True, exist_ok=True)

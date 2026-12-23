@@ -1,13 +1,13 @@
 # Desktop macOS profile fragment. mise's env_conf_d setting loads this
 # fragment only when the local env selection (miserc.local.toml top-level env)
-# or MISE_ENV names desktop-macos. Five parents from conf.d/desktop-macos/
-# reach units/dotfiles/, from which the sibling profile's include-allowed
-# config is mounted.
-include = ["../../../../../desktop-macos/state/mise.desktop-macos.toml"]
+# or MISE_ENV names desktop-macos. Six parents from conf.d/desktop-macos/
+# reach units/, from which the work host's include-allowed profile config is
+# mounted; its payload stays beside the host unit.
+include = ["../../../../../../hosts/work/state/dotfiles/desktop-macos/mise.desktop-macos.toml"]
 
 # The macOS desktop (desktop-macos): AeroSpace and the screenshot helper.
 [dotfile_groups.desktop-macos]
-root = "../../desktop-macos/state/home"
+root = "../../../hosts/work/state/dotfiles/desktop-macos/home"
 
 [dotfile_groups.desktop-macos.entries]
 # The launcher names this machine's one session, so it is rendered here.
