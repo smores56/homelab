@@ -137,7 +137,7 @@ def test_catalog_maps_static_tree_without_hand_lists() -> None:
     for path in (
         "units/hosts/laptop/runbook.md",
         "units/tooling/src/homelab/tooling/storage.py",
-        "units/agents/data-plane/src/homelab/data_plane/__init__.py",
+        "units/tooling/src/homelab/tooling/backups.py",
     ):
         assert catalog.impact(path).planes == ("ci",), path
 

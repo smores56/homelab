@@ -45,9 +45,7 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agentgateway-egress.container",
         "agentgateway-agents.container",
         "agentgateway-agents-egress.container",
-        "agent-egress-proxy.container",
         "browser.container",
-        "source-watch.container",
         "agent-config.container",
         "agent-local.network",
         "agent-gateway.network",
@@ -56,27 +54,15 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "agent-tools-egress.network",
         "agent-immich.network",
         "agent-egress.network",
-        "agent-collect.network",
-        "agent-ffs.network",
         "gateway/config.yaml",
         "gateway/egress.yaml",
         "gateway/agents.yaml",
         "gateway/agents-egress.yaml",
         "gateway/immich.openapi.json",
-        "agent-egress.sh",
-        "agent-egress.nft",
         "agent-gateway-guard.sh",
-        "agent-netavark-cleanup.sh",
         "agent-gateway-guard.nft",
         "agent-proxy-guard.nft",
         "agent-tools-guard.nft",
-        "agent-collect-sync.service",
-        "agent-collect-sync.timer",
-        "agent-collect-calendar.service",
-        "agent-collect-calendar.timer",
-        "agent-collect-finance.service",
-        "agent-collect-finance.timer",
-        "agent-mail-stream.service",
         "browser-cdp-proxy.socket",
         "browser-cdp-proxy.service",
         "templates/coding/AGENTS.md",
@@ -91,10 +77,7 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "assistant-opencode-update.service",
         "assistant-opencode-update.timer",
         "templates/AGENTS.md",
-        "templates/egress-policy.json",
-        "templates/hledger-accounts.json",
         "templates/opencode.json",
-        "templates/watch-roots.json",
     },
     "owner-secrets": {
         "MANIFEST.toml",
@@ -123,6 +106,24 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "oidc-providers.json",
         "build-cache-sweep.service",
         "build-cache-sweep.timer",
+    },
+    "collectors": {
+        "MANIFEST.toml",
+        "beets-import.service",
+        "beets.yaml",
+        "collectors-finance.sh",
+        "collectors.network",
+        "ffsclient-history.service",
+        "ffsclient-history.timer",
+        "finance.service",
+        "finance.timer",
+        "hledger-accounts.json",
+        "mbsync.service",
+        "mbsync.timer",
+        "mbsyncrc.conf",
+        "vdirsyncer.conf",
+        "vdirsyncer.service",
+        "vdirsyncer.timer",
     },
     "gateway": {
         "MANIFEST.toml",
@@ -218,7 +219,6 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     "agent-laptop/agent-coding.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
     "agent/agent-config.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
     "agent/agent-coding.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
-    "agent/agent-egress-proxy.container": "ghcr.io/smores56/homelab/agent-egress:latest",
     "agent/agent-local.container": "ghcr.io/smores56/homelab/assistant:latest",
     "agent/agentgateway.container": (
         "cr.agentgateway.dev/agentgateway@sha256:"
@@ -238,7 +238,6 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
     ),
     "agent/agent-model.container": "ghcr.io/ggml-org/llama.cpp:server-cuda",
     "agent/browser.container": "ghcr.io/smores56/homelab/browser:latest",
-    "agent/source-watch.container": "ghcr.io/smores56/homelab/agent-runtime:latest",
     "beszel/beszel-agent.container": "docker.io/henrygd/beszel-agent:alpine",
     "beszel/beszel.container": "docker.io/henrygd/beszel:latest",
     "build-cache/build-cache-db.container": "docker.io/library/postgres:17",
@@ -344,9 +343,7 @@ def test_every_container_image_is_in_the_catalog_and_host_policy(
         assert app_image_matches(image), f"{relative}: {image} is not in the image catalog"
 
 
-def test_agent_component_networks_restart_graph_and_egress_policy(
-    state_root: Path,
-) -> None:
+def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
     component = state_root / "components" / "agent"
     for network in (
         "agent-local",
@@ -356,8 +353,6 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-tools-egress",
         "agent-immich",
         "agent-egress",
-        "agent-collect",
-        "agent-ffs",
     ):
         unit = parse_unit_file(component / f"{network}.network")
         assert unit.value("Network", "NetworkDeleteOnStop") == "true"
@@ -377,10 +372,9 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         assert unit.value("Network", "Options") == "no_default_route=true"
         assert unit.value("Network", "IPv6") == "false"
         assert unit.value("Network", "Internal") != "true"
-    assert parse_unit_file(component / "agent-egress.network").value("Network", "IPv6") == "false"
-    ffs = parse_unit_file(component / "agent-ffs.network")
-    assert ffs.value("Network", "Subnet") == "10.89.73.0/24"
-    assert ffs.value("Network", "Internal") == "true"
+    egress = parse_unit_file(component / "agent-egress.network")
+    assert egress.value("Network", "IPv6") == "false"
+    assert egress.value("Network", "NetworkDeleteOnStop") == "true"
 
     manifest = _manifest(state_root, "agent")
     assert manifest.get("Secrets") == [
@@ -388,7 +382,6 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-coding-github-token",
         "agent-coding-password",
         "agent-immich-api-key",
-        "agent-simplefin-access-url",
         "agent-tinyfish-api-key",
     ]
     rows = _service_rows(manifest)
@@ -411,17 +404,8 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
     assert rows["agent-tools-egress-network.service"]["RestartedBy"] == [
         "agent-tools-egress.network",
     ]
+    assert rows["agent-egress-network.service"]["RestartedBy"] == ["agent-egress.network"]
     assert rows["agent-immich-network.service"]["RestartedBy"] == ["agent-immich.network"]
-    assert rows["agent-collect-network.service"]["RestartedBy"] == ["agent-collect.network"]
-    assert rows["agent-ffs-network.service"]["RestartedBy"] == [
-        "agent-ffs.network",
-        "agent-netavark-cleanup.sh",
-    ]
-    assert rows["agent-egress-network.service"]["RestartedBy"] == [
-        "agent-egress.network",
-        "agent-egress.sh",
-        "agent-egress.nft",
-    ]
     assert rows["agent-local.service"]["RestartedBy"] == [
         "agent-local.container",
         "agent-local.network",
@@ -461,35 +445,92 @@ def test_agent_component_networks_restart_graph_and_egress_policy(
         "agent-model.container",
         "agent-local.network",
     ]
-    assert rows["agent-egress-proxy.service"]["RestartedBy"] == [
-        "agent-egress-proxy.container",
-        "templates/egress-policy.json",
-        "agent-ffs.network",
-        "agent-collect.network",
-    ]
-    assert rows["source-watch.service"]["RestartedBy"] == [
-        "source-watch.container",
-        "templates/watch-roots.json",
-    ]
     assert rows["agent-config.service"]["RestartedBy"] == [
         "agent-config.container",
-        "templates/hledger-accounts.json",
+        "templates/AGENTS.md",
+        "templates/opencode.json",
     ]
 
-    nft = (component / "agent-egress.nft").read_text(encoding="utf-8")
-    for needle in (
-        "@AGENT_EGRESS_SUBNET@",
-        "@AGENT_EGRESS_GATEWAY@",
-        'accept comment "bridge peers"',
-        'drop comment "private, link-local and host destinations"',
-        "100.64.0.0/10",
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "169.254.0.0/16",
-        "127.0.0.0/8",
+
+def test_collectors_component_schedule_and_configs(state_root: Path) -> None:
+    component = state_root / "components" / "collectors"
+    manifest = _manifest(state_root, "collectors")
+    assert manifest.get("Secrets") == []
+    assert "owner-migration gates" in (component / "MANIFEST.toml").read_text(encoding="utf-8")
+    assert manifest.get("Scripts") == ["collectors-finance.sh"]
+    rows = _service_rows(manifest)
+    assert rows["collectors-network.service"]["RestartedBy"] == ["collectors.network"]
+    assert rows["mbsync.service"]["RestartedBy"] == [
+        "mbsync.service",
+        "mbsyncrc.conf",
+        "collectors.network",
+    ]
+    assert rows["vdirsyncer.service"]["RestartedBy"] == [
+        "vdirsyncer.service",
+        "vdirsyncer.conf",
+        "collectors.network",
+    ]
+    assert rows["finance.service"]["RestartedBy"] == [
+        "finance.service",
+        "collectors-finance.sh",
+        "hledger-accounts.json",
+        "collectors.network",
+    ]
+    assert rows["beets-import.service"]["RestartedBy"] == [
+        "beets-import.service",
+        "beets.yaml",
+    ]
+    for service, timer in (
+        ("mbsync", "mbsync.timer"),
+        ("vdirsyncer", "vdirsyncer.timer"),
+        ("finance", "finance.timer"),
+        ("ffsclient-history", "ffsclient-history.timer"),
     ):
-        assert needle in nft
+        timer_unit = parse_unit_file(component / timer)
+        assert timer_unit.value("Timer", "Unit") == f"{service}.service"
+        assert timer_unit.value("Install", "WantedBy") == "timers.target"
+    assert (
+        parse_unit_file(component / "mbsync.timer").value("Timer", "OnCalendar")
+        == "*-*-* *:00/15:00"
+    )
+    assert (
+        parse_unit_file(component / "vdirsyncer.timer").value("Timer", "OnCalendar")
+        == "*-*-* *:00/15:00"
+    )
+    assert (
+        parse_unit_file(component / "ffsclient-history.timer").value("Timer", "OnCalendar")
+        == "*-*-* *:00/15:00"
+    )
+    assert (
+        parse_unit_file(component / "finance.timer").value("Timer", "OnCalendar")
+        == "*-*-* 06:30:00 America/New_York"
+    )
+    mbsync = parse_unit_file(component / "mbsync.service")
+    assert mbsync.value("Service", "Type") == "oneshot"
+    assert "/srv/email:/mail:z" in (mbsync.value("Service", "ExecStart") or "")
+    vdir = parse_unit_file(component / "vdirsyncer.service")
+    assert "/srv/calendar:/calendar:z" in (vdir.value("Service", "ExecStart") or "")
+    finance = parse_unit_file(component / "finance.service")
+    finance_text = " ".join(finance.values("Service", "ExecStart"))
+    assert "/var/lib/materia/scripts/collectors-finance.sh" in finance_text
+    assert "dastapov/hledger:2.0" in finance_text
+    assert "hledger -f /data/finance.journal check" in finance_text
+    beets = parse_unit_file(component / "beets-import.service")
+    assert beets.value("Service", "Type") == "oneshot"
+    beets_text = beets.value("Service", "ExecStart") or ""
+    assert "/srv/music:/music:z" in beets_text
+    assert "linuxserver/beets:2.15.0" in beets_text
+    config_mbsync = (component / "mbsyncrc.conf").read_text(encoding="utf-8")
+    assert "imap.fastmail.com" in config_mbsync
+    assert "Sync Pull" in config_mbsync
+    assert 'PassCmd "cat /run/secrets/fastmail-mail-password"' in config_mbsync
+    config_vdir = (component / "vdirsyncer.conf").read_text(encoding="utf-8")
+    assert "https://caldav.fastmail.com/dav/" in config_vdir
+    assert "read_only = true" in config_vdir
+    assert 'collections = ["from a"]' in config_vdir
+    beets_yaml = (component / "beets.yaml").read_text(encoding="utf-8")
+    assert "directory: /music" in beets_yaml
+    assert "library: /state/library.db" in beets_yaml
 
 
 def test_beszel_component_configuration(state_root: Path) -> None:

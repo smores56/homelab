@@ -45,9 +45,6 @@ def make_fixture(tmp_path: Path) -> dict[str, Path]:
     templates.mkdir()
     (templates / "opencode.json").write_text('{"model": "local/local-agent"}\n', encoding="utf-8")
     (templates / "AGENTS.md").write_text("# Assistant\n", encoding="utf-8")
-    (templates / "hledger-accounts.json").write_text(
-        '{"checking": "assets:bank"}\n', encoding="utf-8"
-    )
     secrets = tmp_path / "secrets"
     secrets.mkdir()
     (secrets / "agent-assistant-password").write_text(
@@ -93,7 +90,7 @@ def test_seed_installs_templates_service_directories_and_ownership(
     assert server_services.agent_config_seed([]) == 0
     captured = capsys.readouterr()
     assert "local assistant config seeded (OpenCode password refreshed)" in captured.out
-    assert "local is seeded (config, workspace, watch, quarantine, index)" in captured.out
+    assert "local is seeded (config, workspace)" in captured.out
     assert "correct-horse-battery" not in captured.out + captured.err
     assert "canary-search-key" not in captured.out + captured.err
     assert "tinyfish" not in captured.out.lower() + captured.err.lower()
@@ -123,50 +120,37 @@ def test_seed_installs_templates_service_directories_and_ownership(
         assert directory.is_dir()
         assert mode(directory) == 0o750
         assert (str(directory), 967, 967) in chowns
-    for directory in (
+    for stale in (
         home / "watch",
         home / "quarantine",
         home / "index",
-        home / "index" / "hledger",
     ):
-        assert directory.is_dir()
-        assert mode(directory) == 0o755
-        assert (str(directory), 1000, 1000) in chowns
-    sync = home / "quarantine" / "firefox-sync"
-    assert sync.is_dir() and mode(sync) == 0o700
-    assert (str(sync), 1000, 1000) in chowns
+        assert not stale.exists()
     assert (str(home / "workspace" / "existing.txt"), 967, 967) in chowns
     assert mode(config_dir / "service.json") == 0o600
     assert (str(config_dir / "service.json"), 967, 967) in chowns
 
     assert not (home / ".env").exists()
     assert not (home / "webui.env").exists()
-    assert (home / "index" / "hledger" / "accounts.json").read_text(encoding="utf-8") == (
-        '{"checking": "assets:bank"}\n'
-    )
-    assert (str(home / "index" / "hledger" / "accounts.json"), 1000, 1000) in chowns
     assert not list(config_dir.glob(".service.*"))
 
 
-def test_seed_keeps_an_operator_edited_account_mapping_and_refreshes_password(
+def test_seed_refreshes_password_without_copying_templates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fixture = make_fixture(tmp_path)
     configure_env(monkeypatch, fixture)
     monkeypatch.setattr(server_services, "_chown", lambda *args: None)
     home = fixture["home"]
-    accounts = home / "index" / "hledger" / "accounts.json"
-    accounts.parent.mkdir(parents=True)
-    accounts.write_text('{"custom": "assets:mine"}\n', encoding="utf-8")
 
     assert server_services.agent_config_seed([]) == 0
-    assert accounts.read_text(encoding="utf-8") == '{"custom": "assets:mine"}\n'
 
     (fixture["templates"] / "opencode.json").write_text('{"model": "new"}\n', encoding="utf-8")
     (fixture["secrets"] / "agent-assistant-password").write_text("rotation\n", encoding="utf-8")
     assert server_services.agent_config_seed([]) == 0
     config_dir = home / ".config" / "opencode"
     assert not (config_dir / "opencode.json").exists()
+    assert not (config_dir / "AGENTS.md").exists()
     service = json.loads((config_dir / "service.json").read_text(encoding="utf-8"))
     assert service["password"] == "rotation"
 
@@ -205,7 +189,7 @@ def test_seed_fails_closed_on_missing_inputs(
     assert message in captured.err
 
 
-def test_seed_refuses_newline_only_password_and_missing_hledger_source(
+def test_seed_refuses_newline_only_password(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fixture = make_fixture(tmp_path)
@@ -214,11 +198,6 @@ def test_seed_refuses_newline_only_password_and_missing_hledger_source(
     (fixture["secrets"] / "agent-assistant-password").write_text("\n", encoding="utf-8")
     assert server_services.agent_config_seed([]) == 1
     assert "the OpenCode password is empty" in capsys.readouterr().err
-
-    (fixture["secrets"] / "agent-assistant-password").write_text("secret\n", encoding="utf-8")
-    (fixture["templates"] / "hledger-accounts.json").unlink()
-    assert server_services.agent_config_seed([]) == 1
-    assert "No such file" in capsys.readouterr().err
 
 
 def test_cli_reports_missing_dataset_without_stdout(tmp_path: Path) -> None:

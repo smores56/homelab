@@ -50,7 +50,6 @@ BACKUP_SERVICES: tuple[str, ...] = (
     "wallpapers",
     "github",
     "feeds",
-    "sdlc",
     "agent-local",
     "agent-coding",
     "zot",
@@ -400,7 +399,7 @@ def test_every_component_resource_is_classified_and_owned(state_root: Path) -> N
     assert errors == [], "\n".join(errors)
 
 
-def test_backup_timers_are_one_template_with_36_concrete_instances(
+def test_backup_timers_are_one_template_with_33_concrete_instances(
     state_root: Path,
 ) -> None:
     errors: list[str] = []
@@ -518,6 +517,6 @@ def test_backup_timers_are_one_template_with_36_concrete_instances(
                 f"{[f'{BACKUP_COMPONENT}-backup@.timer']!r}"
             )
         total_instances += 1
-    if total_instances != 36:
-        errors.append(f"backup timer template instances total {total_instances}, expected 36")
+    if total_instances != 33:
+        errors.append(f"backup timer template instances total {total_instances}, expected 33")
     assert errors == [], "\n".join(errors)

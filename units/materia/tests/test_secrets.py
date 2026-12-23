@@ -26,11 +26,11 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
         "agent-coding-github-token",
         "agent-coding-password",
         "agent-immich-api-key",
-        "agent-simplefin-access-url",
         "agent-tinyfish-api-key",
     },
     "backups": set(),
     "beszel": {"beszel-agent-key", "beszel-agent-token"},
+    "collectors": set(),
     "build-cache": {"build-cache-db-password", "build-cache-db-url"},
     "gateway": set(),
     "host-jobs": {"host-jobs-github-token"},
@@ -80,10 +80,12 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     assert pending == {
         ("agent", "agent-fastmail-api-token"),
         ("agent", "agent-fastmail-app-password"),
+        ("agent", "agent-simplefin-access-url"),
     }
     assert set(materia_vault.PENDING_VAULT_CLEANUP) == {
         ("components", "agent", "agent-fastmail-api-token"),
         ("components", "agent", "agent-fastmail-app-password"),
+        ("components", "agent", "agent-simplefin-access-url"),
     }
     assert {
         name: sorted(secret for secret in secrets if (name, secret) not in pending)

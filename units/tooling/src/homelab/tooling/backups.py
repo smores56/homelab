@@ -206,10 +206,7 @@ BACKUP_SPEC = BackupSpec(
                 ),
                 BackupService(name="books", sources=("/raw/books", "/state/opdshelf")),
                 BackupService(name="beszel", sources=("/state/beszel",)),
-                BackupService(
-                    name="music",
-                    sources=("/raw/music", "/state/navidrome", "/state/beets"),
-                ),
+                BackupService(name="music", sources=("/raw/music", "/state/navidrome")),
                 BackupService(name="wallpapers", sources=("/raw/wallpapers",)),
                 BackupService(name="github", sources=("/raw/github",)),
                 BackupService(
@@ -219,10 +216,10 @@ BACKUP_SPEC = BackupSpec(
                         "/raw/calendar",
                         "/raw/finance",
                         "/raw/history",
-                        "/state/agent/feeds",
+                        "/raw/sdlc",
+                        "/state/collectors",
                     ),
                 ),
-                BackupService(name="sdlc", sources=("/raw/sdlc",)),
                 BackupService(name="agent-local", sources=("/state/agent/local",)),
                 BackupService(
                     name="agent-coding",
@@ -246,7 +243,6 @@ BACKUP_SPEC = BackupSpec(
         "wallpapers",
         "github",
         "feeds",
-        "sdlc",
         "agent-local",
         "agent-coding",
         "zot",

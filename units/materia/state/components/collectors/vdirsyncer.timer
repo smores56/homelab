@@ -1,0 +1,11 @@
+[Unit]
+Description=Every fifteen minutes, mirror Fastmail calendars into /srv/calendar
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+AccuracySec=1m
+Persistent=true
+Unit=vdirsyncer.service
+
+[Install]
+WantedBy=timers.target

@@ -124,11 +124,10 @@ instead, is `docs/datasets.md`.
 | `photos` | `/raw/photos`, `/state/immich` | `/var/srv/photos`, `/var/lib/state/immich` |
 | `books` | `/raw/books`, `/state/opdshelf` | `/var/srv/books`, `/var/lib/state/opdshelf` |
 | `beszel` | `/state/beszel` | `/var/lib/state/beszel` |
-| `music` | `/raw/music`, `/state/navidrome`, `/state/beets` | `/var/srv/music`, `/var/lib/state/navidrome`, `/var/lib/state/beets` |
+| `music` | `/raw/music`, `/state/navidrome` | `/var/srv/music`, `/var/lib/state/navidrome` |
 | `wallpapers` | `/raw/wallpapers` | `/var/srv/wallpapers` |
 | `github` | `/raw/github` | `/var/srv/github` |
-| `feeds` | `/raw/email`, `/raw/calendar`, `/raw/finance`, `/raw/history`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/srv/finance`, `/var/srv/history`, `/var/lib/state/agent/feeds` |
-| `sdlc` | `/raw/sdlc` | `/var/srv/sdlc` |
+| `feeds` | `/raw/email`, `/raw/calendar`, `/raw/finance`, `/raw/history`, `/raw/sdlc`, `/state/collectors` | `/var/srv/email`, `/var/srv/calendar`, `/var/srv/finance`, `/var/srv/history`, `/var/srv/sdlc`, `/var/lib/state/collectors` |
 | `agent-local` | `/state/agent/local` | `/var/lib/state/agent/local` |
 | `agent-coding` | `/state/agent/coding` | `/var/lib/state/agent/coding` |
 | `zot` | `/state/zot` | `/var/lib/state/zot` |
