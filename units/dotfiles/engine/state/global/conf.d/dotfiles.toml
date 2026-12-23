@@ -57,9 +57,8 @@ exclude = ["__pycache__", ".agents/**"]
 # ssh refuses a group- or other-readable home, key or config. A permissions-only
 # entry repairs the live paths without creating them; the checkout's own config
 # modes stay in bootstrap-task, because apply does not follow a link to its
-# source. A fresh personal home has no ~/.ssh until the personal links land, so
-# wait for that group before setting its mode.
-"~/.ssh" = { permissions = "0700", depends = ["personal"] }
+# source. Each profile that links under ~/.ssh owns the directory-mode entry
+# after its group lands so a work Mac with no personal group stays valid.
 "~/.ssh/id_smortress" = { permissions = "0600", variants = [{ os = "linux" }] }
 # A bash login reads only ~/.bash_profile, a non-login one only ~/.bashrc.
 "~/.bash_profile/shell-env" = { block = '[ -r "$HOME/.config/shell/env.sh" ] && . "$HOME/.config/shell/env.sh"' }

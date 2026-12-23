@@ -164,6 +164,8 @@ done
 
 payload_link "$HOME/.config/fish/conf.d/90-config.fish"
 present "$HOME/.config/fish/config.fish"
+present "$HOME/.agents/skills/sdlc/SKILL.md"
+present "$HOME/.agents/skills/research/SKILL.md"
 grep -q 'mise activate fish' "$HOME/.config/fish/config.fish" ||
   fail "config.fish does not activate mise"
 payload_link "$HOME/.config/mitos/config.toml"
@@ -199,6 +201,7 @@ case $env_set in
   *personal*) present "$HOME/.config/git/work.inc" ;;
   *work*)
     present "$HOME/.claude/work.md"
+    present "$HOME/.claude/skills/sdlc/SKILL.md"
     payload_link "$HOME/.claude/CLAUDE.md"
     [ "$(uname -s)" != Darwin ] || present "$HOME/.config/aerospace/aerospace.toml"
     ;;
