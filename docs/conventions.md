@@ -29,7 +29,7 @@ desktop session.
   `~/Repos/github.com/smores56/dotfiles` path is a compatibility redirect to
   `units/dotfiles/engine/state/` where a machine still has it.
 - The boundary is path-qualified: canonical unit IDs are repo-relative paths
-  under `units/` (`units/hosts/server`, `units/agents/agent-jmap`,
+  under `units/` (`units/hosts/server`, `units/agents/data-plane`,
   `units/dotfiles/engine`, `units/hosts/work/state/dotfiles/work`), and the checks match full
   unit paths rather than leaf basenames. A
   group is scope-homogeneous, so no group mixes machine and user children.
@@ -126,9 +126,9 @@ change republishes only that layer.
 A unit lives at either depth one, `units/<unit>/`, or depth two,
 `units/<group>/<unit>/`, keeping the same canonical slots and `unit.toml`
 schema at either depth. Its canonical unit ID is its repo-relative path under
-`units/` (`units/hosts/server`, `units/agents/agent-jmap`, `units/homelab`),
+`units/` (`units/hosts/server`, `units/agents/data-plane`, `units/homelab`),
 and task IDs are path-based (`//units/hosts/server:test`,
-`//units/agents/agent-jmap:test`). Workspace package, module and distribution
+`//units/agents/data-plane:test`). Workspace package, module and distribution
 names remain globally unique even when two units share a leaf basename.
 
 A group directory is a non-owning, scope-homogeneous container: it contains only
@@ -142,7 +142,7 @@ mise config roots.
 
 Host boot contracts live at `units/hosts/{server,edge,laptop,tang}`, the
 first-party agent stack lives at
-`units/agents/{agent-egress,agent-jmap,agent-runtime,assistant,data-plane}`,
+`units/agents/{agent-egress,agent-runtime,assistant,data-plane}`,
 and the user-scope group lives at `units/dotfiles/`: `units/dotfiles/engine` is
 the code-bearing `kind = "user-env"` unit with `homelab-dotfiles`/`homelab.dotfiles`
 identity and `homelab-dotfiles-*` entry points, while `common`, `personal`,
@@ -225,8 +225,7 @@ units/
                     tests/ pytest suite
                     README.md, runbook.md
   agents/       non-owning machine-scope group (README.md only):
-    agent-egress/ agent-jmap/ data-plane/
-                  application/library source and tests
+    agent-egress/ data-plane/
     agent-runtime/ assistant/
                   unit metadata/documentation (no custom image source)
   homelab/      shared workspace core homelab-core:
@@ -271,7 +270,7 @@ user-scope dotfiles engine/profiles. Every unit at either depth keeps the canoni
 `tests/`, `state/`, `image/`, `shims/`, `README.md` and `runbook.md`.
 
 A suite lives beside the package it owns, for example
-`units/hosts/server/tests/`, `units/agents/agent-jmap/tests/` or
+`units/hosts/server/tests/`, `units/agents/data-plane/tests/` or
 `units/materia/tests/`. Unit-local fixtures live under `tests/fixtures/` inside
 the owning unit; there is no root test tree.
 
@@ -491,12 +490,12 @@ consumer's mount mode is checked against.
 All tracked SOPS ciphertext is one YAML vault at
 `units/materia/state/secrets/vault.yml`, owned by the unit named by each
 top-level root: `components` (Materia component runtime secrets under
-`components.<component>.<secret>`), `hosts` (`hosts.server` boot and install
-outputs), `dotfiles` (`dotfiles.engine` user-machine secrets grouped by tool),
-`tofu` (Cloudflare API tokens and R2 state keys for OpenTofu and CI) and
-`recovery` (the read-only backup R2 key sealed into the recovery blob), followed
-by the SOPS metadata root `sops`. Keys are ordered as
-`components`, `dotfiles`, `hosts`, `recovery`, `tofu`, `sops`. The index and
+`components.<component>.<secret>`), `dotfiles` (legacy shared owner/engine
+leaves retained until the operator migration), `hosts` (`hosts.server` boot and
+runtime-credential source leaves), `tofu` (Cloudflare API tokens and R2 state
+keys for OpenTofu and CI) and `recovery` (the read-only backup R2 key sealed into
+the recovery blob), followed by the SOPS metadata root `sops`. Keys are ordered
+as `components`, `dotfiles`, `hosts`, `recovery`, `tofu`, `sops`. The index and
 policy metadata are plaintext and carry no credential value.
 
 - Component secret names stay component-prefixed `kebab-case` because they

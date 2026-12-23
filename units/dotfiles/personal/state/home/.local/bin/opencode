@@ -7,9 +7,9 @@
 # https://agent.stonecat-jazz.ts.net (or OPENCODE_REMOTE_URL). An explicit
 # `--server` or `--standalone` is the caller's endpoint, not ours.
 #
-# The password is the decrypted file scripts/decrypt-secrets.sh writes, not a
-# value in this script. It is the same coding-server password for the local and
-# the remote endpoint.
+# The password is the owner-only file rendered by the owner-secrets Materia
+# component, not a value in this script. The local and remote endpoints share
+# the same server-password file.
 set -eu
 umask 077
 
@@ -25,7 +25,7 @@ fi
 config=${XDG_CONFIG_HOME:-$HOME/.config}
 local_url=http://127.0.0.1:49374
 remote_url=${OPENCODE_REMOTE_URL:-https://agent.stonecat-jazz.ts.net}
-password_file=$config/opencode/remote-password
+password_file=$config/opencode/server-password
 
 if [ -z "$real" ] || [ ! -x "$real" ]; then
     printf 'opencode: no binary at %s\n' "$HOME/.local/share/mise/shims/opencode" >&2
@@ -58,7 +58,7 @@ fi
 
 if [ ! -r "$password_file" ]; then
     printf 'opencode: no coding-server password at %s\n' "$password_file" >&2
-    printf 'opencode: add dotfiles.engine.opencode.remote_password to units/materia/state/secrets/vault.yml, then run scripts/decrypt-secrets.sh\n' >&2
+    printf 'opencode: the owner-secrets component has not rendered %s\n' "$password_file" >&2
     exit 1
 fi
 

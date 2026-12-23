@@ -28,6 +28,6 @@ def serve():
 
 @pytest.fixture
 def key_file(tmp_path: Path) -> str:
-    path = tmp_path / "agent-fastmail-app-password"
+    path = tmp_path / "agent-fastmail-calendar-password"
     path.write_text(KEY + "\n", encoding="utf-8")
     return str(path)

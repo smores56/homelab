@@ -323,7 +323,7 @@ def test_a_bad_credential_is_a_refusal_with_a_message_not_a_traceback(
     serve, tmp_path, capsys, credential
 ):
     fake = serve(calendars=calendars())
-    key_file = tmp_path / "agent-fastmail-app-password"
+    key_file = tmp_path / "agent-fastmail-calendar-password"
     if credential == "empty":
         key_file.write_text("\n", encoding="utf-8")
 

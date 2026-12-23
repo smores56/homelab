@@ -37,13 +37,12 @@ it lives and an API source is read from its feed, so nothing is collected twice.
 
 The personal assistant (`agent-local`) reaches managed operations through one
 remote MCP server named `gateway` at `http://10.89.75.2:18011/mcp` on the sealed
-`agent-gateway.network` bridge. The `agentgateway` broker federates the curated
-Immich album/asset surface (no asset deletion) and Fastmail mail-folder
-management through the secret-free-at-rest `agent-jmap` adapter, whose session
-discovery is pinned to `https://api.fastmail.com` and whose later requests stay
-on the validated session-selected regional `api.fastmail.com` origin; the broker
-is the only container holding the Immich key and Fastmail API token and has no
-default route. Fixed-listener nftables guards loaded with the gateway and
+`agent-gateway.network` bridge. The `agentgateway` broker federates only the
+curated Immich album/asset surface (no asset deletion); the broker is the only
+container holding the Immich API key and has no default route. Fastmail has no
+JMAP token or adapter and no brokered mailbox tools: mail arrives through the
+Mail-scoped app password and calendar through the Calendars-scoped app password
+of the collectors. Fixed-listener nftables guards loaded with the gateway and
 proxy network units drop host-originated and non-assistant routed traffic to the
 broker and egress proxy ports, leaving only the assistant's fixed addresses
 able to open them. The assistant's built-in `websearch` (TinyFish provider) is
@@ -71,7 +70,7 @@ pull-request and issue operations use the MCP tools, and TinyFish
 `fetch_content`, browser, monitor, dataset, deep-research, profile and wallet
 tools stay denied. The broker's sealed bridges are `agent-tools.network`
 (`10.89.79.0/24`) and `agent-tools-egress.network` (`10.89.80.0/24`); its
-fixed-listener `agent_tools_guard` admits only host uid 968 to `:18014` and
+fixed-listener `agent_tools_guard` admits only host uid 1000 to `:18014` and
 host root to the loopback-published `:18015` for `svc:agent-tools`, dropping
 other host users and routed peers.
 

@@ -163,8 +163,9 @@ DATASET_ROOT_OWNER: dict[str, str] = {
     "raw/sdlc": "smores:smores",
     "raw/github": "smores:smores",
     "raw/wallpapers": "smores:smores",
-    # The assistant is its own principal, not the shared application uid 1000.
-    "state/agent-local": "assistant:assistant",
+    # Numeric agent UIDs, not login accounts: assistant 967, coding 1000.
+    "state/agent-local": "967:967",
+    "state/agent-coding": "1000:1000",
     # The hub runs as root with every capability dropped, so its state
     # directory must be root-owned: a uid-1000 directory at 0750 would make
     # SQLite's open fail with EACCES.
@@ -197,12 +198,12 @@ DATASET_ACL_MODE = "passthrough"
 
 #: Datasets whose tree a container writes while the operator still owns it.
 DATASET_ROOT_ACL: dict[str, str] = {
-    "raw/files": "u:assistant:rX,u:core:rwX,u:smores:rwX",
-    "raw/books": "u:assistant:rX,u:core:rwX,u:smores:rX",
-    "raw/photos": "u:assistant:rX,u:core:rwX,u:smores:rX",
-    "raw/music": "u:assistant:rX,u:core:rX,u:smores:rX",
-    "raw/email": "u:assistant:rX,u:core:rwX,u:smores:rwX",
-    "raw/calendar": "u:assistant:rX,u:core:rwX,u:smores:rwX",
+    "raw/files": "u:967:rX,u:1000:rwX",
+    "raw/books": "u:967:rX,u:1000:rwX",
+    "raw/photos": "u:967:rX,u:1000:rwX",
+    "raw/music": "u:967:rX,u:1000:rX",
+    "raw/email": "u:967:rX,u:1000:rwX",
+    "raw/calendar": "u:967:rX,u:1000:rwX",
 }
 DATASET_ROOT_ACL_DEFAULT: dict[str, str] = dict(DATASET_ROOT_ACL)
 
@@ -210,9 +211,9 @@ DATASET_ROOT_ACL_DEFAULT: dict[str, str] = dict(DATASET_ROOT_ACL)
 #: write targets, the owner's read of the assistant state, and the collector
 #: feed the assistant reads.
 PATH_ACL: dict[str, str] = {
-    "/var/srv/files/todos": "u:assistant:rwX,u:core:rwX,u:smores:rwX",
-    "/var/srv/files/notes": "u:assistant:rwX,u:core:rwX,u:smores:rwX",
-    "/var/lib/state/agent/feeds": "u:assistant:rX",
+    "/var/srv/files/todos": "u:967:rwX,u:1000:rwX",
+    "/var/srv/files/notes": "u:967:rwX,u:1000:rwX",
+    "/var/lib/state/agent/feeds": "u:967:rX",
 }
 PATH_ACL_DEFAULT: dict[str, str] = dict(PATH_ACL)
 
