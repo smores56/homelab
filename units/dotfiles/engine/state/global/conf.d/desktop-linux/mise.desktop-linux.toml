@@ -16,9 +16,6 @@ exclude = ["/*"]
 "~/.local/bin/umbriel-move" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
 "~/.local/bin/umbriel-layout" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
 "~/.local/bin/umbriel-run-or-raise" = { variants = [{ os = "linux" }] }
-# Quadlet units and build fragments under containers/systemd deploy entry by
-# entry, so a config or server change survives without a full group walk.
-"~/.config/containers/systemd" = { mode = "symlink-each", variants = [{ os = "linux" }] }
 "~/.config/fish/conf.d/80-linux.fish" = { variants = [{ os = "linux" }] }
 # The smortress sudo tap's agent socket is a Linux desktop concern.
 "~/.config/shell/env.d/10-ssh-agent.sh" = { variants = [{ os = "linux" }] }
