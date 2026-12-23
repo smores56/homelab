@@ -16,6 +16,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/mount -o remount,rw /boot
 TimeoutStartSec=60
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

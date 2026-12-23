@@ -75,6 +75,7 @@ class BackupService:
     sources: tuple[str, ...]
     hook: str | None = None
     extra_requires: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -223,7 +224,15 @@ BACKUP_SPEC = BackupSpec(
                 ),
                 BackupService(name="sdlc", sources=("/raw/sdlc",)),
                 BackupService(name="agent-local", sources=("/state/agent/local",)),
-                BackupService(name="agent-coding", sources=("/state/agent/coding",)),
+                BackupService(
+                    name="agent-coding",
+                    sources=("/state/agent/coding",),
+                    exclude=(
+                        "/state/agent/coding/.local/share/mise",
+                        "/state/agent/coding/.cache",
+                        "/state/agent/coding/.local/state/mise",
+                    ),
+                ),
                 BackupService(name="zot", sources=("/state/zot",)),
             ),
         ),
@@ -322,6 +331,9 @@ def render_profiles(component: BackupComponent, spec: BackupSpec = BACKUP_SPEC) 
                 f"[profiles.{profile}.backup]",
                 f"source = [{sources}]",
             ]
+            if service.exclude:
+                excluded = ", ".join(f'"{path}"' for path in service.exclude)
+                lines.append(f"exclude = [{excluded}]")
             blocks.append("\n".join(lines))
     return "\n\n".join(blocks) + "\n"
 
@@ -392,7 +404,7 @@ def render_service(
     snapshot = f"resticprofile-{profile}"
     roots = _ordered_roots(service, spec)
     requires = _readiness_units(service, spec)
-    requires.append("sops-decrypt.service")
+    requires.append("backup-secrets-render.service")
     if target.local_mount is not None:
         requires.append(_mount_unit(target))
     requires.extend(service.extra_requires)
@@ -413,6 +425,7 @@ def render_service(
         "[Service]",
         "Type=oneshot",
         "User=root",
+        "PrivateTmp=yes",
         "CacheDirectory=restic",
         "UMask=0077",
     ]

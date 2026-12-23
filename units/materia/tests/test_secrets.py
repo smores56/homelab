@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from homelab.materia.source import (
     BINARY_SUFFIXES,
+    OWNER_MIGRATION_SECRETS,
     SECRET_TOKEN,
     component_names,
     environment_assignments,
@@ -24,8 +25,6 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
         "agent-assistant-password",
         "agent-coding-github-token",
         "agent-coding-password",
-        "agent-fastmail-api-token",
-        "agent-fastmail-app-password",
         "agent-immich-api-key",
         "agent-simplefin-access-url",
         "agent-tinyfish-api-key",
@@ -38,7 +37,7 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
     "immich": {"immich-db-password"},
     "navidrome": set(),
     "opdshelf": {"opdshelf-admin-password"},
-    "principals": set(),
+    "owner-secrets": set(),
     "syncthing": set(),
     "wallpapers": set(),
     "warpgate": {
@@ -70,7 +69,24 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
         for name in component_names(state_root)
     }
     expected_vault = {name: secrets for name, secrets in declared.items() if secrets}
-    assert metadata.components == expected_vault
+    pending = {
+        (component, secret)
+        for component, secrets in metadata.components.items()
+        for secret in secrets
+        if secret not in expected_vault.get(component, ())
+    }
+    assert pending == {
+        ("agent", "agent-fastmail-api-token"),
+        ("agent", "agent-fastmail-app-password"),
+    }
+    assert set(materia_vault.PENDING_VAULT_CLEANUP) == {
+        ("components", "agent", "agent-fastmail-api-token"),
+        ("components", "agent", "agent-fastmail-app-password"),
+    }
+    assert {
+        name: sorted(secret for secret in secrets if (name, secret) not in pending)
+        for name, secrets in metadata.components.items()
+    } == {name: sorted(secrets) for name, secrets in declared.items() if secrets}
 
     tooling_manifests = materia_vault.manifests(repo_root)
     assert {name: sorted(values) for name, values in tooling_manifests.items()} == {
@@ -78,9 +94,10 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     }
     tooling_keys = materia_vault.vault_keys(repo_root)
     assert tooling_keys is not None
-    assert {name: sorted(values) for name, values in tooling_keys.items()} == {
-        name: list(secrets) for name, secrets in expected_vault.items()
-    }
+    assert {
+        name: sorted(secret for secret in values if (name, secret) not in pending)
+        for name, values in tooling_keys.items()
+    } == {name: list(secrets) for name, secrets in expected_vault.items()}
 
 
 CENTRAL_VAULT = """\
@@ -336,6 +353,11 @@ def test_declared_secrets_are_consumed_only_inside_their_owning_component(
         if len(declared_by) > 1:
             errors.append(f"secret {secret!r} is declared by multiple components: {declared_by}")
 
+    gated = {
+        f"materia-{secret}": owner
+        for owner, secrets in OWNER_MIGRATION_SECRETS.items()
+        for secret in secrets
+    }
     for name, secrets in declarations.items():
         component_dir = components_dir / name
         tokens: dict[str, str] = {}
@@ -353,8 +375,20 @@ def test_declared_secrets_are_consumed_only_inside_their_owning_component(
                 errors.append(
                     f"{name}: declares secret {secret!r} but no component resource consumes {token}"
                 )
+        for secret in OWNER_MIGRATION_SECRETS.get(name, ()):
+            if f"materia-{secret}" not in tokens:
+                errors.append(
+                    f"{name}: owner-migration gated secret {secret!r} has no prepared consumer"
+                )
+            if secret in secrets:
+                errors.append(
+                    f"{name}: owner-migration gated secret {secret!r} must not be declared "
+                    "before its vault leaf is encrypted"
+                )
         for token, relative in sorted(tokens.items()):
             if token in declared_tokens:
+                continue
+            if gated.get(token) == name:
                 continue
             other = [
                 owner
@@ -363,6 +397,10 @@ def test_declared_secrets_are_consumed_only_inside_their_owning_component(
             ]
             if other:
                 errors.append(f"{name}/{relative}: consumes {token} declared by {', '.join(other)}")
+            elif token in gated:
+                errors.append(
+                    f"{name}/{relative}: consumes {token} owner-migration gated by {gated[token]}"
+                )
             else:
                 errors.append(
                     f"{name}/{relative}: consumes undeclared Materia secret token {token}"

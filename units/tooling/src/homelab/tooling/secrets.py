@@ -61,6 +61,10 @@ BEGIN = "<!-- BEGIN GENERATED: secrets table (homelab-tooling secrets-index tabl
 END = "<!-- END GENERATED: secrets table -->"
 RUN_REF = re.compile(r"/run/homelab/secrets/([A-Za-z0-9._-]+\.yaml)")
 UNIT_REF = re.compile(r"^Secret=([A-Za-z0-9._-]+)(?:,|$)", re.MULTILINE)
+# Backup runtime secrets are rendered by the Materia backups component from
+# component-scoped Podman secrets; only the two boot outputs are projected from
+# hosts.server into the boot bundle.
+RUNTIME_SECRET_OUTPUTS = frozenset({"restic-password.yaml", "r2-credentials.yaml"})
 
 
 def bundle_relative_path(bundle: str) -> Path:
@@ -665,7 +669,7 @@ def check_secrets(
             continue
         text = (repo / rel).read_text(encoding="utf-8", errors="replace")
         for ref in RUN_REF.findall(text):
-            if ref not in names:
+            if ref not in names and ref not in RUNTIME_SECRET_OUTPUTS:
                 bad(f"{rel}: /run reference {ref} has no index output")
         for ref in UNIT_REF.findall(text):
             # Native Materia components use their own vault namespace.

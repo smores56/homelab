@@ -99,11 +99,8 @@ def test_seed_installs_templates_service_directories_and_ownership(
     assert "tinyfish" not in captured.out.lower() + captured.err.lower()
 
     config_dir = home / ".config" / "opencode"
-    assert mode(config_dir / "opencode.json") == 0o444
-    assert (config_dir / "opencode.json").read_text(
-        encoding="utf-8"
-    ) == '{"model": "local/local-agent"}\n'
-    assert (config_dir / "AGENTS.md").read_text(encoding="utf-8") == "# Assistant\n"
+    assert not (config_dir / "opencode.json").exists()
+    assert not (config_dir / "AGENTS.md").exists()
     service = json.loads((config_dir / "service.json").read_text(encoding="utf-8"))
     assert service == {
         "port": 49376,
@@ -151,7 +148,7 @@ def test_seed_installs_templates_service_directories_and_ownership(
     assert not list(config_dir.glob(".service.*"))
 
 
-def test_seed_keeps_an_operator_edited_account_mapping_and_refreshes_templates(
+def test_seed_keeps_an_operator_edited_account_mapping_and_refreshes_password(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fixture = make_fixture(tmp_path)
@@ -169,7 +166,7 @@ def test_seed_keeps_an_operator_edited_account_mapping_and_refreshes_templates(
     (fixture["secrets"] / "agent-assistant-password").write_text("rotation\n", encoding="utf-8")
     assert server_services.agent_config_seed([]) == 0
     config_dir = home / ".config" / "opencode"
-    assert (config_dir / "opencode.json").read_text(encoding="utf-8") == '{"model": "new"}\n'
+    assert not (config_dir / "opencode.json").exists()
     service = json.loads((config_dir / "service.json").read_text(encoding="utf-8"))
     assert service["password"] == "rotation"
 

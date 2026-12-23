@@ -60,6 +60,7 @@ ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL
 SecurityLabelDisable=true
+Tmpfs=/tmp:rw,size=64m
 
 [Service]
 Type=oneshot

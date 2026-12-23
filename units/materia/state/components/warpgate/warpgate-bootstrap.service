@@ -36,6 +36,7 @@ ExecStart=/usr/bin/podman run --rm --pull=always --network none --read-only \
   --external-host access.stonecat-jazz.ts.net
 ExecStartPost=/usr/bin/bash -ceu 'test -s /var/lib/state/warpgate/db/db.sqlite3 && test -s /var/lib/state/warpgate/tls.certificate.pem && test -s /var/lib/state/warpgate/tls.key.pem && test "$$(stat -c "%%u" /var/lib/state/warpgate/db/db.sqlite3)" = 1000 && test "$$(stat -c "%%u" /var/lib/state/warpgate/tls.certificate.pem)" = 1000 && test "$$(stat -c "%%u" /var/lib/state/warpgate/tls.key.pem)" = 1000 && tmp=/var/lib/state/warpgate/.bootstrap-complete.tmp && rm -f "$$tmp" && install -o 1000 -g 1000 -m 0600 /dev/null "$$tmp" && mv -f "$$tmp" /var/lib/state/warpgate/.bootstrap-complete && rm -f /var/lib/state/warpgate/bootstrap.yaml'
 TimeoutStartSec=600
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

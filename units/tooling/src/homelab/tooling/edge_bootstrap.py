@@ -1,8 +1,10 @@
 """The one operator step on a freshly installed public edge.
 
-It writes only what an image may not carry: the operator's Caddy values, the
-tailnet join key, an optional host key, the tailnet node identity and the
-derived Caddy environment file. Secrets arrive on stdin, never in argv.
+It writes only what an image may not carry: the operator's Caddy values, an
+optional host key, the tailnet node identity and the derived Caddy environment
+file. The operator joins the tailnet by hand (`tailscale up --ssh=false`) and
+stages `/etc/homelab/notifications.yaml` and the machine age identity root-only
+before Materia's first sync; no secret arrives on stdin and no auth key is kept.
 """
 
 from __future__ import annotations
@@ -22,8 +24,6 @@ from pathlib import Path
 from ._common import CliExit, env_default, run
 
 PROG = "edge-bootstrap"
-DOCUMENT_KEYS = ("TS_AUTHKEY",)
-AUTHKEY_RE = re.compile(r"^tskey-[a-z]+-[A-Za-z0-9_-]+$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -40,27 +40,18 @@ def _say(message: str) -> None:
     print(f"{PROG}: {message}")
 
 
-def _warn(message: str) -> None:
-    print(f"{PROG}: {message}", file=sys.stderr)
-
-
 def _note(message: str) -> None:
     print(message)
 
 
 def _usage(code: int) -> None:
     print(
-        """usage: edge-bootstrap [--force] [--commit <40-hex>] [--host-key <path>]
+        """usage: edge-bootstrap [--commit <40-hex>] [--host-key <path>]
 
-  --force          replace a secret this step already wrote (rotation); the
-                   state record, the node ID and every validation stay as they
   --commit <sha>   the commit the booted image was built from, for a host whose
                    image carries no revision label
   --host-key       install this ed25519 host key instead of keeping the one
-                   sshd generated at first boot (not needed for a normal edge)
-
-The secret document arrives on stdin: TS_AUTHKEY, one KEY=value per line,
-optional.""",
+                   sshd generated at first boot (not needed for a normal edge)""",
         file=sys.stderr,
     )
     raise CliExit(code)
@@ -121,15 +112,12 @@ def atomic_write(path: str, content: str) -> None:
 
 def _main(argv: list[str]) -> int:
     os.umask(0o027)
-    force = False
     commit_override = ""
     host_key = ""
     index = 0
     while index < len(argv):
         arg = argv[index]
-        if arg == "--force":
-            force = True
-        elif arg == "--commit":
+        if arg == "--commit":
             commit_override = argv[index + 1] if index + 1 < len(argv) else ""
             index += 1
         elif arg.startswith("--commit="):
@@ -145,7 +133,6 @@ def _main(argv: list[str]) -> int:
             _usage(2)
         index += 1
 
-    secrets_dir = env_default("DEPLOY_SECRETS_DIR", "/etc/homelab")
     state_dir = env_default("EDGE_STATE_DIR", "/var/lib/homelab")
     caddy_dir = env_default("EDGE_CADDY_DIR", "/etc/caddy")
     caddy_config = env_default("EDGE_CADDY_CONFIG", "/var/lib/materia/components/gateway/Caddyfile")
@@ -154,8 +141,8 @@ def _main(argv: list[str]) -> int:
     caddy_home = env_default("EDGE_CADDY_HOME", "/var/lib/caddy")
     ssh_dir = env_default("EDGE_SSH_DIR", "/etc/ssh")
     site_env = f"{caddy_dir}/site.env"
-    authkey_file = f"{secrets_dir}/tailscale-authkey"
     node_id_file = f"{state_dir}/tailnet-node-id"
+    enrolled_marker = f"{state_dir}/tailscale-enrolled"
     tailnet_wait = int(env_default("EDGE_TAILNET_WAIT", "30"))
     tailscale_bin = env_default("TAILSCALE_BIN", "tailscale")
     systemctl_bin = env_default("SYSTEMCTL_BIN", "systemctl")
@@ -165,7 +152,7 @@ def _main(argv: list[str]) -> int:
 
     uid_proc = run(["id", "-u"], capture=True)
     if uid_proc.returncode != 0 or (uid_proc.stdout or "").strip() != "0":
-        _die(f"run as root; it writes {secrets_dir}, {caddy_dir} and the SSH host key")
+        _die(f"run as root; it writes {caddy_dir}, {state_dir} and the SSH host key")
 
     fqdn = os.environ.get("SMORTRESS_FQDN", "")
     acme_email = os.environ.get("EDGE_ACME_EMAIL", "")
@@ -185,62 +172,6 @@ def _main(argv: list[str]) -> int:
     immich_upstream = f"https://immich.{tailnet_domain}"
     opds_upstream = f"https://opds.{tailnet_domain}"
     wallpapers_upstream = f"https://wallpapers.{tailnet_domain}"
-
-    offered: dict[str, str] = {}
-    seen: set[str] = set()
-    for raw in sys.stdin:
-        line = raw[:-1] if raw.endswith("\n") else raw
-        if line.endswith("\r"):
-            line = line[:-1]
-        if not any(not char.isspace() for char in line):
-            continue
-        if "=" not in line:
-            _die("a stdin line is not KEY=value; the document is one KEY=value per line")
-        key, value = line.split("=", 1)
-        if key not in DOCUMENT_KEYS:
-            _die(f"stdin key '{key}' is not one of: {' '.join(DOCUMENT_KEYS)}")
-        if key in seen:
-            _die(f"{key} appears twice on stdin")
-        seen.add(key)
-        offered[key] = value
-
-    for key in DOCUMENT_KEYS:
-        if key in seen and not offered.get(key):
-            _die(f"{key} is blank; omit the line to keep the file it belongs to")
-    value = offered.get("TS_AUTHKEY", "")
-    if value and not AUTHKEY_RE.fullmatch(value):
-        _die("TS_AUTHKEY is not a tailnet auth key (want tskey-auth-...)")
-    for key in DOCUMENT_KEYS:
-        value = offered.get(key, "")
-        if value and any(char.isspace() for char in value):
-            _die(f"{key} carries whitespace; its file holds one value on one line")
-
-    targets = {"TS_AUTHKEY": authkey_file}
-    missing: list[str] = []
-    for key in DOCUMENT_KEYS:
-        path = targets[key]
-        want = offered.get(key, "")
-        if not want:
-            try:
-                if not Path(path).is_file() or Path(path).stat().st_size == 0:
-                    missing.append(key)
-            except OSError:
-                missing.append(key)
-            continue
-        if not Path(path).is_file() or Path(path).stat().st_size == 0:
-            continue
-        try:
-            current = Path(path).read_text(encoding="utf-8").rstrip("\n")
-        except OSError:
-            current = ""
-        if current == want:
-            continue
-        if not force:
-            _die(
-                f"{path} already holds a different value; --force rotates a secret this step wrote"
-            )
-    if missing:
-        _die(f"stdin is missing {' '.join(missing)} and there is no file to keep")
 
     validate = [
         podman_bin,
@@ -332,30 +263,6 @@ def _main(argv: list[str]) -> int:
         _die("cannot restart caddy.service")
     _say(f"wrote {site_env} (0640 root:{caddy_group}) and restarted caddy.service")
 
-    ensure_dir(secrets_dir, 0o700, f"cannot create {secrets_dir}")
-    for key in DOCUMENT_KEYS:
-        value = offered.get(key, "")
-        if not value:
-            continue
-        path = targets[key]
-        if Path(path).is_file() and Path(path).stat().st_size > 0:
-            try:
-                if Path(path).read_text(encoding="utf-8").rstrip("\n") == value:
-                    _say(f"{path} already holds this value; left alone")
-                    continue
-            except OSError:
-                pass
-        try:
-            atomic_write(path, value + "\n")
-        except OSError:
-            _die(f"cannot write {path}")
-        _say(f"wrote {path} (0600)")
-
-    started = run([systemctl_bin, "start", "tailscale-up.service"], capture=False)
-    if started.returncode != 0:
-        _die("cannot start tailscale-up.service")
-    _say("started tailscale-up.service")
-
     if not host_key:
         _say("keeping the host key sshd generated: no --host-key was given")
     else:
@@ -434,21 +341,25 @@ def _main(argv: list[str]) -> int:
         if int(time.time()) >= deadline:
             _die(
                 f"the tailnet is not up ({tailnet_state or f'no answer from {tailscale_bin}'}); "
-                "tailscale-up.service writes /var/lib/homelab/tailscale-enrolled only after "
-                "'tailscale up' succeeds -- read journalctl -u tailscale-up.service, then re-run"
+                "join it on the console with `tailscale up --ssh=false` and re-run"
             )
         time.sleep(1)
 
     ensure_dir(state_dir, 0o700, f"cannot create {state_dir}")
     try:
         atomic_write(node_id_file, tailnet_id + "\n")
+        atomic_write(enrolled_marker, "")
     except OSError:
         _die(f"cannot write {node_id_file}")
     _say(f"pinned tailnet node {tailnet_id} in {node_id_file}")
+    _say("recorded tailnet enrollment in /var/lib/homelab/tailscale-enrolled")
 
     _say("bootstrap complete; this box now holds")
     _note(f"  {site_env}  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the three Service upstreams")
-    _note(f"  {secrets_dir}  the tailscale auth key")
+    _note(
+        "  /etc/homelab/notifications.yaml and /var/lib/homelab/age/keys.txt"
+        "  staged root-only by the operator for Materia"
+    )
     if host_key:
         _note(f"  {ssh_dir}/ssh_host_ed25519_key  the host key you named, installed for sshd")
     else:

@@ -86,10 +86,6 @@ CROSS_DOMAIN_LEGACY: dict[str, str] = {
         "user-env sudo pin check still names the server checkout; the pins move "
         "behind a runtime contract when the root installer retires"
     ),
-    "dotfiles/engine/src/homelab/dotfiles/secrets.py": (
-        "shared central vault decryption for the user profile; tracked as "
-        "cross-domain debt until secrets are projected for the user plane"
-    ),
 }
 FORBIDDEN_IMAGE_COPY_PREFIXES = (
     "units/python-base",

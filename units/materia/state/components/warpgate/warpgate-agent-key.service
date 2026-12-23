@@ -7,13 +7,14 @@
 Description=Register the coding agent's Warpgate SSH public key
 Requires=zfs-ready@state.service warpgate-bootstrap.service warpgate.service
 After=zfs-ready@state.service warpgate-bootstrap.service warpgate.service warpgate-gitops.service
-ConditionPathExists=/var/home/agent/.ssh/id_ed25519_warpgate.pub
+ConditionPathExists=/var/lib/state/agent/coding/.ssh/id_ed25519_warpgate.pub
 OnFailure=deploy-page@%n.service
 
 [Service]
 Type=oneshot
 User=root
-ExecStart=/var/lib/materia/scripts/warpgate-access.sh sync-agent-key /var/home/agent/.ssh/id_ed25519_warpgate.pub
+ExecStart=/var/lib/materia/scripts/warpgate-access.sh sync-agent-key /var/lib/state/agent/coding/.ssh/id_ed25519_warpgate.pub
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target
