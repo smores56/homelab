@@ -1,0 +1,27 @@
+name: sync-local-tree
+on:
+  push:
+    branches:
+      - 'smores/server-boot-static'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: smores/server-boot-static
+      - name: Sync deletions and executable modes
+        run: |
+          set -euo pipefail
+          rm -f -- 'units/boot-helper/src/homelab/boot_helper/ssh_agent_sock.py' 'units/boot-helper/src/homelab/boot_helper/storage_crypttab.py' 'units/hosts/server/src/homelab/server/ssh_agent_sock.py' 'units/hosts/server/state/rootfs/etc/firewalld/zones/bootstrap.xml' 'units/hosts/server/state/rootfs/etc/sysctl.d/90-smortress.conf' 'units/hosts/server/state/rootfs/etc/systemd/system.conf.d/10-watchdog.conf' 'units/hosts/server/state/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf' 'units/hosts/server/state/rootfs/etc/systemd/system/agent-ffs-network.service.d/10-netavark.conf' 'units/hosts/server/state/rootfs/etc/systemd/system/agent-gateway-network.service.d/10-guard.conf' 'units/hosts/server/state/rootfs/etc/systemd/system/agent-proxy-network.service.d/10-guard.conf' 'units/hosts/server/state/rootfs/etc/systemd/system/agent-tools-network.service.d/10-guard.conf' 'units/hosts/server/state/rootfs/usr/lib/systemd/user/ssh-agent-sock.path' 'units/hosts/server/state/rootfs/usr/lib/systemd/user/ssh-agent-sock.service' 'units/hosts/server/state/rootfs/usr/libexec/ssh-agent-sock' 'units/hosts/server/state/scripts/access-bootstrap.sh' 'units/hosts/server/state/systemd/access-bootstrap.service' 'units/hosts/server/state/systemd/cache-quota.service' 'units/hosts/server/state/systemd/cryptsetup-hdd.service' 'units/hosts/server/state/systemd/crypttab-fix.service' 'units/tooling/src/homelab/tooling/storage_crypttab.py'
+          chmod 755 -- 'units/platform/state/greenboot/check/wanted.d/10-data.sh'
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "chore: sync local deletions and modes [skip ci]"
+            git push origin HEAD:smores/server-boot-static
+          fi
