@@ -5,7 +5,6 @@ requires-python = ">=3.14"
 [manifest]
 members = [
     "homelab-agent-egress",
-    "homelab-agent-jmap",
     "homelab-boot-helper",
     "homelab-core",
     "homelab-data-plane",
@@ -182,21 +181,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[[package]]
-name = "homelab-agent-jmap"
-version = "0.0.1"
-source = { editable = "units/agents/agent-jmap" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
-]
-
-[package.metadata]
 
 [package.metadata.requires-dev]
 dev = [{ name = "homelab-core", editable = "units/homelab" }]
