@@ -7,9 +7,9 @@
 # No source is an absolute or home path: relative ones start at the group root.
 include = ["../../../../common/state/mise.common.toml"]
 
-# Agent skills are linked by scripts/link-sdlc-skills.sh so ai-sdlc and
-# dotfiles skills share ~/.agents/skills; the groups exclude .agents instead
-# of deploying it per-file.
+# Agent skills deploy through normal dotfile groups; the shared group excludes
+# .agents so a profile owns its own skills tree, while the work group no
+# longer excludes it.
 # Every machine.
 [dotfile_groups.common]
 root = "../../common/state/home"
@@ -48,7 +48,6 @@ exclude = ["__pycache__", ".agents/**"]
 # palette and opacity, and the same per-machine font size.
 "~/.config/ghostty/config" = { mode = "template" }
 "~/.config/ghostty/theme" = { mode = "template" }
-"~/.config/git/delta.inc" = { mode = "template" }
 # Templates keep their real name where the templating sits only in values, so
 # the editors highlight the source as the file it renders.
 "~/.config/mitos/themes/active.toml" = { source = ".config/mitos/themes/active.toml", mode = "template" }

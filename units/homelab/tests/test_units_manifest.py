@@ -390,7 +390,7 @@ def test_unit_discovery_rejects_depth_overflow_inside_canonical_slots(
         discover_unit_directories(tmp_path)
 
 
-PROFILE_UNIT_NAMES = ("common", "personal", "work", "desktop-linux", "desktop-macos")
+PROFILE_UNIT_NAMES = ("common", "personal")
 
 
 def make_profile_unit(
@@ -430,6 +430,10 @@ def test_every_dotfiles_profile_unit_uses_the_profile_shape(repo_root: Path) -> 
         assert manifest["kind"] == "profile", name
         assert manifest["scope"] == "user", name
         validate_unit_tree(unit)
+    work = repo_root / "units" / "hosts" / "work"
+    manifest = tomllib.loads((work / "unit.toml").read_text(encoding="utf-8"))
+    assert manifest == {"kind": "host", "scope": "machine", "role": "work"}
+    validate_unit_tree(work)
     assert discover_unit_directories(repo_root) == sorted(
         discover_unit_directories(repo_root), key=lambda path: path.as_posix()
     )

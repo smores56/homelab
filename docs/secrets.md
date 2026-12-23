@@ -345,7 +345,6 @@ The helper maps the vault keys once to mode-600 outputs:
 | `dotfiles.engine.opencode.remote_password` | `~/.config/opencode/remote-password` | optional |
 | `components.agent.agent-assistant-password` | `~/.config/opencode/assistant-password` | shared binding to the server assistant secret; no duplicate dotfiles leaf |
 | `dotfiles.engine.ssh.smortress_private_key` | `~/.ssh/id_smortress` | required on personal machines |
-| `dotfiles.engine.zellij.web_token` | `~/.config/zellij/web-token` | optional |
 | `dotfiles.engine.fastmail.calendar_app_password` | `~/.config/noctalia/fastmail-caldav-password` | optional, `desktop-linux` only |
 
 The helper is presence-first: it validates the stored per-output markers and

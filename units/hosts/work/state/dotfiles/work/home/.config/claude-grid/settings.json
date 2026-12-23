@@ -1,0 +1,43 @@
+{
+  "apiKeyHelper": "if command -v baseten >/dev/null 2>&1; then baseten grid token --harness claude-code; else /opt/homebrew/bin/baseten grid token --harness claude-code; fi",
+  "availableModels": [
+    "nvidia/nvidia-nemotron-3-ultra-550b-a55b--baseten",
+    "meta-models/muse-spark-open--baseten[1m]"
+  ],
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://grid.baseten.co",
+    "ANTHROPIC_CUSTOM_HEADERS": "X-Baseten-Grid-Client: claude-code",
+    "ANTHROPIC_MODEL": "meta-models/muse-spark-open--baseten[1m]",
+    "ANTHROPIC_SMALL_FAST_MODEL": "meta-models/muse-spark-open--baseten[1m]",
+    "BASETEN_HARNESS": "1",
+    "CLAUDE_CODE_AUTO_MODE_MODEL": "meta-models/muse-spark-open--baseten[1m]",
+    "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "0",
+    "CLAUDE_CODE_GATEWAY_HINT_HEADERS": "1",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "1048576",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "meta-models/muse-spark-open--baseten[1m]",
+    "CLAUDE_CODE_TETHER_LIVE": "0",
+    "ENABLE_TOOL_SEARCH": "false"
+  },
+  "model": "meta-models/muse-spark-open--baseten[1m]",
+  "modelOverrides": {
+    "meta-models/muse-spark-open--baseten[1m]": "meta-models/muse-spark-open--baseten"
+  },
+  "modelPicker": {
+    "options": [
+      {
+        "label": "Nemotron 3 Ultra",
+        "model": "nvidia/nvidia-nemotron-3-ultra-550b-a55b--baseten"
+      },
+      {
+        "label": "Muse Spark Open",
+        "model": "meta-models/muse-spark-open--baseten[1m]"
+      }
+    ],
+    "replaceBuiltInOptions": true
+  },
+  "modelSettings": {
+    "meta-models/muse-spark-open--baseten[1m]": {
+      "maxEffortLevel": "xhigh"
+    }
+  }
+}

@@ -2698,7 +2698,6 @@ On smortress expected output is `agent-tools 34 tools`,
 credential boundary on both hosts:
 
 ```sh
-sudo units/dotfiles/engine/state/scripts/check-agent-boundary.sh
 sudo jq -e '(.env | keys) == ["SHELL"]' \
   /var/home/agent/.config/opencode/service.json
 sudo test ! -e /var/home/agent/.config/gh/token
@@ -2712,7 +2711,7 @@ sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
     test ! -e /run/secrets/agent-tinyfish-api-key'
 ```
 
-Expected: `check-agent-boundary: all checks passed on <host>`, `true` from the
+Expected: `true` from the
 `jq` check, and no output from the `test`/container commands. Never print either
 secret; rotation of `agent-coding-github-token` restarts only
 `agentgateway-agents.service`, while `agent-tinyfish-api-key` rotation restarts
@@ -4148,8 +4147,6 @@ coding container, OpenSSH expands `~` from the image passwd entry (`/opt/data`)
 rather than `HOME`, so the smortress `agent-coding` Quadlet also mounts
 `/var/home/agent/.ssh` at `/opt/data/.ssh`; `ssh -G smortress` inside the
 container resolves the same managed config, broker key and `known_hosts`.
-`check-agent-boundary.sh` proves that mount and resolution on smortress
-alongside the credential checks. Check the resolved config with
 `ssh -G smortress`; the underlying full connection shape remains equivalent to:
 
 ```sh
@@ -5959,12 +5956,3 @@ tailscale serve status --json | jq '.Services["svc:agent"]'
 
 `svc:agent` must name `http://127.0.0.1:49374`. The route is the rootless
 container's published port; no other volume is involved.
-
-The proof is the root-run script, which covers the user split, the shared
-folder, the assistant principal, the netns and mounts, local-first, and the
-deploy ref:
-
-```sh
-cd ~/Repos/github.com/smores56/homelab
-sudo units/dotfiles/engine/state/scripts/check-agent-boundary.sh
-```

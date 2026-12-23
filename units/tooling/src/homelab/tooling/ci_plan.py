@@ -468,6 +468,8 @@ def _validated_tasks(payload: Any, repo: Path, scope: str) -> list[str]:
 def _user_path_selected(path: str, user_roots: Sequence[str]) -> bool:
     if any(path == root or path.startswith(root + "/") for root in user_roots):
         return True
+    if re.match(r"^units/hosts/[^/]+/state/dotfiles/", path):
+        return True
     if path.startswith("units/homelab/"):
         return True
     return path in {

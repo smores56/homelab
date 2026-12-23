@@ -269,10 +269,6 @@ def run(ctx: Context, report: Report) -> None:
         ctx.has("/var/lib/materia/scripts/principals-check.sh", RUNBOOK),
     )
     report.check(
-        "the runbook runs the boundary proof",
-        ctx.has_line_re(RUNBOOK, r"^sudo .*/state/scripts/check-agent-boundary\.sh$"),
-    )
-    report.check(
         "the runbook proves the owner homeDir and drift repair without moving homes",
         ctx.has(".homeDir", RUNBOOK)
         and ctx.has("home-layout path smores", RUNBOOK)

@@ -13,17 +13,26 @@
 # mise loads only common plus the profile fragments named by the local env
 # selection in miserc.local.toml (or MISE_ENV/-E). Preflight rejects unknown,
 # missing or conflicting selections before dotfiles or user dirs are touched.
-# A checkout that moved leaves mise dotfile state keyed by the old source path;
-# --prune-dotfiles then deletes the links the live entries own, so every other
-# bootstrap undid half the dotfiles.
 [bootstrap.hooks.pre-dotfiles]
-description = "preflight the selected dotfile profiles, install the user dirs, drop dotfile state from another checkout path, unlink the old fish config"
+description = "preflight the selected dotfile profiles, install the user dirs, unlink the old fish config"
 run = '''
 # `theme` re-renders only its own files and needs none of this.
 [ -z "${DOTFILES_THEME_SWAP:-}" ] || exit 0
 checkout="{{ mise_config_dir | canonicalize | dirname }}"
 group_root=$(CDPATH='' cd -- "$checkout/../.." && pwd -P)
 common_home="$group_root/common/state/home"
+# Git checkouts can arrive without executable bits on scripts created by tooling;
+# restore modes from the shebang so symlinked payloads and engine helpers execute.
+home_dir=home
+for root in "$group_root" "$group_root/../hosts"; do
+    [ -d "$root" ] || continue
+    find "$root" -type f \( -path "*/state/$home_dir/*" -o -path "*/state/dotfiles/*/$home_dir/*" -o -path '*/state/scripts/*.sh' \) -print |
+        while IFS= read -r script; do
+            if [ "$(head -c 2 "$script" 2>/dev/null || true)" = "#!" ]; then
+                chmod 0755 "$script" || exit 1
+            fi
+        done || exit 1
+done
 # The repo's fish startup moved to conf.d; unlink the old link before mise shell
 # activation writes its own config.fish. Remove our own link or a dangling one,
 # never another checkout's live file.
@@ -36,60 +45,30 @@ if [ -L "$fish_cfg" ]; then
         rm -f "$fish_cfg"
     fi
 fi
-# Before the dotfiles step prunes the old links, record which are ours; a full
-# bootstrap retires them after the replacements exist.
-sh "$checkout/scripts/retire-old-units.sh" record "$checkout"
 sh "$checkout/scripts/detect-envs.sh" --check "{{ mise_env | default(value=[]) | join(sep=",") }}" || exit 1
 DOTFILES_ENVS="{{ mise_env | default(value=[]) | join(sep=",") }}" \
     sh "$checkout/scripts/install-user-dirs.sh"
-sh "$checkout/scripts/prune-dotfile-state.sh"
 '''
 
-# Any apply that gets this far succeeded, so the failure the hourly job's
-# unattended apply left for the prompt is stale. The fetch job writes it.
-# The opencode plugin tree needs no linker here: the group's symlink-each
-# deploys plugins/ as per-file links in the dotfiles step before this hook runs.
+# Any apply that gets this far succeeded, so the failure the 15-minute owner
+# job left for the prompt is stale. The fetch job writes it.
 [bootstrap.hooks.post-dotfiles]
-description = "clear the failed unattended apply marker, link the agent skills, reload AeroSpace"
+description = "clear the failed unattended apply marker and reload AeroSpace"
 run = '''
 [ -z "${DOTFILES_THEME_SWAP:-}" ] || exit 0
 rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-apply.failed"
-sh "{{ mise_config_dir | canonicalize | dirname }}/scripts/link-sdlc-skills.sh"
-# Each OpenCode server carries one project: its owner's home. Name it after the
-# server's role and delete the other projects. The assistant's dataset is
-# root-owned, so this prints that one privileged command instead.
-sh "{{ mise_config_dir | canonicalize | dirname }}/scripts/prune-opencode-projects.sh" \
-    || printf 'opencode project setup failed\n' >&2
 if command -v aerospace >/dev/null 2>&1; then aerospace reload-config || printf 'aerospace reload-config failed\n' >&2; fi
 '''
 
 # Runs only at the end of a full bootstrap (`--only` skips it, `--skip` of other
 # parts does not), which is what delivers what the fetch job flagged.
 [bootstrap.hooks.final]
-description = "retire the old unit and agent files, rebind the sudo agent, set a first color scheme, clear the bootstrap-needed marker"
+description = "set a first color scheme and clear the failure marker"
 run = '''
-checkout="{{ mise_config_dir | canonicalize | dirname }}"
-sh "$checkout/scripts/retire-old-units.sh" apply "$checkout"
-# A retired ssh-agent unlinks its -a socket when it exits, and the replacement
-# binds the same path. The units step starts the replacement before this hook
-# stops the old unit, so the retirement unlinks the live socket; and when the
-# old unit was pruned before the units step's daemon-reload, the stop can miss
-# its process and leave it alive to unlink the path later. Either way the
-# replacement stays "active" with no socket and sudo silently falls back to
-# the password. Kill any agent still naming the path and rebind the
-# replacement; its ExecStartPost loads the handles again.
-if command -v systemctl >/dev/null 2>&1 &&
-    systemctl --user cat dev.mise.ssh-agent.service >/dev/null 2>&1; then
-    if command -v pkill >/dev/null 2>&1; then
-        pkill -f '^/usr/bin/ssh-agent -D -a [^ ]*/\.ssh/agent\.sock$' 2>/dev/null || true
-        sleep 0.2
-    fi
-    systemctl --user restart dev.mise.ssh-agent.service
-fi
 # A first bootstrap rendered the themed files unthemed; the schemes clone exists
 # now, unless --only skipped it.
 [ ! -d "$HOME/.local/share/tinted-theming/schemes" ] || "$HOME/.local/bin/theme" ensure
-rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-bootstrap.needed"
+rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-apply.failed"
 '''
 
 [tasks.bootstrap]
@@ -97,7 +76,6 @@ description = "Install the pieces mise does not manage declaratively"
 depends = [
   "build:cbonsai",
   "build:yubikey-touch-detector",
-  "build:umbriel-focus-or-tab",
   "install:zjstatus",
 ]
 dir = "{{ mise_config_dir | canonicalize | dirname }}"
@@ -108,14 +86,9 @@ description = "Build cbonsai from the pinned upstream source"
 run = 'MISE_ENV=build mise -C "{{ mise_config_dir | canonicalize | dirname }}" run cbonsai-build'
 
 [tasks."build:yubikey-touch-detector"]
-description = "Build the YubiKey touch detector from the pinned upstream source"
+description = "Install the YubiKey touch detector from the pinned upstream release or patched source"
 run = 'MISE_ENV=build mise -C "{{ mise_config_dir | canonicalize | dirname }}" run yubikey-touch-detector-build'
-
-[tasks."build:umbriel-focus-or-tab"]
-description = "Build the tab-aware focus helper for Umbriel"
-run = 'MISE_ENV=build mise -C "{{ mise_config_dir | canonicalize | dirname }}" run umbriel-focus-or-tab-build'
 
 [tasks."install:zjstatus"]
 description = "Install the pinned zjstatus status-bar plugin"
 run = 'sh "{{ mise_config_dir | canonicalize | dirname }}/scripts/install-zjstatus.sh"'
-

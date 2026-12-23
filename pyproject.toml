@@ -13,18 +13,17 @@ requires-python = ">=3.14"
 # the next user-scope group; a future group adds its glob here, to root
 # mise.toml config_roots, and to the workspace exclude list below.
 members = ["units/*", "units/hosts/*", "units/agents/*", "units/dotfiles/*"]
-# Group directories are non-owning containers, the state-only dotfiles profile
-# units carry no Python package, and the image-only units carry no package;
-# keep the member globs while excluding these paths from the uv workspace.
+# Group directories are non-owning containers, the pseudo-host and state-only
+# dotfiles profile units carry no Python package, and the image-only units carry
+# no package; keep the member globs while excluding these paths from the uv
+# workspace.
 exclude = [
   "units/hosts",
+  "units/hosts/work",
   "units/agents",
   "units/dotfiles",
   "units/dotfiles/common",
   "units/dotfiles/personal",
-  "units/dotfiles/work",
-  "units/dotfiles/desktop-linux",
-  "units/dotfiles/desktop-macos",
   "units/python-base",
   "units/agents/agent-runtime",
   "units/agents/assistant",

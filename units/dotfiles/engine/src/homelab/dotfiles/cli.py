@@ -11,14 +11,9 @@ import sys
 from . import (
     bootstrap,
     desktop_theme,
-    dotfiles_state,
-    opencode_projects,
-    retire,
     secrets,
-    skills,
     sudo,
     user_dirs,
-    yubikey,
     zellij_plugin,
 )
 
@@ -28,14 +23,8 @@ COMMANDS = {
     "install-desktop-theme": desktop_theme.main,
     "install-user-dirs": user_dirs.main,
     "install-zjstatus": zellij_plugin.zjstatus_main,
-    "link-sdlc-skills": skills.main,
-    "opencode-projects": opencode_projects.main,
-    "prune-dotfile-state": dotfiles_state.main,
-    "prune-opencode-projects": opencode_projects.main,
-    "retire-old-units": retire.main,
     "add-sudo-credential": sudo.add_credential_main,
     "check-sudo-pins": sudo.check_pins_main,
-    "check-yubikey-interfaces": yubikey.main,
 }
 
 

@@ -762,7 +762,7 @@ def test_only_documented_runtime_shell_files_remain() -> None:
         if not path.is_file() or path.is_symlink():
             continue
         relative = path.relative_to(UNIT).as_posix()
-        if relative.startswith("state/sysext/"):
+        if relative.startswith(("state/sysext/", "state/dotfiles/")):
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         if text.startswith("#!/bin/sh") or text.startswith("#!/usr/bin/env bash"):

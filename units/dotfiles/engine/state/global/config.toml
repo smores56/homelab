@@ -36,10 +36,6 @@ _.file = [
 ]
 
 [tools]
-# tofu/opentofu for homelab and the Cloudflare state.
-opentofu = "1.13.11"
-# butane renders homelab's ignition; units/tooling/src/homelab/tooling/render_ignition.py pins 0.29.x.
-"aqua:coreos/butane" = "0.29.0"
 python = "3.15.3"
 gh = "2.107.0"
 # jq and ImageMagick are user tools; the laptop bootc image no longer packages them or wl-clipboard.
@@ -55,7 +51,7 @@ uv = "0.13.14"
 shellcheck = "0.12.0"
 # shellcheck only lints; shfmt is the shell formatter.
 "aqua:mvdan/sh" = "3.15.0"
-# The homelab gate runs both; yamllint is pipx like basedpyright.
+# The homelab gate runs both; yamllint is pipx.
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:fish-shell/fish-shell" = "4.9.3"
 "github:Gobidev/pfetch-rs" = "3.1.1"
@@ -66,22 +62,24 @@ shellcheck = "0.12.0"
 "aqua:jesseduffield/lazygit" = "0.67.0"
 "aqua:sxyazi/yazi" = "26.9.1"
 "aqua:ajeetdsouza/zoxide" = "0.11.0"
-"aqua:dandavison/delta" = "0.23.0"
+# Difftastic owns structural diffs on every platform; delta is retired.
+"aqua:Wilfred/difftastic" = "0.72.0"
 # The desktop app is the native image package on Linux (the Flatpak cannot use
 # system authentication); this is the CLI that scripts call for `op inject`,
 # `op run` and `op item`. aqua's http entry resolves the same cache.agilebits.com
 # zip for linux and darwin, so the work Mac needs no .pkg.
 "aqua:1password/cli" = "2.43.0"
 # Language servers. No npm servers: a mise node would shadow the work Mac's nvm
-# node. No mdformat: its plugins cannot be dependency-locked.
+# node. No mdformat: its plugins cannot be dependency-locked. ty pairs with
+# ruff and replaces basedpyright.
 "aqua:astral-sh/ruff" = "0.17.7"
+"aqua:astral-sh/ty" = "1.5.0"
 "github:Feel-ix-343/markdown-oxide" = "0.25.12"
-"github:Automattic/harper" = { version = "3.4.0", bin = "harper-ls" }
 "github:LuaLS/lua-language-server" = "3.19.2"
 "pipx:yamllint" = "1.38.0"
-"pipx:basedpyright" = "1.40.2"
-"github:umputun/revdiff" = "1.15.0"
-"github:agynio/gh-pr-review" = { version = "1.6.2", bin = "gh-pr-review" }
+# Stacked PRs on every machine; work/.local/share/gh/extensions names it a gh
+# extension.
+"github:github/gh-stack" = "0.3.0"
 # todo.txt TUI; the list is the Syncthing file plane at ~/Sync/todos.
 "github:webstonehq/tuxedo" = "2026.12.1"
 "aqua:tamasfe/taplo" = "0.10.0"
@@ -108,8 +106,11 @@ bash = true
 zsh = true
 fish = "auto"
 
+# The owner-domain 15-minute job: fetch registered checkouts, fast-forward the
+# homelab checkout, and run the full owner bootstrap when HEAD moved or a prior
+# bootstrap failure marker remains. No root/Materia updater owns dotfiles.
 [bootstrap.linux.systemd.units.git-fetch]
-description = "Fetch every registered checkout"
+description = "Fetch registered checkouts and apply homelab dotfiles updates"
 type = "oneshot"
 exec_start = "~/.local/bin/git-fetch-all"
 timeout_start_sec = "15min"
@@ -120,9 +121,9 @@ start = false
 wanted_by = []
 
 [bootstrap.linux.systemd.units.git-fetch-timer]
-description = "Hourly fetch of registered checkouts"
-on_calendar = "*-*-* *:17:00"
-randomized_delay_sec = "10min"
+description = "Run the owner dotfiles update every 15 minutes"
+on_calendar = "*-*-* *:00/15:00"
+randomized_delay_sec = "30s"
 persistent = true
 unit = "git-fetch"
 start = false
@@ -140,9 +141,8 @@ StartLimitBurst=3
 
 # launchd hands a job no shell and discards stdio, so the wrapper resolves $HOME
 # and truncates its log past 1 MiB; the fetch itself is the script the Linux
-# timer runs.
+# timer runs. StartInterval runs every 15 minutes, matching the Linux timer.
 [bootstrap.macos.launchd.agents.git-fetch]
 program = "/bin/sh"
 args = ["-c", 'umask 077; log="$HOME/Library/Logs/git-fetch.log"; if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1048576 ]; then : >"$log"; fi; exec "$HOME/.local/bin/git-fetch-all" >>"$log" 2>&1']
-start_calendar_interval = [{ minute = 17 }]
-
+start_interval = 900

@@ -333,6 +333,9 @@ def test_machine_tracked_excludes_the_user_units() -> None:
     tracked = machine_tracked(REPO)
     assert "units/hosts/server/image/modules.txt" in tracked
     assert not any(path.startswith("units/dotfiles/") for path in tracked)
+    assert not any(
+        path.startswith("units/hosts/") and "/state/dotfiles/" in path for path in tracked
+    )
 
 
 def test_machine_tracked_excludes_grouped_user_units_in_git_fixture(tmp_path: Path) -> None:
@@ -341,6 +344,8 @@ def test_machine_tracked_excludes_grouped_user_units_in_git_fixture(tmp_path: Pa
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     for relative in (
         "units/dotfiles/work/state/file",
+        "units/hosts/laptop/state/dotfiles/desktop-linux/home/file",
+        "units/hosts/work/state/dotfiles/work/mise.work.toml",
         "units/hosts/server/image/modules.txt",
     ):
         path = repo / relative
@@ -350,3 +355,6 @@ def test_machine_tracked_excludes_grouped_user_units_in_git_fixture(tmp_path: Pa
     tracked = machine_tracked(repo)
     assert "units/hosts/server/image/modules.txt" in tracked
     assert not any(path.startswith("units/dotfiles/") for path in tracked)
+    assert not any(
+        path.startswith("units/hosts/") and "/state/dotfiles/" in path for path in tracked
+    )

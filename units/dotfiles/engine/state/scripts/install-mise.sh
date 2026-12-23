@@ -20,8 +20,8 @@ die() {
 root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd -P)
 unit_root=$(dirname -- "$root")
 CHECKOUT=$HOME/Repos/github.com/smores56/homelab
-# mise keys its dotfile state by this path and prune-dotfile-state.sh compares
-# physical ones, so an operator's leftover ~/Repos link is resolved.
+# mise keys its dotfile state by this path, so an operator's leftover ~/Repos
+# link is resolved to the physical checkout.
 if [ -d "$CHECKOUT" ]; then
   CHECKOUT=$(CDPATH='' cd -- "$CHECKOUT" && pwd -P)
 fi

@@ -33,10 +33,9 @@ export BAT_THEME=ansi
 export MANPAGER="sh -c 'col -bx | bat -l man -p'"
 
 export SDLC_REPO=smores56/ai-sdlc-state
-# The ai-sdlc checkout: the CLI and the agent skills. The registry
-# issues live in is the state tree, named by SDLC_REPO above. A machine that
-# made no clone names no path -- flow and the skills link step would read a
-# checkout that is not there -- so the export follows the directory.
+# The ai-sdlc checkout: the CLI that uses the ledger. The registry issues
+# live in is the state tree, named by SDLC_REPO above. A machine that made no
+# clone names no path, so the export follows the directory.
 [ -d "$HOME/Repos/github.com/smores56/ai-sdlc" ] &&
   export SDLC_CHECKOUT="$HOME/Repos/github.com/smores56/ai-sdlc"
 # The file-state ledger sdlc writes and reads.

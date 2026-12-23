@@ -1608,6 +1608,10 @@ def check_shell(ctx: Context) -> None:
             # through the repository shell linters, not the shim README list.
             if path.relative_to(state_dir).parts[0] == "sysext":
                 continue
+            # Host dotfiles payloads are user-domain scripts documented by the
+            # dotfiles engine README, not machine runtime scripts.
+            if path.relative_to(state_dir).parts[0] == "dotfiles":
+                continue
             try:
                 first = path.read_text(encoding="utf-8").splitlines()[:1]
             except (OSError, UnicodeDecodeError):

@@ -303,7 +303,6 @@ def test_retired_installer_and_updater_are_absent(repo_root: Path, state_root: P
     assert "agent-coding/opencode.json" not in laptop_manifest
 
     for path in (
-        repo_root / "units/dotfiles/engine/tests/test_agent_scripts.py",
         repo_root / "units/dotfiles/engine/tests/test_one_coordinator.py",
         repo_root / "units/dotfiles/engine/README.md",
         repo_root / "units/hosts/server/runbook.md",

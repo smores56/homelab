@@ -1,9 +1,9 @@
 #!/bin/sh
-# Builds the tab-aware focus helper into ~/.local/bin. Runs as the
-# `umbriel-focus-or-tab-build` task, so mise has already put the build lane's
-# zig on PATH; a system C++ compiler is preferred when it exists because it
-# compiles this file faster. The helper is Linux-only: Umbriel has no macOS
-# build.
+# Builds the tab-aware focus helper into ~/.local/bin directly from the
+# checked-in source for ad hoc use. It is not a bootstrap or build task and no
+# pinned toolchain compiles it: run it by hand where a C++ compiler and
+# nlohmann/json headers are available. The helper is Linux-only: Umbriel has no
+# macOS build.
 #
 # The source is a single file, but it needs nlohmann/json's header. An explicit
 # NLOHMANN_JSON_INCLUDE or a distro package is used first; otherwise the pinned
@@ -69,15 +69,9 @@ else
   json_include=$cache
 fi
 
-if command -v c++ >/dev/null 2>&1; then
-  compiler=system
-  compiler_id=$(c++ --version 2>/dev/null | head -n 1)
-elif command -v zig >/dev/null 2>&1; then
-  compiler=zig
-  compiler_id="zig $(zig version)"
-else
-  die "no C++ compiler on PATH; run this through mise"
-fi
+command -v c++ >/dev/null 2>&1 ||
+  die "no C++ compiler on PATH; install one before running this helper by hand"
+compiler_id=$(c++ --version 2>/dev/null | head -n 1)
 header_digest=$(digest "$json_include/nlohmann/json.hpp")
 
 # A rebuild is deterministic from the source, header, compiler and this script,
@@ -96,14 +90,7 @@ mkdir -p "$destdir"
 tmp=$(mktemp "$destdir/.umbriel-focus-or-tab.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT HUP INT TERM
 
-compile() {
-  if [ "$compiler" = zig ]; then
-    zig c++ "$@"
-  else
-    c++ "$@"
-  fi
-}
-compile -O2 -std=c++23 -Wall -Wextra -Wshadow -Wpedantic -Wl,-s \
+c++ -O2 -std=c++23 -Wall -Wextra -Wshadow -Wpedantic -Wl,-s \
   -I"$json_include" "$source" -o "$tmp" ||
   die "the helper did not compile"
 

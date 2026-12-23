@@ -32,15 +32,6 @@ fail() {
   exit 1
 }
 
-# The sdlc CLI and skills live in smores56/ai-sdlc, not this checkout. Give
-# the bootstrap a fixture checkout so the post-dotfiles linker has a target.
-sdlc_checkout=$HOME/ci-ai-sdlc
-mkdir -p "$sdlc_checkout/skills/sdlc"
-printf '%s\n' '---' 'name: sdlc' '---' >"$sdlc_checkout/skills/sdlc/SKILL.md"
-printf '%s\n' 'import sys' 'print("ok")' >"$sdlc_checkout/sdlc_commands.py"
-SDLC_CHECKOUT=$sdlc_checkout
-export SDLC_CHECKOUT
-
 case $env_set in
   *personal*) email=sam@sammohr.dev ;;
   *work*) email=smohr@blitzy.com ;;
@@ -58,6 +49,11 @@ export MISE_TRUSTED_CONFIG_PATHS
 rm -rf "$source"
 mkdir -p "$source/units"
 cp -a "$root/units/dotfiles" "$source/units/dotfiles"
+for host in laptop work; do
+  mkdir -p "$source/units/hosts/$host/state"
+  cp -a "$root/units/hosts/$host/unit.toml" "$source/units/hosts/$host/unit.toml"
+  cp -a "$root/units/hosts/$host/state/dotfiles" "$source/units/hosts/$host/state/dotfiles"
+done
 printf 'min_version = "2026.12.13"\n' >"$source/mise.toml"
 git -C "$source" init -q
 git -C "$source" add -A
@@ -86,7 +82,8 @@ MISE_CONFIG_DIR=$from_dir/units/dotfiles/engine/state/global DOTFILES_ENVS=$env_
 # executable bit, so a fresh clone would hide a copy entry that forgot
 # `permissions`. Make the applied sources match the live tree so the mode
 # assertions below fail when the installed mode comes from the source.
-for state in "$from_dir"/units/dotfiles/*/state; do
+for state in "$from_dir"/units/dotfiles/*/state "$from_dir"/units/hosts/*/state/dotfiles/*; do
+  [ -d "$state" ] || continue
   chmod -R g+rwX "$state"
   find "$state" -type d -exec chmod g+s {} +
 done
@@ -119,6 +116,7 @@ payload_link() {
   target=$target_dir/$(basename -- "$raw")
   case $target in
     "$from_dir_phys"/units/dotfiles/*/state/home/*) ;;
+    "$from_dir_phys"/units/hosts/*/state/dotfiles/*/home/*) ;;
     *) fail "$1 links to $raw (resolves to $target), not a profile state/home payload" ;;
   esac
 }
@@ -132,9 +130,9 @@ find "$HOME" -type l -exec sh -c '
       target_dir=$(dirname -- "$target")
     resolved=$target_dir/$(basename -- "$target")
     case $resolved in
-      */units/dotfiles/common/state/*|*/units/dotfiles/personal/state/*|*/units/dotfiles/work/state/*|*/units/dotfiles/desktop-linux/state/*|*/units/dotfiles/desktop-macos/state/*)
+      */units/dotfiles/common/state/*|*/units/dotfiles/personal/state/*|*/units/hosts/laptop/state/dotfiles/*|*/units/hosts/work/state/dotfiles/*)
         case $resolved in
-          */units/dotfiles/*/state/home/*) ;;
+          */units/dotfiles/*/state/home/*|*/units/hosts/*/state/dotfiles/*/home/*) ;;
           *)
             printf "apply-lane: %s links outside profile state/home: %s\n" "$link_path" "$resolved" >&2
             exit 1
@@ -169,11 +167,9 @@ present "$HOME/.config/fish/config.fish"
 grep -q 'mise activate fish' "$HOME/.config/fish/config.fish" ||
   fail "config.fish does not activate mise"
 payload_link "$HOME/.config/mitos/config.toml"
-present "$HOME/.config/mimeapps.list"
-present "$HOME/.local/share/applications/dev.zellij.Zellij.desktop"
 payload_link "$HOME/.local/bin/sdlc"
-present "$HOME/.agents/skills/sdlc/SKILL.md"
-case $env_set in *work*) present "$HOME/.claude/skills/sdlc/SKILL.md" ;; esac
+present "$HOME/.local/bin/wallpapers"
+case $env_set in *work*) present "$HOME/.agents/skills/claude-bg/SKILL.md" ;; esac
 case $env_set in
   *personal*)
     mode_is "$HOME/.local/bin/opencode" 755
@@ -186,10 +182,11 @@ case $env_set in
     absent "$HOME/.local/bin/opencode-desktop"
     absent "$HOME/.local/bin/opencode-desktop-seed"
     absent "$HOME/.local/share/applications/ai.opencode.desktop.desktop"
+    absent "$HOME/.local/bin/umbriel-focus-or-tab"
     mode_is "$HOME/.local/bin/umbriel-move" 755
     mode_is "$HOME/.local/bin/umbriel-layout" 755
-    [ -x "$HOME/.local/bin/umbriel-focus-or-tab" ] ||
-      fail "the Umbriel focus helper was not built"
+    present "$HOME/.config/mimeapps.list"
+    present "$HOME/.local/share/applications/dev.zellij.Zellij.desktop"
     grep -q 'x-scheme-handler/opencode=ai.opencode.opencode.desktop' "$HOME/.config/mimeapps.list" ||
       fail "the OpenCode Flatpak is not the opencode scheme handler"
     ;;

@@ -5,405 +5,13 @@ from __future__ import annotations
 import hashlib
 import os
 import socket
-import sqlite3
 import stat
+import subprocess
 import tarfile
 from pathlib import Path
 
 import pytest
 from conftest import write_executable
-
-# --- prune-dotfile-state ----------------------------------------------------
-
-
-def record(path: Path, source: str, target: str, links: list[tuple[str, str]]) -> None:
-    lines = ["version = 1", f'source = "{source}"', f'target = "{target}"']
-    for link_source, link_target in links:
-        lines.extend(["", "[[links]]", f'source = "{link_source}"', f'target = "{link_target}"'])
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def group_record(path: Path, group: str, home: Path, paths: list[tuple[str, str]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = ["version = 1", f'group = "{group}"']
-    for link, target in paths:
-        lines.extend(
-            ["", "[[paths]]", f'target = "{target}"', f'root = "{home}"', f'link = "{link}"']
-        )
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def dotfiles_state_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
-    home = tmp_path / "home"
-    state_home = tmp_path / "xdg-state"
-    checkout = tmp_path / "checkout"
-    group = checkout / "units/dotfiles"
-    engine_state = group / "engine/state"
-    for profile in ("common", "personal", "work", "desktop-linux", "desktop-macos"):
-        (group / profile / "state/home").mkdir(parents=True)
-    engine_state.mkdir(parents=True, exist_ok=True)
-    records = state_home / "mise/dotfiles"
-    records.mkdir(parents=True)
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
-    monkeypatch.setenv("HOMELAB_DOTFILES_STATE", str(engine_state))
-    return {
-        "home": home,
-        "records": records,
-        "checkout": checkout,
-        "group": group,
-        "engine": engine_state,
-        "common": group / "common/state/home",
-        "personal": group / "personal/state/home",
-        "work": group / "work/state/home",
-    }
-
-
-def test_dotfiles_state_prunes_foreign_records_but_preserves_live_roots(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from homelab.dotfiles import dotfiles_state
-
-    layout = dotfiles_state_layout(tmp_path, monkeypatch)
-    home, state = layout["home"], layout["records"]
-    engine, common, personal = layout["engine"], layout["common"], layout["personal"]
-    (common / ".config/gh").mkdir(parents=True)
-    (personal / ".config/git").mkdir(parents=True)
-    (engine / "global/conf.d").mkdir(parents=True)
-    (engine / "global/conf.d/dotfiles.toml").write_text("# engine\n", encoding="utf-8")
-    (home / ".config/gh").mkdir(parents=True)
-    (home / ".config/gh/retired.yml").write_text("x\n", encoding="utf-8")
-
-    # Live engine and both clean/literal-`..` profile sources are preserved.
-    record(
-        state / "engine.toml",
-        str(engine / "global/conf.d/dotfiles.toml"),
-        str(home / ".config/engine"),
-        [],
-    )
-    record(
-        state / "live.toml",
-        str(common / ".config/gh"),
-        str(home / ".config/gh"),
-        [(str(common / ".config/gh/config.yml"), str(home / ".config/gh/config.yml"))],
-    )
-    record(
-        state / "personal.toml",
-        str(personal / ".config/git"),
-        str(home / ".config/git"),
-        [(str(personal / ".config/git/config"), str(home / ".config/git/config"))],
-    )
-    group_record(
-        state / "groups/common.toml",
-        "common",
-        home,
-        [
-            (
-                f"{engine}/../../common/state/home/.config/gh/config.yml",
-                str(home / ".config/gh/config.yml"),
-            )
-        ],
-    )
-    # A legacy checkout and other stale roots are foreign.
-    record(
-        state / "ghq.toml",
-        str(home / "ghq/github.com/smores56/dotfiles/common/.config/gh"),
-        str(home / ".config/gh"),
-        [
-            (
-                str(home / "ghq/github.com/smores56/dotfiles/common/.config/gh/config.yml"),
-                str(home / ".config/gh/config.yml"),
-            )
-        ],
-    )
-    record(
-        state / "dotfiles.toml",
-        str(home / ".dotfiles/home/.config/gh"),
-        str(home / ".config/gh"),
-        [
-            (
-                str(home / ".dotfiles/home/.config/gh/config.yml"),
-                str(home / ".config/gh/config.yml"),
-            ),
-            (
-                str(home / ".dotfiles/home/.config/gh/retired.yml"),
-                str(home / ".config/gh/retired.yml"),
-            ),
-        ],
-    )
-    record(
-        state / "orphaned.toml",
-        str(home / "dotfiles/common/.config/removed"),
-        str(home / ".config/removed"),
-        [(str(home / "dotfiles/common/.config/removed/x"), str(home / ".config/removed/x"))],
-    )
-    (state / "nosource.toml").write_text(
-        f'version = 1\ntarget = "{home}/.config/git/machine.inc"\n', encoding="utf-8"
-    )
-    group_record(
-        state / "groups/home.toml",
-        "home",
-        home,
-        [
-            (str(home / "old/home/.config/gh/config.yml"), str(home / ".config/gh/config.yml")),
-            (str(home / "old/home/.config/gh/retired.yml"), str(home / ".config/gh/retired.yml")),
-        ],
-    )
-    assert dotfiles_state.main([]) == 0
-    assert "updated 4 state file(s)" in capsys.readouterr().err
-    assert (state / "live.toml").is_file()
-    assert (state / "personal.toml").is_file()
-    assert (state / "engine.toml").is_file()
-    assert (state / "groups/common.toml").is_file()
-    assert (state / "nosource.toml").is_file()
-    assert not (state / "ghq.toml").exists()
-    assert not (state / "orphaned.toml").exists()
-    assert "[[" in (state / "dotfiles.toml").read_text(encoding="utf-8")
-    assert "retired.yml" in (state / "dotfiles.toml").read_text(encoding="utf-8")
-    assert "config/gh/config.yml" not in (state / "dotfiles.toml").read_text(encoding="utf-8")
-    assert (state / "groups/home.toml").is_file()
-    assert "retired.yml" in (state / "groups/home.toml").read_text(encoding="utf-8")
-    assert "config/gh/config.yml" not in (state / "groups/home.toml").read_text(encoding="utf-8")
-
-
-def test_dotfiles_state_treats_old_root_and_parent_sources_as_foreign(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from homelab.dotfiles import dotfiles_state
-
-    layout = dotfiles_state_layout(tmp_path, monkeypatch)
-    home, state = layout["home"], layout["records"]
-    engine, common = layout["engine"], layout["common"]
-    (common / ".config/gh").mkdir(parents=True)
-    (home / ".config/gh").mkdir(parents=True)
-    record(
-        state / "live.toml",
-        str(common / ".config/gh"),
-        str(home / ".config/gh"),
-        [(str(common / ".config/gh/config.yml"), str(home / ".config/gh/config.yml"))],
-    )
-    old_root = layout["checkout"] / "old/state/common/.config/gh"
-    (layout["checkout"] / "old").mkdir(parents=True)
-    # This source starts with the engine path string but resolves outside it.
-    record(
-        state / "literal.toml",
-        f"{engine}/../../old/state/common/.config/gh",
-        str(home / ".config/gh"),
-        [(str(old_root / "config.yml"), str(home / ".config/gh/config.yml"))],
-    )
-    record(
-        state / "old-root.toml",
-        str(old_root),
-        str(home / ".config/gh"),
-        [(str(old_root / "config.yml"), str(home / ".config/gh/config.yml"))],
-    )
-    assert dotfiles_state.main([]) == 0
-    assert not (state / "literal.toml").exists()
-    assert not (state / "old-root.toml").exists()
-    assert (state / "live.toml").is_file()
-
-
-def test_dotfiles_state_preserves_records_through_symlinked_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from homelab.dotfiles import dotfiles_state
-
-    layout = dotfiles_state_layout(tmp_path, monkeypatch)
-    home, state = layout["home"], layout["records"]
-    checkout = layout["checkout"]
-    alt = tmp_path / "alt"
-    alt.symlink_to(checkout)
-    alt_engine = alt / "units/dotfiles/engine/state"
-    alt_personal = alt / "units/dotfiles/personal/state/home"
-    monkeypatch.setenv("HOMELAB_DOTFILES_STATE", str(alt_engine))
-    (layout["personal"] / ".config/foo").mkdir(parents=True)
-    (layout["personal"] / ".config/foo/config").write_text("x\n", encoding="utf-8")
-    (home / ".config/foo").mkdir(parents=True)
-    record(
-        state / "alt.toml",
-        str(alt_personal / ".config/foo"),
-        str(home / ".config/foo"),
-        [
-            (
-                str(alt_personal / ".config/foo/config"),
-                str(home / ".config/foo/config"),
-            )
-        ],
-    )
-    record(
-        state / "compact.toml",
-        f"{layout['engine']}/../../personal/state/home/.config/foo",
-        str(home / ".config/foo"),
-        [],
-    )
-    assert dotfiles_state.main([]) == 0
-    assert (state / "alt.toml").is_file()
-    assert (state / "compact.toml").is_file()
-
-
-def test_dotfiles_state_removes_unclaimed_dangling_symlinks(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from homelab.dotfiles import dotfiles_state
-
-    layout = dotfiles_state_layout(tmp_path, monkeypatch)
-    home, state = layout["home"], layout["records"]
-    personal = layout["personal"]
-    (personal / ".config/gh").mkdir(parents=True)
-    record(
-        state / "live.toml",
-        str(personal / ".config/gh"),
-        str(home / ".config/gh"),
-        [(str(personal / ".config/gh/config.yml"), str(home / ".config/gh/config.yml"))],
-    )
-    (home / ".config/systemd/user").mkdir(parents=True)
-    dangling = home / ".config/systemd/user/zellij-web.service"
-    dangling.symlink_to(home / "old/home/.config/systemd/user/zellij-web.service")
-    owned_dangling = home / ".config/systemd/user/owned.service"
-    owned_dangling.symlink_to(home / "missing-owned.service")
-    record(
-        state / "live-owned.toml",
-        str(personal / ".config/systemd/user"),
-        str(home / ".config/systemd/user"),
-        [],
-    )
-    group_record(
-        state / "groups/moved.toml",
-        "moved",
-        home,
-        [
-            (str(home / "old/home/.config/systemd/user/zellij-web.service"), str(dangling)),
-            (str(home / "old/home/.config/systemd/user/owned.service"), str(owned_dangling)),
-        ],
-    )
-    # Claimed dangling target must stay even though a foreign record also names it.
-    with (state / "live-owned.toml").open("a", encoding="utf-8") as handle:
-        handle.write(
-            f'\n[[links]]\nsource = "{personal}/.config/systemd/user/owned.service"\n'
-            f'target = "{owned_dangling}"\n'
-        )
-    assert dotfiles_state.main([]) == 0
-    assert not dangling.is_symlink()
-    assert not (state / "groups/moved.toml").exists()
-    assert owned_dangling.is_symlink()
-    assert (state / "live.toml").is_file()
-    assert (state / "live-owned.toml").is_file()
-
-
-def test_dotfiles_state_is_silent_without_foreign_records(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from homelab.dotfiles import dotfiles_state
-
-    layout = dotfiles_state_layout(tmp_path, monkeypatch)
-    home, state = layout["home"], layout["records"]
-    common = layout["common"]
-    (common / ".config").mkdir(parents=True)
-    record(
-        state / "live.toml",
-        str(common),
-        str(home),
-        [(str(common / ".config/x"), str(home / "x"))],
-    )
-    assert dotfiles_state.main([]) == 0
-    assert capsys.readouterr().err == ""
-
-
-def test_dotfiles_state_fails_closed_on_unreadable_record_without_mutating(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from homelab.dotfiles import dotfiles_state
-
-    layout = dotfiles_state_layout(tmp_path, monkeypatch)
-    home, state = layout["home"], layout["records"]
-    common = layout["common"]
-    (common / ".config/gh").mkdir(parents=True)
-    (home / ".config/gh").mkdir(parents=True)
-    record(
-        state / "live.toml",
-        str(common / ".config/gh"),
-        str(home / ".config/gh"),
-        [(str(common / ".config/gh/config.yml"), str(home / ".config/gh/config.yml"))],
-    )
-    (home / ".config/systemd/user").mkdir(parents=True)
-    dangling = home / ".config/systemd/user/owned.service"
-    dangling.symlink_to(home / "old/home/.config/systemd/user/owned.service")
-    foreign = state / "foreign.toml"
-    record(
-        foreign,
-        str(home / "old/home/.config/gh"),
-        str(home / ".config/gh"),
-        [
-            (str(home / "old/home/.config/gh/config.yml"), str(home / ".config/gh/config.yml")),
-            (str(home / "old/home/.config/systemd/user/owned.service"), str(dangling)),
-        ],
-    )
-    original_read = Path.read_text
-
-    def denied(
-        self: Path,
-        encoding: str | None = None,
-        errors: str | None = None,
-        newline: str | None = None,
-    ) -> str:
-        if self == foreign:
-            raise PermissionError("permission denied")
-        return original_read(self, encoding=encoding, errors=errors, newline=newline)
-
-    monkeypatch.setattr(Path, "read_text", denied)
-    assert dotfiles_state.main([]) == 1
-    err = capsys.readouterr().err
-    assert "cannot read" in err and "foreign.toml" in err
-    assert foreign.is_file()
-    assert dangling.is_symlink()
-    assert (state / "live.toml").is_file()
-    assert not (home / ".config/gh/config.yml").exists()
-
-
-def test_dotfiles_state_fails_closed_on_unreadable_target_without_mutating(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from homelab.dotfiles import dotfiles_state
-
-    layout = dotfiles_state_layout(tmp_path, monkeypatch)
-    home, state = layout["home"], layout["records"]
-    common = layout["common"]
-    (common / ".config/gh").mkdir(parents=True)
-    (home / ".config/gh").mkdir(parents=True)
-    record(
-        state / "live.toml",
-        str(common / ".config/gh"),
-        str(home / ".config/gh"),
-        [(str(common / ".config/gh/config.yml"), str(home / ".config/gh/config.yml"))],
-    )
-    foreign_target = home / ".config/old/target"
-    foreign_target.parent.mkdir(parents=True)
-    foreign = state / "foreign.toml"
-    record(
-        foreign,
-        str(home / "old/home/.config/old"),
-        str(home / ".config/old"),
-        [(str(home / "old/home/.config/old/target"), str(foreign_target))],
-    )
-    original_lstat = os.lstat
-
-    def denied(
-        path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
-        *,
-        dir_fd: int | None = None,
-    ) -> os.stat_result:
-        if Path(os.fsdecode(path)) == foreign_target:
-            raise PermissionError("permission denied")
-        return original_lstat(path, dir_fd=dir_fd)
-
-    monkeypatch.setattr(dotfiles_state.os, "lstat", denied)
-    assert dotfiles_state.main([]) == 1
-    err = capsys.readouterr().err
-    assert "cannot inspect target" in err
-    assert foreign.is_file()
-    assert (state / "live.toml").is_file()
-    assert not foreign_target.is_symlink()
-
 
 # --- install-user-dirs ------------------------------------------------------
 
@@ -492,123 +100,6 @@ def test_install_user_dirs_headless_has_no_sync_or_bookmarks(
     assert not (home / "Sync").exists()
     assert not (config / "gtk-3.0/bookmarks").exists()
     assert "~/Repos" in capsys.readouterr().err
-
-
-# --- link-sdlc-skills -------------------------------------------------------
-
-
-def test_link_sdlc_skills_merges_checkout_and_selected_groups(
-    tmp_path: Path, state_root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from homelab.dotfiles import skills
-
-    home = tmp_path / "home"
-    checkout = tmp_path / "ai-sdlc"
-    (checkout / "skills/foo").mkdir(parents=True)
-    (checkout / "skills/foo/SKILL.md").write_text("---\nname: foo\n---\n", encoding="utf-8")
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
-    monkeypatch.setenv("HOMELAB_DOTFILES_STATE", str(state_root))
-    monkeypatch.setenv("SDLC_CHECKOUT", str(checkout))
-    monkeypatch.setenv("MISE_ENV", "work")
-    assert skills.main([]) == 0
-    assert (home / ".agents/skills/foo").resolve() == (checkout / "skills/foo").resolve()
-    assert (home / ".agents/skills/claude-bg").resolve() == (
-        state_root.parent.parent / "work/state/home/.agents/skills/claude-bg"
-    ).resolve()
-    assert (home / ".claude/skills/foo").is_symlink()
-    # A removed source is dropped on the next rebuild; a real directory stays.
-    (home / ".agents/skills/real").mkdir()
-    (checkout / "skills/foo/SKILL.md").unlink()
-    (checkout / "skills/foo").rmdir()
-    assert skills.main([]) == 0
-    assert not (home / ".agents/skills/foo").exists()
-    assert (home / ".agents/skills/real").is_dir()
-    assert (home / ".agents/skills/claude-bg").is_symlink()
-
-
-def test_link_sdlc_skills_replaces_profile_links_with_parent_segments(
-    tmp_path: Path, state_root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from homelab.dotfiles import skills
-
-    home = tmp_path / "home"
-    link = home / ".agents/skills/claude-bg"
-    link.parent.mkdir(parents=True)
-    group = state_root.parent.parent
-    canonical = (group / "work/state/home/.agents/skills/claude-bg").resolve()
-    assert canonical.is_dir()
-    link.symlink_to(group / "engine/state/../../work/state/home/.agents/skills/claude-bg")
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("HOMELAB_DOTFILES_STATE", str(state_root))
-    monkeypatch.setenv("SDLC_CHECKOUT", str(tmp_path / "missing"))
-    monkeypatch.setenv("MISE_ENV", "work")
-    assert skills.main([]) == 0
-    assert link.is_symlink()
-    assert os.readlink(link) == str(canonical)
-
-
-def test_link_sdlc_skills_refuses_a_foreign_destination_link(
-    tmp_path: Path,
-    state_root: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    from homelab.dotfiles import skills
-
-    home = tmp_path / "home"
-    home.mkdir()
-    (home / ".agents").mkdir()
-    (home / ".agents/skills").symlink_to(tmp_path / "elsewhere")
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("HOMELAB_DOTFILES_STATE", str(state_root))
-    monkeypatch.setenv("SDLC_CHECKOUT", str(tmp_path / "missing"))
-    monkeypatch.setenv("MISE_ENV", "personal")
-    assert skills.main([]) == 1
-    assert "remove it and re-run" in capsys.readouterr().err
-
-
-# --- retire-old-units -------------------------------------------------------
-
-
-def test_retire_old_units_records_and_removes_only_our_links(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from homelab.dotfiles import retire
-
-    home = tmp_path / "home"
-    state_home = tmp_path / "state"
-    checkout = tmp_path / "checkout"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
-    units = home / ".config/systemd/user"
-    units.mkdir(parents=True)
-    (units / "git-fetch.timer").symlink_to(checkout / "common/.config/systemd/user/git-fetch.timer")
-    (units / "wallpapers.timer").symlink_to(tmp_path / "other/wallpapers.timer")
-    agents = home / "Library/LaunchAgents"
-    agents.mkdir(parents=True)
-    (agents / "dev.sammohr.git-fetch.plist").symlink_to(
-        checkout / "common/Library/LaunchAgents/dev.sammohr.git-fetch.plist"
-    )
-    assert retire.main(["record", str(checkout)]) == 0
-    assert "git-fetch.timer" in (state_home / "dotfiles/retire-units").read_text(encoding="utf-8")
-    assert "wallpapers.timer" not in (state_home / "dotfiles/retire-units").read_text(
-        encoding="utf-8"
-    )
-    fake = tmp_path / "bin"
-    log = tmp_path / "commands.log"
-    write_executable(fake / "systemctl", f'#!/bin/sh\necho "systemctl $*" >> "{log}"\n')
-    write_executable(fake / "launchctl", f'#!/bin/sh\necho "launchctl $*" >> "{log}"\n')
-    monkeypatch.setenv("PATH", f"{fake}:/usr/bin:/bin")
-    assert retire.main(["apply", str(checkout)]) == 0
-    assert not (units / "git-fetch.timer").is_symlink()
-    assert (units / "wallpapers.timer").is_symlink()
-    assert not (agents / "dev.sammohr.git-fetch.plist").is_symlink()
-    commands = log.read_text(encoding="utf-8")
-    assert "systemctl --user stop git-fetch.timer" in commands
-    assert "launchctl bootout gui/" in commands
-    assert not (state_home / "dotfiles/retire-units").exists()
-    assert retire.main(["bad", "x"]) == 2
 
 
 # --- sudo credential and pin helpers ----------------------------------------
@@ -726,108 +217,6 @@ def test_check_sudo_pins_reports_drift_and_success(
         assert sudo.check_pins_main([]) == 2
     finally:
         sock.close()
-
-
-# --- check-yubikey-interfaces -----------------------------------------------
-
-
-def test_check_yubikey_interfaces_detects_only_the_otp_keyboard(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from homelab.dotfiles import yubikey
-
-    root = tmp_path / "usb"
-    device = root / "1-1"
-    interface = device / "1-1:1.0"
-    interface.mkdir(parents=True)
-    (device / "idVendor").write_text("1050\n", encoding="utf-8")
-    (interface / "bInterfaceClass").write_text("03\n", encoding="utf-8")
-    (interface / "bInterfaceSubClass").write_text("00\n", encoding="utf-8")
-    (interface / "bInterfaceProtocol").write_text("00\n", encoding="utf-8")
-    monkeypatch.setenv("YUBIKEY_USB_ROOT", str(root))
-    assert yubikey.main([]) == 0
-    assert "no OTP interface" in capsys.readouterr().err
-    (interface / "bInterfaceSubClass").write_text("01\n", encoding="utf-8")
-    (interface / "bInterfaceProtocol").write_text("01\n", encoding="utf-8")
-    assert yubikey.main([]) == 1
-    assert "OTP keyboard interface" in capsys.readouterr().err
-    monkeypatch.setenv("YUBIKEY_USB_ROOT", str(tmp_path / "missing"))
-    assert yubikey.main([]) == 2
-
-
-# --- opencode-projects ------------------------------------------------------
-
-
-def make_opencode_db(path: Path) -> None:
-    con = sqlite3.connect(path)
-    con.executescript(
-        """
-        PRAGMA foreign_keys = ON;
-        CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT, name TEXT, time_updated INTEGER);
-        CREATE TABLE session_v2 (id TEXT PRIMARY KEY, project_id TEXT REFERENCES project(id) ON DELETE CASCADE);
-        """
-    )
-    con.executemany(
-        "INSERT INTO project (id, worktree, name, time_updated) VALUES (?, ?, ?, ?)",
-        [
-            ("home", "/home/agent", "old", 0),
-            ("extra", "/tmp/other", "other", 0),
-        ],
-    )
-    con.executemany(
-        "INSERT INTO session_v2 (id, project_id) VALUES (?, ?)",
-        [("s1", "home"), ("s2", "extra")],
-    )
-    con.commit()
-    con.close()
-
-
-def test_opencode_projects_renames_home_and_deletes_extras(
-    tmp_path: Path,
-) -> None:
-    from homelab.dotfiles import opencode_projects
-
-    db = tmp_path / "opencode.db"
-    make_opencode_db(db)
-    args = ["--db", str(db), "--home", "/home/agent", "--name", "agent"]
-    assert opencode_projects.main([*args, "--dry-run"]) == 0
-    con = sqlite3.connect(db)
-    assert con.execute("SELECT name FROM project WHERE id = 'home'").fetchone()[0] == "old"
-    con.close()
-    assert opencode_projects.main([*args, "--delete-extras"]) == 0
-    con = sqlite3.connect(db)
-    rows = con.execute("SELECT id, name FROM project").fetchall()
-    sessions = con.execute("SELECT id FROM session_v2").fetchall()
-    con.close()
-    assert rows == [("home", "agent")]
-    assert sessions == [("s1",)]
-
-
-def test_opencode_projects_prefers_the_mise_shim_over_legacy_binary(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from homelab.dotfiles import opencode_projects
-
-    monkeypatch.setenv("HOME", str(tmp_path))
-    legacy = tmp_path / ".opencode/bin/opencode"
-    legacy.parent.mkdir(parents=True)
-    write_executable(legacy, "#!/bin/sh\n")
-    assert opencode_projects._opencode_bin() == legacy
-    shim = tmp_path / ".local/share/mise/shims/opencode"
-    shim.parent.mkdir(parents=True)
-    write_executable(shim, "#!/bin/sh\n")
-    assert opencode_projects._opencode_bin() == shim
-
-
-def test_opencode_projects_refuses_missing_home(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from homelab.dotfiles import opencode_projects
-
-    db = tmp_path / "opencode.db"
-    make_opencode_db(db)
-    assert opencode_projects.main(["--db", str(db), "--home", "/missing", "--name", "x"]) == 1
-    assert "has no project" in capsys.readouterr().err
 
 
 # --- install-desktop-theme --------------------------------------------------
@@ -1056,29 +445,6 @@ def test_selected_profiles_reads_local_env_list_and_ignores_legacy_groups(
     assert common.selected_profiles() == []
 
 
-def test_link_sdlc_skills_uses_local_env_selection(
-    tmp_path: Path, state_root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from homelab.dotfiles import skills
-
-    home = tmp_path / "home"
-    mise = home / ".config" / "mise"
-    mise.mkdir(parents=True)
-    (mise / "miserc.local.toml").write_text('env = ["work"]\n', encoding="utf-8")
-    checkout = tmp_path / "ai-sdlc"
-    (checkout / "skills/foo").mkdir(parents=True)
-    (checkout / "skills/foo/SKILL.md").write_text("---\nname: foo\n---\n", encoding="utf-8")
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
-    monkeypatch.setenv("HOMELAB_DOTFILES_STATE", str(state_root))
-    monkeypatch.setenv("SDLC_CHECKOUT", str(checkout))
-    monkeypatch.delenv("MISE_ENV", raising=False)
-    monkeypatch.delenv("DOTFILES_ENVS", raising=False)
-    assert skills.main([]) == 0
-    assert (home / ".agents/skills/claude-bg").is_symlink()
-    assert (home / ".claude/skills/foo").is_symlink()
-
-
 def test_install_user_dirs_reads_local_env_selection(
     tmp_path: Path, state_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1101,6 +467,87 @@ def test_install_user_dirs_reads_local_env_selection(
     assert (config / "gtk-3.0/bookmarks").is_file()
 
 
+# --- wallpapers mirror ------------------------------------------------------
+
+
+def test_wallpapers_syncs_fixed_public_url_and_releases_lock(
+    tmp_path: Path, dotfiles_group: Path
+) -> None:
+    log = tmp_path / "calls.log"
+    rclone = tmp_path / "rclone"
+    write_executable(
+        rclone,
+        f'''#!/bin/sh
+printf '%s\\n' "$*" >> "{log}"
+case "$1" in
+  lsf) printf 'Standard/\\nUltrawide/\\n' ;;
+  sync) mkdir -p "$3/Standard" ;;
+esac
+''',
+    )
+    home = tmp_path / "home"
+    state = tmp_path / "state"
+    dest = tmp_path / "wallpapers"
+    env = {
+        "HOME": str(home),
+        "PATH": f"{tmp_path}:/usr/bin:/bin",
+        "XDG_STATE_HOME": str(state),
+        "WALLPAPERS_DEST": str(dest),
+        "WALLPAPERS_RCLONE": str(rclone),
+    }
+    proc = subprocess.run(
+        ["sh", str(dotfiles_group / "common/state/home/.local/bin/wallpapers"), "sync"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    calls = log.read_text(encoding="utf-8").splitlines()
+    assert calls[0].startswith("lsf :http,url='https://wallpapers.sammohr.dev/':")
+    assert calls[1].startswith("sync :http,url='https://wallpapers.sammohr.dev/':")
+    assert str(dest) in calls[1]
+    assert not (state / "wallpapers/lock.d").exists()
+
+
+def test_wallpapers_refuses_source_missing_aspect_without_syncing(
+    tmp_path: Path, dotfiles_group: Path
+) -> None:
+    log = tmp_path / "calls.log"
+    rclone = tmp_path / "rclone"
+    write_executable(
+        rclone,
+        f'''#!/bin/sh
+printf '%s\\n' "$*" >> "{log}"
+if [ "$1" = lsf ]; then
+  printf 'Standard/\\n'
+fi
+''',
+    )
+    dest = tmp_path / "wallpapers/Standard"
+    dest.mkdir(parents=True)
+    (dest / "existing.jpg").write_bytes(b"wallpaper\n")
+    env = {
+        "HOME": str(tmp_path / "home"),
+        "PATH": f"{tmp_path}:/usr/bin:/bin",
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+        "WALLPAPERS_DEST": str(tmp_path / "wallpapers"),
+        "WALLPAPERS_RCLONE": str(rclone),
+    }
+    proc = subprocess.run(
+        ["sh", str(dotfiles_group / "common/state/home/.local/bin/wallpapers"), "sync"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "missing Ultrawide/" in proc.stderr
+    assert log.read_text(encoding="utf-8").startswith("lsf ")
+    assert "sync " not in log.read_text(encoding="utf-8")
+    assert (dest / "existing.jpg").is_file()
+
+
 # --- profile layout helpers -------------------------------------------------
 
 
@@ -1112,16 +559,40 @@ def test_profile_helpers_resolve_canonical_group_paths(
     state = tmp_path / "units" / "dotfiles" / "engine" / "state"
     state.mkdir(parents=True)
     monkeypatch.setenv("HOMELAB_DOTFILES_STATE", str(state / ".." / ".." / "engine" / "state"))
-    group = (tmp_path / "units" / "dotfiles").resolve()
+    units = (tmp_path / "units").resolve()
+    group = units / "dotfiles"
     assert common.group_root() == group
-    assert common.profile_root("work") == group / "work"
-    assert common.profile_state("desktop-linux") == group / "desktop-linux" / "state"
+    assert common.profile_root("work") == units / "hosts/work/state/dotfiles/work"
+    assert (
+        common.profile_root("desktop-linux") == units / "hosts/laptop/state/dotfiles/desktop-linux"
+    )
+    assert (
+        common.profile_state("desktop-linux") == units / "hosts/laptop/state/dotfiles/desktop-linux"
+    )
+    assert common.profile_home("desktop-macos") == (
+        units / "hosts/work/state/dotfiles/desktop-macos/home"
+    )
     assert common.profile_home("personal") == group / "personal" / "state" / "home"
     assert common.profile_config("common") == group / "common" / "state" / "mise.common.toml"
+    assert common.profile_config("work") == (
+        units / "hosts/work/state/dotfiles/work/mise.work.toml"
+    )
     assert common.live_source_roots() == tuple(
-        sorted({common.state_root(), *(common.profile_state(name) for name in common.PROFILES)})
+        sorted(
+            {
+                root.resolve()
+                for root in (
+                    common.state_root(),
+                    *(common.profile_state(name) for name in common.PROFILES),
+                )
+            }
+        )
     )
     for path in (
+        common.profile_root("work"),
+        common.profile_state("desktop-linux"),
+        common.profile_home("desktop-macos"),
+        common.profile_config("work"),
         common.profile_root("personal"),
         common.profile_state("personal"),
         common.profile_home("personal"),

@@ -1,24 +1,25 @@
 #!/bin/sh
-# Builds the pinned YubiKey touch detector into ~/.local/bin. Runs as the
+# Installs the pinned YubiKey touch detector into ~/.local/bin. Runs as the
 # `yubikey-touch-detector-build` task, so mise has already put the build lane's
-# Go on PATH.
+# Go on PATH when the source fallback is needed.
 #
-# Upstream's release binary links libgpgme.so.11, and Fedora 45's gpgme 2.0
-# provides only soname 45. The patch build-tags out the gpgme-backed GPG
-# detector, which cannot run on these machines (there is no ~/.gnupg), so the
-# binary is static; U2F, HMAC, and the notifier are upstream code untouched.
-#
-# The tree carries no vendored source: the tarball is fetched by tag, checked
-# against the recorded sha256, patched, and built from its vendor directory.
+# Upstream publishes prebuilt Linux binaries first. They dynamically link
+# libgpgme.so.11, which Fedora 45 no longer provides (gpgme 2.0 ships soname
+# 45), so on those hosts the binary fails its smoke test. The fallback fetches
+# the vendored source tarball, applies the recorded patch that build-tags out
+# the unused gpgme-backed detector, and builds a static binary; U2F, HMAC, and
+# the notifier remain upstream code untouched.
 set -eu
 
-root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 destdir=${HOME}/.local/bin
 version=1.15.0
-url=https://github.com/max-baz/yubikey-touch-detector/releases/download/${version}/yubikey-touch-detector-${version}-vendored.tar.gz
+base_url=https://github.com/max-baz/yubikey-touch-detector/releases/download/${version}
+source_name=yubikey-touch-detector-${version}-vendored.tar.gz
 source_sha256=ddd9f3352c546899d3223a18e3514dee7f6beafcd1c4e428a05ed0955061ba30
-patch=$root/scripts/yubikey-touch-detector-nogpg.patch
 patch_sha256=093155a78ab099e4dc2a2eac544a06719fe68b82834a3e253f082dd836cf2d64
+
+root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+patch=$root/scripts/yubikey-touch-detector-nogpg.patch
 
 log() { printf 'yubikey-touch-detector-build: %s\n' "$*" >&2; }
 die() {
@@ -35,39 +36,86 @@ digest() {
 }
 
 # The unit is Linux-only; the Mac has no service to feed.
-if [ "$(uname -s)" != Linux ]; then
+[ "$(uname -s)" = Linux ] || {
   log "not Linux; the detector service is Linux-only, skipping"
   exit 0
-fi
+}
 
-command -v go >/dev/null 2>&1 || die "go is not on PATH; run this through mise"
-command -v git >/dev/null 2>&1 || die "git is not on PATH"
-command -v curl >/dev/null 2>&1 || die "curl is not on PATH"
-[ -f "$patch" ] || die "the detector patch is missing: $patch"
+case $(uname -m) in
+  x86_64 | amd64)
+    prebuilt=yubikey-touch-detector-x86_64-linux-gnu
+    prebuilt_sha256=4b35548dafc0c214544d83117800521db7348b3e9ba2e17cf40461779bbd4390
+    ;;
+  aarch64 | arm64)
+    prebuilt=yubikey-touch-detector-aarch64-linux-gnu
+    prebuilt_sha256=9054ed98744616d39ee51d739551483a0421f3299e7fa0d4c73f1297896fcbbc
+    ;;
+  *)
+    prebuilt=
+    prebuilt_sha256=
+    ;;
+esac
 
-go_version=$(go version 2>/dev/null) || die "cannot read the Go version"
-
-# A rebuild is deterministic from the pinned source, patch, compiler and this
-# script, so a matching stamp skips the fetch and compile. The installed
-# binary's digest is part of the stamp, so the check vouches for the file it
-# keeps.
 stamp=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/yubikey-touch-detector-build.stamp
 installed=
 if [ -x "$destdir/yubikey-touch-detector" ]; then
   installed=$(digest "$destdir/yubikey-touch-detector")
 fi
-pedigree="$version $source_sha256 $patch_sha256 $go_version $(uname -s)-$(uname -m) $(digest "$0")"
-if [ -n "$installed" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$pedigree $installed" ]; then
+prebuilt_pedigree="$version prebuilt ${prebuilt:-none} ${prebuilt_sha256:-none} $(uname -m) $(digest "$0")"
+if [ -n "$installed" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$prebuilt_pedigree $installed" ]; then
+  exit 0
+fi
+go_version=
+if command -v go >/dev/null 2>&1; then
+  go_version=$(go version 2>/dev/null) || go_version=
+fi
+source_pedigree="$version source $source_sha256 $patch_sha256 ${go_version:-no-go} $(uname -m) $(digest "$0")"
+if [ -n "$installed" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$source_pedigree $installed" ]; then
   exit 0
 fi
 
+command -v curl >/dev/null 2>&1 || die "curl is not on PATH"
 mkdir -p "$destdir"
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/yktd-build.XXXXXX")
 tmp=$(mktemp "$destdir/.yubikey-touch-detector.XXXXXX")
 trap 'rm -rf -- "$tmpdir"; rm -f -- "$tmp"' EXIT HUP INT TERM
 
-curl -fsSL --max-time 120 -o "$tmpdir/src.tar.gz" "$url" ||
-  die "could not fetch $url"
+# Prebuilt release binary first, pinned by checksum and smoke-tested. A host
+# without the old gpgme soname fails the smoke test and falls through to the
+# patched source build below.
+prebuilt_ok=0
+if [ -n "$prebuilt" ] && curl -fsSL --max-time 120 -o "$tmp" "$base_url/$prebuilt"; then
+  if [ "$(digest "$tmp")" = "$prebuilt_sha256" ]; then
+    if "$tmp" --help >/dev/null 2>&1; then
+      prebuilt_ok=1
+    else
+      log "prebuilt detector does not run on this host; using the patched source build"
+    fi
+  else
+    log "prebuilt detector checksum mismatch; using the patched source build"
+  fi
+else
+  log "could not fetch the prebuilt detector; using the patched source build"
+fi
+if [ "$prebuilt_ok" -eq 1 ]; then
+  chmod 0755 "$tmp"
+  mv -f "$tmp" "$destdir/yubikey-touch-detector"
+  trap - EXIT HUP INT TERM
+  rm -rf -- "$tmpdir"
+  mkdir -p "$(dirname -- "$stamp")" 2>/dev/null || true
+  printf '%s\n' "$prebuilt_pedigree $(digest "$destdir/yubikey-touch-detector")" >"$stamp.new" 2>/dev/null &&
+    mv -f "$stamp.new" "$stamp" 2>/dev/null || true
+  log "installed $destdir/yubikey-touch-detector ($version, upstream prebuilt)"
+  exit 0
+fi
+
+rm -f "$tmp"
+command -v go >/dev/null 2>&1 || die "go is not on PATH; run this through mise"
+command -v git >/dev/null 2>&1 || die "git is not on PATH"
+[ -f "$patch" ] || die "the detector patch is missing: $patch"
+
+curl -fsSL --max-time 120 -o "$tmpdir/src.tar.gz" "$base_url/$source_name" ||
+  die "could not fetch $base_url/$source_name"
 [ "$(digest "$tmpdir/src.tar.gz")" = "$source_sha256" ] ||
   die "the detector source does not match the pinned sha256"
 [ "$(digest "$patch")" = "$patch_sha256" ] ||
@@ -93,6 +141,6 @@ rm -rf -- "$tmpdir"
 
 # A stamp that cannot be written only costs the next run a rebuild.
 mkdir -p "$(dirname -- "$stamp")" 2>/dev/null || true
-printf '%s\n' "$pedigree $(digest "$destdir/yubikey-touch-detector")" >"$stamp.new" 2>/dev/null &&
+printf '%s\n' "$source_pedigree $(digest "$destdir/yubikey-touch-detector")" >"$stamp.new" 2>/dev/null &&
   mv -f "$stamp.new" "$stamp" 2>/dev/null || true
-log "installed $destdir/yubikey-touch-detector ($version, no gpgme)"
+log "installed $destdir/yubikey-touch-detector ($version, patched source)"
