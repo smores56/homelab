@@ -211,7 +211,7 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
     )
     assert "Entrypoint=/opt/agent-entrypoint.sh" in local
     assert (
-        "Volume=/var/lib/materia/components/agent/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z"
+        "Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z"
         in local
     )
     assert "Volume=/var/lib/materia/components/agent/templates:/opt/agent-config:ro,z" in local

@@ -17,16 +17,27 @@ from homelab.materia.source import (
 from homelab.tooling._catalog import app_image_matches
 
 REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
-    "agent-laptop": {
+    "agent-config": {
         "MANIFEST.toml",
-        "agent-coding.container",
         "agent-entrypoint.sh",
         "templates/coding/AGENTS.md",
         "templates/coding/mise-agent.toml",
         "templates/coding/opencode.json",
         "templates/coding/plugins/one-coordinator/plugin.toml",
         "templates/coding/plugins/one-coordinator/index.ts",
+        "templates/coding/plugins/one-coordinator/lib/activity.ts",
+        "templates/coding/plugins/one-coordinator/lib/context.ts",
+        "templates/coding/plugins/one-coordinator/lib/relay.ts",
+        "templates/coding/plugins/one-coordinator/lib/runtime.ts",
+        "templates/coding/plugins/one-coordinator/lib/state.ts",
+        "templates/coding/plugins/one-coordinator/lib/tools.ts",
+        "templates/coding/plugins/one-coordinator/rpc.ts",
+        "templates/coding/plugins/one-coordinator/init.ts",
         "templates/coding/shell/opencode/bash",
+    },
+    "agent-laptop": {
+        "MANIFEST.toml",
+        "agent-coding.container",
         "agent-laptop-agentgateway.container",
         "agent-laptop-agentgateway-egress.container",
         "agent-laptop-gateway.network",
@@ -49,24 +60,9 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
         "gateway/config.yaml",
         "gateway/egress.yaml",
         "gateway/immich.openapi.json",
-        "agent-entrypoint.sh",
         "assistant-automation.sh",
         "assistant-automation.service",
         "assistant-automation.timer",
-        "templates/coding/AGENTS.md",
-        "templates/coding/mise-agent.toml",
-        "templates/coding/opencode.json",
-        "templates/coding/plugins/one-coordinator/plugin.toml",
-        "templates/coding/plugins/one-coordinator/index.ts",
-        "templates/coding/plugins/one-coordinator/lib/activity.ts",
-        "templates/coding/plugins/one-coordinator/lib/context.ts",
-        "templates/coding/plugins/one-coordinator/lib/relay.ts",
-        "templates/coding/plugins/one-coordinator/lib/runtime.ts",
-        "templates/coding/plugins/one-coordinator/lib/state.ts",
-        "templates/coding/plugins/one-coordinator/lib/tools.ts",
-        "templates/coding/plugins/one-coordinator/rpc.ts",
-        "templates/coding/plugins/one-coordinator/init.ts",
-        "templates/coding/shell/opencode/bash",
         "templates/coding/ssh-config.txt",
         "templates/AGENTS.md",
         "templates/mise-agent.toml",
@@ -364,7 +360,7 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
         "agent-immich-api-key",
         "agent-tinyfish-api-key",
     ]
-    assert manifest.get("Scripts") == ["agent-entrypoint.sh", "assistant-automation.sh"]
+    assert manifest.get("Scripts") == ["assistant-automation.sh"]
     rows = _service_rows(manifest)
     assert rows["agent-local-network.service"]["RestartedBy"] == ["agent-local.network"]
     assert rows["agent-gateway-network.service"]["RestartedBy"] == ["agent-gateway.network"]
@@ -372,7 +368,6 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
     assert rows["agent-egress-network.service"]["RestartedBy"] == ["agent-egress.network"]
     assert rows["agent-local.service"]["RestartedBy"] == [
         "agent-local.container",
-        "agent-entrypoint.sh",
         "agent-local.network",
         "agent-gateway.network",
         "templates/AGENTS.md",
@@ -383,6 +378,12 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
     ]
     assert rows["agent-coding.service"]["RestartedBy"] == [
         "agent-coding.container",
+        "templates/coding/ssh-config.txt",
+    ]
+    shared = _manifest(state_root, "agent-config")
+    assert shared.get("Scripts") == ["agent-entrypoint.sh"]
+    shared_rows = _service_rows(shared)
+    assert shared_rows["agent-coding.service"]["RestartedBy"] == [
         "agent-entrypoint.sh",
         "templates/coding/AGENTS.md",
         "templates/coding/mise-agent.toml",
@@ -398,7 +399,6 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
         "templates/coding/plugins/one-coordinator/plugin.toml",
         "templates/coding/plugins/one-coordinator/rpc.ts",
         "templates/coding/shell/opencode/bash",
-        "templates/coding/ssh-config.txt",
     ]
     assert rows["agentgateway.service"]["RestartedBy"] == [
         "agentgateway.container",

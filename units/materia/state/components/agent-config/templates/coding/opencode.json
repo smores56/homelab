@@ -1,0 +1,20 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "shell": "{env:HOME}/.config/shell/opencode/bash",
+  "compaction": {
+    "buffer": "60%"
+  },
+  "experimental": {
+    "home_memory": true
+  },
+  "mcp": {
+    "servers": {
+      "agent-tools": {
+        "type": "remote",
+        "url": "http://10.89.75.2:18011/coding/mcp",
+        "oauth": false,
+        "codemode": false
+      }
+    }
+  }
+}

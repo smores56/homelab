@@ -12,6 +12,7 @@ import pytest
 
 AGENT = Path("units/materia/state/components/agent")
 LAPTOP = Path("units/materia/state/components/agent-laptop")
+SHARED = Path("units/materia/state/components/agent-config")
 COMMON = Path("units/dotfiles/common/state/home/.config")
 ENGINE = Path("units/dotfiles/engine/state/global")
 
@@ -49,27 +50,28 @@ def test_shared_coding_templates_match_dotfiles_sources(repo_root: Path) -> None
     assert set(plugin_files) == set(PLUGIN_FILES)
     mise_profile = _read(repo_root, ENGINE / "mise.agent.toml")
 
+    assert _template(repo_root, SHARED, "AGENTS.md") == common_agents
+    assert _template(repo_root, SHARED, "shell/opencode/bash") == common_shell
+    assert _template(repo_root, SHARED, "mise-agent.toml") == mise_profile
+    template_plugin = repo_root / SHARED / "templates/coding/plugins/one-coordinator"
+    actual = sorted(
+        path.relative_to(template_plugin).as_posix()
+        for path in template_plugin.rglob("*")
+        if path.is_file()
+    )
+    assert set(actual) == set(PLUGIN_FILES)
+    for relative in PLUGIN_FILES:
+        assert (template_plugin / relative).read_text(encoding="utf-8") == (
+            common_plugin / relative
+        ).read_text(encoding="utf-8")
     for component in (AGENT, LAPTOP):
-        assert _template(repo_root, component, "AGENTS.md") == common_agents
-        assert _template(repo_root, component, "shell/opencode/bash") == common_shell
-        assert _template(repo_root, component, "mise-agent.toml") == mise_profile
-        template_plugin = repo_root / component / "templates/coding/plugins/one-coordinator"
-        actual = sorted(
-            path.relative_to(template_plugin).as_posix()
-            for path in template_plugin.rglob("*")
-            if path.is_file()
-        )
-        assert set(actual) == set(PLUGIN_FILES)
-        for relative in PLUGIN_FILES:
-            assert (template_plugin / relative).read_text(encoding="utf-8") == (
-                common_plugin / relative
-            ).read_text(encoding="utf-8")
+        assert not (repo_root / component / "templates/coding/AGENTS.md").exists()
+        assert not (repo_root / component / "templates/coding/opencode.json").exists()
+        assert not (repo_root / component / "agent-entrypoint.sh").exists()
 
     assert _read(repo_root, AGENT / "templates/mise-agent.toml") == mise_profile
     assert _read(repo_root, AGENT / "templates/shell/opencode/bash") == common_shell
-    assert _read(repo_root, AGENT / "agent-entrypoint.sh") == _read(
-        repo_root, LAPTOP / "agent-entrypoint.sh"
-    )
+    assert (repo_root / SHARED / "agent-entrypoint.sh").is_file()
     profile = tomllib.loads(mise_profile)
     assert profile["min_version"] == "2026.12.13"
     assert profile["tools"]["github:sst/opencode"]["version"] == "2.6.6"
@@ -83,25 +85,24 @@ def test_shared_coding_templates_match_dotfiles_sources(repo_root: Path) -> None
 
 def test_coding_opencode_configs_use_only_the_local_key_free_broker(repo_root: Path) -> None:
     url = "http://10.89.75.2:18011/coding/mcp"
-    for component in (AGENT, LAPTOP):
-        text = _template(repo_root, component, "opencode.json")
-        config: dict[str, Any] = json.loads(text)
-        assert config["shell"] == "{env:HOME}/.config/shell/opencode/bash"
-        assert config["compaction"] == {"buffer": "60%"}
-        assert config["experimental"] == {"home_memory": True}
-        assert "websearch" not in config
-        assert "providers" not in config
-        assert set(config["mcp"]["servers"]) == {"agent-tools"}
-        server = config["mcp"]["servers"]["agent-tools"]
-        assert server == {
-            "type": "remote",
-            "url": url,
-            "oauth": False,
-            "codemode": False,
-        }
-        assert "ENC[" not in text
-        assert "TINYFISH" not in text.upper()
-        assert "ghp_" not in text
+    text = _template(repo_root, SHARED, "opencode.json")
+    config: dict[str, Any] = json.loads(text)
+    assert config["shell"] == "{env:HOME}/.config/shell/opencode/bash"
+    assert config["compaction"] == {"buffer": "60%"}
+    assert config["experimental"] == {"home_memory": True}
+    assert "websearch" not in config
+    assert "providers" not in config
+    assert set(config["mcp"]["servers"]) == {"agent-tools"}
+    server = config["mcp"]["servers"]["agent-tools"]
+    assert server == {
+        "type": "remote",
+        "url": url,
+        "oauth": False,
+        "codemode": False,
+    }
+    assert "ENC[" not in text
+    assert "TINYFISH" not in text.upper()
+    assert "ghp_" not in text
 
 
 @pytest.mark.parametrize(
@@ -122,8 +123,8 @@ def test_coding_quadlets_are_rootful_numeric_and_read_only_config(
         "ReadOnly=true",
         "Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z",
         "Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw",
-        f"Volume=/var/lib/materia/components/{component.name}/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z",
-        f"Volume=/var/lib/materia/components/{component.name}/templates/coding:/opt/agent-config:ro,z",
+        "Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z",
+        "Volume=/var/lib/materia/components/agent-config/templates/coding:/opt/agent-config:ro,z",
         f"Secret=materia-{secret},type=env,target=OPENCODE_SERVER_PASSWORD",
         "Entrypoint=/opt/agent-entrypoint.sh",
         "Exec=serve --hostname 127.0.0.1 --port 49374",
@@ -148,12 +149,19 @@ def test_coding_quadlets_are_rootful_numeric_and_read_only_config(
     assert "/var/home/smores/Sync" not in text
     if component == AGENT:
         assert "Environment=AGENT_BROWSER_CDP=http://127.0.0.1:9222" in text.splitlines()
+        assert (
+            "Volume=/var/lib/materia/components/agent/templates/coding/ssh-config.txt:"
+            "/opt/agent-ssh-config:ro,z"
+        ) in text.splitlines()
+        assert "Environment=AGENT_SSH_CONFIG=/opt/agent-ssh-config" in text.splitlines()
     else:
         assert "AGENT_BROWSER_CDP" not in text
+        assert "AGENT_SSH_CONFIG" not in text
+        assert "ssh-config" not in text
 
 
 def test_server_warpgate_template_maps_only_reviewed_targets(repo_root: Path) -> None:
-    text = _template(repo_root, AGENT, "ssh-config.txt")
+    text = _read(repo_root, AGENT / "templates/coding/ssh-config.txt")
     assert "Host smortress smoresnet smorespro" in text
     for line in (
         "    HostName access.stonecat-jazz.ts.net",
@@ -166,13 +174,11 @@ def test_server_warpgate_template_maps_only_reviewed_targets(repo_root: Path) ->
     ):
         assert line in text.splitlines()
     assert not (repo_root / LAPTOP / "templates/coding/ssh-config.txt").exists()
+    assert not (repo_root / SHARED / "templates/coding/ssh-config.txt").exists()
 
 
-@pytest.mark.parametrize("component", [AGENT, LAPTOP])
-def test_agent_entrypoint_pins_tools_and_bootstraps_through_proxy(
-    repo_root: Path, component: Path
-) -> None:
-    text = _read(repo_root, component / "agent-entrypoint.sh")
+def test_agent_entrypoint_pins_tools_and_bootstraps_through_proxy(repo_root: Path) -> None:
+    text = _read(repo_root, SHARED / "agent-entrypoint.sh")
     assert "mise_version=2026.12.14" in text
     assert "opencode_version=2.6.6" in text
     assert "agent_browser_version=0.45.0" in text
@@ -189,6 +195,7 @@ def test_agent_entrypoint_pins_tools_and_bootstraps_through_proxy(
     )
     assert "state=${HOME:?HOME must name the agent state directory}" in text
     assert '"$state/.ssh"' in text
+    assert 'if [ -n "${AGENT_SSH_CONFIG:-}" ]; then' in text
     assert 'apk --root "$tools_root" --initdb --no-chown --no-scripts --no-cache' in text
     assert "add curl bash git openssh-client ripgrep jq" in text
     assert (
@@ -232,9 +239,8 @@ def test_assistant_todo_cli_is_bootstrapped_from_pinned_upstream(repo_root: Path
     assert "TODOTXT_PLAIN=1" in todo_cfg
     assert "TODOTXT_VERBOSE=0" in todo_cfg
     assert "TODOTXT_AUTO_ARCHIVE=0" in todo_cfg
-    if (repo_root / LAPTOP / "templates/todo.conf").exists():
-        assert _read(repo_root, LAPTOP / "templates/todo.conf") == todo_cfg
-    text = _read(repo_root, AGENT / "agent-entrypoint.sh")
+    assert not (repo_root / LAPTOP / "templates/todo.conf").exists()
+    text = _read(repo_root, SHARED / "agent-entrypoint.sh")
     assert 'if [ -r "$config_dir/todo.conf" ]; then' in text
     assert 'link_readonly "$config_dir/todo.conf" "$state/.config/todo/config"' in text
     assert "flock -x 9" in text
@@ -292,8 +298,14 @@ def test_retired_installer_updater_guard_and_adapter_are_absent(
         "units/materia/state/components/agent-laptop/agent-laptop-setup.service",
         "units/materia/state/components/agent-laptop/agent-coding.container.txt",
         "units/materia/state/components/agent-laptop/agent-entrypoint.sh.tmp",
+        "units/materia/state/components/agent-laptop/agent-entrypoint.sh",
+        "units/materia/state/components/agent/agent-entrypoint.sh",
+        "units/materia/state/components/agent/templates/coding/AGENTS.md",
+        "units/materia/state/components/agent/templates/coding/mise-agent.toml",
+        "units/materia/state/components/agent/templates/coding/opencode.json",
         "units/materia/state/components/agent/templates/coding/entrypoint.sh",
-        "units/materia/state/components/agent-laptop/templates/coding/entrypoint.sh",
+        "units/materia/state/components/agent-laptop/templates",
+        "units/materia/state/components/agent-config/templates/coding/ssh-config.txt",
         "units/materia/state/components/agent-laptop/agent-laptop-tools.network",
         "units/materia/state/components/agent-laptop/agent-laptop-tools-egress.network",
         "units/materia/state/components/principals",
@@ -309,7 +321,8 @@ def test_retired_installer_updater_guard_and_adapter_are_absent(
         assert not (repo_root / relative).exists(), relative
     agent_manifest = _read(repo_root, state_root / "components/agent/MANIFEST.toml")
     assert "agent-opencode-update" not in agent_manifest
-    assert "agent-config" not in agent_manifest
+    assert "agent-config.service" not in agent_manifest
+    assert "agent-config.container" not in agent_manifest
     assert "assistant-opencode-update" not in agent_manifest
     laptop_manifest = _read(repo_root, state_root / "components/agent-laptop/MANIFEST.toml")
     assert "agent-coding/agent-coding.container.gotmpl" not in laptop_manifest

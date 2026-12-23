@@ -44,12 +44,13 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, `MANIFEST.toml` |
 | `owner-secrets` | smortress, smorespro | root oneshot `owner-secrets-render.service`/`owner-secrets-render.sh`, prepared to render five `0600` `1000:1000` owner files under `/var/home/smores` from component-scoped Podman secrets (gh token, SSH key, shared OpenCode server password, Noctalia CalDAV password, wrapped sops age key); migration-gated, `Secrets = []` |
 | `backups` | smortress | root oneshot `backup-secrets-render.service`/`backup-secrets-render.sh` extracting `hosts.server.restic.password` and `hosts.server.r2` to `/run/homelab/secrets/`; grouped profiles and 11 services × `ssd`/`hdd`/`r2` |
-| `agent` | smortress | rootful numeric `967:967` assistant, model, gateway broker and egress proxy; rootful numeric `1000:1000` coding agent, browser and config containers; `templates/` (`AGENTS.md`, `opencode.json`, `coding/`), shared networks, assistant updater and weekly automation |
+| `agent-config` | smortress, smorespro | shared read-only coding `agent-entrypoint.sh` and `templates/coding/` (`AGENTS.md`, pinned mise profile, `opencode.json`, one-coordinator plugin, shell wrapper) |
+| `agent` | smortress | rootful numeric `967:967` assistant, model, gateway broker and egress proxy; rootful numeric `1000:1000` coding agent, browser and config containers; assistant `templates/` and server-only Warpgate `templates/coding/ssh-config.txt`, shared networks, weekly automation |
 | `collectors` | smortress | upstream `mbsync`, `vdirsyncer`, `hledger` finance and `beets` containers, the tiny `ffsclient` image, `collectors-finance.sh`, `collectors.network` |
 | `host-jobs` | smortress | GitHub capture and tailnet Serve reconciler |
 | `zot` | smortress | pull-through registry cache container and `config.json` |
 | `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config (gated on the live timed-SSH proof) |
-| `agent-laptop` | smorespro | rootful numeric `1000:1000` `agent-coding.container` and `templates/coding/`, plus the `agent-laptop-agentgateway` MCP broker and `agent-laptop-agentgateway-egress` proxy on `agent-laptop-gateway.network` / `agent-laptop-egress.network` |
+| `agent-laptop` | smorespro | rootful numeric `1000:1000` `agent-coding.container`, plus the `agent-laptop-agentgateway` MCP broker and `agent-laptop-agentgateway-egress` proxy on `agent-laptop-gateway.network` / `agent-laptop-egress.network` |
 | `syncthing-laptop` | smorespro | rootful sync container, `config.xml.gotmpl`, `syncthing-laptop-config.service`/`syncthing-laptop-config.sh` |
 | `stremio` | smorespro | upstream Stremio streaming container with `/var/lib/state/stremio` state and loopback media ports |
 | `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `caddy.container`, `recovery.container`, `recovery.secret.json` |
@@ -128,18 +129,21 @@ Live backup, restore, snapshot-hook and timer proofs are in
   `/raw/files` and `/state/syncthing`.
 - `stremio`: upstream `docker.io/stremio/server:latest`, loopback media ports
   and `/dev/dri`, state `/var/lib/state/stremio`.
-- `agent` and `host-jobs`: rootful numeric Wolfi agents with no OS accounts,
-  principals, linger or ACLs. The assistant is `967:967` (`/var/lib/state/agent/local`),
-  the coding agent `1000:1000` (`/var/lib/state/agent/coding`, Documents
-  read-write). Config is mounted read-only from `templates/`, tools install via
-  the egress proxy into per-agent state, and passwords arrive as Podman
-  environment secrets. The server broker holds the Immich, coding GitHub and
-  TinyFish keys; it serves `/assistant/mcp` and `/coding/mcp` on
-  `10.89.75.2:18011` and joins `agent-immich.network`. The secret-free egress
-  proxy at `10.89.75.4:18012/:18016/:18017` is the only public-route member
-  (`agent-egress.network`); both sealed bridges set
-  `no_default_route=true`, `IPv6=false` and `NetworkDeleteOnStop=true`. The
-  laptop `agent-laptop` mirrors the coding server and its own broker/proxy.
+- `agent-config`, `agent` and `agent-laptop`: rootful numeric Wolfi agents with
+  no OS accounts, principals, linger or ACLs. The shared `agent-config`
+  component owns `agent-entrypoint.sh` and the common coding templates mounted
+  read-only on both coding servers; `agent` keeps the assistant `templates/` and
+  server-only Warpgate `ssh-config.txt`. The assistant is `967:967`
+  (`/var/lib/state/agent/local`), the coding agent `1000:1000`
+  (`/var/lib/state/agent/coding`, Documents read-write). Tools install via the
+  egress proxy into per-agent state, and passwords arrive as Podman environment
+  secrets. The server broker holds the Immich, coding GitHub and TinyFish keys;
+  it serves `/assistant/mcp` and `/coding/mcp` on `10.89.75.2:18011` and joins
+  `agent-immich.network`. The secret-free egress proxy at
+  `10.89.75.4:18012/:18016/:18017` is the only public-route member
+  (`agent-egress.network`); both sealed bridges set `no_default_route=true`,
+  `IPv6=false` and `NetworkDeleteOnStop=true`. The laptop `agent-laptop` mirrors
+  the coding server and its own broker/proxy.
 - `collectors`: upstream `mbsync` (Mail-only app password, 15m),
   `vdirsyncer` (Calendars password, 15m), `collectors-finance.sh` with `hledger`
   (daily 06:30), pinned `ffsclient` (15m, operator-created session file) and
@@ -159,6 +163,9 @@ Live backup, restore, snapshot-hook and timer proofs are in
   backed up. Live steps are in `units/hosts/server/runbook.md` §5.30–§5.39.
 - `owner-secrets`: assigned to smortress and smorespro only; disabled until the
   five owner leaves exist in the vault.
+- `agent-config`: assigned to smortress and smorespro only; declares no
+  secrets and triggers only `agent-coding.service` so the shared files never
+  reference a service absent on one host.
 
 ## Tests
 

@@ -40,7 +40,7 @@ Environment=SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 WorkingDir=/opt/data
 Secret=materia-agent-assistant-password,type=env,target=OPENCODE_SERVER_PASSWORD
 Volume=/var/lib/state/agent/local:/opt/data:z
-Volume=/var/lib/materia/components/agent/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
+Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
 Volume=/var/lib/materia/components/agent/templates:/opt/agent-config:ro,z
 # The personal plane. No :z: the dataset keeps its container_file_t label, and a
 # relabel on a Syncthing folder would churn a tree this unit does not own.

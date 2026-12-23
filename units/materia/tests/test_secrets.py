@@ -20,6 +20,7 @@ from homelab.materia.vault import parse_vault_metadata
 from homelab.tooling import materia_vault
 
 EXPECTED_SECRETS: dict[str, set[str]] = {
+    "agent-config": set(),
     "agent-laptop": {"agent-laptop-coding-password"},
     "agent": {
         "agent-assistant-password",

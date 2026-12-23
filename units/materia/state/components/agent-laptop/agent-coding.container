@@ -2,9 +2,9 @@
 # and runs the read-only Materia entrypoint as numeric uid/gid 1000 with the
 # laptop's own dedicated coding state, local-only loopback 49374 server and
 # Documents mounted read-write. Shared config is mounted read-only from the
-# component; the password arrives as a Podman environment secret. The host
-# reaches the local agentgateway broker at 10.89.75.2 and egress proxy at
-# 10.89.75.4.
+# agent-config component; the password arrives as a Podman environment secret.
+# The host reaches the local agentgateway broker at 10.89.75.2 and egress proxy
+# at 10.89.75.4.
 [Unit]
 Description=OpenCode coding server (laptop, numeric uid 1000, rootful)
 After=network-online.target
@@ -22,8 +22,8 @@ SecurityLabelDisable=true
 Tmpfs=/tmp:rw,size=256m
 Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z
 Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw
-Volume=/var/lib/materia/components/agent-laptop/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
-Volume=/var/lib/materia/components/agent-laptop/templates/coding:/opt/agent-config:ro,z
+Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
+Volume=/var/lib/materia/components/agent-config/templates/coding:/opt/agent-config:ro,z
 Secret=materia-agent-laptop-coding-password,type=env,target=OPENCODE_SERVER_PASSWORD
 Entrypoint=/opt/agent-entrypoint.sh
 Exec=serve --hostname 127.0.0.1 --port 49374

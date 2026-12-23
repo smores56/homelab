@@ -7,8 +7,10 @@ and its children. `ssh-grant grant <ttl> <public-key-file>` writes that line
 with an OpenSSH `expiry-time=` and the forced command; `revoke` removes it and
 stops active grant scopes; `status` reports the expiry and active scopes.
 
-The grant directory lives on tmpfs, so reboot clears it. The host image,
-`AuthorizedKeysFile` / tmpfiles policy, root-only control-key transport to
-smortress/edge/laptop and the live timed-SSH proof are wired by the gated
-`proof-timed-ssh-grant` and `access-tailnet-monitoring-tofu` work; Warpgate
-stays until that proof passes.
+The grant directory lives on tmpfs, so reboot clears it. The server, edge and
+laptop Containerfiles install both helpers under `/usr/libexec`, their
+tmpfiles fragments create `/run/homelab/ssh-grants` `0700 root:root`, and each
+host's sshd `AuthorizedKeysFile` includes `/run/homelab/ssh-grants/%u`. The
+root-only control-key transport over tailnet and the live timed-SSH proof
+remain gated by `proof-timed-ssh-grant` and `access-tailnet-monitoring-tofu`;
+Warpgate stays until that proof passes.
