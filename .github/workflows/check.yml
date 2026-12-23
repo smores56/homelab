@@ -522,14 +522,22 @@ jobs:
       - name: apply into a throwaway HOME on Fedora
         run: |
           mkdir -p "$RUNNER_TEMP/mise-cache"
-          podman run --rm \
+          set -o pipefail
+          if ! podman run --rm \
             -e HOME=/root -e TERM=dumb -e MISE_CACHE_DIR=/root/.cache/mise \
             -v "$RUNNER_TEMP/mise-cache:/root/.cache/mise" \
             -v "$PWD:/src:ro" \
             -v "$(command -v mise):/usr/local/bin/mise:ro" \
             -w /src fedora:43 \
-            sh -euxc 'dnf install -y git >/dev/null
-                      sh units/dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'
+            sh -euxc 'dnf install -y git
+                      sh units/dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise' >"$RUNNER_TEMP/apply-lane.log" 2>&1; then
+            tail -n 120 "$RUNNER_TEMP/apply-lane.log" | while IFS= read -r line; do
+              printf '::error title=apply-lane::%s\n' "$line"
+            done
+            tail -n 120 "$RUNNER_TEMP/apply-lane.log"
+            exit 1
+          fi
+          tail -n 40 "$RUNNER_TEMP/apply-lane.log"
 
   tofu-plan:
     name: tofu plan
