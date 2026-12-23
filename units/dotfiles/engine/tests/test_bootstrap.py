@@ -124,26 +124,19 @@ def test_bootstrap_clones_plainly_and_runs_installer_without_mise(
     assert not (fixture["home"] / ".dotfiles").exists()
 
 
-def test_bootstrap_redirects_old_dotfiles_path_to_state_tree(
+def test_bootstrap_does_not_create_or_rewrite_the_old_dotfiles_path(
     tmp_path: Path, state_root: Path
 ) -> None:
     fixture = make_bootstrap_fixture(tmp_path, state_root)
     result = run_bootstrap(fixture)
     assert result.returncode == 0, result.stderr
     old = fixture["repos"] / "github.com/smores56/dotfiles"
-    assert old.is_symlink()
-    assert old.resolve() == (fixture["repo"] / "units/dotfiles/engine/state").resolve()
-    assert old.joinpath("scripts/install-mise.sh").is_file()
+    assert not old.exists()
 
-
-def test_bootstrap_leaves_an_existing_old_checkout_alone(tmp_path: Path, state_root: Path) -> None:
-    fixture = make_bootstrap_fixture(tmp_path, state_root)
-    old = fixture["repos"] / "github.com/smores56/dotfiles"
     old.mkdir(parents=True)
     (old / "untracked").write_text("operator work\n", encoding="utf-8")
     result = run_bootstrap(fixture)
     assert result.returncode == 0, result.stderr
-    assert "an old dotfiles checkout still exists" in result.stdout + result.stderr
     assert not old.is_symlink()
     assert (old / "untracked").read_text(encoding="utf-8") == "operator work\n"
 
@@ -218,6 +211,12 @@ def test_bootstrap_macos_error_names_new_installer_path(tmp_path: Path, state_ro
 def copy_checkout(tmp_path: Path, user_unit: Path) -> Path:
     checkout = tmp_path / "checkout"
     shutil.copytree(user_unit.parent, checkout / "units" / "dotfiles")
+    hosts = user_unit.parents[1] / "hosts"
+    for name in ("laptop", "work"):
+        destination = checkout / "units" / "hosts" / name
+        destination.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(hosts / name / "unit.toml", destination / "unit.toml")
+        shutil.copytree(hosts / name / "state" / "dotfiles", destination / "state" / "dotfiles")
     for name in ("config.local.toml", "miserc.local.toml"):
         (checkout / "units/dotfiles/engine/state/global" / name).unlink(missing_ok=True)
     return checkout
@@ -593,6 +592,21 @@ def test_detect_envs_validates_local_selection_and_env_table_conflict(
             "units/dotfiles/common/state/mise.common.toml",
             "",
             "missing profile config",
+        ),
+        (
+            "units/hosts/laptop/state/dotfiles/desktop-linux/home",
+            "desktop-linux",
+            "missing profile payload",
+        ),
+        (
+            "units/hosts/work/state/dotfiles/work/mise.work.toml",
+            "work",
+            "missing profile config",
+        ),
+        (
+            "units/hosts/work/unit.toml",
+            "work",
+            "missing profile unit",
         ),
     ],
 )

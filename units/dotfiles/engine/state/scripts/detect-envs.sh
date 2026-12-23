@@ -49,6 +49,7 @@ esac
 case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
 root=$(CDPATH='' cd -- "$here/.." && pwd -P)
 group_root=$(CDPATH='' cd -- "$root/../.." && pwd -P)
+units_root=$(CDPATH='' cd -- "$root/../../.." && pwd -P)
 config=${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}
 local_file=$config/miserc.local.toml
 presets_file=$root/global/presets.toml
@@ -232,14 +233,31 @@ validate_profiles() {
     esac
     seen=${seen:+$seen,}$profile
     case $profile in
+      common | personal)
+        profile_unit=$group_root/$profile/unit.toml
+        profile_home=$group_root/$profile/state/home
+        profile_config=$group_root/$profile/state/mise.$profile.toml
+        ;;
+      desktop-linux)
+        profile_unit=$units_root/hosts/laptop/unit.toml
+        profile_home=$units_root/hosts/laptop/state/dotfiles/desktop-linux/home
+        profile_config=$units_root/hosts/laptop/state/dotfiles/desktop-linux/mise.desktop-linux.toml
+        ;;
+      desktop-macos | work)
+        profile_unit=$units_root/hosts/work/unit.toml
+        profile_home=$units_root/hosts/work/state/dotfiles/$profile/home
+        profile_config=$units_root/hosts/work/state/dotfiles/$profile/mise.$profile.toml
+        ;;
+    esac
+    case $profile in
       common) ;;
       *)
-        [ -f "$group_root/$profile/unit.toml" ] ||
-          fail "missing profile unit: $group_root/$profile/unit.toml"
-        [ -d "$group_root/$profile/state/home" ] ||
-          fail "missing profile payload: $group_root/$profile/state/home"
-        [ -f "$group_root/$profile/state/mise.$profile.toml" ] ||
-          fail "missing profile config: $group_root/$profile/state/mise.$profile.toml"
+        [ -f "$profile_unit" ] ||
+          fail "missing profile unit: $profile_unit"
+        [ -d "$profile_home" ] ||
+          fail "missing profile payload: $profile_home"
+        [ -f "$profile_config" ] ||
+          fail "missing profile config: $profile_config"
         [ -f "$root/global/conf.d/$profile/mise.$profile.toml" ] ||
           fail "missing profile fragment: $root/global/conf.d/$profile/mise.$profile.toml"
         ;;

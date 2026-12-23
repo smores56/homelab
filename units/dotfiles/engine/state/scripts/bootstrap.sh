@@ -79,21 +79,6 @@ git -C "$repo" merge-base --is-ancestor HEAD origin/main ||
 git -C "$repo" reset --hard origin/main >/dev/null ||
   die "could not update $repo to origin/main"
 
-# The old standalone checkout path is a compatibility redirect: machines and
-# runbooks that still name ~/Repos/github.com/smores56/dotfiles resolve to the
-# user domain inside the monorepo. A real checkout there is someone's work, so
-# it is left alone; remove it or replace it with this link when it is clean.
-old=$ROOT/$host/$owner/dotfiles
-if [ -L "$old" ]; then
-  log "the old dotfiles path is already a link: $old"
-elif [ -e "$old" ]; then
-  log "an old dotfiles checkout still exists at $old; the monorepo is now the source"
-else
-  ln -s "$repo/units/dotfiles/engine/state" "$old" ||
-    die "could not link the old dotfiles path to $repo/units/dotfiles/engine/state"
-  log "linked $old to $repo/units/dotfiles/engine/state"
-fi
-
 [ -x "$repo/units/dotfiles/engine/state/scripts/install-mise.sh" ] ||
   die "$repo has no units/dotfiles/engine/state/scripts/install-mise.sh"
 

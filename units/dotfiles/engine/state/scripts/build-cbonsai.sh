@@ -3,22 +3,18 @@
 # `build:cbonsai` task, so mise has already put its task-scoped tools (zig and
 # ncurses headers) on PATH.
 #
-# The tree carries no vendored source: this fetches the tag, checks it against
-# the recorded sha256, applies scripts/cbonsai-printstdscr.patch, and checks the
-# result against its own sha256 before compiling. Upstream stays at 1.4.2, so
-# the patch is a pin, not a rebase.
+# The tree carries no vendored source: this fetches the upstream tag, checks it
+# against the recorded sha256, and compiles it unpatched. Upstream stays at
+# 1.4.2; no patch or fork is vendored.
 #
 # macOS compiles with the Command Line Tools cc instead: zig 0.17.1's Mach-O
 # linker corrupts the heap on macOS 27 and libmalloc traps most links.
 set -eu
 
-root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 destdir=${HOME}/.local/bin
 version=1.4.2
 url=https://gitlab.com/jallbrit/cbonsai/-/raw/v${version}/cbonsai.c
-upstream_sha256=7a1900d505fb3947356b4e9f99fa8a8bf42d3e69fe7fdbc5eaa33ca3d2488fe4
-patched_sha256=3d74a154447a14b93e3c7d868eea51c5ccb770d8454de8f3541d887e89eb2622
-patch=$root/scripts/cbonsai-printstdscr.patch
+source_sha256=7a1900d505fb3947356b4e9f99fa8a8bf42d3e69fe7fdbc5eaa33ca3d2488fe4
 
 log() { printf 'cbonsai-build: %s\n' "$*" >&2; }
 die() {
@@ -34,8 +30,8 @@ digest() {
   fi
 }
 
-# A rebuild is deterministic from the pinned source, patch, compiler, ncurses
-# prefix and this script, so a matching stamp skips the fetch and compile.
+# A rebuild is deterministic from the pinned source, compiler, ncurses prefix
+# and this script, so a matching stamp skips the fetch and compile.
 # `mise bootstrap` runs this task on every `d`, and the compile was most of that
 # run. The digest of the installed binary is part of the stamp too, so the
 # check vouches for the file it is about to keep.
@@ -52,7 +48,7 @@ compiler_id() {
 # The conda ncurses package installs its config script into $prefix/.mise-bins.
 ncursesw6_config=$(command -v ncursesw6-config 2>/dev/null) || ncursesw6_config=
 prefix=${ncursesw6_config:+$(dirname -- "$(dirname -- "$ncursesw6_config")")}
-pedigree="$version $patched_sha256 $(uname -s)-$(uname -m) ${prefix:-no-ncurses} $(compiler_id) $(digest "$0")"
+pedigree="$version $source_sha256 $(uname -s)-$(uname -m) ${prefix:-no-ncurses} $(compiler_id) $(digest "$0")"
 installed=
 if [ -x "$destdir/cbonsai" ]; then
   installed=$(digest "$destdir/cbonsai")
@@ -73,24 +69,17 @@ case $(uname -s) in
 esac
 command -v ncursesw6-config >/dev/null 2>&1 || die "ncurses headers are not on PATH; run this through mise"
 command -v curl >/dev/null 2>&1 || die "curl is not on PATH"
-command -v git >/dev/null 2>&1 || die "git is not on PATH"
-[ -f "$patch" ] || die "the cbonsai patch is missing: $patch"
 
+# Physical: on macOS TMPDIR is under /var, a link to /private/var.
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/cbonsai-build.XXXXXX")
-# Physical: git apply refuses a path beyond a symlink, and macOS's TMPDIR is
-# under /var, a link to /private/var.
 tmpdir=$(cd "$tmpdir" && pwd -P)
 mkdir -p "$destdir"
 tmp=$(mktemp "$destdir/.cbonsai.XXXXXX")
 trap 'rm -rf -- "$tmpdir"; rm -f -- "$tmp"' EXIT HUP INT TERM
 
 curl -fsSL --max-time 120 -o "$tmpdir/cbonsai.c" "$url" || die "could not fetch $url"
-[ "$(digest "$tmpdir/cbonsai.c")" = "$upstream_sha256" ] ||
+[ "$(digest "$tmpdir/cbonsai.c")" = "$source_sha256" ] ||
   die "upstream cbonsai.c does not match the pinned sha256"
-git -C "$tmpdir" apply --unsafe-paths -p1 "$patch" ||
-  die "the cbonsai patch did not apply"
-[ "$(digest "$tmpdir/cbonsai.c")" = "$patched_sha256" ] ||
-  die "the patched cbonsai.c does not match its recorded sha256"
 source=$tmpdir/cbonsai.c
 
 flags="-O2 -Wall -Wextra -Wshadow -Wpointer-arith -Wcast-qual -pedantic -D_GNU_SOURCE -DNCURSES_WIDECHAR"
@@ -150,4 +139,4 @@ rm -rf -- "$tmpdir"
 mkdir -p "$(dirname -- "$stamp")" 2>/dev/null || true
 printf '%s\n' "$pedigree $(digest "$destdir/cbonsai")" >"$stamp.new" 2>/dev/null &&
   mv -f "$stamp.new" "$stamp" 2>/dev/null || true
-log "installed $destdir/cbonsai ($version + color patch)"
+log "installed $destdir/cbonsai ($version, upstream source)"
