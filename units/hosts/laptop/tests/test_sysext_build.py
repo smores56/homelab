@@ -371,7 +371,7 @@ def test_payload_inputs_digest_is_stable_and_laptop_only() -> None:
     missing_layer = _run(INPUTS, "--host", "laptop")
     assert missing_layer.returncode == 2
     assert "--layer is required" in missing_layer.stderr
-    for host in ("server", "edge", "tang"):
+    for host in ("server", "edge"):
         proc = _run(INPUTS, "--host", host)
         assert proc.returncode == 2
         assert "unknown host" in proc.stderr

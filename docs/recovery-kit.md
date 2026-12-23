@@ -30,7 +30,7 @@ runbook named below is where each row is spent.
 | YubiKey restore bundle (FIDO2 credential records) | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing |
 | Server root LUKS offline passphrase | offline unlock of the server OS disk when Tang and TPM2 are unavailable | T2 |
 | Server data LUKS offline passphrase | offline unlock of the server data pool (`tank`) when its keyfile is unavailable | T2 |
-| Tang JWK key set + thumbprint | every `.jwk` under `/var/db/tang`, as file attachments on this item with names unchanged: the signing key whose private `d` signs the advert, the exchange key whose private `d` derives the Clevis secret, and any retired key (leading `.`) a still-bound token names. The advert thumbprint is a custom field. This is the second factor for every Clevis-bound disk; losing it means regenerating the set and re-binding each token at a console (`units/hosts/tang/runbook.md` §5) | T5 |
+| Tang JWK key set + thumbprint | the single base64 tar archive printed by `units/hosts/tang/state/scripts/bootstrap.sh` when it first generates keys, stored on this item as the attachment `tang-keys.tar.gz.b64`, with the signing-key advert thumbprint as a custom field. The archive holds every top-level `.jwk` from `/var/db/tang`: the signing key whose private `d` signs the advert, the exchange key whose private `d` derives the Clevis secret, and any retired key (leading `.`) a still-bound token names. This is the second factor for every Clevis-bound disk; losing it means regenerating the set and re-binding each token at the Pi console (`units/hosts/tang/runbook.md`, "3. Capture the Tang key backup" and "6. Restore the key set from the kit") | T5 |
 | Restic password — current repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, delivered by Materia runtime secrets, opens `ssd`, `hdd` and `r2` | T3 |
 | Repository URIs — current | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>`, `verified` and `host:smortress`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (`/raw/photos`, `/state/immich`), the names `units/boot-helper/src/homelab/boot_helper/storage.py` declares. The recovery reader serves only those stable paths | T3 |
 | R2 read-only recovery token | sealed with the restic password in the edge's public blob (`units/recovery/README.md`); cannot delete offsite data | T4 |
@@ -49,7 +49,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Read the backups without smortress, through the reader on the edge | `units/recovery/README.md`, and `units/hosts/edge/runbook.md`, "The recovery reader on this box" |
 | Rejoin a fresh host to the tailnet and restore its identity | `units/hosts/server/runbook.md` and `units/hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
 | Unlock the laptop's disk and repair its sudo gate | `units/hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo, polkit and the lock screen" |
-| Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `units/hosts/tang/runbook.md`, "5. The Tang keys" ("Restore the key set from the kit") and "11. The key-restore and cutover drill" |
+| Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `units/hosts/tang/runbook.md`, "6. Restore the key set from the kit" and "7. Rotate keys" |
 
 Bitwarden item: **homelab core recovery**. Custom fields for short values;
 attachments for files (fleet machine age identity, passphrase-wrapped admin age
@@ -158,12 +158,13 @@ smortress involvement:
 4. Download one file through `recovery.sammohr.dev` with smortress powered off,
    so the shared login and the read-only R2 token are proven rather than
    described (`units/recovery/README.md`, "The drill: smortress powered off").
-5. With the Pi and smortress off, download the Tang attachments and run
-   `jose jwk thp -i <file>` on each advertised one: the thumbprint it prints must
-   be the item's custom-field value (and the name `tangd-keygen` gave the file).
-   A name starting with `.` is a key rotated out of the advert, so it has no
-   custom-field value to match; its presence is the check. That is the cold
-   restore of the key set, and it needs neither host.
+5. With the Pi and smortress off, download the Tang attachment and decode the
+   archive (`base64 -d tang-keys.tar.gz.b64 | tar -xzf - -C /tmp/tang-keys`).
+   Run `jose jwk thp -i <file>` on each advertised `.jwk`: the thumbprint it
+   prints must be the item's custom-field value, and the filename is the one
+   `tangd-keygen` gave it. A name starting with `.` is a key rotated out of the
+   advert, so it has no custom-field value to match; its presence is the check.
+   That is the cold restore of the key set, and it needs neither host.
 6. Record the date in the table above and on the paper copy.
 
 ## Rotation
