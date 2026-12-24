@@ -9,6 +9,7 @@ StartLimitBurst=5
 Type=simple
 User=65532
 Group=65532
+DynamicUser=yes
 ExecStart=/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli root-access-web
 LoadCredential=password-hash:/run/root-access/password-hash
 LoadCredential=totp-secret:/run/root-access/totp-secret

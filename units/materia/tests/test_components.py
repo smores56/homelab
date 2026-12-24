@@ -974,6 +974,7 @@ def test_root_access_component_declares_two_secrets_and_is_hardened(
     web = _unit(state_root, "root-access", "root-access-web.service")
     assert web.value("Service", "User") == "65532"
     assert web.value("Service", "Group") == "65532"
+    assert web.value("Service", "DynamicUser") == "yes"
     assert web.value("Service", "ExecStart") == (
         "/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli root-access-web"
     )
