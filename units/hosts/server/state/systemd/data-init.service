@@ -13,7 +13,8 @@ Conflicts=shutdown.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/init-data-luks
-PrivateTmp=yes
+# No PrivateTmp=: it adds an implicit After=systemd-tmpfiles-setup.service,
+# which runs after local-fs.target and cycles against zfs-mount.service.
 
 [Install]
 WantedBy=multi-user.target

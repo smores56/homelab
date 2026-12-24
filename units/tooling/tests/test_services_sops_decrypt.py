@@ -480,6 +480,40 @@ def test_bundle_outputs_and_manifest_must_match_exactly(tmp_path: Path) -> None:
     assert not other.dst.exists()
 
 
+def test_legacy_retired_bundle_outputs_are_ignored_on_upgrade(tmp_path: Path) -> None:
+    rows = [
+        manifest_row("smores-password-hash.yaml", "hosts.server.smores.password_hash", "value"),
+        manifest_row("notifications.yaml", "hosts.server.notifications", "document"),
+    ]
+    outputs = {
+        "restic-password.yaml": "synthetic-retired-restic\n",
+        "r2-credentials.yaml": "AWS_ACCESS_KEY_ID=synthetic-retired-r2\n",
+        "tailscale.yaml": "auth_key: synthetic-retired-tailscale\n",
+        "smores-password-hash.yaml": "$6$synthetic$hashvalue\n",
+        "notifications.yaml": "smortress-deploy: https://example.invalid/ping\n",
+    }
+    case = make_case(tmp_path, outputs, "\n".join(rows) + "\n")
+    result = run_cli(case_env(case))
+    assert result.returncode == 0, result.stderr
+    assert sorted(path.name for path in case.dst.iterdir()) == [
+        "notifications.yaml",
+        "smores-password-hash.yaml",
+    ]
+    assert (case.dst / "notifications.yaml").read_text(encoding="utf-8") == outputs[
+        "notifications.yaml"
+    ]
+    assert (case.dst / "smores-password-hash.yaml").read_text(encoding="utf-8") == outputs[
+        "smores-password-hash.yaml"
+    ]
+    combined = result.stdout + result.stderr
+    for value in (
+        "synthetic-retired-restic",
+        "synthetic-retired-r2",
+        "synthetic-retired-tailscale",
+    ):
+        assert value not in combined
+
+
 def test_default_boot_paths_are_the_host_boot_contract() -> None:
     from homelab.boot_helper import server_services
 

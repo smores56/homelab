@@ -171,6 +171,26 @@ def test_missing_serving_list_and_assertions_fail_closed(repo_root: Path, tmp_pa
     assert "expected exactly one" in no_assertions.stderr
 
 
+def test_boot_mount_and_storage_units_do_not_isolate_tmp_or_mounts(repo_root: Path) -> None:
+    # PrivateTmp= includes a private mount namespace and an implicit
+    # After=systemd-tmpfiles-setup.service. The storage chain runs before
+    # local-fs.target (cycling zfs-mount.service), and boot-rw must remount the
+    # host's /boot rather than a private copy.
+    for relative in (
+        "units/hosts/server/state/systemd/data-init.service",
+        "units/hosts/server/state/systemd/zpool.service",
+        "units/hosts/server/state/systemd/zfs-ready@.service",
+        "units/platform/state/systemd/boot-rw.service",
+        "units/hosts/edge/state/systemd/boot-counter-arm.service",
+    ):
+        directives = [
+            line.strip()
+            for line in _text(repo_root, relative).splitlines()
+            if not line.lstrip().startswith("#")
+        ]
+        assert not any(line.startswith("PrivateTmp=") for line in directives), relative
+
+
 def test_budget_stays_inside_timeout_and_lists_match(repo_root: Path) -> None:
     budget_match = re.search(r"GREENBOOT_SERVER_BUDGET:-([0-9]+)", _text(repo_root, ASSERTIONS))
     timeout_match = re.search(r"TimeoutStartSec=([0-9]+)", _text(repo_root, DROP_IN))
