@@ -109,7 +109,14 @@ case $command in
     [ "$#" -eq 0 ] || usage
     if [ -s "$grant_file" ]; then
       expiry=$(sed -n 's/^expiry-time="\([^"]*\)".*/\1/p' "$grant_file")
-      printf 'active root grant expires %s\n' "${expiry:-unknown}"
+      # Fixed-width UTC timestamps compare lexicographically and OpenSSH
+      # rejects the key once expiry-time has passed even before cleanup.
+      now=$(date -u +%Y%m%d%H%M%SZ)
+      if [ -n "$expiry" ] && [ "$expiry" \< "$now" ]; then
+        printf 'expired root grant (%s)\n' "$expiry"
+      else
+        printf 'active root grant expires %s\n' "${expiry:-unknown}"
+      fi
       active_scopes
     else
       printf 'no active root grant\n'
