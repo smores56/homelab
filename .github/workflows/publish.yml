@@ -2,6 +2,10 @@
 # bootc images, the laptop's unsigned sysext layers and the recovery
 # application image. A main push or dispatch runs a single plan job that maps
 # the change onto those rows and resolves each host's moving base stream once.
+#
+# A squash-merge message containing a skip directive (such as "[skip ci]"
+# inherited from a branch commit) suppresses this push plan, leaving published
+# images and layers stale. Keep publish-triggering merge messages clean.
 name: publish
 
 on:
