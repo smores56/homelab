@@ -1,5 +1,6 @@
-# Exclude gitignored files from every unit task's sources: a generated file
-# such as __pycache__ appearing mid-run makes mise refuse to cache the result.
+# Test inputs only. The canonical local, root workspace, and upstream `^glob`
+# sources are owned by the root task defaults; unit configs add non-upstream
+# extras through `task_config.global_inputs` and never replace `sources`.
 [task_config]
 cascade = true
 global_inputs = ["!@gitignore"]

@@ -1,27 +1,15 @@
 # The edge tests read the native Materia gateway component content, the unit
 # runbook (path-table anchors and page-key staging) and the tofu ACL file for
-# its trigger guards, in addition to the canonical local and `^glob` defaults.
-# The static checker tests also build hermetic fixtures from platform/tooling
-# sources, which are upstream workspace dependencies and expand through `^glob`.
+# its trigger guards. Canonical local, root workspace, and upstream sources come
+# from the root test task defaults; platform/tooling upstream sources expand
+# through `^glob`.
 [tasks.test]
-description = "Run this unit's pytest suite"
-sources = [
-  "src/**",
-  "tests/**",
-  "state/**",
-  "image/**",
-  "unit.toml",
-  "pyproject.toml",
-  "../../../uv.lock",
-  "../../../pyproject.toml",
-  "^src/**",
-  "^tests/fixtures/**",
-  "^state/**",
-  "^image/**",
-  "^unit.toml",
-  "^pyproject.toml",
+
+[task_config]
+global_inputs = [
   "../../materia/state/components/gateway/**",
   "../../tofu/state/tailscale.tf",
   "README.md",
   "runbook.md",
+  "!@gitignore",
 ]

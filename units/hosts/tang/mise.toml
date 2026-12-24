@@ -1,18 +1,1 @@
 [tasks.test]
-description = "Run this unit's pytest suite"
-sources = [
-  "src/**",
-  "tests/**",
-  "state/**",
-  "image/**",
-  "unit.toml",
-  "pyproject.toml",
-  "../../../uv.lock",
-  "../../../pyproject.toml",
-  "^src/**",
-  "^tests/fixtures/**",
-  "^state/**",
-  "^image/**",
-  "^unit.toml",
-  "^pyproject.toml",
-]

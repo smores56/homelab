@@ -1,23 +1,10 @@
-# Task sources replace the root collection default wholesale, so restate the
-# canonical local and `^glob` entries and add only non-upstream files this
-# unit's suites read: the sibling profile configs, payloads and manifests.
+# Non-upstream files this unit's suites read: sibling profile configs, payloads
+# and manifests. Canonical local, root workspace, and upstream sources come from
+# the root test task defaults.
 [tasks.test]
-description = "Run this unit's pytest suite"
-sources = [
-  "src/**",
-  "tests/**",
-  "state/**",
-  "image/**",
-  "unit.toml",
-  "pyproject.toml",
-  "../../../uv.lock",
-  "../../../pyproject.toml",
-  "^src/**",
-  "^tests/fixtures/**",
-  "^state/**",
-  "^image/**",
-  "^unit.toml",
-  "^pyproject.toml",
+
+[task_config]
+global_inputs = [
   "../common/unit.toml",
   "../common/state/**",
   "../personal/unit.toml",
@@ -27,4 +14,5 @@ sources = [
   "../../hosts/work/unit.toml",
   "../../hosts/work/state/dotfiles/**",
   "README.md",
+  "!@gitignore",
 ]

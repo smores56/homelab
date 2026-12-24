@@ -1,12 +1,14 @@
 """Effective mise task source guard for every ``//units/<path>:test`` task.
 
 The guard queries the real mise binary for discovered tasks, effective sources,
-and the workspace task graph instead of mirroring the task defaults. It checks
-canonical local sources and expanded ``^glob`` upstream sources, validates
-explicit tree-wide extra sources against tracked files, and rejects untouched
-unit docs unless the owning unit opts in. The guard is static: dynamically
-constructed undeclared reads into another unit remain a migration-review
-residual.
+and the workspace task graph instead of mirroring the task defaults. The root
+test defaults own every canonical local, root workspace, and expanded ``^glob``
+upstream source; each unit task must be an empty ``[tasks.test]`` opt-in and may
+add non-upstream extras only through ``task_config.global_inputs`` ending with
+``!@gitignore``. Effective sources must exactly equal that expected set, extras
+must match tracked files, and unit docs require explicit opt-in. The guard is
+static: dynamically constructed undeclared reads into another unit remain a
+migration-review residual.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from typing import Any
 
 import pytest
 
-CANONICAL_LOCAL_BASE_SOURCES = (
+CANONICAL_LOCAL_SOURCES = (
     "src/**",
     "tests/**",
     "state/**",
@@ -33,13 +35,8 @@ CANONICAL_LOCAL_BASE_SOURCES = (
     "unit.toml",
     "pyproject.toml",
 )
-# Root task defaults cover depth-one units; nested units declare explicit
-# depth-correct sources built from the canonical base plus the root repo files.
-CANONICAL_LOCAL_SOURCES = (
-    *CANONICAL_LOCAL_BASE_SOURCES,
-    "../../uv.lock",
-    "../../pyproject.toml",
-)
+ROOT_WORKSPACE_INPUT_GROUP = "workspace"
+ROOT_WORKSPACE_GROUP_SOURCES = ("uv.lock", "pyproject.toml")
 CANONICAL_UPSTREAM_PATTERNS = (
     "src/**",
     "tests/fixtures/**",
@@ -49,38 +46,32 @@ CANONICAL_UPSTREAM_PATTERNS = (
     "pyproject.toml",
 )
 CANONICAL_UPSTREAM_SOURCES = tuple(f"^{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS)
+CANONICAL_ROOT_DEFAULT_SOURCES = (
+    *CANONICAL_LOCAL_SOURCES,
+    f"@group:{ROOT_WORKSPACE_INPUT_GROUP}",
+    *CANONICAL_UPSTREAM_SOURCES,
+)
+GITIGNORE_SOURCE = "!@gitignore"
 DOC_SOURCE_NAMES = frozenset({"README.md", "runbook.md"})
 CANONICAL_SLOT_DIRS = frozenset({"src", "tests", "state", "image", "shims"})
 UNIT_TEST_TASK = re.compile(r"^//(?P<unit>units/[^:]+):test$")
+EXPECTED_TEST_DESCRIPTION = "Run this unit's pytest suite"
 
 
-def canonical_local_sources(unit: str) -> tuple[str, ...]:
-    """Return the canonical local sources for a unit's repo-relative path."""
-    root_prefix = "../" * len(PurePosixPath(unit).parts)
-    return (
-        *CANONICAL_LOCAL_BASE_SOURCES,
-        f"{root_prefix}uv.lock",
-        f"{root_prefix}pyproject.toml",
-    )
+def normalize_task_source(task_dir: str, source: str) -> str:
+    return posixpath.normpath(posixpath.join(task_dir, source))
 
 
-def missing_required_sources(sources: Sequence[str], required: Sequence[str]) -> list[str]:
-    present = set(sources)
-    return [source for source in required if source not in present]
-
-
-def effective_source_violations(
-    effective_sources: Sequence[str], expected_upstream_sources: Sequence[str], unit: str
-) -> list[str]:
-    violations = [
-        f"missing canonical local source: {source}"
-        for source in missing_required_sources(effective_sources, canonical_local_sources(unit))
-    ]
-    violations.extend(
-        f"missing upstream expanded source: {source}"
-        for source in missing_required_sources(effective_sources, expected_upstream_sources)
-    )
-    return violations
+def normalize_source_path(source: str, task_dir: str, repo_root: Path) -> str:
+    if posixpath.isabs(source):
+        normalized = posixpath.normpath(source)
+        root = repo_root.resolve().as_posix()
+        if normalized == root:
+            return "."
+        if normalized.startswith(f"{root}/"):
+            return normalized[len(root) + 1 :]
+        return posixpath.relpath(normalized, root)
+    return normalize_task_source(task_dir, source)
 
 
 def is_doc_source(source: str) -> bool:
@@ -89,46 +80,143 @@ def is_doc_source(source: str) -> bool:
 
 
 def root_default_source_violations(sources: Sequence[str]) -> list[str]:
-    violations = [
-        f"root defaults missing canonical local source: {source}"
-        for source in missing_required_sources(sources, CANONICAL_LOCAL_SOURCES)
-    ]
-    violations.extend(
-        f"root defaults missing canonical upstream glob: {source}"
-        for source in missing_required_sources(sources, CANONICAL_UPSTREAM_SOURCES)
-    )
-    violations.extend(
-        f"root defaults must not include unit doc source: {source}"
-        for source in sources
-        if is_doc_source(source)
-    )
+    violations: list[str] = []
+    required_local = set(CANONICAL_LOCAL_SOURCES)
+    required_upstream = set(CANONICAL_UPSTREAM_SOURCES)
+    group_ref = f"@group:{ROOT_WORKSPACE_INPUT_GROUP}"
+    for source in CANONICAL_LOCAL_SOURCES:
+        if source not in sources:
+            violations.append(f"root defaults missing canonical local source: {source}")
+    if group_ref not in sources:
+        violations.append(f"root defaults missing root workspace input group: {group_ref}")
+    for source in CANONICAL_UPSTREAM_SOURCES:
+        if source not in sources:
+            violations.append(f"root defaults missing canonical upstream glob: {source}")
+    seen: set[str] = set()
+    for source in sources:
+        if source in seen:
+            violations.append(f"root defaults duplicate source: {source}")
+            continue
+        seen.add(source)
+        if source in required_local or source in required_upstream or source == group_ref:
+            continue
+        if is_doc_source(source):
+            violations.append(f"root defaults must not include unit doc source: {source}")
+        else:
+            violations.append(f"root defaults unexpected source: {source}")
     return violations
 
 
-def unexpected_doc_sources(
-    effective_sources: Sequence[str], declared_unit_sources: Sequence[str]
-) -> list[str]:
-    declared = set(declared_unit_sources)
-    return [
-        source for source in effective_sources if is_doc_source(source) and source not in declared
-    ]
+def root_input_group_violations(groups: Any) -> list[str]:
+    expected = {
+        ROOT_WORKSPACE_INPUT_GROUP: list(ROOT_WORKSPACE_GROUP_SOURCES),
+    }
+    if not isinstance(groups, dict):
+        return ["root task_config.input_groups must be a table"]
+    if groups != expected:
+        return [f"root task_config.input_groups must be exactly {expected!r}"]
+    return []
 
 
-def declared_test_sources(repo_root: Path, unit: str) -> list[str]:
-    config_path = repo_root / unit / "mise.toml"
-    if not config_path.is_file():
-        return []
-    config = tomllib.loads(config_path.read_text(encoding="utf-8"))
-    tasks = config.get("tasks", {})
+def root_task_config_violations(task_config: Any) -> list[str]:
+    if not isinstance(task_config, dict):
+        return ["root task_config must be a table"]
+    violations: list[str] = []
+    for field in sorted(set(task_config) - {"cascade", "input_groups"}):
+        violations.append(f"root task_config must not set {field}")
+    if task_config.get("cascade") is not True:
+        violations.append("root task_config.cascade must be true")
+    violations.extend(root_input_group_violations(task_config.get("input_groups")))
+    return violations
+
+
+def ancestor_task_config_violations(config: dict[str, Any]) -> list[str]:
+    if set(config) != {"task_config"}:
+        return [
+            f"units/mise.toml must only define [task_config] (got {sorted(config)})",
+        ]
+    task_config = config.get("task_config")
+    if not isinstance(task_config, dict):
+        return ["units/mise.toml task_config must be a table"]
+    violations: list[str] = []
+    for field in sorted(set(task_config) - {"cascade", "global_inputs"}):
+        violations.append(f"units/mise.toml task_config must not set {field}")
+    if task_config.get("cascade") is not True:
+        violations.append("units/mise.toml task_config.cascade must be true")
+    if task_config.get("global_inputs") != [GITIGNORE_SOURCE]:
+        violations.append(
+            f"units/mise.toml task_config.global_inputs must be exactly [{GITIGNORE_SOURCE!r}]"
+        )
+    return violations
+
+
+def unit_config_source_violations(unit: str, config: dict[str, Any]) -> tuple[list[str], list[str]]:
+    violations: list[str] = []
+    tasks = config.get("tasks")
+    test_task: dict[str, Any] = {}
     if not isinstance(tasks, dict):
-        raise ValueError(f"{config_path}: [tasks] must be a table")
-    test_task = tasks.get("test", {})
-    if not isinstance(test_task, dict):
-        raise ValueError(f"{config_path}: [tasks.test] must be a table")
-    sources = test_task.get("sources", [])
-    if not isinstance(sources, list) or not all(isinstance(source, str) for source in sources):
-        raise ValueError(f"{config_path}: tasks.test.sources must be a list of strings")
-    return list(sources)
+        violations.append("missing [tasks.test] task table")
+    else:
+        raw_test_task = tasks.get("test")
+        if not isinstance(raw_test_task, dict):
+            violations.append("missing [tasks.test] task table")
+        else:
+            test_task = raw_test_task
+    for field in sorted(test_task):
+        violations.append(
+            f"unit tasks.test must be empty (found field: {field}); "
+            "root defaults own test task settings"
+        )
+
+    raw_task_config = config.get("task_config", {})
+    task_config: dict[str, Any] = {}
+    if not isinstance(raw_task_config, dict):
+        violations.append("unit task_config must be a table")
+    else:
+        task_config = raw_task_config
+    for field in sorted(set(task_config) - {"global_inputs"}):
+        violations.append(f"unit task_config must not set {field}")
+
+    extras: list[str] = []
+    if "global_inputs" in task_config:
+        raw_inputs = task_config["global_inputs"]
+        if not isinstance(raw_inputs, list) or not all(
+            isinstance(source, str) for source in raw_inputs
+        ):
+            violations.append("unit task_config.global_inputs must be a list of strings")
+        else:
+            inputs = list(raw_inputs)
+            if not inputs:
+                violations.append("unit task_config.global_inputs must not be empty")
+            elif inputs.count(GITIGNORE_SOURCE) != 1 or inputs[-1] != GITIGNORE_SOURCE:
+                violations.append(
+                    "unit task_config.global_inputs must end with a single "
+                    f"{GITIGNORE_SOURCE} source"
+                )
+            extras = [source for source in inputs if source != GITIGNORE_SOURCE]
+            if not extras:
+                violations.append(
+                    "unit task_config.global_inputs must declare at least one extra source"
+                )
+            seen: set[str] = set()
+            for extra in extras:
+                if extra in seen:
+                    violations.append(f"duplicate unit extra source: {extra}")
+                seen.add(extra)
+                if not extra or extra.startswith("!"):
+                    violations.append(f"unit extra source must be a positive path or glob: {extra}")
+                if extra.startswith("^"):
+                    violations.append(f"unit extra source must not be an upstream ^glob: {extra}")
+                if extra.startswith("@group:"):
+                    violations.append(
+                        f"unit extra source must not reference a root input group: {extra}"
+                    )
+                if extra in CANONICAL_LOCAL_SOURCES:
+                    violations.append(f"unit extra duplicates canonical local source: {extra}")
+                normalized = normalize_task_source(unit, extra)
+                if normalized in ROOT_WORKSPACE_GROUP_SOURCES:
+                    violations.append(f"unit extra duplicates root workspace source: {extra}")
+    return violations, extras
 
 
 def expected_upstream_sources_for_unit(unit: str, graph: dict[str, Any]) -> list[str]:
@@ -186,20 +274,79 @@ def expected_upstream_sources_for_unit(unit: str, graph: dict[str, Any]) -> list
     return expected
 
 
-def extra_sources(
-    effective_sources: Sequence[str], expected_upstream_sources: Sequence[str], unit: str
+def effective_source_violations(
+    unit: str,
+    effective_sources: Sequence[str],
+    expected_upstream_sources: Sequence[str],
+    declared_extras: Sequence[str],
+    repo_root: Path,
 ) -> list[str]:
-    canonical = set(canonical_local_sources(unit))
-    upstream = set(expected_upstream_sources)
-    return [
-        source
-        for source in effective_sources
-        if source not in canonical and source not in upstream and source != "!@gitignore"
-    ]
+    violations: list[str] = []
+    if list(effective_sources).count(GITIGNORE_SOURCE) != 1:
+        violations.append(f"expected exactly one final {GITIGNORE_SOURCE} source")
+    elif effective_sources[-1] != GITIGNORE_SOURCE:
+        violations.append(f"{GITIGNORE_SOURCE} must be the final source")
+    normalized: list[str] = []
+    for source in effective_sources:
+        if source == GITIGNORE_SOURCE:
+            continue
+        if source.startswith("^"):
+            violations.append(f"unexpanded upstream source: {source}")
+            continue
+        if source.startswith("!"):
+            violations.append(f"unexpected exclusion source: {source}")
+            continue
+        normalized_source = normalize_source_path(source, unit, repo_root)
+        if (
+            normalized_source == ".."
+            or normalized_source.startswith("../")
+            or posixpath.isabs(normalized_source)
+        ):
+            violations.append(f"source escapes repository: {source} -> {normalized_source}")
+            continue
+        normalized.append(normalized_source)
+
+    duplicates = sorted({source for source in normalized if normalized.count(source) > 1})
+    violations.extend(f"duplicate effective source: {source}" for source in duplicates)
+
+    actual = set(normalized)
+    canonical_local = {normalize_task_source(unit, source) for source in CANONICAL_LOCAL_SOURCES}
+    root_workspace = set(ROOT_WORKSPACE_GROUP_SOURCES)
+    upstream = {normalize_task_source(unit, source) for source in expected_upstream_sources}
+    extras = {normalize_task_source(unit, source) for source in declared_extras}
+    expected = canonical_local | root_workspace | upstream | extras
+    for source in sorted(canonical_local - actual):
+        violations.append(f"missing canonical local source: {source}")
+    for source in sorted(root_workspace - actual):
+        violations.append(f"missing root workspace source: {source}")
+    for source in sorted(upstream - actual):
+        violations.append(f"missing upstream expanded source: {source}")
+    for source in sorted(extras - actual):
+        violations.append(f"missing declared extra source: {source}")
+    for source in sorted(actual - expected):
+        violations.append(f"unexpected effective source: {source}")
+    return violations
 
 
-def normalize_task_source(task_dir: str, source: str) -> str:
-    return posixpath.normpath(posixpath.join(task_dir, source))
+def doc_source_violations(
+    unit: str,
+    effective_sources: Sequence[str],
+    declared_extras: Sequence[str],
+    repo_root: Path,
+) -> list[str]:
+    declared = {
+        normalize_task_source(unit, source)
+        for source in declared_extras
+        if source != GITIGNORE_SOURCE
+    }
+    violations: list[str] = []
+    for source in effective_sources:
+        if source == GITIGNORE_SOURCE or source.startswith(("^", "!")):
+            continue
+        normalized = normalize_source_path(source, unit, repo_root)
+        if is_doc_source(normalized) and normalized not in declared:
+            violations.append(f"unexpected unit doc source without unit opt-in: {normalized}")
+    return violations
 
 
 def _has_tracked_match(
@@ -286,7 +433,7 @@ def _run_mise_json(mise_bin: str, repo_root: Path, args: Sequence[str]) -> Any:
 
 @pytest.fixture(scope="session")
 def repo_root() -> Path:
-    """Session-cached workspace root so mise and git queries run once per run."""
+    """Session-cached workspace root so mise and git queries run once per test."""
     here = Path(__file__).resolve()
     for parent in (here, *here.parents):
         manifest = parent / "pyproject.toml"
@@ -350,8 +497,12 @@ def tracked_files(repo_root: Path) -> frozenset[str]:
 
 
 @pytest.fixture(scope="session")
-def root_default_sources(repo_root: Path) -> list[str]:
-    root_config = tomllib.loads((repo_root / "mise.toml").read_text(encoding="utf-8"))
+def root_config(repo_root: Path) -> dict[str, Any]:
+    return tomllib.loads((repo_root / "mise.toml").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="session")
+def root_default_sources(root_config: dict[str, Any]) -> list[str]:
     monorepo = root_config.get("monorepo", {})
     assert isinstance(monorepo, dict)
     task_defaults = monorepo.get("task_defaults", {})
@@ -361,6 +512,16 @@ def root_default_sources(repo_root: Path) -> list[str]:
     sources = test_defaults.get("sources", [])
     assert isinstance(sources, list) and all(isinstance(source, str) for source in sources)
     return list(sources)
+
+
+@pytest.fixture(scope="session")
+def unit_configs(repo_root: Path, unit_test_tasks: dict[str, str]) -> dict[str, dict[str, Any]]:
+    configs: dict[str, dict[str, Any]] = {}
+    for unit in unit_test_tasks:
+        path = repo_root / unit / "mise.toml"
+        assert path.is_file(), f"{unit} test task has no unit mise.toml"
+        configs[unit] = tomllib.loads(path.read_text(encoding="utf-8"))
+    return configs
 
 
 def test_discovers_unit_test_tasks(unit_test_tasks: dict[str, str], repo_root: Path) -> None:
@@ -376,47 +537,127 @@ def test_discovers_unit_test_tasks(unit_test_tasks: dict[str, str], repo_root: P
     assert set(unit_test_tasks) == unit_paths_with_tests
 
 
+def test_unit_configs_cover_every_unit_mise_file(
+    repo_root: Path, unit_test_tasks: dict[str, str]
+) -> None:
+    config_units = {
+        path.parent.relative_to(repo_root).as_posix()
+        for pattern in ("units/*/mise.toml", "units/*/*/mise.toml")
+        for path in repo_root.glob(pattern)
+    }
+    assert config_units == set(unit_test_tasks)
+
+
 def test_root_defaults_keep_canonical_sources_without_unit_docs(
     root_default_sources: list[str],
 ) -> None:
     assert root_default_source_violations(root_default_sources) == []
 
 
+def test_root_defaults_declare_expected_description(root_config: dict[str, Any]) -> None:
+    monorepo = root_config.get("monorepo", {})
+    assert isinstance(monorepo, dict)
+    task_defaults = monorepo.get("task_defaults", {})
+    assert isinstance(task_defaults, dict)
+    test_defaults = task_defaults.get("test", {})
+    assert isinstance(test_defaults, dict)
+    assert test_defaults.get("description") == EXPECTED_TEST_DESCRIPTION
+
+
 def test_root_defaults_negative_fixture_missing_upstream_glob_fails() -> None:
     sources = [
-        source
-        for source in (*CANONICAL_LOCAL_SOURCES, *CANONICAL_UPSTREAM_SOURCES)
-        if source != "^tests/fixtures/**"
+        source for source in CANONICAL_ROOT_DEFAULT_SOURCES if source != "^tests/fixtures/**"
     ]
     violations = root_default_source_violations(sources)
     assert any("^tests/fixtures/**" in violation for violation in violations)
 
 
 def test_root_defaults_negative_fixture_missing_canonical_local_fails() -> None:
-    sources = [
-        source
-        for source in (*CANONICAL_LOCAL_SOURCES, *CANONICAL_UPSTREAM_SOURCES)
-        if source != "../../uv.lock"
-    ]
+    sources = [source for source in CANONICAL_ROOT_DEFAULT_SOURCES if source != "unit.toml"]
     violations = root_default_source_violations(sources)
-    assert any("../../uv.lock" in violation for violation in violations)
+    assert any("missing canonical local source: unit.toml" in violation for violation in violations)
+
+
+def test_root_defaults_negative_fixture_missing_workspace_group_fails() -> None:
+    sources = [source for source in CANONICAL_ROOT_DEFAULT_SOURCES if source != "@group:workspace"]
+    violations = root_default_source_violations(sources)
+    assert any("workspace input group: @group:workspace" in violation for violation in violations)
 
 
 def test_root_defaults_negative_fixture_doc_leak_fails() -> None:
-    sources = [*CANONICAL_LOCAL_SOURCES, *CANONICAL_UPSTREAM_SOURCES, "README.md"]
+    sources = [*CANONICAL_ROOT_DEFAULT_SOURCES, "README.md"]
     violations = root_default_source_violations(sources)
     assert any("unit doc source: README.md" in violation for violation in violations)
 
 
-def test_effective_sources_keep_canonical_entries_and_tracked_extras(
+def test_root_defaults_negative_fixture_extra_source_fails() -> None:
+    sources = [*CANONICAL_ROOT_DEFAULT_SOURCES, "src/extra/**"]
+    violations = root_default_source_violations(sources)
+    assert any("unexpected source: src/extra/**" in violation for violation in violations)
+
+
+def test_root_task_config_declares_only_workspace_input_group(
+    root_config: dict[str, Any],
+) -> None:
+    assert root_task_config_violations(root_config.get("task_config")) == []
+
+
+def test_root_task_config_negative_fixtures_fail() -> None:
+    assert root_task_config_violations(None) == ["root task_config must be a table"]
+    assert any(
+        "cascade must be true" in violation
+        for violation in root_task_config_violations({"input_groups": {}})
+    )
+    assert any(
+        "must not set global_inputs" in violation
+        for violation in root_task_config_violations(
+            {
+                "cascade": True,
+                "global_inputs": [GITIGNORE_SOURCE],
+                "input_groups": {"workspace": ["uv.lock", "pyproject.toml"]},
+            }
+        )
+    )
+    assert root_input_group_violations({}) == [
+        "root task_config.input_groups must be exactly {'workspace': ['uv.lock', 'pyproject.toml']}"
+    ]
+    assert root_input_group_violations(
+        {
+            "workspace": ["uv.lock", "pyproject.toml"],
+            "extra": ["README.md"],
+        }
+    )
+
+
+def test_ancestor_task_config_scopes_gitignore(repo_root: Path) -> None:
+    config = tomllib.loads((repo_root / "units/mise.toml").read_text(encoding="utf-8"))
+    assert ancestor_task_config_violations(config) == []
+
+
+def test_ancestor_task_config_negative_fixtures_fail() -> None:
+    assert ancestor_task_config_violations(
+        {"task_config": {"cascade": True, "global_inputs": [GITIGNORE_SOURCE]}, "tasks": {}}
+    )
+    assert ancestor_task_config_violations(
+        {"task_config": {"cascade": False, "global_inputs": [GITIGNORE_SOURCE]}}
+    )
+    assert ancestor_task_config_violations(
+        {"task_config": {"cascade": True, "global_inputs": ["README.md"]}}
+    )
+
+
+def test_effective_sources_keep_exact_canonical_entries_and_tracked_extras(
     unit_test_tasks: dict[str, str],
     task_infos: dict[str, dict[str, Any]],
     task_graph: dict[str, Any],
+    unit_configs: dict[str, dict[str, Any]],
     repo_root: Path,
     tracked_files: frozenset[str],
 ) -> None:
     violations: list[str] = []
     for unit in unit_test_tasks:
+        config_violations, declared_extras = unit_config_source_violations(unit, unit_configs[unit])
+        violations.extend(f"{unit}: {violation}" for violation in config_violations)
         info = task_infos[unit]
         effective = effective_task_sources(info)
         expected_upstream = expected_upstream_sources_for_unit(unit, task_graph)
@@ -432,25 +673,49 @@ def test_effective_sources_keep_canonical_entries_and_tracked_extras(
         task_dir_relative = task_dir_path.relative_to(repo_root.resolve()).as_posix()
         violations.extend(
             f"{unit}: {violation}"
-            for violation in effective_source_violations(effective, expected_upstream, unit)
+            for violation in effective_source_violations(
+                unit,
+                effective,
+                expected_upstream,
+                declared_extras,
+                repo_root,
+            )
         )
-        if "!@gitignore" not in effective:
-            violations.append(f"{unit}: missing !@gitignore source exclusion")
         violations.extend(
             f"{unit}: {violation}"
             for violation in extra_source_violations(
                 task_dir_relative,
-                extra_sources(effective, expected_upstream, unit),
+                declared_extras,
                 repo_root,
                 tracked_files,
             )
         )
-        declared = declared_test_sources(repo_root, unit)
         violations.extend(
-            f"{unit}: unexpected unit doc source without unit opt-in: {source}"
-            for source in unexpected_doc_sources(effective, declared)
+            f"{unit}: {violation}"
+            for violation in doc_source_violations(
+                unit,
+                effective,
+                declared_extras,
+                repo_root,
+            )
         )
     assert violations == [], "\n".join(violations)
+
+
+@pytest.mark.parametrize("unit", ["units/homelab", "units/hosts/server"])
+def test_root_workspace_input_group_expands_at_every_depth(
+    unit: str,
+    task_infos: dict[str, dict[str, Any]],
+    repo_root: Path,
+) -> None:
+    effective = effective_task_sources(task_infos[unit])
+    normalized = {
+        normalize_source_path(source, unit, repo_root)
+        for source in effective
+        if source != GITIGNORE_SOURCE
+    }
+    assert {"uv.lock", "pyproject.toml"} <= normalized
+    assert f"{unit}/src/**" in normalized
 
 
 def test_mise_glob_expansion_tracks_graph_upstream_projects(
@@ -474,37 +739,125 @@ def test_mise_glob_expansion_tracks_graph_upstream_projects(
     assert not any(source.startswith("../homelab/") for source in homelab_effective)
 
 
-def test_canonical_local_sources_are_depth_aware() -> None:
-    assert canonical_local_sources("units/homelab") == CANONICAL_LOCAL_SOURCES
-    nested = canonical_local_sources("units/hosts/server")
-    assert nested[-2:] == ("../../../uv.lock", "../../../pyproject.toml")
-    assert effective_source_violations(nested, [], "units/hosts/server") == []
-    wrong_depth = effective_source_violations(
-        canonical_local_sources("units/homelab"), [], "units/hosts/server"
-    )
-    assert any("../../../uv.lock" in violation for violation in wrong_depth)
-    missing = [source for source in nested if source != "unit.toml"]
-    missing_violations = effective_source_violations(missing, [], "units/hosts/server")
-    assert any("missing canonical local source: unit.toml" in item for item in missing_violations)
+def test_unit_config_negative_fixture_rejects_sources_override() -> None:
+    config = {
+        "tasks": {"test": {"sources": ["src/**"]}},
+        "task_config": {"global_inputs": ["README.md", GITIGNORE_SOURCE]},
+    }
+    violations, extras = unit_config_source_violations("units/recovery", config)
+    assert extras == ["README.md"]
+    assert any("must be empty (found field: sources)" in violation for violation in violations)
 
 
-def test_effective_sources_negative_fixture_missing_canonical_local_fails() -> None:
-    effective = [source for source in CANONICAL_LOCAL_SOURCES if source != "unit.toml"]
-    violations = effective_source_violations(effective, [], "units/homelab")
-    assert any("missing canonical local source: unit.toml" in violation for violation in violations)
+def test_unit_config_negative_fixture_requires_trailing_gitignore() -> None:
+    config = {
+        "tasks": {"test": {}},
+        "task_config": {"global_inputs": ["README.md"]},
+    }
+    violations, _ = unit_config_source_violations("units/recovery", config)
+    assert any("must end with a single !@gitignore source" in violation for violation in violations)
 
 
-def test_effective_sources_negative_fixture_missing_upstream_expansion_fails() -> None:
-    upstream = [f"../homelab/{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS]
-    effective = [
+def test_unit_config_negative_fixture_rejects_empty_extra_list() -> None:
+    config = {
+        "tasks": {"test": {}},
+        "task_config": {"global_inputs": [GITIGNORE_SOURCE]},
+    }
+    violations, _ = unit_config_source_violations("units/recovery", config)
+    assert any("must declare at least one extra source" in violation for violation in violations)
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        ("src/**", "unit extra duplicates canonical local source: src/**"),
+        ("^src/**", "unit extra source must not be an upstream ^glob: ^src/**"),
+        (
+            "@group:workspace",
+            "unit extra source must not reference a root input group: @group:workspace",
+        ),
+        ("../../uv.lock", "unit extra duplicates root workspace source: ../../uv.lock"),
+        ("!README.md", "unit extra source must be a positive path or glob: !README.md"),
+    ],
+)
+def test_unit_config_negative_fixtures_reject_root_owned_extras(extra: str, message: str) -> None:
+    config = {
+        "tasks": {"test": {}},
+        "task_config": {"global_inputs": [extra, GITIGNORE_SOURCE]},
+    }
+    violations, _ = unit_config_source_violations("units/recovery", config)
+    assert message in violations
+
+
+def sample_effective_sources(
+    repo_root: Path,
+    upstream: Sequence[str] = (),
+    extras: Sequence[str] = (),
+) -> list[str]:
+    return [
         *CANONICAL_LOCAL_SOURCES,
-        *(source for source in upstream if source != "../homelab/src/**"),
+        (repo_root / "uv.lock").as_posix(),
+        (repo_root / "pyproject.toml").as_posix(),
+        *upstream,
+        *extras,
+        GITIGNORE_SOURCE,
     ]
-    violations = effective_source_violations(effective, upstream, "units/homelab")
-    assert any(
-        "missing upstream expanded source: ../homelab/src/**" in violation
-        for violation in violations
+
+
+def test_effective_sources_negative_fixture_missing_canonical_local_fails(
+    repo_root: Path,
+) -> None:
+    sources = [source for source in sample_effective_sources(repo_root) if source != "unit.toml"]
+    violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
+    assert "missing canonical local source: units/homelab/unit.toml" in violations
+
+
+def test_effective_sources_negative_fixture_missing_root_workspace_fails(
+    repo_root: Path,
+) -> None:
+    lockfile = (repo_root / "uv.lock").as_posix()
+    sources = [source for source in sample_effective_sources(repo_root) if source != lockfile]
+    violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
+    assert "missing root workspace source: uv.lock" in violations
+
+
+def test_effective_sources_negative_fixture_missing_upstream_expansion_fails(
+    repo_root: Path,
+) -> None:
+    upstream = [f"../homelab/{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS]
+    sources = [
+        source
+        for source in sample_effective_sources(repo_root, upstream=upstream)
+        if source != "../homelab/src/**"
+    ]
+    violations = effective_source_violations(
+        "units/tooling",
+        sources,
+        upstream,
+        [],
+        repo_root,
     )
+    assert "missing upstream expanded source: units/homelab/src/**" in violations
+
+
+def test_effective_sources_negative_fixture_rejects_unexpected_extra(
+    repo_root: Path,
+) -> None:
+    sources = [
+        *sample_effective_sources(repo_root),
+        "UNEXPECTED.md",
+    ]
+    violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
+    assert "unexpected effective source: units/homelab/UNEXPECTED.md" in violations
+
+
+def test_effective_sources_negative_fixture_requires_final_gitignore(
+    repo_root: Path,
+) -> None:
+    sources = list(sample_effective_sources(repo_root))
+    sources[-1] = "README.md"
+    violations = effective_source_violations("units/homelab", sources, [], ["README.md"], repo_root)
+    assert "expected exactly one final !@gitignore source" in violations
 
 
 def test_expected_upstream_sources_follow_task_graph_dependencies() -> None:
@@ -583,11 +936,26 @@ def test_extra_source_validation_rejects_nonexistent_wildcard_typo(
     ]
 
 
-def test_doc_source_policy_rejects_leaked_unit_docs_without_opt_in() -> None:
-    effective = [*CANONICAL_LOCAL_SOURCES, "README.md", "runbook.md"]
-    assert unexpected_doc_sources(effective, []) == ["README.md", "runbook.md"]
+def test_doc_source_policy_rejects_leaked_unit_docs_without_opt_in(repo_root: Path) -> None:
+    violations = doc_source_violations(
+        "units/homelab",
+        ["README.md", "runbook.md"],
+        [],
+        repo_root,
+    )
+    assert violations == [
+        "unexpected unit doc source without unit opt-in: units/homelab/README.md",
+        "unexpected unit doc source without unit opt-in: units/homelab/runbook.md",
+    ]
 
 
-def test_doc_source_policy_allows_explicit_unit_opt_in() -> None:
-    effective = [*CANONICAL_LOCAL_SOURCES, "README.md"]
-    assert unexpected_doc_sources(effective, ["README.md"]) == []
+def test_doc_source_policy_allows_explicit_unit_opt_in(repo_root: Path) -> None:
+    assert (
+        doc_source_violations(
+            "units/homelab",
+            ["README.md"],
+            ["README.md"],
+            repo_root,
+        )
+        == []
+    )

@@ -1,7 +1,8 @@
 # Root mise configuration for the units monorepo. Workspace projects are the
 # uv workspace members at `units/*` and the group globs; mise infers the
 # project graph and edges from the root uv workspace. Shared test defaults use
-# the locked workspace run.
+# the locked workspace run and own every canonical source pattern; unit configs
+# may add only non-upstream extra inputs through `task_config.global_inputs`.
 min_version = "2026.12.13"
 monorepo_root = true
 
@@ -10,10 +11,18 @@ config_roots = ["units/*", "units/hosts/*", "units/dotfiles/*"]
 lockfile = true
 affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
 
-# These canonical sources apply to depth-one units. A depth-two unit under a
-# group directory declares its own `[tasks.test]` sources with the same base
-# entries plus `../../../uv.lock` and `../../../pyproject.toml`.
+# Root-config-relative workspace files resolve at every unit depth through the
+# input group, without hiding uv.lock from mise's per-member affected selection.
+[task_config]
+cascade = true
+
+[task_config.input_groups]
+workspace = ["uv.lock", "pyproject.toml"]
+
+# Every unit's `[tasks.test]` inherits these sources; unit configs must not
+# override `sources`, and only extras belong in their `task_config.global_inputs`.
 [monorepo.task_defaults.test]
+description = "Run this unit's pytest suite"
 run = "uv run --locked --all-packages pytest tests"
 sources = [
   "src/**",
@@ -22,8 +31,7 @@ sources = [
   "image/**",
   "unit.toml",
   "pyproject.toml",
-  "../../uv.lock",
-  "../../pyproject.toml",
+  "@group:workspace",
   "^src/**",
   "^tests/fixtures/**",
   "^state/**",

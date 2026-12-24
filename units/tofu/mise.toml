@@ -1,23 +1,12 @@
-# Task sources replace the root collection default wholesale, so restate the
-# canonical local and `^glob` entries and add only non-upstream files the suite reads.
+# Non-upstream files the suite reads: the tofu workflows and tooling sources.
+# Canonical local, root workspace, and upstream sources come from the root test
+# task defaults.
 [tasks.test]
-description = "Run this unit's pytest suite"
-sources = [
-  "src/**",
-  "tests/**",
-  "state/**",
-  "image/**",
-  "unit.toml",
-  "pyproject.toml",
-  "../../uv.lock",
-  "../../pyproject.toml",
-  "^src/**",
-  "^tests/fixtures/**",
-  "^state/**",
-  "^image/**",
-  "^unit.toml",
-  "^pyproject.toml",
+
+[task_config]
+global_inputs = [
   "../../.github/workflows/tofu-plan-pr.yml",
   "../../.github/workflows/tofu-apply.yml",
   "../../units/tooling/**",
+  "!@gitignore",
 ]
