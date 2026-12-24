@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 import sys
@@ -67,6 +68,7 @@ def tooling_cli(
 
 @pytest.fixture(scope="session")
 def layout(tooling_cli: Callable[..., subprocess.CompletedProcess[str]]) -> Callable[..., str]:
+    @functools.cache
     def run(*args: str) -> str:
         completed = tooling_cli("storage-layout", *args, check=True)
         return completed.stdout.rstrip("\n")
