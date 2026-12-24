@@ -152,6 +152,37 @@ def test_cli_grant_status_and_revoke(tmp_path: Path) -> None:
     assert "no active root grant" in empty.stdout
 
 
+def test_cli_status_reports_expired_grant(tmp_path: Path) -> None:
+    state = tmp_path / "grants"
+    state.mkdir(mode=0o700)
+    (state / "root").write_text(
+        'expiry-time="20200101000000Z",command="/usr/libexec/ssh-grant-shell 1m" '
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey owner@example\n",
+        encoding="utf-8",
+    )
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    _write_exec(stub / "id", "#!/bin/sh\nprintf '0\\n'\n")
+    _write_exec(stub / "systemctl", "#!/bin/sh\nexit 0\n")
+    env = {
+        **os.environ,
+        "PATH": f"{stub}:{os.environ['PATH']}",
+        "SSH_GRANT_DIR": str(state),
+        "SSH_GRANT_SYSTEMCTL_BIN": str(stub / "systemctl"),
+        "SSH_GRANT_SELINUX_ENFORCE": str(tmp_path / "no-selinux-enforce"),
+    }
+    proc = subprocess.run(
+        ["/bin/sh", str(CLI), "status"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == "expired root grant (20200101000000Z)\n"
+    assert "ssh-ed25519" not in proc.stdout
+
+
 def test_cli_grant_labels_file_ssh_home_t_under_selinux(tmp_path: Path) -> None:
     state = tmp_path / "grants"
     key = tmp_path / "key.pub"
