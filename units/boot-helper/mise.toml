@@ -1,12 +1,8 @@
 # Non-upstream files this unit's suites read: platform renderer inputs and host
-# image fragments. Canonical local, root workspace, and upstream sources come
-# from the root test task defaults.
-[tasks.test]
-
-[task_config]
-global_inputs = [
+# image fragments.
+[task_config.input_groups]
+extras = [
   "../../units/hosts/**",
   "../../units/platform/**",
   "../../units/tooling/src/**",
-  "!@gitignore",
 ]

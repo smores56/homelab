@@ -71,6 +71,7 @@ KNOWN_ROOT_FILES = frozenset(
         "mise.toml",
         "mise.lock",
         "units/mise.toml",
+        "units/tasks.toml",
         "units/ruff.toml",
     }
 )
@@ -543,9 +544,12 @@ class PlaneCatalog:
                     "none",
                 )
             )
-        if normalized in {"mise.toml", "mise.lock", "units/mise.toml"} or normalized.endswith(
-            "/mise.toml"
-        ):
+        if normalized in {
+            "mise.toml",
+            "mise.lock",
+            "units/mise.toml",
+            "units/tasks.toml",
+        } or normalized.endswith("/mise.toml"):
             targets.append(Target("mise", "mise", "mise-config", ("mise-config",), "none"))
         if normalized.startswith("units/tofu/"):
             targets.append(Target("tofu", "tofu", "tofu", ("tofu",), "none"))

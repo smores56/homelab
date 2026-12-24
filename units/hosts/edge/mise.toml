@@ -1,15 +1,10 @@
 # The edge tests read the native Materia gateway component content, the unit
 # runbook (path-table anchors and page-key staging) and the tofu ACL file for
-# its trigger guards. Canonical local, root workspace, and upstream sources come
-# from the root test task defaults; platform/tooling upstream sources expand
-# through `^glob`.
-[tasks.test]
-
-[task_config]
-global_inputs = [
+# its trigger guards.
+[task_config.input_groups]
+extras = [
   "../../materia/state/components/gateway/**",
   "../../tofu/state/tailscale.tf",
   "README.md",
   "runbook.md",
-  "!@gitignore",
 ]

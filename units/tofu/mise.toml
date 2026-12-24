@@ -1,12 +1,7 @@
 # Non-upstream files the suite reads: the tofu workflows and tooling sources.
-# Canonical local, root workspace, and upstream sources come from the root test
-# task defaults.
-[tasks.test]
-
-[task_config]
-global_inputs = [
+[task_config.input_groups]
+extras = [
   "../../.github/workflows/tofu-plan-pr.yml",
   "../../.github/workflows/tofu-apply.yml",
   "../../units/tooling/**",
-  "!@gitignore",
 ]

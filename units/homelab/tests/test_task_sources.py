@@ -2,13 +2,15 @@
 
 The guard queries the real mise binary for discovered tasks, effective sources,
 and the workspace task graph instead of mirroring the task defaults. The root
-test defaults own every canonical local, root workspace, and expanded ``^glob``
-upstream source; each unit task must be an empty ``[tasks.test]`` opt-in and may
-add non-upstream extras only through ``task_config.global_inputs`` ending with
-``!@gitignore``. Effective sources must exactly equal that expected set, extras
-must match tracked files, and unit docs require explicit opt-in. The guard is
-static: dynamically constructed undeclared reads into another unit remain a
-migration-review residual.
+test defaults own every canonical local, root workspace, shared-config, and
+expanded ``^glob`` upstream source, plus the final ``!@gitignore`` exclusion.
+``units/tasks.toml`` owns the single empty ``[test]`` task definition, included
+for every unit config root by ``units/mise.toml``. Unit ``mise.toml`` files are
+empty config-root markers or may only override the root ``extras`` input group
+with concrete non-root-owned paths/globs. Effective sources must exactly equal
+that expected set, extras must match tracked files, and unit docs require
+explicit opt-in. The guard is static: dynamically constructed undeclared reads
+into another unit remain a migration-review residual.
 """
 
 from __future__ import annotations
@@ -34,9 +36,18 @@ CANONICAL_LOCAL_SOURCES = (
     "image/**",
     "unit.toml",
     "pyproject.toml",
+    "mise.toml",
 )
 ROOT_WORKSPACE_INPUT_GROUP = "workspace"
-ROOT_WORKSPACE_GROUP_SOURCES = ("uv.lock", "pyproject.toml")
+ROOT_WORKSPACE_GROUP_SOURCES = ("pyproject.toml", "uv.lock")
+ROOT_TEST_CONFIG_INPUT_GROUP = "test_config"
+ROOT_TEST_CONFIG_GROUP_SOURCES = ("mise.toml", "units/mise.toml", "units/tasks.toml")
+ROOT_EXTRAS_INPUT_GROUP = "extras"
+ROOT_INPUT_GROUPS = {
+    ROOT_WORKSPACE_INPUT_GROUP: list(ROOT_WORKSPACE_GROUP_SOURCES),
+    ROOT_TEST_CONFIG_INPUT_GROUP: list(ROOT_TEST_CONFIG_GROUP_SOURCES),
+    ROOT_EXTRAS_INPUT_GROUP: [],
+}
 CANONICAL_UPSTREAM_PATTERNS = (
     "src/**",
     "tests/fixtures/**",
@@ -46,12 +57,18 @@ CANONICAL_UPSTREAM_PATTERNS = (
     "pyproject.toml",
 )
 CANONICAL_UPSTREAM_SOURCES = tuple(f"^{pattern}" for pattern in CANONICAL_UPSTREAM_PATTERNS)
+GITIGNORE_SOURCE = "!@gitignore"
 CANONICAL_ROOT_DEFAULT_SOURCES = (
     *CANONICAL_LOCAL_SOURCES,
     f"@group:{ROOT_WORKSPACE_INPUT_GROUP}",
+    f"@group:{ROOT_TEST_CONFIG_INPUT_GROUP}",
     *CANONICAL_UPSTREAM_SOURCES,
+    f"@group:{ROOT_EXTRAS_INPUT_GROUP}",
+    GITIGNORE_SOURCE,
 )
-GITIGNORE_SOURCE = "!@gitignore"
+SHARED_TASK_FILE = "units/tasks.toml"
+ANCESTOR_CONFIG_FILE = "units/mise.toml"
+EXPECTED_ANCESTOR_INCLUDES = ["tasks.toml"]
 DOC_SOURCE_NAMES = frozenset({"README.md", "runbook.md"})
 CANONICAL_SLOT_DIRS = frozenset({"src", "tests", "state", "image", "shims"})
 UNIT_TEST_TASK = re.compile(r"^//(?P<unit>units/[^:]+):test$")
@@ -81,40 +98,46 @@ def is_doc_source(source: str) -> bool:
 
 def root_default_source_violations(sources: Sequence[str]) -> list[str]:
     violations: list[str] = []
-    required_local = set(CANONICAL_LOCAL_SOURCES)
-    required_upstream = set(CANONICAL_UPSTREAM_SOURCES)
-    group_ref = f"@group:{ROOT_WORKSPACE_INPUT_GROUP}"
     for source in CANONICAL_LOCAL_SOURCES:
         if source not in sources:
             violations.append(f"root defaults missing canonical local source: {source}")
-    if group_ref not in sources:
-        violations.append(f"root defaults missing root workspace input group: {group_ref}")
+    for group in (
+        ROOT_WORKSPACE_INPUT_GROUP,
+        ROOT_TEST_CONFIG_INPUT_GROUP,
+        ROOT_EXTRAS_INPUT_GROUP,
+    ):
+        group_ref = f"@group:{group}"
+        if group_ref not in sources:
+            violations.append(f"root defaults missing {group} input group: {group_ref}")
     for source in CANONICAL_UPSTREAM_SOURCES:
         if source not in sources:
             violations.append(f"root defaults missing canonical upstream glob: {source}")
+    if GITIGNORE_SOURCE not in sources:
+        violations.append(f"root defaults missing canonical exclusion: {GITIGNORE_SOURCE}")
+
     seen: set[str] = set()
+    allowed = set(CANONICAL_ROOT_DEFAULT_SOURCES)
     for source in sources:
         if source in seen:
             violations.append(f"root defaults duplicate source: {source}")
             continue
         seen.add(source)
-        if source in required_local or source in required_upstream or source == group_ref:
+        if source in allowed:
             continue
         if is_doc_source(source):
             violations.append(f"root defaults must not include unit doc source: {source}")
         else:
             violations.append(f"root defaults unexpected source: {source}")
+    if not violations and list(sources) != list(CANONICAL_ROOT_DEFAULT_SOURCES):
+        violations.append("root defaults sources must preserve canonical order")
     return violations
 
 
 def root_input_group_violations(groups: Any) -> list[str]:
-    expected = {
-        ROOT_WORKSPACE_INPUT_GROUP: list(ROOT_WORKSPACE_GROUP_SOURCES),
-    }
     if not isinstance(groups, dict):
         return ["root task_config.input_groups must be a table"]
-    if groups != expected:
-        return [f"root task_config.input_groups must be exactly {expected!r}"]
+    if groups != ROOT_INPUT_GROUPS:
+        return [f"root task_config.input_groups must be exactly {ROOT_INPUT_GROUPS!r}"]
     return []
 
 
@@ -133,89 +156,108 @@ def root_task_config_violations(task_config: Any) -> list[str]:
 def ancestor_task_config_violations(config: dict[str, Any]) -> list[str]:
     if set(config) != {"task_config"}:
         return [
-            f"units/mise.toml must only define [task_config] (got {sorted(config)})",
+            f"{ANCESTOR_CONFIG_FILE} must only define [task_config] (got {sorted(config)})",
         ]
     task_config = config.get("task_config")
     if not isinstance(task_config, dict):
-        return ["units/mise.toml task_config must be a table"]
+        return [f"{ANCESTOR_CONFIG_FILE} task_config must be a table"]
     violations: list[str] = []
-    for field in sorted(set(task_config) - {"cascade", "global_inputs"}):
-        violations.append(f"units/mise.toml task_config must not set {field}")
+    for field in sorted(set(task_config) - {"cascade", "includes"}):
+        violations.append(f"{ANCESTOR_CONFIG_FILE} task_config must not set {field}")
     if task_config.get("cascade") is not True:
-        violations.append("units/mise.toml task_config.cascade must be true")
-    if task_config.get("global_inputs") != [GITIGNORE_SOURCE]:
+        violations.append(f"{ANCESTOR_CONFIG_FILE} task_config.cascade must be true")
+    if task_config.get("includes") != EXPECTED_ANCESTOR_INCLUDES:
         violations.append(
-            f"units/mise.toml task_config.global_inputs must be exactly [{GITIGNORE_SOURCE!r}]"
+            f"{ANCESTOR_CONFIG_FILE} task_config.includes must be exactly "
+            f"{EXPECTED_ANCESTOR_INCLUDES!r}"
         )
     return violations
 
 
+def shared_task_config_violations(config: dict[str, Any]) -> list[str]:
+    if set(config) != {"test"}:
+        return [f"{SHARED_TASK_FILE} must define only [test] (got {sorted(config)})"]
+    test = config.get("test")
+    if not isinstance(test, dict) or test:
+        return [f"{SHARED_TASK_FILE} [test] task must be empty"]
+    return []
+
+
 def unit_config_source_violations(unit: str, config: dict[str, Any]) -> tuple[list[str], list[str]]:
     violations: list[str] = []
-    tasks = config.get("tasks")
-    test_task: dict[str, Any] = {}
-    if not isinstance(tasks, dict):
-        violations.append("missing [tasks.test] task table")
-    else:
-        raw_test_task = tasks.get("test")
-        if not isinstance(raw_test_task, dict):
-            violations.append("missing [tasks.test] task table")
-        else:
-            test_task = raw_test_task
-    for field in sorted(test_task):
-        violations.append(
-            f"unit tasks.test must be empty (found field: {field}); "
-            "root defaults own test task settings"
-        )
+    if not config:
+        return violations, []
 
-    raw_task_config = config.get("task_config", {})
-    task_config: dict[str, Any] = {}
+    if "tasks" in config:
+        violations.append(
+            "unit mise.toml must not define [tasks]; units/tasks.toml owns the test task"
+        )
+    for field in sorted(set(config) - {"task_config", "tasks"}):
+        violations.append(f"unit mise.toml unexpected top-level field: {field}")
+    if "task_config" not in config:
+        return violations, []
+
+    raw_task_config = config["task_config"]
     if not isinstance(raw_task_config, dict):
         violations.append("unit task_config must be a table")
-    else:
-        task_config = raw_task_config
-    for field in sorted(set(task_config) - {"global_inputs"}):
+        return violations, []
+    for field in sorted(set(raw_task_config) - {"input_groups"}):
         violations.append(f"unit task_config must not set {field}")
+    if "input_groups" not in raw_task_config:
+        violations.append("unit task_config must define input_groups.extras")
+        return violations, []
 
-    extras: list[str] = []
-    if "global_inputs" in task_config:
-        raw_inputs = task_config["global_inputs"]
-        if not isinstance(raw_inputs, list) or not all(
-            isinstance(source, str) for source in raw_inputs
-        ):
-            violations.append("unit task_config.global_inputs must be a list of strings")
-        else:
-            inputs = list(raw_inputs)
-            if not inputs:
-                violations.append("unit task_config.global_inputs must not be empty")
-            elif inputs.count(GITIGNORE_SOURCE) != 1 or inputs[-1] != GITIGNORE_SOURCE:
-                violations.append(
-                    "unit task_config.global_inputs must end with a single "
-                    f"{GITIGNORE_SOURCE} source"
-                )
-            extras = [source for source in inputs if source != GITIGNORE_SOURCE]
-            if not extras:
-                violations.append(
-                    "unit task_config.global_inputs must declare at least one extra source"
-                )
-            seen: set[str] = set()
-            for extra in extras:
-                if extra in seen:
-                    violations.append(f"duplicate unit extra source: {extra}")
-                seen.add(extra)
-                if not extra or extra.startswith("!"):
-                    violations.append(f"unit extra source must be a positive path or glob: {extra}")
-                if extra.startswith("^"):
-                    violations.append(f"unit extra source must not be an upstream ^glob: {extra}")
-                if extra.startswith("@group:"):
-                    violations.append(
-                        f"unit extra source must not reference a root input group: {extra}"
-                    )
-                if extra in CANONICAL_LOCAL_SOURCES:
-                    violations.append(f"unit extra duplicates canonical local source: {extra}")
-                normalized = normalize_task_source(unit, extra)
-                if normalized in ROOT_WORKSPACE_GROUP_SOURCES:
-                    violations.append(f"unit extra duplicates root workspace source: {extra}")
+    raw_groups = raw_task_config["input_groups"]
+    if not isinstance(raw_groups, dict):
+        violations.append("unit task_config.input_groups must be a table")
+        return violations, []
+    for group in sorted(set(raw_groups) - {ROOT_EXTRAS_INPUT_GROUP}):
+        violations.append(
+            f"unit must not define task_config.input_groups.{group}; "
+            f"only {ROOT_EXTRAS_INPUT_GROUP} is allowed"
+        )
+    if ROOT_EXTRAS_INPUT_GROUP not in raw_groups:
+        violations.append(f"unit task_config.input_groups must define {ROOT_EXTRAS_INPUT_GROUP}")
+        return violations, []
+
+    raw_extras = raw_groups[ROOT_EXTRAS_INPUT_GROUP]
+    if not isinstance(raw_extras, list) or not all(
+        isinstance(source, str) for source in raw_extras
+    ):
+        violations.append("unit task_config.input_groups.extras must be a list of strings")
+        return violations, []
+    extras = list(raw_extras)
+    if not extras:
+        violations.append(
+            "unit task_config.input_groups.extras must not be empty; use an empty mise.toml"
+        )
+        return violations, extras
+
+    normalized_local = {normalize_task_source(unit, source) for source in CANONICAL_LOCAL_SOURCES}
+    seen: set[str] = set()
+    for extra in extras:
+        if extra in seen:
+            violations.append(f"duplicate unit extra source: {extra}")
+        seen.add(extra)
+        if not extra or extra.startswith("!"):
+            violations.append(f"unit extra source must be a positive path or glob: {extra}")
+            continue
+        if extra.startswith("^"):
+            violations.append(f"unit extra source must not be an upstream ^glob: {extra}")
+            continue
+        if extra.startswith("@group:"):
+            violations.append(f"unit extra source must not reference a root input group: {extra}")
+            continue
+        if posixpath.isabs(extra):
+            violations.append(f"unit extra source must be relative: {extra}")
+            continue
+        normalized = normalize_task_source(unit, extra)
+        if normalized in normalized_local:
+            violations.append(f"unit extra duplicates canonical local source: {extra}")
+        if normalized in ROOT_WORKSPACE_GROUP_SOURCES:
+            violations.append(f"unit extra duplicates root workspace source: {extra}")
+        if normalized in ROOT_TEST_CONFIG_GROUP_SOURCES:
+            violations.append(f"unit extra duplicates root shared config source: {extra}")
     return violations, extras
 
 
@@ -312,13 +354,16 @@ def effective_source_violations(
     actual = set(normalized)
     canonical_local = {normalize_task_source(unit, source) for source in CANONICAL_LOCAL_SOURCES}
     root_workspace = set(ROOT_WORKSPACE_GROUP_SOURCES)
+    root_test_config = set(ROOT_TEST_CONFIG_GROUP_SOURCES)
     upstream = {normalize_task_source(unit, source) for source in expected_upstream_sources}
     extras = {normalize_task_source(unit, source) for source in declared_extras}
-    expected = canonical_local | root_workspace | upstream | extras
+    expected = canonical_local | root_workspace | root_test_config | upstream | extras
     for source in sorted(canonical_local - actual):
         violations.append(f"missing canonical local source: {source}")
     for source in sorted(root_workspace - actual):
         violations.append(f"missing root workspace source: {source}")
+    for source in sorted(root_test_config - actual):
+        violations.append(f"missing root shared config source: {source}")
     for source in sorted(upstream - actual):
         violations.append(f"missing upstream expanded source: {source}")
     for source in sorted(extras - actual):
@@ -515,6 +560,16 @@ def root_default_sources(root_config: dict[str, Any]) -> list[str]:
 
 
 @pytest.fixture(scope="session")
+def ancestor_config(repo_root: Path) -> dict[str, Any]:
+    return tomllib.loads((repo_root / ANCESTOR_CONFIG_FILE).read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="session")
+def shared_task_config(repo_root: Path) -> dict[str, Any]:
+    return tomllib.loads((repo_root / SHARED_TASK_FILE).read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="session")
 def unit_configs(repo_root: Path, unit_test_tasks: dict[str, str]) -> dict[str, dict[str, Any]]:
     configs: dict[str, dict[str, Any]] = {}
     for unit in unit_test_tasks:
@@ -578,10 +633,28 @@ def test_root_defaults_negative_fixture_missing_canonical_local_fails() -> None:
     assert any("missing canonical local source: unit.toml" in violation for violation in violations)
 
 
-def test_root_defaults_negative_fixture_missing_workspace_group_fails() -> None:
+def test_root_defaults_negative_fixture_missing_groups_fail() -> None:
     sources = [source for source in CANONICAL_ROOT_DEFAULT_SOURCES if source != "@group:workspace"]
     violations = root_default_source_violations(sources)
     assert any("workspace input group: @group:workspace" in violation for violation in violations)
+
+    sources = [
+        source for source in CANONICAL_ROOT_DEFAULT_SOURCES if source != "@group:test_config"
+    ]
+    violations = root_default_source_violations(sources)
+    assert any(
+        "test_config input group: @group:test_config" in violation for violation in violations
+    )
+
+    sources = [source for source in CANONICAL_ROOT_DEFAULT_SOURCES if source != "@group:extras"]
+    violations = root_default_source_violations(sources)
+    assert any("extras input group: @group:extras" in violation for violation in violations)
+
+
+def test_root_defaults_negative_fixture_missing_gitignore_fails() -> None:
+    sources = [source for source in CANONICAL_ROOT_DEFAULT_SOURCES if source != GITIGNORE_SOURCE]
+    violations = root_default_source_violations(sources)
+    assert f"root defaults missing canonical exclusion: {GITIGNORE_SOURCE}" in violations
 
 
 def test_root_defaults_negative_fixture_doc_leak_fails() -> None:
@@ -596,7 +669,17 @@ def test_root_defaults_negative_fixture_extra_source_fails() -> None:
     assert any("unexpected source: src/extra/**" in violation for violation in violations)
 
 
-def test_root_task_config_declares_only_workspace_input_group(
+def test_root_defaults_negative_fixture_duplicate_or_reordered_source_fails() -> None:
+    duplicate = [*CANONICAL_ROOT_DEFAULT_SOURCES, "unit.toml"]
+    assert "root defaults duplicate source: unit.toml" in root_default_source_violations(duplicate)
+
+    reordered = list(reversed(CANONICAL_ROOT_DEFAULT_SOURCES))
+    assert root_default_source_violations(reordered) == [
+        "root defaults sources must preserve canonical order"
+    ]
+
+
+def test_root_task_config_declares_only_workspace_and_shared_groups(
     root_config: dict[str, Any],
 ) -> None:
     assert root_task_config_violations(root_config.get("task_config")) == []
@@ -606,7 +689,7 @@ def test_root_task_config_negative_fixtures_fail() -> None:
     assert root_task_config_violations(None) == ["root task_config must be a table"]
     assert any(
         "cascade must be true" in violation
-        for violation in root_task_config_violations({"input_groups": {}})
+        for violation in root_task_config_violations({"input_groups": ROOT_INPUT_GROUPS})
     )
     assert any(
         "must not set global_inputs" in violation
@@ -614,36 +697,92 @@ def test_root_task_config_negative_fixtures_fail() -> None:
             {
                 "cascade": True,
                 "global_inputs": [GITIGNORE_SOURCE],
-                "input_groups": {"workspace": ["uv.lock", "pyproject.toml"]},
+                "input_groups": ROOT_INPUT_GROUPS,
             }
         )
     )
     assert root_input_group_violations({}) == [
-        "root task_config.input_groups must be exactly {'workspace': ['uv.lock', 'pyproject.toml']}"
+        f"root task_config.input_groups must be exactly {ROOT_INPUT_GROUPS!r}"
     ]
     assert root_input_group_violations(
         {
-            "workspace": ["uv.lock", "pyproject.toml"],
+            **ROOT_INPUT_GROUPS,
             "extra": ["README.md"],
+        }
+    )
+    assert root_input_group_violations(
+        {
+            **ROOT_INPUT_GROUPS,
+            ROOT_EXTRAS_INPUT_GROUP: ["README.md"],
         }
     )
 
 
-def test_ancestor_task_config_scopes_gitignore(repo_root: Path) -> None:
-    config = tomllib.loads((repo_root / "units/mise.toml").read_text(encoding="utf-8"))
-    assert ancestor_task_config_violations(config) == []
+def test_ancestor_task_config_includes_shared_test_task(
+    ancestor_config: dict[str, Any],
+) -> None:
+    assert ancestor_task_config_violations(ancestor_config) == []
 
 
 def test_ancestor_task_config_negative_fixtures_fail() -> None:
-    assert ancestor_task_config_violations(
-        {"task_config": {"cascade": True, "global_inputs": [GITIGNORE_SOURCE]}, "tasks": {}}
+    assert any(
+        "must only define [task_config]" in violation
+        for violation in ancestor_task_config_violations(
+            {"task_config": {"cascade": True, "includes": EXPECTED_ANCESTOR_INCLUDES}, "tasks": {}}
+        )
     )
-    assert ancestor_task_config_violations(
-        {"task_config": {"cascade": False, "global_inputs": [GITIGNORE_SOURCE]}}
+    assert any(
+        "task_config.cascade must be true" in violation
+        for violation in ancestor_task_config_violations(
+            {"task_config": {"cascade": False, "includes": EXPECTED_ANCESTOR_INCLUDES}}
+        )
     )
-    assert ancestor_task_config_violations(
-        {"task_config": {"cascade": True, "global_inputs": ["README.md"]}}
+    assert any(
+        "task_config must not set global_inputs" in violation
+        for violation in ancestor_task_config_violations(
+            {
+                "task_config": {
+                    "cascade": True,
+                    "includes": EXPECTED_ANCESTOR_INCLUDES,
+                    "global_inputs": [GITIGNORE_SOURCE],
+                }
+            }
+        )
     )
+    assert any(
+        "task_config.includes must be exactly" in violation
+        for violation in ancestor_task_config_violations(
+            {"task_config": {"cascade": True, "includes": ["other.toml"]}}
+        )
+    )
+    assert any(
+        "task_config.includes must be exactly" in violation
+        for violation in ancestor_task_config_violations(
+            {"task_config": {"cascade": True, "includes": ["tasks.toml", "extra.toml"]}}
+        )
+    )
+
+
+def test_shared_task_config_defines_only_empty_test_task(
+    shared_task_config: dict[str, Any],
+) -> None:
+    assert shared_task_config_violations(shared_task_config) == []
+    assert shared_task_config == {"test": {}}
+
+
+def test_shared_task_config_negative_fixtures_fail() -> None:
+    assert shared_task_config_violations({}) == [
+        f"{SHARED_TASK_FILE} must define only [test] (got [])"
+    ]
+    assert shared_task_config_violations({"other": {}}) == [
+        f"{SHARED_TASK_FILE} must define only [test] (got ['other'])"
+    ]
+    assert shared_task_config_violations({"test": {"run": "true"}}) == [
+        f"{SHARED_TASK_FILE} [test] task must be empty"
+    ]
+    assert shared_task_config_violations({"test": {}, "other": {}}) == [
+        f"{SHARED_TASK_FILE} must define only [test] (got ['other', 'test'])"
+    ]
 
 
 def test_effective_sources_keep_exact_canonical_entries_and_tracked_extras(
@@ -655,10 +794,16 @@ def test_effective_sources_keep_exact_canonical_entries_and_tracked_extras(
     tracked_files: frozenset[str],
 ) -> None:
     violations: list[str] = []
+    shared_task_path = (repo_root / SHARED_TASK_FILE).resolve()
     for unit in unit_test_tasks:
         config_violations, declared_extras = unit_config_source_violations(unit, unit_configs[unit])
         violations.extend(f"{unit}: {violation}" for violation in config_violations)
         info = task_infos[unit]
+        task_source = info.get("source")
+        if not isinstance(task_source, str):
+            violations.append(f"{unit}: task info source must be a string")
+        elif Path(task_source).resolve() != shared_task_path:
+            violations.append(f"{unit}: task source {task_source} != shared {SHARED_TASK_FILE}")
         effective = effective_task_sources(info)
         expected_upstream = expected_upstream_sources_for_unit(unit, task_graph)
         task_dir = info.get("dir")
@@ -703,7 +848,7 @@ def test_effective_sources_keep_exact_canonical_entries_and_tracked_extras(
 
 
 @pytest.mark.parametrize("unit", ["units/homelab", "units/hosts/server"])
-def test_root_workspace_input_group_expands_at_every_depth(
+def test_root_input_groups_expand_at_every_depth(
     unit: str,
     task_infos: dict[str, dict[str, Any]],
     repo_root: Path,
@@ -714,8 +859,15 @@ def test_root_workspace_input_group_expands_at_every_depth(
         for source in effective
         if source != GITIGNORE_SOURCE
     }
-    assert {"uv.lock", "pyproject.toml"} <= normalized
+    assert {
+        "uv.lock",
+        "pyproject.toml",
+        "mise.toml",
+        "units/mise.toml",
+        "units/tasks.toml",
+    } <= normalized
     assert f"{unit}/src/**" in normalized
+    assert f"{unit}/mise.toml" in normalized
 
 
 def test_mise_glob_expansion_tracks_graph_upstream_projects(
@@ -739,51 +891,128 @@ def test_mise_glob_expansion_tracks_graph_upstream_projects(
     assert not any(source.startswith("../homelab/") for source in homelab_effective)
 
 
-def test_unit_config_negative_fixture_rejects_sources_override() -> None:
+def test_unit_config_accepts_empty_marker_config() -> None:
+    assert unit_config_source_violations("units/materia", {}) == ([], [])
+
+
+def test_unit_config_accepts_extras_input_group() -> None:
     config = {
-        "tasks": {"test": {"sources": ["src/**"]}},
-        "task_config": {"global_inputs": ["README.md", GITIGNORE_SOURCE]},
+        "task_config": {
+            "input_groups": {
+                "extras": ["README.md", "../../docs/example.md"],
+            }
+        }
+    }
+    assert unit_config_source_violations("units/recovery", config) == (
+        [],
+        ["README.md", "../../docs/example.md"],
+    )
+
+
+def test_unit_config_negative_fixture_rejects_tasks_definition() -> None:
+    config = {
+        "tasks": {"test": {}},
+        "task_config": {"input_groups": {"extras": ["README.md"]}},
     }
     violations, extras = unit_config_source_violations("units/recovery", config)
     assert extras == ["README.md"]
-    assert any("must be empty (found field: sources)" in violation for violation in violations)
+    assert (
+        "unit mise.toml must not define [tasks]; units/tasks.toml owns the test task" in violations
+    )
 
 
-def test_unit_config_negative_fixture_requires_trailing_gitignore() -> None:
-    config = {
-        "tasks": {"test": {}},
-        "task_config": {"global_inputs": ["README.md"]},
-    }
-    violations, _ = unit_config_source_violations("units/recovery", config)
-    assert any("must end with a single !@gitignore source" in violation for violation in violations)
+def test_unit_config_negative_fixture_rejects_extra_fields_and_groups() -> None:
+    violations, _ = unit_config_source_violations(
+        "units/recovery",
+        {"task_config": {"cascade": True, "input_groups": {"extras": ["README.md"]}}},
+    )
+    assert "unit task_config must not set cascade" in violations
+
+    violations, _ = unit_config_source_violations(
+        "units/recovery",
+        {
+            "task_config": {
+                "global_inputs": ["README.md"],
+                "input_groups": {"extras": ["README.md"]},
+            }
+        },
+    )
+    assert "unit task_config must not set global_inputs" in violations
+
+    violations, _ = unit_config_source_violations(
+        "units/recovery",
+        {
+            "task_config": {
+                "input_groups": {
+                    "workspace": ["uv.lock"],
+                    "extras": ["README.md"],
+                }
+            }
+        },
+    )
+    assert (
+        "unit must not define task_config.input_groups.workspace; only extras is allowed"
+        in violations
+    )
+
+    violations, _ = unit_config_source_violations(
+        "units/recovery",
+        {"other": True},
+    )
+    assert "unit mise.toml unexpected top-level field: other" in violations
 
 
-def test_unit_config_negative_fixture_rejects_empty_extra_list() -> None:
-    config = {
-        "tasks": {"test": {}},
-        "task_config": {"global_inputs": [GITIGNORE_SOURCE]},
-    }
-    violations, _ = unit_config_source_violations("units/recovery", config)
-    assert any("must declare at least one extra source" in violation for violation in violations)
+def test_unit_config_negative_fixture_requires_nonempty_extras_list() -> None:
+    violations, _ = unit_config_source_violations(
+        "units/recovery",
+        {"task_config": {"input_groups": {"extras": []}}},
+    )
+    assert (
+        "unit task_config.input_groups.extras must not be empty; use an empty mise.toml"
+        in violations
+    )
+
+    violations, _ = unit_config_source_violations(
+        "units/recovery",
+        {"task_config": {"input_groups": {"extras": "README.md"}}},
+    )
+    assert "unit task_config.input_groups.extras must be a list of strings" in violations
+
+    violations, _ = unit_config_source_violations(
+        "units/recovery",
+        {"task_config": {"input_groups": {"extras": ["README.md", "README.md"]}}},
+    )
+    assert "duplicate unit extra source: README.md" in violations
 
 
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
         ("src/**", "unit extra duplicates canonical local source: src/**"),
+        ("mise.toml", "unit extra duplicates canonical local source: mise.toml"),
+        ("./pyproject.toml", "unit extra duplicates canonical local source: ./pyproject.toml"),
         ("^src/**", "unit extra source must not be an upstream ^glob: ^src/**"),
         (
             "@group:workspace",
             "unit extra source must not reference a root input group: @group:workspace",
         ),
         ("../../uv.lock", "unit extra duplicates root workspace source: ../../uv.lock"),
+        (
+            "../../pyproject.toml",
+            "unit extra duplicates root workspace source: ../../pyproject.toml",
+        ),
+        ("../../mise.toml", "unit extra duplicates root shared config source: ../../mise.toml"),
+        (
+            "../../units/tasks.toml",
+            "unit extra duplicates root shared config source: ../../units/tasks.toml",
+        ),
         ("!README.md", "unit extra source must be a positive path or glob: !README.md"),
+        ("/tmp/absolute/**", "unit extra source must be relative: /tmp/absolute/**"),
     ],
 )
 def test_unit_config_negative_fixtures_reject_root_owned_extras(extra: str, message: str) -> None:
     config = {
-        "tasks": {"test": {}},
-        "task_config": {"global_inputs": [extra, GITIGNORE_SOURCE]},
+        "task_config": {"input_groups": {"extras": [extra]}},
     }
     violations, _ = unit_config_source_violations("units/recovery", config)
     assert message in violations
@@ -798,6 +1027,9 @@ def sample_effective_sources(
         *CANONICAL_LOCAL_SOURCES,
         (repo_root / "uv.lock").as_posix(),
         (repo_root / "pyproject.toml").as_posix(),
+        (repo_root / "mise.toml").as_posix(),
+        (repo_root / "units/mise.toml").as_posix(),
+        (repo_root / "units/tasks.toml").as_posix(),
         *upstream,
         *extras,
         GITIGNORE_SOURCE,
@@ -819,6 +1051,15 @@ def test_effective_sources_negative_fixture_missing_root_workspace_fails(
     sources = [source for source in sample_effective_sources(repo_root) if source != lockfile]
     violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
     assert "missing root workspace source: uv.lock" in violations
+
+
+def test_effective_sources_negative_fixture_missing_shared_config_fails(
+    repo_root: Path,
+) -> None:
+    shared = (repo_root / "units/mise.toml").as_posix()
+    sources = [source for source in sample_effective_sources(repo_root) if source != shared]
+    violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
+    assert "missing root shared config source: units/mise.toml" in violations
 
 
 def test_effective_sources_negative_fixture_missing_upstream_expansion_fails(
@@ -843,10 +1084,7 @@ def test_effective_sources_negative_fixture_missing_upstream_expansion_fails(
 def test_effective_sources_negative_fixture_rejects_unexpected_extra(
     repo_root: Path,
 ) -> None:
-    sources = [
-        *sample_effective_sources(repo_root),
-        "UNEXPECTED.md",
-    ]
+    sources = [*sample_effective_sources(repo_root), "UNEXPECTED.md"]
     violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
     assert "unexpected effective source: units/homelab/UNEXPECTED.md" in violations
 
@@ -858,6 +1096,27 @@ def test_effective_sources_negative_fixture_requires_final_gitignore(
     sources[-1] = "README.md"
     violations = effective_source_violations("units/homelab", sources, [], ["README.md"], repo_root)
     assert "expected exactly one final !@gitignore source" in violations
+
+    sources = list(sample_effective_sources(repo_root))
+    sources.insert(0, GITIGNORE_SOURCE)
+    violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
+    assert "expected exactly one final !@gitignore source" in violations
+
+
+def test_effective_sources_negative_fixture_rejects_duplicate_and_unexpanded(
+    repo_root: Path,
+) -> None:
+    sources = [*sample_effective_sources(repo_root), (repo_root / "uv.lock").as_posix()]
+    violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
+    assert "duplicate effective source: uv.lock" in violations
+
+    sources = [*sample_effective_sources(repo_root), "^src/**"]
+    violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
+    assert "unexpanded upstream source: ^src/**" in violations
+
+    sources = [*sample_effective_sources(repo_root), "!README.md"]
+    violations = effective_source_violations("units/homelab", sources, [], [], repo_root)
+    assert "unexpected exclusion source: !README.md" in violations
 
 
 def test_expected_upstream_sources_follow_task_graph_dependencies() -> None:
@@ -904,7 +1163,7 @@ def test_extra_source_validation_accepts_tracked_literal_and_glob(
     assert violations == []
     nested = extra_source_violations(
         "units/hosts/server",
-        ["../../../mise.toml"],
+        ["./mise.toml"],
         repo_root,
         tracked_files,
     )

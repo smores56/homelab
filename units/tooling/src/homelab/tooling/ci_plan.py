@@ -465,6 +465,8 @@ def _user_path_selected(path: str, user_roots: Sequence[str]) -> bool:
         "pyproject.toml",
         "uv.lock",
         "mise.toml",
+        "units/mise.toml",
+        "units/tasks.toml",
         "units/ruff.toml",
         ".github/workflows/check.yml",
     }

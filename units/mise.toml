@@ -1,6 +1,5 @@
-# Test inputs only. The canonical local, root workspace, and upstream `^glob`
-# sources are owned by the root task defaults; unit configs add non-upstream
-# extras through `task_config.global_inputs` and never replace `sources`.
+# Every unit config root inherits this shared empty `[test]` task definition
+# from `units/tasks.toml`; the root test task defaults fill every field.
 [task_config]
 cascade = true
-global_inputs = ["!@gitignore"]
+includes = ["tasks.toml"]

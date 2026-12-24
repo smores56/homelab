@@ -2,7 +2,7 @@
 # uv workspace members at `units/*` and the group globs; mise infers the
 # project graph and edges from the root uv workspace. Shared test defaults use
 # the locked workspace run and own every canonical source pattern; unit configs
-# may add only non-upstream extra inputs through `task_config.global_inputs`.
+# may add only non-upstream extra inputs through the `extras` input group.
 min_version = "2026.12.13"
 monorepo_root = true
 
@@ -11,16 +11,21 @@ config_roots = ["units/*", "units/hosts/*", "units/dotfiles/*"]
 lockfile = true
 affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
 
-# Root-config-relative workspace files resolve at every unit depth through the
-# input group, without hiding uv.lock from mise's per-member affected selection.
+# Root-relative shared inputs resolve at every unit depth through input groups.
+# `workspace` keeps uv.lock visible to mise's per-member affected selection;
+# `test_config` covers the root and shared unit task configs; `extras` is the
+# empty root default each unit config may override.
 [task_config]
 cascade = true
 
 [task_config.input_groups]
-workspace = ["uv.lock", "pyproject.toml"]
+workspace = ["pyproject.toml", "uv.lock"]
+test_config = ["mise.toml", "units/mise.toml", "units/tasks.toml"]
+extras = []
 
-# Every unit's `[tasks.test]` inherits these sources; unit configs must not
-# override `sources`, and only extras belong in their `task_config.global_inputs`.
+# Every unit's `test` task comes from the shared `units/tasks.toml` include and
+# inherits these defaults; unit configs must not override task fields or add
+# sources outside `task_config.input_groups.extras`.
 [monorepo.task_defaults.test]
 description = "Run this unit's pytest suite"
 run = "uv run --locked --all-packages pytest tests"
@@ -31,13 +36,17 @@ sources = [
   "image/**",
   "unit.toml",
   "pyproject.toml",
+  "mise.toml",
   "@group:workspace",
+  "@group:test_config",
   "^src/**",
   "^tests/fixtures/**",
   "^state/**",
   "^image/**",
   "^unit.toml",
   "^pyproject.toml",
+  "@group:extras",
+  "!@gitignore",
 ]
 outputs = []
 cache = { enabled = true }

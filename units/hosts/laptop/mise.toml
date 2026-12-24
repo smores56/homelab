@@ -1,12 +1,7 @@
 # Non-upstream files the sysext suites read: the publish workflow definitions.
-# Canonical local, root workspace, and upstream sources come from the root test
-# task defaults.
-[tasks.test]
-
-[task_config]
-global_inputs = [
+[task_config.input_groups]
+extras = [
   "../../../.github/workflows/publish-sysext.yml",
   "../../../.github/workflows/publish.yml",
   "../../../.github/workflows/publish-bootc.yml",
-  "!@gitignore",
 ]

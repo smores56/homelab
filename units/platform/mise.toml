@@ -1,16 +1,11 @@
 # Non-upstream files the tree-wide platform guard tests read: workflows, docs,
-# edge/server host configs, the secrets index and tooling sources. Canonical
-# local, root workspace, and upstream sources come from the root test task
-# defaults.
-[tasks.test]
-
-[task_config]
-global_inputs = [
+# edge/server host configs, the secrets index and tooling sources.
+[task_config.input_groups]
+extras = [
   "../../.github/**",
   "../../docs/**",
   "../../units/hosts/edge/**",
   "../../units/secrets/state/index.json",
   "../../units/hosts/server/**",
   "../../units/tooling/**",
-  "!@gitignore",
 ]

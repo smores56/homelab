@@ -221,7 +221,7 @@ def test_unit_tree_validator_accepts_code_and_non_code_units(tmp_path: Path) -> 
     (code_unit / "src").mkdir()
     (code_unit / "tests").mkdir()
     (code_unit / "README.md").write_text("code\n", encoding="utf-8")
-    (code_unit / "mise.toml").write_text("[tasks.test]\n", encoding="utf-8")
+    (code_unit / "mise.toml").write_text("", encoding="utf-8")
     validate_unit_tree(code_unit)
 
     non_code_unit = make_bare_unit(tmp_path, "image-unit")

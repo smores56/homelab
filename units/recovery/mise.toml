@@ -1,11 +1,6 @@
 # Non-upstream files the unit README and root doc consistency suite reads.
-# Canonical local, root workspace, and upstream sources come from the root test
-# task defaults.
-[tasks.test]
-
-[task_config]
-global_inputs = [
+[task_config.input_groups]
+extras = [
   "README.md",
   "../../docs/recovery-kit.md",
-  "!@gitignore",
 ]
