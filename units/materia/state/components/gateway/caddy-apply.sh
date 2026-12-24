@@ -3,10 +3,13 @@
 #
 # The Caddyfile, the static site and the operator's site.env are mounted into
 # the upstream Caddy container from the gateway component. A sync replaces files
-# under the running container, so nothing re-reads them until this runs. The
-# component's caddy-apply.service is triggered by Materia when one of its
-# resources changes. Three steps, in this order, and each is why the next is
-# safe:
+# under the running container, so nothing re-reads them until this runs. Before
+# validating, restore the static site tree byte-for-byte from the synced source
+# clone: Materia installs resources through a rune-based text diff, so binary
+# assets (JPEG, ICO, WOFF2) otherwise land with every non-UTF-8 byte replaced by
+# U+FFFD. The same restore runs on the fresh-install setup hook, before site.env
+# exists, so the first bootstrap starts Caddy with the real assets. Then three
+# steps, in this order, and each is why the next is safe:
 #
 #   1. validate -- run `caddy validate` inside a one-shot container from the
 #      pinned upstream image with the installed Caddyfile and site.env mounted
@@ -37,8 +40,19 @@ systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
+site_root=${CADDY_SITE:-/var/lib/materia/components/gateway/site}
+site_source=${CADDY_SITE_SOURCE:-/var/lib/materia/source/units/materia/state/components/gateway/site}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
 names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev)
+
+if [[ ! -d $site_source ]]; then
+  warn "$site_source is absent: cannot restore the static site from the synced source"
+  exit 1
+fi
+[[ -d $site_root ]] || install -d -m 0755 "$site_root"
+# Copy the entire tree rather than a hardcoded asset list, so a new binary
+# resource added under site/ is restored without editing this script.
+cp -R -f -- "$site_source/." "$site_root/"
 
 # The operator's file carries the ACME address and the Service upstreams, so it
 # is part of whether the config parses at all. Without it caddy.container is
