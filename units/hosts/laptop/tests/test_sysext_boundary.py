@@ -124,7 +124,7 @@ def test_server_and_edge_have_no_runtime_sysext_to_stage(tmp_path: Path) -> None
     gateway = REPO / "units/materia/state/components/gateway/MANIFEST.toml"
     assert gateway.stat().st_size > 0
     manifest = (REPO / "units/materia/state/MANIFEST.toml").read_text(encoding="utf-8")
-    assert 'Components = ["websites", "gateway"]' in manifest
+    assert 'Components = ["gateway", "websites"]' in manifest
 
 
 def test_boundary_refuses_name_the_image_also_installs(tmp_path: Path) -> None:

@@ -13,6 +13,11 @@ RestartedBy = ["caddy.container"]
 Service = "recovery.service"
 RestartedBy = ["recovery.container", "recovery.secret.json"]
 
+# External unit installed by the websites component. Leave Type unset so
+# Materia never tries to enable it; State = "lazy" makes this row trigger-only.
 [[Services]]
 Service = "caddy-apply.service"
+State = "lazy"
+Disabled = true
+Oneshot = true
 RestartedBy = ["Caddyfile"]
