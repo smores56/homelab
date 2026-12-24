@@ -2,7 +2,7 @@
 
 The real mise binary supplies discovered tasks, effective sources, and the
 workspace graph. Root task defaults own every canonical input and the final
-``!@gitignore``; ``units/tasks.toml`` owns the lone empty ``[test]`` task,
+``!@gitignore``; ``units/tasks.toml`` owns the shared ``[test]`` task table,
 included for every unit root by ``units/mise.toml``. Unit ``mise.toml`` files
 are empty markers or override only ``task_config.input_groups.extras``.
 """

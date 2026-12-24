@@ -1,5 +1,5 @@
-# Every unit config root inherits this shared empty `[test]` task definition
-# from `units/tasks.toml`; the root test task defaults fill every field.
+# Every unit config root inherits this shared `[test]` task definition from
+# `units/tasks.toml`; the root test task defaults fill its run and inputs.
 [task_config]
 cascade = true
 includes = ["tasks.toml"]
