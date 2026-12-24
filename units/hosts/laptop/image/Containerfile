@@ -344,10 +344,14 @@ RUN set -eux; \
     chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/20-sops-env; \
     visudo -c
 
-# A passwordless rule skips pam_authenticate entirely, so the escalation stack's
-# pam_u2f row would never run and sudo would open with no prompt to show it; the
-# pattern below is the one no line this image ships may grant.
+# The base ships %sudo ALL=(ALL) NOPASSWD: ALL in
+# /etc/sudoers.d/coreos-sudo-group. A NOPASSWD rule skips pam_authenticate
+# entirely, so the escalation stack's pam_u2f row would never run and sudo would
+# open with no prompt to show it; the pattern below is the one no line this
+# image ships may grant. Delete the base-owned file rather than edit it so a
+# later base refresh cannot silently reintroduce the rule.
 RUN set -eux; \
+    rm -f /etc/sudoers.d/coreos-sudo-group; \
     test -d /etc/sudoers.d; \
     if grep -rqE '^[^#]*NOPASSWD' /etc/sudoers /etc/sudoers.d; then \
       echo "a sudoers rule grants passwordless escalation, which skips the touch stack" >&2; \
@@ -478,7 +482,7 @@ RUN set -eux; \
       ghcr.io/ublue-os/ucore-minimal:*) ;; \
       *) echo "BASE_IMAGE is not a ghcr.io/ublue-os/ucore-minimal stream tag" >&2; exit 1 ;; \
     esac; \
-    /usr/libexec/homelab/venv/bin/python -c 'import json; from pathlib import Path; policy = json.loads(Path("/etc/containers/policy.json").read_text()); assert policy["default"] == [{"type": "insecureAcceptAnything"}]' || { echo "the image does not ship the minimal static container policy" >&2; exit 1; }; \
+    /usr/libexec/homelab/venv/bin/python -c 'import json; from pathlib import Path; policy = json.loads(Path("/etc/containers/policy.json").read_text()); assert policy["default"] == [{"type": "insecureAcceptAnything"}]' || { echo "the image does not ship the minimal static container policy" >&2; exit 1; };
 
 # The hidden boot menu is a seed for /boot/grub2/custom.cfg, and the generated
 # grub.cfg sources that file only because bootupd's 41_custom drop-in says so.
