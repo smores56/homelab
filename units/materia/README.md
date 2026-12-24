@@ -42,7 +42,7 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `navidrome` | smortress | container, network, `MANIFEST.toml` |
 | `syncthing` | smortress | rootful sync container, `config.xml.gotmpl`, `syncthing-config.service`/`syncthing-config.sh`, `MANIFEST.toml` |
 | `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, `MANIFEST.toml` |
-| `owner-secrets` | smortress, smorespro | root oneshot `owner-secrets-render.service`/`owner-secrets-render.sh`, prepared to render five `0600` `1000:1000` owner files under `/var/home/smores` from component-scoped Podman secrets (gh token, SSH key, shared OpenCode server password, Noctalia CalDAV password, wrapped sops age key); migration-gated, `Secrets = []` |
+| `owner-secrets` | smortress, smorespro | root oneshot `owner-secrets-render.service`/`owner-secrets-render.sh`, prepared to render five `0600` owner files under `/var/home/smores` owned by that home's numeric uid/gid from component-scoped Podman secrets (gh token, SSH key, shared OpenCode server password, Noctalia CalDAV password, wrapped sops age key); migration-gated, `Secrets = []` |
 | `root-access` | smortress | root oneshot `root-access-render.service`/`root-access-render.sh`, root Unix-socket `root-access-broker.service` and unprivileged loopback `root-access-web.service` on `127.0.0.1:8091`; renders two `0600 root:root` files under `/run/root-access` from the declared component-scoped Podman secrets (password hash, TOTP secret) and toggles the Warpgate `agent` root roles through the existing `warpgate-access.sh` wrapper |
 | `backups` | smortress | root oneshot `backup-secrets-render.service`/`backup-secrets-render.sh` extracting `hosts.server.restic.password` and `hosts.server.r2` to `/run/homelab/secrets/`; grouped profiles and 11 services × `ssd`/`hdd`/`r2` |
 | `agent-config` | smortress, smorespro | shared read-only coding `agent-entrypoint.sh` and `templates/coding/` (`AGENTS.md`, pinned mise profile, `opencode.json`, one-coordinator plugin, shell wrapper) |
@@ -132,14 +132,16 @@ Live backup, restore, snapshot-hook and timer proofs are in
 - `stremio`: upstream `docker.io/stremio/server:latest`, loopback media ports
   and `/dev/dri`, state `/var/lib/state/stremio`.
 - `agent-config`, `agent` and `agent-laptop`: rootful numeric Wolfi agents with
-  no OS accounts, principals, linger or ACLs. The shared `agent-config`
-  component owns `agent-entrypoint.sh` and the common coding templates mounted
-  read-only on both coding servers; `agent` keeps the assistant `templates/` and
-  server-only Warpgate `ssh-config.txt`. The assistant is `967:967`
-  (`/var/lib/state/agent/local`), the coding agent `1000:1000`
-  (`/var/lib/state/agent/coding`, Documents read-write). Tools install via the
-  egress proxy into per-agent state, and passwords arrive as Podman environment
-  secrets. The server broker holds the Immich, coding GitHub and TinyFish keys;
+  no OS accounts, principals or linger; the only deliberate ACL is the
+  tmpfiles-provided `Documents` share for numeric uid `1000` and the owner. The
+  shared `agent-config` component owns `agent-entrypoint.sh` and the common
+  coding templates mounted read-only on both coding servers; `agent` keeps the
+  assistant `templates/` and server-only Warpgate `ssh-config.txt`. The
+  assistant is `967:967` (`/var/lib/state/agent/local`), the coding agent
+  `1000:1000` (`/var/lib/state/agent/coding`, Documents read-write). Tools
+  install via the egress proxy into per-agent state, and passwords arrive as
+  Podman environment secrets. The server broker holds the Immich, coding GitHub
+  and TinyFish keys;
   it serves `/assistant/mcp` and `/coding/mcp` on `10.89.75.2:18011` and joins
   `agent-immich.network`. The secret-free egress proxy at
   `10.89.75.4:18012/:18016/:18017` is the only public-route member

@@ -33,8 +33,9 @@
 # resolves through the CDI spec that nvidia-cdi.service generates at
 # boot, which is why this unit is ordered after it.
 #
-# `User=1000:1000` is the shared owner numeric uid; the container only reads the
-# mounted model cache, so no state dataset needs to be owned by it.
+# `User=1000:1000` is the shared numeric uid used by the agent containers; the
+# container only reads the mounted model cache, so no state dataset needs to be
+# owned by it.
 [Unit]
 Description=llama.cpp model server for the agent-local deployment
 Requires=zfs-ready@cache.service nvidia-cdi.service

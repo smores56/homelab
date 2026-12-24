@@ -83,6 +83,10 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
     ).exists()
     tmpfiles = _text(repo_root, "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
     assert "d /var/home/assistant" not in tmpfiles
+    assert (
+        "a+ /var/home/smores/Documents - - - - u:1000:rwx,d:u:1000:rwx,d:u:smores:rwx"
+        in tmpfiles.splitlines()
+    )
     assert not (repo_root / "units/materia/state/components/principals").exists()
     assert not (repo_root / "units/dotfiles/engine/state/scripts/install-agent-account.sh").exists()
     assert not list(

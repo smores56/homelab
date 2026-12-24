@@ -2,15 +2,13 @@
 # Render the five owner-only files from component-scoped Podman secrets.
 # Values stay in root-only temporary files and are never printed, logged, or
 # placed on a command line. Every installed file is mode 0600 owned by the
-# owner account (uid/gid 1000): ~/.config/gh/token, ~/.ssh/id_smortress,
+# owner home's numeric uid/gid: ~/.config/gh/token, ~/.ssh/id_smortress,
 # ~/.config/opencode/server-password, ~/.config/noctalia/fastmail-caldav-password
 # and ~/.config/sops/keys.age.
 set -euo pipefail
 umask 077
 
 owner_home=${OWNER_HOME:-/var/home/smores}
-owner_uid=${OWNER_UID:-1000}
-owner_gid=${OWNER_GID:-1000}
 podman_bin=${PODMAN_BIN:-podman}
 
 die() {
@@ -55,6 +53,10 @@ install_secret() { # podman-secret-name destination mode
 
 [[ $EUID -eq 0 ]] || die "must run as root"
 [[ -d $owner_home && ! -L $owner_home ]] || die "owner home is missing: $owner_home"
+owner_id=$(stat -c '%u:%g' -- "$owner_home")
+owner_uid=${owner_id%%:*}
+owner_gid=${owner_id#*:}
+[[ $owner_uid =~ ^[0-9]+$ && $owner_gid =~ ^[0-9]+$ ]] || die "owner home has an invalid owner: $owner_home"
 
 ensure_dir "$owner_home/.config" 0755
 ensure_dir "$owner_home/.config/gh" 0755
