@@ -18,6 +18,8 @@ EXPECTED_COMMANDS = {
     "firewall",
     "init-data-luks",
     "init-zpool",
+    "root-access-broker",
+    "root-access-web",
     "selinux-policy-converge",
     "sops-decrypt",
     "storage-layout",

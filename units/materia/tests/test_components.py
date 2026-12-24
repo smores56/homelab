@@ -110,17 +110,29 @@ REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
     "gateway": {
         "MANIFEST.toml",
         "Caddyfile",
-        "caddy-apply.sh",
-        "caddy-apply.service",
         "caddy.container",
         "recovery.container",
         "recovery.secret.json",
-        "site/index.html",
-        "site/style.css",
-        "site/favicon.ico",
-        "site/collage.jpg",
-        "site/collage-small.jpg",
-        "site/fonts/work-sans-latin.woff2",
+    },
+    "websites": {
+        "MANIFEST.toml",
+        "caddy-apply.sh",
+        "caddy-apply.service",
+        "websites-cleanup.sh",
+        "style.css",
+        "favicon.ico",
+        "fonts/work-sans-latin.woff2",
+        "sammohr.dev/index.html",
+        "sammohr.dev/collage.jpg",
+        "sammohr.dev/collage-small.jpg",
+        "root-access/root-access.css",
+    },
+    "root-access": {
+        "MANIFEST.toml",
+        "root-access-render.sh",
+        "root-access-render.service",
+        "root-access-broker.service",
+        "root-access-web.service",
     },
     "host-jobs": {
         "MANIFEST.toml",
@@ -545,29 +557,12 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
         "Service": "recovery.service",
         "RestartedBy": ["recovery.container", "recovery.secret.json"],
     }
-    caddy = rows["caddy-apply.service"]
-    assert caddy == {
+    assert rows["caddy-apply.service"] == {
         "Service": "caddy-apply.service",
-        "Type": "unit",
-        "State": "lazy",
-        "Disabled": True,
-        "Oneshot": True,
-        "RestartedBy": [
-            "caddy-apply.service",
-            "caddy-apply.sh",
-            "Caddyfile",
-            "site/index.html",
-            "site/style.css",
-            "site/favicon.ico",
-            "site/collage.jpg",
-            "site/collage-small.jpg",
-            "site/fonts/work-sans-latin.woff2",
-        ],
+        "RestartedBy": ["Caddyfile"],
     }
-    assert (
-        _unit(state_root, "gateway", "caddy-apply.service").value("Service", "ExecStart")
-        == "/var/lib/materia/scripts/caddy-apply.sh"
-    )
+    assert "Scripts" not in _manifest(state_root, "gateway")
+    assert "Settings" not in _manifest(state_root, "gateway")
     caddy = _unit(state_root, "gateway", "caddy.container")
     assert caddy.value("Container", "Image") == "docker.io/library/caddy:2"
     assert caddy.value("Container", "AutoUpdate") == "registry"
@@ -578,7 +573,7 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
     assert caddy.value("Container", "ReadOnly") == "true"
     assert caddy.values("Container", "Volume") == (
         "/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z",
-        "/var/lib/materia/components/gateway/site:/var/lib/materia/components/gateway/site:ro,z",
+        "/var/lib/materia/components/websites:/var/lib/materia/components/websites:ro,z",
         "/etc/caddy/site.env:/etc/caddy/site.env:ro,z",
         "/var/lib/caddy:/var/lib/caddy:rw,z",
     )
@@ -602,6 +597,52 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
     assert (component / "Caddyfile").is_file()
     assert (component / "recovery.secret.json").is_file()
     assert "Secrets" not in _manifest(state_root, "gateway")
+
+
+def test_websites_component_owns_shared_assets_and_apply(state_root: Path) -> None:
+    component = state_root / "components" / "websites"
+    manifest = _manifest(state_root, "websites")
+    assert manifest.get("Scripts") == ["caddy-apply.sh", "websites-cleanup.sh"]
+    assert manifest.get("Settings") == {
+        "SetupScript": "caddy-apply.sh",
+        "CleanupScript": "websites-cleanup.sh",
+    }
+    rows = _service_rows(manifest)
+    assert rows["caddy-apply.service"] == {
+        "Service": "caddy-apply.service",
+        "Type": "unit",
+        "State": "lazy",
+        "Disabled": True,
+        "Oneshot": True,
+        "RestartedBy": [
+            "caddy-apply.service",
+            "caddy-apply.sh",
+            "style.css",
+            "favicon.ico",
+            "fonts/work-sans-latin.woff2",
+            "sammohr.dev/index.html",
+            "sammohr.dev/collage.jpg",
+            "sammohr.dev/collage-small.jpg",
+            "root-access/root-access.css",
+        ],
+    }
+    assert (
+        _unit(state_root, "websites", "caddy-apply.service").value("Service", "ExecStart")
+        == "/var/lib/materia/scripts/caddy-apply.sh"
+    )
+    script = (component / "caddy-apply.sh").read_text(encoding="utf-8")
+    assert "/var/lib/materia/source/units/materia/state/components/websites" in script
+    assert "/var/lib/materia/components/websites" in script
+    assert "cannot restore websites content" in script
+    assert (component / "sammohr.dev/index.html").is_file()
+    assert (component / "sammohr.dev/collage.jpg").stat().st_size > 0
+    assert (component / "fonts/work-sans-latin.woff2").stat().st_size > 0
+    assert (component / "root-access/root-access.css").is_file()
+    caddyfile = (state_root / "components" / "gateway" / "Caddyfile").read_text(encoding="utf-8")
+    apex = caddyfile.split("\nsammohr.dev {", 1)[1].split("\n}\n", 1)[0]
+    assert "root * /var/lib/materia/components/websites" in apex
+    assert "rewrite * /sammohr.dev/index.html" in apex
+    assert "rewrite * /sammohr.dev{uri}" in apex
 
 
 def test_host_jobs_component_units_and_scripts(state_root: Path) -> None:
@@ -884,3 +925,65 @@ def test_zot_component_pull_through_cache(state_root: Path) -> None:
     }
     rows = _service_rows(_manifest(state_root, "zot"))
     assert rows["zot.service"]["RestartedBy"] == ["zot.container", "config.json"]
+
+
+def test_root_access_component_declares_two_secrets_and_is_hardened(
+    state_root: Path,
+) -> None:
+    component = state_root / "components" / "root-access"
+    manifest = _manifest(state_root, "root-access")
+    assert manifest.get("Secrets") == ["root-access-password-hash", "root-access-totp-secret"]
+    assert manifest.get("Scripts") == ["root-access-render.sh"]
+    rows = _service_rows(manifest)
+    assert set(rows) == {
+        "root-access-render.service",
+        "root-access-broker.service",
+        "root-access-web.service",
+    }
+    assert all(row.get("Disabled") is not True for row in rows.values())
+    assert rows["root-access-render.service"].get("Oneshot") is True
+    assert rows["root-access-render.service"].get("State") is None
+    script = (component / "root-access-render.sh").read_text(encoding="utf-8")
+    for secret in ("root-access-password-hash", "root-access-totp-secret"):
+        assert f"materia-{secret}" in script, secret
+    for obsolete in (
+        "root-access-session-key",
+        "root-access-control-private-key",
+        "root-access-known-hosts",
+    ):
+        assert obsolete not in script, obsolete
+    for forbidden in ("set -x", "cat --", "echo "):
+        assert forbidden not in script
+    render = _unit(state_root, "root-access", "root-access-render.service")
+    assert render.value("Service", "Type") == "oneshot"
+    assert render.value("Service", "ExecStart") == (
+        "/var/lib/materia/scripts/root-access-render.sh"
+    )
+    broker = _unit(state_root, "root-access", "root-access-broker.service")
+    assert broker.value("Service", "ExecStart") == (
+        "/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli root-access-broker"
+    )
+    assert broker.value("Service", "User") == "root"
+    assert broker.value("Service", "LoadCredential") is None
+    assert broker.value("Service", "ProtectSystem") == "full"
+    assert broker.value("Service", "ReadWritePaths") == "/run/root-access"
+    assert broker.value("Service", "NoNewPrivileges") == "yes"
+    web = _unit(state_root, "root-access", "root-access-web.service")
+    assert web.value("Service", "User") == "65532"
+    assert web.value("Service", "Group") == "65532"
+    assert web.value("Service", "ExecStart") == (
+        "/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli root-access-web"
+    )
+    assert web.value("Service", "NoNewPrivileges") == "yes"
+    assert web.value("Service", "PrivateTmp") == "yes"
+    assert web.value("Service", "ProtectHome") == "yes"
+    assert web.value("Service", "ProtectSystem") == "strict"
+    web_text = (component / "root-access-web.service").read_text(encoding="utf-8")
+    assert "LoadCredential=password-hash" in web_text
+    assert "LoadCredential=totp-secret" in web_text
+    assert "LoadCredential=session-key" not in web_text
+    assert "ROOT_ACCESS_ASSETS_DIR=/run/root-access/assets" in web_text
+    assert (
+        "BindReadOnlyPaths=/var/lib/materia/components/websites:/run/root-access/assets" in web_text
+    )
+    assert '"$runtime_dir/assets"' in script

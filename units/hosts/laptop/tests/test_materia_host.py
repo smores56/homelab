@@ -37,7 +37,7 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
             "syncthing-laptop",
         ]
     }
-    assert manifest["Hosts"]["smoresnet"] == {"Components": ["gateway"]}
+    assert manifest["Hosts"]["smoresnet"] == {"Components": ["gateway", "websites"]}
     assert "agent" in manifest["Hosts"]["smortress"]["Components"]
 
     component = tomllib.loads(_read(COMPONENT / "MANIFEST.toml"))

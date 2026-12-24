@@ -1,6 +1,6 @@
 # Materia applies the edge's runtime state committed at units/materia/state. The
 # source is this repository over HTTPS with source_subpath, so the Caddy
-# configuration, static site, caddy-apply program and recovery units land by
+# configuration, shared websites assets, caddy-apply program and recovery units land by
 # merging it: no bootc build and no sysext for edge runtime changes.
 #
 # It is a plain service, not a Quadlet: it is a oneshot controller, not a

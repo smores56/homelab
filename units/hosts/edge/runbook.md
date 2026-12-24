@@ -110,9 +110,10 @@ writes `/var/lib/materia/first-sync.complete` only after a successful apply;
 greenboot waits for that marker before asserting the Web routes and services.
 A failed sync pages through `OnFailure=deploy-page@%n.service`, and
 `gateway-update.timer` retries at 04:30 `America/New_York` with a 300 s
-randomized delay. The gateway component carries the Caddyfile, static site,
-`caddy-apply` program, Caddy and recovery Quadlets and the public ciphertext
-blob; there is no edge sysext or baseline copy.
+randomized delay. The gateway component carries the Caddyfile, Caddy and
+recovery Quadlets and the public ciphertext blob; the websites component
+carries the shared static site assets and `caddy-apply` program/service; there
+is no edge sysext or baseline copy.
 
 ### Keys on the fresh edge
 
@@ -347,15 +348,23 @@ sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
 
 ### The Caddy runtime comes from Materia
 
-The Caddy configuration, static site, `caddy-apply` program, Caddy and recovery
-Quadlets and public ciphertext resource are native gateway component state.
-`gateway-update.service` installs the component under
-`/var/lib/materia/components/gateway/`, installs `caddy-apply.sh` under
-`/var/lib/materia/scripts/`, and makes the generated `caddy.service` and
-`recovery.service` Quadlets available. `caddy.service` is skipped until
-`edge-bootstrap` stages `/etc/caddy/site.env`; the recovery image is pulled once
-and runs from cache. The manifest declares `caddy-apply.service` as a disabled
-lazy oneshot with `RestartedBy` for Caddyfile, site files, script and unit.
+The Caddy configuration, Caddy and recovery Quadlets and public ciphertext
+resource are native gateway component state. The shared `websites` component
+owns the static site assets (`sammohr.dev/`, stylesheet, font, favicon,
+root-access stylesheet) plus the binary-safe `caddy-apply` program and service,
+and is assigned to both smortress and smoresnet. `gateway-update.service`
+installs both components under `/var/lib/materia/components/`, installs
+`websites/caddy-apply.sh` under `/var/lib/materia/scripts/`, and makes the
+generated `caddy.service` and `recovery.service` Quadlets available.
+`caddy-apply.sh` first restores the entire websites tree byte-for-byte from
+`/var/lib/materia/source/units/materia/state/components/websites` because
+Materia's text diff would otherwise mangle binary images/fonts, then runs the
+validation/probe flow when `/etc/caddy/site.env` exists. `caddy.service` is
+skipped until `edge-bootstrap` stages that file; the recovery image is pulled
+once and runs from cache. The gateway manifest triggers the external
+`caddy-apply.service` when `Caddyfile` changes; the websites manifest declares
+the lazy disabled oneshot with `RestartedBy` for its files, script and unit, and
+`SetupScript`/`CleanupScript` hooks.
 
 `caddy-apply` exits 0 without starting Caddy while `/etc/caddy/site.env` is
 absent, validates the installed Caddyfile and environment with `caddy validate`
@@ -382,10 +391,13 @@ sudo systemctl start gateway-update.service
 journalctl -b -u gateway-update.service --no-pager -n 80
 ```
 
-The component install lives under `/var/lib/materia/components/gateway/`, and
-the Quadlets mount its `Caddyfile`, `site/` and `recovery.secret.json`
-read-only. `caddy-apply` validates that installed configuration before
-restarting `caddy.service`.
+The component install lives under
+`/var/lib/materia/components/gateway/` for `Caddyfile` and
+`recovery.secret.json`, and under `/var/lib/materia/components/websites/` for
+the shared site tree; the Caddy Quadlet mounts the websites tree read-only at
+the same absolute path and serves `sammohr.dev` from it (`/` rewrites to
+`/sammohr.dev/index.html`). `caddy-apply` validates that installed
+configuration before restarting `caddy.service`.
 
 ### Daily deploy and greenboot rollback drill (edge)
 

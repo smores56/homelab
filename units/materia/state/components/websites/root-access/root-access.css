@@ -1,0 +1,198 @@
+/* Shared stylesheet for the owner root-access page. The base tokens, type and
+ * background come from the personal site's /style.css; this layer only adds
+ * the host list and form controls so both pages stay visually identical. */
+
+main.root-access {
+  width: min(100% - 2rem, 880px);
+}
+
+.root-access .eyebrow {
+  margin: 0 0 0.5rem;
+  color: var(--info);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.root-access .lede {
+  margin: 0 0 2rem;
+  color: var(--text);
+  opacity: 0.82;
+}
+
+.session-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.session-bar form {
+  margin: 0;
+}
+
+.hosts {
+  display: grid;
+  gap: 1rem;
+}
+
+.host-card {
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.host-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.host-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.host-meta {
+  margin: 0 0 1rem;
+  color: var(--text);
+  opacity: 0.78;
+  font-size: 0.95rem;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.status.active {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--success-text);
+}
+
+.status.inactive,
+.status.error {
+  border-color: var(--warning);
+  background: var(--warning);
+  color: var(--warning-text);
+}
+
+.host-actions {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.host-actions .on-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.field select {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.action {
+  min-height: 2.75rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--primary);
+  border-radius: 0.5rem;
+  background: var(--primary);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action.off {
+  border-color: var(--error);
+  background: var(--error);
+  color: var(--error-text);
+}
+
+.action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.action:focus-visible,
+.field select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.notice {
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+}
+
+.notice.error {
+  border-color: var(--error);
+}
+
+.login {
+  width: min(100% - 2rem, 420px);
+}
+
+.login form {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.field input {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.footnote {
+  margin: 1.5rem 0 0;
+  color: var(--text);
+  opacity: 0.68;
+  font-size: 0.85rem;
+}

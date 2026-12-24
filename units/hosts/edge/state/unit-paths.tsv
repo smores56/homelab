@@ -31,7 +31,7 @@
 /var/lib/copyparty	tmpfiles	the recovery container's copyparty state directory; it is the only place copyparty writes (its salts and its --hist)
 /var/lib/materia/components/gateway/Caddyfile	system	the Materia gateway sync installs the Caddyfile before caddy.service starts; it is mounted read-only into the container
 /var/lib/materia/components/gateway/recovery.secret.json	system	the Materia gateway sync installs the public ciphertext blob before recovery.service starts; it is mounted read-only into the container
-/var/lib/materia/components/gateway/site	system	the Materia gateway sync installs the static site before caddy.service starts; it is mounted read-only into the container
+/var/lib/materia/components/websites	system	the Materia websites sync installs the shared site tree before caddy.service starts; it is mounted read-only into the container
 /var/tmp	system	the OS owns it; bootc stages under it and PrivateTmp= confines the unit's copy
 /run/bootc	system	the image update unit's RuntimeDirectory; systemd creates it before the unit starts, and bootc stages the image there
 /run/ostree	system	the image update unit's RuntimeDirectory; systemd creates it before the unit starts, and ostree keeps its scratch state there

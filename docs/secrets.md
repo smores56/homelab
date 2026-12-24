@@ -128,6 +128,8 @@ owner/operator SOPS migration.
 | `collectors` | none (`Secrets = []`) | prepared for three migration-gated Podman secrets below |
 | `agent-laptop` | `agent-laptop-coding-password` | `agent-coding` |
 | `owner-secrets` | none (`Secrets = []`) | prepared for five migration-gated Podman secrets below |
+| `root-access` | `root-access-password-hash`, `root-access-totp-secret` | `root-access-render.sh`, `root-access-web` (smortress only) |
+| `websites` | none (`Secrets = []`) | shared stylesheet/font/favicon/site assets and binary-safe `caddy-apply.sh`; no secret leaves |
 | `backups` | none (`Secrets = []`) | `backup-secrets-render.sh` extracts `hosts.server.restic.password` and `hosts.server.r2` at runtime |
 | `host-jobs` | `host-jobs-github-token` | `github-capture` |
 | `warpgate` | `warpgate-encryption-key`, `warpgate-admin-password`, `warpgate-admin-token` | `warpgate-bootstrap.service`, `warpgate` |
@@ -160,7 +162,17 @@ Pending cleanup leaves remain encrypted, have no consumer, and are allowed by
 `components.build-cache.build-cache-db-password` and
 `components.build-cache.build-cache-db-url`.
 
-To complete the migration with the admin age identity in an operator checkout:
+The two `components.root-access.*` leaves are already migrated and active:
+`components.root-access.root-access-password-hash` (one-line
+`scrypt$16384$8$1$<salt_b64url>$<hash_b64url>`, 16-byte salt, 32-byte digest,
+base64url without padding; generate with
+`homelab.boot_helper.root_access.hash_password`) and
+`components.root-access.root-access-totp-secret` (base32 TOTP seed, >=16 chars; RFC 6238
+HMAC-SHA1, 6 digits/30 s, ±1 step skew). The session signing key is generated
+in the web process and is not a vault leaf. The remaining pending leaves are
+the ten rows above.
+
+To complete the remaining migration with the admin age identity in an operator checkout:
 
 1. Run `sops --config .sops.yaml units/materia/state/secrets/vault.yml` and add
    the ten leaves above with real values (and remove the five retired leaves);
@@ -174,10 +186,13 @@ To complete the migration with the admin age identity in an operator checkout:
    `units/tooling/src/homelab/tooling/materia_vault.py`, update matching
    tests/docs, then run `mise run check`.
 4. Remove the `Disabled = true` migration gate from
-   `owner-secrets-render.service`, let `materia-update.service` apply on
-   smortress and the laptop, start `owner-secrets-render.service` and confirm
-   the five owner files exist. Start the collector services (or let their timers
-   run) and confirm the Podman secrets are mounted.
+   `owner-secrets-render.service` and its manifest row, let
+   `materia-update.service` apply on smortress and the laptop, start the
+   service and confirm the five owner files exist under `/var/home/smores/`.
+   Start the collector services (or let their timers run) and confirm the
+   Podman secrets are mounted. The root-access renderer/broker/web units are
+   enabled and render `/run/root-access/{password-hash,totp-secret}` mode
+   `0600 root:root`.
 
 Rotate a runtime secret by editing the vault as the operator and committing the
 new ciphertext; the host applies it on the next `materia-update.service` run and
@@ -233,6 +248,18 @@ git commit -m 'chore(secrets): rotate the runtime credential'
   `/var/home/smores` from component-scoped Podman secrets. Only smortress and
   the laptop include the component; the work Mac stays manual in 1Password.
   Missing or empty Podman secrets fail closed.
+- `root-access` leaves: root renders exactly two files under `/run/root-access`
+  mode `0600 root:root` from the component-scoped Podman secrets:
+  `password-hash` and `totp-secret`. The web
+  process is `User=65532` and reads both through systemd `LoadCredential`; the
+  session signing key and CSRF key are generated in memory at startup, so a
+  web restart invalidates existing browser sessions. The root broker controls
+  the Warpgate agent user's three root roles through the existing root-only
+  `warpgate-access.sh` wrapper and the existing `warpgate-admin-token` Podman
+  secret; it needs no root-access secret files. Missing, empty, malformed or
+  symlinked values fail closed and are never printed or passed in argv. Rotate
+  the password hash or TOTP secret in the vault and restart
+  `root-access-render.service` then `root-access-web.service`.
 - `backups` runtime extraction: `backup-secrets-render.service` renders
   `/run/homelab/secrets/restic-password.yaml` and `r2-credentials.yaml` for
   every backup service. Rotate the Restic password or R2 token in the vault,
@@ -304,6 +331,32 @@ copies (`~/.config/opencode/.env`, `remote-password`, `assistant-password`,
 `~/.config/zellij/web-token`). Rotate a value by editing the vault, letting
 Materia apply it and restarting `owner-secrets-render.service` on the owner
 hosts.
+
+## Root-access runtime files
+
+The smortress-only `root-access` component is assigned nowhere else. Its root
+oneshot `root-access-render.service` (`root-access-render.sh`) reads the
+component-scoped Podman secrets
+`materia-root-access-password-hash` and `materia-root-access-totp-secret`,
+validates and writes them atomically as root-owned `0600` files under
+`/run/root-access` (directory `0750 root:65532`), and never prints values or
+places them in argv:
+
+| Leaf | Runtime file | Consumer |
+| --- | --- | --- |
+| `components.root-access.root-access-password-hash` | `/run/root-access/password-hash` | `root-access-web.service` via `LoadCredential` |
+| `components.root-access.root-access-totp-secret` | `/run/root-access/totp-secret` | `root-access-web.service` via `LoadCredential` |
+
+The unprivileged web process generates its session/CSRF signing key in memory
+at startup; restarting it invalidates existing sessions. The root broker
+controls the Warpgate `agent` user's `smortress-root`, `smoresnet-root` and
+`smorespro-root` assignments by calling the existing root-only
+`/var/lib/materia/scripts/warpgate-access.sh` wrapper with allowlisted actions
+and TTLs; the wrapper reads the existing `materia-warpgate-admin-token` Podman
+secret and talks to Warpgate over its loopback HTTPS listener. Warpgate, its
+roles and `svc:access` are unchanged. Missing, empty, malformed or symlinked
+values fail closed; rotation and the operator enable/verify sequence are in
+`units/hosts/server/runbook.md` §5.40.
 
 ## Identities and keys
 

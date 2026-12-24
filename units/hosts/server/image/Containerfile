@@ -121,7 +121,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --package homelab-boot-helper --no-dev --no-editable \
       --python /usr/libexec/homelab/python/current/bin/python3.14; \
     test -x /usr/libexec/homelab/venv/bin/python; \
-    /usr/libexec/homelab/venv/bin/python -c 'import homelab.boot_helper.cli, homelab.boot_helper.data_health, homelab.boot_helper.server_services, homelab.boot_helper.storage, homelab.boot_helper.warpgate_access'; \
+    /usr/libexec/homelab/venv/bin/python -c 'import homelab.boot_helper.cli, homelab.boot_helper.data_health, homelab.boot_helper.root_access, homelab.boot_helper.server_services, homelab.boot_helper.storage, homelab.boot_helper.warpgate_access'; \
     test -z "$(find /usr/libexec/homelab/venv -name 'check*.py' -print -quit)"; \
     test ! -e /usr/libexec/homelab/venv/lib/python3.14/site-packages/homelab/tooling
 

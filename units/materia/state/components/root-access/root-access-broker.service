@@ -1,0 +1,35 @@
+# Root Unix-socket broker for the three Warpgate root access roles owned by
+# the agent user. It maps fixed host/TTL requests to the existing root-only
+# warpgate-access.sh wrapper, which reads the Warpgate admin token from its
+# Podman secret on stdin. ProtectSystem=full leaves the podman client's /var
+# and /run writes available while the filesystem outside those trees stays
+# read-only.
+[Unit]
+Description=Root Unix-socket broker for Warpgate agent access roles
+After=root-access-render.service warpgate.service local-fs.target
+Requires=root-access-render.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli root-access-broker
+Environment=ROOT_ACCESS_RUNTIME_DIR=/run/root-access
+Environment=ROOT_ACCESS_SOCKET=/run/root-access/control.sock
+ReadWritePaths=/run/root-access
+ProtectSystem=full
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

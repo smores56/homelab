@@ -10,8 +10,9 @@
 # container on 127.0.0.1:8485 serving `/raw/wallpapers` read-only; the old
 # `/wallpapers` path on the host's own 443 is retired and pruned.
 #
-# Every Service other than Warpgate's is fronted here; the `svc:access` route
-# stays until the timed-SSH proof replaces Warpgate (proof-timed-ssh-grant).
+# Every Service other than Warpgate's is fronted here, including the owner-only
+# `svc:root-access` UI; the `svc:access` route stays until the timed-SSH proof
+# replaces Warpgate (proof-timed-ssh-grant).
 #
 # Nothing here is Funnel: Serve answers tailnet clients only.
 #
@@ -79,6 +80,14 @@ if ! "$tailscale_bin" serve --bg --service=svc:wallpapers --https=443 http://127
   fail "could not advertise the wallpaper library on svc:wallpapers https/443"
 fi
 
+# The owner root-access UI: the unprivileged web service binds loopback
+# 127.0.0.1:8091 and Serve terminates TLS for the Service name. Only
+# group:owner has a grant on svc:root-access (tailscale.tf); there is no
+# Funnel, no public Caddy route and no host port.
+if ! "$tailscale_bin" serve --bg --service=svc:root-access --https=443 http://127.0.0.1:8091; then
+  fail "could not advertise the owner root-access UI on svc:root-access https/443"
+fi
+
 # The Warpgate admin UI. The broker listens loopback HTTPS 18020 with its
 # generated self-signed certificate, so Serve terminates the tailnet
 # certificate for svc:access and proxies to the loopback listener with
@@ -137,7 +146,7 @@ done < <(
 # 443 is the handler's port and not part of the name: `.Services` keys the entry
 # `svc:assistant` and other recordings of it `svc:assistant:443`, so a key is
 # reduced to the name it holds before it is compared.
-declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:agent svc:dashboard svc:wallpapers svc:access)
+declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:agent svc:dashboard svc:wallpapers svc:root-access svc:access)
 while IFS= read -r name; do
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue

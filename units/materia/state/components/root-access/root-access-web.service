@@ -1,0 +1,34 @@
+[Unit]
+Description=Owner agent access-role web UI on loopback
+After=root-access-render.service root-access-broker.service local-fs.target
+Requires=root-access-render.service root-access-broker.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=65532
+Group=65532
+ExecStart=/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli root-access-web
+LoadCredential=password-hash:/run/root-access/password-hash
+LoadCredential=totp-secret:/run/root-access/totp-secret
+Environment=ROOT_ACCESS_RUNTIME_DIR=/run/root-access
+Environment=ROOT_ACCESS_SOCKET=/run/root-access/control.sock
+Environment=ROOT_ACCESS_ASSETS_DIR=/run/root-access/assets
+BindReadOnlyPaths=/var/lib/materia/components/websites:/run/root-access/assets
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

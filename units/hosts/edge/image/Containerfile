@@ -13,10 +13,11 @@
 # What this image is: only the edge's boot contract. firewalld with the emptied
 # public zone, sshd hardened and reachable on the tailnet only, the tailnet
 # join, the boot counter, greenboot ordering and the tiny shared boot helpers.
-# Caddy, the static site, caddy-apply, the recovery reader and copyparty are
-# owned by the Materia gateway component and its upstream containers
-# (units/materia/state/components/gateway/ and units/recovery/image/), so a
-# runtime change is a Materia sync or image pull, not a bootc rebuild. There is
+# Caddy, the recovery reader and copyparty are owned by the Materia gateway
+# component and its upstream containers; shared site assets and caddy-apply
+# live in the websites component (units/materia/state/components/gateway/,
+# websites/ and units/recovery/image/), so a runtime change is a Materia sync
+# or image pull, not a bootc rebuild. There is
 # no edge layer and no baseline DDI. No secret, private key, age identity, auth
 # key or recovery blob may enter this image; the auth key and Caddy's site.env
 # are operator-staged at runtime.
