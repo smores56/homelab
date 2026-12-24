@@ -863,8 +863,9 @@ America/New_York) reads `collectors-simplefin-access-url`,
 `/srv/history` and joins the sealed `agent-gateway.network` bridge at
 `10.89.75.5` with `HTTPS_PROXY=http://10.89.75.4:18012` (no direct default
 route), and `beets-import.service` has no timer. The three collector secrets are
-owner-migration gated per `docs/secrets.md`; until migrated, services fail
-closed on their timers.
+owner-migration gated per `docs/secrets.md`; until migrated, the mbsync,
+vdirsyncer and finance timers and services are lazy/disabled while
+`ffsclient-history.timer` stays enabled and skips until its session file exists.
 
 ```sh
 for unit in mbsync.service vdirsyncer.service finance.service ffsclient-history.service; do
@@ -877,8 +878,9 @@ systemctl is-enabled mbsync.timer vdirsyncer.timer finance.timer ffsclient-histo
 Expected: mbsync names `imap.fastmail.com` and its mail secret, vdirsyncer
 names `https://caldav.fastmail.com/dav/` and its calendar secret, finance
 invokes `collectors-finance.sh` and `hledger check`, ffsclient names the history
-state path and sealed bridge/proxy, and all four timers print `enabled`.
-Collector state is `/var/lib/state/collectors`.
+state path and sealed bridge/proxy; before the owner migration the three
+secret-consuming timers print `disabled` and `ffsclient-history.timer` prints
+`enabled`. Collector state is `/var/lib/state/collectors`.
 
 Recreate sealed networks after option changes, then start services in order:
 
@@ -1140,7 +1142,8 @@ dials `imap.fastmail.com:993` as `sam.mohr@fastmail.com`, and is download-only.
 `vdirsyncer.service` reads `collectors-fastmail-calendar-password` and pulls
 `https://caldav.fastmail.com/dav/` with `read_only = true`. Create separate
 Mail-only and Calendars passwords, update the two leaves without printing, run
-`mise run check`, apply and restart:
+`mise run check`, apply, remove the migration gates per `docs/secrets.md` and
+restart:
 
 ```sh
 sudo systemctl restart mbsync.service vdirsyncer.service

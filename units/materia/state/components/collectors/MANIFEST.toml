@@ -3,7 +3,10 @@
 #
 # The three Podman secrets named by the services below are owner-migration gates:
 # the tracked vault has no components.collectors.* leaves yet, so this manifest
-# declares none until the operator re-encrypts them (docs/secrets.md).
+# declares none until the operator re-encrypts them (docs/secrets.md). Timers
+# for secret-consuming services stay lazy and disabled so a missing secret does
+# not fail every schedule tick; ffsclient-history.timer has its own session
+# condition and remains active.
 Secrets = []
 
 Scripts = ["collectors-finance.sh"]
@@ -23,6 +26,8 @@ RestartedBy = ["mbsync.service", "mbsyncrc.conf", "collectors.network"]
 [[Services]]
 Service = "mbsync.timer"
 Type = "unit"
+State = "lazy"
+Disabled = true
 RestartedBy = ["mbsync.timer"]
 
 [[Services]]
@@ -36,6 +41,8 @@ RestartedBy = ["vdirsyncer.service", "vdirsyncer.conf", "collectors.network"]
 [[Services]]
 Service = "vdirsyncer.timer"
 Type = "unit"
+State = "lazy"
+Disabled = true
 RestartedBy = ["vdirsyncer.timer"]
 
 [[Services]]
@@ -49,6 +56,8 @@ RestartedBy = ["finance.service", "collectors-finance.sh", "hledger-accounts.jso
 [[Services]]
 Service = "finance.timer"
 Type = "unit"
+State = "lazy"
+Disabled = true
 RestartedBy = ["finance.timer"]
 
 [[Services]]

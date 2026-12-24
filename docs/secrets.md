@@ -190,13 +190,17 @@ To complete the remaining migration with the admin age identity in an operator c
    `units/tooling/src/homelab/tooling/materia_vault.py`, update matching
    tests/docs, then run `mise run check`.
 4. Remove the `Disabled = true` migration gate from
-   `owner-secrets-render.service` and its manifest row, let
+   `owner-secrets-render.service` and its manifest row, and remove the
+   `State = "lazy"`/`Disabled = true` gates from the `mbsync.timer`,
+   `vdirsyncer.timer`, `finance.timer` and
+   `agent-laptop-agentgateway.service` manifest rows (and the collector
+   service rows) so Materia enables and starts them. Let
    `materia-update.service` apply on smortress and the laptop, start the
-   service and confirm the five owner files exist under `/var/home/smores/`.
-   Start the collector services (or let their timers run) and confirm the
-   Podman secrets are mounted. The root-access renderer/broker/web units are
-   enabled and render `/run/root-access/{password-hash,totp-secret}` mode
-   `0600 root:root`.
+   owner renderer and confirm the five owner files exist under
+   `/var/home/smores/`, confirm the collector timers are enabled and the
+   Podman secrets are mounted, and start/verify the laptop broker. The
+   root-access renderer/broker/web units are enabled and render
+   `/run/root-access/{password-hash,totp-secret}` mode `0600 root:root`.
 
 Rotate a runtime secret by editing the vault as the operator and committing the
 new ciphertext; the host applies it on the next `materia-update.service` run and
@@ -239,14 +243,17 @@ git commit -m 'chore(secrets): rotate the runtime credential'
 - `immich` `immich-db-password`: after rollout set the same password on the
   application's PostgreSQL user, then restart `immich-postgres` and
   `immich-server` (runbook §3.4).
-- `collectors` leaves: **owner-migration gated**. Once migrated, `mbsync`
-  mounts `collectors-fastmail-mail-password` 0400 and reads it with `PassCmd`
-  for `imap.fastmail.com:993` as `sam.mohr@fastmail.com`; `vdirsyncer` mounts
-  `collectors-fastmail-calendar-password` and reads it through `password.fetch`
-  for `https://caldav.fastmail.com/dav/`; `collectors-finance.sh` reads
-  `collectors-simplefin-access-url` with `podman secret inspect --showsecret`
-  into a temporary file. Reissue at the provider, update the vault, let the host
-  apply and restart the affected service.
+- `collectors` leaves: **owner-migration gated**. Until migrated, the
+  `mbsync`, `vdirsyncer` and `finance` timers and services are lazy/disabled.
+  Once migrated, `mbsync` mounts `collectors-fastmail-mail-password` 0400 and
+  reads it with `PassCmd` for `imap.fastmail.com:993` as
+  `sam.mohr@fastmail.com`; `vdirsyncer` mounts
+  `collectors-fastmail-calendar-password` and reads it through
+  `password.fetch` for `https://caldav.fastmail.com/dav/`;
+  `collectors-finance.sh` reads `collectors-simplefin-access-url` with
+  `podman secret inspect --showsecret` into a temporary file. Reissue at the
+  provider, update the vault, let the host apply and restart the affected
+  service.
 - `owner-secrets` leaves: **owner-migration gated**. Once migrated, root renders
   exactly five owner-only files mode `0600` owned by `1000:1000` under
   `/var/home/smores` from component-scoped Podman secrets. Only smortress and
