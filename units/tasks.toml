@@ -1,3 +1,4 @@
 # Shared empty `test` task table included by `units/mise.toml` and inherited
 # into every unit config root. Root task defaults own all task fields.
 [test]
+description = "Run this unit's pytest suite"

@@ -133,8 +133,8 @@ Root test task defaults own every canonical source: local unit slots
 (including each unit's `mise.toml`), root `uv.lock` and `pyproject.toml`
 through the root `workspace` input group, the root and shared unit test configs
 through `test_config`, upstream `^glob` patterns, and the final `!@gitignore`
-exclusion. `units/mise.toml` cascades one include of `units/tasks.toml`, whose
-empty `[test]` table is the only unit test task definition. Unit `mise.toml`
+exclusion. `units/mise.toml` cascades one include of `units/tasks.toml`, whose shared
+`[test]` table is the only unit test task definition. Unit `mise.toml`
 files are empty config-root markers or contain only
 `[task_config.input_groups] extras = [...]`; they never define tasks, sources,
 or exclusions. Scope filtering parses path-based `//units/<path>:task` IDs,

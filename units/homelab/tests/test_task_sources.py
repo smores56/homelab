@@ -164,7 +164,12 @@ def ancestor_task_config_violations(config: dict[str, Any]) -> list[str]:
 def shared_task_config_violations(config: dict[str, Any]) -> list[str]:
     if set(config) != {"test"}:
         return [f"{SHARED_TASK_FILE} must define only [test] (got {sorted(config)})"]
-    return [] if config.get("test") == {} else [f"{SHARED_TASK_FILE} [test] task must be empty"]
+    test = config.get("test")
+    if not isinstance(test, dict) or set(test) != {"description"}:
+        return [f"{SHARED_TASK_FILE} [test] task must set only description"]
+    if test.get("description") != EXPECTED_DESCRIPTION:
+        return [f"{SHARED_TASK_FILE} [test] description must be {EXPECTED_DESCRIPTION!r}"]
+    return []
 
 
 def unit_config_source_violations(unit: str, config: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -527,10 +532,9 @@ def test_root_contract_is_exact(
 ) -> None:
     assert root_default_source_violations(root_default_sources) == []
     assert root_task_config_violations(root_config.get("task_config")) == []
-    assert root_config["monorepo"]["task_defaults"]["test"]["description"] == EXPECTED_DESCRIPTION
     assert ancestor_task_config_violations(ancestor_config) == []
     assert shared_task_config_violations(shared_task_config) == []
-    assert shared_task_config == {"test": {}}
+    assert shared_task_config == {"test": {"description": EXPECTED_DESCRIPTION}}
 
 
 def test_root_and_shared_config_negative_fixtures() -> None:
@@ -598,7 +602,9 @@ def test_root_and_shared_config_negative_fixtures() -> None:
     shared_bad = [
         ({}, "must define only [test]"),
         ({"other": {}}, "must define only [test]"),
-        ({"test": {"run": "true"}}, "[test] task must be empty"),
+        ({"test": {"run": "true"}}, "[test] task must set only description"),
+        ({"test": {}}, "[test] task must set only description"),
+        ({"test": {"description": "wrong"}}, "[test] description must be"),
         ({"test": {}, "other": {}}, "must define only [test]"),
     ]
     for config, expected in shared_bad:
@@ -679,6 +685,8 @@ def test_effective_sources_are_exact_for_every_unit(
         config_violations, extras = unit_config_source_violations(unit, unit_configs[unit])
         violations += [f"{unit}: {v}" for v in config_violations]
         info = task_infos[unit]
+        if info.get("description") != EXPECTED_DESCRIPTION:
+            violations.append(f"{unit}: task description must be {EXPECTED_DESCRIPTION!r}")
         source = info.get("source")
         if not isinstance(source, str):
             violations.append(f"{unit}: task info source must be a string")

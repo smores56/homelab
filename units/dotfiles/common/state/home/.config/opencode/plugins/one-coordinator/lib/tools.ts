@@ -234,7 +234,6 @@ export async function registerTools(
         required: ["title", "brief"],
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const task = await withCoordinatorMutation(caller, async (draft, helpers) => {
@@ -284,7 +283,6 @@ export async function registerTools(
         },
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const state = await runtime.readState()
@@ -311,7 +309,6 @@ export async function registerTools(
         required: ["taskID", "resolution"],
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const task = await withCoordinatorMutation(caller, async (draft, helpers) => {
@@ -374,7 +371,6 @@ export async function registerTools(
         required: ["taskID"],
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const result = await withCoordinatorMutation(caller, async (draft, helpers) => {
@@ -468,7 +464,6 @@ export async function registerTools(
         required: ["taskID", "message"],
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const result = await withCoordinatorMutation(caller, async (draft, helpers) => {
@@ -528,7 +523,6 @@ export async function registerTools(
         },
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const brief = await withCoordinatorMutation(caller, (draft) => {
@@ -594,7 +588,6 @@ export async function registerTools(
         required: ["title", "text", "source"],
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const note = await withCoordinatorMutation(caller, (draft, helpers) => {
@@ -626,7 +619,6 @@ export async function registerTools(
         },
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const state = await runtime.readState()
@@ -667,7 +659,6 @@ export async function registerTools(
         required: ["noteID"],
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const removed = await withCoordinatorMutation(caller, (draft) => {
@@ -691,7 +682,6 @@ export async function registerTools(
         required: ["taskID"],
         additionalProperties: false,
       },
-      options: { codemode: false },
       execute: async (input: any, context: any) => {
         const caller = context?.sessionID
         const taskID = requireString(input?.taskID, "taskID", 64)

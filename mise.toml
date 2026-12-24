@@ -27,8 +27,7 @@ extras = []
 # inherits these defaults; unit configs must not override task fields or add
 # sources outside `task_config.input_groups.extras`.
 [monorepo.task_defaults.test]
-description = "Run this unit's pytest suite"
-run = "uv run --locked --all-packages pytest tests"
+run = "uv run --locked --all-packages --with pytest-xdist==3.9.0 pytest -n 4 tests"
 sources = [
   "src/**",
   "tests/**",

@@ -544,7 +544,6 @@ def test_assistant_template_names_gateway_endpoint_and_no_direct_key() -> None:
             "type": "remote",
             "url": "http://10.89.75.2:18011/assistant/mcp",
             "oauth": False,
-            "codemode": False,
         }
     }
     assert "websearch" not in config
