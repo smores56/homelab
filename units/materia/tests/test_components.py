@@ -559,6 +559,9 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
     }
     assert rows["caddy-apply.service"] == {
         "Service": "caddy-apply.service",
+        "State": "lazy",
+        "Disabled": True,
+        "Oneshot": True,
         "RestartedBy": ["Caddyfile"],
     }
     assert "Scripts" not in _manifest(state_root, "gateway")
