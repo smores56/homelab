@@ -305,6 +305,7 @@ def test_host_images_install_helpers_and_authorize_tmpfs_grants() -> None:
             REPO / f"units/hosts/{host}/state/rootfs/{tmpfiles_dir}/homelab.conf"
         ).read_text(encoding="utf-8")
         assert "d /run/homelab/ssh-grants 0700 root root -" in tmpfiles
+        assert "r! /run/homelab/ssh-grants/root" in tmpfiles
         sshd = (REPO / f"units/hosts/{host}/state/rootfs/{dropin}").read_text(encoding="utf-8")
         assert "/run/homelab/ssh-grants/%u" in sshd
     edge = (

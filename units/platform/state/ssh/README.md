@@ -9,7 +9,9 @@ with an OpenSSH `expiry-time=` and the forced command, and labels the file
 `revoke` removes it and stops active grant scopes; `status` reports the expiry
 and active scopes.
 
-The grant directory lives on tmpfs, so reboot clears it. The server, edge and
+The grant directory lives on tmpfs, so reboot clears it, and each host's
+tmpfiles removes `/run/homelab/ssh-grants/root` at userspace start so a
+soft reboot cannot preserve a grant either. The server, edge and
 laptop Containerfiles install both helpers under `/usr/libexec`, their
 tmpfiles fragments create `/run/homelab/ssh-grants` `0700 root:root`, and each
 host's sshd `AuthorizedKeysFile` includes `/run/homelab/ssh-grants/%u`. On a
