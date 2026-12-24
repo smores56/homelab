@@ -187,7 +187,6 @@ def test_assistant_template_automation_and_removed_seed_and_updater(repo_root: P
             "type": "remote",
             "url": "http://10.89.75.2:18011/assistant/mcp",
             "oauth": False,
-            "codemode": False,
         }
     }
     assert config_text.count('"type": "remote"') == 1

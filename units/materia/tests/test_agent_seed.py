@@ -98,7 +98,6 @@ def test_coding_opencode_configs_use_only_the_local_key_free_broker(repo_root: P
         "type": "remote",
         "url": url,
         "oauth": False,
-        "codemode": False,
     }
     assert "ENC[" not in text
     assert "TINYFISH" not in text.upper()
