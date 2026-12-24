@@ -262,7 +262,6 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
         "type": "remote",
         "url": "http://10.89.75.2:18011/assistant/mcp",
         "oauth": False,
-        "codemode": False,
     }
     policies = config["policies"]
     required_policies = [

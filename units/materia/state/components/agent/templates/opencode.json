@@ -109,8 +109,7 @@
       "gateway": {
         "type": "remote",
         "url": "http://10.89.75.2:18011/assistant/mcp",
-        "oauth": false,
-        "codemode": false
+        "oauth": false
       }
     }
   }

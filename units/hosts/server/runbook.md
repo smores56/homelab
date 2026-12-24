@@ -904,7 +904,7 @@ mode. Template changes apply at the next container restart; the entrypoint
 symlinks read-only config into per-agent state.
 
 The assistant config names only the `gateway` remote MCP server at
-`http://10.89.75.2:18011/assistant/mcp` with OAuth/codemode off and denies
+`http://10.89.75.2:18011/assistant/mcp` with OAuth off and default Code Mode, and denies
 webfetch, browser, rune, subagent, skills and other providers; coding config
 names only `agent-tools` at `http://10.89.75.2:18011/coding/mcp` with the
 one-coordinator plugin and server-only Warpgate SSH config. The model
@@ -1002,7 +1002,7 @@ sudo jq -e '(.mcp.servers | keys == ["gateway"]) and
   .mcp.servers.gateway.type == "remote" and
   .mcp.servers.gateway.url == "http://10.89.75.2:18011/assistant/mcp" and
   .mcp.servers.gateway.oauth == false and
-  .mcp.servers.gateway.codemode == false and
+  (.mcp.servers.gateway | has("codemode") | not) and
   (has("websearch") | not)' \
   units/materia/state/components/agent/templates/opencode.json
 sudo jq -e '(.mcp.servers | keys == ["agent-tools"]) and
