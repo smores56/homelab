@@ -210,7 +210,7 @@ def _check_containerfile(repo: Path, host: str, pins: dict[str, str]) -> list[st
     defaults = _arg_defaults(text)
     base_var = _publish.host_base_var(host)
     expected_base = pins.get(base_var, "")
-    if host == "laptop" and pins.get("BASE_IMAGE") != pins.get("UCORE_IMAGE"):
+    if host == "laptop" and pins.get("BASE_IMAGE") != pins.get("EDGE_IMAGE"):
         problems.append("laptop BASE_IMAGE does not match the shared uCore stream")
     expected_args = {
         "BASE_IMAGE": expected_base,
@@ -230,7 +230,8 @@ def _check_containerfile(repo: Path, host: str, pins: dict[str, str]) -> list[st
         problems.append("shared UV_IMAGE does not carry UV_VERSION")
     base = defaults.get("BASE_IMAGE", "")
     if host == "server":
-        fallback = f"{pins.get('UCORE_IMAGE', '')}-nvidia"
+        server_base = pins.get("UCORE_IMAGE", "")
+        fallback = server_base if server_base.endswith("-nvidia") else f"{server_base}-nvidia"
         if fallback not in text:
             problems.append(
                 "server Containerfile must document the server-only stable-nvidia fallback"
