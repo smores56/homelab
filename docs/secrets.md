@@ -73,7 +73,11 @@ rotation replaces only that file, so no `bootc` rebuild is needed.
 `/var/lib/homelab/age/keys.txt`, and writes the exact manifest set as
 root-owned files installed `root:root 0400` under `/run/homelab/secrets`. A
 missing identity, bundle or manifest, an age failure, or a bundle/manifest
-mismatch fails closed without printing plaintext.
+mismatch fails closed without printing plaintext. A bundle staged after an
+older image may still carry the three retired outputs
+(`restic-password.yaml`, `r2-credentials.yaml`, `tailscale.yaml`); those are
+ignored so an image upgrade does not strand the host, while any other extra
+output still fails closed.
 
 The runtime vault holds `tofu`, `recovery`, component values, legacy
 `dotfiles` leaves and the two backup source leaves for Materia consumers and

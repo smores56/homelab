@@ -16,7 +16,8 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/mount -o remount,rw /boot
 TimeoutStartSec=60
-PrivateTmp=yes
+# No PrivateTmp=: a private /tmp also isolates the mount namespace, so the
+# remount would not reach the host's /boot and greenboot would stay read-only.
 
 [Install]
 WantedBy=multi-user.target

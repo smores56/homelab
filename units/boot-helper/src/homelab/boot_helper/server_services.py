@@ -143,6 +143,13 @@ BOOT_MANIFEST_PATH = "/usr/share/homelab/secrets.manifest"
 BOOT_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.yaml$")
 BOOT_KEY_PART_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 BOOT_MODE_RE = re.compile(r"^0?[46]00$")
+# Bundles staged before the boot-output trim (#505) still carry these retired
+# outputs; an existing host keeps its staged bundle across image updates, so
+# ignore them instead of failing the boot while continuing to reject any other
+# unknown extra output.
+BOOT_RETIRED_OUTPUT_NAMES = frozenset(
+    {"restic-password.yaml", "r2-credentials.yaml", "tailscale.yaml"}
+)
 
 
 class _BootDecryptError(Exception):
@@ -308,9 +315,9 @@ def _sops_decrypt(argv: list[str]) -> int:
     outputs = _parse_bundle(plaintext)
     expected = {row[0] for row in rows}
     actual = set(outputs)
-    if actual != expected:
-        missing = sorted(expected - actual)
-        extra = sorted(actual - expected)
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected - BOOT_RETIRED_OUTPUT_NAMES)
+    if missing or extra:
         detail = []
         if missing:
             detail.append("missing " + ", ".join(missing))

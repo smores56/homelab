@@ -7,7 +7,8 @@ Wants=zpool.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/zfs-ready %i
-PrivateTmp=yes
+# No PrivateTmp=: it would order this storage readiness probe after
+# systemd-tmpfiles-setup.service, past the pre-local-fs storage chain.
 
 [Install]
 WantedBy=multi-user.target
