@@ -58,7 +58,7 @@ APP_IMAGES: tuple[str, ...] = (
     # The disposable upstream headless Chromium image for CDP browsing. It
     # includes the emoji and CJK font packages the former derived image added.
     "browser|docker.io/zenika/alpine-chrome:latest",
-    # Warpgate is the temporary host-access broker (design:host-access). Its
+    # Warpgate is the host-access broker (design:host-access). Its
     # release tag `0.32.0` was resolved to this immutable OCI index digest from
     # ghcr.io/warp-tech/warpgate on 2026-12-20; it is a deliberate digest hold
     # because database migrations and access-control behavior make automatic

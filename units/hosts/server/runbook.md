@@ -684,8 +684,7 @@ tailscale serve --help >/dev/null && echo 'the CLI answers'
 
 Expect the host route (`/wallpapers/` path target plus Immich) and `svc:` names
 (`assistant`, `agent`, `dashboard`, `opds`, `immich`, `navidrome`,
-`wallpapers`, `root-access`, and `svc:access` while Warpgate is gated). Nothing
-is Funnel. The
+`wallpapers`, `root-access`, and `svc:access`). Nothing is Funnel. The
 Syncthing GUI is not exposed on Tailscale; both ends listen only on
 `127.0.0.1:8384`:
 
@@ -1637,7 +1636,7 @@ full `homelab-tooling` CLI.
 
 ### 5.30 Deploy the Warpgate component on smortress
 
-Warpgate is the temporary host-access broker. Its image is pinned by immutable
+Warpgate is the permanent host-access broker. Its image is pinned by immutable
 OCI index digest,
 `ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b`,
 resolved from the reviewed upstream release tag `v0.32.0` (the GHCR tag is
@@ -2101,9 +2100,8 @@ public key material only.
 
 ### 5.33 Warpgate state is outside backups
 
-The Warpgate component remains until the timed-grant proof gates its removal,
-but its state is not on the restic backup plane: the grouped `backups`
-component contains no Warpgate service, profile, backup unit or timer instance,
+The Warpgate component's state is not on the restic backup plane: the grouped
+`backups` component contains no Warpgate service, profile, backup unit or timer instance,
 and `/var/lib/state/warpgate` is not backed up. The tree holds the encrypted
 SQLite database, TLS material, generated SSH keys, bootstrap marker and session
 recordings; protect the host storage and the SOPS
@@ -2167,7 +2165,7 @@ The smortress image now uses per-user authorized keys:
 `/etc/ssh/authorized_keys.d/root` is the shared Warpgate public key file
 (`units/platform/state/ssh/authorized-keys.d/warpgate`) and
 `/etc/ssh/authorized_keys.d/smores` is the existing operator key file. The
-drop-in sets `AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u /run/homelab/ssh-grants/%u`,
+drop-in sets `AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u`,
 `PermitRootLogin prohibit-password` and `AllowUsers smores root`, keeps
 passwords and keyboard-interactive off everywhere, and keeps the loopback Match
 block last re-denying passwords. The build fails if either key file is missing,
@@ -2191,7 +2189,7 @@ ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes \
 The expected policy lines are `permitrootlogin prohibit-password` (or the
 equivalent normalized `permitrootlogin without-password`), `allowusers smores`
 and `allowusers root` (sshd prints one line per allowed user), and
-`authorizedkeysfile /etc/ssh/authorized_keys.d/%u /run/homelab/ssh-grants/%u`; the root file checksum matches the committed
+`authorizedkeysfile /etc/ssh/authorized_keys.d/%u`; the root file checksum matches the committed
 Warpgate public line and the smores file is unchanged. The negative check
 proves the smores login key cannot authenticate root. Never weaken the loopback
 password denial or point root at the smores file.
@@ -2359,7 +2357,7 @@ sets `PermitRootLogin prohibit-password`, `PasswordAuthentication no`,
 `AllowAgentForwarding no`, `AllowTcpForwarding no`,
 `AllowStreamLocalForwarding no`, `PermitUserRC no`, `MaxAuthTries 10`,
 `LoginGraceTime 60` and
-`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u`, with the loopback
+`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate`, with the loopback
 `Match Address 127.0.0.1,::1` re-denial of password and keyboard-interactive
 auth last. The drop-in keeps the `05-` name because sshd's second parse
 re-reads only matching Match blocks with first-obtained-value semantics, so a
@@ -2421,7 +2419,7 @@ The effective policy must report `permitrootlogin prohibit-password` (or
 `without-password`), `passwordauthentication no`,
 `kbdinteractiveauthentication no`,
 `permitemptypasswords no`, `pubkeyauthentication yes`, `allowusers root`,
-`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u`, and the forwarding,
+`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate`, and the forwarding,
 X11, user-rc, MaxAuthTries and LoginGraceTime values above; the listener lines
 are the two wildcard addresses; the key file is root-owned 0644, one line, and
 its checksum matches the committed Warpgate public key (and the live
@@ -2681,12 +2679,12 @@ safeguards to make a proof pass.
 
 ### 5.39 Three-target live acceptance matrix and proof status
 
-Warpgate, its `svc:access` Service and the laptop's Warpgate root target stay
-gated on the live timed-SSH proof (`task:proof-timed-ssh-grant`). This checkout
-contains only static checks and the operator commands below; live results are
-timestamped by the operator from an owner device and the sandbox and recorded
-with redacted command output and audit references — never passwords, tokens,
-private keys, TOTP seeds or recording contents.
+Warpgate, its `svc:access` Service and the laptop's Warpgate root target are
+the live access path. This checkout contains only static checks and the
+operator commands below; live results are timestamped by the operator from an
+owner device and the sandbox and recorded with redacted command output and
+audit references — never passwords, tokens, private keys, TOTP seeds or
+recording contents.
 
 | Acceptance row | smortress | edge (`smoresnet`) | laptop (`smorespro`) |
 | --- | --- | --- | --- |
@@ -2749,9 +2747,8 @@ sudo firewall-cmd --zone=public --list-ports
 sudo firewall-cmd --zone=tailnet --list-all
 ```
 
-Until each row is timestamped, the Warpgate component, `svc:access` and the
-laptop target remain gated; removal follows the timed-SSH proof and the
-documented fallback applies only if the proof fails.
+The Warpgate component, `svc:access` and the laptop target remain in place;
+timestamp each row as the live proof is completed.
 
 ### 5.40 Owner agent-access web UI
 
@@ -2836,7 +2833,7 @@ the vault leaf, letting the host apply, then restarting
 `root-access-render.service` and `root-access-web.service`; restarting the web
 service also invalidates existing browser sessions because the signing key is
 process-local. The Warpgate admin token continues to rotate through its
-existing `warpgate` component procedure; no root-access control key or host pin
+existing `warpgate` component procedure; no root-access SSH key or host pin
 exists to rotate. Warpgate and its `svc:access` Service stay unchanged.
 
 ## 6. Recover

@@ -312,9 +312,7 @@ def test_a_refused_prune_fails_and_stops(repo_root: Path, tmp_path: Path) -> Non
 
 
 @requires_jq
-def test_failures_keep_later_services_and_gated_access_is_last(
-    repo_root: Path, tmp_path: Path
-) -> None:
+def test_failures_keep_later_services_and_access_is_last(repo_root: Path, tmp_path: Path) -> None:
     refused = _setup_tools(tmp_path / "refused", {})
     failed_wallpapers = _run(repo_root, refused, {"FAKE_FAIL_SERVICE_NAME": "svc:wallpapers"})
     assert failed_wallpapers.returncode != 0

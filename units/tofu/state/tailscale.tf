@@ -65,23 +65,20 @@ locals {
         dst    = ["tag:smortress:22000"]
       },
       {
-        # GATED: Warpgate's edge root target. Warpgate removal waits on the live
-        # timed-SSH proof (proof-timed-ssh-grant); keep this grant until that
-        # proof lands and the Warpgate component is deleted. The smortress tag
-        # is shared with the coding sandbox, so this also makes edge TCP 22
-        # reachable from the sandbox; the edge accepts only Warpgate's single
-        # client-ed25519 key and the sandbox holds no target key.
+        # Warpgate's edge root target. The smortress tag is shared with the
+        # coding sandbox, so this also makes edge TCP 22 reachable from the
+        # sandbox; the edge accepts only Warpgate's single client-ed25519 key
+        # and the sandbox holds no target key.
         action = "accept"
         src    = ["tag:smortress"]
         dst    = ["tag:vps:22"]
       },
       {
-        # GATED: Warpgate's laptop root target. The laptop stays in group:owner,
-        # so a hosts alias names its tailnet address instead of a tag; this
-        # grants only TCP 22 from the smortress tag, shared with the coding
-        # sandbox. The laptop accepts only Warpgate's single client-ed25519 key
-        # and the sandbox holds no target key. Remove the alias with Warpgate
-        # after the timed-SSH proof.
+        # Warpgate's laptop root target. The laptop stays in group:owner, so a
+        # hosts alias names its tailnet address instead of a tag; this grants
+        # only TCP 22 from the smortress tag, shared with the coding sandbox.
+        # The laptop accepts only Warpgate's single client-ed25519 key and the
+        # sandbox holds no target key.
         action = "accept"
         src    = ["tag:smortress"]
         dst    = ["smorespro:22"]
@@ -93,8 +90,7 @@ locals {
     # port, and the VIP is no host. A grant names the service instead, and the
     # owner reaches each kept application Service; the public edge holds the
     # only other grants on the three names it proxies (svc:immich, svc:opds and
-    # svc:wallpapers). `svc:access` and its grants stay GATED on the timed-SSH
-    # proof replacing Warpgate.
+    # svc:wallpapers). Warpgate's admin and broker Service grants are below.
     #
     # One grant per application instead of one fronting all of them is the
     # narrower surface, not the wider one: each granted VIP is a Service that
@@ -152,15 +148,14 @@ locals {
         ip  = ["443"]
       },
       {
-        # GATED: Warpgate's admin UI (runbook §5.31), owner-only. Delete with
-        # the Warpgate component after the timed-SSH proof.
+        # Warpgate's admin UI (runbook §5.31), owner-only.
         src = ["group:owner"]
         dst = ["svc:access"]
         ip  = ["443"]
       },
       {
-        # GATED: the coding sandbox's static Warpgate SSH broker path. This
-        # grant opens only the broker's 2222 port, never the admin 443 port.
+        # The coding sandbox's static Warpgate SSH broker path. This grant
+        # opens only the broker's 2222 port, never the admin 443 port.
         src = ["tag:smortress"]
         dst = ["svc:access"]
         ip  = ["2222"]
@@ -189,19 +184,17 @@ locals {
       },
     ]
 
-    # GATED: the laptop stays in group:owner (tagging it would remove its owner
+    # The laptop stays in group:owner (tagging it would remove its owner
     # membership and the grants the owner uses from it), so the one Warpgate
-    # grant to the laptop names it through this hosts alias. Remove the alias
-    # with Warpgate after the timed-SSH proof; until then update it when a
-    # laptop reinstall or tailnet address change moves it.
+    # grant to the laptop names it through this hosts alias; update the alias
+    # when a laptop reinstall or tailnet address change moves it.
     hosts = {
       smorespro = "100.66.148.78"
     }
 
     # The advertisement is the host's own, so it approves itself: without an
     # auto-approver every re-advertise waits for the owner to approve it by hand
-    # and the VIP stays dark until someone notices. `svc:access` stays GATED
-    # until the Warpgate removal proof lands.
+    # and the VIP stays dark until someone notices.
     autoApprovers = {
       services = {
         "svc:opds"        = ["tag:smortress"]
@@ -240,8 +233,8 @@ locals {
       # the destination is a tag: it survives a reinstall that hands the node a
       # new address. The coding sandbox shares this tag; it is a host/sandbox
       # identity, not a network boundary against future target grants: it
-      # reaches the GATED Warpgate broker/edge/laptop ports, where only
-      # Warpgate's key authenticates.
+      # reaches the Warpgate broker/edge/laptop ports, where only Warpgate's
+      # key authenticates.
       "tag:smortress" = ["group:owner"]
     }
 
@@ -274,8 +267,8 @@ locals {
       },
       {
         # The host's own tag is shared by the coding sandbox and admits only the
-        # GATED Warpgate broker port and target logins until the timed-SSH proof
-        # removes Warpgate; no other host port or Service is admitted.
+        # Warpgate broker port and target logins; no other host port or Service
+        # is admitted.
         src    = "tag:smortress"
         accept = ["svc:access:2222", "tag:vps:22", "smorespro:22"]
       },
@@ -402,14 +395,12 @@ resource "tailscale_service" "root_access" {
   ports = ["tcp:443"]
 }
 
-# GATED: Warpgate's access Service. Loopback 127.0.0.1:18020 serves the
-# owner-only admin UI on 443, and loopback 127.0.0.1:18021 serves the coding
-# sandbox's static SSH broker path on 2222. Serve terminates TLS for the Service
-# name; the owner grant is the only 443 authority and the tag:smortress grant is
-# the only 2222 authority. Neither is Funnel nor a host/public port; the
-# broker's password+TOTP admin policy is the second gate behind the tailnet
-# grant. Remove this Service, its grants and auto-approver with the Warpgate
-# component after the live timed-SSH grant proof (proof-timed-ssh-grant).
+# Warpgate's access Service. Loopback 127.0.0.1:18020 serves the owner-only
+# admin UI on 443, and loopback 127.0.0.1:18021 serves the coding sandbox's
+# static SSH broker path on 2222. Serve terminates TLS for the Service name;
+# the owner grant is the only 443 authority and the tag:smortress grant is the
+# only 2222 authority. Neither is Funnel nor a host/public port; the broker's
+# password+TOTP admin policy is the second gate behind the tailnet grant.
 resource "tailscale_service" "access" {
   count = var.tailnet == "" ? 0 : 1
 

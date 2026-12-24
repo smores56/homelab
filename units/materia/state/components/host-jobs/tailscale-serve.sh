@@ -10,9 +10,8 @@
 # container on 127.0.0.1:8485 serving `/raw/wallpapers` read-only; the old
 # `/wallpapers` path on the host's own 443 is retired and pruned.
 #
-# Every Service other than Warpgate's is fronted here, including the owner-only
-# `svc:root-access` UI; the `svc:access` route stays until the timed-SSH proof
-# replaces Warpgate (proof-timed-ssh-grant).
+# Every Service is fronted here, including the owner-only `svc:root-access` UI
+# and Warpgate's `svc:access` admin and broker Service.
 #
 # Nothing here is Funnel: Serve answers tailnet clients only.
 #
@@ -93,8 +92,6 @@ fi
 # certificate for svc:access and proxies to the loopback listener with
 # https+insecure. Only group:owner has a grant on the Service (tailscale.tf);
 # there is no Funnel, no public route and no host port.
-# GATED: Warpgate removal waits on the live timed-SSH proof; delete this route
-# with the component once that proof lands.
 if ! "$tailscale_bin" serve --bg --service=svc:access --https=443 https+insecure://127.0.0.1:18020; then
   fail "could not advertise the Warpgate admin UI on svc:access https/443"
 fi
@@ -103,7 +100,6 @@ fi
 # loopback 18021 is published as raw TCP on the same Service's 2222 port.
 # Only tag:smortress holds the 2222 grant (tailscale.tf); the owner keeps only
 # the admin 443 grant, and neither port is Funnel or a public/host listener.
-# GATED with svc:access above.
 if ! "$tailscale_bin" serve --bg --service=svc:access --tcp=2222 tcp://127.0.0.1:18021; then
   fail "could not advertise the Warpgate SSH broker on svc:access tcp/2222"
 fi
