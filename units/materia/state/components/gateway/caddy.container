@@ -1,17 +1,18 @@
 # The edge's public ingress, run from upstream Caddy on the host network so its
 # loopback upstreams stay loopback and it binds ports 80/443 directly. The
-# Caddyfile and site assets are the gateway component's native resources,
-# mounted read-only; the operator's /etc/caddy/site.env is handed to Podman as
-# the container environment file (the file stays on the host, readable by root,
-# and its values become Caddy's {$NAME} placeholders). The unit is skipped until
+# Caddyfile is the gateway component's native resource; the shared personal site
+# and stylesheet/font/favicon are mounted from the websites component. The
+# operator's /etc/caddy/site.env is handed to Podman as the container
+# environment file (the file stays on the host, readable by root, and its
+# values become Caddy's {$NAME} placeholders). The unit is skipped until
 # bootstrap has staged that file, so a fresh sync does not crash-loop before
 # bootstrap.
 #
-# caddy-apply.service validates a Caddyfile change in a one-shot container from
-# this image before restarting this Quadlet. The Caddyfile sets `admin off`, so
-# a restart is the only load path. The apply service can run before this unit
-# starts, so its validation pulls the image on a fresh host rather than assuming
-# this container already cached it.
+# websites' caddy-apply.service validates a Caddyfile change in a one-shot
+# container from this image before restarting the Quadlet below. The Caddyfile
+# sets `admin off`, so a restart is the only load path. The apply service can
+# run before this unit starts, so its validation pulls the image on a fresh
+# host rather than assuming this container already cached it.
 [Unit]
 Description=Caddy public ingress for the edge
 ConditionPathExists=/etc/caddy/site.env
@@ -32,7 +33,7 @@ Environment=HOME=/var/lib/caddy
 Environment=XDG_CONFIG_HOME=/var/lib/caddy/.config
 Environment=XDG_DATA_HOME=/var/lib/caddy/.local/share
 Volume=/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z
-Volume=/var/lib/materia/components/gateway/site:/var/lib/materia/components/gateway/site:ro,z
+Volume=/var/lib/materia/components/websites:/var/lib/materia/components/websites:ro,z
 Volume=/etc/caddy/site.env:/etc/caddy/site.env:ro,z
 Volume=/var/lib/caddy:/var/lib/caddy:rw,z
 ReadOnly=true

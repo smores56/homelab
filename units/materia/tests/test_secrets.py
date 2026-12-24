@@ -33,11 +33,13 @@ EXPECTED_SECRETS: dict[str, set[str]] = {
     "beszel": {"beszel-agent-key", "beszel-agent-token"},
     "collectors": set(),
     "gateway": set(),
+    "websites": set(),
     "host-jobs": {"host-jobs-github-token"},
     "immich": {"immich-db-password"},
     "navidrome": set(),
     "opdshelf": {"opdshelf-admin-password"},
     "owner-secrets": set(),
+    "root-access": {"root-access-password-hash", "root-access-totp-secret"},
     "stremio": set(),
     "syncthing": set(),
     "syncthing-laptop": set(),
@@ -62,7 +64,7 @@ def test_vault_metadata_matches_component_manifests_without_decrypting(
     metadata = parse_vault_metadata(vault_path)
     assert metadata.unencrypted_paths == ()
     assert metadata.root_keys == ("components", "dotfiles", "hosts", "recovery", "tofu", "sops")
-    assert len(metadata.leaf_paths) == 40
+    assert len(metadata.leaf_paths) == 42
 
     declared = {
         name: tuple(

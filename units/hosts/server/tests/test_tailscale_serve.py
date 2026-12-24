@@ -215,6 +215,7 @@ def test_services_are_declared_and_retired_host_routes_are_gone(
         "svc:agent:443": "http://127.0.0.1:49374",
         "svc:dashboard:443": "http://127.0.0.1:8090",
         "svc:wallpapers:443": "http://127.0.0.1:8485",
+        "svc:root-access:443": "http://127.0.0.1:8091",
         "svc:access:443": "https+insecure://127.0.0.1:18020",
         "svc:access:2222": "tcp://127.0.0.1:18021",
     }
@@ -222,6 +223,7 @@ def test_services_are_declared_and_retired_host_routes_are_gone(
     log = tools["log"].read_text(encoding="utf-8").splitlines()
     assert log[0].startswith("serve --bg --service=svc:opds --https=443 http://127.0.0.1:8083")
     assert "serve --bg --service=svc:wallpapers --https=443 http://127.0.0.1:8485" in log
+    assert "serve --bg --service=svc:root-access --https=443 http://127.0.0.1:8091" in log
     assert "serve --bg --service=svc:access --https=443 https+insecure://127.0.0.1:18020" in log
     assert "serve --bg --service=svc:access --tcp=2222 tcp://127.0.0.1:18021" in log
     assert not any("--set-path=/wallpapers" in line for line in log)
@@ -319,6 +321,7 @@ def test_failures_keep_later_services_and_gated_access_is_last(
     state = json.loads(refused["status"].read_text(encoding="utf-8"))
     assert "svc:opds:443" in state["Services"]
     assert "svc:wallpapers:443" not in state["Services"]
+    assert "svc:root-access:443" not in state["Services"]
     assert "svc:access:443" not in state["Services"]
 
     access_tools = _setup_tools(tmp_path / "access", {})
@@ -326,6 +329,7 @@ def test_failures_keep_later_services_and_gated_access_is_last(
     assert failed_access.returncode != 0
     state = json.loads(access_tools["status"].read_text(encoding="utf-8"))
     assert "svc:wallpapers:443" in state["Services"]
+    assert "svc:root-access:443" in state["Services"]
     assert "svc:access:443" not in state["Services"]
     log = access_tools["log"].read_text(encoding="utf-8").splitlines()
     assert "svc:access" in log[-1]
@@ -349,6 +353,7 @@ def test_route_tables_match_reviewed_services_and_cli_contract(repo_root: Path) 
         ("svc:agent", "http://127.0.0.1:49374"),
         ("svc:dashboard", "http://127.0.0.1:8090"),
         ("svc:wallpapers", "http://127.0.0.1:8485"),
+        ("svc:root-access", "http://127.0.0.1:8091"),
         ("svc:access", "https+insecure://127.0.0.1:18020"),
     ]
     assert services[-1][0] == "svc:access"
@@ -411,6 +416,7 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
         "svc:agent",
         "svc:dashboard",
         "svc:wallpapers",
+        "svc:root-access",
         "svc:access",
     ]
     occurrences = re.findall(
@@ -489,3 +495,4 @@ def test_serve_static_core_routes_banner_and_status_behavior(
     assert state["Services"]["svc:assistant:443"]["Proxy"] == "http://127.0.0.1:49376"
     assert state["Services"]["svc:agent:443"]["Proxy"] == "http://127.0.0.1:49374"
     assert state["Services"]["svc:wallpapers:443"]["Proxy"] == "http://127.0.0.1:8485"
+    assert state["Services"]["svc:root-access:443"]["Proxy"] == "http://127.0.0.1:8091"

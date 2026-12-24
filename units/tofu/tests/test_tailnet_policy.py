@@ -33,6 +33,7 @@ def test_tailnet_services_are_the_kept_set_plus_gated_warpgate_access(repo_root:
         "svc:agent",
         "svc:dashboard",
         "svc:wallpapers",
+        "svc:root-access",
         "svc:access",
     }
     for retired in ("svc:sync", "svc:terminal", "svc:cache", "svc:agent-tools"):
@@ -86,6 +87,7 @@ def test_owner_ssh_and_grants_cover_only_kept_services_and_syncthing(
         "svc:agent:443",
         "svc:dashboard:443",
         "svc:wallpapers:443",
+        "svc:root-access:443",
         "svc:access:443",
     ):
         assert f'"{destination}"' in accepted, destination
@@ -107,7 +109,9 @@ def test_edge_accepts_only_the_three_proxied_services(repo_root: Path) -> None:
         assert "tag:smortress:22000" in denied
         assert "svc:access:443" in denied
         assert "svc:access:2222" in denied
+        assert "svc:root-access:443" in denied
         assert "svc:wallpapers:443" not in denied
+        assert "svc:root-access:443" not in edge_accepts[0]
     assert len(re.findall(r'src\s*=\s*"tag:vps"', code)) == 2
 
 
@@ -121,6 +125,7 @@ def test_auto_approvers_cover_kept_services_and_gated_access_only(repo_root: Pat
         "svc:agent",
         "svc:dashboard",
         "svc:wallpapers",
+        "svc:root-access",
         "svc:access",
     ):
         assert re.search(rf'"{re.escape(service)}"\s*=\s*\["tag:smortress"\]', code), service
@@ -160,6 +165,7 @@ def test_warpgate_target_access_and_alias_are_explicitly_gated(repo_root: Path) 
     smortress_deny = re.search(r'src\s*=\s*"tag:smortress"\s*deny\s*=\s*(\[[^\]]*\])', code)
     assert smortress_deny is not None
     assert "svc:access:443" in smortress_deny.group(1)
+    assert "svc:root-access:443" in smortress_deny.group(1)
     assert "svc:access:2222" not in smortress_deny.group(1)
     assert "tag:vps:22" not in smortress_deny.group(1)
     assert "smorespro:22" not in smortress_deny.group(1)
@@ -205,6 +211,7 @@ def test_untrusted_has_no_accept_and_denies_every_admitted_destination(repo_root
         "svc:agent:443",
         "svc:dashboard:443",
         "svc:wallpapers:443",
+        "svc:root-access:443",
         "svc:access:443",
         "svc:access:2222",
     ):
@@ -223,6 +230,7 @@ def test_acl_depends_on_every_declared_service(repo_root: Path) -> None:
         "tailscale_service.agent",
         "tailscale_service.dashboard",
         "tailscale_service.wallpapers",
+        "tailscale_service.root_access",
         "tailscale_service.access",
     ):
         assert resource in depends.group(1), resource

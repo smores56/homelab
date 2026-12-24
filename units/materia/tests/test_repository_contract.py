@@ -123,7 +123,7 @@ def test_root_manifest_host_assignments_and_component_layout(state_root: Path) -
 
     assigned = [name for expected in EXPECTED_HOSTS.values() for name in expected]
     shared = {name for name in set(assigned) if assigned.count(name) > 1}
-    assert shared <= {"owner-secrets", "agent-config"}
+    assert shared <= {"owner-secrets", "agent-config", "websites"}
     assert expected_components() == sorted(set(assigned))
 
     components_dir = state_root / "components"

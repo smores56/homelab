@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Apply the Caddy configuration the Materia gateway component just installed.
+# Apply the Caddy configuration after the shared websites component installed.
 #
-# The Caddyfile, the static site and the operator's site.env are mounted into
-# the upstream Caddy container from the gateway component. A sync replaces files
-# under the running container, so nothing re-reads them until this runs. Before
-# validating, restore the static site tree byte-for-byte from the synced source
-# clone: Materia installs resources through a rune-based text diff, so binary
-# assets (JPEG, ICO, WOFF2) otherwise land with every non-UTF-8 byte replaced by
-# U+FFFD. The same restore runs on the fresh-install setup hook, before site.env
-# exists, so the first bootstrap starts Caddy with the real assets. Then three
-# steps, in this order, and each is why the next is safe:
+# The gateway component owns the Caddyfile and recovery runtime; the websites
+# component owns the static site and shared stylesheet/font/favicon. A sync
+# replaces files under the running container and Materia installs resources
+# through a rune-based text diff, so binary assets (JPEG, ICO, WOFF2) otherwise
+# land with every non-UTF-8 byte replaced by U+FFFD. Before validating, restore
+# the entire websites tree byte-for-byte from the synced source clone. The same
+# restore runs on the fresh-install setup hook, before site.env exists, so the
+# first bootstrap starts Caddy with real assets and smortress has good shared
+# assets before its web UI starts. Then three steps when site.env exists:
 #
 #   1. validate -- run `caddy validate` inside a one-shot container from the
 #      pinned upstream image with the installed Caddyfile and site.env mounted
@@ -25,8 +25,8 @@
 #      the upstream's, and a sleeping server is not this config's fault.
 #
 # The operator's bootstrap validates and restarts Caddy for the first install;
-# afterwards a resource change in the gateway component makes Materia restart
-# the lazy caddy-apply.service through its RestartedBy trigger.
+# afterwards a resource change in websites or the gateway Caddyfile makes
+# Materia restart the lazy caddy-apply.service through RestartedBy triggers.
 #
 # The knobs exist for units/hosts/edge/tests/test_caddy_apply.py; the unit supplies none.
 set -euo pipefail
@@ -40,18 +40,18 @@ systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
-site_root=${CADDY_SITE:-/var/lib/materia/components/gateway/site}
-site_source=${CADDY_SITE_SOURCE:-/var/lib/materia/source/units/materia/state/components/gateway/site}
+site_root=${CADDY_SITE:-/var/lib/materia/components/websites}
+site_source=${CADDY_SITE_SOURCE:-/var/lib/materia/source/units/materia/state/components/websites}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
 names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev)
 
 if [[ ! -d $site_source ]]; then
-  warn "$site_source is absent: cannot restore the static site from the synced source"
+  warn "$site_source is absent: cannot restore websites content from the synced source"
   exit 1
 fi
 [[ -d $site_root ]] || install -d -m 0755 "$site_root"
 # Copy the entire tree rather than a hardcoded asset list, so a new binary
-# resource added under site/ is restored without editing this script.
+# resource added under websites/ is restored without editing this script.
 cp -R -f -- "$site_source/." "$site_root/"
 
 # The operator's file carries the ACME address and the Service upstreams, so it

@@ -1,14 +1,10 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Scripts = ["caddy-apply.sh", "gateway-cleanup.sh"]
-
-[Settings]
-# Run caddy-apply on fresh install so the site tree is restored before
-# edge-bootstrap starts Caddy; updates trigger caddy-apply.service below.
-# Materia requires both setup and cleanup scripts when either is set.
-SetupScript = "caddy-apply.sh"
-CleanupScript = "gateway-cleanup.sh"
-
+#
+# The gateway owns Caddy's runtime and the recovery reader. Shared static site
+# assets and the binary-safe caddy-apply service live in the websites component,
+# which is installed on both smoresnet and smortress; the external
+# caddy-apply.service row below restarts it when this Caddyfile changes.
 [[Services]]
 Service = "caddy.service"
 RestartedBy = ["caddy.container"]
@@ -19,8 +15,4 @@ RestartedBy = ["recovery.container", "recovery.secret.json"]
 
 [[Services]]
 Service = "caddy-apply.service"
-Type = "unit"
-State = "lazy"
-Disabled = true
-Oneshot = true
-RestartedBy = ["caddy-apply.service", "caddy-apply.sh", "Caddyfile", "site/index.html", "site/style.css", "site/favicon.ico", "site/collage.jpg", "site/collage-small.jpg", "site/fonts/work-sans-latin.woff2"]
+RestartedBy = ["Caddyfile"]

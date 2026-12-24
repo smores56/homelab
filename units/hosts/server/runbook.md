@@ -499,10 +499,11 @@ sudo systemctl restart immich-postgres.service immich-server.service
 
 ### 3.5 Rotate the assistant and gateway credentials
 
-The assistant, coding agent, gateway brokers, collectors, owner-secrets renderer
-and backup renderer read from the central vault. Collector, owner-secrets and
-`agent-laptop` broker leaves are owner-migration gates: add them to the vault,
-manifests and tests per `docs/secrets.md` before their resources are enabled.
+The assistant, coding agent, gateway brokers, collectors, owner-secrets renderer,
+root-access renderer and backup renderer read from the central vault. Collector,
+owner-secrets and `agent-laptop` broker leaves are owner-migration gates: add
+them to the vault, manifests and tests per `docs/secrets.md` before their
+resources are enabled.
 Each rotation edits the vault, verifies ciphertext and commits:
 
 ```sh
@@ -555,6 +556,11 @@ After merge and apply, restart the affected services:
   `docs/secrets.md`; disabled until migrated. Rotate by editing the vault, apply
   and restart `owner-secrets-render.service`; the renderer fails closed on
   missing/empty secrets and logs no values.
+- `components.root-access.*` (two leaves): declared and rendered by the active
+  root-access component. Rotate the password hash or TOTP secret in the vault,
+  apply, then restart `root-access-render.service` and `root-access-web.service`
+  (§5.40). The renderer logs no values; the broker uses the existing Warpgate
+  admin-token secret through `warpgate-access.sh`.
 - `hosts.server.restic.password` and `hosts.server.r2`: rotate in vault, apply,
   restart `backup-secrets-render.service` and affected backup units.
 
@@ -678,7 +684,8 @@ tailscale serve --help >/dev/null && echo 'the CLI answers'
 
 Expect the host route (`/wallpapers/` path target plus Immich) and `svc:` names
 (`assistant`, `agent`, `dashboard`, `opds`, `immich`, `navidrome`,
-`wallpapers`, and `svc:access` while Warpgate is gated). Nothing is Funnel. The
+`wallpapers`, `root-access`, and `svc:access` while Warpgate is gated). Nothing
+is Funnel. The
 Syncthing GUI is not exposed on Tailscale; both ends listen only on
 `127.0.0.1:8384`:
 
@@ -2745,6 +2752,93 @@ sudo firewall-cmd --zone=tailnet --list-all
 Until each row is timestamped, the Warpgate component, `svc:access` and the
 laptop target remain gated; removal follows the timed-SSH proof and the
 documented fallback applies only if the proof fails.
+
+### 5.40 Owner agent-access web UI
+
+The smortress-only `root-access` Materia component serves a focused owner page at
+`https://root-access.stonecat-jazz.ts.net/` behind the tailnet-only Service
+`svc:root-access` (`tcp:443`, owner-only grant, auto-approved for
+`tag:smortress`). Serve terminates TLS and forwards to loopback
+`http://127.0.0.1:8091`; there is no Funnel, no public Caddy name and no host
+port. The page lists `smortress`, `smoresnet` and `smorespro`, maps them to the
+Warpgate `agent` user's `smortress-root`, `smoresnet-root` and `smorespro-root`
+role assignments, shows active/inactive/expired state and expiry, and toggles
+each role On/Off with a session-length select (`15m`, `30m`, `1h` default,
+`2h`, `4h`, `8h`, `24h`).
+
+The unprivileged `root-access-web.service` (`User=65532`, loopback only)
+requires the owner password plus a six-digit TOTP code, uses a signed HttpOnly
+Secure SameSite=Lax session cookie whose signing key is generated in memory at
+startup, enforces per-session CSRF tokens and failed-login throttling, and never
+trusts Tailscale identity headers. It sends fixed status/grant/revoke commands
+over `/run/root-access/control.sock` to the root
+`root-access-broker.service`. The broker maps the allowlisted host to its
+Warpgate role and invokes the existing root-only
+`/var/lib/materia/scripts/warpgate-access.sh` wrapper:
+`status agent`, `grant agent <role> --ttl <preset>`, or
+`revoke agent <role>`. The wrapper reads the existing
+`materia-warpgate-admin-token` Podman secret on stdin and talks HTTPS to
+Warpgate's loopback admin listener. No new SSH keys, authorized-key files, host
+pins or Warpgate roles are added, and Warpgate remains the access broker that
+enforces role expiry and closes sessions on its sweep.
+
+**Credentials and checkout state.** The two `components.root-access.*` leaves
+are in the tracked vault and declared by
+`components/root-access/MANIFEST.toml` `Secrets`
+(`root-access-password-hash`, `root-access-totp-secret`); the three
+`root-access-*` units are enabled. The password hash is one-line
+`scrypt$16384$8$1$<salt>$<hash>` (generate with
+`homelab.boot_helper.root_access.hash_password`) and the TOTP seed is base32
+(RFC 6238 HMAC-SHA1, 6 digits, 30 s). Move the owner handoff credentials into
+the password manager and authenticator, then remove the handoff file; never
+paste them into shell history, a ticket or a log. Keep the vault, manifest,
+`EXPECTED_SECRETS` in `units/materia/tests/test_secrets.py` and `docs/secrets.md`
+aligned, then run:
+
+```sh
+uv run --locked --all-packages homelab-tooling materia-vault check
+uv run --locked --all-packages pytest units/materia/tests units/boot-helper/tests -q
+mise run check
+```
+
+**Apply and verify.** Merge the policy and Serve change so `tofu-apply.yml`
+applies `tailscale_service.root_access`, its grant and auto-approver. On
+smortress update the server image for the new boot-helper module
+(`sudo systemctl start image-update.service`; a kernel or boot-contract change
+keeps its usual reboot window), then let `materia-update.service` apply the
+component and its Podman secrets. Ensure the units are active, prove the
+listener is loopback only and the rendered files are root-only, then verify the
+Serve service and browser login:
+
+```sh
+sudo systemctl start root-access-render.service root-access-broker.service root-access-web.service
+sudo systemctl is-active root-access-render.service root-access-broker.service root-access-web.service
+sudo stat -c '%a %U:%G %n' /run/root-access /run/root-access/*
+sudo ss -ltnp | grep '127.0.0.1:8091'
+sudo curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8091/
+sudo systemctl restart tailscale-serve.service
+sudo tailscale serve status --json | jq '.Services["svc:root-access:443"]'
+```
+
+The listener line must bind only `127.0.0.1:8091`; `/run/root-access` is
+root:65532 `0750`, each rendered file is root:root `0600`, the HTTP probe
+answers `200` with the login page, and the Serve row forwards to
+`http://127.0.0.1:8091`. From an owner device on the tailnet open
+`https://root-access.stonecat-jazz.ts.net/`, sign in with the password and
+TOTP, confirm the three hosts, their role names and the default `1h` select,
+then toggle a role on and off and confirm the change with
+`sudo /var/lib/materia/scripts/warpgate-access.sh status agent`. From a
+non-owner tagged device the ACL denies the Service; confirm no Funnel listener
+exists with `tailscale serve status`.
+
+**Rotate the web credentials.** Password hash and TOTP secret rotate by editing
+the vault leaf, letting the host apply, then restarting
+`root-access-render.service` and `root-access-web.service`; restarting the web
+service also invalidates existing browser sessions because the signing key is
+process-local. The Warpgate admin token continues to rotate through its
+existing `warpgate` component procedure; no root-access control key or host pin
+exists to rotate. Warpgate and its `svc:access` Service stay unchanged.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand

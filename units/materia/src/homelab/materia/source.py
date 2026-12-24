@@ -27,8 +27,10 @@ EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
         "wallpapers",
         "warpgate",
         "owner-secrets",
+        "websites",
+        "root-access",
     ),
-    "smoresnet": ("gateway",),
+    "smoresnet": ("gateway", "websites"),
     "smorespro": ("agent-config", "agent-laptop", "owner-secrets", "stremio", "syncthing-laptop"),
 }
 ALLOWED_ROOT_SECTIONS = frozenset(

@@ -2,9 +2,9 @@
 # the component resources under components/ directly.
 [Hosts]
 [Hosts.smortress]
-Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent-config", "agent", "zot", "host-jobs", "collectors", "backups", "wallpapers", "warpgate", "owner-secrets"]
+Components = ["opdshelf", "beszel", "navidrome", "syncthing", "immich", "agent-config", "agent", "zot", "host-jobs", "collectors", "backups", "wallpapers", "warpgate", "owner-secrets", "websites", "root-access"]
 [Hosts.smoresnet]
-Components = ["gateway"]
+Components = ["gateway", "websites"]
 
 [Hosts.smorespro]
 Components = ["agent-config", "agent-laptop", "owner-secrets", "stremio", "syncthing-laptop"]

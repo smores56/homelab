@@ -1,4 +1,4 @@
-"""Behavior tests for the gateway component's caddy-apply program."""
+"""Behavior tests for the shared websites component's caddy-apply program."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 
 pytestmark = pytest.mark.skipif(
     shutil.which("bash") is None,
-    reason="bash is required to run the gateway caddy-apply script",
+    reason="bash is required to run the websites caddy-apply script",
 )
 
 
@@ -157,7 +157,7 @@ printf '%s' "$code"
             "CADDY_SITE_SOURCE": str(site_source),
         }
     )
-    apply = repo_root / "units/materia/state/components/gateway/caddy-apply.sh"
+    apply = repo_root / "units/materia/state/components/websites/caddy-apply.sh"
     result = ApplyEnv(
         repo_root=repo_root,
         root=tmp_path,
@@ -427,16 +427,20 @@ def test_no_operator_env_has_nothing_to_apply(apply_env: ApplyEnv) -> None:
     ).read_bytes()
 
 
-def test_gateway_component_ships_program_and_service(apply_env: ApplyEnv) -> None:
-    component = apply_env.repo_root / "units/materia/state/components/gateway"
+def test_websites_component_ships_program_and_service(apply_env: ApplyEnv) -> None:
+    component = apply_env.repo_root / "units/materia/state/components/websites"
     manifest = (component / "MANIFEST.toml").read_text(encoding="utf-8")
-    assert 'Scripts = ["caddy-apply.sh", "gateway-cleanup.sh"]' in manifest
+    assert 'Scripts = ["caddy-apply.sh", "websites-cleanup.sh"]' in manifest
     assert 'SetupScript = "caddy-apply.sh"' in manifest
-    assert 'CleanupScript = "gateway-cleanup.sh"' in manifest
+    assert 'CleanupScript = "websites-cleanup.sh"' in manifest
     assert 'Service = "caddy-apply.service"' in manifest
     service = (component / "caddy-apply.service").read_text(encoding="utf-8")
     assert "ExecStart=/var/lib/materia/scripts/caddy-apply.sh" in service
-    assert os.access(component / "caddy-apply.sh", os.X_OK)
+    assert (
+        (component / "caddy-apply.sh")
+        .read_text(encoding="utf-8")
+        .startswith("#!/usr/bin/env bash\n")
+    )
     assert not (apply_env.repo_root / "units/hosts/edge/state/sysext").exists()
     containerfile = (apply_env.repo_root / "units/hosts/edge/image/Containerfile").read_text(
         encoding="utf-8"

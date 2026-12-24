@@ -143,13 +143,9 @@ POLICY
 	respond 404
 }
 
-# The personal site. Unlike the proxied names above, its bytes are hand-maintained
-# Materia component content: the gateway component's source carries site/ and
-# Materia installs it under /var/lib/materia/components/gateway/site/; this block
-# serves that directory directly. The site is static, so it needs no Service and
-# no upstream; a change to the bytes is a Materia sync, not a reboot. The CSP, Referrer-Policy
-# and X-Content-Type-Options values are the ones the retired personal-site
-# image's Caddyfile carried.
+# The personal site. The page and images live under the shared websites
+# component while the shared stylesheet/font/favicon sit at its root;
+# root `/` serves the apex index and other paths serve the shared assets.
 sammohr.dev {
 	tls {
 		key_type p384
@@ -159,13 +155,24 @@ sammohr.dev {
 		}
 	}
 	encode zstd gzip
-	root * /var/lib/materia/components/gateway/site
+	root * /var/lib/materia/components/websites
 	header {
 		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		X-Content-Type-Options "nosniff"
 	}
-	file_server
+	@collage path /collage.jpg /collage-small.jpg
+	handle @collage {
+		rewrite * /sammohr.dev{uri}
+		file_server
+	}
+	handle / {
+		rewrite * /sammohr.dev/index.html
+		file_server
+	}
+	handle {
+		file_server
+	}
 }
 
 # The www name is a redirect, not a second site: it answers one status and

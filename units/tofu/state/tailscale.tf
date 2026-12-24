@@ -144,6 +144,14 @@ locals {
         ip  = ["443"]
       },
       {
+        # The owner root-access UI (runbook root-access section): the web
+        # service binds loopback 127.0.0.1:8091 and Serve terminates TLS for
+        # the Service name. Owner-only, with no Funnel or public route.
+        src = ["group:owner"]
+        dst = ["svc:root-access"]
+        ip  = ["443"]
+      },
+      {
         # GATED: Warpgate's admin UI (runbook §5.31), owner-only. Delete with
         # the Warpgate component after the timed-SSH proof.
         src = ["group:owner"]
@@ -196,14 +204,15 @@ locals {
     # until the Warpgate removal proof lands.
     autoApprovers = {
       services = {
-        "svc:opds"       = ["tag:smortress"]
-        "svc:immich"     = ["tag:smortress"]
-        "svc:navidrome"  = ["tag:smortress"]
-        "svc:assistant"  = ["tag:smortress"]
-        "svc:agent"      = ["tag:smortress"]
-        "svc:dashboard"  = ["tag:smortress"]
-        "svc:wallpapers" = ["tag:smortress"]
-        "svc:access"     = ["tag:smortress"]
+        "svc:opds"        = ["tag:smortress"]
+        "svc:immich"      = ["tag:smortress"]
+        "svc:navidrome"   = ["tag:smortress"]
+        "svc:assistant"   = ["tag:smortress"]
+        "svc:agent"       = ["tag:smortress"]
+        "svc:dashboard"   = ["tag:smortress"]
+        "svc:wallpapers"  = ["tag:smortress"]
+        "svc:root-access" = ["tag:smortress"]
+        "svc:access"      = ["tag:smortress"]
       }
     }
 
@@ -243,11 +252,11 @@ locals {
     tests = [
       {
         src    = var.tailscale_login
-        accept = ["tag:smortress:22", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:access:443"]
+        accept = ["tag:smortress:22", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443"]
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "smorespro:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:access:443", "svc:access:2222"]
+        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "smorespro:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443", "svc:access:2222"]
       },
       {
         # The edge reaches no host port at all. Its destinations are Service
@@ -255,7 +264,7 @@ locals {
         # and edge login is the whole guard on the host: a rule that gave the
         # tag a port would fail here.
         src  = "tag:vps"
-        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:pi:22", "smorespro:22", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:access:443", "svc:access:2222"]
+        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:pi:22", "smorespro:22", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:root-access:443", "svc:access:443", "svc:access:2222"]
       },
       {
         # The edge's admitted set, one Service per grant; a grant added above
@@ -272,7 +281,7 @@ locals {
       },
       {
         src  = "tag:smortress"
-        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:access:443"]
+        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443"]
       },
     ]
   }
@@ -301,7 +310,7 @@ resource "tailscale_acl" "this" {
   # names a tag no device carries and a service the tailnet does not have, and
   # the validator refuses it: the route would close in the same apply that opens
   # it.
-  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.agent, tailscale_service.dashboard, tailscale_service.wallpapers, tailscale_service.access]
+  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.agent, tailscale_service.dashboard, tailscale_service.wallpapers, tailscale_service.root_access, tailscale_service.access]
 
   # This resource is the whole policy, not a patch: the provider refuses to
   # replace a policy it did not write unless that is said out loud, and the
@@ -379,6 +388,17 @@ resource "tailscale_service" "wallpapers" {
   count = var.tailnet == "" ? 0 : 1
 
   name  = "svc:wallpapers"
+  ports = ["tcp:443"]
+}
+
+# The owner root-access UI: the smortress web service binds loopback
+# 127.0.0.1:8091 and Serve terminates TLS for the Service name, so
+# `https://root-access.<tailnet>.ts.net/` is the owner UI URL. Owner-only,
+# no Funnel and no public Caddy route or host port.
+resource "tailscale_service" "root_access" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:root-access"
   ports = ["tcp:443"]
 }
 

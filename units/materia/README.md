@@ -43,6 +43,7 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `syncthing` | smortress | rootful sync container, `config.xml.gotmpl`, `syncthing-config.service`/`syncthing-config.sh`, `MANIFEST.toml` |
 | `immich` | smortress | server, PostgreSQL, Valkey and machine-learning containers, shared network, `immich-dump` hook and timer, `MANIFEST.toml` |
 | `owner-secrets` | smortress, smorespro | root oneshot `owner-secrets-render.service`/`owner-secrets-render.sh`, prepared to render five `0600` `1000:1000` owner files under `/var/home/smores` from component-scoped Podman secrets (gh token, SSH key, shared OpenCode server password, Noctalia CalDAV password, wrapped sops age key); migration-gated, `Secrets = []` |
+| `root-access` | smortress | root oneshot `root-access-render.service`/`root-access-render.sh`, root Unix-socket `root-access-broker.service` and unprivileged loopback `root-access-web.service` on `127.0.0.1:8091`; renders two `0600 root:root` files under `/run/root-access` from the declared component-scoped Podman secrets (password hash, TOTP secret) and toggles the Warpgate `agent` root roles through the existing `warpgate-access.sh` wrapper |
 | `backups` | smortress | root oneshot `backup-secrets-render.service`/`backup-secrets-render.sh` extracting `hosts.server.restic.password` and `hosts.server.r2` to `/run/homelab/secrets/`; grouped profiles and 11 services × `ssd`/`hdd`/`r2` |
 | `agent-config` | smortress, smorespro | shared read-only coding `agent-entrypoint.sh` and `templates/coding/` (`AGENTS.md`, pinned mise profile, `opencode.json`, one-coordinator plugin, shell wrapper) |
 | `agent` | smortress | rootful numeric `967:967` assistant, model, gateway broker and egress proxy; rootful numeric `1000:1000` coding agent, browser and config containers; assistant `templates/` and server-only Warpgate `templates/coding/ssh-config.txt`, shared networks, weekly automation |
@@ -53,7 +54,8 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `agent-laptop` | smorespro | rootful numeric `1000:1000` `agent-coding.container`, plus the `agent-laptop-agentgateway` MCP broker and `agent-laptop-agentgateway-egress` proxy on `agent-laptop-gateway.network` / `agent-laptop-egress.network` |
 | `syncthing-laptop` | smorespro | rootful sync container, `config.xml.gotmpl`, `syncthing-laptop-config.service`/`syncthing-laptop-config.sh` |
 | `stremio` | smorespro | upstream Stremio streaming container with `/var/lib/state/stremio` state and loopback media ports |
-| `gateway` | smoresnet | `Caddyfile`, site assets, `caddy-apply.sh` and service, `caddy.container`, `recovery.container`, `recovery.secret.json` |
+| `gateway` | smoresnet | `Caddyfile`, `caddy.container`, `recovery.container`, `recovery.secret.json`; serves `sammohr.dev` from the shared `websites` tree |
+| `websites` | smortress, smoresnet | shared `style.css`, `favicon.ico`, `fonts/work-sans-latin.woff2`, `sammohr.dev/` assets, `root-access/root-access.css`, and binary-safe `caddy-apply.sh` + `caddy-apply.service` + `websites-cleanup.sh` with `SetupScript`/`CleanupScript` |
 
 `units/materia/state/secrets/vault.yml` is the single central SOPS vault.
 `components.<component>.<secret>` holds declared runtime secrets; other
@@ -61,7 +63,7 @@ unit-owner roots hold host boot and backup sources, legacy `dotfiles` values,
 tofu and recovery credentials. The `owner-secrets`, `collectors` and
 `agent-laptop` broker leaves are migration-gated: no manifest declares a leaf
 absent from the tracked vault. `docs/secrets.md` owns the credential rows,
-namespaces, pending migration gates and rotation.
+namespaces, pending migration gates and rotation. `websites` owns no secrets.
 
 ## Backup generator
 
@@ -153,8 +155,30 @@ Live backup, restore, snapshot-hook and timer proofs are in
   `HTTPS_PROXY=http://10.89.75.4:18012`.
 - `zot`: loopback-only pull-through cache for upstream images; storage
   `/var/lib/cache/zot` is excluded from backups, profile `/state/zot` is kept.
-- `gateway`: edge Caddyfile, personal site, `caddy-apply` service, Caddy and
-  recovery Quadlets and the public ciphertext recovery blob.
+- `gateway`: edge Caddyfile (serving `sammohr.dev` from the shared `websites`
+  tree), Caddy and recovery Quadlets and the public ciphertext recovery blob.
+  Its manifest restarts the external `caddy-apply.service` when the Caddyfile
+  changes.
+- `websites`: shared visual/content source for `sammohr.dev` and the owner
+  root-access page. `caddy-apply.sh` restores the whole websites tree
+  byte-for-byte from `/var/lib/materia/source/units/materia/state/components/websites`
+  before checking `/etc/caddy/site.env`, because Materia's text diff mangles
+  binary assets; on smortress site.env is absent and only the restore runs.
+  `SetupScript` and `CleanupScript` wire the fresh-install setup and cleanup.
+- `root-access`: smortress-only owner UI for the Warpgate `agent` user's
+  `smortress-root`, `smoresnet-root` and `smorespro-root` role assignments.
+  The renderer declares the two `components.root-access.*` leaves (password
+  hash and TOTP secret) and writes root-only files under `/run/root-access`
+  for the unprivileged `65532` web process; the web service bind-mounts the
+  shared websites tree at `/run/root-access/assets` for its stylesheet, favicon
+  and font. The web page binds loopback `127.0.0.1:8091`, requires password+TOTP
+  with a signed session cookie (generated per process), CSRF tokens and
+  throttling, and calls the root-only Unix-socket broker with fixed
+  status/grant/revoke commands. The broker calls the existing
+  `warpgate-access.sh` wrapper with allowlisted agent/role/TTL arguments, so no
+  extra control key or admin token leaf is added; the browser never sees the
+  Warpgate token. Tailscale `svc:root-access` and Serve route it owner-only with
+  no Funnel or public Caddy route. Warpgate remains in place.
 - `warpgate`: temporary proof-gated access broker. Its component verifies and
   bootstraps a digest-pinned image, applies committed roles/targets, registers
   the agent broker key and offers the root-only `warpgate-access.sh` wrapper

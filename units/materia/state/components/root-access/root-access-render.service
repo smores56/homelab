@@ -1,0 +1,19 @@
+[Unit]
+Description=Render root-access web credentials from Materia Podman secrets
+After=local-fs.target podman.socket
+Requires=podman.socket
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/var/lib/materia/scripts/root-access-render.sh
+RuntimeDirectory=root-access
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+PrivateTmp=yes
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

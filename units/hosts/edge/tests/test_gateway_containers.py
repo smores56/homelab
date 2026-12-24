@@ -7,6 +7,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
 GATEWAY = REPO / "units/materia/state/components/gateway"
+WEBSITES = REPO / "units/materia/state/components/websites"
 
 
 def _lines(path: Path) -> list[str]:
@@ -26,7 +27,7 @@ def test_caddy_quadlet_uses_upstream_image_and_component_mounts() -> None:
         "Exec=caddy run --config /etc/caddy/Caddyfile --adapter caddyfile --envfile /etc/caddy/site.env",
         "ConditionPathExists=/etc/caddy/site.env",
         "Volume=/var/lib/materia/components/gateway/Caddyfile:/etc/caddy/Caddyfile:ro,z",
-        "Volume=/var/lib/materia/components/gateway/site:/var/lib/materia/components/gateway/site:ro,z",
+        "Volume=/var/lib/materia/components/websites:/var/lib/materia/components/websites:ro,z",
         "Volume=/etc/caddy/site.env:/etc/caddy/site.env:ro,z",
         "Volume=/var/lib/caddy:/var/lib/caddy:rw,z",
         "ReadOnly=true",
@@ -38,10 +39,17 @@ def test_caddy_quadlet_uses_upstream_image_and_component_mounts() -> None:
         (REPO / "units/platform/state/containers/policy.json").read_text(encoding="utf-8")
     )
     assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
+    caddyfile = (GATEWAY / "Caddyfile").read_text(encoding="utf-8")
+    apex = caddyfile.split("\nsammohr.dev {", 1)[1].split("\n}\n", 1)[0]
+    assert "root * /var/lib/materia/components/websites" in apex
+    assert "rewrite * /sammohr.dev/index.html" in apex
+    assert "@collage path /collage.jpg /collage-small.jpg" in apex
+    assert "rewrite * /sammohr.dev{uri}" in apex
+    assert "/var/lib/materia/components/gateway/site" not in apex
 
 
 def test_caddy_apply_validates_in_container_then_restarts_caddy_service() -> None:
-    script = (GATEWAY / "caddy-apply.sh").read_text(encoding="utf-8")
+    script = (WEBSITES / "caddy-apply.sh").read_text(encoding="utf-8")
     for expected in (
         '"$podman" run --rm --network=none',
         "--security-opt label=disable",

@@ -7,6 +7,7 @@ import sys
 from . import (
     data_health,
     firewall,
+    root_access,
     server_services,
     storage,
     storage_luks,
@@ -23,6 +24,7 @@ COMMANDS = {
     **data_health.COMMANDS,
     **sysext_update.COMMANDS,
     **warpgate_access.COMMANDS,
+    **root_access.COMMANDS,
     "firewall": firewall.main,
 }
 
