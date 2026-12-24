@@ -76,6 +76,8 @@ case $command in
     fi
 
     now=$(date -u +%s)
+    # expiry-time is UTC; sshd refuses the key at login once it passes even if
+    # no cleanup runs, so the window cannot outlive an abrupt client exit.
     expiry=$(date -u -d "@$((now + ttl_sec))" +%Y%m%d%H%M%SZ)
     install -d -m 0700 -o root -g root "$state_dir"
     chmod 0700 "$state_dir"
