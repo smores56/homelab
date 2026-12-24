@@ -139,6 +139,25 @@ if [[ -n $file_contexts ]]; then
 fi
 "$self_dir/label.sh" "${label_args[@]}"
 
+# systemd-repart's --make-ddi=sysext always signs the verity image and requires
+# signing material. A layer is unsigned, so define just the erofs root
+# partition instead; Type=root resolves to the local architecture root
+# partition the DDI spec expects.
+definitions=$(mktemp -d "$out/.repart.XXXXXX")
+trap 'find "$stage" -mindepth 1 -delete; rm -rf "$definitions"' EXIT
+{
+  printf '[Partition]\n'
+  printf 'Type=root\n'
+  printf 'Format=erofs\n'
+  printf 'CopyFiles=/usr:/usr\n'
+  if [[ -d $stage/opt ]]; then
+    printf 'CopyFiles=/opt:/opt\n'
+  fi
+  printf 'Minimize=best\n'
+} >"$definitions/10-root.conf"
+
 raw=$out/$LAYER_ASSET
-"$repart" --make-ddi=sysext --copy-source="$stage" "$raw"
+rm -f "$raw"
+"$repart" --definitions="$definitions" --empty=create --size=auto --seed=random \
+  --offline=yes --dry-run=no --copy-source="$stage" "$raw"
 sha256sum "$raw"

@@ -79,7 +79,8 @@ has its own asset `<host>-<layer>.sysext.raw`, `.prev`, release stream and
   the target policy between staging and packing.
 - `build.sh --host laptop --layer <layer> --source <tree> --out <dir>
   --release-image <image>` adds `extension-release.<host>-<layer>`, labels the
-  stage, runs `systemd-repart --make-ddi=sysext` and writes the unsigned DDI.
+  stage and packs an unsigned GPT DDI with an `erofs` root partition via
+  `systemd-repart`, writing `<layer>.sysext.raw`.
 - `check-boundary.sh --host laptop --image <Containerfile>` refuses payload
   collisions between layers or the image, `/etc` paths, boot-path Quadlets and
   deploy-wait-list units.
