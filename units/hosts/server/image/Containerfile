@@ -488,7 +488,6 @@ RUN set -eux; \
     test -e /etc/systemd/system/multi-user.target.wants/boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/greenboot-healthcheck.service || { echo "greenboot's healthcheck is not enabled: a deployment that boots but is broken would never be rolled back" >&2; exit 1; }; \
-
     test -e /etc/systemd/system/ostree-finalize-staged.service.requires/greenboot-set-rollback-trigger.service || { echo "greenboot's rollback trigger is not enabled: nothing records the staged deployment when it is finalized, so a deployment the bootloader dropped would not be made permanent" >&2; exit 1; }; \
     test -x /etc/greenboot/check/required.d/10-health.sh || { echo "this host's greenboot check is missing or not executable: greenboot would mark every boot good" >&2; exit 1; }; \
     test -r /etc/greenboot/assertions.d/10-health.sh || { echo "this host's greenboot assertions are missing: the shared check would refuse to run and every boot would read as a failed deployment" >&2; exit 1; }; \
