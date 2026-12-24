@@ -177,10 +177,6 @@ COPY units/platform/state/greenboot/assertions.d/edge/10-health.sh \
 # The shared boot helpers and shell library.
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 
-# Shared transient root-grant helpers; sshd reads /run/homelab/ssh-grants/%u.
-COPY units/platform/state/ssh/ssh-grant /usr/libexec/ssh-grant
-COPY units/platform/state/ssh/ssh-grant-shell /usr/libexec/ssh-grant-shell
-
 COPY units/hosts/edge/state/scripts/boot-counter.sh /usr/libexec/boot-counter
 
 COPY units/hosts/edge/state/scripts/update-restart.sh /usr/libexec/update-restart
@@ -191,7 +187,6 @@ RUN set -eux; \
     chmod 0755 /usr/libexec/firewall-prejoin; \
     chmod 0755 /usr/libexec/deploy-page /usr/libexec/update-restart; \
     chmod 0755 /usr/libexec/boot-counter; \
-    chmod 0755 /usr/libexec/ssh-grant /usr/libexec/ssh-grant-shell; \
     chmod 0755 /etc/greenboot/check/required.d/10-health.sh; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
     chmod 0644 /usr/share/homelab/firewalld/zones/public.xml /usr/share/homelab/firewalld/zones/tailscale.xml; \
@@ -262,8 +257,6 @@ RUN set -eux; \
     test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
     grep -qF 'DEPLOY_PING_KEY' /usr/libexec/deploy-page || { echo "the shell failure page helper is missing its check key contract" >&2; exit 1; }; \
-    test -x /usr/libexec/ssh-grant || { echo "the timed SSH grant CLI is missing or not executable" >&2; exit 1; }; \
-    test -x /usr/libexec/ssh-grant-shell || { echo "the timed SSH grant forced command is missing or not executable" >&2; exit 1; }; \
     test -x /usr/libexec/homelab/venv/bin/python || { echo "the boot-helper venv Python is missing: no host helper could run" >&2; exit 1; }; \
     test -d /usr/libexec/homelab/venv/lib/python3.14/site-packages/homelab/boot_helper || { echo "the boot helper package is missing from the venv" >&2; exit 1; }; \
     test ! -e /usr/libexec/homelab/venv/lib/python3.14/site-packages/homelab/recovery || { echo "the recovery package reached the bootc venv" >&2; exit 1; }; \

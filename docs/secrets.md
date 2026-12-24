@@ -279,7 +279,7 @@ git commit -m 'chore(secrets): rotate the runtime credential'
   §5.24).
 - `opdshelf-admin-password`: set the same password on the application admin
   user after rollout.
-- `warpgate` leaves: temporary proof-gated access broker. The encryption key is
+- `warpgate` leaves: permanent access broker. The encryption key is
   a base64 32-byte key passed only as the
   `materia-warpgate-encryption-key` Podman environment secret; restoring a
   database with a different key destroys stored target credentials. The admin
@@ -287,8 +287,7 @@ git commit -m 'chore(secrets): rotate the runtime credential'
   `warpgate-bootstrap.service`. The admin token is the static admin API token
   consumed by the root-only grant wrapper. Rotate each through the vault and
   restart `warpgate.service` or the bootstrap service as documented in
-  `units/hosts/server/runbook.md` §5.30–§5.39; `Warpgate` is removed after the
-  timed-SSH proof.
+  `units/hosts/server/runbook.md` §5.30–§5.39.
 
 ## Operator and unit-owned secrets
 

@@ -37,8 +37,6 @@ def test_no_stale_dropped_mechanism_references_in_docs_or_runbooks(repo_root: Pa
     allowed_pending = {
         # Pending owner SOPS cleanup leaves are documented until re-encrypted.
         DOCS / "secrets.md": {"build-cache"},
-        # Warpgate stays documented while the timed-SSH proof gates removal.
-        Path("units/hosts/server/runbook.md"): {"warpgate"},
     }
     forbidden = (
         "cache.sammohr.dev",
