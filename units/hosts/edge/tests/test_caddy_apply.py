@@ -25,6 +25,8 @@ class ApplyEnv:
     answers: Path
     config: Path
     env_file: Path
+    site_root: Path
+    site_source: Path
     apply: Path
     env: dict[str, str]
 
@@ -74,6 +76,21 @@ def apply_env(tmp_path: Path, repo_root: Path) -> ApplyEnv:
         "EDGE_ACME_EMAIL=acme@example.invalid\nIMMICH_UPSTREAM=https://immich.example.invalid\n",
         encoding="utf-8",
     )
+    site_source = tmp_path / "source-site"
+    site_root = tmp_path / "installed-site"
+    (site_source / "fonts").mkdir(parents=True)
+    (site_root / "fonts").mkdir(parents=True)
+    source_files = {
+        "index.html": b"<!doctype html><title>source</title>\n",
+        "favicon.ico": b"\x00\x00\x01\x00\xff\xfe",
+        "collage-small.jpg": b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\xff\xd9",
+        "collage.jpg": b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\xff\xd9",
+        "fonts/work-sans-latin.woff2": b"wOF2\x00\xff\x80\xfe",
+    }
+    for relative, content in source_files.items():
+        (site_source / relative).write_bytes(content)
+        mangled = content.decode("utf-8", errors="replace").encode("utf-8")
+        (site_root / relative).write_bytes(mangled)
     _script(
         stub / "podman",
         """#!/usr/bin/env bash
@@ -136,6 +153,8 @@ printf '%s' "$code"
             "CADDY_IMAGE": "docker.io/library/caddy:2",
             "CADDY_CONFIG": str(config),
             "CADDY_ENV_FILE": str(env_file),
+            "CADDY_SITE": str(site_root),
+            "CADDY_SITE_SOURCE": str(site_source),
         }
     )
     apply = repo_root / "units/materia/state/components/gateway/caddy-apply.sh"
@@ -147,6 +166,8 @@ printf '%s' "$code"
         answers=answers,
         config=config,
         env_file=env_file,
+        site_root=site_root,
+        site_source=site_source,
         apply=apply,
         env=env,
     )
@@ -188,6 +209,15 @@ def test_merged_config_validated_loaded_then_proved(apply_env: ApplyEnv) -> None
     _all_names_answer(apply_env)
     proc = apply_env.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+    def files(directory: Path) -> dict[str, bytes]:
+        return {
+            path.relative_to(directory).as_posix(): path.read_bytes()
+            for path in sorted(directory.rglob("*"))
+            if path.is_file()
+        }
+
+    assert files(apply_env.site_root) == files(apply_env.site_source)
     lines = apply_env.log_lines()
     validate_lines = [line for line in lines if line.startswith("podman ") and " validate " in line]
     assert len(validate_lines) == 1
@@ -221,6 +251,18 @@ def test_invalid_config_never_replaces_running(apply_env: ApplyEnv) -> None:
     assert not any(line.startswith("systemctl") for line in lines)
     assert not any(line.startswith("curl ") for line in lines)
     assert "does not validate" in proc.stdout + proc.stderr
+    assert (apply_env.site_root / "collage-small.jpg").read_bytes() == (
+        apply_env.site_source / "collage-small.jpg"
+    ).read_bytes()
+
+
+def test_missing_synced_site_source_fails_before_validation(apply_env: ApplyEnv) -> None:
+    _all_names_answer(apply_env)
+    shutil.rmtree(apply_env.site_source)
+    proc = apply_env.run()
+    assert proc.returncode != 0
+    assert "cannot restore" in proc.stdout + proc.stderr
+    assert not any(line.startswith("podman ") for line in apply_env.log_lines())
 
 
 def test_load_is_restart_not_reload(apply_env: ApplyEnv) -> None:
@@ -380,12 +422,17 @@ def test_no_operator_env_has_nothing_to_apply(apply_env: ApplyEnv) -> None:
     assert proc.returncode == 0
     assert not any(line.startswith("podman ") for line in apply_env.log_lines())
     assert "nothing to apply" in proc.stdout + proc.stderr
+    assert (apply_env.site_root / "collage-small.jpg").read_bytes() == (
+        apply_env.site_source / "collage-small.jpg"
+    ).read_bytes()
 
 
 def test_gateway_component_ships_program_and_service(apply_env: ApplyEnv) -> None:
     component = apply_env.repo_root / "units/materia/state/components/gateway"
     manifest = (component / "MANIFEST.toml").read_text(encoding="utf-8")
-    assert 'Scripts = ["caddy-apply.sh"]' in manifest
+    assert 'Scripts = ["caddy-apply.sh", "gateway-cleanup.sh"]' in manifest
+    assert 'SetupScript = "caddy-apply.sh"' in manifest
+    assert 'CleanupScript = "gateway-cleanup.sh"' in manifest
     assert 'Service = "caddy-apply.service"' in manifest
     service = (component / "caddy-apply.service").read_text(encoding="utf-8")
     assert "ExecStart=/var/lib/materia/scripts/caddy-apply.sh" in service

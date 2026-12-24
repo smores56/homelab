@@ -1,6 +1,13 @@
 # Hand-maintained Materia component source: edit this manifest and its resources
 # directly.
-Scripts = ["caddy-apply.sh"]
+Scripts = ["caddy-apply.sh", "gateway-cleanup.sh"]
+
+[Settings]
+# Run caddy-apply on fresh install so the site tree is restored before
+# edge-bootstrap starts Caddy; updates trigger caddy-apply.service below.
+# Materia requires both setup and cleanup scripts when either is set.
+SetupScript = "caddy-apply.sh"
+CleanupScript = "gateway-cleanup.sh"
 
 [[Services]]
 Service = "caddy.service"
