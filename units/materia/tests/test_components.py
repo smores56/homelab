@@ -427,6 +427,13 @@ def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
     ]
     assert rows["immich-server.service"]["State"] == "lazy"
     assert rows["immich-server.service"]["RestartedBy"] == ["agent-immich.network"]
+    assert rows["ffsclient-history.service"] == {
+        "Service": "ffsclient-history.service",
+        "State": "lazy",
+        "Disabled": True,
+        "Oneshot": True,
+        "RestartedBy": ["agent-gateway.network"],
+    }
     assert rows["agent-model.service"]["RestartedBy"] == [
         "agent-model.container",
         "agent-local.network",
