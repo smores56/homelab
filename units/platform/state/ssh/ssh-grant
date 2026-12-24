@@ -11,6 +11,8 @@ state_dir=${SSH_GRANT_DIR:-/run/homelab/ssh-grants}
 grant_file=$state_dir/root
 shell_path=${SSH_GRANT_SHELL:-/usr/libexec/ssh-grant-shell}
 systemctl_bin=${SSH_GRANT_SYSTEMCTL_BIN:-systemctl}
+selinux_enforce=${SSH_GRANT_SELINUX_ENFORCE:-/sys/fs/selinux/enforce}
+chcon_bin=${SSH_GRANT_CHCON_BIN:-chcon}
 
 usage() {
   cat <<'USAGE' >&2
@@ -87,6 +89,12 @@ case $command in
     printf 'expiry-time="%s",command="%s %s" %s\n' "$expiry" "$shell_path" "$ttl" "$key" >"$tmp"
     chmod 0600 "$tmp"
     chown root:root "$tmp"
+    # sshd_session_t only reads AuthorizedKeysFile entries from ssh_home_t, and
+    # files under /run inherit var_run_t; label the temp file before it goes
+    # live so an enforcing host does not silently ignore the grant.
+    if [ -e "$selinux_enforce" ]; then
+      "$chcon_bin" -t ssh_home_t "$tmp" || fail "could not label $tmp ssh_home_t"
+    fi
     mv -f "$tmp" "$grant_file"
     trap - EXIT HUP INT TERM
     printf 'granted root access until %s (%s)\n' "$expiry" "$ttl"
