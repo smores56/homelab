@@ -189,16 +189,14 @@ To complete the remaining migration with the admin age identity in an operator c
    from `PENDING_VAULT_CLEANUP` in
    `units/tooling/src/homelab/tooling/materia_vault.py`, update matching
    tests/docs, then run `mise run check`.
-4. Remove the `Disabled = true` migration gate from
-   `owner-secrets-render.service` and its manifest row, and remove the
-   `State = "lazy"`/`Disabled = true` gates from the `mbsync.timer`,
-   `vdirsyncer.timer`, `finance.timer` and
-   `agent-laptop-agentgateway.service` manifest rows (and the collector
-   service rows) so Materia enables and starts them. Let
-   `materia-update.service` apply on smortress and the laptop, start the
-   owner renderer and confirm the five owner files exist under
-   `/var/home/smores/`, confirm the collector timers are enabled and the
-   Podman secrets are mounted, and start/verify the laptop broker. The
+4. Remove the `State = "inert"` and `Disabled = true` migration gates from
+   the `owner-secrets-render.service` row, the `mbsync`, `vdirsyncer` and
+   `finance` service and timer rows, and the
+   `agent-laptop-agentgateway.service` row so Materia enables and starts
+   them. Let `materia-update.service` apply on smortress and the laptop,
+   start the owner renderer and confirm the five owner files exist under
+   `/var/home/smores/`, confirm the collector timers and services are enabled
+   and the Podman secrets are mounted, and start/verify the laptop broker. The
    root-access renderer/broker/web units are enabled and render
    `/run/root-access/{password-hash,totp-secret}` mode `0600 root:root`.
 
@@ -244,7 +242,7 @@ git commit -m 'chore(secrets): rotate the runtime credential'
   application's PostgreSQL user, then restart `immich-postgres` and
   `immich-server` (runbook §3.4).
 - `collectors` leaves: **owner-migration gated**. Until migrated, the
-  `mbsync`, `vdirsyncer` and `finance` timers and services are lazy/disabled.
+  `mbsync`, `vdirsyncer` and `finance` timers and services are inert/disabled.
   Once migrated, `mbsync` mounts `collectors-fastmail-mail-password` 0400 and
   reads it with `PassCmd` for `imap.fastmail.com:993` as
   `sam.mohr@fastmail.com`; `vdirsyncer` mounts

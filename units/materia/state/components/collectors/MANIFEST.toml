@@ -3,10 +3,10 @@
 #
 # The three Podman secrets named by the services below are owner-migration gates:
 # the tracked vault has no components.collectors.* leaves yet, so this manifest
-# declares none until the operator re-encrypts them (docs/secrets.md). Timers
-# for secret-consuming services stay lazy and disabled so a missing secret does
-# not fail every schedule tick; ffsclient-history.timer has its own session
-# condition and remains active.
+# declares none until the operator re-encrypts them (docs/secrets.md). The
+# secret-consuming services and their timers stay inert and disabled so resource
+# updates neither start them nor fail an apply before migration;
+# ffsclient-history.timer has its own session condition and remains active.
 Secrets = []
 
 Scripts = ["collectors-finance.sh"]
@@ -18,7 +18,7 @@ RestartedBy = ["collectors.network"]
 [[Services]]
 Service = "mbsync.service"
 Type = "unit"
-State = "lazy"
+State = "inert"
 Disabled = true
 Oneshot = true
 RestartedBy = ["mbsync.service", "mbsyncrc.conf", "collectors.network"]
@@ -26,14 +26,14 @@ RestartedBy = ["mbsync.service", "mbsyncrc.conf", "collectors.network"]
 [[Services]]
 Service = "mbsync.timer"
 Type = "unit"
-State = "lazy"
+State = "inert"
 Disabled = true
 RestartedBy = ["mbsync.timer"]
 
 [[Services]]
 Service = "vdirsyncer.service"
 Type = "unit"
-State = "lazy"
+State = "inert"
 Disabled = true
 Oneshot = true
 RestartedBy = ["vdirsyncer.service", "vdirsyncer.conf", "collectors.network"]
@@ -41,14 +41,14 @@ RestartedBy = ["vdirsyncer.service", "vdirsyncer.conf", "collectors.network"]
 [[Services]]
 Service = "vdirsyncer.timer"
 Type = "unit"
-State = "lazy"
+State = "inert"
 Disabled = true
 RestartedBy = ["vdirsyncer.timer"]
 
 [[Services]]
 Service = "finance.service"
 Type = "unit"
-State = "lazy"
+State = "inert"
 Disabled = true
 Oneshot = true
 RestartedBy = ["finance.service", "collectors-finance.sh", "hledger-accounts.json", "collectors.network"]
@@ -56,7 +56,7 @@ RestartedBy = ["finance.service", "collectors-finance.sh", "hledger-accounts.jso
 [[Services]]
 Service = "finance.timer"
 Type = "unit"
-State = "lazy"
+State = "inert"
 Disabled = true
 RestartedBy = ["finance.timer"]
 

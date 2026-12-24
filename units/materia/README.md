@@ -152,7 +152,7 @@ Live backup, restore, snapshot-hook and timer proofs are in
   `vdirsyncer` (Calendars password, 15m), `collectors-finance.sh` with `hledger`
   (daily 06:30), pinned `ffsclient` (15m, operator-created session file) and
   read-only `beets` on `collectors.network`; the three secret-consuming
-  services and timers are lazy/disabled until the owner migration; the
+  services and timers are inert/disabled until the owner migration; the
   finance/beets containers use `--network none`. `ffsclient-history.service` joins `agent-gateway.network`
   at `10.89.75.5` and reaches Firefox Sync only through
   `HTTPS_PROXY=http://10.89.75.4:18012`.

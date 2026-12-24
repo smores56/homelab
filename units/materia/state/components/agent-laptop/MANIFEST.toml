@@ -8,7 +8,7 @@
 # secret-free egress proxy. The two gateway secrets are owner-migration gates:
 # the tracked vault has no components.agent-laptop.* leaves for them yet, so
 # this manifest declares only the coding-server password until that operator
-# migration lands, and the broker service stays lazy and disabled until then.
+# migration lands, and the broker service stays inert and disabled until then.
 # The secret-free egress proxy stays active because coding bootstrap uses it.
 Secrets = ["agent-laptop-coding-password"]
 
@@ -26,7 +26,7 @@ RestartedBy = ["agent-laptop-egress.network"]
 
 [[Services]]
 Service = "agent-laptop-agentgateway.service"
-State = "lazy"
+State = "inert"
 Disabled = true
 RestartedBy = ["agent-laptop-agentgateway.container", "gateway/agents.yaml", "agent-laptop-gateway.network"]
 

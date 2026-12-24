@@ -796,7 +796,7 @@ and `owner-secrets`.
 `/var/home/smores` owned by that home's numeric uid/gid once the owner
 migration adds the five `components.owner-secrets.*` leaves documented in
 `docs/secrets.md`; until then the manifest declares no secrets, the oneshot
-service is disabled/lazy, and the renderer fails closed. `agent-laptop` runs
+service is inert/disabled, and the renderer fails closed. `agent-laptop` runs
 the rootful numeric `agent-coding` Quadlet as `1000:1000` with state at
 `/var/lib/state/agent/coding`, Documents read-write with a tmpfiles ACL for
 both uid `1000` and the owner, and the shared `agent-config`
@@ -808,7 +808,7 @@ credential-injecting `agent-laptop-agentgateway` broker and secret-free
 `agent-laptop-agentgateway-egress` proxy on
 `agent-laptop-gateway.network`/`agent-laptop-egress.network`; the two broker
 credentials are owner-migration gates until `components.agent-laptop.*` exist,
-so the broker service is lazy/disabled while the egress proxy stays active for
+so the broker service is inert/disabled while the egress proxy stays active for
 the coding entrypoint.
 There is no server-only assistant, local model, collector, OS agent account,
 account installer, subuid range or user manager.

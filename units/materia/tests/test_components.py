@@ -490,9 +490,9 @@ def test_collectors_component_schedule_and_configs(state_root: Path) -> None:
         assert timer_unit.value("Timer", "Unit") == f"{service}.service"
         assert timer_unit.value("Install", "WantedBy") == "timers.target"
     for service in ("mbsync", "vdirsyncer", "finance"):
-        assert rows[f"{service}.service"]["State"] == "lazy"
+        assert rows[f"{service}.service"]["State"] == "inert"
         assert rows[f"{service}.service"]["Disabled"] is True
-        assert rows[f"{service}.timer"]["State"] == "lazy"
+        assert rows[f"{service}.timer"]["State"] == "inert"
         assert rows[f"{service}.timer"]["Disabled"] is True
     assert rows["ffsclient-history.timer"].get("Disabled") is not True
     assert (

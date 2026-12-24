@@ -5,8 +5,9 @@
 # through 1Password. The five Podman secrets named by owner-secrets-render.sh
 # are owner-migration gates: the checked-in vault has no
 # components.owner-secrets.* leaves yet, so this manifest declares none and
-# leaves the service disabled until the operator migrates and re-encrypts
-# them (docs/secrets.md). Values are never logged or passed in argv.
+# leaves the service inert and disabled until the operator migrates and
+# re-encrypts them (docs/secrets.md), so script updates cannot start it early.
+# Values are never logged or passed in argv.
 Secrets = []
 
 Scripts = ["owner-secrets-render.sh"]
@@ -14,7 +15,7 @@ Scripts = ["owner-secrets-render.sh"]
 [[Services]]
 Service = "owner-secrets-render.service"
 Type = "unit"
-State = "lazy"
+State = "inert"
 Disabled = true
 Oneshot = true
 RestartedBy = ["owner-secrets-render.service", "owner-secrets-render.sh"]
