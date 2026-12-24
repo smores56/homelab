@@ -617,7 +617,7 @@ keeps root login key-only: `PermitRootLogin prohibit-password`,
 `X11Forwarding no`, `AllowAgentForwarding no`, `AllowTcpForwarding no`,
 `AllowStreamLocalForwarding no`, `PermitUserRC no`, `MaxAuthTries 10`,
 `LoginGraceTime 60` and
-`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u`, with the loopback
+`AuthorizedKeysFile /etc/ssh/authorized_keys.d/warpgate`, with the loopback
 `Match Address 127.0.0.1,::1` block last re-denying password and
 keyboard-interactive login. The image copies only the shared Warpgate public key
 `units/platform/state/ssh/authorized-keys.d/warpgate` to
@@ -671,7 +671,7 @@ sudo nft list chain inet firewalld filter_INPUT_dispatch
 Expect `permitrootlogin prohibit-password`, `passwordauthentication no`,
 `kbdinteractiveauthentication no`, `permitemptypasswords no`,
 `pubkeyauthentication yes`, `allowusers root`,
-`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate /run/homelab/ssh-grants/%u`, the forwarding/X11/
+`authorizedkeysfile /etc/ssh/authorized_keys.d/warpgate`, the forwarding/X11/
 user-rc/MaxAuthTries/LoginGraceTime values, `listenaddress [::]:22` and
 `listenaddress 0.0.0.0:22`, and the key file root-owned 0644 with one matching
 Warpgate public line and no private key. The committed key must be the live
