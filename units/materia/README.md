@@ -51,7 +51,7 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `host-jobs` | smortress | GitHub capture and tailnet Serve reconciler |
 | `zot` | smortress | pull-through registry cache container and `config.json` |
 | `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config |
-| `agent-laptop` | smorespro | rootful numeric `1000:1000` `agent-coding.container`, plus the `agent-laptop-agentgateway` MCP broker and `agent-laptop-agentgateway-egress` proxy on `agent-laptop-gateway.network` / `agent-laptop-egress.network` |
+| `agent-laptop` | smorespro | rootful numeric `1000:1000` `agent-coding.container`, plus the migration-gated `agent-laptop-agentgateway` MCP broker and active secret-free `agent-laptop-agentgateway-egress` proxy on `agent-laptop-gateway.network` / `agent-laptop-egress.network` |
 | `syncthing-laptop` | smorespro | rootful sync container, `config.xml.gotmpl`, `syncthing-laptop-config.service`/`syncthing-laptop-config.sh` |
 | `stremio` | smorespro | upstream Stremio streaming container with `/var/lib/state/stremio` state and loopback media ports |
 | `gateway` | smoresnet | `Caddyfile`, `caddy.container`, `recovery.container`, `recovery.secret.json`; serves `sammohr.dev` from the shared `websites` tree |
@@ -149,8 +149,9 @@ Live backup, restore, snapshot-hook and timer proofs are in
 - `collectors`: upstream `mbsync` (Mail-only app password, 15m),
   `vdirsyncer` (Calendars password, 15m), `collectors-finance.sh` with `hledger`
   (daily 06:30), pinned `ffsclient` (15m, operator-created session file) and
-  read-only `beets` on `collectors.network`; the finance/beets containers use
-  `--network none`. `ffsclient-history.service` joins `agent-gateway.network`
+  read-only `beets` on `collectors.network`; the three secret-consuming
+  services and timers are lazy/disabled until the owner migration; the
+  finance/beets containers use `--network none`. `ffsclient-history.service` joins `agent-gateway.network`
   at `10.89.75.5` and reaches Firefox Sync only through
   `HTTPS_PROXY=http://10.89.75.4:18012`.
 - `zot`: loopback-only pull-through cache for upstream images; storage

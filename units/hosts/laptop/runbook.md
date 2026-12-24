@@ -804,7 +804,9 @@ component also carries the
 credential-injecting `agent-laptop-agentgateway` broker and secret-free
 `agent-laptop-agentgateway-egress` proxy on
 `agent-laptop-gateway.network`/`agent-laptop-egress.network`; the two broker
-credentials are owner-migration gates until `components.agent-laptop.*` exist.
+credentials are owner-migration gates until `components.agent-laptop.*` exist,
+so the broker service is lazy/disabled while the egress proxy stays active for
+the coding entrypoint.
 There is no server-only assistant, local model, collector, OS agent account,
 account installer, subuid range or user manager.
 
@@ -877,8 +879,8 @@ sudo test -f /var/lib/materia/components/agent-config/MANIFEST.toml && echo sync
 sudo test -f /var/lib/materia/components/agent-laptop/MANIFEST.toml && echo synced
 sudo stat -c '%a %U:%G %n' /var/lib/homelab/age/keys.txt
 systemctl is-active agent-coding.service \
-  agent-laptop-agentgateway.service agent-laptop-agentgateway-egress.service 2>/dev/null || true
-systemctl is-active owner-secrets-render.service 2>/dev/null || true  # disabled until owner migration
+  agent-laptop-agentgateway-egress.service 2>/dev/null || true
+systemctl is-active agent-laptop-agentgateway.service owner-secrets-render.service 2>/dev/null || true  # disabled until owner migration
 sudo stat -c '%a %U:%G %n' /var/home/smores /var/home/smores/Documents \
   /var/lib/state/agent/coding
 # After owner migration only:
@@ -890,10 +892,11 @@ tailscale status
 ```
 
 Expected: enabled units active/enabled, `podman.socket` active, controller
-`success`/0, both key files root-only 0600, `owner-secrets-render.service`
-disabled/inactive and owner files absent until migration (then active and five
-`600 1000:1000` files), the first-sync marker exists, and the source HEAD
-contains `units/materia/state/components/agent-laptop/MANIFEST.toml`.
+`success`/0, both key files root-only 0600, `owner-secrets-render.service` and
+`agent-laptop-agentgateway.service` disabled/inactive and owner files absent
+until migration (then active and five `600` files owned by the owner account's
+uid/gid), the first-sync marker exists, and the source HEAD contains
+`units/materia/state/components/agent-laptop/MANIFEST.toml`.
 
 Drift is a read-only comparison of the local applied revision with remote main
 and the central vault metadata:
