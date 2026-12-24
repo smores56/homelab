@@ -4,8 +4,10 @@
 `/run/homelab/ssh-grants/root`: it runs the session in a transient
 `systemd-run --scope` with `RuntimeMaxSec=<ttl>`, so expiry kills the session
 and its children. `ssh-grant grant <ttl> <public-key-file>` writes that line
-with an OpenSSH `expiry-time=` and the forced command; `revoke` removes it and
-stops active grant scopes; `status` reports the expiry and active scopes.
+with an OpenSSH `expiry-time=` and the forced command, and labels the file
+`ssh_home_t` under SELinux so `sshd_session_t` can read it from `/run`;
+`revoke` removes it and stops active grant scopes; `status` reports the expiry
+and active scopes.
 
 The grant directory lives on tmpfs, so reboot clears it. The server, edge and
 laptop Containerfiles install both helpers under `/usr/libexec`, their
