@@ -27,7 +27,7 @@ def test_owner_secrets_component_is_only_on_the_owner_hosts(repo_root: Path) -> 
     assert "Secrets = []" in manifest
     assert "components.owner-secrets" in manifest
     assert "owner-migration" in manifest.lower()
-    assert 'State = "lazy"' in manifest
+    assert 'State = "inert"' in manifest
     assert "Disabled = true" in manifest
     assert "Oneshot = true" in manifest
     assert all(f'"{name}"' not in manifest for name in OWNER_MIGRATION_SECRETS["owner-secrets"])

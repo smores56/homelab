@@ -55,7 +55,7 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     resources = {
         path.relative_to(COMPONENT).as_posix() for path in COMPONENT.rglob("*") if path.is_file()
     }
-    assert rows["agent-laptop-agentgateway.service"]["State"] == "lazy"
+    assert rows["agent-laptop-agentgateway.service"]["State"] == "inert"
     assert rows["agent-laptop-agentgateway.service"]["Disabled"] is True
     assert rows["agent-laptop-agentgateway-egress.service"].get("Disabled") is not True
     for forbidden in ("assistant", "llama", "agent-model", "collectors", "browser"):

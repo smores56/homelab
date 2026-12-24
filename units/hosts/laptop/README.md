@@ -128,7 +128,7 @@ auth key, join unit or first-sync marker enters the image.
 to render five mode-0600 owner files under `/var/home/smores` owned by that
 home's numeric uid/gid once the owner migration adds the five
 `components.owner-secrets.*` leaves in `docs/secrets.md`; until then its
-manifest declares `Secrets = []` and the service is lazy/disabled.
+manifest declares `Secrets = []` and the service is inert/disabled.
 `agent-laptop` runs the rootful numeric `agent-coding` Quadlet as `1000:1000`
 from the upstream Wolfi base with state at `/var/lib/state/agent/coding`,
 Documents read-write via the tmpfiles ACL for uid 1000 and the owner, and
@@ -139,7 +139,7 @@ carries the credential-injecting `agent-laptop-agentgateway` broker and
 secret-free `agent-laptop-agentgateway-egress` proxy on
 `agent-laptop-gateway.network`/`agent-laptop-egress.network`; the two broker
 credentials are owner-migration gates until `components.agent-laptop.*` exist,
-so the broker service is lazy/disabled while the egress proxy stays active for
+so the broker service is inert/disabled while the egress proxy stays active for
 the coding entrypoint. There is no server-only assistant, local model,
 collector, OS agent account, account installer, linger, subuid range or user
 manager. The controller is not ordered against greetd, so network or sync

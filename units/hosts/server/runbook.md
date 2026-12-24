@@ -864,7 +864,7 @@ America/New_York) reads `collectors-simplefin-access-url`,
 `10.89.75.5` with `HTTPS_PROXY=http://10.89.75.4:18012` (no direct default
 route), and `beets-import.service` has no timer. The three collector secrets are
 owner-migration gated per `docs/secrets.md`; until migrated, the mbsync,
-vdirsyncer and finance timers and services are lazy/disabled while
+vdirsyncer and finance timers and services are inert/disabled while
 `ffsclient-history.timer` stays enabled and skips until its session file exists.
 
 ```sh
