@@ -80,6 +80,10 @@ ALLOWED_CONNECT_HOSTS = {
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
     "apk.cgr.dev",
+    "9236a389bd48b984df91adc1bc924620.r2.cloudflarestorage.com",
+    "mise-versions.jdx.dev",
+    "tuf-repo.github.com",
+    "tuf-repo-cdn.sigstore.dev",
     "accounts.firefox.com",
     "api.accounts.firefox.com",
     "oauth.accounts.firefox.com",
@@ -246,7 +250,7 @@ def test_broker_config_serves_both_reviewed_endpoints_from_one_process() -> None
 def test_egress_config_is_one_secret_free_connect_and_mcp_forwarder() -> None:
     repo_root = Path(__file__).resolve().parents[4]
     egress = _active(_text(repo_root, EGRESS)).rstrip("\n")
-    assert _top_level_keys(egress) == ["config", "gateways", "frontendPolicies", "binds", "routes"]
+    assert _top_level_keys(egress) == ["config", "gateways", "frontendPolicies", "routes"]
     assert (
         "config:\n"
         '  adminAddr: "off"\n'
@@ -270,29 +274,33 @@ def test_egress_config_is_one_secret_free_connect_and_mcp_forwarder() -> None:
         "    bindAddress: 10.89.75.4\n"
         "frontendPolicies:\n"
         "  connect:\n"
-        "    mode: tunnel\n"
+        "    mode: route\n"
+        "routes:\n"
     ) in egress
     assert re.findall(r"^\s*(?:- )?port:\s*(\d+)$", egress, re.MULTILINE) == [
         "18012",
         "18016",
         "18017",
-        "443",
     ]
     assert re.findall(r"^\s*bindAddress:\s*(\S+)$", egress, re.MULTILINE) == [
         "10.89.75.4",
         "10.89.75.4",
         "10.89.75.4",
     ]
-    assert egress.count("mode: internal") == 1
-    assert egress.count('hostname: "*"') == 1
-    assert egress.count("tcpRoutes:") == 1
-    connect_hosts = re.findall(r"^\s*-\s+([a-z0-9.-]+)\s*$", egress, re.MULTILINE)
+    assert egress.count("- gateways: [egress]") == len(ALLOWED_CONNECT_HOSTS)
+    connect_hosts = re.findall(r"^  hostnames: \[([a-z0-9.-]+)\]$", egress, re.MULTILINE)
+    assert len(connect_hosts) == len(ALLOWED_CONNECT_HOSTS)
     assert set(connect_hosts) == ALLOWED_CONNECT_HOSTS
     for host in ALLOWED_CONNECT_HOSTS:
-        assert f"- host: {host}:443" in egress
-    assert "routes:\n" in egress
+        assert (
+            f"- gateways: [egress]\n  hostnames: [{host}]\n  backends:\n  - host: {host}:443\n"
+        ) in egress
+    assert "binds:" not in egress
+    assert "mode: tunnel" not in egress
+    assert "mode: internal" not in egress
+    assert "tcpRoutes:" not in egress
+    assert 'hostname: "*"' not in egress
     assert egress.endswith(
-        "routes:\n"
         "- gateways: [github]\n"
         "  matches:\n"
         "  - path:\n"
