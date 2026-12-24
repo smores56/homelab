@@ -149,6 +149,7 @@ def test_laptop_image_selects_materia_runtime_and_controller_contract() -> None:
         "d /var/lib/state/syncthing/config 0750 1000 1000 -",
         "d /var/lib/state/syncthing/versions 0750 1000 1000 -",
         "d /var/lib/state/stremio 0750 1000 1000 -",
+        "a+ /var/home/smores/Documents - - - - u:1000:rwx,d:u:1000:rwx,d:u:smores:rwx",
     ):
         assert line in tmpfiles
 

@@ -579,8 +579,9 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   `--filesystem`/`--env`; state stays under `~/.var/app/ai.opencode.opencode`.
   The host CLI is `~/.local/share/mise/shims/opencode`.
 - The laptop coding agent is the rootful numeric `agent-coding` container
-  (`1000:1000`, state `/var/lib/state/agent/coding`, Documents read-write,
-  config read-only at `/opt/agent-config`, Wolfi base, pinned mise profile
+  (`1000:1000`, state `/var/lib/state/agent/coding`, Documents read-write via
+  the tmpfiles ACL, config read-only at `/opt/agent-config`, Wolfi base, pinned
+  mise profile
   installed through the egress proxy, password from
   `materia-agent-laptop-coding-password`).
 
@@ -792,12 +793,14 @@ no auth key file or join unit. `smorespro` runs `agent-config`, `agent-laptop`
 and `owner-secrets`.
 
 `owner-secrets` is prepared to render the five mode-0600 owner files under
-`/var/home/smores` once the owner migration adds the five
-`components.owner-secrets.*` leaves documented in `docs/secrets.md`; until then
-the manifest declares no secrets, the oneshot service is disabled/lazy, and the
-renderer fails closed. `agent-laptop` runs the rootful numeric `agent-coding`
-Quadlet as `1000:1000` with state at `/var/lib/state/agent/coding`, Documents
-read-write, and the shared `agent-config` entrypoint/config read-only; its
+`/var/home/smores` owned by that home's numeric uid/gid once the owner
+migration adds the five `components.owner-secrets.*` leaves documented in
+`docs/secrets.md`; until then the manifest declares no secrets, the oneshot
+service is disabled/lazy, and the renderer fails closed. `agent-laptop` runs
+the rootful numeric `agent-coding` Quadlet as `1000:1000` with state at
+`/var/lib/state/agent/coding`, Documents read-write with a tmpfiles ACL for
+both uid `1000` and the owner, and the shared `agent-config`
+entrypoint/config read-only; its
 entrypoint installs the pinned mise profile (`mise-agent.toml`: OpenCode
 `2.6.6`, agent-browser `0.45.0`) and one-coordinator plugin into state. The
 component also carries the
@@ -883,6 +886,7 @@ systemctl is-active agent-coding.service \
 systemctl is-active agent-laptop-agentgateway.service owner-secrets-render.service 2>/dev/null || true  # disabled until owner migration
 sudo stat -c '%a %U:%G %n' /var/home/smores /var/home/smores/Documents \
   /var/lib/state/agent/coding
+sudo getfacl -p /var/home/smores/Documents
 # After owner migration only:
 sudo stat -c '%a %U:%G %n' /var/home/smores/.config/gh/token \
   /var/home/smores/.ssh/id_smortress /var/home/smores/.config/opencode/server-password \
@@ -894,8 +898,9 @@ tailscale status
 Expected: enabled units active/enabled, `podman.socket` active, controller
 `success`/0, both key files root-only 0600, `owner-secrets-render.service` and
 `agent-laptop-agentgateway.service` disabled/inactive and owner files absent
-until migration (then active and five `600` files owned by the owner account's
-uid/gid), the first-sync marker exists, and the source HEAD contains
+until migration (then active and five `600` files owned by the owner home's
+uid/gid), Documents ACL entries for `1000` and the owner in access and default
+ACLs, the first-sync marker exists, and the source HEAD contains
 `units/materia/state/components/agent-laptop/MANIFEST.toml`.
 
 Drift is a read-only comparison of the local applied revision with remote main

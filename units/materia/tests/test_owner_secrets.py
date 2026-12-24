@@ -66,6 +66,11 @@ def test_owner_secrets_renderer_installs_exactly_five_0600_owner_files(repo_root
     assert "\"$podman_bin\" secret inspect --showsecret --format '{{.SecretData}}'" in script
     assert 'chmod "$mode" -- "$tmp"' in script
     assert 'chown "$owner_uid:$owner_gid" -- "$tmp"' in script
+    assert "owner_id=$(stat -c '%u:%g' -- \"$owner_home\")" in script
+    assert "owner_uid=${owner_id%%:*}" in script
+    assert "owner_gid=${owner_id#*:}" in script
+    assert "OWNER_UID" not in script and "OWNER_GID" not in script
+    assert "1000" not in script
     assert 'mv -f -- "$tmp" "$destination"' in script
     assert "set -x" not in script
     install_helper = script.split("install_secret() {", 1)[1].split("\n}", 1)[0]

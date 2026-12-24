@@ -905,8 +905,9 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 
 Every `is-active` prints `active`. The assistant is `967:967` with state
 `/var/lib/state/agent/local`; coding is `1000:1000` with state
-`/var/lib/state/agent/coding`; no OS agent accounts, homes, linger or ACLs
-exist. `Permission denied` under `/opt/data` means a restore left the wrong
+`/var/lib/state/agent/coding`; no OS agent accounts, homes or linger exist, and
+the only ACL is the tmpfiles `Documents` share for uid 1000 and the owner.
+`Permission denied` under `/opt/data` means a restore left the wrong
 numeric owner: `chown -R 967:967 /var/lib/state/agent/local`, never widen the
 mode. Template changes apply at the next container restart; the entrypoint
 symlinks read-only config into per-agent state.
@@ -3163,9 +3164,11 @@ GitHub tools plus TinyFish `search`) at
 with the owner-migration-gated laptop credentials. The coding container has no
 `gh`, no GitHub PAT in its environment and no direct provider key.
 
-The owner's `~/Documents` is shared data; coding runs at the same numeric UID
-and drops every capability, with no ACL or principal helper. The assistant is
-the separate rootful numeric `967:967` Quadlet and never mounts `Documents`.
+The owner's `~/Documents` is shared data; the rootful coding agent runs at
+numeric UID `1000`, and the image's tmpfiles grants `1000` and the owner named
+default-ACL access to that directory so either side can edit files the other
+creates without an OS agent account or principal helper. The assistant is the
+separate rootful numeric `967:967` Quadlet and never mounts `Documents`.
 The owner's dotfiles client remains a `smores` process and reads its own
 password from `~/.config/opencode/server-password` in `owner-secrets`.
 
@@ -3190,8 +3193,9 @@ container environment/config or run OpenCode from a rootless user store.
 
 ### 7.3 Boundary proof
 
-The rootful numeric model replaces OS agent/assistant accounts, linger,
-subuid/subgid ranges and login ACLs. Assistant is `967:967` with state
+The rootful numeric model replaces OS agent/assistant accounts, linger and
+subuid/subgid ranges. The only ACL is the explicit tmpfiles `Documents` share
+between the owner and coding uid `1000`. Assistant is `967:967` with state
 `/var/lib/state/agent/local`; coding is `1000:1000` with state
 `/var/lib/state/agent/coding`. Prove the boundary with normal Podman/systemd
 inspection:
@@ -3200,6 +3204,7 @@ inspection:
 sudo podman inspect -f '{{.Name}} user={{.Config.User}} mounts={{range .Mounts}}{{.Destination}} {{end}}' \
   agent-local agent-coding browser
 sudo stat -c '%u:%g %a %n' /var/lib/state/agent/local /var/lib/state/agent/coding /var/home/smores/Documents
+sudo getfacl -p /var/home/smores/Documents
 sudo podman exec agent-coding sh -c 'test -w /var/home/smores/Documents && echo documents-writable'
 sudo podman exec agent-coding sh -c 'test ! -e /srv/files && echo no-srv-mount'
 sudo podman exec agent-local sh -c 'test ! -e /var/home/smores/Documents && echo no-documents-mount'
@@ -3209,6 +3214,7 @@ getent passwd agent assistant || echo 'no agent or assistant accounts'
 ```
 
 Expected: user `967:967` for `agent-local` and `1000:1000` for `agent-coding`,
-no owner-home mount in either, Documents writable only in coding, no `/srv` in
-coding, no secret mounts in coding, per-workload `/tmp` tmpfs, and no OS agent
-or assistant accounts.
+no owner-home mount in either, Documents ACL entries for `1000` and the owner
+both in access and default ACLs, Documents writable only in coding, no `/srv`
+in coding, no secret mounts in coding, per-workload `/tmp` tmpfs, and no OS
+agent or assistant accounts.

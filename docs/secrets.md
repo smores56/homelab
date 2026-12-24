@@ -255,7 +255,7 @@ git commit -m 'chore(secrets): rotate the runtime credential'
   provider, update the vault, let the host apply and restart the affected
   service.
 - `owner-secrets` leaves: **owner-migration gated**. Once migrated, root renders
-  exactly five owner-only files mode `0600` owned by `1000:1000` under
+  exactly five owner-only files mode `0600` owned by the numeric uid/gid of
   `/var/home/smores` from component-scoped Podman secrets. Only smortress and
   the laptop include the component; the work Mac stays manual in 1Password.
   Missing or empty Podman secrets fail closed.
@@ -334,8 +334,8 @@ file.
 | `components.owner-secrets.fastmail-caldav-password` | `~/.config/noctalia/fastmail-caldav-password` | shared with vdirsyncer/Noctalia; from `dotfiles.engine.fastmail.calendar_app_password` and equal to the collector calendar leaf |
 | `components.owner-secrets.sops-age-key` | `~/.config/sops/keys.age` | wrapped age key; owner supplies the value |
 
-After migration the renderer installs exactly five `0600` files owned by
-`1000:1000` under `/var/home/smores`, presence-checks and atomically replaces
+After migration the renderer installs exactly five `0600` files owned by the
+numeric uid/gid of `/var/home/smores`, presence-checks and atomically replaces
 values, fails closed on a missing or empty secret, and removes the retired owner
 copies (`~/.config/opencode/.env`, `remote-password`, `assistant-password`,
 `~/.config/zellij/web-token`). Rotate a value by editing the vault, letting

@@ -1,6 +1,6 @@
 # Rootful coding agent for smortress. It starts directly from the upstream Wolfi
-# base and runs the read-only Materia entrypoint as numeric uid/gid 1000, the
-# owner uid, with no OS agent account. The shared config is mounted read-only
+# base and runs the read-only Materia entrypoint as numeric uid/gid 1000 with
+# no OS agent account. The shared config is mounted read-only
 # and symlinked into its per-agent state dataset; Documents is the only host
 # data mounted read-write. Host networking keeps the local-only server on
 # 127.0.0.1:49374 while the host reaches the sealed broker and egress proxy at

@@ -125,23 +125,25 @@ tailnet join is manual (`sudo tailscale up --ssh=false --operator=smores`); no
 auth key, join unit or first-sync marker enters the image.
 
 `smorespro` runs `agent-laptop` and `owner-secrets`. `owner-secrets` is prepared
-to render five mode-0600 owner files under `/var/home/smores` once the owner
-migration adds the five `components.owner-secrets.*` leaves in
-`docs/secrets.md`; until then its manifest declares `Secrets = []` and the
-service is lazy/disabled. `agent-laptop` runs the rootful numeric
-`agent-coding` Quadlet as `1000:1000` from the upstream Wolfi base with state
-at `/var/lib/state/agent/coding`, Documents read-write and shared config
-read-only from the component; its entrypoint links config, installs the pinned
-mise profile (OpenCode `2.6.6`, agent-browser `0.45.0`) through the egress
-proxy and uses `agent-laptop-coding-password`. It also carries the
-credential-injecting `agent-laptop-agentgateway` broker and secret-free
-`agent-laptop-agentgateway-egress` proxy on
+to render five mode-0600 owner files under `/var/home/smores` owned by that
+home's numeric uid/gid once the owner migration adds the five
+`components.owner-secrets.*` leaves in `docs/secrets.md`; until then its
+manifest declares `Secrets = []` and the service is lazy/disabled.
+`agent-laptop` runs the rootful numeric `agent-coding` Quadlet as `1000:1000`
+from the upstream Wolfi base with state at `/var/lib/state/agent/coding`,
+Documents read-write via the tmpfiles ACL for uid 1000 and the owner, and
+shared config read-only from the component; its entrypoint links config,
+installs the pinned mise profile (OpenCode `2.6.6`, agent-browser `0.45.0`)
+through the egress proxy and uses `agent-laptop-coding-password`. It also
+carries the credential-injecting `agent-laptop-agentgateway` broker and
+secret-free `agent-laptop-agentgateway-egress` proxy on
 `agent-laptop-gateway.network`/`agent-laptop-egress.network`; the two broker
-credentials are owner-migration gates until `components.agent-laptop.*` exist.
-There is no server-only assistant, local model, collector, OS agent account,
-account installer, linger, subuid range or user manager. The controller is not
-ordered against greetd, so network or sync failure leaves the local shell and
-login usable; the persistent timer and
+credentials are owner-migration gates until `components.agent-laptop.*` exist,
+so the broker service is lazy/disabled while the egress proxy stays active for
+the coding entrypoint. There is no server-only assistant, local model,
+collector, OS agent account, account installer, linger, subuid range or user
+manager. The controller is not ordered against greetd, so network or sync
+failure leaves the local shell and login usable; the persistent timer and
 `sudo systemctl start materia-update.service` retry it. Health and drift checks
 are in `runbook.md` §13.
 

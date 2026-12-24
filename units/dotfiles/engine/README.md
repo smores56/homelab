@@ -159,8 +159,9 @@ Owner-only files are rendered by the `owner-secrets` Materia component on
 smortress and the laptop, not by dotfiles bootstrap. The engine holds no
 decryption helper and writes no credential file.
 
-The renderer is prepared for five mode-`0600` files owned by `1000:1000` under
-`/var/home/smores`, pending the owner/operator SOPS migration in
+The renderer is prepared for five mode-`0600` files owned by the owner home's
+numeric uid/gid under `/var/home/smores`, pending the owner/operator SOPS
+migration in
 `docs/secrets.md`; until it lands the manifest declares `Secrets = []` and the
 service fails closed:
 
@@ -178,8 +179,9 @@ The owner's `~/.local/bin/sops-age-key` wrapper remains the sole consumer of
 admin identity.
 
 The coding agent on smortress and smorespro is a rootful numeric container
-(`1000:1000`, state `/var/lib/state/agent/coding`, Documents read-write) with
-shared configuration mounted read-only from its Materia component. The
+(`1000:1000`, state `/var/lib/state/agent/coding`, Documents read-write via the
+tmpfiles ACL for uid 1000 and the owner) with shared configuration mounted
+read-only from its Materia component. The
 assistant is `967:967` (state `/var/lib/state/agent/local`, never mounting
 Documents). Both install pinned OpenCode/agent-browser through the egress proxy
 and take the password as `OPENCODE_SERVER_PASSWORD`; repos and web tools go
