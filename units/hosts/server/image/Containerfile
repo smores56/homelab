@@ -228,10 +228,6 @@ RUN set -eux; \
 # execs the installed package CLI through the image's pinned Python runtime.
 COPY units/platform/state/shell/ /usr/libexec/lib/shell/
 
-# Shared transient root-grant helpers; sshd reads /run/homelab/ssh-grants/%u.
-COPY units/platform/state/ssh/ssh-grant /usr/libexec/ssh-grant
-COPY units/platform/state/ssh/ssh-grant-shell /usr/libexec/ssh-grant-shell
-
 COPY units/hosts/server/state/scripts/boot-counter.sh /usr/libexec/boot-counter
 
 COPY units/hosts/server/state/scripts/update-restart.sh /run/build/libexec/
@@ -312,8 +308,8 @@ COPY units/platform/state/greenboot/check/wanted.d/10-data.sh \
 RUN set -eux; \
     for f in /run/build/libexec/*.sh; do install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"; done; \
     rm -rf /run/build/libexec; \
-    chmod 0755 /usr/libexec/boot-counter /usr/libexec/ssh-grant \
-      /usr/libexec/ssh-grant-shell /usr/libexec/deploy-page /usr/libexec/data-health; \
+    chmod 0755 /usr/libexec/boot-counter /usr/libexec/deploy-page \
+      /usr/libexec/data-health; \
     chmod 0644 /usr/share/homelab/secrets.manifest; \
     chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores /etc/ssh/authorized_keys.d/root; \
     chmod 0600 /etc/ssh/sudo_authorized_keys; \
@@ -353,7 +349,7 @@ RUN set -eux; \
     sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk '{ print tolower($0) }' | grep -qxE 'permitrootlogin (prohibit-password|without-password)' || { echo "effective sshd policy does not allow root by key only" >&2; exit 1; }; \
     allowusers=$(sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk 'tolower($1) == "allowusers" { print tolower($2) }' | sort | paste -sd, -); \
     test "$allowusers" = "root,smores" || { echo "effective sshd policy does not allow exactly smores and root" >&2; exit 1; }; \
-    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk '{ print tolower($0) }' | grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u /run/homelab/ssh-grants/%u' || { echo "effective sshd policy does not read the per-user authorized key file" >&2; exit 1; }; \
+    sshd -T -o HostKey="$tmp/hostkey" -C user=root,host=localhost,addr=127.0.0.1 | awk '{ print tolower($0) }' | grep -qx 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u' || { echo "effective sshd policy does not read the per-user authorized key file" >&2; exit 1; }; \
     rm -rf "$tmp"
 
 # Host binaries: release artifacts with a pinned SHA-256, not distribution
@@ -470,8 +466,6 @@ RUN set -eux; \
     test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not shipped: a failed switch would page nobody" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
     test -x /usr/libexec/data-health || { echo "the data health probe is missing or not executable" >&2; exit 1; }; \
-    test -x /usr/libexec/ssh-grant || { echo "the timed SSH grant CLI is missing or not executable" >&2; exit 1; }; \
-    test -x /usr/libexec/ssh-grant-shell || { echo "the timed SSH grant forced command is missing or not executable" >&2; exit 1; }; \
     test -x /usr/libexec/homelab/venv/bin/python || { echo "the workspace venv Python is missing: the host helpers could not run their CLI" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' /usr/lib/systemd/system/image-update.service || { echo "the update unit does not take the restart the host was given" >&2; exit 1; }; \
     grep -qxF 'SuccessExitStatus=SIGTERM' /usr/lib/systemd/system/image-update.service || { echo "the update unit calls its own restart a failure: the queued reboot would drop the OnFailure page" >&2; exit 1; }; \
