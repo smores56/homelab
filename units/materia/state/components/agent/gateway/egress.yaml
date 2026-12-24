@@ -2,9 +2,9 @@
 # two jobs on the sealed agent bridge: serve the TLS-SNI-pinned CONNECT allowlist
 # used by the agent entrypoint for mise, OpenCode, Git and Wolfi bootstrap, and
 # forward exact /mcp paths to the upstream GitHub and TinyFish MCP origins for
-# the credential-injecting broker. The CONNECT TLS bind is routing-only
-# (mode internal) and opens no OS socket; the default route comes only from the
-# dedicated public agent-egress bridge.
+# the credential-injecting broker. CONNECT runs in route mode and denies every
+# destination outside the explicit host allowlist; the default route comes only
+# from the dedicated public agent-egress bridge.
 config:
   adminAddr: "off"
   readinessAddr: "off"
@@ -25,85 +25,92 @@ gateways:
     bindAddress: 10.89.75.4
 frontendPolicies:
   connect:
-    mode: tunnel
-binds:
-- mode: internal
-  port: 443
-  protocol: TLS
-  listeners:
-  - name: sni
-    hostname: "*"
-    protocol: TLS
-    tcpRoutes:
-    - hostnames:
-      - agent.tinyfish.ai
-      backends:
-      - host: agent.tinyfish.ai:443
-    - hostnames:
-      - api.tinyfish.ai
-      backends:
-      - host: api.tinyfish.ai:443
-    - hostnames:
-      - github.com
-      backends:
-      - host: github.com:443
-    - hostnames:
-      - api.github.com
-      backends:
-      - host: api.github.com:443
-    - hostnames:
-      - codeload.github.com
-      backends:
-      - host: codeload.github.com:443
-    - hostnames:
-      - raw.githubusercontent.com
-      backends:
-      - host: raw.githubusercontent.com:443
-    - hostnames:
-      - objects.githubusercontent.com
-      backends:
-      - host: objects.githubusercontent.com:443
-    - hostnames:
-      - release-assets.githubusercontent.com
-      backends:
-      - host: release-assets.githubusercontent.com:443
-    - hostnames:
-      - apk.cgr.dev
-      backends:
-      - host: apk.cgr.dev:443
-    - hostnames:
-      - accounts.firefox.com
-      backends:
-      - host: accounts.firefox.com:443
-    - hostnames:
-      - api.accounts.firefox.com
-      backends:
-      - host: api.accounts.firefox.com:443
-    - hostnames:
-      - oauth.accounts.firefox.com
-      backends:
-      - host: oauth.accounts.firefox.com:443
-    - hostnames:
-      - profile.accounts.firefox.com
-      backends:
-      - host: profile.accounts.firefox.com:443
-    - hostnames:
-      - token.services.mozilla.com
-      backends:
-      - host: token.services.mozilla.com:443
-    - hostnames:
-      - sync-1.services.mozilla.com
-      backends:
-      - host: sync-1.services.mozilla.com:443
-    - hostnames:
-      - firefox.settings.services.mozilla.com
-      backends:
-      - host: firefox.settings.services.mozilla.com:443
-    - hostnames:
-      - content-signature-2.cdn.mozilla.net
-      backends:
-      - host: content-signature-2.cdn.mozilla.net:443
+    mode: route
 routes:
+- gateways: [egress]
+  hostnames: [agent.tinyfish.ai]
+  backends:
+  - host: agent.tinyfish.ai:443
+- gateways: [egress]
+  hostnames: [api.tinyfish.ai]
+  backends:
+  - host: api.tinyfish.ai:443
+- gateways: [egress]
+  hostnames: [github.com]
+  backends:
+  - host: github.com:443
+- gateways: [egress]
+  hostnames: [api.github.com]
+  backends:
+  - host: api.github.com:443
+- gateways: [egress]
+  hostnames: [codeload.github.com]
+  backends:
+  - host: codeload.github.com:443
+- gateways: [egress]
+  hostnames: [raw.githubusercontent.com]
+  backends:
+  - host: raw.githubusercontent.com:443
+- gateways: [egress]
+  hostnames: [objects.githubusercontent.com]
+  backends:
+  - host: objects.githubusercontent.com:443
+- gateways: [egress]
+  hostnames: [release-assets.githubusercontent.com]
+  backends:
+  - host: release-assets.githubusercontent.com:443
+- gateways: [egress]
+  hostnames: [apk.cgr.dev]
+  backends:
+  - host: apk.cgr.dev:443
+- gateways: [egress]
+  hostnames: [9236a389bd48b984df91adc1bc924620.r2.cloudflarestorage.com]
+  backends:
+  - host: 9236a389bd48b984df91adc1bc924620.r2.cloudflarestorage.com:443
+- gateways: [egress]
+  hostnames: [mise-versions.jdx.dev]
+  backends:
+  - host: mise-versions.jdx.dev:443
+- gateways: [egress]
+  hostnames: [tuf-repo.github.com]
+  backends:
+  - host: tuf-repo.github.com:443
+- gateways: [egress]
+  hostnames: [tuf-repo-cdn.sigstore.dev]
+  backends:
+  - host: tuf-repo-cdn.sigstore.dev:443
+- gateways: [egress]
+  hostnames: [accounts.firefox.com]
+  backends:
+  - host: accounts.firefox.com:443
+- gateways: [egress]
+  hostnames: [api.accounts.firefox.com]
+  backends:
+  - host: api.accounts.firefox.com:443
+- gateways: [egress]
+  hostnames: [oauth.accounts.firefox.com]
+  backends:
+  - host: oauth.accounts.firefox.com:443
+- gateways: [egress]
+  hostnames: [profile.accounts.firefox.com]
+  backends:
+  - host: profile.accounts.firefox.com:443
+- gateways: [egress]
+  hostnames: [token.services.mozilla.com]
+  backends:
+  - host: token.services.mozilla.com:443
+- gateways: [egress]
+  hostnames: [sync-1.services.mozilla.com]
+  backends:
+  - host: sync-1.services.mozilla.com:443
+- gateways: [egress]
+  hostnames: [firefox.settings.services.mozilla.com]
+  backends:
+  - host: firefox.settings.services.mozilla.com:443
+- gateways: [egress]
+  hostnames: [content-signature-2.cdn.mozilla.net]
+  backends:
+  - host: content-signature-2.cdn.mozilla.net:443
 - gateways: [github]
   matches:
   - path:
