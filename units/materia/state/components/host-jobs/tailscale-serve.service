@@ -1,8 +1,8 @@
 [Unit]
 # Declare the Tailscale Serve routes that front the loopback-published
 # applications: each kept application on its own Service, the wallpaper static
-# container on svc:wallpapers, and Warpgate's svc:access gated on the timed-SSH
-# proof. Serve state lives in tailscaled's state file, which is not a recovery
+# container on svc:wallpapers, and Warpgate's admin and broker on svc:access.
+# Serve state lives in tailscaled's state file, which is not a recovery
 # group, so the routes are re-declared at every boot, and a route or Service the
 # declarations no longer name is removed. Every route is Funnel-free: tailnet
 # clients only.

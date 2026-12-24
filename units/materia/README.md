@@ -50,7 +50,7 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `collectors` | smortress | upstream `mbsync`, `vdirsyncer`, `hledger` finance and `beets` containers, the tiny `ffsclient` image, `collectors-finance.sh`, `collectors.network` |
 | `host-jobs` | smortress | GitHub capture and tailnet Serve reconciler |
 | `zot` | smortress | pull-through registry cache container and `config.json` |
-| `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config (gated on the live timed-SSH proof) |
+| `warpgate` | smortress | digest-pinned access broker container, first-boot bootstrap service, wrapper, steady config |
 | `agent-laptop` | smorespro | rootful numeric `1000:1000` `agent-coding.container`, plus the `agent-laptop-agentgateway` MCP broker and `agent-laptop-agentgateway-egress` proxy on `agent-laptop-gateway.network` / `agent-laptop-egress.network` |
 | `syncthing-laptop` | smorespro | rootful sync container, `config.xml.gotmpl`, `syncthing-laptop-config.service`/`syncthing-laptop-config.sh` |
 | `stremio` | smorespro | upstream Stremio streaming container with `/var/lib/state/stremio` state and loopback media ports |
@@ -176,10 +176,10 @@ Live backup, restore, snapshot-hook and timer proofs are in
   throttling, and calls the root-only Unix-socket broker with fixed
   status/grant/revoke commands. The broker calls the existing
   `warpgate-access.sh` wrapper with allowlisted agent/role/TTL arguments, so no
-  extra control key or admin token leaf is added; the browser never sees the
+  extra SSH key or admin token leaf is added; the browser never sees the
   Warpgate token. Tailscale `svc:root-access` and Serve route it owner-only with
   no Funnel or public Caddy route. Warpgate remains in place.
-- `warpgate`: temporary proof-gated access broker. Its component verifies and
+- `warpgate`: permanent access broker. Its component verifies and
   bootstraps a digest-pinned image, applies committed roles/targets, registers
   the agent broker key and offers the root-only `warpgate-access.sh` wrapper
   for grant/revoke/status/known-host/sync-agent-key. Three runtime secrets are
