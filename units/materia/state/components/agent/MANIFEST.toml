@@ -60,9 +60,14 @@ State = "lazy"
 RestartedBy = ["agent-immich.network"]
 
 # The Firefox Sync history one-shot consumes the sealed gateway bridge from
-# the collectors component and restarts when its bridge is recreated.
+# the collectors component and restarts when its bridge is recreated. The unit
+# itself lives in collectors; leave Type unset and State lazy so this row is
+# trigger-only and never waits for the condition-gated one-shot to stay active.
 [[Services]]
 Service = "ffsclient-history.service"
+State = "lazy"
+Disabled = true
+Oneshot = true
 RestartedBy = ["agent-gateway.network"]
 
 [[Services]]
