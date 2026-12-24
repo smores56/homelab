@@ -1,5 +1,5 @@
-# Exclude gitignored files from every unit task's sources: a generated file
-# such as __pycache__ appearing mid-run makes mise refuse to cache the result.
+# Every unit config root inherits this shared `[test]` task definition from
+# `units/tasks.toml`; the root test task defaults fill its run and inputs.
 [task_config]
 cascade = true
-global_inputs = ["!@gitignore"]
+includes = ["tasks.toml"]

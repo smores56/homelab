@@ -1,23 +1,6 @@
-# Task sources replace the root collection default wholesale, so restate the
-# canonical local and `^glob` entries and add only the unit README and root doc
-# this unit's reader/path consistency suite reads.
-[tasks.test]
-description = "Run this unit's pytest suite"
-sources = [
-  "src/**",
-  "tests/**",
-  "state/**",
-  "image/**",
-  "unit.toml",
-  "pyproject.toml",
-  "../../uv.lock",
-  "../../pyproject.toml",
-  "^src/**",
-  "^tests/fixtures/**",
-  "^state/**",
-  "^image/**",
-  "^unit.toml",
-  "^pyproject.toml",
+# Non-upstream files the unit README and root doc consistency suite reads.
+[task_config.input_groups]
+extras = [
   "README.md",
   "../../docs/recovery-kit.md",
 ]

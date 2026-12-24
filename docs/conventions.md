@@ -129,11 +129,17 @@ state-only profile units and image-only units; root `mise.toml` mirrors the
 globs in `[monorepo] config_roots`. Adding a group means adding its glob to
 `members`, `config_roots` and the workspace `exclude` list.
 
-Root test task defaults cover depth-one units (`../../uv.lock`,
-`../../pyproject.toml`, canonical local/upstream `^glob` sources); depth-two
-code units declare explicit depth-correct sources. Scope filtering parses
-path-based `//units/<path>:task` IDs, selects exact unit roots and fails closed
-for unknown `//units/...` tasks. Guards:
+Root test task defaults own every canonical source: local unit slots
+(including each unit's `mise.toml`), root `uv.lock` and `pyproject.toml`
+through the root `workspace` input group, the root and shared unit test configs
+through `test_config`, upstream `^glob` patterns, and the final `!@gitignore`
+exclusion. `units/mise.toml` cascades one include of `units/tasks.toml`, whose shared
+`[test]` table is the only unit test task definition. Unit `mise.toml`
+files are empty config-root markers or contain only
+`[task_config.input_groups] extras = [...]`; they never define tasks, sources,
+or exclusions. Scope filtering parses path-based `//units/<path>:task` IDs,
+selects exact unit roots and fails closed for unknown `//units/...` tasks.
+Guards:
 `units/homelab/tests/test_workspace_dependencies.py`,
 `test_task_sources.py` and `test_scope_boundary.py`, plus the real-risk CLI
 checks in `units/tooling/src/homelab/tooling/`.

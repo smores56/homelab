@@ -1,7 +1,8 @@
 # Root mise configuration for the units monorepo. Workspace projects are the
 # uv workspace members at `units/*` and the group globs; mise infers the
 # project graph and edges from the root uv workspace. Shared test defaults use
-# the locked workspace run.
+# the locked workspace run and own every canonical source pattern; unit configs
+# may add only non-upstream extra inputs through the `extras` input group.
 min_version = "2026.12.13"
 monorepo_root = true
 
@@ -10,9 +11,21 @@ config_roots = ["units/*", "units/hosts/*", "units/dotfiles/*"]
 lockfile = true
 affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
 
-# These canonical sources apply to depth-one units. A depth-two unit under a
-# group directory declares its own `[tasks.test]` sources with the same base
-# entries plus `../../../uv.lock` and `../../../pyproject.toml`.
+# Root-relative shared inputs resolve at every unit depth through input groups.
+# `workspace` keeps uv.lock visible to mise's per-member affected selection;
+# `test_config` covers the root and shared unit task configs; `extras` is the
+# empty root default each unit config may override.
+[task_config]
+cascade = true
+
+[task_config.input_groups]
+workspace = ["pyproject.toml", "uv.lock"]
+test_config = ["mise.toml", "units/mise.toml", "units/tasks.toml"]
+extras = []
+
+# Every unit's `test` task comes from the shared `units/tasks.toml` include and
+# inherits these defaults; unit configs must not override task fields or add
+# sources outside `task_config.input_groups.extras`.
 [monorepo.task_defaults.test]
 run = "uv run --locked --all-packages --with pytest-xdist==3.9.0 pytest -n 4 tests"
 sources = [
@@ -22,14 +35,17 @@ sources = [
   "image/**",
   "unit.toml",
   "pyproject.toml",
-  "../../uv.lock",
-  "../../pyproject.toml",
+  "mise.toml",
+  "@group:workspace",
+  "@group:test_config",
   "^src/**",
   "^tests/fixtures/**",
   "^state/**",
   "^image/**",
   "^unit.toml",
   "^pyproject.toml",
+  "@group:extras",
+  "!@gitignore",
 ]
 outputs = []
 cache = { enabled = true }

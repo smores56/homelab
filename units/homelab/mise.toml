@@ -1,25 +1,7 @@
-# Task sources replace the root collection default wholesale, so restate the
-# canonical local and `^glob` entries and add only non-upstream files the
-# tree-wide homelab guard tests read (sibling unit manifests, configurations,
-# sources and tests, plus the root mise config).
-[tasks.test]
-description = "Run this unit's pytest suite"
-sources = [
-  "src/**",
-  "tests/**",
-  "state/**",
-  "image/**",
-  "unit.toml",
-  "pyproject.toml",
-  "../../uv.lock",
-  "../../pyproject.toml",
-  "^src/**",
-  "^tests/fixtures/**",
-  "^state/**",
-  "^image/**",
-  "^unit.toml",
-  "^pyproject.toml",
-  "../../mise.toml",
+# Non-upstream files the tree-wide homelab guard tests read: sibling unit
+# manifests, configurations, sources and tests.
+[task_config.input_groups]
+extras = [
   "../*/unit.toml",
   "../*/pyproject.toml",
   "../*/mise.toml",

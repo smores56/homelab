@@ -1,0 +1,5 @@
+# Shared `[test]` task table included by `units/mise.toml` and inherited into
+# every unit config root. It names the one description; root task defaults own
+# the remaining task fields and inputs.
+[test]
+description = "Run this unit's pytest suite"
