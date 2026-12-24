@@ -1,4 +1,4 @@
-"""Tailnet ACL and Service invariants: kept Services, grants and gated Warpgate."""
+"""Tailnet ACL and Service invariants: kept Services, grants and Warpgate."""
 
 from __future__ import annotations
 
@@ -22,9 +22,8 @@ def test_tailnet_policy_is_an_acl_resource_with_policy_tests(repo_root: Path) ->
     assert re.search(r"tests\s*=\s*\[", code)
 
 
-def test_tailnet_services_are_the_kept_set_plus_gated_warpgate_access(repo_root: Path) -> None:
+def test_tailnet_services_are_the_kept_set_plus_warpgate_access(repo_root: Path) -> None:
     code = _code(repo_root)
-    # svc:access remains only while Warpgate waits on the live timed-SSH proof.
     assert _services(code) == {
         "svc:opds",
         "svc:immich",
@@ -115,7 +114,7 @@ def test_edge_accepts_only_the_three_proxied_services(repo_root: Path) -> None:
     assert len(re.findall(r'src\s*=\s*"tag:vps"', code)) == 2
 
 
-def test_auto_approvers_cover_kept_services_and_gated_access_only(repo_root: Path) -> None:
+def test_auto_approvers_cover_kept_services_and_warpgate_access_only(repo_root: Path) -> None:
     code = _code(repo_root)
     for service in (
         "svc:opds",
@@ -133,10 +132,10 @@ def test_auto_approvers_cover_kept_services_and_gated_access_only(repo_root: Pat
         assert f'"{retired}"' not in code
 
 
-def test_warpgate_target_access_and_alias_are_explicitly_gated(repo_root: Path) -> None:
+def test_warpgate_target_access_and_alias_are_explicit(repo_root: Path) -> None:
     code = _code(repo_root)
     text = (state_dir(repo_root) / "tailscale.tf").read_text(encoding="utf-8")
-    # Warpgate's component and needed live access stay until the timed-SSH proof.
+    # Warpgate's component and live target access remain in place.
     assert re.search(
         r'\{\s*action\s*=\s*"accept"\s*src\s*=\s*\["tag:smortress"\]\s*'
         r'dst\s*=\s*\["tag:vps:22"\]\s*\}',
@@ -169,8 +168,6 @@ def test_warpgate_target_access_and_alias_are_explicitly_gated(repo_root: Path) 
     assert "svc:access:2222" not in smortress_deny.group(1)
     assert "tag:vps:22" not in smortress_deny.group(1)
     assert "smorespro:22" not in smortress_deny.group(1)
-    assert "GATED" in text
-    assert "proof-timed-ssh-grant" in text
     assert "not a network boundary" in text
     assert not re.search(r"tailscale_funnel|funnel\s*=", code, re.IGNORECASE)
 
