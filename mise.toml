@@ -14,7 +14,7 @@ affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
 # group directory declares its own `[tasks.test]` sources with the same base
 # entries plus `../../../uv.lock` and `../../../pyproject.toml`.
 [monorepo.task_defaults.test]
-run = "uv run --locked --all-packages pytest tests"
+run = "uv run --locked --all-packages --with pytest-xdist==3.9.0 pytest -n 4 tests"
 sources = [
   "src/**",
   "tests/**",
