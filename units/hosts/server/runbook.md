@@ -796,7 +796,7 @@ extension set is the database format.
 
 Application Quadlets, component services/timers, configs and backup profiles
 are native Materia component state; a merge applies on the next timer or with
-`sudo systemctl start materia-update.service`, restarting only resources in
+`sudo systemctl restart materia-update.service`, restarting only resources in
 `RestartedBy`. Boot-plane units or image configs need a published image and the
 03:00 window/reboot (`sudo systemctl start image-update.service; sudo
 systemctl reboot`). Every agent workload carries `AutoUpdate=registry`;
@@ -1443,7 +1443,7 @@ The hub publishes only `127.0.0.1:8090`; `svc:dashboard` fronts it.
 
 ```sh
 sudo podman pull docker.io/henrygd/beszel:latest
-sudo systemctl start materia-update.service
+sudo systemctl restart materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager | tail -80
 systemctl status beszel.service beszel-network.service --no-pager
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090
@@ -1475,7 +1475,7 @@ After merge and publish, on the host:
 ```sh
 sudo systemctl start image-update.service
 sudo systemctl reboot
-sudo systemctl start materia-update.service
+sudo systemctl restart materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager | tail -60
 sudo podman secret ls | grep beszel
 sudo systemctl status beszel-agent.service --no-pager
@@ -1495,7 +1495,7 @@ After §5.24 is green, merge the manifest `[Install]` section and service row,
 then:
 
 ```sh
-sudo systemctl start materia-update.service
+sudo systemctl restart materia-update.service
 systemctl is-active beszel beszel-agent
 sudo journalctl -u beszel-agent.service -b --no-pager | tail -60
 sudo podman exec beszel-agent zpool list
@@ -1519,7 +1519,7 @@ plane covers `/raw/music` and `/state/navidrome`; `AutoUpdate=registry` moves
 the upstream tag.
 
 ```sh
-sudo systemctl start materia-update.service
+sudo systemctl restart materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager | tail -80
 systemctl status navidrome.service navidrome-network.service --no-pager
 sudo podman port navidrome                    # 127.0.0.1:4533
@@ -1699,7 +1699,7 @@ and apply component state:
 sops --config .sops.yaml units/materia/state/secrets/vault.yml
 git add units/materia/state/secrets/vault.yml
 git commit -m 'chore(secrets): add Warpgate runtime secrets'
-sudo systemctl start materia-update.service
+sudo systemctl restart materia-update.service
 ```
 
 `warpgate-bootstrap.service` is a root oneshot gated by the marker
@@ -1759,7 +1759,7 @@ permission is granted without a session or TOTP. It stays inside smortress
 root's accepted blast radius, is never placed in git, argv, logs or the agent
 context, and is rotated by editing `components.warpgate.warpgate-admin-token`
 ciphertext in `units/materia/state/secrets/vault.yml`, committing, running
-`sudo systemctl start materia-update.service` to restage the
+`sudo systemctl restart materia-update.service` to restage the
 `materia-warpgate-admin-token` Podman secret, and restarting
 `warpgate.service`; the old token stops working after the restart.
 
@@ -2130,7 +2130,7 @@ so the existing component and pinned image recreate empty state:
 ```sh
 sudo systemctl stop warpgate-gitops.service warpgate.service warpgate-bootstrap.service
 sudo mv /var/lib/state/warpgate "/var/lib/state/warpgate.unrecoverable-$(date -u +%Y%m%dT%H%M%SZ)"
-sudo systemctl start materia-update.service
+sudo systemctl restart materia-update.service
 sudo systemctl start warpgate-bootstrap.service warpgate.service warpgate-gitops.service
 ```
 
@@ -3084,7 +3084,7 @@ After Materia applies the source, prove the 33 timer instances are loaded and
 enabled:
 
 ```sh
-sudo systemctl start materia-update.service
+sudo systemctl restart materia-update.service
 sudo journalctl -u materia-update.service -b --no-pager | tail -60
 systemctl list-timers --all --no-pager --no-legend '*-backup@*.timer' |
   grep -c '@.*-backup-'                   # 33

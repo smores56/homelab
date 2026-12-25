@@ -120,14 +120,25 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
         "ExecStartPre=/usr/bin/bash -c 'test -f /var/lib/materia/source/MANIFEST.toml",
         "--entrypoint /usr/bin/git ghcr.io/stryan/materia:stable clone --branch state https://github.com/smores56/homelab /var/lib/materia/source",
         "--volume /var/lib/materia:/var/lib/materia",
-        "ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete",
+        "ExecStartPre=/usr/bin/touch /var/lib/materia/first-sync.complete",
+        "ghcr.io/stryan/materia:stable server",
+        "MATERIA_SERVER__UPDATE_INTERVAL=30",
+        "MATERIA_SERVER__URL=localhost:6284",
+        "MATERIA_SERVER__UPDATE_WEBHOOK=true",
+        "Type=simple",
+        "Restart=always",
+        "RestartSec=15",
         "WantedBy=multi-user.target",
     ):
         assert needle in service
     assert "MATERIA_SOURCE_SUBPATH" not in service
     timer = timer_path.read_text(encoding="utf-8").splitlines()
-    assert "Unit=gateway-update.service" in timer
+    assert "Unit=gateway-update-backstop.service" in timer
     assert "OnCalendar=*-*-* 04:30:00 America/New_York" in timer
+    backstop = (
+        repo_root / "units/hosts/edge/state/systemd/gateway-update-backstop.service"
+    ).read_text(encoding="utf-8")
+    assert "ExecStart=/usr/bin/systemctl --no-block restart gateway-update.service" in backstop
 
     containerfile = _repo_text(repo_root, "units/hosts/edge/image/Containerfile")
     assert re.search(r"^[ \t]+gateway-update\.service \\$", containerfile, re.MULTILINE)

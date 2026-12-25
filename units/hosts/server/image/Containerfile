@@ -424,6 +424,7 @@ RUN set -eux; \
       nvidia-cdi.service \
       selinux-nvidia-map.service \
       image-update.timer \
+      materia-update.service \
       materia-update.timer \
       podman.socket \
       podman-auto-update.timer \
@@ -462,7 +463,10 @@ RUN set -eux; \
     test ! -e /usr/libexec/homelab/venv/lib/python3.14/site-packages/homelab/tooling || { echo "the full tooling package reached the runtime venv" >&2; exit 1; }; \
     jq -e '.default[0].type == "insecureAcceptAnything"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/image-update.timer || { echo "the image update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
-    test -e /etc/systemd/system/timers.target.wants/materia-update.timer || { echo "the Materia update timer is not enabled: a config merge would sit until the next manual run" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/materia-update.service || { echo "the Materia controller is not enabled at boot: a config merge would wait for a timer" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/materia-update.timer || { echo "the Materia update timer is not enabled: the drift backstop is missing" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/materia-update-backstop.service || { echo "the Materia backstop unit is missing" >&2; exit 1; }; \
+    grep -q 'MATERIA_SERVER__UPDATE_INTERVAL=30' /usr/lib/systemd/system/materia-update.service || { echo "the Materia controller is not in server mode" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not shipped: a failed switch would page nobody" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
     test -x /usr/libexec/data-health || { echo "the data health probe is missing or not executable" >&2; exit 1; }; \

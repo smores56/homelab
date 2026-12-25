@@ -1,15 +1,16 @@
-# Apply the edge runtime state repository on a clock; the boot-start of
-# gateway-update.service is the first-sync path, and this timer is the steady
-# state.
+# Drift-repair backstop for the edge server-mode controller. The controller
+# reconciles every 30 seconds; this daily restart re-runs its initial sync and
+# resets the loop. The boot-start of gateway-update.service remains the
+# first-sync path.
 [Unit]
-Description=Apply the Materia edge state repository
+Description=Restart the Materia edge state repository controller
 Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/edge/runbook.md
 
 [Timer]
 OnCalendar=*-*-* 04:30:00 America/New_York
 RandomizedDelaySec=300
 Persistent=true
-Unit=gateway-update.service
+Unit=gateway-update-backstop.service
 
 [Install]
 WantedBy=timers.target

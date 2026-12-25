@@ -1,14 +1,16 @@
-# Apply the runtime state repository on a clock. The timer is the image's: the
-# controller is what applies Materia's component state, and a failed sync is a
-# runtime fault that pages, not a boot failure that rolls the deployment back.
+# Drift-repair backstop for the server-mode controller. The controller
+# reconciles every 30 seconds; this daily restart re-runs its initial sync and
+# resets the loop. A failed sync is a runtime fault that pages, not a boot
+# failure that rolls the deployment back.
 [Unit]
-Description=Apply the Materia state repository
+Description=Restart the Materia state repository controller
 Documentation=https://github.com/smores56/homelab/blob/main/units/materia/README.md
 
 [Timer]
 OnCalendar=*-*-* 04:30:00
 RandomizedDelaySec=300
 Persistent=true
+Unit=materia-update-backstop.service
 
 [Install]
 WantedBy=timers.target

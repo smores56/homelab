@@ -1,17 +1,20 @@
-# Materia applies the edge's runtime state published on the `state` branch. The
-# branch root is the complete native Materia repository, so the Caddy
-# configuration, shared websites assets, caddy-apply program and recovery units land by
-# merging to main and letting CI publish the state branch: no bootc build and no sysext for edge runtime changes.
+# Materia reconciles the edge's runtime state published on the `state` branch.
+# The branch root is the complete native Materia repository, so the Caddy
+# configuration, shared websites assets, caddy-apply program and recovery units
+# land by merging to main and letting CI publish the state branch: no bootc build
+# and no sysext for edge runtime changes.
 #
-# It is a plain service, not a Quadlet: it is a oneshot controller, not a
-# workload that stays active, and the image's Quadlet boundary is for workloads.
-# Unlike the server's controller, the edge starts this at boot and greenboot's
-# healthcheck is ordered behind it: a fresh or reinstalled edge has no runtime
-# component files until the first sync, and probing before that is a boot loop.
-# The successful run writes /var/lib/materia/first-sync.complete, the marker
-# the greenboot assertions wait for.
+# This is a long-running server-mode controller: ExecStartPre seeds the source,
+# runs one initial update and writes the first-sync marker, then the server
+# background loop reconciles every 30 seconds. The timer restarts this service
+# daily as a drift-repair backstop. Unlike the server controller, the edge
+# starts this at boot and greenboot's healthcheck is ordered behind it: a fresh
+# or reinstalled edge has no runtime component files until the first sync, and
+# probing before that is a boot loop. The first successful sync writes
+# /var/lib/materia/first-sync.complete, the marker the greenboot assertions
+# wait for.
 [Unit]
-Description=Materia: apply the edge runtime state repository
+Description=Materia: reconcile the edge runtime state repository
 Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/edge/runbook.md
 # A failed sync or a failed rollback is a runtime fault the owner must see; it
 # pages rather than silently leaving the edge without its runtime.
@@ -21,10 +24,10 @@ After=network-online.target podman.socket
 Wants=network-online.target
 
 [Service]
-Type=oneshot
+Type=simple
 # The source clone, last-applied revision and rollback cache live here. The
-# mode is 0755 because Caddy reads the gateway component beneath this directory as
-# User=caddy; the edge's repository is public and the component holds no
+# mode is 0755 because Caddy reads the gateway component beneath this directory
+# as User=caddy; the edge's repository is public and the component holds no
 # secrets.
 StateDirectory=materia
 StateDirectoryMode=0755
@@ -43,11 +46,13 @@ ExecStartPre=/usr/bin/install -d -m 0755 /etc/containers/systemd
 ExecStartPre=/usr/bin/bash -c 'test -f /var/lib/materia/source/MANIFEST.toml || { rm -rf /var/lib/materia/source; /usr/bin/podman run --rm --network=host --security-opt label=disable --volume /var/lib/materia:/var/lib/materia --entrypoint /usr/bin/git ghcr.io/stryan/materia:stable clone --branch state https://github.com/smores56/homelab /var/lib/materia/source; }'
 # MATERIA_SCRIPTS_DIR is the hostman install target. The executor's
 # scripts_dir override does not move installs, so they would land in the
-# container's ephemeral /usr/local/bin.
-# The controller decrypts the central vault with the operator-staged machine age
-# identity at /var/lib/homelab/age/keys.txt, mounted read-only below; no key is
-# image content.
-ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
+# container's ephemeral /usr/local/bin. The controller decrypts the central
+# vault with the operator-staged machine age identity at
+# /var/lib/homelab/age/keys.txt, mounted read-only below; no key is image
+# content.
+# One immediate sync on every service start; the marker is written only after
+# it exits 0 so greenboot waits for a real first sync.
+ExecStartPre=/usr/bin/env podman run --rm --replace --pull=newer --name materia-sync \
   --network host \
   --security-opt label=disable \
   --env MATERIA_SOURCE__KIND=git \
@@ -68,9 +73,35 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --volume /etc/containers/systemd:/etc/containers/systemd \
   --volume /etc/systemd/system:/etc/systemd/system \
   ghcr.io/stryan/materia:stable update
-# Written only after the controller exits 0: greenboot waits for the first
-# successful sync before probing the routes.
-ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete
+ExecStartPre=/usr/bin/touch /var/lib/materia/first-sync.complete
+# Loopback-only webhook/health listener on port 6284; update_interval drives
+# the steady-state reconcile loop.
+ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
+  --network host \
+  --security-opt label=disable \
+  --env MATERIA_SOURCE__KIND=git \
+  --env MATERIA_SOURCE__URL=https://github.com/smores56/homelab \
+  --env MATERIA_GIT__BRANCH=state \
+  --env MATERIA_HOSTNAME=smoresnet \
+  --env MATERIA_ROLLBACK__KIND=service \
+  --env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts \
+  --env MATERIA_ATTRIBUTES=sops \
+  --env MATERIA_SOPS__BASE_DIR=secrets \
+  --env MATERIA_SOPS__VAULTS=vault.yml \
+  --env MATERIA_SERVER__UPDATE_INTERVAL=30 \
+  --env MATERIA_SERVER__URL=localhost:6284 \
+  --env MATERIA_SERVER__UPDATE_WEBHOOK=true \
+  --env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt \
+  --volume /etc/materia:/etc/materia \
+  --volume /var/lib/homelab/age:/run/materia-age:ro \
+  --volume /run/dbus/system_bus_socket:/run/dbus/system_bus_socket \
+  --volume /run/podman/podman.sock:/run/podman/podman.sock \
+  --volume /var/lib/materia:/var/lib/materia \
+  --volume /etc/containers/systemd:/etc/containers/systemd \
+  --volume /etc/systemd/system:/etc/systemd/system \
+  ghcr.io/stryan/materia:stable server
+Restart=always
+RestartSec=15
 TimeoutStartSec=900
 PrivateTmp=yes
 

@@ -1,30 +1,27 @@
-# Materia applies the laptop's runtime state published on the `state` branch,
-# whose root is the native Materia repository. The source is this repository
-# over HTTPS, so a component, unit or secret change lands by merging to main
-# and letting CI publish the state branch: no bootc build and no reboot.
+# Materia reconciles the laptop's runtime state published on the `state`
+# branch, whose root is the native Materia repository. The source is this
+# repository over HTTPS, so a component, unit or secret change lands by merging
+# to main and letting CI publish the state branch: no bootc build and no reboot.
 #
-# The last applied commit lives in /var/lib/materia, and rollback.kind=service
-# makes Materia check out the previous revision and re-apply it when a service
-# it changed fails. Materia owns the component Quadlets and units it installs
-# under /etc, so no static copy in the image shadows them.
-#
-# It is a plain service, not a Quadlet: it is a oneshot controller, not a
-# workload that stays active, and the image's Quadlet boundary is for workloads.
-# It is deliberately unordered against greetd.service: network-online.target
-# gates the sync when the laptop is online, while an offline or failed sync
-# leaves the local shell and login path untouched. The agent/session services
-# the component installs only exist after the sync and require this host's
-# network; the marker /var/lib/materia/first-sync.complete records a successful
-# first sync for health and drift checks.
+# This is a long-running server-mode controller: ExecStartPre seeds the source,
+# runs one initial update and writes the first-sync marker, then the server
+# background loop reconciles every 30 seconds. The timer restarts this service
+# daily as a drift-repair backstop. It is deliberately unordered against
+# greetd.service: network-online.target gates the sync when the laptop is
+# online, while an offline or failed sync leaves the local shell and login path
+# untouched. The agent/session services the component installs only exist after
+# the sync and require this host's network; the marker
+# /var/lib/materia/first-sync.complete records a successful first sync for
+# health and drift checks.
 [Unit]
-Description=Materia: apply the laptop runtime state repository
+Description=Materia: reconcile the laptop runtime state repository
 Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/laptop/runbook.md
 Requires=podman.socket
 After=network-online.target tailscaled.service podman.socket
 Wants=network-online.target
 
 [Service]
-Type=oneshot
+Type=simple
 # The source clone, last-applied revision and rollback cache live here. The
 # mode is 0700 because the component tree and the decrypted runtime state are
 # root-only on this single-user laptop; the scripts directory is 0755 below.
@@ -36,19 +33,19 @@ ConfigurationDirectoryMode=0700
 # installs the component copy here. It is not a StateDirectory because other
 # host-local drop-ins share it.
 ExecStartPre=/usr/bin/install -d -m 0755 /etc/containers/systemd
-# :stable is Materia v0.8.3, which validates source_subpath against the cache
-# before it clones; seed the clone so a fresh laptop can reach the first sync.
-# The controller pulls it on every run; drop this when the pinned image carries
-# the upstream subpath fix.
+# :stable is Materia v0.8.3. Seed a clone of the state branch root so a fresh
+# laptop reaches the first sync; the controller pulls it on every run.
 ExecStartPre=/usr/bin/bash -c 'test -f /var/lib/materia/source/MANIFEST.toml || { rm -rf /var/lib/materia/source; /usr/bin/git clone --branch state https://github.com/smores56/homelab /var/lib/materia/source; }'
-# MATERIA_SCRIPTS_DIR is the hostman install target. The executor's scripts_dir
-# override does not move installs, so they would land in the container's
-# ephemeral /usr/local/bin.
-# The controller decrypts the central runtime vault with the operator-staged
-# machine age identity at /var/lib/homelab/age/keys.txt, mounted read-only
-# below; no key is image content. The vault is pulled by the controller after
-# network-online.target and never baked into the bootc image.
-ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
+# MATERIA_SCRIPTS_DIR is the hostman install target. The executor's
+# scripts_dir override does not move installs, so they would land in the
+# container's ephemeral /usr/local/bin. The controller decrypts the central
+# runtime vault with the operator-staged machine age identity at
+# /var/lib/homelab/age/keys.txt, mounted read-only below; no key is image
+# content. The vault is pulled by the controller after network-online.target
+# and never baked into the bootc image.
+# One immediate sync on every service start; the marker is written only after
+# it exits 0 so a failed or skipped sync never fakes success.
+ExecStartPre=/usr/bin/env podman run --rm --replace --pull=newer --name materia-sync \
   --network host \
   --security-opt label=disable \
   --env MATERIA_SOURCE__KIND=git \
@@ -56,11 +53,11 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --env MATERIA_GIT__BRANCH=state \
   --env MATERIA_HOSTNAME=smorespro \
   --env MATERIA_ROLLBACK__KIND=service \
+  --env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts \
   --env MATERIA_ATTRIBUTES=sops \
   --env MATERIA_SOPS__BASE_DIR=secrets \
   --env MATERIA_SOPS__VAULTS=vault.yml \
   --env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt \
-  --env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts \
   --volume /etc/materia:/etc/materia \
   --volume /var/lib/homelab/age:/run/materia-age:ro \
   --volume /run/dbus/system_bus_socket:/run/dbus/system_bus_socket \
@@ -69,9 +66,35 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --volume /etc/containers/systemd:/etc/containers/systemd \
   --volume /etc/systemd/system:/etc/systemd/system \
   ghcr.io/stryan/materia:stable update
-# Written only after the controller exits 0: a failed or skipped sync leaves
-# no marker, and the timer/manual start retries instead of faking success.
-ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete
+ExecStartPre=/usr/bin/touch /var/lib/materia/first-sync.complete
+# Loopback-only webhook/health listener on port 6284; update_interval drives
+# the steady-state reconcile loop.
+ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
+  --network host \
+  --security-opt label=disable \
+  --env MATERIA_SOURCE__KIND=git \
+  --env MATERIA_SOURCE__URL=https://github.com/smores56/homelab \
+  --env MATERIA_GIT__BRANCH=state \
+  --env MATERIA_HOSTNAME=smorespro \
+  --env MATERIA_ROLLBACK__KIND=service \
+  --env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts \
+  --env MATERIA_ATTRIBUTES=sops \
+  --env MATERIA_SOPS__BASE_DIR=secrets \
+  --env MATERIA_SOPS__VAULTS=vault.yml \
+  --env MATERIA_SERVER__UPDATE_INTERVAL=30 \
+  --env MATERIA_SERVER__URL=localhost:6284 \
+  --env MATERIA_SERVER__UPDATE_WEBHOOK=true \
+  --env SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt \
+  --volume /etc/materia:/etc/materia \
+  --volume /var/lib/homelab/age:/run/materia-age:ro \
+  --volume /run/dbus/system_bus_socket:/run/dbus/system_bus_socket \
+  --volume /run/podman/podman.sock:/run/podman/podman.sock \
+  --volume /var/lib/materia:/var/lib/materia \
+  --volume /etc/containers/systemd:/etc/containers/systemd \
+  --volume /etc/systemd/system:/etc/systemd/system \
+  ghcr.io/stryan/materia:stable server
+Restart=always
+RestartSec=15
 TimeoutStartSec=900
 PrivateTmp=yes
 
