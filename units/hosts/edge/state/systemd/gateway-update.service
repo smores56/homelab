@@ -1,7 +1,7 @@
-# Materia applies the edge's runtime state committed at units/materia/state. The
-# source is this repository over HTTPS with source_subpath, so the Caddy
+# Materia applies the edge's runtime state published on the `state` branch. The
+# branch root is the complete native Materia repository, so the Caddy
 # configuration, shared websites assets, caddy-apply program and recovery units land by
-# merging it: no bootc build and no sysext for edge runtime changes.
+# merging to main and letting CI publish the state branch: no bootc build and no sysext for edge runtime changes.
 #
 # It is a plain service, not a Quadlet: it is a oneshot controller, not a
 # workload that stays active, and the image's Quadlet boundary is for workloads.
@@ -34,12 +34,13 @@ ConfigurationDirectoryMode=0700
 # installs the component copy here. It is not a StateDirectory because other
 # host-local drop-ins share it.
 ExecStartPre=/usr/bin/install -d -m 0755 /etc/containers/systemd
-# :stable is Materia v0.8.3, which validates source_subpath against the cache
-# before it clones; seed the clone so a fresh edge or one upgraded from the
-# pre-Materia image can reach the first sync. The seeding runs from the pinned
-# controller image's own /usr/bin/git, so the edge image ships no host git
-# dependency; the controller pulls that clone on every run.
-ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state || { rm -rf /var/lib/materia/source; /usr/bin/podman run --rm --network=host --security-opt label=disable --volume /var/lib/materia:/var/lib/materia --entrypoint /usr/bin/git ghcr.io/stryan/materia:stable clone --branch main https://github.com/smores56/homelab /var/lib/materia/source; }'
+# :stable is Materia v0.8.3. Seed a clone of the state branch root so a fresh
+# edge or one upgraded from the pre-state-branch image reaches the first sync;
+# an old main-branch clone lacks the root MANIFEST.toml and is replaced. The
+# seeding runs from the pinned controller image's own /usr/bin/git, so the edge
+# image ships no host git dependency; the controller pulls that clone on every
+# run.
+ExecStartPre=/usr/bin/bash -c 'test -f /var/lib/materia/source/MANIFEST.toml || { rm -rf /var/lib/materia/source; /usr/bin/podman run --rm --network=host --security-opt label=disable --volume /var/lib/materia:/var/lib/materia --entrypoint /usr/bin/git ghcr.io/stryan/materia:stable clone --branch state https://github.com/smores56/homelab /var/lib/materia/source; }'
 # MATERIA_SCRIPTS_DIR is the hostman install target. The executor's
 # scripts_dir override does not move installs, so they would land in the
 # container's ephemeral /usr/local/bin.
@@ -51,8 +52,7 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --security-opt label=disable \
   --env MATERIA_SOURCE__KIND=git \
   --env MATERIA_SOURCE__URL=https://github.com/smores56/homelab \
-  --env MATERIA_SOURCE_SUBPATH=units/materia/state \
-  --env MATERIA_GIT__BRANCH=main \
+  --env MATERIA_GIT__BRANCH=state \
   --env MATERIA_HOSTNAME=smoresnet \
   --env MATERIA_ROLLBACK__KIND=service \
   --env MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts \

@@ -7,7 +7,12 @@ set -euo pipefail
 umask 077
 
 runtime_dir=${BACKUP_SECRETS_DIR:-/run/homelab/secrets}
-vault_file=${BACKUP_VAULT_FILE:-/var/lib/materia/source/units/materia/state/secrets/vault.yml}
+default_vault=/var/lib/materia/source/secrets/vault.yml
+# Transition fallback for the pre-state-branch source layout on main.
+if [[ ! -s $default_vault && -s /var/lib/materia/source/units/materia/state/secrets/vault.yml ]]; then
+  default_vault=/var/lib/materia/source/units/materia/state/secrets/vault.yml
+fi
+vault_file=${BACKUP_VAULT_FILE:-$default_vault}
 age_key=${BACKUP_AGE_KEY_FILE:-/var/lib/homelab/age/keys.txt}
 sops_bin=${SOPS_BIN:-sops}
 python_bin=${BACKUP_PYTHON_BIN:-/usr/libexec/homelab/venv/bin/python}

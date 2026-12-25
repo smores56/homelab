@@ -282,12 +282,12 @@ gh run watch "$(gh run list --workflow publish.yml --limit 1 --json databaseId -
 `edge:latest`, stages what it finds, and restarts only when something staged —
 userspace for a soft-reboot-capable deployment, full boot when the kernel or
 boot contract changed. `gateway-update.timer` runs the Materia sync at 04:30.
-The gateway component reads `units/materia/state` over Git with the machine age
-identity; the controller seeds `/var/lib/materia/source` when missing and
+The controller reads the `state` branch at its root over Git with the machine age
+identity; it seeds `/var/lib/materia/source` from branch `state` when missing and
 writes `/var/lib/materia/first-sync.complete` after success:
 
 ```sh
-systemctl cat gateway-update.service | grep MATERIA_SOURCE_SUBPATH
+systemctl cat gateway-update.service | grep MATERIA_GIT__BRANCH
 sudo systemctl start gateway-update.service
 sudo journalctl -b -u gateway-update.service --no-pager -n 80
 ls -l /var/lib/materia/first-sync.complete
@@ -357,7 +357,7 @@ installs both components under `/var/lib/materia/components/`, installs
 `websites/caddy-apply.sh` under `/var/lib/materia/scripts/`, and makes the
 generated `caddy.service` and `recovery.service` Quadlets available.
 `caddy-apply.sh` first restores the entire websites tree byte-for-byte from
-`/var/lib/materia/source/units/materia/state/components/websites` because
+`/var/lib/materia/source/components/websites` because
 Materia's text diff would otherwise mangle binary images/fonts, then runs the
 validation/probe flow when `/etc/caddy/site.env` exists. `caddy.service` is
 skipped until `edge-bootstrap` stages that file; the recovery image is pulled

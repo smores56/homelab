@@ -190,7 +190,7 @@ def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
     service_text = _read(UNIT / "state/systemd/materia-update.service")
     for needle in (
         "MATERIA_HOSTNAME=smorespro",
-        "MATERIA_SOURCE_SUBPATH=units/materia/state",
+        "MATERIA_GIT__BRANCH=state",
         "MATERIA_SOURCE__URL=https://github.com/smores56/homelab",
         "MATERIA_ATTRIBUTES=sops",
         "MATERIA_SOPS__BASE_DIR=secrets",
@@ -201,7 +201,11 @@ def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
         "ghcr.io/stryan/materia:stable update",
     ):
         assert needle in service_text
-    assert "git clone --branch main https://github.com/smores56/homelab" in " ".join(
+    assert "MATERIA_SOURCE_SUBPATH" not in service_text
+    assert "test -f /var/lib/materia/source/MANIFEST.toml" in " ".join(
+        _key_value(service, "ExecStartPre")
+    )
+    assert "git clone --branch state https://github.com/smores56/homelab" in " ".join(
         _key_value(service, "ExecStartPre")
     )
 

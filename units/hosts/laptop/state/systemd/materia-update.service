@@ -1,6 +1,7 @@
-# Materia applies the laptop's runtime state committed at units/materia/state.
-# The source is this repository over HTTPS with source_subpath, so a component,
-# unit or secret change lands by merging it: no bootc build and no reboot.
+# Materia applies the laptop's runtime state published on the `state` branch,
+# whose root is the native Materia repository. The source is this repository
+# over HTTPS, so a component, unit or secret change lands by merging to main
+# and letting CI publish the state branch: no bootc build and no reboot.
 #
 # The last applied commit lives in /var/lib/materia, and rollback.kind=service
 # makes Materia check out the previous revision and re-apply it when a service
@@ -39,7 +40,7 @@ ExecStartPre=/usr/bin/install -d -m 0755 /etc/containers/systemd
 # before it clones; seed the clone so a fresh laptop can reach the first sync.
 # The controller pulls it on every run; drop this when the pinned image carries
 # the upstream subpath fix.
-ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state || { rm -rf /var/lib/materia/source; /usr/bin/git clone --branch main https://github.com/smores56/homelab /var/lib/materia/source; }'
+ExecStartPre=/usr/bin/bash -c 'test -f /var/lib/materia/source/MANIFEST.toml || { rm -rf /var/lib/materia/source; /usr/bin/git clone --branch state https://github.com/smores56/homelab /var/lib/materia/source; }'
 # MATERIA_SCRIPTS_DIR is the hostman install target. The executor's scripts_dir
 # override does not move installs, so they would land in the container's
 # ephemeral /usr/local/bin.
@@ -52,8 +53,7 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --security-opt label=disable \
   --env MATERIA_SOURCE__KIND=git \
   --env MATERIA_SOURCE__URL=https://github.com/smores56/homelab \
-  --env MATERIA_SOURCE_SUBPATH=units/materia/state \
-  --env MATERIA_GIT__BRANCH=main \
+  --env MATERIA_GIT__BRANCH=state \
   --env MATERIA_HOSTNAME=smorespro \
   --env MATERIA_ROLLBACK__KIND=service \
   --env MATERIA_ATTRIBUTES=sops \

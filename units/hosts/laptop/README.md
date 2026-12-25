@@ -116,7 +116,7 @@ runtime vault on the same terms as smortress and the edge. `unit.toml` selects
 module. The static image installs the minimal container policy,
 `policycoreutils` and `podman`, labels `/var/lib/materia/scripts` `bin_t`, and
 ships no boot-secrets or boot-vault content. The controller pulls
-`https://github.com/smores56/homelab` at `units/materia/state` after
+`https://github.com/smores56/homelab` branch `state` at its root after
 `network-online.target`, decrypts the central vault with SOPS using the
 operator-staged root-only machine age identity at
 `/var/lib/homelab/age/keys.txt`, and writes

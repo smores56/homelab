@@ -19,8 +19,7 @@ Host unit for the `smortress` server.
   runtime secrets index ships. Agent config templates are Materia component
   content under `units/materia/state/components/agent/templates/`.
 - `state/systemd/`: server-owned systemd units and mounts copied into the
-  image, including `materia-update.service` with source subpath
-  `units/materia/state`.
+  image, including `materia-update.service`, which reads branch `state` at its root.
 - `state/scripts/`: standalone POSIX shell entry points:
   - `boot-counter.sh` installs greenboot's GRUB snippet at `/boot/grub2/custom.cfg`
   - `update-restart.sh` records the restart the update window took

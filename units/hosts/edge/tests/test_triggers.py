@@ -108,7 +108,7 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
     service = service_path.read_text(encoding="utf-8")
     for needle in (
         "MATERIA_HOSTNAME=smoresnet",
-        "MATERIA_SOURCE_SUBPATH=units/materia/state",
+        "MATERIA_GIT__BRANCH=state",
         "MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts",
         "MATERIA_ATTRIBUTES=sops",
         "MATERIA_SOPS__BASE_DIR=secrets",
@@ -117,13 +117,14 @@ def test_materia_controller_ships_enabled_and_replaces_edge_sysext(
         "--volume /var/lib/homelab/age:/run/materia-age:ro",
         "OnFailure=deploy-page@%n.service",
         "Requires=podman.socket",
-        "ExecStartPre=/usr/bin/bash -c 'test -d /var/lib/materia/source/units/materia/state",
-        "--entrypoint /usr/bin/git ghcr.io/stryan/materia:stable clone --branch main https://github.com/smores56/homelab /var/lib/materia/source",
+        "ExecStartPre=/usr/bin/bash -c 'test -f /var/lib/materia/source/MANIFEST.toml",
+        "--entrypoint /usr/bin/git ghcr.io/stryan/materia:stable clone --branch state https://github.com/smores56/homelab /var/lib/materia/source",
         "--volume /var/lib/materia:/var/lib/materia",
         "ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete",
         "WantedBy=multi-user.target",
     ):
         assert needle in service
+    assert "MATERIA_SOURCE_SUBPATH" not in service
     timer = timer_path.read_text(encoding="utf-8").splitlines()
     assert "Unit=gateway-update.service" in timer
     assert "OnCalendar=*-*-* 04:30:00 America/New_York" in timer
