@@ -77,13 +77,13 @@ payloads and conflicting target ownership. Put local `[env]` variables in
 
 The user domain is Python first: `units/dotfiles/engine/src/homelab/dotfiles/`
 holds CLIs for secret decryption, user dirs, sudo handles, desktop theme, the
-zjstatus plugin and the bootstrap task, exposed as `homelab-dotfiles-*`
-console entrypoints. `state/scripts/` keeps one thin POSIX shim per converted
-tool and dispatches to those modules. Raw shell remains only for glue that runs
-before mise/Python exists (`bootstrap.sh`, `install-mise.sh`, `detect-envs.sh`),
-the cbonsai and YubiKey detector build scripts, the ad hoc Umbriel
-focus-or-tab source helper, interactive launchers, JXA/Claude hooks and the C++
-helper source.
+OpenCode desktop seed, the zjstatus plugin and the bootstrap task, exposed as
+`homelab-dotfiles-*` console entrypoints. `state/scripts/` keeps one thin POSIX
+shim per converted tool and dispatches to those modules. Raw shell remains only
+for glue that runs before mise/Python exists (`bootstrap.sh`, `install-mise.sh`,
+`detect-envs.sh`), the cbonsai and YubiKey detector build scripts, the ad hoc
+Umbriel focus-or-tab source helper, interactive launchers, JXA/Claude hooks and
+the C++ helper source.
 
 | If it fails with | Do this |
 | --- | --- |
@@ -138,7 +138,7 @@ and personal share only `common`.
 | --- | --- | --- |
 | `common` | all | fish, mitos, local-only zellij session `main`, yazi, lazygit, gh-stack, `sdlc`, shared env, global mise config, wallpaper mirror helper |
 | `personal` | smortress, smorespro | personal git identity, tailnet `smortress` route, `r`/`gc`/`sm`/`sn` helpers |
-| `desktop-linux` | smorespro | clipboard/trash helpers, `td` todo abbreviation, GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio, OpenCode), rclone, daily wallpaper mirror timer, sudo agent/YubiKey units, Luciole, GTK3 dark base, native Zen and 1Password, Rosé Pine Moon theme and Noctalia templates |
+| `desktop-linux` | smorespro | clipboard/trash helpers, `td` todo abbreviation, GUI Flatpaks (Bazaar, Steam, Discord, Krita, VLC, Transmission, Evince, Obsidian, GIMP, Fastmail, MuseScore Studio), official self-updating OpenCode desktop, rclone, daily wallpaper mirror timer, sudo agent/YubiKey units, Luciole, GTK3 dark base, native Zen and 1Password, Rosé Pine Moon theme and Noctalia templates |
 | `desktop-macos` | smoreswork | AeroSpace, screenshot helper, Zellij.app, macOS defaults, zsh login shell, rclone and daily launchd wallpaper mirror |
 | `work` | smoreswork | work env and git identity, work remotes over https, Claude Code (rules, settings, skills, `ccline`), Docker Desktop; no personal vault outputs |
 
@@ -198,14 +198,19 @@ own password file. On the work Mac `opencode` is the local client and `a` runs
 it. On personal machines `a` targets the coding server, `al` this machine's
 local service, and `as` the assistant.
 
-OpenCode desktop is the Flathub `ai.opencode.opencode` app declared in the
-`desktop-linux` mise profile; the host CLI is the mise tool
-`github:sst/opencode`. The Flathub sandbox shares home, network and media; use
-`flatpak-spawn --host <command>` for host tools or disable with
-`flatpak override --user --no-talk-name=org.freedesktop.Flatpak
-ai.opencode.opencode`; extra paths/env use `flatpak override --user
---filesystem=...` or `--env=...`. App state stays under
-`~/.var/app/ai.opencode.opencode`. The host CLI and agent tools install into
+OpenCode desktop is the official self-updating Linux install under
+`~/.local/opt/opencode-desktop`, seeded once by the `desktop-linux` profile's
+post-packages hook (`scripts/install-opencode-desktop.sh`) and updated in place
+by upstream's own updater. After the first install, its desktop entry
+`~/.local/share/applications/ai.opencode.desktop.desktop` and hicolor
+`opencode.png` icons belong to upstream, not dotfiles. The hook skips when a
+valid `install.json` records `xdg_registered: true`; otherwise it removes known
+AppImage-era helpers, AppImages, desktop entry and icons, fetches the latest
+Linux x86_64 archive from the update feed, verifies its SHA-256, safely extracts
+it and runs `bin/opencode --install-linux --prefix`. It leaves the owner's
+`~/.local/bin/opencode` CLI wrapper untouched. No Flatpak or AppImage is
+involved. The host CLI is the mise tool `github:sst/opencode`; the
+owner wrapper prefers its shim. The host CLI and agent tools install into
 per-agent state through the component's pinned settings.
 
 Syncthing and Stremio are Materia system components (`syncthing-laptop` and

@@ -537,11 +537,14 @@ set `ZEN_VERSION`, `ZEN_URL`, `ZEN_SHA256_AMD64` in `zen.env`. Let the publish
 job republish the credential layer; no image rebuild is needed. Tailscale moves
 with the host base.
 
-## 10. Fresh-install Flatpak cutover and verification
+## 10. Fresh-install Flatpak and OpenCode desktop cutover and verification
 
 Desktop GUI apps are user Flatpaks installed by the `desktop-linux` mise
-profile; OpenCode desktop is `ai.opencode.opencode`, CLI is
-`github:sst/opencode`. After image/layers are current and `d` applied dotfiles:
+profile. OpenCode desktop is not a Flatpak: the profile's post-packages hook
+seeds the official self-updating Linux install into
+`~/.local/opt/opencode-desktop` once, and OpenCode's own updater then owns
+releases, its app-menu entry and icons. The host CLI is `github:sst/opencode`.
+After image/layers are current and `d` applied dotfiles:
 
 ### Verify the Flatpak lane
 
@@ -556,16 +559,35 @@ systemctl --user status dev.mise.flatpak-update.service
 The updater runs `flatpak update --user --noninteractive --assumeyes` daily.
 Launch Bazaar and confirm Flathub apps open.
 
+### Retire the old OpenCode Flatpak once
+
+On a laptop that previously installed `ai.opencode.opencode`, close it and
+remove the Flatpak. Its old `~/.var/app/ai.opencode.opencode` tree is optional
+to delete, and contains the abandoned
+`cache/@opencodedesktop-updater/pending/opencode-desktop-linux-amd64.deb`:
+
+```sh
+flatpak uninstall --user --noninteractive ai.opencode.opencode || true
+rm -rf ~/.var/app/ai.opencode.opencode
+```
+
+The new installer is native and records its own state under
+`~/.local/opt/opencode-desktop` and `~/.local/share`.
+
 ### Verify the desktop defaults
 
 ```sh
 xdg-mime query default inode/directory          # dev.noctalia.luciole.desktop
 xdg-mime query default x-scheme-handler/mailto  # com.fastmail.Fastmail.desktop
+xdg-mime query default x-scheme-handler/opencode  # ai.opencode.desktop.desktop
 xdg-mime query default text/calendar            # com.fastmail.Fastmail.desktop
 xdg-mime query default x-scheme-handler/webcal  # com.fastmail.Fastmail.desktop
 grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
 #   default=umbriel;gtk
 #   org.freedesktop.impl.portal.FileChooser=luciole;gtk
+grep -q '"xdg_registered": true' ~/.local/opt/opencode-desktop/install.json
+grep -q '^X-OpenCode-Managed=true' \
+  ~/.local/share/applications/ai.opencode.desktop.desktop
 ```
 
 - `Mod+O` opens Luciole; a Flatpak file dialog uses Luciole with GTK fallback.
@@ -573,11 +595,11 @@ grep -A2 '^\[preferred\]' ~/.config/xdg-desktop-portal/portals.conf
   `.ics` file and webcal handlers.
 - After the owner migration, check Noctalia's CalDAV file metadata only:
   `stat -c '%a %n' ~/.config/noctalia/fastmail-caldav-password` (600).
-- OpenCode desktop sandbox: sharing network/home/media, `flatpak-spawn --host`
-  reaches host tools; disable with `flatpak override --user
-  --no-talk-name=org.freedesktop.Flatpak ai.opencode.opencode`; extra needs use
-  `--filesystem`/`--env`; state stays under `~/.var/app/ai.opencode.opencode`.
-  The host CLI is `~/.local/share/mise/shims/opencode`.
+- OpenCode desktop: the hook seeded it before dotfiles with
+  `xdg_registered: true`; `Mod+A` opens it (or `gtk-launch
+  ai.opencode.desktop.desktop`). Future releases come from OpenCode's own
+  updater, `~/.local/bin/opencode` stays the owner's CLI wrapper, and
+  `~/.local/share/mise/shims/opencode` is the host CLI.
 - The laptop coding agent is the rootful numeric `agent-coding` container
   (`1000:1000`, state `/var/lib/state/agent/coding`, Documents read-write via
   the tmpfiles ACL, config read-only at `/opt/agent-config`, Wolfi base, pinned

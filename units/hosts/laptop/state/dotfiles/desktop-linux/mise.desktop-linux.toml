@@ -7,7 +7,8 @@
 
 # The GUI apps Flathub ships are user Flatpaks here; 1Password and Zen stay
 # native because both need the host (Zen talks to the native 1Password app),
-# and the OpenCode desktop client is Flathub's ai.opencode.opencode app.
+# while OpenCode desktop is the upstream self-updating Linux install seeded by
+# the post-packages hook below.
 [bootstrap.packages]
 "flatpak-user:io.github.kolunmi.Bazaar" = { version = "latest", os = ["linux"] }
 "flatpak-user:com.valvesoftware.Steam" = { version = "latest", os = ["linux"] }
@@ -22,7 +23,6 @@
 "flatpak-user:org.musescore.MuseScore" = { version = "latest", os = ["linux"] }
 # GTK3 has no color-scheme; every sandboxed GTK3 app reads the dark base.
 "flatpak-user:org.gtk.Gtk3theme.adw-gtk3-dark" = { version = "latest", os = ["linux"] }
-"flatpak-user:ai.opencode.opencode" = { version = "latest", os = ["linux"] }
 
 [bootstrap.hooks.pre-packages]
 description = "add the user Flathub remote"
@@ -49,14 +49,15 @@ fi'''
 [env]
 XDG_DATA_DIRS = "{{ env.HOME }}/.local/share:{{ env.HOME }}/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
 
-# The desktop hand-off after packages: scripts/install-desktop-theme.sh installs
-# the pinned icon pack and writes the gsettings, before the dotfiles, when the
-# theme paths do not exist yet.
+# The desktop hand-off after packages: install-desktop-theme.sh installs the
+# pinned icon pack and writes the gsettings; install-opencode-desktop.sh seeds
+# the official self-updating OpenCode desktop once before the dotfiles.
 [bootstrap.hooks.post-packages]
-description = "install the desktop theme"
+description = "install the desktop theme and seed OpenCode desktop"
 run = '''[ "$(uname -s)" = Linux ] || exit 0
 checkout="{{ mise_config_dir | canonicalize | dirname }}"
-sh "$checkout/scripts/install-desktop-theme.sh"'''
+sh "$checkout/scripts/install-desktop-theme.sh"
+sh "$checkout/scripts/install-opencode-desktop.sh"'''
 
 # The sudo tap needs the agent before any terminal exists: a user unit on a
 # fixed socket, not per-shell, so one loaded credential survives every terminal.

@@ -183,14 +183,15 @@ case $env_set in
   *desktop-linux*)
     absent "$HOME/.local/bin/opencode-desktop"
     absent "$HOME/.local/bin/opencode-desktop-seed"
-    absent "$HOME/.local/share/applications/ai.opencode.desktop.desktop"
+    absent "$HOME/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage"
+    absent "$HOME/.local/opt/opencode-desktop/opencode-desktop-linux-arm64.AppImage"
     absent "$HOME/.local/bin/umbriel-focus-or-tab"
     mode_is "$HOME/.local/bin/umbriel-move" 755
     mode_is "$HOME/.local/bin/umbriel-layout" 755
     present "$HOME/.config/mimeapps.list"
     present "$HOME/.local/share/applications/dev.zellij.Zellij.desktop"
-    grep -q 'x-scheme-handler/opencode=ai.opencode.opencode.desktop' "$HOME/.config/mimeapps.list" ||
-      fail "the OpenCode Flatpak is not the opencode scheme handler"
+    grep -q 'x-scheme-handler/opencode=ai.opencode.desktop.desktop' "$HOME/.config/mimeapps.list" ||
+      fail "the OpenCode desktop app is not the opencode scheme handler"
     ;;
 esac
 present "$HOME/.config/git/machine.inc"

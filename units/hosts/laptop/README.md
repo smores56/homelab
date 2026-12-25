@@ -167,11 +167,13 @@ are in `runbook.md` §13.
   custom python-base image, check modules or full tooling package reach the
   image.
 - The runtime and desktop tools not in layers: Zellij, jq, ImageMagick,
-  wl-clipboard and OpenCode CLI are mise user tools;
-  `ai.opencode.opencode` and other GUI apps are user Flatpaks from the
-  `desktop-linux` profile; Syncthing and Stremio are Materia components
-  (`syncthing-laptop`, `stremio`). Tailscale is in the base image and joined
-  manually, with `tailscale-operator.service` preserving the operator grant.
+  wl-clipboard and OpenCode CLI are mise user tools; other GUI apps are user
+  Flatpaks from the `desktop-linux` profile, while OpenCode desktop is the
+  official self-updating Linux install seeded once into
+  `~/.local/opt/opencode-desktop` by that profile's post-packages hook;
+  Syncthing and Stremio are Materia components (`syncthing-laptop`, `stremio`).
+  Tailscale is in the base image and joined manually, with
+  `tailscale-operator.service` preserving the operator grant.
 - Remaining runtime shell files under `state/`:
   `state/rootfs/usr/libexec/image-update-window`,
   `state/rootfs/usr/libexec/dp-edid-reprobe`,

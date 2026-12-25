@@ -276,16 +276,13 @@ def test_dotfiles_groups_select_expected_layout_and_fixed_copies(
     for key in (
         "~/.local/bin/opencode-desktop",
         "~/.local/bin/opencode-desktop-seed",
-        "~/.local/share/applications/ai.opencode.desktop.desktop",
         "~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage",
         "~/.local/opt/opencode-desktop/opencode-desktop-linux-arm64.AppImage",
-        "~/.local/share/icons/hicolor/32x32/apps/opencode.png",
-        "~/.local/share/icons/hicolor/64x64/apps/opencode.png",
-        "~/.local/share/icons/hicolor/128x128/apps/opencode.png",
-        "~/.local/share/icons/hicolor/256x256/apps/opencode.png",
-        "~/.local/share/icons/hicolor/512x512/apps/opencode.png",
     ):
         assert desktop[key]["mode"] == "absent", key
+    # The upstream OpenCode desktop installer and its updates own these XDG files.
+    assert "~/.local/share/applications/ai.opencode.desktop.desktop" not in desktop
+    assert not any(key.endswith("/apps/opencode.png") for key in desktop)
     assert "~/.config/glance/glance.yml" not in desktop
     assert "~/.config/containers/systemd" not in desktop
     assert "~/.local/bin/wallpapers" not in desktop
@@ -609,10 +606,7 @@ def test_desktop_linux_flatpaks_cover_gui_apps_with_native_zen(
         "os": ["linux"],
     }
     assert "flatpak-user:app.zen_browser.zen" not in packages
-    assert packages["flatpak-user:ai.opencode.opencode"] == {
-        "version": "latest",
-        "os": ["linux"],
-    }
+    assert "flatpak-user:ai.opencode.opencode" not in packages
     assert "flatpak-user:com.mitchellh.ghostty" not in packages
     assert "flatpak-user:com.fastmail.Fastmail" in packages
     assert "flatpak-user:org.gimp.GIMP" in packages
@@ -678,7 +672,35 @@ def test_caffeine_keybinds_toggle_and_control_center_moves(
     assert "`A` control center, `C` caffeine" in page
 
 
-def test_laptop_user_tools_and_opencode_flatpak_are_declared(
+def test_desktop_linux_seeds_the_official_opencode_desktop_install(
+    dotfiles_group: Path,
+) -> None:
+    desktop = load_toml(profile_config(dotfiles_group, "desktop-linux"))
+    hook = desktop["bootstrap"]["hooks"]["post-packages"]
+    assert "scripts/install-opencode-desktop.sh" in hook["run"]
+    assert "scripts/install-desktop-theme.sh" in hook["run"]
+    assert "flatpak-user:ai.opencode.opencode" not in desktop["bootstrap"]["packages"]
+    assert "flatpak-user:com.mitchellh.ghostty" not in desktop["bootstrap"]["packages"]
+    mimeapps = (profile_home(dotfiles_group, "desktop-linux") / ".config/mimeapps.list").read_text(
+        encoding="utf-8"
+    )
+    assert "x-scheme-handler/opencode=ai.opencode.desktop.desktop" in mimeapps
+    assert "ai.opencode.opencode" not in mimeapps
+    umbriel = (
+        profile_home(dotfiles_group, "desktop-linux") / ".config/umbriel/config.toml.tera"
+    ).read_text(encoding="utf-8")
+    assert 'match.app_id = "^ai[.]opencode[.]desktop$"' in umbriel
+    assert "ai[.]opencode[.]opencode" not in umbriel
+    layout = (
+        profile_home(dotfiles_group, "desktop-linux") / ".local/bin/umbriel-layout"
+    ).read_text(encoding="utf-8")
+    assert "gtk-launch ai.opencode.desktop.desktop" in layout
+    assert layout.count("ai[.]opencode[.]desktop") == 2
+    assert "ai[.]opencode[.]opencode" not in layout
+    assert "flatpak run" not in layout
+
+
+def test_laptop_user_tools_and_syncthing_are_declared(
     dotfiles_group: Path, state_root: Path
 ) -> None:
     global_dir = state_root / "global"
@@ -707,21 +729,6 @@ def test_laptop_user_tools_and_opencode_flatpak_are_declared(
     assert "syncthing" not in desktop["bootstrap"].get("services", {})
     systemd = profile_home(dotfiles_group, "desktop-linux") / ".config/containers/systemd"
     assert not systemd.exists()
-    assert desktop["bootstrap"]["packages"]["flatpak-user:ai.opencode.opencode"]
-    assert "flatpak-user:com.mitchellh.ghostty" not in desktop["bootstrap"]["packages"]
-    mimeapps = (profile_home(dotfiles_group, "desktop-linux") / ".config/mimeapps.list").read_text(
-        encoding="utf-8"
-    )
-    assert "x-scheme-handler/opencode=ai.opencode.opencode.desktop" in mimeapps
-    umbriel = (
-        profile_home(dotfiles_group, "desktop-linux") / ".config/umbriel/config.toml.tera"
-    ).read_text(encoding="utf-8")
-    assert 'match.app_id = "^ai[.]opencode[.]opencode$"' in umbriel
-    layout = (
-        profile_home(dotfiles_group, "desktop-linux") / ".local/bin/umbriel-layout"
-    ).read_text(encoding="utf-8")
-    assert "flatpak run ai.opencode.opencode" in layout
-    assert "ai[.]opencode[.]desktop" not in layout
 
 
 def test_opencode_cli_wrappers_prefer_the_mise_shim_and_keep_a_fallback(
@@ -741,7 +748,11 @@ def test_desktop_linux_has_no_retired_opencode_appimage_files(dotfiles_group: Pa
     for relative in (
         ".local/bin/opencode-desktop",
         ".local/bin/opencode-desktop-seed",
-        ".local/share/applications/ai.opencode.desktop.desktop",
-        ".local/share/icons/hicolor/32x32/apps/opencode.png",
+        ".local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage",
+        ".local/opt/opencode-desktop/opencode-desktop-linux-arm64.AppImage",
     ):
         assert not (desktop_home / relative).exists(), relative
+    # The upstream OpenCode installer owns these XDG files; dotfiles must
+    # neither ship nor retire them.
+    assert not (desktop_home / ".local/share/applications/ai.opencode.desktop.desktop").exists()
+    assert not list((desktop_home / ".local/share/icons").glob("hicolor/*/apps/opencode.png"))
