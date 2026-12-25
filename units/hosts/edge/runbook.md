@@ -101,7 +101,7 @@ kit root-only before the first Materia sync:
 sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
 sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
   /var/lib/homelab/age/keys.txt
-sudo systemctl start gateway-update.service
+sudo systemctl restart gateway-update.service
 ```
 
 A fresh or reinstalled edge boots degraded until the first successful Materia
@@ -288,7 +288,7 @@ writes `/var/lib/materia/first-sync.complete` after success:
 
 ```sh
 systemctl cat gateway-update.service | grep MATERIA_GIT__BRANCH
-sudo systemctl start gateway-update.service
+sudo systemctl restart gateway-update.service
 sudo journalctl -b -u gateway-update.service --no-pager -n 80
 ls -l /var/lib/materia/first-sync.complete
 sudo podman run --rm --network=none --security-opt label=disable \
@@ -387,7 +387,7 @@ A failed sync keeps the marker and pages through `OnFailure`; re-run the
 controller after fixing the cause:
 
 ```sh
-sudo systemctl start gateway-update.service
+sudo systemctl restart gateway-update.service
 journalctl -b -u gateway-update.service --no-pager -n 80
 ```
 
@@ -575,7 +575,7 @@ dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
 The body names `mx: us1-smtp.messagingengine.com` and
 `mx: us2-smtp.messagingengine.com`. A certificate error means the edge has not
 synced the gateway component; wait for 04:30 or run
-`sudo systemctl start gateway-update.service`, then
+`sudo systemctl restart gateway-update.service`, then
 `sudo systemctl start caddy-apply.service`. Bump `mail_mta_sts_id` whenever the
 document changes, in the same commit, so senders re-fetch. Start with
 `mode: testing`; move to `enforce` after a week of clean `_smtp._tls` reports.

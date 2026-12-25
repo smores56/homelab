@@ -204,7 +204,7 @@ boot and `gateway-update.timer` at 04:30, and greenboot waits for
 ```sh
 sudo systemctl start image-update.service   # one image window, now
 journalctl -u image-update.service -n 50 --no-pager
-sudo systemctl start gateway-update.service # one Materia sync, now
+sudo systemctl restart gateway-update.service # one Materia sync, now
 journalctl -b -u gateway-update.service --no-pager -n 50
 sudo bootc status
 sudo bootc rollback --apply                 # back to the previous deployment

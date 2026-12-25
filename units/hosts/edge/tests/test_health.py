@@ -242,7 +242,7 @@ def test_controller_writes_first_sync_marker_after_success(health_env: HealthEnv
     controller = (
         health_env.repo_root / "units/hosts/edge/state/systemd/gateway-update.service"
     ).read_text(encoding="utf-8")
-    assert "ExecStartPost=/usr/bin/touch /var/lib/materia/first-sync.complete" in controller
+    assert "ExecStartPre=/usr/bin/touch /var/lib/materia/first-sync.complete" in controller
     assert "OnFailure=deploy-page@%n.service" in controller
     assertions = health_env.assertions.read_text(encoding="utf-8")
     assert "first-sync.complete" in assertions

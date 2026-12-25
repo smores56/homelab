@@ -1,15 +1,16 @@
-# Apply the laptop runtime state repository on a clock and after resume. The
-# boot-start of materia-update.service is the first-sync path; the timer is the
-# steady state and catches up a missed window because a laptop sleeps.
+# Drift-repair backstop for the laptop server-mode controller. The controller
+# reconciles every 30 seconds while online; this daily restart re-runs its
+# initial sync and resets the loop. The boot-start of materia-update.service is
+# the first-sync path; Persistent=true catches up a missed window after sleep.
 [Unit]
-Description=Apply the Materia laptop state repository
+Description=Restart the Materia laptop state repository controller
 Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/laptop/runbook.md
 
 [Timer]
 OnCalendar=*-*-* 05:00:00 America/New_York
 RandomizedDelaySec=300
 Persistent=true
-Unit=materia-update.service
+Unit=materia-update-backstop.service
 
 [Install]
 WantedBy=timers.target

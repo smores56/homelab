@@ -854,7 +854,7 @@ If the first boot controller failed before the key was staged, start it by hand
 once the key is in place:
 
 ```sh
-sudo systemctl start materia-update.service
+sudo systemctl restart materia-update.service
 sudo journalctl -b -u materia-update.service --no-pager -n 80
 ```
 
@@ -886,7 +886,7 @@ has no `OnFailure=deploy-page` target and writes no marker on failure because
 `ExecStartPost` runs only after a successful controller exit. The persistent
 timer runs daily at 05:00 `America/New_York` with a 300-second delay, so a
 missed window catches up and a failed sync retries;
-`sudo systemctl start materia-update.service` is the manual retry. A successful
+`sudo systemctl restart materia-update.service` is the manual retry. A successful
 first sync writes `/var/lib/materia/first-sync.complete`; never create that
 marker by hand.
 
@@ -945,6 +945,6 @@ uv run --locked --all-packages pytest units/hosts/laptop/tests -q
 
 A failed first sync is a runtime fault, not a reason to reboot: fix the staged
 key permissions, network/tailnet or repository reachability and run
-`sudo systemctl start materia-update.service`. The next boot or manual start is
+`sudo systemctl restart materia-update.service`. The next boot or manual start is
 the retry. A failed unit while the local shell is healthy is the expected
 degraded state; investigate its journal rather than bypassing the marker.

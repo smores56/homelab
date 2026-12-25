@@ -12,11 +12,14 @@ backup block in `backups/MANIFEST.toml` are rendered from the single
 declarative spec in `units/tooling/src/homelab/tooling/backups.py` and checked
 in under the component tree; the rest of the native tree is hand-maintained.
 
-The server, edge and laptop Materia controllers read the source subdirectory
-over Git:
+The server, edge and laptop Materia controllers run `materia server` against
+the `state` branch root over Git:
 
 ```sh
 MATERIA_GIT__BRANCH=state
+MATERIA_SERVER__UPDATE_INTERVAL=30
+MATERIA_SERVER__URL=localhost:6284
+MATERIA_SERVER__UPDATE_WEBHOOK=true
 MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts
 MATERIA_ATTRIBUTES=sops
 MATERIA_SOPS__BASE_DIR=secrets
@@ -24,13 +27,17 @@ MATERIA_SOPS__VAULTS=vault.yml
 SOPS_AGE_KEY_FILE=/run/materia-age/keys.txt
 ```
 
-Each controller mounts `/var/lib/homelab/age` read-only at `/run/materia-age`;
-the root-only machine age identity at `/var/lib/homelab/age/keys.txt` is
+Each controller runs one `materia update` in `ExecStartPre` on every start and
+only then starts the 30-second server loop; the edge and laptop write
+`/var/lib/materia/first-sync.complete` only after that initial update exits 0.
+The daily timer restarts the controller as a drift-repair backstop. Each
+controller mounts `/var/lib/homelab/age` read-only at `/run/materia-age`; the
+root-only machine age identity at `/var/lib/homelab/age/keys.txt` is
 operator-staged from the recovery kit, never baked into an image. The laptop
-(`smorespro`) syncs after `network-online.target` on a persistent daily timer;
-its tailnet join is manual (`sudo tailscale up --ssh=false --operator=smores`)
-with no auth-key file or shipped join unit, and a failed sync leaves the local
-shell usable and writes no `/var/lib/materia/first-sync.complete` marker.
+(`smorespro`) syncs after `network-online.target`; its tailnet join is manual
+(`sudo tailscale up --ssh=false --operator=smores`) with no auth-key file or
+shipped join unit, and a failed sync leaves the local shell usable and writes
+no `/var/lib/materia/first-sync.complete` marker.
 
 The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 (`src/homelab/materia/`) and the pytest native contract suite (`tests/`).

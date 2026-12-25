@@ -1,0 +1,12 @@
+# Daily drift-repair backstop for the long-running Materia controller: a
+# restart re-runs the controller's ExecStartPre initial update and resets the
+# server-mode loop. The update loop itself is the primary reconcile path.
+[Unit]
+Description=Restart the Materia state controller for https://github.com/smores56/homelab/blob/main/units/hosts/edge/runbook.md
+Documentation=https://github.com/smores56/homelab/blob/main/units/hosts/edge/runbook.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block restart gateway-update.service

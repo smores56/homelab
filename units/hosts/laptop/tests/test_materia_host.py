@@ -167,7 +167,7 @@ def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
     assert not (UNIT / "state/systemd/tailscale-up.service").exists()
 
     assert _key_value(service, "Description") == [
-        "Materia: apply the laptop runtime state repository"
+        "Materia: reconcile the laptop runtime state repository"
     ]
     assert "Requires=podman.socket" in service
     after = " ".join(_key_value(service, "After"))
@@ -175,12 +175,12 @@ def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
     assert "podman.socket" in after
     assert "tailscale-up.service" not in after
     assert _key_value(service, "Wants") == ["network-online.target"]
-    assert _key_value(service, "Type") == ["oneshot"]
+    assert _key_value(service, "Type") == ["simple"]
     assert _key_value(service, "WantedBy") == ["multi-user.target"]
     assert _key_value(service, "TimeoutStartSec") == ["900"]
-    assert _key_value(service, "ExecStartPost") == [
-        "/usr/bin/touch /var/lib/materia/first-sync.complete"
-    ]
+    assert _key_value(service, "Restart") == ["always"]
+    assert _key_value(service, "RestartSec") == ["15"]
+    assert _key_value(service, "ExecStartPost") == []
     assert "RemainAfterExit" not in _read(UNIT / "state/systemd/materia-update.service")
     assert not any(line.startswith(("Before=", "After=")) and "greetd" in line for line in service)
     assert not any(
@@ -199,6 +199,11 @@ def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
         "--volume /var/lib/homelab/age:/run/materia-age:ro",
         "/run/podman/podman.sock:/run/podman/podman.sock",
         "ghcr.io/stryan/materia:stable update",
+        "ghcr.io/stryan/materia:stable server",
+        "MATERIA_SERVER__UPDATE_INTERVAL=30",
+        "MATERIA_SERVER__URL=localhost:6284",
+        "MATERIA_SERVER__UPDATE_WEBHOOK=true",
+        "ExecStartPre=/usr/bin/touch /var/lib/materia/first-sync.complete",
     ):
         assert needle in service_text
     assert "MATERIA_SOURCE_SUBPATH" not in service_text
@@ -208,21 +213,46 @@ def test_controller_orders_after_network_and_never_blocks_local_shell() -> None:
     assert "git clone --branch state https://github.com/smores56/homelab" in " ".join(
         _key_value(service, "ExecStartPre")
     )
+    raw = _read(UNIT / "state/systemd/materia-update.service").splitlines()
+    update = next(
+        i
+        for i, line in enumerate(raw)
+        if line.startswith("ExecStartPre=") and "--name materia-sync" in line
+    )
+    marker = next(
+        i
+        for i, line in enumerate(raw)
+        if line == "ExecStartPre=/usr/bin/touch /var/lib/materia/first-sync.complete"
+    )
+    assert update < marker
 
     assert "OnCalendar=*-*-* 05:00:00 America/New_York" in timer
     assert "RandomizedDelaySec=300" in timer
     assert "Persistent=true" in timer
-    assert "Unit=materia-update.service" in timer
+    assert "Unit=materia-update-backstop.service" in timer
     assert _key_value(timer, "WantedBy") == ["timers.target"]
+    backstop = _unit_lines(UNIT / "state/systemd/materia-update-backstop.service")
+    assert _key_value(backstop, "Type") == ["oneshot"]
+    assert _key_value(backstop, "ExecStart") == [
+        "/usr/bin/systemctl --no-block restart materia-update.service"
+    ]
 
 
 def test_sync_failure_leaves_no_marker_and_no_boot_block() -> None:
     service = UNIT / "state/systemd/materia-update.service"
     lines = _unit_lines(service)
-    # ExecStartPost is unprefixed, so systemd skips the marker touch when the
-    # podman sync exits non-zero. No other path writes the marker in the image.
+    # The marker touch is the last ExecStartPre, after the initial podman sync:
+    # systemd skips it when that sync exits non-zero, and no other path writes
+    # the marker in the image.
+    raw = _read(service).splitlines()
     posts = _key_value(lines, "ExecStartPost")
-    assert posts == ["/usr/bin/touch /var/lib/materia/first-sync.complete"]
+    assert posts == []
+    marker = "ExecStartPre=/usr/bin/touch /var/lib/materia/first-sync.complete"
+    assert raw.index(marker) > next(
+        i
+        for i, line in enumerate(raw)
+        if line.startswith("ExecStartPre=") and "--name materia-sync" in line
+    )
     assert not any("first-sync.complete" in line for line in _key_value(lines, "ExecStopPost"))
     rootfs = UNIT / "state/rootfs"
     assert not any(
@@ -239,7 +269,7 @@ def test_sync_failure_leaves_no_marker_and_no_boot_block() -> None:
     assert "Persistent=true" in _read(UNIT / "state/systemd/materia-update.timer")
     runbook = _read(UNIT / "runbook.md")
     assert "does not block the local shell" in runbook
-    assert "sudo systemctl start materia-update.service" in runbook
+    assert "sudo systemctl restart materia-update.service" in runbook
 
 
 def test_no_staged_secret_or_key_enters_laptop_image() -> None:
@@ -289,7 +319,7 @@ def test_runbook_and_readme_document_provisioning_health_and_drift() -> None:
         "sudo install -d -m 0700 -o root -g root /var/lib/homelab/age",
         "sudo install -m 0600 -o root -g root",
         "sudo tailscale up --ssh=false --operator=smores",
-        "sudo systemctl start materia-update.service",
+        "sudo systemctl restart materia-update.service",
         "/var/lib/materia/first-sync.complete",
         "sudo journalctl -b -u materia-update.service --no-pager",
         "sudo git -C /var/lib/materia/source rev-parse HEAD",

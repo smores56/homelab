@@ -110,7 +110,7 @@ has its own asset `<host>-<layer>.sysext.raw`, `.prev`, release stream and
 ## Materia host
 
 The laptop is a Materia host, not an exception: rootful Podman socket,
-`materia-update.service`/`materia-update.timer` controller and the central
+`materia-update.service`/`.timer` server-mode controller with its backstop unit and the central
 runtime vault on the same terms as smortress and the edge. `unit.toml` selects
 `materia-runtime` and `container-policy` and no boot-vault or boot-secrets
 module. The static image installs the minimal container policy,
@@ -143,8 +143,8 @@ so the broker service is inert/disabled while the egress proxy stays active for
 the coding entrypoint. There is no server-only assistant, local model,
 collector, OS agent account, account installer, linger, subuid range or user
 manager. The controller is not ordered against greetd, so network or sync
-failure leaves the local shell and login usable; the persistent timer and
-`sudo systemctl start materia-update.service` retry it. Health and drift checks
+failure leaves the local shell and login usable; the persistent backstop timer and
+`sudo systemctl restart materia-update.service` retry it. Health and drift checks
 are in `runbook.md` §13.
 
 ## Updates and packages

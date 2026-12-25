@@ -434,6 +434,8 @@ RUN set -eux; \
     test -x /usr/bin/podman; \
     test -f /usr/lib/systemd/system/materia-update.service; \
     test -f /usr/lib/systemd/system/materia-update.timer; \
+    test -f /usr/lib/systemd/system/materia-update-backstop.service; \
+    grep -q 'MATERIA_SERVER__UPDATE_INTERVAL=30' /usr/lib/systemd/system/materia-update.service; \
     test -e /etc/systemd/system/multi-user.target.wants/materia-update.service; \
     test -e /etc/systemd/system/timers.target.wants/materia-update.timer; \
     test -L /etc/systemd/system/sockets.target.wants/podman.socket; \

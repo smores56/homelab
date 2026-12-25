@@ -293,6 +293,8 @@ RUN set -eux; \
     test -x /usr/bin/podman || { echo "podman is missing: the Materia controller cannot run" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/gateway-update.service || { echo "the Materia controller unit is missing" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/gateway-update.timer || { echo "the Materia timer is missing" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/gateway-update-backstop.service || { echo "the Materia backstop unit is missing" >&2; exit 1; }; \
+    grep -q 'MATERIA_SERVER__UPDATE_INTERVAL=30' /usr/lib/systemd/system/gateway-update.service || { echo "the Materia controller is not in server mode" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/gateway-update.service || { echo "the Materia controller is not enabled at boot" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/gateway-update.timer || { echo "the Materia timer is not enabled" >&2; exit 1; }; \
     test -L /etc/systemd/system/sockets.target.wants/podman.socket || { echo "podman.socket is not enabled" >&2; exit 1; }; \
