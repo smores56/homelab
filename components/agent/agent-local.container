@@ -1,0 +1,71 @@
+# The personal OpenCode assistant. It starts directly from the upstream Wolfi
+# base and runs the read-only Materia entrypoint as numeric uid/gid 967; the
+# per-agent state dataset is its only writable home. Shared config is mounted
+# read-only from the component templates and symlinked into that state tree.
+#
+# The assistant joins two sealed, no-default-route bridges: agent-local.network
+# reaches the local llama.cpp model, and agent-gateway.network reaches the
+# credential-injecting agentgateway broker plus its secret-free egress proxy.
+# The tailnet reaches the WebUI through the host-side published port and
+# Tailscale Serve; published ports are DNAT, not egress. The server password is
+# injected from the agent-assistant-password Podman secret as an environment
+# value; OpenCode removes it from every spawned tool's environment. No provider
+# API key lives in this container.
+[Unit]
+Description=OpenCode personal assistant (local model, no direct egress)
+Requires=zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service agent-local-network.service agent-gateway-network.service
+After=network-online.target zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service agent-local-network.service agent-gateway-network.service agent-model.service agentgateway.service agentgateway-egress.service
+Wants=network-online.target agent-model.service agentgateway.service agentgateway-egress.service
+
+[Container]
+Image=cgr.dev/chainguard/wolfi-base:latest
+AutoUpdate=registry
+ContainerName=agent-local
+Network=agent-local.network
+Network=agent-gateway.network:ip=10.89.75.3
+User=967:967
+RunInit=true
+Entrypoint=/opt/agent-entrypoint.sh
+Exec=serve --hostname 0.0.0.0 --port 49376
+Environment=HOME=/opt/data
+Environment=AGENT_CONFIG_DIR=/opt/agent-config
+Environment=TZ=America/New_York
+Environment=HTTPS_PROXY=http://10.89.75.4:18012
+Environment=https_proxy=http://10.89.75.4:18012
+Environment=HTTP_PROXY=http://10.89.75.4:18012
+Environment=http_proxy=http://10.89.75.4:18012
+Environment=NO_PROXY=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4
+Environment=no_proxy=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4
+Environment=SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+WorkingDir=/opt/data
+Secret=materia-agent-assistant-password,type=env,target=OPENCODE_SERVER_PASSWORD
+Volume=/var/lib/state/agent/local:/opt/data:z
+Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
+Volume=/var/lib/materia/components/agent/templates:/opt/agent-config:ro,z
+# The personal plane. No :z: the dataset keeps its container_file_t label, and a
+# relabel on a Syncthing folder would churn a tree this unit does not own.
+Volume=/srv/files:/srv/files:ro
+Volume=/srv/files/todos:/srv/files/todos:rw
+Volume=/srv/files/notes:/srv/files/notes:rw
+Volume=/srv/files/vault:/srv/files/vault:ro
+Volume=/srv/photos:/srv/photos:ro
+Volume=/srv/music:/srv/music:ro
+Volume=/srv/books:/srv/books:ro
+Volume=/srv/email:/opt/data/email:ro
+Volume=/srv/calendar:/opt/data/calendar:ro
+Volume=/srv/finance:/srv/finance:ro
+Volume=/srv/history:/srv/history:ro
+Volume=/srv/sdlc:/srv/sdlc:ro
+PublishPort=127.0.0.1:49376:49376
+ReadOnly=true
+Tmpfs=/tmp:rw,size=64m
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

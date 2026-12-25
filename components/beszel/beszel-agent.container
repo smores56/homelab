@@ -1,0 +1,58 @@
+# The Beszel agent: host metrics over the shared unix socket. It is
+# rootful only because ZFS, SMART and the rootful Podman socket require it.
+#
+# The key and token are mounted from the secret plane as files; neither is
+# an environment value. Image and device metadata are hand-maintained in this
+# file; edit it directly.
+[Unit]
+Description=Beszel agent (host metrics)
+Requires=podman.socket zfs-ready@cache.service
+After=network-online.target podman.socket zfs-ready@cache.service
+Wants=network-online.target
+
+[Container]
+Image=docker.io/henrygd/beszel-agent:alpine
+AutoUpdate=registry
+ContainerName=beszel-agent
+Network=host
+Environment=LISTEN=/beszel_socket/beszel.sock
+Environment=KEY_FILE=/run/secrets/beszel-agent-key
+Environment=TOKEN_FILE=/run/secrets/beszel-agent-token
+Environment=DOCKER_HOST=unix:///run/podman/podman.sock
+Environment=SERVICE_PATTERNS=*.service
+Secret=materia-beszel-agent-key,type=mount,target=/run/secrets/beszel-agent-key,uid=0,gid=0,mode=0400
+Secret=materia-beszel-agent-token,type=mount,target=/run/secrets/beszel-agent-token,uid=0,gid=0,mode=0400
+Volume=/var/lib/cache/beszel-socket:/beszel_socket:z
+Volume=/var/lib/cache/beszel-agent:/var/lib/beszel-agent:z
+# The system D-Bus socket reports systemd unit health via SERVICE_PATTERNS.
+# No :z on the bus socket: relabelling the host's bus would break every
+# system client.
+Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
+# No :z on the Podman socket: relabelling the runtime's own socket would
+# break every other container that connects to it.
+Volume=/run/podman/podman.sock:/run/podman/podman.sock:ro
+AddDevice=/dev/zfs
+AddDevice=/dev/nvme0
+AddDevice=/dev/nvme0n1
+DropCapability=ALL
+AddCapability=SYS_RAWIO
+AddCapability=SYS_ADMIN
+SecurityLabelType=container_runtime_t
+# The hub's MCS categories must dominate the socket's, so the agent runs at
+# the base level; the image's homelab.cil carries the connectto allow.
+SecurityLabelLevel=s0
+ReadOnly=true
+Tmpfs=/tmp:rw,size=64m
+# crun 1.31 stopped creating a mounted secret's mount point on a read-only
+# rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+NoNewPrivileges=true
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,235 @@
+# The edge's Caddyfile (design #939, T4), owned by the hand-maintained Materia
+# gateway component and mounted into the upstream Caddy container at
+# /etc/caddy/Caddyfile by caddy.container. The environment values it substitutes
+# are the operator's, in /etc/caddy/site.env (0640 root:1000, written by
+# edge-bootstrap), mounted read-only and loaded with Caddy's --envfile; the
+# Quadlet is skipped while that file is absent.
+{
+	# One ACME address for both names; Let's Encrypt uses it for expiry notices
+	# only. The zone's `CAA` pin is at the CA level, `letsencrypt.org` for both
+	# tags (design #842), so this account is authorized the moment it orders and a
+	# rebuild's fresh account needs no zone change.
+	email {$EDGE_ACME_EMAIL}
+
+	# No admin API. This file is runtime state from Materia now, so changing it
+	# is a commit and a sync, not a manual reload on the box: with the API off
+	# there is no second answer to "what is Caddy serving" and `caddy reload`
+	# has nothing to reach, which is why the unit declares no ExecReload.
+	admin off
+
+	# Port 80 is never opened, at the panel or at the host firewall. Without this
+	# Caddy binds :80 to answer HTTP-01 and to redirect, and both fail closed in
+	# a way that looks like an outage.
+	auto_https disable_redirects
+}
+
+# The public names. Each proxies to its own Tailscale Service on smortress
+# (`svc:immich`, `svc:opds`, `svc:wallpapers`), never to the host's own name or 443:
+# there, 443 also carries the agent gateway APIs and other services, and none of
+# these names may publish them. A Service answers on `<service>.<tailnet>.ts.net` with a
+# Let's Encrypt certificate of that name, so Caddy verifies it against the same
+# public roots and relays bytes; it terminates nothing for the host. The names
+# come from the environment, derived in bootstrap.sh, so no tailnet domain is
+# hardcoded here.
+# Every public name requests a P-384 leaf: CNSA 2.0 does not approve P-256,
+# and Let's Encrypt supports 384-bit ECDSA.
+photos.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	encode zstd gzip
+	reverse_proxy {$IMMICH_UPSTREAM}
+}
+
+opds.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	encode zstd gzip
+	reverse_proxy {$OPDS_UPSTREAM}
+}
+
+# The public wallpaper library. Caddy terminates the public ACME P-384
+# certificate and proxies every request unchanged to the wallpaper static
+# container's Tailscale Service on smortress (`svc:wallpapers`). The upstream
+# serves `/raw/wallpapers` read-only, and the name is public and
+# unauthenticated by design so laptops can mirror it with rclone.
+wallpapers.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	encode zstd gzip
+	reverse_proxy {$WALLPAPERS_UPSTREAM}
+}
+
+# The recovery reader (SDLC #1134, T13). Every hop on this name is loopback:
+# Caddy terminates TLS and asks the reader about each request -- the one Basic
+# login, and `/lock`, the only endpoint that is not content -- then proxies the
+# rest to copyparty, which lists, streams, archives and speaks WebDAV over the view
+# the reader mounted. No repository credential or restic password is in this file
+# or on this box in plaintext; the reader decrypts its public blob after the login.
+recovery.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	forward_auth 127.0.0.1:9898 {
+		uri /auth
+		header_up X-Original-URI {http.request.uri}
+		header_up X-Real-IP {remote_host}
+	}
+	# A hostname that answers only behind a password is still a hostname a crawler
+	# can index and a proxy can keep; neither is a thing this name should allow.
+	header X-Robots-Tag noindex
+	header Cache-Control "private, no-store"
+	handle /lock {
+		reverse_proxy 127.0.0.1:9898
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3923 {
+			# The file server has no accounts and ignores Authorization
+			# (--no-bauth); not forwarding the family password past the gate
+			# keeps that true even if an account is ever added.
+			header_up -Authorization
+		}
+	}
+}
+
+# MTA-STS. Fastmail's setup flow asks for MX, DKIM and SPF only and does not
+# publish a custom-domain MTA-STS policy: the name a sending MTA fetches is
+# `mta-sts.<domain>`, so answering it with a certificate for that name is this
+# box's job. The document names the same two MX hosts as `units/tofu/state/mail.tf`; the id
+# in the `_mta-sts` TXT (units/tofu/state/mail.tf) is ours, and both change together —
+# that is what makes a sender holding a cached policy re-fetch. The name carries
+# `respond` and not a root: one path answers, everything else is a 404, so there
+# is no directory to browse and no second URL under a name a sender fetches
+# without credentials. `mode: testing` reports and never rejects; the one-day
+# `max_age` is the blast radius once it moves to `enforce`, where a broken deploy
+# then falls back to opportunistic TLS in a day rather than a week.
+mta-sts.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	# Heredoc, not a quoted string: the document is what this block is for, and
+	# the blank line before the marker is its trailing newline (caddy strips one).
+	# RFC 8461 §3.2 makes the terminator optional, so that is shape, not a rule.
+	respond /.well-known/mta-sts.txt <<POLICY
+version: STSv1
+mode: testing
+max_age: 86400
+mx: us1-smtp.messagingengine.com
+mx: us2-smtp.messagingengine.com
+
+POLICY
+	respond 404
+}
+
+# The personal site. The page and images live under the shared websites
+# component while the shared stylesheet/font/favicon sit at its root;
+# root `/` serves the apex index and other paths serve the shared assets.
+sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	encode zstd gzip
+	root * /var/lib/materia/components/websites
+	header {
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Content-Type-Options "nosniff"
+	}
+	@collage path /collage.jpg /collage-small.jpg
+	handle @collage {
+		rewrite * /sammohr.dev{uri}
+		file_server
+	}
+	handle / {
+		rewrite * /sammohr.dev/index.html
+		file_server
+	}
+	handle {
+		file_server
+	}
+}
+
+# The www name is a redirect, not a second site: it answers one status and
+# Location and carries no page a crawler could index. The path is preserved, so
+# a deep link on either name reaches the same place on the apex.
+www.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	redir https://sammohr.dev{uri} 301
+}
+
+# The resume and keyboard links are redirects, not content: each name answers one
+# status and Location and carries no page a crawler could index.
+resume.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	redir https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf 302
+}
+
+keyboards.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	redir https://github.com/smores56/keyboards 301
+}
+
+# The bootstrap installer: `curl -fsSL https://bootstrap.sammohr.dev | sh` reads
+# the human-interactive domain's units/dotfiles/engine/state/scripts/bootstrap.sh. The
+# script is the monorepo's, so this name redirects rather than carrying a copy
+# that would drift; main is what a fresh machine should get. A 302 rather than a
+# permanent redirect, because the script changes with the repository, and Caddy
+# terminates TLS here so the name is trusted before the redirect is read.
+bootstrap.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	redir https://raw.githubusercontent.com/smores56/homelab/main/units/dotfiles/engine/state/scripts/bootstrap.sh 302
+}

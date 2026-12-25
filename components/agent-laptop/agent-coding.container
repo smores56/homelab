@@ -1,0 +1,51 @@
+# Rootful laptop coding agent. It starts directly from the upstream Wolfi base
+# and runs the read-only Materia entrypoint as numeric uid/gid 1000 with the
+# laptop's own dedicated coding state, local-only loopback 49374 server and
+# Documents mounted read-write. Shared config is mounted read-only from the
+# agent-config component; the password arrives as a Podman environment secret.
+# The host reaches the local agentgateway broker at 10.89.75.2 and egress proxy
+# at 10.89.75.4.
+[Unit]
+Description=OpenCode coding server (laptop, numeric uid 1000, rootful)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=cgr.dev/chainguard/wolfi-base:latest
+ContainerName=agent-coding
+AutoUpdate=registry
+Network=host
+User=1000:1000
+RunInit=true
+ReadOnly=true
+SecurityLabelDisable=true
+Tmpfs=/tmp:rw,size=256m
+Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z
+Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw
+Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
+Volume=/var/lib/materia/components/agent-config/templates/coding:/opt/agent-config:ro,z
+Secret=materia-agent-laptop-coding-password,type=env,target=OPENCODE_SERVER_PASSWORD
+Entrypoint=/opt/agent-entrypoint.sh
+Exec=serve --hostname 127.0.0.1 --port 49374
+Environment=HOME=/var/lib/state/agent/coding
+Environment=AGENT_CONFIG_DIR=/opt/agent-config
+Environment=TERM=xterm-256color
+Environment=TZ=America/New_York
+Environment=HTTPS_PROXY=http://10.89.75.4:18012
+Environment=https_proxy=http://10.89.75.4:18012
+Environment=HTTP_PROXY=http://10.89.75.4:18012
+Environment=http_proxy=http://10.89.75.4:18012
+Environment=NO_PROXY=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4
+Environment=no_proxy=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4
+Environment=SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+WorkingDir=/var/lib/state/agent/coding
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

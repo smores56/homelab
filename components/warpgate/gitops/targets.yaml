@@ -1,0 +1,51 @@
+# Warpgate GitOps targets. The local smortress target authenticates as root with
+# Warpgate's single default client-ed25519 key; host-key verification is the
+# bootstrap's AutoReject and target host keys are pre-seeded through known-host
+# or the admin UI, never with ignore/prompt.
+apiVersion: warpgate/v1
+kind: Target
+metadata:
+  name: smortress
+spec:
+  description: smortress root shell
+  roles:
+    - smortress-root
+  options:
+    ssh:
+      host: 127.0.0.1
+      port: 22
+      username: root
+      auth:
+        kind: publickey
+---
+apiVersion: warpgate/v1
+kind: Target
+metadata:
+  name: smoresnet
+spec:
+  description: smoresnet edge root shell
+  roles:
+    - smoresnet-root
+  options:
+    ssh:
+      host: smoresnet.stonecat-jazz.ts.net
+      port: 22
+      username: root
+      auth:
+        kind: publickey
+---
+apiVersion: warpgate/v1
+kind: Target
+metadata:
+  name: smorespro
+spec:
+  description: smorespro laptop root shell
+  roles:
+    - smorespro-root
+  options:
+    ssh:
+      host: smorespro.stonecat-jazz.ts.net
+      port: 22
+      username: root
+      auth:
+        kind: publickey

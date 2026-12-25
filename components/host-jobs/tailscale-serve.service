@@ -1,0 +1,35 @@
+[Unit]
+# Declare the Tailscale Serve routes that front the loopback-published
+# applications: each kept application on its own Service, the wallpaper static
+# container on svc:wallpapers, and Warpgate's admin and broker on svc:access.
+# Serve state lives in tailscaled's state file, which is not a recovery
+# group, so the routes are re-declared at every boot, and a route or Service the
+# declarations no longer name is removed. Every route is Funnel-free: tailnet
+# clients only.
+#
+# The wallpaper container serves a dataset, so the run must not declare its
+# Service before that dataset is proven mounted -- with Wants rather than
+# Requires, because a missing library may cost that one route, never the kept
+# application routes.
+#
+# This unit needs an enrolled tailnet. Without one it fails visibly rather than
+# skipping, because a host whose applications answer on no route is a fault, not
+# a configuration choice.
+Description=Declare Tailscale Serve routes for the applications
+Requires=tailscaled.service
+After=network-online.target tailscaled.service zfs-ready@raw-wallpapers.service
+Wants=network-online.target zfs-ready@raw-wallpapers.service
+
+[Service]
+# The CLI is the base image's (SDLC #1299, T14): the reconciler runs
+# /var/lib/materia/scripts/tailscale-cli.sh, which execs /usr/bin/tailscale, the
+# same stream binary and the same path as the tailscaled this unit requires --
+# so a stream bump moves CLI and daemon together and no pin names either.
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/var/lib/materia/scripts/tailscale-serve.sh
+TimeoutStartSec=120
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

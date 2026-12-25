@@ -1,0 +1,47 @@
+# The Immich API and web UI. It is served at the root of a Tailscale Serve
+# HTTPS port, never on a subpath: Immich does not support subpath mounting, so
+# the path has to stay a root. `tailscale serve` fronts 127.0.0.1:2283 and
+# forwards the original Host, which the mobile app and the web client need.
+[Unit]
+Description=Immich API and web UI (photos recovery group)
+Requires=zfs-ready@raw-photos.service zfs-ready@cache.service
+After=network-online.target zfs-ready@raw-photos.service zfs-ready@cache.service immich-postgres.service immich-valkey.service
+Wants=network-online.target immich-postgres.service immich-valkey.service
+
+[Container]
+Image=ghcr.io/immich-app/immich-server:release
+AutoUpdate=registry
+ContainerName=immich-server
+Network=immich.network
+Network=agent-immich.network:ip=10.89.76.3
+User=1000:1000
+Secret=materia-immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400
+Environment=DB_HOSTNAME=immich-postgres
+Environment=DB_PORT=5432
+Environment=DB_USERNAME=immich
+Environment=DB_DATABASE_NAME=immich
+Environment=DB_PASSWORD_FILE=/run/secrets/immich-db-password
+Environment=REDIS_HOSTNAME=immich-valkey
+Environment=REDIS_PORT=6379
+Environment=IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
+Environment=IMMICH_MEDIA_LOCATION=/data
+Environment=TZ=UTC
+Volume=/var/lib/cache/immich/media:/data:z
+Volume=/srv/photos:/data/library:z
+PublishPort=127.0.0.1:2283:2283
+ReadOnly=true
+# crun 1.31 stopped creating a mounted secret's mount point on a read-only
+# rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+NoNewPrivileges=true
+DropCapability=ALL
+Tmpfs=/tmp:rw,size=64m
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

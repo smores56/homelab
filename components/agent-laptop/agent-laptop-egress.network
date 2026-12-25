@@ -1,0 +1,8 @@
+# The outbound bridge for the laptop's secret-free egress proxy: one IPv4
+# default route for the allowlisted CONNECT and MCP forwarding endpoints.
+[Unit]
+Description=Agent laptop egress network (filtered public route)
+
+[Network]
+IPv6=false
+NetworkDeleteOnStop=true

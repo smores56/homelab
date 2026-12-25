@@ -1,0 +1,38 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+Secrets = ["immich-db-password"]
+
+Scripts = ["immich-dump.sh"]
+
+[[Services]]
+Service = "immich-network.service"
+RestartedBy = ["immich.network"]
+
+[[Services]]
+Service = "immich-postgres.service"
+RestartedBy = ["immich-postgres.container", "immich.network"]
+
+[[Services]]
+Service = "immich-valkey.service"
+RestartedBy = ["immich-valkey.container", "immich.network"]
+
+[[Services]]
+Service = "immich-machine-learning.service"
+RestartedBy = ["immich-machine-learning.container", "immich.network"]
+
+[[Services]]
+Service = "immich-server.service"
+RestartedBy = ["immich-server.container", "immich.network"]
+
+[[Services]]
+Service = "immich-dump.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["immich-dump.service", "immich-dump.sh"]
+
+[[Services]]
+Service = "immich-dump.timer"
+Type = "unit"
+RestartedBy = ["immich-dump.timer"]

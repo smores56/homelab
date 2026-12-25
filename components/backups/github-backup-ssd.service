@@ -1,0 +1,35 @@
+[Unit]
+Description=Back up the github service to the ssd repository
+Requires=zfs-ready@raw-github.service backup-secrets-render.service var-lib-restic-ssd.mount
+After=network-online.target zfs-ready@raw-github.service backup-secrets-render.service var-lib-restic-ssd.mount
+ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+User=root
+PrivateTmp=yes
+CacheDirectory=restic
+UMask=0077
+ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-github-ssd
+ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-github-ssd
+ExecStart=/usr/bin/env podman run --rm --pull=always \
+  --name resticprofile-github-ssd \
+  --network none \
+  --read-only \
+  --cap-drop=all \
+  --cap-add=DAC_OVERRIDE \
+  --security-opt label=disable \
+  --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=1g \
+  --volume /run/homelab/secrets/restic-password.yaml:/run/homelab/secrets/restic-password.yaml:ro \
+  --volume /var/lib/materia/components/backups/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+  --volume /var/lib/restic/ssd:/var/lib/restic/ssd:rw \
+  --volume /var/cache/restic:/var/cache/restic:rw \
+  --volume /var/srv/.zfs/snapshot/resticprofile-github-ssd/github:/raw/github:ro \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
+  --lock-wait 4h --config /etc/resticprofile/profiles.toml --name github-ssd backup
+ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-github-ssd
+TimeoutStartSec=50400
+KillSignal=SIGTERM
+TimeoutStopSec=120

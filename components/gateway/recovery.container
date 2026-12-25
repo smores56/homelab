@@ -1,0 +1,48 @@
+# The offline recovery reader and its file server in one container namespace.
+# The non-root restic FUSE mount is visible to copyparty because both processes
+# run as uid 1000 in this same container: no allow_other, no host mount
+# namespace and no /etc/fuse.conf. The public ciphertext blob is a read-only
+# Materia content resource mounted at the path the reader already reads; the
+# decrypted view lives only in the container's tmpfs, and the cache and
+# copyparty salts/history live in writable host directories.
+#
+# /dev/fuse and CAP_SYS_ADMIN are required for fusermount3 to mount the
+# read-only FUSE view inside the container; NoNewPrivileges is deliberately
+# absent because fusermount3 is setuid. SecurityLabelDisable keeps the host's
+# SELinux policy from hiding /dev/fuse and the mount point from the container
+# while the container itself remains read-only with only the declared volumes.
+#
+# Podman rejects uid/gid on a tmpfs mount, so the mount is root-owned sticky
+# 1777; the container runs as the single uid 1000 and its umask 077 keeps every
+# file and mountpoint it creates under /run/recovery private to that uid.
+[Unit]
+Description=Smores recovery reader and copyparty file server
+Wants=network-online.target
+After=network-online.target systemd-tmpfiles-setup.service
+StartLimitIntervalSec=0
+
+[Container]
+Image=ghcr.io/smores56/homelab/recovery:latest
+AutoUpdate=registry
+ContainerName=recovery
+Network=host
+User=1000:1000
+AddDevice=/dev/fuse
+AddCapability=SYS_ADMIN
+DropCapability=ALL
+Volume=/var/cache/recovery:/var/cache/recovery:rw,z
+Volume=/var/lib/copyparty:/var/lib/copyparty:rw,z
+Volume=/var/lib/materia/components/gateway/recovery.secret.json:/etc/homelab/recovery.secret:ro,z
+Tmpfs=/run/recovery:rw,nosuid,nodev,size=256m,mode=1777
+ReadOnly=true
+SecurityLabelDisable=true
+Tmpfs=/tmp:rw,size=64m
+
+[Service]
+Restart=always
+RestartSec=5
+# A crash must not write decrypted plaintext or the R2 token to a core file.
+LimitCore=0
+
+[Install]
+WantedBy=multi-user.target

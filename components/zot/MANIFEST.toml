@@ -1,0 +1,5 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+[[Services]]
+Service = "zot.service"
+RestartedBy = ["zot.container", "config.json"]

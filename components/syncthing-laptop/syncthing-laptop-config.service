@@ -1,0 +1,12 @@
+[Unit]
+Description=Seed the laptop Syncthing configuration
+Before=syncthing-laptop.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/var/lib/materia/scripts/syncthing-laptop-config.sh
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

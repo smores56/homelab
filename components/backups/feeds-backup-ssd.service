@@ -1,0 +1,43 @@
+[Unit]
+Description=Back up the feeds service to the ssd repository
+Requires=zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-ssd.mount
+After=network-online.target zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@raw-finance.service zfs-ready@raw-history.service zfs-ready@raw-sdlc.service zfs-ready@state.service backup-secrets-render.service var-lib-restic-ssd.mount
+ConditionPathExists=/var/lib/materia/components/backups/profiles.toml
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+User=root
+PrivateTmp=yes
+CacheDirectory=restic
+UMask=0077
+ExecStartPre=-/usr/sbin/zfs destroy tank/raw@resticprofile-feeds-ssd
+ExecStartPre=-/usr/sbin/zfs destroy tank/state@resticprofile-feeds-ssd
+ExecStartPre=/usr/sbin/zfs snapshot tank/raw@resticprofile-feeds-ssd
+ExecStartPre=/usr/sbin/zfs snapshot tank/state@resticprofile-feeds-ssd
+ExecStart=/usr/bin/env podman run --rm --pull=always \
+  --name resticprofile-feeds-ssd \
+  --network none \
+  --read-only \
+  --cap-drop=all \
+  --cap-add=DAC_OVERRIDE \
+  --security-opt label=disable \
+  --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=1g \
+  --volume /run/homelab/secrets/restic-password.yaml:/run/homelab/secrets/restic-password.yaml:ro \
+  --volume /var/lib/materia/components/backups/profiles.toml:/etc/resticprofile/profiles.toml:ro \
+  --volume /var/lib/restic/ssd:/var/lib/restic/ssd:rw \
+  --volume /var/cache/restic:/var/cache/restic:rw \
+  --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/email:/raw/email:ro \
+  --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/calendar:/raw/calendar:ro \
+  --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/finance:/raw/finance:ro \
+  --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/history:/raw/history:ro \
+  --volume /var/srv/.zfs/snapshot/resticprofile-feeds-ssd/sdlc:/raw/sdlc:ro \
+  --volume /var/lib/state/.zfs/snapshot/resticprofile-feeds-ssd/collectors:/state/collectors:ro \
+  docker.io/creativeprojects/resticprofile:0.35.0 \
+  --lock-wait 4h --config /etc/resticprofile/profiles.toml --name feeds-ssd backup
+ExecStopPost=-/usr/sbin/zfs destroy tank/raw@resticprofile-feeds-ssd
+ExecStopPost=-/usr/sbin/zfs destroy tank/state@resticprofile-feeds-ssd
+TimeoutStartSec=50400
+KillSignal=SIGTERM
+TimeoutStopSec=120

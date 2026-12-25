@@ -1,0 +1,24 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+Secrets = ["host-jobs-github-token"]
+
+Scripts = ["github-capture.sh", "tailscale-serve.sh", "tailscale-cli.sh"]
+
+[[Services]]
+Service = "github-capture.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+# No RestartedBy: a full capture can outlast a Materia apply's service timeout.
+# The weekly timer and the runbook's manual start own execution.
+
+[[Services]]
+Service = "github-capture.timer"
+Type = "unit"
+RestartedBy = ["github-capture.timer"]
+
+[[Services]]
+Service = "tailscale-serve.service"
+Type = "unit"
+RestartedBy = ["tailscale-serve.service", "tailscale-serve.sh", "tailscale-cli.sh"]

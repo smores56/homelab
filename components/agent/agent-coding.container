@@ -1,0 +1,55 @@
+# Rootful coding agent for smortress. It starts directly from the upstream Wolfi
+# base and runs the read-only Materia entrypoint as numeric uid/gid 1000 with
+# no OS agent account. The shared config is mounted read-only
+# and symlinked into its per-agent state dataset; Documents is the only host
+# data mounted read-write. Host networking keeps the local-only server on
+# 127.0.0.1:49374 while the host reaches the sealed broker and egress proxy at
+# their fixed bridge addresses.
+[Unit]
+Description=OpenCode coding server (numeric uid 1000, rootful)
+After=network-online.target zfs-ready@state.service
+Requires=zfs-ready@state.service
+Wants=network-online.target
+
+[Container]
+Image=cgr.dev/chainguard/wolfi-base:latest
+ContainerName=agent-coding
+AutoUpdate=registry
+Network=host
+User=1000:1000
+RunInit=true
+ReadOnly=true
+SecurityLabelDisable=true
+Tmpfs=/tmp:rw,size=256m
+Volume=/var/lib/state/agent/coding:/var/lib/state/agent/coding:z
+Volume=/var/home/smores/Documents:/var/home/smores/Documents:rw
+Volume=/var/lib/materia/components/agent-config/agent-entrypoint.sh:/opt/agent-entrypoint.sh:ro,z
+Volume=/var/lib/materia/components/agent-config/templates/coding:/opt/agent-config:ro,z
+Volume=/var/lib/materia/components/agent/templates/coding/ssh-config.txt:/opt/agent-ssh-config:ro,z
+Secret=materia-agent-coding-password,type=env,target=OPENCODE_SERVER_PASSWORD
+Entrypoint=/opt/agent-entrypoint.sh
+Exec=serve --hostname 127.0.0.1 --port 49374
+Environment=HOME=/var/lib/state/agent/coding
+Environment=AGENT_CONFIG_DIR=/opt/agent-config
+Environment=AGENT_SSH_CONFIG=/opt/agent-ssh-config
+Environment=AGENT_BROWSER_CDP=http://127.0.0.1:9222
+Environment=TERM=xterm-256color
+Environment=TZ=America/New_York
+Environment=HTTPS_PROXY=http://10.89.75.4:18012
+Environment=https_proxy=http://10.89.75.4:18012
+Environment=HTTP_PROXY=http://10.89.75.4:18012
+Environment=http_proxy=http://10.89.75.4:18012
+Environment=NO_PROXY=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4
+Environment=no_proxy=agent-model,agentgateway,agentgateway-egress,localhost,127.0.0.1,::1,10.89.75.2,10.89.75.4
+Environment=SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+WorkingDir=/var/lib/state/agent/coding
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

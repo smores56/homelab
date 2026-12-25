@@ -1,0 +1,11 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+Secrets = ["opdshelf-admin-password"]
+
+[[Services]]
+Service = "opdshelf.service"
+RestartedBy = ["opdshelf.container", "opdshelf.network"]
+
+[[Services]]
+Service = "opdshelf-network.service"
+RestartedBy = ["opdshelf.network"]

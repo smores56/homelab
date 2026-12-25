@@ -1,0 +1,36 @@
+# The host's single credential-injecting agentgateway MCP broker. It holds the
+# Immich API key, the coding GitHub token and the TinyFish API key, serves
+# separate reviewed assistant and coding MCP endpoints on fixed
+# 10.89.75.2:18011, and reaches upstream only through the secret-free egress
+# proxy on the same sealed bridge. None of its networks has a default route and
+# no port is published. The root is read-only with every capability dropped.
+[Unit]
+Description=agentgateway MCP broker (Immich, GitHub and TinyFish tools)
+Requires=agent-gateway-network.service agent-immich-network.service
+After=network-online.target agent-gateway-network.service agent-immich-network.service
+Wants=network-online.target
+
+[Container]
+Image=cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
+ContainerName=agentgateway
+Network=agent-gateway.network:ip=10.89.75.2
+Network=agent-immich.network:ip=10.89.76.2
+User=65532:65532
+Exec=--file /etc/agentgateway/config.yaml
+Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z
+Secret=materia-agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=65532,gid=65532,mode=0400
+Secret=materia-agent-coding-github-token,type=mount,target=/run/secrets/agent-coding-github-token,uid=65532,gid=65532,mode=0400
+Secret=materia-agent-tinyfish-api-key,type=mount,target=/run/secrets/agent-tinyfish-api-key,uid=65532,gid=65532,mode=0400
+ReadOnly=true
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+Tmpfs=/tmp:rw,size=64m
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

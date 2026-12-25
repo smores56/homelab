@@ -1,0 +1,47 @@
+# The OPDShelf catalog. The library tree is the catalog: no database and no
+# ingest step, so the books dataset holds only books a human can read.
+# Edits, covers, thumbnails, progress and stats live in the state dataset,
+# which is restored with the library as one recovery point.
+#
+# WATCH=false is deliberate: inotify is unreliable over a bind-mounted
+# dataset, and a request-time rescan is cheap for a tree this size.
+#
+# Image, network, port, storage and backup metadata are hand-maintained in
+# this file; edit it directly.
+[Unit]
+Description=OPDShelf catalog (books recovery group)
+Requires=zfs-ready@raw-books.service zfs-ready@state.service
+After=network-online.target zfs-ready@raw-books.service zfs-ready@state.service
+Wants=network-online.target
+
+[Container]
+Image=docker.io/koalilla/opds-server:latest
+AutoUpdate=registry
+ContainerName=opdshelf
+Network=opdshelf.network
+User=1000:1000
+Secret=materia-opdshelf-admin-password,type=env,target=ADMIN_PASSWORD
+Environment=PORT=8083
+Environment=BOOKS_DIR=/books
+Environment=DATA_DIR=/state
+Environment=ADMIN_USERNAME=smores56
+Environment=WATCH=false
+Environment=SCAN_INTERVAL=600
+Environment=MAX_UPLOAD_MB=512
+Environment=TZ=UTC
+Volume=/srv/books:/books:z
+Volume=/var/lib/state/opdshelf:/state:z
+PublishPort=127.0.0.1:8083:8083
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+Tmpfs=/tmp:rw,size=64m
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

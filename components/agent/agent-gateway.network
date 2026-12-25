@@ -1,0 +1,15 @@
+# The sealed bridge for the host's private agent traffic: assistant
+# (10.89.75.3), credential-injecting MCP broker (10.89.75.2), secret-free
+# egress proxy (10.89.75.4) and the Firefox Sync history one-shot (10.89.75.5).
+# The host-network coding agent reaches the same fixed addresses through the
+# host route. It is deliberately not Internal=true so bridge DNS and the
+# assistant's published loopback port work; no default route denies direct
+# egress, and IPv6 is disabled.
+[Unit]
+Description=Smortress agent gateway network (no egress)
+
+[Network]
+Subnet=10.89.75.0/24
+Options=no_default_route=true
+IPv6=false
+NetworkDeleteOnStop=true

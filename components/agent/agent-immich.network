@@ -1,0 +1,12 @@
+# The internal bridge between the MCP broker (10.89.76.2) and immich-server
+# (10.89.76.3). no_default_route=true keeps the broker from failing open
+# through Immich; it is not Internal=true so bridge DNS works, and IPv6=false
+# keeps it IPv4-only. Only agentgateway and immich-server join it.
+[Unit]
+Description=Smortress agent Immich network (no egress)
+
+[Network]
+Subnet=10.89.76.0/24
+Options=no_default_route=true
+IPv6=false
+NetworkDeleteOnStop=true

@@ -1,0 +1,8 @@
+# Immich's internal network. The four containers resolve each other by
+# ContainerName here, and nothing on this network is published: only the API is,
+# on loopback (the component's `immich-server.container`).
+[Unit]
+Description=Smortress Immich network
+
+[Network]
+NetworkDeleteOnStop=true

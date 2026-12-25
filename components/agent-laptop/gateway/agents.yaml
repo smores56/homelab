@@ -1,0 +1,86 @@
+# The laptop's single credential-injecting agentgateway MCP broker. It exposes
+# only the reviewed coding-agent tool surface on /coding/mcp (GitHub plus
+# TinyFish search) and reaches upstream through the secret-free egress proxy on
+# the same sealed bridge. The two provider secrets are owner-migration gates:
+# the tracked vault has no components.agent-laptop.* leaves for them yet, so
+# this manifest does not declare them until the owner migration in
+# docs/secrets.md.
+config:
+  adminAddr: "off"
+  readinessAddr: "off"
+  statsAddr: "off"
+  storage:
+    mode: readOnly
+  session:
+    key: disabled
+gateways:
+  mcp:
+    port: 18011
+    bindAddress: 10.89.75.2
+mcp:
+  gateways: [mcp]
+  prefixMode: never
+  endpoints:
+  - path: /coding/mcp
+    targets:
+    - name: github
+      mcp:
+        host: http://10.89.75.4:18016/mcp
+      policies:
+        backendAuth:
+          credentials:
+          - location:
+              header:
+                name: Authorization
+                prefix: "Bearer "
+            key:
+              file: /run/secrets/agent-laptop-github-token
+    - name: tinyfish
+      mcp:
+        host: http://10.89.75.4:18017/mcp
+      policies:
+        backendAuth:
+          credentials:
+          - location:
+              header:
+                name: Authorization
+                prefix: "Bearer "
+            key:
+              file: /run/secrets/agent-laptop-tinyfish-api-key
+    policies:
+      mcpAuthorization:
+        rules:
+        - allow: 'mcp.tool.name == "get_me"'
+        - allow: 'mcp.tool.name == "get_file_contents"'
+        - allow: 'mcp.tool.name == "search_code"'
+        - allow: 'mcp.tool.name == "search_commits"'
+        - allow: 'mcp.tool.name == "search_repositories"'
+        - allow: 'mcp.tool.name == "search_issues"'
+        - allow: 'mcp.tool.name == "search_pull_requests"'
+        - allow: 'mcp.tool.name == "get_commit"'
+        - allow: 'mcp.tool.name == "list_commits"'
+        - allow: 'mcp.tool.name == "list_branches"'
+        - allow: 'mcp.tool.name == "create_branch"'
+        - allow: 'mcp.tool.name == "push_files"'
+        - allow: 'mcp.tool.name == "create_or_update_file"'
+        - allow: 'mcp.tool.name == "delete_file"'
+        - allow: 'mcp.tool.name == "create_pull_request"'
+        - allow: 'mcp.tool.name == "update_pull_request"'
+        - allow: 'mcp.tool.name == "update_pull_request_branch"'
+        - allow: 'mcp.tool.name == "pull_request_read"'
+        - allow: 'mcp.tool.name == "list_pull_requests"'
+        - allow: 'mcp.tool.name == "pull_request_review_write"'
+        - allow: 'mcp.tool.name == "add_comment_to_pending_review"'
+        - allow: 'mcp.tool.name == "add_reply_to_pull_request_comment"'
+        - allow: 'mcp.tool.name == "merge_pull_request"'
+        - allow: 'mcp.tool.name == "issue_read"'
+        - allow: 'mcp.tool.name == "issue_write"'
+        - allow: 'mcp.tool.name == "list_issues"'
+        - allow: 'mcp.tool.name == "add_issue_comment"'
+        - allow: 'mcp.tool.name == "update_issue_comment"'
+        - allow: 'mcp.tool.name == "update_issue_status"'
+        - allow: 'mcp.tool.name == "sub_issue_write"'
+        - allow: 'mcp.tool.name == "get_label"'
+        - allow: 'mcp.tool.name == "list_issue_fields"'
+        - allow: 'mcp.tool.name == "list_issue_types"'
+        - allow: 'mcp.tool.name == "search"'

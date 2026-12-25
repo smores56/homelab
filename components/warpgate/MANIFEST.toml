@@ -1,0 +1,30 @@
+# Hand-maintained Materia component source: edit this manifest and its resources
+# directly.
+Secrets = ["warpgate-encryption-key", "warpgate-admin-password", "warpgate-admin-token"]
+Scripts = ["warpgate-access.sh"]
+
+[[Services]]
+Service = "warpgate.service"
+RestartedBy = ["warpgate.container", "warpgate.yaml"]
+
+[[Services]]
+Service = "warpgate-bootstrap.service"
+Type = "unit"
+Oneshot = true
+RestartedBy = ["warpgate-bootstrap.service"]
+
+[[Services]]
+Service = "warpgate-gitops.service"
+Type = "unit"
+RestartedBy = [
+  "warpgate-gitops.service",
+  "warpgate.yaml",
+  "gitops/roles.yaml",
+  "gitops/targets.yaml",
+]
+
+[[Services]]
+Service = "warpgate-agent-key.service"
+Type = "unit"
+Oneshot = true
+RestartedBy = ["warpgate-agent-key.service"]

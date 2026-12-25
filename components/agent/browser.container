@@ -1,0 +1,29 @@
+# The disposable browser agents drive: an upstream headless Chromium image
+# with Noto emoji and CJK fonts, serving CDP on loopback port 9222. The image is
+# pulled directly from its upstream tag, not built here. Loopback publish keeps
+# CDP off the tailnet; the rootful host-network coding agent reaches
+# 127.0.0.1:9222. The profile and cache live on tmpfs, so a restart starts
+# clean with no saved logins.
+[Unit]
+Description=Headless Chromium for agent browsing (CDP on loopback)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=docker.io/zenika/alpine-chrome:latest
+AutoUpdate=registry
+ContainerName=browser
+PublishPort=127.0.0.1:9222:9222
+ShmSize=1g
+Exec=--no-sandbox --disable-dev-shm-usage --user-data-dir=/tmp/chromium --remote-debugging-address=0.0.0.0 --remote-debugging-port=9222 about:blank
+Tmpfs=/tmp:rw,size=256m
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

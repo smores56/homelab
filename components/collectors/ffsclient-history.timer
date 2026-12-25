@@ -1,0 +1,11 @@
+[Unit]
+Description=Every fifteen minutes, snapshot Firefox Sync history into /srv/history
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+AccuracySec=1m
+Persistent=true
+Unit=ffsclient-history.service
+
+[Install]
+WantedBy=timers.target

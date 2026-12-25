@@ -1,0 +1,116 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "local/local-agent",
+  "default_agent": "assistant",
+  "shell": "{env:HOME}/.config/shell/opencode/bash",
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "local",
+      "effect": "allow"
+    },
+    {
+      "action": "mcp.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "mcp.use",
+      "resource": "gateway",
+      "effect": "allow"
+    },
+    {
+      "action": "skill.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "browser:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "rune:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "subagent:*",
+      "effect": "deny"
+    },
+    {
+      "action": "tool.use",
+      "resource": "webfetch:*",
+      "effect": "deny"
+    }
+  ],
+  "providers": {
+    "local": {
+      "name": "Local llama.cpp",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://agent-model:8080/v1"
+      },
+      "models": {
+        "local-agent": {
+          "name": "Qwen4-35B-A3B abliterated",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 196608,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "agents": {
+    "build": {
+      "disabled": true
+    },
+    "plan": {
+      "disabled": true
+    },
+    "general": {
+      "disabled": true
+    },
+    "explore": {
+      "disabled": true
+    },
+    "assistant": {
+      "description": "Personal assistant over the owner's data plane",
+      "model": "local/local-agent"
+    },
+    "title": {
+      "model": "local/local-agent"
+    },
+    "summary": {
+      "model": "local/local-agent"
+    },
+    "compaction": {
+      "model": "local/local-agent"
+    }
+  },
+  "mcp": {
+    "servers": {
+      "gateway": {
+        "type": "remote",
+        "url": "http://10.89.75.2:18011/assistant/mcp",
+        "oauth": false
+      }
+    }
+  }
+}

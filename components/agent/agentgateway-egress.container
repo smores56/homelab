@@ -1,0 +1,31 @@
+# The host's single secret-free egress proxy: the same digest-pinned upstream
+# agentgateway image. It serves the TLS-SNI-pinned CONNECT allowlist and exact
+# /mcp upstream forwarding on fixed 10.89.75.4 ports from the sealed
+# agent-gateway bridge; only this container joins agent-egress.network, whose
+# default route is the sole public path. It mounts no secret.
+[Unit]
+Description=agentgateway egress proxy (TLS-SNI allowlist and MCP forwarding)
+Requires=agent-gateway-network.service agent-egress-network.service
+After=network-online.target agent-gateway-network.service agent-egress-network.service
+Wants=network-online.target
+
+[Container]
+Image=cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
+ContainerName=agentgateway-egress
+Network=agent-gateway.network:ip=10.89.75.4
+Network=agent-egress.network
+User=65532:65532
+Exec=--file /etc/agentgateway/egress.yaml
+Volume=/var/lib/materia/components/agent/gateway:/etc/agentgateway:ro,z
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+Tmpfs=/tmp:rw,size=64m
+
+[Service]
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

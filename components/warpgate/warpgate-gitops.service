@@ -1,0 +1,25 @@
+# Apply the committed Warpgate GitOps roles and targets after the broker is up.
+# The bounded readiness probe talks to the host loopback HTTP listener; the
+# apply step uses the same pinned image as uid 1000, mounts the SQLite state
+# read-write and the config and GitOps tree read-only, and receives the
+# encryption key only as a Podman environment secret. All three podman commands
+# pull by digest at invocation so a restored or cold host never runs stale state.
+[Unit]
+Description=Apply Warpgate GitOps roles and targets
+Requires=zfs-ready@state.service warpgate-bootstrap.service warpgate.service
+After=zfs-ready@state.service warpgate-bootstrap.service warpgate.service
+OnFailure=deploy-page@%n.service
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+TimeoutStartSec=180
+ExecStartPre=/usr/bin/bash -ceu 'for attempt in $$(seq 1 30); do if /usr/bin/podman run --rm --pull=always --network host --read-only --user 1000:1000 --cap-drop=all --security-opt no-new-privileges --tmpfs /tmp:rw,size=1g --volume /var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b --skip-securing-files --config /etc/warpgate/warpgate.yaml healthcheck; then exit 0; fi; sleep 2; done; exit 1'
+ExecStart=/usr/bin/bash -ceu 'for attempt in $$(seq 1 3); do if /usr/bin/podman run --rm --pull=always --network host --read-only --user 1000:1000 --cap-drop=all --security-opt no-new-privileges --tmpfs /tmp:rw,size=1g --volume /var/lib/state/warpgate:/var/lib/state/warpgate:z --volume /var/lib/materia/components/warpgate/warpgate.yaml:/etc/warpgate/warpgate.yaml:ro,z --volume /var/lib/materia/components/warpgate/gitops:/etc/warpgate/gitops:ro,z --secret materia-warpgate-encryption-key,type=env,target=WARPGATE_ENCRYPTION_KEY ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b --skip-securing-files --config /etc/warpgate/warpgate.yaml config apply --yes /etc/warpgate/gitops; then exit 0; fi; if [ "$$attempt" -lt 3 ]; then sleep 5; fi; done; exit 1'
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
