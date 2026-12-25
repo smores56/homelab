@@ -109,6 +109,15 @@ def test_recovery_image_bundles_every_process_and_has_no_blob() -> None:
     ):
         assert expected in image, expected
     assert "recovery.secret.json" not in image
+    pins = dict(
+        line.split("=", 1)
+        for line in (REPO / "units/platform/state/pins.env")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if "=" in line and not line.startswith("#")
+    )
+    assert f"ARG RESTIC_VERSION={pins['RESTIC_VERSION']}" in image
+    assert f"ARG RESTIC_SHA256={pins['RESTIC_SHA256']}" in image
     entrypoint = (REPO / "units/recovery/image/entrypoint.py").read_text(encoding="utf-8")
     for expected in (
         '"/app/venv/bin/python"',

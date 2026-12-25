@@ -1,12 +1,15 @@
 # The tiny ffsclient history image: only the checksum-pinned upstream static
 # binary and CA certificates. The collector runs it as a one-shot with an
 # operator-created session file under the collector state dataset; no shell or
-# package manager is baked into the runtime.
+# package manager is baked into the runtime. tzdata is installed in the
+# build stage because the static binary panics at startup when its embedded
+# Europe/Berlin location cannot be loaded; the runtime scratch stage carries
+# the zoneinfo database beside the binary.
 ARG ALPINE_IMAGE=docker.io/library/alpine:3.22
 FROM ${ALPINE_IMAGE} AS build
 ARG FFS_CLIENT_VERSION=v1.11.0
 ARG FFS_CLIENT_SHA256=49dafea361b3552125731341dfb29fa38cbee5438fa042036594d151073a335c
-RUN apk add ca-certificates curl \
+RUN apk add ca-certificates curl tzdata \
     && curl -fsSLo /out-ffsclient \
        "https://github.com/Mikescher/firefox-sync-client/releases/download/${FFS_CLIENT_VERSION}/ffsclient_linux-amd64-static" \
     && echo "${FFS_CLIENT_SHA256}  /out-ffsclient" | sha256sum -c - \
@@ -20,6 +23,7 @@ LABEL org.opencontainers.image.title="homelab ffsclient" \
       org.opencontainers.image.source="https://github.com/smores56/homelab" \
       org.opencontainers.image.version="${FFS_CLIENT_VERSION}"
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=build /out-ffsclient /usr/local/bin/ffsclient
 ENV HOME=/tmp
 USER 1000:1000

@@ -310,6 +310,8 @@ def test_ffsclient_image_is_pinned_catalogued_and_published() -> None:
     assert f"ARG FFS_CLIENT_SHA256={pins['FFS_CLIENT_SHA256']}" in containerfile
     assert "ffsclient_linux-amd64-static" in containerfile
     assert "sha256sum -c -" in containerfile
+    assert "apk add ca-certificates curl tzdata" in containerfile
+    assert "COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo" in containerfile
     assert "FROM scratch" in containerfile
     assert "USER 1000:1000" in containerfile
     assert "ffsclient|built:units/ffsclient/image/Containerfile" in APP_IMAGES
