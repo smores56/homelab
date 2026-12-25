@@ -12,8 +12,8 @@ uv run --locked --all-packages pytest units/tooling/tests
 ```
 
 The backup spec lives in `src/homelab/tooling/backups.py`; render checked-in
-native Materia backup files with `homelab-tooling backups render` and fail on
-drift with `homelab-tooling backups check`.
+native Materia state from component sources with `homelab-tooling state render`
+and fail on drift with `homelab-tooling state check`.
 
 Shell survives only as documented boot/container glue and thin shims that exec
 a `homelab-tooling` subcommand; converted commands own behavior and tests under

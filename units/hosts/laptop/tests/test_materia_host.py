@@ -7,11 +7,12 @@ import re
 import tomllib
 from pathlib import Path
 
+from homelab.tooling import state
+
 REPO = Path(__file__).resolve().parents[4]
 UNIT = REPO / "units/hosts/laptop"
-MATERIA = REPO / "units/materia/state"
-COMPONENT = MATERIA / "components/agent-laptop"
-SHARED = MATERIA / "components/agent-config"
+COMPONENT = REPO / "components/agent-laptop/resources"
+SHARED = REPO / "components/agent-config/resources"
 
 
 def _read(path: Path) -> str:
@@ -27,7 +28,7 @@ def _key_value(lines: list[str], key: str) -> list[str]:
 
 
 def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
-    manifest = tomllib.loads(_read(MATERIA / "MANIFEST.toml"))
+    manifest = tomllib.loads(state.render(REPO).files["MANIFEST.toml"].content.decode("utf-8"))
     assert manifest["Hosts"]["smorespro"] == {
         "Components": [
             "agent-config",
@@ -40,7 +41,7 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     assert manifest["Hosts"]["smoresnet"] == {"Components": ["gateway", "websites"]}
     assert "agent" in manifest["Hosts"]["smortress"]["Components"]
 
-    component = tomllib.loads(_read(COMPONENT / "MANIFEST.toml"))
+    component = tomllib.loads(_read(COMPONENT.parent / "component.toml"))
     assert component["Secrets"] == ["agent-laptop-coding-password"]
     rows = {row["Service"]: row for row in component["Services"]}
     assert repo_resources(rows) >= {
@@ -64,7 +65,7 @@ def test_manifest_declares_smorespro_with_laptop_agent_component() -> None:
     assert not any(name.startswith("templates/") for name in resources)
     assert "agent-laptop-tools.network" not in resources
     assert "agent-laptop-tools-egress.network" not in resources
-    shared = tomllib.loads(_read(SHARED / "MANIFEST.toml"))
+    shared = tomllib.loads(_read(SHARED.parent / "component.toml"))
     shared_rows = {row["Service"]: row for row in shared["Services"]}
     assert shared["Scripts"] == ["agent-entrypoint.sh"]
     assert len(shared_rows["agent-coding.service"]["RestartedBy"]) > 1
@@ -296,7 +297,7 @@ def test_no_staged_secret_or_key_enters_laptop_image() -> None:
     # The component's coding password is its only declared secret; the two
     # local broker credentials are prepared owner-migration gates and must not
     # be declared before the vault migration re-encrypts their leaves.
-    component = tomllib.loads(_read(COMPONENT / "MANIFEST.toml"))
+    component = tomllib.loads(_read(COMPONENT.parent / "component.toml"))
     assert component["Secrets"] == ["agent-laptop-coding-password"]
     allowed = {
         "materia-agent-laptop-coding-password",

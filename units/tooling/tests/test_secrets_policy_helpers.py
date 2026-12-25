@@ -14,8 +14,8 @@ def test_the_canonical_policy_render_matches_the_committed_config(repo_root: Pat
     rendered = secrets.render("platform")
     assert rendered == (repo_root / ".sops.yaml").read_text(encoding="utf-8")
     assert f"homelab-tooling sops-policy {secrets.DIGEST}" in rendered
-    assert "units/materia/state/secrets/vault\\.yml$" in rendered
-    assert "units/secrets/state" not in rendered
+    assert "secrets/vault\\.yml$" in rendered
+    assert "units/materia/state" not in rendered
     assert "units/dotfiles/engine/state/secrets" not in rendered
     assert sorted(secrets.PROFILES) == ["platform"]
     with pytest.raises(ValueError, match="unknown secrets bundle"):
@@ -23,7 +23,7 @@ def test_the_canonical_policy_render_matches_the_committed_config(repo_root: Pat
 
 
 def test_index_helpers_render_metadata_without_decrypting(repo_root: Path) -> None:
-    index_path = repo_root / "units" / "secrets" / "state" / "index.json"
+    index_path = repo_root / "secrets" / "index.json"
     index = secrets.load_index(index_path)
     manifest = secrets.render_manifest(index)
     rows = manifest.splitlines()
@@ -39,12 +39,10 @@ def test_index_helpers_render_metadata_without_decrypting(repo_root: Path) -> No
         ]
     assert secrets.index_bundles(index) == ["boot-secrets"]
     assert secrets.index_bundle(index, "notifications.yaml") == "boot-secrets"
-    assert secrets.bundle_relative_path("boot-secrets").as_posix() == (
-        "units/materia/state/secrets/vault.yml"
-    )
+    assert secrets.bundle_relative_path("boot-secrets").as_posix() == ("secrets/vault.yml")
     table = secrets.render_table(index)
     assert table.startswith("| Secret | Where it lives | Installed as | Read by |")
-    assert "`units/materia/state/secrets/vault.yml`" in table
+    assert "`secrets/vault.yml`" in table
     assert "projected into `boot-secrets`" in table
     assert "`hosts.server.notifications`" in table
 
@@ -52,7 +50,7 @@ def test_index_helpers_render_metadata_without_decrypting(repo_root: Path) -> No
 def test_the_standalone_index_entrypoint_serves_the_boot_controller(
     repo_root: Path,
 ) -> None:
-    index_path = repo_root / "units" / "secrets" / "state" / "index.json"
+    index_path = repo_root / "secrets" / "index.json"
     module_file = Path(secrets.__file__ or "")
     assert module_file.is_file()
     result = subprocess.run(

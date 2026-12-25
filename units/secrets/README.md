@@ -1,10 +1,10 @@
 # secrets
 
 All tracked SOPS+age ciphertext lives in the one central vault
-`units/materia/state/secrets/vault.yml`; this unit owns the plaintext
-boot-output index and metadata under `state/`:
+`secrets/vault.yml`; this unit owns the plaintext
+boot-output index and helpers; the index lives at `secrets/index.json`:
 
-- `units/materia/state/secrets/vault.yml`: the single SOPS YAML vault. Its
+- `secrets/vault.yml`: the single SOPS YAML vault. Its
   top-level roots are the unit-owner namespaces (`components`, `dotfiles`,
   `hosts`, `recovery`, `tofu`) plus the `sops` metadata block. The two server
   boot outputs live under `hosts.server` (`notifications.yaml`,
@@ -13,7 +13,7 @@ boot-output index and metadata under `state/`:
   `backups` renderer, the legacy `dotfiles` leaves and the retired component
   leaves pending the owner SOPS migration. The runtime vault stays for Materia
   consumers and operator tooling, never baked into a server image.
-- `state/index.json`: plaintext owner and consumer registry for every boot
+- `secrets/index.json`: plaintext owner and consumer registry for every boot
   output. It names each output's bundle token (`boot-secrets`), dotted key,
   owner, group, mode, shape and consumer.
   `units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest` is
@@ -43,12 +43,12 @@ the three retired `components.agent.*` Fastmail/SimpleFIN leaves and retired
 exact rows and procedure.
 
 The repository-root `.sops.yaml` is the canonical platform policy render. Its
-one creation rule covers only `units/materia/state/secrets/vault.yml` with the
+one creation rule covers only `secrets/vault.yml` with the
 canonical five age recipients. Regenerate it with
 `uv run --locked --all-packages homelab-tooling sops-policy render --profile platform >.sops.yaml`
 rather than editing recipients or rules by hand. Ciphertext files stay
 encrypted in Git; no plaintext value belongs in the repository, tests,
-manifests, logs or command arguments. `state/index.json` carries no secret
+manifests, logs or command arguments. `secrets/index.json` carries no secret
 value.
 
 ## Operator commands
@@ -69,7 +69,7 @@ uv run --locked --all-packages homelab-tooling secrets-check --shadow
 uv run --locked --all-packages homelab-tooling secrets-index table --check
 ```
 
-`sops --config .sops.yaml units/materia/state/secrets/vault.yml` opens the
+`sops --config .sops.yaml secrets/vault.yml` opens the
 central vault only with an operator age identity. `secrets-operator edit`,
 `stage` and `rotate` operate on the central vault; `stage` projects the boot
 bundle and installs `/var/lib/homelab/boot-secrets` root-only. The host's
@@ -78,7 +78,7 @@ bundle and installs `/var/lib/homelab/boot-secrets` root-only. The host's
 `/usr/share/homelab/secrets.manifest`. Rotating a boot value requires only the
 operator edit and stage, then restarting the bundle consumers; no `bootc`
 rebuild is needed. `secrets-index table` regenerates the table in
-`docs/secrets.md`; edit `state/index.json` and then the rendering, never a row
+`docs/secrets.md`; edit `secrets/index.json` and then the rendering, never a row
 by hand.
 
 The policy and drift checks are keyless and never decrypt:

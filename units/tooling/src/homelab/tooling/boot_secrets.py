@@ -439,7 +439,7 @@ def render_bundle(
     sops_bin: str | None = None,
     age_bin: str | None = None,
 ) -> Path:
-    index = load_index(index_path or (repo / "units" / "secrets" / "state" / "index.json"))
+    index = load_index(index_path or (repo / "secrets" / "index.json"))
     outputs = validate_outputs(index)
     resolved_output = output_path or (repo / DEFAULT_OUTPUT)
     if resolved_output.is_symlink():
@@ -450,7 +450,7 @@ def render_bundle(
         raise BootSecretsError("--input and --vault are mutually exclusive")
     vault = None
     if input_path is None:
-        vault = vault_path or (repo / "units" / "materia" / "state" / "secrets" / "vault.yml")
+        vault = vault_path or (repo / "secrets" / "vault.yml")
     rendered = build_outputs(
         outputs=outputs,
         vault=vault,
@@ -474,7 +474,7 @@ def check_repository(
 ) -> list[str]:
     problems: list[str] = []
     try:
-        index = load_index(index_path or (repo / "units" / "secrets" / "state" / "index.json"))
+        index = load_index(index_path or (repo / "secrets" / "index.json"))
         outputs = validate_outputs(index)
     except (OSError, json.JSONDecodeError, BootSecretsError) as exc:
         return [f"index check failed: {exc}"]
@@ -489,7 +489,7 @@ def check_repository(
     ]
     if rendered != committed:
         problems.append("manifest differs from the rendered index")
-    vault = repo / "units" / "materia" / "state" / "secrets" / "vault.yml"
+    vault = repo / "secrets" / "vault.yml"
     if not vault.is_file():
         problems.append(f"central vault is missing: {vault}")
     else:

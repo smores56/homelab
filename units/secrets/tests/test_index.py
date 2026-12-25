@@ -23,8 +23,8 @@ def test_the_bundle_paths_resolve_every_indexed_output(repo_root: Path) -> None:
     assert "operator" not in index
     outputs = index.get("outputs", [])
     assert isinstance(outputs, list) and outputs
-    central = repo_root / "units/materia/state/secrets/vault.yml"
-    assert central.is_file(), "units/materia/state/secrets/vault.yml"
+    central = repo_root / "secrets/vault.yml"
+    assert central.is_file(), "secrets/vault.yml"
     assert central.stat().st_size > 0
     assert index.get("bundles") == {output["name"]: "boot-secrets" for output in outputs}
     paths = yaml_key_paths(central.read_text(encoding="utf-8"))
@@ -76,7 +76,7 @@ def test_the_rendered_table_names_the_central_vault_and_boot_bundle(repo_root: P
     assert result.returncode == 0, result.stderr
     rows = [line for line in result.stdout.splitlines() if line.startswith("| `")]
     assert rows
-    assert all("`units/materia/state/secrets/vault.yml`" in row for row in rows)
+    assert all("`secrets/vault.yml`" in row for row in rows)
     assert all("projected into `boot-secrets`" in row for row in rows)
     assert "`hosts.server.smores.password_hash`" in result.stdout
 
@@ -99,7 +99,7 @@ def test_no_secret_row_is_hand_kept_outside_the_generated_table(repo_root: Path)
 
 def _write_malicious_shadow_fixture(tmp_path: Path, output: dict[str, object]) -> Path:
     repo = tmp_path / "repo"
-    vault = repo / "units/materia/state/secrets/vault.yml"
+    vault = repo / "secrets/vault.yml"
     vault.parent.mkdir(parents=True)
     vault.write_text(
         """\
@@ -124,8 +124,8 @@ sops:
         "bundles": {str(output["name"]): "boot-secrets"},
         "outputs": [output],
     }
-    (repo / "units/secrets/state").mkdir(parents=True)
-    (repo / "units/secrets/state/index.json").write_text(json.dumps(index), encoding="utf-8")
+    (repo / "secrets").mkdir(parents=True, exist_ok=True)
+    (repo / "secrets/index.json").write_text(json.dumps(index), encoding="utf-8")
     manifest = repo / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest"
     manifest.parent.mkdir(parents=True)
     manifest.write_text(tooling_secrets.render_manifest(index), encoding="utf-8")

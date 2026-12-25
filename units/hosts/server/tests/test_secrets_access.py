@@ -75,7 +75,7 @@ def test_containerfile_verifies_pinned_binaries_and_shims(repo_root: Path) -> No
     ):
         assert expected in text, expected
     for forbidden in (
-        "units/materia/state/secrets/vault.yml",
+        "secrets/vault.yml",
         "/etc/homelab/secrets/vault.yml",
         "secrets.index.json",
         "/usr/libexec/secrets-index",
@@ -113,7 +113,7 @@ def test_tofu_cloudflare_refuses_a_legacy_state_directory(
 
 
 def test_tailscale_cli_wrapper_is_transparent(repo_root: Path, tmp_path: Path) -> None:
-    script = _text(repo_root, "units/materia/state/components/host-jobs/tailscale-cli.sh")
+    script = _text(repo_root, "components/host-jobs/resources/tailscale-cli.sh")
     log = tmp_path / "argv.log"
     fake_cli = _write_exe(
         tmp_path / "tailscale-real",

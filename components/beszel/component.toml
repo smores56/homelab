@@ -1,0 +1,17 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["server"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+Secrets = ["beszel-agent-key", "beszel-agent-token"]
+
+[[Services]]
+Service = "beszel.service"
+RestartedBy = ["beszel.container", "beszel.network"]
+
+[[Services]]
+Service = "beszel-network.service"
+RestartedBy = ["beszel.network"]
+
+[[Services]]
+Service = "beszel-agent.service"
+RestartedBy = ["beszel-agent.container"]

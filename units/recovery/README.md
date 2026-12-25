@@ -21,7 +21,7 @@ component that mounts them.
 
 **At rest the edge holds ciphertext.** The gateway component carries the
 encrypted blob as the read-only Materia content resource
-`units/materia/state/components/gateway/recovery.secret.json`; neither the edge
+`components/gateway/resources/recovery.secret.json`; neither the edge
 bootc image nor the recovery image carries a blob. The decrypted tree exists
 only in a FUSE mount under `/run` (tmpfs), and restic's cache holds the
 repository's encrypted pack and index copies. Nothing on that box re-encrypts,
@@ -41,7 +41,7 @@ family browser / Cyberduck / Android file manager
 
 ## Caddy
 
-`units/materia/state/components/gateway/Caddyfile` serves the name from loopback
+`components/gateway/resources/Caddyfile` serves the name from loopback
 and nothing else on it:
 
 - `forward_auth 127.0.0.1:9898` with `uri /auth` on every request, so a browser
@@ -64,7 +64,7 @@ asked for; there is no per-person account, MFA or audit trail. The login is the
 whole boundary: what sits behind it is a read-only tree.
 
 The password is never stored. The reader decrypts
-`units/materia/state/components/gateway/recovery.secret.json` (public ciphertext,
+`components/gateway/resources/recovery.secret.json` (public ciphertext,
 a native Materia content resource mounted read-only at
 `/etc/homelab/recovery.secret`) with it and accepts the request only if
 AES-256-GCM authenticates. The component mounts that resource into the recovery
@@ -197,7 +197,7 @@ workflow and daily image update (03:30): `bootc upgrade --apply
 run staged something. The gateway component -- `Caddyfile`, site,
 `caddy-apply.sh`, `caddy.container`, `recovery.container` and
 `recovery.secret.json` -- is native Materia state under
-`units/materia/state/components/gateway/`; `gateway-update.service` syncs it at
+`components/gateway/resources/`; `gateway-update.service` syncs it at
 boot and `gateway-update.timer` at 04:30, and greenboot waits for
 `/var/lib/materia/first-sync.complete`.
 
@@ -233,7 +233,7 @@ root with the central vault present: it prompts for the family password twice,
 reads `hosts.server.restic.password`,
 `recovery.cloudflare.r2_access_keys.restic_backup_ro.access_key_id` and
 `.secret_access_key` through `sops`, and writes
-`units/materia/state/components/gateway/recovery.secret.json`. It refuses a
+`components/gateway/resources/recovery.secret.json`. It refuses a
 weak password and never writes the password or plaintext anywhere. Run it with
 `uv run --locked --all-packages python -m homelab.recovery.blob`; `sops` must
 be on `PATH`. `--password-file` is for tests only.
@@ -242,7 +242,7 @@ Because the blob is a Materia content resource, the emergency rotation path is
 replacing the component resource and restarting the container:
 
 ```sh
-scp units/materia/state/components/gateway/recovery.secret.json smoresnet:/tmp/recovery.secret.json
+scp components/gateway/resources/recovery.secret.json smoresnet:/tmp/recovery.secret.json
 ssh smoresnet 'sudo install -m 0644 /tmp/recovery.secret.json \
   /var/lib/materia/components/gateway/recovery.secret.json \
   && rm -f /tmp/recovery.secret.json \
@@ -292,10 +292,10 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | Path | What it is |
 | --- | --- |
 | `units/recovery/` | `homelab.recovery` package (`src/homelab/recovery/`): blob, core, snapshots, HTTP surface, tests |
-| `units/materia/state/components/gateway/recovery.secret.json` | public ciphertext blob content resource |
-| `units/materia/state/components/gateway/recovery.container` | reader and copyparty Quadlet |
+| `components/gateway/resources/recovery.secret.json` | public ciphertext blob content resource |
+| `components/gateway/resources/recovery.container` | reader and copyparty Quadlet |
 | `units/recovery/image/Containerfile` and `entrypoint.py` | recovery/copyparty image |
-| `units/materia/state/components/gateway/Caddyfile` | gate, `/lock`, file server route |
+| `components/gateway/resources/Caddyfile` | gate, `/lock`, file server route |
 | `units/hosts/edge/runbook.md` | operator steps on the box: verify, `/lock`, greenboot verdict |
 
 The R2 credential is read-only and cannot delete offsite data. If that ever

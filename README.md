@@ -13,10 +13,7 @@ unsigned runtime sysext layers; server and edge have none. Tang is a fresh
 Raspberry Pi OS Lite shell bootstrap/config host with no bootc image. There is
 no custom python-base, custom agent image, image signer or unit renderer.
 
-The host controllers read the native Materia repository published on the `state` branch at its root (`MATERIA_GIT__BRANCH=state`, no source subpath). The source is still `units/materia/state/` on `main`. Quadlets, component
-services and timers, component configs, backup profiles rendered from
-`units/tooling/src/homelab/tooling/backups.py`, and the central SOPS vault live
-there. Shared container policy, boot-plane units, greenboot and pins live in
+The host controllers read the native Materia repository published on the `state` branch at its root (`MATERIA_GIT__BRANCH=state`, no source subpath). Component sources live under `components/<name>/` (`component.toml`, `resources/`, `specs/`) and the central SOPS vault lives at `secrets/vault.yml`; `homelab-tooling state render` emits the native repository, which CI publishes to the `state` branch. Quadlets, component services and timers, component configs, backup profiles rendered from `components/backups/specs/backups.toml`, and the vault live there. Shared container policy, boot-plane units, greenboot and pins live in
 `units/platform/state/`; Cloudflare DNS, Caddy routes and Tailscale policy live
 in `units/tofu/state/`.
 

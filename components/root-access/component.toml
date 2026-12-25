@@ -1,0 +1,41 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["server"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+#
+# Smortress-only owner UI for the Warpgate agent user's root access roles. The
+# two Podman secrets named by root-access-render.sh are declared here and
+# rendered into root-only files for the unprivileged web service. The root
+# broker controls Warpgate through the existing root-only warpgate-access.sh
+# wrapper and its existing admin-token secret; values are never logged or in
+# argv.
+Secrets = ["root-access-password-hash", "root-access-totp-secret"]
+
+Scripts = ["root-access-render.sh"]
+
+[[Services]]
+Service = "root-access-render.service"
+Type = "unit"
+Oneshot = true
+RestartedBy = [
+  "root-access-render.service",
+  "root-access-render.sh",
+]
+
+[[Services]]
+Service = "root-access-broker.service"
+Type = "unit"
+RestartedBy = [
+  "root-access-broker.service",
+  "root-access-render.service",
+  "root-access-render.sh",
+]
+
+[[Services]]
+Service = "root-access-web.service"
+Type = "unit"
+RestartedBy = [
+  "root-access-web.service",
+  "root-access-render.service",
+  "root-access-render.sh",
+]

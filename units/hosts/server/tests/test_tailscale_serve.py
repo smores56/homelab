@@ -21,10 +21,10 @@ def _write_exe(path: Path, content: str) -> Path:
     return path
 
 
-MATERIA = "units/materia/state/components"
-SCRIPT = "units/materia/state/components/host-jobs/tailscale-serve.sh"
-CLI = "units/materia/state/components/host-jobs/tailscale-cli.sh"
-SERVICE = "units/materia/state/components/host-jobs/tailscale-serve.service"
+MATERIA = "components"
+SCRIPT = "components/host-jobs/resources/tailscale-serve.sh"
+CLI = "components/host-jobs/resources/tailscale-cli.sh"
+SERVICE = "components/host-jobs/resources/tailscale-serve.service"
 requires_jq = pytest.mark.skipif(shutil.which("jq") is None, reason="jq is not installed")
 
 
@@ -384,10 +384,10 @@ def test_tailscale_cli_wrapper_static_contract(repo_root: Path) -> None:
     assert "ExecStart=/var/lib/materia/scripts/tailscale-serve.sh" in service
     assert not (repo_root / "units/hosts/server/state/systemd/tailscale-ssh-off.service").exists()
     assert not (repo_root / "units/hosts/server/state/systemd/tailscale-up.service").exists()
-    component = repo_root / "units/materia/state/components/host-jobs"
+    component = repo_root / "components/host-jobs/resources"
     for name in ("tailscale-cli.sh", "tailscale-serve.sh", "tailscale-serve.service"):
         assert (component / name).is_file()
-    manifest = (component / "MANIFEST.toml").read_text(encoding="utf-8")
+    manifest = (component.parent / "component.toml").read_text(encoding="utf-8")
     assert 'Scripts = ["github-capture.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' in manifest
     assert 'Service = "tailscale-serve.service"' in manifest
     containerfile = (repo_root / "units/hosts/server/image/Containerfile").read_text(
@@ -438,15 +438,15 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
     app_containers = [
         repo_root / MATERIA / path
         for path in (
-            "immich/immich-server.container",
-            "immich/immich-postgres.container",
-            "immich/immich-valkey.container",
-            "immich/immich-machine-learning.container",
-            "syncthing/syncthing.container",
-            "agent/agent-model.container",
-            "agent/agent-local.container",
-            "agent/agentgateway.container",
-            "agent/browser.container",
+            "immich/resources/immich-server.container",
+            "immich/resources/immich-postgres.container",
+            "immich/resources/immich-valkey.container",
+            "immich/resources/immich-machine-learning.container",
+            "syncthing/resources/syncthing.container",
+            "agent/resources/agent-model.container",
+            "agent/resources/agent-local.container",
+            "agent/resources/agentgateway.container",
+            "agent/resources/browser.container",
         )
     ]
     assert all(path.is_file() for path in app_containers)
@@ -466,11 +466,11 @@ def test_serve_static_route_tables_and_listener_mapping(repo_root: Path) -> None
         assert front in route_targets, (port, front)
     assert not (route_targets & no_serve_ports)
     assert 8485 in service_targets
-    wallpapers = (repo_root / MATERIA / "wallpapers/wallpapers.container").read_text(
+    wallpapers = (repo_root / MATERIA / "wallpapers/resources/wallpapers.container").read_text(
         encoding="utf-8"
     )
     assert "Network=host" in wallpapers
-    assert "bind 127.0.0.1" in (repo_root / MATERIA / "wallpapers/Caddyfile").read_text(
+    assert "bind 127.0.0.1" in (repo_root / MATERIA / "wallpapers/resources/Caddyfile").read_text(
         encoding="utf-8"
     )
 

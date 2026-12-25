@@ -10,25 +10,24 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-STATE_RELATIVE = Path("units/materia/state")
 EXPECTED_HOSTS: dict[str, tuple[str, ...]] = {
     "smortress": (
-        "opdshelf",
-        "beszel",
-        "navidrome",
-        "syncthing",
-        "immich",
-        "agent-config",
         "agent",
-        "zot",
-        "host-jobs",
-        "collectors",
+        "agent-config",
         "backups",
+        "beszel",
+        "collectors",
+        "host-jobs",
+        "immich",
+        "navidrome",
+        "opdshelf",
+        "owner-secrets",
+        "root-access",
+        "syncthing",
         "wallpapers",
         "warpgate",
-        "owner-secrets",
         "websites",
-        "root-access",
+        "zot",
     ),
     "smoresnet": ("gateway", "websites"),
     "smorespro": ("agent-config", "agent-laptop", "owner-secrets", "stremio", "syncthing-laptop"),

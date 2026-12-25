@@ -6,4 +6,7 @@ extras = [
   "../../.github/**",
   "../../docs/**",
   "../../units/**",
+  "../../components/**",
+  "../../secrets/**",
+  "../../hosts.toml",
 ]

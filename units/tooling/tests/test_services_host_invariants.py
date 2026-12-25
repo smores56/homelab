@@ -19,7 +19,6 @@ def test_tooling_exposes_the_kept_commands_and_dropped_modules_are_gone() -> Non
     expected = {
         "access-lockdown",
         "aggregate-check",
-        "backups",
         "boot-inputs",
         "boot-secrets",
         "build-check",
@@ -50,6 +49,7 @@ def test_tooling_exposes_the_kept_commands_and_dropped_modules_are_gone() -> Non
         "secrets-index",
         "secrets-operator",
         "sops-decrypt",
+        "state",
         "tofu-cloudflare",
         "update-restart",
         "user-password",
@@ -95,7 +95,7 @@ def test_server_and_edge_images_install_only_boot_helper_shims() -> None:
         assert "homelab.tooling.cli build-check" in containerfile
         assert "secrets-seed" not in containerfile
         assert "secrets-index" not in containerfile
-        assert "units/materia/state/secrets/vault.yml" not in containerfile
+        assert "secrets/vault.yml" not in containerfile
         assert "/usr/libexec/homelab/venv/bin/python" in containerfile
         assert "secrets.index.json" not in containerfile
     server = text("units/hosts/server/image/Containerfile")
@@ -129,7 +129,7 @@ def test_systemd_units_keep_the_usr_libexec_contract() -> None:
 
 
 def test_collectors_component_services_and_images_contract() -> None:
-    manifest = text("units/materia/state/components/collectors/MANIFEST.toml")
+    manifest = text("components/collectors/component.toml")
     assert "Secrets = []" in manifest
     for service in (
         "mbsync.service",
@@ -141,12 +141,12 @@ def test_collectors_component_services_and_images_contract() -> None:
         assert f'Service = "{service}"' in manifest
     for timer in ("mbsync.timer", "vdirsyncer.timer", "finance.timer", "ffsclient-history.timer"):
         assert f'Service = "{timer}"' in manifest
-    assert not (REPO / "units/materia/state/components/collectors/beets-import.timer").exists()
-    mbsync = text("units/materia/state/components/collectors/mbsync.service")
-    vdirsyncer = text("units/materia/state/components/collectors/vdirsyncer.service")
-    finance = text("units/materia/state/components/collectors/finance.service")
-    ffsclient = text("units/materia/state/components/collectors/ffsclient-history.service")
-    beets = text("units/materia/state/components/collectors/beets-import.service")
+    assert not (REPO / "components/collectors/resources/beets-import.timer").exists()
+    mbsync = text("components/collectors/resources/mbsync.service")
+    vdirsyncer = text("components/collectors/resources/vdirsyncer.service")
+    finance = text("components/collectors/resources/finance.service")
+    ffsclient = text("components/collectors/resources/ffsclient-history.service")
+    beets = text("components/collectors/resources/beets-import.service")
     assert "docker.io/theohbrothers/docker-isync:1.5.1" in mbsync
     assert "docker.io/bleala/vdirsyncer:2.7.1" in vdirsyncer
     assert "docker.io/dastapov/hledger:2.0" in finance
@@ -154,11 +154,11 @@ def test_collectors_component_services_and_images_contract() -> None:
     assert "docker.io/linuxserver/beets:2.15.0" in beets
     assert "ConditionPathExists=/var/lib/state/collectors/ffs/session.secret" in ffsclient
     for path in (
-        "units/materia/state/components/agent/agent-collect-sync.service",
-        "units/materia/state/components/agent/agent-collect-calendar.service",
-        "units/materia/state/components/agent/agent-collect-finance.service",
-        "units/materia/state/components/agent/agent-mail-stream.service",
-        "units/materia/state/components/agent/source-watch.container",
+        "components/agent/resources/agent-collect-sync.service",
+        "components/agent/resources/agent-collect-calendar.service",
+        "components/agent/resources/agent-collect-finance.service",
+        "components/agent/resources/agent-mail-stream.service",
+        "components/agent/resources/source-watch.container",
         "units/agents/data-plane",
         "units/agents/agent-jmap",
         "units/agents/agent-egress",
@@ -167,7 +167,7 @@ def test_collectors_component_services_and_images_contract() -> None:
 
 
 def test_syncthing_system_containers_and_declarative_config_contract() -> None:
-    server = text("units/materia/state/components/syncthing/syncthing.container")
+    server = text("components/syncthing/resources/syncthing.container")
     assert "Image=docker.io/syncthing/syncthing:latest" in server
     assert "Network=host" in server
     assert "Environment=STGUIADDRESS=127.0.0.1:8384" in server
@@ -176,27 +176,23 @@ def test_syncthing_system_containers_and_declarative_config_contract() -> None:
         in server
     )
     assert "ExecStart=/var/lib/materia/scripts/syncthing-config.sh" in text(
-        "units/materia/state/components/syncthing/syncthing-config.service"
+        "components/syncthing/resources/syncthing-config.service"
     )
-    assert "syncthing-config.sh" in text("units/materia/state/components/syncthing/MANIFEST.toml")
-    assert (REPO / "units/materia/state/components/syncthing/config.xml.gotmpl").is_file()
-    assert not (REPO / "units/materia/state/components/syncthing/Caddyfile").exists()
-    assert not (
-        REPO / "units/materia/state/components/syncthing/syncthing-hostcheck.container"
-    ).exists()
-    assert not (
-        REPO / "units/materia/state/components/syncthing/syncthing-gui-proxy.container"
-    ).exists()
+    assert "syncthing-config.sh" in text("components/syncthing/component.toml")
+    assert (REPO / "components/syncthing/resources/config.xml.gotmpl").is_file()
+    assert not (REPO / "components/syncthing/resources/Caddyfile").exists()
+    assert not (REPO / "components/syncthing/resources/syncthing-hostcheck.container").exists()
+    assert not (REPO / "components/syncthing/resources/syncthing-gui-proxy.container").exists()
 
-    laptop = text("units/materia/state/components/syncthing-laptop/syncthing-laptop.container")
+    laptop = text("components/syncthing-laptop/resources/syncthing-laptop.container")
     assert "Image=docker.io/syncthing/syncthing:latest" in laptop
     assert "Network=host" in laptop
     assert "Environment=STGUIADDRESS=127.0.0.1:8384" in laptop
     assert "Requires=syncthing-laptop-config.service" in laptop
     assert "ExecStart=/var/lib/materia/scripts/syncthing-laptop-config.sh" in text(
-        "units/materia/state/components/syncthing-laptop/syncthing-laptop-config.service"
+        "components/syncthing-laptop/resources/syncthing-laptop-config.service"
     )
-    assert (REPO / "units/materia/state/components/syncthing-laptop/config.xml.gotmpl").is_file()
+    assert (REPO / "components/syncthing-laptop/resources/config.xml.gotmpl").is_file()
 
 
 def test_tang_bootc_image_and_publish_pipeline_are_gone() -> None:
@@ -246,9 +242,9 @@ def test_server_boot_inputs_use_committed_static_inputs_only() -> None:
     from homelab.tooling._publish import boot_input_files
 
     inputs = boot_input_files(REPO, "server")
-    assert "units/materia/state/secrets/vault.yml" not in inputs
-    assert not any(path.startswith("units/materia/state/secrets/") for path in inputs)
-    assert "units/secrets/state/index.json" not in inputs
+    assert "secrets/vault.yml" not in inputs
+    assert not any(path.startswith("secrets/") for path in inputs)
+    assert "secrets/index.json" not in inputs
     assert "units/hosts/server/image/Containerfile" in inputs
     assert "units/platform/state/containers/policy.json" in inputs
     assert "units/platform/state/systemd/boot-counter.service" in inputs

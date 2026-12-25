@@ -18,4 +18,7 @@ extras = [
   "../*/*/state/**",
   "../*/*/image/**",
   "../*/*/shims/**",
+  "../../components/**",
+  "../../secrets/**",
+  "../../hosts.toml",
 ]

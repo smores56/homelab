@@ -1,0 +1,30 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["server", "laptop"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+#
+# Shared read-only coding config and entrypoint for smortress and smorespro.
+# The assistant templates and server-only Warpgate ssh config stay in `agent`.
+Secrets = []
+
+Scripts = ["agent-entrypoint.sh"]
+
+[[Services]]
+Service = "agent-coding.service"
+RestartedBy = [
+  "agent-entrypoint.sh",
+  "templates/coding/AGENTS.md",
+  "templates/coding/mise-agent.toml",
+  "templates/coding/opencode.json",
+  "templates/coding/plugins/one-coordinator/index.ts",
+  "templates/coding/plugins/one-coordinator/init.ts",
+  "templates/coding/plugins/one-coordinator/lib/activity.ts",
+  "templates/coding/plugins/one-coordinator/lib/context.ts",
+  "templates/coding/plugins/one-coordinator/lib/relay.ts",
+  "templates/coding/plugins/one-coordinator/lib/runtime.ts",
+  "templates/coding/plugins/one-coordinator/lib/state.ts",
+  "templates/coding/plugins/one-coordinator/lib/tools.ts",
+  "templates/coding/plugins/one-coordinator/plugin.toml",
+  "templates/coding/plugins/one-coordinator/rpc.ts",
+  "templates/coding/shell/opencode/bash",
+]

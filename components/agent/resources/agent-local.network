@@ -1,0 +1,39 @@
+# The personal deployment's only network, and the reason it has no route off the
+# host.
+#
+# It is deliberately NOT `Internal=true`, which breaks two things at once.
+#
+# * Netavark builds no port-forwarding DNAT rules for an internal network
+#   (`src/firewall/nft.rs`: `if !setup_portfw.internal`), so a `PublishPort=` on
+#   one is silently dead: the container listens, the unit is green, and
+#   127.0.0.1 refuses the connection.
+# * With firewalld as the netavark backend an internal network is never trusted
+#   for host access, so the container cannot reach the bridge's own resolver at
+#   10.89.2.1:53. Name resolution fails outright (`gaierror -3`), which is why
+#   the assistant's MCP client sat out its 60 s connect timeout against a
+#   listener that was up the whole time.
+#
+# Egress is denied by the route instead: `no_default_route=true` keeps the
+# bridge forwarding-enabled, so the network is trusted for the bridge resolver
+# and for published ports, while the container gets no default route and cannot
+# reach the LAN or the internet.
+#
+# The model server and the assistant reach each other by container name, as
+# before.
+#
+# Reachability from the tailnet is unaffected: the assistant publishes on
+# 127.0.0.1 (components/agent/resources/agent-local.container) and Tailscale Serve forwards to
+# that host port. A published port is host-side DNAT toward the container, not a
+# route inside its namespace, so it adds nothing to what the container can dial.
+[Unit]
+Description=Smortress agent-local network (no egress)
+
+[Network]
+Options=no_default_route=true
+# `podman network create --ignore` never updates a network that already exists,
+# so a changed option here silently does not apply until the network is
+# recreated. Deleting it on stop makes the next boot build it from this file
+# again -- without this, the switch from `Internal=true` to
+# `no_default_route=true` kept the old config straight through a reboot and the
+# ports and resolver stayed dead.
+NetworkDeleteOnStop=true

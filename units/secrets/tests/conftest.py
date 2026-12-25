@@ -28,7 +28,8 @@ def scratch_repo(
 
     def make(tmp_path: Path) -> tuple[Path, list[str]]:
         repo = tmp_path / "repo"
-        (repo / "units" / "materia" / "state" / "secrets").mkdir(parents=True)
+        (repo / "secrets").mkdir(parents=True)
+        (repo / "components").mkdir()
         rendered = run_command([*tooling_cli, "sops-policy", "render", "--profile", "platform"])
         assert rendered.returncode == 0, rendered.stderr
         config = repo / ".sops.yaml"

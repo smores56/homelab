@@ -16,7 +16,7 @@ item and one printed copy stored with the YubiKey PUK.
 | Item | Why recovery needs it | In the kit since |
 | --- | --- | --- |
 | Fleet machine age identity | the shared machine secret on every host (`/var/lib/homelab/age/keys.txt`), root-only: decrypts the host-staged boot bundle and lets the Materia controllers read the central vault (`AGE-SECRET-KEY-PQ-` line) | existing |
-| SOPS admin age identity | passphrase-wrapped per machine (`~/.config/sops/keys.age`); decrypts the central SOPS vault at `units/materia/state/secrets/vault.yml` and every unit-owner namespace | existing |
+| SOPS admin age identity | passphrase-wrapped per machine (`~/.config/sops/keys.age`); decrypts the central SOPS vault at `secrets/vault.yml` and every unit-owner namespace | existing |
 | YubiKey restore bundle | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing |
 | Server root LUKS offline passphrase | offline unlock of the server OS disk when Tang and TPM2 are unavailable | T2 |
 | Server data LUKS offline passphrase | offline unlock of the server data pool (`tank`) when its keyfile is unavailable | T2 |
@@ -52,7 +52,7 @@ Three independent destinations: `ssd` and `hdd` are local repositories
 One runtime password opens all three. The single backup spec at
 `units/tooling/src/homelab/tooling/backups.py` renders the grouped `backups`
 Materia component: one shared
-`units/materia/state/components/backups/profiles.toml` with the three target
+`components/backups/resources/profiles.toml` with the three target
 mixins (`ssd`, `hdd`, `r2`), one concrete profile per service and target
 (`<service>-ssd`, `<service>-hdd`, `<service>-r2`), concrete backup services and
 the daily timer template. The runner is the upstream

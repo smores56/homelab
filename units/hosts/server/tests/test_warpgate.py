@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -16,10 +17,11 @@ from homelab.materia.source import (
     unit_environment,
 )
 from homelab.materia.vault import parse_vault_metadata
+from homelab.tooling import state
 from homelab.tooling._catalog import APP_IMAGES, app_image_ref
 
-MATERIA = "units/materia/state/components"
-WARPGATE = f"{MATERIA}/warpgate"
+MATERIA = "components"
+WARPGATE = f"{MATERIA}/warpgate/resources"
 WARPGATE_IMAGE = (
     "ghcr.io/warp-tech/warpgate@sha256:"
     "0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b"
@@ -40,7 +42,7 @@ def _tokens(value: str) -> set[str]:
 
 
 def _manifest(repo_root: Path) -> dict[str, object]:
-    return load_toml(repo_root / WARPGATE / "MANIFEST.toml")
+    return load_toml(repo_root / "components/warpgate/component.toml")
 
 
 def _service_rows(manifest: dict[str, object]) -> dict[str, dict[str, object]]:
@@ -365,7 +367,7 @@ def test_warpgate_manifest_host_assignment_and_docs(repo_root: Path) -> None:
         if name.endswith((".service", ".timer")) and name != "warpgate.service":
             assert row["Type"] == "unit", name
 
-    root_manifest = load_toml(repo_root / "units/materia/state/MANIFEST.toml")
+    root_manifest = tomllib.loads(state.render(repo_root).files["MANIFEST.toml"].content.decode())
     assert "warpgate" in root_manifest["Hosts"]["smortress"]["Components"]
     assert "warpgate" in EXPECTED_HOSTS["smortress"]
     assert "warpgate" in _text(repo_root, "units/materia/README.md")
@@ -712,7 +714,7 @@ def test_warpgate_access_service_owner_admin_and_agent_broker(repo_root: Path) -
     assert "not a network boundary" in tofu
     assert not re.search(r"tailscale_funnel|funnel\s*=", tofu, re.IGNORECASE)
 
-    script = _text(repo_root, "units/materia/state/components/host-jobs/tailscale-serve.sh")
+    script = _text(repo_root, "components/host-jobs/resources/tailscale-serve.sh")
     route = "serve --bg --service=svc:access --https=443 https+insecure://127.0.0.1:18020"
     assert script.count(route) == 1
     assert script.count("serve --bg --service=svc:access --tcp=2222 tcp://127.0.0.1:18021") == 1
@@ -840,7 +842,7 @@ def test_warpgate_agent_broker_wrapper_and_runbook_contract(repo_root: Path) -> 
 
 
 def test_warpgate_vault_declarations_and_no_plaintext_secret(repo_root: Path) -> None:
-    metadata = parse_vault_metadata(repo_root / "units/materia/state/secrets/vault.yml")
+    metadata = parse_vault_metadata(repo_root / "secrets/vault.yml")
     assert metadata.unencrypted_paths == ()
     assert metadata.components.get("warpgate") == tuple(sorted(WARPGATE_SECRETS))
     assert len(metadata.leaf_paths) == 42
@@ -861,7 +863,7 @@ def test_warpgate_vault_declarations_and_no_plaintext_secret(repo_root: Path) ->
 
     # The declared secret tokens are consumed inside this component only.
     runtime_roots = (
-        repo_root / "units/materia/state/components",
+        repo_root / "components",
         repo_root / "units/hosts/server/state",
     )
     for secret in WARPGATE_SECRETS:
@@ -884,7 +886,7 @@ def test_warpgate_vault_declarations_and_no_plaintext_secret(repo_root: Path) ->
 
 def test_warpgate_secret_values_never_appear_in_manifest_or_config(repo_root: Path) -> None:
     for relative in (
-        WARPGATE + "/MANIFEST.toml",
+        "components/warpgate/component.toml",
         WARPGATE + "/warpgate.yaml",
         WARPGATE + "/warpgate.container",
         WARPGATE + "/warpgate-bootstrap.service",

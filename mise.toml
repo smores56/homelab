@@ -192,6 +192,7 @@ uv run --locked --all-packages homelab-tooling check-notify
 for host in server edge laptop tang; do
   uv run --locked --all-packages homelab-tooling build-check "$host"
 done
+uv run --locked --all-packages homelab-tooling state check
 uv run --locked --all-packages homelab-tooling change-impact --check
 uv run --locked --all-packages pytest \
   units/homelab/tests/test_workspace_dependencies.py \

@@ -17,7 +17,7 @@ Host unit for the `smortress` server.
   firewall zones, minimal tmpfiles, systemd drop-ins, SELinux module, deploy
   and greenboot unit lists, boot secrets manifest). No vault ciphertext or
   runtime secrets index ships. Agent config templates are Materia component
-  content under `units/materia/state/components/agent/templates/`.
+  content under `components/agent/resources/templates/`.
 - `state/systemd/`: server-owned systemd units and mounts copied into the
   image, including `materia-update.service`, which reads branch `state` at its root.
 - `state/scripts/`: standalone POSIX shell entry points:

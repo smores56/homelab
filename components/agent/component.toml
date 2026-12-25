@@ -1,0 +1,90 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["server"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+Secrets = ["agent-assistant-password", "agent-coding-github-token", "agent-coding-password", "agent-immich-api-key", "agent-tinyfish-api-key"]
+
+Scripts = ["assistant-automation.sh"]
+
+[[Services]]
+Service = "agent-local-network.service"
+RestartedBy = ["agent-local.network"]
+
+[[Services]]
+Service = "agent-gateway-network.service"
+RestartedBy = ["agent-gateway.network"]
+
+[[Services]]
+Service = "agent-immich-network.service"
+RestartedBy = ["agent-immich.network"]
+
+[[Services]]
+Service = "agent-egress-network.service"
+RestartedBy = ["agent-egress.network"]
+
+[[Services]]
+Service = "agent-model.service"
+RestartedBy = ["agent-model.container", "agent-local.network"]
+
+[[Services]]
+Service = "agent-coding.service"
+RestartedBy = [
+  "agent-coding.container",
+  "templates/coding/ssh-config.txt",
+]
+
+[[Services]]
+Service = "agent-local.service"
+RestartedBy = [
+  "agent-local.container",
+  "agent-local.network",
+  "agent-gateway.network",
+  "templates/AGENTS.md",
+  "templates/mise-agent.toml",
+  "templates/opencode.json",
+  "templates/shell/opencode/bash",
+  "templates/todo.conf",
+]
+
+[[Services]]
+Service = "agentgateway.service"
+RestartedBy = ["agentgateway.container", "gateway/config.yaml", "gateway/immich.openapi.json", "agent-gateway.network", "agent-immich.network"]
+
+[[Services]]
+Service = "agentgateway-egress.service"
+RestartedBy = ["agentgateway-egress.container", "gateway/egress.yaml", "agent-gateway.network", "agent-egress.network"]
+
+# The Immich server consumes the internal agent-immich bridge owned by this
+# component; its full service row lives in the immich component.
+[[Services]]
+Service = "immich-server.service"
+State = "lazy"
+RestartedBy = ["agent-immich.network"]
+
+# The Firefox Sync history one-shot consumes the sealed gateway bridge from
+# the collectors component and restarts when its bridge is recreated. The unit
+# itself lives in collectors; leave Type unset and State lazy so this row is
+# trigger-only and never waits for the condition-gated one-shot to stay active.
+[[Services]]
+Service = "ffsclient-history.service"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["agent-gateway.network"]
+
+[[Services]]
+Service = "browser.service"
+RestartedBy = ["browser.container"]
+
+[[Services]]
+Service = "assistant-automation.service"
+Type = "unit"
+State = "lazy"
+Disabled = true
+Oneshot = true
+RestartedBy = ["assistant-automation.service", "assistant-automation.sh"]
+
+[[Services]]
+Service = "assistant-automation.timer"
+Type = "unit"
+RestartedBy = ["assistant-automation.timer"]

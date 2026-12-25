@@ -260,7 +260,7 @@ RUN set -eux; \
 # The dead-man page is a static shell helper; the final image receives it
 # static and needs no Python for it.
 COPY units/platform/state/scripts/deploy-page /usr/libexec/deploy-page
-# Application Quadlets are Materia component state (units/materia/state/components):
+# Application Quadlets are Materia component state (components/<name>/resources):
 # the controller installs each component's generated Quadlets under
 # /etc/containers/systemd, so the image ships none and a Quadlet fix is a
 # Materia update rather than a `bootc switch` and a reboot.

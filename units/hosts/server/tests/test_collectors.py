@@ -11,7 +11,7 @@ from pathlib import Path
 
 from homelab.tooling._catalog import APP_IMAGES, PUBLISH_PLAN_ORDER, app_image_ref
 
-MATERIA = "units/materia/state/components/collectors"
+MATERIA = "components/collectors/resources"
 SCRIPT = f"{MATERIA}/collectors-finance.sh"
 REPO = Path(__file__).resolve().parents[4]
 
@@ -50,7 +50,7 @@ def _run_finance(tmp_path: Path, accountset: Mapping[str, object], **extra: str)
 
 
 def test_collectors_component_schedules_upstream_tools() -> None:
-    manifest = _text(f"{MATERIA}/MANIFEST.toml")
+    manifest = _text("components/collectors/component.toml")
     assert "owner-migration gates" in manifest
     for line in (
         "Secrets = []",

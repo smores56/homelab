@@ -156,7 +156,7 @@ aggregator; no other job is required.
 
 | Resource | Owner |
 | --- | --- |
-| Runtime application workloads: Quadlets, component services/timers, configs/scripts, generated backup services and `profiles.toml` | `units/materia/state/components/<name>/`, declared by `MANIFEST.toml` |
+| Runtime application workloads: Quadlets, component services/timers, configs/scripts, generated backup services and `profiles.toml` | `components/<name>/component.toml` + `resources/` + `specs/`; rendered to the `state` branch |
 | Boot contract: committed Containerfile, host units/drop-ins/configs, Ignition, host scripts, tests and runbook | `units/hosts/<role>/` |
 | Group index | `units/hosts/README.md`; no group manifest/config/tasks |
 | Shared container policy, static boot units, greenboot, shell table readers, SSH keys and pins | `units/platform/` |
@@ -168,8 +168,8 @@ aggregator; no other job is required.
 | Unit operations and checks | unit `README.md`/`runbook.md`; `units/materia/README.md`; `units/recovery/README.md` |
 | Interactive dotfiles, mise environments, secret-apply helper and CLIs | `units/dotfiles/` (`engine` code/state, `common`/`personal` profiles) |
 | Cross-cutting topic pages | `docs/` (`docs/README.md`) |
-| Boot-output index (no ciphertext) | `units/secrets/state/index.json` |
-| All SOPS ciphertext | `units/materia/state/secrets/vault.yml` |
+| Boot-output index (no ciphertext) | `secrets/index.json` |
+| All SOPS ciphertext | `secrets/vault.yml` |
 | Unit-local test fixtures | `tests/fixtures/` inside the owning unit |
 
 ```
@@ -253,13 +253,13 @@ mount mode is checked against.
 ## Secrets
 
 All tracked SOPS ciphertext is one YAML vault at
-`units/materia/state/secrets/vault.yml`, owned by unit-owner roots
+`secrets/vault.yml`, owned by unit-owner roots
 `components`, `dotfiles`, `hosts`, `recovery`, `tofu` plus `sops` metadata.
 Component secret names stay `kebab-case` because they become literal
 `materia-<secret>` Podman secret names; structured namespace keys are
 `snake_case`. Each component manifest's `Secrets = [...]` declares its
 consumers, and `homelab-tooling materia-vault check` proves declarations and
-Podman secret reads stay inside the owning component. `units/secrets/state/index.json`
+Podman secret reads stay inside the owning component. `secrets/index.json`
 registers boot outputs; `homelab-tooling boot-secrets render` projects only
 `hosts.server` leaves from the central vault into an age-encrypted host-staged
 bundle outside the image, and the rendered table in `docs/secrets.md` comes

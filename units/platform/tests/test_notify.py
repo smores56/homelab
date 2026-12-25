@@ -42,7 +42,7 @@ def fixture_tree(repo_root: Path, tmp_path: Path) -> Path:
         SERVER_DEPLOY,
         EDGE_DEPLOY,
         MANIFEST,
-        Path("units/secrets/state/index.json"),
+        Path("secrets/index.json"),
         Path("docs/secrets.md"),
     ):
         destination = tree / relative

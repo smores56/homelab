@@ -71,7 +71,7 @@ APP_IMAGES: tuple[str, ...] = (
     # The tiny weekly GitHub capture image: pinned managed Python, git,
     # git-lfs and the python-github-backup wheel plus token-redacting shims.
     "github-capture|built:units/github-capture/image/Containerfile",
-    # The edge public ingress (units/materia/state/components/gateway/caddy.container).
+    # The edge public ingress (components/gateway/resources/caddy.container).
     # The official Caddy 2.x moving tag tracks the major release line; the
     # Caddyfile requires 2.6+ for its P-384 tls block. The host policy allows
     # this exact upstream repository, never bare docker.io.

@@ -10,14 +10,14 @@ from typing import Any
 
 from homelab.tooling._catalog import APP_IMAGES, app_image_ref
 
-MATERIA = "units/materia/state/components"
-AGENT = f"{MATERIA}/agent"
+MATERIA = "components"
+AGENT = f"{MATERIA}/agent/resources"
 GATEWAY = f"{AGENT}/gateway"
 BROKER = f"{GATEWAY}/config.yaml"
 EGRESS = f"{GATEWAY}/egress.yaml"
 IMMICH_SCHEMA = f"{GATEWAY}/immich.openapi.json"
 POLICY = "units/platform/state/containers/policy.json"
-ASSISTANT_CONFIG = "units/materia/state/components/agent/templates/opencode.json"
+ASSISTANT_CONFIG = "components/agent/resources/templates/opencode.json"
 DIGEST_IMAGE = (
     "cr.agentgateway.dev/agentgateway@sha256:"
     "d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
@@ -414,7 +414,7 @@ def test_broker_and_egress_quadlets_are_split_digest_pinned_and_passwordless() -
     }
     assert "/run/secrets" not in _active(proxy_text)
 
-    manifest = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
+    manifest = tomllib.loads(_text(repo_root, "components/agent/component.toml"))
     assert manifest["Secrets"] == [
         "agent-assistant-password",
         "agent-coding-github-token",
@@ -475,11 +475,11 @@ def test_old_adapters_guards_and_jmap_are_absent() -> None:
         assert not (repo_root / relative).exists(), relative
     namespace_mounts = sorted(
         path.relative_to(repo_root).as_posix()
-        for path in (repo_root / MATERIA).glob("*/*.container")
+        for path in (repo_root / MATERIA).glob("*/resources/*.container")
         if "agent-fastmail-api-token" in path.read_text(encoding="utf-8")
     )
     assert namespace_mounts == []
-    serve = _text(repo_root, "units/materia/state/components/host-jobs/tailscale-serve.sh")
+    serve = _text(repo_root, "components/host-jobs/resources/tailscale-serve.sh")
     assert "svc:agent-tools" not in serve
     declared = re.search(r"^declared_services=\((.*)\)$", serve, re.MULTILINE)
     assert declared is not None
@@ -507,18 +507,18 @@ def test_networks_keep_bridge_shape_and_fixed_ipv4_addresses() -> None:
     assert _directive(local_network, "Internal") == []
 
     expected = {
-        "agent/agent-local.container": {
+        "agent/resources/agent-local.container": {
             "agent-local.network": None,
             "agent-gateway.network": "10.89.75.3",
         },
-        "agent/agentgateway.container": {
+        "agent/resources/agentgateway.container": {
             "agent-gateway.network": "10.89.75.2",
             "agent-immich.network": "10.89.76.2",
         },
-        "agent/agentgateway-egress.container": {
+        "agent/resources/agentgateway-egress.container": {
             "agent-gateway.network": "10.89.75.4",
         },
-        "immich/immich-server.container": {
+        "immich/resources/immich-server.container": {
             "agent-immich.network": "10.89.76.3",
         },
     }
@@ -530,7 +530,7 @@ def test_networks_keep_bridge_shape_and_fixed_ipv4_addresses() -> None:
             else:
                 assert f"{network}:ip={address}" in networks, (relative, network, networks)
 
-    containers = sorted((repo_root / MATERIA).glob("*/*.container"))
+    containers = sorted((repo_root / MATERIA).glob("*/resources/*.container"))
     for path in containers:
         text = path.read_text(encoding="utf-8")
         for value in _directive(text, "Network"):

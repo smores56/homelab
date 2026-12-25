@@ -8,10 +8,10 @@ from pathlib import Path
 
 from homelab.materia.source import OWNER_MIGRATION_SECRETS
 
-MATERIA = "units/materia/state/components"
-SERVER_BROKER = f"{MATERIA}/agent/gateway/config.yaml"
-LAPTOP_BROKER = f"{MATERIA}/agent-laptop/gateway/agents.yaml"
-LAPTOP_EGRESS = f"{MATERIA}/agent-laptop/gateway/agents-egress.yaml"
+MATERIA = "components"
+SERVER_BROKER = f"{MATERIA}/agent/resources/gateway/config.yaml"
+LAPTOP_BROKER = f"{MATERIA}/agent-laptop/resources/gateway/agents.yaml"
+LAPTOP_EGRESS = f"{MATERIA}/agent-laptop/resources/gateway/agents-egress.yaml"
 GITHUB_TOOLS = [
     "get_me",
     "get_file_contents",
@@ -103,7 +103,7 @@ def test_laptop_broker_has_same_coding_tool_surface_and_gated_credentials(
     assert "agent-laptop-tools" not in broker
     assert "agent-proxy" not in broker
     config = tomllib.loads(
-        (repo_root / MATERIA / "agent-laptop" / "MANIFEST.toml").read_text(encoding="utf-8")
+        (repo_root / "components/agent-laptop/component.toml").read_text(encoding="utf-8")
     )
     assert "agent-laptop-github-token" not in config["Secrets"]
     assert "agent-laptop-tinyfish-api-key" not in config["Secrets"]
@@ -112,7 +112,7 @@ def test_laptop_broker_has_same_coding_tool_surface_and_gated_credentials(
         "agent-laptop-tinyfish-api-key",
     }
     container = (
-        repo_root / f"{MATERIA}/agent-laptop/agent-laptop-agentgateway.container"
+        repo_root / f"{MATERIA}/agent-laptop/resources/agent-laptop-agentgateway.container"
     ).read_text()
     assert "materia-agent-laptop-github-token" in container
     assert "materia-agent-laptop-tinyfish-api-key" in container
@@ -120,5 +120,5 @@ def test_laptop_broker_has_same_coding_tool_surface_and_gated_credentials(
     assert "/run/secrets/agent-laptop-github-token" in broker_text
     assert "/run/secrets/agent-laptop-tinyfish-api-key" in broker_text
     assert _active(repo_root / LAPTOP_EGRESS) == _active(
-        repo_root / "units/materia/state/components/agent/gateway/egress.yaml"
+        repo_root / "components/agent/resources/gateway/egress.yaml"
     )

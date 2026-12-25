@@ -11,7 +11,7 @@ reader boots the host and applies the tenant. Narrowing it is a future design,
 not a comment in a file that the rule contradicts.
 
 The module also renders the boot manifest and bundle list from
-`units/secrets/state/index.json` and docs/secrets.md's generated table,
+`secrets/index.json` and docs/secrets.md's generated table,
 validates the index against the central vault and manifest without decrypting,
 and runs the keyless drift guard. The server image no longer carries this index
 or a rendered copy; `boot-secrets render` projects the indexed boot leaves into
@@ -40,19 +40,19 @@ RECIPIENTS = [ADMIN, MACHINE, YK1, YK2, YK3]
 ANCHORS = ["admin", "machine", "yk1", "yk2", "yk3"]
 DIGEST = hashlib.sha256(("\n".join(RECIPIENTS) + "\n").encode()).hexdigest()[:16]
 
-CENTRAL_VAULT = Path("units") / "materia" / "state" / "secrets" / "vault.yml"
+CENTRAL_VAULT = Path("secrets") / "vault.yml"
 BOOT_BUNDLE = "boot-secrets"
 
 # A rule is matched by sops against the ABSOLUTE path of the file it is editing,
-# so an anchored `^units/materia/state/secrets/` can never match and `sops
-# units/materia/state/secrets/vault.yml` dies with "no matching creation rules
-# found". The rule below leaves the anchor off; `must` is matched by this module
-# against repository-relative paths, so it keeps its anchor.
+# so an anchored `^secrets/` can never match and `sops secrets/vault.yml` dies
+# with "no matching creation rules found". The rule below leaves the anchor off;
+# `must` is matched by this module against repository-relative paths, so it keeps
+# its anchor.
 PROFILES = {
     "platform": {
-        "rule": r"units/materia/state/secrets/vault\.yml$",
+        "rule": r"secrets/vault\.yml$",
         "config": ".sops.yaml",
-        "must": r"^units/materia/state/secrets/vault\.yml$",
+        "must": r"^secrets/vault\.yml$",
     },
 }
 PROFILE_MARKER = re.compile(r"homelab-tooling sops-policy render --profile ([a-z]+)")
@@ -79,7 +79,11 @@ def find_checkout_root() -> Path:
     """Locate the repository checkout from cwd, or from this module in a build."""
     for start in (Path.cwd().resolve(), Path(__file__).resolve()):
         for parent in (start, *start.parents):
-            if (parent / ".sops.yaml").is_file() and (parent / "units" / "secrets").is_dir():
+            if (
+                (parent / ".sops.yaml").is_file()
+                and (parent / "secrets").is_dir()
+                and (parent / "components").is_dir()
+            ):
                 return parent
     return Path.cwd().resolve()
 
@@ -403,7 +407,7 @@ def committed_table(path: Path) -> str | None:
 
 def secrets_index_command(argv: list[str]) -> int:
     root = find_checkout_root()
-    default_index = root / "units" / "secrets" / "state" / "index.json"
+    default_index = root / "secrets" / "index.json"
     default_doc = root / "docs" / "secrets.md"
     parser = argparse.ArgumentParser(prog="homelab-tooling secrets-index", description=__doc__)
     parser.add_argument(
@@ -526,7 +530,7 @@ def check_secrets(
 ) -> int:
     out = sys.stdout if out is None else out
     errors = sys.stderr if errors is None else errors
-    index_path = repo / "units" / "secrets" / "state" / "index.json"
+    index_path = repo / "secrets" / "index.json"
     manifest_path = (
         repo
         / "units"
@@ -661,7 +665,7 @@ def check_secrets(
                     "units/boot-helper/src/",
                     "units/tooling/src/",
                     "units/platform/state/",
-                    "units/materia/state/",
+                    "components/",
                 )
             )
             and rel.endswith((".sh", ".py", ".container", ".service", ".timer"))

@@ -1,0 +1,11 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["server"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+[[Services]]
+Service = "navidrome.service"
+RestartedBy = ["navidrome.container", "navidrome.network"]
+
+[[Services]]
+Service = "navidrome-network.service"
+RestartedBy = ["navidrome.network"]

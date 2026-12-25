@@ -20,10 +20,7 @@ them here or in unit docs. Shared workspace primitives and the
 `units/homelab` as `homelab-core`; code units are `homelab-<name>` packages
 under the `homelab` namespace.
 
-The host controllers read the native Materia repository published on the `state` branch at its root (`MATERIA_GIT__BRANCH=state`, no source subpath). The source tree is still `units/materia/state/` on `main`; CI publishes it to the branch root. Backup service units, timer
-templates, `profiles.toml` and manifest backup blocks are rendered from
-`units/tooling/src/homelab/tooling/backups.py` and checked in; use
-`homelab-tooling backups render`/`check` rather than editing them by hand.
+The host controllers read the native Materia repository published on the `state` branch at its root (`MATERIA_GIT__BRANCH=state`, no source subpath). Component sources live under `components/<name>/` (`component.toml`, `resources/`, `specs/`); the pure renderer (`homelab-tooling state render`/`check`) emits the native manifests, resources, backup units/profiles and vault into the `state` branch. Never hand-edit generated native files on `main`.
 
 Unit operations belong in each unit's `README.md`/`runbook.md`; cross-cutting
 operations pages live flat under `docs/` and are indexed by `docs/README.md`.
@@ -40,8 +37,8 @@ reader design is in `units/recovery/README.md`.
   request changes CI code, and the owner merges.
 - No secrets in git, in manifests, or in workflow files. Every secret is
   SOPS+age ciphertext in the one central vault at
-  `units/materia/state/secrets/vault.yml`; `units/secrets/state/` holds only the
-  plaintext boot-output index. CI references none.
+  `secrets/vault.yml`; `secrets/index.json` holds the plaintext boot-output
+  index. CI references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails
   otherwise (`homelab-tooling check-action-pins`).
 - A workflow triggered by `pull_request` must not reference `secrets.*` other
@@ -74,7 +71,7 @@ reader design is in `units/recovery/README.md`.
   units).
 - The server and edge run the image's Materia controller units
   (`materia-update.service`, `gateway-update.service`); edge gateway source is
-  only `units/materia/state/components/gateway/`. A fresh edge waits for
+  only `components/gateway/resources/`. A fresh edge waits for
   `/var/lib/materia/first-sync.complete`.
 - Only the laptop carries runtime extensions: the named unsigned layer
   manifests under `units/hosts/laptop/state/sysext/layers/<layer>/` are exactly

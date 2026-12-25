@@ -5,7 +5,7 @@ extras = [
   "../../.github/**",
   "../../docs/**",
   "../../units/hosts/edge/**",
-  "../../units/secrets/state/index.json",
+  "../../secrets/index.json",
   "../../units/hosts/server/**",
   "../../units/tooling/**",
 ]

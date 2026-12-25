@@ -6,15 +6,22 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import tomllib
 from pathlib import Path
 
 import pytest
+from homelab.tooling import state as state_render
 
-MATERIA = "units/materia/state/components"
-AGENT = f"{MATERIA}/agent"
-HOST_JOBS = f"{MATERIA}/host-jobs"
-IMMICH = f"{MATERIA}/immich"
+MATERIA = "components"
+_REPO = Path(__file__).resolve().parents[4]
+_STATE_TMP = tempfile.TemporaryDirectory(prefix="homelab-state-")
+_STATE = Path(_STATE_TMP.name)
+state_render.write_output(_STATE, state_render.render(_REPO))
+RENDERED_BACKUPS = _STATE / "components/backups"
+AGENT = f"{MATERIA}/agent/resources"
+HOST_JOBS = f"{MATERIA}/host-jobs/resources"
+IMMICH = f"{MATERIA}/immich/resources"
 SERVER_STATE = "units/hosts/server/state"
 
 
@@ -87,7 +94,7 @@ def test_personal_network_and_assistant_principal(repo_root: Path) -> None:
         "a+ /var/home/smores/Documents - - - - u:1000:rwx,d:u:1000:rwx,d:u:smores:rwx"
         in tmpfiles.splitlines()
     )
-    assert not (repo_root / "units/materia/state/components/principals").exists()
+    assert not (repo_root / "components/principals").exists()
     assert not (repo_root / "units/dotfiles/engine/state/scripts/install-agent-account.sh").exists()
     assert not list(
         (repo_root / "units/hosts/server/state/rootfs/etc/sysusers.d").glob("assistant*")
@@ -170,9 +177,9 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
     key_mentions = sorted(
         path.relative_to(repo_root).as_posix()
         for path in [
-            *(repo_root / MATERIA).glob("*/*.container"),
-            *(repo_root / MATERIA).glob("*/*.service"),
-            *(repo_root / "units/materia/state/components/agent/templates").glob("*"),
+            *(repo_root / MATERIA).glob("*/resources/*.container"),
+            *(repo_root / MATERIA).glob("*/resources/*.service"),
+            *(repo_root / "components/agent/resources/templates").glob("*"),
         ]
         if path.is_file() and "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     )
@@ -180,7 +187,7 @@ def test_assistant_model_and_search_proxy(repo_root: Path) -> None:
 
 
 def test_assistant_template_automation_and_removed_seed_and_updater(repo_root: Path) -> None:
-    config_text = _text(repo_root, "units/materia/state/components/agent/templates/opencode.json")
+    config_text = _text(repo_root, "components/agent/resources/templates/opencode.json")
     config = json.loads(config_text)
     for key in ("title", "summary", "compaction"):
         assert config["agents"][key]["model"] == "local/local-agent"
@@ -203,8 +210,8 @@ def test_assistant_template_automation_and_removed_seed_and_updater(repo_root: P
         "resource": "tinyfish_fetch_content",
         "effect": "deny",
     } not in policies
-    assert (repo_root / "units/materia/state/components/agent/templates/AGENTS.md").is_file()
-    agents_md = _text(repo_root, "units/materia/state/components/agent/templates/AGENTS.md")
+    assert (repo_root / "components/agent/resources/templates/AGENTS.md").is_file()
+    agents_md = _text(repo_root, "components/agent/resources/templates/AGENTS.md")
     assert "TinyFish `search`" in agents_md
     assert "Built-in `websearch`" not in agents_md
 
@@ -215,7 +222,7 @@ def test_assistant_template_automation_and_removed_seed_and_updater(repo_root: P
         f"{AGENT}/assistant-opencode-update.timer",
     ):
         assert not (repo_root / removed).exists(), removed
-    manifest = _text(repo_root, f"{AGENT}/MANIFEST.toml")
+    manifest = _text(repo_root, "components/agent/component.toml")
     for removed in (
         "agent-config.service",
         "assistant-opencode-update.service",
@@ -313,7 +320,7 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
     assert "Exec=/bin/sh -c 'exec valkey-server" in valkey
     assert '--save ""' in valkey
     assert "--dir /data --appendonly yes" in valkey
-    syncthing = _text(repo_root, f"{MATERIA}/syncthing/syncthing.container")
+    syncthing = _text(repo_root, f"{MATERIA}/syncthing/resources/syncthing.container")
     assert "Network=host" in _lines(syncthing)
     assert "Environment=STGUIADDRESS=127.0.0.1:8384" in _lines(syncthing)
     assert (
@@ -322,14 +329,15 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
     )
     assert not any(line.startswith("PublishPort=") for line in _lines(syncthing))
     assert not any(line.startswith("User=") for line in _lines(syncthing))
-    syncthing_laptop = _text(repo_root, f"{MATERIA}/syncthing-laptop/syncthing-laptop.container")
+    syncthing_laptop = _text(
+        repo_root, f"{MATERIA}/syncthing-laptop/resources/syncthing-laptop.container"
+    )
     assert "Network=host" in _lines(syncthing_laptop)
     assert "Environment=STGUIADDRESS=127.0.0.1:8384" in _lines(syncthing_laptop)
     assert not any(line.startswith("PublishPort=") for line in _lines(syncthing_laptop))
 
-    backups = f"{MATERIA}/backups"
     for target in ("ssd", "hdd", "r2"):
-        service = _text(repo_root, f"{backups}/photos-backup-{target}.service")
+        service = (RENDERED_BACKUPS / f"photos-backup-{target}.service").read_text(encoding="utf-8")
         hook_line = next(
             index
             for index, line in enumerate(service.splitlines())
@@ -348,7 +356,7 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
     assert "ExecStart=/var/lib/materia/scripts/immich-dump.sh" in dump_unit
     dump_timer = _text(repo_root, f"{IMMICH}/immich-dump.timer")
     assert "OnCalendar=*-*-* 21:00:00" in _lines(dump_timer)
-    backup_timer = _text(repo_root, f"{backups}/backups-backup@.timer")
+    backup_timer = (RENDERED_BACKUPS / "backups-backup@.timer").read_text(encoding="utf-8")
     for line in (
         "OnCalendar=daily",
         "Persistent=true",
@@ -356,7 +364,7 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
         "Unit=%i.service",
     ):
         assert line in _lines(backup_timer)
-    manifest = _text(repo_root, f"{backups}/MANIFEST.toml")
+    manifest = (RENDERED_BACKUPS / "MANIFEST.toml").read_text(encoding="utf-8")
     for target in ("ssd", "hdd", "r2"):
         assert f'Service = "backups-backup@photos-backup-{target}.timer"' in manifest
 
@@ -374,13 +382,13 @@ def test_dataset_host_invariants_and_backup_hooks(repo_root: Path) -> None:
 
 
 def test_component_quadlets_have_install_and_secret_hygiene(repo_root: Path) -> None:
-    for container in sorted((repo_root / MATERIA).glob("*/*.container")):
+    for container in sorted((repo_root / MATERIA).glob("*/resources/*.container")):
         text = container.read_text(encoding="utf-8")
         lines = _lines(text)
         assert "[Install]" in lines, container
         assert "WantedBy=multi-user.target" in lines, container
     secrets = set()
-    for path in sorted((repo_root / MATERIA).glob("*/*")):
+    for path in sorted((repo_root / MATERIA).glob("*/resources/*")):
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -399,13 +407,13 @@ def test_component_quadlets_have_install_and_secret_hygiene(repo_root: Path) -> 
     for secret in secrets:
         name = secret.removeprefix("materia-")
         assert not re.search(rf"^{re.escape(name)}\.yaml\s", manifest, re.MULTILINE), name
-    for manifest_path in (repo_root / MATERIA).glob("*/MANIFEST.toml"):
+    for manifest_path in (repo_root / MATERIA).glob("*/component.toml"):
         component = manifest_path.parent
         data = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
         for declared in data.get("Secrets", []):
             found = False
-            for file in component.iterdir():
-                if file.is_file() and file.name != "MANIFEST.toml" and not file.suffix == ".toml":
+            for file in (component / "resources").rglob("*"):
+                if file.is_file() and file.suffix != ".toml":
                     if f"materia-{declared}" in file.read_text(encoding="utf-8"):
                         found = True
                         break
@@ -422,9 +430,9 @@ def test_component_quadlets_have_install_and_secret_hygiene(repo_root: Path) -> 
 
 
 def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
-    agent = tomllib.loads(_text(repo_root, f"{AGENT}/MANIFEST.toml"))
-    immich = tomllib.loads(_text(repo_root, f"{IMMICH}/MANIFEST.toml"))
-    collectors = tomllib.loads(_text(repo_root, f"{MATERIA}/collectors/MANIFEST.toml"))
+    agent = tomllib.loads(_text(repo_root, "components/agent/component.toml"))
+    immich = tomllib.loads(_text(repo_root, "components/immich/component.toml"))
+    collectors = tomllib.loads(_text(repo_root, "components/collectors/component.toml"))
     agent_services = {row["Service"]: row for row in agent["Services"]}
     immich_services = {row["Service"]: row for row in immich["Services"]}
     collectors_services = {row["Service"]: row for row in collectors["Services"]}
@@ -482,7 +490,7 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
             repo_root,
             f"{AGENT}/{netfile}"
             if netfile.startswith("agent-")
-            else f"{MATERIA}/collectors/{netfile}",
+            else f"{MATERIA}/collectors/resources/{netfile}",
         )
         lines = _lines(text)
         assert "NetworkDeleteOnStop=true" in lines, netfile
@@ -500,7 +508,7 @@ def test_component_manifests_declare_network_consumers(repo_root: Path) -> None:
         assert "Options=no_default_route=true" in lines, netfile
         assert "IPv6=false" in lines, netfile
         assert "Internal=true" not in lines, netfile
-    collectors_net = _lines(_text(repo_root, f"{MATERIA}/collectors/collectors.network"))
+    collectors_net = _lines(_text(repo_root, f"{MATERIA}/collectors/resources/collectors.network"))
     assert "NetworkName=collectors" in collectors_net
     assert not any(line.startswith(("Subnet=", "Options=")) for line in collectors_net)
     egress_net = _lines(_text(repo_root, f"{AGENT}/agent-egress.network"))
@@ -815,8 +823,10 @@ def test_podman_quadlet_generator_accepts_component_quadlets(
     generator = _quadlet_generator()
     assert generator is not None
     component = repo_root / MATERIA
-    quadlets = sorted([*component.glob("*/*.container"), *component.glob("*/*.network")])
-    networks = sorted(component.glob("*/*.network"))
+    quadlets = sorted(
+        [*component.glob("*/resources/*.container"), *component.glob("*/resources/*.network")]
+    )
+    networks = sorted(component.glob("*/resources/*.network"))
     assert quadlets
     for file in quadlets:
         source_dir = tmp_path / "units"
@@ -842,27 +852,27 @@ def test_podman_quadlet_generator_accepts_component_quadlets(
 
 def test_application_containers_treat_sigterm_stop_as_success(repo_root: Path) -> None:
     for relative in (
-        "immich/immich-server.container",
-        "immich/immich-postgres.container",
-        "immich/immich-valkey.container",
-        "immich/immich-machine-learning.container",
-        "syncthing/syncthing.container",
-        "agent/agent-model.container",
-        "agent/agent-local.container",
-        "agent/browser.container",
+        "immich/resources/immich-server.container",
+        "immich/resources/immich-postgres.container",
+        "immich/resources/immich-valkey.container",
+        "immich/resources/immich-machine-learning.container",
+        "syncthing/resources/syncthing.container",
+        "agent/resources/agent-model.container",
+        "agent/resources/agent-local.container",
+        "agent/resources/browser.container",
     ):
         lines = _lines(_text(repo_root, f"{MATERIA}/{relative}"))
         assert "SuccessExitStatus=143" in lines, relative
 
 
 def test_components_own_quadlets_and_no_static_copies_remain(repo_root: Path) -> None:
-    assert (repo_root / MATERIA / "opdshelf/opdshelf.container").is_file()
-    assert (repo_root / MATERIA / "immich/immich-server.container").is_file()
-    assert (repo_root / MATERIA / "syncthing/syncthing.container").is_file()
-    assert (repo_root / MATERIA / "syncthing-laptop/syncthing-laptop.container").is_file()
-    assert (repo_root / MATERIA / "stremio/stremio.container").is_file()
-    assert not (repo_root / MATERIA / "syncthing/Caddyfile").exists()
-    assert not (repo_root / MATERIA / "syncthing/syncthing-gui-proxy.container").exists()
+    assert (repo_root / MATERIA / "opdshelf/resources/opdshelf.container").is_file()
+    assert (repo_root / MATERIA / "immich/resources/immich-server.container").is_file()
+    assert (repo_root / MATERIA / "syncthing/resources/syncthing.container").is_file()
+    assert (repo_root / MATERIA / "syncthing-laptop/resources/syncthing-laptop.container").is_file()
+    assert (repo_root / MATERIA / "stremio/resources/stremio.container").is_file()
+    assert not (repo_root / MATERIA / "syncthing/resources/Caddyfile").exists()
+    assert not (repo_root / MATERIA / "syncthing/resources/syncthing-gui-proxy.container").exists()
     for relative in (
         "units/hosts/server/state/quadlet/opdshelf.container",
         "units/hosts/server/state/quadlet/opdshelf.network",

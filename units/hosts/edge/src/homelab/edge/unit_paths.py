@@ -206,7 +206,7 @@ def unit_paths_check(
         directories.append(plane_render)
     for extra_dir in (
         repo / "units/hosts/edge/state/systemd",
-        repo / "units/materia/state/components/gateway",
+        repo / "components/gateway/resources",
     ):
         if extra_dir.is_dir():
             directories.append(extra_dir)

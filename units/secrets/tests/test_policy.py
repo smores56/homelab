@@ -15,7 +15,7 @@ import pytest
 from homelab.secrets import bundle_path, load_index
 from homelab.tooling import secrets as tooling_secrets
 
-CENTRAL_VAULT = Path("units/materia/state/secrets/vault.yml")
+CENTRAL_VAULT = Path("secrets/vault.yml")
 RECIPIENT = re.compile(r"^age1[0-9a-z]+$")
 ARMOR = re.compile(
     r"^-----BEGIN AGE ENCRYPTED FILE-----\n([A-Za-z0-9+/=\n]+)-----END AGE ENCRYPTED FILE-----\n?$"
@@ -159,8 +159,8 @@ def test_a_plaintext_central_vault_fails(
 @pytest.mark.parametrize(
     "old_path",
     [
-        "units/secrets/state/boot.json",
-        "units/secrets/state/cloudflare.json",
+        "secrets/boot.json",
+        "secrets/cloudflare.json",
         "units/dotfiles/engine/state/secrets/dotfiles.json",
     ],
 )
@@ -198,7 +198,7 @@ def test_a_second_ciphertext_matching_the_vault_suffix_fails(
     commit(repo)
     result = check_repo(tooling_cli, repo)
     assert result.returncode != 0
-    assert "only units/materia/state/secrets/vault.yml is allowed" in result.stderr
+    assert "only secrets/vault.yml is allowed" in result.stderr
 
 
 def test_an_unencrypted_central_vault_fails(
@@ -246,7 +246,7 @@ def test_a_config_with_an_extra_creation_rule_fails(
     config = repo / ".sops.yaml"
     config.write_text(
         config.read_text(encoding="utf-8")
-        + "  - path_regex: units/secrets/state/.*\\.json$\n"
+        + "  - path_regex: secrets/.*\\.json$\n"
         + "    key_groups:\n"
         + "      - age:\n"
         + "          - *admin\n"
@@ -395,8 +395,8 @@ def test_only_the_central_vault_is_tracked_ciphertext(repo_root: Path) -> None:
     assert rules == [tooling_secrets.PROFILES["platform"]["rule"]]
     assert sorted(tooling_secrets.PROFILES) == ["platform"]
     for old_path in (
-        "units/secrets/state/boot.json",
-        "units/secrets/state/cloudflare.json",
+        "secrets/boot.json",
+        "secrets/cloudflare.json",
         "units/dotfiles/engine/state/secrets/dotfiles.json",
         "units/dotfiles/common/state/home/.config/sops/sops.yaml",
     ):

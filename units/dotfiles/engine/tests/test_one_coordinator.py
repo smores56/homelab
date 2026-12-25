@@ -612,8 +612,10 @@ def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
         assert entry["mode"] == "copy", relative
         assert entry["permissions"] == "0644", relative
 
-    component_root = repo_root / "units/materia/state/components"
-    template_plugin = component_root / "agent-config/templates/coding/plugins/one-coordinator"
+    component_root = repo_root / "components"
+    template_plugin = (
+        component_root / "agent-config/resources/templates/coding/plugins/one-coordinator"
+    )
     template_files = {
         path.relative_to(template_plugin).as_posix()
         for path in template_plugin.rglob("*")
@@ -628,8 +630,11 @@ def test_plugin_folder_copy_coverage_owner_and_agent(repo_root: Path) -> None:
         # Shared config is mounted read-only from Materia; no installer script
         # copies the plugin into per-agent state.
         for retired in ("agent-home-seed.sh", "agent-laptop-setup.sh"):
-            assert not (component_root / component / retired).exists(), (component, retired)
-        container = component_root / component / "agent-coding.container"
+            assert not (component_root / component / "resources" / retired).exists(), (
+                component,
+                retired,
+            )
+        container = component_root / component / "resources" / "agent-coding.container"
         text = container.read_text(encoding="utf-8")
         assert (
             "/var/lib/materia/components/agent-config/templates/coding:/opt/agent-config:ro,z"
